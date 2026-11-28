@@ -353,6 +353,78 @@ final class ManagedStorageCoordinatorTests: XCTestCase {
         XCTAssertEqual(try? Data(contentsOf: shared), Data("payload".utf8), "and the store it pointed at is whole")
     }
 
+    /// L1-ARCH fix 3.2. `databases/metagenomics-db-registry.json` lists the databases kept in the old folder, and the
+    /// new root writes a manifest of its own on its first load, so the cleanup must not take the old manifest by name
+    /// while a database it lists stays.
+    func testRemoveOldLocalCopiesKeepsTheRegistryManifestWhileADatabaseStays() async throws {
+        let home = tempDir.appendingPathComponent("home", isDirectory: true)
+        let oldRoot = tempDir.appendingPathComponent("old-root", isDirectory: true)
+        let newRoot = tempDir.appendingPathComponent("new-root", isDirectory: true)
+        let configStore = ManagedStorageConfigStore(homeDirectory: home, environmentProvider: { [:] })
+        try configStore.setActiveRoot(oldRoot)
+        let oldDatabases = ManagedStorageLocation(rootURL: oldRoot).databaseRootURL
+        let newDatabases = ManagedStorageLocation(rootURL: newRoot).databaseRootURL
+        let oldManifest = oldDatabases.appendingPathComponent("metagenomics-db-registry.json")
+        let kraken = oldDatabases.appendingPathComponent("kraken2/standard/hash.k2d")
+        try FileManager.default.createDirectory(at: kraken.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("old".utf8).write(to: oldManifest)
+        try Data("payload".utf8).write(to: kraken)
+
+        let coordinator = ManagedStorageCoordinator(
+            configStore: configStore,
+            validator: { ManagedStorageLocation(rootURL: $0) },
+            databaseMigrator: { _, _ in },
+            toolInstaller: { _ in },
+            verifier: { _ in }
+        )
+
+        try requireContainedStorage(configStore, destination: newRoot)
+        try await coordinator.changeLocation(to: newRoot)
+        try FileManager.default.createDirectory(at: newDatabases, withIntermediateDirectories: true)
+        try Data("new".utf8).write(to: newDatabases.appendingPathComponent("metagenomics-db-registry.json"))
+        try requireContainedStorage(configStore)
+        try await coordinator.removeOldLocalCopies()
+
+        XCTAssertEqual(try? Data(contentsOf: oldManifest), Data("old".utf8), "the manifest of the databases kept here stayed")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: kraken.path))
+    }
+
+    /// L1-ARCH fix 3.2. With no database left to list, the old manifest goes with the rest, and so does the old
+    /// `databases` folder.
+    func testRemoveOldLocalCopiesTakesTheRegistryManifestWithTheLastDatabase() async throws {
+        let home = tempDir.appendingPathComponent("home", isDirectory: true)
+        let oldRoot = tempDir.appendingPathComponent("old-root", isDirectory: true)
+        let newRoot = tempDir.appendingPathComponent("new-root", isDirectory: true)
+        let configStore = ManagedStorageConfigStore(homeDirectory: home, environmentProvider: { [:] })
+        try configStore.setActiveRoot(oldRoot)
+        let oldDatabases = ManagedStorageLocation(rootURL: oldRoot).databaseRootURL
+        let migrated = oldDatabases.appendingPathComponent("human-scrubber/human_filter.db")
+        try FileManager.default.createDirectory(at: migrated.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("payload".utf8).write(to: migrated)
+        try Data("old".utf8).write(to: oldDatabases.appendingPathComponent("metagenomics-db-registry.json"))
+
+        let coordinator = ManagedStorageCoordinator(
+            configStore: configStore,
+            validator: { ManagedStorageLocation(rootURL: $0) },
+            databaseMigrator: { from, to in
+                // As `DatabaseRegistry.copyManagedDatabases`, copy the managed id and nothing else.
+                try FileManager.default.createDirectory(at: to, withIntermediateDirectories: true)
+                try FileManager.default.copyItem(
+                    at: from.appendingPathComponent("human-scrubber"), to: to.appendingPathComponent("human-scrubber"))
+                try Data("new".utf8).write(to: to.appendingPathComponent("metagenomics-db-registry.json"))
+            },
+            toolInstaller: { _ in },
+            verifier: { _ in }
+        )
+
+        try requireContainedStorage(configStore, destination: newRoot)
+        try await coordinator.changeLocation(to: newRoot)
+        try requireContainedStorage(configStore)
+        try await coordinator.removeOldLocalCopies()
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: oldDatabases.path), "nothing else was kept, so the folder went")
+    }
+
     func testChangeLocationCarriesDependencyReceiptToTheNewRoot() async throws {
         let home = tempDir.appendingPathComponent("home", isDirectory: true)
         let oldRoot = tempDir.appendingPathComponent("old-root", isDirectory: true)

@@ -188,6 +188,7 @@ final class SalmonQuantFolderReaderTests: XCTestCase {
             quality: .init(), keptFiles: [])
         XCTAssertThrowsError(try SalmonQuantFolderReader.geneCounts([folder], tx2gene: tx2gene)) { error in
             XCTAssertEqual(error as? RNASeqImportError, .transcriptsWithoutGene(count: 1, examples: ["T1.3"]))
+            XCTAssertTrue(error.localizedDescription.contains("only when they all name the same gene"), error.localizedDescription)
         }
     }
 }

@@ -30,6 +30,9 @@ public actor ManagedStorageCoordinator {
     private let verifier: Verifier
     private let fileManager: FileManager
 
+    /// The registry manifest `MetagenomicsDatabaseRegistry` keeps in the `databases` folder.
+    private static let registryManifestName = "metagenomics-db-registry.json"
+
     public init(
         configStore: ManagedStorageConfigStore = ManagedStorageConfigStore(),
         validator: Validator? = nil,
@@ -142,7 +145,7 @@ public actor ManagedStorageCoordinator {
         guard type == .typeDirectory, let names = try? fileManager.contentsOfDirectory(atPath: oldFolder.path) else {
             return
         }
-        for name in names {
+        for name in names where name != Self.registryManifestName {
             let child = oldFolder.appendingPathComponent(name)
             let counterpart = activeFolder.appendingPathComponent(name)
             var counterpartIsFolder: ObjCBool = false
@@ -150,12 +153,18 @@ public actor ManagedStorageCoordinator {
                   child.resolvingSymlinksInPath().path != counterpart.resolvingSymlinksInPath().path else {
                 continue
             }
-            let childType = (try? fileManager.attributesOfItem(atPath: child.path))?[.type] as? FileAttributeType
+            guard let childType = (try? fileManager.attributesOfItem(atPath: child.path))?[.type] as? FileAttributeType else {
+                continue
+            }
             if childType != .typeDirectory {
                 try fileManager.removeItem(at: child)
             } else if counterpartIsFolder.boolValue {
                 try removeItemsTheActiveRootHolds(under: child, activeFolder: counterpart)
             }
+        }
+        // The registry manifest lists the databases kept here, so it goes only with the last of them.
+        if (try? fileManager.contentsOfDirectory(atPath: oldFolder.path)) == [Self.registryManifestName] {
+            try fileManager.removeItem(at: oldFolder.appendingPathComponent(Self.registryManifestName))
         }
         if (try? fileManager.contentsOfDirectory(atPath: oldFolder.path))?.isEmpty == true {
             try fileManager.removeItem(at: oldFolder)
