@@ -408,7 +408,7 @@ public struct GeneiousImportCollectionService: Sendable {
                         .map { "\($0.0)=\(Self.gff3EscapedAttributeValue($0.1))" }
                         .joined(separator: ";")
                     lines.append([
-                        record.name,
+                        Self.fastaEscapedHeader(record.name),
                         "Geneious",
                         featureType,
                         "\(start)",
@@ -810,12 +810,11 @@ public struct GeneiousImportCollectionService: Sendable {
         return result.stdoutText.split(separator: "\n").first.map(String.init) ?? "system"
     }
 
+    /// The one name a record has in the FASTA header and in the GFF3 seqid, with each whitespace run made `_`. The bundle
+    /// builder names a sequence by the first word of its header, so a name with a space would lose its features.
     private static func fastaEscapedHeader(_ value: String) -> String {
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        let sanitized = trimmed
-            .replacingOccurrences(of: "\n", with: " ")
-            .replacingOccurrences(of: "\r", with: " ")
-        return sanitized.isEmpty ? "Geneious Sequence" : sanitized
+        let name = value.split(whereSeparator: { $0.isWhitespace }).joined(separator: "_")
+        return name.isEmpty ? "Geneious_Sequence" : name
     }
 
     private static func wrapFASTASequence(_ sequence: String, width: Int = 80) -> String {
