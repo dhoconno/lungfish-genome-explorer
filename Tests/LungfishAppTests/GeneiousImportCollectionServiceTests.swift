@@ -298,6 +298,57 @@ final class GeneiousImportCollectionServiceTests: XCTestCase {
         XCTAssertFalse(tempChildren.contains { $0.lastPathComponent.hasPrefix("geneious-import-") })
     }
 
+    /// GENEIOUS-NAME-SPACE-ANNOTATIONS-UNSHOWN. The bundle builder names a sequence by the text before the first
+    /// space of its FASTA header (`NativeBundleBuilder.swift:1355`), and a feature shows only on a sequence of that
+    /// name, so each GFF3 seqid must be one of those names. The conformance class beside this one runs the real import.
+    func testGFF3SeqidsAreTheSequenceNamesTheBundleBuilderGivesTheFASTARecords() async throws {
+        let root = try makeTempDirectory()
+        let projectURL = root.appendingPathComponent("Project.lungfish", isDirectory: true)
+        try fileManager.createDirectory(at: projectURL, withIntermediateDirectories: true)
+        let archiveURL = try makeSpacedNameGeneiousArchive(sequenceNames: ["HBB region", "HBB other"], in: root)
+        let capture = ReferenceImportCapture()
+        let annotationCapture = AnnotationImportCapture()
+        let service = GeneiousImportCollectionService(
+            toolName: LungfishAppIdentity.recordedToolName,
+            toolKind: LungfishAppIdentity.recordedToolKind,
+            scanner: GeneiousImportScanner(),
+            referenceImporter: { sourceURL, outputDirectory, preferredName in
+                await capture.record(
+                    sourceURL: sourceURL,
+                    outputDirectory: outputDirectory,
+                    preferredName: preferredName,
+                    fastaText: try? String(contentsOf: sourceURL, encoding: .utf8)
+                )
+                let bundle = outputDirectory.appendingPathComponent("\(preferredName).lungfishref", isDirectory: true)
+                try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
+                try writeMinimalReferenceBundleProvenance(
+                    bundleURL: bundle,
+                    sourceURL: sourceURL,
+                    outputDirectory: outputDirectory
+                )
+                return ReferenceBundleImportResult(bundleURL: bundle, bundleName: preferredName)
+            },
+            annotationImporter: { gffURL, bundleURL in
+                try await annotationCapture.record(gffURL: gffURL, bundleURL: bundleURL)
+            }
+        )
+
+        _ = try await service.importGeneiousExport(sourceURL: archiveURL, projectURL: projectURL, options: .default)
+
+        let calls = await capture.calls
+        let annotationCalls = await annotationCapture.calls
+        let fasta = try XCTUnwrap(calls.first?.fastaText)
+        let gff3 = try XCTUnwrap(annotationCalls.first?.gff3Text)
+        let bundleSequenceNames = fasta.split(separator: "\n")
+            .filter { $0.hasPrefix(">") }
+            .compactMap { $0.dropFirst().split(separator: " ", maxSplits: 1).first.map(String.init) }
+        let seqids = gff3.split(separator: "\n")
+            .filter { !$0.hasPrefix("#") }
+            .compactMap { $0.split(separator: "\t", omittingEmptySubsequences: false).first.map(String.init) }
+        XCTAssertEqual(Set(bundleSequenceNames).count, 2, "Two names that share a first word must stay two sequences.")
+        XCTAssertEqual(Set(seqids), Set(bundleSequenceNames), "Each feature must name a sequence the bundle will have.")
+    }
+
     func testImportFolderNameIsSanitizedAndUniqued() async throws {
         let root = try makeTempDirectory()
         let projectURL = root.appendingPathComponent("Project.lungfish", isDirectory: true)
