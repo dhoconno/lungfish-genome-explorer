@@ -354,7 +354,9 @@ public enum PrimerOrderSheetWriter {
   private static func csv(oligos: [PrimerOrderOligo], metadata: PrimerOrderMetadata) -> String {
     ([csvHeader] + oligos.map { oligoRow($0, metadata: metadata) }).map { row in
       row.map { value in
-        let trigger = value.trimmingCharacters(in: .whitespacesAndNewlines).first.map { "=+-@".contains($0) } ?? false
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        // A strand cell is exactly + or -, which no spreadsheet reads as a formula.
+        let trigger = trimmed != "+" && trimmed != "-" && (trimmed.first.map { "=+-@".contains($0) } ?? false)
         return "\"" + (trigger ? "'" + value : value).replacingOccurrences(of: "\"", with: "\"\"") + "\""
       }.joined(separator: ",")
     }.joined(separator: "\r\n") + "\r\n"

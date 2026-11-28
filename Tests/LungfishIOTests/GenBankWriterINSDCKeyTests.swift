@@ -54,11 +54,9 @@ final class GenBankWriterINSDCKeyTests: XCTestCase {
         }
     }
 
-    /// Every key reads back as its type, which is the inverse of `GenBankReader.mapFeatureType`. A type whose key is
-    /// longer than the 15 characters of the key column is left out, since the column cuts it.
+    /// Every key reads back as its type, which is the inverse of `GenBankReader.mapFeatureType`.
     func testEveryKeyReadsBackAsItsType() {
-        let tooLongForTheKeyColumn: Set<AnnotationType> = [.restrictionSite, .contaminantMatch]
-        for type in AnnotationType.allCases where !tooLongForTheKeyColumn.contains(type) {
+        for type in AnnotationType.allCases {
             let key = GenBankWriter.featureKey(of: Self.annotation(of: type))
             XCTAssertEqual(GenBankReader.mapFeatureType(key), type, "\(type) printed as \(key)")
         }

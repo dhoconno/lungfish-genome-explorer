@@ -130,8 +130,10 @@ public enum PrimerSchemeOrderSheet {
     }
 
     private static func escaped(_ value: String) -> String {
-        let first = value.trimmingCharacters(in: .whitespacesAndNewlines).first
-        let safe = first.map { "=+-@".contains($0) } == true ? "'" + value : value
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        // A strand cell is exactly + or -, which no spreadsheet reads as a formula.
+        let isFormula = trimmed != "+" && trimmed != "-" && trimmed.first.map { "=+-@".contains($0) } == true
+        let safe = isFormula ? "'" + value : value
         return "\"" + safe.replacingOccurrences(of: "\"", with: "\"\"") + "\""
     }
 }

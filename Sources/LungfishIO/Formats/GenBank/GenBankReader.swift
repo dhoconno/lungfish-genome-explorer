@@ -1387,10 +1387,10 @@ public final class GenBankWriter: Sendable {
 
     private func formatFeature(_ annotation: SequenceAnnotation) -> [String] {
         var lines: [String] = []
-        // Feature key and location
+        // Feature key and location. A key longer than the 15 character column prints whole, which padding would cut.
         let featureType = Self.featureKey(of: annotation)
         let location = Self.featureLocation(of: annotation, rebuilt: formatLocation(annotation))
-        let paddedType = featureType.padding(toLength: 15, withPad: " ", startingAt: 0)
+        let paddedType = featureType.count < 15 ? featureType.padding(toLength: 15, withPad: " ", startingAt: 0) : featureType
         lines.append("     \(paddedType) \(location)")
 
         // Qualifiers, without the internal `_lf_` keys (the reader sets them again) and `GFF3ExportIdentifiers.internalKeys`.
