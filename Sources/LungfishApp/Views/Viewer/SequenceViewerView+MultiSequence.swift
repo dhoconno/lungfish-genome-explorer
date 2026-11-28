@@ -602,7 +602,7 @@ extension SequenceViewerView {
         TranslationTrackRenderer.drawFrameTranslations(
             frames: stackedInfo.translationFrames,
             sequence: nucleotides,
-            sequenceStart: visibleStart,
+            sequenceStart: visibleStart, contigStart: seqStart, contigLength: seq.length,
             frame: frame,
             context: context,
             yOffset: yOffset,

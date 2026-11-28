@@ -138,6 +138,7 @@ final class TranslationTrackRendererTests: XCTestCase {
                 frames: [.plus1, .minus1],
                 sequence: String(repeating: "ATGAAACCC", count: 6) + "TAA",
                 sequenceStart: 0,
+                contigLength: 57,
                 frame: frame,
                 context: graphics.cgContext,
                 yOffset: 20

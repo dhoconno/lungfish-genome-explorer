@@ -228,8 +228,8 @@ extension SequenceViewerView {
                       let seqRegion = cachedSequenceRegion {
                 TranslationTrackRenderer.drawFrameTranslations(
                     frames: frameTranslationFrames,
-                    sequence: seq,
-                    sequenceStart: seqRegion.start,
+                    sequence: seq, sequenceStart: seqRegion.start,
+                    contigLength: bundle.chromosomeLength(named: seqRegion.chromosome).map { Int($0) } ?? seqRegion.end,
                     frame: frame,
                     context: context,
                     yOffset: transY,

@@ -1125,7 +1125,7 @@ extension SequenceViewerView {
                     TranslationTrackRenderer.drawFrameTranslations(
                         frames: frameTranslationFrames,
                         sequence: bases,
-                        sequenceStart: visStart,
+                        sequenceStart: visStart, contigLength: seq.length,
                         frame: frame,
                         context: context,
                         yOffset: transY,

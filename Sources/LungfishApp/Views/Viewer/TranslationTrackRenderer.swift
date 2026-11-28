@@ -158,6 +158,8 @@ enum TranslationTrackRenderer {
     ///   - frames: Which reading frames to translate and display.
     ///   - sequence: The nucleotide sequence for the visible region.
     ///   - sequenceStart: The genomic start position of `sequence`.
+    ///   - contigStart: The position of the first base of the whole sequence `sequence` is a stretch of.
+    ///   - contigLength: The length of that whole sequence. Frames are counted from its ends, not the stretch's.
     ///   - frame: The current reference frame for coordinate mapping.
     ///   - context: The Core Graphics context to draw into.
     ///   - yOffset: The Y position for the top of the first frame sub-track.
@@ -167,6 +169,8 @@ enum TranslationTrackRenderer {
         frames: [ReadingFrame],
         sequence: String,
         sequenceStart: Int,
+        contigStart: Int = 0,
+        contigLength: Int,
         frame: ReferenceFrame,
         context: CGContext,
         yOffset: CGFloat,
@@ -178,9 +182,12 @@ enum TranslationTrackRenderer {
         let showLetters = pixelsPerBase >= 8
         let font = aminoAcidLetter.font(ofSize: min(10, subTrackHeight * 0.7))
 
-        let translations = TranslationEngine.translateFrames(frames, sequence: sequence, table: table)
+        let translations = frameTranslations(
+            frames, sequence: sequence, sequenceStart: sequenceStart,
+            contigStart: contigStart, contigLength: contigLength, table: table
+        )
 
-        for (i, (readingFrame, protein)) in translations.enumerated() {
+        for (i, translation) in translations.enumerated() {
             let subY = yOffset + CGFloat(i) * (subTrackHeight + subTrackSpacing)
 
             // Draw sub-track background
@@ -191,28 +198,8 @@ enum TranslationTrackRenderer {
             context.setFillColor(NSColor.controlBackgroundColor.withAlphaComponent(0.2).cgColor)
             context.fill(bgRect)
 
-            // Calculate the genomic offset for this frame
-            let frameOffset = readingFrame.offset
-            let isReverse = readingFrame.isReverse
-            let workingStart: Int
-            if isReverse {
-                // For reverse frames, amino acids map from the end of the sequence
-                workingStart = sequenceStart
-            } else {
-                workingStart = sequenceStart + frameOffset
-            }
-
-            // Draw each amino acid
-            for (aaIndex, aa) in protein.enumerated() {
-                let codonGenomicStart: Int
-                if isReverse {
-                    // Reverse frame: codons map from end backward
-                    let seqLen = sequence.count
-                    let codonEndInRC = frameOffset + aaIndex * 3 + 3
-                    codonGenomicStart = sequenceStart + seqLen - codonEndInRC
-                } else {
-                    codonGenomicStart = workingStart + aaIndex * 3
-                }
+            // Draw each amino acid over its codon
+            for (aa, codonGenomicStart) in zip(translation.protein, translation.codonStarts) {
                 let codonGenomicEnd = codonGenomicStart + 3
 
                 // Skip if outside visible window
@@ -262,7 +249,48 @@ enum TranslationTrackRenderer {
             }
 
             // Frame label
-            drawTrackLabel(readingFrame.rawValue, yOffset: subY, trackHeight: subTrackHeight, context: context)
+            drawTrackLabel(translation.frame.rawValue, yOffset: subY, trackHeight: subTrackHeight, context: context)
+        }
+    }
+
+    /// Translates a stretch of a sequence in each requested reading frame and gives the position of each
+    /// amino acid's first codon base. Frames are counted from the whole sequence, not from the stretch:
+    /// frame +n's codons start n - 1 bases after the sequence's first base plus a multiple of 3, and frame
+    /// -n's codons end n - 1 bases before its last base less a multiple of 3, wherever the stretch starts.
+    ///
+    /// - Parameters:
+    ///   - frames: Which reading frames to translate.
+    ///   - sequence: The nucleotides of the stretch.
+    ///   - sequenceStart: The position of the stretch's first base.
+    ///   - contigStart: The position of the whole sequence's first base.
+    ///   - contigLength: The length of the whole sequence.
+    ///   - table: The codon table to use for translation.
+    /// - Returns: For each frame, its protein and the position of each amino acid's first codon base.
+    static func frameTranslations(
+        _ frames: [ReadingFrame],
+        sequence: String,
+        sequenceStart: Int,
+        contigStart: Int = 0,
+        contigLength: Int,
+        table: CodonTable = .standard
+    ) -> [(frame: ReadingFrame, protein: String, codonStarts: [Int])] {
+        let length = sequence.count
+        let basesBefore = sequenceStart - contigStart
+        let basesAfter = contigLength - basesBefore - length
+        let reverseStrand = frames.contains { $0.isReverse } ? TranslationEngine.reverseComplement(sequence) : ""
+        return frames.map { readingFrame in
+            // The frame's offset into the stretch, from its first base (forward) or its last base (reverse).
+            let shift = readingFrame.isReverse ? basesAfter : basesBefore
+            let offset = ((readingFrame.offset - shift) % 3 + 3) % 3
+            let protein = TranslationEngine.translate(
+                readingFrame.isReverse ? reverseStrand : sequence, offset: offset, table: table
+            )
+            let codonStarts = (0..<protein.count).map { index in
+                readingFrame.isReverse
+                    ? sequenceStart + length - offset - 3 * index - 3
+                    : sequenceStart + offset + 3 * index
+            }
+            return (readingFrame, protein, codonStarts)
         }
     }
 
