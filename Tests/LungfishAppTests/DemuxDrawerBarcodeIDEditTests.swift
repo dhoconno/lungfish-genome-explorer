@@ -1,0 +1,113 @@
+// DemuxDrawerBarcodeIDEditTests.swift - A new Barcode ID in the Demux tab does not keep the old barcode's sequence
+// Copyright (c) 2026 Lungfish Contributors
+// SPDX-License-Identifier: MIT
+//
+// Sweep 2026-11-28 lane L9 (DEMUX-DRAWER-ID-KEEPS-SEQUENCE, S3). Changing a row's 5' or 3' Barcode ID kept that end's
+// Sequence cell, so the row showed one barcode's ID beside another's sequence, and Demultiplex… refused in words until
+// the person cleared the cell. A changed ID now empties that end's Sequence cell, and the run fills an empty cell from
+// the kit by the new ID.
+
+import AppKit
+import XCTest
+import LungfishIO
+import LungfishWorkflow
+@testable import LungfishApp
+
+@MainActor
+final class DemuxDrawerBarcodeIDEditTests: XCTestCase {
+    private static let d701 = "ATTACTCG"
+    private static let d702 = "TCCGGAGA"
+
+    /// A Demux tab with one row that holds a barcode and its kit sequence at both ends, the shape Detect's Proceed
+    /// writes for a single-index kit.
+    private func drawerWithOneRow() -> FASTQMetadataDrawerView {
+        let drawer = FASTQMetadataDrawerView()
+        drawer.selectDemuxTab()
+        drawer.applySampleAssignmentsToCurrentStep([
+            FASTQSampleBarcodeAssignment(
+                sampleID: "D701", forwardBarcodeID: "D701", forwardSequence: Self.d701,
+                reverseBarcodeID: "D701", reverseSequence: Self.d701
+            ),
+        ])
+        return drawer
+    }
+
+    /// What the table does when a person ends typing in a cell: it hands the cell's text to its data source.
+    private func type(_ text: String, intoColumn id: String, of drawer: FASTQMetadataDrawerView) throws {
+        func tables(in view: NSView) -> [NSTableView] {
+            ((view as? NSTableView).map { [$0] } ?? []) + view.subviews.flatMap { tables(in: $0) }
+        }
+        let table = try XCTUnwrap(tables(in: drawer).first { $0.tableColumn(withIdentifier: .init("sampleName")) != nil },
+                                  "the Demux tab has no sample table")
+        let column = try XCTUnwrap(table.tableColumn(withIdentifier: .init(id)), "the Demux table has no \(id) column")
+        drawer.tableView(table, setObjectValue: text, for: column, row: 0)
+    }
+
+    private func firstRow(of drawer: FASTQMetadataDrawerView) throws -> FASTQSampleBarcodeAssignment {
+        try XCTUnwrap(drawer.currentMetadata().sampleAssignments.first, "the drawer holds no sample row")
+    }
+
+    func testANew5PrimeBarcodeIDEmptiesThe5PrimeSequenceOnly() throws {
+        let drawer = drawerWithOneRow()
+
+        try type("D702", intoColumn: "forwardBarcodeID", of: drawer)
+
+        let row = try firstRow(of: drawer)
+        XCTAssertEqual(row.forwardBarcodeID, "D702")
+        XCTAssertNil(row.forwardSequence, "the 5' Sequence cell kept \(row.forwardSequence ?? "") beside the new 5' Barcode ID")
+        XCTAssertEqual(row.reverseBarcodeID, "D701", "the 3' Barcode ID changed with the 5' one")
+        XCTAssertEqual(row.reverseSequence, Self.d701, "the 3' Sequence cell changed with the 5' Barcode ID")
+    }
+
+    func testANew3PrimeBarcodeIDEmptiesThe3PrimeSequenceOnly() throws {
+        let drawer = drawerWithOneRow()
+
+        try type("D702", intoColumn: "reverseBarcodeID", of: drawer)
+
+        let row = try firstRow(of: drawer)
+        XCTAssertEqual(row.reverseBarcodeID, "D702")
+        XCTAssertNil(row.reverseSequence, "the 3' Sequence cell kept \(row.reverseSequence ?? "") beside the new 3' Barcode ID")
+        XCTAssertEqual(row.forwardBarcodeID, "D701", "the 5' Barcode ID changed with the 3' one")
+        XCTAssertEqual(row.forwardSequence, Self.d701, "the 5' Sequence cell changed with the 3' Barcode ID")
+    }
+
+    /// An ID cell the person ends editing with the same ID, spaces aside, is no change, so its sequence stays.
+    func testTheSameBarcodeIDTypedAgainKeepsTheSequences() throws {
+        let drawer = drawerWithOneRow()
+
+        try type(" D701 ", intoColumn: "forwardBarcodeID", of: drawer)
+        try type("D701", intoColumn: "reverseBarcodeID", of: drawer)
+
+        let row = try firstRow(of: drawer)
+        XCTAssertEqual(row.forwardSequence, Self.d701)
+        XCTAssertEqual(row.reverseSequence, Self.d701)
+    }
+
+    /// The person's own sequence stays when they type it after the ID, since the ID did not change after it.
+    func testASequenceTypedAfterTheNewBarcodeIDStays() throws {
+        let drawer = drawerWithOneRow()
+
+        try type("D702", intoColumn: "forwardBarcodeID", of: drawer)
+        try type("tccggaga", intoColumn: "forwardSequence", of: drawer)
+
+        XCTAssertEqual(try firstRow(of: drawer).forwardSequence, Self.d702)
+    }
+
+    /// The user effect. With both ends changed to D702, Demultiplex… no longer refuses with D701's sequence in a D702
+    /// row, and the definition it writes holds D702's sequence from the kit.
+    func testTheRunAfterAnIDChangeTakesTheNewBarcodesSequenceFromTheKit() throws {
+        let drawer = drawerWithOneRow()
+        try type("D702", intoColumn: "forwardBarcodeID", of: drawer)
+        try type("D702", intoColumn: "reverseBarcodeID", of: drawer)
+        let step = DemultiplexStep(
+            label: "Plan", barcodeKitID: "truseq-single-a", barcodeLocation: .bothEnds, errorRate: 0.15,
+            sampleAssignments: drawer.currentMetadata().sampleAssignments
+        )
+        let kit = try XCTUnwrap(BarcodeKitRegistry.kit(byID: "truseq-single-a"))
+
+        let definition = try DemultiplexPlanDefinition(step: step, kit: kit)
+
+        XCTAssertTrue(definition.csvText.contains("D701,\(Self.d702),"), "the run did not search D702's sequence: \(definition.csvText)")
+        XCTAssertFalse(definition.csvText.contains(Self.d701), "the run still searches D701's sequence: \(definition.csvText)")
+    }
+}
