@@ -177,4 +177,33 @@ final class NFCoreLaunchStagingTests: XCTestCase {
 
         XCTAssertThrowsError(try NFCoreLaunchStaging.stage(request, in: stagingRoot))
     }
+
+    /// NFCORE-STAGED-COPY-CASE-ONLY-CLASH. `Sample 1.fastq` and `sample 1.fastq` stage as `Sample_1.fastq` and
+    /// `sample_1.fastq`, one file on a volume that ignores case, so the second copy replaced the first and the run
+    /// read the second sample twice and the first not at all.
+    func testStagedCopiesOfNamesThatDifferOnlyInCaseKeepTheirOwnBytes() throws {
+        let first = try write("FIRST-SAMPLE\n", to: tempRoot.appendingPathComponent("a/Sample 1.fastq"))
+        let second = try write("SECOND-SAMPLE\n", to: tempRoot.appendingPathComponent("b/sample 1.fastq"))
+        let workflow = try XCTUnwrap(NFCoreSupportedWorkflowCatalog.workflow(named: "viralrecon"))
+        let request = NFCoreRunRequest(
+            workflow: workflow,
+            version: "3.0.0",
+            executor: .docker,
+            inputURLs: [first, second],
+            outputDirectory: tempRoot.appendingPathComponent("My Results", isDirectory: true),
+            expectedOutputURLs: [],
+            params: [:]
+        )
+        let stagingRoot = tempRoot.appendingPathComponent("stage", isDirectory: true)
+
+        let staged = try NFCoreLaunchStaging.stage(request, in: stagingRoot)
+
+        XCTAssertEqual(staged.inputURLs.count, 2)
+        XCTAssertEqual(
+            Set(staged.inputURLs.map { $0.lastPathComponent.lowercased() }).count, 2,
+            "two staged names that differ only in case are one file on a volume that ignores case"
+        )
+        XCTAssertEqual(try String(contentsOf: staged.inputURLs[0], encoding: .utf8), "FIRST-SAMPLE\n")
+        XCTAssertEqual(try String(contentsOf: staged.inputURLs[1], encoding: .utf8), "SECOND-SAMPLE\n")
+    }
 }
