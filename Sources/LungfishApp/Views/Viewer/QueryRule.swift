@@ -72,9 +72,11 @@ public struct QueryRule: Codable, Sendable, Identifiable {
                 return "\(field)\(op)\(trimmedValue)"
             }
         case .sampleGenotype:
-            let parts = field.split(separator: ".", maxSplits: 1).map(String.init)
-            guard parts.count == 2 else { return nil }
-            return "Sample[\(parts[0])].\(parts[1])\(op)\(trimmedValue)"
+            // The offered fields end in .GT, .AF or .DP, which hold no dot, so the last dot parts the sample name,
+            // and a name such as `HG002.chr20.10.0-10.5Mb` keeps every dot it holds.
+            guard let dot = field.lastIndex(of: "."), dot != field.startIndex,
+                  field.index(after: dot) != field.endIndex else { return nil }
+            return "Sample[\(field[..<dot])].\(field[field.index(after: dot)...])\(op)\(trimmedValue)"
         case .infoField:
             return "\(field)\(op)\(trimmedValue)"
         }

@@ -124,7 +124,7 @@ enum SmartToken: String, CaseIterable, Sendable {
                 || variantTypes.contains("INS") || variantTypes.contains("DEL")
                 || variantTypes.contains("Insertion") || variantTypes.contains("Deletion")
         case .highImpact, .moderateImpact:
-            return !infoKeys.isDisjoint(with: Self.impactKeys)
+            return infoKeys.contains(where: Self.isImpactKey)
         case .rareVariant:
             return !infoKeys.isDisjoint(with: Self.afKeys)
         case .qualityGE30:
@@ -188,6 +188,11 @@ enum SmartToken: String, CaseIterable, Sendable {
         "IMPACT", "impact", "ANN_IMPACT", "CSQ_IMPACT",
     ]
 
+    /// True when `key` is one of `impactKeys` in any letter case, the way the typed impact filter and the tables read it.
+    static func isImpactKey(_ key: String) -> Bool {
+        impactKeys.contains { $0.caseInsensitiveCompare(key) == .orderedSame }
+    }
+
     /// Recognized INFO keys for annotated consequence terms.
     static let consequenceKeys: Set<String> = [
         "CSQ_Consequence", "ANN_Consequence", "Consequence", "consequence",
@@ -236,7 +241,7 @@ enum SmartToken: String, CaseIterable, Sendable {
         case .highImpact:
             // Every impact key the file lists, in one fixed order. A Set iterates in an order seeded per process, so
             // taking its first match filtered on ANN_IMPACT in one launch and on CSQ_IMPACT in the next.
-            let present = Self.impactKeys.filter { infoKeys.contains($0) }.sorted()
+            let present = infoKeys.filter(Self.isImpactKey).sorted()
             guard let key = present.first else { return [] }
             return [.infoFilters([
                 VariantDatabase.InfoFilter(key: key, op: .eq, value: "HIGH", alsoKeys: Array(present.dropFirst())),

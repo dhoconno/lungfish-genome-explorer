@@ -944,11 +944,9 @@ extension AnnotationTableDrawerView {
     }
 
     func filterModerateOrHigherImpact(_ results: [AnnotationSearchIndex.SearchResult]) -> [AnnotationSearchIndex.SearchResult] {
-        let impactKeys = SmartToken.impactKeys
         return results.filter { result in
             guard let info = result.infoDict else { return false }
-            for key in impactKeys {
-                guard let raw = info[key], !raw.isEmpty else { continue }
+            for (key, raw) in info where SmartToken.isImpactKey(key) && !raw.isEmpty {
                 let value = raw.uppercased()
                 if value.contains("HIGH") || value.contains("MODERATE") {
                     return true
