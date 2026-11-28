@@ -379,6 +379,27 @@ final class MSAViewportInteractionTests: XCTestCase {
         XCTAssertEqual(request?.selectedRowCount, 3)
     }
 
+    /// The cell an alignment selects when it opens is where the cursor starts, not a choice, so Export Alignment
+    /// asks for the whole alignment until the person selects something (MSA-EXPORT-DEFAULTS-TO-ONE-ROW).
+    func testExportAlignmentOnAFreshlyOpenedAlignmentAsksForTheWholeAlignment() async throws {
+        let controller = try await controller()
+        var request: MultipleSequenceAlignmentExportRequest?
+        controller.onExportAlignmentRequested = { request = $0 }
+        let export = try XCTUnwrap(controller.selectionContextMenu().items.first { $0.title == "Export Alignment…" })
+        let action = try XCTUnwrap(export.action)
+        XCTAssertTrue(NSApplication.shared.sendAction(action, to: export.target, from: export))
+        XCTAssertNil(request?.rows, "the open's own first cell chooses no rows")
+        XCTAssertNil(request?.columns, "the open's own first cell chooses no columns")
+        XCTAssertEqual(request?.selectedRowCount, 0)
+        XCTAssertEqual(request?.totalRowCount, 3)
+        controller.testingSelect(row: 1, displayedColumn: 2)
+        XCTAssertTrue(NSApplication.shared.sendAction(action, to: export.target, from: export))
+        let rows = try XCTUnwrap(controller.bundle?.rows)
+        XCTAssertEqual(request?.rows, rows[1].id, "a cell the person selects still exports as chosen")
+        XCTAssertEqual(request?.columns, "3-3")
+        XCTAssertEqual(request?.selectedRowCount, 1)
+    }
+
     func testAnnotationAccessibilityOverlayDoesNotSwallowModifiedRowClicks() async throws {
         let controller = try await controller()
         try controller.testingAddAnnotationFromSelection(name: "feature", type: "gene")

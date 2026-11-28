@@ -87,6 +87,18 @@ final class MSAAlignmentExportSheetTests: XCTestCase {
         XCTAssertTrue(arguments.contains("10-40"))
     }
 
+    @MainActor
+    func testTheSelectedScopeSaysOneRowInTheSingular() {
+        func label(rows: Int) -> String {
+            MSAAlignmentExportModel(
+                name: "Subset", estimatedBytes: 100, hasSelection: true,
+                selectedRowCount: rows, totalRowCount: 3
+            ).selectedScopeLabel
+        }
+        XCTAssertEqual(label(rows: 1), "Selected subalignment (1 row)")
+        XCTAssertEqual(label(rows: 2), "Selected subalignment (2 rows)")
+    }
+
     func testClipboardIsUnavailableAboveTheCap() {
         XCTAssertTrue(MSAAlignmentExportSheet.isClipboardAvailable(estimatedBytes: 4_000_000))
         XCTAssertFalse(MSAAlignmentExportSheet.isClipboardAvailable(estimatedBytes: 6_000_000))
