@@ -155,22 +155,25 @@ package enum NFCoreLaunchStaging {
     }
 
     /// Copies `url` into `stagingRoot` under a whitespace-free, unique name.
+    ///
+    /// `usedNames` holds the names in lowercase. APFS and ExFAT ignore letter case, so `Sample_1.fastq` and
+    /// `sample_1.fastq` are one file there, and the second copy would replace the first.
     private static func copy(
         _ url: URL,
         into stagingRoot: URL,
         usedNames: inout Set<String>
     ) throws -> URL {
         var name = sanitized(url.lastPathComponent)
-        if usedNames.contains(name) {
+        if usedNames.contains(name.lowercased()) {
             let base = (name as NSString).deletingPathExtension
             let ext = (name as NSString).pathExtension
             var index = 2
             repeat {
                 name = ext.isEmpty ? "\(base)_\(index)" : "\(base)_\(index).\(ext)"
                 index += 1
-            } while usedNames.contains(name)
+            } while usedNames.contains(name.lowercased())
         }
-        usedNames.insert(name)
+        usedNames.insert(name.lowercased())
 
         let destination = stagingRoot.appendingPathComponent(name)
         try? FileManager.default.removeItem(at: destination)
