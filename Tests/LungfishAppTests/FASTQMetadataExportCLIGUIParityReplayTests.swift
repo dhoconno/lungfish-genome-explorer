@@ -69,8 +69,9 @@ final class FASTQMetadataExportCLIGUIParityReplayTests: XCTestCase {
     static let holdFileVariable = "LUNGFISH_VIEWER_EXPORT_HOLD_FILE"
     static let fullSheet = "sample_id,sample_name,barcode_5p,forward_sequence,barcode_3p,reverse_sequence,Batch,Cohort\n"
         + "S1,Alpha,BC01,ACGT,BC02,TGCA,b1,case\nS2,,BC03,,BC04,,,\n"
+    /// The edit of row 0's 5' Barcode ID empties its 5' Sequence cell (DEMUX-DRAWER-ID-KEEPS-SEQUENCE).
     static let editedFullSheet = "sample_id,sample_name,barcode_5p,forward_sequence,barcode_3p,reverse_sequence,Batch,Cohort\n"
-        + "S1,Edited,BC09,ACGT,BC02,TGCA,b1,case\nS2,,BC03,,BC04,,,\n"
+        + "S1,Edited,BC09,,BC02,TGCA,b1,case\nS2,,BC03,,BC04,,,\n"
 
     private var scratch: URL!
     private var harness: RouteParityHarness!

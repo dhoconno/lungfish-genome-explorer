@@ -155,9 +155,10 @@ final class ViewerFileExportPinTests: XCTestCase {
 
         """
 
+    /// The edit of row 0's 5' Barcode ID empties its 5' Sequence cell (DEMUX-DRAWER-ID-KEEPS-SEQUENCE).
     private static let editedFullSheet = """
         sample_id,sample_name,barcode_5p,forward_sequence,barcode_3p,reverse_sequence,Batch,Cohort
-        S1,Edited,BC09,ACGT,BC02,TGCA,b1,case
+        S1,Edited,BC09,,BC02,TGCA,b1,case
         S2,,BC03,,BC04,,,
 
         """
