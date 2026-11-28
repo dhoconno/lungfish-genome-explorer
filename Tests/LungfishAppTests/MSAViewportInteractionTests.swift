@@ -405,6 +405,26 @@ final class MSAViewportInteractionTests: XCTestCase {
         XCTAssertEqual(request?.selectedRowCount, 1)
     }
 
+    /// A block the person selects in the first row still exports as chosen. Only a single residue asks for the whole alignment.
+    func testExportAlignmentKeepsABlockSelectedInTheFirstRow() async throws {
+        let controller = try await controller()
+        var request: MultipleSequenceAlignmentExportRequest?
+        controller.onExportAlignmentRequested = { request = $0 }
+        let export = try XCTUnwrap(controller.selectionContextMenu().items.first { $0.title == "Export Alignment…" })
+        let action = try XCTUnwrap(export.action)
+        let rows = try XCTUnwrap(controller.bundle?.rows)
+        controller.testingSelectBlock(rowRange: 0...0, displayedColumnRange: 0...1)
+        XCTAssertTrue(NSApplication.shared.sendAction(action, to: export.target, from: export))
+        XCTAssertEqual(request?.rows, rows[0].id, "two cells in the first row are a choice")
+        XCTAssertEqual(request?.columns, "1-2")
+        XCTAssertEqual(request?.selectedRowCount, 1)
+        controller.testingSelectBlock(rowRange: 0...0, displayedColumnRange: 1...2)
+        XCTAssertTrue(NSApplication.shared.sendAction(action, to: export.target, from: export))
+        XCTAssertEqual(request?.rows, rows[0].id)
+        XCTAssertEqual(request?.columns, "2-3")
+        XCTAssertEqual(request?.selectedRowCount, 1)
+    }
+
     func testAnnotationAccessibilityOverlayDoesNotSwallowModifiedRowClicks() async throws {
         let controller = try await controller()
         try controller.testingAddAnnotationFromSelection(name: "feature", type: "gene")
