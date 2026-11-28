@@ -86,6 +86,9 @@ final class GenBankWriterINSDCKeyTests: XCTestCase {
         XCTAssertTrue(text.contains("\n     contaminant_match 21..30\n"), text)
         let reread = try XCTUnwrap(GenBankReader(url: url).readAllSync().first)
         XCTAssertEqual(reread.annotations.map(\.type), types)
+        XCTAssertEqual(reread.annotations.map { annotation in annotation.intervals.map { [$0.start, $0.end] } },
+                       annotations.map { annotation in annotation.intervals.map { [$0.start, $0.end] } },
+                       "a key longer than the column must not move the location")
     }
 
     // MARK: - Helpers

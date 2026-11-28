@@ -37,6 +37,10 @@ public enum PrimalSchemeOrderSheet {
 
   /// Quoting alone does not stop spreadsheet formula evaluation. Prefix cells
   /// whose first non-whitespace character is a formula trigger with an apostrophe.
+  /// The strand cell (`+` or `-`) keeps its apostrophe here on purpose, unlike `ordering.csv` and the scheme sheet.
+  /// `PrimerAnalysisViewerSnapshot` compares a stored `ordering-v1.csv` byte for byte with a new one made from the
+  /// stored BED, so a plain strand cell needs a viewer that reads both forms and a schema version that says which
+  /// form a stored sheet holds. Row PRIMER-ORDER-CSV-STRAND-APOSTROPHE.
   private static func escapedCell(_ value: String) -> String {
     let first = value.trimmingCharacters(in: .whitespacesAndNewlines).first
     let safe = first.map { "=+-@".contains($0) } == true ? "'" + value : value

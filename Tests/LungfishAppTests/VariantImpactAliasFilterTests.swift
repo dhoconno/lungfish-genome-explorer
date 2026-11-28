@@ -144,6 +144,24 @@ final class VariantImpactAliasFilterTests: XCTestCase {
             typedCount("impact=HIGH", in: database), Self.bcftoolsEitherKeyOfMixedAndExact, "logical key, bcftools either key")
     }
 
+    /// The High Impact chip filters on the keys the file lists, so it counts what a typed `impact=HIGH` counts, in
+    /// whatever case the file writes them. `bcftools view -H -i 'INFO/Impact="HIGH" || INFO/CSQ_IMPACT="HIGH"'` prints 2.
+    func testTheHighImpactChipFilterCountsWhatATypedImpactFilterCounts() throws {
+        let cases: [(vcf: String, name: String, expected: Int)] = [
+            (Self.mixedCaseKeyVCF, "chip-mixed-case", Self.bcftoolsMixedCaseKey),
+            (Self.mixedAndExactKeysVCF, "chip-mixed-and-exact", Self.bcftoolsEitherKeyOfMixedAndExact),
+        ]
+        for item in cases {
+            let database = try VariantDatabase(url: try importDatabase(item.vcf, name: item.name))
+            let keys = Set(database.infoKeys().map { $0.key })
+            guard case .infoFilters(let filters) = try XCTUnwrap(SmartToken.highImpact.filterEffects(infoKeys: keys).first) else {
+                return XCTFail("Expected .infoFilters for \(item.name)")
+            }
+            XCTAssertEqual(database.queryForTable(infoFilters: filters).count, item.expected, "chip filter, \(item.name)")
+            XCTAssertEqual(typedCount("impact=HIGH", in: database), item.expected, "typed filter, \(item.name)")
+        }
+    }
+
     // MARK: - Helpers
 
     /// The number of variants the filter bar finds for `text` in `database`.
