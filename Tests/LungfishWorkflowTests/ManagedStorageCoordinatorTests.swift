@@ -317,6 +317,42 @@ final class ManagedStorageCoordinatorTests: XCTestCase {
         XCTAssertEqual(try? Data(contentsOf: newViral), Data("viral".utf8))
     }
 
+    /// An old `databases` folder that is a link into a store other roots read is removed as a link, as before the fix,
+    /// and the cleanup never walks into the store, even where the new root holds the same database.
+    func testRemoveOldLocalCopiesRemovesALinkedDatabasesFolderAsALinkOnly() async throws {
+        let home = tempDir.appendingPathComponent("home", isDirectory: true)
+        let oldRoot = tempDir.appendingPathComponent("old-root", isDirectory: true)
+        let newRoot = tempDir.appendingPathComponent("new-root", isDirectory: true)
+        let store = tempDir.appendingPathComponent("shared-store", isDirectory: true)
+        let configStore = ManagedStorageConfigStore(homeDirectory: home, environmentProvider: { [:] })
+        try configStore.setActiveRoot(oldRoot)
+        let shared = store.appendingPathComponent("human-scrubber/human_filter.db")
+        let copied = ManagedStorageLocation(rootURL: newRoot).databaseRootURL.appendingPathComponent("human-scrubber/human_filter.db")
+        for file in [shared, copied] {
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("payload".utf8).write(to: file)
+        }
+        let oldLink = ManagedStorageLocation(rootURL: oldRoot).databaseRootURL
+        try FileManager.default.createDirectory(at: oldRoot, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(atPath: oldLink.path, withDestinationPath: store.path)
+
+        let coordinator = ManagedStorageCoordinator(
+            configStore: configStore,
+            validator: { ManagedStorageLocation(rootURL: $0) },
+            databaseMigrator: { _, _ in },
+            toolInstaller: { _ in },
+            verifier: { _ in }
+        )
+
+        try requireContainedStorage(configStore, destination: newRoot)
+        try await coordinator.changeLocation(to: newRoot)
+        try requireContainedStorage(configStore)
+        try await coordinator.removeOldLocalCopies()
+
+        XCTAssertNil(try? FileManager.default.destinationOfSymbolicLink(atPath: oldLink.path), "the old link is gone")
+        XCTAssertEqual(try? Data(contentsOf: shared), Data("payload".utf8), "and the store it pointed at is whole")
+    }
+
     func testChangeLocationCarriesDependencyReceiptToTheNewRoot() async throws {
         let home = tempDir.appendingPathComponent("home", isDirectory: true)
         let oldRoot = tempDir.appendingPathComponent("old-root", isDirectory: true)
