@@ -380,7 +380,7 @@ final class MSAViewportInteractionTests: XCTestCase {
     }
 
     /// The cell an alignment selects when it opens is where the cursor starts, not a choice, so Export Alignment
-    /// asks for the whole alignment until the person selects something (MSA-EXPORT-DEFAULTS-TO-ONE-ROW).
+    /// asks for the whole alignment until the person selects more than one cell (MSA-EXPORT-DEFAULTS-TO-ONE-ROW).
     func testExportAlignmentOnAFreshlyOpenedAlignmentAsksForTheWholeAlignment() async throws {
         let controller = try await controller()
         var request: MultipleSequenceAlignmentExportRequest?
@@ -394,9 +394,14 @@ final class MSAViewportInteractionTests: XCTestCase {
         XCTAssertEqual(request?.totalRowCount, 3)
         controller.testingSelect(row: 1, displayedColumn: 2)
         XCTAssertTrue(NSApplication.shared.sendAction(action, to: export.target, from: export))
+        XCTAssertNil(request?.rows, "one residue the person clicks is where the cursor sits, not a subalignment")
+        XCTAssertNil(request?.columns)
+        XCTAssertEqual(request?.selectedRowCount, 0)
+        controller.testingSelectBlock(rowRange: 1...1, displayedColumnRange: 2...3)
+        XCTAssertTrue(NSApplication.shared.sendAction(action, to: export.target, from: export))
         let rows = try XCTUnwrap(controller.bundle?.rows)
-        XCTAssertEqual(request?.rows, rows[1].id, "a cell the person selects still exports as chosen")
-        XCTAssertEqual(request?.columns, "3-3")
+        XCTAssertEqual(request?.rows, rows[1].id, "a block the person selects still exports as chosen")
+        XCTAssertEqual(request?.columns, "3-4")
         XCTAssertEqual(request?.selectedRowCount, 1)
     }
 
