@@ -187,10 +187,30 @@ final class PrimerOrderSheetWriterTests: XCTestCase {
     XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path), ["ordering.csv"])
   }
 
-  private func oligo(_ id: String, pool: String) -> PrimerOrderOligo {
+  /// Row PRIMER-ORDER-CSV-STRAND-APOSTROPHE. The formula guard put an apostrophe before every cell that starts with
+  /// `=`, `+`, `-` or `@`, so a strand cell read `'+` and a script could not match it. A strand cell is exactly `+`
+  /// or `-`, which no spreadsheet reads as a formula, so it prints plain. Any other cell that starts with a trigger
+  /// keeps its apostrophe.
+  func testStrandCellsPrintPlainAndOtherTriggerCellsKeepTheApostrophe() async throws {
+    let directory = try temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let oligos = [oligo("fwd", pool: "Pool_1", strand: "+"),
+      oligo("rev", pool: "Pool_1", strand: "-", name: "-rev_RIGHT_1")]
+    _ = try await PrimerOrderSheetWriter.write(oligos: oligos, metadata: .init(),
+      selection: selection(oligos), to: directory)
+    let csv = try String(contentsOf: directory.appendingPathComponent("ordering.csv"), encoding: .utf8)
+    let lines = csv.components(separatedBy: "\r\n").filter { !$0.isEmpty }
+    func cells(_ line: String) -> [String] { line.dropFirst().dropLast().components(separatedBy: "\",\"") }
+    let strand = try XCTUnwrap(cells(lines[0]).firstIndex(of: "Strand"))
+    let strandByName = Dictionary(uniqueKeysWithValues: lines.dropFirst().map(cells).map { ($0[1], $0[strand]) })
+    XCTAssertEqual(strandByName["fwd_RIGHT_1"], "+")
+    XCTAssertEqual(strandByName["'-rev_RIGHT_1"], "-", "the dash name keeps its guard and its strand prints plain")
+  }
+
+  private func oligo(_ id: String, pool: String, strand: String = "-", name: String? = nil) -> PrimerOrderOligo {
     .init(primerID: id, targetID: "target-\(id)", sourceResultID: "result-\(id)", schemeLabel: "Scheme \(id)",
-      poolName: pool, pool: 1, referenceID: "reference-\(id)", name: "\(id)_RIGHT_1", sequence: "ACGTRYSW",
-      start: 10, end: 18, strand: "-", ampliconIDs: ["amplicon-\(id)"],
+      poolName: pool, pool: 1, referenceID: "reference-\(id)", name: name ?? "\(id)_RIGHT_1", sequence: "ACGTRYSW",
+      start: 10, end: 18, strand: strand, ampliconIDs: ["amplicon-\(id)"],
       compatibility: .init(matchingRows: 1, assessableRows: 2, totalRows: 3))
   }
 

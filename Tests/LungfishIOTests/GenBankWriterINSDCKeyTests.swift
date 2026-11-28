@@ -64,6 +64,32 @@ final class GenBankWriterINSDCKeyTests: XCTestCase {
         }
     }
 
+    /// Row GENBANK-KEY-COLUMN-CUT. `restriction_site` has 16 characters and `contaminant_match` has 17, and the key
+    /// column holds 15, so the column cut them to `restriction_sit` and `contaminant_mat`, and a re-read gave
+    /// `misc_feature` with no word. A key longer than the column prints whole, with one space before the location.
+    func testAKeyLongerThanTheKeyColumnPrintsWholeAndReadsBackAsItsType() throws {
+        let types: [AnnotationType] = [.restrictionSite, .contaminantMatch]
+        let annotations = types.enumerated().map { index, type in
+            SequenceAnnotation(
+                type: type, name: "a\(index)", chromosome: "chr1",
+                start: index * 20, end: index * 20 + 10, strand: .forward
+            )
+        }
+        let record = GenBankRecord(
+            sequence: try Sequence(name: "chr1", alphabet: .dna, bases: String(repeating: "A", count: 100)),
+            annotations: annotations,
+            locus: LocusInfo(name: "chr1", length: 100, moleculeType: .dna, topology: .linear)
+        )
+        let url = folder.appendingPathComponent("long-key.gb")
+        try GenBankWriter(url: url).write([record])
+
+        let text = try String(contentsOf: url, encoding: .utf8)
+        XCTAssertTrue(text.contains("\n     restriction_site 1..10\n"), text)
+        XCTAssertTrue(text.contains("\n     contaminant_match 21..30\n"), text)
+        let reread = try XCTUnwrap(GenBankReader(url: url).readAllSync().first)
+        XCTAssertEqual(reread.annotations.map(\.type), types)
+    }
+
     // MARK: - Helpers
 
     private static func annotation(of type: AnnotationType) -> SequenceAnnotation {

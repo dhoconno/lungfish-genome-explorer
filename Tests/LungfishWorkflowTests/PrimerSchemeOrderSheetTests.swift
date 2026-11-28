@@ -22,6 +22,19 @@ final class PrimerSchemeOrderSheetTests: XCTestCase {
     XCTAssertEqual(Set(rows.map(\.assayID)), Set([fixture.selectedAssay, fixture.alternativeAssay]))
   }
 
+  /// Row PRIMER-ORDER-CSV-STRAND-APOSTROPHE. The scheme sheet's strand cell is exactly `+` or `-`, so it prints plain,
+  /// with no apostrophe before it.
+  func testStrandCellsPrintAsPlusAndMinusWithNoApostrophe() throws {
+    let fixture = makeDocument()
+    let rows = try PrimerSchemeOrderSheet.rows(from: fixture.document,
+      selection: .selectedAssays([fixture.selectedAssay]))
+    let csv = String(decoding: try PrimerSchemeOrderSheet.csv(rows: rows), as: UTF8.self)
+    let lines = csv.components(separatedBy: "\r\n").filter { !$0.isEmpty }
+    func cells(_ line: String) -> [String] { line.dropFirst().dropLast().components(separatedBy: "\",\"") }
+    let strand = try XCTUnwrap(cells(lines[0]).firstIndex(of: "Strand"))
+    XCTAssertEqual(lines.dropFirst().map { cells($0)[strand] }, ["+", "-", "-"], "forward, probe and reverse oligos")
+  }
+
   func testExplicitEmptySelectionIsRejectedInsteadOfUsingVisibleRows() {
     let fixture = makeDocument()
     XCTAssertThrowsError(try PrimerSchemeOrderSheet.rows(from: fixture.document,
