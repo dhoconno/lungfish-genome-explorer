@@ -48,11 +48,15 @@ final class ReadStyleSectionNoAssumedLengthTests: XCTestCase {
     /// `supplementary` adds that many supplementary records (flag 2048) over the same 1,000 bases. `samtools coverage`
     /// counts them unless it is told to leave them out, as the mapping table's pass does, so 2 of them give 12.0 for
     /// the default flags and 10.0 for the table's.
-    private func makeFixture(writeBAM: Bool, mappedRecords: Int64, supplementary: Int = 0) async throws -> Fixture {
+    ///
+    /// `linkedBAM` links that file by its absolute path, outside the bundle folder, in place of the BAM inside the bundle.
+    private func makeFixture(
+        writeBAM: Bool, mappedRecords: Int64, supplementary: Int = 0, linkedBAM: URL? = nil
+    ) async throws -> Fixture {
         let bundleURL = tempDir.appendingPathComponent("Fixture.lungfishref", isDirectory: true)
         let alignments = bundleURL.appendingPathComponent("alignments", isDirectory: true)
         try FileManager.default.createDirectory(at: alignments, withIntermediateDirectories: true)
-        let bam = alignments.appendingPathComponent("fixture.sorted.bam")
+        let bam = linkedBAM ?? alignments.appendingPathComponent("fixture.sorted.bam")
         if writeBAM {
             let sequence = String(repeating: "A", count: 10_000)
             let qualities = String(repeating: "I", count: 10_000)
@@ -77,8 +81,8 @@ final class ReadStyleSectionNoAssumedLengthTests: XCTestCase {
             alignments: [
                 AlignmentTrackInfo(
                     id: "aln", name: "Fixture",
-                    sourcePath: "alignments/fixture.sorted.bam",
-                    indexPath: "alignments/fixture.sorted.bam.bai",
+                    sourcePath: linkedBAM?.path ?? "alignments/fixture.sorted.bam",
+                    indexPath: linkedBAM.map { $0.path + ".bai" } ?? "alignments/fixture.sorted.bam.bai",
                     metadataDBPath: "alignments/fixture.stats.db"
                 ),
             ]
@@ -147,5 +151,26 @@ final class ReadStyleSectionNoAssumedLengthTests: XCTestCase {
 
         await viewModel.meanDepthTask?.value
         XCTAssertNil(viewModel.chromosomeStats.first?.estimatedCoverage, "a measurement that failed leaves no row")
+    }
+
+    /// DEPTH-LINKED-BAM-NO-ROW. A bundle that links its BAM by an absolute path outside the bundle folder had that path
+    /// joined onto the bundle folder, so the measurement ran on a file that is not there and no row showed. The bundle's
+    /// own resolver gives the file. The BAM here is an empty stand-in, so the test reads the file the measurement is
+    /// pointed at and needs no samtools result.
+    func testTheMeasurementReadsABAMLinkedByAbsolutePathOutsideTheBundle() async throws {
+        let linked = tempDir.appendingPathComponent("elsewhere/linked.sorted.bam")
+        try FileManager.default.createDirectory(at: linked.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data().write(to: linked)
+        let fixture = try await makeFixture(writeBAM: false, mappedRecords: 10, linkedBAM: linked)
+
+        let viewModel = ReadStyleSectionViewModel()
+        viewModel.loadStatistics(from: fixture.bundle)
+        XCTAssertEqual(viewModel.chromosomeStats.count, 1)
+        XCTAssertEqual(
+            viewModel.chromosomeStats.first?.alignmentURL?.standardizedFileURL.path, linked.standardizedFileURL.path,
+            "the measurement reads the linked file, not the bundle folder joined with the linked path"
+        )
+
+        await viewModel.meanDepthTask?.value
     }
 }
