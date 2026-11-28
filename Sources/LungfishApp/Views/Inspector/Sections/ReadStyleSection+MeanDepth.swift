@@ -46,8 +46,10 @@ public struct ChromosomeReadStat: Identifiable {
 
 extension ReadStyleSectionViewModel {
     /// A one-sequence bundle shows its mean depth. It is measured off the main thread, so none shows until it returns,
-    /// and none where it cannot be measured. `stats` gains the alignment file the figure is measured from. The run is kept
-    /// in `meanDepthTask`: a new run cancels the earlier one, and a run that was cancelled writes nothing.
+    /// and none where it cannot be measured. `stats` gains the alignment file the figure is measured from, which the
+    /// bundle's own resolver gives, so a BAM linked by an absolute path or found by its bookmark is the file measured
+    /// (DEPTH-LINKED-BAM-NO-ROW). The run is kept in `meanDepthTask`: a new run cancels the earlier one, and a run that
+    /// was cancelled writes nothing.
     func startMeanDepthMeasurement(
         for stats: inout [ChromosomeReadStat],
         databases: [(trackID: String, db: AlignmentMetadataDatabase)],
@@ -56,8 +58,9 @@ extension ReadStyleSectionViewModel {
     ) {
         guard stats.count == 1, let only = stats.first,
               let source = databases.first(where: { countedTrackIDs.contains($0.trackID) && !$0.db.chromosomeStats().isEmpty }),
-              let track = bundle.alignmentTrack(id: source.trackID) else { return }
-        let alignmentURL = bundle.url.appendingPathComponent(track.sourcePath)
+              let track = bundle.alignmentTrack(id: source.trackID),
+              let path = try? bundle.resolveAlignmentPath(track) else { return }
+        let alignmentURL = URL(fileURLWithPath: path)
         let chromosome = only.chromosome
         stats = [ChromosomeReadStat(
             chromosome: chromosome, length: only.length, mappedReads: only.mappedReads,
