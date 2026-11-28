@@ -579,6 +579,41 @@ final class VariantTableEnhancementTests: XCTestCase {
         XCTAssertTrue(SmartToken.highImpact.filterEffects(infoKeys: ["DP"]).isEmpty)
     }
 
+    func testImpactChipsAreOfferedForAnImpactKeyOfAnyCase() {
+        // The typed impact filter and the tables read impact keys without case, so a file whose key is `Impact` offers the chips.
+        for key in ["Impact", "impact", "IMPACT", "Ann_Impact", "csq_impact"] {
+            XCTAssertTrue(SmartToken.highImpact.isAvailable(infoKeys: [key], variantTypes: [], hasGenotypes: false), key)
+            XCTAssertTrue(SmartToken.moderateImpact.isAvailable(infoKeys: [key], variantTypes: [], hasGenotypes: false), key)
+        }
+        XCTAssertFalse(SmartToken.highImpact.isAvailable(infoKeys: ["DP", "Impacted"], variantTypes: [], hasGenotypes: false))
+    }
+
+    func testHighImpactTokenFiltersEveryImpactKeyWhateverItsCase() throws {
+        let both = SmartToken.highImpact.filterEffects(infoKeys: ["Impact", "CSQ_IMPACT", "DP"])
+        XCTAssertEqual(both.count, 1)
+        guard case .infoFilters(let filters) = try XCTUnwrap(both.first) else { return XCTFail("Expected .infoFilters") }
+        let filter = try XCTUnwrap(filters.first)
+        XCTAssertEqual(filter.key, "CSQ_IMPACT")
+        XCTAssertEqual(filter.alsoKeys, ["Impact"])
+        XCTAssertEqual(filter.op, .eq)
+        XCTAssertEqual(filter.value, "HIGH")
+
+        let only = SmartToken.highImpact.filterEffects(infoKeys: ["Impact", "DP"])
+        guard case .infoFilters(let single) = try XCTUnwrap(only.first) else { return XCTFail("Expected .infoFilters") }
+        XCTAssertEqual(single.first?.key, "Impact")
+        XCTAssertEqual(single.first?.alsoKeys, [])
+    }
+
+    func testModerateImpactPostFilterReadsAnImpactKeyOfAnyCase() {
+        func row(_ info: [String: String]) -> AnnotationSearchIndex.SearchResult {
+            AnnotationSearchIndex.SearchResult(
+                name: ".", chromosome: "c", start: 1, end: 2, trackId: "t", type: "SNP", ref: "A", alt: "G", infoDict: info
+            )
+        }
+        let rows = [row(["Impact": "MODERATE"]), row(["Impact": "HIGH"]), row(["Impact": "LOW"]), row(["DP": "9"])]
+        XCTAssertEqual(filterModerateOrHigherImpactOffMain(rows).count, 2, "Impact=MODERATE and Impact=HIGH stay")
+    }
+
     func testWithinSampleAFTokenLabelsMatchInclusiveBounds() {
         XCTAssertEqual(SmartToken.minorVariant.label, "Minor (≤20%)")
         XCTAssertEqual(SmartToken.mixedInfection.label, "Mixed (20-80%)")

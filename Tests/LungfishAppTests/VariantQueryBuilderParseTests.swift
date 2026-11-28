@@ -126,6 +126,33 @@ final class VariantQueryBuilderParseTests: XCTestCase {
         XCTAssertEqual(roundTripped, original)
     }
 
+    // MARK: - Sample names that hold dots (QUERY-SAMPLE-NAME-DOT)
+
+    func testSampleGenotypeRuleKeepsADottedSampleNameWhole() {
+        // The HG002 demo names its sample `HG002.chr20.10.0-10.5Mb`. The builder offers `<sample>.GT`, `.AF` and `.DP`,
+        // none of which hold a dot, so the field splits at its last dot and the sample keeps every dot it holds.
+        let af = QueryRule(category: .sampleGenotype, field: "HG002.chr20.10.0-10.5Mb.AF", op: ">", value: "0.5")
+        XCTAssertEqual(af.toFilterClause(), "Sample[HG002.chr20.10.0-10.5Mb].AF>0.5")
+        let gt = QueryRule(category: .sampleGenotype, field: "HG002.chr20.10.0-10.5Mb.GT", op: "=", value: "1/1")
+        XCTAssertEqual(gt.toFilterClause(), "Sample[HG002.chr20.10.0-10.5Mb].GT=1/1")
+        let plain = QueryRule(category: .sampleGenotype, field: "NA12878.DP", op: ">=", value: "10")
+        XCTAssertEqual(plain.toFilterClause(), "Sample[NA12878].DP>=10")
+    }
+
+    func testDottedSampleNameRoundTripsThroughTheBuilder() {
+        let clause = "Sample[HG002.chr20.10.0-10.5Mb].AF>0.5"
+        let rules = VariantQueryBuilderView.parseInitialRules(from: clause)
+        XCTAssertEqual(rules.count, 1)
+        XCTAssertEqual(rules.first?.field, "HG002.chr20.10.0-10.5Mb.AF")
+        XCTAssertEqual(rules.first?.toFilterClause(), clause)
+    }
+
+    func testSampleGenotypeRuleWithNoSampleOrNoSuffixBuildsNoClause() {
+        XCTAssertNil(QueryRule(category: .sampleGenotype, field: "GT", op: "=", value: "1/1").toFilterClause())
+        XCTAssertNil(QueryRule(category: .sampleGenotype, field: "NA12878.", op: "=", value: "1/1").toFilterClause())
+        XCTAssertNil(QueryRule(category: .sampleGenotype, field: ".GT", op: "=", value: "1/1").toFilterClause())
+    }
+
     // MARK: - Preset logic normalization
 
     func testMatchAnyPresetLogicNormalizesToMatchAll() {
