@@ -243,6 +243,80 @@ final class ManagedStorageCoordinatorTests: XCTestCase {
         XCTAssertNil(config.migrationState)
     }
 
+    /// STORAGE-MOVE-DATABASES-NOT-COPIED. A move copies only the managed read removal data, so the cleanup must leave
+    /// every database the new root does not hold, such as a Kraken 2 database, where it was.
+    func testRemoveOldLocalCopiesKeepsDatabasesTheNewRootDoesNotHold() async throws {
+        let home = tempDir.appendingPathComponent("home", isDirectory: true)
+        let oldRoot = tempDir.appendingPathComponent("old-root", isDirectory: true)
+        let newRoot = tempDir.appendingPathComponent("new-root", isDirectory: true)
+        let configStore = ManagedStorageConfigStore(homeDirectory: home, environmentProvider: { [:] })
+        try configStore.setActiveRoot(oldRoot)
+        let oldDatabases = ManagedStorageLocation(rootURL: oldRoot).databaseRootURL
+        let migrated = oldDatabases.appendingPathComponent("human-scrubber/human_filter.db")
+        let kraken = oldDatabases.appendingPathComponent("kraken2/standard/hash.k2d")
+        for file in [migrated, kraken] {
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("payload".utf8).write(to: file)
+        }
+
+        let coordinator = ManagedStorageCoordinator(
+            configStore: configStore,
+            validator: { ManagedStorageLocation(rootURL: $0) },
+            databaseMigrator: { from, to in
+                // As `DatabaseRegistry.copyManagedDatabases`, copy the managed id and nothing else.
+                try FileManager.default.createDirectory(at: to, withIntermediateDirectories: true)
+                try FileManager.default.copyItem(
+                    at: from.appendingPathComponent("human-scrubber"), to: to.appendingPathComponent("human-scrubber"))
+            },
+            toolInstaller: { _ in },
+            verifier: { _ in }
+        )
+
+        try requireContainedStorage(configStore, destination: newRoot)
+        try await coordinator.changeLocation(to: newRoot)
+        try requireContainedStorage(configStore)
+        try await coordinator.removeOldLocalCopies()
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: kraken.path), "the cleanup kept the database it never copied")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: migrated.deletingLastPathComponent().path), "and took the copied one")
+        XCTAssertTrue(FileManager.default.fileExists(
+            atPath: ManagedStorageLocation(rootURL: newRoot).databaseRootURL.appendingPathComponent("human-scrubber/human_filter.db").path))
+    }
+
+    /// A database downloaded again at the new root after the move shares its tool folder (`kraken2`) with the old root's
+    /// databases. The cleanup takes only what the new root holds at the same path, so the old Standard database stays.
+    func testRemoveOldLocalCopiesKeepsAnOldDatabaseBesideOneDownloadedAtTheNewRoot() async throws {
+        let home = tempDir.appendingPathComponent("home", isDirectory: true)
+        let oldRoot = tempDir.appendingPathComponent("old-root", isDirectory: true)
+        let newRoot = tempDir.appendingPathComponent("new-root", isDirectory: true)
+        let configStore = ManagedStorageConfigStore(homeDirectory: home, environmentProvider: { [:] })
+        try configStore.setActiveRoot(oldRoot)
+        let oldStandard = ManagedStorageLocation(rootURL: oldRoot).databaseRootURL
+            .appendingPathComponent("kraken2/standard/hash.k2d")
+        let newViral = ManagedStorageLocation(rootURL: newRoot).databaseRootURL
+            .appendingPathComponent("kraken2/viral/hash.k2d")
+        try FileManager.default.createDirectory(at: oldStandard.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("standard".utf8).write(to: oldStandard)
+
+        let coordinator = ManagedStorageCoordinator(
+            configStore: configStore,
+            validator: { ManagedStorageLocation(rootURL: $0) },
+            databaseMigrator: { _, _ in },
+            toolInstaller: { _ in },
+            verifier: { _ in }
+        )
+
+        try requireContainedStorage(configStore, destination: newRoot)
+        try await coordinator.changeLocation(to: newRoot)
+        try FileManager.default.createDirectory(at: newViral.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("viral".utf8).write(to: newViral)
+        try requireContainedStorage(configStore)
+        try await coordinator.removeOldLocalCopies()
+
+        XCTAssertEqual(try? Data(contentsOf: oldStandard), Data("standard".utf8), "the old Standard database stayed")
+        XCTAssertEqual(try? Data(contentsOf: newViral), Data("viral".utf8))
+    }
+
     func testChangeLocationCarriesDependencyReceiptToTheNewRoot() async throws {
         let home = tempDir.appendingPathComponent("home", isDirectory: true)
         let oldRoot = tempDir.appendingPathComponent("old-root", isDirectory: true)
