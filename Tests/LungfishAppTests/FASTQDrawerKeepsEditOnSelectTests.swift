@@ -104,6 +104,10 @@ final class FASTQDrawerKeepsEditOnSelectTests: XCTestCase {
         defer { harness.close() }
         let viewer = harness.split.viewerController!
         let first = try await fastq(named: "First", savedSampleName: "Saved name")
+        // A Save that cannot write also gives the sheet of the leave route, so no real sheet opens here.
+        let present = ViewerViewController.presentUnkeptFASTQDrawerEdit
+        ViewerViewController.presentUnkeptFASTQDrawerEdit = { _, _ in }
+        defer { ViewerViewController.presentUnkeptFASTQDrawerEdit = present }
 
         try show(first, in: viewer)
         viewer.toggleFASTQMetadataDrawer()
@@ -116,6 +120,83 @@ final class FASTQDrawerKeepsEditOnSelectTests: XCTestCase {
         let readable = Self.readableText(in: drawer)
         XCTAssertFalse(readable.contains { $0.contains("Saved with this dataset") }, "a Save that could not write said it saved: \(readable)")
         XCTAssertTrue(readable.contains { $0.contains("Not saved") }, "a Save that could not write said nothing: \(readable)")
+    }
+
+    // MARK: - FASTQ-DRAWER-KEEP-REPLACES-UNREADABLE-SIDECAR (sweep 2026-11-28, lane L9)
+
+    /// Bytes the store cannot decode. A real sidecar of this shape holds the recorded read count and read classification.
+    private static let unreadableSidecar = Data("{ \"recordedReadCount\": ".utf8)
+
+    /// The drawer's write began from a blank record when the sidecar did not decode, so it replaced the recorded read
+    /// count and read classification. It now throws and leaves the file as it is.
+    func testTheDrawersWriteRefusesASidecarItCannotReadAndLeavesItAsItIs() async throws {
+        let harness = try ViewSwitchWindowHarness()
+        defer { harness.close() }
+        let viewer = harness.split.viewerController!
+        let first = try await fastq(named: "First", savedSampleName: "Saved name")
+        let sidecar = FASTQMetadataStore.metadataURL(for: first)
+        try Self.unreadableSidecar.write(to: sidecar)
+
+        XCTAssertThrowsError(
+            try viewer.writeFASTQDrawerMetadata(FASTQDemultiplexMetadata(sampleAssignments: []), to: first),
+            "the drawer's write replaced a sidecar it could not read"
+        )
+        XCTAssertEqual(try Data(contentsOf: sidecar), Self.unreadableSidecar, "the drawer's write changed a sidecar it could not read")
+    }
+
+    /// Leaving the drawer with an edit, on a sidecar that stopped decoding: the sheet of the leave route says the edit
+    /// was not saved, and the file stays.
+    func testAnEditLeftOnASidecarItCannotReadIsSaidInASheetAndTheFileStays() async throws {
+        let harness = try ViewSwitchWindowHarness()
+        defer { harness.close() }
+        let viewer = harness.split.viewerController!
+        var asked: [NSAlert] = []
+        let present = ViewerViewController.presentUnkeptFASTQDrawerEdit
+        ViewerViewController.presentUnkeptFASTQDrawerEdit = { alert, _ in asked.append(alert) }
+        defer { ViewerViewController.presentUnkeptFASTQDrawerEdit = present }
+        let (first, _) = try await openDrawerWithAnEditOnAnUnreadableSidecar(in: viewer)
+        let second = try await fastq(named: "Second", savedSampleName: nil)
+
+        try show(second, in: viewer)
+
+        XCTAssertEqual(asked.count, 1, "an edit that could not be kept was dropped with no sheet")
+        XCTAssertEqual(asked.first?.messageText, "The FASTQ drawer\u{2019}s edits for illumina-reads were not saved.")
+        XCTAssertEqual(try Data(contentsOf: FASTQMetadataStore.metadataURL(for: first)), Self.unreadableSidecar,
+                       "leaving the drawer replaced a sidecar it could not read")
+    }
+
+    /// A Save the person presses on a sidecar that does not decode gives the same sheet and leaves the file, where it
+    /// only logged and so turned a silent overwrite into a silent refusal.
+    func testAHandPressedSaveOnASidecarItCannotReadIsSaidInASheetAndTheFileStays() async throws {
+        let harness = try ViewSwitchWindowHarness()
+        defer { harness.close() }
+        let viewer = harness.split.viewerController!
+        var asked: [NSAlert] = []
+        let present = ViewerViewController.presentUnkeptFASTQDrawerEdit
+        ViewerViewController.presentUnkeptFASTQDrawerEdit = { alert, _ in asked.append(alert) }
+        defer { ViewerViewController.presentUnkeptFASTQDrawerEdit = present }
+        let (first, drawer) = try await openDrawerWithAnEditOnAnUnreadableSidecar(in: viewer)
+        let save = try XCTUnwrap(Self.buttons(in: drawer).first { $0.action == Selector(("saveClicked:")) }, "the drawer has no Save")
+
+        save.performClick(nil)
+
+        XCTAssertEqual(asked.count, 1, "a Save that could not write gave no sheet")
+        XCTAssertEqual(asked.first?.messageText, "The FASTQ drawer\u{2019}s edits for illumina-reads were not saved.")
+        XCTAssertEqual(try Data(contentsOf: FASTQMetadataStore.metadataURL(for: first)), Self.unreadableSidecar,
+                       "Save replaced a sidecar it could not read")
+    }
+
+    /// A saved dataset whose drawer is open with a typed edit waiting, and whose sidecar then stops decoding.
+    private func openDrawerWithAnEditOnAnUnreadableSidecar(
+        in viewer: ViewerViewController
+    ) async throws -> (dataset: URL, drawer: FASTQMetadataDrawerView) {
+        let dataset = try await fastq(named: "First", savedSampleName: "Saved name")
+        try show(dataset, in: viewer)
+        viewer.toggleFASTQMetadataDrawer()
+        let drawer = try XCTUnwrap(viewer.fastqMetadataDrawerView, "the drawer did not open")
+        try type("Typed name", intoSampleNameOfRow: 0, in: drawer)
+        try Self.unreadableSidecar.write(to: FASTQMetadataStore.metadataURL(for: dataset))
+        return (dataset, drawer)
     }
 
     // MARK: - Fixture
