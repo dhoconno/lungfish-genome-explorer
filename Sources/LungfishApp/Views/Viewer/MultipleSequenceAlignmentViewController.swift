@@ -1887,13 +1887,14 @@ final class MultipleSequenceAlignmentViewController: NSViewController, Sendable 
 
     @objc private func exportAlignmentFromMenu(_ sender: Any?) {
         guard let bundleURL else { return }
-        // The cell the open selects is where the cursor starts, not a choice, so it exports the whole alignment.
-        let rowIDs: [String] = isOpeningSelection ? [] : selectedRowIndices.compactMap { rowIDsByIndex[safe: $0] }
+        // One residue is where the cursor sits, not a subalignment (the open leaves one and so does every click), so it exports the whole alignment.
+        let isOneResidue = !isWholeRowSelection && selectedRowIndices.count == 1 && selectedAlignmentColumnRange?.count == 1
+        let rowIDs: [String] = isOneResidue ? [] : selectedRowIndices.compactMap { rowIDsByIndex[safe: $0] }
         onExportAlignmentRequested?(
             MultipleSequenceAlignmentExportRequest(
                 bundleURL: bundleURL,
                 rows: rowIDs.isEmpty ? nil : rowIDs.joined(separator: ","),
-                columns: isOpeningSelection ? nil : selectedExportColumns,
+                columns: isOneResidue ? nil : selectedExportColumns,
                 selectedRowCount: rowIDs.count,
                 totalRowCount: alignmentRows.count
             )
