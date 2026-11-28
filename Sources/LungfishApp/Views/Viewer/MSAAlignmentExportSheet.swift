@@ -173,6 +173,11 @@ final class MSAAlignmentExportModel {
         self.totalRowCount = totalRowCount
     }
 
+    /// The Scope choice for the selected rows, which says "1 row" in the singular.
+    var selectedScopeLabel: String {
+        "Selected subalignment (\(selectedRowCount) \(selectedRowCount == 1 ? "row" : "rows"))"
+    }
+
     var isClipboardAvailable: Bool {
         MSAAlignmentExportSheet.isClipboardAvailable(estimatedBytes: estimatedBytes)
     }
@@ -280,7 +285,7 @@ struct MSAAlignmentExportView: View {
                 if model.hasSelection {
                     Picker("Scope", selection: $model.scope) {
                         Text("Entire alignment (\(model.totalRowCount))").tag(MSAExportScope.entireAlignment)
-                        Text("Selected subalignment (\(model.selectedRowCount) rows)").tag(MSAExportScope.selectedRows)
+                        Text(model.selectedScopeLabel).tag(MSAExportScope.selectedRows)
                     }
                     .pickerStyle(.radioGroup)
                     .accessibilityIdentifier("msa-export-scope")
