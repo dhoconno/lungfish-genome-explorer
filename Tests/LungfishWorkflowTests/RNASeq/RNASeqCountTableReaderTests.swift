@@ -37,6 +37,24 @@ final class RNASeqCountTableReaderTests: XCTestCase {
         let words = try write("gene_id\tB1\nG1\tmany\n", "words.tsv")
         XCTAssertThrowsError(try RNASeqCountTableReader.read(words))
     }
+
+    /// RNASEQ-IMPORT-GZIP-QUOTED-TABLES (quote part): a GEO table with a quoted header and quoted ids imports its ids
+    /// without the quotes, as `read.delim` gives them. One surrounding pair goes and any other quote stays.
+    func testAQuotedHeaderAndQuotedIdsImportWithoutTheQuotes() throws {
+        let geo = try write("\"gene_id\"\t\"sample01\"\t\"sample02\"\n\"ENSG1\"\t3\t4\n\"ENSG2\"\t5\t6\n", "geo-counts.tsv")
+        let table = try RNASeqCountTableReader.read(geo)
+        XCTAssertEqual(table.sampleIDs, ["sample01", "sample02"])
+        XCTAssertEqual(table.rows.map(\.id), ["ENSG1", "ENSG2"])
+        XCTAssertEqual(table.rows[1].counts, [5, 6])
+
+        let inner = try write("gene_id\t\"\"s1\"\"\ta\"b\n\"\"G\"\"\t1\t2\n\"\t3\t4\n", "inner-quotes.tsv")
+        let kept = try RNASeqCountTableReader.read(inner)
+        XCTAssertEqual(kept.sampleIDs, ["\"s1\"", "a\"b"], "only one surrounding pair goes")
+        XCTAssertEqual(kept.rows.map(\.id), ["\"G\"", "\""], "a lone quote stays")
+
+        let clash = try write("gene_id\t\"B1\"\tB1\nG1\t1\t2\n", "clash.tsv")
+        XCTAssertThrowsError(try RNASeqCountTableReader.read(clash)) { XCTAssertEqual($0 as? RNASeqImportError, .duplicateSample("B1")) }
+    }
 }
 
 final class RNASeqSampleSheetTests: XCTestCase {

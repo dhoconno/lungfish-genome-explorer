@@ -171,4 +171,23 @@ final class SalmonQuantFolderReaderTests: XCTestCase {
             XCTAssertTrue(error.localizedDescription.contains(ids[0]), error.localizedDescription)
         }
     }
+
+    /// RNASEQ-TX2GENE-UNVERSIONED-ORDER: when two versions of one stem name two genes, a version the table lacks gets no
+    /// gene, so the refusal names it, and not one of the two by hash order. A stem with one gene still resolves.
+    func testAStemWhoseVersionsNameTwoGenesGivesNoGeneToAnotherVersion() throws {
+        let tx2gene = SalmonTx2Gene(geneByTranscript: ["T1.1": "G1", "T1.2": "G2", "T2.1": "G3", "T2.2": "G3", "T3": "G4"])
+        XCTAssertNil(tx2gene.gene(for: "T1.3"))
+        XCTAssertNil(tx2gene.gene(for: "T1"))
+        XCTAssertEqual(tx2gene.gene(for: "T1.1"), "G1", "a version the table lists keeps its own gene")
+        XCTAssertEqual(tx2gene.gene(for: "T1.2"), "G2")
+        XCTAssertEqual(tx2gene.gene(for: "T2.3"), "G3", "a stem with one gene still resolves")
+        XCTAssertEqual(tx2gene.gene(for: "T3.1"), "G4")
+
+        let folder = SalmonQuantFolder(
+            sample: "S1", url: root, transcripts: [.init(id: "T2.3", numReads: 4), .init(id: "T1.3", numReads: 5)],
+            quality: .init(), keptFiles: [])
+        XCTAssertThrowsError(try SalmonQuantFolderReader.geneCounts([folder], tx2gene: tx2gene)) { error in
+            XCTAssertEqual(error as? RNASeqImportError, .transcriptsWithoutGene(count: 1, examples: ["T1.3"]))
+        }
+    }
 }
