@@ -160,6 +160,24 @@ struct TaxonomySearchFieldTests {
         #expect(table.sortedChildren(of: f.root).map(\.name) == ["Bacteria"])
     }
 
+    @Test("A column filter narrows the table again when another tree is assigned")
+    func columnFilterSurvivesANewTree() {
+        let first = makeSearchFixtureTree()
+        let table = TaxonomyTableView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
+        table.tree = first.tree
+        table.testingApplyColumnFilter(.init(columnId: "reads", op: .greaterOrEqual, value: "500"))
+        #expect(table.sortedChildren(of: first.root).map(\.name) == ["Bacteria"])
+        let narrowed = table.testingCountLabelText
+        #expect(narrowed == TaxonomyTableView.countLabelText(filtered: 3, total: 6))
+
+        // Another sample pick hands the table a new tree. The header keeps its filter mark, so the table keeps the filter.
+        let next = makeSearchFixtureTree()
+        table.tree = next.tree
+
+        #expect(table.sortedChildren(of: next.root).map(\.name) == ["Bacteria"])
+        #expect(table.testingCountLabelText == narrowed)
+    }
+
     @Test("Search fires the sunburst dimming hook and clears it on reset")
     func searchFiresFilterChangedHook() throws {
         let f = makeSearchFixtureTree()
