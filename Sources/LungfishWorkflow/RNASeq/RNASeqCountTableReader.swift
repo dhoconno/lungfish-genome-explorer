@@ -63,10 +63,14 @@ public enum RNASeqImportFacts {
 }
 
 public enum RNASeqCountTableReader {
-    /// Reads a genes-by-samples table. A repeated sample or feature id is refused, and a cell that is no count too.
+    /// Reads a genes-by-samples table. A repeated sample or feature id is refused, and a cell that is no count too. One
+    /// surrounding pair of double quotes goes from each header cell and row id, as `read.delim` reads a quoted GEO table,
+    /// and the file kept in `source/tables/` still holds them.
     public static func read(_ url: URL) throws -> RNASeqCountTable {
         let name = url.lastPathComponent
-        let table = try RNASeqCountTable(tsv: Data(contentsOf: url), path: name)
+        var table = try RNASeqCountTable(tsv: Data(contentsOf: url), path: name)
+        table.sampleIDs = table.sampleIDs.map(unquoted)
+        for index in table.rows.indices { table.rows[index].id = unquoted(table.rows[index].id) }
         guard !table.sampleIDs.isEmpty else { throw RNASeqImportError.noSamples(name) }
         var samples = Set<String>()
         if let repeated = table.sampleIDs.first(where: { !samples.insert($0).inserted }) {
@@ -77,5 +81,9 @@ public enum RNASeqCountTableReader {
             throw RNASeqImportError.duplicateFeature(repeated.id)
         }
         return table
+    }
+
+    private static func unquoted(_ cell: String) -> String {
+        cell.count >= 2 && cell.hasPrefix("\"") && cell.hasSuffix("\"") ? String(cell.dropFirst().dropLast()) : cell
     }
 }

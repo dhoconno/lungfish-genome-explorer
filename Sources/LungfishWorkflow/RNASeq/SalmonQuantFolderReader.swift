@@ -58,12 +58,19 @@ public struct SalmonTx2Gene: Sendable, Equatable {
 
     public init(geneByTranscript: [String: String]) {
         self.geneByTranscript = geneByTranscript
+        // A stem whose versions name two genes stays out of the fallback, so the walk order of the dictionary picks none.
         var unversioned: [String: String] = [:]
-        for (transcript, gene) in geneByTranscript { unversioned[Self.unversioned(transcript)] = gene }
+        var ambiguous = Set<String>()
+        for (transcript, gene) in geneByTranscript {
+            let stem = Self.unversioned(transcript)
+            if let earlier = unversioned.updateValue(gene, forKey: stem), earlier != gene { ambiguous.insert(stem) }
+        }
+        for stem in ambiguous { unversioned[stem] = nil }
         geneByUnversioned = unversioned
     }
 
-    /// The gene of `transcript`, matched as given and then without a trailing `.<version>` on either side.
+    /// The gene of `transcript`, matched as given and then without a trailing `.<version>` on either side. A stem whose
+    /// versions name two genes matches no version the table does not list, so the caller refuses the transcript.
     public func gene(for transcript: String) -> String? {
         geneByTranscript[transcript] ?? geneByUnversioned[Self.unversioned(transcript)]
     }
