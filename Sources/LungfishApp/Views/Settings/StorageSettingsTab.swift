@@ -242,7 +242,7 @@ struct StorageSettingsTab: View {
                     Label("Managed tools and downloaded databases share one storage root", systemImage: "folder.badge.gearshape")
                         .font(.callout)
                         .foregroundStyle(.secondary)
-                    Label("Changing location migrates databases and reprovisions managed tools", systemImage: "arrow.triangle.2.circlepath")
+                    Label("Changing location copies only the human and rRNA read removal data. Tools and other databases stay in the old folder.", systemImage: "arrow.triangle.2.circlepath")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                     Label("Use cleanup only after confirming the new storage location works", systemImage: "trash")
@@ -266,7 +266,7 @@ struct StorageSettingsTab: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             if let previousRootPath {
-                Text("This will delete migrated tool and database files from \(previousRootPath).")
+                Text("This deletes the tools in \(previousRootPath) and each database the new location also holds. Other databases there are kept.")
             }
         }
         .confirmationDialog(

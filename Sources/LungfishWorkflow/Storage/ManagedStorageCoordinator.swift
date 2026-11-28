@@ -103,13 +103,18 @@ public actor ManagedStorageCoordinator {
             let previousLocation = ManagedStorageLocation(rootURL: previousRoot)
             for managedURL in [
                 previousLocation.condaRootURL,
-                previousLocation.databaseRootURL,
                 previousLocation.dependencyReceiptURL,
             ] {
                 if fileManager.fileExists(atPath: managedURL.path) {
                     try fileManager.removeItem(at: managedURL)
                 }
             }
+            // A move copies only the managed read removal data (`DatabaseRegistry.copyManagedDatabases`), so take
+            // only what the active root holds at the same path and keep every other database.
+            try removeItemsTheActiveRootHolds(
+                under: previousLocation.databaseRootURL,
+                activeFolder: ManagedStorageLocation(rootURL: activeRoot).databaseRootURL
+            )
 
             let remainingContents = try? fileManager.contentsOfDirectory(
                 at: previousRoot,
@@ -123,6 +128,38 @@ public actor ManagedStorageCoordinator {
         config.previousRootPath = nil
         config.migrationState = nil
         try saveBootstrapConfig(config)
+    }
+
+    /// Deletes each item in `oldFolder` that `activeFolder` holds at the same relative path, descends into a folder both
+    /// hold, and deletes `oldFolder` once it is empty. A symbolic link is removed as a link and never followed, and an
+    /// item the active root reaches through a link to the same file is kept.
+    private func removeItemsTheActiveRootHolds(under oldFolder: URL, activeFolder: URL) throws {
+        let type = (try? fileManager.attributesOfItem(atPath: oldFolder.path))?[.type] as? FileAttributeType
+        if type == .typeSymbolicLink {
+            try fileManager.removeItem(at: oldFolder)
+            return
+        }
+        guard type == .typeDirectory, let names = try? fileManager.contentsOfDirectory(atPath: oldFolder.path) else {
+            return
+        }
+        for name in names {
+            let child = oldFolder.appendingPathComponent(name)
+            let counterpart = activeFolder.appendingPathComponent(name)
+            var counterpartIsFolder: ObjCBool = false
+            guard fileManager.fileExists(atPath: counterpart.path, isDirectory: &counterpartIsFolder),
+                  child.resolvingSymlinksInPath().path != counterpart.resolvingSymlinksInPath().path else {
+                continue
+            }
+            let childType = (try? fileManager.attributesOfItem(atPath: child.path))?[.type] as? FileAttributeType
+            if childType != .typeDirectory {
+                try fileManager.removeItem(at: child)
+            } else if counterpartIsFolder.boolValue {
+                try removeItemsTheActiveRootHolds(under: child, activeFolder: counterpart)
+            }
+        }
+        if (try? fileManager.contentsOfDirectory(atPath: oldFolder.path))?.isEmpty == true {
+            try fileManager.removeItem(at: oldFolder)
+        }
     }
 
     /// Carries the dependency receipt to the new root.
