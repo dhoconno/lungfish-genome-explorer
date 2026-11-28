@@ -110,12 +110,16 @@ extension ViewerViewController: FASTQMetadataDrawerViewDelegate {
             fastqDrawerLogger.info("Saved FASTQ demultiplex metadata for \(targetURL.lastPathComponent, privacy: .public)")
         } catch {
             fastqDrawerLogger.warning("Failed to save FASTQ demultiplex metadata for \(targetURL.lastPathComponent, privacy: .public): \(error)")
+            // The leave route's sheet, so a Save that was refused says why and does not only log.
+            let unkept = UnkeptFASTQDrawerEdit(datasetURL: targetURL, reason: error.localizedDescription, window: view.window)
+            Self.presentUnkeptFASTQDrawerEdit(Self.unkeptFASTQDrawerEditAlert(unkept), view.window)
         }
     }
 
     /// Save's one path into the dataset's sidecar, also taken when the person leaves a drawer that holds an edit.
     func writeFASTQDrawerMetadata(_ metadata: FASTQDemultiplexMetadata, to targetURL: URL) throws {
-        var persisted = FASTQMetadataStore.load(for: targetURL) ?? PersistedFASTQMetadata()
+        // A sidecar that exists and does not decode throws here, so the write never replaces what it could not read.
+        var persisted = try FASTQMetadataStore.loadIfPresent(for: targetURL) ?? PersistedFASTQMetadata()
         persisted.demultiplexMetadata = metadata
         try FASTQMetadataStore.write(persisted, for: targetURL)
         syncDemuxConfigToController()
