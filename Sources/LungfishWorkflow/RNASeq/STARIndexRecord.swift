@@ -69,7 +69,8 @@ package enum STARIndexAdopt {
     }
 
     /// The index record of a run that succeeded, or a refusal in words: a record that is not `succeeded`, one that names
-    /// another set, one with no STAR step and one that lacks a staged file of the index.
+    /// another set, one with no STAR step, one whose STAR step reads another GTF than the set's and one that lacks a staged
+    /// file of the index.
     /// With `tenxFilter` the adopt makes the variant's GTF again from the set and refuses a run that read another, so it
     /// reads nothing from the plan (ARCH-SOLO-GTF item 4).
     package static func adopt(
@@ -138,6 +139,13 @@ package enum STARIndexAdopt {
             throw STARIndexError("The STAR step's recorded argv names no \(missing), so the index has no key and no record was written.")
         }
         let (nbases, sparse, overhang) = (values[0], values[1], values[2])
+        // STAR reads the GTF its argv names, and the inputs only show which file the executor staged, so the two must agree.
+        let planGTF = "references/\(manifest.id)/\(made?.list.path ?? gtf.path)"
+        let readGTF = step.argv.firstIndex(of: "--sjdbGTFfile").flatMap { step.argv.indices.contains($0 + 1) ? step.argv[$0 + 1] : nil }
+        guard readGTF == planGTF else {
+            throw STARIndexError("The STAR step's recorded argv names \(readGTF ?? "no file") after --sjdbGTFfile, not \(planGTF), so its "
+                + "index was not built from the set \(manifest.id)'s GTF and no record was written.")
+        }
         let outputs = Dictionary(run.steps.flatMap(\.outputs).filter { $0.policy == .staged }.map { ($0.path, $0) }) { first, _ in first }
         let files = try STARIndexPlan.indexFiles.sorted().map { name -> STARIndexRecord.File in
             let planPath = "\(STARIndexPlan.genomeDirectory)/\(name)"
