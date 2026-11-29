@@ -241,7 +241,7 @@ public struct VariantSmartFilter: Equatable, Sendable {
     private static func parseSampleReference(_ text: String, original: String) throws -> (sampleName: String?, field: VariantSampleField) {
         guard text.hasPrefix("Sample["),
               let close = text.firstIndex(of: "]"),
-              close < text.endIndex,
+              text.index(after: close) < text.endIndex,
               text[text.index(after: close)] == "." else {
             throw VariantSmartFilterError.unsupportedClause(original)
         }
