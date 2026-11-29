@@ -46,8 +46,16 @@ extension TaxonTree {
             }
             ancestor = current.parent
         }
+        // A species named "... sp." is NCBI's catch-all for records whose species nobody named, so it roots no clade, as in
+        // the dump (BLAST-KRAKEN-CATCHALL). A claim below it is judged at the claimed taxon and its own descendants, and a
+        // claim on it keeps none of its children, since they need not be one species.
         // `allDescendants()` starts with the node itself, so the root is in the clade.
-        let clade = root.allDescendants()
+        let clade: [TaxonNode]
+        if root.name.hasSuffix(" sp.") {
+            clade = root.taxId == node.taxId ? [node] : node.allDescendants()
+        } else {
+            clade = root.allDescendants()
+        }
         let treeNames = Array(Set(clade.map(\.name))).sorted()
         let lineage = NCBITaxonomyLineage.blastTaxonomyContext(
             of: taxId, names: treeNames, taxonomyDirectory: taxonomyDirectory
