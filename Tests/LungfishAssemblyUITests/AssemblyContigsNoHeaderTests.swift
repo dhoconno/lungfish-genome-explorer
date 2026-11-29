@@ -102,6 +102,33 @@ final class AssemblyContigsNoHeaderTests: XCTestCase {
         XCTAssertEqual(viewer.testSummaryStrip.value(for: "assembly-result-summary-contigs"), "0")
     }
 
+    // MARK: - A file emptied after the result was written (ASSEMBLY-EMPTY-CONTIGS-STRIP)
+
+    /// The sidecar counts two contigs and the file holds no byte, so the file was emptied after the record was written. An
+    /// assembler that found nothing stores zero contigs, which is the test above, so this is not that case.
+    func testAnEmptiedContigsFileUnderStoredContigsIsRefused() async throws {
+        let result = try makeResult(contigsFileHolds: "")
+        XCTAssertEqual(result.statistics.contigCount, 2, "the sidecar still counts the contigs it was made from")
+        let viewer = makeViewer()
+        var failures: [FailureReport] = []
+        viewer.failurePresenter = { failures.append($0) }
+
+        await open(result, in: viewer)
+
+        let failure = try XCTUnwrap(failures.first, "an empty contigs file under stored contigs is refused with words")
+        XCTAssertEqual(failures.count, 1, "one alert, not one for each step of the load")
+        XCTAssertEqual(
+            failure.body,
+            AssemblyFailureReports.contigsNotOpened(CannotOpen()).body,
+            "the same refusal as a contigs file that holds bytes and no contig"
+        )
+        let details = failure.details ?? ""
+        XCTAssertTrue(details.contains("contigs.fasta"), "the details name the file: \(details)")
+        XCTAssertTrue(details.contains("0 bytes"), "the details say the file is empty: \(details)")
+        XCTAssertTrue(viewer.testSummaryStrip.isHidden, "no stored Contigs or Total bp over an empty table")
+        XCTAssertTrue(viewer.testContigTableView.displayedRows.isEmpty, "no row on screen")
+    }
+
     // MARK: - Case (a), a file that cannot be opened
 
     func testAContigsFileThatCannotBeOpenedLeavesNoStoredNumbersEither() async throws {
