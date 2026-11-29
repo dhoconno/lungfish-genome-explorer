@@ -62,13 +62,21 @@ final class AffectedResultsSweep20261128Tests: XCTestCase {
         }
     }
 
-    func testTheVersionsOf2026Point11Point17To21NameTheBuildsOfTheirTags() {
+    func testTheVersionsOf2026Point11Point17To23NameTheBuildsOfTheirTags() {
         // Each build is the commit count of the release's tag (`git rev-list --count v<version>`).
         XCTAssertEqual(AffectedResults.builds(ofVersion: "2026.11.17"), 14224...14707)
         XCTAssertEqual(AffectedResults.builds(ofVersion: "2026.11.18"), 14708...14772)
         XCTAssertEqual(AffectedResults.builds(ofVersion: "2026.11.19"), 14773...15171)
         XCTAssertEqual(AffectedResults.builds(ofVersion: "2026.11.20"), 15172...15188)
         XCTAssertEqual(AffectedResults.builds(ofVersion: "2026.11.21"), 15189...15190)
-        XCTAssertNil(AffectedResults.builds(ofVersion: "2026.11.22"), "newer than every published release")
+        XCTAssertEqual(AffectedResults.builds(ofVersion: "2026.11.22"), 15191...15276, "Preview 2026.11.22")
+        XCTAssertEqual(AffectedResults.builds(ofVersion: "2026.11.23"), 15277...15288, "Preview 2026.11.23")
+        XCTAssertNil(AffectedResults.builds(ofVersion: "2026.11.24"), "newer than every published release")
+    }
+
+    func testAViralReconRecordOfPreview20261122NamesItsBuildAndHoldsTheFix() {
+        XCTAssertFalse(shows("Lungfish 2026.11.22 (15276)"), "Preview 2026.11.22 holds d8f74d7f6 (build 15210)")
+        XCTAssertFalse(shows("Lungfish 2026.11.23 (15288)"), "Preview 2026.11.23")
+        XCTAssertEqual(AffectedResults.builds(of: viralReconRecord("Lungfish 2026.11.22 (15276)")), 15276...15276)
     }
 }
