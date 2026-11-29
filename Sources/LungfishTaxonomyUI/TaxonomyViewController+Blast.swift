@@ -40,7 +40,7 @@ extension TaxonomyViewController {
     ///
     /// Saved verifications live in `<result>/blast-verifications/`, the
     /// folders `blast submit` writes since Phase 2.12 and the archive files
-    /// of the route before it (``newestSavedBlastVerification(forTaxId:in:)``).
+    /// of the route before it (``newestSavedBlastVerification(forTaxId:sample:in:)``).
     /// Nothing changes while a run is in
     /// flight or when the drawer already shows this row's search. A row is a
     /// sample and a taxon (``blastPaneShowsSearch(of:)``). A row with no saved
@@ -53,7 +53,7 @@ extension TaxonomyViewController {
     func restoreSavedBlastVerification(for node: TaxonNode?) -> BlastVerificationResult? {
         guard let node, !blastRunIsActive, !blastPaneShowsSearch(of: node) else { return nil }
         guard let directory = blastVerificationDirectoryResolver?(node),
-              let saved = Self.newestSavedBlastVerification(forTaxId: node.taxId, in: directory) else {
+              let saved = Self.newestSavedBlastVerification(forTaxId: node.taxId, sample: owningSampleId(for: node), in: directory) else {
             emptyBlastPaneOfOtherRow()
             return nil
         }
@@ -79,7 +79,7 @@ extension TaxonomyViewController {
         }
         let sample = owningSampleId(for: node)
         return Task { @MainActor [weak self] in
-            let saved = await Self.savedBlastVerificationOffMain(forTaxId: node.taxId, in: directory)
+            let saved = await Self.savedBlastVerificationOffMain(forTaxId: node.taxId, sample: sample, in: directory)
             let live = await Self.liveBlastSearchOffMain(forTaxId: node.taxId, sample: sample, in: directory)
             guard let self,
                   !self.blastRunIsActive,
@@ -133,9 +133,10 @@ extension TaxonomyViewController {
     /// The scan of a result's saved searches off the main actor.
     @concurrent nonisolated static func savedBlastVerificationOffMain(
         forTaxId taxId: Int,
+        sample: String?,
         in directory: URL
     ) async -> (result: BlastVerificationResult, recordURL: URL)? {
-        newestSavedBlastVerification(forTaxId: taxId, in: directory)
+        newestSavedBlastVerification(forTaxId: taxId, sample: sample, in: directory)
     }
 
     /// Whether the pane shows the search of `node`'s row. A row is a sample and a taxon, and a merged display lists one
@@ -175,14 +176,18 @@ extension TaxonomyViewController {
     /// record (`<folder>/blast-result.json`), which the Kraken2 row writes since Phase 2.12 lane 12.10, or a
     /// ``BlastVerificationArchive`` file, which the row wrote before and which older results still hold (ARCH 4).
     /// The search that completed last wins, as the archive orders its own files. The file it was read from comes
-    /// with it, since the drawer's table export reads that file (ARCH ruling T5 of lane 12.33).
+    /// with it, since the drawer's table export reads that file (ARCH ruling T5 of lane 12.33). A project keeps every
+    /// sample's searches in one folder, so a record of another `sample` is skipped, as the live search skips it. A record
+    /// or a row with no sample matches, and an archive file names no sample (KRAKEN2-RESTORE-TAXID-ONLY).
     nonisolated static func newestSavedBlastVerification(
         forTaxId taxId: Int,
+        sample: String?,
         in directory: URL
     ) -> (result: BlastVerificationResult, recordURL: URL)? {
         let archived = BlastVerificationArchive.latestEntry(forTaxId: taxId, in: directory)
         let submitted = BlastVerificationArchive.newestSubmission(in: directory) { record, _ in
             (record.lineage.taxId ?? record.result.taxId) == taxId
+                && (sample == nil || record.lineage.sample == nil || record.lineage.sample == sample)
         }
         guard let submitted else { return archived.map { ($0.record.result, $0.url) } }
         guard let archived,
