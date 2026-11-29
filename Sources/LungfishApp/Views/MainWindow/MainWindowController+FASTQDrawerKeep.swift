@@ -19,6 +19,9 @@ extension MainWindowController {
               let unkept = viewer.keepWaitingFASTQDrawerEditReportingFailure() else { return true }
         // OK on the close sheet closes the window again, and the edit the sheet reported does not hold that one close.
         guard Self.closeRetriedByCloseSheetOK != ObjectIdentifier(sender) else { return true }
+        // The close sheet for this edit is up, or its OK is on the way: this close waits for it, and no second sheet
+        // queues behind it (lane F2 round 3). A close that does not go on takes the mark down again (below).
+        guard !viewer.fastqDrawerEditReportedByCloseSheet else { return false }
         let alert = ViewerViewController.unkeptFASTQDrawerEditAlert(unkept, closingWindow: true)
         // This sheet is the person's one report of the edit. Marked as it goes up, since the dashboard can go before
         // OK, and a second sheet from the drawer's teardown would hold the window open (CSA-CLOSE-S2). Quit does not
