@@ -143,4 +143,29 @@ final class DemuxDrawerBarcodeIDEditTests: XCTestCase {
         XCTAssertTrue(definition.csvText.contains("D701,\(Self.d702),"), "the run did not search D702's sequence: \(definition.csvText)")
         XCTAssertFalse(definition.csvText.contains(Self.d701), "the run still searches D701's sequence: \(definition.csvText)")
     }
+
+    /// An ID emptied and then typed again keeps the old sequence (the new ID came from an empty cell), so the row holds D702
+    /// beside D701's sequence. The run refuses that row in words and names the way out, so no run searches D701's sequence
+    /// under D702 without a word (FASTQDemultiplexPlanLaunch.swift typedSequence, review W2-5-UX SF-1).
+    func testAnIDEmptiedThenTypedAgainIsRefusedAtTheRunInWords() throws {
+        let drawer = drawerWithOneRow()
+        try type("", intoColumn: "forwardBarcodeID", of: drawer)
+        try type("", intoColumn: "reverseBarcodeID", of: drawer)
+        try type("D702", intoColumn: "forwardBarcodeID", of: drawer)
+        try type("D702", intoColumn: "reverseBarcodeID", of: drawer)
+        let row = try firstRow(of: drawer)
+        XCTAssertEqual(row.forwardSequence, Self.d701, "Precondition: the emptied ID kept its sequence")
+        XCTAssertEqual(row.reverseSequence, Self.d701, "Precondition: the emptied ID kept its sequence")
+        let step = DemultiplexStep(
+            label: "Plan", barcodeKitID: "truseq-single-a", barcodeLocation: .bothEnds, errorRate: 0.15,
+            sampleAssignments: drawer.currentMetadata().sampleAssignments
+        )
+        let kit = try XCTUnwrap(BarcodeKitRegistry.kit(byID: "truseq-single-a"))
+
+        XCTAssertThrowsError(try DemultiplexPlanDefinition(step: step, kit: kit)) { error in
+            let words = (error as? DemultiplexPlanRefusal)?.words ?? "\(error)"
+            XCTAssertTrue(words.contains("the sequence of D701"), words)
+            XCTAssertTrue(words.contains("clear the cell to use D702's sequence"), words)
+        }
+    }
 }
