@@ -23,7 +23,8 @@ struct AlignmentTrackStatsSnapshot: Sendable {
     let totalReads: Int
     let countsAreReads: Bool
     /// Each canonical sample with its read groups, then any unmatched read
-    /// groups as a sample with no identity.
+    /// groups as a sample with no identity. With no canonical sample, one
+    /// entry with no identity and no read group, which is the whole BAM.
     let sampleReadGroups: [(sampleID: String?, readGroupIDs: Set<String>)]
     /// One persisted sample and no unmatched read groups, so that sample's
     /// rows are the rows of the whole BAM.
@@ -86,7 +87,9 @@ struct AlignmentTrackStatsSnapshot: Sendable {
                 samples.append((nil, resolution.unmatchedReadGroupIDs))
             }
         } else {
-            samples = [(nil, resolution?.unmatchedReadGroupIDs ?? [])]
+            // No group names a sample, so the one row is All alignments. A read-group filter
+            // leaves out records with no RG tag, so this row filters by none and keeps them.
+            samples = [(nil, [])]
         }
         return AlignmentTrackStatsSnapshot(
             mappedReads: counts.mapped,

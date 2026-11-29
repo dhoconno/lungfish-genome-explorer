@@ -176,6 +176,8 @@ public struct BAMRegionExtractionConfig: Sendable {
         let flags = excludedFlags ?? (deduplicateReads ? 0x400 : 0)
         if flags != 0 { arguments += ["-F", String(flags)] }
         for group in readGroups { arguments += ["-r", group] }
+        // `-r` alone keeps records with no RG tag. `-n` leaves them out, as consensus does.
+        if !readGroups.isEmpty { arguments.append("-n") }
         arguments += ["-o", outputBAM.path]
         guard let indexURL else { return arguments + [bamURL.path] + regions }
         return arguments + ["-X", bamURL.path, indexURL.path] + regions

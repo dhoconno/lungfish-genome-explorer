@@ -331,7 +331,7 @@ public enum MappingSummaryBuilder {
         return try await withReadGroupList(readGroupIDs) { listURL in
             try await runProcessStreamingOutput(
                 executableURL: samtoolsPath,
-                arguments: ["view", "-R", listURL.path, sortedBAMURL.path],
+                arguments: ["view", "-R", listURL.path, "-n", sortedBAMURL.path],
                 workingDirectory: workingDirectory,
                 timeout: timeout,
                 consumeStdout: { metrics.consume($0) }
@@ -376,7 +376,7 @@ public enum MappingSummaryBuilder {
         // Exclude supplementary alignments here too, matching the
         // unfiltered path's `coverage --ff` so numreads means primary reads
         // on both the read-group-filtered and unfiltered paths.
-        let viewArguments = ["view", "-h", "-F", Self.primaryMappedReadExclusionFlags, "-R", listURL.path, sortedBAMURL.path]
+        let viewArguments = ["view", "-h", "-F", Self.primaryMappedReadExclusionFlags, "-R", listURL.path, "-n", sortedBAMURL.path]
         let coverageArguments = ["coverage", "-"]
         let stages = [
             ToolProcessSpec(
@@ -435,7 +435,7 @@ public enum MappingSummaryBuilder {
             // Previously this counted every alignment record.
             let output = try await runProcessCapturingOutput(
                 executableURL: samtoolsPath,
-                arguments: ["view", "-c", "-F", Self.primaryRecordExclusionFlags, "-R", listURL.path, sortedBAMURL.path],
+                arguments: ["view", "-c", "-F", Self.primaryRecordExclusionFlags, "-R", listURL.path, "-n", sortedBAMURL.path],
                 workingDirectory: sortedBAMURL.deletingLastPathComponent(),
                 timeout: timeout
             )
@@ -443,6 +443,8 @@ public enum MappingSummaryBuilder {
         }
     }
 
+    /// Every pass that runs here filters with `-R` and `-n`. samtools' `-R` alone keeps a record
+    /// with no RG tag, so each sample would count it. `-n` leaves it out, as consensus does.
     private static func withReadGroupList<T: Sendable>(
         _ readGroupIDs: Set<String>,
         operation: @escaping @Sendable (URL) async throws -> T

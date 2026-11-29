@@ -546,6 +546,10 @@ public final class AlignmentDataProvider: @unchecked Sendable {
         for rg in readGroups.sorted() {
             arguments += ["-r", rg]
         }
+        // `-r` alone keeps records with no RG tag. `-n` leaves them out, as consensus does.
+        if !readGroups.isEmpty {
+            arguments.append("-n")
+        }
 
         if let subsampleFraction, subsampleFraction > 0, subsampleFraction < 1 {
             arguments += [
