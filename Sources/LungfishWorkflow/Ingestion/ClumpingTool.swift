@@ -31,7 +31,7 @@ public enum ClumpingTool: String, Codable, Sendable, CaseIterable {
     /// Disclosure shown when the selected tool performs filtering in addition to clumpify.
     public var importSheetDisclosure: String? {
         self == .trimGalore
-            ? "Trim Galore also performs adapter detection/removal, quality trimming, and short-read filtering."
+            ? "Trim Galore also performs adapter detection/removal, quality trimming, and short-read filtering, and trims poly-G tails when it finds them in the reads."
             : nil
     }
 

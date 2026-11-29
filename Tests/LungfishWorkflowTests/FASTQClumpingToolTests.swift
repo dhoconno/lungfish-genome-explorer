@@ -31,7 +31,7 @@ final class FASTQClumpingToolTests: XCTestCase {
     func testTrimGaloreDisclosureWordingIsSharedAndOtherToolsHaveNone() {
         XCTAssertEqual(
             ClumpingTool.trimGalore.importSheetDisclosure,
-            "Trim Galore also performs adapter detection/removal, quality trimming, and short-read filtering."
+            "Trim Galore also performs adapter detection/removal, quality trimming, and short-read filtering, and trims poly-G tails when it finds them in the reads."
         )
         XCTAssertEqual(
             ClumpingTool.trimGalore.operationNotice,

@@ -301,7 +301,7 @@ Clumpify splits large samples into groups to limit memory use. BBTools clumpify 
 
 **Compression Tool.** Picks **BBTools clumpify** or **Trim Galore --clumpify** to reorder reads and is grayed out while **Optimize storage** is off. The default is **BBTools clumpify**, which reorders reads and applies **Quality Binning**. Choose **Trim Galore --clumpify** when every sample needs the same standard trim, as [Choosing a tool](#choosing-a-tool) describes. On the command line this is `--clumping-tool`.
 
-With Trim Galore chosen, a note reads "Trim Galore also performs adapter detection/removal, quality trimming, and short-read filtering."
+With Trim Galore chosen, a note reads "Trim Galore also performs adapter detection/removal, quality trimming, and short-read filtering, and trims poly-G tails when it finds them in the reads."
 
 **Compression Level.** Trades import speed against stored file size, offering **Fast**, **Balanced**, and **Maximum**. The default is **Balanced**, the middle setting that suits most imports. Choose **Fast** for a large run when disk space is plentiful, and **Maximum** when it is tight and a slower import is acceptable. On the command line this is `--compression`.
 
