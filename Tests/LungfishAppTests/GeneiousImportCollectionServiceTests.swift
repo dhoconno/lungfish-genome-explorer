@@ -341,6 +341,62 @@ final class GeneiousImportCollectionServiceTests: XCTestCase {
         XCTAssertEqual(Self.bases(imported.bases, range), "ATG", "The sidecar CDS must start on the ATG.")
     }
 
+    /// GENEIOUS-INLINE-SEQUENCE-IMPORTS-NOTHING. A real Geneious 2023.2.1 archive keeps each sequence inline in its
+    /// `<charSequence>`, which the import does not decode. An import that would make nothing must refuse, say how many
+    /// sequences it skipped and why, say to export them as GenBank, and leave no empty collection behind.
+    func testArchiveOfOnlyInlineSequencesIsRefusedWithTheCountAndWhatToDo() async throws {
+        let root = try makeTempDirectory()
+        let projectURL = root.appendingPathComponent("Project.lungfish", isDirectory: true)
+        try fileManager.createDirectory(at: projectURL, withIntermediateDirectories: true)
+        let source = root.appendingPathComponent("inline-source", isDirectory: true)
+        try fileManager.createDirectory(at: source, withIntermediateDirectories: true)
+        try Self.inlineGenBankDocumentsXML(names: ["pT7 L", "pT7 M"])
+            .write(to: source.appendingPathComponent("Plasmids.geneious"), atomically: true, encoding: .utf8)
+        let archiveURL = root.appendingPathComponent("Plasmids.geneious")
+        try runZip(workingDirectory: source, archiveURL: archiveURL, entries: ["Plasmids.geneious"])
+
+        do {
+            let result = try await makeService().importGeneiousExport(sourceURL: archiveURL, projectURL: projectURL)
+            XCTFail("An import that makes nothing must refuse, not report \(result.collectionURL.lastPathComponent).")
+        } catch {
+            let words = error.localizedDescription
+            XCTAssertTrue(words.contains("2 sequences"), "The refusal must say how many sequences it skipped: \(words)")
+            XCTAssertTrue(words.contains("inline"), "The refusal must say why: \(words)")
+            XCTAssertTrue(words.contains("GenBank"), "The refusal must say what to do: \(words)")
+        }
+        let collections = (try? fileManager.contentsOfDirectory(
+            atPath: projectURL.appendingPathComponent("Geneious Imports").path
+        )) ?? []
+        XCTAssertEqual(collections, [], "A refused import must leave no empty collection.")
+    }
+
+    /// GENEIOUS-INLINE-SEQUENCE-IMPORTS-NOTHING. When the import makes a bundle from a packed sequence, the inline
+    /// sequences beside it are named in the warnings with their count.
+    func testInlineSequencesBesideAPackedOneAreCountedInTheWarnings() async throws {
+        let root = try makeTempDirectory()
+        let source = root.appendingPathComponent("mixed-source", isDirectory: true)
+        try fileManager.createDirectory(at: source, withIntermediateDirectories: true)
+        try writePackedGeneiousSequenceXML(to: source.appendingPathComponent("Example.geneious"))
+        try writePackedGeneiousSequence("ACGTACGT", to: source.appendingPathComponent("fileData.0"))
+        try writePackedGeneiousSequence("ACGTAC", to: source.appendingPathComponent("fileData.1"))
+        try Self.inlineGenBankDocumentsXML(names: ["pT7 S"])
+            .write(to: source.appendingPathComponent("Inline.geneious"), atomically: true, encoding: .utf8)
+        let archiveURL = root.appendingPathComponent("Mixed.geneious")
+        try runZip(
+            workingDirectory: source,
+            archiveURL: archiveURL,
+            entries: ["Example.geneious", "fileData.0", "fileData.1", "Inline.geneious"]
+        )
+
+        let imported = try await importRecordingFASTAAndGFF3(archiveURL: archiveURL, root: root)
+
+        XCTAssertTrue(imported.fasta.contains(">Seq_One"), "The packed sequences must still import.")
+        let skipped = imported.warnings.filter { $0.contains("Inline.geneious") && $0.contains("inline") }
+        XCTAssertEqual(skipped.count, 1, "The warnings must name the inline sequences once: \(imported.warnings)")
+        XCTAssertTrue(skipped.first?.contains("1 sequence ") == true, "The warning must give the count: \(skipped)")
+        XCTAssertTrue(skipped.first?.contains("GenBank") == true, "The warning must say what to do: \(skipped)")
+    }
+
     /// GENEIOUS-NAME-SPACE-ANNOTATIONS-UNSHOWN. The bundle builder names a sequence by the text before the first
     /// space of its FASTA header (`NativeBundleBuilder.swift:1355`), and a feature shows only on a sequence of that
     /// name, so each GFF3 seqid must be one of those names. The conformance class beside this one runs the real import.
@@ -535,6 +591,26 @@ final class GeneiousImportCollectionServiceTests: XCTestCase {
         let rows = imported.gff3.split(separator: "\n").filter { !$0.hasPrefix("#") }
             .map { $0.split(separator: "\t", omittingEmptySubsequences: false).map(String.init) }
         return (fastaBases, rows)
+    }
+
+    /// One Geneious XML file of single-sequence GenBank documents, each with its residues inline in `<charSequence>`,
+    /// in the shape of the real LACV archive (Geneious 2023.2.1).
+    private static func inlineGenBankDocumentsXML(names: [String]) -> String {
+        let documents = names.map { name in
+            """
+            <geneiousDocument class="com.biomatters.plugins.ncbi.documents.GenBankNucleotideSequence" version="1.3-11">
+              <hiddenFields><cache_name>\(name)</cache_name></hiddenFields>
+              <fields><sequence_length type="int">8</sequence_length></fields>
+              <originalElement><XMLSerialisableRootElement>
+                <name>\(name)</name>
+                \(inlineAnnotationXML(type: "gene", name: "Test gene", minimum: 1, maximum: 4))
+                <charSequence>ACGTACGT</charSequence>
+              </XMLSerialisableRootElement></originalElement>
+            </geneiousDocument>
+            """
+        }
+        return #"<?xml version="1.0" encoding="UTF-8"?>"# + "\n<geneious version=\"2023.2.1\" minimumVersion=\"7.1\">\n"
+            + documents.joined(separator: "\n") + "\n</geneious>\n"
     }
 
     /// One inline annotation with one interval, in the form Geneious writes it.
