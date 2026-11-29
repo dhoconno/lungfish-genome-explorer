@@ -46,8 +46,11 @@ final class AffectedResultsDEMUXSHAREDNAMEGZIPTests: XCTestCase {
         XCTAssertEqual(row.fixCommit, "794ae5bff", "plain Cutadapt outputs when an adapter name repeats")
         XCTAssertTrue(AffectedResults.publishedReleases.contains(.init("2026.8.1", 4192)))
         XCTAssertTrue(AffectedResults.publishedReleases.contains(.init("2026.11.12", 13764)))
-        XCTAssertEqual(row.sentence, "This run searched for pairs of barcodes, and the build that ran it could leave out all "
-                       + "the reads of a sample without a warning and count only the reads it kept.")
+        // DEMUX-SHARED-NAME-ROUTES-NOT-NAMED (BIO-a): the row also holds a single-index Custom Definition whose rows share a
+        // name, so the sentence names that case too.
+        XCTAssertEqual(row.sentence, "This run searched for pairs of barcodes, or for two rows of a Custom Definition that "
+                       + "share a name, and the build that ran it could leave out all the reads of a sample without a warning "
+                       + "and count only the reads it kept.")
         // DEMUX-AFFECTED-NO-REDO-DOWNSTREAM: what was made from a sample file that lost its reads stays wrong.
         XCTAssertEqual(row.whatToDo, "Run it again in this version, then redo what was made from its sample files, such "
                        + "as mappings, assemblies and counts.")
