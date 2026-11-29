@@ -59,6 +59,9 @@ struct BundleCreateSubcommand: AsyncParsableCommand {
 
     @OptionGroup var globalOptions: GlobalOptions
 
+    /// The runner the native builder checks for tools and runs them with. A test hands in a runner with none.
+    @TaskLocal static var toolRunner: NativeToolRunner = .shared
+
     func run() async throws {
         let runClock = ProvenanceRunClock()
         let formatter = TerminalFormatter(useColors: globalOptions.useColors)
@@ -141,7 +144,7 @@ struct BundleCreateSubcommand: AsyncParsableCommand {
         // Use NativeBundleBuilder which uses bundled bioinformatics tools
         // (samtools, bcftools, bgzip, etc.) from the app bundle's Resources/Tools.
         let bundleURL: URL
-        let builder = await NativeBundleBuilder()
+        let builder = await NativeBundleBuilder(toolRunner: Self.toolRunner)
 
         // Check for required tools
         if globalOptions.outputFormat == .text && !globalOptions.quiet {
