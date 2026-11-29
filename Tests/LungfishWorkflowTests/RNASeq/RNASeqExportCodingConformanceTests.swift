@@ -34,7 +34,7 @@ final class RNASeqExportCodingConformanceTests: RNASeqExportTestCase {
     /// The generated lines from the last `cd <- coldata` before `last` up to `last`, which is left out unless `through` is set.
     /// `occurrence` 1 takes the second such line. Lines that need the counts, the dream fit's own, are left out with `dropping`.
     private func cut(endingAt last: String, through: Bool, occurrence: Int = 0, dropping: [String] = []) throws -> String {
-        let ends = lines.indices.filter { lines[$0] == last }
+        let ends = lines.indices.filter { lines[$0].hasPrefix(last) }
         XCTAssertGreaterThan(ends.count, occurrence, last)
         guard ends.count > occurrence else { return "" }
         let end = ends[occurrence]
@@ -43,7 +43,11 @@ final class RNASeqExportCodingConformanceTests: RNASeqExportTestCase {
     }
 
     private var helper: String {
-        get throws { try XCTUnwrap(lines.first { $0.hasPrefix("contrast_column <- function(") }) }
+        // contrast_column and with_treatment, the two helpers every generated fit line may call.
+        get throws {
+            try ["contrast_column <- function(", "with_treatment <- function("].map { prefix in try XCTUnwrap(lines.first { $0.hasPrefix(prefix) }, prefix) }
+                .joined(separator: "\n")
+        }
     }
 
     private var fitLines: String {
@@ -52,8 +56,8 @@ final class RNASeqExportCodingConformanceTests: RNASeqExportTestCase {
 
     private var dreamLines: String {
         get throws {
-            try cut(endingAt: "coef <- contrast_column(model.matrix(design_formula, cd), unique(model_terms), cn, cd)", through: true,
-                    dropping: ["yk <-", "vobj <-", "fit <-"])
+            // The second coef line is the dream loop's, matched by its start so the wrapper around its model matrix may change.
+            try cut(endingAt: "coef <- contrast_column(", through: true, occurrence: 1, dropping: ["yk <-", "vobj <-", "fit <-"])
         }
     }
 
@@ -160,6 +164,65 @@ final class RNASeqExportCodingConformanceTests: RNASeqExportTestCase {
         for fit in fits where fit.count == 3 {
             XCTAssertEqual(fit[1], "ay", run.output)
             XCTAssertGreaterThan(Double(fit[2]) ?? -9, 0.5, run.output)
+        }
+    }
+
+    /// Codex R3-2: a session contrast that gives a three-level batch one column. At 7e38105fe dream fitted under treatment coding
+    /// but took its index from a model matrix built under the session's contrast, so it reported batchb3 as ay, and edgeR and limma
+    /// fitted ~ batch + a with one batch column. Through the generated lines, the edgeR and limma design must keep all 5 columns of
+    /// ~ batch + a and test ay. dream, with no random term and with a random animal, must test ay among 5 columns with an estimate
+    /// near 1. The session's setting must come back afterwards.
+    func testUnderAContrastThatGivesTheBatchOneColumnEveryFitKeepsTheModelAndTheColumn() throws {
+        let from = try XCTUnwrap(lines.firstIndex { $0.hasPrefix("dream_formula <- as.formula(") }) + 1
+        let to = try XCTUnwrap(lines.firstIndex { $0.hasPrefix("report(data.frame(gene_id = rownames(td), td,") })
+        let section = lines[from..<to].joined(separator: "\n")
+        let (helpers, fitCut) = (try helper, try fitLines)
+        let text = """
+        contr.one <- function(n, contrasts = TRUE, sparse = FALSE) {
+        levs <- if (is.numeric(n) && length(n) == 1L) as.character(seq_len(n)) else n
+        matrix(seq_along(levs) - 1, ncol = 1, dimnames = list(levs, NULL))
+        }
+        options(contrasts = c("contr.one", "contr.poly"))
+        if (!requireNamespace("variancePartition", quietly = TRUE) || !requireNamespace("edgeR", quietly = TRUE)) {
+        cat("dream skipped\\n")
+        quit(status = 0)
+        }
+        suppressPackageStartupMessages({ library(edgeR); library(limma); library(variancePartition) })
+        \(helpers)
+        set.seed(3)
+        coldata <- data.frame(animal = factor(rep(paste0("m", 1:6), each = 2)), batch = factor(rep(c("b1", "b2", "b3"), 4)), a = factor(rep(c("x", "y", "z"), each = 4)))
+        mu <- 500 * 2^outer(rep(c(1, 0), c(10, 20)), c(x = 0, y = 1, z = 2)[as.character(coldata$a)])
+        counts <- matrix(rnbinom(30 * 12, mu = mu, size = 50), 30, 12, dimnames = list(paste0("g", 1:30), paste0("s", 1:12)))
+        y <- DGEList(counts)
+        keep <- rep(TRUE, nrow(counts))
+        cn <- c("a", "y", "x")
+        contrasts <- list(cn)
+        model_terms <- c("batch", "a")
+        design_formula <- ~ batch + a
+        \(fitCut)
+        cat(sprintf("fit %s %d\\n", colnames(design)[coef], ncol(design)))
+        for (dream_formula in list(~ batch + a, ~ batch + a + (1 | animal))) {
+        \(section)
+        cat(sprintf("dream %s %d %.3f\\n", colnames(fit$coefficients)[coef], ncol(fit$coefficients), mean(fit$coefficients[1:10, coef]) - mean(fit$coefficients[21:30, coef])))
+        }
+        }
+        cat(sprintf("session %s\\n", getOption("contrasts")[1]))
+
+        """
+        let run = try runR(text, name: "one-column")
+        print("R one-column run:\n\(run.output)")
+        if run.output.contains("dream skipped") {
+            try ToolAvailability.skipOrFail("variancePartition or edgeR is missing at \(rscript.path). Set LGE_RNASEQ_ENV to an environment with both.")
+        }
+        XCTAssertEqual(run.status, 0, run.output)
+        XCTAssertTrue(run.output.contains("fit ay 5\n"), run.output)
+        XCTAssertTrue(run.output.contains("session contr.one\n"), run.output)
+        let fits = run.output.split(separator: "\n").filter { $0.hasPrefix("dream ") }.map { $0.split(separator: " ") }
+        XCTAssertEqual(fits.count, 2, run.output)
+        for fit in fits where fit.count == 4 {
+            XCTAssertEqual(fit[1], "ay", run.output)
+            XCTAssertEqual(fit[2], "5", run.output)
+            XCTAssertGreaterThan(Double(fit[3]) ?? -9, 0.5, run.output)
         }
     }
 

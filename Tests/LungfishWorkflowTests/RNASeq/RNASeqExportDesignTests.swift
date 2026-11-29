@@ -319,6 +319,9 @@ final class RNASeqExportDesignTests: XCTestCase {
     /// comes from contrast_column, which the fits share, and the contrast's levels are set inside the tryCatch (Codex R1-3rd).
     func testBothTemplatesWriteTheRuledOverlapCheckBeforeTheyCallIt() throws {
         let overlap = #"""
+        # Treatment coding for one call whatever the R session sets, so each factor's columns are its levels against the reference and
+        # the model holds the columns the export means. dream drops the coding set on a factor, so its calls run through it too.
+        with_treatment <- function(expr) { old <- options(contrasts = c("contr.treatment", "contr.poly")); on.exit(options(old)); expr }
         # The column of the model matrix x of the terms model that the contrast cn tests, taken by its term and level and not by its
         # name, since names can collide: a at the level bc and ab at the level c both make abc. cd holds cn's factor with cn[3] as
         # its reference level. The check below and every fit take the column from here. NA when x has no such column.
@@ -328,7 +331,7 @@ final class RNASeqExportDesignTests: XCTestCase {
           terms <- unique(c(batch_column, design_terms))
           others <- setdiff(design_terms, batch_column)
           if (length(others) == 0) return(invisible(NULL))   # no design term but the batch, so there is nothing to compare
-          matrix_of <- function(model, data) model.matrix(as.formula(paste("~", paste(model, collapse = " + "))), data)
+          matrix_of <- function(model, data) with_treatment(model.matrix(as.formula(paste("~", paste(model, collapse = " + "))), data))
           # A QR of the model matrix with each column scaled to length 1, so the rank and the variance hold in any units.
           scaled_qr <- function(x) {
             norms <- sqrt(colSums(x^2))
@@ -470,7 +473,7 @@ final class RNASeqExportDesignTests: XCTestCase {
         let edger = [
             "cd[[cn[1]]] <- relevel(factor(cd[[cn[1]]]), ref = cn[3])",
             coding,
-            "design <- model.matrix(design_formula, cd)",
+            "design <- with_treatment(model.matrix(design_formula, cd))",
             "# The tested column by its term and level, as the design check takes it, so a name two columns share cannot pick the wrong one.",
             "coef <- contrast_column(design, unique(model_terms), cn, cd)",
             #"name <- paste(cn, collapse = "_")"#,
@@ -483,7 +486,7 @@ final class RNASeqExportDesignTests: XCTestCase {
         let dream = [
             "fit <- eBayes(with_treatment(dream(vobj, dream_formula, cd)))",
             "# dream's fixed effects are the columns of design_formula, so it tests the column that edgeR and limma tested.",
-            "coef <- contrast_column(model.matrix(design_formula, cd), unique(model_terms), cn, cd)",
+            "coef <- contrast_column(with_treatment(model.matrix(design_formula, cd)), unique(model_terms), cn, cd)",
             #"td <- topTable(fit, coef = coef, number = Inf, sort.by = "none")"#,
         ]
         for step in [Step.none, .combatSeq, .sva] {
