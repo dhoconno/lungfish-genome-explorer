@@ -54,7 +54,7 @@ final class BlastNoTaxIdContainmentTests: XCTestCase {
 
     /// Green pin. A name that holds the row's name is as narrow or narrower, so it still supports.
     func testAHitThatHoldsTheRowsNameStillSupportsWithNoTaxId() throws {
-        for organism in ["Rotavirus A strain X", "Rotavirus A"] {
+        for organism in ["Rotavirus A strain X", "Rotavirus A", "Human rotavirus A", "Rotavirus A isolate RVA/Human-wt/USA/2009/G1P[8]", "Rotavirus A segment 4"] {
             let result = judgeByNames([perfectHit(organism, accession: "KX000011.1")], names: [])
             let read = try XCTUnwrap(result.readResults.first)
             XCTAssertEqual(read.verdict, .verified, organism)
