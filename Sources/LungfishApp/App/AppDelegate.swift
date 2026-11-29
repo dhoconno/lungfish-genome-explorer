@@ -877,6 +877,7 @@ public class AppDelegate: NSObject, NSApplicationDelegate,
             self?.isAskingBeforeQuit = false
             guard shouldTerminate else { return }
             self?.isReenteringManualHaplotypeTermination = true
+            defer { self?.isReenteringManualHaplotypeTermination = false }  // Only for this fresh Quit.
             freshQuit()
         })
         guard decision == .terminateLater else { return decision }
