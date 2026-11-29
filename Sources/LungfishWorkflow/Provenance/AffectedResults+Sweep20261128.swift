@@ -37,7 +37,7 @@ extension AffectedResults {
             sentence: "Features imported from Geneious files with version 2026.11.23 or earlier can sit one base to the "
                 + "right.",
             whatToDo: "Import the Geneious file again with this version.",
-            fixCommit: "a96a4c86e"
+            fixCommit: "66cdd0421"
         ),
         // c7e9e3bb3 (12523, lane TTNOTCHECKED, also TAXTRIAGE-SAMPLE-NAMES-OLD-RESULT) made such a control read Not checked,
         // first in Preview 2026.11.2. TAXTRIAGE-FAILED-CONTROL-READS-CLEAN ends at 12045, so Preview 2026.11.1 had no row

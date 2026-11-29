@@ -46,7 +46,7 @@ final class AffectedResultsGeneiousImportTests: XCTestCase {
         XCTAssertEqual(row.kinds, [try geneiousKind()])
         XCTAssertEqual(row.firstBuild, 1695, "60f757373, the first build of v0.4.0-alpha.6")
         XCTAssertEqual(row.lastBuild, 15288, "Preview 2026.11.23 is the newest build without the fix")
-        XCTAssertEqual(row.fixCommit, "a96a4c86e", "G1's fix")
+        XCTAssertEqual(row.fixCommit, "66cdd0421", "G1's fix")
         XCTAssertEqual(
             row.sentence,
             "Features imported from Geneious files with version 2026.11.23 or earlier can sit one base to the right."
