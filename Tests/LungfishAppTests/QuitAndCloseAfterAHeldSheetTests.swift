@@ -74,6 +74,8 @@ final class QuitAndCloseAfterAHeldSheetTests: XCTestCase {
         let mayClose = scene.window.delegate?.windowShouldClose?(scene.window)
         XCTAssertEqual(mayClose, false, "a close request went on over the edit while the close sheet waited for OK")
         XCTAssertTrue(scene.window.isVisible, "the window closed before OK")
+        // Round 3 (Codex): the close request waits for the sheet already up, and no second sheet queues behind it.
+        XCTAssertEqual(closeSheets, 1, "a second close sheet queued behind the one still waiting for OK")
     }
 
     private func assertQuitStillAsksAfterAHeldClose(offScreenAtOK: Bool) async throws {
@@ -155,6 +157,39 @@ final class QuitAndCloseAfterAHeldSheetTests: XCTestCase {
                            + "(drawer sheet asked \(drawerAsked) times, replies \(replies))")
         XCTAssertTrue(operationsAsked.last?.contains("F2 second run") == true, "\(operationsAsked)")
         XCTAssertEqual(replies, [false], "Don't Quit on the running-operations sheet did not keep the app")
+    }
+
+    /// Lane F2 finding 5. While a `.terminateLater` reply waits, AppKit ends the app on a second Quit and never asks the
+    /// delegate (`build/lane/terminate_second.log`). So a Quit that must ask is cancelled with AppKit and asked about
+    /// after the delegate returns, a second Quit while it asks is cancelled too, and Don't Quit keeps the app. Only
+    /// Don't Quit is answered here, since this Quit's sender is the test process's own NSApplication.
+    func testAQuitThatMustAskLeavesNoAppKitWaitSoASecondQuitIsCancelled() async throws {
+        let scene = try await sceneWithAnEditThatCannotBeSaved()
+        var asked = 0
+        var answer: CheckedContinuation<Bool, Never>?
+        func answerTheSheet(_ quit: Bool) { answer?.resume(returning: quit); answer = nil }
+        FASTQDrawerEditQuitConfirmation.testingSheetAnswer = { _, _ in
+            asked += 1
+            return await withCheckedContinuation { answer = $0 }
+        }
+        defer { FASTQDrawerEditQuitConfirmation.testingSheetAnswer = nil }
+        defer { answerTheSheet(false) }
+
+        XCTAssertEqual(scene.delegate.applicationShouldTerminate(NSApplication.shared), .terminateCancel,
+                       "a Quit that must ask left AppKit waiting, so a second Quit would end the app without asking")
+        _ = await waitUntil(budget: WaitBudget.standard) { answer != nil }
+        XCTAssertEqual(asked, 1, "Precondition: the Quit did not show the drawer's Quit sheet")
+        XCTAssertEqual(scene.delegate.applicationShouldTerminate(NSApplication.shared), .terminateCancel,
+                       "a second Quit while the first one asks was not cancelled")
+        XCTAssertEqual(asked, 1, "the second Quit asked again while the first sheet waited")
+
+        answerTheSheet(false)  // Don't Quit
+        FASTQDrawerEditQuitConfirmation.testingSheetAnswer = { _, _ in asked += 1; return false }
+        let ended = await scene.delegate.testingWaitForManualHaplotypeTermination(timeout: WaitBudget.standard.duration)
+        XCTAssertTrue(ended, "Precondition: the first Quit's sheets did not end")
+        XCTAssertEqual(scene.delegate.applicationShouldTerminate(NSApplication.shared), .terminateCancel)
+        _ = await waitUntil(budget: WaitBudget.standard) { asked == 2 }
+        XCTAssertEqual(asked, 2, "after Don't Quit, the next Quit did not ask again")
     }
 
     // MARK: - Fixture
