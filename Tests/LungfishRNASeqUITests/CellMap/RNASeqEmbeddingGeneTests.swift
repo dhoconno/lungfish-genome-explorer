@@ -568,4 +568,19 @@ final class RNASeqEmbeddingGeneControllerTests: XCTestCase {
         XCTAssertTrue(send(enter))
         XCTAssertEqual(picked.last, 1, "a new search clears the selection, so Return picks its first offered row")
     }
+
+    /// A click on a result row selects it and leaves the keyboard in the search field, so Return then picks the clicked row
+    /// (CELLMAP-GENE-PICKER-KEYS, the click clause).
+    func testAClickOnAResultRowLeavesTheKeyboardInTheSearchField() throws {
+        let picker = RNASeqEmbeddingGenePickerViewController()
+        _ = picker.view
+        func findTable(_ view: NSView) -> NSTableView? {
+            if let table = view as? NSTableView { return table }
+            for subview in view.subviews { if let found = findTable(subview) { return found } }
+            return nil
+        }
+        let table = try XCTUnwrap(findTable(picker.view), "the picker lists its matches in a table")
+        XCTAssertTrue(table.refusesFirstResponder,
+                      "a click on a row must not take the keyboard from the search field, or Return after the click does nothing")
+    }
 }
