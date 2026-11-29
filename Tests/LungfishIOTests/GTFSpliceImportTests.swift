@@ -230,4 +230,64 @@ final class GTFSpliceImportTests: XCTestCase {
         XCTAssertEqual(transcript.blockStarts, "0,150")
         XCTAssertEqual(mixed.filter { $0.type == "CDS" }.count, 1)
     }
+
+    // MARK: - An exon line written twice (GTF-REPEATED-EXON-LINE-ADDS-BLOCK)
+
+    /// One 60 bp chromosome. Exon 1 is bases 1-10, the intron 11-20 and exon 2 bases 21-30.
+    private static let repeatExon1 = "AAAAACCCCC"
+    private static let repeatExon2 = "GGGGGTTTTT"
+    private static let repeatGenome = repeatExon1 + "ACGTACGTAC" + repeatExon2 + String(repeating: "ACGTACGTAC", count: 3)
+
+    /// The line of exon 2 written twice under one transcript is one exon. Import gave the transcript a third block, equal
+    /// to the second, so the spliced sequence read exon 2 twice (30 bases for a transcript of 20).
+    func testAnExonLineWrittenTwiceUnderOneGTFTranscriptIsOneBlock() async throws {
+        XCTAssertEqual(Self.repeatGenome.count, 60)
+        let rows = try await importRows([
+            Self.gtfLine("transcript", 1, 30, strand: "+", transcript: "T1"),
+            Self.gtfLine("exon", 1, 10, strand: "+", transcript: "T1"),
+            Self.gtfLine("exon", 21, 30, strand: "+", transcript: "T1"),
+            Self.gtfLine("exon", 21, 30, strand: "+", transcript: "T1"),
+        ], file: "repeat.gtf")
+
+        let transcript = try XCTUnwrap(rows.first { $0.type == "transcript" })
+        XCTAssertEqual(transcript.blockCount, 2)
+        XCTAssertEqual(transcript.blockSizes, "10,10")
+        XCTAssertEqual(transcript.blockStarts, "0,20")
+        XCTAssertEqual(
+            try extract(transcript, genome: Self.repeatGenome).nucleotideSequence, Self.repeatExon1 + Self.repeatExon2,
+            "exon 2 is read once")
+        XCTAssertEqual(rows.filter { $0.type == "exon" }.count, 2, "the repeated line was already one exon row")
+    }
+
+    /// The GFF3 twin, where the repeated line carries one Parent: the same transcript, the same two blocks.
+    func testAnExonLineWrittenTwiceUnderOneGFF3ParentIsOneBlock() async throws {
+        let rows = try await importRows([
+            "chr1\ttest\tmRNA\t1\t30\t.\t+\t.\tID=rna-T1;Name=T1",
+            "chr1\ttest\texon\t1\t10\t.\t+\t.\tID=exon-T1-1;Parent=rna-T1",
+            "chr1\ttest\texon\t21\t30\t.\t+\t.\tID=exon-T1-2;Parent=rna-T1",
+            "chr1\ttest\texon\t21\t30\t.\t+\t.\tID=exon-T1-2;Parent=rna-T1",
+        ], file: "repeat.gff3")
+
+        let mRNA = try XCTUnwrap(rows.first { $0.type == "mRNA" })
+        XCTAssertEqual(mRNA.blockCount, 2)
+        XCTAssertEqual(mRNA.blockSizes, "10,10")
+        XCTAssertEqual(mRNA.blockStarts, "0,20")
+        XCTAssertEqual(
+            try extract(mRNA, genome: Self.repeatGenome).nucleotideSequence, Self.repeatExon1 + Self.repeatExon2,
+            "exon 2 is read once")
+    }
+
+    /// A transcript whose one exon line is written twice has one exon, so it has no blocks, as a one-exon transcript
+    /// has none. Import gave it two equal blocks.
+    func testAOneExonGTFTranscriptWhoseExonLineIsWrittenTwiceHasNoBlocks() async throws {
+        let rows = try await importRows([
+            Self.gtfLine("transcript", 1, 10, strand: "+", transcript: "T3"),
+            Self.gtfLine("exon", 1, 10, strand: "+", transcript: "T3"),
+            Self.gtfLine("exon", 1, 10, strand: "+", transcript: "T3"),
+        ], file: "one-exon.gtf")
+
+        let transcript = try XCTUnwrap(rows.first { $0.type == "transcript" })
+        XCTAssertNil(transcript.blockCount)
+        XCTAssertEqual(try extract(transcript, genome: Self.repeatGenome).nucleotideSequence, Self.repeatExon1)
+    }
 }

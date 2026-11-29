@@ -48,6 +48,35 @@ final class ProjectUniversalSearchUnmeasuredStatisticsTests: XCTestCase {
         )
     }
 
+    /// A dataset made from FASTA holds no scores. Its statistics give mean quality, Q20 and Q30 as 0 beside an empty score
+    /// histogram, and those 0s are not measurements, so a search on quality must not return it as a low-quality hit
+    /// (SEARCH-INDEX-MEANQ-ZERO). Its counts and lengths are measured and stay indexed. Reads that are all Q0 hold a score
+    /// histogram, so their 0 is true and stays.
+    func testSearchOnQualityLeavesOutDatasetsThatHoldNoScores() throws {
+        try makeFASTQBundle(name: "FromFASTA", statistics: .measuringFASTA(text: ">r1\nACGTACGT\n>r2\nACGTAC\n"))
+        let allQ0 = FASTQDatasetStatistics(
+            readCount: 2, baseCount: 16,
+            meanReadLength: 8, minReadLength: 8, maxReadLength: 8,
+            medianReadLength: 8, n50ReadLength: 8,
+            meanQuality: 0, q20Percentage: 0, q30Percentage: 0, gcContent: 0.5,
+            readLengthHistogram: [8: 2], qualityScoreHistogram: [0: 16],
+            perPositionQuality: []
+        )
+        try makeFASTQBundle(name: "AllQ0", statistics: allQ0)
+
+        let index = try ProjectUniversalSearchIndex(projectURL: projectURL)
+        try index.rebuild()
+        func datasets(matching query: String) throws -> [String] {
+            try index.search(rawQuery: "type:fastq_dataset \(query)", limit: 50)
+                .map { $0.url.deletingPathExtension().lastPathComponent }
+        }
+
+        for query in ["mean_quality<20", "q20_percentage<50", "q30_percentage<50"] {
+            XCTAssertEqual(try datasets(matching: query), ["AllQ0"], "\(query) finds the measured Q0 reads, not the FASTA")
+        }
+        XCTAssertEqual(try datasets(matching: "read_count>=1"), ["AllQ0", "FromFASTA"], "the FASTA counts are measured")
+    }
+
     private func makeFASTQBundle(name: String, statistics: FASTQDatasetStatistics) throws {
         let bundleURL = projectURL.appendingPathComponent("\(name).lungfishfastq", isDirectory: true)
         try FileManager.default.createDirectory(at: bundleURL, withIntermediateDirectories: true)
