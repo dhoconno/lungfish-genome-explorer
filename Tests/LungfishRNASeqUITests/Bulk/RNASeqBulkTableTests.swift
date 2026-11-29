@@ -69,7 +69,8 @@ final class RNASeqBulkTableTests: XCTestCase {
 
         let named = try await RNASeqBulkFixtures.show(try RNASeqBulkFixtures.writeNamed(into: root))
         XCTAssertEqual(named.model.tables.map(\.unitWords), ["reads", "reads"])
-        XCTAssertTrue(named.model.tables[1].caption.hasPrefix("Masked counts in reads from counts/genes.masked.tsv"))
+        XCTAssertEqual(named.model.tables[1].caption, "Counts the mask moves out of the default count, in reads from "
+            + "counts/genes.masked.tsv, 5 genes by 3 samples. The mask column of genes.tsv names each gene's mask.")
     }
 
     @MainActor
@@ -90,8 +91,8 @@ final class RNASeqBulkTableTests: XCTestCase {
         let url = try RNASeqBulkFixtures.writeNamed(into: root)
         let controller = try await RNASeqBulkFixtures.show(url)
         let model = controller.model
-        XCTAssertEqual(model.tables.map(\.title), ["Genes", "Genes, masked"])
-        XCTAssertEqual(controller.tabView.tabViewItems.map(\.label), ["Genes", "Genes, masked", "Quality", "Correlation"])
+        XCTAssertEqual(model.tables.map(\.title), ["Genes", "Masked genes"])
+        XCTAssertEqual(controller.tabView.tabViewItems.map(\.label), ["Genes", "Masked genes", "Quality", "Correlation"])
         XCTAssertEqual(model.tables.map(\.sampleIDs), [["S1", "S2", "S3"], ["S1", "S2", "S3"]], "no column of one table joins the other")
         XCTAssertEqual(RNASeqBulkFixtures.printed(model, table: 1), try text(url, "counts/genes.masked.tsv"))
         XCTAssertEqual(controller.countTables.count, 2)
