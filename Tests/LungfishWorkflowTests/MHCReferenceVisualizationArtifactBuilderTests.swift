@@ -151,7 +151,7 @@ final class MHCReferenceVisualizationArtifactBuilderTests: XCTestCase {
 
         let expectedGenBankByRawReferenceID = [
             "UNCALLED_EXTENSION_NEIGHBOR": [
-                "LOCUS       UNCALLED_EXTENSI          8 bp    DNA  linear",
+                "LOCUS       UNCALLED_EXTENSION_NEIGHBOR 8 bp    DNA  linear",
                 "DEFINITION  Extension closest reference",
                 "ACCESSION   UNCALLED_EXTENSION_NEIGHBOR",
                 "VERSION     UNCALLED_EXTENSION_NEIGHBOR.1",
@@ -202,7 +202,7 @@ final class MHCReferenceVisualizationArtifactBuilderTests: XCTestCase {
                 "//",
             ].joined(separator: "\n") + "\n",
             "UNCALLED_NOVEL_NEIGHBOR": [
-                "LOCUS       UNCALLED_NOVEL_N          8 bp    DNA  linear",
+                "LOCUS       UNCALLED_NOVEL_NEIGHBOR   8 bp    DNA  linear",
                 "DEFINITION  Novel closest reference",
                 "ACCESSION   UNCALLED_NOVEL_NEIGHBOR",
                 "VERSION     UNCALLED_NOVEL_NEIGHBOR.1",

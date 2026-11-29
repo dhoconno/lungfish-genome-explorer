@@ -119,10 +119,7 @@ final class FullLengthONTMHCWorkbookProjectionTests: XCTestCase {
 
         XCTAssertEqual(roundTripped.count, 2)
         XCTAssertEqual(roundTripped.map(\.accession), [candidateID, unnameableFASTAID])
-        XCTAssertEqual(roundTripped.map(\.sequence.name), [
-            String(candidateID.prefix(16)),
-            String(unnameableFASTAID.prefix(16)),
-        ])
+        XCTAssertEqual(roundTripped.map(\.sequence.name), [candidateID, unnameableFASTAID])
 
         let rows = try projection.normalizedUnmatchedRows(
             candidateFASTARecords: [

@@ -1374,8 +1374,11 @@ public final class GenBankWriter: Sendable {
     }
 
     private func formatLocusLine(_ locus: LocusInfo) -> String {
-        let paddedName = locus.name.padding(toLength: 16, withPad: " ", startingAt: 0)
-        var line = "LOCUS       \(paddedName)\(String(format: "%11d", locus.length)) bp    \(locus.moleculeType.rawValue)  \(locus.topology.rawValue)"
+        // The name and the right-aligned length share 27 columns. A longer name is written whole with one space before
+        // the length, as Biopython writes it. Cutting it at 16 would give two names that share 16 characters one name.
+        let length = String(locus.length)
+        let gap = String(repeating: " ", count: max(1, 27 - locus.name.count - length.count))
+        var line = "LOCUS       \(locus.name)\(gap)\(length) bp    \(locus.moleculeType.rawValue)  \(locus.topology.rawValue)"
         if let division = locus.division {
             line += " \(division)"
         }
