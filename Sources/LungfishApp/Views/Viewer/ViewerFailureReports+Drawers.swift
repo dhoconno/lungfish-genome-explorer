@@ -12,8 +12,9 @@ extension ViewerFailureReports {
     /// `DemultiplexError.inputFileNotFound` when the FASTQ file is gone, `emptyAdapterSequences` or
     /// `ambiguousAdapterSequences` from its adapter check before any search tool starts (W-18, so the body says no search
     /// ran and gives the kit's cause), `kitSequencesUnderCheck` or `definitionHoldsKitSequencesUnderCheck` when the
-    /// kit's built-in sequences are being checked (FIX-IDT, same words), and otherwise the search tool's failure, whose
-    /// text goes to the details.
+    /// kit's built-in sequences are being checked (FIX-IDT, same words), a floor refusal (`noBarcodeAboveChance` or a
+    /// `chanceCheckCannotJudgeKit` case), `ProjectTempError` when the FASTQ file sits outside a project, and otherwise
+    /// the search tool's failure, whose text goes to the details.
     /// `kit` gives the way out for its platform: an Illumina or Element kit is counted from the read names, and Detect
     /// cannot search an Ultima or MGI kit, so for those the words send no one back to Detect (DETECT-WAYOUT-CIRCLE, UX's
     /// condition 4 of `S2-R2-UX.md:33`).
@@ -65,9 +66,34 @@ extension ViewerFailureReports {
                     nextStep: kitWayOut,
                     underlying: error
                 )
+            case .noBarcodeAboveChance(let kitName, _):
+                return FailureReport(
+                    failedStep: failedStep,
+                    whatHappened: "Detect Barcodes found no barcode of the kit \"\(kitName)\" on more reads than chance alone gives, so no barcodes were detected.",
+                    nextStep: kitWayOut,
+                    underlying: error
+                )
+            case .chanceCheckCannotJudgeKit(let kitName),
+                 .chanceCheckCannotJudgeKitSearchedAnywhere(let kitName),
+                 .chanceCheckCannotJudgeKitPairsSearchedAnywhere(let kitName):
+                return FailureReport(
+                    failedStep: failedStep,
+                    whatHappened: "Many reads that carry no barcode of the kit \"\(kitName)\" match one of its barcodes by chance, so Detect Barcodes cannot tell them from reads that carry one and no barcodes were detected.",
+                    nextStep: "Run Demultiplex Barcodes from the FASTQ operations dialog instead. Show Details has the full message, which names the ways to run this kit.",
+                    underlying: error
+                )
             default:
                 break
             }
+        }
+        // The scout makes its work folder in the project, so a FASTQ file outside one stops it before any tool starts.
+        if error is ProjectTempError {
+            return FailureReport(
+                failedStep: failedStep,
+                whatHappened: "Detect Barcodes works only on a FASTQ file that is in a project, and this file is not, so no barcodes were detected.",
+                nextStep: "Import the FASTQ file into a project, select it in the sidebar, then detect the barcodes again.",
+                underlying: error
+            )
         }
         return FailureReport(
             failedStep: failedStep,
