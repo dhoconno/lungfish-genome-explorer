@@ -43,10 +43,13 @@ extension UMILayoutCheck {
         let amongExact = percent(counts.distinctUMIs, of: counts.exact)
         let bases = "the \(arguments.umiLength) bases after \(motif)"
         if counts.distinctUMIs * 100 < bars.distinctFail * pairs {
+            // A one-base difference explains few exact motifs only when the motif within one mismatch clears its bar, so a
+            // double failure keeps the first line's other kit or swapped reads alone.
+            let oneBase = counts.withinOneMismatch * 100 >= bars.withinOneMismatchPass * pairs
+                ? " The kit's fixed sequence may differ from the preset's by one base." : ""
             let why = causeIsMotif
                 ? ", because only \(share(counts.exact)) start with \(motif) exactly while \(share(counts.withinOneMismatch)) are "
-                    + "within one mismatch. The kit's fixed sequence may differ from the preset's by one base. Try: check that the "
-                    + "\(kit) preset matches the kit."
+                    + "within one mismatch.\(oneBase) Try: check that the \(kit) preset matches the kit."
                 : ". Among the \(grouped(counts.exact)) pairs with the exact motif, \(amongExact)% of UMIs are distinct, so "
                     + "\(bases) are not a random UMI. Try: check the UMI's position and length in the \(kit) preset."
             reasons.append(Reason(code: .distinctUnderFailBar, fails: true, words: "UMI layout check failed: "
