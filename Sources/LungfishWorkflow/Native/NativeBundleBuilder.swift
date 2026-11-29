@@ -1313,7 +1313,7 @@ public final class NativeBundleBuilder: ObservableObject {
 
     // MARK: - Helper Methods
 
-    private func parseFASTAForChromosomes(_ fastaURL: URL) throws -> [ChromosomeInfo] {
+    func parseFASTAForChromosomes(_ fastaURL: URL) throws -> [ChromosomeInfo] {
         guard let fileHandle = FileHandle(forReadingAtPath: fastaURL.path) else {
             throw BundleBuildError.inputFileNotReadable(fastaURL)
         }
@@ -1597,7 +1597,7 @@ public final class NativeBundleBuilder: ObservableObject {
     }
 
     /// Clips BED coordinates to chromosome boundaries before SQLite import.
-    private func clipBEDCoordinates(bedURL: URL, chromosomeSizes: [(String, Int64)]) throws {
+    func clipBEDCoordinates(bedURL: URL, chromosomeSizes: [(String, Int64)]) throws {
         let chromSizeMap = Dictionary(uniqueKeysWithValues: chromosomeSizes)
 
         guard let content = try? String(contentsOf: bedURL, encoding: .utf8) else {
