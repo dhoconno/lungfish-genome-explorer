@@ -253,10 +253,11 @@ extension VariantDatabase {
             return (sql: sql, bindings: bindings)
         }
 
-        /// True when `name` holds comma-joined unique values, as every `ANN_` and `CSQ_` part and impact key does.
+        /// True when `name` holds a comma-joined list, as every `ANN_` and `CSQ_` part, impact key and plain gene key (`GENE`
+        /// and `SYMBOL`) does, since a comma separates the items of a VCF INFO value. GENEINFO is `|`-joined, not this.
         static func holdsValueList(_ name: String) -> Bool {
             let upper = name.uppercased()
-            return upper.hasPrefix("ANN_") || upper.hasPrefix("CSQ_")
+            return upper.hasPrefix("ANN_") || upper.hasPrefix("CSQ_") || upper == "GENE" || upper == "SYMBOL"
                 || VariantDatabase.impactInfoKeys.contains { $0.caseInsensitiveCompare(name) == .orderedSame }
         }
     }

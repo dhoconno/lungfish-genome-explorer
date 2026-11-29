@@ -8,11 +8,11 @@ extension VariantDatabase.InfoFilter {
 
     /// The condition of `=` or `!=` when the keys read are of both kinds, and nil when they are of one kind.
     ///
-    /// A key that holds a comma-joined list (an `ANN_` or `CSQ_` part or an impact key) is compared by the members of
-    /// its list, and any other key, such as a plain `GENE`, by its whole value. One plain key among the keys must not
-    /// turn the member match off for the list keys, so each kind gets its own comparison and a variant counts when
-    /// either holds. A value that holds a comma is a whole joined list and keeps the whole-value comparison, which
-    /// `sqlCondition` builds for it.
+    /// A key that holds a comma-joined list (an `ANN_` or `CSQ_` part, an impact key or a plain `GENE` or `SYMBOL`) is
+    /// compared by the members of its list, and any other key, such as `GENEINFO`, by its whole value. One plain key
+    /// among the keys must not turn the member match off for the list keys, so each kind gets its own comparison and a
+    /// variant counts when either holds. A value that holds a comma is a whole joined list and keeps the whole-value
+    /// comparison, which `sqlCondition` builds for it.
     func mixedKindsCondition(
         _ allKeys: [String], paramIndex: inout Int32
     ) -> (sql: String, bindings: [(Int32, String)])? {
