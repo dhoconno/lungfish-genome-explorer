@@ -124,9 +124,8 @@ public class AppDelegate: NSObject, NSApplicationDelegate,
     private var isTerminating = false
     private var manualHaplotypeTerminationTask: Task<Void, Never>?
     private var isReenteringManualHaplotypeTermination = false
-    /// Set once the user has confirmed "Cancel Operations and Quit"
-    /// (or there was nothing running to warn about), so the re-entrant
-    /// `terminate()` call this triggers does not show the sheet again.
+    /// Set once the user has confirmed "Cancel Operations and Quit", for the re-run of that one Quit only: each pass
+    /// of the gate sets it back, so after a Quit that did not go on the next Quit asks (QUIT-CONFIRM-FLAG-NEVER-RESET).
     private var hasConfirmedQuitWithRunningOperations = false
     #if DEBUG
     /// Test seam: answers the quit-with-running-operations alert without UI.
@@ -874,6 +873,7 @@ public class AppDelegate: NSObject, NSApplicationDelegate,
     private func applicationShouldTerminate(
         reply: @escaping @MainActor (Bool) -> Void
     ) -> NSApplication.TerminateReply {
+        defer { hasConfirmedQuitWithRunningOperations = false }  // The confirmation holds for this one pass.
         if isReenteringManualHaplotypeTermination {
             isReenteringManualHaplotypeTermination = false
             return .terminateNow
