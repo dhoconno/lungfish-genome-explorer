@@ -46,22 +46,24 @@ enum GTFPartsNotJoined {
     static func transcriptWords(for route: Route) -> String {
         switch route {
         case .copy:
-            return "This transcript came from a GTF track that an older version stored as one part, so this sequence includes its introns. Attach the GTF file again to join its exons, then copy it again."
+            return "This transcript came from a GTF track that an older version stored as one part, so this sequence includes its introns. Attach the GTF file again to join its exons, remove the old track, then copy it again."
         case .translation, .extraction:
-            return "This transcript came from a GTF track that an older version stored as one part, so this sequence includes its introns. Attach the GTF file again to join its exons, then extract it again."
+            return "This transcript came from a GTF track that an older version stored as one part, so this sequence includes its introns. Attach the GTF file again to join its exons, remove the old track, then extract it again."
         }
     }
 
     /// The words for a CDS row. A translation says protein and to copy the translation again, as the ruling gives it. A
-    /// copy or an extraction of the nucleotides says sequence, and to copy it or extract it again.
+    /// copy or an extraction of the nucleotides says sequence, and to copy it or extract it again. Each says to remove the
+    /// old track before the last step, since its rows give the same words again, as row ANNOT-IMPORT says "then remove the
+    /// old track" (GTF-WORDS-DO-NOT-SAY-REMOVE-OLD-TRACK).
     static func cdsWords(for route: Route) -> String {
         switch route {
         case .translation:
-            return "This CDS is one of several parts in a GTF track that an older version stored separately, so this protein is only part of it. Attach the GTF file again to join the parts, then copy the translation again."
+            return "This CDS is one of several parts in a GTF track that an older version stored separately, so this protein is only part of it. Attach the GTF file again to join the parts, remove the old track, then copy the translation again."
         case .copy:
-            return "This CDS is one of several parts in a GTF track that an older version stored separately, so this sequence is only part of it. Attach the GTF file again to join the parts, then copy it again."
+            return "This CDS is one of several parts in a GTF track that an older version stored separately, so this sequence is only part of it. Attach the GTF file again to join the parts, remove the old track, then copy it again."
         case .extraction:
-            return "This CDS is one of several parts in a GTF track that an older version stored separately, so this sequence is only part of it. Attach the GTF file again to join the parts, then extract it again."
+            return "This CDS is one of several parts in a GTF track that an older version stored separately, so this sequence is only part of it. Attach the GTF file again to join the parts, remove the old track, then extract it again."
         }
     }
 
