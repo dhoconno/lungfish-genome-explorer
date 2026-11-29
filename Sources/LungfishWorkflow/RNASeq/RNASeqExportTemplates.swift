@@ -64,7 +64,7 @@ public enum RNASeqExportTemplates {
           if (length(inside) == 1) found <- c(found, sprintf("The batch %s holds only samples of the level %s of %s", b, inside, term))
           else if (identical(whole, inside)) found <- c(found, sprintf("The batch %s holds exactly the levels %s of %s and every sample of them", b, paste(inside, collapse = ", "), term))
         }
-        mm <- model.matrix(~ b + f, data.frame(b = factor(batch), f = factor(level)))
+        mm <- with_treatment(model.matrix(~ b + f, data.frame(b = factor(batch), f = factor(level))))
         # A batch nested in one level that also sits in another batch keeps full rank, so the reason follows the rank.
         deficient <- qr(mm)$rank < ncol(mm)
         if (!length(found) && deficient) found <- sprintf("The batch and %s overlap so that no model can separate them", term)
@@ -210,18 +210,18 @@ public enum RNASeqExportTemplates {
             # ComBat-seq keeps every design term: the factor the first contrast tests as group, the other terms as covariates.
             tested <- contrasts[[1]][1]
             others <- setdiff(design_terms, c(tested, batch_column))
-            counts <- round(ComBat_seq(counts, batch = coldata[[batch_column]], group = coldata[[tested]],
-                                       covar_mod = if (length(others) > 0) coldata[, others, drop = FALSE] else NULL))
+            counts <- round(with_treatment(ComBat_seq(counts, batch = coldata[[batch_column]], group = coldata[[tested]],
+                                                      covar_mod = if (length(others) > 0) coldata[, others, drop = FALSE] else NULL)))
             storage.mode(counts) <- "integer"
             # The adjusted counts keep no trace of the batch taken out, so the batch stays in the model and the p-values allow for it.
             # They can still run a little low. The batch in design_terms with batch_step "none" is the stricter fit.
             model_terms <- c(batch_column, design_terms)
           } else {
             # sva: surrogate variables with the design as the full model and the batch as the null model.
-            norm <- counts(estimateSizeFactors(DESeqDataSetFromMatrix(counts, coldata, ~ 1), controlGenes = which(host)), normalized = TRUE)
+            norm <- counts(estimateSizeFactors(with_treatment(DESeqDataSetFromMatrix(counts, coldata, ~ 1)), controlGenes = which(host)), normalized = TRUE)
             norm <- norm[rowMeans(norm) > 1, , drop = FALSE]
-            mod  <- model.matrix(as.formula(paste("~", paste(c(batch_column, design_terms), collapse = " + "))), coldata)
-            mod0 <- model.matrix(as.formula(paste("~", batch_column)), coldata)
+            mod  <- with_treatment(model.matrix(as.formula(paste("~", paste(c(batch_column, design_terms), collapse = " + "))), coldata))
+            mod0 <- with_treatment(model.matrix(as.formula(paste("~", batch_column)), coldata))
             n_sv <- num.sv(norm, mod, method = "be", seed = 1)   # "be" permutes at random, so a seed fixes the count
             if (n_sv > 0) {
               sv <- svaseq(norm, mod, mod0, n.sv = n_sv)$sv
@@ -254,15 +254,15 @@ public enum RNASeqExportTemplates {
         # TPM, CPM and FPKM are not counts, and DESeq2 on them gives false p-values.
         counts <- round(counts)
         storage.mode(counts) <- "integer"
-        \(batch)dds <- DESeqDataSetFromMatrix(counts, coldata, as.formula(paste("~", paste(unique(model_terms), collapse = " + "))))
+        \(batch)dds <- with_treatment(DESeqDataSetFromMatrix(counts, coldata, as.formula(paste("~", paste(unique(model_terms), collapse = " + ")))))
         dds <- estimateSizeFactors(dds, controlGenes = which(host))
-        dds <- DESeq(dds, quiet = TRUE)
+        dds <- with_treatment(DESeq(dds, quiet = TRUE))
         dir.create("deseq2-results", showWarnings = FALSE)
         write.table(data.frame(sample_id = colnames(dds), size_factor = sizeFactors(dds)), "deseq2-results/size_factors.tsv", sep = "\\t", quote = FALSE, row.names = FALSE)
         shrink_type <- if (requireNamespace("ashr", quietly = TRUE)) "ashr" else "normal"
         for (cn in contrasts) {
-          res <- results(dds, contrast = cn, alpha = padj_cutoff)
-          shrunk <- tryCatch(lfcShrink(dds, contrast = cn, res = res, type = shrink_type, quiet = TRUE), error = function(e) NULL)
+          res <- with_treatment(results(dds, contrast = cn, alpha = padj_cutoff))
+          shrunk <- tryCatch(with_treatment(lfcShrink(dds, contrast = cn, res = res, type = shrink_type, quiet = TRUE)), error = function(e) NULL)
           table <- data.frame(gene_id = rownames(res), as.data.frame(res), check.names = FALSE)
           # The shrunken value sits beside the MLE value and never decides which genes pass.
           table$log2FoldChange_shrunk <- if (is.null(shrunk)) NA_real_ else shrunk$log2FoldChange

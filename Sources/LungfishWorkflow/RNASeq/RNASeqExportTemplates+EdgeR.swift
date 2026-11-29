@@ -22,8 +22,8 @@ extension RNASeqExportTemplates {
             # ComBat-seq keeps every design term: the factor the first contrast tests as group, the other terms as covariates.
             tested <- contrasts[[1]][1]
             others <- setdiff(design_terms, c(tested, batch_column))
-            counts <- ComBat_seq(counts, batch = coldata[[batch_column]], group = coldata[[tested]],
-                                 covar_mod = if (length(others) > 0) coldata[, others, drop = FALSE] else NULL)
+            counts <- with_treatment(ComBat_seq(counts, batch = coldata[[batch_column]], group = coldata[[tested]],
+                                                covar_mod = if (length(others) > 0) coldata[, others, drop = FALSE] else NULL))
             # The adjusted counts keep no trace of the batch taken out, so the batch stays in the model and the p-values allow for it.
             # They can still run a little low. The batch in design_terms with batch_step "none" is the stricter fit.
             model_terms <- c(batch_column, design_terms)
@@ -31,8 +31,8 @@ extension RNASeqExportTemplates {
             # sva: surrogate variables with the design as the full model and the batch as the null model.
             norm <- cpm(counts[host, , drop = FALSE], log = FALSE)
             norm <- norm[rowMeans(norm) > 1, , drop = FALSE]
-            mod  <- model.matrix(as.formula(paste("~", paste(c(batch_column, design_terms), collapse = " + "))), coldata)
-            mod0 <- model.matrix(as.formula(paste("~", batch_column)), coldata)
+            mod  <- with_treatment(model.matrix(as.formula(paste("~", paste(c(batch_column, design_terms), collapse = " + "))), coldata))
+            mod0 <- with_treatment(model.matrix(as.formula(paste("~", batch_column)), coldata))
             n_sv <- num.sv(norm, mod, method = "be", seed = 1)   # "be" permutes at random, so a seed fixes the count
             if (n_sv > 0) {
               sv <- svaseq(norm, mod, mod0, n.sv = n_sv)$sv
