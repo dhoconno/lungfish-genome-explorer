@@ -158,6 +158,14 @@ public final class CondaRootMutationLock: @unchecked Sendable {
         access(root.path, W_OK) == 0
     }
 
+    /// A root that exists and cannot be written is refused in words that name it, before a lock folder is made
+    /// inside it. A root that does not exist yet is made by the lock that follows.
+    fileprivate static func requireWritableRoot(_ root: URL) throws {
+        let root = root.standardizedFileURL
+        guard FileManager.default.fileExists(atPath: root.path), !rootIsWritable(root) else { return }
+        throw CondaRootMutationLockError.readOnlyRoot(path: root.path)
+    }
+
     private static func readLockHolderPIDWithRetry(from url: URL) -> Int32 {
         for _ in 0..<50 {
             if let pid = readLockHolderPID(from: url), pid > 0 {
@@ -200,6 +208,7 @@ public final class CondaEnvironmentMutationLock: @unchecked Sendable {
         environment: String,
         waitMessageWriter: (String) -> Void = CondaRootMutationLock.writeWaitMessageToStderr
     ) throws -> CondaEnvironmentMutationLock {
+        try CondaRootMutationLock.requireWritableRoot(root)
         let lockRoot = root.standardizedFileURL
             .appendingPathComponent(".environment-mutation-locks", isDirectory: true)
             .appendingPathComponent(lockDirectoryName(for: environment), isDirectory: true)
@@ -222,6 +231,7 @@ public final class CondaEnvironmentMutationLock: @unchecked Sendable {
         environment: String,
         waitMessageWriter: @escaping @Sendable (String) -> Void = CondaRootMutationLock.writeWaitMessageToStderr
     ) async throws -> CondaEnvironmentMutationLock {
+        try CondaRootMutationLock.requireWritableRoot(root)
         let lockRoot = root.standardizedFileURL
             .appendingPathComponent(".environment-mutation-locks", isDirectory: true)
             .appendingPathComponent(lockDirectoryName(for: environment), isDirectory: true)
