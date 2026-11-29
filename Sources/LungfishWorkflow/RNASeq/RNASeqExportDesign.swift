@@ -70,7 +70,9 @@ public enum RNASeqExportDesignCheck {
             if let at = values.firstIndex(of: "") {
                 throw RNASeqExportRefusal("The design column \(term) has no value for the sample \(samples.rows[at].first ?? ""). Fill it in the sample sheet or leave the column out of the design.")
             }
+            try requireRName(term, role: "design column", flag: "--design")
         }
+        try checkContrasts(settings, samples: samples)
         let step = settings.batchCorrection
         guard step != .none else {
             if settings.batch != nil {
@@ -84,6 +86,7 @@ public enum RNASeqExportDesignCheck {
         guard let batches = samples.values(of: batch), !batches.contains("") else {
             throw RNASeqExportRefusal("The batch column \(batch) is missing from samples.tsv or has an empty cell. Its columns are \(samples.columns.joined(separator: ", ")).")
         }
+        try requireRName(batch, role: "batch column", flag: "--batch")
         guard !settings.design.isEmpty else {
             throw RNASeqExportRefusal("--batch-correction \(step.rawValue) needs --design, so the correction can leave the tested difference alone.")
         }
@@ -208,6 +211,51 @@ public enum RNASeqExportDesignCheck {
         static func rFormat(_ text: String, order: [String]) -> String {
             order.enumerated().reduce(text.replacingOccurrences(of: "%", with: "%%")) {
                 $0.replacingOccurrences(of: "{\($1.element)}", with: "%\($1.offset + 1)$s")
+            }
+        }
+    }
+
+    /// R reads a column in a model formula only when its name holds letters, numbers, dots and underscores, starts with a letter or
+    /// with a dot that no number follows, and is not a reserved word. `time point` is a parse error in `as.formula` and `cell-type`
+    /// reads as a subtraction, so both scripts stopped on them in R's words.
+    private static func requireRName(_ name: String, role: String, flag: String) throws {
+        let reserved: Set<String> = [
+            "if", "else", "repeat", "while", "function", "for", "in", "next", "break", "TRUE", "FALSE", "NULL", "Inf", "NaN", "NA",
+            "NA_integer_", "NA_real_", "NA_complex_", "NA_character_",
+        ]
+        let afterDot = name.dropFirst().first
+        let starts = name.first.map { $0.isLetter || ($0 == "." && afterDot?.isNumber != true) } ?? false
+        guard starts, !reserved.contains(name), name.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "." || $0 == "_" }) else {
+            throw RNASeqExportRefusal(
+                "The \(role) \(name) is not a name that R can use in a model formula, so deseq2.R and edger-limma-dream.R would stop on it. "
+                    + "Rename the column in the sample sheet so that it holds only letters, numbers, dots and underscores and starts with a letter, "
+                    + "then pass the new name to \(flag).")
+        }
+    }
+
+    /// A contrast tests a column the design names, between two levels that column holds, and a result file is named from its levels,
+    /// so a level that holds a slash cannot be written. Each of these stopped the scripts in R, after the folder was written.
+    private static func checkContrasts(_ settings: RNASeqExportSettings, samples: RNASeqExportSampleTable) throws {
+        for contrast in settings.contrasts {
+            let spelled = "\(contrast.factor):\(contrast.numerator):\(contrast.denominator)"
+            guard settings.design.contains(contrast.factor), let values = samples.values(of: contrast.factor) else {
+                let held = settings.design.isEmpty ? "--design names no column." : "--design names \(RNASeqExportWords.list(settings.design))."
+                throw RNASeqExportRefusal(
+                    "The contrast \(spelled) tests the column \(contrast.factor), which --design does not name. \(held) "
+                        + "Add --design \(contrast.factor), or test a column that --design names.")
+            }
+            let levels = Array(Set(values)).sorted()
+            for level in [contrast.numerator, contrast.denominator] {
+                guard levels.contains(level) else {
+                    throw RNASeqExportRefusal(
+                        "The contrast \(spelled) compares the level \(level) of \(contrast.factor), and no sample holds that level. "
+                            + "The column \(contrast.factor) holds the levels \(RNASeqExportWords.list(levels)). Correct the level in --contrast.")
+                }
+                if level.contains("/") {
+                    throw RNASeqExportRefusal(
+                        "The contrast \(spelled) compares the level \(level) of \(contrast.factor), and the result of a contrast is written to "
+                            + "a file named from its levels, so a level cannot hold a slash. Rename the level in the sample sheet, then use the new name in --contrast.")
+                }
             }
         }
     }
