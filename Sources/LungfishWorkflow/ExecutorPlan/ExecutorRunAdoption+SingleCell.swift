@@ -15,8 +15,9 @@ struct ExecutorSoloSample: Sendable {
 }
 
 extension ExecutorRunAdoption {
-    /// The record line on multi-mappers that every STARsolo result states
-    /// (`docs/plans/2026-11-13-phase-5-rnaseq-reproduction.md:146`).
+    /// The record line on multi-mappers of the introns preset's matrix `Solo.out/GeneFull_Ex50pAS`
+    /// (`docs/plans/2026-11-13-phase-5-rnaseq-reproduction.md:146`). Its intronic clause does not fit the exon matrix of
+    /// `Solo.out/Gene`, the only one the adopt reads, so no adopt states it until one reads GeneFull_Ex50pAS.
     static let soloMultimapperLine = "STARsolo counts an intronic read that maps to several loci when only one locus lies in a "
         + "gene, and Cell Ranger keeps a multi-mapper only for a single exonic locus"
     /// The route keys of the plan that the counting step's record lines repeat: BIO-SOLO-GTF item 4's facts, the list by
@@ -136,7 +137,7 @@ extension ExecutorRunAdoption {
             )
         }
         folder.sample = sampleName
-        var lines: [String: ParameterValue] = ["multimappers": .string(soloMultimapperLine)]
+        var lines: [String: ParameterValue] = [:]
         for key in soloRouteLines { if let value = run.route.settings[key] { lines[key] = .string(value) } }
         if let source = run.pipeline.settings.first(where: { $0.id == "barcodeListSource" }) { lines["barcodeListSource"] = .string(source.value) }
         // The files left out and the feature types, and none of the import's Not recorded lines, since the plan states each.
