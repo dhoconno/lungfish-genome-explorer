@@ -193,13 +193,21 @@ struct BundleExtractAnnotationsSubcommand: AsyncParsableCommand {
     private func writeAnnotationFASTA(records: [AnnotationDatabaseRecord], bundle: ReferenceBundle, to url: URL) async throws {
         var output = ""
         for record in records {
-            let region = GenomicRegion(chromosome: record.chromosome, start: record.start, end: record.end)
-            var sequence = try await bundle.fetchSequence(region: region)
+            // A spliced record is its blocks joined in genomic order, and on the minus strand the join is
+            // reverse-complemented once, as gffread `-w` and `-x` write a `join()` (EXTRACT-ANNOTATIONS-UNSPLICED).
+            // The blocks are the ones the window draws and extracts. A record of one block is its span, as before.
+            let blocks = record.toAnnotation().intervals.sorted { $0.start < $1.start }
+            var sequence = ""
+            for block in blocks {
+                let region = GenomicRegion(chromosome: record.chromosome, start: block.start, end: block.end)
+                sequence += try await bundle.fetchSequence(region: region)
+            }
             if record.strand == "-" {
                 sequence = reverseComplement(sequence)
             }
             let name = record.geneName ?? record.name
-            output += ">\(name) source=\(record.chromosome):\(record.start + 1)-\(record.end) strand=\(record.strand)\n"
+            let source = blocks.map { "\($0.start + 1)-\($0.end)" }.joined(separator: ",")
+            output += ">\(name) source=\(record.chromosome):\(source) strand=\(record.strand)\n"
             output += wrap(sequence, width: 70)
             output += "\n"
         }
