@@ -69,13 +69,16 @@ public enum RNASeqExportTemplates {
         deficient <- qr(mm)$rank < ncol(mm)
         if (!length(found) && deficient) found <- sprintf("The batch and %s overlap so that no model can separate them", term)
         if (length(found)) {
+          # With the batch out of the model a comparison holds the batch's difference too, so the words never say to turn the step
+          # off and stop there. A lost rank leaves no model that separates them, and a full rank lets the model hold the batch.
           reason <- if (deficient) {
-            paste0("So the model loses full rank, and the batch cannot be told apart from those levels of ", term, ". ")
+            paste0("So the model loses full rank, and the batch cannot be told apart from those levels of ", term, ". Use a batch that crosses the levels of ", term, ".")
           } else {
-            paste0("So the batch cannot be told apart from those levels of ", term, ", and a batch step would remove part of the difference you test. ")
+            paste0("So the batch cannot be told apart from those levels of ", term, ", and a batch step would remove part of the difference you test. ",
+                   "Use a batch that crosses the levels of ", term, ", or set batch_step to \"none\" and add ", batch_column, " to design_terms, so the model holds the batch.")
           }
           stop(step, " cannot run on the batch column ", batch_column, " with the design ~ ", batch_column, " + ", paste(design_terms, collapse = " + "), ". ",
-               paste(found, collapse = ". "), ". ", reason, "Use a batch that crosses the levels of ", term, ", or set batch_step to \"none\".", call. = FALSE)
+               paste(found, collapse = ". "), ". ", reason, call. = FALSE)
         }
       }
     }
@@ -83,8 +86,13 @@ public enum RNASeqExportTemplates {
 
     /// The overlap check of `SCR2/rulings/RNASEQ-S1.md` Q2, written after `checkBlock` and run after `check_batch_design`. It stops
     /// when the batch and all design terms lose rank together, which the per-term check cannot see, and prints a message for each
-    /// contrast whose comparison the batch in the model costs a third or more of its precision.
+    /// contrast whose comparison the batch in the model costs a third or more of its precision. `contrast_column` comes first, since
+    /// the check and every fit of `edger-limma-dream.R` take the tested column from it.
     static let overlapBlock = #"""
+    # The column of the model matrix x of the terms model that the contrast cn tests, taken by its term and level and not by its
+    # name, since names can collide: a at the level bc and ab at the level c both make abc. cd holds cn's factor with cn[3] as
+    # its reference level. The check below and every fit take the column from here. NA when x has no such column.
+    contrast_column <- function(x, model, cn, cd) which(attr(x, "assign") == match(cn[1], model))[match(cn[2], levels(cd[[cn[1]]])[-1])]
     # How much the batch in the model costs each contrast: the variance of its estimate with the batch over that without.
     check_batch_overlap <- function(coldata, design_terms, batch_column, contrasts, step) {
       terms <- unique(c(batch_column, design_terms))
@@ -106,11 +114,11 @@ public enum RNASeqExportTemplates {
              "Together the design terms take up a difference between the batches, so the contrasts cannot be separated from the batch. ",
              "Use a batch that crosses the levels of the design.", call. = FALSE)
       }
-      # c' (X'X)^-1 c, the variance of a contrast's estimate over the residual variance. The contrast vector c picks the column by
-      # its term and level, not by its name, since names can collide: a at the level bc and ab at the level c both make abc.
+      # c' (X'X)^-1 c, the variance of a contrast's estimate over the residual variance. The contrast vector c picks the
+      # contrast's column.
       variance <- function(model, cn, cd) {
         x <- matrix_of(model, cd)
-        column <- which(attr(x, "assign") == match(cn[1], model))[match(cn[2], levels(cd[[cn[1]]])[-1])]
+        column <- contrast_column(x, model, cn, cd)
         s <- scaled_qr(x)
         if (is.na(column) || s$qr$rank < ncol(x)) stop("the model has no full-rank column for the level ", cn[2], call. = FALSE)
         contrast <- numeric(ncol(x))
@@ -118,10 +126,10 @@ public enum RNASeqExportTemplates {
         sum(backsolve(qr.R(s$qr), contrast[s$qr$pivot], transpose = TRUE)^2)
       }
       for (cn in contrasts) {
-        cd <- coldata
-        cd[[cn[1]]] <- relevel(factor(cd[[cn[1]]]), ref = cn[3])
-        # A check of the design only, so a failure here prints a note and the fit goes on.
+        # A check of the design only, so a failure here, in setting the contrast's levels too, prints a note and the fit goes on.
         tryCatch({
+          cd <- coldata
+          cd[[cn[1]]] <- relevel(factor(cd[[cn[1]]]), ref = cn[3])
           cost <- variance(terms, cn, cd) / variance(others, cn, cd)
           if (cost >= 1.5 - 1e-9) {   # the batch takes a third or more of the precision, with room for rounding at the bar
             held <- table(cd[[batch_column]], cd[[cn[1]]])[, c(cn[2], cn[3]), drop = FALSE]

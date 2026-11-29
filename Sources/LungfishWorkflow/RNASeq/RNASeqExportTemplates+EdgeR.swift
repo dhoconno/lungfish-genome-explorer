@@ -82,8 +82,10 @@ extension RNASeqExportTemplates {
           cd <- coldata
           cd[[cn[1]]] <- relevel(factor(cd[[cn[1]]]), ref = cn[3])
           design <- model.matrix(design_formula, cd)
-          coef <- paste0(cn[1], cn[2])
+          # The tested column by its term and level, as the design check takes it, so a name two columns share cannot pick the wrong one.
+          coef <- contrast_column(design, unique(model_terms), cn, cd)
           name <- paste(cn, collapse = "_")
+          if (is.na(coef)) stop(name, ": the model has no column for the level ", cn[2], " of ", cn[1], ". Each contrast names a column of design_terms and two levels it holds.", call. = FALSE)
           yk <- y[keep, , keep.lib.sizes = TRUE]
           yk <- estimateDisp(yk, design)
           qlf <- glmQLFTest(glmQLFit(yk, design), coef = coef)
@@ -107,7 +109,9 @@ extension RNASeqExportTemplates {
           yk <- y[keep, , keep.lib.sizes = TRUE]
           vobj <- voomWithDreamWeights(yk, dream_formula, cd)
           fit <- eBayes(dream(vobj, dream_formula, cd))
-          td <- topTable(fit, coef = paste0(cn[1], cn[2]), number = Inf, sort.by = "none")
+          # dream's fixed effects are the columns of design_formula, so it tests the column that edgeR and limma tested.
+          coef <- contrast_column(model.matrix(design_formula, cd), unique(model_terms), cn, cd)
+          td <- topTable(fit, coef = coef, number = Inf, sort.by = "none")
           report(data.frame(gene_id = rownames(td), td, not_host = !host[keep], check.names = FALSE), paste0("dream_", paste(cn, collapse = "_")), "adj.P.Val", "logFC")
         }
 

@@ -110,18 +110,20 @@ public enum RNASeqExportDesignCheck {
             }
             // A batch nested in one level that also sits in another batch keeps full rank, so the reason follows the rank.
             let deficient = rank(columns: [batches, levels]) < dummyCount([batches, levels])
+            // With the batch out of the model a comparison holds the batch's difference too, so the words never say to turn the
+            // step off and stop there. A lost rank leaves no model that separates them, and a full rank lets the model hold the batch.
             if !findings.isEmpty {
                 let reason = deficient
-                    ? "So \(model) loses full rank, and the batch cannot be told apart from those levels of \(factor). "
+                    ? "So \(model) loses full rank, and the batch cannot be told apart from those levels of \(factor). Use a batch that crosses the levels of \(factor)."
                     : "So the batch cannot be told apart from those levels of \(factor), and a batch step would remove part of the difference you test. "
+                        + "Use a batch that crosses the levels of \(factor), or leave out --batch and --batch-correction and add --design \(batch), so the model holds the batch."
                 throw RNASeqExportRefusal(
-                    "\(step.rawValue) cannot run on the batch column \(batch) with the design \(model). \(findings.joined(separator: ". ")). "
-                        + reason + "Use a batch that crosses the levels of \(factor), or pass --batch-correction none.")
+                    "\(step.rawValue) cannot run on the batch column \(batch) with the design \(model). \(findings.joined(separator: ". ")). " + reason)
             }
             if deficient {
                 throw RNASeqExportRefusal(
                     "\(step.rawValue) cannot run on the batch column \(batch) with the design \(model), because \(model) loses full rank. "
-                        + "The batch and \(factor) overlap so that no model can separate them. Use a batch that crosses the levels of \(factor), or pass --batch-correction none.")
+                        + "The batch and \(factor) overlap so that no model can separate them. Use a batch that crosses the levels of \(factor).")
             }
         }
     }
