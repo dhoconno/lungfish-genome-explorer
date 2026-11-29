@@ -1,0 +1,181 @@
+// MappingOpenPickAndReloadTests.swift - A click on a mapping result's selected first row, and its loading words
+// Copyright (c) 2026 Lungfish Contributors
+// SPDX-License-Identifier: MIT
+//
+// Lane W7-7 of backlog zero 2026-11-29. A plain click on the selected first row of the open, before the late restore,
+// is a pick (VS-MAP-CLICK-ON-SELECTED-FIRST-ROW-MARKS-NO-PICK). Extract says the evidence is loading while its hash
+// runs (EVIDENCE-LOADING-WORDS). Every store lives under a `TestTempDirectory`.
+
+import AppKit
+import XCTest
+@testable import LungfishApp
+@testable import LungfishCore
+@testable import LungfishIO
+@testable import LungfishKit
+@testable import LungfishWorkflow
+import LungfishTestSupport
+
+@MainActor
+final class MappingOpenPickAndReloadTests: XCTestCase {
+    private typealias Chromosome = MappingRoutingFixture.Chromosome
+    private static let two: [Chromosome] = [.init(name: "chr1", length: 5_000), .init(name: "chr2", length: 3_000)]
+    private static let three: [Chromosome] = two + [.init(name: "chr3", length: 2_000)]
+    private static let trackID = "minimap2-track"
+    private static let loadingWords = "The alignment evidence is loading. Try again in a moment."
+
+    private var root: URL!
+
+    override func setUp() async throws {
+        try await super.setUp()
+        root = try TestTempDirectory.make(prefix: "MappingOpenPickReload")
+    }
+
+    override func tearDown() async throws {
+        if let root { TestTempDirectory.cleanup(root) }
+        root = nil
+        try await super.tearDown()
+    }
+
+    // MARK: - Row 2: a plain click on the selected first row before the late restore
+
+    /// Visit 1 keeps chr3. Visit 2 opens on chr1, and a plain click on that selected row, before the read lands, sends
+    /// no selection change, only the table's action, as NSTableView sends it. That click is the person's pick, so the
+    /// late restore of chr3 does not replace it.
+    func testAPlainClickOnTheSelectedFirstContigBeforeTheRestoreKeepsIt() async throws {
+        let store = makeStore()
+        let first = try bundle("First", Self.three, track: false)
+        var viewport = try await open(mapping: first, store: store)
+        pick("chr3", in: viewport)
+        viewport.testEmbeddedViewerController.zoomIn() // a user event handler, which marks the view changed
+        viewport.testEmbeddedViewerController.clearBundleDisplay()
+
+        viewport = try start(mapping: first, store: store)
+        let viewer = viewport.testEmbeddedViewerController
+        XCTAssertEqual(selectedContig(in: viewport), "chr1", "the open selects its first row by itself")
+        let table: NSTableView = viewport.contigTableView.tableView
+        let click = ClickedRowStandIn(clickedRow: table.selectedRow)
+        let sent = table.action.map { NSApplication.shared.sendAction($0, to: table.target, from: click) } ?? false
+        XCTAssertTrue(sent, "the click on the open's list reaches the table's target")
+        XCTAssertFalse(viewer.viewMemoryIsSettled, "the click came before the restore")
+        let settled = await waitUntil(budget: .lookup) {
+            viewer.currentBundleURL?.standardizedFileURL == first.standardizedFileURL && viewer.viewMemoryIsSettled
+        }
+        XCTAssertTrue(settled, "the restore ran")
+        XCTAssertEqual(selectedContig(in: viewport), "chr1", "the person's click on the first row, not the kept chr3")
+    }
+
+    // MARK: - Support
+
+    /// The message of the Extract Selected Region alert as the viewer shows it now.
+    private func extractRegionAlert(in viewer: ViewerViewController) -> String? {
+        var messages: [String] = []
+        viewer.extractionFailureAlertPresenter = { _, message in messages.append(message) }
+        viewer.extractReadsInSelectedAlignmentRegion()
+        return messages.first
+    }
+
+    /// Stand-in alignment and index files for the mapping result on `bundle`, so a pick can build its context.
+    private func writeAlignmentFiles(forMapping bundle: URL) throws {
+        let result = try resultFolder(of: bundle)
+        try Data("BAM stand-in".utf8).write(to: result.appendingPathComponent("sample.sorted.bam"))
+        try Data("BAI stand-in".utf8).write(to: result.appendingPathComponent("sample.sorted.bam.bai"))
+    }
+
+    private func makeStore() -> ViewMemoryStore {
+        ViewMemoryStore(root: root.appendingPathComponent("view-memory-\(UUID().uuidString)", isDirectory: true))
+    }
+
+    /// The bundle named `name` under the root, written in place so its folder keeps its identity. With `track`, it holds
+    /// one alignment track with no stats database, as a minimap2 result's viewer bundle holds one, so All Alignments
+    /// rebuilds the list through the stand-in summary builder.
+    private func bundle(_ name: String, _ sequences: [Chromosome], track: Bool) throws -> URL {
+        let url = try MappingRoutingFixture.makeReferenceBundle(name: name, chromosomes: sequences, in: root)
+        guard track else { return url }
+        let alignments = url.appendingPathComponent("alignments", isDirectory: true)
+        try FileManager.default.createDirectory(at: alignments, withIntermediateDirectories: true)
+        try Data("BAM stand-in".utf8).write(to: alignments.appendingPathComponent("sample.sorted.bam"))
+        try Data("BAI stand-in".utf8).write(to: alignments.appendingPathComponent("sample.sorted.bam.bai"))
+        let manifest = try BundleManifest.load(from: url)
+        try BundleManifest(
+            name: manifest.name, identifier: manifest.identifier, source: manifest.source, genome: manifest.genome,
+            variants: manifest.variants,
+            alignments: [
+                AlignmentTrackInfo(
+                    id: Self.trackID, name: "minimap2", sourcePath: "alignments/sample.sorted.bam",
+                    indexPath: "alignments/sample.sorted.bam.bai", mappedReadCount: 170, unmappedReadCount: 30),
+            ]
+        ).save(to: url)
+        return url
+    }
+
+    /// The mapping result's own folder, which is the item the store keeps the view for.
+    private func resultFolder(of bundle: URL) throws -> URL {
+        root.appendingPathComponent("mapping-\(try BundleManifest.load(from: bundle).name)", isDirectory: true)
+    }
+
+    private static func contigs(of manifest: BundleManifest) -> [MappingContigSummary] {
+        (manifest.genome?.chromosomes ?? []).enumerated().map { index, sequence in
+            MappingContigSummary(
+                contigName: sequence.name, contigLength: Int(sequence.length), mappedReads: 90 - index * 10,
+                mappedReadPercent: Double(90 - index * 10), meanDepth: 2, coverageBreadth: 0.5, medianMAPQ: 60,
+                meanIdentity: 0.99)
+        }
+    }
+
+    private func open(mapping bundle: URL, store: ViewMemoryStore) async throws -> ReferenceBundleViewportController {
+        let viewport = try start(mapping: bundle, store: store)
+        let viewer = viewport.testEmbeddedViewerController
+        let shown = await waitUntil(budget: .lookup) {
+            viewer.currentBundleURL?.standardizedFileURL == bundle.standardizedFileURL && viewer.viewMemoryIsSettled
+        }
+        XCTAssertTrue(shown, "\(bundle.lastPathComponent) was not shown.")
+        return viewport
+    }
+
+    /// The open's first step, before the read lands: the viewport configured on the mapping result in the folder
+    /// `mapping-<name>`, its first contig shown and the viewer's visit started. The summary builder stands in for
+    /// samtools and measures each sequence of the bundle.
+    private func start(mapping bundle: URL, store: ViewMemoryStore) throws -> ReferenceBundleViewportController {
+        let viewport = ReferenceBundleViewportController()
+        _ = viewport.view
+        viewport.testEmbeddedViewerController.viewMemoryStore = store
+        let contigs = Self.contigs(of: try BundleManifest.load(from: bundle))
+        viewport.setAlignmentTrackSummaryBuilderForTesting { _, _, _ in contigs }
+        let result = try resultFolder(of: bundle)
+        try FileManager.default.createDirectory(at: result, withIntermediateDirectories: true)
+        viewport.configureForTesting(
+            result: MappingRoutingFixture.makeMappingResult(resultDirectory: result, viewerBundleURL: bundle, contigs: contigs),
+            resultDirectoryURL: result)
+        return viewport
+    }
+
+    /// A person's pick of the contig `name`, through the table's selection as a click makes it.
+    private func pick(_ name: String, in viewport: ReferenceBundleViewportController) {
+        guard let row = viewport.contigTableView.displayedRows.map(\.contigName).firstIndex(of: name) else {
+            return XCTFail("no row names \(name)")
+        }
+        viewport.contigTableView.tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+    }
+
+    private func selectedContig(in viewport: ReferenceBundleViewportController) -> String? {
+        let row = viewport.contigTableView.tableView.selectedRow
+        return row >= 0 ? viewport.contigTableView.displayedRows[row].contigName : nil
+    }
+}
+
+/// The sender a click on a table row hands its action: a table whose clicked row is the row clicked. NSTableView sets
+/// `clickedRow` only while it tracks a real mouse press, which a test cannot deliver to the table's action.
+@MainActor
+private final class ClickedRowStandIn: NSTableView {
+    private let row: Int
+
+    init(clickedRow: Int) {
+        row = clickedRow
+        super.init(frame: .zero)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override var clickedRow: Int { row }
+}
