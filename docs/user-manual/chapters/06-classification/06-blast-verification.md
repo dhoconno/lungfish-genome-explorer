@@ -217,7 +217,7 @@ Ambiguous, Unverified, and Error reads count as neither supporting nor contradic
 
 When LGE gives a verdict, the bar reads `BLAST for <taxon>: <n> supporting, <n> contradicting (<n> reads)`, or `(<n> fragments, <m> reads)` when both mates went out. It also shows ten symbols and the verdict. If reads came back Error, it adds a count such as `2 with no BLAST result`.
 
-A result that is **Not judged** has no counts for or against and no symbols. Its bar reads `BLAST for <taxon>: not judged, <k> of <n> reads with a significant hit. NCBI Taxonomy is needed to judge them.` where `<k>` is the number of Verified reads. The Operations Panel row for the search shows the words after the colon.
+A result that is **Not judged** has no counts for or against and no symbols. Its bar reads `BLAST for <taxon>: not judged, <k> of <n> reads with a significant hit. NCBI Taxonomy is needed to judge them.` where `<k>` is the number of Verified reads. A row with no tax ID has no NCBI Taxonomy sentence, since installing NCBI Taxonomy would not change that, and the line under the bar says why. The Operations Panel row for the search shows the words after the colon.
 
 Divide the supporting count by the sum of the supporting and contradicting counts. LGE uses this share and the ties outside the clade to set the verdict. One supporting read and 19 Ambiguous reads give a 100 percent share. Compare the sum of the two counts with the number submitted to see how many reads the verdict rests on.
 
