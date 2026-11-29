@@ -221,6 +221,29 @@ final class FastpStagedReadOrderTests: XCTestCase {
         XCTAssertEqual(named.calls.last?.arguments.contains("--adapter_fasta"), false, "named options add no adapters")
     }
 
+    // FASTP-SPLITMIXED-UNPAIRED-ORDER (review FIX-TRIM-BIO). The unpaired reads of a mixed file reach their
+    // single-end run in the order the file holds them, as single reads do now that the adapters are named, while the
+    // pairs go in the seeded order.
+    func testTheUnpairedStreamOfAMixedFileReachesFastpInFileOrder() async throws {
+        let pairCount = 60
+        let input = root.appendingPathComponent("mixed-order.fastq")
+        try InterleavedFASTQFixture.writeMixed(pairCount: pairCount, mergedCount: 30, naming: .casava, to: input)
+        let source = try records(input)
+        let merged = source.filter { $0.hasPrefix("@merged") }
+        let mates = source.filter { !$0.hasPrefix("@merged") }
+        let sourceR1 = stride(from: 0, to: mates.count, by: 2).map { mates[$0] }
+        XCTAssertEqual(merged.count, 30)
+
+        let standIn = StandInFastp()
+        let plan = FastpReadLayoutPlan.splitMixed(pairs: pairCount, unpaired: 30)
+        _ = try await run(input, plan: plan, detect: true, standIn: standIn, tag: "order")
+        XCTAssertEqual(standIn.calls.count, 2)
+        XCTAssertEqual(
+            standIn.calls.first?.r1, SeededPairOrder.order(count: pairCount).map { sourceR1[$0] }, "the pairs are staged"
+        )
+        XCTAssertEqual(standIn.calls.last?.r1, merged, "the unpaired reads reach fastp in file order")
+    }
+
     // SE-NAMED-ADAPTERS-d. A `lungfish-cli` run from the build folder sits in no app and loads no test bundle, so
     // the resource locator finds no workflow root (release binaries read no build-machine path), and every
     // single-read trim stopped with "The list of known adapters ... is missing". A test process finds the list
