@@ -1037,6 +1037,12 @@ private struct ReferenceBundleBuildExecutor: Sendable {
             throw BundleBuildError.invalidFASTAFormat("No sequences found in FASTA file")
         }
 
+        // The same refusal as NativeBundleBuilder's parse, since the index keeps one record of a name (lane W1-1).
+        var seenNames = Set<String>()
+        if let repeated = chromosomes.first(where: { !seenNames.insert($0.name).inserted }) {
+            throw BundleBuildError.duplicateSequenceName(repeated.name)
+        }
+
         logger.info("Found \(chromosomes.count) sequences in FASTA")
 
         return chromosomes
