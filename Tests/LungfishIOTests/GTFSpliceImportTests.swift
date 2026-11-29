@@ -290,4 +290,18 @@ final class GTFSpliceImportTests: XCTestCase {
         XCTAssertNil(transcript.blockCount)
         XCTAssertEqual(try extract(transcript, genome: Self.repeatGenome).nucleotideSequence, Self.repeatExon1)
     }
+
+    /// Two CDS parts that overlap by one base are not a repeated line. Only an interval equal to the one before it is
+    /// dropped, so a frameshift written as 1..15 and 15..30 keeps both parts and reads base 15 twice (PROBES item 3).
+    func testOverlappingCDSPartsOfOneGTFTranscriptStayTwoBlocks() async throws {
+        let rows = try await importRows([
+            Self.gtfLine("transcript", 1, 30, strand: "+", transcript: "T4"),
+            Self.gtfLine("CDS", 1, 15, strand: "+", phase: "0", transcript: "T4"),
+            Self.gtfLine("CDS", 15, 30, strand: "+", phase: "0", transcript: "T4"),
+        ], file: "frameshift.gtf")
+        let transcript = try XCTUnwrap(rows.first { $0.type == "transcript" })
+        XCTAssertEqual(transcript.blockCount, 2)
+        XCTAssertEqual(transcript.blockSizes, "15,16")
+        XCTAssertEqual(transcript.blockStarts, "0,14")
+    }
 }
