@@ -336,6 +336,10 @@ public class ReferenceBundleViewportController: NSViewController, SampleMetadata
         focusButton.action = #selector(enterFocusedDetailModeFromControl)
         focusedBackButton.target = self
         focusedBackButton.action = #selector(returnToListDetailModeFromControl)
+        // A click on the selected row sends no selection change, only this action, so it is a pick from the open on.
+        for table in [contigTableView.tableView, sequenceTableView.tableView] as [NSTableView] {
+            (table.target, table.action) = (self, #selector(viewMemoryRowClicked(_:)))
+        }
 
         contigTableView.onRowSelected = { [weak self] row in
             guard let self, !self.isReplacingMappingRows else { return }
