@@ -40,7 +40,7 @@ enum RNASeqCellMapSelectWords {
     }
 
     static func tableMissing(_ name: String) -> String {
-        "cell-map select ended, but the table \(name) is not there or is empty, so the selection was not saved."
+        "The table \(name) was not written. Open the Operations panel to read the log of this run, then choose the action again."
     }
 }
 
