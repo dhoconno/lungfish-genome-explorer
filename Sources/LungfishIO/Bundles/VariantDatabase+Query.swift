@@ -172,6 +172,9 @@ extension VariantDatabase {
         /// More keys the filter reads in the same step, after `key`. The High Impact token lists every impact key the
         /// file holds, so `ANN_IMPACT` and `CSQ_IMPACT` filter together and a variant is found by either.
         public let alsoKeys: [String]
+        /// True when the filter was typed as the `gene` alias, so a GENEINFO key among its keys is compared by its
+        /// entries (`wholeValueEquals`). A GENEINFO typed in full compares its whole value.
+        public let isGeneAlias: Bool
 
         public enum ComparisonOp: String, Sendable {
             case gt = ">"
@@ -183,11 +186,12 @@ extension VariantDatabase {
             case like = "~"
         }
 
-        public init(key: String, op: ComparisonOp, value: String, alsoKeys: [String] = []) {
+        public init(key: String, op: ComparisonOp, value: String, alsoKeys: [String] = [], isGeneAlias: Bool = false) {
             self.key = key
             self.op = op
             self.value = value
             self.alsoKeys = alsoKeys
+            self.isGeneAlias = isGeneAlias
         }
 
         /// Parses a filter string like "DP>20" or "AF>=0.05" or "GENE~BRCA".
@@ -214,6 +218,7 @@ extension VariantDatabase {
         func sqlCondition(paramIndex: inout Int32) -> (sql: String, bindings: [(Int32, String)]) {
             var bindings: [(Int32, String)] = []
             let allKeys = [key] + alsoKeys
+            if let complement = aliasComplementCondition(allKeys, paramIndex: &paramIndex) { return complement }
             if let mixed = mixedKindsCondition(allKeys, paramIndex: &paramIndex) { return mixed }
             for name in allKeys {
                 bindings.append((paramIndex, name))
@@ -236,7 +241,8 @@ extension VariantDatabase {
             case .gte:  cmp = "\(cast) >= CAST(? AS REAL)"
             case .lt:   cmp = "\(cast) < CAST(? AS REAL)"
             case .lte:  cmp = "\(cast) <= CAST(? AS REAL)"
-            case .eq:   cmp = matchesMember ? "\(member) > 0" : "vi.value = ?"
+            case .eq:
+                cmp = matchesMember ? "\(member) > 0" : wholeValueEquals(paramIndex: &paramIndex, bindings: &bindings)
             case .neq:  cmp = matchesMember ? "\(member) = 0" : "vi.value != ?"
             case .like: cmp = "vi.value LIKE ? ESCAPE '\\'"
             }

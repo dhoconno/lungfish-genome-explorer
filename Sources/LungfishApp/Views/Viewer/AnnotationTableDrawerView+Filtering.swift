@@ -1744,10 +1744,11 @@ extension AnnotationTableDrawerView {
 
     func resolveVariantInfoFilter(_ filter: VariantDatabase.InfoFilter) -> VariantDatabase.InfoFilter {
         let keys = infoColumnKeys.map(\.key)
-        let held = VariantDatabase.heldImpactKeys(typed: filter.key, among: keys)
-            + VariantDatabase.heldGeneKeys(typed: filter.key, among: keys)
+        let geneKeys = VariantDatabase.heldGeneKeys(typed: filter.key, among: keys)
+        let held = VariantDatabase.heldImpactKeys(typed: filter.key, among: keys) + geneKeys
         return VariantDatabase.InfoFilter(key: held.first ?? resolveVariantInfoKey(filter.key), op: filter.op,
-                                          value: filter.value, alsoKeys: filter.alsoKeys + held.dropFirst())
+                                          value: filter.value, alsoKeys: filter.alsoKeys + held.dropFirst(),
+                                          isGeneAlias: !geneKeys.isEmpty)
     }
 
     #if DEBUG

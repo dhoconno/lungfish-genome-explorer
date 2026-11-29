@@ -40,9 +40,41 @@ extension VariantDatabase.InfoFilter {
         bindValue()
         let member = "instr(',' || vi.value || ',', ',' || ? || ',')"
         let listCmp = op == .eq ? "\(member) > 0" : "\(member) = 0"
-        let plainCmp = op == .eq ? "vi.value = ?" : "vi.value != ?"
+        let plainCmp = op == .eq ? wholeValueEquals(paramIndex: &paramIndex, bindings: &bindings) : "vi.value != ?"
         let sql = "EXISTS (SELECT 1 FROM variant_info vi WHERE vi.variant_id = variants.id AND "
             + "((\(lists) AND \(listCmp)) OR (\(plains) AND \(plainCmp))))"
         return (sql: sql, bindings: bindings)
+    }
+
+    /// The condition of `!=` over an alias, and nil for a key typed in full. Over an alias `!=` is the complement of `=`
+    /// on the same keys. A variant is kept when it holds one of the keys and no key's value, list member or GENEINFO
+    /// entry is the value, as bcftools `-e` reads the union of the keys.
+    func aliasComplementCondition(
+        _ allKeys: [String], paramIndex: inout Int32
+    ) -> (sql: String, bindings: [(Int32, String)])? {
+        guard op == .neq, !alsoKeys.isEmpty || isGeneAlias else { return nil }
+        var bindings: [(Int32, String)] = []
+        for name in allKeys {
+            bindings.append((paramIndex, name))
+            paramIndex += 1
+        }
+        let held = "EXISTS (SELECT 1 FROM variant_info vi WHERE vi.variant_id = variants.id AND "
+            + "vi.key COLLATE NOCASE IN (\(allKeys.map { _ in "?" }.joined(separator: ", "))))"
+        let equal = Self(key: key, op: .eq, value: value, alsoKeys: alsoKeys, isGeneAlias: isGeneAlias)
+            .sqlCondition(paramIndex: &paramIndex)
+        return (sql: "(\(held) AND NOT \(equal.sql))", bindings: bindings + equal.bindings)
+    }
+
+    /// The condition of `=` on a key compared by its whole value, whose value the caller has bound once. Over the gene
+    /// alias a GENEINFO value is a `|`-joined list of `SYMBOL:GeneID` entries, as ClinVar writes it, so it also matches
+    /// when one entry, or the symbol of one, is the value. That needs the value bound once more, which this does.
+    func wholeValueEquals(paramIndex: inout Int32, bindings: inout [(Int32, String)]) -> String {
+        guard isGeneAlias else { return "vi.value = ?" }
+        bindings.append((paramIndex, value))
+        paramIndex += 1
+        // `BRCA1:672|NBR2:10230` reads `|BRCA1:672:|NBR2:10230:`, so `|BRCA1:` and `|BRCA1:672:` are found and `|672:`
+        // is not. An entry with no gene ID, such as `BRCA1`, reads `|BRCA1:` and is found too.
+        let entries = "'|' || replace(vi.value, '|', ':|') || ':'"
+        return "(vi.value = ? OR (vi.key COLLATE NOCASE = 'GENEINFO' AND instr(\(entries), '|' || ? || ':') > 0))"
     }
 }
