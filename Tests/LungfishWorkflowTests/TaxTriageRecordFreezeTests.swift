@@ -40,7 +40,7 @@ final class TaxTriageRecordFreezeTests: XCTestCase {
         "minimap2/{id}.{id}.dwnld.references.bam",
     ]
     private static let prunedFromTheRecord = [
-        "work/ab/cd1234/.command.sh", "download/{id}.dwnld.references.fasta", "workflow-source/taxtriage/main.nf",
+        "work/ab/cd1234/.command.sh", "download/names.dmp", "workflow-source/taxtriage/main.nf",
     ]
 
     private static func paths(_ templates: [String], for id: String) -> [String] {
@@ -478,6 +478,18 @@ final class TaxTriageRecordFreezeTests: XCTestCase {
         let policy = TaxTriageOutputArtifactPolicy.self
         XCTAssertFalse(policy.isRetainedOutputFile(batchRoot.appendingPathComponent("A/report/work/x.tsv"), outputDirectory: batchRoot))
         XCTAssertTrue(policy.isRetainedOutputFile(batchRoot.appendingPathComponent("A/count/x.fastq.gz"), outputDirectory: batchRoot))
+    }
+
+    /// TAXTRIAGE-REF-FASTA. Of `download/` a batch result keeps each sample's alignment reference FASTA, at its path
+    /// in the sample's folder, so the viewer of a reopened batch finds the bases of the selected accession.
+    func testTheBatchResultNamesEachSamplesAlignmentReferenceFASTA() throws {
+        let files = Self.keptByTheRecord + ["download/{id}.dwnld.references.fasta", "download/names.dmp"]
+
+        let result = try XCTUnwrap(try publishedBatch(config(["A", "B"].map(sample)), files: files))
+
+        let named = Set(result.allOutputFiles.map { relative($0.path, to: batchRoot) })
+        XCTAssertTrue(named.isSuperset(of: ["A/download/A.dwnld.references.fasta", "B/download/B.dwnld.references.fasta"]))
+        XCTAssertFalse(named.contains("A/download/names.dmp"), "the rest of download/ stays out")
     }
 
     // MARK: - BIO T14, an ignored task failure

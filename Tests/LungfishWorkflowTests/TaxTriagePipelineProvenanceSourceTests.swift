@@ -103,6 +103,46 @@ final class TaxTriagePipelineProvenanceSourceTests: XCTestCase {
 
 extension TaxTriagePipelineProvenanceSourceTests {
 
+    /// TAXTRIAGE-REF-FASTA. The cleanup after a run drops the taxonomy dumps of `download/` but keeps the reference
+    /// FASTA the reads were aligned to, and the result and its record name that FASTA at its final path, so the
+    /// alignment viewer has its bases after the project reopens.
+    func testTheCleanupKeepsTheAlignmentReferenceFASTAAndRecordsIt() async throws {
+        let fixture = try FakeTaxTriageRuntimeFixture()
+        defer { fixture.cleanup() }
+
+        let fastqURL = fixture.root.appendingPathComponent("reads.fastq")
+        try "@read1\nACGT\n+\nIIII\n".write(to: fastqURL, atomically: true, encoding: .utf8)
+        let outputURL = fixture.root.appendingPathComponent("taxtriage-output", isDirectory: true)
+        let config = TaxTriageConfig(
+            samples: [TaxTriageSample(sampleId: "S1", fastq1: fastqURL, platform: .illumina)],
+            outputDirectory: outputURL,
+            profile: "conda",
+            revision: "fixture-revision"
+        )
+        let pipeline = TaxTriagePipeline(
+            condaManager: fixture.condaManager,
+            homeDirectoryProvider: { fixture.home },
+            appIdentity: .preview
+        )
+
+        let result = try await pipeline.run(config: config)
+
+        let download = outputURL.appendingPathComponent("download", isDirectory: true)
+        let fasta = download.appendingPathComponent("S1.dwnld.references.fasta")
+        XCTAssertEqual(try? String(contentsOf: fasta, encoding: .utf8), ">ref\nACGT\n", "the reference FASTA survives the cleanup")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: download.appendingPathComponent("names.dmp").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: download.appendingPathComponent("nodes.dmp").path))
+        let suffix = "/taxtriage-output/download/S1.dwnld.references.fasta"
+        XCTAssertTrue(result.allOutputFiles.contains { $0.path.hasSuffix(suffix) }, "the result names the FASTA")
+        let saved = try TaxTriageResult.load(from: outputURL)
+        XCTAssertTrue(saved.allOutputFiles.contains { $0.path.hasSuffix(suffix) }, "taxtriage-result.json names the FASTA")
+        let provenance = try XCTUnwrap(ProvenanceRecorder.load(from: outputURL))
+        let step = try XCTUnwrap(provenance.steps.first { $0.toolName == "taxtriage" })
+        XCTAssertTrue(step.outputs.contains {
+            $0.path.hasSuffix(suffix) && $0.role == .output && $0.sha256 != nil
+        }, "the record names the FASTA with its digest")
+    }
+
     /// Nextflow needs POSIX file locks for `.nextflow/cache` and its work tree.
     /// exFAT project volumes do not provide them, so the launch must happen from
     /// local scratch while `--outdir` still points at the project result dir.
