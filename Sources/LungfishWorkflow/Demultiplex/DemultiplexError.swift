@@ -24,8 +24,10 @@ public enum DemultiplexError: Error, LocalizedError, Sendable {
     case definitionHoldsKitSequencesUnderCheck(kitName: String)
     /// A search of the read bases at 5' End or 3' End with a dual kit and no sample sheet, or with a dual Illumina-family
     /// kit, which leaves one barcode of each pair free (BIO-BARE-REVERSE item 1). The words of a kit that is not built in,
-    /// a custom definition, also name the 5' and 3' distances.
-    case dualKitNeedsBothEnds(kitName: String)
+    /// a custom definition, also name the 5' and 3' distances. `builtIn` is whether the kit is one of the registry's, set
+    /// where the refusal is thrown from the kit's id, so a definition named like a built-in kit still gets the words of a
+    /// definition (DEMUX-DUAL-WORDS-BY-NAME).
+    case dualKitNeedsBothEnds(kitName: String, builtIn: Bool)
     case binCountExceeded(count: Int, limit: Int)
     case exactBareBarcodeUnsupported
     case fileSetNeedsInterleaving(bundleName: String, fileNames: [String])
@@ -195,11 +197,11 @@ public enum DemultiplexError: Error, LocalizedError, Sendable {
             return "The built-in sequences for \"\(kitName)\" are being checked, so this kit is off for now and nothing was run. Choose Custom Definition (on the command line, pass --kit with your own barcode file) and enter the i7 and i5 sequences from your index sheet."
         case .definitionHoldsKitSequencesUnderCheck(let kitName):
             return "This definition holds LGE's built-in sequences for \"\(kitName)\", which are being checked, so nothing was run. Enter the i7 and i5 sequences from your index sheet in a Custom Definition (on the command line, pass --kit with your own barcode file)."
-        case .dualKitNeedsBothEnds(let kitName):
+        case .dualKitNeedsBothEnds(let kitName, let builtIn):
             let words = "The kit \"\(kitName)\" has its first index at the start of a read and its second at the end, so it can be searched only at Both Ends, and nothing was run. Choose Both Ends (on the command line, --location bothends) and run it again."
             // A built-in kit's indexes sit at the read ends. The barcodes of a definition the person wrote can sit some
             // bases in, which the two distances name at Both Ends (BIO-BARE-REVERSE item 1, UX).
-            guard !BarcodeKitRegistry.builtinKits().contains(where: { $0.displayName == kitName }) else { return words }
+            guard !builtIn else { return words }
             return words + " If your barcodes sit some bases in from the read ends, also set 5' Distance and 3' Distance to that many bases (on the command line, --max-distance-5prime and --max-distance-3prime)."
         case .binCountExceeded(let count, let limit):
             return "Bin count (\(count)) exceeds maximum (\(limit)). Reduce the number of barcode combinations or use fewer demux steps."

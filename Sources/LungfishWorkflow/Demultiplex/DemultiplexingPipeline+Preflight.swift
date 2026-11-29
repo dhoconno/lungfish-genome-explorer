@@ -63,7 +63,10 @@ extension DemultiplexingPipeline {
         if config.barcodeKit.pairingMode == .fixedDual,
            config.barcodeKit.platform.indexesInSeparateReads || config.sampleAssignments.isEmpty,
            config.barcodeLocation != .bothEnds {
-            throw DemultiplexError.dualKitNeedsBothEnds(kitName: config.barcodeKit.displayName)
+            throw DemultiplexError.dualKitNeedsBothEnds(
+                kitName: config.barcodeKit.displayName,
+                builtIn: BarcodeKitRegistry.builtinKits().contains { $0.id == config.barcodeKit.id }
+            )
         }
         if config.symmetryMode == .asymmetric && !config.sampleAssignments.isEmpty {
             let resolvesABarcodePair = config.sampleAssignments.contains { assignment in

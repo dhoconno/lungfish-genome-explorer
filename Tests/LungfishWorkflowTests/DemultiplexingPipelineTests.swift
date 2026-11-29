@@ -1655,9 +1655,10 @@ final class DemultiplexingPipelineTests: XCTestCase {
             do {
                 try await DemultiplexingPipeline().preflight(config: config(location))
                 XCTFail("a custom dual definition at \(location) with no sample sheet leaves one barcode free")
-            } catch DemultiplexError.dualKitNeedsBothEnds(let kitName) {
+            } catch DemultiplexError.dualKitNeedsBothEnds(let kitName, let builtIn) {
                 XCTAssertEqual(kitName, kit.displayName)
-                let words = DemultiplexError.dualKitNeedsBothEnds(kitName: kitName).errorDescription ?? ""
+                XCTAssertFalse(builtIn, "a definition is not a kit of the registry")
+                let words = DemultiplexError.dualKitNeedsBothEnds(kitName: kitName, builtIn: builtIn).errorDescription ?? ""
                 XCTAssertTrue(words.contains("\"\(kit.displayName)\""), words)
                 XCTAssertTrue(words.contains("Choose Both Ends (on the command line, --location bothends)"), words)
                 XCTAssertEqual(words, "The kit \"\(kit.displayName)\" has its first index at the start of a read and its second at "
@@ -1674,7 +1675,7 @@ final class DemultiplexingPipelineTests: XCTestCase {
             XCTFail("Both Ends anchors both barcodes, so the definition is not refused for its location")
         }
         // A built-in kit keeps its words, which name no distance, since its indexes sit at the read ends.
-        let builtIn = DemultiplexError.dualKitNeedsBothEnds(kitName: BarcodeKitRegistry.nexteraXTv2.displayName)
+        let builtIn = DemultiplexError.dualKitNeedsBothEnds(kitName: BarcodeKitRegistry.nexteraXTv2.displayName, builtIn: true)
         XCTAssertFalse((builtIn.errorDescription ?? "").contains("Distance"), builtIn.errorDescription ?? "")
     }
 

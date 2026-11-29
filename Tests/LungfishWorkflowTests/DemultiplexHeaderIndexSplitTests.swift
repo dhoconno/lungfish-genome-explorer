@@ -217,7 +217,7 @@ final class DemultiplexHeaderIndexSplitTests: XCTestCase {
         do {
             try await DemultiplexingPipeline().preflight(config: config(bare, "bare-out"))
             XCTFail("a search of the bases at 5' End leaves the plate's second index free")
-        } catch DemultiplexError.dualKitNeedsBothEnds(let kitName) {
+        } catch DemultiplexError.dualKitNeedsBothEnds(let kitName, _) {
             XCTAssertEqual(kitName, kit.displayName)
         }
     }

@@ -214,8 +214,9 @@ final class IlluminaKitDemuxTests: XCTestCase {
                     try await DemultiplexingPipeline().preflight(config: config(kit, location))
                     XCTFail("\(kit.id) at \(location) leaves one index free, so the preflight must refuse it")
                 } catch let error as DemultiplexError {
-                    guard case .dualKitNeedsBothEnds(let kitName) = error else { throw error }
+                    guard case .dualKitNeedsBothEnds(let kitName, let builtIn) = error else { throw error }
                     XCTAssertEqual(kitName, kit.displayName)
+                    XCTAssertTrue(builtIn, "\(kit.id) is a kit of the registry")
                     let words = error.errorDescription ?? ""
                     XCTAssertTrue(words.contains(kit.displayName), "the refusal names the kit, got: \(words)")
                     XCTAssertTrue(words.contains("Both Ends"), "the refusal names the location to choose, got: \(words)")
