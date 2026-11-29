@@ -89,8 +89,9 @@ final class ExecutorPlanStagedReadTests: XCTestCase {
         let r2 = "\(Self.staging)/input-casper/S1_R2.fastq"
         let r3 = "\(Self.staging)/input-casper/S1_R3.fastq"
         let cases: [(staged: [String], inputs: [String], words: String)] = [
-            ([r1], [r1, r2], "The sample S1 names 1 reads in the staging folder for its 2 input files."),
+            ([r1], [r1, r2], "The sample S1 names 1 read in the staging folder for its 2 input files."),
             ([r1, r2, r3], [r1, r2], "The sample S1 names 3 reads in the staging folder for its 2 input files."),
+            ([r1, r2], [r1], "The sample S1 names 2 reads in the staging folder for its 1 input file."),
         ]
         for (index, row) in cases.enumerated() {
             let folder = root.appendingPathComponent("count-\(index)", isDirectory: true)

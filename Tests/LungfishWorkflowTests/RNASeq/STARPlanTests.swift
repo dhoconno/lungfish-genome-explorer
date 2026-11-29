@@ -321,6 +321,27 @@ final class STARPlanTests: XCTestCase {
         XCTAssertTrue(none.contains("rnaseq index-plan") && none.contains("rnaseq index-adopt"), none)
     }
 
+    /// A sample whose staged paths and read files differ in number is refused, with a count of 1 in the singular
+    /// (RNASEQ-IMPORT-COUNT-OF-ONE).
+    func testStagedPathsOfAnotherCountThanReadFilesNameACountOfOneInTheSingular() async throws {
+        func refusal(_ sample: SalmonPlanSample) async -> String {
+            do {
+                _ = try await made(.geneCounts, star: "2.7.3a", sample: sample, trim: .none)
+                return "no refusal"
+            } catch {
+                return (error as? LocalizedError)?.errorDescription ?? "\(error)"
+            }
+        }
+        var pair = stagedSample(pairs: 1)
+        pair.stagedPaths = Array((pair.stagedPaths ?? []).prefix(1))
+        let fewer = await refusal(pair)
+        XCTAssertEqual(fewer, "The sample SRR1 names 1 read in the staging folder for its 2 read files.")
+        var single = stagedSample(pairs: 0, singles: 1)
+        single.stagedPaths = (single.stagedPaths ?? []) + ["\(Self.staging)/reads/extra.fastq.gz"]
+        let more = await refusal(single)
+        XCTAssertEqual(more, "The sample SRR1 names 2 reads in the staging folder for its 1 read file.")
+    }
+
     // MARK: - The request rule and the batch (M2 item 3)
 
     /// 8 CPUs, 29,696 MiB and 60 GiB for a 50 M pair cynomolgus sample (BIO-LINUX-HOST item 9), 31,744 MiB and 100 GiB at

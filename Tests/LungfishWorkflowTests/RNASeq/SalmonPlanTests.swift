@@ -146,6 +146,30 @@ final class SalmonPlanTests: XCTestCase {
         }
     }
 
+    // MARK: - A count of 1 in the staged-read refusal (RNASEQ-IMPORT-COUNT-OF-ONE)
+
+    /// A sample whose staged paths and read files differ in number is refused, with a count of 1 in the singular.
+    func testStagedPathsOfAnotherCountThanReadFilesNameACountOfOneInTheSingular() async throws {
+        let set = try await builtSet()
+        func read(_ name: String) -> SalmonPlanStagedRead {
+            SalmonPlanStagedRead(path: "/staging/reads/\(name)", size: 700, sha256: String(repeating: "e", count: 64))
+        }
+        func refusal(_ sample: SalmonPlanSample) -> String {
+            do {
+                _ = try SalmonPlan.make(SalmonPlanRequest(setFolder: set.url, storageRoot: storageRoot, sample: sample, pins: pins, trim: .none))
+                return "no refusal"
+            } catch {
+                return (error as? LocalizedError)?.errorDescription ?? "\(error)"
+            }
+        }
+        var pair = SalmonPlan.stagedSample(name: "S1", pairs: [(read("S1_1.fastq.gz"), read("S1_2.fastq.gz"))])
+        pair.stagedPaths = Array((pair.stagedPaths ?? []).prefix(1))
+        XCTAssertEqual(refusal(pair), "The sample S1 names 1 read in the staging folder for its 2 read files.")
+        var single = SalmonPlan.stagedSample(name: "S2", pairs: [], singles: [read("S2.fastq.gz")])
+        single.stagedPaths = (single.stagedPaths ?? []) + ["/staging/reads/extra.fastq.gz"]
+        XCTAssertEqual(refusal(single), "The sample S2 names 2 reads in the staging folder for its 1 read file.")
+    }
+
     // MARK: - The chain (item 2)
 
     /// Trim Galore chooses the adapter, its JSON reports and its standard error come home, the trimmed reads stay, and

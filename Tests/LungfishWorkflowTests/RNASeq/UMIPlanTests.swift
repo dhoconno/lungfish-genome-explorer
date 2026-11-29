@@ -85,6 +85,20 @@ final class UMIPlanTests: XCTestCase {
             setFolder: set.url, sample: sample ?? c9Sample(), kit: kit, pins: pins, index: try pinnedIndex(set)))
     }
 
+    /// A sample whose staged paths and read files differ in number is refused, with a count of 1 in the singular
+    /// (RNASEQ-IMPORT-COUNT-OF-ONE). A sample of pairs holds an even count of read files, so only the staged count can be 1.
+    func testStagedPathsOfAnotherCountThanReadFilesNameACountOfOneInTheSingular() async throws {
+        var sample = c9Sample()
+        sample.stagedPaths = Array((sample.stagedPaths ?? []).prefix(1))
+        do {
+            _ = try await made(sample: sample)
+            XCTFail("a sample whose staged paths and read files differ in number was accepted")
+        } catch {
+            XCTAssertEqual((error as? LocalizedError)?.errorDescription ?? "\(error)",
+                           "The sample SRR28155077 names 1 read in the staging folder for its 2 read files.")
+        }
+    }
+
     /// Item 3: the plan's bytes with the check step and the preset's settings.
     func testPlanBytesHoldTheCheckStepAndThePresetSettings() async throws {
         let made = try await made()

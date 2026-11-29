@@ -41,7 +41,8 @@ final class ExecutorPlanBatchSchemaTwoTests: XCTestCase {
     /// manifest, or name other outputs, each with the policy it has in the step's own order.
     private func emission(
         _ sample: String = "S", referenceText: String = ">t\nA\n", withPipeline: Bool = true, manifest: PlanImageManifestPin? = nil,
-        outputs: [(path: String, policy: PlanOutputPolicy)] = [("out/quant.sf", .home), ("index/ref.idx", .staged), ("out/reads.bam", .stays)]
+        outputs: [(path: String, policy: PlanOutputPolicy)] = [("out/quant.sf", .home), ("index/ref.idx", .staged), ("out/reads.bam", .stays)],
+        inputs: Int = 1
     ) throws -> ExecutorPlanEmission {
         let executor = try file("lungfish-executor", "executor stand-in")
         let reads = try file("\(sample)_R1.fastq", "@r\nACGT\n+\nIIII\n")
@@ -61,7 +62,7 @@ final class ExecutorPlanBatchSchemaTwoTests: XCTestCase {
                           barcodeList: PlanBarcodeListIdentity(name: "3M-february-2018", source: .image)),
                 PlanEntry(role: .barcodeList, relativePath: "barcodes/mine.txt", sha256: list, size: 17,
                           barcodeList: PlanBarcodeListIdentity(name: "3M-february-2018", source: .supplied)),
-            ],
+            ] + (inputs < 2 ? [] : [PlanEntry(role: .input, relativePath: "inputs/R2.fastq", sha256: reads.sha256, size: reads.size)]),
             executor: PlanExecutorBuild(
                 lgeVersion: "test", lgeCommit: String(repeating: "0", count: 40), targetTriple: "x86_64-swift-linux-musl",
                 toolchainID: "test", toolchainSHA256: ExecutorPlanTestSupport.digest, staticLinuxSDKID: "test",
@@ -251,6 +252,32 @@ final class ExecutorPlanBatchSchemaTwoTests: XCTestCase {
         XCTAssertNotEqual(batch.planTars[0].sha256, batch.planTars[1].sha256)
         XCTAssertEqual(batch.folders.filter { $0.sample == "T" }.map(\.role),
                        ["result-folder", "result-folder", "staged-folder", "staged-folder"])
+    }
+
+    /// The staged reads of a job are one path for each input entry of its plan. A job that names another count is refused with
+    /// a count of 1 in the singular, and `dryRun` makes the same refusal (RNASEQ-IMPORT-COUNT-OF-ONE).
+    func testSchemaTwoBatchRefusesStagedPathsOfAnotherCountThanInputsWithACountOfOneInTheSingular() throws {
+        let r1 = "\(Self.staging)/input-casper/S_R1.fastq"
+        let r2 = "\(Self.staging)/input-casper/S_R2.fastq"
+        var fewer = try job(emission: try emission(inputs: 2))
+        fewer.stagedPaths = [r1]
+        var more = try job()
+        more.stagedPaths = [r1, r2]
+        let cases: [(job: ExecutorPlanBatchJob, words: String)] = [
+            (fewer, "The sample S names 1 read in the staging folder for its 2 input files."),
+            (more, "The sample S names 2 reads in the staging folder for its 1 input file."),
+        ]
+        for (index, item) in cases.enumerated() {
+            let folder = root.appendingPathComponent("staged-count-\(index)", isDirectory: true)
+            let expected = ExecutorPlanError(field: "stagedPaths", reason: item.words)
+            XCTAssertThrowsError(try ExecutorPlanBatchWriter.write([item.job], image: image, layout: layout, into: folder), item.words) {
+                XCTAssertEqual($0 as? ExecutorPlanError, expected, item.words)
+            }
+            XCTAssertThrowsError(try ExecutorPlanBatchWriter.dryRun([item.job], image: image, layout: layout), item.words) {
+                XCTAssertEqual($0 as? ExecutorPlanError, expected, item.words)
+            }
+            XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path), item.words)
+        }
     }
 
     /// The refusals of `checkJobs` that the test above and the request test leave out, and the submit template's one for an

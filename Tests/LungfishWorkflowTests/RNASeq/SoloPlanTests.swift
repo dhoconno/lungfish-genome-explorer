@@ -116,6 +116,16 @@ final class SoloPlanTests: XCTestCase {
         plan.pipeline?.settings.first { $0.id == id }
     }
 
+    /// A sample whose staged paths and read files differ in number is refused, with a count of 1 in the singular
+    /// (RNASEQ-IMPORT-COUNT-OF-ONE). A sample of pairs holds an even count of read files, so only the staged count can be 1.
+    func testStagedPathsOfAnotherCountThanReadFilesNameACountOfOneInTheSingular() async throws {
+        let set = try await builtSet()
+        var sample = try Self.sample(.threePrimeV3)
+        sample.stagedPaths = Array((sample.stagedPaths ?? []).prefix(1))
+        let words = refusal { _ = try made(.threePrimeV3, set: set, sample: sample) }
+        XCTAssertEqual(words, "The sample S1 names 1 read in the staging folder for its 2 read files.")
+    }
+
     // MARK: - Item 1, the plan
 
     /// Red first. The plan bytes of the three presets on `refset-mito`: 3' v3 and its introns preset on the image's 3M
