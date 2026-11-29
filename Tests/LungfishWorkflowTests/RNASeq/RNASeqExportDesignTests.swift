@@ -360,6 +360,7 @@ final class RNASeqExportDesignTests: XCTestCase {
             tryCatch({
               cd <- coldata
               cd[[cn[1]]] <- relevel(factor(cd[[cn[1]]]), ref = cn[3])
+              contrasts(cd[[cn[1]]]) <- contr.treatment(levels(cd[[cn[1]]]))   # whatever the R session sets, a column is its level against the reference
               cost <- variance(terms, cn, cd) / variance(others, cn, cd)
               if (cost >= 1.5 - 1e-9) {   # the batch takes a third or more of the precision, with room for rounding at the bar
                 held <- table(cd[[batch_column]], cd[[cn[1]]])[, c(cn[2], cn[3]), drop = FALSE]
@@ -463,8 +464,12 @@ final class RNASeqExportDesignTests: XCTestCase {
     /// from contrast_column, the one the design check uses, by its term and level. DESeq2 names its contrast by factor and levels.
     func testEveryFitTestsTheColumnTheDesignCheckPicksByTermAndLevel() throws {
         let helper = #"contrast_column <- function(x, model, cn, cd) which(attr(x, "assign") == match(cn[1], model))[match(cn[2], levels(cd[[cn[1]]])[-1])]"#
+        // Codex R3 item 1: treatment coding of the tested factor after each relevel, since the column is a level against the reference
+        // only then. The real-R run of these lines under sum coding is RNASeqExportCodingConformanceTests.
+        let coding = "contrasts(cd[[cn[1]]]) <- contr.treatment(levels(cd[[cn[1]]]))   # whatever the R session sets, a column is its level against the reference"
         let edger = [
             "cd[[cn[1]]] <- relevel(factor(cd[[cn[1]]]), ref = cn[3])",
+            coding,
             "design <- model.matrix(design_formula, cd)",
             "# The tested column by its term and level, as the design check takes it, so a name two columns share cannot pick the wrong one.",
             "coef <- contrast_column(design, unique(model_terms), cn, cd)",
@@ -495,6 +500,10 @@ final class RNASeqExportDesignTests: XCTestCase {
                 XCTAssertGreaterThan(start, defined)
             }
             XCTAssertTrue(all.contains(limma), text)
+            // The check, the edgeR and limma loop and the dream loop each set the coding right after their relevel.
+            let relevels = all.indices.filter { all[$0] == "cd[[cn[1]]] <- relevel(factor(cd[[cn[1]]]), ref = cn[3])" }
+            XCTAssertEqual(relevels.count, 3, text)
+            for at in relevels { XCTAssertEqual(all[at + 1], coding, "\(step): line \(at)") }
         }
         // DESeq2 holds the shared check, so it holds the helper once too.
         let deseq2 = lines(RNASeqExportTemplates.deseq2(testsTheFirstTerm()))
@@ -516,13 +525,16 @@ final class RNASeqExportDesignTests: XCTestCase {
             XCTAssertThrowsError(try RNASeqExportDesignCheck.check(settings(step, design: ["group"], levels: ("g1", "g2")), samples: nested)) {
                 let words = $0.localizedDescription
                 XCTAssertTrue(words.hasSuffix("Use a batch that crosses the levels of group, or leave out --batch and --batch-correction and add --design batch, so the model holds the batch."), words)
+                // Codex R3 item 4: a full-rank model still tells the two apart, so the words speak of a partial overlap.
+                XCTAssertTrue(words.contains("The batch X holds only samples of the level g1 of group. So the batch and group overlap in part. A model that holds both still tells their effects apart, with less precision, but a batch step would remove part of the difference you test. "), words)
+                XCTAssertFalse(words.contains("cannot be told apart"), words)
             }
         }
         let ruled = [
             "reason <- if (deficient) {",
             #"paste0("So the model loses full rank, and the batch cannot be told apart from those levels of ", term, ". Use a batch that crosses the levels of ", term, ".")"#,
             "} else {",
-            #"paste0("So the batch cannot be told apart from those levels of ", term, ", and a batch step would remove part of the difference you test. ","#,
+            #"paste0("So the batch and ", term, " overlap in part. A model that holds both still tells their effects apart, with less precision, but a batch step would remove part of the difference you test. ","#,
             #""Use a batch that crosses the levels of ", term, ", or set batch_step to \"none\" and add ", batch_column, " to design_terms, so the model holds the batch.")"#,
             "}",
             #"stop(step, " cannot run on the batch column ", batch_column, " with the design ~ ", batch_column, " + ", paste(design_terms, collapse = " + "), ". ","#,
