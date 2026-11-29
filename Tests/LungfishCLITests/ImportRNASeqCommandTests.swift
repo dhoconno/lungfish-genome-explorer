@@ -77,6 +77,43 @@ final class ImportRNASeqCommandTests: XCTestCase {
         XCTAssertTrue(ImportCommand.configuration.subcommands.map { $0.configuration.commandName }.contains("rnaseq"))
     }
 
+    // MARK: - A count of 1 in the summary reads in the singular (RNASEQ-IMPORT-COUNT-OF-ONE)
+
+    /// `ImportRNASeqSubcommand.swift:245`, one salmon folder whose transcripts all sum into one gene, then every folder.
+    func testTheSummaryOfOneSalmonFolderAndOneFeatureReadsInTheSingular() throws {
+        let runs = RNASeqFixtures.salmonRunIDs
+        XCTAssertGreaterThan(runs.count, 1, "the plural half of this test needs two folders")
+        let first = try RNASeqFixtures.salmonRun(try XCTUnwrap(runs.first))
+        let quant = try String(contentsOf: first.appendingPathComponent("quant.sf"), encoding: .utf8)
+        let ids = quant.split(separator: "\n").dropFirst().map { String($0.prefix { $0 != "\t" }) }
+        let tx2gene = root.appendingPathComponent("one-gene.tsv")
+        try (["transcript_id\tgene_id"] + ids.map { "\($0)\tG0" }).joined(separator: "\n")
+            .write(to: tx2gene, atomically: true, encoding: .utf8)
+        let one = ImportCommand.RNASeqSubcommand.Plan(
+            inputs: [first], isTable: false, unit: .estimated, tx2gene: tx2gene, sheet: nil, name: "one-folder", command: [], explicit: [:])
+        XCTAssertEqual(try one.request().2, "1 salmon folder and 1 feature")
+
+        let every = ImportCommand.RNASeqSubcommand.Plan(
+            inputs: try runs.map { try RNASeqFixtures.salmonRun($0) }, isTable: false, unit: .estimated, tx2gene: nil, sheet: nil,
+            name: "every-folder", command: [], explicit: [:])
+        let summary = try every.request().2
+        XCTAssertTrue(summary.hasPrefix("\(runs.count) salmon folders and "), summary)
+        XCTAssertTrue(summary.hasSuffix(" features"), summary)
+    }
+
+    /// `ImportRNASeqSubcommand.swift:218`, a count table of one sample and one gene, then of two and two.
+    func testTheSummaryOfOneSampleAndOneFeatureReadsInTheSingular() throws {
+        func summary(_ text: String, _ name: String) throws -> String {
+            let table = root.appendingPathComponent("\(name).tsv")
+            try text.write(to: table, atomically: true, encoding: .utf8)
+            let plan = ImportCommand.RNASeqSubcommand.Plan(
+                inputs: [table], isTable: true, unit: .reads, tx2gene: nil, sheet: nil, name: name, command: [], explicit: [:])
+            return try plan.request().2
+        }
+        XCTAssertEqual(try summary("gene_id\tS1\nG1\t5\n", "one"), "1 sample and 1 feature")
+        XCTAssertEqual(try summary("gene_id\tS1\tS2\nG1\t5\t6\nG2\t7\t8\n", "two"), "2 samples and 2 features")
+    }
+
     func testSalmonFoldersImportAsGivenWithGeneSums() async throws {
         let project = try project("Salmon")
         try await run(try salmonArguments(into: project))
