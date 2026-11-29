@@ -78,4 +78,16 @@ final class DemultiplexDrawerWordsTests: XCTestCase {
         drawer.applySampleAssignmentsToCurrentStep([])
         XCTAssertEqual(label.toolTip, label.stringValue, "the tooltip kept an earlier message")
     }
+
+    /// Sweep 2026-11-28, lane M1, row DEMUX-WINDOW-DISTANCE-NAME. The dialog and every refusal tell a person to set
+    /// "5' Distance" and "3' Distance", so the tab names its two search fields the same way. It read "5' Window:" and
+    /// "3' Window:", fields that no refusal names.
+    func testDemuxTabNamesItsTwoSearchFieldsDistanceAsTheDialogAndTheRefusalsDo() {
+        let drawer = FASTQMetadataDrawerView()
+        drawer.selectDemuxTab()
+        let words = texts(in: drawer)
+        XCTAssertTrue(words.contains("5' Distance:"), "\(words)")
+        XCTAssertTrue(words.contains("3' Distance:"), "\(words)")
+        XCTAssertFalse(words.contains { $0.contains("Window") }, "a field still reads Window in \(words)")
+    }
 }
