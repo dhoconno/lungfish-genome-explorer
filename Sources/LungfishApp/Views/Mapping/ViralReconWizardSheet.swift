@@ -684,6 +684,11 @@ enum ViralReconWizardInputPolicy {
             try resolveInput(url, platformOverride: platformOverride)
         }
         _ = try effectivePlatform(from: resolved)
+        // Each input was resolved alone, so the set is checked here as the detecting branch checks it. A repeated
+        // sample name shows when the inputs are picked, not after Run (VIRALRECON-SAME-NAME-WIZARD-LATE).
+        try ViralReconSamplesheetBuilder.refuseInputsThatShareASampleName(
+            resolved.map { (name: $0.sampleName, url: $0.bundleURL) }
+        )
         return resolved
     }
 
