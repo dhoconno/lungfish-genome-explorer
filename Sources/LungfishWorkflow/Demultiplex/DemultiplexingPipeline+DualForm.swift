@@ -99,7 +99,8 @@ extension DemultiplexingPipeline {
     /// anchored pair as the writer places it (`writeObservedLinkedAdapterFASTA`), the first barcode at each offset from 0 to
     /// the 5' distance and the second ending 0 to the 3' distance bases before the read end, on the strand as written and
     /// on the other strand, once with the column as written and once reverse complemented. Each barcode may hold at most
-    /// floor(error rate x its length) substitutions, an N of a barcode matching any base, and no indel, which is Cutadapt's
+    /// floor(error rate x its length) substitutions, an N of a barcode matching any base and each other IUPAC letter the
+    /// bases it stands for (``iupacBaseSets``), and no indel, which is Cutadapt's
     /// budget for each side of a linked line. No Cutadapt run starts, so the line cap counts each line once. A read that
     /// only one form places is a vote for that form in the rows it lands in, and a read that both forms place in different
     /// rows is disputed. No row carrying a form reads the column as written with no more than 3 disputed reads, and throws
@@ -200,6 +201,19 @@ extension DemultiplexingPipeline {
     static func barcodeErrorBudget(_ bases: String, errorRate: Double) -> Int {
         Int((errorRate * Double(bases.filter { $0 != "N" }.count)).rounded(.down))
     }
+
+    /// The bases each of the 15 IUPAC codes stands for, as the bits A 1, C 2, G 4 and T 8, at the byte of the code's
+    /// uppercase letter, and 0 at every other byte. Cutadapt matches each letter of an adapter as this set
+    /// (DEMUX-FORM-VOTE-IUPAC).
+    static let iupacBaseSets: [UInt8] = {
+        var sets = [UInt8](repeating: 0, count: 256)
+        let codes: [(Unicode.Scalar, UInt8)] = [
+            ("A", 1), ("C", 2), ("G", 4), ("T", 8), ("R", 5), ("Y", 10), ("S", 6), ("W", 9), ("K", 12), ("M", 3),
+            ("B", 14), ("D", 13), ("H", 11), ("V", 7), ("N", 15),
+        ]
+        for (code, bases) in codes { sets[Int(UInt8(ascii: code))] = bases }
+        return sets
+    }()
 }
 
 /// One row of a custom dual-index definition as the choice of form tests it.
@@ -268,10 +282,18 @@ private struct DualFormRow {
     private static func matches(_ barcode: [UInt8], _ errors: Int, _ read: [UInt8], at start: Int) -> Bool {
         guard start >= 0, start + barcode.count <= read.count else { return false }
         var found = 0
-        for index in barcode.indices where barcode[index] != UInt8(ascii: "N") && read[start + index] != barcode[index] {
+        for index in barcode.indices where !holds(barcode[index], read[start + index]) {
             found += 1
             if found > errors { return false }
         }
         return true
+    }
+
+    /// Whether a barcode's letter matches a read's base: the same letter, an N, or an IUPAC code whose set holds the base,
+    /// A, C, G or T. A read's own ambiguity code matches no other letter, as Cutadapt reads a read by default.
+    private static func holds(_ letter: UInt8, _ base: UInt8) -> Bool {
+        guard letter != base, letter != UInt8(ascii: "N") else { return true }
+        let read = DemultiplexingPipeline.iupacBaseSets[Int(base)]
+        return read.nonzeroBitCount == 1 && DemultiplexingPipeline.iupacBaseSets[Int(letter)] & read != 0
     }
 }
