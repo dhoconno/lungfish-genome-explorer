@@ -670,7 +670,10 @@ extension AnnotationDatabase {
                             let blockIntervals = exonIntervals.isEmpty ? cdsIntervals : exonIntervals
 
                             if blockIntervals.count > 1 {
-                                let sortedIntervals = blockIntervals.sorted { $0.start < $1.start }
+                                let sortedIntervals = blockIntervals.sorted { ($0.start, $0.end) < ($1.start, $1.end) }
+                                    .reduce(into: [(start: Int, end: Int)]()) { kept, next in  // a repeated line is one block
+                                        if kept.last?.start != next.start || kept.last?.end != next.end { kept.append(next) }
+                                    }
 
                                 var clippedBlocks: [(size: Int, start: Int)] = []
                                 for exon in sortedIntervals {

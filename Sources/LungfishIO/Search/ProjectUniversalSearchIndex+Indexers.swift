@@ -50,9 +50,11 @@ extension ProjectUniversalSearchIndex {
                 attributes["mean_read_length"] = stats.meanReadLength
                 attributes["median_read_length"] = stats.medianReadLength
                 attributes["n50_read_length"] = stats.n50ReadLength
-                attributes["mean_quality"] = stats.meanQuality
-                attributes["q20_percentage"] = stats.q20Percentage
-                attributes["q30_percentage"] = stats.q30Percentage
+                if !stats.qualityScoreHistogram.isEmpty {  // an empty histogram says no score was measured
+                    attributes["mean_quality"] = stats.meanQuality
+                    attributes["q20_percentage"] = stats.q20Percentage
+                    attributes["q30_percentage"] = stats.q30Percentage
+                }
                 attributes["gc_content"] = stats.gcContent * 100.0
                 attributes["min_read_length"] = stats.minReadLength
                 attributes["max_read_length"] = stats.maxReadLength
