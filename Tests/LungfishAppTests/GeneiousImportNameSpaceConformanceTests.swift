@@ -62,18 +62,64 @@ final class GeneiousImportNameSpaceConformanceTests: XCTestCase {
             )
         }
     }
+
+    /// GENEIOUS-REPEATED-NAME-COLLIDES. Geneious allows two documents of one name. The bundle must keep both
+    /// sequences, and each feature must show on the sequence it was written for.
+    func testTwoSequencesOfOneNameStayTwoSequencesAndEachFeatureStaysOnItsOwn() async throws {
+        if let missingInfo = await NativeBundleBuilder().checkRequiredTools() {
+            throw XCTSkip("Native reference bundle tools are unavailable: \(missingInfo.description)")
+        }
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("geneious-repeated-name-\(UUID().uuidString)", isDirectory: true)
+        tempRoots.append(root)
+        let projectURL = root.appendingPathComponent("Project.lungfish", isDirectory: true)
+        try FileManager.default.createDirectory(at: projectURL, withIntermediateDirectories: true)
+        let archiveURL = try makeSpacedNameGeneiousArchive(
+            sequenceNames: ["HBB region", "HBB region"],
+            bases: ["ACGTACGT", "TTGGCCAA"],
+            in: root
+        )
+        let service = GeneiousImportCollectionService(
+            toolName: LungfishAppIdentity.recordedToolName,
+            toolKind: LungfishAppIdentity.recordedToolKind
+        )
+
+        let result = try await service.importGeneiousExport(
+            sourceURL: archiveURL,
+            projectURL: projectURL,
+            options: .default
+        )
+
+        let bundleURL = try XCTUnwrap(result.nativeBundleURLs.first)
+        let manifest = try BundleManifest.load(from: bundleURL)
+        let sequenceNames = try XCTUnwrap(manifest.genome).chromosomes.map(\.name)
+        XCTAssertEqual(sequenceNames, ["HBB_region", "HBB_region_2"], "The repeated name must not drop a sequence.")
+        let track = try XCTUnwrap(manifest.annotations.first)
+        let database = try AnnotationDatabase(
+            url: bundleURL.appendingPathComponent(try XCTUnwrap(track.databasePath))
+        )
+        XCTAssertEqual(
+            database.queryByRegion(chromosome: "HBB_region", start: 0, end: 100).map(\.name),
+            ["Test gene 1"]
+        )
+        XCTAssertEqual(
+            database.queryByRegion(chromosome: "HBB_region_2", start: 0, end: 100).map(\.name),
+            ["Test gene 2"]
+        )
+    }
 }
 
-/// A `.geneious` archive of one sequence set. Each name gets an 8-base sequence and one gene feature, built the way
-/// `GeneiousImportCollectionServiceTests` builds its packed fixture.
-func makeSpacedNameGeneiousArchive(sequenceNames names: [String], in root: URL) throws -> URL {
+/// A `.geneious` archive of one sequence set. Each name gets an 8-base sequence (`bases[index]` when given) and one gene
+/// feature named `Test gene N` for its place N in the set, built the way `GeneiousImportCollectionServiceTests`
+/// builds its packed fixture.
+func makeSpacedNameGeneiousArchive(sequenceNames names: [String], bases: [String] = [], in root: URL) throws -> URL {
     let source = root.appendingPathComponent("spaced-name-source", isDirectory: true)
     try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
     var entries = ["Example.geneious"]
     var sequences = ""
     for (index, name) in names.enumerated() {
         let dataName = "fileData.\(index)"
-        try writeTwoBitPackedSequence("ACGTACGT", to: source.appendingPathComponent(dataName))
+        try writeTwoBitPackedSequence(index < bases.count ? bases[index] : "ACGTACGT", to: source.appendingPathComponent(dataName))
         entries.append(dataName)
         sequences += """
                     <nucleotideSequence type="DefaultNucleotideSequence">
@@ -84,7 +130,7 @@ func makeSpacedNameGeneiousArchive(sequenceNames names: [String], in root: URL) 
                       <name>\(name)</name>
                       <sequenceAnnotations>
                         <annotation>
-                          <description>Test gene</description>
+                          <description>Test gene \(index + 1)</description>
                           <type>gene</type>
                           <intervals>
                             <interval>

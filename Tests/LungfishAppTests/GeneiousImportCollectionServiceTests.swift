@@ -349,6 +349,49 @@ final class GeneiousImportCollectionServiceTests: XCTestCase {
         XCTAssertEqual(Set(seqids), Set(bundleSequenceNames), "Each feature must name a sequence the bundle will have.")
     }
 
+    /// GENEIOUS-REPEATED-NAME-COLLIDES. Geneious allows two documents of one name, and the bundle builder keeps only
+    /// the first of two sequences with one name. The second must reach the builder as its own sequence, each feature
+    /// must carry the name of its own sequence, and the import says which name it changed. The conformance class
+    /// `GeneiousImportNameSpaceConformanceTests` runs the real import of the same set.
+    func testTwoSequencesOfOneNameGetTwoFASTAHeadersAndEachFeatureFollowsItsOwn() async throws {
+        let root = try makeTempDirectory()
+        let archiveURL = try makeSpacedNameGeneiousArchive(
+            sequenceNames: ["HBB region", "HBB region"],
+            bases: ["ACGTACGT", "TTGGCCAA"],
+            in: root
+        )
+
+        let imported = try await importRecordingFASTAAndGFF3(archiveURL: archiveURL, root: root)
+
+        XCTAssertEqual(
+            imported.fasta.split(separator: "\n").map(String.init),
+            [">HBB_region", "ACGTACGT", ">HBB_region_2", "TTGGCCAA"]
+        )
+        let rows = imported.gff3.split(separator: "\n").filter { !$0.hasPrefix("#") }
+            .map { $0.split(separator: "\t", omittingEmptySubsequences: false).map(String.init) }
+        XCTAssertEqual(rows.map { $0[0] }, ["HBB_region", "HBB_region_2"])
+        XCTAssertTrue(rows[0].last?.contains("Name=Test%20gene%201") == true, "The first feature left its sequence.")
+        XCTAssertTrue(rows[1].last?.contains("Name=Test%20gene%202") == true, "The second feature left its sequence.")
+        let renames = imported.warnings.filter { $0.contains("HBB_region_2") }
+        XCTAssertEqual(renames.count, 1, "The import must say once which name it changed.")
+        XCTAssertTrue(renames.first?.contains("\"HBB region\"") == true, "The words must name the old name.")
+    }
+
+    /// GENEIOUS-REPEATED-NAME-COLLIDES. Names that differ only in white space are one name once each whitespace run is
+    /// `_`, so they are numbered too, and a sequence whose name no other sequence shares keeps it.
+    func testNamesEqualAfterTheUnderscoreStepAreNumberedAndAUniqueNameIsKept() async throws {
+        let root = try makeTempDirectory()
+        let archiveURL = try makeSpacedNameGeneiousArchive(sequenceNames: ["A b", "A_b", "A  b", "A_b_2"], in: root)
+
+        let imported = try await importRecordingFASTAAndGFF3(archiveURL: archiveURL, root: root)
+
+        let headers = imported.fasta.split(separator: "\n").filter { $0.hasPrefix(">") }.map { String($0.dropFirst()) }
+        XCTAssertEqual(headers, ["A_b", "A_b_3", "A_b_4", "A_b_2"])
+        let seqids = imported.gff3.split(separator: "\n").filter { !$0.hasPrefix("#") }
+            .compactMap { $0.split(separator: "\t", omittingEmptySubsequences: false).first.map(String.init) }
+        XCTAssertEqual(seqids, headers, "Each feature must name its own sequence.")
+    }
+
     func testImportFolderNameIsSanitizedAndUniqued() async throws {
         let root = try makeTempDirectory()
         let projectURL = root.appendingPathComponent("Project.lungfish", isDirectory: true)
@@ -364,6 +407,51 @@ final class GeneiousImportCollectionServiceTests: XCTestCase {
         XCTAssertEqual(first.collectionURL.lastPathComponent, "Bad Name Geneious Import")
         XCTAssertEqual(second.collectionURL.lastPathComponent, "Bad Name Geneious Import 2")
         XCTAssertNotEqual(first.collectionURL, second.collectionURL)
+    }
+
+    /// Runs the import with stand-ins for the two bundle steps and returns the FASTA text, the GFF3 text and the warnings.
+    private func importRecordingFASTAAndGFF3(
+        archiveURL: URL,
+        root: URL
+    ) async throws -> (fasta: String, gff3: String, warnings: [String]) {
+        let projectURL = root.appendingPathComponent("Project.lungfish", isDirectory: true)
+        try fileManager.createDirectory(at: projectURL, withIntermediateDirectories: true)
+        let capture = ReferenceImportCapture()
+        let annotationCapture = AnnotationImportCapture()
+        let service = GeneiousImportCollectionService(
+            toolName: LungfishAppIdentity.recordedToolName,
+            toolKind: LungfishAppIdentity.recordedToolKind,
+            scanner: GeneiousImportScanner(),
+            referenceImporter: { sourceURL, outputDirectory, preferredName in
+                await capture.record(
+                    sourceURL: sourceURL,
+                    outputDirectory: outputDirectory,
+                    preferredName: preferredName,
+                    fastaText: try? String(contentsOf: sourceURL, encoding: .utf8)
+                )
+                let bundle = outputDirectory.appendingPathComponent("\(preferredName).lungfishref", isDirectory: true)
+                try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
+                try writeMinimalReferenceBundleProvenance(
+                    bundleURL: bundle,
+                    sourceURL: sourceURL,
+                    outputDirectory: outputDirectory
+                )
+                return ReferenceBundleImportResult(bundleURL: bundle, bundleName: preferredName)
+            },
+            annotationImporter: { gffURL, bundleURL in
+                try await annotationCapture.record(gffURL: gffURL, bundleURL: bundleURL)
+            }
+        )
+
+        let result = try await service.importGeneiousExport(sourceURL: archiveURL, projectURL: projectURL, options: .default)
+
+        let calls = await capture.calls
+        let annotationCalls = await annotationCapture.calls
+        return (
+            try XCTUnwrap(calls.first?.fastaText),
+            try XCTUnwrap(annotationCalls.first?.gff3Text),
+            result.warnings
+        )
     }
 
     private func makeService() -> GeneiousImportCollectionService {
