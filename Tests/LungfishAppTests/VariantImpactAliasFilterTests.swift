@@ -86,7 +86,30 @@ final class VariantImpactAliasFilterTests: XCTestCase {
     /// `bcftools view -H -i 'INFO/Impact="HIGH" || INFO/CSQ_IMPACT="HIGH"' mixed-and-exact.vcf | wc -l` prints 2.
     private static let bcftoolsEitherKeyOfMixedAndExact = 2
 
+    /// rs1 `ANN_IMPACT=HIGH` beside `CSQ_IMPACT=MODERATE`, rs2 `CSQ_IMPACT=LOW` alone, rs3 no impact key.
+    private static let disagreeingKeysVCF = """
+        ##fileformat=VCFv4.2
+        ##contig=<ID=chr1,length=1000>
+        ##INFO=<ID=CSQ_IMPACT,Number=1,Type=String,Description="Impact">
+        ##INFO=<ID=ANN_IMPACT,Number=1,Type=String,Description="Impact">
+        ##INFO=<ID=DP,Number=1,Type=Integer,Description="Depth">
+        #CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO
+        chr1\t150\trs1\tA\tG\t30\tPASS\tANN_IMPACT=HIGH;CSQ_IMPACT=MODERATE
+        chr1\t250\trs2\tC\tT\t40\tPASS\tCSQ_IMPACT=LOW
+        chr1\t350\trs3\tG\tA\t40\tPASS\tDP=12
+
+        """
+
     // MARK: - Tests
+
+    /// Lane V2 (HIGH-IMPACT-NEQ-ANYKEY). `impact!=HIGH` is the complement of `impact=HIGH` among the variants that hold
+    /// an impact key. rs1 leaves, since SnpEff calls it HIGH although VEP calls it MODERATE. rs3 holds no impact key,
+    /// so neither filter lists it.
+    func testImpactNotEqualDropsAVariantThatAnyImpactKeyCallsHigh() throws {
+        let database = try VariantDatabase(url: try importDatabase(Self.disagreeingKeysVCF, name: "disagreeing-keys"))
+        XCTAssertEqual(typedCount("impact=HIGH", in: database), 1, "impact=HIGH lists rs1")
+        XCTAssertEqual(typedCount("impact!=HIGH", in: database), 1, "impact!=HIGH lists rs2 alone")
+    }
 
     func testATypedImpactFilterCountsTheVariantsOfEveryImpactKeyTheFileHolds() throws {
         let dbURL = try importDatabase(Self.twoKeysVCF, name: "two-keys")

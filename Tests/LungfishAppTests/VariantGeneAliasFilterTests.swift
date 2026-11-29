@@ -146,6 +146,15 @@ final class VariantGeneAliasFilterTests: XCTestCase {
         XCTAssertEqual(typedCount("gene=GENEB2", in: database), Self.bcftoolsThreeKeysGeneB2, "gene=GENEB2")
     }
 
+    /// Lane V2 (HIGH-IMPACT-NEQ-ANYKEY, the ruling's fixture). `bcftools view -H -e` keeps the records that `-i` drops,
+    /// so `-e 'INFO/CSQ_SYMBOL="GENEB" || INFO/ANN_Gene="GENEB"'` keeps 7 - 5 = 2 (500 and 700). Every record holds an
+    /// `ANN_Gene`, so `gene!=GENEB` counts the same 2. Records 200 and 400, which one annotator ties to GENEB, leave.
+    func testGeneNotEqualLeavesEveryRecordEitherKeyNamesTheGene() throws {
+        let database = try VariantDatabase(url: try importDatabase(Self.vcf(), name: "two-annotators-neq"))
+        XCTAssertEqual(typedCount("gene!=GENEB", in: database), Self.records.count - Self.bcftoolsEitherKeyGeneB, "gene!=GENEB")
+        XCTAssertEqual(typedCount("gene!=GENEC", in: database), Self.records.count - Self.bcftoolsEitherKeyGeneC, "gene!=GENEC")
+    }
+
     func testATypedGeneFilterReadsAFlatSymbolKey() throws {
         let database = try VariantDatabase(url: try importDatabase(Self.flatSymbolVCF, name: "flat-symbol"))
         XCTAssertEqual(typedCount("gene=GENEB", in: database), Self.bcftoolsFlatSymbolGeneB, "gene=GENEB")

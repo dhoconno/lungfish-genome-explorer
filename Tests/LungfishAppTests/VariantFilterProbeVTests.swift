@@ -138,6 +138,63 @@ final class VariantFilterProbeVTests: XCTestCase {
             shown == nil || shown == rowsPerTrack.reduce(0, +),
             "the DP >= 10 chip counts \(shown.map(String.init) ?? "nothing") where the filter finds \(rowsPerTrack.reduce(0, +))"
         )
+        // V2 round 2: while a track is not ready, the chip shows no count at all.
+        XCTAssertNil(shown, "the DP >= 10 chip shows no count while track B cannot count")
+    }
+
+    // MARK: - V2 round 2 (BIO and Codex reviews)
+
+    /// BIO review B1. A filter typed with `;` between clauses reads the gene alias as the whitespace route does.
+    func testSemicolonClausesReadTheGeneAliasToo() throws {
+        let database = try VariantDatabase(url: try importDatabase(Self.geneVCF(withANN: false), name: "geneinfo-semicolon"))
+        XCTAssertEqual(typedPositions("gene=BRCA1;", in: database), [100, 200], "gene=BRCA1; reads GENEINFO by entry")
+        XCTAssertEqual(typedPositions("gene!=BRCA1;", in: database), [300], "gene!=BRCA1; keeps v3 alone")
+        XCTAssertEqual(typedPositions("GENEINFO=BRCA1:672;", in: database), [100], "a typed full key keeps the whole value")
+    }
+
+    /// Codex review. A term that holds `|` spans two GENEINFO entries, so the alias compares it with the whole value
+    /// alone and never across entries.
+    func testAGeneTermThatHoldsABarIsComparedByTheWholeValueAlone() throws {
+        let database = try VariantDatabase(url: try importDatabase(Self.geneVCF(withANN: false), name: "geneinfo-bar"))
+        func positions(_ value: String) -> [Int] {
+            let filter = VariantDatabase.InfoFilter(key: "GENEINFO", op: .eq, value: value, isGeneAlias: true)
+            return database.queryForTable(infoFilters: [filter]).map(\.position).map { $0 + 1 }.sorted()
+        }
+        XCTAssertEqual(positions("BRCA1:672:|NBR2"), [], "no entry of v2 is BRCA1:672:|NBR2")
+        XCTAssertEqual(positions("BRCA1:672|NBR2:10230"), [200], "the whole value of v2 still matches")
+    }
+
+    /// Codex review. Gene fields that disagree, a record with no gene field, a bare symbol, a full entry and case.
+    /// u1 GENEINFO BRCA1:672 with ANN NBR2, u2 GENEINFO NBR2:10230 with ANN BRCA1, u3 a bare GENEINFO BRCA1, u4 DP
+    /// alone, u5 GENEINFO TP53:7157 with ANN TP53.
+    func testGeneNotEqualOverDisagreeingFieldsAndARecordWithNone() throws {
+        let rows: [(pos: Int, info: String)] = [
+            (100, "GENEINFO=BRCA1:672;ANN=" + Self.annEntry(gene: "NBR2", pos: 100)),
+            (200, "GENEINFO=NBR2:10230;ANN=" + Self.annEntry(gene: "BRCA1", pos: 200)),
+            (300, "GENEINFO=BRCA1"),
+            (400, "DP=12"),
+            (500, "GENEINFO=TP53:7157;ANN=" + Self.annEntry(gene: "TP53", pos: 500)),
+        ]
+        var lines = ["##fileformat=VCFv4.2", "##contig=<ID=chr17,length=100000>", Self.geneInfoHeader, Self.annHeader,
+                     "##INFO=<ID=DP,Number=1,Type=Integer,Description=\"Total depth\">",
+                     "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO"]
+        lines += rows.map { "chr17\t\($0.pos)\tu\($0.pos)\tA\tT\t50\tPASS\t\($0.info)" }
+        let database = try VariantDatabase(
+            url: try importDatabase(lines.joined(separator: "\n") + "\n", name: "disagreeing-genes"))
+
+        XCTAssertEqual(typedPositions("gene=BRCA1", in: database), [100, 200, 300], "GENEINFO on u1, ANN on u2, bare on u3")
+        XCTAssertEqual(
+            typedPositions("gene!=BRCA1", in: database), [500],
+            "u1 and u2 leave, as one of their fields names BRCA1, and u4 has no gene field, so neither filter lists it"
+        )
+        XCTAssertEqual(typedPositions("gene!=NBR2", in: database), [300, 500], "ANN names NBR2 on u1, GENEINFO on u2")
+        XCTAssertEqual(typedPositions("gene=BRCA1:672", in: database), [100], "a full entry matches its own record")
+        XCTAssertEqual(typedPositions("gene=brca1", in: database), [], "a symbol compares in its own case")
+    }
+
+    private static func annEntry(gene: String, pos: Int) -> String {
+        "T|missense_variant|MODERATE|\(gene)|ENSG\(pos)|transcript|ENST\(pos)|protein_coding|1/2|c.\(pos)A>T|p.Lys1Met"
+            + "|1/100|1/90|1/30||"
     }
 
     private static func depthVCF(depths: [Int: Int]) -> String {
