@@ -55,9 +55,35 @@ final class DemultiplexCaseFoldNamesTests: XCTestCase {
         return (input, project.appendingPathComponent("demux-case", isDirectory: true))
     }
 
-    private func bundles(in output: URL) -> [String] {
-        ((try? FileManager.default.contentsOfDirectory(atPath: output.path)) ?? [])
-            .filter { $0.hasSuffix(".\(FASTQBundle.directoryExtension)") }
+    /// Preflight of `config` must throw the error whose description starts with `prefix`, in words that hold each of `words`,
+    /// and leave the output folder unmade.
+    private func assertPreflightRefuses(
+        _ config: DemultiplexConfig, prefix: String, words: [String], file: StaticString = #filePath, line: UInt = #line
+    ) async {
+        do {
+            let route = try await DemultiplexingPipeline().preflight(config: config)
+            XCTFail("preflight passed on the route \(route), so two outputs share one file", file: file, line: line)
+        } catch {
+            XCTAssertTrue(String(describing: error).hasPrefix(prefix + "("), "\(error)", file: file, line: line)
+            let description = error.localizedDescription
+            for word in words + ["Nothing was run"] {
+                XCTAssertTrue(description.contains(word), "\(word) not in: \(description)", file: file, line: line)
+            }
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: config.outputDirectory.path), "a refusal writes nothing",
+                       file: file, line: line)
+    }
+
+    private func sheetConfig(_ files: (input: URL, output: URL), samples: [String]) throws -> DemultiplexConfig {
+        let kit = try Self.definitionKit(["BC01,\(Self.upperBarcode)", "BC02,\(Self.lowerBarcode)"])
+        return DemultiplexConfig(
+            inputURL: files.input, barcodeKit: kit, outputDirectory: files.output, barcodeLocation: .fivePrime,
+            engine: .cutadapt,
+            sampleAssignments: zip(samples, ["BC01", "BC02"]).map {
+                FASTQSampleBarcodeAssignment(sampleID: $0.0, forwardBarcodeID: $0.1)
+            },
+            keepsUncheckedSamples: true
+        )
     }
 
     /// The refusal names `first` and `second` in the words the CLI prints and the dialog shows.
@@ -103,7 +129,7 @@ final class DemultiplexCaseFoldNamesTests: XCTestCase {
         } catch {
             assertRefusal(error, first: "S1", second: "s1")
         }
-        XCTAssertEqual(bundles(in: files.output), [], "a refusal writes no bundle")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: files.output.path), "a refusal makes no output folder")
     }
 
     /// A sample sheet names the outputs after its samples, so two samples A and a of one sheet share one file the same way.
@@ -130,6 +156,51 @@ final class DemultiplexCaseFoldNamesTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: files.output.path), "a refusal writes nothing")
     }
 
+    // MARK: - The red tests of the fix-first round (Codex F1-2nd)
+
+    /// The sheet writers name each output after the sample id made safe for a file name, so two samples whose ids become
+    /// one name share one file: "S 1" and "S/1" both make "S_1", and ids of letters outside A to Z all make "sample".
+    func testSampleIdsThatMakeOneOutputNameAreRefused() async throws {
+        let files = try project()
+        for (samples, output) in [(["S 1", "S/1"], "S_1"), (["\u{3b1}", "\u{3b2}"], "sample")] {
+            await assertPreflightRefuses(
+                try sheetConfig(files, samples: samples), prefix: "sampleNamesShareOutputName",
+                words: ["\"\(samples[0])\" and \"\(samples[1])\"", "both make the output name \"\(output)\"",
+                        "Rename one of the two samples"]
+            )
+        }
+    }
+
+    /// The Mac disk folds names as Unicode case folding does and keeps one form of each accent (`build/lane/foldprobe.py`
+    /// made one file of each pair), which `lowercased()` does not. Sigma and final sigma, the micro sign and mu, and a
+    /// precomposed and a decomposed e acute each name one file.
+    func testIdsThatTheMacDiskFoldsIntoOneNameAreRefused() async throws {
+        let files = try project()
+        for (first, second) in [("\u{3c3}1", "\u{3c2}1"), ("\u{b5}1", "\u{3bc}1"), ("\u{e9}1", "e\u{301}1")] {
+            let kit = try Self.definitionKit(["\(first),\(Self.upperBarcode)", "\(second),\(Self.lowerBarcode)"])
+            XCTAssertEqual(kit.barcodes.count, 2, "the definition keeps both rows of \(first) and \(second)")
+            await assertPreflightRefuses(
+                DemultiplexConfig(inputURL: files.input, barcodeKit: kit, outputDirectory: files.output, barcodeLocation: .fivePrime),
+                prefix: "sampleNamesShareOutputName", words: ["\"\(first)\" and \"\(second)\"", "Rename one of the two samples"]
+            )
+        }
+    }
+
+    /// Every route writes the reads with no barcode to the output `unassigned` in the same folder, so a barcode or a sample
+    /// of that name, in any case, shares its file.
+    func testASampleNamedUnassignedIsRefused() async throws {
+        let files = try project()
+        let kit = try Self.definitionKit(["Unassigned,\(Self.upperBarcode)", "S2,\(Self.lowerBarcode)"])
+        await assertPreflightRefuses(
+            DemultiplexConfig(inputURL: files.input, barcodeKit: kit, outputDirectory: files.output, barcodeLocation: .fivePrime),
+            prefix: "sampleNameIsUnassigned", words: ["\"Unassigned\"", "reads with no barcode", "Rename the sample"]
+        )
+        await assertPreflightRefuses(
+            try sheetConfig(files, samples: ["A", "unassigned"]),
+            prefix: "sampleNameIsUnassigned", words: ["\"unassigned\"", "reads with no barcode", "Rename the sample"]
+        )
+    }
+
     // MARK: - What still runs
 
     /// Names that differ beyond case pass, and a sheet may give one sample two barcodes, which is one name and one output.
@@ -153,11 +224,13 @@ final class DemultiplexCaseFoldNamesTests: XCTestCase {
         try await DemultiplexingPipeline().preflight(config: oneSample)
     }
 
-    /// No built-in kit holds two barcode ids that differ only in case, so the refusal takes none of them.
+    /// No built-in kit holds two barcode ids that the Mac disk folds into one name, or an id `unassigned`, so the refusal
+    /// takes none of them.
     func testNoBuiltInKitHoldsIdsThatDifferOnlyInCase() {
         for kit in BarcodeKitRegistry.builtinKits() {
-            let ids = kit.barcodes.map(\.id)
-            XCTAssertEqual(Set(ids.map { $0.lowercased() }).count, Set(ids).count, kit.id)
+            let folded = kit.barcodes.map { $0.id.precomposedStringWithCanonicalMapping.folding(options: .caseInsensitive, locale: nil) }
+            XCTAssertEqual(Set(folded).count, kit.barcodes.count, kit.id)
+            XCTAssertFalse(folded.contains("unassigned"), kit.id)
         }
     }
 }
