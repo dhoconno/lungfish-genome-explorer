@@ -401,6 +401,34 @@ final class RNASeqQuantPlanCommandTests: XCTestCase {
         }
     }
 
+    // MARK: - Bundles of two layouts, the index after the layout, the layout in the summary (backlog-zero lane W2-2)
+
+    /// A bundle of one read file with no mate, whose sidecar records the import's single-end reads and no recipe.
+    func singleBundle(_ name: String) throws -> URL {
+        let bundle = root.appendingPathComponent("imports/\(name).lungfishfastq", isDirectory: true)
+        try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
+        let text = (1...4).map { "@\(name)r\($0)\nACGTACGTACGTACGTACGT\n+\nIIIIIIIIIIIIIIIIIIII\n" }.joined()
+        try Data(text.utf8).write(to: bundle.appendingPathComponent("\(name).fastq"))
+        FASTQMetadataStore.save(
+            PersistedFASTQMetadata(ingestion: IngestionMetadata(pairingMode: .singleEnd, pairingSource: .detected, recipeApplied: nil)),
+            for: bundle.appendingPathComponent("\(name).fastq"))
+        return bundle
+    }
+
+    /// QUANT-BUNDLE-ROUTE-NO-ONE-LAYOUT-RULE, red first: a read pair bundle and a single-end bundle, untrimmed, are refused before
+    /// any plan on a STAR count chain and on salmon, with the input code and no folder, in the sheet rule's words for bundles.
+    func testBundlesOfTwoLayoutsAreRefusedBeforeAnyPlan() async throws {
+        let set = try await setWithSTARIndex(star: "2.7.3a"), files = try writeSTARImageFiles()
+        let reads = [try pairBundle("P1").path, try singleBundle("S1").path]
+        for chain in ["star-2.7.3a-genecounts", "salmon"] {
+            let out = root.appendingPathComponent("refused-\(chain)")
+            let extra = Self.figures + ["--chain", chain]
+            let words = try await refusal(arguments(reads: reads, set: set, out: out, files: files, extra: extra), out: out)
+            XCTAssertEqual(words, "The bundles give S1 single-end reads and P1 read pairs. A plan folder holds samples of one layout, "
+                           + "so write the single-end samples and the pairs in two plan folders.", chain)
+        }
+    }
+
     // MARK: - Cancel
 
     func testSIGTERMCancelsThePlanAndLeavesNoFolder() async throws {
