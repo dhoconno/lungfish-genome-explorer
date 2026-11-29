@@ -7,6 +7,12 @@ import LungfishCore
 import LungfishIO
 
 extension AffectedResults {
+    /// What to do about a result of DEMUX-SINGLE-OFFSET-SHIFT, DEMUX-LINKED-OFFSET-SHIFT or DEMUX-SHARED-NAME-GZIP. What was
+    /// made from a sample file that held another sample's reads or lost its own stays wrong until it is made again
+    /// (DEMUX-AFFECTED-NO-REDO-DOWNSTREAM, UX).
+    static let demultiplexRunAgainAndRedo = "Run it again in this version, then redo what was made from its sample files, "
+        + "such as mappings, assemblies and counts."
+
     /// Whether a `lungfish fastq demultiplex` record is a Cutadapt search whose kit, at the record's error rate, holds half
     /// of all reads or more by chance, the kit the floor cannot judge (DEMUX-FLOOR-SATURATED-KIT, BIO-DEMUX-THREE section 1).
     ///

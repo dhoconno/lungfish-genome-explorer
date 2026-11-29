@@ -581,7 +581,7 @@ public enum AffectedResults {
             backlogID: "DEMUX-SINGLE-OFFSET-SHIFT", kinds: [.fastqDemultiplexSingleOffset], firstBuild: 4192, lastBuild: 13764,
             sentence: "This run searched for single barcodes set in from the read end, and the build that ran it could place "
                 + "some reads in another sample or leave out all the reads of a sample without a warning.",
-            whatToDo: "Run it again in this version.",
+            whatToDo: demultiplexRunAgainAndRedo,
             fixCommit: "ce890d4a4"
         ),
         // Lane DEMUX-LINKED-OFFSET-SHIFT (BIO-LINKED-OFFSET item 3). Every published build from 2026.8.1, the first that
@@ -593,7 +593,7 @@ public enum AffectedResults {
             lastBuild: 13764,
             sentence: "This run searched for dual indexes set in from the read ends, and the build that ran it could place "
                 + "some reads in another sample or leave out all the reads of a sample without a warning.",
-            whatToDo: "Run it again in this version.",
+            whatToDo: demultiplexRunAgainAndRedo,
             fixCommit: "ce890d4a4"
         ),
         // Lane DEMUX-SHARED-NAME-GZIP (BIO-SHARED-NAME-GZIP item 3). Every published build from 2026.8.1, the first a row
@@ -602,7 +602,7 @@ public enum AffectedResults {
             backlogID: "DEMUX-SHARED-NAME-GZIP", kinds: [.fastqDemultiplexSharedNameGzip], firstBuild: 4192, lastBuild: 13764,
             sentence: "This run searched for pairs of barcodes, and the build that ran it could leave out all the reads of a "
                 + "sample without a warning and count only the reads it kept.",
-            whatToDo: "Run it again in this version.",
+            whatToDo: demultiplexRunAgainAndRedo,
             fixCommit: "794ae5bff"
         ),
         // S1 sweep 2026-11-17 lane DEMUX-EXACTBARE-NAMES (BIO-DEMUX-THREE item 11, section 2a). Every build with Exact Bare
