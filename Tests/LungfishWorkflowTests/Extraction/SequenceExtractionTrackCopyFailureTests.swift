@@ -7,6 +7,11 @@
 // failed to copy into the new bundle wrote a log line and nothing else, so the bundle lacked its features with no word
 // where a person reads. The failed track is now named with the others. Each case runs the track path against a stand-in
 // bgzip and samtools in a stand-in home, so no real tool is needed.
+//
+// EXTRACT-VARIANT-COPY-FAIL-LOG-ONLY (S2). A source variant track whose database could not be opened or whose copy
+// failed was skipped the same way, so the new bundle lacked its calls and a reader could take the region for call-free.
+// It is now named with the others. The one `LeftOutTrack` has no kind, so a variant track is named as an annotation
+// track is, by its id and name.
 
 import LungfishCore
 import LungfishIO
@@ -81,9 +86,29 @@ final class SequenceExtractionTrackCopyFailureTests: XCTestCase {
         return databaseURL
     }
 
-    /// Builds the region bundle of the whole contig with the source `tracks`, on the builder's own track path.
+    /// A source variant database of two calls on `contig`, at 1-based 10 and 30, for one sample. The reference bases
+    /// are those of `sequence`, and the two calls are far enough from the end of the 60 bases that a contig named
+    /// otherwise is not taken for `chr1` by its length.
+    private func makeSourceVariantDatabase(name: String, contig: String = "chr1") throws -> URL {
+        let vcfURL = root.appendingPathComponent("\(name).vcf")
+        try [
+            "##fileformat=VCFv4.2",
+            "##contig=<ID=\(contig),length=60>",
+            "##FORMAT=<ID=GT,Number=1,Type=String,Description=\"Genotype\">",
+            "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS1",
+            "\(contig)\t10\t.\tC\tT\t50\tPASS\t.\tGT\t0/1",
+            "\(contig)\t30\t.\tC\tA\t40\tPASS\t.\tGT\t1/1",
+        ].joined(separator: "\n").appending("\n").write(to: vcfURL, atomically: true, encoding: .utf8)
+        let databaseURL = root.appendingPathComponent("\(name).db")
+        _ = try VariantDatabase.createFromVCF(vcfURL: vcfURL, outputURL: databaseURL)
+        return databaseURL
+    }
+
+    /// Builds the region bundle of the whole contig with the source `tracks` and `variants`, on the builder's own track
+    /// path.
     private func extractWholeContig(
-        keeping tracks: [SequenceExtractionSourceAnnotationTrack]
+        keeping tracks: [SequenceExtractionSourceAnnotationTrack] = [],
+        keepingVariants variants: [SequenceExtractionSourceVariantTrack] = []
     ) async throws -> (url: URL, leftOut: [AnnotationDatabase.LeftOutTrack]) {
         let output = root.appendingPathComponent("out", isDirectory: true)
         try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
@@ -97,6 +122,7 @@ final class SequenceExtractionTrackCopyFailureTests: XCTestCase {
             desiredBundleName: "Region",
             sourceBundleChromosomes: [Self.chromosome],
             sourceAnnotationTracks: tracks,
+            sourceVariantTracks: variants,
             commandContext: SequenceExtractionBundleCommandContext(
                 workflowName: "fixture", toolName: "fixture", argv: ["fixture"],
                 explicitOptions: [:], defaultOptions: [:], resolvedOptions: [:], inputURLs: []))
@@ -167,6 +193,77 @@ final class SequenceExtractionTrackCopyFailureTests: XCTestCase {
 
         XCTAssertEqual(run.leftOut, [], "a track that keeps no feature in the region is not a track that failed")
         XCTAssertEqual(try BundleManifest.load(from: run.url).annotations.map(\.name), ["genes a"])
+        XCTAssertNil(try recordedLeftOutTracks(in: run.url), "the record writes no left-out key")
+    }
+
+    // MARK: - Variant tracks (EXTRACT-VARIANT-COPY-FAIL-LOG-ONLY)
+
+    /// The variant track whose copy throws is returned by name, the variant track beside it is still copied, and the
+    /// record and the run's closing words name the one that is not in the bundle.
+    func testAVariantTrackWhoseCopyFailsIsNamedAsLeftOutAndTheOtherTrackIsKept() async throws {
+        let healthy = try makeSourceVariantDatabase(name: "calls-a")
+        let failing = try makeSourceVariantDatabase(name: "calls-b")
+
+        let run = try await extractWholeContig(keepingVariants: [
+            .init(id: "track-va", name: "calls a", databaseURL: healthy, variantType: .snp),
+            .init(id: Self.unwritableTrackID, name: "calls b", databaseURL: failing, variantType: .snp),
+        ])
+
+        XCTAssertEqual(
+            run.leftOut, [AnnotationDatabase.LeftOutTrack(id: Self.unwritableTrackID, name: "calls b")],
+            "the variant track that failed to copy is named")
+        XCTAssertEqual(
+            try BundleManifest.load(from: run.url).variants.map(\.name), ["calls a"],
+            "the healthy variant track is still copied and the failed one is not in the bundle")
+        XCTAssertEqual(
+            try recordedLeftOutTracks(in: run.url), .array([.string("calls b")]), "the record names the missing track")
+        let words = SequenceExtractionPipeline.BuildOutcome(bundleURL: run.url, leftOutTracks: run.leftOut).completionMessage
+        XCTAssertTrue(words.contains("calls b"), "the run's closing words name the track. \(words)")
+        XCTAssertTrue(words.hasSuffix("Then extract again."), "the words say to extract again. \(words)")
+    }
+
+    /// An annotation track the build could not open, an annotation track whose copy failed, a variant database that
+    /// cannot be opened and a variant track whose copy failed are each named once, and the record keeps the names in
+    /// the order the run found them, the annotation tracks first and the variant tracks after.
+    func testEveryLeftOutTrackIsNamedOnceInTheOrderTheRunFoundIt() async throws {
+        let healthyGenes = try makeSourceDatabase(name: "genes-a", gene: "geneA", start: 0, end: 12)
+        let failingGenes = try makeSourceDatabase(name: "genes-b", gene: "geneB", start: 12, end: 24)
+        let healthyCalls = try makeSourceVariantDatabase(name: "calls-a")
+        let failingCalls = try makeSourceVariantDatabase(name: "calls-b")
+
+        let run = try await extractWholeContig(
+            keeping: [
+                .init(id: "track-m", name: "genes m", databaseURL: root.appendingPathComponent("gone.db"), annotationType: .gene),
+                .init(id: "track-a", name: "genes a", databaseURL: healthyGenes, annotationType: .gene),
+                .init(id: Self.unwritableTrackID, name: "genes b", databaseURL: failingGenes, annotationType: .gene),
+            ],
+            keepingVariants: [
+                .init(id: "track-vm", name: "calls m", databaseURL: root.appendingPathComponent("gone-calls.db"), variantType: .snp),
+                .init(id: "track-va", name: "calls a", databaseURL: healthyCalls, variantType: .snp),
+                .init(id: Self.unwritableTrackID + "-calls", name: "calls b", databaseURL: failingCalls, variantType: .snp),
+            ])
+
+        XCTAssertEqual(run.leftOut.map(\.name), ["genes m", "genes b", "calls m", "calls b"], "each track is named once")
+        let manifest = try BundleManifest.load(from: run.url)
+        XCTAssertEqual(manifest.annotations.map(\.name), ["genes a"])
+        XCTAssertEqual(manifest.variants.map(\.name), ["calls a"])
+        XCTAssertEqual(
+            try recordedLeftOutTracks(in: run.url),
+            .array([.string("genes m"), .string("genes b"), .string("calls m"), .string("calls b")]))
+    }
+
+    /// A variant track with no call in the region is skipped on purpose, so it is not a failure and nothing names it.
+    func testAVariantTrackWithNoCallInTheRegionIsNotNamed() async throws {
+        let healthy = try makeSourceVariantDatabase(name: "calls-a")
+        let elsewhere = try makeSourceVariantDatabase(name: "calls-z", contig: "chr2")
+
+        let run = try await extractWholeContig(keepingVariants: [
+            .init(id: "track-va", name: "calls a", databaseURL: healthy, variantType: .snp),
+            .init(id: "track-vz", name: "calls z", databaseURL: elsewhere, variantType: .snp),
+        ])
+
+        XCTAssertEqual(run.leftOut, [], "a variant track that keeps no call in the region is not a track that failed")
+        XCTAssertEqual(try BundleManifest.load(from: run.url).variants.map(\.name), ["calls a"])
         XCTAssertNil(try recordedLeftOutTracks(in: run.url), "the record writes no left-out key")
     }
 }
