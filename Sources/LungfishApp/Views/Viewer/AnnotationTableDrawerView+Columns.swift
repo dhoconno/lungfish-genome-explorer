@@ -310,6 +310,8 @@ extension AnnotationTableDrawerView {
         }
 
         var parts: [String] = []
+        // A clause the parser refused adds no filter, so the line says so first, in the parser's own words.
+        parts.append(contentsOf: parseVariantFilterText(variantFilterText).refusedClauseWords)
         parts.append(viewportSyncEnabled ? "region follow enabled" : "genome scope")
         if !activeSmartTokens.isEmpty {
             parts.append("tokens: \(activeSmartTokens.map(\.label).sorted().joined(separator: ", "))")

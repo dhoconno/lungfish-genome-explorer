@@ -1325,6 +1325,8 @@ extension AnnotationTableDrawerView {
         var geneList: [String]?
         /// Per-sample genotype/depth/frequency predicates that must be executed in SQL.
         var smartFilter: VariantSmartFilter?
+        /// The parser's own words for each `Sample[` clause it refused. A refused clause adds no filter.
+        var refusedClauseWords: [String] = []
 
         var hasPostFilters: Bool {
             minQuality != nil || maxQuality != nil || minSampleCount != nil || maxSampleCount != nil || filterValue != nil
@@ -1460,6 +1462,18 @@ extension AnnotationTableDrawerView {
         return query
     }
 
+    /// The parser's words for a token that starts with `Sample[` in any letter case and that `VariantSmartFilter.parse`
+    /// refuses. Nil for every other token, so those keep their INFO and name routes.
+    func variantSmartClauseRefusal(_ token: String) -> String? {
+        guard token.lowercased().hasPrefix("sample[") else { return nil }
+        do {
+            _ = try VariantSmartFilter.parse(token)
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
+    }
+
     /// Parses advanced variant syntax:
     /// `chr:7 pos:100-200 DP>20 AF>=0.01 qual>=30 sc>=2 rs123`
     func parseVariantFilterText(_ text: String) -> VariantFilterQuery {
@@ -1476,6 +1490,10 @@ extension AnnotationTableDrawerView {
                 }()
                 if (try? VariantSmartFilter.parse(rawClause)) != nil {
                     smartClauses.append(rawClause)
+                    continue
+                }
+                if let words = variantSmartClauseRefusal(rawClause) {
+                    query.refusedClauseWords.append(words)
                     continue
                 }
                 guard let rawKeyText = clause.key?.trimmingCharacters(in: .whitespacesAndNewlines), !rawKeyText.isEmpty else {
@@ -1674,6 +1692,11 @@ extension AnnotationTableDrawerView {
             }
             if let value = token.value(after: "filter=") ?? token.value(after: "filter:") {
                 query.filterValue = value
+                idx += 1
+                continue
+            }
+            if let words = variantSmartClauseRefusal(token) {
+                query.refusedClauseWords.append(words)
                 idx += 1
                 continue
             }
