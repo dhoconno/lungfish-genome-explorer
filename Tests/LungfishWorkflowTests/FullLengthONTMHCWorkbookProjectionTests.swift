@@ -134,6 +134,30 @@ final class FullLengthONTMHCWorkbookProjectionTests: XCTestCase {
 
         XCTAssertEqual(rows.map(\.stableClusterID), [candidateID, unnameableStableID])
         XCTAssertEqual(rows.map(\.fastaRecordID), [candidateID, unnameableFASTAID])
+
+        // Results written before V3 cut the LOCUS name to 16 characters. They must still project.
+        let cutURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("uuid-genbank-cut-locus-\(UUID().uuidString).gb")
+        defer { try? FileManager.default.removeItem(at: cutURL) }
+        var cutText = try String(contentsOf: url, encoding: .utf8)
+        for id in [candidateID, unnameableFASTAID] {
+            cutText = cutText.replacingOccurrences(of: "LOCUS       \(id) ", with: "LOCUS       \(id.prefix(16)) ")
+        }
+        try cutText.write(to: cutURL, atomically: true, encoding: .utf8)
+        let cutRecords = try GenBankReader(url: cutURL).readAllSync()
+        XCTAssertEqual(
+            cutRecords.map(\.locus.name),
+            [String(candidateID.prefix(16)), String(unnameableFASTAID.prefix(16))],
+            "the file holds the pre-V3 cut LOCUS names"
+        )
+        let cutRows = try projection.normalizedUnmatchedRows(
+            candidateFASTARecords: [.init(name: candidateID, sequence: candidateSequence, readCount: 4)],
+            unnameableFASTARecords: [.init(name: unnameableFASTAID, sequence: unnameableSequence, readCount: 4)],
+            candidateGenBankRecords: [cutRecords[0]],
+            unnameableGenBankRecords: [cutRecords[1]]
+        )
+        XCTAssertEqual(cutRows.map(\.stableClusterID), [candidateID, unnameableStableID])
+        XCTAssertEqual(cutRows.map(\.fastaRecordID), [candidateID, unnameableFASTAID])
     }
 
     func testSchemaV4NonexportableUnnameableProducesBlankExternalSequenceMetadata() throws {
