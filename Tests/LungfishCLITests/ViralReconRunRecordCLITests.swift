@@ -120,6 +120,17 @@ final class ViralReconRunRecordCLITests: XCTestCase {
             ),
             "the failed run has its provenance record"
         )
+        // What the failed record says (W1-8-BIO should-fix 2): the exit code the command ends with, a start, and the
+        // provenance's status and the staging error text, which names the removed samplesheet.
+        XCTAssertEqual(manifest.exitCode, 1, "the failed record carries the exit code the command ends with")
+        XCTAssertNotNil(manifest.startedAt, "the failed record has a start")
+        let provenance = try XCTUnwrap(
+            ProvenanceEnvelopeReader.loadCanonical(from: runBundleURL),
+            "no provenance for the failed run"
+        )
+        XCTAssertEqual(provenance.status, .failed, "the provenance reads failed, as the manifest does")
+        let stderr = try XCTUnwrap(provenance.steps.first?.stderr, "the failed step keeps the staging error")
+        XCTAssertTrue(stderr.contains("samplesheet.csv"), "the failed step's stderr names the removed samplesheet: \(stderr)")
     }
 
     // VIRALRECON-SPACED-NAME-LATE-REFUSALS (S3). A samplesheet a caller wrote by hand is not read for names, so a
