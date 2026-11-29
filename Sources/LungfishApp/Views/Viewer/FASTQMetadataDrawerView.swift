@@ -369,9 +369,10 @@ public final class FASTQMetadataDrawerView: NSView, NSTableViewDataSource, NSTab
         keptSettings = currentSettings()
     }
 
-    /// Ends a table cell edit still being typed, so the table holds the text before the drawer is saved or left.
+    /// Ends an edit still being typed in a table cell or a drawer field, so the drawer holds it before it is saved or left.
     public func endCellEditing() {
-        guard tableView.editedRow >= 0 else { return }
+        let typingInADrawerField = ((window?.firstResponder as? NSTextView)?.delegate as? NSView)?.isDescendant(of: self) == true
+        guard tableView.editedRow >= 0 || typingInADrawerField else { return }
         _ = window?.makeFirstResponder(nil)
     }
 
