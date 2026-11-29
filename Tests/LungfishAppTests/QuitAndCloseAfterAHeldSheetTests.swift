@@ -192,6 +192,33 @@ final class QuitAndCloseAfterAHeldSheetTests: XCTestCase {
         XCTAssertEqual(asked, 2, "after Don't Quit, the next Quit did not ask again")
     }
 
+    /// Lane F2 finding 5, the Quit answer. A second Quit comes while the first one asks, then the person answers Quit
+    /// Anyway. One fresh Quit follows, and it goes on at once with no sheet. The fresh Quit is what AppKit's
+    /// `terminate:` would do: it calls the gate again, so this test needs no real terminate.
+    func testTheQuitAnswerAfterASecondQuitSendsOneFreshQuitThatGoesOn() async throws {
+        let scene = try await sceneWithAnEditThatCannotBeSaved()
+        var asked = 0
+        var answer: CheckedContinuation<Bool, Never>?
+        func answerTheSheet(_ quit: Bool) { answer?.resume(returning: quit); answer = nil }
+        FASTQDrawerEditQuitConfirmation.testingSheetAnswer = { _, _ in
+            asked += 1
+            return await withCheckedContinuation { answer = $0 }
+        }
+        defer { FASTQDrawerEditQuitConfirmation.testingSheetAnswer = nil }
+        defer { answerTheSheet(false) }
+        let delegate = scene.delegate
+        var freshQuits: [NSApplication.TerminateReply] = []
+        func quit() -> NSApplication.TerminateReply { delegate.applicationShouldTerminate(freshQuit: { freshQuits.append(quit()) }) }
+
+        XCTAssertEqual(quit(), .terminateCancel, "the Quit that must ask left AppKit waiting")
+        _ = await waitUntil(budget: WaitBudget.standard) { answer != nil }
+        XCTAssertEqual(quit(), .terminateCancel, "a second Quit while the first one asks was not cancelled")
+        answerTheSheet(true)  // Quit Anyway
+        _ = await waitUntil(budget: WaitBudget.standard) { !freshQuits.isEmpty }
+        XCTAssertEqual(freshQuits, [.terminateNow], "Quit Anyway did not send one fresh Quit that goes on at once")
+        XCTAssertEqual(asked, 1, "the drawer's Quit sheet was asked more than once")
+    }
+
     // MARK: - Fixture
 
     /// A project window with the FASTQ drawer open, a sample name typed and ended in its table, and a dataset folder that

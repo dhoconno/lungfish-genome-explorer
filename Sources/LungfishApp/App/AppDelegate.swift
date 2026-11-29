@@ -123,7 +123,10 @@ public class AppDelegate: NSObject, NSApplicationDelegate,
 #endif
     private var isTerminating = false
     private var manualHaplotypeTerminationTask: Task<Void, Never>?
+    /// The gate's one-use pass: the next Quit goes on at once, as the Quit the person just approved.
     private var isReenteringManualHaplotypeTermination = false
+    /// A Quit's sheets are up, and every other Quit is cancelled until they are answered (lane F2 finding 5).
+    private var isAskingBeforeQuit = false
     /// Set once the user has confirmed "Cancel Operations and Quit", for the re-run of that one Quit only: each pass
     /// of the gate sets it back, so after a Quit that did not go on the next Quit asks (QUIT-CONFIRM-FLAG-NEVER-RESET).
     private var hasConfirmedQuitWithRunningOperations = false
@@ -862,12 +865,23 @@ public class AppDelegate: NSObject, NSApplicationDelegate,
     public func applicationShouldTerminate(
         _ sender: NSApplication
     ) -> NSApplication.TerminateReply {
-        applicationShouldTerminate {
-            [weak sender] shouldTerminate in
-            sender?.reply(
-                toApplicationShouldTerminate: shouldTerminate
-            )
-        }
+        applicationShouldTerminate(freshQuit: { [weak sender] in sender?.terminate(nil) })
+    }
+
+    /// While a `.terminateLater` reply waits, AppKit ends the app on a second Quit and never asks the delegate (lane F2
+    /// finding 5). So a Quit that must ask is cancelled with AppKit and asked about after this returns, every Quit is
+    /// cancelled while it asks, and its Quit answer sends one fresh Quit, which goes on at once.
+    func applicationShouldTerminate(freshQuit: @escaping @MainActor () -> Void) -> NSApplication.TerminateReply {
+        guard !isAskingBeforeQuit else { return .terminateCancel }
+        let decision = applicationShouldTerminate(reply: { [weak self] shouldTerminate in
+            self?.isAskingBeforeQuit = false
+            guard shouldTerminate else { return }
+            self?.isReenteringManualHaplotypeTermination = true
+            freshQuit()
+        })
+        guard decision == .terminateLater else { return decision }
+        isAskingBeforeQuit = true
+        return .terminateCancel
     }
 
     private func applicationShouldTerminate(
