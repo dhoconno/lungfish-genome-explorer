@@ -88,6 +88,12 @@ extension VariantDatabase {
         return infoKeys.filter { names.contains($0.uppercased()) }.sorted()
     }
 
+    /// Whether `infoKeys` holds an impact key, compared without case as every filter compares keys. A file whose only
+    /// impact key is `Impact` gets the High Impact tables.
+    static func holdsImpactKey(in infoKeys: Set<String>) -> Bool {
+        !heldImpactKeys(typed: "impact", among: Array(infoKeys)).isEmpty
+    }
+
     /// The gene keys of `infoKeys` that a typed `key` names, compared without case and in one fixed order. The typed key
     /// `gene` stands for the gene of a variant whichever tool wrote it, so it names all of them, as the genes list reads
     /// them. A key typed in full, such as `CSQ_SYMBOL`, reads that key alone and names none. `ANN_Gene_Name` is left
@@ -304,7 +310,7 @@ extension VariantDatabase {
             // but we track its state here too.
             let availableConsequenceKeys = Self.impactConsequenceInfoKeys
                 .filter { availableInfoKeys.contains($0) }
-            let hasImpactKey = !availableInfoKeys.isDisjoint(with: Set(Self.impactInfoKeys))
+            let hasImpactKey = Self.holdsImpactKey(in: availableInfoKeys)
             if hasImpactKey || !availableConsequenceKeys.isEmpty {
                 let tokenSQL = Self.biologicalHighImpactTokenSQL(
                     impactKeys: Self.impactInfoKeys,
@@ -426,7 +432,7 @@ extension VariantDatabase {
 
         // Also create persistent high-impact table if not already done
         if !cacheLock.withLock({ _highImpactCacheReady }) && !variantInfoSkipped {
-            let hasImpactKey = !availableInfoKeys.isDisjoint(with: Set(Self.impactInfoKeys))
+            let hasImpactKey = Self.holdsImpactKey(in: availableInfoKeys)
             if hasImpactKey {
                 warmHighImpactCache(timeoutSeconds: timeoutPerToken)
                 if cacheLock.withLock({ _highImpactCacheReady }) {
