@@ -75,7 +75,7 @@ final class ExecutorRunAdoptionSoloTests: XCTestCase {
 
     /// A returned STARsolo run adopts as one single-cell result: the filtered `Gene` matrix read with the folder reader, no
     /// `raw` file kept, the plan's route under STAR's name, the set's genes, and a record whose counting step states BIO
-    /// item 4's facts, the list in item 9's words and the multi-mapper line.
+    /// item 4's facts and the list in item 9's words, and no multi-mapper line.
     func testAReturnedSTARsoloRunAdoptsAsOneSingleCellResultWithThePlansRouteAndFacts() async throws {
         let set = try await buildSet()
         let plan = try Self.pinned("tenx-3p-v3")
@@ -107,7 +107,11 @@ final class ExecutorRunAdoptionSoloTests: XCTestCase {
         }
         XCTAssertEqual(options["barcodeList"], .string(try XCTUnwrap(route.settings["barcodeList"])))
         XCTAssertEqual(options["barcodeListSource"], .string("list in the tool image"))
-        XCTAssertEqual(options["multimappers"], .string(Self.multimappers))
+        // SOLO-ADOPT-MULTIMAPPER-LINE-EXON-ONLY: the line's intronic clause does not fit the exon matrix of Solo.out/Gene,
+        // so a Gene adopt states no line on multi-mappers, and the line stays for an adopt of GeneFull_Ex50pAS.
+        XCTAssertNil(options["multimappers"], "\(options)")
+        XCTAssertFalse("\(options)".contains("intronic"), "\(options)")
+        XCTAssertEqual(ExecutorRunAdoption.soloMultimapperLine, Self.multimappers)
         XCTAssertEqual(options["duplicates"], .string(try XCTUnwrap(route.settings["duplicates"])))
         guard case .array(let leftOut)? = options["filesLeftOut"] else { return XCTFail("no filesLeftOut in \(options)") }
         XCTAssertTrue(leftOut.contains(.string("S1/Solo.out/Gene/raw/")), "\(leftOut)")
