@@ -175,7 +175,11 @@ extension DemultiplexingPipeline {
             adapterFASTA: lines, rowOf: { [self] in canonicalAdapterName($0) },
             errorRate: config.effectiveErrorRate, indels: !config.useNoIndels
         ) else {
-            throw DemultiplexError.outputParsingFailed("the run's lines are not anchored at the read ends, so its placed reads could not be checked")
+            throw DemultiplexError.outputParsingFailed(
+                "the run's lines are not anchored at the read ends, so its placed reads could not be checked. "
+                    + "Run it again with the 5' Distance and 3' Distance at 0, which does not use this check "
+                    + "(on the command line, --max-distance-5prime and --max-distance-3prime)."
+            )
         }
         return try DemultiplexOffsetShiftPass(
             inputFASTQ: inputFASTQ, outputDirectory: outputDirectory, unassignedName: "unassigned",
@@ -652,7 +656,8 @@ struct DemultiplexOffsetShiftPass {
             let key = DemultiplexMatePass.matchKey(input)
             guard let index = DemultiplexMatePass.cursorIndex(for: input, key: key, heads: heads, cursors: cursors) else {
                 throw DemultiplexError.outputParsingFailed(
-                    "cutadapt's outputs do not hold input record \(inputRecords) (\(key)) in input order, so its row could not be checked"
+                    "cutadapt's outputs do not hold input record \(inputRecords) (\(key)) in input order, so its row could not be checked. "
+                        + "Repeated read names in the input cause this. Give each read a unique name and run again."
                 )
             }
             let cursor = cursors[index]
@@ -690,12 +695,16 @@ struct DemultiplexOffsetShiftPass {
         try Task.checkCancellation()
         if let leftover = cursors.first(where: { $0.head != nil }) {
             throw DemultiplexError.outputParsingFailed(
-                "cutadapt's \(leftover.name) output holds records that the input does not, after \(inputRecords) input records"
+                "cutadapt's \(leftover.name) output holds records that the input does not, after \(inputRecords) input records. "
+                    + "Run it again, and if it stops the same way, run it with the 5' Distance and 3' Distance at 0, which does not "
+                    + "use this check (on the command line, --max-distance-5prime and --max-distance-3prime)."
             )
         }
         guard written == inputRecords else {
             throw DemultiplexError.outputParsingFailed(
-                "checking the placed reads wrote \(written) records where the input holds \(inputRecords)"
+                "checking the placed reads wrote \(written) records where the input holds \(inputRecords). "
+                    + "Run it again, and if it stops the same way, run it with the 5' Distance and 3' Distance at 0, which does not "
+                    + "use this check (on the command line, --max-distance-5prime and --max-distance-3prime)."
             )
         }
 
