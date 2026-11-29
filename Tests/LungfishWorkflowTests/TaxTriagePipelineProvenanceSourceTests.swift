@@ -143,6 +143,44 @@ extension TaxTriagePipelineProvenanceSourceTests {
         }, "the record names the FASTA with its digest")
     }
 
+    /// TAXTRIAGE-REF-FASTA, the batch layout. A sample folder of a batch root keeps its FASTA through the same cleanup,
+    /// and the executor's finalize hands the FASTA its sample record names, with that digest, to the batch-root record.
+    func testTheBatchFinalizeHandsTheKeptFASTAToTheRootRecord() async throws {
+        let fixture = try FakeTaxTriageRuntimeFixture()
+        defer { fixture.cleanup() }
+
+        let fastqURL = fixture.root.appendingPathComponent("reads.fastq")
+        try "@read1\nACGT\n+\nIIII\n".write(to: fastqURL, atomically: true, encoding: .utf8)
+        let batch = fixture.root.appendingPathComponent("taxtriage-batch", isDirectory: true)
+        let folder = batch.appendingPathComponent("S1", isDirectory: true)
+        let config = TaxTriageConfig(
+            samples: [TaxTriageSample(sampleId: "S1", fastq1: fastqURL, platform: .illumina)],
+            outputDirectory: folder,
+            profile: "conda",
+            revision: "fixture-revision"
+        )
+        let pipeline = TaxTriagePipeline(
+            condaManager: fixture.condaManager,
+            homeDirectoryProvider: { fixture.home },
+            appIdentity: .preview
+        )
+        let result = try await pipeline.run(config: config)
+        let unit = AnalysisUnitReport(
+            index: 0, label: "S1", sampleName: "S1", directory: folder, outcome: .completed(TaxTriageUnitResult(result: result))
+        )
+        let tool = TaxTriageAnalysisRunTool(request: TaxTriageRunRequest(settings: TaxTriageConfig(samples: [], outputDirectory: batch)))
+        let context = AnalysisRunFinalizeContext(rootDirectory: batch, layout: .batchRoot, projectURL: nil, toolID: .taxtriage, indexing: nil)
+
+        let finalization = try await tool.finalize([unit], context: context)
+
+        let suffix = "/taxtriage-batch/S1/download/S1.dwnld.references.fasta"
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("download/S1.dwnld.references.fasta").path))
+        XCTAssertTrue(finalization.recordedFiles.contains {
+            $0.path.hasSuffix(suffix) && $0.role == .output && $0.checksumSHA256 != nil
+        }, "the batch-root record names the kept FASTA: \(finalization.recordedFiles.map(\.path))")
+        XCTAssertFalse(finalization.recordedFiles.contains { $0.path.hasSuffix("/download/names.dmp") })
+    }
+
     /// Nextflow needs POSIX file locks for `.nextflow/cache` and its work tree.
     /// exFAT project volumes do not provide them, so the launch must happen from
     /// local scratch while `--outdir` still points at the project result dir.
