@@ -144,7 +144,11 @@ public enum SeededPairOrder {
             try Task.checkCancellation()
             // The bucket is unpacked into the buffer every bucket shares, read here in place and never copied.
             let length = try buckets.load(bucket)
-            for entry in try entries(in: buckets.raw, count: length, bucket: bucket, seed: seed) {
+            let drained = try entries(in: buckets.raw, count: length, bucket: bucket, seed: seed)
+            // A bucket file removed during the run reads as a bucket no pair fell into, so each bucket must give back
+            // every pair it was given (SEEDED-STAGING-VANISHED-BUCKET).
+            guard drained.count == buckets.appended[bucket] else { throw StagingError.scratchDamaged(bucket: bucket) }
+            for entry in drained {
                 try output1.append(buckets.raw[entry.r1])
                 try output2.append(buckets.raw[entry.r2])
             }
@@ -199,7 +203,9 @@ public enum SeededPairOrder {
             try Task.checkCancellation()
             // The shared buffer, as in ``write(_:r1:r2:scratch:seed:bucketCount:)``.
             let length = try buckets.load(bucket)
-            for entry in try entries(in: buckets.raw, count: length, bucket: bucket, seed: seed) {
+            let drained = try entries(in: buckets.raw, count: length, bucket: bucket, seed: seed)
+            guard drained.count == buckets.appended[bucket] else { throw StagingError.scratchDamaged(bucket: bucket) }
+            for entry in drained {
                 try output.append(buckets.raw[entry.r1])
             }
         }
@@ -351,6 +357,8 @@ public enum SeededPairOrder {
     /// at one bucket (FASTP-MEM-b, measured by phase).
     private final class BucketFiles {
         let count: Int
+        /// The entries appended to each bucket, which its drain must give back.
+        private(set) var appended: [Int]
         private let directory: URL
         private var buffers: [[UInt8]]
         private let flushBytes: Int
@@ -368,6 +376,7 @@ public enum SeededPairOrder {
             self.directory = directory
             self.count = count
             buffers = Array(repeating: [], count: count)
+            appended = Array(repeating: 0, count: count)
             flushBytes = max(64 << 10, min(1 << 20, (32 << 20) / count))
             encodeScratch = .allocate(byteCount: max(1, compression_encode_scratch_buffer_size(COMPRESSION_LZ4)), alignment: 16)
             decodeScratch = .allocate(byteCount: max(1, compression_decode_scratch_buffer_size(COMPRESSION_LZ4)), alignment: 16)
@@ -389,6 +398,7 @@ public enum SeededPairOrder {
             buffers[bucket] += record1
             SeededPairOrder.appendInteger(UInt64(record2.count), width: 4, to: &buffers[bucket])
             buffers[bucket] += record2
+            appended[bucket] += 1
             if buffers[bucket].count >= flushBytes { try flush(bucket) }
         }
 
