@@ -244,13 +244,15 @@ final class RNASeqIndexPlanCommandTests: XCTestCase {
             ["path": $0.key, "bytes": $0.value.bytes, "sha256": $0.value.sha256, "policy": "staged"]
         }
         outputs.append(["path": "star-index/Log.out", "bytes": 5_000, "sha256": String(repeating: "f", count: 64), "policy": "home"])
-        // The recorded argv names --sjdbOverhang 100, STAR's default, as the plan's STAR step does (FIX-IDX-1).
-        let argv = ["--runMode", "genomeGenerate", "--genomeDir", "star-index", "--runThreadN", "8", "--sjdbOverhang", "100",
+        // The recorded argv names the GTF the run read after --sjdbGTFfile (SOLO-ADOPT-IGNORES-SJDB-GTF-ARGV) and --sjdbOverhang 100,
+        // STAR's default, as the plan's STAR step does (FIX-IDX-1).
+        let read = made ?? (gtf.path, gtf.sha256)
+        let argv = ["--runMode", "genomeGenerate", "--genomeDir", "star-index", "--runThreadN", "8",
+                    "--sjdbGTFfile", "references/\(manifest.id)/\(read.path)", "--sjdbOverhang", "100",
                     "--genomeSAindexNbases", "2", "--genomeSAsparseD", "\(sparse)"]
         let step: [String: Any] = [
             "id": "star-index", "outcome": "succeeded", "argv": argv, "outputs": outputs,
             "tool": ["id": "STAR", "version": "2.7.11b", "build": "h5814d7d_9", "path": "/opt/conda/envs/2.7.11b/bin/STAR"]]
-        let read = made ?? (gtf.path, gtf.sha256)
         let input: [String: Any] = [
             "role": "reference", "relativePath": "references/\(manifest.id)/\(read.path)", "size": 10, "sha256": read.sha256,
             "reference": ["setID": manifest.id, "path": read.path]]

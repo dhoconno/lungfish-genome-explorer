@@ -10,11 +10,12 @@ extension STARIndexPlanTests {
     static let stagingLayout = ExecutorPlanStagingLayout(folder: "/staging/group/project", batch: "star-index")
 
     /// The run record of a recorded run of the small set, with the tool, the argv, the reference entries and the outputs
-    /// as the executor states them. The adopt reads these and never the plan.
+    /// as the executor states them. The adopt reads these and never the plan. `sjdbGTF` is what the argv gives `--sjdbGTFfile`,
+    /// the GTF that the inputs name unless another is given, and the empty string leaves the flag out.
     func runRecord(
         for set: ReferenceSetOutcome, naming claimed: String? = nil, outcome: String = "succeeded", leaving missing: String? = nil,
         version: String = "2.7.11b", overhang: String? = "100", gtf: (path: String, sha256: String)? = nil,
-        lgeVersion: String = "dev-e65d22fcaeec"
+        sjdbGTF: String? = nil, lgeVersion: String = "dev-e65d22fcaeec"
     ) throws -> (data: Data, outputs: [[String: Any]]) {
         let setID = claimed ?? set.manifest.id
         var outputs: [[String: Any]] = STARIndexPlan.indexFiles.enumerated().map { index, file in
@@ -23,12 +24,13 @@ extension STARIndexPlanTests {
         }
         outputs.append(["path": "star-index/Log.out", "bytes": 5_000, "sha256": String(repeating: "f", count: 64), "policy": "home"])
         outputs.removeAll { $0["path"] as? String == missing }
+        let gtfPath = gtf?.path ?? "references/\(setID)/derived/genes.gtf"
         let argv = ["--runMode", "genomeGenerate", "--genomeDir", "star-index", "--runThreadN", "8"]
+            + (sjdbGTF == "" ? [] : ["--sjdbGTFfile", sjdbGTF ?? gtfPath])
             + (overhang.map { ["--sjdbOverhang", $0] } ?? []) + ["--genomeSAindexNbases", "7", "--genomeSAsparseD", "2"]
         let step: [String: Any] = [
             "id": "star-index", "outcome": outcome, "argv": argv, "outputs": outputs,
             "tool": ["id": "STAR", "version": version, "build": "h0_0", "path": "/opt/lge/rnaseq/bin/STAR"]]
-        let gtfPath = gtf?.path ?? "references/\(setID)/derived/genes.gtf"
         let input: [String: Any] = [
             "role": "reference", "relativePath": gtfPath, "size": 10,
             "sha256": gtf?.sha256 ?? set.manifest.derived.countingGTF?.sha256 ?? "",
@@ -313,6 +315,32 @@ extension STARIndexPlanTests {
         let bulk = refusal { _ = try STARIndexAdopt.adopt(runRecord: run, setFolder: set.url, staging: Self.stagingLayout) }
         XCTAssertEqual(bulk, expected, "an adopt without --tenx-filter gives the same words")
         XCTAssertEqual(TenxGTFFilter.List.gencode2020A.path, "made/tenx2-gencode-2020-A/genes.gtf", "the path this build writes")
+    }
+
+    /// SOLO-ADOPT-IGNORES-SJDB-GTF-ARGV: the run's inputs show which GTF the executor staged, and the STAR step's argv shows which
+    /// one STAR read, so a plan edited by hand to build the index from another GTF is refused in words that name both paths,
+    /// whether the argv names another file or none, for a bulk index and for the 10x variant.
+    func testARunWhoseSjdbGTFfileIsNotTheGTFOfTheSetIsRefusedInWordsThatNameBothPaths() async throws {
+        let set = try await builtSet()
+        let id = set.manifest.id
+        func words(_ made: Data, tenxFilter: TenxGTFFilter.List? = nil) -> String {
+            refusal { _ = try STARIndexAdopt.adopt(runRecord: made, setFolder: set.url, staging: Self.stagingLayout, tenxFilter: tenxFilter) }
+        }
+        func expected(_ named: String, _ read: String) -> String {
+            "The STAR step's recorded argv names \(named) after --sjdbGTFfile, not \(read), so its index was not built from the set "
+                + "\(id)'s GTF and no record was written."
+        }
+        let bulk = "references/\(id)/derived/genes.gtf"
+        let other = "references/\(id)/derived/other.gtf"
+        XCTAssertEqual(words(try runRecord(for: set, sjdbGTF: other).data), expected(other, bulk))
+        XCTAssertEqual(words(try runRecord(for: set, sjdbGTF: "").data), expected("no file", bulk))
+        // The variant reads the file the rule made, so the unfiltered GTF in its argv is the other file.
+        let made = try TenxGTFFilter.make(from: set.url, manifest: set.manifest, list: .mkgtf300)
+        let madePath = "references/\(id)/made/tenx1-mkgtf-3.0.0/genes.gtf"
+        let mixed = try runRecord(for: set, gtf: (madePath, made.sha256), sjdbGTF: bulk).data
+        XCTAssertEqual(words(mixed, tenxFilter: .mkgtf300), expected(bulk, madePath))
+        let agreed = try runRecord(for: set, gtf: (madePath, made.sha256)).data
+        XCTAssertNoThrow(try STARIndexAdopt.adopt(runRecord: agreed, setFolder: set.url, staging: Self.stagingLayout, tenxFilter: .mkgtf300))
     }
 
     // MARK: - A record of schema 1 still reads, and one above schema 2 is refused (INDEX-PIN, ARCH-5-1-C-3 What binds 9)
