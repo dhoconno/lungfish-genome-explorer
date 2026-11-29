@@ -300,6 +300,8 @@ public enum AnnotationDatabaseError: Error, LocalizedError, Sendable {
     case invalidSchema(String)
     case queryFailed(String)
     case cancelled
+    /// The reference names two or more sequences with this name, so a feature on it has no one sequence.
+    case duplicateSequenceName(String)
 
     public var errorDescription: String? {
         switch self {
@@ -308,6 +310,24 @@ public enum AnnotationDatabaseError: Error, LocalizedError, Sendable {
         case .invalidSchema(let msg): return "Invalid annotation database schema: \(msg)"
         case .queryFailed(let msg): return "Failed to query annotation database: \(msg)"
         case .cancelled: return "The annotation database query was cancelled."
+        case .duplicateSequenceName(let name):
+            return "The reference holds two or more sequences named \"\(name)\", so the annotations cannot be matched to one sequence. "
+                + "Import the reference again from a FASTA file in which the first word of each header is unique."
         }
+    }
+}
+
+extension AnnotationDatabase {
+    /// The length of each sequence keyed by its name. A bundle built before the import refused repeated
+    /// names can hold one name twice, and the first such name throws
+    /// ``AnnotationDatabaseError/duplicateSequenceName(_:)`` before anything is written.
+    static func uniqueChromosomeSizeMap(_ sizes: [(String, Int64)]) throws -> [String: Int64] {
+        var map: [String: Int64] = [:]
+        for (name, length) in sizes {
+            if map.updateValue(length, forKey: name) != nil {
+                throw AnnotationDatabaseError.duplicateSequenceName(name)
+            }
+        }
+        return map
     }
 }

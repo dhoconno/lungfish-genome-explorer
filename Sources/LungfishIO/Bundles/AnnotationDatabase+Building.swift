@@ -306,7 +306,7 @@ extension AnnotationDatabase {
     ) async throws -> Int {
         let chromSizeMap: [String: Int64]?
         if let sizes = chromosomeSizes {
-            chromSizeMap = Dictionary(uniqueKeysWithValues: sizes)
+            chromSizeMap = try AnnotationDatabase.uniqueChromosomeSizeMap(sizes)
         } else {
             chromSizeMap = nil
         }
