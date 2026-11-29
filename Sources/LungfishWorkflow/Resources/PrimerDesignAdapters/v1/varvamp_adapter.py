@@ -9,6 +9,7 @@ import math
 import multiprocessing
 import os
 from pathlib import Path
+import re
 import sys
 from typing import Any
 
@@ -471,12 +472,20 @@ def consensus_agreement(threshold: float, sequence_count: int) -> dict[str, Any]
 
 
 def parse_native_warnings(log_text: str) -> list[str]:
-    """Collect varVAMP log warnings, folding indented suggestions into their warning."""
+    """Collect varVAMP log warnings, folding indented suggestions into their warning.
+
+    varVAMP reports primer dimers it could not resolve as a progress result, not as a WARNING line, so that line counts too.
+    """
     blocks: list[tuple[str, list[str]]] = []
     for raw in log_text.splitlines():
         line = raw.strip()
+        unresolved = re.search(r"(\d+)/(\d+) dimers could not be resolved", line)
         if line.startswith("WARNING:"):
             blocks.append((line[len("WARNING:"):].strip(), []))
+        elif unresolved:
+            blocks.append((
+                f"{unresolved.group(1)} of {unresolved.group(2)} primer dimers could not be resolved. "
+                "The pairs are listed in unsolvable_primer_dimers.txt.", []))
         elif blocks and raw[:1].isspace() and line.startswith("-"):
             blocks[-1][1].append(line.lstrip("- ").strip())
     return [f"{head} {'; '.join(items)}" if items else head for head, items in blocks]
