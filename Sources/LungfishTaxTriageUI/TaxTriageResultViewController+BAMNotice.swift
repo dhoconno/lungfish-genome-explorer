@@ -16,16 +16,21 @@ extension TaxTriageResultViewController {
         return ClassifierReadResolver.taxTriageRecordedBAMNotice(sampleId: sample, resultPath: resultURL, bam: bam)
     }
 
-    /// Puts ``bamNotice(forSample:)`` in the action bar's info line, and in its tooltip for the part that a narrow bar cuts
-    /// off. A selection of a sample with no notice takes back the one an earlier selection put there.
+    /// The action bar's line for a sample with a ``bamNotice(forSample:)``. The one-line bar cut the notice, 200 characters
+    /// or more, to its first words, so it shows this label, which leads with the hazard (T2-ACTION-BAR-NOTICE-CUT).
+    static let bamNoticeBarLabel = "These reads may be another sample's. See BAM note in the Inspector."
+
+    /// Puts ``bamNoticeBarLabel`` in the action bar's info line and ``bamNotice(forSample:)`` in its tooltip, as the
+    /// Inspector's `BAM note:` row holds it. A selection of a sample with no notice takes back the ones an earlier
+    /// selection put there.
     func showBAMNotice(forSample sample: String?) {
         let label = actionBar.infoLabel
         if let notice = bamNotice(forSample: sample) {
-            actionBar.updateInfoText(notice)
+            actionBar.updateInfoText(Self.bamNoticeBarLabel)
             label.toolTip = notice
-        } else if let shown = label.toolTip {
+        } else if label.toolTip != nil {
             label.toolTip = nil
-            if label.stringValue == shown { actionBar.updateInfoText("") }
+            if label.stringValue == Self.bamNoticeBarLabel { actionBar.updateInfoText("") }
         }
     }
 }
