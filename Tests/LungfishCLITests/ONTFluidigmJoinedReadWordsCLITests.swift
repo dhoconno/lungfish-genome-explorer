@@ -41,9 +41,13 @@ final class ONTFluidigmJoinedReadWordsCLITests: XCTestCase {
         let cs1 = ONTFluidigmAmpliconMaterializer.defaultForwardPrimer, cs2 = ONTFluidigmAmpliconMaterializer.defaultReversePrimer
         let barcodes = ["GTATCGTCGT", "GTGTATGCGT"]
         let inserts = [String(repeating: "ACGTTGCA", count: 8), String(repeating: "TTGACCAG", count: 8)]
-        func top(_ index: Int) -> String { cs1 + inserts[index] + Self.reverseComplement(cs2) + barcodes[index] + "ATCTCGTATG" }
+        func top(_ index: Int, insert: String? = nil) -> String {
+            cs1 + (insert ?? inserts[index]) + Self.reverseComplement(cs2) + barcodes[index] + "ATCTCGTATG"
+        }
         let joined = Self.reverseComplement(top(0)) + Self.reverseComplement(top(1))
-        let reads = [joined, joined, top(0)]
+        // A joined read whose barcoded amplicon holds a 10-base insert, shorter than the 20 the split keeps, writes nothing.
+        let unwritten = Self.reverseComplement(top(0)) + Self.reverseComplement(top(1, insert: "ACGTTGCAAC"))
+        let reads = [joined, joined, top(0), unwritten]
         let input = root.appendingPathComponent("reads.fastq")
         try reads.enumerated().map { "@r\($0.offset)\n\($0.element)\n+\n\(String(repeating: "5", count: $0.element.count))\n" }
             .joined().write(to: input, atomically: true, encoding: .utf8)
@@ -56,7 +60,12 @@ final class ONTFluidigmJoinedReadWordsCLITests: XCTestCase {
 
         let complete = try XCTUnwrap(lines.all.last { $0.contains("\"event\":\"complete\"") }, "\(lines.all)")
         XCTAssertTrue(complete.contains(
-            "\"message\":\"2 sample bundle(s), 3 of 3 reads assigned; 2 of them carried two or more CS2 tags (joined amplicons), and only the insert beside each barcode was kept\""
+            "\"message\":\"2 sample bundle(s), 4 of 4 reads assigned; 2 of them held two or more amplicons, and only the insert beside each read's barcode was kept\""
         ), complete)
+        // The app shows the run's log lines in the Operations log, so the count reaches it there (BIO SF1).
+        let log = try XCTUnwrap(lines.all.first { $0.contains("\"event\":\"log\"") }, "\(lines.all)")
+        XCTAssertTrue(log.contains(
+            "2 of the 4 assigned reads held two or more amplicons. Only the insert beside each read's barcode was kept, so the other amplicons in those reads are in no sample's bundle."
+        ), log)
     }
 }

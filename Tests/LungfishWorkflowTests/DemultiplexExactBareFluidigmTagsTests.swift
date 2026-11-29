@@ -122,6 +122,15 @@ final class DemultiplexExactBareFluidigmTagsTests: XCTestCase {
         }
     }
 
+    /// Fix-first round. Of the 864 barcodes of the built-in table, only FLD0018 sits in a Fluidigm tag or adapter (CS1, either
+    /// strand), so a kit without FLD0018 or its reverse complement is not refused: the 47 others of the 48-plex pass.
+    func testAKitWithoutFLD0018IsNotRefused() async throws {
+        let rows = Pins.listed.filter { $0.sample != "FLD0018" }.map { "\($0.sample),\($0.barcode)" }
+        let kit = try BarcodeKitRegistry.loadCustomKit(text: (["id,sequence"] + rows).joined(separator: "\n") + "\n", name: "FLD47")
+        XCTAssertEqual(kit.barcodes.count, 47)
+        try await DemultiplexingPipeline().preflight(config: config(try write(Self.taggedReads(), name: "tagged.fastq"), kit: kit))
+    }
+
     /// Reads that carry no Fluidigm tag pass: the SARS-CoV-2 amplicon reads of `Tests/Fixtures/sarscov2` and real ONT reads
     /// of `Tests/Fixtures/ont/nrg1-run`, with the 48 Fluidigm barcodes and with the built-in kit.
     func testAmpliconAndONTFixtureReadsWithoutTheTagsAreNotRefused() async throws {

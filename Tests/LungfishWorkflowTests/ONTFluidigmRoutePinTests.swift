@@ -44,10 +44,13 @@ final class ONTFluidigmRoutePinTests: XCTestCase {
     }
 
     /// The CS1-first strand of sample `index`'s amplicon. `anchor` replaces rc(CS2), `spacer` sits between it and the barcode,
-    /// and `barcode` replaces the listed value.
-    static func top(_ index: Int, anchor: String? = nil, spacer: String = "", barcode: String? = nil) -> String {
-        pe1 + cs1 + insert(index) + (anchor ?? reverseComplement(cs2)) + spacer + (barcode ?? listed[index].barcode)
-            + reverseComplement(pe2)
+    /// and `barcode` replaces the listed value. `cs1Tag` replaces CS1 and `insert` the sample's insert.
+    static func top(
+        _ index: Int, anchor: String? = nil, spacer: String = "", barcode: String? = nil, cs1Tag: String? = nil,
+        insert: String? = nil
+    ) -> String {
+        pe1 + (cs1Tag ?? cs1) + (insert ?? Self.insert(index)) + (anchor ?? reverseComplement(cs2)) + spacer
+            + (barcode ?? listed[index].barcode) + reverseComplement(pe2)
     }
 
     static func bottom(_ index: Int) -> String { reverseComplement(top(index)) }
@@ -197,5 +200,58 @@ final class ONTFluidigmRoutePinTests: XCTestCase {
         let single = try await split([Self.top(0), Self.bottom(1), Self.ont + Self.top(2) + Self.reverseComplement(Self.ont)])
         XCTAssertEqual(single.result.assignedReadCount, 3)
         XCTAssertEqual(single.result.joinedAmpliconReadCount, 0)
+    }
+
+    // MARK: - Fix-first round (review FLD-2nd): the cut takes the matcher's strand and rc(CS2)
+
+    /// Joins of three and four amplicons. Error-free, each writes the insert beside the barcode that assigned it. In the
+    /// last read, the amplicon between the two others has a CS2 tag with 3 substitutions, so it gives no anchor, and a CS1 with 3
+    /// substitutions. The cut must not reach back across the reverse-strand amplicon ahead of it to the first amplicon's CS1.
+    /// The read is assigned and writes nothing.
+    func testJoinsOfThreeOrMoreAmpliconsWriteOnlyTheInsertBesideTheAssigningBarcode() async throws {
+        let anchor = Self.reverseComplement(Self.cs2)
+        let clean = try await split([
+            Self.joined(Self.bottom(0), Self.bottom(1) + Self.bottom(2)),
+            Self.joined(Self.top(3), Self.bottom(4) + Self.top(5)),
+            Self.joined(Self.bottom(6) + Self.top(7), Self.bottom(8) + Self.top(9)),
+        ])
+        XCTAssertEqual(clean.inserts, [
+            sample(2): [Self.insert(2): 1], sample(3): [Self.insert(3): 1], sample(7): [Self.insert(7): 1],
+        ])
+        XCTAssertEqual(clean.result.joinedAmpliconReadCount, 3)
+        let damaged = try await split([Self.joined(
+            Self.top(10, anchor: Self.substituted(anchor, at: [3, 10, 17])) + Self.bottom(11),
+            Self.top(12, cs1Tag: Self.substituted(Self.cs1, at: [3, 10, 17]))
+        )])
+        XCTAssertEqual(damaged.result.assignedReadCount, 1)
+        XCTAssertEqual(damaged.inserts, [:], "no insert across a junction")
+        XCTAssertEqual(damaged.result.joinedAmpliconReadCount, 0, "a read that writes nothing is not counted")
+    }
+
+    /// Repeated barcodes and a tie. X sits after both amplicons' rc(CS2). After the first, Y follows 3 bases into X, so the
+    /// matcher finds two barcodes there and goes on to the reverse complement, where it takes X after the second amplicon's
+    /// rc(CS2). The insert must be the second amplicon's, the one the matcher took X from.
+    func testATieGoesOnToTheReverseComplementAndTheInsertFollowsTheMatcher() async throws {
+        let x = "AAAACCCCGG", y = "ACCCCGGTTA"
+        let read = Self.joined(Self.top(0, barcode: x + "TTA"), Self.reverseComplement(Self.top(1, barcode: x)))
+        let run = try await split([read], sheet: [("X", x), ("Y", y)])
+        XCTAssertEqual(run.result.assignedReadCount, 1)
+        XCTAssertEqual(run.inserts, ["X": [Self.insert(1): 1]])
+    }
+
+    /// Single reads on both strands whose insert holds a CS1 copy with 2 substitutions keep the whole insert, as at the base.
+    func testAnInternalCS1LikeCopyDoesNotShortenTheInsertOnEitherStrand() async throws {
+        let insert = String(Self.insert(0).prefix(80)) + Self.substituted(Self.cs1, at: [5, 15]) + Self.insert(0).dropFirst(80)
+        let run = try await split([Self.top(0, insert: insert), Self.reverseComplement(Self.top(0, insert: insert))])
+        XCTAssertEqual(run.inserts, [sample(0): [insert: 2]])
+        XCTAssertEqual(run.result.joinedAmpliconReadCount, 0)
+    }
+
+    /// A single read whose insert holds a CS2 copy with 2 substitutions keeps its insert and is not called joined.
+    func testAnInternalCS2LikeCopyKeepsTheInsertAndIsNotCalledJoined() async throws {
+        let insert = String(Self.insert(1).prefix(80)) + Self.substituted(Self.cs2, at: [5, 15]) + Self.insert(1).dropFirst(80)
+        let run = try await split([Self.top(1, insert: insert), Self.reverseComplement(Self.top(1, insert: insert))])
+        XCTAssertEqual(run.inserts, [sample(1): [insert: 2]])
+        XCTAssertEqual(run.result.joinedAmpliconReadCount, 0)
     }
 }
