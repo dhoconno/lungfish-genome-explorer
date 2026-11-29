@@ -267,7 +267,10 @@ public enum SeededPairOrder {
                     let record2 = try next(reader2, r2, &count2)
                     if let record1, let record2 {
                         // The check an interleaved file gets. Files of two samples can hold the same number of reads,
-                        // so the counts alone never said they were not mates (VIRALRECON-STAGING-GUARDS).
+                        // so the counts alone never said they were not mates (VIRALRECON-STAGING-GUARDS). Names that
+                        // differ and carry no mate number are refused too (`.unmarked`), unlike `interleaveRecordedPair`,
+                        // which pairs them by position and counts them for a warning. Staging has no warning to give, and
+                        // pairing reads that no name connects is the worse error (BIO ruling, W7-4).
                         let name1 = FASTQPairInterleaver.headerText(record1[0])
                         let name2 = FASTQPairInterleaver.headerText(record2[0])
                         guard FASTQPairInterleaver.recordedMates(name1, name2) == .mates else {
