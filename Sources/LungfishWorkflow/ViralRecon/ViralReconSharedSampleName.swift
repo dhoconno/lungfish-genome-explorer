@@ -7,9 +7,9 @@ import Foundation
 extension ViralReconSamplesheetBuilder {
     /// Two inputs of a Viral Recon run go by one sample name once letter case is ignored.
     ///
-    /// viralrecon joins the rows of one `sample` into one sample, so two LGE samples of one name ran as one sample
-    /// whose reads were both, and each result showed the joined reads with no words (trust session VR-SAME-NAME,
-    /// BIO-PROBES-F Q1). Names that differ only in letter case are two samples to viralrecon, but its result files
+    /// On Illumina, viralrecon joins the rows of one `sample` into one sample, so two LGE samples of one name ran as
+    /// one sample whose reads were both, and each result showed the joined reads with no words (trust session
+    /// VR-SAME-NAME, BIO-PROBES-F Q1). That was measured for Illumina only, so the words say so (W1-8). Names that differ only in letter case are two samples to viralrecon, but its result files
     /// are named `<sample>.*`, and a disk that ignores case keeps one file for the two. The inputs are named by
     /// ``describingInputs(_:_:)``, the first input first.
     public struct SharedSampleNameError: Error, LocalizedError, Sendable, Equatable {
@@ -23,7 +23,7 @@ extension ViralReconSamplesheetBuilder {
             let rename = "Rename the sample of one of them in its metadata, and run again."
             if name == otherName {
                 return "The inputs “\(first)” and “\(second)” both have the sample name “\(name)”, "
-                    + "and viralrecon would join their reads into one sample. " + rename
+                    + "and an Illumina run of viralrecon would join their reads into one sample. " + rename
             }
             return "The inputs “\(first)” and “\(second)” have the sample names “\(name)” and “\(otherName)”, "
                 + "which differ only in letter case, and viralrecon's result files for the two would replace "

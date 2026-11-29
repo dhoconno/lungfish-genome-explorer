@@ -125,7 +125,7 @@ final class ViralReconInputResolverTests: XCTestCase {
             XCTAssertEqual(
                 error.localizedDescription,
                 "The inputs “Run A/barcode01.lungfishfastq” and “Run B/barcode01.lungfishfastq” both have the "
-                    + "sample name “barcode01”, and viralrecon would join their reads into one sample. "
+                    + "sample name “barcode01”, and an Illumina run of viralrecon would join their reads into one sample. "
                     + "Rename the sample of one of them in its metadata, and run again."
             )
         }

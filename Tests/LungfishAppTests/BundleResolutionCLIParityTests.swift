@@ -320,7 +320,7 @@ final class BundleResolutionCLIParityTests: XCTestCase {
     /// with the same words, and the app's Run writes no samplesheet.
     func testViralReconRefusesTwoInputsOfOneSampleNameWithTheSameWordsInTheAppAndTheCLI() throws {
         let words = "The inputs “Run A/NTC.lungfishfastq” and “Run B/NTC.lungfishfastq” both have the sample name "
-            + "“NTC”, and viralrecon would join their reads into one sample. "
+            + "“NTC”, and an Illumina run of viralrecon would join their reads into one sample. "
             + "Rename the sample of one of them in its metadata, and run again."
         let bundles = try ["Run A", "Run B"].map { run -> (bundleURL: URL, fastqURL: URL) in
             let folder = root.appendingPathComponent(run, isDirectory: true)

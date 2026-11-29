@@ -371,7 +371,7 @@ final class ViralReconReadPairingCLITests: XCTestCase {
             XCTAssertEqual(
                 error.localizedDescription,
                 "Workflow execution failed: The inputs “Run A/NTC.lungfishfastq” and “Run B/NTC.lungfishfastq” both "
-                    + "have the sample name “NTC”, and viralrecon would join their reads into one sample. "
+                    + "have the sample name “NTC”, and an Illumina run of viralrecon would join their reads into one sample. "
                     + "Rename the sample of one of them in its metadata, and run again."
             )
             XCTAssertEqual(error.exitCode, .workflowError)
