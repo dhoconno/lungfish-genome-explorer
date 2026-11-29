@@ -566,11 +566,14 @@ extension ReadTrackRenderer {
     public static let noReferenceBadgeMessage = "No reference: all bases shown as mismatches"
 
     /// Tooltip detail for the "no reference, no MD tags" degradation badge: states the two
-    /// actionable remedies (load a reference bundle, or re-run with `samtools calmd` MD tags).
+    /// actionable remedies (load a reference bundle, or re-run with `samtools calmd` MD tags), and the
+    /// one for a TaxTriage result whose references an earlier version deleted (TT-NO-REFERENCE-WORDS-NO-STEP).
     public static let noReferenceBadgeTooltip =
         "No reference sequence is loaded and the alignment has no MD tags, so base identity cannot be " +
         "compared against the reference — every base renders as a mismatch letter. Load the reference " +
-        "bundle used for mapping, or re-run alignment with samtools calmd to add MD tags."
+        "bundle used for mapping, or re-run alignment with samtools calmd to add MD tags. " +
+        "For a TaxTriage result, an earlier version of Lungfish may have deleted its references after the run. " +
+        "Run TaxTriage again on its samples in this version, which keeps them."
 
     /// True when reads draw with NEITHER a loaded reference NOR MD tags — the condition under
     /// which `classifyBase` degrades to calling every base a mismatch. Drives the degradation badge.
