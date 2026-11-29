@@ -23,12 +23,7 @@ extension STARPlan {
     /// the route on read pairs only (`BIO-GT.md` item 9), and no run has read its argv on single reads, so the plan is refused
     /// for the sample of a bundle and for the sample of a staged sheet alike (SE-M1-BIO R1).
     static func checkDefaultRoute(_ request: STARPlanRequest, setID: String) throws -> PlanToolPin {
-        guard request.sample.singles.isEmpty else {
-            throw STARPlanError("The STAR then salmon route, --chain star-salmon and star-salmon-errormodel, was measured on read pairs "
-                + "only (its gate GT), so Lungfish does not plan it for single-end reads, and the sample \(request.sample.name) holds "
-                + "single-end reads. For single-end reads choose salmon, star-2.7.3a-genecounts, star-2.7.11b-genecounts or "
-                + "star-2.7.11b-featurecounts.")
-        }
+        guard request.sample.singles.isEmpty else { throw STARPlanError(defaultRouteSingleEndRefusal(sample: request.sample.name)) }
         let record = request.index.record
         guard record.tool.version == defaultRouteSTAR else {
             throw STARPlanError("The STAR then salmon route maps with STAR \(defaultRouteSTAR), the version its gate GT measured, "
@@ -42,6 +37,15 @@ extension STARPlan {
         }
         guard request.multimapNmax == nil else { throw STARPlanError(defaultRouteMultimapRefusal) }
         return salmon
+    }
+
+    /// The refusal of single-end reads on this route. `checkDefaultRoute` makes it for a sample, and the command makes it for
+    /// a staged sheet before it reads the adopted index, so no one is sent to build an index for reads the route refuses.
+    package static func defaultRouteSingleEndRefusal(sample: String) -> String {
+        "The STAR then salmon route, --chain star-salmon and star-salmon-errormodel, was measured on read pairs "
+            + "only (its gate GT), so Lungfish does not plan it for single-end reads, and the sample \(sample) holds "
+            + "single-end reads. For single-end reads choose salmon, star-2.7.3a-genecounts, star-2.7.11b-genecounts or "
+            + "star-2.7.11b-featurecounts."
     }
 
     /// The refusal of a number of loci on this route, which maps with nf-core/rnaseq's fixed number. The words name the

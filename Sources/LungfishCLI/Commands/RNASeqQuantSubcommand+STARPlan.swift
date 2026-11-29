@@ -75,6 +75,11 @@ extension RNASeqCommand.QuantSubcommand {
         let pins = try STARPlanPins(
             executor: image.executor, executorBuild: image.executorBuild, imageManifest: image.pin, toolManifest: image.tools,
             star: star.version)
+        // A staged sheet's layout is known before its index is read, and no index makes the STAR then salmon route take
+        // single-end reads, so they are refused first (QUANT-INDEX-MESSAGE-BEFORE-SINGLE-END-REFUSAL).
+        if star.chain == .starSalmon, let single = staged.first(where: { !$0.singles.isEmpty }) {
+            throw STARPlanError(STARPlan.defaultRouteSingleEndRefusal(sample: single.name))
+        }
         // The index is pinned once for every sample, so a missing one is refused before any read is hashed.
         let index = try Self.adoptedIndex(setID: manifest.id, version: star.version, storageRoot: root, star: pins.star, layout: layout)
         let samples = try await bundleSamples(or: staged)
