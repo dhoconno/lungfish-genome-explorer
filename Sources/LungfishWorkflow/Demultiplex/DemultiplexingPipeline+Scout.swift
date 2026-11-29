@@ -129,8 +129,14 @@ extension DemultiplexingPipeline {
         if kit.pairingMode == .fixedDual {
             // fixedDual: use explicit i7/i5 pairs from each barcode entry.
             // Generate both orientations for long-read platforms.
+            let readsAsWritten = await scoutReadsSecondaryAsWritten(
+                kit: kit, adapterContext: adapterContext, subsetFile: subsetFile, workDir: workDir,
+                errorRate: scoutParams.errorRate
+            )
             for barcode in kit.barcodes {
-                guard let i5 = barcode.i5Sequence else { continue }
+                guard let column = barcode.i5Sequence else { continue }
+                // A column the read ends show as written is the reverse complement of the i5 primer's barcode.
+                let i5 = readsAsWritten ? PlatformAdapters.reverseComplement(column) : column
                 let fwdSpec = ctx.fivePrimeSpec(barcodeSequence: barcode.i7Sequence)
                 let revSpec = ctx.threePrimeSpec(barcodeSequence: i5)
                 lines.append(">\(barcode.id)")
@@ -458,6 +464,26 @@ extension DemultiplexingPipeline {
               !FASTQBundle.isDerivedBundle(bundle), FASTQBundle.isMultiFileBundle(bundle),
               let members = FASTQBundle.resolveAllFASTQURLs(for: bundle), members.count > 1 else { return nil }
         return members
+    }
+
+    /// Whether the run reads the secondary sequence of `kit` as written on the scanned reads, so Detect counts the reads the
+    /// run places (DEMUX-DETECT-DUAL-FORM, BIO-DUAL-FORM item 8). It runs the run's choice of form (`chooseSecondaryForm`) on
+    /// a Custom Definition of dual indexes at Both Ends, the distances 0 and 0. Any other kit, a choice that no row carries
+    /// and a choice that refuses keep the lines of the i5 primer's barcode, as at the base, and the run gives its own refusal.
+    private func scoutReadsSecondaryAsWritten(
+        kit: BarcodeKitDefinition, adapterContext: (any PlatformAdapterContext)?, subsetFile: URL, workDir: URL,
+        errorRate: Double
+    ) async -> Bool {
+        let config = DemultiplexConfig(
+            inputURL: subsetFile, barcodeKit: kit, outputDirectory: workDir, errorRate: errorRate,
+            adapterContext: adapterContext
+        )
+        guard usesObservedCustomBarcodePairs(config) else { return false }
+        let entries = kit.barcodes.compactMap { barcode in
+            barcode.i5Sequence.map { (name: barcode.id, first: barcode.i7Sequence, second: $0) }
+        }
+        guard let choice = try? await chooseSecondaryForm(of: entries, config: config) else { return false }
+        return choice.form == .asWritten && choice.rowsCarrying > 0
     }
 
     /// Writes the first `limit` records of `members`, read in order, to `url`.
