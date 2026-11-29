@@ -5,6 +5,7 @@
 import XCTest
 @testable import LungfishCLI
 @testable import LungfishCore
+@testable import LungfishWorkflow
 
 final class VariantsCallAlignmentTrackResolutionTests: XCTestCase {
     private func manifest(_ tracks: [(id: String, name: String)]) -> BundleManifest {
@@ -68,5 +69,40 @@ final class VariantsCallAlignmentTrackResolutionTests: XCTestCase {
 
     func testHelpDocumentsTheDisplayNameForm() {
         XCTAssertTrue(VariantsCommand.CallSubcommand.helpMessage(columns: 10_000).contains("or its display name when only one track has that name"))
+    }
+
+    // MARK: - The record of a run SIGTERM cancelled (VARIANTS-CANCEL-RECORD-TYPED-TRACK)
+
+    /// The `alignmentTrackID` of the record that `writeCancelledRecord` leaves in a bundle whose manifest lists
+    /// `aln_1` (Sample A) and `aln_2` (Sample B), for a call that names its track as `typed`.
+    private func cancelledRecordTrackID(typed: String) throws -> String? {
+        let bundle = FileManager.default.temporaryDirectory
+            .appendingPathComponent("cancel-record-\(UUID().uuidString).lungfishref", isDirectory: true)
+        try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: bundle) }
+        try manifest([(id: "aln_1", name: "Sample A"), (id: "aln_2", name: "Sample B")]).save(to: bundle)
+        let command = try VariantsCommand.CallSubcommand.parse(
+            ["--bundle", bundle.path, "--alignment-track", typed, "--caller", "lofreq"])
+
+        command.writeCancelledRecord(startedAt: Date())
+
+        let folder = CancelledAlignmentWorkflowRecord.folder(in: bundle.standardizedFileURL)
+        let records = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+            .filter { $0.lastPathComponent.hasSuffix(ProvenanceRecorder.provenanceFilename) }
+        XCTAssertEqual(records.count, 1, "\(records)")
+        let sidecar = try XCTUnwrap(records.first)
+        let record = try XCTUnwrap(try ProvenanceEnvelopeReader.load(fromSidecar: sidecar))
+        return record.options.explicit["alignmentTrackID"]?.stringValue
+    }
+
+    /// A call given a display name leaves the identifier the finished run's record holds, not the name as typed.
+    func testCancelledRecordHoldsTheIdentifierOfATrackGivenByDisplayName() throws {
+        XCTAssertEqual(try cancelledRecordTrackID(typed: "Sample B"), "aln_2")
+        XCTAssertEqual(try cancelledRecordTrackID(typed: "aln_1"), "aln_1")
+    }
+
+    /// A name that matches no track stays as typed, since nothing resolved it.
+    func testCancelledRecordKeepsATypedNameThatMatchesNoTrack() throws {
+        XCTAssertEqual(try cancelledRecordTrackID(typed: "Sample Z"), "Sample Z")
     }
 }

@@ -67,7 +67,7 @@ extension VariantsCommand.CallSubcommand {
     /// The record of a run that SIGTERM cancelled, in the bundle's `provenance/cancelled` folder where the
     /// alignment workflow leaves put theirs. It names the command and claims no output. A bundle that does
     /// not exist gets no folder.
-    private func writeCancelledRecord(startedAt: Date) {
+    func writeCancelledRecord(startedAt: Date) {
         let bundleURL = URL(fileURLWithPath: bundlePath).standardizedFileURL
         guard FileManager.default.fileExists(atPath: bundleURL.path) else { return }
         let workflow = "lungfish variants call"
