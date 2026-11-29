@@ -76,7 +76,8 @@ extension VariantsCommand.CallSubcommand {
             argv: recordedCommandLine(),
             explicit: AnalysisTimeLimit.recording([
                 "bundlePath": .string(bundleURL.path),
-                "alignmentTrackID": .string(alignmentTrackID),
+                // The identifier the run resolved, as the finished record holds it. A value that no track matches stays as typed.
+                "alignmentTrackID": .string((try? Self.resolveAlignmentTrackID(alignmentTrackID, bundleURL: bundleURL)) ?? alignmentTrackID),
                 "caller": .string(caller.lowercased()),
             ]),
             note: "SIGTERM cancelled variant calling. No variant track was attached, and the bundle's tracks are as they were.",
