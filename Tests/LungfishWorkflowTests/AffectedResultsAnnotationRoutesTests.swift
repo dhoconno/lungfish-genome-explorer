@@ -94,6 +94,9 @@ final class AffectedResultsAnnotationRoutesTests: XCTestCase {
         XCTAssertFalse(try rowNamed(extractDedup).holds(build: 255))
         XCTAssertTrue(try rowNamed(importDedup).holds(build: 54))
         XCTAssertFalse(try rowNamed(importDedup).holds(build: 53))
+        // AFFECTED-IMPORT-ROW-SAYS-ITS-COUNT (AFFECTED-ANNOT-REVIEW AA-6): the sentence says whose count left them out.
+        let importSentence = try rowNamed(importDedup).sentence
+        XCTAssertTrue(importSentence.contains(" and the feature count left them out too."), importSentence)
     }
 
     func testAnExtractionRecordNamesItsKindOnlyWhenItNamesASourceBundle() {
