@@ -200,4 +200,19 @@ struct RecipeTests {
             "seqkit-length-filter"
         ])
     }
+
+    // RECIPE-WASTEWATER-WORDS (review NEXTERA-BIO). The wastewater preset trims with the recipe's TruSeq pair, where
+    // the VSP2 preset names Nextera, so its description names its own trim and does not claim VSP2's steps alone.
+    @Test func testWastewaterDescriptionNamesItsTruSeqTrim() throws {
+        let resolvedURL = try #require(
+            RecipeBundleAccessor.recipesDirectoryURL()?
+                .appendingPathComponent("illumina-paired-cleanup.recipe.json")
+        )
+        let file = try JSONDecoder().decode(Recipe.self, from: Data(contentsOf: resolvedURL))
+        let wastewater = try #require(try RecipeResolver.resolve("wastewater-metagenomics", in: [file]))
+        let preset = try #require(wastewater.resolution?.preset)
+        #expect(preset.stepParams["fastp-trim"] == nil, "the preset keeps the recipe's TruSeq trim")
+        let description = try #require(preset.description)
+        #expect(description.contains("TruSeq"), "\(description)")
+    }
 }
