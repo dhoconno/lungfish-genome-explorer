@@ -268,16 +268,18 @@ public enum RNASeqExportDesignCheck {
         }
         // Each contrast writes its tables to files named factor_numerator_denominator, so two different contrasts must not share a
         // name, as condition:a_b:c and condition:a:b_c would (Codex R3-5). The same contrast twice writes the same table twice.
-        var written: [String: String] = [:]
+        // A Mac disk takes names that differ only in case for one name, so the names are compared in lower case, as the scripts do.
+        var written: [String: (spelled: String, name: String)] = [:]
         for contrast in settings.contrasts {
             let spelled = "\(contrast.factor):\(contrast.numerator):\(contrast.denominator)"
             let name = "\(contrast.factor)_\(contrast.numerator)_\(contrast.denominator)"
-            if let other = written[name], other != spelled {
+            if let other = written[name.lowercased()], other.spelled != spelled {
+                let named = other.name == name ? name : "\(other.name) and \(name), which a Mac disk takes for one name"
                 throw RNASeqExportRefusal(
-                    "The contrasts \(other) and \(spelled) both write their results to files named \(name), so one would overwrite the other. "
+                    "The contrasts \(other.spelled) and \(spelled) both write their results to files named \(named), so one would overwrite the other. "
                         + "Rename one of the levels in the sample sheet, then use the new name in --contrast.")
             }
-            written[name] = written[name] ?? spelled
+            written[name.lowercased()] = written[name.lowercased()] ?? (spelled, name)
         }
     }
 

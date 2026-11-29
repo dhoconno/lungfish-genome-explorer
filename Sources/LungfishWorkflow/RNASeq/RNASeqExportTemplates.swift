@@ -35,13 +35,15 @@ public enum RNASeqExportTemplates {
     if (length(design_terms) == 0 || length(contrasts) == 0) {
       stop("This export was made without --design and --contrast. Run lungfish-cli rnaseq export again with them, or fill in the settings above.", call. = FALSE)
     }
-    # Each contrast writes its tables to files named factor_numerator_denominator, so two contrasts must not share a name.
+    # Each contrast writes its tables to files named factor_numerator_denominator, so two contrasts must not share a name. A Mac disk
+    # takes names that differ only in case for one name, so the names are compared in lower case, as the export does.
     contrast_spelled <- vapply(contrasts, paste, "", collapse = ":")
     contrast_files <- vapply(contrasts, paste, "", collapse = "_")
-    contrast_same <- which(duplicated(contrast_files) & !duplicated(contrast_spelled))
+    contrast_same <- which(duplicated(tolower(contrast_files)) & !duplicated(contrast_spelled))
     if (length(contrast_same) > 0) {
-      contrast_first <- match(contrast_files[contrast_same[1]], contrast_files)
-      stop("The contrasts ", contrast_spelled[contrast_first], " and ", contrast_spelled[contrast_same[1]], " both write their results to files named ", contrast_files[contrast_first],
+      contrast_first <- match(tolower(contrast_files[contrast_same[1]]), tolower(contrast_files))
+      contrast_named <- if (contrast_files[contrast_first] == contrast_files[contrast_same[1]]) contrast_files[contrast_first] else paste0(contrast_files[contrast_first], " and ", contrast_files[contrast_same[1]], ", which a Mac disk takes for one name")
+      stop("The contrasts ", contrast_spelled[contrast_first], " and ", contrast_spelled[contrast_same[1]], " both write their results to files named ", contrast_named,
            ", so one would overwrite the other. Rename one of the levels in samples.tsv and in the contrasts above.", call. = FALSE)
     }
     counts  <- as.matrix(read.delim("counts.tsv", row.names = 1, check.names = FALSE))
@@ -251,13 +253,15 @@ public enum RNASeqExportTemplates {
             mod  <- with_treatment(model.matrix(as.formula(paste("~", paste(c(batch_column, design_terms), collapse = " + "))), coldata))
             mod0 <- with_treatment(model.matrix(as.formula(paste("~", batch_column)), coldata))
             n_sv <- num.sv(norm, mod, method = "be", seed = 1)   # "be" permutes at random, so a seed fixes the count
+            sv_terms <- character()   # only the columns this step adds, under names no column of samples.tsv holds
             if (n_sv > 0) {
               sv <- svaseq(norm, mod, mod0, n.sv = n_sv)$sv
-              for (i in seq_len(ncol(sv))) coldata[[paste0("SV", i)]] <- sv[, i]
+              sv_terms <- make.unique(c(names(coldata), paste0("SV", seq_len(ncol(sv)))))[-seq_along(names(coldata))]
+              for (i in seq_len(ncol(sv))) coldata[[sv_terms[i]]] <- sv[, i]
             } else {
               message("sva found no surrogate variables, so the model holds the batch and the design only.")
             }
-            model_terms <- c(batch_column, colnames(coldata)[grepl("^SV[0-9]+$", colnames(coldata))], design_terms)
+            model_terms <- c(batch_column, sv_terms, design_terms)
           }
         } else if (!is.null(batch_column) && batch_column %in% design_terms) {
           # No batch step, and the batch is a design term of the raw-count fit: one batch is a constant and leaves the model, and

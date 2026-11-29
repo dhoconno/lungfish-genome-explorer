@@ -319,7 +319,7 @@ final class RNASeqExportCodingConformanceTests: RNASeqExportTestCase {
         host <- rep(TRUE, n)
         original <- as.character(coldata$SV1)
         \(section)
-        cat(sprintf("n_sv %d\\n", n_sv))
+        cat(sprintf("\\nn_sv %d\\n", n_sv))   # svaseq ends its iteration line with no newline
         cat(sprintf("terms %s\\n", paste(model_terms, collapse = " ")))
         cat(sprintf("design SV1 kept %s\\n", identical(as.character(coldata$SV1), original)))
         cat(sprintf("added %d\\n", length(setdiff(model_terms, c(batch_column, design_terms)))))

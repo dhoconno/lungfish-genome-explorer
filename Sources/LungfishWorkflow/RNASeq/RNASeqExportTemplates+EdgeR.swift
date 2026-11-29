@@ -34,13 +34,15 @@ extension RNASeqExportTemplates {
             mod  <- with_treatment(model.matrix(as.formula(paste("~", paste(c(batch_column, design_terms), collapse = " + "))), coldata))
             mod0 <- with_treatment(model.matrix(as.formula(paste("~", batch_column)), coldata))
             n_sv <- num.sv(norm, mod, method = "be", seed = 1)   # "be" permutes at random, so a seed fixes the count
+            sv_terms <- character()   # only the columns this step adds, under names no column of samples.tsv holds
             if (n_sv > 0) {
               sv <- svaseq(norm, mod, mod0, n.sv = n_sv)$sv
-              for (i in seq_len(ncol(sv))) coldata[[paste0("SV", i)]] <- sv[, i]
+              sv_terms <- make.unique(c(names(coldata), paste0("SV", seq_len(ncol(sv)))))[-seq_along(names(coldata))]
+              for (i in seq_len(ncol(sv))) coldata[[sv_terms[i]]] <- sv[, i]
             } else {
               message("sva found no surrogate variables, so the model holds the batch and the design only.")
             }
-            model_terms <- c(batch_column, colnames(coldata)[grepl("^SV[0-9]+$", colnames(coldata))], design_terms)
+            model_terms <- c(batch_column, sv_terms, design_terms)
           }
         } else if (!is.null(batch_column) && batch_column %in% design_terms) {
           # No batch step, and the batch is a design term of the raw-count fit: one batch is a constant and leaves the model, and
