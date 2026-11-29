@@ -49,8 +49,8 @@ extension AffectedResults {
         AffectedResultRow(
             backlogID: "ANNOT-IMPORT-SAME-SITE-DEDUP", kinds: [.annotationTrackImport], firstBuild: 54, lastBuild: 14223,
             sentence: "If this track came from a GFF3 or GTF file, the old version could leave out a feature that shared "
-                + "its name, type and position with another, such as an exon two transcripts share, and its count "
-                + "left them out too.",
+                + "its name, type and position with another, such as an exon two transcripts share, and the "
+                + "feature count left them out too.",
             whatToDo: "Import the GFF3 or GTF file again with this version, which keeps every feature, then remove the "
                 + "old track.",
             fixCommit: "476f8fa47"
