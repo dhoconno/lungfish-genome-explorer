@@ -277,6 +277,39 @@ final class RNASeqPseudobulkSelectionTests: XCTestCase {
         }
     }
 
+    /// The table's own record names the cell map it was selected from, so a `--cell-map` of another map of the same result
+    /// is refused in words that name both maps and both manifest sha256 values, and nothing is written. The map the table
+    /// came from is summed, and a copy of the table with no record beside it is summed with either map
+    /// (PSEUDOBULK-CELLMAP-SIDECAR, CM-SELECT-CLI-SWIFT ruling 4.3).
+    func testATableOfOneCellMapIsRefusedWithAnotherCellMapOfTheSameResult() async throws {
+        let result = try CellMapImportFixture.result(CellMapImportFixture.starsolo, in: root)
+        let mapA = try await tenxMap(result, name: "tsne-a", starsolo: true)
+        let mapB = try await tenxMap(result, name: "tsne-b", starsolo: true)
+        let table = try await select(mapA, Self.clusterOne)
+        let shaA = try sha256(RNASeqResultBundle.manifestURL(in: mapA))
+        let shaB = try sha256(RNASeqResultBundle.manifestURL(in: mapB))
+        XCTAssertNotEqual(shaA, shaB, "two imports into two folders give two manifests")
+        let out = analyses.appendingPathComponent("refused.lungfishrnaseq", isDirectory: true)
+        let argv = [result.path, "--labels", table.path, "--cell-map", mapB.path, "--output", out.path]
+        XCTAssertThrowsError(try RNASeqPseudobulkSubcommand.parse(argv).write { _ in }) { error in
+            XCTAssertEqual(CLIFailureWords.describe(error),
+                           "selection.tsv was selected from the cell map whose manifest has sha256 \(shaA), and tsne-b.lungfishrnaseq has \(shaB). "
+                           + "Give the cell map the table was selected from, \(mapA.path).")
+        }
+        do {
+            try await RNASeqPseudobulkSubcommand.parse(argv + ["--quiet"]).run()
+            XCTFail("pseudobulk summed a table of tsne-a.lungfishrnaseq with --cell-map tsne-b.lungfishrnaseq")
+        } catch let code as ExitCode {
+            XCTAssertEqual(code, CLIExitCode.inputError.exitCode)
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: out.path), "a refusal writes no result")
+
+        _ = try await pseudobulk(result, labels: table, cellMap: mapA, name: "from-a")
+        let copy = root.appendingPathComponent("hand.tsv")
+        try FileManager.default.copyItem(at: table, to: copy)
+        _ = try await pseudobulk(result, labels: copy, cellMap: mapB, name: "copy-with-b")
+    }
+
     /// With `--cell-map` the CLI says W7 after the notes and before its summary line, and without it the words stay out.
     func testThePseudobulkOfASelectionSaysW7() async throws {
         let result = try CellMapImportFixture.result(CellMapImportFixture.starsolo, in: root)
