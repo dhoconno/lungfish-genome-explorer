@@ -72,7 +72,7 @@ struct RNASeqPseudobulkSubcommand: AsyncParsableCommand {
             printHumanLine(words, eventsOn: eventsOn)
             if isCancel { throw CLIExitCode.cancelled.exitCode }
             let isInput = error is RNASeqPseudobulkRefusal || error is RNASeqResultError || error is RNASeqCellMapError
-                || error is RNASeqCellMapSelectRefusal
+                || error is RNASeqCellMapSelectRefusal || error is ValidationError
             throw (isInput ? CLIExitCode.inputError : CLIExitCode.workflowError).exitCode
         }
     }
@@ -86,7 +86,9 @@ struct RNASeqPseudobulkSubcommand: AsyncParsableCommand {
         // keeps the sum's own words.
         let cellMap = try cellMapURL.flatMap { url -> RNASeqPseudobulk.CellMapInput? in
             guard try RNASeqResultBundle.loadManifest(from: resultURL).modality == .singleCell else { return nil }
-            return try RNASeqPseudobulk.checkCellMap(url, result: resultURL)
+            let checked = try RNASeqPseudobulk.checkCellMap(url, result: resultURL)
+            try checkTableRecord(names: checked)
+            return checked
         }
         let name = outputURL.deletingPathExtension().lastPathComponent
         let summed = try RNASeqPseudobulk.sum(result: resultURL, labels: labelsURL, name: name, createdAt: startedAt)
@@ -99,6 +101,20 @@ struct RNASeqPseudobulkSubcommand: AsyncParsableCommand {
         if cellMap != nil { notes(RNASeqPseudobulk.selectionWords) }
         let cells = summed.kept.reduce(0) { $0 + $1.cells }
         return "Summed \(cells) cells into \(summed.kept.count) groups of \(name)"
+    }
+
+    /// Refuses a `--cell-map` other than the cell map that the `--labels` table's own record names (CM-SELECT-CLI-SWIFT
+    /// ruling 4.3). Only a record that reads and lists the table's sha256 as its output is compared, so a table with no
+    /// record, or one changed after `cell-map select` wrote it, is summed as before.
+    func checkTableRecord(names cellMap: RNASeqPseudobulk.CellMapInput) throws {
+        guard let record = ProvenanceRecorder.loadEnvelope(fromSidecar: ProvenanceRecorder.fileSidecarURL(for: labelsURL)),
+              let recorded = record.options.resolvedDefaults["cellMapManifestSHA256"]?.stringValue,
+              recorded != cellMap.manifestSHA256 else { return }
+        let table = try RNASeqResultBundle.sha256Hex(fileAt: labelsURL)
+        guard record.files.contains(where: { $0.role == .output && $0.checksumSHA256 == table }) else { return }
+        let source = record.options.explicit["cellMap"]?.fileValue?.path ?? RNASeqResultBundle.notRecordedText
+        throw ValidationError("\(labelsURL.lastPathComponent) was selected from the cell map whose manifest has sha256 \(recorded), "
+            + "and \(cellMap.url.lastPathComponent) has \(cellMap.manifestSHA256). Give the cell map the table was selected from, \(source).")
     }
 
     func envelope(_ summed: RNASeqPseudobulk.Outcome, cellMap: RNASeqPseudobulk.CellMapInput? = nil, startedAt: Date) -> ProvenanceEnvelope {
