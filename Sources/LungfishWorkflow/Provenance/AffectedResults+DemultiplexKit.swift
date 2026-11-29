@@ -210,12 +210,27 @@ extension AffectedResults {
     /// build (`FastqCommand.swift`, `stepCommand`). A run of this version writes `{name}.fastq`, and a record with no
     /// Cutadapt `-o` is not such a run. A record with a distance above 0 names the kind of
     /// ``searchedBuiltInDualPairsAtAnOffset(_:)``, which `kind(of:)` asks first. No record names a sample sheet, since the
-    /// command has none. It reads a file, so the Inspector's lookup runs it off the main actor.
+    /// command has none. A single-index definition whose rows share a name is such a run too (``repeatsASingleIndexName(_:)``).
+    /// It reads a file, so the Inspector's lookup runs it off the main actor.
     static func wroteBuiltInDualRowsToSharedGzipOutputs(_ envelope: ProvenanceEnvelope) -> Bool {
         let wroteGzip = envelope.steps.contains { step in
             zip(step.argv, step.argv.dropFirst()).contains { $0 == "-o" && $1.hasSuffix("{name}.fastq.gz") }
         }
-        return wroteGzip && searchedBuiltInDualPairsAtBothEnds(envelope.options.explicit)
+        return wroteGzip && (searchedBuiltInDualPairsAtBothEnds(envelope.options.explicit) || repeatsASingleIndexName(envelope))
+    }
+
+    /// Whether a `lungfish fastq demultiplex` record is a Cutadapt run of a definition of one sequence a row on a platform
+    /// that reads one strand, the kept copy first, two of whose rows give one name. The single-index writer names each line
+    /// by its row's id, as Cutadapt reads the header's first word, so the two rows shared one output, as each row of a
+    /// built-in dual kit does (DEMUX-SHARED-NAME-ROUTES-NOT-NAMED, BIO-a). A run at an offset or of a kit the floor cannot
+    /// judge names the kind `kind(of:)` asks after this one, whose row says a sample can lose its reads or hold chance ones.
+    private static func repeatsASingleIndexName(_ envelope: ProvenanceEnvelope) -> Bool {
+        let options = envelope.options.explicit
+        if case .string(let engine)? = options["engine"], engine != "cutadapt" { return false }
+        guard let kit = recordedCustomKit(options), kit.pairingMode == .singleEnd, !kit.platform.readsCanBeReverseComplemented,
+              !searchedSingleBarcodesAtAnOffset(envelope), !searchedWithAKitTheFloorCannotJudge(envelope) else { return false }
+        let names = kit.barcodes.map { $0.id.prefix { !$0.isWhitespace } }
+        return Set(names).count < names.count
     }
 
     /// Whether a record's options name a Cutadapt search of the built-in TruSeq HT Dual Index or Nextera XT Index Kit v2,

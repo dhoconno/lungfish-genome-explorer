@@ -59,9 +59,9 @@ public enum AffectedResultKind: String, CaseIterable, Sendable {
     /// BIO-LINKED-OFFSET item 3). It is a narrower ``fastqDemultiplex``, so every row of that kind names it too.
     case fastqDemultiplexBuiltInDualOffset
     /// A demultiplexing run of the built-in TruSeq HT Dual Index or Nextera XT Index Kit v2 kit, or of a definition made on
-    /// one of them or on IDT for Illumina UD Indexes, at Both Ends whose Cutadapt wrote `{name}.fastq.gz` with each row on
-    /// two lines, so each row's output past about 202 KB of gzip lost every read (DEMUX-SHARED-NAME-GZIP,
-    /// BIO-SHARED-NAME-GZIP item 3). It is a narrower ``fastqDemultiplex``, so every row of that kind names it too.
+    /// one of them or on IDT for Illumina UD Indexes, at Both Ends, or of a single-index definition two of whose rows share
+    /// a name, whose Cutadapt wrote `{name}.fastq.gz` with a name on two lines, so its output past about 202 KB of gzip lost
+    /// every read (DEMUX-SHARED-NAME-GZIP, BIO-a). It is a narrower ``fastqDemultiplex``, so every row of that kind names it too.
     case fastqDemultiplexSharedNameGzip
     /// A mapping whose record names two loose read files, outside any `.lungfishfastq` bundle, bound as R1 and R2, which
     /// the mapper paired by position (LOOSE-PAIR-SHORT-MATE, LOOSE-PAIR-OUT-OF-STEP). A mapping of one file, of files
@@ -600,8 +600,8 @@ public enum AffectedResults {
         // names, wrote a built-in dual kit's rows on two lines into gzip outputs. 794ae5bff writes them plain and gzips after.
         AffectedResultRow(
             backlogID: "DEMUX-SHARED-NAME-GZIP", kinds: [.fastqDemultiplexSharedNameGzip], firstBuild: 4192, lastBuild: 13764,
-            sentence: "This run searched for pairs of barcodes, and the build that ran it could leave out all the reads of a "
-                + "sample without a warning and count only the reads it kept.",
+            sentence: "This run searched for pairs of barcodes, or for two rows of a Custom Definition that share a name, and the "
+                + "build that ran it could leave out all the reads of a sample without a warning and count only the reads it kept.",
             whatToDo: demultiplexRunAgainAndRedo,
             fixCommit: "794ae5bff"
         ),
