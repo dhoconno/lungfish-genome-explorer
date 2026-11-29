@@ -32,16 +32,22 @@ extension DemultiplexingPipeline {
     /// Cutadapt spends 451 s on them before it reads the first read and 0.17 s a read after it, about 12 hours for a million
     /// reads on the app's 4 cores, so the run is refused in words (BIO-DUAL-ANCHOR item 5, DEMUX-BUILTIN-DUAL-LINES). Each
     /// distance is clamped to the cap before the lines are multiplied, and a negative distance counts as 0, as the writers
-    /// read it, so a distance of `Int.max` is refused in words and does not overflow.
+    /// read it, so a distance of `Int.max` is refused in words and does not overflow. The words count the lines without the
+    /// clamp, `Int.max` when that count overflows, so they never print the clamped count as the count
+    /// (DEMUX-CAP-CLAMPED-LINES-WORDS).
     func requireSearchLinesWithinCap(config: DemultiplexConfig, pairs: Int, strands: Int) throws {
         let cap = Self.observedPairLineCap
         let cells = (max(0, min(config.maxDistanceFrom5Prime, cap)) + 1) * (max(0, min(config.maxDistanceFrom3Prime, cap)) + 1)
-        let lines = cells * strands
-        guard lines <= cap else {
+        guard cells * strands <= cap else {
+            let (cells5, over5) = max(0, config.maxDistanceFrom5Prime).addingReportingOverflow(1)
+            let (cells3, over3) = max(0, config.maxDistanceFrom3Prime).addingReportingOverflow(1)
+            let (both, overBoth) = cells5.multipliedReportingOverflow(by: cells3)
+            let (all, overAll) = both.multipliedReportingOverflow(by: strands)
             throw DemultiplexError.tooManySearchLines(
                 kitName: config.barcodeKit.displayName, pairs: pairs,
                 maxDistanceFrom5Prime: config.maxDistanceFrom5Prime,
-                maxDistanceFrom3Prime: config.maxDistanceFrom3Prime, lines: lines
+                maxDistanceFrom3Prime: config.maxDistanceFrom3Prime,
+                lines: over5 || over3 || overBoth || overAll ? Int.max : all
             )
         }
     }

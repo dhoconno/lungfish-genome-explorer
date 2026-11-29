@@ -53,7 +53,8 @@ public enum DemultiplexError: Error, LocalizedError, Sendable {
     /// A dual-index run at Both Ends with no sample sheet, a custom definition or a built-in dual kit, whose pairs, strands
     /// and 5' and 3' distances give cutadapt more than ``DemultiplexingPipeline/observedPairLineCap`` lines. Cutadapt spends a
     /// fixed time a run that grows with its lines before it reads the first read, about 29 ms a line, so such a run is
-    /// refused before it starts (BIO-DUAL-ANCHOR item 5, DEMUX-BUILTIN-DUAL-LINES).
+    /// refused before it starts (BIO-DUAL-ANCHOR item 5, DEMUX-BUILTIN-DUAL-LINES). `lines` is counted without the clamp the
+    /// decision uses and is `Int.max` when that count overflows, which the words print as "more than" (DEMUX-CAP-CLAMPED-LINES-WORDS).
     case tooManySearchLines(kitName: String, pairs: Int, maxDistanceFrom5Prime: Int, maxDistanceFrom3Prime: Int, lines: Int)
     /// A run at one end whose barcodes and typed distance give cutadapt more than ``DemultiplexingPipeline/observedPairLineCap``
     /// lines: a single-index kit, a dual kit with 5' End or 3' End, or a sample sheet with one of them. `lines` is one for each
@@ -146,7 +147,7 @@ public enum DemultiplexError: Error, LocalizedError, Sendable {
         case .tooManySearchLines(let kitName, let pairs, let fivePrime, let threePrime, let lines):
             let searched = pairs == 1
                 ? "the barcode pair of \"\(kitName)\"" : "the \(Self.grouped(pairs)) barcode pairs of \"\(kitName)\""
-            return "Searching \(searched) up to \(fivePrime) bases from the start of the read and up to \(threePrime) bases from the end takes \(Self.grouped(lines)) Cutadapt search lines, one for each pair, strand and combination of start and end distance. That is more than the \(Self.grouped(DemultiplexingPipeline.observedPairLineCap)) a run can take, since Cutadapt spends time on every line before it reads the first read, so nothing was run. If the barcodes sit inside a known adapter sequence, trim that sequence from the reads first and run again with both distances at 0, or lower the 5' Distance and 3' Distance until the lines fit (on the command line, --max-distance-5prime and --max-distance-3prime)."
+            return "Searching \(searched) up to \(fivePrime) bases from the start of the read and up to \(threePrime) bases from the end takes \(lines == Int.max ? "more than " : "")\(Self.grouped(lines)) Cutadapt search lines, one for each pair, strand and combination of start and end distance. That is more than the \(Self.grouped(DemultiplexingPipeline.observedPairLineCap)) a run can take, since Cutadapt spends time on every line before it reads the first read, so nothing was run. If the barcodes sit inside a known adapter sequence, trim that sequence from the reads first and run again with both distances at 0, or lower the 5' Distance and 3' Distance until the lines fit (on the command line, --max-distance-5prime and --max-distance-3prime)."
         case .tooManyOneEndSearchLines(let kitName, let barcodes, let fromThreePrime, let distance, let lines):
             let side = fromThreePrime ? "end" : "start"
             let name = fromThreePrime ? "3' Distance" : "5' Distance"
