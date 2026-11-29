@@ -77,6 +77,13 @@ final class RNASeqReferenceCatalogModel {
         LungfishFormatters.formatBytes(entry.installedBytes)
     }
 
+    /// The Databases footer's total in bytes, `databases` plus each set `rows` holds ready, by the catalog's figure for it
+    /// (`installedBytes`, measured with du on galah on 2026-11-27, not measured on this Mac), the figure its row shows. A
+    /// set with no index adds nothing, since its row shows what it will use once installed.
+    static func footerBytes(databases: Int64, rows: [Row]) -> Int64 {
+        rows.filter { $0.state.isReady }.reduce(databases) { $0 + $1.entry.installedBytes }
+    }
+
     /// The words when this Mac has less memory than `entry`'s install checks, nil when it has enough. A served index
     /// checks a count's memory, and a built one the build's. The command refuses in its own words too.
     func memoryRefusal(_ entry: ReferenceSetCatalogEntry) -> String? {

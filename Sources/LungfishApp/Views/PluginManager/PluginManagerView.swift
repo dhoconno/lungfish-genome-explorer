@@ -980,7 +980,7 @@ struct DatabasesTabView: View {
 
             Spacer()
 
-            Text("Total: \(LungfishFormatters.formatBytes(viewModel.totalDatabaseStorageBytes)) used")
+            Text("Total: \(LungfishFormatters.formatBytes(RNASeqReferenceCatalogModel.footerBytes(databases: viewModel.totalDatabaseStorageBytes, rows: RNASeqReferenceCatalogModel.shared.rows))) used")
                 .font(.caption)
                 .foregroundStyle(Color.lungfishSecondaryText)
         }
