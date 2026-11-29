@@ -32,7 +32,8 @@ public enum RNASeqImportError: Error, Equatable, LocalizedError, Sendable {
         case .routesDiffer(let what):
             return "The salmon folders differ in their \(what), so their counts come from two routes and cannot share one table."
         case .transcriptsWithoutGene(let count, let examples):
-            return "\(count) transcripts of the salmon folders have no gene in the transcript-to-gene table, such as \(examples.joined(separator: ", ")). "
+            let who = count == 1 ? "1 transcript of the salmon folders has" : "\(count) transcripts of the salmon folders have"
+            return "\(who) no gene in the transcript-to-gene table, such as \(examples.joined(separator: ", ")). "
                 + "A transcript version the table does not list takes the gene of its other versions only when they all name the same gene. "
                 + "Pass a table that names a gene for every transcript."
         case .duplicateSample(let id):
