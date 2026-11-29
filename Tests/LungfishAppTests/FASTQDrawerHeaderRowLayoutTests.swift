@@ -13,8 +13,11 @@ import XCTest
 
 @MainActor
 final class FASTQDrawerHeaderRowLayoutTests: XCTestCase {
+    private var hostedWidth: CGFloat = 0
+
     private func hostedDrawer(width: CGFloat) -> (FASTQMetadataDrawerView, NSWindow) {
         _ = NSApplication.shared
+        hostedWidth = width
         let drawer = FASTQMetadataDrawerView()
         drawer.frame = NSRect(x: 0, y: 0, width: width, height: 420)
         let window = NSWindow(contentRect: drawer.frame, styleMask: [.titled], backing: .buffered, defer: false)
@@ -73,6 +76,13 @@ final class FASTQDrawerHeaderRowLayoutTests: XCTestCase {
         if tabs.frame.width < tabs.intrinsicContentSize.width - 0.5 {
             problems.append("tabs cut to \(tabs.frame.width) of \(tabs.intrinsicContentSize.width)")
         }
+        for control in visible where control.frame.width < 0 {
+            problems.append("\(name(of: control)) has a negative width \(control.frame.width)")
+        }
+        // A row that cannot fit must give way inside the drawer, not push the drawer, the pane or the window wider.
+        if abs(drawer.frame.width - hostedWidth) > 0.5 {
+            problems.append("the row widened the drawer from \(hostedWidth) to \(drawer.frame.width)")
+        }
         return problems
     }
 
@@ -108,5 +118,35 @@ final class FASTQDrawerHeaderRowLayoutTests: XCTestCase {
 
     func testTheTopRowDoesNotCrowdAt1000Points() throws {
         try assertNoCrowdingOnEveryTab(width: 1000)
+    }
+
+    /// The viewer's width in the 1477-px window of walk row 5 M1 with the default sidebar (240) and Inspector (340).
+    func testTheTopRowDoesNotCrowdAt895Points() throws {
+        try assertNoCrowdingOnEveryTab(width: 895)
+    }
+
+    /// Below the width every word needs (the viewer of a 1237-px window with default panes), the row must still not
+    /// widen the drawer, and no button may shrink below its title. The Demux tab is left out: its step rows already
+    /// hold the drawer at about 751 pt at the base.
+    func testATooShortRowNeitherWidensTheDrawerNorShrinksAButton() throws {
+        let (drawer, window) = hostedDrawer(width: 655)
+        defer { window.close() }
+        let tabs = try XCTUnwrap(tabControl(in: drawer))
+        let row = try XCTUnwrap(tabs.superview)
+        let tabSelections: [(String, () -> Void)] = [
+            ("Samples", {}), ("Primer Trim", { drawer.selectPrimerTrimTab() }), ("Dedup", { drawer.selectDedupTab() }),
+        ]
+        for (tab, select) in tabSelections {
+            select()
+            drawer.layoutSubtreeIfNeeded()
+            XCTAssertEqual(drawer.frame.width, 655, accuracy: 0.5, "the \(tab) tab widened the drawer")
+            // The preferred-set popup is the one control meant to give up width.
+            for case let button as NSButton in row.subviews where !button.isHidden && !(button is NSPopUpButton) {
+                XCTAssertGreaterThanOrEqual(
+                    button.frame.width, button.intrinsicContentSize.width - 0.5,
+                    "\(name(of: button)) shrank below its title on the \(tab) tab"
+                )
+            }
+        }
     }
 }
