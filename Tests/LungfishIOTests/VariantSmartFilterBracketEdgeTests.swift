@@ -17,6 +17,7 @@ final class VariantSmartFilterBracketEdgeTests: XCTestCase {
         "Sample[A]=1",
         "Sample[A]>5",
         "Sample[A]!=Sample[B].GT",
+        "Sample[A].GT=Sample[B]",
         "count(Sample[A]=1)>=2",
         "Sample[A=B]=1",
     ]
