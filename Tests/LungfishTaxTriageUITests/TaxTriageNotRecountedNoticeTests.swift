@@ -30,12 +30,14 @@ final class TaxTriageNotRecountedNoticeTests: XCTestCase {
         XCTAssertEqual(
             words,
             "Lungfish could not recount SRR35517702 because its report is missing from this result. "
-                + "Its counts are from an earlier build, which may have counted a segmented virus's Reads on its first reference only. "
+                + "Its counts are from an earlier build of this result, whose counting rules this version has changed. "
                 + "To recount it, import the original TaxTriage run folder again, if you still have it."
         )
     }
 
     /// Two carried samples, in a result whose import recorded no samples: the line comes first, then the import's words.
+    /// TT-NOT-RECOUNTED-REASON-WORDS: the key does not record which build the carried rows came from, so the line gives
+    /// one reason that holds for every carried sample, in place of the first-reference reason of 3.2 TTREADS.
     func testViewerNamesEverySampleNotRecountedAboveTheImportWords() throws {
         let fixture = try Fixture(notRecounted: "[\"SRR1\",\"SRR2\"]", writesSidecar: false)
         defer { fixture.cleanUp() }
@@ -45,7 +47,7 @@ final class TaxTriageNotRecountedNoticeTests: XCTestCase {
         XCTAssertEqual(
             words,
             "Lungfish could not recount SRR1 and SRR2 because their reports are missing from this result. "
-                + "Their counts are from an earlier build, which may have counted a segmented virus's Reads on its first reference only. "
+                + "Their counts are from an earlier build of this result, whose counting rules this version has changed. "
                 + "To recount them, import the original TaxTriage run folder again, if you still have it.\n"
                 + TaxTriageNotRecordedNoticeView.words
         )
