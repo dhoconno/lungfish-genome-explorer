@@ -59,7 +59,7 @@ The map holds no file counts, no line counts and no line numbers, so a lane rege
 | LungfishOperationsTests | Tests/LungfishOperationsTests | LungfishCore, LungfishIO, LungfishOperations, LungfishTestSupport, LungfishWorkflow |
 | LungfishPhylogeneticsUITests | Tests/LungfishPhylogeneticsUITests | LungfishIO, LungfishKit, LungfishPhylogeneticsUI, LungfishTestSupport, LungfishWorkflow |
 | LungfishPortableTests | Tests/LungfishPortableTests | LungfishPortable |
-| LungfishRNASeqUITests | Tests/LungfishRNASeqUITests | LungfishIO, LungfishKit, LungfishRNASeqUI, LungfishTestSupport, LungfishWorkflow |
+| LungfishRNASeqUITests | Tests/LungfishRNASeqUITests | LungfishCLI, LungfishIO, LungfishKit, LungfishRNASeqUI, LungfishTestSupport, LungfishWorkflow |
 | LungfishTaxTriageUITests | Tests/LungfishTaxTriageUITests | LungfishKit, LungfishTaxTriageUI, LungfishTestSupport |
 | LungfishTwelveSUITests | Tests/LungfishTwelveSUITests | LungfishKit, LungfishTestSupport, LungfishTwelveSUI |
 | LungfishWorkflowTests | Tests/LungfishWorkflowTests | LungfishIO, LungfishTestSupport, LungfishWorkflow, LungfishWorkflowTwelveS |
@@ -363,7 +363,7 @@ None.
 - Depends on. LungfishCore, LungfishIO, LungfishWorkflow, LungfishWorkflowTwelveS
 - External products. ArgumentParser (swift-argument-parser)
 - Used by. LungfishCLIExecutable
-- Test target. LungfishCLITests (also tested by LungfishAppTests, LungfishAppViewTests, LungfishIntegrationTests)
+- Test target. LungfishCLITests (also tested by LungfishAppTests, LungfishAppViewTests, LungfishIntegrationTests, LungfishRNASeqUITests)
 
 ### Subdirectories
 
