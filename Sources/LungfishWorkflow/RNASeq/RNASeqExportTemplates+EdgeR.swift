@@ -104,13 +104,15 @@ extension RNASeqExportTemplates {
         # paste0 of a zero-length vector gives "(1|)", so the random part is built only when random_terms names a column.
         random_part <- if (length(random_terms) > 0) paste0("(1|", random_terms, ")") else character()
         dream_formula <- as.formula(paste("~", paste(c(unique(model_terms), random_part), collapse = " + ")))
+        # dream builds its own model, which drops the coding set on a factor, so each of its calls runs with treatment coding set for it alone.
+        with_treatment <- function(expr) { old <- options(contrasts = c("contr.treatment", "contr.poly")); on.exit(options(old)); expr }
         for (cn in contrasts) {
           cd <- coldata
           cd[[cn[1]]] <- relevel(factor(cd[[cn[1]]]), ref = cn[3])
           contrasts(cd[[cn[1]]]) <- contr.treatment(levels(cd[[cn[1]]]))   # whatever the R session sets, a column is its level against the reference
           yk <- y[keep, , keep.lib.sizes = TRUE]
-          vobj <- voomWithDreamWeights(yk, dream_formula, cd)
-          fit <- eBayes(dream(vobj, dream_formula, cd))
+          vobj <- with_treatment(voomWithDreamWeights(yk, dream_formula, cd))
+          fit <- eBayes(with_treatment(dream(vobj, dream_formula, cd)))
           # dream's fixed effects are the columns of design_formula, so it tests the column that edgeR and limma tested.
           coef <- contrast_column(model.matrix(design_formula, cd), unique(model_terms), cn, cd)
           td <- topTable(fit, coef = coef, number = Inf, sort.by = "none")

@@ -133,7 +133,9 @@ final class RNASeqExportCodingConformanceTests: RNASeqExportTestCase {
         \(contrastColumn)
         set.seed(3)
         coldata <- data.frame(animal = factor(rep(paste0("m", 1:6), each = 2)), batch = factor(rep(c("1", "2"), 6)), a = factor(rep(c("x", "y", "z"), 4)))
-        mu <- rep(500 * 2^c(x = 0, y = 1, z = 2)[as.character(coldata$a)], each = 30)
+        # g1-g10 change with a (log2 0, 1 and 2 at x, y and z), and g11-g30 do not. A change shared by every gene would leave with
+        # the library size, so the estimate is that of g1-g10 against g21-g30, 1 for y over x.
+        mu <- 500 * 2^outer(rep(c(1, 0), c(10, 20)), c(x = 0, y = 1, z = 2)[as.character(coldata$a)])
         counts <- matrix(rnbinom(30 * 12, mu = mu, size = 50), 30, 12, dimnames = list(paste0("g", 1:30), paste0("s", 1:12)))
         y <- DGEList(counts)
         keep <- rep(TRUE, nrow(counts))
@@ -142,7 +144,7 @@ final class RNASeqExportCodingConformanceTests: RNASeqExportTestCase {
         design_formula <- ~ batch + a
         for (dream_formula in list(~ batch + a, ~ batch + a + (1 | animal))) {
         \(section)
-        cat(sprintf("dream %s %.3f\\n", colnames(fit$coefficients)[coef], mean(fit$coefficients[, coef])))
+        cat(sprintf("dream %s %.3f\\n", colnames(fit$coefficients)[coef], mean(fit$coefficients[1:10, coef]) - mean(fit$coefficients[21:30, coef])))
         }
         }
 
