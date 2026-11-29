@@ -29,21 +29,23 @@ public struct RNASeqBulkTable: Equatable, Sendable {
     public var sampleIDs: [String] { table.sampleIDs }
     public var rowCount: Int { table.rows.count }
 
-    /// The tab's title, such as Genes or Genes, masked.
+    /// The tab's title, such as Genes or Masked genes.
     public var title: String {
         let what = rows == .gene ? "Genes" : "Transcripts"
-        return column == .masked ? "\(what), masked" : what
+        return column == .masked ? "Masked \(what.lowercased())" : what
     }
 
     /// The unit in the words of `rnaseq quality`, such as estimated counts.
     public var unitWords: String { RNASeqQualitySummary.unitWords(unit) }
 
-    /// The line over the table, which names the file and its unit.
+    /// The line over the table, which names the file and its unit. A masked table says what the mask did and where each
+    /// gene's mask is named (`docs/formats/rnaseq-bundle.md:45`).
     public var caption: String {
         let what = rows == .gene ? "genes" : "transcripts"
-        let kind = column == .masked ? "Masked counts" : "Counts"
-        return "\(kind) in \(unitWords) from \(path), \(rowCount) \(what) by \(sampleIDs.count) samples. "
-            + "Name, biotype and not host are as genes.tsv lists them."
+        let kind = column == .masked ? "Counts the mask moves out of the default count," : "Counts"
+        let end = column == .masked ? "The mask column of genes.tsv names each gene's mask."
+            : "Name, biotype and not host are as genes.tsv lists them."
+        return "\(kind) in \(unitWords) from \(path), \(rowCount) \(what) by \(sampleIDs.count) samples. \(end)"
     }
 }
 
