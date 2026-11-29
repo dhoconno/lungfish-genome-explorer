@@ -73,9 +73,15 @@ public enum DemultiplexError: Error, LocalizedError, Sendable {
     /// The same definition whose rows carry the secondary sequence in both forms. The rows of the form fewer rows carry are
     /// named in the list of that form and the other list is empty, and both lists are named on a tie (UX-WORDS-2 section 3).
     case dualFormMixed(kitName: String, asWritten: [String], reverseComplemented: [String])
+    /// Two samples of a run, barcodes of the kit or samples of the sheet, whose names differ only in capital letters. Each
+    /// output is named after its sample and a Mac disk does not tell such names apart, so the run kept one sample's reads
+    /// under the other's name with exit 0 (DEMUX-SHARED-NAME-CASE-FOLD).
+    case sampleNamesDifferOnlyInCase(first: String, second: String)
 
     public var errorDescription: String? {
         switch self {
+        case .sampleNamesDifferOnlyInCase(let first, let second):
+            return "The sample names \"\(first)\" and \"\(second)\" differ only in capital letters. A Mac disk cannot tell such names apart, so the two samples would share one file and one sample's reads would be lost. Nothing was run. Rename one of the two samples and run again."
         case .dualFormUndecided(let kitName, let rows):
             let named = "The rows \(Self.list(rows)) of \"\(kitName)\""
             let match = "first barcodes that match and secondary sequences that are reverse complements of each other, each "

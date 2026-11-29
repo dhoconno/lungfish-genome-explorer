@@ -11,7 +11,7 @@ extension DemultiplexingPipeline {
     /// results. `lungfish-cli fastq demultiplex --replace` deleted its output
     /// folder and then met these refusals inside the run (L5 item 0).
     ///
-    /// It refuses a kit without barcodes, a missing input, a sample-assigned
+    /// It refuses a kit without barcodes, two barcodes or two samples whose names differ only in case, a missing input, a sample-assigned
     /// asymmetric kit with no barcode pair it can resolve, an exact-bare run
     /// with a kit the engine cannot match, a cutadapt run whose output is not
     /// inside a project (its work folder lives in the project), and a kit
@@ -30,6 +30,11 @@ extension DemultiplexingPipeline {
         guard !config.barcodeKit.barcodes.isEmpty else {
             throw DemultiplexError.noBarcodes
         }
+        // Every route names each output after a barcode of the kit or a sample of the sheet (DEMUX-SHARED-NAME-CASE-FOLD).
+        try Self.requireNamesApartBeyondCase(config.barcodeKit.barcodes.map(\.id))
+        try Self.requireNamesApartBeyondCase(
+            config.sampleAssignments.map { ONTPacBioBarcodeSampleNameResolver.sanitizedSampleIdentifier($0.sampleID) }
+        )
         try Self.requireVerifiedKitSequences(of: config.barcodeKit)
         let inputFASTQ = resolveInputFASTQ(config.inputURL)
         guard FileManager.default.fileExists(atPath: inputFASTQ.path) else {
@@ -185,6 +190,21 @@ extension DemultiplexingPipeline {
         } catch DemultiplexError.chanceCheckCannotJudgeKit, DemultiplexError.chanceCheckCannotJudgeKitSearchedAnywhere,
                 DemultiplexError.chanceCheckCannotJudgeKitPairsSearchedAnywhere {
             return true
+        }
+    }
+
+    /// Refuses the first two of `names` that differ only in capital letters, such as the barcodes S1 and s1 of a definition.
+    /// Cutadapt and the bundle writers name each output after its sample, and a Mac disk does not tell such names apart, so
+    /// a run of S1 and s1 made one bundle S1 that held s1's reads, lost S1's and exited 0 (DEMUX-SHARED-NAME-CASE-FOLD,
+    /// PROBE-S row 3). A name given twice is one sample, as a sheet that gives one sample two barcodes gives it.
+    static func requireNamesApartBeyondCase(_ names: [String]) throws {
+        var firstByFolded: [String: String] = [:]
+        for name in names {
+            let folded = name.lowercased()
+            if let first = firstByFolded[folded], first != name {
+                throw DemultiplexError.sampleNamesDifferOnlyInCase(first: first, second: name)
+            }
+            firstByFolded[folded] = name
         }
     }
 
