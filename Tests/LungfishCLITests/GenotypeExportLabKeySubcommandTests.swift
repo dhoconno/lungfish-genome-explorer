@@ -93,7 +93,8 @@ final class GenotypeExportLabKeySubcommandTests: XCTestCase {
         )
         XCTAssertEqual(
             headersByLabel["allele_read_counts"],
-            "animal_id,gs_id,allele,locus_group,unique_reads,passed_unique_reads,passed_alignments"
+            "animal_id,gs_id,allele,locus_group,unique_reads,passed_unique_reads,passed_alignments,"
+                + "sample_unique_retained_reads"
         )
         XCTAssertEqual(
             headersByLabel["overrides"],
@@ -179,6 +180,85 @@ final class GenotypeExportLabKeySubcommandTests: XCTestCase {
         )
         let alleleLines = alleleContent.split(separator: "\n").map(String.init)
         XCTAssertEqual(alleleLines.count, 4, "header + 3 call rows")
+    }
+
+    // MARK: - Allele read counts (LABKEY-UNIQUE-READS-SAMPLE-TOTAL)
+
+    /// The lab's LabKey reads `unique_reads` as the reads that support each
+    /// allele. AnimalA's two alleles have 39 and 30 supporting reads, and the
+    /// sample's retained unique reads are 46, which goes in a column named
+    /// for the sample total.
+    func testAlleleReadCountsWriteEachAllelesSupportingReadsInUniqueReads() throws {
+        let root = try TestTempDirectory.make(prefix: "labkey-allele-reads")
+        defer { TestTempDirectory.cleanup(root) }
+        let bundleURL = try makeFixtureBundle(in: root)
+        let outputDir = root.appendingPathComponent("labkey", isDirectory: true)
+        try FileManager.default.createDirectory(at: outputDir, withIntermediateDirectories: true)
+        let exporter = LabKeyExporter(
+            outputDir: outputDir,
+            bundleURL: bundleURL,
+            result: try ONTGenotypeResultBundle.loadResult(from: bundleURL),
+            sidecar: try ONTGenotypeResultBundleData.loadAnnotationSidecarIfPresent(forBundleAt: bundleURL)
+        )
+
+        _ = try exporter.writeAll()
+
+        let rows = try alleleRows(in: outputDir)
+        let uniqueReads = Dictionary(uniqueKeysWithValues: rows.map { ($0["allele"] ?? "", $0["unique_reads"] ?? "") })
+        XCTAssertNotEqual(uniqueReads["01_M1A_A1_063"], uniqueReads["02_M3A_A2_010"])
+        XCTAssertEqual(uniqueReads, ["01_M1A_A1_063": "39", "02_M3A_A2_010": "30", "13_Mafa_DRB1_06": "12"])
+        for row in rows {
+            XCTAssertEqual(row["unique_reads"], row["passed_unique_reads"], "\(row)")
+        }
+        let sampleTotals = Dictionary(uniqueKeysWithValues: rows.map {
+            ($0["allele"] ?? "", $0["sample_unique_retained_reads"] ?? "<no column>")
+        })
+        XCTAssertEqual(sampleTotals, ["01_M1A_A1_063": "46", "02_M3A_A2_010": "46", "13_Mafa_DRB1_06": "4"])
+    }
+
+    /// A result that stores no sample total, such as an older bundle, leaves
+    /// the sample-total cell empty (NULL in LabKey) and never writes an
+    /// allele's own reads there.
+    func testAlleleReadCountsLeaveAMissingSampleTotalEmpty() throws {
+        let root = try TestTempDirectory.make(prefix: "labkey-allele-no-total")
+        defer { TestTempDirectory.cleanup(root) }
+        let bundleURL = root.appendingPathComponent("test.lungfishgenotype", isDirectory: true)
+        try FileManager.default.createDirectory(at: bundleURL, withIntermediateDirectories: true)
+        let outputDir = root.appendingPathComponent("labkey", isDirectory: true)
+        try FileManager.default.createDirectory(at: outputDir, withIntermediateDirectories: true)
+        let exporter = LabKeyExporter(
+            outputDir: outputDir,
+            bundleURL: bundleURL,
+            result: inMemoryResult(
+                bundleURL: bundleURL,
+                calls: [
+                    GenotypeTestFixtures.makeCall(sample: "AnimalA", genotype: "12_M9_B_001_01", reads: 150),
+                    GenotypeTestFixtures.makeCall(sample: "AnimalA", genotype: "12_M9_B_002_01", reads: 20),
+                ],
+                haplotypeAnalysis: persistedAnalysis(haplotypeName: "OldB")
+            ),
+            sidecar: GenotypeAnnotationSidecar.empty(generatedAt: "2026-05-24T00:00:00Z")
+        )
+
+        _ = try exporter.writeAll()
+
+        let rows = try alleleRows(in: outputDir)
+        XCTAssertEqual(rows.map { $0["unique_reads"] }, ["150", "20"])
+        XCTAssertEqual(rows.map { $0["sample_unique_retained_reads"] }, ["", ""])
+    }
+
+    /// The rows of `allele_read_counts.csv`, each keyed by the header. The
+    /// fixture's fields hold no comma or quote.
+    private func alleleRows(in outputDir: URL) throws -> [[String: String]] {
+        let content = try String(
+            contentsOf: outputDir.appendingPathComponent("allele_read_counts.csv"),
+            encoding: .utf8
+        )
+        let lines = content.split(separator: "\n").map {
+            $0.split(separator: ",", omittingEmptySubsequences: false).map(String.init)
+        }
+        let header = try XCTUnwrap(lines.first)
+        return lines.dropFirst().map { Dictionary(uniqueKeysWithValues: zip(header, $0)) }
     }
 
     func testLabKeyExportUsesSidecarActiveCustomHaplotypeDefinition() throws {
