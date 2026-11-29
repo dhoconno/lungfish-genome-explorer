@@ -52,4 +52,12 @@ final class RNASeqCellMapSelectRowTests: XCTestCase {
         XCTAssertEqual(saveReporter.items.first?.initialDetail, "Selecting cells of map1.lungfishrnaseq in UMAP")
         _ = await saving.task.value
     }
+
+    /// The words of a table that is missing or empty after the leaf exited 0 name no command the person never typed. They say
+    /// the table was not written, where the reason is and what to do next.
+    func testTheWordsOfAMissingTableNameNoCommandAndGiveTheNextStep() {
+        let words = RNASeqCellMapSelectWords.tableMissing("selection.tsv")
+        XCTAssertFalse(words.contains("cell-map select"), words)
+        XCTAssertEqual(words, "The table selection.tsv was not written. Open the Operations panel to read the log of this run, then choose the action again.")
+    }
 }
