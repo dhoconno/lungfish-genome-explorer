@@ -15,7 +15,8 @@ struct ExecutorUMICountsSample: Sendable {
     let kept: ExecutorAdoptedOutput
     /// The UMIs umi_tools counted, by gene id. A gene of the set that the table does not list counted none.
     let counts: [String: Int]
-    /// The counting step's lines in the record: the check's words, the extraction share and each `home` file left out.
+    /// The counting step's lines in the record: the check's words, the extraction share, STAR's too-short share and each
+    /// `home` file left out.
     let lines: [String: ParameterValue]
 }
 
@@ -89,6 +90,7 @@ extension ExecutorRunAdoption {
         var lines: [String: ParameterValue] = [
             "umiCheck": .string(try umiCheckWords(run, sample: sample)),
             "umiExtraction": .string(try umiExtractionWords(run, sample: sample)),
+            "starTooShort": .string(try umiTooShortWords(run, sample: sample)),
         ]
         let leftOut = run.homeOutputs.map(\.path).filter { $0 != table.path }
         if !leftOut.isEmpty { lines[RNASeqImportFacts.filesLeftOutKey] = .array(leftOut.map { .string($0) }) }
@@ -161,6 +163,26 @@ extension ExecutorRunAdoption {
         let (output, input) = (read.map(\.output).reduce(0, +), read.map(\.input).reduce(0, +))
         return "umi_tools extract kept \(output) of \(input) read pairs (\(UMIPlanReport.percent(output, of: input))%), the pairs "
             + "whose UMI read starts with the motif, in \(logs.map(\.path).joined(separator: ", "))"
+    }
+
+    /// The share of STAR's input reads it left unmapped as too short, the route's largest loss (8.6 to 34.9% on C9,
+    /// BIO-GU item 5), from the `Log.final.out` of the one STAR run and cut down to one decimal (`UMIPlanReport`).
+    static func umiTooShortWords(_ run: ExecutorAdoptedCountsRun, sample: String) throws -> String {
+        guard let log = run.homeOutputs.first(where: { $0.path == UMIPlan.starLog }) else {
+            throw refusal(
+                "steps", "The plan of the sample \(sample) returns no \(UMIPlan.starLog), so the record could not state the share of "
+                    + "reads STAR left unmapped as too short. Make the plan again with this version of Lungfish, run it, and adopt "
+                    + "the folder it returns."
+            )
+        }
+        let values = UMIPlanReport.starValues((try? Data(contentsOf: log.url)).map { String(decoding: $0, as: UTF8.self) } ?? "")
+        guard let input = values["Number of input reads"].flatMap(Int.init),
+              let short = values["Number of reads unmapped: too short"].flatMap(Int.init) else {
+            throw refusal("steps[\(log.stepIndex)].outputs", "\(log.path) of the sample \(sample) holds no Number of input reads or "
+                + "Number of reads unmapped: too short line.")
+        }
+        let share = UMIPlanReport.percent(short, of: input)
+        return "STAR left \(short) of \(input) input reads unmapped as too short (\(share)%), in \(log.path)"
     }
 
     /// The writer's request of a UMI chain: one gene table of umi_tools' counts in the set's gene order, in UMIs, the
