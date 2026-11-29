@@ -94,8 +94,36 @@ final class ExtractAnnotationsSplicedProbeTests: XCTestCase {
         )
     }
 
-    /// `spliced.lungfishref`: one chromosome and a track with one CDS on two exons on each strand.
-    private func makeSplicedBundle(sequence: String = ExtractAnnotationsSplicedProbeTests.sequence) throws -> URL {
+    /// Lane V1 review (BIO) SF-3: a record of one block is its whole span and header, as before the fix.
+    func testARecordOfOneBlockKeepsItsWholeSpanAndHeader() async throws {
+        let source = try makeSplicedBundle(rows: [
+            ["chr1", "100", "400", "plusGene", "0", "+", "100", "400", "0", "1", "300,", "0,", "gene", "ID=plusGene"],
+            ["chr1", "100", "400", "minusGene", "0", "-", "100", "400", "0", "1", "300,", "0,", "gene", "ID=minusGene"],
+        ])
+        let output = root.appendingPathComponent("genes.lungfishref", isDirectory: true)
+
+        let command = try BundleExtractAnnotationsSubcommand.parse([
+            "--bundle", source.path, "--track", "genes", "--feature-type", "gene",
+            "--output-bundle", output.path, "--quiet",
+        ])
+        try await command.run()
+
+        let extracted = try await ReferenceBundle(url: output)
+        let chromosomes = try XCTUnwrap(extracted.manifest.genome?.chromosomes)
+        let byName = Dictionary(uniqueKeysWithValues: chromosomes.map { ($0.name, $0) })
+        XCTAssertEqual(byName["plusGene"]?.length, 300)
+        XCTAssertEqual(byName["minusGene"]?.length, 300)
+        XCTAssertEqual(byName["plusGene"]?.fastaDescription, "source=chr1:101-400 strand=+")
+        XCTAssertEqual(byName["minusGene"]?.fastaDescription, "source=chr1:101-400 strand=-")
+        let plus = try await extracted.fetchSequence(region: GenomicRegion(chromosome: "plusGene", start: 0, end: 300))
+        XCTAssertEqual(plus, Self.exon1 + Self.intron + Self.exon2, "a record of one block is its whole span")
+        let minus = try await extracted.fetchSequence(region: GenomicRegion(chromosome: "minusGene", start: 0, end: 300))
+        // The reverse complement of A(100)G(100)T(100) is A(100)C(100)T(100).
+        XCTAssertEqual(minus, Self.exon1 + String(repeating: "C", count: 100) + Self.exon2)
+    }
+
+    /// `spliced.lungfishref`: one chromosome and a track with one CDS on two exons on each strand, or the BED12 `rows` given.
+    private func makeSplicedBundle(sequence: String = ExtractAnnotationsSplicedProbeTests.sequence, rows: [[String]]? = nil) throws -> URL {
         let bundleURL = root.appendingPathComponent("spliced.lungfishref", isDirectory: true)
         let genomeDir = bundleURL.appendingPathComponent("genome", isDirectory: true)
         try FileManager.default.createDirectory(at: genomeDir, withIntermediateDirectories: true)
@@ -129,7 +157,7 @@ final class ExtractAnnotationsSplicedProbeTests: XCTestCase {
         let bedURL = annotationsDir.appendingPathComponent("genes.bed")
         let dbURL = annotationsDir.appendingPathComponent("genes.db")
         // BED12 + type + attributes: blocks [100,200) and [300,400), sizes 100,100 and starts 0,200 from 100.
-        let lines = [
+        let lines = rows ?? [
             ["chr1", "100", "400", "plusCDS", "0", "+", "100", "400", "0", "2", "100,100", "0,200", "CDS", "ID=plusCDS"],
             ["chr1", "100", "400", "minusCDS", "0", "-", "100", "400", "0", "2", "100,100", "0,200", "CDS", "ID=minusCDS"],
         ]
