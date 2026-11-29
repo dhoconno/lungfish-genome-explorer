@@ -280,11 +280,11 @@ final class RNASeqExportDesignTests: XCTestCase {
         let deseq2 = RNASeqExportTemplates.deseq2(testsTheFirstTerm())
         let edger = RNASeqExportTemplates.edgerLimmaDream(testsTheFirstTerm())
         let calls = [
-            (deseq2, ["counts <- round(ComBat_seq(counts, batch = coldata[[batch_column]], group = coldata[[tested]],",
-                      "covar_mod = if (length(others) > 0) coldata[, others, drop = FALSE] else NULL))",
+            (deseq2, ["counts <- round(with_treatment(ComBat_seq(counts, batch = coldata[[batch_column]], group = coldata[[tested]],",
+                      "covar_mod = if (length(others) > 0) coldata[, others, drop = FALSE] else NULL)))",
                       "storage.mode(counts) <- \"integer\""]),
-            (edger, ["counts <- ComBat_seq(counts, batch = coldata[[batch_column]], group = coldata[[tested]],",
-                     "covar_mod = if (length(others) > 0) coldata[, others, drop = FALSE] else NULL)"]),
+            (edger, ["counts <- with_treatment(ComBat_seq(counts, batch = coldata[[batch_column]], group = coldata[[tested]],",
+                     "covar_mod = if (length(others) > 0) coldata[, others, drop = FALSE] else NULL))"]),
         ]
         for (text, call) in calls {
             XCTAssertFalse(text.contains("group = coldata[[design_terms[length(design_terms)]]]"), text)
@@ -517,7 +517,25 @@ final class RNASeqExportDesignTests: XCTestCase {
         // DESeq2 holds the shared check, so it holds the helper once too.
         let deseq2 = lines(RNASeqExportTemplates.deseq2(testsTheFirstTerm()))
         XCTAssertEqual(deseq2.filter { $0 == helper }.count, 1)
-        XCTAssertTrue(deseq2.contains("res <- results(dds, contrast = cn, alpha = padj_cutoff)"))
+        XCTAssertTrue(deseq2.contains("res <- with_treatment(results(dds, contrast = cn, alpha = padj_cutoff))"))
+    }
+
+    /// Codex R3-3: every model the scripts build runs under treatment coding, whatever contrast the R session sets. contr.SAS made
+    /// DESeq2 report y - z as y over x, and a one-column batch contrast moved sva's ranks and count. ComBat-seq builds its group and
+    /// covariate model too. RNASeqExportCodingConformanceTests runs DESeq2, sva and dream under such contrasts with the real R.
+    func testEveryModelTheScriptsBuildRunsUnderTreatmentCoding() {
+        let calls = ["model.matrix(", "DESeqDataSetFromMatrix(", "DESeq(dds", "results(dds", "lfcShrink(", "ComBat_seq(", "voomWithDreamWeights(", "dream(vobj"]
+        for step in [Step.none, .combatSeq, .sva] {
+            for text in [RNASeqExportTemplates.deseq2(testsTheFirstTerm(step)), RNASeqExportTemplates.edgerLimmaDream(testsTheFirstTerm(step))] {
+                for line in lines(text) where !line.hasPrefix("#") {
+                    for call in calls {
+                        guard let at = line.range(of: call) else { continue }
+                        let wrapped = line.range(of: "with_treatment(").map { $0.lowerBound < at.lowerBound } ?? false
+                        XCTAssertTrue(wrapped, "\(step): \(call) outside with_treatment in \(line)")
+                    }
+                }
+            }
+        }
     }
 
     /// Codex R1-2nd point 3, which R1 applied to the joint stop: with the batch out of the model a comparison holds the batch's

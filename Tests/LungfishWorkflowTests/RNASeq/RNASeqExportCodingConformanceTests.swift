@@ -226,6 +226,95 @@ final class RNASeqExportCodingConformanceTests: RNASeqExportTestCase {
         }
     }
 
+    /// Codex R3-3: under contr.SAS, z is the reference, so DESeq2 fitted ay as y - z, named it a_y_vs_x from the first level, and
+    /// results(contrast = c("a", "y", "x")) gave it with no error. The generated DESeq2 lines, from the dataset to results(), must
+    /// give y over x, a log2 fold change of 1 for g1-g20 against g41-g60, and leave the session's setting as it was.
+    func testUnderSASCodingDESeq2GivesTheRequestedDifference() throws {
+        let deseq2 = RNASeqExportTemplates.deseq2(RNASeqExportSettings(design: ["a"], contrasts: [.init(factor: "a", numerator: "y", denominator: "x")]))
+            .split(separator: "\n", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+        let from = try XCTUnwrap(deseq2.firstIndex { $0.hasPrefix("dds <- ") })
+        let to = try XCTUnwrap(deseq2.firstIndex { $0.hasPrefix("res <- ") })
+        let section = deseq2[from...to].joined(separator: "\n")
+        let helpers = try helper
+        let text = """
+        options(contrasts = c("contr.SAS", "contr.poly"))
+        if (!requireNamespace("DESeq2", quietly = TRUE)) {
+        cat("deseq2 skipped\\n")
+        quit(status = 0)
+        }
+        suppressPackageStartupMessages(library(DESeq2))
+        \(helpers)
+        set.seed(3)
+        coldata <- data.frame(a = factor(rep(c("x", "y", "z"), 4)), row.names = paste0("s", 1:12))
+        mu <- 500 * 2^outer(rep(c(1, 0), c(20, 40)), c(x = 0, y = 1, z = 2)[as.character(coldata$a)])
+        counts <- matrix(as.integer(rnbinom(60 * 12, mu = mu, size = 50)), 60, 12, dimnames = list(paste0("g", 1:60), rownames(coldata)))
+        host <- rep(TRUE, 60)
+        model_terms <- "a"
+        padj_cutoff <- 0.05
+        contrasts <- list(c("a", "y", "x"))
+        \(section)
+        cat(sprintf("deseq2 %.3f\\n", mean(res$log2FoldChange[1:20]) - mean(res$log2FoldChange[41:60])))
+        }
+        cat(sprintf("session %s\\n", getOption("contrasts")[1]))
+
+        """
+        let run = try runR(text, name: "sas")
+        print("R SAS run:\n\(run.output)")
+        if run.output.contains("deseq2 skipped") {
+            try ToolAvailability.skipOrFail("DESeq2 is missing at \(rscript.path). Set LGE_RNASEQ_ENV to an environment with it.")
+        }
+        XCTAssertEqual(run.status, 0, run.output)
+        XCTAssertTrue(run.output.contains("session contr.SAS\n"), run.output)
+        let value = run.output.split(separator: "\n").first { $0.hasPrefix("deseq2 ") }.flatMap { Double($0.split(separator: " ")[1]) }
+        XCTAssertGreaterThan(value ?? -9, 0.5, run.output)
+    }
+
+    /// Codex R3-3: a session contrast that gives a three-level batch one column took the ranks of sva's full and null models from
+    /// 4 and 3 to 3 and 2, and num.sv found 1 surrogate variable where treatment coding finds 2. The generated sva lines of
+    /// edger-limma-dream.R, run in the session and run under treatment coding, must give the same count and ranks.
+    func testUnderAContrastThatGivesTheBatchOneColumnSvaKeepsItsRanksAndCount() throws {
+        let from = try XCTUnwrap(lines.firstIndex { $0.hasPrefix("norm <- cpm(") })
+        let to = try XCTUnwrap(lines.firstIndex { $0.hasPrefix("n_sv <- num.sv(") })
+        let section = lines[from...to].joined(separator: "\n")
+        let helpers = try helper
+        let text = """
+        contr.one <- function(n, contrasts = TRUE, sparse = FALSE) {
+        levs <- if (is.numeric(n) && length(n) == 1L) as.character(seq_len(n)) else n
+        matrix(seq_along(levs) - 1, ncol = 1, dimnames = list(levs, NULL))
+        }
+        if (!requireNamespace("sva", quietly = TRUE) || !requireNamespace("edgeR", quietly = TRUE)) {
+        cat("sva skipped\\n")
+        quit(status = 0)
+        }
+        suppressPackageStartupMessages({ library(edgeR); library(sva) })
+        \(helpers)
+        set.seed(5)
+        coldata <- data.frame(batch = factor(rep(c("b1", "b2", "b3"), each = 4)), a = factor(rep(c("x", "y"), 6)))
+        batch_column <- "batch"
+        design_terms <- "a"
+        n <- 500
+        shift <- matrix(rnorm(n * 3), n, 3)[, as.integer(coldata$batch)] + outer(rnorm(n), rnorm(12))
+        counts <- matrix(rnbinom(n * 12, mu = 200 * 2^(shift + outer(rep(c(1, 0), c(50, n - 50)), coldata$a == "y")), size = 20), n, 12)
+        host <- rep(TRUE, n)
+        run <- function() {
+        \(section)
+        c(n_sv, qr(mod)$rank, qr(mod0)$rank)
+        }
+        treatment <- with_treatment(run())
+        options(contrasts = c("contr.one", "contr.poly"))
+        session <- run()
+        cat(sprintf("sva treatment %s, session %s: %s\\n", paste(treatment, collapse = " "), paste(session, collapse = " "), if (identical(treatment, session)) "same" else "differs"))
+
+        """
+        let run = try runR(text, name: "sva")
+        print("R sva run:\n\(run.output)")
+        if run.output.contains("sva skipped") {
+            try ToolAvailability.skipOrFail("sva or edgeR is missing at \(rscript.path). Set LGE_RNASEQ_ENV to an environment with both.")
+        }
+        XCTAssertEqual(run.status, 0, run.output)
+        XCTAssertTrue(run.output.contains(": same\n"), run.output)
+    }
+
     /// On designs with no name clash, in either term order and with either level as the reference, the index the fit loop takes
     /// is the place of paste0(factor, level) among limma's fitted coefficients, and the dream loop's is that among dream's.
     func testTheTestedIndexIsTheNamedColumnOfTheFittedCoefficients() throws {
