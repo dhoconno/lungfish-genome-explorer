@@ -24,7 +24,8 @@ OPTIONS:
                           A tab-separated sheet with a sample column. Its other
                           columns join samples.tsv
   --design <design>       A column of samples.tsv that enters the model. Repeat
-                          it, and the last one is the tested factor
+                          it for more columns. Each --contrast names the factor
+                          it tests
   --contrast <contrast>   FACTOR:NUMERATOR:DENOMINATOR, such as group:TB:HIV.
                           Repeat it for more contrasts
   --padj-cutoff <padj-cutoff>

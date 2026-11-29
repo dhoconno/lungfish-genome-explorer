@@ -10,26 +10,38 @@ import Foundation
 
 extension RNASeqExportTemplates {
     public static func edgerLimmaDream(_ s: RNASeqExportSettings, minimumAnimals: Int? = nil) -> String {
-        let batch = s.batchCorrection == .none ? "" : """
+        // Every export holds the batch block and runs it only when batch_step is not none, as in deseq2.R.
+        let batch = """
         \(checkBlock)
-        check_batch_design(coldata, design_terms, batch_column, batch_step)
-        suppressPackageStartupMessages(library(sva))
-        if (batch_step == "combat-seq") {
-          counts <- ComBat_seq(counts, batch = coldata[[batch_column]], group = coldata[[design_terms[length(design_terms)]]])
-        } else {
-          # sva: surrogate variables with the design as the full model and the batch as the null model.
-          norm <- cpm(counts[host, , drop = FALSE], log = FALSE)
-          norm <- norm[rowMeans(norm) > 1, , drop = FALSE]
-          mod  <- model.matrix(as.formula(paste("~", paste(c(batch_column, design_terms), collapse = " + "))), coldata)
-          mod0 <- model.matrix(as.formula(paste("~", batch_column)), coldata)
-          n_sv <- num.sv(norm, mod, method = "be", seed = 1)   # "be" permutes at random, so a seed fixes the count
-          if (n_sv > 0) {
-            sv <- svaseq(norm, mod, mod0, n.sv = n_sv)$sv
-            for (i in seq_len(ncol(sv))) coldata[[paste0("SV", i)]] <- sv[, i]
+        \(overlapBlock)
+        if (batch_step != "none") {
+          check_batch_design(coldata, design_terms, batch_column, batch_step)
+          check_batch_overlap(coldata, design_terms, batch_column, contrasts, batch_step)
+          suppressPackageStartupMessages(library(sva))
+          if (batch_step == "combat-seq") {
+            # ComBat-seq keeps every design term: the factor the first contrast tests as group, the other terms as covariates.
+            tested <- contrasts[[1]][1]
+            others <- setdiff(design_terms, c(tested, batch_column))
+            counts <- ComBat_seq(counts, batch = coldata[[batch_column]], group = coldata[[tested]],
+                                 covar_mod = if (length(others) > 0) coldata[, others, drop = FALSE] else NULL)
+            # The adjusted counts keep no trace of the batch taken out, so the batch stays in the model and the p-values allow for it.
+            # They can still run a little low. The batch in design_terms with batch_step "none" is the stricter fit.
+            model_terms <- c(batch_column, design_terms)
           } else {
-            message("sva found no surrogate variables, so the model holds the batch and the design only.")
+            # sva: surrogate variables with the design as the full model and the batch as the null model.
+            norm <- cpm(counts[host, , drop = FALSE], log = FALSE)
+            norm <- norm[rowMeans(norm) > 1, , drop = FALSE]
+            mod  <- model.matrix(as.formula(paste("~", paste(c(batch_column, design_terms), collapse = " + "))), coldata)
+            mod0 <- model.matrix(as.formula(paste("~", batch_column)), coldata)
+            n_sv <- num.sv(norm, mod, method = "be", seed = 1)   # "be" permutes at random, so a seed fixes the count
+            if (n_sv > 0) {
+              sv <- svaseq(norm, mod, mod0, n.sv = n_sv)$sv
+              for (i in seq_len(ncol(sv))) coldata[[paste0("SV", i)]] <- sv[, i]
+            } else {
+              message("sva found no surrogate variables, so the model holds the batch and the design only.")
+            }
+            model_terms <- c(batch_column, colnames(coldata)[grepl("^SV[0-9]+$", colnames(coldata))], design_terms)
           }
-          model_terms <- c(batch_column, colnames(coldata)[grepl("^SV[0-9]+$", colnames(coldata))], design_terms)
         }
 
         """
@@ -47,7 +59,8 @@ extension RNASeqExportTemplates {
         host_y <- calcNormFactors(DGEList(counts[host, , drop = FALSE]))
         y$samples$lib.size <- host_y$samples$lib.size
         y$samples$norm.factors <- host_y$samples$norm.factors
-        keep <- filterByExpr(y, group = coldata[[design_terms[length(design_terms)]]]) | !host
+        # The filter keeps a gene expressed in the smallest group a contrast compares, so its group is the contrasted factors.
+        keep <- filterByExpr(y, group = interaction(coldata[, unique(vapply(contrasts, function(cn) cn[1], "")), drop = FALSE], drop = TRUE)) | !host
         design_formula <- as.formula(paste("~", paste(unique(model_terms), collapse = " + ")))
         report <- function(table, name, p, lfc) {
           deg <- !is.na(table[[p]]) & table[[p]] < padj_cutoff

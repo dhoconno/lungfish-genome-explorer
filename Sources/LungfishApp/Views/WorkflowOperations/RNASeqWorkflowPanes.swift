@@ -14,7 +14,7 @@ enum RNASeqPaneWords {
     static let resultsCaption = "One or more .lungfishrnaseq result folders. A single-cell result is exported alone. The results must come from one route and one reference set."
     static let sampleSheetCaption = "A tab-separated sheet with a sample column. Its other columns join samples.tsv."
     static let exportFolderCaption = "The new folder to write inside the output directory. It must not exist."
-    static let designCaption = "A column of samples.tsv that enters the model. Separate more than one with commas, and the last one is the tested factor."
+    static let designCaption = "A column of samples.tsv that enters the model. Separate more than one with commas. Each contrast names the factor it tests."
     static let contrastCaption = "FACTOR:NUMERATOR:DENOMINATOR, such as group:TB:HIV. Put each contrast on its own line."
     static let batchCaption = "The column of samples.tsv that names each sample's batch, used for batch correction."
     static let singleCellCaption = "Choose a .lungfishrnaseq folder."

@@ -22,7 +22,7 @@ public enum RNASeqExportTemplates {
         # ---- Settings written by the export. Edit them here and run the script again. ----
         padj_cutoff <- \#(s.padjCutoff)   # the adjusted p-value cutoff you picked
         lfc_bar <- \#(s.lfcBar.map { "\($0)" } ?? "NULL")   # a bar on the MLE log2 fold change, NULL for none
-        design_terms <- c(\#(terms))   # columns of samples.tsv in the model, the last one is the tested factor
+        design_terms <- c(\#(terms))   # columns of samples.tsv in the model. Each contrast below names the factor it tests
         contrasts <- list(\#(contrasts))   # factor, numerator level, denominator level
         batch_column <- \#(s.batch.map(rString) ?? "NULL")
         batch_step <- "\#(s.batchCorrection.rawValue)"   # none, combat-seq or sva
@@ -50,6 +50,7 @@ public enum RNASeqExportTemplates {
     /// The check both templates run before a batch step, as the export ran it in Swift.
     static let checkBlock = #"""
     check_batch_design <- function(coldata, design_terms, batch_column, step) {
+      if (is.null(batch_column)) stop(step, " needs batch_column, the column of samples.tsv that names each sample's batch. Set it in the settings above.", call. = FALSE)
       batch <- as.character(coldata[[batch_column]])
       if (anyNA(batch) || any(batch == "") || length(unique(batch)) < 2) {
         stop(step, " needs a batch column with two or more batches and no empty cell, and ", batch_column, " has not.", call. = FALSE)
@@ -75,6 +76,39 @@ public enum RNASeqExportTemplates {
           }
           stop(step, " cannot run on the batch column ", batch_column, " with the design ~ ", batch_column, " + ", paste(design_terms, collapse = " + "), ". ",
                paste(found, collapse = ". "), ". ", reason, "Use a batch that crosses the levels of ", term, ", or set batch_step to \"none\".", call. = FALSE)
+        }
+      }
+    }
+    """#
+
+    /// The overlap check of `SCR2/rulings/RNASEQ-S1.md` Q2, written after `checkBlock` and run after `check_batch_design`. It stops
+    /// when the batch and all design terms lose rank together, which the per-term check cannot see, and prints a message for each
+    /// contrast whose comparison the batch in the model costs a third or more of its precision.
+    static let overlapBlock = #"""
+    # How much the batch in the model costs each contrast: the variance of its coefficient with the batch over that without.
+    check_batch_overlap <- function(coldata, design_terms, batch_column, contrasts, step) {
+      terms <- unique(c(batch_column, design_terms))
+      joint <- model.matrix(as.formula(paste("~", paste(terms, collapse = " + "))), coldata)
+      alone <- model.matrix(as.formula(paste("~", paste(design_terms, collapse = " + "))), coldata)
+      if (qr(alone)$rank < ncol(alone)) return(invisible(NULL))   # the design alone has no fit, and DESeq2 and edgeR say so
+      if (qr(joint)$rank < ncol(joint)) {
+        stop(step, " cannot run on the batch column ", batch_column, " with the design ~ ", paste(terms, collapse = " + "), ". ",
+             "Together the design terms take up a difference between the batches, so no model can tell the batch apart from them. ",
+             "Use a batch that crosses the levels of the design, or set batch_step to \"none\".", call. = FALSE)
+      }
+      for (cn in contrasts) {
+        cd <- coldata
+        cd[[cn[1]]] <- relevel(factor(cd[[cn[1]]]), ref = cn[3])
+        coef <- paste0(cn[1], cn[2])
+        with_batch <- solve(crossprod(model.matrix(as.formula(paste("~", paste(terms, collapse = " + "))), cd)))[coef, coef]
+        without <- solve(crossprod(model.matrix(as.formula(paste("~", paste(design_terms, collapse = " + "))), cd)))[coef, coef]
+        cost <- with_batch / without
+        if (cost >= 1.5) {
+          held <- table(cd[[batch_column]], cd[[cn[1]]])[, c(cn[2], cn[3]), drop = FALSE]
+          parts <- sprintf("the batch %s holds %d %s and %d %s", rownames(held), held[, 1], cn[2], held[, 2], cn[3])
+          where <- if (length(parts) > 1) paste0(paste(parts[-length(parts)], collapse = ", "), ", and ", parts[length(parts)]) else parts
+          message(sprintf("%s: the batch column %s overlaps %s, since %s. With the batch in the model, this comparison is as precise as %.1f of the %d samples would be in batches that cross %s, so fewer genes pass than the samples suggest.",
+                          paste(cn, collapse = "_"), batch_column, cn[1], where, nrow(cd) / cost, nrow(cd), cn[1]))
         }
       }
     }
@@ -130,28 +164,39 @@ public enum RNASeqExportTemplates {
     }
 
     public static func deseq2(_ s: RNASeqExportSettings, minimumAnimals: Int? = nil) -> String {
-        let batch = s.batchCorrection == .none ? "" : """
+        // Every export holds the batch block and runs it only when batch_step is not none, so an edit of the setting does what it says.
+        let batch = """
         \(checkBlock)
-        check_batch_design(coldata, design_terms, batch_column, batch_step)
-        suppressPackageStartupMessages(library(sva))
-        model_terms <- design_terms
-        if (batch_step == "combat-seq") {
-          counts <- round(ComBat_seq(counts, batch = coldata[[batch_column]], group = coldata[[design_terms[length(design_terms)]]]))
-          storage.mode(counts) <- "integer"
-        } else {
-          # sva: surrogate variables with the design as the full model and the batch as the null model.
-          norm <- counts(estimateSizeFactors(DESeqDataSetFromMatrix(counts, coldata, ~ 1), controlGenes = which(host)), normalized = TRUE)
-          norm <- norm[rowMeans(norm) > 1, , drop = FALSE]
-          mod  <- model.matrix(as.formula(paste("~", paste(c(batch_column, design_terms), collapse = " + "))), coldata)
-          mod0 <- model.matrix(as.formula(paste("~", batch_column)), coldata)
-          n_sv <- num.sv(norm, mod, method = "be", seed = 1)   # "be" permutes at random, so a seed fixes the count
-          if (n_sv > 0) {
-            sv <- svaseq(norm, mod, mod0, n.sv = n_sv)$sv
-            for (i in seq_len(ncol(sv))) coldata[[paste0("SV", i)]] <- sv[, i]
+        \(overlapBlock)
+        if (batch_step != "none") {
+          check_batch_design(coldata, design_terms, batch_column, batch_step)
+          check_batch_overlap(coldata, design_terms, batch_column, contrasts, batch_step)
+          suppressPackageStartupMessages(library(sva))
+          if (batch_step == "combat-seq") {
+            # ComBat-seq keeps every design term: the factor the first contrast tests as group, the other terms as covariates.
+            tested <- contrasts[[1]][1]
+            others <- setdiff(design_terms, c(tested, batch_column))
+            counts <- round(ComBat_seq(counts, batch = coldata[[batch_column]], group = coldata[[tested]],
+                                       covar_mod = if (length(others) > 0) coldata[, others, drop = FALSE] else NULL))
+            storage.mode(counts) <- "integer"
+            # The adjusted counts keep no trace of the batch taken out, so the batch stays in the model and the p-values allow for it.
+            # They can still run a little low. The batch in design_terms with batch_step "none" is the stricter fit.
+            model_terms <- c(batch_column, design_terms)
           } else {
-            message("sva found no surrogate variables, so the model holds the batch and the design only.")
+            # sva: surrogate variables with the design as the full model and the batch as the null model.
+            norm <- counts(estimateSizeFactors(DESeqDataSetFromMatrix(counts, coldata, ~ 1), controlGenes = which(host)), normalized = TRUE)
+            norm <- norm[rowMeans(norm) > 1, , drop = FALSE]
+            mod  <- model.matrix(as.formula(paste("~", paste(c(batch_column, design_terms), collapse = " + "))), coldata)
+            mod0 <- model.matrix(as.formula(paste("~", batch_column)), coldata)
+            n_sv <- num.sv(norm, mod, method = "be", seed = 1)   # "be" permutes at random, so a seed fixes the count
+            if (n_sv > 0) {
+              sv <- svaseq(norm, mod, mod0, n.sv = n_sv)$sv
+              for (i in seq_len(ncol(sv))) coldata[[paste0("SV", i)]] <- sv[, i]
+            } else {
+              message("sva found no surrogate variables, so the model holds the batch and the design only.")
+            }
+            model_terms <- c(batch_column, colnames(coldata)[grepl("^SV[0-9]+$", colnames(coldata))], design_terms)
           }
-          model_terms <- c(batch_column, colnames(coldata)[grepl("^SV[0-9]+$", colnames(coldata))], design_terms)
         }
 
         """

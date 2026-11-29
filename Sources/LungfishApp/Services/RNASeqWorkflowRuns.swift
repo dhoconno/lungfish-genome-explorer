@@ -14,7 +14,7 @@ enum RNASeqExportDefaults {
     static let padjCutoff = 0.05
     /// The cutoff and `alpha` are one number (`docs/formats/rnaseq-bundle.md`, Design, cutoff and alpha).
     static let cutoffHelp = "The adjusted p-value cutoff, which is also alpha in DESeq2's results()"
-    static let designHelp = "A column of samples.tsv that enters the model. Repeat it, and the last one is the tested factor"
+    static let designHelp = "A column of samples.tsv that enters the model. Repeat it for more columns. Each --contrast names the factor it tests"
     static let contrastHelp = "FACTOR:NUMERATOR:DENOMINATOR, such as group:TB:HIV. Repeat it for more contrasts"
     static let lfcBarHelp = "A bar on the absolute log2 fold change. None by default"
     static let batchHelp = "The column of samples.tsv that names each sample's batch, for --batch-correction"
@@ -54,7 +54,7 @@ struct RNASeqExportRunRequest: Sendable, Equatable {
     var resultURLs: [URL]
     var outputURL: URL
     var sampleSheetURL: URL?
-    /// `--design`, repeated. The last one is the tested factor.
+    /// `--design`, repeated. Each contrast names the factor it tests.
     var design: [String] = []
     /// `--contrast FACTOR:NUMERATOR:DENOMINATOR`, repeated.
     var contrasts: [String] = []

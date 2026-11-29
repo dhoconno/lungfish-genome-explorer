@@ -86,7 +86,8 @@ public enum RNASeqExportDesignCheck {
         guard let batches = samples.values(of: batch), !batches.contains("") else {
             throw RNASeqExportRefusal("The batch column \(batch) is missing from samples.tsv or has an empty cell. Its columns are \(samples.columns.joined(separator: ", ")).")
         }
-        if step == .sva { try requireRName(batch, role: "batch column", flag: "--batch") }
+        // Both steps keep the batch in the model formula (RNASEQ-S1 fix B), so its name must be one R can read.
+        try requireRName(batch, role: "batch column", flag: "--batch")
         guard !settings.design.isEmpty else {
             throw RNASeqExportRefusal("--batch-correction \(step.rawValue) needs --design, so the correction can leave the tested difference alone.")
         }
