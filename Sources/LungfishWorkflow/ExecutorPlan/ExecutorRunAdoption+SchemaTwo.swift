@@ -43,9 +43,10 @@ extension ExecutorRunAdoption {
     static let indexAdoptCommand = "lungfish-cli rnaseq index-adopt"
 
     /// The checks of a run of a schema 2 plan that makes counts, in order: the checks every run takes, the plan's kind,
-    /// one succeeded step for each planned step in the plan's order, each output as the plan names it, and each setting
-    /// in the argv of the step it changes. The step check is the FASTQ adopt's own, whose storage and Q20 rows name kinds
-    /// that no schema 2 plan holds. It reads no `staged` or `stays` file and writes nothing.
+    /// one succeeded step for each planned step in the plan's order, each output as the plan names it, the record's
+    /// payloads against the `home` outputs, and each setting in the argv of the step it changes. The step check is the
+    /// FASTQ adopt's own, whose storage and Q20 rows name kinds that no schema 2 plan holds. It reads no `staged` or
+    /// `stays` file and writes nothing.
     static func checkCounts(
         _ folder: URL, policy: ExecutorAdoptPolicy
     ) throws(ExecutorAdoptRefusal) -> ExecutorAdoptedCountsRun {
@@ -54,6 +55,7 @@ extension ExecutorRunAdoption {
         let (pipeline, route) = try countsIdentity(of: plan)
         try checkSteps(record, plan: plan)
         let homeOutputs = try checkOutputs(record, plan: plan, resolver: checked.resolver)
+        try checkPayloads(record, home: homeOutputs)
         let counting = countingStepIndices(of: plan, route: route)
         try checkSettingsInArgv(record, plan: plan, route: route, counting: counting)
         return ExecutorAdoptedCountsRun(
@@ -148,6 +150,28 @@ extension ExecutorRunAdoption {
             }
         }
         return home
+    }
+
+    /// A schema 2 record's `payloads` are the `home` outputs of its tool steps, each once, as the executor writes them
+    /// (`PlanRunner.homePayloads`). A record whose payloads are another set of files than the outputs just verified is
+    /// refused, with the first payload that no output matches or the first output that no payload names.
+    static func checkPayloads(_ record: ExecutorRunRecord, home: [ExecutorAdoptedOutput]) throws(ExecutorAdoptRefusal) {
+        var unnamed = home.map(\.path)
+        for (position, payload) in record.payloads.enumerated() {
+            let path = payload.relativePath
+            guard let at = unnamed.firstIndex(of: path) else {
+                throw refusal(
+                    "payloads[\(position)]",
+                    home.contains { $0.path == path }
+                        ? "The run record names the payload \(path) more than once, and the plan returns it home once."
+                        : "The run record names the payload \(path), which no step of the plan returns home."
+                )
+            }
+            unnamed.remove(at: at)
+        }
+        if let path = unnamed.first {
+            throw refusal("payloads", "The run record names no payload for the output \(path), which the plan returns home.")
+        }
     }
 
     private static func outputSentence(_ error: PlanResourceRefusal, path: String, step: String) -> String {
