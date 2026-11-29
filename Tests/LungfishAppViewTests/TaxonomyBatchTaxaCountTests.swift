@@ -1,0 +1,109 @@
+// TaxonomyBatchTaxaCountTests.swift - The Kraken 2 strip and the table give one number of taxa for one batch
+// Copyright (c) 2024 Lungfish Contributors
+// SPDX-License-Identifier: MIT
+
+import AppKit
+import XCTest
+@testable import LungfishIO
+@testable import LungfishTaxonomyUI
+
+/// Backlog lane Q4 (sweep walk row W10).
+///
+/// The walk of 2026-11-28 opened the two-sample batch `kraken2-batch-2026-10-24T07-09-54`. The strip read `Taxa 423` and the
+/// table read `424 taxa`. The database holds 423 rows (321 and 102, the root row of each sample among them). A pick of both
+/// samples draws a merged tree whose root is a stand-in above the two sample rows. The table never draws that root and no
+/// sample holds it, yet the label counted it. The fixture below has the same shape in small, two samples of four rows each.
+@MainActor
+final class TaxonomyBatchTaxaCountTests: XCTestCase {
+
+    private static let first = "SRR12486983"
+    private static let second = "SRR12486989"
+
+    /// Kept alive for the test, since a view controller's window is only referenced weakly.
+    private var host: NSWindow?
+
+    private func row(
+        _ sample: String, _ name: String, _ taxId: Int, _ rank: String, _ rankName: String,
+        clade: Int, parent: Int?, depth: Int
+    ) -> Kraken2ClassificationRow {
+        Kraken2ClassificationRow(
+            sample: sample, taxonName: name, taxId: taxId, rank: rank, rankDisplayName: rankName,
+            readsDirect: clade, readsClade: clade, percentage: 10, parentTaxId: parent,
+            depth: depth, fractionDirect: 0
+        )
+    }
+
+    /// Opens a batch of two samples, each with a root, a domain and two species. Both samples hold Influenza A virus.
+    private func openBatch() throws -> TaxonomyViewController {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("KrakenTaxaCount-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        var rows: [Kraken2ClassificationRow] = []
+        var metadata: [String: String] = [:]
+        let others = [
+            (Self.first, "Severe acute respiratory syndrome coronavirus 2", 2697049),
+            (Self.second, "Human betaherpesvirus 5", 10359),
+        ]
+        for (sample, otherName, otherTaxId) in others {
+            rows += [
+                row(sample, "root", 1, "R", "Root", clade: 400, parent: nil, depth: 0),
+                row(sample, "Viruses", 10239, "D", "Domain", clade: 400, parent: 1, depth: 1),
+                row(sample, otherName, otherTaxId, "S", "Species", clade: 200, parent: 10239, depth: 2),
+                row(sample, "Influenza A virus", 11320, "S", "Species", clade: 200, parent: 10239, depth: 2),
+            ]
+            metadata["total_reads_\(sample)"] = "1000"
+            metadata["classified_reads_\(sample)"] = "400"
+            metadata["unclassified_reads_\(sample)"] = "600"
+        }
+        let db = try Kraken2Database.create(at: dir.appendingPathComponent("kraken2.sqlite"), rows: rows, metadata: metadata)
+        let vc = TaxonomyViewController()
+        isolateLayouts(vc)
+        _ = vc.view
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
+            styleMask: [.titled], backing: .buffered, defer: false
+        )
+        window.contentView = NSView(frame: window.frame)
+        window.contentView?.addSubview(vc.view)
+        host = window
+        vc.batchURL = dir
+        vc.configureFromDatabase(db)
+        return vc
+    }
+
+    /// The strip's Taxa card holds the rows of the database, and the table's label holds the same number.
+    func testTheTableCountsTheRowsTheStripCountsForTwoSamples() throws {
+        let vc = try openBatch()
+
+        let strip = vc.testSummaryBar.cards.first(where: { $0.label == "Taxa" })?.value
+
+        XCTAssertEqual(strip, "8", "two samples of four rows each")
+        XCTAssertEqual(
+            vc.testTableView.testingCountLabelText, TaxonomyTableView.countLabelText(filtered: nil, total: 8),
+            "the table counted a row that no sample holds"
+        )
+    }
+
+    /// A filter counts its rows out of the same total, and the stand-in root is no row of its own.
+    func testAFilterCountsOutOfTheSameTotal() throws {
+        let vc = try openBatch()
+
+        vc.testTableView.testingSetFilterText("Influenza")
+
+        // The two matches, the two domain rows above them and the two sample rows.
+        XCTAssertEqual(
+            vc.testTableView.testingCountLabelText, TaxonomyTableView.countLabelText(filtered: 6, total: 8),
+            "the filtered count and the total both counted a row that no sample holds"
+        )
+    }
+
+    /// One sample picked is that sample's own tree, which counts its four rows as it always has.
+    func testOneSampleCountsItsOwnRows() throws {
+        let vc = try openBatch()
+
+        vc.samplePickerState?.selectedSamples = [Self.first]
+        vc.applyBatchSampleFilter()
+
+        XCTAssertEqual(vc.testTableView.testingCountLabelText, TaxonomyTableView.countLabelText(filtered: nil, total: 4))
+    }
+}
