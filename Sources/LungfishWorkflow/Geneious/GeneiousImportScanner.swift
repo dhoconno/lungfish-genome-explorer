@@ -340,11 +340,9 @@ public enum GeneiousImportScannerError: LocalizedError, Sendable, Equatable {
         case .temporaryDirectoryRequired:
             return "Scanning a Geneious archive requires a project-local temporary directory."
         case .onlyInlineSequences(let count):
-            let counted = count == 1
-                ? "The 1 sequence in this Geneious export is"
-                : "The \(count) sequences in this Geneious export are"
-            return "Nothing was imported. \(counted) stored inline, a layout Lungfish cannot read yet. "
-                + "Export the sequences from Geneious as GenBank and import that file."
+            let found = count == 1 ? "1 sequence" : "\(count) sequences"
+            return "Nothing was imported. Lungfish found \(found) stored inline in this Geneious export, a layout it "
+                + "cannot read yet. Export the sequences from Geneious as GenBank and import that file."
         }
     }
 }

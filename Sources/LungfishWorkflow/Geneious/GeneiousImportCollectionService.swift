@@ -57,6 +57,28 @@ public struct GeneiousImportCollectionService: Sendable {
             temporaryDirectory: tempRunURL.appendingPathComponent("scan", isDirectory: true)
         )
 
+        let materialized = try materializeSourceIfNeeded(
+            sourceURL: sourceURL,
+            sourceKind: scannedInventory.sourceKind,
+            tempRunURL: tempRunURL
+        )
+        defer { materialized.cleanup() }
+
+        progress?(0.16, "Decoding Geneious sequence payloads...")
+        var inlineSequenceCounts: [String: Int] = [:]
+        let decodedSequenceSets = try GeneiousPackedSequenceExtractor()
+            .extractSequenceSets(rootURL: materialized.rootURL, inlineSequenceCounts: &inlineSequenceCounts)
+
+        // GENEIOUS-INLINE-SEQUENCE-IMPORTS-NOTHING. The import refuses before it makes any output folder when it would
+        // make nothing: no packed sequence, no standalone reference it imports and no artifact it keeps.
+        let inlineSequenceTotal = inlineSequenceCounts.values.reduce(0, +)
+        let importsAReference = options.importStandaloneReferences
+            && scannedInventory.items.contains { $0.kind == .standaloneReferenceSequence }
+        let keepsAnArtifact = options.preserveUnsupportedArtifacts && !scannedInventory.items.isEmpty
+        if inlineSequenceTotal > 0, decodedSequenceSets.isEmpty, !importsAReference, !keepsAnArtifact {
+            throw GeneiousImportScannerError.onlyInlineSequences(count: inlineSequenceTotal)
+        }
+
         let collectionURL = try createCollectionFolder(
             sourceURL: sourceURL,
             projectURL: projectURL,
@@ -81,17 +103,10 @@ public struct GeneiousImportCollectionService: Sendable {
 
         var sourceCopyOutputs: [URL] = []
         if options.preserveRawSource, let rawSourceURL {
-            progress?(0.12, "Preserving original Geneious source...")
+            progress?(0.17, "Preserving original Geneious source...")
             let copied = try preserveRawSource(sourceURL: sourceURL, destinationDirectory: rawSourceURL)
             sourceCopyOutputs.append(copied)
         }
-
-        let materialized = try materializeSourceIfNeeded(
-            sourceURL: sourceURL,
-            sourceKind: scannedInventory.sourceKind,
-            tempRunURL: tempRunURL
-        )
-        defer { materialized.cleanup() }
 
         let replayCommand = Self.replayCommand(sourceURL: sourceURL, projectURL: projectURL, options: options)
         let referenceImportProvenanceContext = ReferenceBundleImportProvenanceContext(
@@ -116,10 +131,6 @@ public struct GeneiousImportCollectionService: Sendable {
         var processedItems: [GeneiousImportItem] = []
         var decodedDestinations: [String: String] = [:]
 
-        progress?(0.16, "Decoding Geneious sequence payloads...")
-        var inlineSequenceCounts: [String: Int] = [:]
-        let decodedSequenceSets = try GeneiousPackedSequenceExtractor()
-            .extractSequenceSets(rootURL: materialized.rootURL, inlineSequenceCounts: &inlineSequenceCounts)
         for (documentPath, count) in inlineSequenceCounts {
             appendUnique(Self.inlineSequenceWarning(count: count, documentPath: documentPath), to: &warnings)
         }
@@ -223,13 +234,6 @@ public struct GeneiousImportCollectionService: Sendable {
             }
 
             processedItems.append(item.copy(lgeDestination: destination))
-        }
-
-        // GENEIOUS-INLINE-SEQUENCE-IMPORTS-NOTHING. An import that would make nothing but an empty collection refuses.
-        let inlineSequenceTotal = inlineSequenceCounts.values.reduce(0, +)
-        if nativeBundleURLs.isEmpty, preservedArtifactURLs.isEmpty, inlineSequenceTotal > 0 {
-            try? FileManager.default.removeItem(at: collectionURL)
-            throw GeneiousImportScannerError.onlyInlineSequences(count: inlineSequenceTotal)
         }
 
         let inventory = GeneiousImportInventory(

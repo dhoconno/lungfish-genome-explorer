@@ -25,7 +25,7 @@ struct GeneiousPackedSequenceExtractor {
 
             var records: [GeneiousDecodedSequenceRecord] = []
             var decodedSidecars = Set<String>()
-            var warnings = parsed.warnings
+            var warnings = parsed.warnings.map { "In \(candidate.relativePath), \($0)" }
 
             for record in parsed.records {
                 guard let fileDataPath = record.charSequenceFileData else { continue }
@@ -788,6 +788,8 @@ private final class GeneiousPackedSequenceXMLParser: NSObject, XMLParserDelegate
         if elementName == "interval", let currentInterval {
             if let interval = currentInterval.makeInterval() {
                 currentAnnotation?.intervals.append(interval)
+            } else {
+                currentAnnotation?.skippedIntervals.append(currentInterval.writtenValues)
             }
             self.currentInterval = nil
         }
@@ -800,6 +802,11 @@ private final class GeneiousPackedSequenceXMLParser: NSObject, XMLParserDelegate
         }
 
         if elementName == "annotation", let currentAnnotation {
+            if let warning = currentAnnotation.skippedIntervalWarning(
+                sequenceName: currentRecord?.displayName ?? "a sequence"
+            ) {
+                document.warnings.append(warning)
+            }
             if let annotation = currentAnnotation.makeAnnotation() {
                 currentRecord?.inlineAnnotations.append(annotation)
             }
@@ -849,9 +856,9 @@ private final class GeneiousPackedSequenceXMLParser: NSObject, XMLParserDelegate
         case .annotationType:
             currentAnnotation?.type = value
         case .intervalMinimumIndex:
-            currentInterval?.minimumIndex = Int(value)
+            currentInterval?.minimumText = value
         case .intervalMaximumIndex:
-            currentInterval?.maximumIndex = Int(value)
+            currentInterval?.maximumText = value
         case .intervalDirection:
             currentInterval?.direction = value
         case .qualifierName:
@@ -890,6 +897,16 @@ private struct ParsedAnnotationBuilder {
     var description = ""
     var intervals: [GeneiousDecodedAnnotationInterval] = []
     var qualifiers: [GeneiousDecodedAnnotationQualifier] = []
+    /// The written values of each interval `makeInterval()` refused.
+    var skippedIntervals: [String] = []
+
+    /// The words for the intervals that are no place on the sequence, which the import leaves out, or nil.
+    func skippedIntervalWarning(sequenceName: String) -> String? {
+        guard !skippedIntervals.isEmpty else { return nil }
+        let left = intervals.isEmpty ? "the feature was" : "that part was"
+        return "the feature \"\(description.isEmpty ? type : description)\" on \(sequenceName) has a position Lungfish "
+            + "cannot place (\(skippedIntervals.joined(separator: ", "))), so \(left) not imported."
+    }
 
     func makeAnnotation() -> GeneiousDecodedAnnotation? {
         guard !intervals.isEmpty else { return nil }
@@ -903,20 +920,21 @@ private struct ParsedAnnotationBuilder {
 }
 
 private struct ParsedAnnotationIntervalBuilder {
-    var minimumIndex: Int?
-    var maximumIndex: Int?
+    var minimumText: String?
+    var maximumText: String?
     var direction = "none"
 
-    /// Geneious writes `minimumIndex` and `maximumIndex` 1-based and inclusive, so each turns 0-based here, as the
-    /// binary sidecar values do in `makeSidecarInterval` (GENEIOUS-XML-INTERVAL-PLUS-ONE).
+    /// Geneious writes `minimumIndex` and `maximumIndex` 1-based and inclusive, with the minimum at or before the
+    /// maximum, so each turns 0-based here, as the binary sidecar values do in `makeSidecarInterval`
+    /// (GENEIOUS-XML-INTERVAL-PLUS-ONE). Any other pair is no place on a sequence and gives nil.
     func makeInterval() -> GeneiousDecodedAnnotationInterval? {
-        guard let minimumIndex, let maximumIndex else { return nil }
-        return GeneiousDecodedAnnotationInterval(
-            minimumIndex: max(0, minimumIndex - 1),
-            maximumIndex: max(0, maximumIndex - 1),
-            direction: direction
-        )
+        guard let minimum = minimumText.flatMap({ Int($0) }), let maximum = maximumText.flatMap({ Int($0) }),
+              minimum >= 1, minimum <= maximum else { return nil }
+        return GeneiousDecodedAnnotationInterval(minimumIndex: minimum - 1, maximumIndex: maximum - 1, direction: direction)
     }
+
+    /// The two values as the XML wrote them, for the warning that names a skipped interval.
+    var writtenValues: String { "\(minimumText ?? "none")..\(maximumText ?? "none")" }
 }
 
 private struct ParsedAnnotationQualifierBuilder {
