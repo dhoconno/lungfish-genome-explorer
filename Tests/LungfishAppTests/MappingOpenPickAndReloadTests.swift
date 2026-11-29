@@ -1,10 +1,12 @@
-// MappingOpenPickAndReloadTests.swift - A click on a mapping result's selected first row, and its loading words
+// MappingOpenPickAndReloadTests.swift - A mapping result's open, a click on its first row, and its loading words
 // Copyright (c) 2026 Lungfish Contributors
 // SPDX-License-Identifier: MIT
 //
-// Lane W7-7 of backlog zero 2026-11-29. A plain click on the selected first row of the open, before the late restore,
-// is a pick (VS-MAP-CLICK-ON-SELECTED-FIRST-ROW-MARKS-NO-PICK). Extract says the evidence is loading while its hash
-// runs (EVIDENCE-LOADING-WORDS). Every store lives under a `TestTempDirectory`.
+// Lanes W7-7 and W7-7b of backlog zero 2026-11-29. A mapping result whose All Alignments rows carry one read predicate
+// opens on its own first contig after the Inspector's first payload, and one with two predicates opens on no row
+// (MAPPING-OPENS-ALL-ALIGNMENTS-FIRST-PLACEHOLDER, VS-MAPPING-OPENS-WITH-NO-ROW). A plain click on the selected first
+// row of the open, before the late restore, is a pick (VS-MAP-CLICK-ON-SELECTED-FIRST-ROW-MARKS-NO-PICK). Extract says
+// the evidence is loading while its hash runs (EVIDENCE-LOADING-WORDS). Every store lives under a `TestTempDirectory`.
 
 import AppKit
 import XCTest
@@ -21,6 +23,7 @@ final class MappingOpenPickAndReloadTests: XCTestCase {
     private static let two: [Chromosome] = [.init(name: "chr1", length: 5_000), .init(name: "chr2", length: 3_000)]
     private static let three: [Chromosome] = two + [.init(name: "chr3", length: 2_000)]
     private static let trackID = "minimap2-track"
+    private static let secondTrackID = "minimap2-track-2"
     private static let loadingWords = "The alignment evidence is loading. Try again in a moment."
 
     private var root: URL!
@@ -36,6 +39,62 @@ final class MappingOpenPickAndReloadTests: XCTestCase {
         try await super.tearDown()
     }
 
+    // MARK: - Row 1: the open's first contig after the Inspector's first payload
+
+    /// A mapping result with an alignment track, on a fresh store, wired to an Inspector whose block has no track picked,
+    /// as `wireMappingReferenceViewportInspectorUpdates` wires it. The Inspector's first payload names All Alignments,
+    /// whose rows here carry one read predicate (one track, one sample), so the list selects its first contig as a click
+    /// does: the row's track applies, the viewer shows the contig and the record's summary stays.
+    func testAMappingResultOnAFreshStoreSettlesOnItsFirstContigWithNoPlaceholder() async throws {
+        let bundle = try bundle("First", Self.two, tracks: 1)
+        let viewport = try start(mapping: bundle, store: makeStore())
+        let inspector = InspectorViewController()
+        _ = inspector.view
+        viewport.onEmbeddedReferenceBundleLoaded = { [weak viewport] loaded in
+            inspector.updateMappingAlignmentSection(from: loaded) { viewport?.applyEmbeddedReadDisplaySettings($0) }
+        }
+        viewport.notifyEmbeddedReferenceBundleLoadedIfAvailable()
+        let viewer = viewport.testEmbeddedViewerController
+        let settled = await waitUntil(budget: .lookup) {
+            viewer.viewMemoryIsSettled && viewport.mappingRowsRefreshTask == nil
+        }
+        XCTAssertTrue(settled, "the open settled")
+        XCTAssertEqual(viewport.contigTableView.tableView.selectedRow, 0, "contig row 1 is selected")
+        XCTAssertEqual(viewport.testSelectedContigName, "chr1", "the result's own first contig")
+        XCTAssertFalse(viewer.view.isHidden, "the viewer shows, not the placeholder")
+        XCTAssertEqual(viewer.referenceFrame?.chromosome, "chr1", "the viewer shows the first contig")
+        let first = viewport.contigTableView.displayedRows.first
+        XCTAssertEqual(first?.alignmentTrackID, Self.trackID, "row 1 is the track's row")
+        XCTAssertEqual(viewport.testVisibleAlignmentTrackID, first?.alignmentTrackID, "row 1's track applies, as a click's")
+        XCTAssertEqual(viewport.testSummaryText, "minimap2 Mapping — 9 / 10 reads mapped (90.0%)", "the record's summary")
+    }
+
+    /// Two alignment tracks give All Alignments two read predicates, so which one to inspect is the person's choice: the
+    /// open settles with no row and the placeholder words, and the viewer keeps every track.
+    func testAMappingResultWithTwoReadPredicatesSettlesOnNoRow() async throws {
+        let bundle = try bundle("Two", Self.two, tracks: 2)
+        let viewport = try start(mapping: bundle, store: makeStore())
+        let inspector = InspectorViewController()
+        _ = inspector.view
+        viewport.onEmbeddedReferenceBundleLoaded = { [weak viewport] loaded in
+            inspector.updateMappingAlignmentSection(from: loaded) { viewport?.applyEmbeddedReadDisplaySettings($0) }
+        }
+        viewport.notifyEmbeddedReferenceBundleLoadedIfAvailable()
+        let viewer = viewport.testEmbeddedViewerController
+        let settled = await waitUntil(budget: .lookup) {
+            viewer.viewMemoryIsSettled && viewport.mappingRowsRefreshTask == nil
+                && !viewport.contigTableView.displayedRows.isEmpty
+        }
+        XCTAssertTrue(settled, "the open settled on the All Alignments rows")
+        XCTAssertEqual(
+            Set(viewport.contigTableView.displayedRows.compactMap(\.alignmentTrackID)), [Self.trackID, Self.secondTrackID],
+            "the rows carry both tracks")
+        XCTAssertEqual(viewport.contigTableView.tableView.selectedRow, -1, "no row is selected")
+        XCTAssertEqual(viewport.testDetailPlaceholderMessage, "Select a mapped contig to inspect mapped reads.")
+        XCTAssertTrue(viewer.view.isHidden, "the placeholder shows, not the viewer")
+        XCTAssertNil(viewport.testVisibleAlignmentTrackID, "the viewer keeps every track")
+    }
+
     // MARK: - Row 2: a plain click on the selected first row before the late restore
 
     /// Visit 1 keeps chr3. Visit 2 opens on chr1, and a plain click on that selected row, before the read lands, sends
@@ -43,7 +102,7 @@ final class MappingOpenPickAndReloadTests: XCTestCase {
     /// late restore of chr3 does not replace it.
     func testAPlainClickOnTheSelectedFirstContigBeforeTheRestoreKeepsIt() async throws {
         let store = makeStore()
-        let first = try bundle("First", Self.three, track: false)
+        let first = try bundle("First", Self.three, tracks: 0)
         var viewport = try await open(mapping: first, store: store)
         pick("chr3", in: viewport)
         viewport.testEmbeddedViewerController.zoomIn() // a user event handler, which marks the view changed
@@ -69,7 +128,7 @@ final class MappingOpenPickAndReloadTests: XCTestCase {
     /// A pick starts the row's context task. While it runs, Extract Selected Region and the Inspector's consensus line say
     /// the evidence is loading. A build that fails leaves "Alignment evidence is unavailable.", never the loading words.
     func testExtractWhileTheEvidenceHashRunsSaysItIsLoading() async throws {
-        let first = try bundle("First", Self.two, track: false)
+        let first = try bundle("First", Self.two, tracks: 0)
         let viewport = try await open(mapping: first, store: makeStore())
         let viewer = viewport.testEmbeddedViewerController
         try writeAlignmentFiles(forMapping: first)
@@ -112,25 +171,28 @@ final class MappingOpenPickAndReloadTests: XCTestCase {
         ViewMemoryStore(root: root.appendingPathComponent("view-memory-\(UUID().uuidString)", isDirectory: true))
     }
 
-    /// The bundle named `name` under the root, written in place so its folder keeps its identity. With `track`, it holds
-    /// one alignment track with no stats database, as a minimap2 result's viewer bundle holds one, so All Alignments
-    /// rebuilds the list through the stand-in summary builder.
-    private func bundle(_ name: String, _ sequences: [Chromosome], track: Bool) throws -> URL {
+    /// The bundle named `name` under the root, written in place so its folder keeps its identity. It holds `tracks`
+    /// alignment tracks (at most two) with no stats database, as a minimap2 result's viewer bundle holds one, so All
+    /// Alignments rebuilds the list through the stand-in summary builder, one read predicate a track.
+    private func bundle(_ name: String, _ sequences: [Chromosome], tracks: Int) throws -> URL {
         let url = try MappingRoutingFixture.makeReferenceBundle(name: name, chromosomes: sequences, in: root)
-        guard track else { return url }
+        guard tracks > 0 else { return url }
         let alignments = url.appendingPathComponent("alignments", isDirectory: true)
         try FileManager.default.createDirectory(at: alignments, withIntermediateDirectories: true)
-        try Data("BAM stand-in".utf8).write(to: alignments.appendingPathComponent("sample.sorted.bam"))
-        try Data("BAI stand-in".utf8).write(to: alignments.appendingPathComponent("sample.sorted.bam.bai"))
+        let files = [(Self.trackID, "sample.sorted.bam"), (Self.secondTrackID, "second.sorted.bam")].prefix(tracks)
+        for (_, file) in files {
+            try Data("BAM stand-in".utf8).write(to: alignments.appendingPathComponent(file))
+            try Data("BAI stand-in".utf8).write(to: alignments.appendingPathComponent(file + ".bai"))
+        }
         let manifest = try BundleManifest.load(from: url)
         try BundleManifest(
             name: manifest.name, identifier: manifest.identifier, source: manifest.source, genome: manifest.genome,
             variants: manifest.variants,
-            alignments: [
+            alignments: files.map { id, file in
                 AlignmentTrackInfo(
-                    id: Self.trackID, name: "minimap2", sourcePath: "alignments/sample.sorted.bam",
-                    indexPath: "alignments/sample.sorted.bam.bai", mappedReadCount: 170, unmappedReadCount: 30),
-            ]
+                    id: id, name: id == Self.trackID ? "minimap2" : "minimap2 second", sourcePath: "alignments/\(file)",
+                    indexPath: "alignments/\(file).bai", mappedReadCount: 170, unmappedReadCount: 30)
+            }
         ).save(to: url)
         return url
     }
