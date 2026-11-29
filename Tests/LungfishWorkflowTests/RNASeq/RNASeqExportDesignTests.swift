@@ -570,13 +570,15 @@ final class RNASeqExportDesignTests: XCTestCase {
         ])
         XCTAssertNoThrow(try RNASeqExportDesignCheck.check(distinct, samples: sheet))
         let guardLines = [
-            "# Each contrast writes its tables to files named factor_numerator_denominator, so two contrasts must not share a name.",
+            "# Each contrast writes its tables to files named factor_numerator_denominator, so two contrasts must not share a name. A Mac disk",
+            "# takes names that differ only in case for one name, so the names are compared in lower case, as the export does.",
             #"contrast_spelled <- vapply(contrasts, paste, "", collapse = ":")"#,
             #"contrast_files <- vapply(contrasts, paste, "", collapse = "_")"#,
-            "contrast_same <- which(duplicated(contrast_files) & !duplicated(contrast_spelled))",
+            "contrast_same <- which(duplicated(tolower(contrast_files)) & !duplicated(contrast_spelled))",
             "if (length(contrast_same) > 0) {",
-            "contrast_first <- match(contrast_files[contrast_same[1]], contrast_files)",
-            #"stop("The contrasts ", contrast_spelled[contrast_first], " and ", contrast_spelled[contrast_same[1]], " both write their results to files named ", contrast_files[contrast_first],"#,
+            "contrast_first <- match(tolower(contrast_files[contrast_same[1]]), tolower(contrast_files))",
+            #"contrast_named <- if (contrast_files[contrast_first] == contrast_files[contrast_same[1]]) contrast_files[contrast_first] else paste0(contrast_files[contrast_first], " and ", contrast_files[contrast_same[1]], ", which a Mac disk takes for one name")"#,
+            #"stop("The contrasts ", contrast_spelled[contrast_first], " and ", contrast_spelled[contrast_same[1]], " both write their results to files named ", contrast_named,"#,
             #"", so one would overwrite the other. Rename one of the levels in samples.tsv and in the contrasts above.", call. = FALSE)"#,
             "}",
         ]
@@ -586,6 +588,22 @@ final class RNASeqExportDesignTests: XCTestCase {
             XCTAssertEqual(Array(all[start..<min(all.count, start + guardLines.count)]), guardLines, text)
             let read = try XCTUnwrap(all.firstIndex { $0.hasPrefix("counts  <- as.matrix(read.delim(") }, text)
             XCTAssertLessThan(start, read)
+        }
+    }
+
+    /// Codex R3-6: a Mac disk takes condition_Treated_control and condition_treated_control for one file, so the second table
+    /// overwrote the first. The export compares the names in lower case, as the scripts do, and names both files.
+    func testTwoContrastsWhoseFilesDifferOnlyInCaseAreRefused() {
+        let sheet = RNASeqExportSampleTable(columns: ["sample_id", "condition"], rows: ["Treated", "treated", "control"].enumerated().flatMap { index, level in
+            [["S\(index)x", level], ["S\(index)y", level]]
+        })
+        let pair = RNASeqExportSettings(design: ["condition"], contrasts: [
+            .init(factor: "condition", numerator: "Treated", denominator: "control"), .init(factor: "condition", numerator: "treated", denominator: "control"),
+        ])
+        XCTAssertThrowsError(try RNASeqExportDesignCheck.check(pair, samples: sheet)) {
+            XCTAssertEqual($0.localizedDescription, "The contrasts condition:Treated:control and condition:treated:control both write their results to files named "
+                + "condition_Treated_control and condition_treated_control, which a Mac disk takes for one name, so one would overwrite the other. "
+                + "Rename one of the levels in the sample sheet, then use the new name in --contrast.")
         }
     }
 

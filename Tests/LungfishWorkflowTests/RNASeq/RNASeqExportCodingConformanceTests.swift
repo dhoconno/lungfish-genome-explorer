@@ -284,6 +284,57 @@ final class RNASeqExportCodingConformanceTests: RNASeqExportTestCase {
         print("R same-files run:\n\(run.output)")
         XCTAssertEqual(run.status, 1, run.output)
         XCTAssertTrue(run.output.contains("The contrasts condition:a_b:c and condition:a:b_c both write their results to files named condition_a_b_c, so one would overwrite the other."), run.output)
+        // Codex R3-6: names that differ only in case are one file on a Mac disk.
+        let cased = text.replacingOccurrences(of: #"list(c("condition", "a_b", "c"), c("condition", "a", "b_c"))"#,
+                                              with: #"list(c("condition", "Treated", "control"), c("condition", "treated", "control"))"#)
+        let caseRun = try runR(cased, name: "same-files-case")
+        print("R same-files case run:\n\(caseRun.output)")
+        XCTAssertEqual(caseRun.status, 1, caseRun.output)
+        XCTAssertTrue(caseRun.output.contains("The contrasts condition:Treated:control and condition:treated:control both write their results to files named "
+            + "condition_Treated_control and condition_treated_control, which a Mac disk takes for one name, so one would overwrite the other."), caseRun.output)
+    }
+
+    /// Codex R3-6: the sva step took every column of samples.tsv named like ^SV[0-9]+$ into the model, so an unused column SV999
+    /// entered the fit, and it wrote its own SV1 over a column of that name, here a design term. The generated sva lines must put
+    /// only the columns they add into model_terms, under names no column of samples.tsv holds.
+    func testSvaPutsOnlyTheColumnsItAddsIntoTheModel() throws {
+        let from = try XCTUnwrap(lines.firstIndex { $0.hasPrefix("norm <- cpm(") })
+        let to = try XCTUnwrap(lines[from...].firstIndex { $0.hasPrefix("model_terms <- c(batch_column, ") })
+        let section = lines[from...to].joined(separator: "\n")
+        let helpers = try helper
+        let text = """
+        if (!requireNamespace("sva", quietly = TRUE) || !requireNamespace("edgeR", quietly = TRUE)) {
+        cat("sva skipped\\n")
+        quit(status = 0)
+        }
+        suppressPackageStartupMessages({ library(edgeR); library(sva) })
+        \(helpers)
+        set.seed(5)
+        coldata <- data.frame(batch = factor(rep(c("b1", "b2", "b3"), each = 4)), a = factor(rep(c("x", "y"), 6)), SV1 = factor(rep(c("p", "p", "q", "q"), 3)), SV999 = rnorm(12))
+        batch_column <- "batch"
+        design_terms <- c("a", "SV1")
+        n <- 500
+        shift <- matrix(rnorm(n * 3), n, 3)[, as.integer(coldata$batch)] + outer(rnorm(n), rnorm(12))
+        counts <- matrix(rnbinom(n * 12, mu = 200 * 2^(shift + outer(rep(c(1, 0), c(50, n - 50)), coldata$a == "y")), size = 20), n, 12)
+        host <- rep(TRUE, n)
+        original <- as.character(coldata$SV1)
+        \(section)
+        cat(sprintf("n_sv %d\\n", n_sv))
+        cat(sprintf("terms %s\\n", paste(model_terms, collapse = " ")))
+        cat(sprintf("design SV1 kept %s\\n", identical(as.character(coldata$SV1), original)))
+        cat(sprintf("added %d\\n", length(setdiff(model_terms, c(batch_column, design_terms)))))
+
+        """
+        let run = try runR(text, name: "sv-columns")
+        print("R sv-columns run:\n\(run.output)")
+        if run.output.contains("sva skipped") {
+            try ToolAvailability.skipOrFail("sva or edgeR is missing at \(rscript.path). Set LGE_RNASEQ_ENV to an environment with both.")
+        }
+        XCTAssertEqual(run.status, 0, run.output)
+        XCTAssertFalse(run.output.contains("SV999"), run.output)
+        XCTAssertTrue(run.output.contains("design SV1 kept TRUE\n"), run.output)
+        let count = run.output.split(separator: "\n").first { $0.hasPrefix("n_sv ") }.map { String($0.dropFirst(5)) }
+        XCTAssertTrue(run.output.contains("added \(count ?? "?")\n"), run.output)
     }
 
     /// Codex R3-4, S1 under the default coding: DESeq2 names its columns by paste0(factor, level), so with ~ a + ab it gave a's
