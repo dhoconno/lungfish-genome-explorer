@@ -23,7 +23,7 @@ extension DemultiplexingPipeline {
     /// read bases at 5' End or 3' End with a dual kit and no sample sheet, or with a dual Illumina-family kit, which leaves
     /// one of its two barcodes free, and a kit the chance floor cannot judge unless the person keeps its unchecked samples.
     /// It refuses an Exact Bare Barcode run whose read names carry two or more of the kit's barcodes, unless the person
-    /// keeps the unchecked samples too, and an Exact Bare Barcode run on reads that carry the Fluidigm CS1 or CS2 tag.
+    /// keeps the unchecked samples too, and an Exact Bare Barcode run with FLD0018 on reads that carry the Fluidigm CS1 or CS2 tag.
     /// It runs no tool and writes only a scratch adapter file it removes, and returns the route the run takes.
     @discardableResult
     public func preflight(config: DemultiplexConfig) async throws -> DemultiplexSearchRoute {
@@ -86,7 +86,7 @@ extension DemultiplexingPipeline {
             guard supportsExactBareBarcodeDemux(config) else {
                 throw DemultiplexError.exactBareBarcodeUnsupported
             }
-            try await requireNoFluidigmTags(inputFASTQ: inputFASTQ)
+            try await requireNoFluidigmTags(kit: config.barcodeKit, inputFASTQ: inputFASTQ)
             try await requireBarcodesOutsideReadNames(config: config, inputFASTQ: inputFASTQ)
             return route
         }
@@ -120,8 +120,12 @@ extension DemultiplexingPipeline {
     /// engine searches the whole read, and CS1 holds the reverse complement of FLD0018, so with a kit that holds FLD0018 every
     /// CS1-first read went to it, and the built-in kit put 3,000 of 3,000 real MHC reads in wrong samples (section 2b). The ONT
     /// Fluidigm route reads the barcode after CS2. A core falls on a random 350-base read about 5 times in a million. No opt-in
-    /// runs the search anyway (FLD-BIO binding item 5a is UX's question).
-    func requireNoFluidigmTags(inputFASTQ: URL) async throws {
+    /// runs the search anyway (FLD-BIO binding item 5a is UX's question). A sorted file whose Fluidigm reads come after the first
+    /// 1,000, or a mixed run with fewer than 5% of them there, passes the check, and so do reads whose errors break both cores.
+    /// Only a kit that holds FLD0018 or its reverse complement is checked: of the 864 barcodes of the built-in table it is the one
+    /// that sits in a Fluidigm tag or adapter (review FLD-2nd).
+    func requireNoFluidigmTags(kit: BarcodeKitDefinition, inputFASTQ: URL) async throws {
+        guard kit.barcodes.contains(where: { ["CATGTCGTCA", "TGACGACATG"].contains($0.i7Sequence.uppercased()) }) else { return }
         let cores = [ONTFluidigmAmpliconMaterializer.defaultForwardPrimer, ONTFluidigmAmpliconMaterializer.defaultReversePrimer]
             .map { String($0.dropFirst(4).prefix(14)) }
         let patterns = cores + cores.map { PlatformAdapters.reverseComplement($0) }

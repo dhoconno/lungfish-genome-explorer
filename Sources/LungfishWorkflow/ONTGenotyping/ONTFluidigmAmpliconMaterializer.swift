@@ -51,7 +51,7 @@ public struct ONTFluidigmAmpliconMaterializationResult: Sendable {
     public let uniqueSequenceCount: Int
     public let unassignedReadCount: Int
     public let unextractedReadCount: Int
-    /// Assigned reads with two or more CS2 tags, each written as the insert beside its barcode at most (FLD-BIO 1g).
+    /// Written reads that hold two or more amplicons, each written as the insert beside its barcode only (FLD-BIO 1g).
     public let joinedAmpliconReadCount: Int
 }
 
@@ -172,7 +172,7 @@ public final class ONTFluidigmAmpliconMaterializer: Sendable {
                     )
                 }
                 let bases = Self.normalizedDNABases(record.sequence)
-                guard let sampleID = barcodeMatcher.assignAnchored(
+                guard let (sampleID, strand, anchorEnd) = barcodeMatcher.assignAnchored(
                     bases: bases,
                     forwardPrimer: request.forwardPrimer,
                     reversePrimer: request.reversePrimer,
@@ -183,12 +183,12 @@ public final class ONTFluidigmAmpliconMaterializer: Sendable {
                 }
                 assignedReadCount += 1
                 accumulators[sampleID]?.recordAssignedRead()
-                let extraction = extractor.extract(from: bases, barcode: Array((accumulators[sampleID]?.entry.barcode ?? "").utf8))
-                if extraction.joinsAmplicons { joinedAmpliconReadCount += 1 }
+                let extraction = extractor.extract(strand: strand, anchorEnd: anchorEnd)
                 guard let sequence = extraction.insert else {
                     unextractedReadCount += 1
                     continue
                 }
+                if extraction.joinsAmplicons { joinedAmpliconReadCount += 1 }
                 extractedReadCount += 1
                 accumulators[sampleID]?.recordExtracted(sequence: sequence)
             }
@@ -365,6 +365,7 @@ public final class ONTFluidigmAmpliconMaterializer: Sendable {
         let forwardLeftPrimer: [UInt8]
         let forwardRightPrimer: [UInt8]
         let reverseLeftPrimer: [UInt8]
+        let reverseRightPrimer: [UInt8]
         let maxMismatches: Int
         let minimumInsertLength: Int
         let canonicalizeReverseComplements: Bool
@@ -379,43 +380,36 @@ public final class ONTFluidigmAmpliconMaterializer: Sendable {
             self.forwardLeftPrimer = Array(forwardPrimer.utf8)
             self.forwardRightPrimer = reverseComplementBytes(Array(reversePrimer.utf8))
             self.reverseLeftPrimer = Array(reversePrimer.utf8)
+            self.reverseRightPrimer = reverseComplementBytes(Array(forwardPrimer.utf8))
             self.maxMismatches = maxMismatches
             self.minimumInsertLength = minimumInsertLength
             self.canonicalizeReverseComplements = canonicalizeReverseComplements
         }
 
-        /// The insert beside the `barcode` that assigned the read, and whether the read has two or more CS2 tags. The read's first
-        /// insert put one amplicon's insert under another's barcode in joined reverse-strand amplicons (FLD-BIO 1g), so the cut is
-        /// on the barcode's strand, before its rc(CS2), after the last CS1 ahead, with the old primer tolerance.
-        func extract(from bases: [UInt8], barcode: [UInt8]) -> (insert: String?, joinsAmplicons: Bool) {
+        /// The insert of the amplicon whose barcode assigned the read (FLD-BIO 1g, review FLD-2nd). `strand` and `anchorEnd` are the
+        /// matcher's own decision: the read as oriented and the end of the rc(CS2) before the barcode. The cut is the base cut, the
+        /// first CS1 then rc(CS2) at the primer tolerance, inside the stretch from the last rc(CS1) ahead (the end of a reverse-strand
+        /// amplicon) to that rc(CS2), so it never takes another amplicon's insert. A read joins amplicons when it holds two or more
+        /// CS1 tags and two or more CS2 tags on either strand.
+        func extract(strand: [UInt8], anchorEnd: Int) -> (insert: String?, joinsAmplicons: Bool) {
             let anchorMismatches = max(maxMismatches, 2)
-            let strands = [bases, ONTFluidigmAnchoredBarcodeAssigner.reverseComplementBytes(bases)]
-            var tags = 0
-            for strand in strands {
-                var offset = 0
-                while let end = ONTFluidigmAnchoredBarcodeAssigner.firstApproximateMatchEnd(
-                    pattern: forwardRightPrimer, in: strand, startAt: offset, maxMismatches: anchorMismatches
-                ) { tags += 1; offset = end }
+            func tags(_ patterns: [[UInt8]], before limit: Int = .max) -> (count: Int, lastEnd: Int) {
+                var (count, offset) = (0, 0)
+                for pattern in patterns {
+                    offset = 0
+                    while let end = ONTFluidigmAnchoredBarcodeAssigner.firstApproximateMatchEnd(
+                        pattern: pattern, in: strand, startAt: offset, maxMismatches: anchorMismatches
+                    ), end <= limit { count += 1; offset = end }
+                }
+                return (count, offset)
             }
-            guard let strand = strands.first(where: { candidate in
-                (try? ONTFluidigmAnchoredBarcodeAssigner.assign(
-                    bases: candidate, forwardPrimer: forwardLeftPrimer, reversePrimer: reverseLeftPrimer,
-                    anchorMismatches: anchorMismatches, barcodes: [(sampleID: "", barcode: barcode)]
-                ).get()) != nil
-            }), let anchorEnd = ONTFluidigmAnchoredBarcodeAssigner.firstApproximateMatchEnd(
-                pattern: forwardRightPrimer, in: strand, startAt: 0, maxMismatches: anchorMismatches
-            ) else { return (nil, tags >= 2) }
-            var leftStart: Int?
-            while let start = ONTFluidigmAmpliconMaterializer.firstApproximateMatch(
-                pattern: forwardLeftPrimer, in: strand, startAt: (leftStart ?? -1) + 1, maxMismatches: maxMismatches
-            ), start + forwardLeftPrimer.count + minimumInsertLength <= anchorEnd - forwardRightPrimer.count {
-                leftStart = start
-            }
-            guard let leftStart, let insert = extractForwardInsert(
-                from: Array(strand[leftStart..<anchorEnd]), leftPrimer: forwardLeftPrimer, rightPrimer: forwardRightPrimer,
+            let stretchStart = tags([reverseRightPrimer], before: anchorEnd - forwardRightPrimer.count).lastEnd
+            guard let insert = extractForwardInsert(
+                from: Array(strand[stretchStart..<anchorEnd]), leftPrimer: forwardLeftPrimer, rightPrimer: forwardRightPrimer,
                 maxMismatches: maxMismatches, minimumInsertLength: minimumInsertLength
-            ) else { return (nil, tags >= 2) }
-            return (ONTFluidigmAmpliconMaterializer.canonicalized(insert, enabled: canonicalizeReverseComplements), tags >= 2)
+            ) else { return (nil, false) }
+            let joins = min(tags([forwardLeftPrimer, reverseRightPrimer]).count, tags([forwardRightPrimer, reverseLeftPrimer]).count) >= 2
+            return (ONTFluidigmAmpliconMaterializer.canonicalized(insert, enabled: canonicalizeReverseComplements), joins)
         }
     }
 
@@ -729,13 +723,14 @@ public final class ONTFluidigmAmpliconMaterializer: Sendable {
         /// Tries the read's as-sequenced orientation first, then its
         /// reverse complement (for chemistries where CS1 lands at the 3'
         /// end). Returns nil for no anchor, no barcode match, or an
-        /// ambiguous (multi-sample) match -- never a leftmost guess.
+        /// ambiguous (multi-sample) match -- never a leftmost guess. With the
+        /// sample it returns the strand it matched and its rc(CS2) end.
         func assignAnchored(
             bases: [UInt8],
             forwardPrimer: String,
             reversePrimer: String,
             primerMismatches: Int
-        ) -> String? {
+        ) -> (sampleID: String, strand: [UInt8], anchorEnd: Int)? {
             let forward = Array(forwardPrimer.utf8)
             let reverse = Array(reversePrimer.utf8)
             let anchorMismatches = max(primerMismatches, 2)
@@ -747,7 +742,7 @@ public final class ONTFluidigmAmpliconMaterializer: Sendable {
                 anchorMismatches: anchorMismatches,
                 barcodes: barcodesBySample
             ) {
-                return assignment.sampleID
+                return (assignment.sampleID, bases, assignment.anchorEnd)
             }
 
             let rc = ONTFluidigmAnchoredBarcodeAssigner.reverseComplementBytes(bases)
@@ -758,7 +753,7 @@ public final class ONTFluidigmAmpliconMaterializer: Sendable {
                 anchorMismatches: anchorMismatches,
                 barcodes: barcodesBySample
             ) {
-                return assignment.sampleID
+                return (assignment.sampleID, rc, assignment.anchorEnd)
             }
             return nil
         }

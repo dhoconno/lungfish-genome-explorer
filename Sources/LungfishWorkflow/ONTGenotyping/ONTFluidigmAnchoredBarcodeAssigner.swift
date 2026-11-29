@@ -38,6 +38,8 @@ enum ONTFluidigmAnchoredBarcodeAssigner {
         let sampleID: String
         let barcode: String
         let windowStart: Int
+        /// The end of the rc(CS2) the window follows, so the insert cut takes the anchor this decision used (FLD-2nd review).
+        var anchorEnd = 0
     }
 
     /// Default trailing spacer between the anchor and the barcode, matching
@@ -104,7 +106,8 @@ enum ONTFluidigmAnchoredBarcodeAssigner {
                     Assignment(
                         sampleID: sampleID,
                         barcode: String(decoding: barcode, as: UTF8.self),
-                        windowStart: windowStart + relativeStart
+                        windowStart: windowStart + relativeStart,
+                        anchorEnd: cs2End
                     )
                 )
             }
