@@ -93,6 +93,39 @@ final class DemuxDrawerBarcodeIDEditTests: XCTestCase {
         XCTAssertEqual(try firstRow(of: drawer).forwardSequence, Self.d702)
     }
 
+    /// DEMUX-DRAWER-ID-CLEAR-ON-TYPE. A person's own sequence, typed first into a row whose ID cell is empty, stays when
+    /// they type the ID next: the ID came from an empty cell, not from another barcode.
+    func testACustomSequenceTypedBeforeTheFirstBarcodeIDStays() throws {
+        let drawer = FASTQMetadataDrawerView()
+        drawer.selectDemuxTab()
+        drawer.applySampleAssignmentsToCurrentStep([FASTQSampleBarcodeAssignment(sampleID: "S1")])
+
+        try type("acgtacgt", intoColumn: "forwardSequence", of: drawer)
+        try type("custom-5", intoColumn: "forwardBarcodeID", of: drawer)
+        try type("ggttaacc", intoColumn: "reverseSequence", of: drawer)
+        try type("custom-3", intoColumn: "reverseBarcodeID", of: drawer)
+
+        let row = try firstRow(of: drawer)
+        XCTAssertEqual(row.forwardBarcodeID, "custom-5")
+        XCTAssertEqual(row.forwardSequence, "ACGTACGT", "the 5' sequence typed first was lost when its ID was typed")
+        XCTAssertEqual(row.reverseBarcodeID, "custom-3")
+        XCTAssertEqual(row.reverseSequence, "GGTTAACC", "the 3' sequence typed first was lost when its ID was typed")
+    }
+
+    /// Emptying an ID cell names no other barcode, so the sequence beside it stays.
+    func testEmptyingABarcodeIDKeepsItsSequence() throws {
+        let drawer = drawerWithOneRow()
+
+        try type("", intoColumn: "forwardBarcodeID", of: drawer)
+        try type(" ", intoColumn: "reverseBarcodeID", of: drawer)
+
+        let row = try firstRow(of: drawer)
+        XCTAssertNil(row.forwardBarcodeID)
+        XCTAssertEqual(row.forwardSequence, Self.d701, "emptying the 5' Barcode ID emptied its sequence")
+        XCTAssertNil(row.reverseBarcodeID)
+        XCTAssertEqual(row.reverseSequence, Self.d701, "emptying the 3' Barcode ID emptied its sequence")
+    }
+
     /// The user effect. With both ends changed to D702, Demultiplex… no longer refuses with D701's sequence in a D702
     /// row, and the definition it writes holds D702's sequence from the kit.
     func testTheRunAfterAnIDChangeTakesTheNewBarcodesSequenceFromTheKit() throws {
