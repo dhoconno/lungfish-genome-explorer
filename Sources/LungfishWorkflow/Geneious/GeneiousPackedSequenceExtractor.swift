@@ -880,11 +880,13 @@ private struct ParsedAnnotationIntervalBuilder {
     var maximumIndex: Int?
     var direction = "none"
 
+    /// Geneious writes `minimumIndex` and `maximumIndex` 1-based and inclusive, so each turns 0-based here, as the
+    /// binary sidecar values do in `makeSidecarInterval` (GENEIOUS-XML-INTERVAL-PLUS-ONE).
     func makeInterval() -> GeneiousDecodedAnnotationInterval? {
         guard let minimumIndex, let maximumIndex else { return nil }
         return GeneiousDecodedAnnotationInterval(
-            minimumIndex: minimumIndex,
-            maximumIndex: maximumIndex,
+            minimumIndex: max(0, minimumIndex - 1),
+            maximumIndex: max(0, maximumIndex - 1),
             direction: direction
         )
     }
