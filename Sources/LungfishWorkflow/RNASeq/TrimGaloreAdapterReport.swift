@@ -77,7 +77,10 @@ package struct TrimGaloreAdapterReport: Sendable, Equatable {
         for raw in console.split(whereSeparator: \.isNewline) {
             let line = raw.trimmingCharacters(in: .whitespaces)
             if line.hasPrefix("Using "), let end = line.range(of: " adapter for trimming (count: ") {
-                return .detected(line: line, name: String(line[line.index(line.startIndex, offsetBy: 6)..<end.lowerBound]))
+                // The name starts after "Using ". A line with no name matches at offset 5, so its name is empty and the
+                // range never runs backward.
+                let start = line.index(line.startIndex, offsetBy: 6)
+                return .detected(line: line, name: end.lowerBound >= start ? String(line[start..<end.lowerBound]) : "")
             }
             if line.contains("Defaulting to "), line.contains(" adapter") { return .fallback(line: line) }
         }
