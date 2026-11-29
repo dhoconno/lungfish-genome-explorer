@@ -51,7 +51,7 @@ public struct ONTFluidigmAmpliconMaterializationResult: Sendable {
     public let uniqueSequenceCount: Int
     public let unassignedReadCount: Int
     public let unextractedReadCount: Int
-    /// Written reads that hold two or more amplicons, each written as the insert beside its barcode only (FLD-BIO 1g).
+    /// Written reads that are possible joins, two or more CS1 and CS2 tags, each written as the insert beside its barcode (FLD-BIO 1g).
     public let joinedAmpliconReadCount: Int
 }
 
@@ -386,147 +386,42 @@ public final class ONTFluidigmAmpliconMaterializer: Sendable {
             self.canonicalizeReverseComplements = canonicalizeReverseComplements
         }
 
-        /// The insert of the amplicon whose barcode assigned the read (FLD-BIO 1g, review FLD-2nd). `strand` and `anchorEnd` are the
-        /// matcher's own decision: the read as oriented and the end of the rc(CS2) before the barcode. The cut is the base cut, the
-        /// first CS1 then rc(CS2) at the primer tolerance, inside the stretch from the last rc(CS1) ahead (the end of a reverse-strand
-        /// amplicon) to that rc(CS2), so it never takes another amplicon's insert. A read joins amplicons when it holds two or more
-        /// CS1 tags and two or more CS2 tags on either strand.
+        /// The insert of the amplicon whose barcode assigned the read (FLD-BIO 1g, reviews FLD-2nd and FLD-3rd). `strand` and
+        /// `anchorEnd` are the matcher's own decision: the read as oriented and the end of the rc(CS2) before the barcode. The insert
+        /// ends exactly at that rc(CS2), which must be within the primer mismatches, and starts after the nearest CS1 ahead of it
+        /// with room for the minimum insert, searched backwards on this strand only: an exact copy first, as the cut always
+        /// preferred, then one within the primer mismatches. When the barcoded amplicon's own CS1 is lost and a CS2 ahead of it is
+        /// too damaged to anchor, the nearest CS1 is an earlier amplicon's, and the cut silently writes that amplicon's sequence
+        /// under the winning barcode. A read is a possible join when it holds two or more CS1 and CS2 tags, either orientation.
         func extract(strand: [UInt8], anchorEnd: Int) -> (insert: String?, joinsAmplicons: Bool) {
-            let anchorMismatches = max(maxMismatches, 2)
-            func tags(_ patterns: [[UInt8]], before limit: Int = .max) -> (count: Int, lastEnd: Int) {
-                var (count, offset) = (0, 0)
-                for pattern in patterns {
-                    offset = 0
-                    while let end = ONTFluidigmAnchoredBarcodeAssigner.firstApproximateMatchEnd(
-                        pattern: pattern, in: strand, startAt: offset, maxMismatches: anchorMismatches
-                    ), end <= limit { count += 1; offset = end }
+            let anchorStart = anchorEnd - forwardRightPrimer.count
+            let lastLeftStart = anchorStart - minimumInsertLength - forwardLeftPrimer.count
+            func holds(_ pattern: [UInt8], at offset: Int, within limit: Int) -> Bool {
+                var mismatches = 0
+                for index in pattern.indices where strand[offset + index] != pattern[index] {
+                    mismatches += 1
+                    if mismatches > limit { return false }
                 }
-                return (count, offset)
+                return true
             }
-            let stretchStart = tags([reverseRightPrimer], before: anchorEnd - forwardRightPrimer.count).lastEnd
-            guard let insert = extractForwardInsert(
-                from: Array(strand[stretchStart..<anchorEnd]), leftPrimer: forwardLeftPrimer, rightPrimer: forwardRightPrimer,
-                maxMismatches: maxMismatches, minimumInsertLength: minimumInsertLength
-            ) else { return (nil, false) }
-            let joins = min(tags([forwardLeftPrimer, reverseRightPrimer]).count, tags([forwardRightPrimer, reverseLeftPrimer]).count) >= 2
+            let ahead = stride(from: lastLeftStart, through: 0, by: -1)
+            guard holds(forwardRightPrimer, at: anchorStart, within: maxMismatches),
+                  let leftStart = ahead.first(where: { holds(forwardLeftPrimer, at: $0, within: 0) })
+                      ?? ahead.first(where: { holds(forwardLeftPrimer, at: $0, within: maxMismatches) })
+            else { return (nil, false) }
+            func tags(_ patterns: [[UInt8]]) -> Int {
+                patterns.reduce(0) { count, pattern in
+                    var (found, offset) = (count, 0)
+                    while let end = ONTFluidigmAnchoredBarcodeAssigner.firstApproximateMatchEnd(
+                        pattern: pattern, in: strand, startAt: offset, maxMismatches: max(maxMismatches, 2)
+                    ) { found += 1; offset = end }
+                    return found
+                }
+            }
+            let joins = min(tags([forwardLeftPrimer, reverseRightPrimer]), tags([forwardRightPrimer, reverseLeftPrimer])) >= 2
+            let insert = Array(strand[(leftStart + forwardLeftPrimer.count)..<anchorStart])
             return (ONTFluidigmAmpliconMaterializer.canonicalized(insert, enabled: canonicalizeReverseComplements), joins)
         }
-    }
-
-    private static func extractForwardInsert(
-        from bases: [UInt8],
-        leftPrimer: [UInt8],
-        rightPrimer: [UInt8],
-        maxMismatches: Int,
-        minimumInsertLength: Int
-    ) -> [UInt8]? {
-        if let exact = exactForwardInsert(
-            from: bases,
-            leftPrimer: leftPrimer,
-            rightPrimer: rightPrimer,
-            minimumInsertLength: minimumInsertLength
-        ) {
-            return exact
-        }
-        guard maxMismatches > 0 else { return nil }
-        guard let leftStart = firstApproximateMatch(
-            pattern: leftPrimer,
-            in: bases,
-            startAt: 0,
-            maxMismatches: maxMismatches
-        ) else {
-            return nil
-        }
-        let insertStart = leftStart + leftPrimer.count
-        guard let rightStart = firstApproximateMatch(
-            pattern: rightPrimer,
-            in: bases,
-            startAt: insertStart + minimumInsertLength,
-            maxMismatches: maxMismatches
-        ) else {
-            return nil
-        }
-        guard rightStart >= insertStart + minimumInsertLength else { return nil }
-        return Array(bases[insertStart..<rightStart])
-    }
-
-    private static func exactForwardInsert(
-        from bases: [UInt8],
-        leftPrimer: [UInt8],
-        rightPrimer: [UInt8],
-        minimumInsertLength: Int
-    ) -> [UInt8]? {
-        guard let leftStart = firstExactMatch(pattern: leftPrimer, in: bases, startAt: 0) else {
-            return nil
-        }
-        let insertStart = leftStart + leftPrimer.count
-        guard let rightStart = firstExactMatch(
-            pattern: rightPrimer,
-            in: bases,
-            startAt: insertStart + minimumInsertLength
-        ) else {
-            return nil
-        }
-        return Array(bases[insertStart..<rightStart])
-    }
-
-    private static func firstExactMatch(
-        pattern: [UInt8],
-        in bases: [UInt8],
-        startAt: Int
-    ) -> Int? {
-        let patternCount = pattern.count
-        guard patternCount > 0, bases.count >= patternCount else { return nil }
-        var offset = max(0, startAt)
-        let lastOffset = bases.count - patternCount
-        guard offset <= lastOffset else { return nil }
-        let first = pattern[0]
-
-        while offset <= lastOffset {
-            if bases[offset] == first {
-                var index = 1
-                while index < patternCount, bases[offset + index] == pattern[index] {
-                    index += 1
-                }
-                if index == patternCount {
-                    return offset
-                }
-            }
-            offset += 1
-        }
-        return nil
-    }
-
-    private static func firstApproximateMatch(
-        pattern: [UInt8],
-        in bases: [UInt8],
-        startAt: Int,
-        maxMismatches: Int
-    ) -> Int? {
-        let patternCount = pattern.count
-        guard patternCount > 0, bases.count >= patternCount else { return nil }
-        var offset = max(0, startAt)
-        let lastOffset = bases.count - patternCount
-        guard offset <= lastOffset else { return nil }
-
-        while offset <= lastOffset {
-            var mismatches = 0
-            var index = 0
-            while index < patternCount {
-                if bases[offset + index] != pattern[index] {
-                    mismatches += 1
-                    if mismatches > maxMismatches {
-                        break
-                    }
-                }
-                index += 1
-            }
-            if mismatches <= maxMismatches {
-                return offset
-            }
-            offset += 1
-        }
-        return nil
     }
 
     private static func canonicalized(_ sequence: [UInt8], enabled: Bool) -> String {

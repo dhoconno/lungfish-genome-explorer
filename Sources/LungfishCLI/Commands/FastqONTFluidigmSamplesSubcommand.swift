@@ -189,13 +189,13 @@ struct FastqONTFluidigmSamplesSubcommand: AsyncParsableCommand {
         FileHandle.standardOutput.write(data)
         FileHandle.standardOutput.write(Data("\n".utf8))
 
-        // A written read that holds two or more amplicons keeps only the insert beside its barcode, so the summary counts
+        // A written read that may join amplicons (tag counts, not a confirmed join) keeps only the insert beside its barcode, so the summary counts
         // them (FLD-BIO 1g). The app drops the complete line and shows log lines in the Operations log (BIO SF1).
         let joined = result.joinedAmpliconReadCount
         let joinedWords = joined == 0 ? ""
-            : "; \(joined) of them held two or more amplicons, and only the insert beside each read's barcode was kept"
+            : "; \(joined) of them were possible joined reads, and only the insert beside each read's barcode was kept"
         if joined > 0 {
-            events.emitLog(.warning, "\(joined) of the \(result.assignedReadCount) assigned reads held two or more amplicons. Only the insert beside each read's barcode was kept, so the other amplicons in those reads are in no sample's bundle.")
+            events.emitLog(.warning, "\(joined) of the \(result.assignedReadCount) assigned reads were possible joined reads: each holds two or more CS1 tags and two or more CS2 tags. Only the insert beside each read's barcode was kept, so any other amplicon in those reads is in no sample's bundle.")
         }
         events.emitComplete(
             outputs: [result.outputDirectory.path, result.manifestURL.path] + result.outputBundleURLs.map(\.path),

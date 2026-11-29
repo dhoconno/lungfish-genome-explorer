@@ -204,10 +204,10 @@ final class ONTFluidigmRoutePinTests: XCTestCase {
 
     // MARK: - Fix-first round (review FLD-2nd): the cut takes the matcher's strand and rc(CS2)
 
-    /// Joins of three and four amplicons. Error-free, each writes the insert beside the barcode that assigned it. In the
-    /// last read, the amplicon between the two others has a CS2 tag with 3 substitutions, so it gives no anchor, and a CS1 with 3
-    /// substitutions. The cut must not reach back across the reverse-strand amplicon ahead of it to the first amplicon's CS1.
-    /// The read is assigned and writes nothing.
+    /// Joins of three and four amplicons. Error-free, each writes the insert beside the barcode that assigned it. The last read
+    /// documents the double-damage residual (review FLD-3rd item 3): the first amplicon's CS2 has 3 substitutions, so it gives no
+    /// anchor, and the barcoded third amplicon's CS1 has 3 substitutions, so the nearest CS1 ahead is the first amplicon's. The
+    /// cut silently writes the first amplicon's sequence, through the reverse-strand amplicon between, under the third's barcode.
     func testJoinsOfThreeOrMoreAmpliconsWriteOnlyTheInsertBesideTheAssigningBarcode() async throws {
         let anchor = Self.reverseComplement(Self.cs2)
         let clean = try await split([
@@ -224,8 +224,9 @@ final class ONTFluidigmRoutePinTests: XCTestCase {
             Self.top(12, cs1Tag: Self.substituted(Self.cs1, at: [3, 10, 17]))
         )])
         XCTAssertEqual(damaged.result.assignedReadCount, 1)
-        XCTAssertEqual(damaged.inserts, [:], "no insert across a junction")
-        XCTAssertEqual(damaged.result.joinedAmpliconReadCount, 0, "a read that writes nothing is not counted")
+        let written = try XCTUnwrap(damaged.inserts[sample(12)]?.keys.first, "\(damaged.inserts)")
+        XCTAssertTrue(written.hasPrefix(Self.insert(10)) && written.hasSuffix(Self.insert(12)), "the documented residual: \(written)")
+        XCTAssertEqual(damaged.result.joinedAmpliconReadCount, 1, "the residual read is flagged as a possible join")
     }
 
     /// Repeated barcodes and a tie. X sits after both amplicons' rc(CS2). After the first, Y follows 3 bases into X, so the

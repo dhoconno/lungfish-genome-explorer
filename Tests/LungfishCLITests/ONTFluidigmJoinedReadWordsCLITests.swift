@@ -60,12 +60,12 @@ final class ONTFluidigmJoinedReadWordsCLITests: XCTestCase {
 
         let complete = try XCTUnwrap(lines.all.last { $0.contains("\"event\":\"complete\"") }, "\(lines.all)")
         XCTAssertTrue(complete.contains(
-            "\"message\":\"2 sample bundle(s), 4 of 4 reads assigned; 2 of them held two or more amplicons, and only the insert beside each read's barcode was kept\""
+            "\"message\":\"2 sample bundle(s), 4 of 4 reads assigned; 2 of them were possible joined reads, and only the insert beside each read's barcode was kept\""
         ), complete)
         // The app shows the run's log lines in the Operations log, so the count reaches it there (BIO SF1).
         let log = try XCTUnwrap(lines.all.first { $0.contains("\"event\":\"log\"") }, "\(lines.all)")
         XCTAssertTrue(log.contains(
-            "2 of the 4 assigned reads held two or more amplicons. Only the insert beside each read's barcode was kept, so the other amplicons in those reads are in no sample's bundle."
+            "2 of the 4 assigned reads were possible joined reads: each holds two or more CS1 tags and two or more CS2 tags. Only the insert beside each read's barcode was kept, so any other amplicon in those reads is in no sample's bundle."
         ), log)
     }
 }
