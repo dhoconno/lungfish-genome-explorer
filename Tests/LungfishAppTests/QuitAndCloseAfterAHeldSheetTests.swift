@@ -3,7 +3,9 @@
 // SPDX-License-Identifier: MIT
 //
 // Probe lane PROBE-S of backlog-zero 2026-11-29, row CSA-CLOSE-KEPT-BEFORE-CLOSE-THAT-DOES-NOT-GO-ON (ruling UX-CSA-R17
-// item 1). The test states what the app should do, so it is red at base 1081e2316. The fix lane reuses it.
+// item 1). The test states what the app should do, so it is red at base 1081e2316. The fix lane reuses it. Fix lane F2
+// adds the Quit that skipped the running-operations sheet after a Quit that did not go on
+// (QUIT-CONFIRM-FLAG-NEVER-RESET).
 
 import AppKit
 import XCTest
@@ -84,6 +86,54 @@ final class QuitAndCloseAfterAHeldSheetTests: XCTestCase {
                        "the drawer still shows the edit, which is marked kept (hasWaitingEdit "
                            + "\(scene.viewer.fastqMetadataDrawerView?.hasWaitingEdit == true)), and Quit asked nothing "
                            + "(reply \(immediate == .terminateNow ? "terminateNow" : "\(replies)"))")
+    }
+
+    /// QUIT-CONFIRM-FLAG-NEVER-RESET (lane F2). The person quits while a run goes on and chooses Cancel Operations and
+    /// Quit, then Don't Quit on the drawer's Quit sheet that follows, so the app stays. At the next Quit, a run that is
+    /// going must be asked about again, not ended with no question.
+    func testQuitAsksAboutRunningOperationsAgainAfterAQuitThatDidNotGoOn() async throws {
+        let scene = try await sceneWithAnEditThatCannotBeSaved()
+        let first = OperationCenter.shared.begin(
+            title: "F2 first run", detail: "running", operationType: .download, cliCommand: nil
+        ).rowID
+        defer { OperationCenter.shared.fail(id: first, detail: "test cleanup", errorMessage: "test cleanup") }
+        var operationsAsked: [[String]] = []
+        // Cancel Operations and Quit on the first running-operations sheet, and Don't Quit on any later one.
+        scene.delegate.testingQuitWithRunningOperationsAnswer = { operations in
+            operationsAsked.append(operations.map(\.title))
+            return operationsAsked.count == 1
+        }
+        var drawerAsked = 0
+        FASTQDrawerEditQuitConfirmation.testingSheetAnswer = { _, _ in drawerAsked += 1; return false }
+        defer { FASTQDrawerEditQuitConfirmation.testingSheetAnswer = nil }
+
+        // The first project window a test process shows leaves the main actor busy for a while after the fixture
+        // (10 to 25 s seen under load, the first hop only), and the first Quit's reply takes two hops, so a wait for
+        // it ran out between them (the probe's unclean red). One hop first, on the budget for work a loaded Mac can
+        // stall.
+        var settled = false
+        Task { @MainActor in settled = true }
+        _ = await waitUntil(budget: WaitBudget.lookup) { settled }
+
+        var replies: [Bool] = []
+        XCTAssertEqual(scene.delegate.testingApplicationShouldTerminate { replies.append($0) }, .terminateLater)
+        _ = await waitUntil(budget: WaitBudget.standard) { !replies.isEmpty }
+        XCTAssertEqual(operationsAsked.count, 1, "Precondition: the first Quit did not ask about the running run")
+        XCTAssertEqual(drawerAsked, 1, "Precondition: the first Quit did not show the drawer's Quit sheet")
+        XCTAssertEqual(replies, [false], "Precondition: Don't Quit on the drawer's Quit sheet did not keep the app")
+
+        let second = OperationCenter.shared.begin(
+            title: "F2 second run", detail: "running", operationType: .download, cliCommand: nil
+        ).rowID
+        defer { OperationCenter.shared.fail(id: second, detail: "test cleanup", errorMessage: "test cleanup") }
+        replies = []
+        XCTAssertEqual(scene.delegate.testingApplicationShouldTerminate { replies.append($0) }, .terminateLater)
+        _ = await waitUntil(budget: WaitBudget.standard) { !replies.isEmpty }
+        XCTAssertEqual(operationsAsked.count, 2,
+                       "the second Quit skipped the running-operations sheet, so Quit would end the run with no question "
+                           + "(drawer sheet asked \(drawerAsked) times, replies \(replies))")
+        XCTAssertTrue(operationsAsked.last?.contains("F2 second run") == true, "\(operationsAsked)")
+        XCTAssertEqual(replies, [false], "Don't Quit on the running-operations sheet did not keep the app")
     }
 
     // MARK: - Fixture
