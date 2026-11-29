@@ -1563,13 +1563,9 @@ extension AnnotationTableDrawerView {
                     }
                 default:
                     guard !clause.value.isEmpty else { continue }
-                    query.infoFilters.append(
-                        VariantDatabase.InfoFilter(
-                            key: resolveVariantInfoKey(rawKeyText),
-                            op: infoComparisonOp(from: clause.op),
-                            value: clause.value
-                        )
-                    )
+                    let comparison = infoComparisonOp(from: clause.op)
+                    query.infoFilters.append(resolveVariantInfoFilter(
+                        VariantDatabase.InfoFilter(key: rawKeyText, op: comparison, value: clause.value)))
                 }
             }
             query.nameFilter = nameTokens.joined(separator: " ")

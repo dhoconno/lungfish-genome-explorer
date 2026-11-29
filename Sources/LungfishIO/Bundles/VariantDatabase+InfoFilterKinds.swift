@@ -47,8 +47,9 @@ extension VariantDatabase.InfoFilter {
     }
 
     /// The condition of `!=` over an alias, and nil for a key typed in full. Over an alias `!=` is the complement of `=`
-    /// on the same keys. A variant is kept when it holds one of the keys and no key's value, list member or GENEINFO
-    /// entry is the value, as bcftools `-e` reads the union of the keys.
+    /// on the same keys, among the variants that hold one of them. A variant is kept when it holds one of the keys and
+    /// no key's value, list member or GENEINFO entry is the value. A variant that holds none of the keys, such as one
+    /// with no gene field, is listed by neither `=` nor `!=`, where bcftools `-e` would keep it.
     func aliasComplementCondition(
         _ allKeys: [String], paramIndex: inout Int32
     ) -> (sql: String, bindings: [(Int32, String)])? {
@@ -67,9 +68,12 @@ extension VariantDatabase.InfoFilter {
 
     /// The condition of `=` on a key compared by its whole value, whose value the caller has bound once. Over the gene
     /// alias a GENEINFO value is a `|`-joined list of `SYMBOL:GeneID` entries, as ClinVar writes it, so it also matches
-    /// when one entry, or the symbol of one, is the value. That needs the value bound once more, which this does.
+    /// when one entry, or the symbol of one, is the value. That needs the value bound once more, which this does. A
+    /// value that holds `|` would span two entries, so it is compared by the whole value alone. The entry keeps its
+    /// case, as a list member and a whole value do across the gene alias, since symbols that differ only by case are
+    /// different genes.
     func wholeValueEquals(paramIndex: inout Int32, bindings: inout [(Int32, String)]) -> String {
-        guard isGeneAlias else { return "vi.value = ?" }
+        guard isGeneAlias, !value.contains("|") else { return "vi.value = ?" }
         bindings.append((paramIndex, value))
         paramIndex += 1
         // `BRCA1:672|NBR2:10230` reads `|BRCA1:672:|NBR2:10230:`, so `|BRCA1:` and `|BRCA1:672:` are found and `|672:`
