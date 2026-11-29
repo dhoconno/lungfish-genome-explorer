@@ -35,7 +35,7 @@ extension ImportCommand {
         @Option(name: .customLong("samples"), help: "Sample sheet (sample, run, animal, species, origin, group)")
         var samplesPath: String?
 
-        @Option(name: .customLong("unit"), help: "Unit of a count table: reads, pairs, umis or estimated")
+        @Option(name: .customLong("unit"), help: "Unit of a count table: reads, pairs, umis or estimated (salmon's NumReads). TPM, CPM and FPKM are not counts")
         var unit: String?
 
         @Option(name: .customLong("genome"), help: "Gene id prefix of one genome of a single-cell reference of two or more, such as hg19 (repeat for each genome)")
