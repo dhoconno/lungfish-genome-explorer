@@ -11,9 +11,14 @@ import XCTest
 final class RNASeqExportDesignTests: XCTestCase {
     typealias Step = RNASeqExportSettings.BatchCorrection
 
-    private func settings(_ step: Step, batch: String? = "batch", design: [String] = ["day"]) -> RNASeqExportSettings {
+    /// The contrast compares two levels of the last design term. `levels` names two the sheet holds, `D3` and `Dm8` for `c7` and
+    /// `g1` and `g2` for `groups`, because the check now refuses a contrast level that the column does not hold.
+    private func settings(
+        _ step: Step, batch: String? = "batch", design: [String] = ["day"], levels: (String, String) = ("D3", "Dm8")
+    ) -> RNASeqExportSettings {
         RNASeqExportSettings(
-            design: design, contrasts: [.init(factor: design.last ?? "day", numerator: "D3", denominator: "Dm8")], batch: batch, batchCorrection: step)
+            design: design, contrasts: [.init(factor: design.last ?? "day", numerator: levels.0, denominator: levels.1)], batch: batch,
+            batchCorrection: step)
     }
 
     /// Four animals on six days, as C7: batch B holds exactly days 3 and 10, which is eight samples.
@@ -47,7 +52,7 @@ final class RNASeqExportDesignTests: XCTestCase {
     func testABatchNestedInOneGroupRefusesCombatSeqAndSva() {
         let nested = groups(batches: ["X", "X", "X", "Y", "Y", "Y", "Y", "Y", "Y", "Y", "Y", "Y"])
         for step in [Step.combatSeq, .sva] {
-            XCTAssertThrowsError(try RNASeqExportDesignCheck.check(settings(step, design: ["group"]), samples: nested)) {
+            XCTAssertThrowsError(try RNASeqExportDesignCheck.check(settings(step, design: ["group"], levels: ("g1", "g2")), samples: nested)) {
                 let words = $0.localizedDescription
                 for needle in ["batch", "X", "group", "g1", step.rawValue] {
                     XCTAssertTrue(words.contains(needle), "\(needle) is missing from \(words)")
@@ -69,7 +74,7 @@ final class RNASeqExportDesignTests: XCTestCase {
     func testABatchThatCrossesTheDesignLevelsPasses() throws {
         let crossing = groups(batches: ["X", "Y", "X", "Y", "X", "Y", "Y", "X", "Y", "X", "Y", "X"])
         for step in [Step.combatSeq, .sva] {
-            XCTAssertNoThrow(try RNASeqExportDesignCheck.check(settings(step, design: ["group"]), samples: crossing))
+            XCTAssertNoThrow(try RNASeqExportDesignCheck.check(settings(step, design: ["group"], levels: ("g1", "g2")), samples: crossing))
         }
     }
 
@@ -153,5 +158,97 @@ final class RNASeqExportDesignTests: XCTestCase {
             XCTAssertTrue(text.contains("if (n_sv > 0) {"), text)
             XCTAssertTrue(text.contains("sva found no surrogate variables"), text)
         }
+    }
+
+    // MARK: RNASEQ-EXPORT-NAMES-IN-R and RNASEQ-EXPORT-BATCH-FACTOR-TIES (part 3)
+
+    /// Six samples in two levels of each column named, so a design or a batch can name any of them.
+    private func sheet(_ columns: [String]) -> RNASeqExportSampleTable {
+        RNASeqExportSampleTable(
+            columns: ["sample_id"] + columns, rows: (1...6).map { number in ["S\(number)"] + columns.map { _ in number <= 3 ? "x" : "y" } })
+    }
+
+    /// `as.formula("~ time point")` is an R parse error and `~ cell-type` reads as a subtraction, so the scripts stopped in R's words.
+    func testADesignColumnThatIsNotAnRNameIsRefusedInWordsThatNameItAndSayToRenameIt() {
+        for name in ["time point", "cell-type", "1st", ".2way", "_x", "if", "NA", "a/b", "a+b"] {
+            XCTAssertThrowsError(try RNASeqExportDesignCheck.check(RNASeqExportSettings(design: [name]), samples: sheet([name])), name) {
+                XCTAssertTrue($0 is RNASeqExportRefusal, "\(name): \($0)")
+                let words = $0.localizedDescription
+                for needle in ["The design column \(name) is not a name that R can use", "Rename the column in the sample sheet", "--design"] {
+                    XCTAssertTrue(words.contains(needle), "\(needle) is missing from \(words)")
+                }
+            }
+        }
+    }
+
+    func testADesignColumnRCanReadIsNotRefused() {
+        for name in ["group", "time_point", "cell.type", ".x", "Day2", "températures"] {
+            XCTAssertNoThrow(try RNASeqExportDesignCheck.check(RNASeqExportSettings(design: [name]), samples: sheet([name])), name)
+        }
+    }
+
+    func testABatchColumnThatIsNotAnRNameIsRefusedBeforeABatchStepRuns() {
+        // The batch crosses the groups, so only its name is wrong.
+        let crossing = RNASeqExportSampleTable(
+            columns: ["sample_id", "group", "run id"],
+            rows: [["S1", "x", "p"], ["S2", "y", "p"], ["S3", "x", "q"], ["S4", "y", "q"], ["S5", "x", "p"], ["S6", "y", "q"]])
+        for step in [Step.combatSeq, .sva] {
+            let chosen = RNASeqExportSettings(
+                design: ["group"], contrasts: [.init(factor: "group", numerator: "x", denominator: "y")], batch: "run id", batchCorrection: step)
+            XCTAssertThrowsError(try RNASeqExportDesignCheck.check(chosen, samples: crossing)) {
+                let words = $0.localizedDescription
+                for needle in ["The batch column run id is not a name that R can use", "Rename the column in the sample sheet", "--batch"] {
+                    XCTAssertTrue(words.contains(needle), "\(needle) is missing from \(words)")
+                }
+            }
+        }
+    }
+
+    /// A contrast writes `deseq2-results/<factor>_<numerator>_<denominator>.tsv`, so a slash in a level names a folder that is not there.
+    func testAContrastLevelWithASlashIsRefusedInWordsThatNameTheLevelAndTheColumn() {
+        let slashed = RNASeqExportSampleTable(
+            columns: ["sample_id", "group"], rows: (1...6).map { ["S\($0)", $0 <= 3 ? "TB/HIV" : "ctl"] })
+        let chosen = RNASeqExportSettings(design: ["group"], contrasts: [.init(factor: "group", numerator: "TB/HIV", denominator: "ctl")])
+        XCTAssertThrowsError(try RNASeqExportDesignCheck.check(chosen, samples: slashed)) {
+            XCTAssertTrue($0 is RNASeqExportRefusal, "\($0)")
+            let words = $0.localizedDescription
+            for needle in ["group:TB/HIV:ctl", "the level TB/HIV of group", "cannot hold a slash", "Rename the level in the sample sheet"] {
+                XCTAssertTrue(words.contains(needle), "\(needle) is missing from \(words)")
+            }
+        }
+    }
+
+    /// `--contrast tissue:a:b` with `--design group` wrote a folder whose scripts stopped in R.
+    func testAContrastOnAColumnTheDesignDoesNotNameIsRefused() {
+        let samples = RNASeqExportSampleTable(
+            columns: ["sample_id", "group", "tissue"], rows: (1...6).map { ["S\($0)", $0 <= 3 ? "g1" : "g2", $0 % 2 == 0 ? "a" : "b"] })
+        let rows: [(design: [String], held: String)] = [(["group"], "--design names group."), ([], "--design names no column.")]
+        for (design, held) in rows {
+            let chosen = RNASeqExportSettings(design: design, contrasts: [.init(factor: "tissue", numerator: "a", denominator: "b")])
+            XCTAssertThrowsError(try RNASeqExportDesignCheck.check(chosen, samples: samples), "design \(design)") {
+                XCTAssertTrue($0 is RNASeqExportRefusal, "\($0)")
+                let words = $0.localizedDescription
+                for needle in ["tissue:a:b", "the column tissue, which --design does not name", held, "Add --design tissue"] {
+                    XCTAssertTrue(words.contains(needle), "\(needle) is missing from \(words)")
+                }
+            }
+        }
+    }
+
+    /// A level typo in `--contrast` made a folder whose scripts stopped in R. The refusal names the level and lists the ones held.
+    func testAContrastLevelTheColumnDoesNotHoldIsRefusedWithTheLevelsItHolds() {
+        let nested = groups(batches: Array(repeating: "X", count: 12))
+        for (numerator, denominator, missing) in [("g1", "g3", "g3"), ("G2", "g1", "G2")] {
+            let chosen = settings(.none, batch: nil, design: ["group"], levels: (numerator, denominator))
+            XCTAssertThrowsError(try RNASeqExportDesignCheck.check(chosen, samples: nested), "\(numerator):\(denominator)") {
+                XCTAssertTrue($0 is RNASeqExportRefusal, "\($0)")
+                let words = $0.localizedDescription
+                for needle in ["group:\(numerator):\(denominator)", "the level \(missing) of group", "no sample holds that level",
+                               "holds the levels g1 and g2", "Correct the level in --contrast"] {
+                    XCTAssertTrue(words.contains(needle), "\(needle) is missing from \(words)")
+                }
+            }
+        }
+        XCTAssertNoThrow(try RNASeqExportDesignCheck.check(settings(.none, batch: nil, design: ["group"], levels: ("g2", "g1")), samples: nested))
     }
 }

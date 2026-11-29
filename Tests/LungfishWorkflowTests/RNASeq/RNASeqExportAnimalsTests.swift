@@ -160,11 +160,22 @@ final class RNASeqExportAnimalsTests: RNASeqExportTestCase {
         try nothingWritten()
     }
 
-    func testANamedLevelNoColumnHoldsReadsZeroAnimals() throws {
+    /// The design check refuses a contrast level that no sample holds before the animals are counted (RNASEQ-EXPORT-BATCH-FACTOR-TIES).
+    func testANamedLevelNoColumnHoldsIsRefusedByTheDesignCheckBeforeAnimalsAreCounted() throws {
         let result = try animalsResult("pb", animalColumns([("B", ["A1", "A2", "A3"]), ("T", ["A1", "A2", "A3"])]))
         let text = words([result], settings: byGroup(numerator: "T", denominator: "Z"))
-        XCTAssertTrue(text.contains("Here the level Z of group holds columns of 0 animals (). \(advice)"), text)
+        XCTAssertTrue(text.contains("compares the level Z of group, and no sample holds that level"), text)
+        XCTAssertFalse(text.contains("animals"), text)
         try nothingWritten()
+    }
+
+    /// The rule itself still counts a level that no column holds as 0, which an edited export reaches through its own `check_animals`.
+    func testTheAnimalsRuleStillReadsZeroAnimalsForALevelNoColumnHolds() {
+        let samples = RNASeqExportSampleTable(
+            columns: ["sample_id", "animal", "group"], rows: ["A1", "A2", "A3"].map { ["\($0)_T", $0, "T"] })
+        XCTAssertThrowsError(try RNASeqExportDesignCheck.checkAnimals(byGroup(numerator: "T", denominator: "Z"), samples: samples)) {
+            XCTAssertTrue($0.localizedDescription.contains("Here the level Z of group holds columns of 0 animals (). \(advice)"), "\($0)")
+        }
     }
 
     func testWithNoContrastEveryLevelOfTheLastDesignTermIsCounted() throws {
