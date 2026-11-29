@@ -530,4 +530,42 @@ final class RNASeqEmbeddingGeneControllerTests: XCTestCase {
         picker.pick(picker.results[0])
         XCTAssertEqual(picked, [3])
     }
+
+    /// Down and Up move the selection over the offered rows while the search field keeps the keyboard, and Return picks the
+    /// selected row, or the first offered row when none is selected (CELLMAP-GENE-PICKER-KEYS).
+    func testTheArrowKeysMoveOverTheOfferedRowsAndReturnPicksTheSelectedRow() async throws {
+        let index = RNASeqGeneIndex(features: [
+            Support.feature(1, "ENSG00000015479", "MATR3"), Support.feature(2, "ENSG00000280987", "MATR3"),
+            Support.feature(3, "ENSG00000198851", "MATR3B"), Support.feature(4, "MATR3_TotalSeqB", "MATR3", "Antibody Capture"),
+        ])
+        let picker = RNASeqEmbeddingGenePickerViewController()
+        _ = picker.view
+        var picked: [Int] = []
+        picker.onPick = { picked.append($0.feature) }
+        picker.show(index: index)
+        picker.search("matr3")
+        await picker.searchWork?.value
+        XCTAssertEqual(picker.results.map(\.feature), [1, 2, 3, 4])
+        let editor = NSTextView()
+        func send(_ selector: Selector) -> Bool { picker.control(picker.searchField, textView: editor, doCommandBy: selector) }
+        let down = #selector(NSResponder.moveDown(_:)), up = #selector(NSResponder.moveUp(_:)), enter = #selector(NSResponder.insertNewline(_:))
+        XCTAssertTrue(send(enter))
+        XCTAssertEqual(picked, [1], "Return with no row selected picks the first offered row")
+        XCTAssertTrue(send(down))
+        XCTAssertTrue(send(down))
+        XCTAssertTrue(send(enter))
+        XCTAssertEqual(picked, [1, 2], "two moves down and Return pick the second row")
+        XCTAssertTrue(send(down))
+        XCTAssertTrue(send(down))
+        XCTAssertTrue(send(enter))
+        XCTAssertEqual(picked, [1, 2, 3], "the selection stops at the last offered row and never reaches Antibody Capture")
+        XCTAssertTrue(send(up))
+        XCTAssertTrue(send(enter))
+        XCTAssertEqual(picked, [1, 2, 3, 2], "Up moves back one row")
+        XCTAssertFalse(send(#selector(NSResponder.deleteBackward(_:))), "the field keeps every other key")
+        picker.search("matr3")
+        await picker.searchWork?.value
+        XCTAssertTrue(send(enter))
+        XCTAssertEqual(picked.last, 1, "a new search clears the selection, so Return picks its first offered row")
+    }
 }
