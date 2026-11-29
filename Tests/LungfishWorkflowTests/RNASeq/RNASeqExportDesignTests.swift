@@ -187,12 +187,12 @@ final class RNASeqExportDesignTests: XCTestCase {
         }
     }
 
-    func testABatchColumnThatIsNotAnRNameIsRefusedBeforeABatchStepRuns() {
+    func testASvaBatchColumnThatIsNotAnRNameIsRefusedButACombatSeqOneIsNot() {
         // The batch crosses the groups, so only its name is wrong.
         let crossing = RNASeqExportSampleTable(
             columns: ["sample_id", "group", "run id"],
             rows: [["S1", "x", "p"], ["S2", "y", "p"], ["S3", "x", "q"], ["S4", "y", "q"], ["S5", "x", "p"], ["S6", "y", "q"]])
-        for step in [Step.combatSeq, .sva] {
+        for step in [Step.sva] {
             let chosen = RNASeqExportSettings(
                 design: ["group"], contrasts: [.init(factor: "group", numerator: "x", denominator: "y")], batch: "run id", batchCorrection: step)
             XCTAssertThrowsError(try RNASeqExportDesignCheck.check(chosen, samples: crossing)) {
@@ -202,6 +202,11 @@ final class RNASeqExportDesignTests: XCTestCase {
                 }
             }
         }
+        // ComBat-seq reads the batch as coldata[[batch_column]] and never puts it in a formula
+        // (RNASeqExportTemplates.swift:139, RNASeqExportTemplates+EdgeR.swift:18), so a name with a space runs in R.
+        let combat = RNASeqExportSettings(
+            design: ["group"], contrasts: [.init(factor: "group", numerator: "x", denominator: "y")], batch: "run id", batchCorrection: .combatSeq)
+        XCTAssertNoThrow(try RNASeqExportDesignCheck.check(combat, samples: crossing))
     }
 
     /// A contrast writes `deseq2-results/<factor>_<numerator>_<denominator>.tsv`, so a slash in a level names a folder that is not there.
