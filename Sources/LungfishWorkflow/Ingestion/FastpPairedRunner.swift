@@ -401,10 +401,13 @@ public enum FastpPairedRunner {
         var unpairedTrimmed: URL?
         if expectedCounts.unpaired > 0 {
             let trimmed = scratch.appendingPathComponent("out_unpaired.fastq")
+            // These reads run single-end, where fastp guesses the adapter from the reads it sees first, so a run that
+            // detects the adapter names the adapters here as a single-read trim does (FASTP-UNPAIRED-STREAM-NO-ADAPTERS).
+            let adapters = try detectPairedAdapters ? SingleReadAdapters.bundled() : nil
             let singleArgs = fastpArguments(
                 inputPath: unpaired.path,
                 outputPath: trimmed.path,
-                options: options,
+                options: options + (adapters?.arguments ?? []),
                 detectPairedAdapters: false
             )
             let singleClock = ProvenanceRunClock()
