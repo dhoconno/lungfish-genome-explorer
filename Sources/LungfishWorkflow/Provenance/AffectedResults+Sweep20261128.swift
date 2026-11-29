@@ -12,8 +12,9 @@ extension AffectedResults.RecordName {
 }
 
 extension AffectedResults {
-    /// The rows of the S1 fixes from the sweep of 2026-11-28 on (lanes L11 and AFF). Stable 2026.11.21 (15190) lacks the
-    /// nf-core fix, which Preview 2026.11.22 (15276) holds, and Preview 2026.11.23 (15288) lacks the Geneious fix.
+    /// The rows of the S1 fixes from the sweep of 2026-11-28 on (lanes L11 and AFF), and the TaxTriage control row that
+    /// Preview 2026.11.1 lacked. Stable 2026.11.21 (15190) lacks the nf-core fix, which Preview 2026.11.22 (15276) holds, and
+    /// Preview 2026.11.23 (15288) lacks the Geneious and demux fixes.
     /// GENEIOUS-NAME-SPACE-ANNOTATIONS-UNSHOWN has no row (L11 row 1, MOVE TO LEAVE), and TRANSLATION-FRAME-WINDOW-START
     /// moved a label and wrote no result, so it has none either.
     static let sweep20261128Rows: [AffectedResultRow] = [
@@ -37,6 +38,18 @@ extension AffectedResults {
                 + "right.",
             whatToDo: "Import the Geneious file again after updating.",
             fixCommit: "a96a4c86e"
+        ),
+        // c7e9e3bb3 (12523, lane TTNOTCHECKED, also TAXTRIAGE-SAMPLE-NAMES-OLD-RESULT) made such a control read Not checked,
+        // first in Preview 2026.11.2. TAXTRIAGE-FAILED-CONTROL-READS-CLEAN ends at 12045, so Preview 2026.11.1 had no row
+        // (AFFECTED-TABLE-BUILD-GAPS). BIO-a starts the row after 12045 and leaves unpublished candidates out.
+        AffectedResultRow(
+            backlogID: "TAXTRIAGE-CONTROL-PARTIAL-RESULT", kinds: [.taxTriage], firstBuild: 12046, lastBuild: 12518,
+            sentence: "The version that made this result could show a TaxTriage negative control as clean when a step of it "
+                + "was skipped, or when the pipeline gave its name to another sample, so the organism matrix and the batch "
+                + "report could say No for contamination.",
+            whatToDo: "Export the organism matrix, the results table and the batch report again with this version, which "
+                + "says Not checked for such a control.",
+            fixCommit: "c7e9e3bb3"
         ),
     ]
 

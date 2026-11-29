@@ -98,7 +98,7 @@ final class ProvenanceInspectorAffectedTests: XCTestCase {
     /// which holds every Viral Recon build up to 15190 (`AffectedResultsSweep20261128Tests`).
     private var newerRows: Set<String> {
         rowsOf56.union(["TT-LEGACY-CLEANUP-REMOVES-TOP", "TT-STRAIN-GROUP", "NAOMGS-DEDUP-READ-COUNT", "BLAST-NAME-PHRASE-LEAK"])
-            .union(rowsOfM2).union(["NFCORE-STAGED-COPY-CASE-ONLY-CLASH"])
+            .union(rowsOfM2).union(["NFCORE-STAGED-COPY-CASE-ONLY-CLASH", "TAXTRIAGE-CONTROL-PARTIAL-RESULT"])
     }
 
     /// The rows of lane AFFECTED-S1 m2, which also hold every build up to 14223.
