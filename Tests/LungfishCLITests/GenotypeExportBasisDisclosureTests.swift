@@ -39,6 +39,92 @@ final class GenotypeExportBasisDisclosureTests: XCTestCase {
         XCTAssertNil(GenotypeExportBasisDisclosure.line(for: nil), "an export with no loadable result has nothing to say")
     }
 
+    // MARK: The manual haplotype line
+
+    /// A genotype-only result keeps manual haplotypes that only the Excel
+    /// export carries. The line counts them, names that export and says why
+    /// the route in hand leaves them out.
+    func testManualHaplotypeLineNamesTheCountAndTheExcelExport() throws {
+        typealias Warning = GenotypeExportManualHaplotypeWarningTests
+        let root = try TestTempDirectory.make(prefix: "manual-haplotype-line")
+        defer { TestTempDirectory.cleanup(root) }
+        let two = try loadResultAndSidecar(
+            Warning.makeGenotypeOnlyBundle(in: root, assignments: Warning.manualAssignments())
+        )
+
+        let delimited = try XCTUnwrap(GenotypeExportBasisDisclosure.manualHaplotypeLine(
+            for: two.result, sidecar: two.sidecar, route: GenotypeExportBasisDisclosure.delimitedRoute
+        ))
+        XCTAssertTrue(delimited.contains("2 manual haplotype"), delimited)
+        XCTAssertTrue(delimited.contains("export-xlsx"), delimited)
+        XCTAssertEqual(delimited, Warning.delimitedLine)
+        let labKey = try XCTUnwrap(GenotypeExportBasisDisclosure.manualHaplotypeLine(
+            for: two.result, sidecar: two.sidecar, route: GenotypeExportBasisDisclosure.labKeyRoute
+        ))
+        XCTAssertTrue(labKey.contains("2 manual haplotype"), labKey)
+        XCTAssertTrue(labKey.contains("export-xlsx"), labKey)
+        XCTAssertEqual(labKey, Warning.labKeyLine)
+
+        let one = try loadResultAndSidecar(Warning.makeGenotypeOnlyBundle(
+            in: root.appendingPathComponent("one", isDirectory: true),
+            assignments: [Warning.manualAssignments()[0]]
+        ))
+        let single = try XCTUnwrap(GenotypeExportBasisDisclosure.manualHaplotypeLine(
+            for: one.result, sidecar: one.sidecar, route: GenotypeExportBasisDisclosure.delimitedRoute
+        ))
+        XCTAssertTrue(single.contains("1 manual haplotype assignment."), single)
+        XCTAssertFalse(single.contains("assignments"), single)
+    }
+
+    func testManualHaplotypeLineIsNilWhenThereIsNothingToSay() throws {
+        typealias Warning = GenotypeExportManualHaplotypeWarningTests
+        let root = try TestTempDirectory.make(prefix: "manual-haplotype-line-nil")
+        defer { TestTempDirectory.cleanup(root) }
+        let route = GenotypeExportBasisDisclosure.delimitedRoute
+
+        let empty = try loadResultAndSidecar(Warning.makeGenotypeOnlyBundle(
+            in: root.appendingPathComponent("empty", isDirectory: true), assignments: []
+        ))
+        XCTAssertNil(GenotypeExportBasisDisclosure.manualHaplotypeLine(for: empty.result, sidecar: empty.sidecar, route: route))
+
+        let blank = try loadResultAndSidecar(Warning.makeGenotypeOnlyBundle(
+            in: root.appendingPathComponent("blank", isDirectory: true),
+            assignments: [.init(sample: "S1", locus: "MHC-A", slot: .h1, label: "   ",
+                                colorTokenIndex: 1, diagnosticAlleles: [], notes: "")]
+        ))
+        XCTAssertNil(
+            GenotypeExportBasisDisclosure.manualHaplotypeLine(for: blank.result, sidecar: blank.sidecar, route: route),
+            "a label that is only blanks is not an assignment"
+        )
+
+        let scenario = GenotypeExportCallFixtures.miSeqScenario()
+        let haplotyped = try loadResultAndSidecar(GenotypeExportCallFixtures.makeBundle(
+            in: root.appendingPathComponent("haplotyped", isDirectory: true),
+            shape: .typedMiSeqHaplotyped, analysis: scenario.analysis, sidecar: scenario.sidecar
+        ))
+        XCTAssertFalse(haplotyped.sidecar.manualHaplotypeAssignments.isEmpty)
+        XCTAssertNil(
+            GenotypeExportBasisDisclosure.manualHaplotypeLine(for: haplotyped.result, sidecar: haplotyped.sidecar, route: route),
+            "a haplotyped result carries its manual assignments in every format"
+        )
+
+        XCTAssertNil(
+            GenotypeExportBasisDisclosure.manualHaplotypeLine(
+                for: nil, sidecar: .empty(generatedAt: GenotypeExportCallFixtures.analysisTimestamp), route: route
+            ),
+            "an export with no loadable result has nothing to say"
+        )
+    }
+
+    private func loadResultAndSidecar(
+        _ bundle: URL
+    ) throws -> (result: ONTGenotypeResultBundleData, sidecar: GenotypeAnnotationSidecar) {
+        (
+            try ONTGenotypeResultBundle.loadResult(from: bundle),
+            try ONTGenotypeResultBundleData.loadAnnotationSidecarSnapshot(forBundleAt: bundle).sidecar
+        )
+    }
+
     // MARK: export, csv and tsv
 
     func testDelimitedExportSaysOnStderrThatTheBasisIsKnownAllelesOnly() async throws {
