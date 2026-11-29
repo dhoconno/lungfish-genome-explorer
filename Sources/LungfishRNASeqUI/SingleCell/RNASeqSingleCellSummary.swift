@@ -131,6 +131,10 @@ public final class RNASeqSingleCellPages {
 
     public let cellsURL: URL
     public let count: Int
+    /// The error of the last page that could not be read, such as one of a result folder that moved, and nil until then.
+    public private(set) var lastReadError: Error?
+    /// Called with that error each time a row's page cannot be read, so the view can say why its cells read blank.
+    public var onReadFailure: ((Error) -> Void)?
     private var database: RNASeqCellsDatabase?
     private var pages: [Int: [RNASeqSingleCellRow]] = [:]
 
@@ -154,9 +158,17 @@ public final class RNASeqSingleCellPages {
         return rows
     }
 
-    /// Row `row` of the table, or nil when it lies past the cells or the read failed.
+    /// Row `row` of the table, or nil when it lies past the cells or the read failed, whose error the pages keep.
     public func row(_ row: Int) -> RNASeqSingleCellRow? {
-        guard row >= 0, row < count, let page = try? page(row / Self.pageSize) else { return nil }
+        guard row >= 0, row < count else { return nil }
+        let page: [RNASeqSingleCellRow]
+        do {
+            page = try self.page(row / Self.pageSize)
+        } catch {
+            lastReadError = error
+            onReadFailure?(error)
+            return nil
+        }
         let index = row % Self.pageSize
         return index < page.count ? page[index] : nil
     }

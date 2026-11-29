@@ -20,7 +20,7 @@ public final class RNASeqSingleCellViewController: NSViewController {
     public private(set) var bundleURL: URL?
     /// The summary shown, nil until the read ends or when it failed.
     public private(set) var summary: RNASeqSingleCellSummary?
-    /// The reader's words when the cell summary could not be shown, and nil otherwise.
+    /// The reader's words when the cell summary or a page of the cells table could not be read, and nil otherwise.
     public private(set) var failureWords: String?
     public private(set) var tableSource: RNASeqSingleCellTableSource?
     /// The read that `configure` started, which a test can wait on.
@@ -109,7 +109,10 @@ public final class RNASeqSingleCellViewController: NSViewController {
             fail(words)
         case .loaded(let shown, let cellsURL):
             do {
-                let source = RNASeqSingleCellTableSource(pages: try RNASeqSingleCellPages(cellsURL: cellsURL), summary: shown)
+                let pages = try RNASeqSingleCellPages(cellsURL: cellsURL)
+                // The table asks for its rows on the main actor, so a page that fails to read reports here.
+                pages.onReadFailure = { [weak self] error in MainActor.assumeIsolated { self?.showReadFailure(error) } }
+                let source = RNASeqSingleCellTableSource(pages: pages, summary: shown)
                 summary = shown
                 failureWords = nil
                 tableSource = source
@@ -123,6 +126,7 @@ public final class RNASeqSingleCellViewController: NSViewController {
 
     /// Lets go of the cells table, which closes its read-only handle on `cells.sqlite`.
     public func close() {
+        tableSource?.pages.onReadFailure = nil
         tableSource?.pages.close()
         tableSource = nil
         cellsTable.dataSource = nil
@@ -134,6 +138,15 @@ public final class RNASeqSingleCellViewController: NSViewController {
         summary = nil
         failureWords = words
         summaryStack.addArrangedSubview(Self.text(words, id: "rnaseq-sc-failure", wraps: true))
+    }
+
+    /// Shows, once and above the summary, the words of a page of the cells table that could not be read, so the cells
+    /// that read blank say why. The summary read before stays.
+    private func showReadFailure(_ error: Error) {
+        guard failureWords == nil else { return }
+        let words = RNASeqSingleCellSummary.failureWords(error)
+        failureWords = words
+        summaryStack.insertArrangedSubview(Self.text(words, id: "rnaseq-sc-failure", wraps: true), at: 0)
     }
 
     private func lay(_ summary: RNASeqSingleCellSummary) {
