@@ -113,10 +113,15 @@ public enum RNASeqExportDesignCheck {
             // With the batch out of the model a comparison holds the batch's difference too, so the words never say to turn the
             // step off and stop there. A lost rank leaves no model that separates them, and a full rank lets the model hold the batch.
             if !findings.isEmpty {
+                // The fallback fits ~ batch + design with no step, so it is offered only when that model keeps full rank (Codex R3-4).
+                let joint = [batches] + settings.design.filter { $0 != batch }.map { samples.values(of: $0) ?? [] }
+                let fallback = rank(columns: joint) < dummyCount(joint)
+                    ? "Use a batch that crosses the levels of \(factor). The model \(model) loses full rank, so leave the batch or one design term out of it."
+                    : "Use a batch that crosses the levels of \(factor), or leave out --batch and --batch-correction and add --design \(batch), so the model holds the batch."
                 let reason = deficient
                     ? "So \(model) loses full rank, and the batch cannot be told apart from those levels of \(factor). Use a batch that crosses the levels of \(factor)."
                     : "So the batch and \(factor) overlap in part. A model that holds both still tells their effects apart, with less precision, but a batch step would remove part of the difference you test. "
-                        + "Use a batch that crosses the levels of \(factor), or leave out --batch and --batch-correction and add --design \(batch), so the model holds the batch."
+                        + fallback
                 throw RNASeqExportRefusal(
                     "\(step.rawValue) cannot run on the batch column \(batch) with the design \(model). \(findings.joined(separator: ". ")). " + reason)
             }

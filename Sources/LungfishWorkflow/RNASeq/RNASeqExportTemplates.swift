@@ -74,8 +74,10 @@ public enum RNASeqExportTemplates {
           reason <- if (deficient) {
             paste0("So the model loses full rank, and the batch cannot be told apart from those levels of ", term, ". Use a batch that crosses the levels of ", term, ".")
           } else {
+            joint <- with_treatment(model.matrix(as.formula(paste("~", paste(c(batch_column, design_terms), collapse = " + "))), coldata))
             paste0("So the batch and ", term, " overlap in part. A model that holds both still tells their effects apart, with less precision, but a batch step would remove part of the difference you test. ",
-                   "Use a batch that crosses the levels of ", term, ", or set batch_step to \"none\" and add ", batch_column, " to design_terms, so the model holds the batch.")
+                   if (qr(joint)$rank < ncol(joint)) paste0("Use a batch that crosses the levels of ", term, ". The model ~ ", batch_column, " + ", paste(design_terms, collapse = " + "), " loses full rank, so leave the batch or one design term out of it.")
+                   else paste0("Use a batch that crosses the levels of ", term, ", or set batch_step to \"none\" and add ", batch_column, " to design_terms, so the model holds the batch."))
           }
           stop(step, " cannot run on the batch column ", batch_column, " with the design ~ ", batch_column, " + ", paste(design_terms, collapse = " + "), ". ",
                paste(found, collapse = ". "), ". ", reason, call. = FALSE)
@@ -146,6 +148,22 @@ public enum RNASeqExportTemplates {
                                                paste(cn, collapse = "_"), conditionMessage(e))))
       }
     }
+    """#
+
+    /// The internal names of the model (lane R3, Codex R3-4), written after the batch block and before any fit in both scripts.
+    /// DESeq2 and dream go by column names, and a factor name and a level can run together into another's column name.
+    static let internalBlock = #"""
+    # The model takes internal names F1_, F2_ and so on, since a factor name and a level can run together into another's column
+    # name: a at the level bc and ab at the level c both make abc, and DESeq2 and dream go by names. Each name ends at its
+    # underscore, so no two columns can meet. The results and their files keep the names of samples.tsv.
+    model_labels <- unique(model_terms)
+    coldata <- coldata[, unique(c(model_labels, if (exists("random_terms")) random_terms)), drop = FALSE]
+    internal <- setNames(paste0("F", seq_along(model_labels), "_"), model_labels)
+    names(coldata)[match(model_labels, names(coldata))] <- internal
+    model_terms <- unname(internal[model_terms])
+    contrasts <- lapply(contrasts, function(cn) c(internal[[cn[1]]], cn[2], cn[3]))
+    label <- function(cn) paste(c(names(internal)[match(cn[1], internal)], cn[2], cn[3]), collapse = "_")
+
     """#
 
     /// The animals rule of a pseudobulk export, in the words of `RNASeqExportDesignCheck.AnimalWords` and on the levels of
@@ -254,7 +272,7 @@ public enum RNASeqExportTemplates {
         # TPM, CPM and FPKM are not counts, and DESeq2 on them gives false p-values.
         counts <- round(counts)
         storage.mode(counts) <- "integer"
-        \(batch)dds <- with_treatment(DESeqDataSetFromMatrix(counts, coldata, as.formula(paste("~", paste(unique(model_terms), collapse = " + ")))))
+        \(batch)\(internalBlock)dds <- with_treatment(DESeqDataSetFromMatrix(counts, coldata, as.formula(paste("~", paste(unique(model_terms), collapse = " + ")))))
         dds <- estimateSizeFactors(dds, controlGenes = which(host))
         dds <- with_treatment(DESeq(dds, quiet = TRUE))
         dir.create("deseq2-results", showWarnings = FALSE)
@@ -270,7 +288,7 @@ public enum RNASeqExportTemplates {
           deg <- !is.na(table$padj) & table$padj < padj_cutoff
           if (!is.null(lfc_bar)) deg <- deg & abs(table$log2FoldChange) >= lfc_bar
           table$deg <- deg
-          name <- paste(cn, collapse = "_")
+          name <- label(cn)
           write.table(table, sprintf("deseq2-results/%s.tsv", name), sep = "\\t", quote = FALSE, row.names = FALSE)
           cat(sprintf("%s: %d genes pass padj < %s%s, %d up and %d down, alpha %s, %d genes tested\\n", name, sum(deg), padj_cutoff,
                       if (is.null(lfc_bar)) "" else paste0(" and |log2 fold change| >= ", lfc_bar),

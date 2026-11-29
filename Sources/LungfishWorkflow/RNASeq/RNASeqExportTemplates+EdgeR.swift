@@ -61,7 +61,7 @@ extension RNASeqExportTemplates {
         random_terms <- character()   # columns of samples.tsv fitted as random intercepts by dream, such as the animal
         \(readBlock)
         \(animalsCheck(minimumAnimals))model_terms <- design_terms
-        \(batch)dir.create("edger-limma-dream-results", showWarnings = FALSE)
+        \(batch)\(internalBlock)dir.create("edger-limma-dream-results", showWarnings = FALSE)
         y <- DGEList(counts)
         # Library sizes and normalisation factors come from the host rows only, and every row stays in the table.
         host_y <- calcNormFactors(DGEList(counts[host, , drop = FALSE]))
@@ -85,8 +85,8 @@ extension RNASeqExportTemplates {
           design <- with_treatment(model.matrix(design_formula, cd))
           # The tested column by its term and level, as the design check takes it, so a name two columns share cannot pick the wrong one.
           coef <- contrast_column(design, unique(model_terms), cn, cd)
-          name <- paste(cn, collapse = "_")
-          if (is.na(coef)) stop(name, ": the model has no column for the level ", cn[2], " of ", cn[1], ". Each contrast names a column of design_terms and two levels it holds.", call. = FALSE)
+          name <- label(cn)
+          if (is.na(coef)) stop(name, ": the model has no column for the level ", cn[2], " of ", names(internal)[match(cn[1], internal)], ". Each contrast names a column of design_terms and two levels it holds.", call. = FALSE)
           yk <- y[keep, , keep.lib.sizes = TRUE]
           yk <- estimateDisp(yk, design)
           qlf <- glmQLFTest(glmQLFit(yk, design), coef = coef)
@@ -114,7 +114,7 @@ extension RNASeqExportTemplates {
           # dream's fixed effects are the columns of design_formula, so it tests the column that edgeR and limma tested.
           coef <- contrast_column(with_treatment(model.matrix(design_formula, cd)), unique(model_terms), cn, cd)
           td <- topTable(fit, coef = coef, number = Inf, sort.by = "none")
-          report(data.frame(gene_id = rownames(td), td, not_host = !host[keep], check.names = FALSE), paste0("dream_", paste(cn, collapse = "_")), "adj.P.Val", "logFC")
+          report(data.frame(gene_id = rownames(td), td, not_host = !host[keep], check.names = FALSE), paste0("dream_", label(cn)), "adj.P.Val", "logFC")
         }
 
         """
