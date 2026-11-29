@@ -127,6 +127,35 @@ final class SeededPairOrderTests: XCTestCase {
         )
     }
 
+    // VIRALRECON-STAGING-GUARDS, no false refusal. The mate-name forms of SRA tools and sequencers stage as pairs.
+    func testWriteStagesTheMateNameFormsOfSRAAndIllumina() throws {
+        let r1 = try sink("forms_R1.fastq")
+        let r2 = try sink("forms_R2.fastq")
+        defer {
+            try? r1.handle.close()
+            try? r2.handle.close()
+        }
+        let forms: [(label: String, first: [String], second: [String])] = [
+            ("SRA, one read ID in both files, no mate mark",
+             ["SRR1.1 NB:1 length=100", "SRR1.2 NB:2 length=100"], ["SRR1.1 NB:1 length=100", "SRR1.2 NB:2 length=100"]),
+            ("SRA dotted, fastq-dump --readids",
+             ["SRR1.7.1 NB:1 length=100", "SRR1.8.1 NB:2 length=100"], ["SRR1.7.2 NB:1 length=100", "SRR1.8.2 NB:2 length=100"]),
+            ("read ID .1 and .2", ["x1.1", "x2.1"], ["x1.2", "x2.2"]),
+            ("read ID _1 and _2", ["y1_1", "y2_1"], ["y1_2", "y2_2"]),
+            ("ENA, /1 and /2 ending the comment", ["ERR1.1 NB:1/1", "ERR1.2 NB:2/1"], ["ERR1.1 NB:1/2", "ERR1.2 NB:2/2"]),
+        ]
+        for (index, form) in forms.enumerated() {
+            let first = try gzipFASTQ("form\(index)_R1.fastq.gz", form.first)
+            let second = try gzipFASTQ("form\(index)_R2.fastq.gz", form.second)
+            XCTAssertEqual(
+                try SeededPairOrder.write(
+                    .separate(r1: first, r2: second), r1: r1.handle, r2: r2.handle, scratch: root.appendingPathComponent("order")
+                ),
+                2, form.label
+            )
+        }
+    }
+
     // The single-read form, as Viral Recon stages single reads.
     func testWriteReadsRefusesABucketFileRemovedBeforeTheDrain() throws {
         let input = root.appendingPathComponent("reads.fastq")
