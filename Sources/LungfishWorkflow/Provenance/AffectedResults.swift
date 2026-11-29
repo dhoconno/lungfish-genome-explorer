@@ -534,19 +534,19 @@ public enum AffectedResults {
             fixCommit: "f0103d9f4"
         ),
         // Lane DEMUX-DUAL-ANCHOR (BIO-DUAL-ANCHOR items 7 and 12, Q4). Every build from the writer's landing in e34628cf4
-        // searched a custom dual-index definition at Both Ends with no sample sheet as `i7...i5` with no anchor. The refusal
-        // of SATKIT-4, 413bdd7a1, is the first commit that stops such a run, and the anchored lines follow it.
+        // searched a custom dual-index definition at Both Ends with no sample sheet as `i7...i5` with no anchor. 2026.11.12
+        // refused such a run (413bdd7a1) but kept one with Keep Unchecked Samples, and the anchored lines 50f30d4e3 end it.
         AffectedResultRow(
             backlogID: "DEMUX-DUAL-UNANCHORED",
             kinds: [.fastqDemultiplexDualSearchedAnywhere, .fastqDemultiplexDualFormSwap], firstBuild: nil,
-            lastBuild: 13672,
+            lastBuild: 13764,
             sentence: "This run looked for each pair of barcodes in a Custom Definition of dual indexes anywhere in each "
                 + "read, so its sample files may hold reads that matched by chance.",
             whatToDo: "Check each sample against your sample sheet, then run Demultiplex Barcodes again with this version, "
                 + "which looks for each pair only at the two read ends, and if your barcodes sit some bases in from the "
                 + "ends, set 5' Distance and 3' Distance to that many bases (on the command line, --max-distance-5prime "
                 + "and --max-distance-3prime).",
-            fixCommit: "413bdd7a1"
+            fixCommit: "50f30d4e3"
         ),
         // Lane DEMUX-DUAL-BARE-REVERSE (BIO-BARE-REVERSE items 1, 2, 5 and 6, Q3 and Q4). Every build searched a custom
         // dual-index definition at 5' End or 3' End with no sample sheet with one barcode of each pair free and the swapped

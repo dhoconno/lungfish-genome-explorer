@@ -72,9 +72,9 @@ extension AffectedResults {
     }
 
     /// Whether a `lungfish fastq demultiplex` record is a Cutadapt search of a custom dual-index definition at Both Ends with
-    /// no sample sheet. Every published build up to Preview 2026.11.11 searched its pairs as `i7...i5` with no anchor, so each
+    /// no sample sheet. Every published build up to Preview 2026.11.12 searched its pairs as `i7...i5` with no anchor, so each
     /// barcode was found anywhere in the read and reads with no barcode landed in samples by chance (DEMUX-DUAL-UNANCHORED,
-    /// BIO-DUAL-ANCHOR item 7 and Q4). The record names the engine `cutadapt` or no engine, a definition that loads as dual,
+    /// BIO-DUAL-ANCHOR item 7 and Q4), 2026.11.12 in a run kept with Keep Unchecked Samples (BIO-a). The record names the engine `cutadapt` or no engine, a definition that loads as dual,
     /// `.fixedDual`, `.custom` and `.unknown` with no `# kit:` line, the location Both Ends, which is the default, and a
     /// floor that measured no null. The error rate and the overlap do not matter. The copy of the definition the run kept
     /// (`customBarcodeKit`) is read before the file `kit` names, so a definition moved or replaced since the run still names
