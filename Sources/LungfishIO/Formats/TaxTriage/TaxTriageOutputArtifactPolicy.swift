@@ -22,7 +22,14 @@ public enum TaxTriageOutputArtifactPolicy {
         _ url: URL,
         outputDirectory: URL? = nil
     ) -> Bool {
-        !isPrunedIntermediatePath(url.path, outputDirectory: outputDirectory)
+        isAlignmentReferenceFASTA(url) || !isPrunedIntermediatePath(url.path, outputDirectory: outputDirectory)
+    }
+
+    /// The reference FASTA a sample's reads were aligned to, `download/<sample>.dwnld.references.fasta`. It is the one
+    /// file of `download/` a result keeps, since the alignment viewer draws its bases (TAXTRIAGE-REF-FASTA).
+    public static func isAlignmentReferenceFASTA(_ url: URL) -> Bool {
+        url.lastPathComponent.hasSuffix(".dwnld.references.fasta")
+            && url.deletingLastPathComponent().lastPathComponent == "download"
     }
 
     public static func isPrunedIntermediatePath(

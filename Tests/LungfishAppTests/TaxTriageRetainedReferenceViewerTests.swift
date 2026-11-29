@@ -134,7 +134,8 @@ final class TaxTriageRetainedReferenceViewerTests: XCTestCase {
         window.layoutIfNeeded()
 
         func pump(_ seconds: TimeInterval) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
-        var deadline = Date().addingTimeInterval(10)
+        // The first open in a test process can take tens of seconds on a loaded Mac, so the wait is long.
+        var deadline = Date().addingTimeInterval(60)
         while vc.testBatchFlatTableView.displayedRows.isEmpty && Date() < deadline { pump(0.02) }
         let rowIndex = try XCTUnwrap(vc.testBatchFlatTableView.displayedRows.firstIndex { $0.sample == Self.sampleID }, line: line)
         vc.testBatchFlatTableView.testTableView.selectRowIndexes(IndexSet(integer: rowIndex), byExtendingSelection: false)

@@ -141,7 +141,7 @@ final class TaxTriageSampleRecordFreezeTests: XCTestCase {
     /// arguments with `-c`, `-with-trace` and `-w`, and no durable argv. Its tool is `taxtriage` (RT4, flipped by B2)
     /// at the revision with the release tag beside it, and as the first step it names the record's tool. Its outputs
     /// are every file of the result folder except `work`, `download` and `workflow-source`, which the run prunes, plus
-    /// `taxtriage-result.json`, each an existing file with its digest, `count/` and the fastp FASTQ among them. Its
+    /// the alignment reference FASTA that `download/` keeps (TAXTRIAGE-REF-FASTA) and `taxtriage-result.json`, each an existing file with its digest, `count/` and the fastp FASTQ among them. Its
     /// resolved defaults name the Kraken 2 database as E9 does, and the step's resolved options the Nextflow that ran
     /// (RT5, added by B2).
     func testAPlainSampleRecordsTheArgvThatRanAsItsOneStep() async throws {
@@ -150,7 +150,7 @@ final class TaxTriageSampleRecordFreezeTests: XCTestCase {
         let database = try makeDatabase()
         let c = config(TaxTriageSample(sampleId: "S1", fastq1: reads), output: "plain", database: database)
         // TaxTriage writes raw read copies to count/ and trimmed reads to fastp/, which the stand-in does not.
-        for seeded in ["count/S1.fastq.gz", "fastp/S1.fastp.fastq.gz", "download/S1.dwnld.references.fasta", "work/ab/cd1234/.command.sh"] {
+        for seeded in ["count/S1.fastq.gz", "fastp/S1.fastp.fastq.gz", "download/S1.dwnld.references.fasta", "download/names.dmp", "work/ab/cd1234/.command.sh"] {
             let url = c.outputDirectory.appendingPathComponent(seeded)
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try "\(seeded)\n".write(to: url, atomically: true, encoding: .utf8)
@@ -190,12 +190,12 @@ final class TaxTriageSampleRecordFreezeTests: XCTestCase {
         XCTAssertTrue(step.inputs.allSatisfy { $0.checksumSHA256 != nil && $0.fileSize != nil })
         let outputs = step.outputs.map { relative($0.path, to: run.output) }.sorted()
         XCTAssertEqual(outputs, [
-            "combine/S1.combined.gcfmap.tsv", "count/S1.fastq.gz", "fastp/S1.fastp.fastq.gz", "lungfish.nextflow.config",
+            "combine/S1.combined.gcfmap.tsv", "count/S1.fastq.gz", "download/S1.dwnld.references.fasta", "fastp/S1.fastp.fastq.gz", "lungfish.nextflow.config",
             "nextflow.log", "report/S1.odr.txt", "samplesheet.csv", "taxtriage-launch-command.sh",
             "taxtriage-launch-command.txt", "taxtriage-result.json", "top/S1.top_report.tsv", "trace.txt",
         ], "the files of the result the step names")
         XCTAssertTrue(step.outputs.allSatisfy { $0.checksumSHA256 != nil && $0.fileSize != nil }, "each with its digest")
-        for pruned in ["download", "work"] {
+        for pruned in ["download/names.dmp", "work"] {
             XCTAssertFalse(FileManager.default.fileExists(atPath: run.output.appendingPathComponent(pruned).path), pruned)
         }
         XCTAssertEqual(namedPaths(record).filter { !FileManager.default.fileExists(atPath: $0) }, [], "every named file exists")

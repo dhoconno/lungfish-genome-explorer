@@ -1267,8 +1267,8 @@ public actor TaxTriagePipeline {
     /// reproducibility or in-app exploration.
     ///
     /// The viewer uses persisted reports/metrics/BAM outputs and sidecars,
-    /// not Nextflow's `work/` cache tree or TaxTriage's downloaded reference
-    /// FASTA/taxonomy dump staging directory.
+    /// not Nextflow's `work/` cache tree or the taxonomy dumps of TaxTriage's
+    /// `download/` folder, whose alignment reference FASTAs stay.
     private func pruneOutputArtifacts(in outputDirectory: URL) {
         let fm = FileManager.default
         let removableDirs = TaxTriageOutputArtifactPolicy.prunableDirectoryNames
@@ -1278,6 +1278,17 @@ public actor TaxTriagePipeline {
             var isDir: ObjCBool = false
             guard fm.fileExists(atPath: dirURL.path, isDirectory: &isDir), isDir.boolValue else { continue }
             do {
+                // download/ keeps each non-empty alignment reference FASTA, which the viewer draws (TAXTRIAGE-REF-FASTA).
+                let kept = try fm.contentsOfDirectory(at: dirURL, includingPropertiesForKeys: [.fileSizeKey]).filter {
+                    TaxTriageOutputArtifactPolicy.isAlignmentReferenceFASTA($0)
+                        && ((try? $0.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) > 0
+                }
+                if !kept.isEmpty {
+                    for item in try fm.contentsOfDirectory(at: dirURL, includingPropertiesForKeys: nil) where !kept.contains(item) {
+                        try fm.removeItem(at: item)
+                    }
+                    continue
+                }
                 try fm.removeItem(at: dirURL)
                 logger.info("Pruned TaxTriage intermediate directory: \(dirName, privacy: .public)")
             } catch {

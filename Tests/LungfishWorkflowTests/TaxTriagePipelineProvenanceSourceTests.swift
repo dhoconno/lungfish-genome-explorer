@@ -60,8 +60,8 @@ final class TaxTriagePipelineProvenanceSourceTests: XCTestCase {
                 && $0.sha256 != nil && $0.sizeBytes != nil
         })
         XCTAssertFalse(
-            FileManager.default.fileExists(atPath: outputURL.appendingPathComponent("download").path),
-            "TaxTriage should prune downloaded taxonomy/reference intermediates after collecting durable outputs."
+            FileManager.default.fileExists(atPath: outputURL.appendingPathComponent("download/names.dmp").path),
+            "TaxTriage prunes the downloaded taxonomy dumps and keeps only the alignment reference FASTA (TAXTRIAGE-REF-FASTA)."
         )
     }
 
