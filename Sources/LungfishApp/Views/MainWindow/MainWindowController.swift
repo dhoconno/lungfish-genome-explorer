@@ -72,8 +72,8 @@ public class MainWindowController: NSWindowController, NSMenuItemValidation {
     private var isReenteringManualHaplotypeWindowClose = false
     /// Set once the user confirms closing this window with running
     /// operations, so the re-entrant `performClose` this triggers does not
-    /// show the warning sheet again.
-    private var hasConfirmedCloseWithRunningOperations = false
+    /// show the warning sheet again. Not private, so a test can set it.
+    var hasConfirmedCloseWithRunningOperations = false
     private var operationsCloseWarningTask: Task<Void, Never>?
     private var manualHaplotypeDraftPresenceOverride: (() -> Bool)?
     private var manualHaplotypeDraftRevisionOverride: (() -> UUID?)?
