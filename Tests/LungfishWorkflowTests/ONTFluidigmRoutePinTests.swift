@@ -184,5 +184,18 @@ final class ONTFluidigmRoutePinTests: XCTestCase {
         XCTAssertEqual(run.result.assignedReadCount, 10)
         XCTAssertEqual(run.inserts.keys.sorted(), [sample(7)], "the barcode is S7's")
         XCTAssertEqual(run.inserts[sample(7)], [Self.insert(7): 10], "S7's bundle must hold S7's insert, not S6's")
+        XCTAssertEqual(run.result.joinedAmpliconReadCount, 10, "the summary counts the joined reads")
+    }
+
+    /// The count of joined reads takes every joined shape and no read of one amplicon.
+    func testJoinedReadCountTakesEveryJoinedShapeAndNoSingleAmplicon() async throws {
+        let joined = try await split([
+            Self.joined(Self.top(0), Self.top(1)), Self.joined(Self.top(2), Self.bottom(3)),
+            Self.joined(Self.bottom(4), Self.top(5)), Self.joined(Self.bottom(6), Self.bottom(7)),
+        ])
+        XCTAssertEqual(joined.result.joinedAmpliconReadCount, 4)
+        let single = try await split([Self.top(0), Self.bottom(1), Self.ont + Self.top(2) + Self.reverseComplement(Self.ont)])
+        XCTAssertEqual(single.result.assignedReadCount, 3)
+        XCTAssertEqual(single.result.joinedAmpliconReadCount, 0)
     }
 }

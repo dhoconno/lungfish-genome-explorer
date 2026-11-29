@@ -51,6 +51,8 @@ public struct ONTFluidigmAmpliconMaterializationResult: Sendable {
     public let uniqueSequenceCount: Int
     public let unassignedReadCount: Int
     public let unextractedReadCount: Int
+    /// Assigned reads with two or more CS2 tags, each written as the insert beside its barcode at most (FLD-BIO 1g).
+    public let joinedAmpliconReadCount: Int
 }
 
 public enum ONTFluidigmAmpliconMaterializerError: LocalizedError, Sendable, Equatable {
@@ -141,6 +143,7 @@ public final class ONTFluidigmAmpliconMaterializer: Sendable {
         var extractedReadCount = 0
         var unassignedReadCount = 0
         var unextractedReadCount = 0
+        var joinedAmpliconReadCount = 0
         let reader = FASTQReader(validateSequence: false)
         let extractor = InsertExtractor(
             forwardPrimer: request.forwardPrimer,
@@ -180,7 +183,9 @@ public final class ONTFluidigmAmpliconMaterializer: Sendable {
                 }
                 assignedReadCount += 1
                 accumulators[sampleID]?.recordAssignedRead()
-                guard let sequence = extractor.extract(from: bases) else {
+                let extraction = extractor.extract(from: bases, barcode: Array((accumulators[sampleID]?.entry.barcode ?? "").utf8))
+                if extraction.joinsAmplicons { joinedAmpliconReadCount += 1 }
+                guard let sequence = extraction.insert else {
                     unextractedReadCount += 1
                     continue
                 }
@@ -263,7 +268,8 @@ public final class ONTFluidigmAmpliconMaterializer: Sendable {
             extractedReadCount: extractedReadCount,
             uniqueSequenceCount: sampleOutputs.reduce(0) { $0 + $1.uniqueSequenceCount },
             unassignedReadCount: unassignedReadCount,
-            unextractedReadCount: unextractedReadCount
+            unextractedReadCount: unextractedReadCount,
+            joinedAmpliconReadCount: joinedAmpliconReadCount
         )
     }
 
@@ -359,7 +365,6 @@ public final class ONTFluidigmAmpliconMaterializer: Sendable {
         let forwardLeftPrimer: [UInt8]
         let forwardRightPrimer: [UInt8]
         let reverseLeftPrimer: [UInt8]
-        let reverseRightPrimer: [UInt8]
         let maxMismatches: Int
         let minimumInsertLength: Int
         let canonicalizeReverseComplements: Bool
@@ -374,39 +379,43 @@ public final class ONTFluidigmAmpliconMaterializer: Sendable {
             self.forwardLeftPrimer = Array(forwardPrimer.utf8)
             self.forwardRightPrimer = reverseComplementBytes(Array(reversePrimer.utf8))
             self.reverseLeftPrimer = Array(reversePrimer.utf8)
-            self.reverseRightPrimer = reverseComplementBytes(Array(forwardPrimer.utf8))
             self.maxMismatches = maxMismatches
             self.minimumInsertLength = minimumInsertLength
             self.canonicalizeReverseComplements = canonicalizeReverseComplements
         }
 
-        func extract(from bases: [UInt8]) -> String? {
-            if let insert = extractForwardInsert(
-                from: bases,
-                leftPrimer: forwardLeftPrimer,
-                rightPrimer: forwardRightPrimer,
-                maxMismatches: maxMismatches,
-                minimumInsertLength: minimumInsertLength
-            ) {
-                return ONTFluidigmAmpliconMaterializer.canonicalized(
-                    insert,
-                    enabled: canonicalizeReverseComplements
-                )
+        /// The insert beside the `barcode` that assigned the read, and whether the read has two or more CS2 tags. The read's first
+        /// insert put one amplicon's insert under another's barcode in joined reverse-strand amplicons (FLD-BIO 1g), so the cut is
+        /// on the barcode's strand, before its rc(CS2), after the last CS1 ahead, with the old primer tolerance.
+        func extract(from bases: [UInt8], barcode: [UInt8]) -> (insert: String?, joinsAmplicons: Bool) {
+            let anchorMismatches = max(maxMismatches, 2)
+            let strands = [bases, ONTFluidigmAnchoredBarcodeAssigner.reverseComplementBytes(bases)]
+            var tags = 0
+            for strand in strands {
+                var offset = 0
+                while let end = ONTFluidigmAnchoredBarcodeAssigner.firstApproximateMatchEnd(
+                    pattern: forwardRightPrimer, in: strand, startAt: offset, maxMismatches: anchorMismatches
+                ) { tags += 1; offset = end }
             }
-
-            if let reverseInsert = extractForwardInsert(
-                from: bases,
-                leftPrimer: reverseLeftPrimer,
-                rightPrimer: reverseRightPrimer,
-                maxMismatches: maxMismatches,
-                minimumInsertLength: minimumInsertLength
-            ) {
-                return ONTFluidigmAmpliconMaterializer.canonicalized(
-                    ONTFluidigmAmpliconMaterializer.reverseComplementBytes(reverseInsert),
-                    enabled: canonicalizeReverseComplements
-                )
+            guard let strand = strands.first(where: { candidate in
+                (try? ONTFluidigmAnchoredBarcodeAssigner.assign(
+                    bases: candidate, forwardPrimer: forwardLeftPrimer, reversePrimer: reverseLeftPrimer,
+                    anchorMismatches: anchorMismatches, barcodes: [(sampleID: "", barcode: barcode)]
+                ).get()) != nil
+            }), let anchorEnd = ONTFluidigmAnchoredBarcodeAssigner.firstApproximateMatchEnd(
+                pattern: forwardRightPrimer, in: strand, startAt: 0, maxMismatches: anchorMismatches
+            ) else { return (nil, tags >= 2) }
+            var leftStart: Int?
+            while let start = ONTFluidigmAmpliconMaterializer.firstApproximateMatch(
+                pattern: forwardLeftPrimer, in: strand, startAt: (leftStart ?? -1) + 1, maxMismatches: maxMismatches
+            ), start + forwardLeftPrimer.count + minimumInsertLength <= anchorEnd - forwardRightPrimer.count {
+                leftStart = start
             }
-            return nil
+            guard let leftStart, let insert = extractForwardInsert(
+                from: Array(strand[leftStart..<anchorEnd]), leftPrimer: forwardLeftPrimer, rightPrimer: forwardRightPrimer,
+                maxMismatches: maxMismatches, minimumInsertLength: minimumInsertLength
+            ) else { return (nil, tags >= 2) }
+            return (ONTFluidigmAmpliconMaterializer.canonicalized(insert, enabled: canonicalizeReverseComplements), tags >= 2)
         }
     }
 

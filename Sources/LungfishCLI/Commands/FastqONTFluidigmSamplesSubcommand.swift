@@ -189,9 +189,14 @@ struct FastqONTFluidigmSamplesSubcommand: AsyncParsableCommand {
         FileHandle.standardOutput.write(data)
         FileHandle.standardOutput.write(Data("\n".utf8))
 
+        // A read that joined amplicons writes only the insert beside its barcode, so the summary counts them (FLD-BIO 1g).
+        let joined = result.joinedAmpliconReadCount
+        let joinedWords = joined == 0 ? ""
+            : "; \(joined) of them carried two or more CS2 tags (joined amplicons), and only the insert beside each barcode was kept"
         events.emitComplete(
             outputs: [result.outputDirectory.path, result.manifestURL.path] + result.outputBundleURLs.map(\.path),
             message: "\(result.outputBundleURLs.count) sample bundle(s), \(result.assignedReadCount) of \(result.inputReadCount) reads assigned"
+                + joinedWords
         )
     }
 }

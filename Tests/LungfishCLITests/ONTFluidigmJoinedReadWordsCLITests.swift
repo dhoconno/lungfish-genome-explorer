@@ -1,0 +1,62 @@
+// ONTFluidigmJoinedReadWordsCLITests.swift - The ONT Fluidigm split's summary counts the reads that joined amplicons
+// Copyright (c) 2026 Lungfish Contributors
+// SPDX-License-Identifier: MIT
+//
+// Backlog-zero lane FLD, ruling FLD-BIO section 1g. A read that joined two amplicons writes only the insert beside the
+// barcode that assigned it, so the run's last line says how many assigned reads did. A run with none keeps its words
+// (`ONTSampleSplitEventStreamTests`).
+
+import XCTest
+import LungfishIO
+import LungfishTestSupport
+@testable import LungfishWorkflow
+@testable import LungfishCLI
+
+final class ONTFluidigmJoinedReadWordsCLITests: XCTestCase {
+    private final class Lines: @unchecked Sendable {
+        private let lock = NSLock()
+        private var lines: [String] = []
+        func append(_ line: String) { lock.lock(); lines.append(line); lock.unlock() }
+        var all: [String] { lock.lock(); defer { lock.unlock() }; return lines }
+    }
+
+    private var root: URL!
+
+    override func setUpWithError() throws {
+        root = try TestTempDirectory.make(prefix: "ont-fluidigm-joined-words")
+    }
+
+    override func tearDown() {
+        if let root { TestTempDirectory.cleanup(root) }
+        super.tearDown()
+    }
+
+    private static func reverseComplement(_ sequence: String) -> String {
+        let table: [Character: Character] = ["A": "T", "C": "G", "G": "C", "T": "A"]
+        return String(sequence.reversed().map { table[$0] ?? "N" })
+    }
+
+    /// Two reads that join the reverse strands of two amplicons and one read of one amplicon, with the CLI's defaults.
+    func testTheSummaryCountsTheAssignedReadsThatJoinedAmplicons() async throws {
+        let cs1 = ONTFluidigmAmpliconMaterializer.defaultForwardPrimer, cs2 = ONTFluidigmAmpliconMaterializer.defaultReversePrimer
+        let barcodes = ["GTATCGTCGT", "GTGTATGCGT"]
+        let inserts = [String(repeating: "ACGTTGCA", count: 8), String(repeating: "TTGACCAG", count: 8)]
+        func top(_ index: Int) -> String { cs1 + inserts[index] + Self.reverseComplement(cs2) + barcodes[index] + "ATCTCGTATG" }
+        let joined = Self.reverseComplement(top(0)) + Self.reverseComplement(top(1))
+        let reads = [joined, joined, top(0)]
+        let input = root.appendingPathComponent("reads.fastq")
+        try reads.enumerated().map { "@r\($0.offset)\n\($0.element)\n+\n\(String(repeating: "5", count: $0.element.count))\n" }
+            .joined().write(to: input, atomically: true, encoding: .utf8)
+        let sheet = root.appendingPathComponent("samples.csv")
+        try "sample,barcode\nFLD0001,\(barcodes[0])\nFLD0002,\(barcodes[1])\n".write(to: sheet, atomically: true, encoding: .utf8)
+        let output = root.appendingPathComponent("split", isDirectory: true)
+        let command = try FastqONTFluidigmSamplesSubcommand.parse([input.path, "--barcodes", sheet.path, "--output", output.path])
+        let lines = Lines()
+        try await command.execute(emit: { lines.append($0) })
+
+        let complete = try XCTUnwrap(lines.all.last { $0.contains("\"event\":\"complete\"") }, "\(lines.all)")
+        XCTAssertTrue(complete.contains(
+            "\"message\":\"2 sample bundle(s), 3 of 3 reads assigned; 2 of them carried two or more CS2 tags (joined amplicons), and only the insert beside each barcode was kept\""
+        ), complete)
+    }
+}
