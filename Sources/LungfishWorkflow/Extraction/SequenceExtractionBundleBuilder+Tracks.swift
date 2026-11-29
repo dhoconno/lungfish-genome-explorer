@@ -99,7 +99,9 @@ extension SequenceExtractionBundleBuilder {
         var variantTracks: [VariantTrackInfo] = []
         if !request.isConcatenated, !request.sourceVariantTracks.isEmpty {
             progressHandler?(0.82, "Extracting variants...")
-            variantTracks = try extractVariantTracks(request: request, newChromName: newChromName, bundleURL: bundleURL)
+            let extracted = try extractVariantTracks(request: request, newChromName: newChromName, bundleURL: bundleURL)
+            variantTracks = extracted.tracks
+            copyFailedTracks += extracted.copyFailed
         }
 
         progressHandler?(0.88, "Writing manifest...")
@@ -228,18 +230,21 @@ extension SequenceExtractionBundleBuilder {
     }
 
     /// Copies each source variant track's calls in the region, at the region's coordinates and for
-    /// the samples of the filter only, into `variants/`. A track that fails or keeps no call is skipped.
+    /// the samples of the filter only, into `variants/`. A track that keeps no call is skipped. A track whose database
+    /// cannot be opened or whose copy fails is skipped too and comes back by name (EXTRACT-VARIANT-COPY-FAIL-LOG-ONLY),
+    /// so the run names it among the left-out tracks as it names an annotation track that failed.
     private func extractVariantTracks(
         request: SequenceExtractionBundleBuildRequest,
         newChromName: String,
         bundleURL: URL
-    ) throws -> [VariantTrackInfo] {
+    ) throws -> (tracks: [VariantTrackInfo], copyFailed: [AnnotationDatabase.LeftOutTrack]) {
         let result = request.result
         let fileManager = FileManager.default
         let variantsDir = bundleURL.appendingPathComponent("variants", isDirectory: true)
         try fileManager.createDirectory(at: variantsDir, withIntermediateDirectories: true)
 
         var variantTracks: [VariantTrackInfo] = []
+        var copyFailed: [AnnotationDatabase.LeftOutTrack] = []
         for (trackIndex, sourceTrack) in request.sourceVariantTracks.enumerated() {
             do {
                 let sourceDB = try VariantDatabase(url: sourceTrack.databaseURL)
@@ -284,9 +289,10 @@ extension SequenceExtractionBundleBuilder {
                 trackLogger.info("buildBundle: Extracted \(variantCount) variants for track \(sourceTrack.id)")
             } catch {
                 trackLogger.warning("buildBundle: Variant extraction failed for track \(sourceTrack.id, privacy: .public) (non-fatal): \(error.localizedDescription)")
+                copyFailed.append(AnnotationDatabase.LeftOutTrack(id: sourceTrack.id, name: sourceTrack.name))
             }
         }
-        return variantTracks
+        return (variantTracks, copyFailed)
     }
 
     /// Resolves variant-track chromosome aliases for extraction.

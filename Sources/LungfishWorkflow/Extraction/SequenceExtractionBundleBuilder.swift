@@ -131,10 +131,10 @@ package final class SequenceExtractionBundleBuilder: Sendable {
     }
 
     /// Builds the bundle and returns it with each source annotation track whose database is missing or cannot be read
-    /// (ANNOT-EXPORT-MISSING-TRACK) and each whose copy into the bundle failed (EXTRACT-TRACK-COPY-FAIL-LOG-ONLY). The
-    /// The first are found when the shared reader opens the tracks before the build and the second when the copy ends,
-    /// so none is skipped in silence. The record names them as `left_out_tracks`, and the caller's completion words
-    /// name them too.
+    /// (ANNOT-EXPORT-MISSING-TRACK) and each source track, annotation or variant, whose copy into the bundle failed
+    /// (EXTRACT-TRACK-COPY-FAIL-LOG-ONLY, EXTRACT-VARIANT-COPY-FAIL-LOG-ONLY). The first are found when the shared
+    /// reader opens the tracks before the build and the second when the copy ends, so none is skipped in silence. The
+    /// record names them as `left_out_tracks`, and the caller's completion words name them too.
     package func buildBundleNamingLeftOutTracks(
         request sourceRequest: SequenceExtractionBundleBuildRequest,
         progressHandler: (@Sendable (Double, String) -> Void)? = nil
