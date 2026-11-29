@@ -1352,7 +1352,8 @@ public final class NativeBundleBuilder: ObservableObject {
                 }
 
                 let headerLine = String(line.dropFirst())
-                let headerParts = headerLine.split(separator: " ", maxSplits: 1)
+                // samtools ends a name at any whitespace C isspace() takes, the ASCII whitespace characters.
+                let headerParts = headerLine.split(maxSplits: 1, whereSeparator: { $0.isASCII && $0.isWhitespace })
                 currentChromName = headerParts.first.map(String.init) ?? headerLine
                 currentChromDescription = headerParts.count > 1 ? String(headerParts[1]) : nil
                 currentLength = 0
