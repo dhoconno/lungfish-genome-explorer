@@ -242,6 +242,8 @@ public final class RNASeqEmbeddingGenePickerViewController: NSViewController, NS
                   !Task.isCancelled else { return }
             self.results = found
             self.table.reloadData()
+            // A row selected in the last list is not one of these, so Return picks the first offered row until an arrow key selects one.
+            self.table.deselectAll(nil)
             self.setStatus(found.isEmpty ? (text.trimmingCharacters(in: .whitespaces).isEmpty ? RNASeqEmbeddingWords.genePickerPrompt
                                                                                                   : RNASeqEmbeddingWords.genePickerNone(text))
                            : Self.note(for: found))
@@ -293,11 +295,27 @@ public final class RNASeqEmbeddingGenePickerViewController: NSViewController, NS
 
     public func controlTextDidChange(_ notification: Notification) { search(searchField.stringValue) }
 
-    /// Return picks the selected row, or the first row that the map offers.
+    /// Down and Up move the selection over the rows that the map offers while the field keeps the keyboard, and Return picks
+    /// the selected row, or the first row that the map offers when none is selected.
     public func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
-        guard selector == #selector(NSResponder.insertNewline(_:)) else { return false }
-        let chosen = results.indices.contains(table.selectedRow) ? results[table.selectedRow] : results.first { $0.offered }
-        if let chosen { pick(chosen) }
+        switch selector {
+        case #selector(NSResponder.moveDown(_:)): moveSelection(by: 1)
+        case #selector(NSResponder.moveUp(_:)): moveSelection(by: -1)
+        case #selector(NSResponder.insertNewline(_:)):
+            let chosen = results.indices.contains(table.selectedRow) ? results[table.selectedRow] : results.first { $0.offered }
+            if let chosen { pick(chosen) }
+        default: return false
+        }
         return true
+    }
+
+    /// Selects the next offered row below (`step` 1) or above (-1) the selected one and scrolls to it. Past the last offered
+    /// row the selection stays where it is.
+    private func moveSelection(by step: Int) {
+        var row = table.selectedRow >= 0 ? table.selectedRow : (step > 0 ? -1 : results.count)
+        repeat { row += step } while results.indices.contains(row) && !results[row].offered
+        guard results.indices.contains(row) else { return }
+        table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        table.scrollRowToVisible(row)
     }
 }
