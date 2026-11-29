@@ -53,7 +53,7 @@ extension SequenceExtractionBundleBuilder {
         outputDirectory: URL,
         tempDirectory: URL,
         progressHandler: (@Sendable (Double, String) -> Void)?
-    ) async throws -> URL {
+    ) async throws -> (url: URL, copyFailedTracks: [AnnotationDatabase.LeftOutTrack]) {
         let fileManager = FileManager.default
         let result = request.result
 
@@ -90,9 +90,10 @@ extension SequenceExtractionBundleBuilder {
 
         let newChromName = chromosomes.first?.name ?? BundleBuildHelpers.sanitizedFilename(result.sourceName)
         var annotationTracks: [AnnotationTrackInfo] = []
+        var copyFailedTracks: [AnnotationDatabase.LeftOutTrack] = []
         if !request.isConcatenated, !request.sourceAnnotationTracks.isEmpty {
             progressHandler?(0.78, "Extracting annotations...")
-            annotationTracks = try extractAnnotationTracks(
+            (annotationTracks, copyFailedTracks) = try extractAnnotationTracks(
                 request: request, newChromName: newChromName, bundleURL: bundleURL, tempDirectory: tempDirectory)
         }
         var variantTracks: [VariantTrackInfo] = []
@@ -136,23 +137,25 @@ extension SequenceExtractionBundleBuilder {
             variants: variantTracks
         )
         try manifest.save(to: bundleURL)
-        return bundleURL
+        return (bundleURL, copyFailedTracks)
     }
 
     /// Copies each source annotation track's features in the region, at the region's coordinates,
     /// into `annotations/`. A `region` feature that spans the extraction is left out, and a track
-    /// that fails or keeps no feature is skipped.
+    /// that keeps no feature is skipped. A track whose copy fails is skipped too and comes back by name, so the
+    /// run names it among the left-out tracks as it names a track whose database could not be opened.
     private func extractAnnotationTracks(
         request: SequenceExtractionBundleBuildRequest,
         newChromName: String,
         bundleURL: URL,
         tempDirectory: URL
-    ) throws -> [AnnotationTrackInfo] {
+    ) throws -> (tracks: [AnnotationTrackInfo], copyFailed: [AnnotationDatabase.LeftOutTrack]) {
         let result = request.result
         let annotationsDir = bundleURL.appendingPathComponent("annotations", isDirectory: true)
         try FileManager.default.createDirectory(at: annotationsDir, withIntermediateDirectories: true)
 
         var annotationTracks: [AnnotationTrackInfo] = []
+        var copyFailed: [AnnotationDatabase.LeftOutTrack] = []
         for (trackIndex, sourceTrack) in request.sourceAnnotationTracks.enumerated() {
             do {
                 let sourceDB = try AnnotationDatabase(url: sourceTrack.databaseURL)
@@ -218,9 +221,10 @@ extension SequenceExtractionBundleBuilder {
                 trackLogger.info("buildBundle: Extracted \(dbRecordCount) annotations for track \(sourceTrack.id)")
             } catch {
                 trackLogger.warning("buildBundle: Annotation extraction failed for track \(sourceTrack.id, privacy: .public) (non-fatal): \(error.localizedDescription)")
+                copyFailed.append(AnnotationDatabase.LeftOutTrack(id: sourceTrack.id, name: sourceTrack.name))
             }
         }
-        return annotationTracks
+        return (annotationTracks, copyFailed)
     }
 
     /// Copies each source variant track's calls in the region, at the region's coordinates and for
