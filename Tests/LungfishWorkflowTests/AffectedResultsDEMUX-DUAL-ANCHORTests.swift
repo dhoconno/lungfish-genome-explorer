@@ -3,9 +3,10 @@
 // SPDX-License-Identifier: MIT
 //
 // Lane DEMUX-DUAL-ANCHOR, backlog DEMUX-DUAL-UNANCHORED (ruling BIO-DUAL-ANCHOR items 7 and 12, Q4). Every published build up
-// to Preview 2026.11.11 (13672) searched the two barcodes of a custom dual-index definition at Both Ends with no sample sheet
-// anywhere in each read, so its samples could hold reads placed there by chance. `kind(of:)` reads the definition the run
-// kept in its result folder, then the file the record names.
+// to Preview 2026.11.12 (13764) searched the two barcodes of a custom dual-index definition at Both Ends with no sample sheet
+// anywhere in each read, 2026.11.12 only in a run kept with Keep Unchecked Samples (DEMUX-DUAL-KEPT-NO-WARNING, BIO-a), so its
+// samples could hold reads placed there by chance. `kind(of:)` reads the definition the run kept in its result folder, then
+// the file the record names.
 
 import XCTest
 import LungfishCore
@@ -37,8 +38,10 @@ final class AffectedResultsDEMUXDUALANCHORTests: XCTestCase {
         let swap = try XCTUnwrap(AffectedResultKind(rawValue: "fastqDemultiplexDualFormSwap"))
         XCTAssertEqual(row.kinds, [dual, swap])
         XCTAssertNil(row.firstBuild, "the writer came in e34628cf4, older than any build a row names")
-        XCTAssertEqual(row.lastBuild, 13672, "Preview 2026.11.11, the newest published build, lacks the fix")
-        XCTAssertEqual(row.fixCommit, "413bdd7a1", "the refusal of SATKIT-4, the first commit that stops such a run")
+        // DEMUX-DUAL-KEPT-NO-WARNING (BIO-a): Preview 2026.11.12 held the refusal 413bdd7a1, but a run kept with Keep
+        // Unchecked Samples still searched anywhere. The anchored lines, 50f30d4e3, are first in v2026.11.13.
+        XCTAssertEqual(row.lastBuild, 13764, "Preview 2026.11.12 still searched a kept run anywhere")
+        XCTAssertEqual(row.fixCommit, "50f30d4e3", "the anchored lines, the first commit that searches only the read ends")
         XCTAssertEqual(row.sentence, "This run looked for each pair of barcodes in a Custom Definition of dual indexes anywhere in each "
                        + "read, so its sample files may hold reads that matched by chance.")
         XCTAssertEqual(row.whatToDo, "Check each sample against your sample sheet, then run Demultiplex Barcodes again with this version, "
@@ -48,11 +51,27 @@ final class AffectedResultsDEMUXDUALANCHORTests: XCTestCase {
         XCTAssertEqual(ids(4192, dual), ["DEMUX-GROUPED-DROPS-INPUTS", "DEMUX-DUAL-UNANCHORED"], "2026.8.1")
         XCTAssertEqual(ids(12972, dual), ["DEMUX-GROUPED-DROPS-INPUTS", "DEMUX-DUAL-UNANCHORED"], "Stable 2026.11.7")
         XCTAssertEqual(ids(13672, dual), ["DEMUX-DUAL-UNANCHORED"], "Preview 2026.11.11")
-        XCTAssertEqual(ids(13673, dual), [])
-        XCTAssertEqual(ids(13672, swap), ["DEMUX-DUAL-UNANCHORED", "DEMUX-DUAL-FORM"], "Preview 2026.11.11")
+        XCTAssertEqual(ids(13764, dual), ["DEMUX-DUAL-UNANCHORED"], "Preview 2026.11.12")
+        XCTAssertEqual(ids(13765, dual), [])
+        XCTAssertEqual(ids(13764, swap), ["DEMUX-DUAL-UNANCHORED", "DEMUX-DUAL-FORM"], "Preview 2026.11.12")
         for kind in AffectedResultKind.allCases where !row.kinds.contains(kind) {
-            XCTAssertFalse(ids(13672, kind).contains(row.backlogID), "\(kind)")
+            XCTAssertFalse(ids(13764, kind).contains(row.backlogID), "\(kind)")
         }
+    }
+
+    /// A 13764 record of a custom dual-index run at Both Ends with no sheet, kept with Keep Unchecked Samples, whose floor
+    /// says `saturated-kit`, shows the row, and the same record of Preview 2026.11.13 (13924) shows none
+    /// (DEMUX-DUAL-KEPT-NO-WARNING, BIO-a).
+    func testAKeptRunOfPreview20261112ShowsTheRowAndPreview20261113ShowsNone() throws {
+        let dual = AffectedResultKind.fastqDemultiplexDualSearchedAnywhere
+        let path = try definition(dualRows, name: "dual.csv")
+        let kept = try writtenRecord(kit: path.path, kept: path, null: "saturated-kit", appVersion: "Lungfish 2026.11.12 (13764)")
+        XCTAssertEqual(AffectedResults.kind(of: kept), dual)
+        XCTAssertTrue(AffectedResults.rows(for: kept, kind: dual).map(\.backlogID).contains("DEMUX-DUAL-UNANCHORED"),
+                      "a 13764 record of a kept run")
+        let anchored = try writtenRecord(kit: path.path, kept: path, null: "saturated-kit", appVersion: "Lungfish 2026.11.13 (13924)")
+        XCTAssertFalse(AffectedResults.rows(for: anchored, kind: dual).map(\.backlogID).contains("DEMUX-DUAL-UNANCHORED"),
+                       "a 13924 record")
     }
 
     // MARK: - The kind a demultiplexing record names (test vi)
@@ -72,7 +91,8 @@ final class AffectedResultsDEMUXDUALANCHORTests: XCTestCase {
     /// in its result folder (`customBarcodeKit`), and `kit` the path the person named.
     private func writtenRecord(
         kit: String, kept: URL?, engine: String? = "cutadapt", location: String = "bothends",
-        resolvedLocation: String? = "bothEnds", null: String? = "random-bases", errorRate: Double = 0.15
+        resolvedLocation: String? = "bothEnds", null: String? = "random-bases", errorRate: Double = 0.15,
+        appVersion: String = "Lungfish 2026.11.11 (13672)"
     ) throws -> ProvenanceEnvelope {
         var explicit: [String: ParameterValue] = [
             "kit": .string(kit), "resolvedKit": .string("custom-dual"), "customBarcodeKit": kept.map(ParameterValue.file) ?? .null,
@@ -95,7 +115,7 @@ final class AffectedResultsDEMUXDUALANCHORTests: XCTestCase {
             toolName: "cutadapt", toolVersion: "5.2"
         )
         .argv(["lungfish-cli", "fastq", "demultiplex", "reads.fastq", "--kit", kit] + (engine.map { ["--engine", $0] } ?? []))
-        .runtime(ProvenanceRuntimeIdentity(appVersion: "Lungfish 2026.11.11 (13672)"))
+        .runtime(ProvenanceRuntimeIdentity(appVersion: appVersion))
         .options(
             explicit: explicit,
             defaults: ["engine": .null, "location": .string("bothends"), "errorRate": .number(0.15), "overlap": .integer(3)],
