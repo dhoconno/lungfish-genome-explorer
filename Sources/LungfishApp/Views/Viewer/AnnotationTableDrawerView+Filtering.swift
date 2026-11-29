@@ -1462,10 +1462,10 @@ extension AnnotationTableDrawerView {
         return query
     }
 
-    /// The parser's words for a token that starts with `Sample[` in any letter case and that `VariantSmartFilter.parse`
+    /// The parser's words for a token that starts with `Sample[` or `count(` in any letter case and that `VariantSmartFilter.parse`
     /// refuses. Nil for every other token, so those keep their INFO and name routes.
     func variantSmartClauseRefusal(_ token: String) -> String? {
-        guard token.lowercased().hasPrefix("sample[") else { return nil }
+        guard ["sample[", "count("].contains(where: { token.lowercased().hasPrefix($0) }) else { return nil }
         do {
             _ = try VariantSmartFilter.parse(token)
             return nil

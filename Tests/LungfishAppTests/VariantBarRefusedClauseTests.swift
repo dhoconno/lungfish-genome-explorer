@@ -69,6 +69,16 @@ final class VariantBarRefusedClauseTests: XCTestCase {
         XCTAssertTrue(summary(of: text).contains("Rule not applied (Unsupported smart-filter clause: sample[B].GT=1/1)"))
     }
 
+    // MARK: - A count clause the parser refuses
+
+    func testACountClauseWithNoIntegerAndASemicolonShowsTheParsersWordsAndAddsNoInfoFilter() {
+        assertRefused("count(Sample[*].GT=1/1)>=x;", showing: "Expected an integer count threshold, found: x")
+    }
+
+    func testACountClauseWithNoIntegerAndNoSemicolonShowsTheParsersWordsAndIsNoNameSearch() {
+        assertRefused("count(Sample[*].GT=1/1)>=x", showing: "Expected an integer count threshold, found: x")
+    }
+
     // MARK: - Every other token keeps its route
 
     /// An INFO key the file lacks is still an INFO filter in both routes, and the bar shows no refusal for it.
