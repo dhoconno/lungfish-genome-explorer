@@ -239,7 +239,7 @@ public final class GenBankDownloadBundleBuilder: Sendable {
                 )
 
                 // Clip BED coordinates to chromosome boundaries.
-                BundleBuildHelpers.clipBEDCoordinates(bedURL: bedURL, chromosomeSizes: chromosomeSizes)
+                try BundleBuildHelpers.clipBEDCoordinates(bedURL: bedURL, chromosomeSizes: chromosomeSizes)
 
                 progressHandler?(0.65, "Creating annotation database...")
 

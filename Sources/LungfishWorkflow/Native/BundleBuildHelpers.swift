@@ -134,9 +134,12 @@ package enum BundleBuildHelpers {
         try lines.joined(separator: "\n").appending("\n").write(to: url, atomically: true, encoding: .utf8)
     }
 
-    /// Clips BED coordinates to chromosome boundaries.
-    static func clipBEDCoordinates(bedURL: URL, chromosomeSizes: [(String, Int64)]) {
-        let chromSizeMap = Dictionary(uniqueKeysWithValues: chromosomeSizes)
+    /// Clips BED coordinates to chromosome boundaries. A repeated name throws the repeated-name refusal.
+    static func clipBEDCoordinates(bedURL: URL, chromosomeSizes: [(String, Int64)]) throws {
+        var chromSizeMap: [String: Int64] = [:]
+        for (name, size) in chromosomeSizes where chromSizeMap.updateValue(size, forKey: name) != nil {
+            throw BundleBuildError.duplicateSequenceName(name)
+        }
         guard let content = try? String(contentsOf: bedURL, encoding: .utf8) else { return }
         let lines = content.components(separatedBy: .newlines)
 

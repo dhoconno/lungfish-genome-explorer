@@ -1598,7 +1598,10 @@ public final class NativeBundleBuilder: ObservableObject {
 
     /// Clips BED coordinates to chromosome boundaries before SQLite import.
     func clipBEDCoordinates(bedURL: URL, chromosomeSizes: [(String, Int64)]) throws {
-        let chromSizeMap = Dictionary(uniqueKeysWithValues: chromosomeSizes)
+        var chromSizeMap: [String: Int64] = [:]
+        for (name, size) in chromosomeSizes where chromSizeMap.updateValue(size, forKey: name) != nil {
+            throw BundleBuildError.duplicateSequenceName(name)
+        }
 
         guard let content = try? String(contentsOf: bedURL, encoding: .utf8) else {
             return
