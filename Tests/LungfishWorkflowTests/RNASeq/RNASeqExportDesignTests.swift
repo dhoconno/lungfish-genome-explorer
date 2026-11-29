@@ -315,9 +315,14 @@ final class RNASeqExportDesignTests: XCTestCase {
     /// and all design terms lose rank together, and prints a design note for each contrast the batch costs a third or more of its
     /// inverse-variance precision (a cost of 1.5). The variance comes from a QR of scaled columns, not solve(crossprod(X)), which
     /// a covariate in large units made singular. The column comes from its term and level, not paste0(factor, level), since a at
-    /// the level bc and ab at the level c both name abc. A failure of the check prints a note and the fit goes on.
+    /// the level bc and ab at the level c both name abc. A failure of the check prints a note and the fit goes on. R3: the column
+    /// comes from contrast_column, which the fits share, and the contrast's levels are set inside the tryCatch (Codex R1-3rd).
     func testBothTemplatesWriteTheRuledOverlapCheckBeforeTheyCallIt() throws {
         let overlap = #"""
+        # The column of the model matrix x of the terms model that the contrast cn tests, taken by its term and level and not by its
+        # name, since names can collide: a at the level bc and ab at the level c both make abc. cd holds cn's factor with cn[3] as
+        # its reference level. The check below and every fit take the column from here. NA when x has no such column.
+        contrast_column <- function(x, model, cn, cd) which(attr(x, "assign") == match(cn[1], model))[match(cn[2], levels(cd[[cn[1]]])[-1])]
         # How much the batch in the model costs each contrast: the variance of its estimate with the batch over that without.
         check_batch_overlap <- function(coldata, design_terms, batch_column, contrasts, step) {
           terms <- unique(c(batch_column, design_terms))
@@ -339,11 +344,11 @@ final class RNASeqExportDesignTests: XCTestCase {
                  "Together the design terms take up a difference between the batches, so the contrasts cannot be separated from the batch. ",
                  "Use a batch that crosses the levels of the design.", call. = FALSE)
           }
-          # c' (X'X)^-1 c, the variance of a contrast's estimate over the residual variance. The contrast vector c picks the column by
-          # its term and level, not by its name, since names can collide: a at the level bc and ab at the level c both make abc.
+          # c' (X'X)^-1 c, the variance of a contrast's estimate over the residual variance. The contrast vector c picks the
+          # contrast's column.
           variance <- function(model, cn, cd) {
             x <- matrix_of(model, cd)
-            column <- which(attr(x, "assign") == match(cn[1], model))[match(cn[2], levels(cd[[cn[1]]])[-1])]
+            column <- contrast_column(x, model, cn, cd)
             s <- scaled_qr(x)
             if (is.na(column) || s$qr$rank < ncol(x)) stop("the model has no full-rank column for the level ", cn[2], call. = FALSE)
             contrast <- numeric(ncol(x))
@@ -351,10 +356,10 @@ final class RNASeqExportDesignTests: XCTestCase {
             sum(backsolve(qr.R(s$qr), contrast[s$qr$pivot], transpose = TRUE)^2)
           }
           for (cn in contrasts) {
-            cd <- coldata
-            cd[[cn[1]]] <- relevel(factor(cd[[cn[1]]]), ref = cn[3])
-            # A check of the design only, so a failure here prints a note and the fit goes on.
+            # A check of the design only, so a failure here, in setting the contrast's levels too, prints a note and the fit goes on.
             tryCatch({
+              cd <- coldata
+              cd[[cn[1]]] <- relevel(factor(cd[[cn[1]]]), ref = cn[3])
               cost <- variance(terms, cn, cd) / variance(others, cn, cd)
               if (cost >= 1.5 - 1e-9) {   # the batch takes a third or more of the precision, with room for rounding at the bar
                 held <- table(cd[[batch_column]], cd[[cn[1]]])[, c(cn[2], cn[3]), drop = FALSE]
@@ -448,6 +453,86 @@ final class RNASeqExportDesignTests: XCTestCase {
         for text in [RNASeqExportTemplates.deseq2(testsTheFirstTerm()), RNASeqExportTemplates.edgerLimmaDream(testsTheFirstTerm())] {
             XCTAssertTrue(lines(text).contains(#"design_terms <- c("a", "b")   # columns of samples.tsv in the model. Each contrast below names the factor it tests"#), text)
             XCTAssertFalse(text.contains("the last one is the tested factor"), text)
+        }
+    }
+
+    // MARK: R3, the fits pick their coefficient as the design check does (R1 findings, SCR2/lanes/R1/R1.md:198-199)
+
+    /// edgeR, limma voom and dream asked for the coefficient paste0(factor, level). With a at the level bc and ab at the level c,
+    /// ~ ab + a has two columns named abc, and the first, ab's, was tested and written as a_bc_x. Each fit now takes the column
+    /// from contrast_column, the one the design check uses, by its term and level. DESeq2 names its contrast by factor and levels.
+    func testEveryFitTestsTheColumnTheDesignCheckPicksByTermAndLevel() throws {
+        let helper = #"contrast_column <- function(x, model, cn, cd) which(attr(x, "assign") == match(cn[1], model))[match(cn[2], levels(cd[[cn[1]]])[-1])]"#
+        let edger = [
+            "cd[[cn[1]]] <- relevel(factor(cd[[cn[1]]]), ref = cn[3])",
+            "design <- model.matrix(design_formula, cd)",
+            "# The tested column by its term and level, as the design check takes it, so a name two columns share cannot pick the wrong one.",
+            "coef <- contrast_column(design, unique(model_terms), cn, cd)",
+            #"name <- paste(cn, collapse = "_")"#,
+            #"if (is.na(coef)) stop(name, ": the model has no column for the level ", cn[2], " of ", cn[1], ". Each contrast names a column of design_terms and two levels it holds.", call. = FALSE)"#,
+            "yk <- y[keep, , keep.lib.sizes = TRUE]",
+            "yk <- estimateDisp(yk, design)",
+            "qlf <- glmQLFTest(glmQLFit(yk, design), coef = coef)",
+        ]
+        let limma = #"tv <- topTable(eBayes(lmFit(v, design)), coef = coef, number = Inf, sort.by = "none")"#
+        let dream = [
+            "fit <- eBayes(dream(vobj, dream_formula, cd))",
+            "# dream's fixed effects are the columns of design_formula, so it tests the column that edgeR and limma tested.",
+            "coef <- contrast_column(model.matrix(design_formula, cd), unique(model_terms), cn, cd)",
+            #"td <- topTable(fit, coef = coef, number = Inf, sort.by = "none")"#,
+        ]
+        for step in [Step.none, .combatSeq, .sva] {
+            let text = RNASeqExportTemplates.edgerLimmaDream(testsTheFirstTerm(step))
+            let all = lines(text)
+            XCTAssertFalse(text.contains("paste0(cn[1], cn[2])"), "\(step): \(text)")
+            // One construction, written once, before the check and the fits that use it.
+            XCTAssertEqual(all.filter { $0 == helper }.count, 1, text)
+            let defined = try XCTUnwrap(all.firstIndex(of: helper), text)
+            XCTAssertTrue(all.contains("column <- contrast_column(x, model, cn, cd)"), text)
+            for block in [edger, dream] {
+                // The block's lines stand one after another, in this order.
+                let start = try XCTUnwrap(all.indices.first { Array(all[$0..<min(all.count, $0 + block.count)]) == block }, "\(step): \(block[2])")
+                XCTAssertGreaterThan(start, defined)
+            }
+            XCTAssertTrue(all.contains(limma), text)
+        }
+        // DESeq2 holds the shared check, so it holds the helper once too.
+        let deseq2 = lines(RNASeqExportTemplates.deseq2(testsTheFirstTerm()))
+        XCTAssertEqual(deseq2.filter { $0 == helper }.count, 1)
+        XCTAssertTrue(deseq2.contains("res <- results(dds, contrast = cn, alpha = padj_cutoff)"))
+    }
+
+    /// Codex R1-2nd point 3, which R1 applied to the joint stop: with the batch out of the model a comparison holds the batch's
+    /// difference too, so no refusal of a batch step says to turn the step off and leave it at that. When the model loses rank
+    /// nothing separates the batch from the factor, and the words say only to use a batch that crosses its levels. When the model
+    /// keeps full rank, a batch nested in one level, they say to fit the batch in the model with no step.
+    func testABatchStepRefusalNeverSaysToTurnTheStepOffWithTheBatchLeftOut() throws {
+        let nested = groups(batches: ["X", "X", "X", "Y", "Y", "Y", "Y", "Y", "Y", "Y", "Y", "Y"])
+        for step in [Step.combatSeq, .sva] {
+            XCTAssertThrowsError(try RNASeqExportDesignCheck.check(settings(step), samples: c7)) {
+                let words = $0.localizedDescription
+                XCTAssertTrue(words.hasSuffix("loses full rank, and the batch cannot be told apart from those levels of day. Use a batch that crosses the levels of day."), words)
+            }
+            XCTAssertThrowsError(try RNASeqExportDesignCheck.check(settings(step, design: ["group"], levels: ("g1", "g2")), samples: nested)) {
+                let words = $0.localizedDescription
+                XCTAssertTrue(words.hasSuffix("Use a batch that crosses the levels of group, or leave out --batch and --batch-correction and add --design batch, so the model holds the batch."), words)
+            }
+        }
+        let ruled = [
+            "reason <- if (deficient) {",
+            #"paste0("So the model loses full rank, and the batch cannot be told apart from those levels of ", term, ". Use a batch that crosses the levels of ", term, ".")"#,
+            "} else {",
+            #"paste0("So the batch cannot be told apart from those levels of ", term, ", and a batch step would remove part of the difference you test. ","#,
+            #""Use a batch that crosses the levels of ", term, ", or set batch_step to \"none\" and add ", batch_column, " to design_terms, so the model holds the batch.")"#,
+            "}",
+            #"stop(step, " cannot run on the batch column ", batch_column, " with the design ~ ", batch_column, " + ", paste(design_terms, collapse = " + "), ". ","#,
+            #"paste(found, collapse = ". "), ". ", reason, call. = FALSE)"#,
+        ]
+        for text in [RNASeqExportTemplates.deseq2(settings(.sva)), RNASeqExportTemplates.edgerLimmaDream(settings(.combatSeq))] {
+            let all = lines(text)
+            let start = try XCTUnwrap(all.firstIndex(of: ruled[0]), text)
+            XCTAssertEqual(Array(all[start..<min(all.count, start + ruled.count)]), ruled, text)
+            XCTAssertFalse(text.contains(#", or set batch_step to \"none\".""#), text)
         }
     }
 }
