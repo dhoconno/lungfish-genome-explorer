@@ -70,6 +70,25 @@ public enum FASTQMetadataStore {
         return metadata
     }
 
+    /// Loads the sidecar like ``loadIfPresent(for:)``, but a sidecar that exists and cannot be read or decoded is
+    /// first moved beside itself as `<sidecar>.unreadable-<date>`, and nil comes back. A caller that then writes a
+    /// fresh sidecar deletes nothing (ruling UX-a item (c)). It throws only when the move fails.
+    public static func loadSettingAsideUnreadable(for fastqURL: URL) throws -> PersistedFASTQMetadata? {
+        do {
+            return try loadIfPresent(for: fastqURL)
+        } catch {
+            let url = metadataURL(for: fastqURL)
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.dateFormat = "yyyy-MM-dd-HHmmss"
+            let copy = url.deletingLastPathComponent()
+                .appendingPathComponent("\(url.lastPathComponent).unreadable-\(formatter.string(from: Date()))")
+            try FileManager.default.moveItem(at: url, to: copy)
+            logger.warning("Set aside the unreadable FASTQ sidecar as \(copy.lastPathComponent, privacy: .public): \(error)")
+            return nil
+        }
+    }
+
     /// Saves metadata to the sidecar JSON file. A failed write is logged, not
     /// reported. Use ``write(_:for:)`` when the caller must know.
     ///

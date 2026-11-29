@@ -1180,7 +1180,7 @@ struct BundleFASTQOperationImporter: FASTQOperationDirectImporting {
             guard let fastqURL = writableFASTQURL(for: inputURL) else { continue }
             let metadataURL = FASTQMetadataStore.metadataURL(for: fastqURL)
             let originalData = try? Data(contentsOf: metadataURL)
-            var metadata = FASTQMetadataStore.load(for: fastqURL) ?? PersistedFASTQMetadata()
+            var metadata = try FASTQMetadataStore.loadSettingAsideUnreadable(for: fastqURL) ?? PersistedFASTQMetadata()
             metadata.computedStatistics = entry.statistics
             FASTQMetadataStore.save(metadata, for: fastqURL)
             mutations.append(QCSummaryMutation(
