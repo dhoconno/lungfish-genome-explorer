@@ -509,7 +509,8 @@ public final class AssemblyResultViewController: NSViewController {
             return
         }
         // A file with bytes and no contig reads as an empty list without an error, so it is refused like one that did not open (W-30).
-        if records.isEmpty, let bytes = stamp.first.flatMap({ Int($0) }), bytes > 0 {
+        // So does an empty file under a sidecar that stores contigs, since the file was emptied after the record was written.
+        if records.isEmpty, let bytes = stamp.first.flatMap({ Int($0) }), bytes > 0 || result.statistics.contigCount > 0 {
             throw AssemblyContigsFileHoldsNoContig(fileName: result.contigsPath.lastPathComponent, byteCount: bytes)
         }
 

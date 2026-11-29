@@ -58,7 +58,7 @@ enum AssemblyFailureReports {
 
 /// The cause shown in the details when a contigs file holds bytes and no contig (W-30, ASM-7 case b). The catalog reads such a
 /// file as an empty list and throws nothing, so the viewer raises this error to refuse it like a file that cannot be opened.
-/// An empty file is not this error, since an assembler that found nothing writes one.
+/// An empty file is this error only when the result's stored statistics count contigs, since an assembler that found nothing writes an empty file and stores no contig.
 struct AssemblyContigsFileHoldsNoContig: LocalizedError {
     let fileName: String
     let byteCount: Int
