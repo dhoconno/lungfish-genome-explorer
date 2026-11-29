@@ -158,7 +158,7 @@ final class BAMPrimerTrimDialogState {
     /// assembled request so callers can inspect it directly.
     ///
     /// Returns `nil` (and leaves ``pendingRequest`` unchanged) if validation
-    /// fails or the track's BAM cannot be found. The launcher (`InspectorViewController.launchPrimerTrimOperation`)
+    /// fails. The launcher (`InspectorViewController.launchPrimerTrimOperation`)
     /// translates the validated parameters into a `lungfish-cli bam primer-trim`
     /// argv via `CLIPrimerTrimRunner.buildCLIArguments(...)`; the BAM output
     /// path is owned by the CLI subcommand, not by this state.
@@ -184,7 +184,9 @@ final class BAMPrimerTrimDialogState {
         // source URL purely to satisfy the initializer; nothing reads it.
         // The bundle's resolver gives the file, so a BAM linked by an absolute
         // path or found by its bookmark is named, not `<bundle>/<sourcePath>`.
-        guard let sourceBAMPath = try? bundle.resolveAlignmentPath(track) else { return nil }
+        // Where it cannot be found now, the request keeps the track's own path and the CLI says the file is missing.
+        let sourceBAMPath = (try? bundle.resolveAlignmentPath(track))
+            ?? bundle.url.appendingPathComponent(track.sourcePath).path
         let sourceBAMURL = URL(fileURLWithPath: sourceBAMPath)
         let request = BAMPrimerTrimRequest(
             sourceBAMURL: sourceBAMURL,

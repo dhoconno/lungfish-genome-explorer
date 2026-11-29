@@ -118,6 +118,25 @@ final class LinkedAlignmentSourcePathTests: XCTestCase {
         XCTAssertEqual(request.sourceBAMURL.standardizedFileURL.path, fixture.linkedBAM.standardizedFileURL.path)
     }
 
+    /// W2-1-BIO SF1: when the BAM vanishes while the dialog is open (or its drive is unmounted), `prepareForRun` used to
+    /// answer nil, and the launcher's "Primer Trim Not Ready" alert then said "Ready to trim using <scheme>." The request
+    /// is built as before and the CLI says which file is missing.
+    func testPrimerTrimDialogStillBuildsARequestWhenTheLinkedBAMIsGone() throws {
+        let fixture = try makeFixture()
+        let scheme = try makeScheme()
+        let state = BAMPrimerTrimDialogState(
+            bundle: fixture.bundle, availability: .available, builtInSchemes: [scheme], projectSchemes: []
+        )
+        state.alignmentTrackID = "aln-1"
+        state.selectScheme(id: scheme.manifest.name)
+        try FileManager.default.removeItem(at: fixture.linkedBAM)
+
+        XCTAssertNotNil(
+            state.prepareForRun(),
+            "the CLI says the file is missing; the dialog does not stop with an alert that says ready"
+        )
+    }
+
     func testInspectorFindsThePrimerTrimRecordOfALinkedBAM() throws {
         let fixture = try makeFixture()
         let viewModel = ReadStyleSectionViewModel()
