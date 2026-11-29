@@ -604,9 +604,9 @@ public final class ReadStyleSectionViewModel {
 
         let probedTrackID = selectedVisibleAlignmentTrackID ?? trackIds.first
         if let trackID = probedTrackID,
-           let track = bundle.alignmentTrack(id: trackID) {
-            let bamURL = bundle.url.appendingPathComponent(track.sourcePath)
-            primerTrimProvenance = PrimerTrimProvenanceLoader.load(forBAMAt: bamURL)
+           let track = bundle.alignmentTrack(id: trackID),
+           let bamPath = try? bundle.resolveAlignmentPath(track) {
+            primerTrimProvenance = PrimerTrimProvenanceLoader.load(forBAMAt: URL(fileURLWithPath: bamPath))
         } else {
             primerTrimProvenance = nil
         }

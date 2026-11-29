@@ -43,8 +43,10 @@ enum AppUITestPrimerTrimBackend {
             throw BackendError.missingAlignmentTrack(alignmentTrackID)
         }
 
-        let sourceBAMURL = bundleURL.appendingPathComponent(sourceTrack.sourcePath)
-        let sourceIndexURL = bundleURL.appendingPathComponent(sourceTrack.indexPath)
+        // The bundle's resolver finds a BAM linked by an absolute path or by its bookmark, and its index.
+        let bundle = ReferenceBundle(url: bundleURL, manifest: manifest)
+        let sourceBAMURL = URL(fileURLWithPath: try bundle.resolveAlignmentPath(sourceTrack))
+        let sourceIndexURL = URL(fileURLWithPath: try bundle.resolveAlignmentIndexPath(sourceTrack))
         for artifactURL in [sourceBAMURL, sourceIndexURL] {
             guard fileManager.fileExists(atPath: artifactURL.path) else {
                 throw BackendError.missingSourceArtifact(artifactURL)

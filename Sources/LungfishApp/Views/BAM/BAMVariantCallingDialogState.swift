@@ -123,9 +123,9 @@ final class BAMVariantCallingDialogState {
         for bundle: ReferenceBundle,
         trackID: String
     ) -> BAMPrimerTrimProvenance? {
-        guard let track = bundle.alignmentTrack(id: trackID) else { return nil }
-        let bamURL = bundle.url.appendingPathComponent(track.sourcePath)
-        return PrimerTrimProvenanceLoader.load(forBAMAt: bamURL)
+        guard let track = bundle.alignmentTrack(id: trackID),
+              let bamPath = try? bundle.resolveAlignmentPath(track) else { return nil }
+        return PrimerTrimProvenanceLoader.load(forBAMAt: URL(fileURLWithPath: bamPath))
     }
 
     /// Re-evaluates the primer-trim sidecar after the selected track changes.

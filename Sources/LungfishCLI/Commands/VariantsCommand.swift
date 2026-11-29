@@ -1239,11 +1239,11 @@ extension VariantsCommand {
                 return (explicitlyConfirmed, nil)
             }
             guard let manifest = try? BundleManifest.load(from: bundleURL),
-                  let track = manifest.alignments.first(where: { $0.id == alignmentTrackID }) else {
+                  let track = manifest.alignments.first(where: { $0.id == alignmentTrackID }),
+                  let bamPath = try? ReferenceBundle(url: bundleURL, manifest: manifest).resolveAlignmentPath(track) else {
                 return (false, nil)
             }
-            let bamURL = bundleURL.appendingPathComponent(track.sourcePath)
-            guard let provenance = PrimerTrimProvenanceLoader.load(forBAMAt: bamURL) else {
+            guard let provenance = PrimerTrimProvenanceLoader.load(forBAMAt: URL(fileURLWithPath: bamPath)) else {
                 return (false, nil)
             }
             return (true, provenance.autoConfirmationMessage)

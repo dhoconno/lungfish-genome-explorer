@@ -229,12 +229,13 @@ extension BAMCommand {
                 emitFailure(error: err, emitEvent: emitEvent, bundleURL: bundleURL)
                 throw err
             }
-            let sourceBAMURL = bundleURL.appendingPathComponent(sourceTrack.sourcePath)
-            guard FileManager.default.fileExists(atPath: sourceBAMURL.path) else {
-                let err = BAMCommand.PrimerTrimRuntimeError(message: "Source BAM missing on disk at \(sourceBAMURL.path).")
+            // The bundle's resolver finds a BAM linked by an absolute path or by its bookmark (ALIGNMENT-SOURCEPATH-JOIN-SITES).
+            guard let sourceBAMPath = try? ReferenceBundle(url: bundleURL, manifest: manifest).resolveAlignmentPath(sourceTrack) else {
+                let err = BAMCommand.PrimerTrimRuntimeError(message: "Source BAM missing on disk at \(sourceTrack.sourcePath).")
                 emitFailure(error: err, emitEvent: emitEvent, bundleURL: bundleURL)
                 throw err
             }
+            let sourceBAMURL = URL(fileURLWithPath: sourceBAMPath)
 
             // Reject name collisions deterministically before touching disk.
             if manifest.alignments.contains(where: { $0.name == outputTrackName }) {
