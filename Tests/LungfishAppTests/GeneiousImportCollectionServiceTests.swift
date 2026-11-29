@@ -286,7 +286,8 @@ final class GeneiousImportCollectionServiceTests: XCTestCase {
         XCTAssertEqual(annotationCalls.count, 1)
         let gff3 = try XCTUnwrap(annotationCalls.first?.gff3Text)
         XCTAssertTrue(annotationCalls.first?.gffURL.path.contains("/Project.lungfish/.tmp/geneious-import-") == true)
-        XCTAssertTrue(gff3.contains("Seq_One\tGeneious\tgene\t2\t5\t.\t+\t."))
+        // Geneious XML intervals are 1-based and inclusive, as GFF3 is (GENEIOUS-XML-INTERVAL-PLUS-ONE).
+        XCTAssertTrue(gff3.contains("Seq_One\tGeneious\tgene\t1\t4\t.\t+\t."))
         XCTAssertTrue(gff3.contains("Name=Test%20gene"))
         XCTAssertTrue(gff3.contains("Seq_One\tGeneious\tCDS\t1\t2\t.\t+\t.\tID=geneious-2;part=1;Name=Split%20CDS"))
         XCTAssertTrue(gff3.contains("Seq_One\tGeneious\tCDS\t5\t6\t.\t+\t.\tID=geneious-2;part=2;Name=Split%20CDS"))
@@ -296,6 +297,48 @@ final class GeneiousImportCollectionServiceTests: XCTestCase {
             includingPropertiesForKeys: nil
         )) ?? []
         XCTAssertFalse(tempChildren.contains { $0.lastPathComponent.hasPrefix("geneious-import-") })
+    }
+
+    /// GENEIOUS-XML-INTERVAL-PLUS-ONE. Geneious writes `minimumIndex`/`maximumIndex` 1-based and inclusive, so a CDS
+    /// over the ATG at 5..7 must reach the GFF3 as 5..7 and read ATG from the FASTA the bundle is built from.
+    func testXMLCDSIntervalOverTheStartCodonReadsATGFromTheBundleFASTA() async throws {
+        let imported = try await importOnePackedSequence(
+            "CCCCATGAAATAG",
+            annotationsXML: Self.inlineAnnotationXML(type: "CDS", name: "Start codon", minimum: 5, maximum: 7)
+        )
+
+        let cds = try XCTUnwrap(imported.rows.first { $0[2] == "CDS" })
+        let range = [Int(cds[3]) ?? 0, Int(cds[4]) ?? 0]
+        XCTAssertEqual(range, [5, 7], "The XML interval 5..7 must stay 5..7 in the GFF3.")
+        XCTAssertEqual(Self.bases(imported.bases, range), "ATG", "The CDS must start on the ATG.")
+    }
+
+    /// GENEIOUS-XML-INTERVAL-PLUS-ONE. Every real archive has a `source` feature over 1..L, which must end on the
+    /// last base of the sequence and not one past it.
+    func testXMLSourceFeatureOverTheWholeSequenceEndsOnItsLastBase() async throws {
+        let bases = "CCCCATGAAATAG"
+        let imported = try await importOnePackedSequence(
+            bases,
+            annotationsXML: Self.inlineAnnotationXML(type: "source", name: "Whole", minimum: 1, maximum: bases.count)
+        )
+
+        let source = try XCTUnwrap(imported.rows.first { $0[2] == "source" })
+        XCTAssertEqual([source[3], source[4]], ["1", "\(bases.count)"], "source 1..L must be GFF3 1 L.")
+    }
+
+    /// GENEIOUS-XML-INTERVAL-PLUS-ONE. The binary annotation sidecar already turns its 1-based values 0-based, so its
+    /// GFF3 is right today. This pin keeps the XML fix from moving it.
+    func testSidecarCDSIntervalOverTheStartCodonStaysOnTheATG() async throws {
+        let imported = try await importOnePackedSequence(
+            "CCCCATGAAATAG",
+            annotationsXML: #"<sequenceAnnotations xmlFileData="fileData.1" />"#,
+            extraFiles: ["fileData.1": Self.annotationSidecar(type: "CDS", name: "Start codon", minimum: 5, maximum: 7)]
+        )
+
+        let cds = try XCTUnwrap(imported.rows.first { $0[2] == "CDS" })
+        let range = [Int(cds[3]) ?? 0, Int(cds[4]) ?? 0]
+        XCTAssertEqual(range, [5, 7], "The sidecar interval 5..7 must stay 5..7 in the GFF3.")
+        XCTAssertEqual(Self.bases(imported.bases, range), "ATG", "The sidecar CDS must start on the ATG.")
     }
 
     /// GENEIOUS-NAME-SPACE-ANNOTATIONS-UNSHOWN. The bundle builder names a sequence by the text before the first
@@ -454,6 +497,73 @@ final class GeneiousImportCollectionServiceTests: XCTestCase {
         )
     }
 
+    /// Imports an archive of one sequence, `bases` packed in `fileData.0`, whose `<sequenceAnnotations>` element is
+    /// `annotationsXML`. Returns the bases of the FASTA the bundle is built from and the GFF3 rows split on tabs.
+    private func importOnePackedSequence(
+        _ bases: String,
+        annotationsXML: String,
+        extraFiles: [String: Data] = [:]
+    ) async throws -> (bases: String, rows: [[String]]) {
+        let root = try makeTempDirectory()
+        let source = root.appendingPathComponent("one-sequence-source", isDirectory: true)
+        try fileManager.createDirectory(at: source, withIntermediateDirectories: true)
+        let xml = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <geneious version="2026.0.2" minimumVersion="2025.2">
+          <geneiousDocument class="com.biomatters.geneious.publicapi.documents.sequence.DefaultSequenceListDocument">
+            <hiddenFields><override_cache_name>One Sequence</override_cache_name></hiddenFields>
+            <originalElement><XMLSerialisableRootElement>
+              <nucleotideSequence type="DefaultNucleotideSequence">
+                <name>Seq One</name>
+                \(annotationsXML)
+                <charSequence xmlFileData="fileData.0" fileSize="12" length="\(bases.count)" />
+              </nucleotideSequence>
+            </XMLSerialisableRootElement></originalElement>
+          </geneiousDocument>
+        </geneious>
+        """
+        try xml.write(to: source.appendingPathComponent("Example.geneious"), atomically: true, encoding: .utf8)
+        try writePackedGeneiousSequence(bases, to: source.appendingPathComponent("fileData.0"))
+        for (name, data) in extraFiles {
+            try data.write(to: source.appendingPathComponent(name))
+        }
+        let archiveURL = root.appendingPathComponent("One.geneious")
+        try runZip(workingDirectory: source, archiveURL: archiveURL, entries: ["Example.geneious", "fileData.0"] + extraFiles.keys.sorted())
+
+        let imported = try await importRecordingFASTAAndGFF3(archiveURL: archiveURL, root: root)
+        let fastaBases = imported.fasta.split(separator: "\n").filter { !$0.hasPrefix(">") }.joined()
+        let rows = imported.gff3.split(separator: "\n").filter { !$0.hasPrefix("#") }
+            .map { $0.split(separator: "\t", omittingEmptySubsequences: false).map(String.init) }
+        return (fastaBases, rows)
+    }
+
+    /// One inline annotation with one interval, in the form Geneious writes it.
+    private static func inlineAnnotationXML(type: String, name: String, minimum: Int, maximum: Int) -> String {
+        """
+        <sequenceAnnotations><annotation><description>\(name)</description><type>\(type)</type>
+        <intervals><interval><minimumIndex>\(minimum)</minimumIndex><maximumIndex>\(maximum)</maximumIndex>
+        <direction>leftToRight</direction></interval></intervals></annotation></sequenceAnnotations>
+        """
+    }
+
+    /// A Java stream that holds one binary sidecar annotation with one left-to-right interval of Geneious values,
+    /// in the form `GeneiousAnnotationSidecarParser` reads: a 9-byte head, the count, then type, name, location and
+    /// no qualifiers.
+    private static func annotationSidecar(type: String, name: String, minimum: Int, maximum: Int) -> Data {
+        func uint32(_ value: Int) -> [UInt8] { [24, 16, 8, 0].map { UInt8((value >> $0) & 0xFF) } }
+        func string(_ value: String) -> [UInt8] { [0] + uint32(value.utf8.count).suffix(2) + Array(value.utf8) }
+        let payload = [UInt8](repeating: 0, count: 9) + uint32(1) + string(type) + string(name)
+            + uint32(1) + [0x40] + uint32(minimum) + uint32(maximum) + uint32(0)
+        return Data([0xAC, 0xED, 0x00, 0x05, 0x77, UInt8(payload.count)] + payload)
+    }
+
+    /// The bases at the 1-based inclusive GFF3 range `[start, end]`, or an empty string when it leaves the sequence.
+    private static func bases(_ sequence: String, _ range: [Int]) -> String {
+        let characters = Array(sequence)
+        guard range.count == 2, range[0] >= 1, range[1] <= characters.count, range[0] <= range[1] else { return "" }
+        return String(characters[(range[0] - 1)...(range[1] - 1)])
+    }
+
     private func makeService() -> GeneiousImportCollectionService {
         GeneiousImportCollectionService(
             toolName: LungfishAppIdentity.recordedToolName,
@@ -555,13 +665,13 @@ final class GeneiousImportCollectionServiceTests: XCTestCase {
                       <type>CDS</type>
                       <intervals>
                         <interval>
-                          <minimumIndex>0</minimumIndex>
-                          <maximumIndex>1</maximumIndex>
+                          <minimumIndex>1</minimumIndex>
+                          <maximumIndex>2</maximumIndex>
                           <direction>leftToRight</direction>
                         </interval>
                         <interval>
-                          <minimumIndex>4</minimumIndex>
-                          <maximumIndex>5</maximumIndex>
+                          <minimumIndex>5</minimumIndex>
+                          <maximumIndex>6</maximumIndex>
                           <direction>leftToRight</direction>
                         </interval>
                       </intervals>
