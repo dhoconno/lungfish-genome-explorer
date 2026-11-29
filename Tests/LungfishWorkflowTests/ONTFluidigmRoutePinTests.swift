@@ -258,6 +258,19 @@ final class ONTFluidigmRoutePinTests: XCTestCase {
         XCTAssertEqual(run.inserts, [sample(14): [Self.insert(14): 1]])
     }
 
+    /// Round 4 (review FLD-4th). Two forward amplicons, the second's CS1 with 1 substitution and the first's CS1 exact. With both
+    /// CS2 tags intact the matcher anchors on the first rc(CS2) only, so the second cannot win: the first wins with its own
+    /// insert. The second wins when the first CS2 is too damaged to anchor (3 substitutions). Then the exact-first CS1 search must
+    /// stop at that damaged CS2 and not run on to the first amplicon's exact CS1.
+    func testAnExactCS1BeforeAnEarlierCS2DoesNotBeatTheWinnersOwnCS1WithAMismatch() async throws {
+        let cs1WithAMismatch = Self.substituted(Self.cs1, at: [10])
+        let intact = try await split([Self.joined(Self.top(15), Self.top(16, cs1Tag: cs1WithAMismatch))])
+        XCTAssertEqual(intact.inserts, [sample(15): [Self.insert(15): 1]], "with both CS2 intact the first amplicon wins")
+        let damagedCS2 = Self.substituted(Self.reverseComplement(Self.cs2), at: [3, 10, 17])
+        let damaged = try await split([Self.joined(Self.top(15, anchor: damagedCS2), Self.top(16, cs1Tag: cs1WithAMismatch))])
+        XCTAssertEqual(damaged.inserts, [sample(16): [Self.insert(16): 1]])
+    }
+
     /// Round 3 (review FLD-3rd item 2). A single amplicon on each strand whose insert holds a reverse complement of CS1 with 2
     /// substitutions keeps its whole insert. The opposite orientation plays no part in choosing the CS1.
     func testAnInternalReverseComplementCS1LikeCopyKeepsTheWholeInsert() async throws {
