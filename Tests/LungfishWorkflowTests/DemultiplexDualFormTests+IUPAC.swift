@@ -37,4 +37,22 @@ extension DemultiplexDualFormTests {
         )
         assertVotes(choice, placed: true, "AGGAGTTA for AGRAGYTA at 0.15")
     }
+
+    /// The table spells each of the 15 IUPAC codes as the bases it stands for, and every other byte holds none. The votes and
+    /// the offset-shift fit share this table, and the tests above reach only R and Y, N being short-cut before it (W1-6 review SF-1).
+    func testIUPACBaseSetsOfAllFifteenCodes() {
+        let expected: [(code: Character, bases: String)] = [
+            ("A", "A"), ("C", "C"), ("G", "G"), ("T", "T"), ("R", "AG"), ("Y", "CT"), ("S", "CG"), ("W", "AT"),
+            ("K", "GT"), ("M", "AC"), ("B", "CGT"), ("D", "AGT"), ("H", "ACT"), ("V", "ACG"), ("N", "ACGT"),
+        ]
+        let table = DemultiplexingPipeline.iupacBaseSets
+        XCTAssertEqual(table.count, 256)
+        for (code, bases) in expected {
+            let set = table[Int(code.asciiValue!)]
+            var spelled = ""
+            for (offset, base) in "ACGT".enumerated() where set & UInt8(1 << offset) != 0 { spelled.append(base) }
+            XCTAssertEqual(spelled, bases, "code \(code)")
+        }
+        XCTAssertEqual(table.filter { $0 != 0 }.count, 15, "lowercase, U, X and every other byte match nothing")
+    }
 }
