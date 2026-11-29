@@ -429,6 +429,24 @@ final class RNASeqQuantPlanCommandTests: XCTestCase {
         }
     }
 
+    /// QUANT-INDEX-MESSAGE-BEFORE-SINGLE-END-REFUSAL, red first: a single-end sheet on either STAR then salmon chain, in a set with
+    /// no adopted STAR 2.7.11b index, is refused for its reads in the route's words, and is not sent to build an index first.
+    func testASingleEndSheetOnTheStarSalmonChainsIsRefusedBeforeTheIndexIsRead() async throws {
+        let set = try await setWithIndex(), files = try writeSTARImageFiles()
+        let list = try writeStagedFiles().list
+        let sheet = root.appendingPathComponent("single-end.csv")
+        try "sample,r1,r2\nS1,\(Self.stagedReads[0].path),\n".write(to: sheet, atomically: true, encoding: .utf8)
+        for chain in ["star-salmon", "star-salmon-errormodel"] {
+            let out = root.appendingPathComponent("refused-\(chain)")
+            let extra = Self.figures + ["--staged-reads", list.path, "--samplesheet", sheet.path, "--chain", chain]
+            let words = try await refusal(arguments(reads: [], set: set, out: out, files: files, extra: extra), out: out)
+            XCTAssertEqual(words, "The STAR then salmon route, --chain star-salmon and star-salmon-errormodel, was measured on read "
+                           + "pairs only (its gate GT), so Lungfish does not plan it for single-end reads, and the sample S1 holds "
+                           + "single-end reads. For single-end reads choose salmon, star-2.7.3a-genecounts, star-2.7.11b-genecounts "
+                           + "or star-2.7.11b-featurecounts.", chain)
+        }
+    }
+
     // MARK: - Cancel
 
     func testSIGTERMCancelsThePlanAndLeavesNoFolder() async throws {
