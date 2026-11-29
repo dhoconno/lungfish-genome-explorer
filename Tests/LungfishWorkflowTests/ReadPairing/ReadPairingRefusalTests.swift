@@ -232,10 +232,70 @@ final class ReadPairingRefusalTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: directory.path), "the staging folder is removed")
     }
 
+    /// A paired bundle whose R1 and R2 files hold the same number of reads, but of different fragments, as the files
+    /// of two samples do, cannot be staged as pairs for viralrecon. The staging compared the counts and nothing
+    /// else, so such files staged as pairs with no words (VIRALRECON-STAGING-GUARDS). The second pair of the files
+    /// is the first that is not a pair, so the words name record 2 and the two files.
+    func testViralReconRefusesAPairedBundleWhoseMateFilesHoldDifferentFragments() async throws {
+        let (bundle, sample) = try pairedGzipBundle(
+            "two-samples", r1: ["p1/1", "p2/1", "p3/1"], r2: ["p1/2", "q2/2", "p3/2"]
+        )
+        let directory = scratch()
+
+        do {
+            _ = try await ViralReconReadPairing.stageBundle(
+                of: sample, bundleURL: bundle, into: directory, materializer: fixtures.materializer, progress: nil
+            )
+            XCTFail("mate files of different fragments must be refused")
+        } catch let error as ViralReconReadPairing.PairingError {
+            guard case .bundleStagingFailed(let name, let reason) = error else { return XCTFail("\(error)") }
+            XCTAssertEqual(name, "two-samples")
+            XCTAssertEqual(
+                reason,
+                "Paired FASTQ mates are out of step at record 2: s_R1.fastq.gz has 'p2/1' but s_R2.fastq.gz has 'q2/2'. "
+                    + "The two files do not list the same fragments in the same order, so nothing was written."
+            )
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: directory.path), "the staging folder is removed")
+    }
+
     // MARK: - Fixtures
 
     private func scratch() -> URL {
         root.appendingPathComponent("scratch-\(UUID().uuidString)", isDirectory: true)
+    }
+
+    /// A `fullPaired` bundle of gzip files `s_R1.fastq.gz` and `s_R2.fastq.gz`, one read per name, and its sample.
+    private func pairedGzipBundle(_ name: String, r1: [String], r2: [String]) throws -> (URL, ViralReconSample) {
+        let bundle = fixtures.importsURL.appendingPathComponent("\(name).lungfishfastq", isDirectory: true)
+        try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
+        for (file, names) in [("s_R1", r1), ("s_R2", r2)] {
+            let plain = root.appendingPathComponent("\(name)-\(file).fastq")
+            try ReadSetFixtures.fastq(names).write(to: plain, atomically: true, encoding: .utf8)
+            try ViralReconWorkflowTestFixtures.gzip(plain, to: bundle.appendingPathComponent("\(file).fastq.gz"))
+        }
+        let operation = FASTQDerivativeOperation(kind: .interleaveReformat)
+        try FASTQBundle.saveDerivedManifest(
+            FASTQDerivedBundleManifest(
+                name: name,
+                parentBundleRelativePath: ".",
+                rootBundleRelativePath: ".",
+                rootFASTQFilename: "s_R1.fastq.gz",
+                payload: .fullPaired(r1Filename: "s_R1.fastq.gz", r2Filename: "s_R2.fastq.gz"),
+                lineage: [operation],
+                operation: operation,
+                cachedStatistics: .countsOnlyFixture(readCount: r1.count + r2.count, baseCount: Int64((r1.count + r2.count) * 10)),
+                pairingMode: .pairedEnd,
+                sequenceFormat: .fastq
+            ),
+            in: bundle
+        )
+        let sample = ViralReconSample(
+            sampleName: name, sourceBundleURL: bundle,
+            fastqURLs: [bundle.appendingPathComponent("s_R1.fastq.gz"), bundle.appendingPathComponent("s_R2.fastq.gz")],
+            barcode: nil, sequencingSummaryURL: nil
+        )
+        return (bundle, sample)
     }
 
     /// A `fullMixed` bundle with one file per role entry, each holding one read.

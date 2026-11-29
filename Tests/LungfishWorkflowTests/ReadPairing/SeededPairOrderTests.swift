@@ -73,6 +73,60 @@ final class SeededPairOrderTests: XCTestCase {
         }
     }
 
+    /// A gzip FASTQ at `name` under the test folder with one read per name.
+    private func gzipFASTQ(_ name: String, _ names: [String]) throws -> URL {
+        let plain = root.appendingPathComponent("\(name).plain")
+        try ReadSetFixtures.fastq(names).write(to: plain, atomically: true, encoding: .utf8)
+        let url = root.appendingPathComponent(name)
+        try ViralReconWorkflowTestFixtures.gzip(plain, to: url)
+        return url
+    }
+
+    // VIRALRECON-STAGING-GUARDS. Two gzip files of the same number of reads whose names are not those of mates, as the
+    // R1 of one sample and the R2 of another are, are staged as one separate pair. At the base write compared the
+    // counts and nothing else, so it returned the pairs. It now gives the files the check an interleaved file gets, so
+    // the first record that is not a pair stops it and names both files and the record. Mates, in the two forms
+    // the importers write, still stage.
+    func testWriteRefusesTwoMateFilesWhoseReadNamesDiffer() throws {
+        let r1Input = try gzipFASTQ("a_R1.fastq.gz", ["sampleA_read1", "sampleA_read2"])
+        let r2Input = try gzipFASTQ("b_R2.fastq.gz", ["sampleB_read1", "sampleB_read2"])
+        let r1 = try sink("staged_R1.fastq")
+        let r2 = try sink("staged_R2.fastq")
+        defer {
+            try? r1.handle.close()
+            try? r2.handle.close()
+        }
+        XCTAssertThrowsError(
+            try SeededPairOrder.write(
+                .separate(r1: r1Input, r2: r2Input), r1: r1.handle, r2: r2.handle, scratch: root.appendingPathComponent("order")
+            )
+        ) { error in
+            XCTAssertEqual(
+                error as? FASTQPairInterleaver.InterleaveError,
+                .mateNameMismatch(
+                    recordNumber: 1, r1File: "a_R1.fastq.gz", r1Name: "sampleA_read1", r2File: "b_R2.fastq.gz", r2Name: "sampleB_read1"
+                )
+            )
+        }
+
+        let casava1 = try gzipFASTQ("c_R1.fastq.gz", ["M1:1:A:1:1101:1:1 1:N:0:ACGT", "M1:1:A:1:1101:2:1 1:N:0:ACGT"])
+        let casava2 = try gzipFASTQ("c_R2.fastq.gz", ["M1:1:A:1:1101:1:1 2:N:0:ACGT", "M1:1:A:1:1101:2:1 2:N:0:ACGT"])
+        XCTAssertEqual(
+            try SeededPairOrder.write(
+                .separate(r1: casava1, r2: casava2), r1: r1.handle, r2: r2.handle, scratch: root.appendingPathComponent("order")
+            ),
+            2, "Casava mates stage"
+        )
+        let slash1 = try gzipFASTQ("d_R1.fastq.gz", ["x1/1", "x2/1"])
+        let slash2 = try gzipFASTQ("d_R2.fastq.gz", ["x1/2", "x2/2"])
+        XCTAssertEqual(
+            try SeededPairOrder.write(
+                .separate(r1: slash1, r2: slash2), r1: r1.handle, r2: r2.handle, scratch: root.appendingPathComponent("order")
+            ),
+            2, "slash mates stage"
+        )
+    }
+
     // The single-read form, as Viral Recon stages single reads.
     func testWriteReadsRefusesABucketFileRemovedBeforeTheDrain() throws {
         let input = root.appendingPathComponent("reads.fastq")
