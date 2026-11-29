@@ -1197,7 +1197,7 @@ extension VariantDatabase {
 
             // High impact
             let impactKeys = impactInfoKeys
-            let hasImpactKey = !impactKeys.allSatisfy { !availableKeys.contains($0) }
+            let hasImpactKey = holdsImpactKey(in: availableKeys)
             if hasImpactKey {
                 let keyList = impactKeys.map { "'\($0)'" }.joined(separator: ",")
                 tables.append(TableDef(
