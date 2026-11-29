@@ -328,6 +328,22 @@ public final class RNASeqBulkViewController: NSViewController, NSTableViewDataSo
         return field
     }
 
+    // MARK: - Copy
+
+    /// Edit > Copy. Puts the selected rows of the count table or the quality table in front on the general pasteboard,
+    /// one line a row and its shown cells joined by tabs. The Correlation tab holds no table, so it copies nothing.
+    @objc public func copy(_ sender: Any?) {
+        guard let item = tabView.selectedTabViewItem else { return }
+        let index = tabView.indexOfTabViewItem(item)
+        let front = index < countTables.count ? countTables[index] : index == countTables.count ? qualityTable : nil
+        guard let table = front, !table.selectedRowIndexes.isEmpty else { return }
+        let lines = table.selectedRowIndexes.map { row in
+            (0..<table.numberOfColumns).map { shownText(tableTag: table.tag, column: $0, row: row) }.joined(separator: "\t")
+        }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(lines.joined(separator: "\n"), forType: .string)
+    }
+
     private static func label(_ text: String, id: String, wraps: Bool = false) -> NSTextField {
         let field = wraps ? NSTextField(wrappingLabelWithString: text) : NSTextField(labelWithString: text)
         field.isEditable = false
