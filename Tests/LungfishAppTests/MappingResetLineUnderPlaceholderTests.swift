@@ -7,8 +7,12 @@
 // visit, so the view was reset." showed nowhere. The open shows its first contig, which starts the viewer's visit and
 // its read, and then the Inspector's first payload names All Alignments (`EmbeddedAlignmentIdentityGate` passes it
 // whole, with an empty track), whose rebuild clears the selection and shows the placeholder, which hides the embedded
-// viewer and the line inside it. These cases run that order, read the line where it hangs and the frames the layout
-// gives in a window, and take every word from `ViewMemoryWords`. Every store lives under a `TestTempDirectory`.
+// viewer and the line inside it. A one-track result now opens on its first contig
+// (MAPPING-OPENS-ALL-ALIGNMENTS-FIRST-PLACEHOLDER), so the cases with no contig on show open a result with two
+// alignment tracks, whose All Alignments rebuild measures two read predicates and selects no row. One case keeps the
+// walk's one-track route. These cases run
+// that order, read the line where it hangs and the frames the layout gives in a window, and take every word from
+// `ViewMemoryWords`. Every store lives under a `TestTempDirectory`.
 
 import AppKit
 import XCTest
@@ -24,6 +28,7 @@ final class MappingResetLineUnderPlaceholderTests: XCTestCase {
     private typealias Chromosome = MappingRoutingFixture.Chromosome
     private static let two: [Chromosome] = [.init(name: "chr1", length: 5_000), .init(name: "chr2", length: 3_000)]
     private static let trackID = "minimap2-track"
+    private static let secondTrackID = "minimap2-track-2"
     /// The Inspector's first payload on a mapping result whose block has no track picked (All Alignments).
     private static let allAlignments: [AnyHashable: Any] = [NotificationUserInfoKey.visibleAlignmentTrackID: ""]
     /// A confidence of 30 and duplicates shown, as the Inspector's block sends them.
@@ -91,6 +96,28 @@ final class MappingResetLineUnderPlaceholderTests: XCTestCase {
         XCTAssertNil(viewer.alignmentEvidenceCue, "a clicked row says nothing about loading its evidence")
     }
 
+    /// The walk's own route, one track: the All Alignments rebuild measures one read predicate, so the open keeps its
+    /// first contig on show, and the line shows once above the viewer's canvas.
+    func testADataChangeOnAOneTrackResultShowsItsFirstContigWithTheResetLineAbove() async throws {
+        let (viewport, window) = try await reopenAfterADittoCopy(tracks: 1)
+        let viewer = viewport.testEmbeddedViewerController
+        layOut(window)
+        XCTAssertEqual(viewport.testSelectedContigName, "chr1", "a one-track result opens on its own first contig")
+        XCTAssertFalse(viewer.view.isHidden, "the viewer shows, not the placeholder")
+
+        let lines = resetLines(in: viewport.view)
+        XCTAssertEqual(lines.count, 1, "the visit made one line")
+        let line = try XCTUnwrap(lines.first)
+        XCTAssertEqual(line.words, ViewMemoryWords.viewReset, "the words of a folder that changed")
+        XCTAssertFalse(line.isHiddenOrHasHiddenAncestor, "the line shows with the viewer")
+        XCTAssertFalse(meets(line, viewer.viewerView, in: viewport.view), "the line covers the canvas")
+        XCTAssertLessThanOrEqual(
+            bottom(of: line, in: viewport.view), top(of: viewer.viewerView, in: viewport.view) + 0.5,
+            "the line sits above the canvas")
+        assertInside(line, window)
+        XCTAssertNil(viewer.alignmentEvidenceCue, "the open's own row is no restore, so it says nothing")
+    }
+
     // MARK: - The filter line with no contig on show
 
     /// Test 3. Restored read filters on an equal data key, with no row kept and All Alignments on show, draw word 5a
@@ -144,7 +171,7 @@ final class MappingResetLineUnderPlaceholderTests: XCTestCase {
     /// the gene tab bar ends and is as wide as the canvas, as at the base.
     func testAReferencesLineStaysInTheViewerUnderTheGeneTabBar() async throws {
         let store = makeStore()
-        let kept = try await open(reference: try bundle("Kept", Self.two, track: false), store: store)
+        let kept = try await open(reference: try bundle("Kept", Self.two, tracks: 0), store: store)
         pick("chr2", in: kept)
         let first = kept.testEmbeddedViewerController
         XCTAssertTrue(first.navigateToPosition(chromosome: "chr2", start: 100, end: 700))
@@ -152,7 +179,7 @@ final class MappingResetLineUnderPlaceholderTests: XCTestCase {
         first.clearBundleDisplay()
 
         let viewport = try await open(
-            reference: try bundle("Kept", [.init(name: "chr1", length: 5_000)], track: false), store: store)
+            reference: try bundle("Kept", [.init(name: "chr1", length: 5_000)], tracks: 0), store: store)
         let window = show(viewport)
         let viewer = viewport.testEmbeddedViewerController
         let line = try XCTUnwrap(resetLines(in: viewport.view).first, "the viewer shows the line")
@@ -287,10 +314,11 @@ final class MappingResetLineUnderPlaceholderTests: XCTestCase {
 
     /// Visit 1 picks chr2 and zooms. The walk's ditto copy then takes the result folder's path, and visit 2 opens the
     /// result in the order the app runs at C: the open shows its first contig and starts the visit, then the
-    /// Inspector's first payload names All Alignments, whose rebuild clears the selection before the restore lands.
-    private func reopenAfterADittoCopy() async throws -> (ReferenceBundleViewportController, NSWindow) {
+    /// Inspector's first payload names All Alignments, whose rebuild of two read predicates clears the selection before
+    /// the restore lands. With one track, the rebuild selects the open's first contig again.
+    private func reopenAfterADittoCopy(tracks: Int = 2) async throws -> (ReferenceBundleViewportController, NSWindow) {
         let store = makeStore()
-        let bundle = try bundle("First", Self.two, track: true)
+        let bundle = try bundle("First", Self.two, tracks: tracks)
         let kept = try await open(mapping: bundle, store: store)
         pick("chr2", in: kept)
         let first = kept.testEmbeddedViewerController
@@ -309,9 +337,9 @@ final class MappingResetLineUnderPlaceholderTests: XCTestCase {
 
     /// Visit 1 shows All Alignments with no row picked and sets read filters that hide reads. Visit 2, on the same
     /// folder and data key, restores them with no contig on show.
-    private func reopenWithKeptFilters() async throws -> (ReferenceBundleViewportController, NSWindow) {
+    private func reopenWithKeptFilters(tracks: Int = 2) async throws -> (ReferenceBundleViewportController, NSWindow) {
         let store = makeStore()
-        let bundle = try bundle("First", Self.two, track: true)
+        let bundle = try bundle("First", Self.two, tracks: tracks)
         let kept = try start(mapping: bundle, store: store)
         kept.applyEmbeddedReadDisplaySettings(Self.allAlignments)
         _ = try await settled(kept, on: bundle)
@@ -446,25 +474,28 @@ final class MappingResetLineUnderPlaceholderTests: XCTestCase {
         ViewMemoryStore(root: root.appendingPathComponent("view-memory-\(UUID().uuidString)", isDirectory: true))
     }
 
-    /// The bundle named `name` under the root, written in place so its folder keeps its identity. With `track`, it
-    /// holds one alignment track with no stats database, as the walk's minimap2 result's viewer bundle holds one, so
-    /// All Alignments rebuilds the list through the stand-in summary builder.
-    private func bundle(_ name: String, _ sequences: [Chromosome], track: Bool) throws -> URL {
+    /// The bundle named `name` under the root, written in place so its folder keeps its identity. It holds `tracks`
+    /// alignment tracks (at most two) with no stats database, as the walk's minimap2 result's viewer bundle holds one,
+    /// so All Alignments rebuilds the list through the stand-in summary builder, one read predicate a track.
+    private func bundle(_ name: String, _ sequences: [Chromosome], tracks: Int) throws -> URL {
         let url = try MappingRoutingFixture.makeReferenceBundle(name: name, chromosomes: sequences, in: root)
-        guard track else { return url }
+        guard tracks > 0 else { return url }
         let alignments = url.appendingPathComponent("alignments", isDirectory: true)
         try FileManager.default.createDirectory(at: alignments, withIntermediateDirectories: true)
-        try Data("BAM stand-in".utf8).write(to: alignments.appendingPathComponent("sample.sorted.bam"))
-        try Data("BAI stand-in".utf8).write(to: alignments.appendingPathComponent("sample.sorted.bam.bai"))
+        let files = [(Self.trackID, "sample.sorted.bam"), (Self.secondTrackID, "second.sorted.bam")].prefix(tracks)
+        for (_, file) in files {
+            try Data("BAM stand-in".utf8).write(to: alignments.appendingPathComponent(file))
+            try Data("BAI stand-in".utf8).write(to: alignments.appendingPathComponent(file + ".bai"))
+        }
         let manifest = try BundleManifest.load(from: url)
         try BundleManifest(
             name: manifest.name, identifier: manifest.identifier, source: manifest.source, genome: manifest.genome,
             variants: manifest.variants,
-            alignments: [
+            alignments: files.map { id, file in
                 AlignmentTrackInfo(
-                    id: Self.trackID, name: "minimap2", sourcePath: "alignments/sample.sorted.bam",
-                    indexPath: "alignments/sample.sorted.bam.bai", mappedReadCount: 170, unmappedReadCount: 30),
-            ]
+                    id: id, name: id == Self.trackID ? "minimap2" : "minimap2 second", sourcePath: "alignments/\(file)",
+                    indexPath: "alignments/\(file).bai", mappedReadCount: 170, unmappedReadCount: 30)
+            }
         ).save(to: url)
         return url
     }
