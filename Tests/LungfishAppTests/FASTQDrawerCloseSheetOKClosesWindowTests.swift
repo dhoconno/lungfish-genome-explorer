@@ -143,7 +143,14 @@ final class FASTQDrawerCloseSheetOKClosesWindowTests: XCTestCase {
         XCTAssertEqual(timeline.selectSheets.count, 1, "the second edit was dropped with no sheet")
     }
 
-    private enum Removal { case none, whileTheSheetShows, beforeTheOKHookRuns }
+    /// FASTQ-DRAWER-CLOSE-SECOND-SHEET (backlog-zero lane W2-5, a confirming case). The selected dataset is shown again
+    /// while the close sheet shows, which refreshes the drawer through the select route's keep step
+    /// (`ViewerViewController+FASTQ.swift:127-129`). One OK still closes the window, with no second sheet.
+    func testOneOKClosesTheWindowWhenTheDrawerRefreshedWhileTheCloseSheetShowed() async throws {
+        try await assertOneOKClosesTheWindow(typing: .ended, removal: .refreshWhileTheSheetShows)
+    }
+
+    private enum Removal { case none, whileTheSheetShows, beforeTheOKHookRuns, refreshWhileTheSheetShows }
 
     private func assertOneOKClosesTheWindow(
         typing: Typing, removal: Removal, file: StaticString = #filePath, line: UInt = #line
@@ -168,6 +175,10 @@ final class FASTQDrawerCloseSheetOKClosesWindowTests: XCTestCase {
         if removal == .whileTheSheetShows {
             timeline.note("dashboard removed")
             scene.viewer.clearSurface(ifShowing: .bundle(.fastq))
+        }
+        if removal == .refreshWhileTheSheetShows {
+            timeline.note("drawer refreshed")
+            scene.viewer.refreshFASTQMetadataDrawerContent()
         }
         timeline.note("OK pressed")
         sheet.buttons[0].performClick(nil)
@@ -195,6 +206,10 @@ final class FASTQDrawerCloseSheetOKClosesWindowTests: XCTestCase {
                       file: file, line: line)
         XCTAssertFalse(scene.window.isVisible, "the window is still on screen after OK. Timeline: \(timeline.reading)",
                        file: file, line: line)
+        // UX-CSA-R17 section 3 item 4: the drawer is gone, or holds no edit that still waits.
+        XCTAssertNotEqual(scene.viewer.fastqMetadataDrawerView?.hasWaitingEdit, true,
+                          "the drawer still holds the edit after the window closed. Timeline: \(timeline.reading)",
+                          file: file, line: line)
         let after = try Data(contentsOf: scene.sidecar)
         XCTAssertEqual(after, scene.sidecarBefore, "the settings saved earlier changed", file: file, line: line)
         XCTAssertFalse(String(decoding: after, as: UTF8.self).contains("CS-typed-name"), "the sidecar holds the typed name",
