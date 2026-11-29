@@ -45,9 +45,22 @@ extension DemultiplexingPipeline {
         try Self.requireVerifiedKitSequences(of: kit)
         let runClock = ProvenanceRunClock()
 
-        let inputFASTQ = resolveInputFASTQ(inputURL)
+        var inputFASTQ = resolveInputFASTQ(inputURL)
         guard FileManager.default.fileExists(atPath: inputFASTQ.path) else {
             throw DemultiplexError.inputFileNotFound(inputFASTQ)
+        }
+        // A bundle that lists its files in `source-files.json`, or one of its files, the drawer's URL, is read across every
+        // member up to the read limit, as the run reads the bundle whole (DEMUX-DETECT-FIRST-MEMBER, BIO-DEMUX-MEMBER-FILE).
+        var membersDirectory: URL?
+        defer { if let membersDirectory { try? FileManager.default.removeItem(at: membersDirectory) } }
+        if let members = Self.multiFileBundleMembers(holding: inputURL) {
+            let directory = try ProjectTempDirectory.create(
+                prefix: "lungfish-scout-members-", contextURL: inputURL, policy: .requireProjectContext
+            )
+            membersDirectory = directory
+            inputFASTQ = try await Self.writeFirstRecords(
+                readLimit, of: members, to: directory.appendingPathComponent("scout-members.fastq")
+            )
         }
         // Illumina and Element kits, and a custom definition whose names carry its barcodes, are counted from the index
         // in the read names before any adapter file is written, and their thresholds are the chance bound (L9).
@@ -437,6 +450,31 @@ extension DemultiplexingPipeline {
     }
 
     // MARK: - Scout Helpers
+
+    /// The members of the multi-file bundle that `inputURL` is or lies in, in `source-files.json` order, the files the run
+    /// joins (`ResolvedSequenceInputs.concatenateMultiFileBundle`, `FASTQSubcommandInput`), or nil for any other input.
+    private static func multiFileBundleMembers(holding inputURL: URL) -> [URL]? {
+        guard let bundle = SequenceInputResolver.enclosingFASTQBundleURL(for: inputURL), FASTQBundle.isBundleURL(bundle),
+              !FASTQBundle.isDerivedBundle(bundle), FASTQBundle.isMultiFileBundle(bundle),
+              let members = FASTQBundle.resolveAllFASTQURLs(for: bundle), members.count > 1 else { return nil }
+        return members
+    }
+
+    /// Writes the first `limit` records of `members`, read in order, to `url`.
+    private static func writeFirstRecords(_ limit: Int, of members: [URL], to url: URL) async throws -> URL {
+        let writer = FASTQWriter(url: url)
+        try writer.open()
+        var written = 0
+        reading: for member in members where written < limit {
+            for try await record in FASTQReader(validateSequence: false).records(from: member) {
+                try writer.write(record)
+                written += 1
+                if written >= limit { break reading }
+            }
+        }
+        try writer.close()
+        return url
+    }
 
     /// Effective cutadapt parameters for scouting, accounting for cross-platform scenarios.
     private struct ScoutEffectiveParameters: Sendable {
