@@ -4,8 +4,9 @@
 //
 // Sweep 2026-11-28, lane P2 (walk finding S4, WALK-STATE-2.md row 5 M1 and WALK-STATE.md W9). At ordinary window
 // widths the drawer's top row crowded: on the Samples tab the tab labels drew over `Preferred Set:`, the kit name and
-// `Save to Project Dataset`, and on the Demux tab the Add button's left edge sat under the Dedup segment. The tabs
-// were pinned to the left and the buttons to the right with nothing between them.
+// Save, and on the Demux tab the Add button's left edge sat under the Dedup segment. The tabs were pinned to the left
+// and the buttons to the right with nothing between them. Backlog-zero lane W2-5 gives the Samples tab a second header
+// row for its buttons and titles Save `Save` (review W2-5-UX R4), so every title is whole down to the 400 pt viewer.
 
 import AppKit
 import XCTest
@@ -140,6 +141,79 @@ final class FASTQDrawerHeaderRowLayoutTests: XCTestCase {
     /// The viewer's width in the 1477-px window of walk row 5 M1 with the default sidebar (240) and Inspector (340).
     func testTheTopRowDoesNotCrowdAt895Points() throws {
         try assertNoCrowdingOnEveryTab(width: 895)
+    }
+
+    /// The Samples, Primer Trim and Dedup tabs at one width. The Demux tab is left out: its step rows hold the drawer
+    /// at 751 pt (see the 655 pt guard below).
+    private func assertNoCrowdingOffTheDemuxTab(width: CGFloat, file: StaticString = #filePath, line: UInt = #line) throws {
+        let (drawer, window) = hostedDrawer(width: width)
+        defer { window.close() }
+        XCTAssertEqual(try crowding(in: drawer, file: file, line: line), [], "Samples tab at \(width) pt", file: file, line: line)
+        drawer.selectPrimerTrimTab()
+        XCTAssertEqual(try crowding(in: drawer, file: file, line: line), [], "Primer Trim tab at \(width) pt", file: file, line: line)
+        drawer.selectDedupTab()
+        XCTAssertEqual(try crowding(in: drawer, file: file, line: line), [], "Dedup tab at \(width) pt", file: file, line: line)
+    }
+
+    /// Walk 2026.11.23 row 3 (WALK-STATE-3.md): a 1477-px window with the sidebar at its saved width and the Inspector
+    /// shown left the viewer about 626 pt wide.
+    func testTheTopRowDoesNotCrowdAt626Points() throws {
+        try assertNoCrowdingOffTheDemuxTab(width: 626)
+    }
+
+    /// The same walk row after the toolbar Sidebar button shrank the window: the viewer was about 580 pt, and the
+    /// `Dedup` segment drew over `Add`.
+    func testTheTopRowDoesNotCrowdAt580Points() throws {
+        try assertNoCrowdingOffTheDemuxTab(width: 580)
+    }
+
+    /// The narrowest viewer (`MainSplitViewController.swift:557`, 400 pt). On the Samples, Primer Trim and Dedup tabs no
+    /// header control overlaps another, in either header row, and every button shows its whole title (UX-a, Q3 layout,
+    /// with Save titled `Save` by review W2-5-UX R4).
+    func testTheHeaderRowsDoNotCrowdAndKeepEveryTitleWholeAt400Points() throws {
+        let (drawer, window) = hostedDrawer(width: 400)
+        defer { window.close() }
+        let tabSelections: [(String, () -> Void)] = [
+            ("Samples", {}), ("Primer Trim", { drawer.selectPrimerTrimTab() }), ("Dedup", { drawer.selectDedupTab() }),
+        ]
+        for (tab, select) in tabSelections {
+            select()
+            drawer.layoutSubtreeIfNeeded()
+            let tabs = try XCTUnwrap(tabControl(in: drawer))
+            // Every visible control of the header rows, in the drawer's coordinates.
+            let rows = Set([tabs.superview].compactMap { $0 } + headerRows(in: drawer))
+            let controls = rows.flatMap { row in
+                row.subviews.filter { !$0.isHidden }.map { (view: $0, frame: row.convert($0.frame, to: drawer)) }
+            }
+            var problems: [String] = []
+            for (index, first) in controls.enumerated() {
+                if first.frame.minX < 7.5 || first.frame.maxX > drawer.bounds.width - 7.5 {
+                    problems.append("\(name(of: first.view)) \(first.frame) runs past the row")
+                }
+                for second in controls.dropFirst(index + 1) where first.frame.intersection(second.frame).width > 0.5 {
+                    problems.append("\(name(of: first.view)) \(first.frame) overlaps \(name(of: second.view)) \(second.frame)")
+                }
+                if let button = first.view as? NSButton, !(button is NSPopUpButton),
+                   first.frame.width < button.intrinsicContentSize.width - 0.5 {
+                    problems.append("\(name(of: button)) shows \(first.frame.width) of its \(button.intrinsicContentSize.width) pt title")
+                }
+            }
+            if tabs.frame.width < tabs.intrinsicContentSize.width - 0.5 { problems.append("tabs cut to \(tabs.frame.width)") }
+            if abs(drawer.frame.width - 400) > 0.5 { problems.append("the rows widened the drawer to \(drawer.frame.width)") }
+            XCTAssertEqual(problems, [], "\(tab) tab at 400 pt")
+            if tab == "Samples" {
+                // Under 447 pt the `Preferred Set:` label hides, and the popup's tooltip still names it.
+                let popup = try XCTUnwrap(tabs.superview?.subviews.compactMap { $0 as? NSPopUpButton }.first)
+                XCTAssertEqual(popup.toolTip, "Preferred Set: \(popup.titleOfSelectedItem ?? "")", "the kit popup's tooltip")
+            }
+        }
+    }
+
+    /// The drawer's header rows: the tabs' row, and any row beside it that holds a header button.
+    private func headerRows(in drawer: NSView) -> [NSView] {
+        drawer.subviews.filter { row in
+            row.subviews.contains { ($0 as? NSButton)?.accessibilityLabel() == "Save metadata" || ($0 as? NSButton)?.title == "Add" }
+        }
     }
 
     /// Below the width every word needs (the viewer of a 1237-px window with default panes), the row must still not
