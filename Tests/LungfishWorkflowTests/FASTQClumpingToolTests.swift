@@ -45,6 +45,14 @@ final class FASTQClumpingToolTests: XCTestCase {
         XCTAssertNil(ClumpingTool.none.operationNotice)
     }
 
+    /// IMPORT-POLYG-AUTO (BIO-POLYG item 5, ruling R1-BIO of 2026-11-16). Trim Galore 2.3.0 at import cuts poly-G tails
+    /// it finds, and its report's `poly_g` says so, so the sheet's list of what it also does names poly-G.
+    func testTrimGaloreDisclosureSaysItTrimsPolyGTails() throws {
+        let disclosure = try XCTUnwrap(ClumpingTool.trimGalore.importSheetDisclosure)
+        XCTAssertTrue(disclosure.contains("poly-G"), disclosure)
+        XCTAssertTrue(disclosure.contains("and trims poly-G tails when it finds them in the reads"), disclosure)
+    }
+
     /// C5 O49, D5: `auto` is one rule. It names BBTools clumpify at the clumpify heap, reads no estimate and compares no
     /// threshold, and its source is `default`.
     func testAutoChoosesBBToolsAtTheClumpifyHeapWithNoEstimate() {
