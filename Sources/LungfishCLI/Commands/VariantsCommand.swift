@@ -1096,7 +1096,7 @@ extension VariantsCommand {
                 )
                 let attachmentRequest = BundleVariantTrackAttachmentRequest(
                     bundleURL: bundleURL,
-                    alignmentTrackID: alignmentTrackID,
+                    alignmentTrackID: resolvedAlignmentTrackID,
                     caller: resolvedCaller,
                     outputTrackID: Self.makeTrackID(),
                     outputTrackName: finalTrackName,
