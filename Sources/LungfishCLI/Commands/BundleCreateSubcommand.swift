@@ -151,13 +151,15 @@ struct BundleCreateSubcommand: AsyncParsableCommand {
             print(formatter.info("Checking for native bioinformatics tools..."))
         }
 
+        var fallbackWarning: String?
         if let missingInfo = await builder.checkRequiredTools() {
-            if globalOptions.outputFormat == .text && !globalOptions.quiet {
-                print(formatter.error("Bundled bioinformatics tools are missing."))
-                print(formatter.error("Missing: \(missingInfo.missingTools.map { $0.rawValue }.joined(separator: ", "))"))
-                print(formatter.error("The app bundle may be incomplete. Please reinstall the app."))
-                print(formatter.info("Falling back to basic file copying (no format conversion)."))
-            }
+            // Every mode says so on stderr, and the JSON result carries it (TWIN-W32-UX ruling 3).
+            let missingNames = missingInfo.missingTools.map(\.rawValue).sorted().joined(separator: " and ")
+            let warning = "The bundle was built by plain file copying, with no format conversion and no annotation "
+                + "database, because \(missingNames) could not be found. Check that the app's managed tools are "
+                + "installed, then create the bundle again."
+            FileHandle.standardError.write(Data("warning: \(warning)\n".utf8))
+            fallbackWarning = warning
             // Fall back to basic builder
             let basicBuilder = await ReferenceBundleBuilder()
             bundleURL = try await basicBuilder.build(configuration: config) { step, progress, message in
@@ -198,7 +200,9 @@ struct BundleCreateSubcommand: AsyncParsableCommand {
             print(formatter.success("Bundle created: \(bundleURL.path)"))
         } else if globalOptions.outputFormat == .json {
             let handler = JSONOutputHandler()
-            handler.writeData(["path": bundleURL.path, "name": name], label: nil)
+            var result = ["path": bundleURL.path, "name": name]
+            result["warning"] = fallbackWarning
+            handler.writeData(result, label: nil)
         }
     }
 
