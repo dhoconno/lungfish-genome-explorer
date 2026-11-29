@@ -556,6 +556,11 @@ public class MainWindowController: NSWindowController, NSMenuItemValidation {
             menuItem.title = vc?.isActiveDrawerOpen == true ? "Hide Drawer" : "Show Drawer"
             return vc != nil
         }
+        // This controller answers `toggleInspector:` before AppDelegate, whose tag 1001 arm it stands in for.
+        if action == #selector(toggleInspector(_:)), let isInspectorVisible = mainSplitViewController?.isInspectorVisible {
+            menuItem.title = isInspectorVisible ? "Hide Inspector" : "Show Inspector"
+            return true
+        }
         if action == #selector(makeDrawerTaller(_:)) || action == #selector(makeDrawerShorter(_:)) {
             return mainSplitViewController?.viewerController?.offersResizableAnnotationDrawer == true
         }
