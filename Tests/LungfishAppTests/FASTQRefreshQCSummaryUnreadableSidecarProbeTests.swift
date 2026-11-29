@@ -71,6 +71,10 @@ final class FASTQRefreshQCSummaryUnreadableSidecarProbeTests: XCTestCase {
             kept,
             "Refresh QC Summary replaced a sidecar it could not read, and the sample assignments are gone. Files: \(names.sorted())"
         )
+        let setAside = names.filter { $0.hasPrefix("reads.fastq.lungfish-meta.json.unreadable-") }
+        XCTAssertEqual(setAside.count, 1, "the sidecar is set aside beside itself, once. Files: \(names.sorted())")
+        let fresh = try XCTUnwrap(FASTQMetadataStore.loadIfPresent(for: bundle.fastqURL), "a fresh sidecar is written")
+        XCTAssertEqual(fresh.computedStatistics?.readCount, 4, "the refresh still stores its statistics")
     }
 }
 

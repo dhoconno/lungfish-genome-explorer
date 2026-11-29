@@ -645,6 +645,27 @@ final class CondaManagerTests: XCTestCase {
         }
     }
 
+    /// Installs reach the per-environment lock first (S2a review B-1). On a read-only root it must give the same
+    /// refusal as the root lock, naming the conda root and not a lock folder inside it.
+    func testEnvironmentMutationTransactionRejectsReadOnlyRootNamingTheRoot() async throws {
+        let sandbox = try makeMicromambaSandbox()
+        defer { try? FileManager.default.removeItem(at: sandbox) }
+        let root = sandbox.appendingPathComponent("conda", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: root.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: root.path) }
+
+        do {
+            _ = try await CondaEnvironmentMutationTransaction.acquire(root: root, environments: ["samtools"])
+            XCTFail("An install into a read-only root must be refused")
+        } catch {
+            XCTAssertEqual(
+                error.localizedDescription,
+                "conda root \(root.standardizedFileURL.path) is read-only; reinstall as the admin user"
+            )
+        }
+    }
+
     func testNextflowCondaConfig() async {
         let manager = CondaManager.shared
         let config = await manager.nextflowCondaConfig()
