@@ -42,6 +42,14 @@ extension RNASeqExportTemplates {
             }
             model_terms <- c(batch_column, colnames(coldata)[grepl("^SV[0-9]+$", colnames(coldata))], design_terms)
           }
+        } else if (!is.null(batch_column) && batch_column %in% design_terms) {
+          # No batch step, and the batch is a design term of the raw-count fit: one batch is a constant and leaves the model, and
+          # two or more get the same check of the design as a batch step.
+          if (length(unique(as.character(coldata[[batch_column]]))) < 2) {
+            model_terms <- setdiff(model_terms, batch_column)
+          } else {
+            check_batch_overlap(coldata, design_terms, batch_column, contrasts, batch_step)
+          }
         }
 
         """
@@ -61,6 +69,7 @@ extension RNASeqExportTemplates {
         y$samples$norm.factors <- host_y$samples$norm.factors
         # The filter keeps a gene expressed in the smallest group a contrast compares, so its group is the contrasted factors.
         keep <- filterByExpr(y, group = interaction(coldata[, unique(vapply(contrasts, function(cn) cn[1], "")), drop = FALSE], drop = TRUE)) | !host
+        cat(sprintf("filterByExpr removed %d of %d genes, so %d are tested\\n", sum(!keep), length(keep), sum(keep)))
         design_formula <- as.formula(paste("~", paste(unique(model_terms), collapse = " + ")))
         report <- function(table, name, p, lfc) {
           deg <- !is.na(table[[p]]) & table[[p]] < padj_cutoff

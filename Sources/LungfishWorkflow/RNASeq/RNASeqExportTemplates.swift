@@ -85,31 +85,53 @@ public enum RNASeqExportTemplates {
     /// when the batch and all design terms lose rank together, which the per-term check cannot see, and prints a message for each
     /// contrast whose comparison the batch in the model costs a third or more of its precision.
     static let overlapBlock = #"""
-    # How much the batch in the model costs each contrast: the variance of its coefficient with the batch over that without.
+    # How much the batch in the model costs each contrast: the variance of its estimate with the batch over that without.
     check_batch_overlap <- function(coldata, design_terms, batch_column, contrasts, step) {
       terms <- unique(c(batch_column, design_terms))
-      joint <- model.matrix(as.formula(paste("~", paste(terms, collapse = " + "))), coldata)
-      alone <- model.matrix(as.formula(paste("~", paste(design_terms, collapse = " + "))), coldata)
-      if (qr(alone)$rank < ncol(alone)) return(invisible(NULL))   # the design alone has no fit, and DESeq2 and edgeR say so
-      if (qr(joint)$rank < ncol(joint)) {
+      others <- setdiff(design_terms, batch_column)
+      if (length(others) == 0) return(invisible(NULL))   # no design term but the batch, so there is nothing to compare
+      matrix_of <- function(model, data) model.matrix(as.formula(paste("~", paste(model, collapse = " + "))), data)
+      # A QR of the model matrix with each column scaled to length 1, so the rank and the variance hold in any units.
+      scaled_qr <- function(x) {
+        norms <- sqrt(colSums(x^2))
+        norms[norms == 0] <- 1
+        list(qr = qr(sweep(x, 2, norms, "/")), norms = norms)
+      }
+      alone <- matrix_of(others, coldata)
+      if (scaled_qr(alone)$qr$rank < ncol(alone)) return(invisible(NULL))   # the design alone has no fit, and DESeq2 and edgeR say so
+      joint <- matrix_of(terms, coldata)
+      if (scaled_qr(joint)$qr$rank < ncol(joint)) {
+        if (step == "none") return(invisible(NULL))   # the batch is a design term here, so this is the design that has no fit
         stop(step, " cannot run on the batch column ", batch_column, " with the design ~ ", paste(terms, collapse = " + "), ". ",
-             "Together the design terms take up a difference between the batches, so no model can tell the batch apart from them. ",
-             "Use a batch that crosses the levels of the design, or set batch_step to \"none\".", call. = FALSE)
+             "Together the design terms take up a difference between the batches, so the contrasts cannot be separated from the batch. ",
+             "Use a batch that crosses the levels of the design.", call. = FALSE)
+      }
+      # c' (X'X)^-1 c, the variance of a contrast's estimate over the residual variance. The contrast vector c picks the column by
+      # its term and level, not by its name, since names can collide: a at the level bc and ab at the level c both make abc.
+      variance <- function(model, cn, cd) {
+        x <- matrix_of(model, cd)
+        column <- which(attr(x, "assign") == match(cn[1], model))[match(cn[2], levels(cd[[cn[1]]])[-1])]
+        s <- scaled_qr(x)
+        if (is.na(column) || s$qr$rank < ncol(x)) stop("the model has no full-rank column for the level ", cn[2], call. = FALSE)
+        contrast <- numeric(ncol(x))
+        contrast[column] <- 1 / s$norms[column]
+        sum(backsolve(qr.R(s$qr), contrast[s$qr$pivot], transpose = TRUE)^2)
       }
       for (cn in contrasts) {
         cd <- coldata
         cd[[cn[1]]] <- relevel(factor(cd[[cn[1]]]), ref = cn[3])
-        coef <- paste0(cn[1], cn[2])
-        with_batch <- solve(crossprod(model.matrix(as.formula(paste("~", paste(terms, collapse = " + "))), cd)))[coef, coef]
-        without <- solve(crossprod(model.matrix(as.formula(paste("~", paste(design_terms, collapse = " + "))), cd)))[coef, coef]
-        cost <- with_batch / without
-        if (cost >= 1.5) {
-          held <- table(cd[[batch_column]], cd[[cn[1]]])[, c(cn[2], cn[3]), drop = FALSE]
-          parts <- sprintf("the batch %s holds %d %s and %d %s", rownames(held), held[, 1], cn[2], held[, 2], cn[3])
-          where <- if (length(parts) > 1) paste0(paste(parts[-length(parts)], collapse = ", "), ", and ", parts[length(parts)]) else parts
-          message(sprintf("%s: the batch column %s overlaps %s, since %s. With the batch in the model, this comparison is as precise as %.1f of the %d samples would be in batches that cross %s, so fewer genes pass than the samples suggest.",
-                          paste(cn, collapse = "_"), batch_column, cn[1], where, nrow(cd) / cost, nrow(cd), cn[1]))
-        }
+        # A check of the design only, so a failure here prints a note and the fit goes on.
+        tryCatch({
+          cost <- variance(terms, cn, cd) / variance(others, cn, cd)
+          if (cost >= 1.5 - 1e-9) {   # the batch takes a third or more of the precision, with room for rounding at the bar
+            held <- table(cd[[batch_column]], cd[[cn[1]]])[, c(cn[2], cn[3]), drop = FALSE]
+            parts <- sprintf("the batch %s holds %d %s and %d %s", rownames(held), held[, 1], cn[2], held[, 2], cn[3])
+            where <- if (length(parts) > 1) paste0(paste(parts[-length(parts)], collapse = ", "), ", and ", parts[length(parts)]) else parts
+            message(sprintf("%s: the batch column %s overlaps %s, since %s. As a check of the design alone, with the batch in the model this comparison keeps %.0f%% of the inverse-variance precision it has without the batch, under a linear model with one residual variance.",
+                            paste(cn, collapse = "_"), batch_column, cn[1], where, 100 / cost))
+          }
+        }, error = function(e) message(sprintf("%s: the precision check of the design could not run (%s), so the fit goes on without it.",
+                                               paste(cn, collapse = "_"), conditionMessage(e))))
       }
     }
     """#
@@ -196,6 +218,14 @@ public enum RNASeqExportTemplates {
               message("sva found no surrogate variables, so the model holds the batch and the design only.")
             }
             model_terms <- c(batch_column, colnames(coldata)[grepl("^SV[0-9]+$", colnames(coldata))], design_terms)
+          }
+        } else if (!is.null(batch_column) && batch_column %in% design_terms) {
+          # No batch step, and the batch is a design term of the raw-count fit: one batch is a constant and leaves the model, and
+          # two or more get the same check of the design as a batch step.
+          if (length(unique(as.character(coldata[[batch_column]]))) < 2) {
+            model_terms <- setdiff(model_terms, batch_column)
+          } else {
+            check_batch_overlap(coldata, design_terms, batch_column, contrasts, batch_step)
           }
         }
 
