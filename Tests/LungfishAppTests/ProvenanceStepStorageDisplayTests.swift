@@ -154,16 +154,54 @@ final class ProvenanceStepStorageDisplayTests: XCTestCase {
         XCTAssertEqual(Self.stepLabels(of: older.copyableText), labels.filter { !storage.contains($0) })
     }
 
+    // MARK: - Poly-G trimming (IMPORT-POLYG-AUTO)
+
+    private static let trimGaloreRemoval: ParameterValue = .string("Trim Galore removed 3 of 100 reads")
+
+    /// The text of the step's Poly-G trimming line, nil when the step adds no such line.
+    private static func polyGLine(_ tool: String, _ options: [String: ParameterValue]) -> String? {
+        guard let line = ProvenanceStepStorageDisplay.Line.allCases.first(where: { $0.label == "Poly-G trimming" }) else {
+            return nil
+        }
+        return display(tool, version: "2.3.0", options)?.text(of: line)
+    }
+
+    /// Ruling R1-BIO of 2026-11-16. A Trim Galore storage step's record keeps its report's effective `poly_g`, and the
+    /// disclosure now shows it. A record of the report's fields without the key reads Not recorded. A step whose record
+    /// holds none of them adds no line, so an older record shows as it did.
+    func testPolyGTrimmingShowsTheTrimGaloreReportsEffectiveState() {
+        let removal = Self.trimGaloreRemoval
+        XCTAssertEqual(Self.polyGLine("trim_galore", ["poly_g": .boolean(true), "storageReadRemoval": removal]), "On")
+        XCTAssertEqual(Self.polyGLine("trim_galore", ["poly_g": .boolean(false), "storageReadRemoval": removal]), "Off")
+        XCTAssertEqual(Self.polyGLine("trim_galore", ["storageReadRemoval": removal]), "Not recorded")
+        XCTAssertNil(Self.display("trim_galore", version: "0.6.10", [:]), "a Trim Galore record of before 2026-10-22")
+        XCTAssertNil(Self.polyGLine("clumpify.sh", ["effectiveCompressionLevel": .integer(4)]), "a Trim Galore line only")
+        XCTAssertNil(
+            Self.polyGLine("trim_galore", ["polyG": .string("Poly-G trimming at import")]),
+            "the RNA-seq quant trim keeps its own record line"
+        )
+    }
+
+    /// The line follows Environment in the Copy text, in the order the disclosure and VoiceOver read it.
+    func testTheCopyTextListsPolyGTrimmingAfterEnvironment() async throws {
+        let options: [String: ParameterValue] = ["poly_g": .boolean(true), "storageReadRemoval": Self.trimGaloreRemoval]
+        let model = try await loadedModel(record: try Self.clumpifyRecord(options: options, tool: "trim_galore"))
+        let copy = model.copyableText
+        let order = ["Command", "Environment", "Poly-G trimming", "Inputs"]
+        XCTAssertEqual(Self.stepLabels(of: copy).filter { order.contains($0) }, order, copy)
+        XCTAssertTrue(copy.contains("\nPoly-G trimming: On\n"), copy)
+    }
+
     // MARK: - Helpers
 
-    /// The committed `observed-clean-exit` record with its step named `clumpify.sh`, `options` as its resolved options
-    /// and the import's chosen level `maximum`.
-    private static func clumpifyRecord(options: [String: ParameterValue]) throws -> Data {
+    /// The committed `observed-clean-exit` record with its step named `tool` (`clumpify.sh` unless named), `options`
+    /// as its resolved options and the import's chosen level `maximum`.
+    private static func clumpifyRecord(options: [String: ParameterValue], tool: String = "clumpify.sh") throws -> Data {
         let url = ProvenanceDisplayFixtures.directory
             .appendingPathComponent("Analyses/observed-clean-exit/.lungfish-provenance.json")
         var record = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
         var steps = try XCTUnwrap(record["steps"] as? [[String: Any]])
-        steps[0]["toolName"] = "clumpify.sh"
+        steps[0]["toolName"] = tool
         steps[0]["resolvedOptions"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(options))
         record["steps"] = steps
         var envelopeOptions = try XCTUnwrap(record["options"] as? [String: Any])
