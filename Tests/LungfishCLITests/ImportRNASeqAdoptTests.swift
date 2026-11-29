@@ -123,7 +123,14 @@ final class ImportRNASeqAdoptTests: XCTestCase {
                 kernelRelease: "5.14.0-503.el9.x86_64", machine: "x86_64", pidNamespaceDepth: 2, cgroupVersion: 2, observedLimits: [],
                 subreaper: ExecutorStepRecord.Subreaper(state: "set", setterResult: 0, setterResultName: "0", getterResult: 0, getterValue: 1),
                 orphanSweep: .subreaper),
-            inputs: plan.entries.filter { $0.role != .executor }, steps: steps, startedAt: time, endedAt: time, wallSeconds: 3)
+            inputs: plan.entries.filter { $0.role != .executor },
+            // The executor's own payloads of a schema 2 run: each `home` output of each tool step (PlanRunner.homePayloads).
+            payloads: steps.filter { $0.kind == .tool }.flatMap { step in
+                step.outputs.filter { $0.policy == .home }.map {
+                    ExecutorPayloadRecord(relativePath: $0.path, sha256: $0.sha256, size: Int64($0.bytes))
+                }
+            },
+            steps: steps, startedAt: time, endedAt: time, wallSeconds: 3)
         try record.encoded().write(to: folder.appendingPathComponent(ExecutorRunRecord.fileName))
         return folder
     }
