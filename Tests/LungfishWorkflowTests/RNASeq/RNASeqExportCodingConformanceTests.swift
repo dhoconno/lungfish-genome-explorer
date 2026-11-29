@@ -294,6 +294,29 @@ final class RNASeqExportCodingConformanceTests: RNASeqExportTestCase {
             + "condition_Treated_control and condition_treated_control, which a Mac disk takes for one name, so one would overwrite the other."), caseRun.output)
     }
 
+    /// Codex R3-7, S1: the read block let R guess the type of counts.tsv's gene_id column, so with ids that all look numeric 007
+    /// became 7 while genes.tsv kept 007, and the not-host gene 007 counted as host in the size factors and library sizes. The
+    /// generated read block must keep 007 and leave it out of the host rows, with the counts still numbers.
+    func testTheReadBlockKeepsGeneIdsThatLookNumericAsWritten() throws {
+        let text = """
+        writeLines(c("gene_id\\ts1\\ts2", "007\\t5\\t6", "010\\t7\\t8", "011\\t9\\t10"), "counts.tsv")
+        writeLines(c("gene_id\\tnot_host", "007\\ttrue", "010\\tfalse", "011\\tfalse"), "genes.tsv")
+        writeLines(c("sample_id\\tcondition", "s1\\tx", "s2\\ty"), "samples.tsv")
+        design_terms <- "condition"
+        batch_column <- NULL
+        contrasts <- list(c("condition", "y", "x"))
+        \(RNASeqExportTemplates.readBlock)
+        cat(sprintf("rows %s\\n", paste(rownames(counts), collapse = " ")))
+        cat(sprintf("not host %s\\n", paste(rownames(counts)[!host], collapse = " ")))
+        cat(sprintf("counts numeric %s %d\\n", is.numeric(counts), sum(counts)))
+
+        """
+        let run = try runR(text, name: "gene-ids")
+        print("R gene-ids run:\n\(run.output)")
+        XCTAssertEqual(run.status, 0, run.output)
+        for line in ["rows 007 010 011\n", "not host 007\n", "counts numeric TRUE 45\n"] { XCTAssertTrue(run.output.contains(line), "\(line)\(run.output)") }
+    }
+
     /// Codex R3-6: the sva step took every column of samples.tsv named like ^SV[0-9]+$ into the model, so an unused column SV999
     /// entered the fit, and it wrote its own SV1 over a column of that name, here a design term. The generated sva lines must put
     /// only the columns they add into model_terms, under names no column of samples.tsv holds.
@@ -335,6 +358,8 @@ final class RNASeqExportCodingConformanceTests: RNASeqExportTestCase {
         XCTAssertTrue(run.output.contains("design SV1 kept TRUE\n"), run.output)
         let count = run.output.split(separator: "\n").first { $0.hasPrefix("n_sv ") }.map { String($0.dropFirst(5)) }
         XCTAssertTrue(run.output.contains("added \(count ?? "?")\n"), run.output)
+        // Codex R3-7: the SV1 clash is only tested when sva adds at least one column, as the data here are made to give it.
+        XCTAssertGreaterThanOrEqual(Int(count ?? "") ?? 0, 1, run.output)
     }
 
     /// Codex R3-4, S1 under the default coding: DESeq2 names its columns by paste0(factor, level), so with ~ a + ab it gave a's
