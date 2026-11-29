@@ -158,7 +158,7 @@ public final class SelectionSectionViewModel {
     /// Full amino acid translation (not truncated), from GenBank qualifier or computed.
     public var fullTranslation: String?
 
-    /// Words under the protein when a sequence end clipped its CDS or the bases could not be read.
+    /// Words under the protein when a sequence end clipped its CDS, a GTF track kept it in parts, or the bases could not be read.
     public var translationNotice: String?
 
     // MARK: - Enrichment Fields (read-only, from qualifiers + SQLite)
@@ -188,7 +188,7 @@ public final class SelectionSectionViewModel {
     public init() {}
 
     /// Computes an amino acid translation for the given CDS annotation from the underlying sequence.
-    /// `translationNotice` says how many bases a clipped CDS was read from, or that the read failed.
+    /// `translationNotice` says how many bases a clipped CDS was read from, that a GTF track kept it in parts, or that the read failed.
     ///
     /// - Parameter annotation: The CDS/mRNA annotation to translate.
     /// - Returns: The protein string, or nil if translation fails.

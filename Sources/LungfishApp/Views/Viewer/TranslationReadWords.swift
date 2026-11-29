@@ -42,7 +42,9 @@ enum TranslationReadWords {
 extension SelectionSectionViewModel {
     /// Reads the bases of `annotation` from the reference bundle and translates them. A CDS that a sequence end
     /// clips still gives its protein, with the words that say how much was read, and a read that fails gives the
-    /// words that say so. With no reference bundle there is nothing to read and no words.
+    /// words that say so. A one-part CDS line of an older GTF track gives its piece of the protein, with the words of
+    /// `GTFPartsNotJoined` after any clip words, as the viewer's routes say them (COPY-TRANSLATION-OLD-GTF-NO-WORDS).
+    /// With no reference bundle there is nothing to read and no words.
     func translationReading(for annotation: SequenceAnnotation) -> (protein: String?, notice: String?) {
         guard let bundle = referenceBundle else { return (nil, nil) }
         let provider = ClampedSequenceProvider(bundle: bundle).basesProvider(
@@ -51,10 +53,11 @@ extension SelectionSectionViewModel {
         guard let result = TranslationEngine.translateCDS(annotation: annotation, sequenceProvider: provider) else {
             return (nil, TranslationReadWords.unreadNotice(name: annotation.name))
         }
-        let notice = result.isClipped
+        let clipped = result.isClipped
             ? TranslationReadWords.clippedNotice(read: result.codingBasesRead, annotated: result.annotatedCodingLength)
             : nil
-        return (result.protein, notice)
+        let notices = [clipped, GTFPartsNotJoined.words(for: annotation, in: bundle, route: .translation)].compactMap { $0 }
+        return (result.protein, notices.isEmpty ? nil : notices.joined(separator: " "))
     }
 }
 

@@ -199,27 +199,35 @@ enum GTFPartsNotJoined {
 
 // MARK: - The viewer's routes
 
-extension SequenceViewerView {
-    /// The words for a selected annotation on `route`, or nil when it gets none or the viewer holds no reference bundle.
-    func gtfPartsNotJoinedWords(for annotation: SequenceAnnotation, route: GTFPartsNotJoined.Route) -> String? {
-        guard let bundle = currentReferenceBundle else { return nil }
+extension GTFPartsNotJoined {
+    /// The words for `annotation` as a row of a track of `bundle` on `route`, or nil when it gets none. The viewer's routes
+    /// and the Inspector's Compute from Sequence ask the track this one way.
+    static func words(for annotation: SequenceAnnotation, in bundle: LungfishIO.ReferenceBundle, route: Route) -> String? {
         var attributes: [String: String] = [:]
         for (key, qualifier) in annotation.qualifiers {
             if let value = qualifier.values.first { attributes[key] = value }
         }
         let tracks = bundle.manifest.annotations.map { (id: $0.id, databasePath: $0.databasePath) }
         let trackID = annotation.qualifiers[GFF3ExportIdentifiers.trackIDKey]?.values.first
-        return GTFPartsNotJoined.words(
+        return words(
             type: annotation.type,
             partCount: annotation.intervals.count,
             attributes: attributes,
             route: route,
-            siblingCount: GTFPartsNotJoined.siblingCount(
+            siblingCount: siblingCount(
                 for: annotation,
                 attributes: attributes,
-                databaseURLs: GTFPartsNotJoined.databaseURLs(inBundleAt: bundle.url, tracks: tracks, trackID: trackID)
+                databaseURLs: databaseURLs(inBundleAt: bundle.url, tracks: tracks, trackID: trackID)
             )
         )
+    }
+}
+
+extension SequenceViewerView {
+    /// The words for a selected annotation on `route`, or nil when it gets none or the viewer holds no reference bundle.
+    func gtfPartsNotJoinedWords(for annotation: SequenceAnnotation, route: GTFPartsNotJoined.Route) -> String? {
+        guard let bundle = currentReferenceBundle else { return nil }
+        return GTFPartsNotJoined.words(for: annotation, in: bundle, route: route)
     }
 
     /// Says so after a copy or an extraction of `request` when its annotation is a GTF row an older version stored in
