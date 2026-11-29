@@ -98,7 +98,8 @@ final class ProvenanceInspectorAffectedTests: XCTestCase {
     /// which holds every Viral Recon build up to 15190 (`AffectedResultsSweep20261128Tests`).
     private var newerRows: Set<String> {
         rowsOf56.union(["TT-LEGACY-CLEANUP-REMOVES-TOP", "TT-STRAIN-GROUP", "NAOMGS-DEDUP-READ-COUNT", "BLAST-NAME-PHRASE-LEAK"])
-            .union(rowsOfM2).union(["NFCORE-STAGED-COPY-CASE-ONLY-CLASH", "TAXTRIAGE-CONTROL-PARTIAL-RESULT"])
+            .union(rowsOfM2)
+            .union(["NFCORE-STAGED-COPY-CASE-ONLY-CLASH", "TAXTRIAGE-CONTROL-PARTIAL-RESULT", "DEMUX-SHARED-NAME-CASE-FOLD"])
     }
 
     /// The rows of lane AFFECTED-S1 m2, which also hold every build up to 14223.
@@ -247,9 +248,11 @@ final class ProvenanceInspectorAffectedTests: XCTestCase {
         // A sample bundle of a demultiplexing run reads the run folder's record, `lungfish fastq demultiplex`.
         let demultiplex = record("lungfish fastq demultiplex", app: "Lungfish 2026.11.7 (12972)")
         let sample = shownAndPosted(item(.fastqBundle), demultiplex)
-        XCTAssertEqual(sample.shown, [groupedDemultiplexWords], "the sentence then what to do, under Warnings")
-        XCTAssertEqual(sample.posted?.map(\.words), [groupedDemultiplexWords], "the viewer's strip is told the row")
-        XCTAssertEqual(shownAndPosted(item(.folder), demultiplex).shown, [groupedDemultiplexWords], "the run's folder")
+        // DEMUX-SHARED-NAME-CASE-FOLD holds every demux build up to 15288 too and has its own pins, so these leave it out.
+        XCTAssertEqual(olderRows(sample.shown), [groupedDemultiplexWords], "the sentence then what to do, under Warnings")
+        XCTAssertEqual(sample.posted.map { olderRows($0.map(\.words)) }, [groupedDemultiplexWords],
+                       "the viewer's strip is told the row")
+        XCTAssertEqual(olderRows(shownAndPosted(item(.folder), demultiplex).shown), [groupedDemultiplexWords], "the run's folder")
     }
 
     func testATrimRecordShowsBothTrimRowsForEitherTrimCommand() throws {

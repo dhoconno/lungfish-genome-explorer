@@ -149,8 +149,10 @@ final class ProvenanceInspectorViewModelOffMainTests: XCTestCase {
                                                        displayName: "Reads"))
         try await waitUntilLoadCompletes(viewModel)
         let row = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == "DEMUX-GROUPED-DROPS-INPUTS" })
+        // DEMUX-SHARED-NAME-CASE-FOLD holds every demux build up to 15288, so Stable 2026.11.7 shows it after the older row.
+        let caseFold = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == "DEMUX-SHARED-NAME-CASE-FOLD" })
         let shown = viewModel.warnings.filter { $0.title == ProvenanceInspectorViewModel.affectedResultsWarningTitle }
-        XCTAssertEqual(shown.map(\.message), [row.words], "the lookup typed a demultiplex record from its root name")
+        XCTAssertEqual(shown.map(\.message), [row.words, caseFold.words], "the lookup typed a demultiplex record from its root name")
     }
 
     // MARK: - Threading regression (F6)

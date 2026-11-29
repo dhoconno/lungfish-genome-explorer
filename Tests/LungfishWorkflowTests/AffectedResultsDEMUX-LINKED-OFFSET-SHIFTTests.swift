@@ -29,7 +29,10 @@ final class AffectedResultsDEMUXLINKEDOFFSETSHIFTTests: XCTestCase {
     }
 
     private func ids(_ build: Int, _ kind: AffectedResultKind) -> [String] {
+        // DEMUX-SHARED-NAME-CASE-FOLD holds every demux kind up to 15288 and has its own pins
+        // (`AffectedResultsDemuxCaseFoldTests`), so the pins here leave it out.
         AffectedResults.rows(forBuilds: build...build, kind: kind).map(\.backlogID)
+            .filter { $0 != "DEMUX-SHARED-NAME-CASE-FOLD" }
     }
 
     /// The kind of the row DEMUX-LINKED-OFFSET-SHIFT.
