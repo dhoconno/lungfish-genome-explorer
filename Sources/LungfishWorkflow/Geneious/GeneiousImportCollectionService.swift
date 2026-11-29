@@ -130,14 +130,23 @@ public struct GeneiousImportCollectionService: Sendable {
                     "Decoding \(sequenceSet.documentName)..."
                 )
                 let preferredName = Self.sanitizedBaseName(sequenceSet.documentName)
+                let sequenceNames = Self.uniqueSequenceNames(sequenceSet.records)
+                for (record, name) in zip(sequenceSet.records, sequenceNames) where name != Self.fastaEscapedHeader(record.name) {
+                    appendUnique(
+                        "The sequence \"\(record.name)\" in \(sequenceSet.documentRelativePath) would share its name with an earlier sequence, so it is imported as \(name).",
+                        to: &warnings
+                    )
+                }
                 let fastaURL = try writeDecodedFASTA(
                     sequenceSet,
+                    sequenceNames: sequenceNames,
                     preferredName: preferredName,
                     outputDirectory: decodedFASTARoot
                 )
                 let result = try await referenceImporter(fastaURL, bundlesURL, preferredName)
                 if let gffURL = try writeGeneiousAnnotationsGFF3(
                     sequenceSet,
+                    sequenceNames: sequenceNames,
                     preferredName: preferredName,
                     outputDirectory: annotationRoot
                 ) {
@@ -351,6 +360,7 @@ public struct GeneiousImportCollectionService: Sendable {
 
     private func writeDecodedFASTA(
         _ sequenceSet: GeneiousDecodedSequenceSet,
+        sequenceNames: [String],
         preferredName: String,
         outputDirectory: URL
     ) throws -> URL {
@@ -360,8 +370,8 @@ public struct GeneiousImportCollectionService: Sendable {
             in: outputDirectory
         )
         var text = ""
-        for record in sequenceSet.records {
-            text += ">\(Self.fastaEscapedHeader(record.name))\n"
+        for (record, name) in zip(sequenceSet.records, sequenceNames) {
+            text += ">\(name)\n"
             text += Self.wrapFASTASequence(record.sequence)
             text += "\n"
         }
@@ -371,13 +381,14 @@ public struct GeneiousImportCollectionService: Sendable {
 
     private func writeGeneiousAnnotationsGFF3(
         _ sequenceSet: GeneiousDecodedSequenceSet,
+        sequenceNames: [String],
         preferredName: String,
         outputDirectory: URL
     ) throws -> URL? {
         var lines = ["##gff-version 3"]
         var featureIndex = 1
 
-        for record in sequenceSet.records {
+        for (record, sequenceName) in zip(sequenceSet.records, sequenceNames) {
             for annotation in record.annotations where !annotation.intervals.isEmpty {
                 let annotationID = "geneious-\(featureIndex)"
                 let featureType = Self.gff3FeatureType(annotation.type)
@@ -408,7 +419,7 @@ public struct GeneiousImportCollectionService: Sendable {
                         .map { "\($0.0)=\(Self.gff3EscapedAttributeValue($0.1))" }
                         .joined(separator: ";")
                     lines.append([
-                        Self.fastaEscapedHeader(record.name),
+                        sequenceName,
                         "Geneious",
                         featureType,
                         "\(start)",
@@ -810,11 +821,27 @@ public struct GeneiousImportCollectionService: Sendable {
         return result.stdoutText.split(separator: "\n").first.map(String.init) ?? "system"
     }
 
-    /// The one name a record has in the FASTA header and in the GFF3 seqid, with each whitespace run made `_`. The bundle
+    /// A record's name with each whitespace run made `_`, before `uniqueSequenceNames` numbers a repeat. The bundle
     /// builder names a sequence by the first word of its header, so a name with a space would lose its features.
     private static func fastaEscapedHeader(_ value: String) -> String {
         let name = value.split(whereSeparator: { $0.isWhitespace }).joined(separator: "_")
         return name.isEmpty ? "Geneious_Sequence" : name
+    }
+
+    /// The one name each record has in the FASTA header and in the GFF3 seqid, in record order. A repeat of an earlier
+    /// name takes `_2`, `_3` and so on, and never a name another record has, so the bundle keeps every sequence and
+    /// each feature stays on its own.
+    private static func uniqueSequenceNames(_ records: [GeneiousDecodedSequenceRecord]) -> [String] {
+        let names = records.map { Self.fastaEscapedHeader($0.name) }
+        var taken = Set(names)
+        var seen = Set<String>()
+        return names.map { name in
+            if seen.insert(name).inserted { return name }
+            var number = 2
+            while taken.contains("\(name)_\(number)") { number += 1 }
+            taken.insert("\(name)_\(number)")
+            return "\(name)_\(number)"
+        }
     }
 
     private static func wrapFASTASequence(_ sequence: String, width: Int = 80) -> String {
