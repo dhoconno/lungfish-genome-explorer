@@ -447,6 +447,35 @@ final class RNASeqQuantPlanCommandTests: XCTestCase {
         }
     }
 
+    /// QUANT-PLAN-SUMMARY-NAMES-NO-LAYOUT, red first: the summary of a staged sheet names its layout, in the dry run and the write,
+    /// and warns of each single-end sample whose one read file is named as an R1 while the staged-reads list holds its R2 by name,
+    /// since a sheet whose r2 cells are empty by mistake plans every sample single-end. A sheet of pairs gets no warning.
+    func testTheSummaryOfAStagedSheetNamesItsLayoutAndAnR2LeftOut() async throws {
+        let set = try await setWithIndex(), files = try Self.writeImageFiles(in: root)
+        let (list, pairs) = try writeStagedFiles()
+        let reads = Self.stagedReads.map(\.path)
+        let single = root.appendingPathComponent("single-end.csv")
+        try "sample,r1,r2\nS1,\(reads[0]),\nS2,\(reads[2]),\n".write(to: single, atomically: true, encoding: .utf8)
+        func summary(_ sheet: URL, _ out: String, dryRun: Bool = true) async throws -> [String] {
+            let extra = Self.figures + ["--staged-reads", list.path, "--samplesheet", sheet.path] + (dryRun ? ["--dry-run"] : [])
+            let given = arguments(reads: [], set: set, out: root.appendingPathComponent(out), files: files, extra: extra)
+            return try await RNASeqCommand.QuantSubcommand.parse(given).writePlanFolder().lines
+        }
+        let warnings = ["S1_1.fastq.gz", "S2_1.fastq.gz"].enumerated().map { offset, r1 in
+            let (sample, r2) = ("S\(offset + 1)", r1.replacingOccurrences(of: "_1.", with: "_2."))
+            return "Warning: the single-end sample \(sample) reads \(r1), and the staged-reads list also holds \(r2). If the two are a "
+                + "read pair, name \(r2) in the r2 cell of \(sample)."
+        }
+        for (out, dryRun) in [("dry", true), ("written", false)] {
+            let lines = try await summary(single, out, dryRun: dryRun)
+            XCTAssertTrue(lines.contains("Reads: 2 samples of single-end reads, one read file each."), "\(out): \(lines)")
+            XCTAssertEqual(lines.filter { $0.hasPrefix("Warning:") }, warnings, out)
+        }
+        let paired = try await summary(pairs, "pairs")
+        XCTAssertTrue(paired.contains("Reads: 2 samples of read pairs."), "\(paired)")
+        XCTAssertFalse(paired.contains { $0.hasPrefix("Warning:") }, "\(paired)")
+    }
+
     // MARK: - Cancel
 
     func testSIGTERMCancelsThePlanAndLeavesNoFolder() async throws {
