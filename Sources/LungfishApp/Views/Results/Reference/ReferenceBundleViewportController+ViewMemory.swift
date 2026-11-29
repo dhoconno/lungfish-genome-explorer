@@ -149,6 +149,8 @@ extension ViewMemoryWords {
     /// The cue a restored row shows while its alignment evidence waits for the person's click (VS-MAP-2 item 6),
     /// row 7 of section 1 of `VS-WORDS-decisions.md`. It names the list, which focused mode hides.
     static let alignmentEvidenceCue = "Click the selected row in the list to load its alignment evidence."
+    /// The words while the selected row's evidence hash runs, in the same places (EVIDENCE-LOADING-WORDS).
+    static let alignmentEvidenceLoading = "The alignment evidence is loading. Try again in a moment."
 }
 
 /// The read filters a reference or mapping view keeps (VS B6): the confidence, the two consensus quality limits and the

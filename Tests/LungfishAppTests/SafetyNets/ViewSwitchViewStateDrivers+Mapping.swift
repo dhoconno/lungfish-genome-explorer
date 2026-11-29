@@ -301,10 +301,14 @@ final class ReferenceViewportViewMemoryTests: XCTestCase {
 
         click(theSelectedRowOf: viewport)
         XCTAssertNotNil(viewport.alignmentActionContextTask, "the click starts the row's context task")
-        XCTAssertNil(viewer.alignmentEvidenceCue, "the cue goes once the context task starts")
-        XCTAssertNil(viewer.viewerView.consensusRowCue, "and the consensus row's label shows it no more")
-        XCTAssertEqual(viewport.consensusScopeState().unavailableMessage, unavailable, "the Inspector while it loads")
-        XCTAssertEqual(extractAlertMessages(in: viewer), [unavailable, unavailable], "the alerts while it loads")
+        // While the task hashes, the four places say the evidence is loading (EVIDENCE-LOADING-WORDS, predicted move).
+        let loading = ViewMemoryWords.alignmentEvidenceLoading
+        XCTAssertEqual(viewer.alignmentEvidenceCue, loading, "the click cue goes once the context task starts")
+        XCTAssertEqual(viewer.viewerView.consensusRowCue, loading, "and the consensus row's label says it loads")
+        XCTAssertEqual(viewport.consensusScopeState().unavailableMessage, loading, "the Inspector while it loads")
+        XCTAssertEqual(extractAlertMessages(in: viewer), [loading, loading], "the alerts while it loads")
+        await viewport.testAwaitAlignmentActionContext() // the fixture has no BAM, so the build fails
+        XCTAssertEqual(viewport.consensusScopeState().unavailableMessage, unavailable, "the Inspector after it fails")
     }
 
     /// BIO SF-1 of VS-MAP-2. The cue does not outlive its row: a clear outside the restore, as a pick of a row with no

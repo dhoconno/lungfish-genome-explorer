@@ -74,6 +74,8 @@ public class ReferenceBundleViewportController: NSViewController, SampleMetadata
     private var metadataPresentationObserverToken: SampleMetadataPresentationContext.ObserverToken?
     private var alignmentActionContextGeneration = 0
     var alignmentActionContextTask: Task<Void, Never>? { didSet { alignmentActionContextTaskDidChange() } }
+    /// The task is hashing the row's evidence now. It stays false once the task ends, whether or not it built one.
+    private(set) var alignmentEvidenceIsLoading = false
     /// The running mapping row refresh, `nil` once it finishes. A newer refresh cancels it,
     /// which stops its samtools children, and the ready announcement waits for it.
     var mappingRowsRefreshTask: Task<Void, Never>?
@@ -1551,6 +1553,7 @@ public class ReferenceBundleViewportController: NSViewController, SampleMetadata
         clearAlignmentActionContext()
         if embeddedViewerController.withholdsAlignmentActionContext() { return } // no hash until a pick (SWIFT-EVIDENCE-HASH)
         let generation = alignmentActionContextGeneration
+        alignmentEvidenceIsLoading = true // before the task, whose start redraws the cue (EVIDENCE-LOADING-WORDS)
         alignmentActionContextTask = Task { @MainActor [weak self] in
             do {
                 let context = try await Task.detached(priority: .userInitiated) {
@@ -1582,15 +1585,18 @@ public class ReferenceBundleViewportController: NSViewController, SampleMetadata
                       !Task.isCancelled,
                       self.alignmentActionContextGeneration == generation
                 else { return }
+                self.alignmentEvidenceIsLoading = false
                 self.embeddedViewerController.alignmentActionContext = context
             } catch {
                 guard let self, self.alignmentActionContextGeneration == generation else { return }
+                self.alignmentEvidenceIsLoading = false
                 self.embeddedViewerController.alignmentActionContext = nil
             }
         }
     }
 
     func clearAlignmentActionContext() {
+        alignmentEvidenceIsLoading = false
         alignmentActionContextGeneration += 1
         alignmentActionContextTask?.cancel()
         alignmentActionContextTask = nil

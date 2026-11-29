@@ -647,9 +647,14 @@ extension ViewerViewController {
         return true
     }
 
-    /// The cue a restored row shows until the person clicks it, nil otherwise (VS-MAP-2 item 6): the restore withheld
-    /// the row's context, and the row is still selected with no context and no context task. It starts nothing.
+    /// The cue a restored row shows until the person clicks it (VS-MAP-2 item 6): the restore withheld the row's
+    /// context, and the row is still selected with no context and no context task. While the row's context task hashes
+    /// its evidence, the loading words (EVIDENCE-LOADING-WORDS). Nil otherwise. It starts nothing.
     var alignmentEvidenceCue: String? {
+        if alignmentActionContext == nil,
+           (viewMemoryViewport as? ReferenceBundleViewportController)?.alignmentEvidenceIsLoading == true {
+            return ViewMemoryWords.alignmentEvidenceLoading
+        }
         guard viewMemory?.contextWithheld == true, alignmentActionContext == nil,
               viewMemoryViewport?.selectedRowAwaitsItsContext == true else { return nil }
         return ViewMemoryWords.alignmentEvidenceCue
