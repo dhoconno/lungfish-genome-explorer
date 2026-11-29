@@ -49,12 +49,14 @@ extension ReferenceSetOwner {
     /// Settles a published set: its manifest names this id and every file it names is there at its size.
     func settled(_ url: URL, id: String) throws -> ReferenceSetOutcome {
         let manifest = try ReferenceSetManifest.load(from: url)
-        guard manifest.id == id else { throw ReferenceSetError.publishedSetDiffers(id: id, file: ReferenceSetManifest.filename) }
+        guard manifest.id == id else {
+            throw ReferenceSetError.publishedSetDiffers(id: id, file: ReferenceSetManifest.filename, folder: url.path)
+        }
         for file in manifest.namedFiles where !FileManager.default.fileExists(atPath: url.appendingPathComponent(file.path).path) {
-            throw ReferenceSetError.publishedSetDiffers(id: id, file: file.path)
+            throw ReferenceSetError.publishedSetDiffers(id: id, file: file.path, folder: url.path)
         }
         for file in manifest.derived.files where url.appendingPathComponent(file.path).fileSizeBytes != file.size {
-            throw ReferenceSetError.publishedSetDiffers(id: id, file: file.path)
+            throw ReferenceSetError.publishedSetDiffers(id: id, file: file.path, folder: url.path)
         }
         return ReferenceSetOutcome(url: url, manifest: manifest, reused: true)
     }

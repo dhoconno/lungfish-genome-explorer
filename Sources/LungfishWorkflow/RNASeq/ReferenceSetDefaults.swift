@@ -97,7 +97,8 @@ public enum ReferenceSetError: Error, LocalizedError, Equatable, Sendable {
     case transcriptsWrittenTwice([String])
     case checksumMismatch(file: String, expected: String, found: String)
     case newerSchema(Int)
-    case publishedSetDiffers(id: String, file: String)
+    /// `folder` is the set's folder, which the person moves to the Trash, since a build meets this refusal while it is there.
+    case publishedSetDiffers(id: String, file: String, folder: String)
     case unreadable(String)
     case invalidRequest(String)
     case toolFailed(String)
@@ -121,8 +122,9 @@ public enum ReferenceSetError: Error, LocalizedError, Equatable, Sendable {
             return "\(file) has sha256 \(found), not \(expected) as its set names."
         case .newerSchema(let version):
             return "This reference set has schema \(version), newer than this version of Lungfish reads. Update Lungfish to use it."
-        case .publishedSetDiffers(let id, let file):
-            return "The reference set \(id) differs from its manifest at \(file). Build it again or remove it."
+        case .publishedSetDiffers(let id, let file, let folder):
+            return "The reference set \(id) differs from its manifest at \(file). Move the folder \(folder) to the Trash, "
+                + "then build the set again."
         case .unreadable(let path):
             return "Lungfish could not read \(path)."
         case .invalidRequest(let words), .toolFailed(let words):

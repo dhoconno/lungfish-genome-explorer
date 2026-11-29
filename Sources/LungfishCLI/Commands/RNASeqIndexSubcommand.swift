@@ -78,6 +78,15 @@ extension RNASeqCommand {
             } catch let error as RunFitError {
                 FileHandle.standardError.write(Data("Error: \(error.localizedDescription)\n".utf8))
                 throw CLIExitCode.inputError.exitCode
+            } catch let error as ReferenceSetError {
+                FileHandle.standardError.write(Data("Error: \(error.localizedDescription)\n".utf8))
+                throw CLIExitCode.inputError.exitCode
+            } catch let error as NativeToolError {
+                // salmon is looked up before any build starts, so a Mac without the RNA-seq pack ends here.
+                var words = error.localizedDescription
+                if case .toolNotFound(let tool) = error { words = "\(tool) is not installed. Install the RNA-seq pack in the Plugin Manager." }
+                FileHandle.standardError.write(Data("Error: \(words)\n".utf8))
+                throw CLIExitCode.inputError.exitCode
             }
         }
 

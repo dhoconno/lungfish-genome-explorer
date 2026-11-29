@@ -198,7 +198,9 @@ final class ReferenceSetCountingGTFTests: XCTestCase {
         let (outcome, _, _) = try await ReferenceSetMitoFixture.build(.lge, root: root, deriver: StandInTranscriptDeriver())
         try Data("#replaced\n".utf8).write(to: outcome.url.appendingPathComponent("derived/genes.gtf"))
         XCTAssertThrowsError(try owner().settled(outcome.url, id: outcome.manifest.id)) { error in
-            XCTAssertEqual(error as? ReferenceSetError, .publishedSetDiffers(id: outcome.manifest.id, file: "derived/genes.gtf"))
+            XCTAssertEqual(
+                error as? ReferenceSetError,
+                .publishedSetDiffers(id: outcome.manifest.id, file: "derived/genes.gtf", folder: outcome.url.path))
         }
     }
 
