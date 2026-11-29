@@ -46,7 +46,9 @@ public enum RNASeqExportTemplates {
       stop("The contrasts ", contrast_spelled[contrast_first], " and ", contrast_spelled[contrast_same[1]], " both write their results to files named ", contrast_named,
            ", so one would overwrite the other. Rename one of the levels in samples.tsv and in the contrasts above.", call. = FALSE)
     }
-    counts  <- as.matrix(read.delim("counts.tsv", row.names = 1, check.names = FALSE))
+    # The gene id is read as written, so ids such as 007 match genes.tsv. R guesses the type of the count columns as before.
+    counts_header <- strsplit(readLines("counts.tsv", n = 1), "\t", fixed = TRUE)[[1]]
+    counts  <- as.matrix(read.delim("counts.tsv", row.names = 1, check.names = FALSE, colClasses = c("character", rep(NA, length(counts_header) - 1))))
     genes   <- read.delim("genes.tsv", row.names = 1, check.names = FALSE, colClasses = "character")
     coldata <- read.delim("samples.tsv", check.names = FALSE, colClasses = "character")
     rownames(coldata) <- coldata$sample_id
