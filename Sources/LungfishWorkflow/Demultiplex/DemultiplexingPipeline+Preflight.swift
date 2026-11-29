@@ -11,7 +11,7 @@ extension DemultiplexingPipeline {
     /// results. `lungfish-cli fastq demultiplex --replace` deleted its output
     /// folder and then met these refusals inside the run (L5 item 0).
     ///
-    /// It refuses a kit without barcodes, two barcodes or two samples whose names differ only in case, a missing input, a sample-assigned
+    /// It refuses a kit without barcodes, two barcodes or two samples whose outputs a Mac disk takes for one name or one named unassigned, a missing input, a sample-assigned
     /// asymmetric kit with no barcode pair it can resolve, an exact-bare run
     /// with a kit the engine cannot match, a cutadapt run whose output is not
     /// inside a project (its work folder lives in the project), and a kit
@@ -30,11 +30,14 @@ extension DemultiplexingPipeline {
         guard !config.barcodeKit.barcodes.isEmpty else {
             throw DemultiplexError.noBarcodes
         }
-        // Every route names each output after a barcode of the kit or a sample of the sheet (DEMUX-SHARED-NAME-CASE-FOLD).
-        try Self.requireNamesApartBeyondCase(config.barcodeKit.barcodes.map(\.id))
-        try Self.requireNamesApartBeyondCase(
-            config.sampleAssignments.map { ONTPacBioBarcodeSampleNameResolver.sanitizedSampleIdentifier($0.sampleID) }
-        )
+        // Every route names each output after a barcode id of the kit, or a sample id of the sheet made safe for a file name
+        // as the writers make it, beside the output `unassigned` (DEMUX-SHARED-NAME-CASE-FOLD). Each barcode is a sample.
+        try Self.requireOutputNamesApart(config.barcodeKit.barcodes.enumerated().map {
+            (sample: String($0.offset), name: $0.element.id, output: $0.element.id)
+        })
+        try Self.requireOutputNamesApart(config.sampleAssignments.map {
+            (sample: $0.sampleID, name: $0.sampleID, output: ONTPacBioBarcodeSampleNameResolver.sanitizedSampleIdentifier($0.sampleID))
+        })
         try Self.requireVerifiedKitSequences(of: config.barcodeKit)
         let inputFASTQ = resolveInputFASTQ(config.inputURL)
         guard FileManager.default.fileExists(atPath: inputFASTQ.path) else {
@@ -193,18 +196,28 @@ extension DemultiplexingPipeline {
         }
     }
 
-    /// Refuses the first two of `names` that differ only in capital letters, such as the barcodes S1 and s1 of a definition.
-    /// Cutadapt and the bundle writers name each output after its sample, and a Mac disk does not tell such names apart, so
-    /// a run of S1 and s1 made one bundle S1 that held s1's reads, lost S1's and exited 0 (DEMUX-SHARED-NAME-CASE-FOLD,
-    /// PROBE-S row 3). A name given twice is one sample, as a sheet that gives one sample two barcodes gives it.
-    static func requireNamesApartBeyondCase(_ names: [String]) throws {
-        var firstByFolded: [String: String] = [:]
-        for name in names {
-            let folded = name.lowercased()
-            if let first = firstByFolded[folded], first != name {
-                throw DemultiplexError.sampleNamesDifferOnlyInCase(first: first, second: name)
+    /// Refuses two samples of `samples` whose outputs a Mac disk takes for one name, and a sample whose output is the output
+    /// `unassigned` of the reads with no barcode. Cutadapt and the bundle writers name each output after its sample, so a run
+    /// of the barcodes S1 and s1 made one bundle S1 that held s1's reads, lost S1's and exited 0 (DEMUX-SHARED-NAME-CASE-FOLD,
+    /// PROBE-S row 3). `sample` tells samples apart, so a sheet that gives one sample two barcodes makes one output, and
+    /// `output` is the name the writers give it. The disk folds case as Unicode case folding does and keeps one form of each
+    /// accent, so two names are one when their precomposed forms fold to one string (Codex F1-2nd, `build/lane/foldprobe.py`).
+    static func requireOutputNamesApart(_ samples: [(sample: String, name: String, output: String)]) throws {
+        var firstByFolded: [String: (sample: String, name: String, output: String)] = [:]
+        for entry in samples {
+            let key = entry.output.precomposedStringWithCanonicalMapping.folding(options: .caseInsensitive, locale: nil)
+            if key == "unassigned" { throw DemultiplexError.sampleNameIsTheUnassignedOutput(name: entry.name) }
+            guard let first = firstByFolded[key] else {
+                firstByFolded[key] = entry
+                continue
             }
-            firstByFolded[folded] = name
+            guard first.sample != entry.sample else { continue }
+            if first.output != entry.output, first.name.lowercased() == entry.name.lowercased() {
+                throw DemultiplexError.sampleNamesDifferOnlyInCase(first: first.name, second: entry.name)
+            }
+            throw DemultiplexError.sampleNamesShareOutputName(
+                first: first.name, second: entry.name, outputName: first.output == entry.output ? first.output : nil
+            )
         }
     }
 
