@@ -7,7 +7,7 @@ import XCTest
 /// A 12S match given a plain folder where it wants a read file ended at 40% in a bare Cocoa 512 error that named
 /// neither the folder nor what was wanted (backlog row TWELVES-FOLDER-INPUT-COCOA-ERROR). The run refuses it before it
 /// starts, in words that name the path and ask for a FASTQ file. A `.lungfishfastq` bundle is a folder too and stays a
-/// valid input, and so does a folder inside one, which stands for its bundle.
+/// valid input.
 final class TwelveSFolderInputTests: XCTestCase {
 
     private var root: URL!
@@ -78,14 +78,18 @@ final class TwelveSFolderInputTests: XCTestCase {
         XCTAssertEqual(loaded.readFate.totalReads, 2)
     }
 
-    func testAFolderInsideABundleStillStandsForItsBundle() async throws {
+    /// A folder inside a bundle ended the same run, late, in a bare Cocoa error ("The file sub doesn't exist"), so it
+    /// is refused in the same words as a plain folder. Only the bundle folder itself is a folder input.
+    func testAFolderInsideABundleIsRefusedInTheSameWords() async throws {
         let bundle = try folder("SampleB.lungfishfastq", in: root)
         try Self.reads.write(to: bundle.appendingPathComponent("reads.fastq"), atomically: true, encoding: .utf8)
         let inside = try folder("sub", in: bundle)
 
-        let result = try await run(inside, name: "inside-12s")
-
-        let loaded = try TwelveSAmpliconResultBundle.loadResult(from: result.bundleURL)
-        XCTAssertEqual(loaded.readFate.totalReads, 2)
+        do {
+            _ = try await run(inside, name: "inside-12s")
+            XCTFail("a folder inside a bundle is not a read file and must be refused")
+        } catch let error as TwelveSAmpliconMatchingError {
+            XCTAssertEqual(error, .folderInput(inside.path))
+        }
     }
 }

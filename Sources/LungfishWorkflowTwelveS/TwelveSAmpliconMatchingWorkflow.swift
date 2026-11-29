@@ -77,9 +77,13 @@ public enum TwelveSAmpliconMatchingError: Error, LocalizedError, Equatable {
     case mateMismatch(String)
     /// Two inputs would be one sample, which a result holds once.
     case duplicateSampleID(sampleID: String, first: String, second: String)
+    /// An input that is a folder and not a `.lungfishfastq` bundle, which holds no read file to name.
+    case folderInput(String)
 
     public var errorDescription: String? {
         switch self {
+        case let .folderInput(path):
+            return "The input \(path) is a folder. Name a FASTQ file or a .lungfishfastq bundle instead."
         case .noInputs:
             return "At least one FASTQ file or .lungfishfastq bundle is required."
         case let .missingInput(path):
@@ -251,8 +255,15 @@ public struct TwelveSAmpliconMatchingWorkflow: Sendable {
         guard !config.inputFASTQs.isEmpty else {
             throw TwelveSAmpliconMatchingError.noInputs
         }
-        for input in config.inputFASTQs where !FileManager.default.fileExists(atPath: input.path) {
-            throw TwelveSAmpliconMatchingError.missingInput(input.path)
+        for input in config.inputFASTQs {
+            var isDirectory: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: input.path, isDirectory: &isDirectory) else {
+                throw TwelveSAmpliconMatchingError.missingInput(input.path)
+            }
+            // A folder passes the check above and ended the run at 40% in a bare Cocoa error. Only a bundle is a folder input.
+            if isDirectory.boolValue, !FASTQBundle.isBundleURL(input) {
+                throw TwelveSAmpliconMatchingError.folderInput(input.path)
+            }
         }
         try Self.refuseDuplicateSampleIDs(config.inputFASTQs)
         guard FileManager.default.fileExists(atPath: config.referenceFASTA.path) else {
