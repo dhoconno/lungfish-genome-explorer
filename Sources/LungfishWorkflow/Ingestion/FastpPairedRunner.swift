@@ -119,8 +119,8 @@ public struct FastpPairedRunOutcome: Sendable {
     /// How the reads were staged ahead of fastp when it detected the adapter,
     /// nil when they reached fastp as stored (trust session R1 and R2).
     public let stagedPairOrder: SeededPairOrder.Record?
-    /// The adapters a single-read run named in place of fastp's guess, nil
-    /// when the caller named its own or the run was paired (ruling BIO-PROBES-E).
+    /// The adapters a single-read run named in place of fastp's guess, nil when the caller named its own or the run
+    /// was paired or mixed (a mixed run's unpaired step names them in its argv only, ruling BIO-PROBES-E).
     public let singleReadAdapters: FastpPairedRunner.SingleReadAdapters?
 }
 
