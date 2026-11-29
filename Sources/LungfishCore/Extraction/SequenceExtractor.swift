@@ -478,6 +478,10 @@ public enum SequenceExtractor {
 
         if let strand = strand, strand != .unknown {
             parts.append("[strand: \(strand.rawValue)]")
+            // A minus feature not turned keeps its plus-strand bases, and the header says so (PROBE-S1 item 2).
+            if strand == .reverse && !reverseComplement {
+                parts.append("[plus-strand bases]")
+            }
         }
 
         if reverseComplement {

@@ -80,7 +80,10 @@ OPTIONS:
   --feature-type <feature-type>
                           With --feature-name, the feature's type, such as
                           gene, CDS or mRNA (default: region)
-  --strand <strand>       With --feature-name, the feature's strand, + or -
+  --strand <strand>       With --feature-name, the feature's strand, + or -. A
+                          - feature keeps its plus-strand bases, tagged
+                          [plus-strand bases] in the header, unless you add
+                          --reverse-complement
   --concatenate-exons     With --feature-name, join the feature's parts into
                           one sequence
   --sequence <sequence>   With no region, write this whole sequence as stored.

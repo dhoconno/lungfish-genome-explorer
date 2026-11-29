@@ -330,6 +330,12 @@ extension ExtractSequenceSubcommand {
         guard let parsedStrand = Strand(rawValue: strand ?? Strand.unknown.rawValue) else {
             throw ExtractSequenceBundleRefusal("Unknown strand '\(strand ?? "")'. Use + or -.")
         }
+        if parsedStrand == .reverse && !reverseComplement {
+            FileHandle.standardError.write(Data((
+                "warning: --strand - without --reverse-complement keeps the plus-strand bases, and the header says "
+                    + "[plus-strand bases]. Add --reverse-complement to write the feature in its own orientation.\n"
+            ).utf8))
+        }
         let annotation = SequenceAnnotation(
             type: type, name: featureName, chromosome: chromosome, intervals: intervals, strand: parsedStrand
         )

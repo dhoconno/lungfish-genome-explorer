@@ -172,7 +172,10 @@ struct ExtractSequenceSubcommand: AsyncParsableCommand {
     @Option(name: .customLong("feature-type"), help: "With --feature-name, the feature's type, such as gene, CDS or mRNA (default: region)")
     var featureType: String?
 
-    @Option(name: .customLong("strand"), help: "With --feature-name, the feature's strand, + or -")
+    @Option(
+        name: .customLong("strand"),
+        help: "With --feature-name, the feature's strand, + or -. A - feature keeps its plus-strand bases, tagged [plus-strand bases] in the header, unless you add --reverse-complement"
+    )
     var strand: String?
 
     @Flag(name: .customLong("concatenate-exons"), help: "With --feature-name, join the feature's parts into one sequence")
