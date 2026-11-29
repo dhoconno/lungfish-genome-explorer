@@ -877,7 +877,12 @@ extension MainWindowController: NSWindowDelegate {
         // or classification scoped to this window's project was silently
         // interrupted. Scope the check to this window's project so a long
         // operation in another project's window does not block this close.
-        if !hasConfirmedCloseWithRunningOperations {
+        // One Cancel Operations and Close covers the one close it retries, so the flag is read and taken down in one step
+        // (CLOSE-CONFIRM-FLAG-NEVER-RESET). The drawer's close sheet holds a close above this line, so the flag still
+        // covers the close that OK on that sheet retries.
+        let confirmed = hasConfirmedCloseWithRunningOperations
+        hasConfirmedCloseWithRunningOperations = false
+        if !confirmed {
             // A saved BLAST search stays out: only NCBI's answer or the person ends it, so closing a window leaves it
             // at work, and the sheet and the cancel below read the same list.
             let runningOperations = BlastInFlightMonitor.shared.closeList(forProjectURL: projectSession.projectURL)
