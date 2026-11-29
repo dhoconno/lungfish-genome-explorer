@@ -885,8 +885,8 @@ public class AppDelegate: NSObject, NSApplicationDelegate,
         // Quitting with running operations previously gave no
         // warning at all — `OperationCenter.shared.items` was never
         // consulted here, only manual-haplotype edits and project-load
-        // tasks. Ask first, unless the user already confirmed once for
-        // this quit attempt (the reply below re-enters `terminate()`).
+        // tasks. Ask first, unless this pass is the re-run of a Quit the user
+        // just confirmed (the flag holds for that one pass only).
         if !hasConfirmedQuitWithRunningOperations {
             let runningOperations = BlastInFlightMonitor.shared.quitList()
             if !runningOperations.isEmpty {
