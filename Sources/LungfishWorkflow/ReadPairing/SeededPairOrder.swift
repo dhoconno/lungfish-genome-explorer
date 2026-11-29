@@ -109,7 +109,8 @@ public enum SeededPairOrder {
     /// order and returns the pairs written. `scratch` holds the bucket files
     /// while it runs and is removed before it returns. An interleaved file
     /// whose neighbours are not mates throws what
-    /// `FASTQPairInterleaver.deinterleave` throws. `afterPartition` gets `scratch` once every bucket file is written
+    /// `FASTQPairInterleaver.deinterleave` throws, and so do two files whose records at one position are not mates.
+    /// `afterPartition` gets `scratch` once every bucket file is written
     /// and before any is read, so a test can damage the scratch.
     static func write(
         _ source: Source,
@@ -265,6 +266,16 @@ public enum SeededPairOrder {
                     let record1 = try next(reader1, r1, &count1)
                     let record2 = try next(reader2, r2, &count2)
                     if let record1, let record2 {
+                        // The check an interleaved file gets. Files of two samples can hold the same number of reads,
+                        // so the counts alone never said they were not mates (VIRALRECON-STAGING-GUARDS).
+                        let name1 = FASTQPairInterleaver.headerText(record1[0])
+                        let name2 = FASTQPairInterleaver.headerText(record2[0])
+                        guard FASTQPairInterleaver.recordedMates(name1, name2) == .mates else {
+                            throw FASTQPairInterleaver.InterleaveError.mateNameMismatch(
+                                recordNumber: count1, r1File: r1.lastPathComponent, r1Name: name1,
+                                r2File: r2.lastPathComponent, r2Name: name2
+                            )
+                        }
                         try body(joined(record1), joined(record2))
                         return
                     }
