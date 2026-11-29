@@ -109,14 +109,16 @@ public enum SeededPairOrder {
     /// order and returns the pairs written. `scratch` holds the bucket files
     /// while it runs and is removed before it returns. An interleaved file
     /// whose neighbours are not mates throws what
-    /// `FASTQPairInterleaver.deinterleave` throws.
+    /// `FASTQPairInterleaver.deinterleave` throws. `afterPartition` gets `scratch` once every bucket file is written
+    /// and before any is read, so a test can damage the scratch.
     static func write(
         _ source: Source,
         r1 sink1: FileHandle,
         r2 sink2: FileHandle,
         scratch: URL,
         seed: UInt64 = seed,
-        bucketCount: Int? = nil
+        bucketCount: Int? = nil,
+        afterPartition: (URL) throws -> Void = { _ in }
     ) throws -> Int {
         let fileManager = FileManager.default
         try? fileManager.removeItem(at: scratch)
@@ -135,6 +137,7 @@ public enum SeededPairOrder {
             if pairs & 0x3FFF == 0 { try Task.checkCancellation() }
         }
         try buckets.flushAll()
+        try afterPartition(scratch)
         var output1 = Output(handle: sink1)
         var output2 = Output(handle: sink2)
         for bucket in 0..<buckets.count {
@@ -154,13 +157,14 @@ public enum SeededPairOrder {
     /// Writes every record of `sources`, one file after another, to `sink` in the seeded order and returns the
     /// records written. It is the single-record form of ``write(_:r1:r2:scratch:seed:bucketCount:)``, so N reads
     /// are permuted the way N pairs are. `scratch` holds the bucket files while it runs and is removed before it
-    /// returns.
+    /// returns. `afterPartition` is the test hook of that form.
     static func writeReads(
         _ sources: [URL],
         to sink: FileHandle,
         scratch: URL,
         seed: UInt64 = seed,
-        bucketCount: Int? = nil
+        bucketCount: Int? = nil,
+        afterPartition: (URL) throws -> Void = { _ in }
     ) throws -> Int {
         let fileManager = FileManager.default
         try? fileManager.removeItem(at: scratch)
@@ -189,6 +193,7 @@ public enum SeededPairOrder {
             }
         }
         try buckets.flushAll()
+        try afterPartition(scratch)
         var output = Output(handle: sink)
         for bucket in 0..<buckets.count {
             try Task.checkCancellation()
