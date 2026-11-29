@@ -88,8 +88,9 @@ extension ProvenanceInspectorViewModel {
     /// Puts the sentence and what to do of each affected row under the record, in the Warnings, and tells the
     /// viewer, unless the item is part of the result the viewer shows (``speaksForViewer``). It runs after the lookup
     /// has built the record's rows, with the `kind` that lookup worked out off the main actor
-    /// (``LookupOutcome/affectedResultKind``), and it reads the record that lookup found
-    /// without reading a file or writing into the project. A record that names an unaffected build, a build with no
+    /// (``LookupOutcome/affectedResultKind``), and it reads the record that lookup found without writing into the
+    /// project. Only a demultiplexing record makes it read a file, the run's small kit definition, to tell whether two
+    /// outputs could share a name (DEMUX-SHARED-NAME-CASE-FOLD). A record that names an unaffected build, a build with no
     /// number or no record at all adds nothing, and the viewer's strip goes when the item speaks for the viewer.
     func applyAffectedResults(kind: AffectedResultKind?) {
         let rows: [AffectedResultRow]

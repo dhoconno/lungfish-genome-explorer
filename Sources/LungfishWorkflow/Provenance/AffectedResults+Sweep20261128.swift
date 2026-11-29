@@ -36,7 +36,7 @@ extension AffectedResults {
             lastBuild: 15288,
             sentence: "Features imported from Geneious files with version 2026.11.23 or earlier can sit one base to the "
                 + "right.",
-            whatToDo: "Import the Geneious file again after updating.",
+            whatToDo: "Import the Geneious file again with this version.",
             fixCommit: "a96a4c86e"
         ),
         // c7e9e3bb3 (12523, lane TTNOTCHECKED, also TAXTRIAGE-SAMPLE-NAMES-OLD-RESULT) made such a control read Not checked,
@@ -44,24 +44,19 @@ extension AffectedResults {
         // (AFFECTED-TABLE-BUILD-GAPS). BIO-a starts the row after 12045 and leaves unpublished candidates out.
         AffectedResultRow(
             backlogID: "TAXTRIAGE-CONTROL-PARTIAL-RESULT", kinds: [.taxTriage], firstBuild: 12046, lastBuild: 12518,
-            sentence: "The version that made this result could show a TaxTriage negative control as clean when a step of it "
-                + "was skipped, or when the pipeline gave its name to another sample, so the organism matrix and the batch "
-                + "report could say No for contamination.",
+            sentence: "If this run had a negative control, the version that made it could show that control as clean when "
+                + "one of its steps was skipped, or when TaxTriage gave it the same name as another sample, so the organism "
+                + "matrix and the batch report could say No for contamination.",
             whatToDo: "Export the organism matrix, the results table and the batch report again with this version, which "
-                + "says Not checked for such a control.",
+                + "says Not checked instead of No when a control was only partly checked.",
             fixCommit: "c7e9e3bb3"
         ),
         // 4de448dfa (354), the first cutadapt demultiplexing, named each output after its barcode or sample, beside the output
         // unassigned (PROBE-S row 3). F1 refuses two samples whose output names a Mac disk takes for one, and a sample named
-        // unassigned (22e0ba473). The record names the kit and no sample, so every demultiplexing kind holds the row, and its
-        // words start with "If".
+        // unassigned (22e0ba473). The CLI has no sample sheet, so the record's kit names every output, and only a run whose kit
+        // could clash, or cannot be read, names the narrower kind (AFF-BIO ruling R1). An unreadable kit keeps the "If" words.
         AffectedResultRow(
-            backlogID: "DEMUX-SHARED-NAME-CASE-FOLD",
-            kinds: [
-                .fastqDemultiplex, .fastqDemultiplexSaturatedKit, .fastqDemultiplexExactBareNames,
-                .fastqDemultiplexDualSearchedAnywhere, .fastqDemultiplexDualOneEnd, .fastqDemultiplexDualFormSwap,
-                .fastqDemultiplexSingleOffset, .fastqDemultiplexBuiltInDualOffset, .fastqDemultiplexSharedNameGzip,
-            ],
+            backlogID: "DEMUX-SHARED-NAME-CASE-FOLD", kinds: [.fastqDemultiplexOutputNamesCouldClash],
             firstBuild: 354, lastBuild: 15288,
             sentence: "If two samples of this run had names that differ only in capital letters, spaces or symbols, such as "
                 + "S1 and s1, or a sample was named unassigned, the version that ran it could keep one set of reads in the "

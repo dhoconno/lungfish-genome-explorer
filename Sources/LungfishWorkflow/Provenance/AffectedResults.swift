@@ -117,6 +117,8 @@ public enum AffectedResultKind: String, CaseIterable, Sendable {
     case variantCallsWithoutCodonMerging
     /// A reference bundle a Geneious import decoded from a Geneious document (GENEIOUS-XML-INTERVAL-PLUS-ONE).
     case geneiousReferenceImport
+    /// A demux run whose kit could give two samples one output, or cannot be read (DEMUX-SHARED-NAME-CASE-FOLD).
+    case fastqDemultiplexOutputNamesCouldClash
 }
 
 /// One fix of an S1 that an earlier build wrote into a result.
@@ -258,10 +260,8 @@ public enum AffectedResults {
     }
 
     /// The table, with the rows of the S1 fixes of sub-phase 5.6 in ``loosePairAndImportRows``, those of the S1 sweep before
-    /// Preview 2026.11.17 in ``s1SweepRows`` and those from the sweep of 2026-11-28 on in ``sweep20261128Rows``. The newest
-    /// published builds are `Lungfish 2026.11.23 (15288)`, 15276, 15190 (Stable 2026.11.21), 15188, 15171, 14772, 14707,
-    /// 14223 (2026.11.16), 14072, 13927 (Stable 2026.11.14, a patch build), 13924, 13764, 13672 (2026.11.11), 13603, 13300,
-    /// 13190, 12972 (2026.11.7), 12962, 12859, 12818, 12803, 12591, 12518 (2026.11.1), 12045, 11807 and 11609 (2026.10.27).
+    /// Preview 2026.11.17 in ``s1SweepRows`` and those from the sweep of 2026-11-28 on in ``sweep20261128Rows``. The build of
+    /// each published release, up to `Lungfish 2026.11.23 (15288)`, is in ``publishedReleases``.
     public static let rows: [AffectedResultRow] = [
         AffectedResultRow(
             backlogID: "BUILDDB-BAM-FIT", kinds: [.taxTriage], firstBuild: 2979, lastBuild: 12859,

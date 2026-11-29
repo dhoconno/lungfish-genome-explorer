@@ -225,6 +225,33 @@ extension AffectedResults {
         return (builtIn + [BarcodeKitRegistry.idtUDIndexes.id]).contains(source)
     }
 
+    /// Whether a `lungfish fastq demultiplex` record's kit could have given two samples one output, or a sample the output
+    /// `unassigned` (DEMUX-SHARED-NAME-CASE-FOLD, AFF-BIO ruling R1). The CLI has no sample sheet, so each output is named
+    /// after a barcode id. The kept copy is read first, then the file `kit` names, then the built-in kit `resolvedKit` or
+    /// `kit` names. A kit that cannot be read could have, so its record keeps the row. It reads a file.
+    static func demuxOutputNamesCouldClash(_ envelope: ProvenanceEnvelope) -> Bool {
+        let options = envelope.options.explicit
+        let builtIn = ["resolvedKit", "kit"].lazy.compactMap { name -> BarcodeKitDefinition? in
+            guard case .string(let id)? = options[name] else { return nil }
+            return BarcodeKitRegistry.kit(byID: id)
+        }.first
+        guard let kit = recordedCustomKit(options) ?? builtIn else { return true }
+        return barcodeOutputsClash(kit.barcodes.map(\.id))
+    }
+
+    /// F1's check of a kit's outputs (`requireOutputNamesApart` in `DemultiplexingPipeline+Preflight.swift`, 22e0ba473), for
+    /// a kit whose barcodes are each a sample named after its id. Two ids are one output when their precomposed forms fold to
+    /// one string, as case-insensitive APFS folds them, and an id that folds to `unassigned` is the output of reads with no
+    /// barcode.
+    private static func barcodeOutputsClash(_ ids: [String]) -> Bool {
+        var outputs: Set<String> = []
+        for id in ids {
+            let key = id.precomposedStringWithCanonicalMapping.folding(options: .caseInsensitive, locale: nil)
+            if key == "unassigned" || !outputs.insert(key).inserted { return true }
+        }
+        return false
+    }
+
     /// The custom definition a demultiplexing record names: the copy the run kept in its result folder, else the file `kit`
     /// names when it is no built-in kit id, or nil when neither can be read.
     private static func recordedCustomKit(_ options: [String: ParameterValue]) -> BarcodeKitDefinition? {

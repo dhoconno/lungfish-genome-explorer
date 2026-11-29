@@ -192,7 +192,8 @@ extension AffectedResults {
 
     /// The narrower kinds `envelope` names beside the kind of its result, whose rows that result shows too, since one record
     /// names one kind (``kind(of:)``): a TaxTriage result the legacy cleanup rebuilt, a result whose run record a metadata
-    /// import replaced, a demultiplexing run a plan started and an in-place ingest that dropped an extraction record.
+    /// import replaced, a demultiplexing run a plan started, a demultiplexing run whose kit could give two samples one output
+    /// (``demuxOutputNamesCouldClash(_:)``, which reads a file) and an in-place ingest that dropped an extraction record.
     static func narrowerKinds(of envelope: ProvenanceEnvelope, beside kind: AffectedResultKind) -> Set<AffectedResultKind> {
         let root = envelope.workflowName.trimmingCharacters(in: .whitespacesAndNewlines)
         var kinds: Set<AffectedResultKind> = []
@@ -203,6 +204,9 @@ extension AffectedResults {
             kinds.insert(.resultRunRecordReplaced)
         }
         if root == RecordName.fastqDemultiplex, aDemuxPlanStartedTheRun(envelope) { kinds.insert(.fastqDemultiplexPlanRun) }
+        if root == RecordName.fastqDemultiplex, demuxOutputNamesCouldClash(envelope) {
+            kinds.insert(.fastqDemultiplexOutputNamesCouldClash)
+        }
         if root == RecordName.extractTaxaCollection, anInPlaceIngestDroppedTheExtractionRecord(envelope) {
             kinds.insert(.fastqIngestDroppedExtractionRecord)
         }

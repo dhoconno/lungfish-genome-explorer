@@ -51,7 +51,7 @@ final class AffectedResultsGeneiousImportTests: XCTestCase {
             row.sentence,
             "Features imported from Geneious files with version 2026.11.23 or earlier can sit one base to the right."
         )
-        XCTAssertEqual(row.whatToDo, "Import the Geneious file again after updating.")
+        XCTAssertEqual(row.whatToDo, "Import the Geneious file again with this version.")
     }
 
     func testABundleDecodedFromAGeneiousDocumentNamesTheKind() throws {
