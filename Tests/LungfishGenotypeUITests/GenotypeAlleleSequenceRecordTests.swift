@@ -100,6 +100,29 @@ final class GenotypeAlleleSequenceRecordTests: XCTestCase {
         XCTAssertTrue(record.emblText.hasSuffix("//\n"))
     }
 
+    /// Lane W8-4 BIO review SF2. LGE's writer prints a lifted transcript row as `misc_RNA` with
+    /// `/note="type: transcript"`. The allele view prints the row as `transcript` alone, as before the key map.
+    func testCandidateTranscriptRowShowsTranscriptWithoutItsTypeNote() throws {
+        let text = candidateGenBank(accession: "candidate-accession", sequence: "acgtacgt")
+            .replacingOccurrences(of: "CDS             1..8", with: "misc_RNA        1..8")
+            .replacingOccurrences(of: "/allele=\"candidate\"", with: "/note=\"type: transcript\"")
+        let url = try writeCandidateGenBank([text])
+        defer { try? FileManager.default.removeItem(at: url) }
+        let candidate = makeCandidate(
+            stableID: "stable-a",
+            accession: "candidate-accession",
+            displayName: "Mafa-A1*001:01_1nt_nov",
+            sequence: "ACGTACGT"
+        )
+
+        let catalog = try GenotypeAlleleSequenceRecord.candidateCatalog(candidates: [candidate], genBankURL: url)
+        let record = try XCTUnwrap(catalog["stable-a"])
+
+        XCTAssertTrue(text.contains("     misc_RNA        1..8\n"), text)
+        XCTAssertTrue(record.genBankText.contains("\n     transcript      1..8\n"), record.genBankText)
+        XCTAssertFalse(record.genBankText.contains("/note=\"type: transcript\""), record.genBankText)
+    }
+
     func testCandidateCatalogKeepsDistinctStableIDsWithSameDisplayName() throws {
         let url = try writeCandidateGenBank([
             candidateGenBank(accession: "accession-a", sequence: "AAAA"),

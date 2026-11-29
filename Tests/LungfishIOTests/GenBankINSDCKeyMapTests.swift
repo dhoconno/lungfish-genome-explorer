@@ -125,6 +125,24 @@ final class GenBankINSDCKeyMapTests: XCTestCase {
                        ["pseudogene", "scaRNA"])
     }
 
+    /// SF1 of the BIO review. An SO name that ends in mRNA, tRNA or rRNA prints that key, a pseudogenic name is no
+    /// `ncRNA`, and `pre_miRNA` is a value of INSDC's class list. Each reads back to its stored type.
+    func testRNASubtypesPrintTheirOwnKeyAndPreMiRNAIsItsClass() throws {
+        let stored = ["polyadenylated_mRNA", "mt_tRNA", "mt_rRNA", "pseudogenic_tRNA", "pre_miRNA"]
+        let annotations = stored.enumerated().map { index, type in
+            AnnotationDatabaseRecord(
+                rowID: Int64(index + 1), name: "r\(index)", type: type, chromosome: "chrT",
+                start: index * 10, end: index * 10 + 5, strand: "+", attributes: "ID=r\(index)"
+            ).toAnnotation()
+        }
+        let blocks = Self.featureBlocks(try writeGenBank(annotations, named: "rna-subtypes.gb"))
+        XCTAssertEqual(blocks.map(\.key), ["mRNA", "tRNA", "rRNA", "misc_feature", "ncRNA"])
+        XCTAssertTrue(blocks.last?.qualifiers.contains("/ncRNA_class=\"pre_miRNA\"") == true, "\(blocks)")
+        XCTAssertTrue(blocks.dropLast().allSatisfy { !$0.qualifiers.contains { $0.hasPrefix("/ncRNA_class=") } }, "\(blocks)")
+        let reread = try XCTUnwrap(GenBankReader(url: root.appendingPathComponent("rna-subtypes.gb")).readAllSync().first)
+        XCTAssertEqual(reread.annotations.map { $0.qualifier(GenBankReader.rawFeatureTypeQualifierKey) ?? "" }, stored)
+    }
+
     /// A note that names the type of another key stays a note, so a file from elsewhere keeps its words.
     func testATypeNoteThatDoesNotFitTheKeyStaysANote() throws {
         let url = root.appendingPathComponent("foreign.gb")
