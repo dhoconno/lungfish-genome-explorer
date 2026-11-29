@@ -4,13 +4,13 @@
 //
 // Samples by samples, one square a cell of the correlation table that `lungfish-cli rnaseq quality --table correlation`
 // prints. The shade only orders the cells from the table's lowest value to 1, and every cell reads as the CLI's text,
-// by the arrow keys, by the pointer and through VoiceOver.
+// by the arrow keys, by the pointer, in its tooltip and through VoiceOver.
 
 import AppKit
 import LungfishWorkflow
 
 @MainActor
-public final class RNASeqCorrelationPlotView: NSView {
+public final class RNASeqCorrelationPlotView: NSView, NSViewToolTipOwner {
     public static let accessibilityID = "rnaseq-bulk-correlation-plot"
 
     public private(set) var samples: [String] = []
@@ -50,6 +50,7 @@ public final class RNASeqCorrelationPlotView: NSView {
         selected = nil
         setAccessibilityLabel(caption)
         setAccessibilityValue(nil)
+        addCellToolTips()
         needsDisplay = true
     }
 
@@ -100,6 +101,31 @@ public final class RNASeqCorrelationPlotView: NSView {
         let row = Int(point.y / side)
         let column = Int(point.x / side)
         if row < samples.count, column < samples.count { select(row: row, column: column) }
+    }
+
+    // MARK: - Tooltips
+
+    public override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        addCellToolTips()
+    }
+
+    /// One tooltip rect a cell, so the tip follows the pointer from cell to cell.
+    private func addCellToolTips() {
+        removeAllToolTips()
+        for row in samples.indices {
+            for column in samples.indices { _ = addToolTip(cellRect(row: row, column: column), owner: self, userData: nil) }
+        }
+    }
+
+    /// The tooltip of the cell under the pointer, the words that the line under the plot shows once the cell is chosen.
+    public func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint,
+                     userData data: UnsafeMutableRawPointer?) -> String {
+        let side = cellSide
+        guard side > 0, point.x >= 0, point.y >= 0 else { return "" }
+        let row = Int(point.y / side)
+        let column = Int(point.x / side)
+        return row < samples.count && column < samples.count ? cellDescription(row: row, column: column) : ""
     }
 
     // MARK: - Drawing
