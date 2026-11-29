@@ -46,25 +46,29 @@ final class GenBankWriterINSDCKeyTests: XCTestCase {
             (.transit_peptide, "transit_peptide"), (.misc_binding, "misc_binding"),
             (.protein_bind, "protein_bind"), (.regulatory, "regulatory"), (.variation, "variation"),
             (.gap, "gap"), (.source, "source"), (.primer, "primer_bind"),
-            // INSDC names no key ORF or SNP, so those two print their raw value (backlog GENBANK-NON-INSDC-KEYS).
-            (.orf, "ORF"), (.snp, "SNP"), (.polyASignal, "polyA_signal"),
+            // INSDC names no key ORF, SNP or polyA_signal, so they print the key of the map (GENBANK-NON-INSDC-KEYS).
+            (.orf, "misc_feature"), (.snp, "variation"), (.polyASignal, "regulatory"),
         ]
         for (type, key) in expected {
             XCTAssertEqual(GenBankWriter.featureKey(of: Self.annotation(of: type)), key, "\(type)")
         }
     }
 
-    /// Every key reads back as its type, which is the inverse of `GenBankReader.mapFeatureType`.
+    /// Every key reads back as its type, alone or with the type note the key map adds (GENBANK-NON-INSDC-KEYS), which
+    /// is the inverse of `GenBankReader.mapFeatureType`.
     func testEveryKeyReadsBackAsItsType() {
         for type in AnnotationType.allCases {
-            let key = GenBankWriter.featureKey(of: Self.annotation(of: type))
-            XCTAssertEqual(GenBankReader.mapFeatureType(key), type, "\(type) printed as \(key)")
+            let line = GenBankWriter.featureLine(of: Self.annotation(of: type))
+            var qualifiers = line.qualifiers.filter { $0.key == "note" }.map { ["note": AnnotationQualifier($0.value)] }.first ?? [:]
+            let stored = GenBankReader.storedType(ofKey: line.key, qualifiers: &qualifiers)
+            XCTAssertEqual(GenBankReader.mapFeatureType(stored), type, "\(type) printed as \(line.key)")
         }
     }
 
     /// Row GENBANK-KEY-COLUMN-CUT. `restriction_site` has 16 characters and `contaminant_match` has 17, and the key
     /// column holds 15, so the column cut them to `restriction_sit` and `contaminant_mat`, and a re-read gave
-    /// `misc_feature` with no word. A key longer than the column prints whole, with one space before the location.
+    /// `misc_feature` with no word. INSDC names neither, so since GENBANK-NON-INSDC-KEYS each prints `misc_feature`
+    /// with its type in a note, which reads back as the type.
     func testAKeyLongerThanTheKeyColumnPrintsWholeAndReadsBackAsItsType() throws {
         let types: [AnnotationType] = [.restrictionSite, .contaminantMatch]
         let annotations = types.enumerated().map { index, type in
@@ -82,8 +86,8 @@ final class GenBankWriterINSDCKeyTests: XCTestCase {
         try GenBankWriter(url: url).write([record])
 
         let text = try String(contentsOf: url, encoding: .utf8)
-        XCTAssertTrue(text.contains("\n     restriction_site 1..10\n"), text)
-        XCTAssertTrue(text.contains("\n     contaminant_match 21..30\n"), text)
+        XCTAssertTrue(text.contains("\n     misc_feature    1..10\n                     /note=\"type: restriction_site\"\n"), text)
+        XCTAssertTrue(text.contains("\n     misc_feature    21..30\n                     /note=\"type: contaminant_match\"\n"), text)
         let reread = try XCTUnwrap(GenBankReader(url: url).readAllSync().first)
         XCTAssertEqual(reread.annotations.map(\.type), types)
         XCTAssertEqual(reread.annotations.map { annotation in annotation.intervals.map { [$0.start, $0.end] } },

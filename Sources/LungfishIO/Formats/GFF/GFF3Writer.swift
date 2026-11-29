@@ -317,7 +317,7 @@ public final class GFF3Writer {
         let row = GFF3ExportIdentifiers.Row(annotation: annotation)
         var attributes: [String: String] = [:]
         attributes["ID"] = row.map { identifiers.exportedID(of: $0) } ?? annotation.id.uuidString
-        if Self.exportsName(of: annotation, row: row) {
+        if Self.exportsName(of: annotation, row: row, exportedID: attributes["ID"]) {
             attributes["Name"] = annotation.name
         }
 
@@ -331,13 +331,14 @@ public final class GFF3Writer {
         }
 
         // A type the enum does not list is column 3 as it was stored, and then the raw type qualifier that holds it is no attribute.
+        // Nor is it when a blank type or one with a tab or newline falls back to misc_feature (STORED-TYPE-ODD-CHARACTERS-UNPINNED).
         let storedType = Self.storedTypeColumn(of: annotation)
 
         // Add qualifiers
         for (key, qualifier) in annotation.qualifiers {
             // Skip if already set by standard fields, and Lungfish's own keys, which no file leaves the app with
             if key == "ID" || key == "Name" || key == "Note" || GFF3ExportIdentifiers.internalKeys.contains(key)
-                || (storedType != nil && key == GenBankReader.rawFeatureTypeQualifierKey) {
+                || ((storedType != nil || annotation.type == .misc_feature) && key == GenBankReader.rawFeatureTypeQualifierKey) {
                 continue
             }
             var value = qualifier.values.joined(separator: ",")
@@ -434,9 +435,12 @@ public final class GFF3Writer {
     /// a feature that Lungfish made from one that a file brought, since an annotation carries no origin and a primer
     /// (`Primer3DesignPipeline.bed14`) or a manual annotation (`ReferenceBundleManualAnnotationService`) is a database row
     /// like an imported one, with stored attributes and no `Name`. So a name that says more than the ID is kept for every
-    /// annotation, and so is the name of an annotation that is not a database row.
-    private static func exportsName(of annotation: SequenceAnnotation, row: GFF3ExportIdentifiers.Row?) -> Bool {
-        guard let storedID = row?.storedID, annotation.qualifiers["Name"] == nil else { return true }
+    /// annotation, and so is the name of an annotation that is not a database row. A row whose ID the export renamed
+    /// (`GFF3ExportIdentifiers`) writes its name, the stored ID, so it reopens with it (EXPORT-UNNAMED-EXON-GETS-TRACK-PREFIX).
+    private static func exportsName(
+        of annotation: SequenceAnnotation, row: GFF3ExportIdentifiers.Row?, exportedID: String?
+    ) -> Bool {
+        guard let storedID = row?.storedID, annotation.qualifiers["Name"] == nil, exportedID == storedID else { return true }
         return annotation.name != storedID
     }
 

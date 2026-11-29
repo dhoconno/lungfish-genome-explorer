@@ -7,7 +7,7 @@
 // route wrote misc_RNA, lnc_RNA, snRNA and 22 more types as `gene`, with no word, and a bundle made again from the
 // file counted them as genes. An unlisted type now falls back to `.misc_feature`, as `GenBankReader` does, and keeps
 // its string in `GenBankReader.rawFeatureTypeQualifierKey`. The GFF3 writer writes that string as column 3, and the
-// GenBank writer prints it as the key when it fits the 15 characters of the key column.
+// GenBank writer prints its INSDC key and keeps a string that is not its key in a type note (GENBANK-NON-INSDC-KEYS).
 
 import Foundation
 import LungfishCore
@@ -37,7 +37,7 @@ final class UnlistedFeatureTypeExportTests: XCTestCase {
     /// The 7 listed types of the ruling, with the key GenBank prints for each.
     static let listedTypes: [(stored: String, genBankKey: String)] = [
         ("ncRNA", "ncRNA"), ("mobile_element", "mobile_element"), ("regulatory", "regulatory"),
-        ("mat_peptide", "mat_peptide"), ("misc_feature", "misc_feature"), ("pseudogene", "pseudogene"),
+        ("mat_peptide", "mat_peptide"), ("misc_feature", "misc_feature"), ("pseudogene", "gene"),
         ("three_prime_UTR", "3'UTR"),
     ]
 
@@ -118,13 +118,17 @@ final class UnlistedFeatureTypeExportTests: XCTestCase {
         XCTAssertFalse(columns.contains { $0[2] == "gene" }, "no row is written as gene")
     }
 
-    /// None of the 25 types is written as `gene` by `GenBankWriter`. A stored type of 15 characters or fewer is the key
-    /// of its feature line, and a longer one is `misc_feature`.
+    /// None of the 25 types is written as `gene` by `GenBankWriter`. An INSDC key is the key of its feature line, and
+    /// every other type prints the key of the map (GENBANK-NON-INSDC-KEYS).
     func testNoUnlistedTypeIsWrittenAsAGeneInGenBank() throws {
         let annotations = Self.unlistedTypes.enumerated().map { record($0.offset, type: $0.element).toAnnotation() }
         let keys = try genBankKeys(of: annotations)
 
-        XCTAssertEqual(keys, Self.unlistedTypes.map { $0.count <= 15 ? $0 : "misc_feature" })
+        XCTAssertEqual(keys, [
+            "misc_RNA", "ncRNA", "ncRNA", "ncRNA", "ncRNA", "tmRNA", "misc_feature", "prim_transcript", "precursor_RNA",
+            "rep_origin", "misc_recomb", "misc_feature", "D-loop", "V_segment", "C_region", "misc_feature", "propeptide",
+            "misc_difference", "operon", "oriT", "telomere", "centromere", "misc_feature", "misc_feature", "misc_feature",
+        ])
         XCTAssertFalse(keys.contains("gene"), "no row is written as gene")
     }
 

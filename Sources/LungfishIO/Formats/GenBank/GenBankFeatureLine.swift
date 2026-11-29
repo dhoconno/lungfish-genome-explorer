@@ -11,28 +11,82 @@ import LungfishCore
 /// write. A feature whose type, ranges or strand changed after the read, and one the reader never read, print the
 /// INSDC key of the type (row KL-177 GENBANK-KEY-CASE) and a location rebuilt from the ranges.
 extension GenBankWriter {
-    /// The key the reader read, when the reader's own type map gives `annotation`'s type back and the key fits the
-    /// 15 characters of the key column, else the INSDC key of the type.
+    /// The key of the feature line `annotation` prints (`featureLine(of:)`).
     static func featureKey(of annotation: SequenceAnnotation) -> String {
-        if let raw = annotation.qualifier(GenBankReader.rawFeatureTypeQualifierKey)?
-            .trimmingCharacters(in: .whitespaces),
-           !raw.isEmpty,
-           raw.count <= 15,
-           GenBankReader.mapFeatureType(raw) == annotation.type {
-            return raw
-        }
-        return insdcKey(of: annotation.type)
+        featureLine(of: annotation).key
     }
 
-    /// The INSDC feature key of `type`, the inverse of `GenBankReader.mapFeatureType`, so that the key reads back as
-    /// the type. A raw value of ``AnnotationType`` is INSDC's spelling where INSDC names the type (`CDS`, `mRNA`,
-    /// `tRNA`, `rRNA`, `ncRNA`, `5'UTR`, `3'UTR`), and a type INSDC does not name keeps its raw value, since the
-    /// reader reads that back too. INSDC's key for a primer is `primer_bind`, where the raw value is `primer`.
-    static func insdcKey(of type: AnnotationType) -> String {
-        switch type {
-        case .primer: return "primer_bind"
-        default: return type.rawValue
+    /// The start of the note that keeps a stored type whose key is not its own (BIO-c L2 of backlog-zero 2026-11-29).
+    static let typeNotePrefix = "type: "
+
+    /// INSDC's feature keys (Feature Table Definition, Appendix II), as lane W8-4 listed them for BIO to check.
+    static let insdcKeys: Set<String> = [
+        "assembly_gap", "C_region", "CDS", "centromere", "D-loop", "D_segment", "exon", "gap", "gene", "iDNA", "intron",
+        "J_segment", "mat_peptide", "misc_binding", "misc_difference", "misc_feature", "misc_recomb", "misc_RNA",
+        "misc_structure", "mobile_element", "modified_base", "mRNA", "ncRNA", "N_region", "old_sequence", "operon", "oriT",
+        "polyA_site", "precursor_RNA", "prim_transcript", "primer_bind", "propeptide", "protein_bind", "regulatory",
+        "repeat_region", "rep_origin", "rRNA", "S_region", "sig_peptide", "source", "stem_loop", "STS", "telomere",
+        "tmRNA", "transit_peptide", "tRNA", "unsure", "V_region", "V_segment", "variation", "3'UTR", "5'UTR",
+    ]
+
+    /// INSDC's `/ncRNA_class` values other than `other`.
+    static let ncRNAClasses: Set<String> = [
+        "antisense_RNA", "autocatalytically_spliced_intron", "guide_RNA", "hammerhead_ribozyme", "lncRNA", "miRNA",
+        "piRNA", "rasiRNA", "ribozyme", "RNase_MRP_RNA", "RNase_P_RNA", "scRNA", "siRNA", "snoRNA", "snRNA", "SRP_RNA",
+        "telomerase_RNA", "vault_RNA", "Y_RNA",
+    ]
+
+    /// The key a feature line prints for `annotation` and the qualifiers that key adds. The stored type is the key the
+    /// reader read, or the type `AnnotationDatabaseRecord.toAnnotation` kept, while the reader's own type map gives
+    /// `annotation`'s type back, else the raw value of the type. Its key is `insdcKey(ofStoredType:)`, with the class
+    /// qualifier the key needs unless the annotation holds one. A key that does not read back as the stored type adds
+    /// `/note="type: <stored type>"`, which `GenBankReader` reads back to the stored type.
+    static func featureLine(of annotation: SequenceAnnotation) -> (key: String, qualifiers: [(key: String, value: String)]) {
+        let raw = annotation.qualifier(GenBankReader.rawFeatureTypeQualifierKey)?.trimmingCharacters(in: .whitespaces)
+        let stored = raw.flatMap { !$0.isEmpty && GenBankReader.mapFeatureType($0) == annotation.type ? $0 : nil }
+            ?? annotation.type.rawValue
+        let (key, classQualifier) = insdcKey(ofStoredType: stored)
+        var qualifiers: [(key: String, value: String)] = []
+        if let classQualifier, annotation.qualifiers[classQualifier.key] == nil { qualifiers.append(classQualifier) }
+        if keepsTypeNote(key: key, stored: stored) { qualifiers.append(("note", typeNotePrefix + stored)) }
+        return (key, qualifiers)
+    }
+
+    /// Whether key `key` keeps stored type `stored` in a type note: the key does not read back as the type, and the type
+    /// holds no control character, which no qualifier can hold (STORED-TYPE-ODD-CHARACTERS-UNPINNED).
+    static func keepsTypeNote(key: String, stored: String) -> Bool {
+        let listed = AnnotationType.from(rawString: stored)
+        return key != stored && (listed == nil || AnnotationType.from(rawString: key) != listed)
+            && !stored.isEmpty && stored.rangeOfCharacter(from: .controlCharacters) == nil
+    }
+
+    /// The INSDC key of a stored type and the class qualifier the key needs (the key map of BIO-c L2). An INSDC key is
+    /// its own key, and a listed type whose raw value is one (`CDS`, `mRNA`, `5'UTR`) prints it. transcript is
+    /// `misc_RNA` and primary_transcript is `prim_transcript`. lnc_RNA, a value of INSDC's class list and any other
+    /// name of letters, digits, `_` and `-` that ends in RNA is `ncRNA` with its `/ncRNA_class`, `other` outside the
+    /// list. promoter, enhancer, silencer, terminator and polyA_signal are `regulatory` with `/regulatory_class`, SNP,
+    /// insertion and deletion are `variation`, pseudogene is `gene` with `/pseudo` and a primer is `primer_bind`.
+    /// Every other type is `misc_feature`, as is a type over 15 characters or with a space.
+    static func insdcKey(ofStoredType stored: String) -> (key: String, qualifier: (key: String, value: String)?) {
+        if insdcKeys.contains(stored) { return (stored, nil) }
+        switch AnnotationType.from(rawString: stored) {
+        case .transcript?: return ("misc_RNA", nil)
+        case let type? where [.promoter, .enhancer, .silencer, .terminator].contains(type):
+            return ("regulatory", ("regulatory_class", type.rawValue))
+        case .polyASignal?: return ("regulatory", ("regulatory_class", "polyA_signal_sequence"))
+        case .snp?, .insertion?, .deletion?: return ("variation", nil)
+        case .pseudogene?: return ("gene", ("pseudo", ""))
+        case .primer?: return ("primer_bind", nil)
+        case let type?: return (insdcKeys.contains(type.rawValue) ? type.rawValue : "misc_feature", nil)
+        case nil: break
         }
+        if stored == "primary_transcript" { return ("prim_transcript", nil) }
+        if stored == "lnc_RNA" { return ("ncRNA", ("ncRNA_class", "lncRNA")) }
+        if ncRNAClasses.contains(stored) { return ("ncRNA", ("ncRNA_class", stored)) }
+        if stored.range(of: "^[A-Za-z0-9_-]+RNA$", options: .regularExpression) != nil {
+            return ("ncRNA", ("ncRNA_class", "other"))
+        }
+        return ("misc_feature", nil)
     }
 
     /// The location the reader read, when the reader's own parse of it gives `annotation`'s ranges, the strand of
@@ -49,5 +103,23 @@ extension GenBankWriter {
               })
         else { return rebuilt }
         return raw
+    }
+}
+
+extension GenBankReader {
+    /// The stored type of a feature read with key `key`. It is the type of a `/note="type: <type>"` that
+    /// `GenBankWriter.featureLine(of:)` prints with that key, and the note is then taken out of `qualifiers`. Otherwise
+    /// it is `key`, so a note that names the type of another key stays a note.
+    static func storedType(ofKey key: String, qualifiers: inout [String: AnnotationQualifier]) -> String {
+        let prefix = GenBankWriter.typeNotePrefix
+        guard var notes = qualifiers["note"]?.values,
+              let index = notes.firstIndex(where: { note in
+                  let stored = String(note.dropFirst(prefix.count))
+                  return note.hasPrefix(prefix) && GenBankWriter.insdcKey(ofStoredType: stored).key == key
+                      && GenBankWriter.keepsTypeNote(key: key, stored: stored)
+              }) else { return key }
+        let stored = String(notes.remove(at: index).dropFirst(prefix.count))
+        qualifiers["note"] = notes.isEmpty ? nil : AnnotationQualifier(notes)
+        return stored
     }
 }

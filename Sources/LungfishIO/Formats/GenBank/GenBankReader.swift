@@ -739,8 +739,9 @@ public final class GenBankReader: Sendable {
                 }
             }
 
-            // Preserve the exact GenBank feature key for downstream serialization.
-            qualifierDict[Self.rawFeatureTypeQualifierKey] = AnnotationQualifier(featureType)
+            // Preserve the exact GenBank feature key for downstream serialization, or the stored type its type note keeps.
+            let storedType = Self.storedType(ofKey: featureType, qualifiers: &qualifierDict)
+            qualifierDict[Self.rawFeatureTypeQualifierKey] = AnnotationQualifier(storedType)
             qualifierDict[Self.rawLocationQualifierKey] = AnnotationQualifier(locationStr)
 
             // Determine feature name from qualifiers
@@ -748,10 +749,10 @@ public final class GenBankReader: Sendable {
                 ?? qualifierDict["locus_tag"]?.firstValue
                 ?? qualifierDict["product"]?.firstValue
                 ?? qualifierDict["label"]?.firstValue
-                ?? featureType
+                ?? storedType
 
             // Map feature type string to AnnotationType
-            let annotationType = Self.mapFeatureType(featureType)
+            let annotationType = Self.mapFeatureType(storedType)
 
             // Carry `/codon_start` onto the 5'-most interval's phase,
             // so translation honors a partial CDS instead of always assuming
@@ -1391,13 +1392,19 @@ public final class GenBankWriter: Sendable {
     private func formatFeature(_ annotation: SequenceAnnotation) -> [String] {
         var lines: [String] = []
         // Feature key and location. A key longer than the 15 character column prints whole, which padding would cut.
-        let featureType = Self.featureKey(of: annotation)
+        let feature = Self.featureLine(of: annotation)
+        let featureType = feature.key
         let location = Self.featureLocation(of: annotation, rebuilt: formatLocation(annotation))
         let paddedType = featureType.count < 15 ? featureType.padding(toLength: 15, withPad: " ", startingAt: 0) : featureType
         lines.append("     \(paddedType) \(location)")
 
-        // Qualifiers, without the internal `_lf_` keys (the reader sets them again) and `GFF3ExportIdentifiers.internalKeys`.
-        for (key, qualifier) in annotation.qualifiers.sorted(by: { $0.key < $1.key })
+        // Qualifiers, with those the key adds after the annotation's own values of their key, without the internal `_lf_`
+        // keys (the reader sets them again) and `GFF3ExportIdentifiers.internalKeys`.
+        var qualifiers = annotation.qualifiers
+        for (key, value) in feature.qualifiers {
+            qualifiers[key] = AnnotationQualifier((qualifiers[key]?.values ?? []) + [value])
+        }
+        for (key, qualifier) in qualifiers.sorted(by: { $0.key < $1.key })
             where !key.hasPrefix("_lf_") && !GFF3ExportIdentifiers.internalKeys.contains(key) {
             for value in qualifier.values {
                 if value.isEmpty {
