@@ -136,6 +136,31 @@ final class ExecutorRunAdoptionUMITests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: project.appendingPathComponent("Analyses").path))
     }
 
+    // MARK: - UMI-REPORT-NOT-IN-CLI, STAR's too-short share
+
+    /// BIO-GU item 5: the record's counting step states STAR's share of reads unmapped as too short, the UMI route's
+    /// largest loss, beside the check's words and the extraction share. S1's `home` files are those of
+    /// `umi-plan/home/S1`, so the line gives the share the per-sample report reads from them, and an edited log moves both.
+    func testTheRecordStatesSTARsTooShortShareAsThePerSampleReportReadsIt() async throws {
+        try await buildSet()
+        let sample = try batch().appendingPathComponent("S1", isDirectory: true)
+        let home = RNASeqFixtures.root.appendingPathComponent("umi-plan/home/S1", isDirectory: true)
+        XCTAssertEqual(try Data(contentsOf: sample.appendingPathComponent(UMIPlan.starLog)),
+                       try Data(contentsOf: home.appendingPathComponent(UMIPlan.starLog)))
+        func line(_ name: String) throws -> ParameterValue? {
+            let record = try XCTUnwrap(try ProvenanceEnvelopeReader.loadCanonical(from: try adopt(sample, name: name)))
+            return try XCTUnwrap(record.steps.last).resolvedOptions["starTooShort"]
+        }
+        XCTAssertEqual(try UMIPlanReport.row(sample: "S1", result: home).starTooShort, "0.0")
+        XCTAssertEqual(try line("umi"), .string("STAR left 0 of 364 input reads unmapped as too short (0.0%), in star/Log.final.out"))
+
+        let log = String(decoding: try Data(contentsOf: home.appendingPathComponent(UMIPlan.starLog)), as: UTF8.self)
+            .replacingOccurrences(of: "Number of reads unmapped: too short |\t0\n", with: "Number of reads unmapped: too short |\t127\n")
+        try ReturnedFolderEdits.replace(sample, UMIPlan.starLog, with: log)
+        XCTAssertEqual(try UMIPlanReport.row(sample: "S1", result: sample).starTooShort, "34.8")
+        XCTAssertEqual(try line("short"), .string("STAR left 127 of 364 input reads unmapped as too short (34.8%), in star/Log.final.out"))
+    }
+
     // MARK: - Item 3, the genes
 
     /// umi_tools lists only the genes it counted a UMI on, so a table without ND6 adopts ND6 at 0, and a table with an id
