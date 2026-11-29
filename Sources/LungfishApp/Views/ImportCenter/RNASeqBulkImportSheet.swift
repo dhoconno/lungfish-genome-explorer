@@ -224,7 +224,9 @@ struct RNASeqBulkImportSheet: View {
                 .accessibilityIdentifier("rnaseq-import-unit")
                 Spacer()
             }
-            Text("A count table states no unit, so choose what its numbers count. salmon's own numbers are estimated counts.")
+            Text("A count table states no unit, so choose what its numbers count. salmon's own numbers are estimated counts. "
+                + "TPM, CPM, FPKM and other normalized values are not counts, and DESeq2 and edgeR need counts. "
+                + "Import the table of counts, such as salmon's NumReads.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

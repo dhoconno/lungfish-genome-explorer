@@ -80,9 +80,10 @@ public enum RNASeqImportFacts {
 }
 
 public enum RNASeqCountTableReader {
-    /// Reads a genes-by-samples table. A repeated sample or feature id is refused, and a cell that is no count too. One
-    /// surrounding pair of double quotes goes from each header cell and row id, as `read.delim` reads a quoted GEO table,
-    /// and the file kept in `source/tables/` still holds them.
+    /// Reads a genes-by-samples table. A repeated sample or feature id is refused, and a cell that is not a finite number
+    /// too, while `checkCounts` refuses a table whose numbers are not counts, such as TPM. One surrounding pair of double
+    /// quotes goes from each header cell and row id, as `read.delim` reads a quoted GEO table, and the file kept in
+    /// `source/tables/` still holds them.
     public static func read(_ url: URL) throws -> RNASeqCountTable {
         let name = url.lastPathComponent
         var table = try RNASeqCountTable(tsv: Data(contentsOf: url), path: name)

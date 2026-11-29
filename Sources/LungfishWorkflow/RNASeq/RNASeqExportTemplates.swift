@@ -162,8 +162,9 @@ public enum RNASeqExportTemplates {
         \(settingsBlock(s, minimumAnimals: minimumAnimals))
         \(readBlock)
         \(animalsCheck(minimumAnimals))model_terms <- design_terms
-        # Estimated counts (salmon's NumReads) are fractional, so they are rounded to whole counts here, as DESeq2 needs,
-        # the same step as scripts/repro/rnaseq/gse162164/de.R. Reads, pairs and UMI counts are whole already.
+        # Estimated counts, such as salmon's NumReads, are fractional, so they are rounded to whole counts here, as DESeq2
+        # needs, the same step as scripts/repro/rnaseq/gse162164/de.R. Reads, pairs and UMI counts are whole already.
+        # TPM, CPM and FPKM are not counts, and DESeq2 on them gives false p-values.
         counts <- round(counts)
         storage.mode(counts) <- "integer"
         \(batch)dds <- DESeqDataSetFromMatrix(counts, coldata, as.formula(paste("~", paste(unique(model_terms), collapse = " + "))))
