@@ -60,6 +60,21 @@ final class TaxTriageNotRecountedNoticeTests: XCTestCase {
         XCTAssertNil(vc.testControlsNotRecordedNoticeWords)
     }
 
+    /// TT-NOT-RECOUNTED-INSPECTOR. Copy Summary carries the carried sample's older counts, so it says what the strip says
+    /// about them, while exports refuse that sample. A database that names no sample adds no line.
+    func testCopySummaryNamesTheSampleARebuildDidNotRecount() throws {
+        let fixture = try Fixture(notRecounted: "[\"S2\"]")
+        defer { fixture.cleanUp() }
+        let vc = fixture.makeController()
+        let summary = try XCTUnwrap(vc.summaryTextForCopy())
+        XCTAssertTrue(summary.contains("Lungfish could not recount S2 because its report is missing from this result."), summary)
+
+        let plain = try Fixture(notRecounted: nil)
+        defer { plain.cleanUp() }
+        let plainSummary = try XCTUnwrap(plain.makeController().summaryTextForCopy())
+        XCTAssertFalse(plainSummary.contains("could not recount"), plainSummary)
+    }
+
     // MARK: - Helpers
 
     private struct Fixture {
