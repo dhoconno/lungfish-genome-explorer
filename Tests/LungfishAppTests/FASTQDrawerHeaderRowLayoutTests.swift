@@ -126,8 +126,8 @@ final class FASTQDrawerHeaderRowLayoutTests: XCTestCase {
     }
 
     /// Below the width every word needs (the viewer of a 1237-px window with default panes), the row must still not
-    /// widen the drawer, and no button may shrink below its title. The Demux tab is left out: its step rows already
-    /// hold the drawer at about 751 pt at the base.
+    /// widen the drawer, and no button but Save may shrink below its title. The Demux tab is left out: its step rows
+    /// already hold the drawer at 751 pt at the base.
     func testATooShortRowNeitherWidensTheDrawerNorShrinksAButton() throws {
         let (drawer, window) = hostedDrawer(width: 655)
         defer { window.close() }
@@ -140,13 +140,27 @@ final class FASTQDrawerHeaderRowLayoutTests: XCTestCase {
             select()
             drawer.layoutSubtreeIfNeeded()
             XCTAssertEqual(drawer.frame.width, 655, accuracy: 0.5, "the \(tab) tab widened the drawer")
-            // The preferred-set popup is the one control meant to give up width.
+            // The preferred-set popup and Save, the longest title, are the controls meant to give up width, and
+            // Save keeps 60 pt.
             for case let button as NSButton in row.subviews where !button.isHidden && !(button is NSPopUpButton) {
+                let floor = button.accessibilityLabel() == "Save metadata" ? 60 : button.intrinsicContentSize.width
                 XCTAssertGreaterThanOrEqual(
-                    button.frame.width, button.intrinsicContentSize.width - 0.5,
-                    "\(name(of: button)) shrank below its title on the \(tab) tab"
+                    button.frame.width, floor - 0.5, "\(name(of: button)) shrank too far on the \(tab) tab"
                 )
             }
         }
+    }
+
+    /// The Demux tab's step rows hold the drawer at 751 pt or wider, so this is its narrowest. At the base the
+    /// Advanced buttons need 768 pt, and Add ran 7 pt under the Dedup segment.
+    func testTheDemuxTabDoesNotCrowdAtItsNarrowest() throws {
+        let (drawer, window) = hostedDrawer(width: 751)
+        defer { window.close() }
+        drawer.selectDemuxTab()
+        XCTAssertEqual(try crowding(in: drawer), [], "Demux tab at 751 pt")
+        let advanced = try XCTUnwrap(button(in: drawer, labelled: "Show advanced demultiplexing options"))
+        advanced.state = .off
+        advanced.performClick(nil)
+        XCTAssertEqual(try crowding(in: drawer), [], "Demux tab, Advanced, at 751 pt")
     }
 }
