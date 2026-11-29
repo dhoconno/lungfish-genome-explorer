@@ -120,14 +120,17 @@ final class ProvenanceInspectorViewModelOffMainTests: XCTestCase {
         let shown = viewModel.warnings.filter { $0.title == ProvenanceInspectorViewModel.affectedResultsWarningTitle }
             .map(\.message)
         // The rows of the S1 fixes of 5.6 hold every build up to 14072 or 14223 and have their own pins, so the count
-        // leaves them out. The two loose-pair rows name Viral Recon results.
+        // leaves them out. The two loose-pair rows name Viral Recon results. The nf-core row of the sweep of 2026-11-28
+        // holds every Viral Recon build up to 15190 and has its own pins (`AffectedResultsSweep20261128Tests`), so it is
+        // left out too.
         let rowsOf56: Set<String> = [
             "TAXTRIAGE-BUNDLE-NAMES-PAIRED", "GROUPER-CROSS-FOLDER-PAIR", "LOOSE-PAIR-SHORT-MATE", "LOOSE-PAIR-OUT-OF-STEP",
             "CZID-REAL-EXPORT-FORMAT", "FASTQ-INGEST-PAIR-NO-MATE-CHECK", "RIBODETECTOR-TWO-FILES-NO-MATE-CHECK",
             "DEACON-RIBO-TWO-FILES-NO-MATE-CHECK",
         ]
         let wordsOf56 = Set(AffectedResults.rows.filter { rowsOf56.contains($0.backlogID) }.map(\.words))
-        let older = shown.filter { !wordsOf56.contains($0) }
+        let nfCore = Set(AffectedResults.rows.filter { $0.backlogID == "NFCORE-STAGED-COPY-CASE-ONLY-CLASH" }.map(\.words))
+        let older = shown.filter { !wordsOf56.contains($0) && !nfCore.contains($0) }
         XCTAssertEqual(older.count, 3,
                        "the lineage-prefix, read-order and single-end adapter rows of Stable 2026.11.7, found \(older)")
         let loosePair = ["LOOSE-PAIR-SHORT-MATE", "LOOSE-PAIR-OUT-OF-STEP"].compactMap { id in

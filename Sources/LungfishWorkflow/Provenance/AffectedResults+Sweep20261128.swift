@@ -5,10 +5,17 @@
 import Foundation
 import LungfishCore
 
+extension AffectedResults.RecordName {
+    /// A Geneious import, the record of its collection folder (`GeneiousImportCollectionService.swift:696`) and of each
+    /// reference bundle it made, which the rehydrator names (`:98`, `ReferenceBundleImportProvenanceRehydrator.swift:83-86`).
+    public static let geneiousImport = "Geneious Import"
+}
+
 extension AffectedResults {
     /// The rows of the S1 fixes from the sweep of 2026-11-28 on (lanes L11 and AFF). Stable 2026.11.21 (15190) lacks the
-    /// nf-core fix, which Preview 2026.11.22 (15276) holds. GENEIOUS-NAME-SPACE-ANNOTATIONS-UNSHOWN has no row (L11 row 1,
-    /// MOVE TO LEAVE), and TRANSLATION-FRAME-WINDOW-START moved a label and wrote no result, so it has none either.
+    /// nf-core fix, which Preview 2026.11.22 (15276) holds, and Preview 2026.11.23 (15288) lacks the Geneious fix.
+    /// GENEIOUS-NAME-SPACE-ANNOTATIONS-UNSHOWN has no row (L11 row 1, MOVE TO LEAVE), and TRANSLATION-FRAME-WINDOW-START
+    /// moved a label and wrote no result, so it has none either.
     static let sweep20261128Rows: [AffectedResultRow] = [
         // 8ce9b923e (4367) staged a Viral Recon run's inputs under names that kept their case, so two names that differ only
         // in capital letters were one copy on a Mac volume (L8-BIO). A Viral Recon result takes its kind from its folder's
@@ -21,5 +28,25 @@ extension AffectedResults {
             whatToDo: "If so, run Viral Recon again with this version, which keeps each file apart.",
             fixCommit: "d8f74d7f6"
         ),
+        // 60f757373 (1695), the first build of v0.4.0-alpha.6, stored each feature read from a Geneious XML document one base
+        // to the right (G1-BIO should-fix 1). Features of a binary sidecar were right, so the words say "can".
+        AffectedResultRow(
+            backlogID: "GENEIOUS-XML-INTERVAL-PLUS-ONE", kinds: [.geneiousReferenceImport], firstBuild: 1695,
+            lastBuild: 15288,
+            sentence: "Features imported from Geneious files with version 2026.11.23 or earlier can sit one base to the "
+                + "right.",
+            whatToDo: "Import the Geneious file again after updating.",
+            fixCommit: "a96a4c86e"
+        ),
     ]
+
+    /// Whether `envelope`, a `Geneious Import` record, is that of a reference bundle decoded from a Geneious document. That
+    /// route names the document, a `.geneious` or `.xml` file (`GeneiousPackedSequenceExtractor.swift:110-112`), in
+    /// `source_relative_path`. The route of a standalone reference names the reference file there, which was imported as it
+    /// stood, and the collection folder's record names no file.
+    static func decodedFromAGeneiousDocument(_ envelope: ProvenanceEnvelope) -> Bool {
+        guard case .string(let path)? = envelope.options.explicit["source_relative_path"] else { return false }
+        let ext = URL(fileURLWithPath: path.trimmingCharacters(in: .whitespacesAndNewlines)).pathExtension.lowercased()
+        return ext == "geneious" || ext == "xml"
+    }
 }

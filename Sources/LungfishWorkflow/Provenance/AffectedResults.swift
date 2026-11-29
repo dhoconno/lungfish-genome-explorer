@@ -115,6 +115,8 @@ public enum AffectedResultKind: String, CaseIterable, Sendable {
     case annotationTrackImport
     /// A narrower ``variantCalls`` whose iVar step got no annotation file, so codon merging was off (ANNOT-EXPORT-MISSING-TRACK).
     case variantCallsWithoutCodonMerging
+    /// A reference bundle a Geneious import decoded from a Geneious document (GENEIOUS-XML-INTERVAL-PLUS-ONE).
+    case geneiousReferenceImport
 }
 
 /// One fix of an S1 that an earlier build wrote into a result.

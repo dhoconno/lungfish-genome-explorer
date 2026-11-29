@@ -229,6 +229,8 @@ extension AffectedResults {
         case RecordName.extractTaxaCollection:
             if mergedIngestOfTwoLooseFiles(envelope) { return .fastqIngestLoosePair }
             return anInPlaceIngestDroppedTheExtractionRecord(envelope) ? .fastqIngestDroppedExtractionRecord : nil
+        case RecordName.geneiousImport:
+            return decodedFromAGeneiousDocument(envelope) ? .geneiousReferenceImport : nil
         default:
             return mergedIngestOfTwoLooseFiles(envelope) ? .fastqIngestLoosePair : nil
         }
