@@ -55,22 +55,34 @@ final class TaxTriageBAMNoticeRowTests: XCTestCase {
     /// The start of the words for a database that a build before 2026.11.6 made, which holds no `fitted_bam_samples` key.
     private static let olderBuildStart = "This result's database was built by a version of Lungfish before 2026.11.6"
 
+    /// T2-ACTION-BAR-NOTICE-CUT. The one-line bar cut the notice to its first 16 to 18 characters, so it shows a short
+    /// label that leads with the hazard, and the tooltip and the Inspector's `BAM note:` row keep the whole notice.
+    private static let barLabel = "These reads may be another sample's. See BAM note in the Inspector."
+
+    /// The bar's line of a fitted sample: the short label, which fits the bar and leads with the hazard.
+    private func assertBarLabel(_ line: String, file: StaticString = #filePath, line number: UInt = #line) {
+        XCTAssertLessThanOrEqual(line.count, 70, "the bar's label is short: \(line)", file: file, line: number)
+        XCTAssertTrue(line.hasPrefix("These reads may be another sample's."), line, file: file, line: number)
+        XCTAssertEqual(line, Self.barLabel, file: file, line: number)
+    }
+
     // MARK: - A marked fit
 
     /// S1 has no BAM of its own, so the database records `S1_2.bam` for it and marks the fit. Selecting S1's row puts the
-    /// words in the bar's line and tooltip and in the request that the Inspector reads. Selecting S2's row, whose BAM is
-    /// its own, takes the tooltip back and leaves no words in the line or in the request.
+    /// short label in the bar's line, and the whole words in its tooltip and in the request that the Inspector reads.
+    /// Selecting S2's row, whose BAM is its own, takes the label and the tooltip back and leaves no words in the request.
     func testSelectingARowOfAFittedSampleShowsTheNoticeAndAnotherRowTakesItBack() throws {
         let fixture = try Fixture(marking: ["S1"])
         defer { fixture.cleanUp() }
         let seen = try walk(fixture, resultURL: fixture.root)
 
-        XCTAssertEqual(seen.s1.line, Self.markedNotice)
+        assertBarLabel(seen.s1.line)
         XCTAssertEqual(seen.s1.tip, Self.markedNotice)
         XCTAssertEqual(seen.s1.requestNotice, Self.markedNotice, "the Inspector's row reads the same words")
         for other in [seen.s2, seen.s2Again] {
             XCTAssertNil(other.tip, "S2 has a BAM of its own, so the tooltip is empty")
             XCTAssertNotEqual(other.line, Self.markedNotice)
+            XCTAssertNotEqual(other.line, Self.barLabel)
             XCTAssertNil(other.requestNotice)
         }
     }
@@ -83,7 +95,7 @@ final class TaxTriageBAMNoticeRowTests: XCTestCase {
         XCTAssertFalse(fixture.rootWithoutSlash.hasDirectoryPath, "the test needs a folder URL that ends with no slash")
         let seen = try walk(fixture, resultURL: fixture.rootWithoutSlash)
 
-        XCTAssertEqual(seen.s1.line, Self.markedNotice)
+        assertBarLabel(seen.s1.line)
         XCTAssertEqual(seen.s1.tip, Self.markedNotice)
         XCTAssertNil(seen.s2Again.tip)
     }
@@ -91,19 +103,21 @@ final class TaxTriageBAMNoticeRowTests: XCTestCase {
     // MARK: - A database with no key
 
     /// A database that a build before 2026.11.6 made holds no `fitted_bam_samples` key, so a recorded BAM under neither of
-    /// the sample's own names may be another sample's. S1's row says so in the first sentence of the refusal Extract Reads
-    /// gives, and S2's row says nothing.
+    /// the sample's own names may be another sample's. S1's tooltip says so in the first sentence of the refusal Extract
+    /// Reads gives, under the bar's short label, and S2's row says nothing.
     func testARowOfASampleInADatabaseWithNoKeyShowsTheOlderBuildWords() throws {
         let fixture = try Fixture(marking: nil)
         defer { fixture.cleanUp() }
         let seen = try walk(fixture, resultURL: fixture.root)
 
-        XCTAssertTrue(seen.s1.line.hasPrefix(Self.olderBuildStart), seen.s1.line)
-        XCTAssertEqual(seen.s1.tip, seen.s1.line, "the tooltip carries all of the words")
-        XCTAssertEqual(seen.s1.requestNotice, seen.s1.line, "the Inspector's row reads the same words")
+        assertBarLabel(seen.s1.line)
+        let tip = try XCTUnwrap(seen.s1.tip, "the tooltip carries all of the words")
+        XCTAssertTrue(tip.hasPrefix(Self.olderBuildStart), tip)
+        XCTAssertEqual(seen.s1.requestNotice, tip, "the Inspector's row reads the same words")
         for other in [seen.s2, seen.s2Again] {
             XCTAssertNil(other.tip)
             XCTAssertFalse(other.line.hasPrefix(Self.olderBuildStart), other.line)
+            XCTAssertNotEqual(other.line, Self.barLabel)
             XCTAssertNil(other.requestNotice)
         }
     }
