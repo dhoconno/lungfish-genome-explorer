@@ -1055,7 +1055,8 @@ extension VariantsCommand {
                 let workflowCompletedAt = workflowClock.now
                 let workflowCommand = variantCallCommand(
                     finalTrackName: finalTrackName,
-                    ivarPrimerTrimConfirmed: effectiveIvarPrimerTrimConfirmed
+                    ivarPrimerTrimConfirmed: effectiveIvarPrimerTrimConfirmed,
+                    resolvedCaller: resolvedCaller
                 )
                 let workflowProvenance = VariantCallingWorkflowProvenance(
                     workflowName: "lungfish variants call",
@@ -1248,7 +1249,13 @@ extension VariantsCommand {
             return (true, provenance.autoConfirmationMessage)
         }
 
-        private func variantCallCommand(finalTrackName: String, ivarPrimerTrimConfirmed: Bool) -> [String] {
+        /// The command line the record names. The iVar options are written only for an iVar
+        /// run, because LoFreq, bcftools, Medaka and Clair3 never read them.
+        private func variantCallCommand(
+            finalTrackName: String,
+            ivarPrimerTrimConfirmed: Bool,
+            resolvedCaller: ViralVariantCaller
+        ) -> [String] {
             var command = [
                 CLICommandIdentity.executableName,
                 "variants",
@@ -1257,12 +1264,16 @@ extension VariantsCommand {
                 "--alignment-track", alignmentTrackID,
                 "--caller", caller,
                 "--name", finalTrackName,
-                "--threads", String(globalOptions.effectiveThreads),
-                "--ivar-consensus-af", String(ivarConsensusAF),
-                "--ivar-merge-af-threshold", String(ivarMergeAFThreshold),
-                "--ivar-bad-quality-threshold", String(ivarBadQualityThreshold),
-                "--format", globalOptions.outputFormat.rawValue
+                "--threads", String(globalOptions.effectiveThreads)
             ]
+            if resolvedCaller == .ivar {
+                command.append(contentsOf: [
+                    "--ivar-consensus-af", String(ivarConsensusAF),
+                    "--ivar-merge-af-threshold", String(ivarMergeAFThreshold),
+                    "--ivar-bad-quality-threshold", String(ivarBadQualityThreshold)
+                ])
+            }
+            command.append(contentsOf: ["--format", globalOptions.outputFormat.rawValue])
             if let minimumAlleleFrequency {
                 command.append(contentsOf: ["--min-af", String(minimumAlleleFrequency)])
             }
@@ -1275,7 +1286,7 @@ extension VariantsCommand {
             if let medakaModel {
                 command.append(contentsOf: ["--medaka-model", medakaModel])
             }
-            if ivarApplyStrandBias {
+            if resolvedCaller == .ivar, ivarApplyStrandBias {
                 command.append("--ivar-no-ignore-strand-bias")
             }
             if let ploidy {
@@ -1299,7 +1310,11 @@ extension VariantsCommand {
             advancedArguments: [String],
             ivarPrimerTrimConfirmed: Bool
         ) -> [String: String] {
-            [
+            // The iVar settings are entries of an iVar run's record only, as ploidy is of a bcftools run's.
+            func ivarOnly(_ value: String) -> String {
+                caller == .ivar ? value : "not-applicable"
+            }
+            return [
                 "bundlePath": URL(fileURLWithPath: bundlePath).standardizedFileURL.path,
                 "alignmentTrackID": alignmentTrackID,
                 "caller": caller.rawValue,
@@ -1311,10 +1326,10 @@ extension VariantsCommand {
                 "medakaModel": medakaModel ?? "",
                 "advancedArguments": advancedArguments.joined(separator: " "),
                 "extraArgs": AdvancedCommandLineOptions.join(advancedArguments),
-                "ivarConsensusAF": String(ivarConsensusAF),
-                "ivarMergeAFThreshold": String(ivarMergeAFThreshold),
-                "ivarBadQualityThreshold": String(ivarBadQualityThreshold),
-                "ivarIgnoreStrandBias": String(!ivarApplyStrandBias),
+                "ivarConsensusAF": ivarOnly(String(ivarConsensusAF)),
+                "ivarMergeAFThreshold": ivarOnly(String(ivarMergeAFThreshold)),
+                "ivarBadQualityThreshold": ivarOnly(String(ivarBadQualityThreshold)),
+                "ivarIgnoreStrandBias": ivarOnly(String(!ivarApplyStrandBias)),
                 "ploidy": caller == .bcftools ? (ploidy.map { String($0) } ?? "derived-from-bundle") : "not-applicable",
                 "platform": (caller == .medaka || caller == .clair3) ? (platform ?? "derived-from-read-groups") : "not-applicable",
                 "outputFormat": globalOptions.outputFormat.rawValue,
