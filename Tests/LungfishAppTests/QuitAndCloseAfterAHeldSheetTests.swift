@@ -50,6 +50,33 @@ final class QuitAndCloseAfterAHeldSheetTests: XCTestCase {
     /// close sheet. A run of this project holds the close, and the person answers Don't Close. The window and the drawer
     /// stay. Quit must still ask about the edit.
     func testQuitStillAsksAboutTheDrawerEditAfterACloseThatARunningOperationHeld() async throws {
+        try await assertQuitStillAsksAfterAHeldClose(offScreenAtOK: false)
+    }
+
+    /// Lane F2's review (Codex): a window that is not on screen when OK runs, ordered out or in a hidden app, has not
+    /// closed. When a run holds its close, the edit still waits, and Quit must still ask about it.
+    func testQuitStillAsksAfterAHeldCloseOfAWindowThatWasOffScreenAtOK() async throws {
+        try await assertQuitStillAsksAfterAHeldClose(offScreenAtOK: true)
+    }
+
+    /// Lane F2's review (Codex): the close sheet's mark is up from the moment the sheet goes up, so it cannot tell the
+    /// close that OK retries from any other. A close request while the sheet still waits for OK must not go on.
+    func testACloseRequestWhileTheCloseSheetWaitsForOKDoesNotGoOn() async throws {
+        let scene = try await sceneWithAnEditThatCannotBeSaved()
+        var closeSheets = 0
+        let present = ViewerViewController.presentUnkeptFASTQDrawerEditBeforeClose
+        ViewerViewController.presentUnkeptFASTQDrawerEditBeforeClose = { _, _, _ in closeSheets += 1 }
+        defer { ViewerViewController.presentUnkeptFASTQDrawerEditBeforeClose = present }
+        scene.window.performClose(nil)
+        XCTAssertEqual(closeSheets, 1, "Precondition: the close showed the drawer's close sheet")
+        XCTAssertTrue(scene.viewer.fastqDrawerEditReportedByCloseSheet, "Precondition: the close sheet's mark is up")
+
+        let mayClose = scene.window.delegate?.windowShouldClose?(scene.window)
+        XCTAssertEqual(mayClose, false, "a close request went on over the edit while the close sheet waited for OK")
+        XCTAssertTrue(scene.window.isVisible, "the window closed before OK")
+    }
+
+    private func assertQuitStillAsksAfterAHeldClose(offScreenAtOK: Bool) async throws {
         let scene = try await sceneWithAnEditThatCannotBeSaved()
         let operationID = OperationCenter.shared.begin(
             title: "PROBE-S running op", detail: "running", operationType: .download, cliCommand: nil
@@ -63,10 +90,12 @@ final class QuitAndCloseAfterAHeldSheetTests: XCTestCase {
 
         scene.window.performClose(nil)
         XCTAssertEqual(closeSheets.count, 1, "Precondition: the close showed the drawer's close sheet")
-        // OK on the close sheet.
+        // OK on the close sheet, with the window off screen for the second case.
+        if offScreenAtOK { scene.window.orderOut(nil) }
         closeSheets.first?.close()
+        if offScreenAtOK { scene.window.makeKeyAndOrderFront(nil) }
         let held = await waitUntil(budget: WaitBudget.standard) { scene.window.attachedSheet != nil }
-        XCTAssertTrue(held, "Precondition: the running operation's sheet did not hold the close")
+        XCTAssertTrue(held, "Precondition: the running operation's sheet did not hold the close (off screen \(offScreenAtOK))")
         if let sheet = scene.window.attachedSheet {
             // Don't Close.
             scene.window.endSheet(sheet, returnCode: .alertSecondButtonReturn)
@@ -106,14 +135,6 @@ final class QuitAndCloseAfterAHeldSheetTests: XCTestCase {
         var drawerAsked = 0
         FASTQDrawerEditQuitConfirmation.testingSheetAnswer = { _, _ in drawerAsked += 1; return false }
         defer { FASTQDrawerEditQuitConfirmation.testingSheetAnswer = nil }
-
-        // The first project window a test process shows leaves the main actor busy for a while after the fixture
-        // (10 to 25 s seen under load, the first hop only), and the first Quit's reply takes two hops, so a wait for
-        // it ran out between them (the probe's unclean red). One hop first, on the budget for work a loaded Mac can
-        // stall.
-        var settled = false
-        Task { @MainActor in settled = true }
-        _ = await waitUntil(budget: WaitBudget.lookup) { settled }
 
         var replies: [Bool] = []
         XCTAssertEqual(scene.delegate.testingApplicationShouldTerminate { replies.append($0) }, .terminateLater)
@@ -183,6 +204,14 @@ final class QuitAndCloseAfterAHeldSheetTests: XCTestCase {
         XCTAssertThrowsError(try FASTQMetadataStore.write(PersistedFASTQMetadata(), for: fastq),
                              "Precondition: the folder can be written")
         XCTAssertTrue(drawer.hasWaitingEdit, "Precondition: the typed name is not waiting in the drawer")
+
+        // The first project window a test process shows leaves the main actor busy for a while after this fixture
+        // (10 to 25 s seen under load, the first hop only), and a Quit's reply or a held close takes two hops, so a
+        // wait for it ran out between them (the probe's unclean red). One hop here, on the budget for work a loaded
+        // Mac can stall, so the tests' own waits time the app alone.
+        var settled = false
+        Task { @MainActor in settled = true }
+        _ = await waitUntil(budget: WaitBudget.lookup) { settled }
         return Scene(delegate: delegate, window: window, viewer: viewer)
     }
 
