@@ -191,6 +191,36 @@ final class FastpStagedReadOrderTests: XCTestCase {
         XCTAssertNil(singleRun.outcome.stagedPairOrder)
     }
 
+    // FASTP-UNPAIRED-STREAM-NO-ADAPTERS (review SE-NAMED-ADAPTERS-BIO section 4 Q1). The unpaired reads of a mixed
+    // file run single-end fastp after the pairs. A run that detects the adapter names TruSeq Read 1 and the known
+    // adapters on that run too, as on a single-read trim, so fastp guesses nothing from the reads it sees first. A
+    // run whose options name the adapter adds none.
+    func testTheUnpairedStreamOfAMixedFileNamesTheAdaptersWhenTheRunDetectsThem() async throws {
+        let input = root.appendingPathComponent("mixed.fastq")
+        try InterleavedFASTQFixture.writeMixed(pairCount: 40, mergedCount: 12, naming: .casava, to: input)
+        let plan = try FastpReadLayoutPlan.resolve(inputURL: input, pairAware: true)
+        XCTAssertEqual(plan, .splitMixed(pairs: 40, unpaired: 12))
+        let adapters = try FastpPairedRunner.SingleReadAdapters.bundled().arguments
+
+        let detecting = StandInFastp()
+        _ = try await run(input, plan: plan, detect: true, standIn: detecting, tag: "detect")
+        XCTAssertEqual(detecting.calls.count, 2, "the pairs, then the unpaired reads")
+        let paired = try XCTUnwrap(detecting.calls.first)
+        let unpaired = try XCTUnwrap(detecting.calls.last)
+        XCTAssertNotNil(paired.r2)
+        XCTAssertNil(unpaired.r2, "the unpaired reads run without a mate file")
+        XCTAssertEqual(
+            Array(unpaired.arguments.suffix(adapters.count)), adapters,
+            "the unpaired run names the adapters: \(unpaired.arguments)"
+        )
+        XCTAssertFalse(paired.arguments.contains("--adapter_fasta"), "the pairs keep fastp's paired detection")
+
+        let named = StandInFastp()
+        _ = try await run(input, plan: plan, detect: false, standIn: named, tag: "named")
+        XCTAssertEqual(named.calls.count, 2)
+        XCTAssertEqual(named.calls.last?.arguments.contains("--adapter_fasta"), false, "named options add no adapters")
+    }
+
     // SE-NAMED-ADAPTERS-d. A `lungfish-cli` run from the build folder sits in no app and loads no test bundle, so
     // the resource locator finds no workflow root (release binaries read no build-machine path), and every
     // single-read trim stopped with "The list of known adapters ... is missing". A test process finds the list
