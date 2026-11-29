@@ -115,7 +115,7 @@ public enum RNASeqExportDesignCheck {
             if !findings.isEmpty {
                 let reason = deficient
                     ? "So \(model) loses full rank, and the batch cannot be told apart from those levels of \(factor). Use a batch that crosses the levels of \(factor)."
-                    : "So the batch cannot be told apart from those levels of \(factor), and a batch step would remove part of the difference you test. "
+                    : "So the batch and \(factor) overlap in part. A model that holds both still tells their effects apart, with less precision, but a batch step would remove part of the difference you test. "
                         + "Use a batch that crosses the levels of \(factor), or leave out --batch and --batch-correction and add --design \(batch), so the model holds the batch."
                 throw RNASeqExportRefusal(
                     "\(step.rawValue) cannot run on the batch column \(batch) with the design \(model). \(findings.joined(separator: ". ")). " + reason)

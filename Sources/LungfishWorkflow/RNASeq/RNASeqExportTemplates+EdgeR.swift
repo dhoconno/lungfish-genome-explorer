@@ -81,6 +81,7 @@ extension RNASeqExportTemplates {
         for (cn in contrasts) {
           cd <- coldata
           cd[[cn[1]]] <- relevel(factor(cd[[cn[1]]]), ref = cn[3])
+          contrasts(cd[[cn[1]]]) <- contr.treatment(levels(cd[[cn[1]]]))   # whatever the R session sets, a column is its level against the reference
           design <- model.matrix(design_formula, cd)
           # The tested column by its term and level, as the design check takes it, so a name two columns share cannot pick the wrong one.
           coef <- contrast_column(design, unique(model_terms), cn, cd)
@@ -106,6 +107,7 @@ extension RNASeqExportTemplates {
         for (cn in contrasts) {
           cd <- coldata
           cd[[cn[1]]] <- relevel(factor(cd[[cn[1]]]), ref = cn[3])
+          contrasts(cd[[cn[1]]]) <- contr.treatment(levels(cd[[cn[1]]]))   # whatever the R session sets, a column is its level against the reference
           yk <- y[keep, , keep.lib.sizes = TRUE]
           vobj <- voomWithDreamWeights(yk, dream_formula, cd)
           fit <- eBayes(dream(vobj, dream_formula, cd))

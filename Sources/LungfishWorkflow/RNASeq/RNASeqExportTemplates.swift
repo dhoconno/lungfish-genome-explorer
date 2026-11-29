@@ -74,7 +74,7 @@ public enum RNASeqExportTemplates {
           reason <- if (deficient) {
             paste0("So the model loses full rank, and the batch cannot be told apart from those levels of ", term, ". Use a batch that crosses the levels of ", term, ".")
           } else {
-            paste0("So the batch cannot be told apart from those levels of ", term, ", and a batch step would remove part of the difference you test. ",
+            paste0("So the batch and ", term, " overlap in part. A model that holds both still tells their effects apart, with less precision, but a batch step would remove part of the difference you test. ",
                    "Use a batch that crosses the levels of ", term, ", or set batch_step to \"none\" and add ", batch_column, " to design_terms, so the model holds the batch.")
           }
           stop(step, " cannot run on the batch column ", batch_column, " with the design ~ ", batch_column, " + ", paste(design_terms, collapse = " + "), ". ",
@@ -130,6 +130,7 @@ public enum RNASeqExportTemplates {
         tryCatch({
           cd <- coldata
           cd[[cn[1]]] <- relevel(factor(cd[[cn[1]]]), ref = cn[3])
+          contrasts(cd[[cn[1]]]) <- contr.treatment(levels(cd[[cn[1]]]))   # whatever the R session sets, a column is its level against the reference
           cost <- variance(terms, cn, cd) / variance(others, cn, cd)
           if (cost >= 1.5 - 1e-9) {   # the batch takes a third or more of the precision, with room for rounding at the bar
             held <- table(cd[[batch_column]], cd[[cn[1]]])[, c(cn[2], cn[3]), drop = FALSE]
