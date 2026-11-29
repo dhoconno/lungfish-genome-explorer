@@ -337,8 +337,8 @@ final class RNASeqSingleCellViewTests: XCTestCase {
 
     @MainActor
     func testTheQualityTableLiesInsideTheViewAtTheDefaultWidth() async throws {
-        // Cell Ranger keeps 20 metrics, the longest "Reads Mapped Confidently to Intergenic Regions". The top pane does not
-        // scroll sideways, so a table with one column for each metric runs past the edge and no one can read it.
+        // Cell Ranger keeps 20 metrics, the longest "Reads Mapped Confidently to Intergenic Regions". One column for each
+        // metric is 3,834 pt wide, so the table has one row for each metric and must lie inside the view at this width.
         let url = try RNASeqSingleCellFixtures.write(.cellRanger, into: root)
         let (surface, view) = try await open(url)
         let host = surface.viewController.view

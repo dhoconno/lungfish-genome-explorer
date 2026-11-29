@@ -2,10 +2,10 @@
 // Copyright (c) 2026 Lungfish Contributors
 // SPDX-License-Identifier: MIT
 //
-// The leaf target does not link LungfishCLI, so the expected text is what `RNASeqQualitySubcommand.render()` prints for
-// `--format tsv`: `RNASeqQualitySummary.read(resultAt:)` and `RNASeqSampleCorrelation.read(resultAt:)`, then
-// `document().tsvText()` (`Sources/LungfishCLI/Commands/RNASeqQualitySubcommand.swift`). The lane's evidence run compares
-// the screen with the built `lungfish-cli` itself (`RNASeqBulkEvidenceTests`).
+// The expected text here is what `RNASeqQualitySubcommand.render()` prints for `--format tsv`:
+// `RNASeqQualitySummary.read(resultAt:)` and `RNASeqSampleCorrelation.read(resultAt:)`, then `document().tsvText()`
+// (`Sources/LungfishCLI/Commands/RNASeqQualitySubcommand.swift`). `RNASeqBulkQualityCLITests` compares the screen with
+// `render()` itself, and the evidence run compares it with the built `lungfish-cli` (`RNASeqBulkEvidenceTests`).
 
 import AppKit
 import LungfishIO
