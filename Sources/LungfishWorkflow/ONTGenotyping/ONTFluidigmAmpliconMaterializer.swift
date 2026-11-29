@@ -390,9 +390,13 @@ public final class ONTFluidigmAmpliconMaterializer: Sendable {
         /// `anchorEnd` are the matcher's own decision: the read as oriented and the end of the rc(CS2) before the barcode. The insert
         /// ends exactly at that rc(CS2), which must be within the primer mismatches, and starts after the nearest CS1 ahead of it
         /// with room for the minimum insert, searched backwards on this strand only: an exact copy first, as the cut always
-        /// preferred, then one within the primer mismatches. When the barcoded amplicon's own CS1 is lost and a CS2 ahead of it is
-        /// too damaged to anchor, the nearest CS1 is an earlier amplicon's, and the cut silently writes that amplicon's sequence
-        /// under the winning barcode. A read is a possible join when it holds two or more CS1 and CS2 tags, either orientation.
+        /// preferred, then one within the primer mismatches. The search stops at the last rc(CS2) ahead, the end of the previous
+        /// amplicon (review FLD-4th). An rc(CS2) within the anchor's mismatches would have been the anchor, so this one is found
+        /// at one mismatch more. At two more (4), read r5317 of the ruling's single-e10 set lost a valid insert to a chance hit
+        /// inside it. At one more, the five single-molecule sets keep every insert. When the barcoded amplicon's own CS1 is lost
+        /// and a CS2 ahead of it is damaged past that bound (an indel, or 4 or more substitutions), the nearest CS1 is an earlier
+        /// amplicon's, and the cut silently writes that amplicon's sequence under the winning barcode. A read is a possible join
+        /// when it holds two or more CS1 and CS2 tags, either orientation.
         func extract(strand: [UInt8], anchorEnd: Int) -> (insert: String?, joinsAmplicons: Bool) {
             let anchorStart = anchorEnd - forwardRightPrimer.count
             let lastLeftStart = anchorStart - minimumInsertLength - forwardLeftPrimer.count
@@ -404,7 +408,11 @@ public final class ONTFluidigmAmpliconMaterializer: Sendable {
                 }
                 return true
             }
-            let ahead = stride(from: lastLeftStart, through: 0, by: -1)
+            var bound = 0
+            while let end = ONTFluidigmAnchoredBarcodeAssigner.firstApproximateMatchEnd(
+                pattern: forwardRightPrimer, in: strand, startAt: bound, maxMismatches: max(maxMismatches, 2) + 1
+            ), end <= anchorStart { bound = end }
+            let ahead = stride(from: lastLeftStart, through: bound, by: -1)
             guard holds(forwardRightPrimer, at: anchorStart, within: maxMismatches),
                   let leftStart = ahead.first(where: { holds(forwardLeftPrimer, at: $0, within: 0) })
                       ?? ahead.first(where: { holds(forwardLeftPrimer, at: $0, within: maxMismatches) })

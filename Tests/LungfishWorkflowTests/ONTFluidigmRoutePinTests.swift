@@ -205,9 +205,10 @@ final class ONTFluidigmRoutePinTests: XCTestCase {
     // MARK: - Fix-first round (review FLD-2nd): the cut takes the matcher's strand and rc(CS2)
 
     /// Joins of three and four amplicons. Error-free, each writes the insert beside the barcode that assigned it. The last read
-    /// documents the double-damage residual (review FLD-3rd item 3): the first amplicon's CS2 has 3 substitutions, so it gives no
-    /// anchor, and the barcoded third amplicon's CS1 has 3 substitutions, so the nearest CS1 ahead is the first amplicon's. The
+    /// documents the double-damage residual (review FLD-3rd item 3): the barcoded third amplicon's CS1 has 3 substitutions, and
+    /// the first amplicon's CS2 has 5, past the 3-mismatch bound of round 4, so the nearest CS1 ahead is the first amplicon's. The
     /// cut silently writes the first amplicon's sequence, through the reverse-strand amplicon between, under the third's barcode.
+    /// With the first CS2 at 3 substitutions the bound sees it, and the read writes nothing.
     func testJoinsOfThreeOrMoreAmpliconsWriteOnlyTheInsertBesideTheAssigningBarcode() async throws {
         let anchor = Self.reverseComplement(Self.cs2)
         let clean = try await split([
@@ -219,8 +220,14 @@ final class ONTFluidigmRoutePinTests: XCTestCase {
             sample(2): [Self.insert(2): 1], sample(3): [Self.insert(3): 1], sample(7): [Self.insert(7): 1],
         ])
         XCTAssertEqual(clean.result.joinedAmpliconReadCount, 3)
-        let damaged = try await split([Self.joined(
+        let bounded = try await split([Self.joined(
             Self.top(10, anchor: Self.substituted(anchor, at: [3, 10, 17])) + Self.bottom(11),
+            Self.top(12, cs1Tag: Self.substituted(Self.cs1, at: [3, 10, 17]))
+        )])
+        XCTAssertEqual(bounded.result.assignedReadCount, 1)
+        XCTAssertEqual(bounded.inserts, [:], "the bound stops at the first CS2 with 3 substitutions")
+        let damaged = try await split([Self.joined(
+            Self.top(10, anchor: Self.substituted(anchor, at: [1, 5, 10, 15, 20])) + Self.bottom(11),
             Self.top(12, cs1Tag: Self.substituted(Self.cs1, at: [3, 10, 17]))
         )])
         XCTAssertEqual(damaged.result.assignedReadCount, 1)
