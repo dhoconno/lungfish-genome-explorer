@@ -53,7 +53,11 @@ package struct STARIndexRecordStore: Sendable {
             throw STARIndexError("The index record \(url.path) has schema version \(found), and this build reads 1 and "
                 + "\(STARIndexRecord.currentSchemaVersion). Read the record with the LGE that wrote it, or remove that file and adopt the index again with this build.")
         }
-        let record = try JSONDecoder().decode(STARIndexRecord.self, from: data)
+        let record: STARIndexRecord
+        do { record = try JSONDecoder().decode(STARIndexRecord.self, from: data) } catch {
+            throw STARIndexError("The index record \(url.path) cannot be read as an index record (\(error.localizedDescription)). "
+                + "Remove that file and adopt the index again.")
+        }
         if record.schemaVersion >= 2, record.run == nil {
             throw STARIndexError("The index record \(url.path) has schema version \(record.schemaVersion) and names no run, so this "
                 + "build did not write it. Remove that file and adopt the index again.")
