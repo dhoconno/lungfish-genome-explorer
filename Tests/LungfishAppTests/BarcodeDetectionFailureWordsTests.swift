@@ -118,4 +118,20 @@ final class BarcodeDetectionFailureWordsTests: XCTestCase {
         XCTAssertTrue(report.whatHappened.contains("is in a project"), report.whatHappened)
         XCTAssertTrue(report.nextStep.hasPrefix("Import the FASTQ file into a project"), report.nextStep)
     }
+
+    /// W2-8-UX SF1. "found no barcode ... on more reads than chance" read as "found no barcode on more reads", and with no
+    /// comma "reads that carry one and no barcodes were detected" read as one phrase. The words are the run's own sentence
+    /// for the same error (`DemultiplexError.noBarcodeAboveChance`) and a clause set off by its comma.
+    func testTheFloorSentencesOfDetectReadOneWay() {
+        let aboveChance = ViewerFailureReports.detectBarcodes(DemultiplexError.noBarcodeAboveChance(kitName: "K"))
+        XCTAssertTrue(
+            aboveChance.whatHappened.contains("No barcode of the kit \"K\" matched more reads than chance alone gives"),
+            aboveChance.whatHappened
+        )
+        let cannotJudge = ViewerFailureReports.detectBarcodes(DemultiplexError.chanceCheckCannotJudgeKit(kitName: "K"))
+        XCTAssertTrue(
+            cannotJudge.whatHappened.contains("from reads that carry one, and no barcodes were detected"),
+            cannotJudge.whatHappened
+        )
+    }
 }

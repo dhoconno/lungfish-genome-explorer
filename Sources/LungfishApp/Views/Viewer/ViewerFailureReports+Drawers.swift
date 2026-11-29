@@ -69,7 +69,7 @@ extension ViewerFailureReports {
             case .noBarcodeAboveChance(let kitName, _):
                 return FailureReport(
                     failedStep: failedStep,
-                    whatHappened: "Detect Barcodes found no barcode of the kit \"\(kitName)\" on more reads than chance alone gives, so no barcodes were detected.",
+                    whatHappened: "No barcode of the kit \"\(kitName)\" matched more reads than chance alone gives, so no barcodes were detected.",
                     nextStep: kitWayOut,
                     underlying: error
                 )
@@ -78,7 +78,7 @@ extension ViewerFailureReports {
                  .chanceCheckCannotJudgeKitPairsSearchedAnywhere(let kitName):
                 return FailureReport(
                     failedStep: failedStep,
-                    whatHappened: "Many reads that carry no barcode of the kit \"\(kitName)\" match one of its barcodes by chance, so Detect Barcodes cannot tell them from reads that carry one and no barcodes were detected.",
+                    whatHappened: "Many reads that carry no barcode of the kit \"\(kitName)\" match one of its barcodes by chance, so Detect Barcodes cannot tell them from reads that carry one, and no barcodes were detected.",
                     nextStep: "Run Demultiplex Barcodes from the FASTQ operations dialog instead. Show Details has the full message, which names the ways to run this kit.",
                     underlying: error
                 )
