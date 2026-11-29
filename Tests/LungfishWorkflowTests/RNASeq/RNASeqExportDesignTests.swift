@@ -311,35 +311,60 @@ final class RNASeqExportDesignTests: XCTestCase {
         }
     }
 
-    /// The ruled check_batch_overlap (RNASEQ-S1 Q2), word for word. It stops when the batch and all design terms lose rank
-    /// together, and prints a message for each contrast the batch costs a third or more of its precision (a cost of 1.5).
+    /// The ruled check_batch_overlap (RNASEQ-S1 Q2) as the Codex review of R1 amended it, word for word. It stops when the batch
+    /// and all design terms lose rank together, and prints a design note for each contrast the batch costs a third or more of its
+    /// inverse-variance precision (a cost of 1.5). The variance comes from a QR of scaled columns, not solve(crossprod(X)), which
+    /// a covariate in large units made singular. The column comes from its term and level, not paste0(factor, level), since a at
+    /// the level bc and ab at the level c both name abc. A failure of the check prints a note and the fit goes on.
     func testBothTemplatesWriteTheRuledOverlapCheckBeforeTheyCallIt() throws {
         let overlap = #"""
-        # How much the batch in the model costs each contrast: the variance of its coefficient with the batch over that without.
+        # How much the batch in the model costs each contrast: the variance of its estimate with the batch over that without.
         check_batch_overlap <- function(coldata, design_terms, batch_column, contrasts, step) {
           terms <- unique(c(batch_column, design_terms))
-          joint <- model.matrix(as.formula(paste("~", paste(terms, collapse = " + "))), coldata)
-          alone <- model.matrix(as.formula(paste("~", paste(design_terms, collapse = " + "))), coldata)
-          if (qr(alone)$rank < ncol(alone)) return(invisible(NULL))   # the design alone has no fit, and DESeq2 and edgeR say so
-          if (qr(joint)$rank < ncol(joint)) {
+          others <- setdiff(design_terms, batch_column)
+          if (length(others) == 0) return(invisible(NULL))   # no design term but the batch, so there is nothing to compare
+          matrix_of <- function(model, data) model.matrix(as.formula(paste("~", paste(model, collapse = " + "))), data)
+          # A QR of the model matrix with each column scaled to length 1, so the rank and the variance hold in any units.
+          scaled_qr <- function(x) {
+            norms <- sqrt(colSums(x^2))
+            norms[norms == 0] <- 1
+            list(qr = qr(sweep(x, 2, norms, "/")), norms = norms)
+          }
+          alone <- matrix_of(others, coldata)
+          if (scaled_qr(alone)$qr$rank < ncol(alone)) return(invisible(NULL))   # the design alone has no fit, and DESeq2 and edgeR say so
+          joint <- matrix_of(terms, coldata)
+          if (scaled_qr(joint)$qr$rank < ncol(joint)) {
+            if (step == "none") return(invisible(NULL))   # the batch is a design term here, so this is the design that has no fit
             stop(step, " cannot run on the batch column ", batch_column, " with the design ~ ", paste(terms, collapse = " + "), ". ",
-                 "Together the design terms take up a difference between the batches, so no model can tell the batch apart from them. ",
-                 "Use a batch that crosses the levels of the design, or set batch_step to \"none\".", call. = FALSE)
+                 "Together the design terms take up a difference between the batches, so the contrasts cannot be separated from the batch. ",
+                 "Use a batch that crosses the levels of the design.", call. = FALSE)
+          }
+          # c' (X'X)^-1 c, the variance of a contrast's estimate over the residual variance. The contrast vector c picks the column by
+          # its term and level, not by its name, since names can collide: a at the level bc and ab at the level c both make abc.
+          variance <- function(model, cn, cd) {
+            x <- matrix_of(model, cd)
+            column <- which(attr(x, "assign") == match(cn[1], model))[match(cn[2], levels(cd[[cn[1]]])[-1])]
+            s <- scaled_qr(x)
+            if (is.na(column) || s$qr$rank < ncol(x)) stop("the model has no full-rank column for the level ", cn[2], call. = FALSE)
+            contrast <- numeric(ncol(x))
+            contrast[column] <- 1 / s$norms[column]
+            sum(backsolve(qr.R(s$qr), contrast[s$qr$pivot], transpose = TRUE)^2)
           }
           for (cn in contrasts) {
             cd <- coldata
             cd[[cn[1]]] <- relevel(factor(cd[[cn[1]]]), ref = cn[3])
-            coef <- paste0(cn[1], cn[2])
-            with_batch <- solve(crossprod(model.matrix(as.formula(paste("~", paste(terms, collapse = " + "))), cd)))[coef, coef]
-            without <- solve(crossprod(model.matrix(as.formula(paste("~", paste(design_terms, collapse = " + "))), cd)))[coef, coef]
-            cost <- with_batch / without
-            if (cost >= 1.5) {
-              held <- table(cd[[batch_column]], cd[[cn[1]]])[, c(cn[2], cn[3]), drop = FALSE]
-              parts <- sprintf("the batch %s holds %d %s and %d %s", rownames(held), held[, 1], cn[2], held[, 2], cn[3])
-              where <- if (length(parts) > 1) paste0(paste(parts[-length(parts)], collapse = ", "), ", and ", parts[length(parts)]) else parts
-              message(sprintf("%s: the batch column %s overlaps %s, since %s. With the batch in the model, this comparison is as precise as %.1f of the %d samples would be in batches that cross %s, so fewer genes pass than the samples suggest.",
-                              paste(cn, collapse = "_"), batch_column, cn[1], where, nrow(cd) / cost, nrow(cd), cn[1]))
-            }
+            # A check of the design only, so a failure here prints a note and the fit goes on.
+            tryCatch({
+              cost <- variance(terms, cn, cd) / variance(others, cn, cd)
+              if (cost >= 1.5 - 1e-9) {   # the batch takes a third or more of the precision, with room for rounding at the bar
+                held <- table(cd[[batch_column]], cd[[cn[1]]])[, c(cn[2], cn[3]), drop = FALSE]
+                parts <- sprintf("the batch %s holds %d %s and %d %s", rownames(held), held[, 1], cn[2], held[, 2], cn[3])
+                where <- if (length(parts) > 1) paste0(paste(parts[-length(parts)], collapse = ", "), ", and ", parts[length(parts)]) else parts
+                message(sprintf("%s: the batch column %s overlaps %s, since %s. As a check of the design alone, with the batch in the model this comparison keeps %.0f%% of the inverse-variance precision it has without the batch, under a linear model with one residual variance.",
+                                paste(cn, collapse = "_"), batch_column, cn[1], where, 100 / cost))
+              }
+            }, error = function(e) message(sprintf("%s: the precision check of the design could not run (%s), so the fit goes on without it.",
+                                                   paste(cn, collapse = "_"), conditionMessage(e))))
           }
         }
         """#
@@ -349,6 +374,8 @@ final class RNASeqExportDesignTests: XCTestCase {
                 let defined = try XCTUnwrap(text.range(of: overlap), "\(step): \(text)")
                 let called = try XCTUnwrap(text.range(of: "  check_batch_overlap(coldata, design_terms, batch_column, contrasts, batch_step)"), text)
                 XCTAssertLessThan(defined.lowerBound, called.lowerBound)
+                XCTAssertFalse(text.contains("solve(crossprod("), text)
+                XCTAssertFalse(overlap.contains("set batch_step to"), "on full confounding no setting separates the contrast from the batch")
                 // An export made with none and edited to a batch step stops in LGE's words when batch_column is still NULL.
                 let all = lines(text)
                 let check = try XCTUnwrap(all.firstIndex(of: "check_batch_design <- function(coldata, design_terms, batch_column, step) {"), text)
@@ -359,12 +386,42 @@ final class RNASeqExportDesignTests: XCTestCase {
 
     /// RNASEQ-EXPORT-FILTER-LAST-TERM: with a at 3 y and 9 x and b at 6 and 6, filterByExpr on b kept 0 of 50 genes expressed
     /// only in the 3 y samples, and on the contrasted factors it kept 50 of 50 (RNASEQ-S1 Q5). It holds with any batch step.
-    func testEdgersGeneFilterTakesTheContrastedFactorsAsGroup() {
+    func testEdgersGeneFilterTakesTheContrastedFactorsAsGroup() throws {
         let ruled = #"keep <- filterByExpr(y, group = interaction(coldata[, unique(vapply(contrasts, function(cn) cn[1], "")), drop = FALSE], drop = TRUE)) | !host"#
         for step in [Step.none, .combatSeq, .sva] {
             let text = RNASeqExportTemplates.edgerLimmaDream(testsTheFirstTerm(step))
             XCTAssertTrue(lines(text).contains(ruled), "\(step): \(text)")
             XCTAssertFalse(text.contains("filterByExpr(y, group = coldata[[design_terms[length(design_terms)]]])"), text)
+            // Codex review of R1: the script says how many genes the filter removed.
+            let all = lines(text)
+            let filter = try XCTUnwrap(all.firstIndex(of: ruled), text)
+            XCTAssertEqual(all[filter + 1], #"cat(sprintf("filterByExpr removed %d of %d genes, so %d are tested\n", sum(!keep), length(keep), sum(keep)))"#, text)
+        }
+    }
+
+    /// Codex review of R1. With no batch step, a batch that design_terms names is part of the raw-count fit. One batch is a
+    /// constant and leaves the formula, and two or more get the same precision check of the design as a batch step.
+    func testARawCountFitWithTheBatchAsADesignTermGetsTheCheckAndDropsAConstantBatch() throws {
+        let ruled = [
+            "} else if (!is.null(batch_column) && batch_column %in% design_terms) {",
+            "# No batch step, and the batch is a design term of the raw-count fit: one batch is a constant and leaves the model, and",
+            "# two or more get the same check of the design as a batch step.",
+            "if (length(unique(as.character(coldata[[batch_column]]))) < 2) {",
+            "model_terms <- setdiff(model_terms, batch_column)",
+            "} else {",
+            "check_batch_overlap(coldata, design_terms, batch_column, contrasts, batch_step)",
+            "}",
+            "}",
+        ]
+        for step in [Step.none, .combatSeq, .sva] {
+            for text in [RNASeqExportTemplates.deseq2(testsTheFirstTerm(step)), RNASeqExportTemplates.edgerLimmaDream(testsTheFirstTerm(step))] {
+                let all = lines(text)
+                let start = try XCTUnwrap(all.firstIndex(of: ruled[0]), "\(step): \(text)")
+                XCTAssertEqual(Array(all[start..<min(all.count, start + ruled.count)]), ruled, text)
+                // The branch follows the sva branch of the batch step, so it runs only when batch_step is none.
+                let sva = try XCTUnwrap(all.firstIndex(of: "# sva: surrogate variables with the design as the full model and the batch as the null model."), text)
+                XCTAssertLessThan(sva, start)
+            }
         }
     }
 
