@@ -83,6 +83,8 @@ struct GenotypeExportLabKeySubcommand: AsyncParsableCommand {
         // header-only files in that case.
         let result = try? ONTGenotypeResultBundle.loadResult(from: bundleURL)
         GenotypeExportBasisDisclosure.disclose(result)
+        GenotypeExportBasisDisclosure.discloseManualHaplotypes(
+            in: result, sidecar: sidecar, route: GenotypeExportBasisDisclosure.labKeyRoute)
 
         let exporter = LabKeyExporter(
             outputDir: outputDirURL,

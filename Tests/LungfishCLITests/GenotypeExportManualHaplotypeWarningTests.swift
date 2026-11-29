@@ -35,12 +35,13 @@ final class GenotypeExportManualHaplotypeWarningTests: XCTestCase {
 
     // MARK: Fixture
 
-    /// Two manual first haplotypes on two samples.
+    /// Two manual first haplotypes on two samples, at loci the manual
+    /// haplotype index knows (`GenotypeManualHaplotypeLocus`).
     static func manualAssignments() -> [ManualHaplotypeAssignment] {
         [
             .init(sample: "S1", locus: "MHC-A", slot: .h1, label: "M1A",
                   colorTokenIndex: 1, diagnosticAlleles: [], notes: ""),
-            .init(sample: "S2", locus: "MHC-DR", slot: .h1, label: "M9",
+            .init(sample: "S2", locus: "MHC-B", slot: .h1, label: "M9",
                   colorTokenIndex: 2, diagnosticAlleles: [], notes: ""),
         ]
     }

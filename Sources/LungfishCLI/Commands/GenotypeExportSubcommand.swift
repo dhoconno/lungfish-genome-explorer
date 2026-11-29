@@ -363,6 +363,8 @@ struct GenotypeExportSubcommand: AsyncParsableCommand {
             }
         } else {
             // No projection: export the full-bundle matrix.
+            GenotypeExportBasisDisclosure.discloseManualHaplotypes(
+                in: loadedResult, sidecar: sidecar, route: GenotypeExportBasisDisclosure.delimitedRoute)
             let matrix = try makeMatrix(result: loadedResult, sidecar: sidecar)
             resolvedColumns = matrix.rows.map(\.sample)
             switch format {
