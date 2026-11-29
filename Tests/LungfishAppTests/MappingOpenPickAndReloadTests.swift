@@ -64,6 +64,33 @@ final class MappingOpenPickAndReloadTests: XCTestCase {
         XCTAssertEqual(selectedContig(in: viewport), "chr1", "the person's click on the first row, not the kept chr3")
     }
 
+    // MARK: - Row 3: the words while the evidence hash runs
+
+    /// A pick starts the row's context task. While it runs, Extract Selected Region and the Inspector's consensus line say
+    /// the evidence is loading. A build that fails leaves "Alignment evidence is unavailable.", never the loading words.
+    func testExtractWhileTheEvidenceHashRunsSaysItIsLoading() async throws {
+        let first = try bundle("First", Self.two, track: false)
+        let viewport = try await open(mapping: first, store: makeStore())
+        let viewer = viewport.testEmbeddedViewerController
+        try writeAlignmentFiles(forMapping: first)
+        pick("chr2", in: viewport)
+        XCTAssertNotNil(viewport.alignmentActionContextTask, "the pick starts the row's context task")
+        XCTAssertNil(viewer.alignmentActionContext, "and its hash still runs")
+        XCTAssertEqual(extractRegionAlert(in: viewer), Self.loadingWords, "Extract Selected Region while it loads")
+        XCTAssertEqual(viewport.consensusScopeState().unavailableMessage, Self.loadingWords, "the Inspector while it loads")
+        await viewport.testAwaitAlignmentActionContext()
+        XCTAssertNotNil(viewer.alignmentActionContext, "the hash ended")
+        XCTAssertNil(viewer.alignmentEvidenceCue, "no words once the evidence is in")
+
+        try FileManager.default.removeItem(at: try resultFolder(of: first).appendingPathComponent("sample.sorted.bam"))
+        pick("chr1", in: viewport)
+        await viewport.testAwaitAlignmentActionContext()
+        XCTAssertNil(viewer.alignmentActionContext, "a build with no BAM fails")
+        XCTAssertEqual(
+            extractRegionAlert(in: viewer), AlignmentScientificActionError.contextUnavailable.localizedDescription,
+            "a failed build says the evidence is unavailable")
+    }
+
     // MARK: - Support
 
     /// The message of the Extract Selected Region alert as the viewer shows it now.
