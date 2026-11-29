@@ -89,6 +89,9 @@ public enum RNASeqExportTemplates {
     /// contrast whose comparison the batch in the model costs a third or more of its precision. `contrast_column` comes first, since
     /// the check and every fit of `edger-limma-dream.R` take the tested column from it.
     static let overlapBlock = #"""
+    # Treatment coding for one call whatever the R session sets, so each factor's columns are its levels against the reference and
+    # the model holds the columns the export means. dream drops the coding set on a factor, so its calls run through it too.
+    with_treatment <- function(expr) { old <- options(contrasts = c("contr.treatment", "contr.poly")); on.exit(options(old)); expr }
     # The column of the model matrix x of the terms model that the contrast cn tests, taken by its term and level and not by its
     # name, since names can collide: a at the level bc and ab at the level c both make abc. cd holds cn's factor with cn[3] as
     # its reference level. The check below and every fit take the column from here. NA when x has no such column.
@@ -98,7 +101,7 @@ public enum RNASeqExportTemplates {
       terms <- unique(c(batch_column, design_terms))
       others <- setdiff(design_terms, batch_column)
       if (length(others) == 0) return(invisible(NULL))   # no design term but the batch, so there is nothing to compare
-      matrix_of <- function(model, data) model.matrix(as.formula(paste("~", paste(model, collapse = " + "))), data)
+      matrix_of <- function(model, data) with_treatment(model.matrix(as.formula(paste("~", paste(model, collapse = " + "))), data))
       # A QR of the model matrix with each column scaled to length 1, so the rank and the variance hold in any units.
       scaled_qr <- function(x) {
         norms <- sqrt(colSums(x^2))
