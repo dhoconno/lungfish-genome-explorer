@@ -247,6 +247,25 @@ final class ONTFluidigmRoutePinTests: XCTestCase {
         XCTAssertEqual(run.result.joinedAmpliconReadCount, 0)
     }
 
+    /// Round 3 (review FLD-3rd item 1). Two forward amplicons, the first with a CS2 tag of 3 substitutions, so the barcode after
+    /// the second wins. The insert must end at the carried rc(CS2) and start at the CS1 nearest ahead of it, the second
+    /// amplicon's, not the first amplicon's CS1 with everything up to the second rc(CS2).
+    func testTheSecondOfTwoForwardAmpliconsWritesItsOwnInsert() async throws {
+        let anchor = Self.reverseComplement(Self.cs2)
+        let run = try await split([Self.joined(Self.top(13, anchor: Self.substituted(anchor, at: [3, 10, 17])), Self.top(14))])
+        XCTAssertEqual(run.result.assignedReadCount, 1)
+        XCTAssertEqual(run.inserts, [sample(14): [Self.insert(14): 1]])
+    }
+
+    /// Round 3 (review FLD-3rd item 2). A single amplicon on each strand whose insert holds a reverse complement of CS1 with 2
+    /// substitutions keeps its whole insert. The opposite orientation plays no part in choosing the CS1.
+    func testAnInternalReverseComplementCS1LikeCopyKeepsTheWholeInsert() async throws {
+        let copy = Self.substituted(Self.reverseComplement(Self.cs1), at: [5, 15])
+        let insert = String(Self.insert(2).prefix(80)) + copy + Self.insert(2).dropFirst(80)
+        let run = try await split([Self.top(2, insert: insert), Self.reverseComplement(Self.top(2, insert: insert))])
+        XCTAssertEqual(run.inserts, [sample(2): [insert: 2]])
+    }
+
     /// A single read whose insert holds a CS2 copy with 2 substitutions keeps its insert and is not called joined.
     func testAnInternalCS2LikeCopyKeepsTheInsertAndIsNotCalledJoined() async throws {
         let insert = String(Self.insert(1).prefix(80)) + Self.substituted(Self.cs2, at: [5, 15]) + Self.insert(1).dropFirst(80)
