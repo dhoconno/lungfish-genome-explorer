@@ -24,7 +24,7 @@
         {
             "id": "wastewater-metagenomics",
             "name": "Wastewater metagenomics",
-            "description": "Metagenomic samples such as wastewater. Same steps as VSP2 target enrichment, and also removes ribosomal RNA reads.",
+            "description": "Metagenomic samples such as wastewater. Same steps as VSP2 target enrichment, except it trims TruSeq adapters where VSP2 trims Nextera, and also removes ribosomal RNA reads.",
             "switches": { "removeDuplicates": true, "removeRibosomalRNA": true }
         }
     ],
