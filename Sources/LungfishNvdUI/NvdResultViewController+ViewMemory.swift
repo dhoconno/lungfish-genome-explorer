@@ -46,6 +46,9 @@ final class NvdVisitMemo {
     var onDatabaseConfigured: ((NvdViewMemory) -> Void)?
     var restoredSplit: SplitPositionMemory?
     var openedDetailIdentity: String?
+    /// The identity of the one hit a restore selected while it left the overview showing, until a click on that row
+    /// shows its detail (NVD-RESTORED-HIT-CLICK).
+    var restoredOverviewIdentity: String?
 
     private static let registry = NSMapTable<NvdResultViewController, NvdVisitMemo>.weakToStrongObjects()
 
@@ -216,13 +219,30 @@ extension NvdResultViewController {
     /// The detail pane and the action bar after a restore. The open's detail stays when the restore selects that same
     /// row. Any other selection shows the overview, and the action bar acts on the selected rows as after a pick.
     private func showRestoredSelection(_ identities: [String]) {
+        NvdVisitMemo.memo(for: self).restoredOverviewIdentity = nil
         if identities.count == 1, identities.first == NvdVisitMemo.memo(for: self).openedDetailIdentity { return }
         showOverview()
         if identities.count == 1, let hit = singleIdentityBackedSelectedHit() {
             updateActionBarForHit(hit)
+            // The restore loads no detail, and a click on the selected row changes no selection. So the click on this hit
+            // shows its detail, as the mapping list's click on its restored row installs that row's context.
+            NvdVisitMemo.memo(for: self).restoredOverviewIdentity = identities.first
+            outlineView.target = self
+            outlineView.action = #selector(restoredHitClicked(_:))
         } else if identities.count > 1 {
             resultActions.showSelection(count: identities.count, extractable: database != nil)
         }
+    }
+
+    /// A click on the restored hit while the overview still shows. It shows the detail a pick of that row shows, and
+    /// acts for that one row only. Any other click has shown its detail through the selection change.
+    @objc func restoredHitClicked(_ sender: NSOutlineView) {
+        let memo = NvdVisitMemo.memo(for: self)
+        let row = sender.clickedRow >= 0 ? sender.clickedRow : sender.selectedRow
+        guard let pending = memo.restoredOverviewIdentity, row >= 0, sender.selectedRowIndexes == IndexSet(integer: row),
+              let item = sender.item(atRow: row) as? NvdOutlineItem, selectionIdentity(for: item) == pending else { return }
+        memo.restoredOverviewIdentity = nil
+        outlineViewSelectionDidChange(Notification(name: NSOutlineView.selectionDidChangeNotification, object: sender))
     }
 
     /// Opens each row whose portable identity is in `open`, taxon groups before the contigs inside them, as a person's
