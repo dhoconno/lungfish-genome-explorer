@@ -226,6 +226,100 @@ final class RNASeqExportCodingConformanceTests: RNASeqExportTestCase {
         }
     }
 
+    /// The generated block that gives the model internal names, or nothing where a script has none (before Codex R3-4).
+    private func internalNames(_ text: [String]) -> String {
+        guard let from = text.firstIndex(where: { $0.hasPrefix("model_labels <- ") }),
+              let to = text.firstIndex(where: { $0.hasPrefix("label <- function(") }) else { return "" }
+        return text[from...to].joined(separator: "\n")
+    }
+
+    /// Two factors whose name and level run together into one column name: a at a0 and bc, ab at b0 and c, so ~ a + ab has two
+    /// columns named abc. g1-g20 go up 1 with a at bc and down 1 with ab at c, and g21-g60 do not change.
+    private let clashData = """
+        set.seed(7)
+        coldata <- data.frame(animal = factor(rep(paste0("m", 1:6), each = 2)), a = factor(rep(c("a0", "bc"), each = 6)), ab = factor(rep(c("b0", "c"), 6)), row.names = paste0("s", 1:12))
+        mu <- 500 * 2^outer(rep(c(1, 0), c(20, 40)), (coldata$a == "bc") - (coldata$ab == "c"))
+        counts <- matrix(as.integer(rnbinom(60 * 12, mu = mu, size = 50)), 60, 12, dimnames = list(paste0("g", 1:60), rownames(coldata)))
+        host <- rep(TRUE, 60)
+        model_terms <- c("a", "ab")
+        random_terms <- "animal"
+        padj_cutoff <- 0.05
+        contrasts <- list(c("ab", "c", "b0"))
+        """
+
+    /// Codex R3-4, S1 under the default coding: DESeq2 names its columns by paste0(factor, level), so with ~ a + ab it gave a's
+    /// column as ab_c_vs_b0, +0.990 where the truth is -0.998. The generated lines from the internal names to results() must give
+    /// ab's c over b0, -1 for g1-g20 against g41-g60.
+    func testDESeq2TestsTheContrastsFactorWhenTwoColumnNamesClash() throws {
+        let deseq2 = RNASeqExportTemplates.deseq2(RNASeqExportSettings(design: ["a", "ab"], contrasts: [.init(factor: "ab", numerator: "c", denominator: "b0")]))
+            .split(separator: "\n", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+        let from = try XCTUnwrap(deseq2.firstIndex { $0.hasPrefix("model_labels <- ") } ?? deseq2.firstIndex { $0.hasPrefix("dds <- ") })
+        let to = try XCTUnwrap(deseq2.firstIndex { $0.hasPrefix("res <- ") })
+        let section = deseq2[from...to].joined(separator: "\n")
+        let helpers = try helper
+        let text = """
+        if (!requireNamespace("DESeq2", quietly = TRUE)) {
+        cat("deseq2 skipped\\n")
+        quit(status = 0)
+        }
+        suppressPackageStartupMessages(library(DESeq2))
+        \(helpers)
+        \(clashData)
+        \(section)
+        cat(sprintf("deseq2 %.3f\\n", mean(res$log2FoldChange[1:20]) - mean(res$log2FoldChange[41:60])))
+        }
+
+        """
+        let run = try runR(text, name: "deseq2-clash")
+        print("R DESeq2 clash run:\n\(run.output)")
+        if run.output.contains("deseq2 skipped") {
+            try ToolAvailability.skipOrFail("DESeq2 is missing at \(rscript.path). Set LGE_RNASEQ_ENV to an environment with it.")
+        }
+        XCTAssertEqual(run.status, 0, run.output)
+        let value = run.output.split(separator: "\n").first { $0.hasPrefix("deseq2 ") }.flatMap { Double($0.split(separator: " ")[1]) }
+        XCTAssertLessThan(value ?? 9, -0.5, run.output)
+    }
+
+    /// Codex R3-4: on the same clash dream stopped with "Contrast names must be unique", with and without a random animal. With
+    /// the internal names the generated dream lines must run and give ab's c over b0, -1 for g1-g20 against g41-g60.
+    func testDreamRunsAndTestsTheContrastsFactorWhenTwoColumnNamesClash() throws {
+        let designLine = try XCTUnwrap(lines.first { $0.hasPrefix("design_formula <- ") })
+        let dreamLine = try XCTUnwrap(lines.first { $0.hasPrefix("dream_formula <- ") })
+        let from = try XCTUnwrap(lines.firstIndex(of: dreamLine)) + 1
+        let to = try XCTUnwrap(lines.firstIndex { $0.hasPrefix("report(data.frame(gene_id = rownames(td), td,") })
+        let section = lines[from..<to].joined(separator: "\n")
+        let (helpers, renaming) = (try helper, internalNames(lines))
+        let text = """
+        if (!requireNamespace("variancePartition", quietly = TRUE) || !requireNamespace("edgeR", quietly = TRUE)) {
+        cat("dream skipped\\n")
+        quit(status = 0)
+        }
+        suppressPackageStartupMessages({ library(edgeR); library(limma); library(variancePartition) })
+        \(helpers)
+        \(clashData)
+        y <- DGEList(counts)
+        keep <- rep(TRUE, nrow(counts))
+        \(renaming)
+        \(designLine)
+        for (random_part in list(character(), paste0("(1|", random_terms, ")"))) {
+        \(dreamLine)
+        \(section)
+        cat(sprintf("dream %d %s %.3f\\n", length(random_part), colnames(fit$coefficients)[coef], mean(td$logFC[1:20]) - mean(td$logFC[41:60])))
+        }
+        }
+
+        """
+        let run = try runR(text, name: "dream-clash")
+        print("R dream clash run:\n\(run.output)")
+        if run.output.contains("dream skipped") {
+            try ToolAvailability.skipOrFail("variancePartition or edgeR is missing at \(rscript.path). Set LGE_RNASEQ_ENV to an environment with both.")
+        }
+        XCTAssertEqual(run.status, 0, run.output)
+        let fits = run.output.split(separator: "\n").filter { $0.hasPrefix("dream ") }.map { $0.split(separator: " ") }
+        XCTAssertEqual(fits.count, 2, run.output)
+        for fit in fits where fit.count == 4 { XCTAssertLessThan(Double(fit[3]) ?? 9, -0.5, run.output) }
+    }
+
     /// Codex R3-3: under contr.SAS, z is the reference, so DESeq2 fitted ay as y - z, named it a_y_vs_x from the first level, and
     /// results(contrast = c("a", "y", "x")) gave it with no error. The generated DESeq2 lines, from the dataset to results(), must
     /// give y over x, a log2 fold change of 1 for g1-g20 against g41-g60, and leave the session's setting as it was.

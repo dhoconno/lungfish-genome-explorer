@@ -476,8 +476,8 @@ final class RNASeqExportDesignTests: XCTestCase {
             "design <- with_treatment(model.matrix(design_formula, cd))",
             "# The tested column by its term and level, as the design check takes it, so a name two columns share cannot pick the wrong one.",
             "coef <- contrast_column(design, unique(model_terms), cn, cd)",
-            #"name <- paste(cn, collapse = "_")"#,
-            #"if (is.na(coef)) stop(name, ": the model has no column for the level ", cn[2], " of ", cn[1], ". Each contrast names a column of design_terms and two levels it holds.", call. = FALSE)"#,
+            "name <- label(cn)",
+            #"if (is.na(coef)) stop(name, ": the model has no column for the level ", cn[2], " of ", names(internal)[match(cn[1], internal)], ". Each contrast names a column of design_terms and two levels it holds.", call. = FALSE)"#,
             "yk <- y[keep, , keep.lib.sizes = TRUE]",
             "yk <- estimateDisp(yk, design)",
             "qlf <- glmQLFTest(glmQLFit(yk, design), coef = coef)",
@@ -518,6 +518,49 @@ final class RNASeqExportDesignTests: XCTestCase {
         let deseq2 = lines(RNASeqExportTemplates.deseq2(testsTheFirstTerm()))
         XCTAssertEqual(deseq2.filter { $0 == helper }.count, 1)
         XCTAssertTrue(deseq2.contains("res <- with_treatment(results(dds, contrast = cn, alpha = padj_cutoff))"))
+    }
+
+    /// Codex R3-4, S1 under the default coding: DESeq2 and dream go by column names, and a at bc and ab at c both name abc. Both
+    /// scripts give the model's columns internal names F1_, F2_ and so on after the batch block and before any fit, and every
+    /// result file and line keeps the names of samples.tsv through label(). RNASeqExportCodingConformanceTests runs the clash.
+    func testBothScriptsFitUnderInternalNamesAndReportUnderTheSheetsNames() throws {
+        let block = [
+            "model_labels <- unique(model_terms)",
+            #"coldata <- coldata[, unique(c(model_labels, if (exists("random_terms")) random_terms)), drop = FALSE]"#,
+            #"internal <- setNames(paste0("F", seq_along(model_labels), "_"), model_labels)"#,
+            "names(coldata)[match(model_labels, names(coldata))] <- internal",
+            "model_terms <- unname(internal[model_terms])",
+            "contrasts <- lapply(contrasts, function(cn) c(internal[[cn[1]]], cn[2], cn[3]))",
+            #"label <- function(cn) paste(c(names(internal)[match(cn[1], internal)], cn[2], cn[3]), collapse = "_")"#,
+        ]
+        for step in [Step.none, .combatSeq, .sva] {
+            for (text, first) in [(RNASeqExportTemplates.deseq2(testsTheFirstTerm(step)), "dds <- "), (RNASeqExportTemplates.edgerLimmaDream(testsTheFirstTerm(step)), "y <- DGEList(counts)")] {
+                let all = lines(text)
+                let start = try XCTUnwrap(all.indices.first { Array(all[$0..<min(all.count, $0 + block.count)]) == block }, "\(step): \(text)")
+                let batchStep = try XCTUnwrap(all.lastIndex { $0.hasPrefix("check_batch_overlap(") }, text)
+                let fit = try XCTUnwrap(all.firstIndex { $0.hasPrefix(first) }, text)
+                XCTAssertLessThan(batchStep, start, "\(step)")
+                XCTAssertLessThan(start, fit, "\(step)")
+                XCTAssertFalse(text.contains(#"paste(cn, collapse = "_")"#) && all[start...].contains { $0.contains(#"paste(cn, collapse = "_")"#) }, "\(step): a name after the block")
+            }
+        }
+        XCTAssertTrue(lines(RNASeqExportTemplates.deseq2(testsTheFirstTerm())).contains("name <- label(cn)"))
+        XCTAssertTrue(lines(RNASeqExportTemplates.edgerLimmaDream(testsTheFirstTerm())).contains { $0.contains(#"paste0("dream_", label(cn))"#) })
+    }
+
+    /// Codex R3-4: each batch and factor model can keep full rank while the fallback ~ batch + a + b does not. The batch X holds
+    /// (a, b) = (0, 0) and the batch Y holds (1, 0) and (0, 1), so ~ batch + a + b has rank 3 of 4. The refusal then says to leave
+    /// the batch or one design term out, not to add the batch to the model.
+    func testTheFallbackIsOfferedOnlyWhenTheJointModelKeepsFullRank() throws {
+        let rows = [("S1", "0", "0", "X"), ("S2", "0", "0", "X"), ("S3", "1", "0", "Y"), ("S4", "1", "0", "Y"), ("S5", "0", "1", "Y"), ("S6", "0", "1", "Y")]
+        let sheet = RNASeqExportSampleTable(columns: ["sample_id", "a", "b", "batch"], rows: rows.map { [$0.0, $0.1, $0.2, $0.3] })
+        let joint = RNASeqExportSettings(design: ["a", "b"], contrasts: [.init(factor: "a", numerator: "1", denominator: "0")], batch: "batch", batchCorrection: .combatSeq)
+        XCTAssertThrowsError(try RNASeqExportDesignCheck.check(joint, samples: sheet)) {
+            let words = $0.localizedDescription
+            XCTAssertTrue(words.contains("The batch X holds only samples of the level 0 of a. So the batch and a overlap in part."), words)
+            XCTAssertTrue(words.hasSuffix("Use a batch that crosses the levels of a. The model ~ batch + a + b loses full rank, so leave the batch or one design term out of it."), words)
+            XCTAssertFalse(words.contains("--design batch"), words)
+        }
     }
 
     /// Codex R3-3: every model the scripts build runs under treatment coding, whatever contrast the R session sets. contr.SAS made
@@ -561,8 +604,10 @@ final class RNASeqExportDesignTests: XCTestCase {
             "reason <- if (deficient) {",
             #"paste0("So the model loses full rank, and the batch cannot be told apart from those levels of ", term, ". Use a batch that crosses the levels of ", term, ".")"#,
             "} else {",
+            #"joint <- with_treatment(model.matrix(as.formula(paste("~", paste(c(batch_column, design_terms), collapse = " + "))), coldata))"#,
             #"paste0("So the batch and ", term, " overlap in part. A model that holds both still tells their effects apart, with less precision, but a batch step would remove part of the difference you test. ","#,
-            #""Use a batch that crosses the levels of ", term, ", or set batch_step to \"none\" and add ", batch_column, " to design_terms, so the model holds the batch.")"#,
+            #"if (qr(joint)$rank < ncol(joint)) paste0("Use a batch that crosses the levels of ", term, ". The model ~ ", batch_column, " + ", paste(design_terms, collapse = " + "), " loses full rank, so leave the batch or one design term out of it.")"#,
+            #"else paste0("Use a batch that crosses the levels of ", term, ", or set batch_step to \"none\" and add ", batch_column, " to design_terms, so the model holds the batch."))"#,
             "}",
             #"stop(step, " cannot run on the batch column ", batch_column, " with the design ~ ", batch_column, " + ", paste(design_terms, collapse = " + "), ". ","#,
             #"paste(found, collapse = ". "), ". ", reason, call. = FALSE)"#,
