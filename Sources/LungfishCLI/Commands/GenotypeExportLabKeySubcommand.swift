@@ -16,7 +16,9 @@ import LungfishWorkflow
 /// The five files produced under `--output-dir`:
 ///
 ///   * `haplotype_calls.csv`     — final, post-override H1/H2 haplotype calls
-///   * `allele_read_counts.csv`  — per-sample per-allele unique read counts
+///   * `allele_read_counts.csv`  — one row per sample and allele, whose
+///                                 `unique_reads` are the reads supporting
+///                                 that allele
 ///   * `overrides.csv`           — analyst overrides (audit-friendly subset)
 ///   * `audit_log.csv`           — full audit trail
 ///   * `smart_cohorts.csv`       — saved smart cohorts in the bundle, each
@@ -182,7 +184,8 @@ struct LabKeyExporter {
                 label: "allele_read_counts",
                 header: [
                     "animal_id", "gs_id", "allele", "locus_group",
-                    "unique_reads", "passed_unique_reads", "passed_alignments"
+                    "unique_reads", "passed_unique_reads", "passed_alignments",
+                    "sample_unique_retained_reads"
                 ],
                 rows: alleleRows
             ),
@@ -324,6 +327,10 @@ struct LabKeyExporter {
 
     // MARK: Allele read counts
 
+    /// LabKey reads `unique_reads` as the reads supporting the allele, so it
+    /// holds the allele's own count, the same as `passed_unique_reads`. The
+    /// sample's retained unique reads, the same on each of its rows, go in
+    /// `sample_unique_retained_reads`, empty (NULL) when the result stores none.
     func buildAlleleRows() -> [[String]] {
         guard let result else { return [] }
         var rows: [[String]] = []
@@ -334,9 +341,10 @@ struct LabKeyExporter {
                     sample.sample,
                     call.genotype,
                     call.locusGroup,
-                    String(call.sampleUniqueRetainedReads ?? call.passedUniqueReads),
                     String(call.passedUniqueReads),
-                    String(call.passedAlignments)
+                    String(call.passedUniqueReads),
+                    String(call.passedAlignments),
+                    call.sampleUniqueRetainedReads.map { String($0) } ?? ""
                 ])
             }
         }
