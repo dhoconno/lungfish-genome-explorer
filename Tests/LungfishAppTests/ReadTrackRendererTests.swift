@@ -2048,6 +2048,19 @@ final class ReadTrackRendererTests: XCTestCase {
         )
     }
 
+    /// TT-NO-REFERENCE-WORDS-NO-STEP. A TaxTriage result made before TAXTRIAGE-REF-FASTA lost the references its alignment
+    /// needs, and neither of the two steps above brings them back, so the tooltip also says what to try for such a result.
+    /// The badge is every alignment viewer's, so the step names TaxTriage results and leaves the other two standing.
+    func testNoReferenceBadgeTooltipSaysToRunTaxTriageAgain() {
+        XCTAssertTrue(
+            ReadTrackRenderer.noReferenceBadgeTooltip.hasSuffix(
+                " For a TaxTriage result, an earlier version of Lungfish may have deleted its references after the run. "
+                    + "Run TaxTriage again on its samples in this version, which keeps them."
+            ),
+            ReadTrackRenderer.noReferenceBadgeTooltip
+        )
+    }
+
     func testBadgeAbsentWhenReferenceLoaded() {
         XCTAssertFalse(ReadTrackRenderer.shouldShowNoReferenceBadge(hasReference: true, hasMDTags: false))
     }
