@@ -246,6 +246,10 @@ public final class FASTQMetadataDrawerView: NSView, NSTableViewDataSource, NSTab
     private var demuxSetupConstraints: [NSLayoutConstraint] = []
     private var primerTrimConstraints: [NSLayoutConstraint] = []
     private var dedupConstraints: [NSLayoutConstraint] = []
+    /// Keeps Add clear of the tabs while it shows (sweep 2026-11-28, P2), so hidden buttons never truncate Save.
+    private lazy var addButtonClearOfTabs = addButton.leadingAnchor.constraint(
+        greaterThanOrEqualTo: tabControl.trailingAnchor, constant: 10
+    )
     private var isDemuxAdvancedEnabled = false
 
     public init(delegate: FASTQMetadataDrawerViewDelegate? = nil) {
@@ -967,6 +971,31 @@ public final class FASTQMetadataDrawerView: NSView, NSTableViewDataSource, NSTab
     }
 
     private func setupConstraints() {
+        // Top row (sweep 2026-11-28, P2): the buttons keep clear of the tabs and of the preferred-set popup. The popup
+        // gives up width first, from 230 down to 60, then Save, the longest title, truncates down to 60. Each of these
+        // sits below the viewer pane's holding priority (250): a row too short even then crowds as before, and never
+        // widens the pane or the window.
+        preferredSetPopup.setContentCompressionResistancePriority(NSLayoutConstraint.Priority(200), for: .horizontal)
+        preferredSetPopup.setContentHuggingPriority(NSLayoutConstraint.Priority(200), for: .horizontal)
+        saveButton.setContentCompressionResistancePriority(NSLayoutConstraint.Priority(247), for: .horizontal)
+        saveButton.lineBreakMode = .byTruncatingTail
+        let popupWidth = preferredSetPopup.widthAnchor.constraint(equalToConstant: 230)
+        popupWidth.priority = NSLayoutConstraint.Priority(220)
+        let minWidths = [
+            preferredSetPopup.widthAnchor.constraint(greaterThanOrEqualToConstant: 60),
+            saveButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 60),
+        ]
+        minWidths.forEach { $0.priority = NSLayoutConstraint.Priority(249) }
+        let saveClearOfTabs = saveButton.leadingAnchor.constraint(
+            greaterThanOrEqualTo: tabControl.trailingAnchor, constant: 10
+        )
+        let popupClearOfAdd = addButton.leadingAnchor.constraint(
+            greaterThanOrEqualTo: preferredSetPopup.trailingAnchor, constant: 8
+        )
+        for spacing in [saveClearOfTabs, popupClearOfAdd, addButtonClearOfTabs] {
+            spacing.priority = NSLayoutConstraint.Priority(248)
+        }
+
         // Common/fixed constraints
         NSLayoutConstraint.activate([
             drawerDivider.topAnchor.constraint(equalTo: topAnchor),
@@ -986,7 +1015,7 @@ public final class FASTQMetadataDrawerView: NSView, NSTableViewDataSource, NSTab
             preferredSetLabel.centerYAnchor.constraint(equalTo: headerBar.centerYAnchor),
 
             preferredSetPopup.leadingAnchor.constraint(equalTo: preferredSetLabel.trailingAnchor, constant: 6),
-            preferredSetPopup.widthAnchor.constraint(equalToConstant: 230),
+            popupWidth,
             preferredSetPopup.centerYAnchor.constraint(equalTo: headerBar.centerYAnchor),
 
             saveButton.trailingAnchor.constraint(equalTo: headerBar.trailingAnchor),
@@ -1007,10 +1036,12 @@ public final class FASTQMetadataDrawerView: NSView, NSTableViewDataSource, NSTab
             statusLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
             statusLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
             statusLabel.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -6),
-        ])
+            saveClearOfTabs,
+        ] + minWidths)
 
         // Samples tab constraints (main table fills content area)
         samplesConstraints = [
+            popupClearOfAdd,
             scrollView.topAnchor.constraint(equalTo: headerBar.bottomAnchor, constant: 6),
             scrollView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
             scrollView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
@@ -1136,6 +1167,7 @@ public final class FASTQMetadataDrawerView: NSView, NSTableViewDataSource, NSTab
             NSLayoutConstraint.activate(dedupConstraints)
             refreshDedupControls()
         }
+        addButtonClearOfTabs.isActive = !addButton.isHidden
     }
 
     // MARK: - Column Rebuild
