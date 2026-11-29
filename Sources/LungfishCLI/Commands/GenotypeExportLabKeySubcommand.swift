@@ -184,8 +184,7 @@ struct LabKeyExporter {
                 label: "allele_read_counts",
                 header: [
                     "animal_id", "gs_id", "allele", "locus_group",
-                    "unique_reads", "passed_unique_reads", "passed_alignments",
-                    "sample_unique_retained_reads"
+                    "unique_reads", "passed_unique_reads", "passed_alignments"
                 ],
                 rows: alleleRows
             ),
@@ -329,8 +328,8 @@ struct LabKeyExporter {
 
     /// LabKey reads `unique_reads` as the reads supporting the allele, so it
     /// holds the allele's own count, the same as `passed_unique_reads`. The
-    /// sample's retained unique reads, the same on each of its rows, go in
-    /// `sample_unique_retained_reads`, empty (NULL) when the result stores none.
+    /// sample's retained unique reads stay in the genotype result and are not
+    /// part of this file.
     func buildAlleleRows() -> [[String]] {
         guard let result else { return [] }
         var rows: [[String]] = []
@@ -343,8 +342,7 @@ struct LabKeyExporter {
                     call.locusGroup,
                     String(call.passedUniqueReads),
                     String(call.passedUniqueReads),
-                    String(call.passedAlignments),
-                    call.sampleUniqueRetainedReads.map { String($0) } ?? ""
+                    String(call.passedAlignments)
                 ])
             }
         }
