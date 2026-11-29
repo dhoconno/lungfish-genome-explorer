@@ -99,6 +99,14 @@ extension ExecutorRunAdoption {
         _ record: ExecutorRunRecord, plan: ExecutionPlan, counting: [Int], route: PlanPipelineRoute
     ) throws(ExecutorAdoptRefusal) {
         let scoring = route.settings["alignmentScoring"]
+        // The planner writes none or errorModel, so another value is a plan that was edited. It is never read as none.
+        if let scoring, scoring != "none", scoring != "errorModel" {
+            throw refusal(
+                "pipeline.route.settings",
+                "The plan states alignmentScoring as \(scoring), which is none of the values the adopt reads. A plan states "
+                    + "none or errorModel, or no alignmentScoring."
+            )
+        }
         let wanted = scoring == "errorModel"
         let stated = scoring.map { "the plan states alignmentScoring as \($0)" } ?? "the plan states no alignmentScoring"
         for index in counting {
