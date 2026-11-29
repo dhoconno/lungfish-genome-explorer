@@ -56,7 +56,8 @@ final class AffectedResultsDEMUXDUALFORMTests: XCTestCase {
         XCTAssertEqual(ids(4192, swap), all, "2026.8.1")
         XCTAssertEqual(ids(12972, swap), all, "Stable 2026.11.7")
         XCTAssertEqual(ids(13672, swap), ["DEMUX-DUAL-UNANCHORED", "DEMUX-DUAL-FORM"], "Preview 2026.11.11")
-        XCTAssertEqual(ids(13764, swap), ["DEMUX-DUAL-FORM"], "Preview 2026.11.12")
+        XCTAssertEqual(ids(13764, swap), ["DEMUX-DUAL-UNANCHORED", "DEMUX-DUAL-FORM"],
+                       "Preview 2026.11.12, which kept a run searched anywhere (DEMUX-DUAL-KEPT-NO-WARNING)")
         XCTAssertEqual(ids(13765, swap), [])
         for kind in AffectedResultKind.allCases where kind != swap {
             XCTAssertFalse(ids(13764, kind).contains(row.backlogID), "\(kind)")

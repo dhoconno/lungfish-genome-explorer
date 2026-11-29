@@ -411,8 +411,8 @@ public enum AffectedResults {
             fixCommit: "0721d9182"
         ),
         AffectedResultRow(
-            backlogID: "BLAST-ESVIRITU-FIRST-WORD", kinds: [.esViritu], firstBuild: 511, lastBuild: 13672,
-            sentence: "A BLAST check of an EsViritu row judged by organism names could count a read as supporting "
+            backlogID: "BLAST-ESVIRITU-FIRST-WORD", kinds: [.esViritu, .taxTriage, .naoMgs], firstBuild: 511, lastBuild: 13672,
+            sentence: "A BLAST check of a row with no tax ID, judged by organism names, could count a read as supporting "
                 + "when its best match was another virus whose name starts with the same word.",
             whatToDo: "Run Verify with BLAST… again.",
             fixCommit: "3c943cb8a"

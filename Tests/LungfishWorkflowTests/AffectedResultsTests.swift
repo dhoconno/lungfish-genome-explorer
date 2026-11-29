@@ -71,8 +71,8 @@ final class AffectedResultsTests: XCTestCase {
         XCTAssertTrue(holdsBAMFit(2979))
         XCTAssertTrue(holdsBAMFit(12859), "Preview 2026.11.5, the last build without the fix")
         XCTAssertFalse(holdsBAMFit(12860))
-        XCTAssertEqual(ids(12962, .taxTriage), [], "Preview 2026.11.6 holds every TaxTriage fix")
-        XCTAssertEqual(ids(12972, .taxTriage), [], "Stable 2026.11.7 holds every TaxTriage fix")
+        XCTAssertEqual(ids(12962, .taxTriage), ["BLAST-ESVIRITU-FIRST-WORD"], "Preview 2026.11.6 lacks only the BLAST first-word fix")
+        XCTAssertEqual(ids(12972, .taxTriage), ["BLAST-ESVIRITU-FIRST-WORD"], "Stable 2026.11.7 lacks only the BLAST first-word fix")
         XCTAssertFalse(ids(11610, .nvd).contains("NVD-UNIQUE-READS-DOUBLE-COUNT"), "that row ends at Stable 2026.10.27")
         XCTAssertTrue(ids(11609, .nvd).contains("NVD-UNIQUE-READS-DOUBLE-COUNT"))
     }
@@ -108,7 +108,7 @@ final class AffectedResultsTests: XCTestCase {
 
         var current = ProvenanceEnvelope.fixture()
         current.runtimeIdentity = ProvenanceRuntimeIdentity(appVersion: "Lungfish 2026.11.7 (12972)")
-        XCTAssertEqual(olderRows(AffectedResults.rows(for: current, kind: .taxTriage).map(\.backlogID)), [])
+        XCTAssertEqual(olderRows(AffectedResults.rows(for: current, kind: .taxTriage).map(\.backlogID)), ["BLAST-ESVIRITU-FIRST-WORD"])
 
         var dev = ProvenanceEnvelope.fixture()
         dev.runtimeIdentity = ProvenanceRuntimeIdentity(appVersion: "Lungfish 2026.11.7 (dev)")
@@ -552,12 +552,12 @@ final class AffectedResultsTests: XCTestCase {
             workflow: "lungfish.taxtriage.run", tool: "lungfish-cli", toolVersion: "2026.11.5", version: "2026.11.5",
             steps: [pipeline]
         )
-        XCTAssertEqual(olderRows(backlogIDs(preview, .taxTriage)), ["BUILDDB-BAM-FIT"], "TTREADS was fixed in 2026.11.1")
+        XCTAssertEqual(olderRows(backlogIDs(preview, .taxTriage)), ["BUILDDB-BAM-FIT", "BLAST-ESVIRITU-FIRST-WORD"], "TTREADS was fixed in 2026.11.1")
         let fixed = try writtenRecord(
             workflow: "lungfish.taxtriage.run", tool: "lungfish-cli", toolVersion: "2026.11.6", version: "2026.11.6",
             steps: [pipeline]
         )
-        XCTAssertEqual(olderRows(backlogIDs(fixed, .taxTriage)), [], "Preview 2026.11.6 holds every TaxTriage fix")
+        XCTAssertEqual(olderRows(backlogIDs(fixed, .taxTriage)), ["BLAST-ESVIRITU-FIRST-WORD"], "Preview 2026.11.6 lacks only the BLAST first-word fix")
     }
 
     func testAnAssemblyRecordMatchesByItsVersion() throws {

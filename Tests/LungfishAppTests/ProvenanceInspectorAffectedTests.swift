@@ -149,7 +149,9 @@ final class ProvenanceInspectorAffectedTests: XCTestCase {
         for appVersion in ["Lungfish 2026.11.7 (12972)", "Lungfish 2026.11.7 (dev)", "Lungfish 2026.11.7"] {
             let model = model(build: appVersion)
             apply(model,item(.taxTriageResult))
-            XCTAssertEqual(olderRows(shown(model)), [], appVersion)
+            // BLAST-AFFECTED-ROW-ESVIRITU-ONLY (BIO-a): Stable 2026.11.7 lacks the first-word fix of a BLAST check.
+            let firstWord = AffectedResults.rows.filter { $0.backlogID == "BLAST-ESVIRITU-FIRST-WORD" }.map(\.words)
+            XCTAssertEqual(olderRows(shown(model)), appVersion.hasSuffix("(12972)") ? firstWord : [], appVersion)
         }
     }
 
