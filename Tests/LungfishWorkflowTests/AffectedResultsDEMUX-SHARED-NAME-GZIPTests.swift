@@ -48,7 +48,9 @@ final class AffectedResultsDEMUXSHAREDNAMEGZIPTests: XCTestCase {
         XCTAssertTrue(AffectedResults.publishedReleases.contains(.init("2026.11.12", 13764)))
         XCTAssertEqual(row.sentence, "This run searched for pairs of barcodes, and the build that ran it could leave out all "
                        + "the reads of a sample without a warning and count only the reads it kept.")
-        XCTAssertEqual(row.whatToDo, "Run it again in this version.")
+        // DEMUX-AFFECTED-NO-REDO-DOWNSTREAM: what was made from a sample file that lost its reads stays wrong.
+        XCTAssertEqual(row.whatToDo, "Run it again in this version, then redo what was made from its sample files, such "
+                       + "as mappings, assemblies and counts.")
         // The kind is a narrower `fastqDemultiplex`, so a record up to Stable 2026.11.7 keeps the sentence of
         // DEMUX-GROUPED-DROPS-INPUTS beside this one.
         XCTAssertEqual(ids(4191, shared), ["DEMUX-GROUPED-DROPS-INPUTS"], "a build before 2026.8.1")

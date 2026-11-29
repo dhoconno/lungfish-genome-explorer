@@ -49,7 +49,9 @@ final class AffectedResultsDEMUXLINKEDOFFSETSHIFTTests: XCTestCase {
         // BIO-SHARED-NAME-GZIP item 3: such a run's gzip outputs could also lose all the reads of a sample.
         XCTAssertEqual(row.sentence, "This run searched for dual indexes set in from the read ends, and the build that ran it "
                        + "could place some reads in another sample or leave out all the reads of a sample without a warning.")
-        XCTAssertEqual(row.whatToDo, "Run it again in this version.")
+        // DEMUX-AFFECTED-NO-REDO-DOWNSTREAM: what was made from a sample file that held another sample's reads stays wrong.
+        XCTAssertEqual(row.whatToDo, "Run it again in this version, then redo what was made from its sample files, such "
+                       + "as mappings, assemblies and counts.")
         // The kind is a narrower `fastqDemultiplex`, so a record up to Stable 2026.11.7 keeps the sentence of
         // DEMUX-GROUPED-DROPS-INPUTS beside this one.
         XCTAssertEqual(ids(4191, linked), ["DEMUX-GROUPED-DROPS-INPUTS"], "a build before 2026.8.1")
