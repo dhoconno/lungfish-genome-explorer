@@ -46,7 +46,7 @@ final class DemultiplexDrawerWordsTests: XCTestCase {
     func testDemuxTabSaveSaysDemultiplexRunsThePlan() throws {
         let drawer = FASTQMetadataDrawerView()
         drawer.selectDemuxTab()
-        // Its title reads "Save" or "Save to Project Dataset" as the drawer's state changes, its label does not.
+        // Its title reads "Save" on every tab (review W2-5-UX R4); the test finds it by its label.
         try XCTUnwrap(button(in: drawer) { $0.accessibilityLabel() == "Save metadata" }).performClick(nil)
         let words = texts(in: drawer)
         XCTAssertFalse(words.contains { $0.contains("No demultiplexing run reads this plan") }, "\(words)")

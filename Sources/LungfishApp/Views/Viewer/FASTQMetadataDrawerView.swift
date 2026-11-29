@@ -250,6 +250,11 @@ public final class FASTQMetadataDrawerView: NSView, NSTableViewDataSource, NSTab
     private lazy var addButtonClearOfTabs = addButton.leadingAnchor.constraint(
         greaterThanOrEqualTo: tabControl.trailingAnchor, constant: 10
     )
+    /// The Samples tab's header is two fixed rows, its buttons under the tabs (backlog-zero W2-5, UX-a). Under 447 pt the
+    /// `Preferred Set:` label hides and the kit popup follows the tabs.
+    private lazy var headerBarHeight = headerBar.heightAnchor.constraint(equalToConstant: 28)
+    private lazy var popupAfterLabel = preferredSetPopup.leadingAnchor.constraint(equalTo: preferredSetLabel.trailingAnchor, constant: 6)
+    private lazy var popupAfterTabs = preferredSetPopup.leadingAnchor.constraint(equalTo: tabControl.trailingAnchor, constant: 8)
     private var isDemuxAdvancedEnabled = false
 
     public init(delegate: FASTQMetadataDrawerViewDelegate? = nil) {
@@ -971,13 +976,15 @@ public final class FASTQMetadataDrawerView: NSView, NSTableViewDataSource, NSTab
     }
 
     private func setupConstraints() {
-        // Top row (sweep 2026-11-28, P2): the buttons keep clear of the tabs and of the preferred-set popup. The popup
-        // gives up width first, from 230 down to 60, then Save, the longest title, truncates down to 60. Each of these
+        // Top row (sweep 2026-11-28, P2): the buttons keep clear of the tabs, and the preferred-set popup of the row's end.
+        // The popup gives up width first, from 230 down to 60, then Save truncates down to 60. Each of these
         // sits below the viewer pane's holding priority (250): a row too short even then crowds as before, and never
         // widens the pane or the window.
         preferredSetPopup.setContentCompressionResistancePriority(NSLayoutConstraint.Priority(200), for: .horizontal)
         preferredSetPopup.setContentHuggingPriority(NSLayoutConstraint.Priority(200), for: .horizontal)
         saveButton.setContentCompressionResistancePriority(NSLayoutConstraint.Priority(247), for: .horizontal)
+        // Below the 60 pt floor's 249, so the one-word `Save` keeps the 60 pt the rows are counted with (W2-5).
+        saveButton.setContentHuggingPriority(NSLayoutConstraint.Priority(248), for: .horizontal)
         saveButton.lineBreakMode = .byTruncatingTail
         let popupWidth = preferredSetPopup.widthAnchor.constraint(equalToConstant: 230)
         popupWidth.priority = NSLayoutConstraint.Priority(220)
@@ -989,10 +996,8 @@ public final class FASTQMetadataDrawerView: NSView, NSTableViewDataSource, NSTab
         let saveClearOfTabs = saveButton.leadingAnchor.constraint(
             greaterThanOrEqualTo: tabControl.trailingAnchor, constant: 10
         )
-        let popupClearOfAdd = addButton.leadingAnchor.constraint(
-            greaterThanOrEqualTo: preferredSetPopup.trailingAnchor, constant: 8
-        )
-        for spacing in [saveClearOfTabs, popupClearOfAdd, addButtonClearOfTabs] {
+        let popupInRow = headerBar.trailingAnchor.constraint(greaterThanOrEqualTo: preferredSetPopup.trailingAnchor)
+        for spacing in [saveClearOfTabs, popupInRow, addButtonClearOfTabs] {
             spacing.priority = NSLayoutConstraint.Priority(248)
         }
 
@@ -1006,32 +1011,33 @@ public final class FASTQMetadataDrawerView: NSView, NSTableViewDataSource, NSTab
             headerBar.topAnchor.constraint(equalTo: drawerDivider.bottomAnchor, constant: 2),
             headerBar.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
             headerBar.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
-            headerBar.heightAnchor.constraint(equalToConstant: 28),
+            headerBarHeight,
 
+            // Row 1 is the bar's top 28 pt. The buttons sit in its last 28 pt: row 1 on a one-row tab, row 2 on Samples.
             tabControl.leadingAnchor.constraint(equalTo: headerBar.leadingAnchor),
-            tabControl.centerYAnchor.constraint(equalTo: headerBar.centerYAnchor),
+            tabControl.centerYAnchor.constraint(equalTo: headerBar.topAnchor, constant: 14),
 
             preferredSetLabel.leadingAnchor.constraint(equalTo: tabControl.trailingAnchor, constant: 10),
-            preferredSetLabel.centerYAnchor.constraint(equalTo: headerBar.centerYAnchor),
+            preferredSetLabel.centerYAnchor.constraint(equalTo: tabControl.centerYAnchor),
 
-            preferredSetPopup.leadingAnchor.constraint(equalTo: preferredSetLabel.trailingAnchor, constant: 6),
+            popupAfterLabel,
             popupWidth,
-            preferredSetPopup.centerYAnchor.constraint(equalTo: headerBar.centerYAnchor),
+            preferredSetPopup.centerYAnchor.constraint(equalTo: tabControl.centerYAnchor),
 
             saveButton.trailingAnchor.constraint(equalTo: headerBar.trailingAnchor),
-            saveButton.centerYAnchor.constraint(equalTo: headerBar.centerYAnchor),
+            saveButton.centerYAnchor.constraint(equalTo: headerBar.bottomAnchor, constant: -14),
 
             exportButton.trailingAnchor.constraint(equalTo: saveButton.leadingAnchor, constant: -6),
-            exportButton.centerYAnchor.constraint(equalTo: headerBar.centerYAnchor),
+            exportButton.centerYAnchor.constraint(equalTo: saveButton.centerYAnchor),
 
             importButton.trailingAnchor.constraint(equalTo: exportButton.leadingAnchor, constant: -6),
-            importButton.centerYAnchor.constraint(equalTo: headerBar.centerYAnchor),
+            importButton.centerYAnchor.constraint(equalTo: saveButton.centerYAnchor),
 
             removeButton.trailingAnchor.constraint(equalTo: importButton.leadingAnchor, constant: -6),
-            removeButton.centerYAnchor.constraint(equalTo: headerBar.centerYAnchor),
+            removeButton.centerYAnchor.constraint(equalTo: saveButton.centerYAnchor),
 
             addButton.trailingAnchor.constraint(equalTo: removeButton.leadingAnchor, constant: -6),
-            addButton.centerYAnchor.constraint(equalTo: headerBar.centerYAnchor),
+            addButton.centerYAnchor.constraint(equalTo: saveButton.centerYAnchor),
 
             statusLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
             statusLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
@@ -1041,7 +1047,7 @@ public final class FASTQMetadataDrawerView: NSView, NSTableViewDataSource, NSTab
 
         // Samples tab constraints (main table fills content area)
         samplesConstraints = [
-            popupClearOfAdd,
+            popupInRow,
             scrollView.topAnchor.constraint(equalTo: headerBar.bottomAnchor, constant: 6),
             scrollView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
             scrollView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
@@ -1124,7 +1130,7 @@ public final class FASTQMetadataDrawerView: NSView, NSTableViewDataSource, NSTab
         removeButton.isHidden = true
         importButton.isHidden = true
         exportButton.isHidden = true
-        saveButton.title = "Save to Project Dataset"
+        saveButton.title = "Save"
         saveButton.toolTip = "Save demux settings, custom kits, and primer-trim metadata with this project dataset only"
         importButton.title = "Import CSV"
         exportButton.title = "Export CSV"
@@ -1132,7 +1138,6 @@ public final class FASTQMetadataDrawerView: NSView, NSTableViewDataSource, NSTab
         switch activeTab {
         case .samples:
             scrollView.isHidden = false
-            preferredSetLabel.isHidden = false
             preferredSetPopup.isHidden = false
             addButton.isHidden = false
             removeButton.isHidden = false
@@ -1167,7 +1172,25 @@ public final class FASTQMetadataDrawerView: NSView, NSTableViewDataSource, NSTab
             NSLayoutConstraint.activate(dedupConstraints)
             refreshDedupControls()
         }
-        addButtonClearOfTabs.isActive = !addButton.isHidden
+        addButtonClearOfTabs.isActive = !addButton.isHidden && activeTab != .samples
+        headerBarHeight.constant = activeTab == .samples ? 56 : 28
+        fitPreferredSetLabel()
+    }
+
+    public override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        fitPreferredSetLabel()
+    }
+
+    /// Row 1 of the Samples tab holds the tabs, the label and the popup at its 60 pt floor from 447 pt. Below that the
+    /// label hides, and the popup's tooltip and accessibility label still name it.
+    private func fitPreferredSetLabel() {
+        guard preferredSetLabel.superview != nil else { return }
+        let hide = activeTab != .samples || bounds.width < 447
+        guard preferredSetLabel.isHidden != hide || popupAfterLabel.isActive == hide else { return }
+        preferredSetLabel.isHidden = hide
+        NSLayoutConstraint.deactivate([hide ? popupAfterLabel : popupAfterTabs])
+        NSLayoutConstraint.activate([hide ? popupAfterTabs : popupAfterLabel])
     }
 
     // MARK: - Column Rebuild
@@ -1251,6 +1274,7 @@ public final class FASTQMetadataDrawerView: NSView, NSTableViewDataSource, NSTab
             preferredSetPopup.selectItem(at: 0)
             preferredBarcodeSetID = preferredSetIDByPopupIndex[0]
         }
+        preferredSetPopup.toolTip = "Preferred Set: \(preferredSetPopup.titleOfSelectedItem ?? "")"
     }
 
     // MARK: - Step Kit Popup
@@ -1896,6 +1920,7 @@ public final class FASTQMetadataDrawerView: NSView, NSTableViewDataSource, NSTab
 
     @objc private func preferredSetChanged(_ sender: NSPopUpButton) {
         preferredBarcodeSetID = preferredSetIDByPopupIndex[sender.indexOfSelectedItem]
+        sender.toolTip = "Preferred Set: \(sender.titleOfSelectedItem ?? "")"
     }
 
     @objc private func addClicked(_ sender: NSButton) {
@@ -2040,7 +2065,7 @@ public final class FASTQMetadataDrawerView: NSView, NSTableViewDataSource, NSTab
                     self.ensureSingleDemuxStep()
                     self.demuxSteps[0].barcodeKitID = set.id
                     self.refreshStepDetail()
-                    self.statusLabel.stringValue = "Imported custom barcode kit '\(set.displayName)'. Save to Project Dataset to persist it in this project."
+                    self.statusLabel.stringValue = "Imported custom barcode kit '\(set.displayName)'. Press Save to keep it with this project dataset."
                     self.notifyDemuxPlanChanged()
                 } catch {
                     self.statusLabel.stringValue = "Custom kit import failed: \(error.localizedDescription)"
@@ -2065,7 +2090,7 @@ public final class FASTQMetadataDrawerView: NSView, NSTableViewDataSource, NSTab
         rebuildStepKitPopup()
         demuxSteps[0].barcodeKitID = allKits.first?.id ?? ""
         refreshStepDetail()
-        statusLabel.stringValue = "Removed custom barcode kit '\(removed.displayName)'. Save to Project Dataset to persist the removal in this project."
+        statusLabel.stringValue = "Removed custom barcode kit '\(removed.displayName)'. Press Save to keep the removal with this project dataset."
         notifyDemuxPlanChanged()
     }
 

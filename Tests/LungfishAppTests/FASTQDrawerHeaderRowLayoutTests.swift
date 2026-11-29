@@ -231,7 +231,7 @@ final class FASTQDrawerHeaderRowLayoutTests: XCTestCase {
             select()
             drawer.layoutSubtreeIfNeeded()
             XCTAssertEqual(drawer.frame.width, 655, accuracy: 0.5, "the \(tab) tab widened the drawer")
-            // The preferred-set popup and Save, the longest title, are the controls meant to give up width, and
+            // The preferred-set popup and Save are the controls meant to give up width, and
             // Save keeps 60 pt.
             for case let button as NSButton in row.subviews where !button.isHidden && !(button is NSPopUpButton) {
                 let floor = button.accessibilityLabel() == "Save metadata" ? 60 : button.intrinsicContentSize.width
