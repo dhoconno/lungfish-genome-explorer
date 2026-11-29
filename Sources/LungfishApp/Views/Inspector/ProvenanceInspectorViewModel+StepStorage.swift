@@ -14,6 +14,8 @@ import LungfishWorkflow
 /// - Compression level gives the level that took effect and, on a `clumpify.sh` or compress step, what became of the
 ///   level the import chose (N3-4a to N3-4c).
 /// - Clumpify groups gives clumpify's group count, on `clumpify.sh` steps only (N3-5a to N3-5c).
+/// - Poly-G trimming gives Trim Galore's effective `poly_g` from its report, on `trim_galore` steps only
+///   (IMPORT-POLYG-AUTO, ruling R1-BIO of 2026-11-16).
 ///
 /// A line shows only when the step's record holds its field, so a record written before C4 shows as it did, and none
 /// is a warning. Clumpify's memory lines stay in the record and add no line.
@@ -24,12 +26,14 @@ struct ProvenanceStepStorageDisplay: Equatable, Sendable {
         case compressedBy
         case compressionLevel
         case clumpifyGroups
+        case polyGTrimming
 
         var label: String {
             switch self {
             case .compressedBy: return "Compressed by"
             case .compressionLevel: return "Compression level"
             case .clumpifyGroups: return "Clumpify groups"
+            case .polyGTrimming: return "Poly-G trimming"
             }
         }
 
@@ -39,6 +43,7 @@ struct ProvenanceStepStorageDisplay: Equatable, Sendable {
             case .compressedBy: return "provenance-step-compressed-by"
             case .compressionLevel: return "provenance-step-compression-level"
             case .clumpifyGroups: return "provenance-step-clumpify-groups"
+            case .polyGTrimming: return "provenance-step-poly-g-trimming"
             }
         }
     }
@@ -46,6 +51,7 @@ struct ProvenanceStepStorageDisplay: Equatable, Sendable {
     let compressedBy: String?
     let compressionLevel: String?
     let clumpifyGroups: String?
+    let polyGTrimming: String?
 
     /// The lines `step` of `envelope` adds, or nil when its record holds none of their fields.
     init?(_ step: ProvenanceStep, in envelope: ProvenanceEnvelope) {
@@ -65,10 +71,14 @@ struct ProvenanceStepStorageDisplay: Equatable, Sendable {
         let compressedBy = writer.map { Self.writerText($0, toolName: toolName, toolVersion: toolVersion) }
         let compressionLevel = Self.levelText(level, writer: writer, toolName: toolName, chosen: chosenLevel)
         let clumpifyGroups = toolName == "clumpify.sh" && holdsStorageFields ? Self.groupsText(groups) : nil
-        guard compressedBy != nil || compressionLevel != nil || clumpifyGroups != nil else { return nil }
+        let polyGTrimming = Self.polyGText(toolName: toolName, options: options)
+        guard compressedBy != nil || compressionLevel != nil || clumpifyGroups != nil || polyGTrimming != nil else {
+            return nil
+        }
         self.compressedBy = compressedBy
         self.compressionLevel = compressionLevel
         self.clumpifyGroups = clumpifyGroups
+        self.polyGTrimming = polyGTrimming
     }
 
     /// The text of `line`, or nil when the line does not show.
@@ -77,7 +87,18 @@ struct ProvenanceStepStorageDisplay: Equatable, Sendable {
         case .compressedBy: return compressedBy
         case .compressionLevel: return compressionLevel
         case .clumpifyGroups: return clumpifyGroups
+        case .polyGTrimming: return polyGTrimming
         }
+    }
+
+    /// On or Off from a Trim Galore step's `poly_g`, the effective state its report names, and Not recorded for a step
+    /// that records the report's fields (`storageReadRemoval`) without it. A step that records neither adds no line.
+    private static func polyGText(toolName: String, options: [String: ParameterValue]) -> String? {
+        guard toolName == "trim_galore", options["poly_g"] != nil || options["storageReadRemoval"] != nil else {
+            return nil
+        }
+        guard case .boolean(let trimmed)? = options["poly_g"] else { return "Not recorded" }
+        return trimmed ? "On" : "Off"
     }
 
     /// The level the import chose, as its record states it (fast, balanced or maximum).
