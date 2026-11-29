@@ -45,6 +45,7 @@ public final class RNASeqSingleCellViewController: NSViewController {
         document.addSubview(summaryStack)
         let top = NSScrollView()
         top.hasVerticalScroller = true
+        top.hasHorizontalScroller = true
         top.drawsBackground = false
         top.documentView = document
         NSLayoutConstraint.activate([
@@ -52,7 +53,8 @@ public final class RNASeqSingleCellViewController: NSViewController {
             summaryStack.leadingAnchor.constraint(equalTo: document.leadingAnchor),
             summaryStack.trailingAnchor.constraint(equalTo: document.trailingAnchor),
             summaryStack.bottomAnchor.constraint(equalTo: document.bottomAnchor),
-            document.widthAnchor.constraint(equalTo: top.contentView.widthAnchor),
+            // At least the pane's width, and wider when many samples make the summary wider, which then scrolls sideways.
+            document.widthAnchor.constraint(greaterThanOrEqualTo: top.contentView.widthAnchor),
         ])
 
         cellsTable.setAccessibilityIdentifier("rnaseq-sc-cells")
@@ -164,7 +166,8 @@ public final class RNASeqSingleCellViewController: NSViewController {
         summaryStack.addArrangedSubview(Self.heading("Quality"))
         if let quality = summary.quality {
             // One row for each metric and one column for each sample. Side by side, the 20 metrics of a Cell Ranger run
-            // are 3,834 pt wide and this pane does not scroll sideways. A value the file leaves null reads Not recorded.
+            // are 3,834 pt wide, so a result of one sample fits and one of many scrolls sideways. A value the file leaves
+            // null reads Not recorded.
             let metrics: [[String]] = quality.columns.enumerated().map { index, name in
                 [name] + quality.rows.map { row in (index < row.values.count ? row.values[index] : nil) ?? RNASeqResultBundle.notRecordedText }
             }
