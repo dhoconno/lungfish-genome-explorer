@@ -64,6 +64,6 @@ final class RNASeqIndexErrorsTests: XCTestCase {
 
         let (words, thrown) = try await runIndex(set: id, storage: storage)
         XCTAssertEqual(thrown as? ExitCode, CLIExitCode.inputError.exitCode, "ended with \(String(describing: thrown))")
-        XCTAssertEqual(words, "Error: salmon is not installed. Install the RNA-seq pack in the Plugin Manager.\n")
+        XCTAssertEqual(words, "Error: salmon is not installed. Install the RNA-Seq Analysis pack on the Packs tab of Plugin Manager.\n")
     }
 }
