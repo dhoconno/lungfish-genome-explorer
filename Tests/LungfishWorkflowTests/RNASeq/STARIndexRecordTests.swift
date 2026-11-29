@@ -358,6 +358,24 @@ extension STARIndexPlanTests {
         XCTAssertTrue(words.contains(target.path) && words.contains("names no run"), words)
     }
 
+    /// STAR-INDEX-RECORD-DAMAGED-NAMES-NO-FILE: a record file that is not JSON, or is JSON of another shape, is refused in words
+    /// that name the file and say to remove it and adopt the index again, where the decoder's own words name no file. A second
+    /// adopt of the index reads the record first, so its refusal names the file too.
+    func testADamagedRecordIsRefusedInWordsThatNameItsFileAndSayToAdoptTheIndexAgain() throws {
+        let record = try JSONDecoder().decode(STARIndexRecord.self, from: Data(Self.bulkRecordBytes.utf8))
+        for damaged in ["{", "{}"] {
+            let (store, target) = try plant(damaged)
+            let read = refusal { _ = try store.find(setID: "set-0001", key: "star-2.7.11b-sa7-sparse2") }
+            let again = refusal { _ = try store.write(record) }
+            for words in [read, again] {
+                for part in [target.path, "Remove that file and adopt the index again."] {
+                    XCTAssertTrue(words.contains(part), "\(part) is missing from: \(words) (the record held \(damaged))")
+                }
+            }
+            XCTAssertEqual(try String(contentsOf: target, encoding: .utf8), damaged, "a refusal leaves the damaged file as it was")
+        }
+    }
+
     // MARK: - The run: the adopt's record, the copy beside it, and what the store refuses (INDEX-PIN)
 
     /// The adopt names the run by the bytes it read and the executor as the run record states it, and writes schema 2.
