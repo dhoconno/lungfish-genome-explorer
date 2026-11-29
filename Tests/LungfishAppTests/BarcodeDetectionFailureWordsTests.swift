@@ -74,4 +74,48 @@ final class BarcodeDetectionFailureWordsTests: XCTestCase {
             XCTAssertTrue(report.nextStep.contains("Custom Definition"), "the next step offers the way out: \(report.nextStep)")
         }
     }
+
+    // Backlog zero lane W2-8, DEMUX-DETECT-FAILURE-WORDS (S3). Every other `DemultiplexError` took the catch-all words,
+    // "Check that the FASTQ file is complete", and so did a FASTQ file outside a project, which the scout refuses with
+    // `ProjectTempError` before any search tool starts. The file is sound in each case, so a check of it changes nothing.
+    private func assertNoFileCheckIsAdvised(
+        _ report: FailureReport, kit: String? = nil, file: StaticString = #filePath, line: UInt = #line
+    ) {
+        XCTAssertFalse(report.nextStep.contains("complete"), "the file is not the cause: \(report.nextStep)", file: file, line: line)
+        XCTAssertFalse(report.whatHappened.contains("stopped"), "nothing stopped: \(report.whatHappened)", file: file, line: line)
+        XCTAssertTrue(report.whatHappened.contains("no barcodes were detected"), report.whatHappened, file: file, line: line)
+        if let kit {
+            XCTAssertTrue(report.whatHappened.contains("\"\(kit)\""), "the body names the kit: \(report.whatHappened)", file: file, line: line)
+        }
+    }
+
+    func testAKitWhoseBarcodesNoneStoodAboveChanceNamesTheKitAndOffersTheKitWayOut() {
+        let report = ViewerFailureReports.detectBarcodes(DemultiplexError.noBarcodeAboveChance(kitName: "K"))
+        assertNoFileCheckIsAdvised(report, kit: "K")
+        XCTAssertTrue(report.whatHappened.contains("chance"), report.whatHappened)
+        XCTAssertTrue(report.nextStep.contains("If you used a different kit"), report.nextStep)
+        XCTAssertTrue(report.nextStep.contains("Custom Definition"), report.nextStep)
+    }
+
+    func testAKitTheChanceCheckCannotJudgeSaysDetectCannotTellItsReadsApartAndSendsThePersonToTheRun() {
+        for error in [
+            DemultiplexError.chanceCheckCannotJudgeKit(kitName: "K"),
+            DemultiplexError.chanceCheckCannotJudgeKitSearchedAnywhere(kitName: "K"),
+            DemultiplexError.chanceCheckCannotJudgeKitPairsSearchedAnywhere(kitName: "K"),
+        ] {
+            let report = ViewerFailureReports.detectBarcodes(error)
+            assertNoFileCheckIsAdvised(report, kit: "K")
+            XCTAssertTrue(report.whatHappened.contains("by chance"), report.whatHappened)
+            XCTAssertTrue(report.nextStep.contains("Run Demultiplex Barcodes from the FASTQ operations dialog"), report.nextStep)
+            XCTAssertTrue(report.nextStep.contains("Show Details has the full message"), report.nextStep)
+        }
+    }
+
+    func testDetectOnAFastqFileOutsideAProjectSaysThatAndOffersAnImport() {
+        let error = ProjectTempError.projectContextRequired(contextURL: URL(fileURLWithPath: "/tmp/reads.fastq"))
+        let report = ViewerFailureReports.detectBarcodes(error)
+        assertNoFileCheckIsAdvised(report)
+        XCTAssertTrue(report.whatHappened.contains("is in a project"), report.whatHappened)
+        XCTAssertTrue(report.nextStep.hasPrefix("Import the FASTQ file into a project"), report.nextStep)
+    }
 }
