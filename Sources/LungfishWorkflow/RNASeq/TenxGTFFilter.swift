@@ -172,7 +172,8 @@ package enum TenxGTFFilter {
         ].compactMap { $0 }
         let one = records.count + genes.count == 1
         return STARIndexError("The GTF that the 10x filter rule \(list.rawValue) makes from derived/genes.gtf holds no exon line "
-            + "for \(parts.joined(separator: " and for ")), so STAR would give \(one ? "it" : "them") no row of features.tsv and "
-            + "count 0. LGE refused the file, and no plan or record was written.")
+            + "for \(parts.joined(separator: " and for ")), so STAR would give \(one ? "it" : "them") no row of features.tsv. "
+            + "Build the set again with this version of Lungfish from the same files. LGE refused the file, and no plan or record "
+            + "was written.")
     }
 }
