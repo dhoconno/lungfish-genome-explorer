@@ -111,8 +111,8 @@ final class TenxGTFFilterTests: XCTestCase {
         }
         let gene = words { $0.contains("\tLGE\texon\t") && $0.contains("gene_id \"ND1\";") }
         XCTAssertEqual(gene, "The GTF that the 10x filter rule mkgtf-3.0.0 makes from derived/genes.gtf holds no exon line for the "
-            + "gene ND1 that LGE gave an exon, so STAR would give it no row of features.tsv and count 0. LGE refused the file, and "
-            + "no plan or record was written.")
+            + "gene ND1 that LGE gave an exon, so STAR would give it no row of features.tsv. Build the set again with this "
+            + "version of Lungfish from the same files. LGE refused the file, and no plan or record was written.")
         let both = words { $0.hasPrefix("\(records[0])\t") || ($0.contains("\tLGE\texon\t") && $0.contains("gene_id \"ND1\";")) }
         XCTAssertTrue(both.contains("holds no exon line for the extra record \(records[0]) and for the gene ND1 that LGE gave an "
             + "exon, so STAR would give them no row"), both)
