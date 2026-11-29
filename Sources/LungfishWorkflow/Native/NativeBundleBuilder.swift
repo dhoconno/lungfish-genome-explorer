@@ -852,13 +852,13 @@ public final class NativeBundleBuilder: ObservableObject {
         let genomeDir = bundleURL.appendingPathComponent("genome")
         let fastaFilename = "sequence.fa"
 
-        // Copy FASTA to bundle first
+        // Parse chromosomes from FASTA, before the copy, so a refused name copies nothing
+        let chromosomes = try parseFASTAForChromosomes(configuration.fastaURL)
+
+        // Copy FASTA to bundle
         let destinationFASTA = genomeDir.appendingPathComponent(fastaFilename)
         try FileManager.default.copyItem(at: configuration.fastaURL, to: destinationFASTA)
         try ThymineAlphabet.normalizeFASTAFile(at: destinationFASTA)
-
-        // Parse chromosomes from FASTA
-        let chromosomes = try parseFASTAForChromosomes(configuration.fastaURL)
 
         var finalFASTAPath = destinationFASTA
 
@@ -1386,6 +1386,12 @@ public final class NativeBundleBuilder: ObservableObject {
 
         if chromosomes.isEmpty {
             throw BundleBuildError.invalidFASTAFormat("No sequences found in FASTA file")
+        }
+
+        // The index keeps one record of a name, and the annotation and BED steps key a dictionary by it (lane N3).
+        var seenNames = Set<String>()
+        if let repeated = chromosomes.first(where: { !seenNames.insert($0.name).inserted }) {
+            throw BundleBuildError.duplicateSequenceName(repeated.name)
         }
 
         return chromosomes

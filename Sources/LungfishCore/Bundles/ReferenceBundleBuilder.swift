@@ -262,6 +262,9 @@ public enum BundleBuildError: Error, LocalizedError, Sendable {
     /// Invalid FASTA file format.
     case invalidFASTAFormat(String)
 
+    /// Two FASTA records share a name, the first word of their headers.
+    case duplicateSequenceName(String)
+
     /// Failed to create bundle directory structure.
     case directoryCreationFailed(URL, String)
 
@@ -309,6 +312,9 @@ public enum BundleBuildError: Error, LocalizedError, Sendable {
             return "Cannot read input file: \(url.lastPathComponent)"
         case .invalidFASTAFormat(let reason):
             return "Invalid FASTA format: \(reason)"
+        case .duplicateSequenceName(let name):
+            return "More than one sequence is named \"\(name)\". A sequence takes its name from the first word "
+                + "of its header line. Make each sequence name unique and try again."
         case .directoryCreationFailed(let url, let reason):
             return "Failed to create directory at \(url.path): \(reason)"
         case .outputBundleAlreadyExists(let url):
@@ -346,6 +352,8 @@ public enum BundleBuildError: Error, LocalizedError, Sendable {
             return "Check file permissions and ensure the file is not locked."
         case .invalidFASTAFormat:
             return "Ensure the file is a valid FASTA format with proper headers."
+        case .duplicateSequenceName:
+            return "Make the first word of each FASTA header unique."
         case .directoryCreationFailed:
             return "Check disk space and write permissions for the output directory."
         case .outputBundleAlreadyExists:
