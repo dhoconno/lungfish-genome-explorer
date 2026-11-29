@@ -37,6 +37,12 @@ extension TaxTriageResultViewController {
             + "To recount them, import the original TaxTriage run folder again, if you still have it."
     }
 
+    /// ``notRecountedWords(samples:)`` for the open database, nil when none is open or it names no sample. Copy Summary
+    /// and the Inspector's Operation Details carry the older counts too, so they say it as the strip does.
+    public var notRecountedNoticeWords: String? {
+        taxTriageDatabase.flatMap { Self.notRecountedWords(samples: Self.notRecountedSamples(in: $0)) }
+    }
+
     /// The words of the strip above the table: the samples not recounted first, since their numbers may be wrong, then
     /// ``controlNoticeWords()``, one to a line. Nil when neither has words, which shuts the strip.
     func noticeStripWords(for db: TaxTriageDatabase) -> String? {

@@ -566,6 +566,8 @@ extension MainSplitViewController {
                     return (sampleId: entry.id, bundleURL: bundleURL)
                 }
             }
+            // The samples a rebuild did not recount, as the strip names them (TT-NOT-RECOUNTED-INSPECTOR).
+            if let words = viewerController.taxTriageViewController?.notRecountedNoticeWords { taxTriageParams["Counts"] = words }
 
             self.inspectorController?.updateBatchOperationDetails(
                 tool: "TaxTriage", parameters: taxTriageParams, timestamp: taxTriageTimestamp, sourceSamples: taxTriageSamples

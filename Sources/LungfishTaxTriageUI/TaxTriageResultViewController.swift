@@ -3206,7 +3206,7 @@ public final class TaxTriageResultViewController: NSViewController, NSSplitViewD
     }
 
     /// Text for Export > Copy Summary: the run summary from the sidecar
-    /// followed, in database mode, by what the view currently shows.
+    /// followed, in database mode, by what the view currently shows and the samples a rebuild did not recount.
     func summaryTextForCopy() -> String? {
         var lines: [String] = []
         if let result = taxTriageResult {
@@ -3224,6 +3224,7 @@ public final class TaxTriageResultViewController: NSViewController, NSSplitViewD
             }.count
             lines.append("High confidence rows: \(high)")
         }
+        if let words = notRecountedNoticeWords { lines.append(words) }
         return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }
 
