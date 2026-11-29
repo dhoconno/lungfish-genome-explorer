@@ -200,8 +200,8 @@ extension DemultiplexingPipeline {
     /// `unassigned` of the reads with no barcode. Cutadapt and the bundle writers name each output after its sample, so a run
     /// of the barcodes S1 and s1 made one bundle S1 that held s1's reads, lost S1's and exited 0 (DEMUX-SHARED-NAME-CASE-FOLD,
     /// PROBE-S row 3). `sample` tells samples apart, so a sheet that gives one sample two barcodes makes one output, and
-    /// `output` is the name the writers give it. The disk folds case as Unicode case folding does and keeps one form of each
-    /// accent, so two names are one when their precomposed forms fold to one string (Codex F1-2nd, `build/lane/foldprobe.py`).
+    /// `output` is the name the writers give it. The key is an approximation of APFS case and normalization folding: it
+    /// precomposes the name and folds its case, so two names are one when those forms are equal (Codex F1-2nd, F1-3rd).
     static func requireOutputNamesApart(_ samples: [(sample: String, name: String, output: String)]) throws {
         var firstByFolded: [String: (sample: String, name: String, output: String)] = [:]
         for entry in samples {
