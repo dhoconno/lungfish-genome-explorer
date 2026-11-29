@@ -240,6 +240,19 @@ extension AffectedResults {
         }
     }
 
+    /// The build of 1349ff499 (2026-09-29), the first commit whose CLI inside the app took the app's build from the app's
+    /// Info.plist. Before it that CLI wrote `Lungfish <version> (dev)` at the root of every record it made, among them the
+    /// analyses the app ran through it, and the last release before it is 2026.9.57 (5806) (AFFECTED-OLDEST-RECORDS-UNNAMED).
+    static let firstBuildWhoseCLIRecordsTheBuild = 5807
+
+    /// Whether `bracket` is the `dev` of a `Lungfish <version> (dev)` root whose version is a published release older than
+    /// ``firstBuildWhoseCLIRecordsTheBuild``, so ``builds(of:)`` reads the root as the bare version (BIO-a). A later `dev`,
+    /// a version never published and a version before CalVer name no build, since an unpackaged process records `dev` too.
+    static func isTheDevOfAnOlderRelease(_ bracket: String, version: String) -> Bool {
+        bracket == "dev"
+            && publishedReleases.contains { $0.version == version && $0.build < firstBuildWhoseCLIRecordsTheBuild }
+    }
+
     /// The step every merge the app ran up to Preview 2026.11.16 recorded (`FastqCommand+Provenance.swift:210`).
     static let fastqMergeCountedStep = "lungfish fastq merge count-duplicates"
     /// The step of a sample a genotyping run reused (`FullLengthONTMHCGenotypingPipeline+Checkpoints.swift:443`). Its argv

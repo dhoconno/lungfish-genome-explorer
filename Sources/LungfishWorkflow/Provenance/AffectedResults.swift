@@ -190,9 +190,9 @@ public enum AffectedResults {
     /// assembly's record, name only the bare `<version>`, and a `lungfish variants call` record names
     /// `lungfish-cli <version>`, which counts as the bare version. A build is believed when its version's builds hold it
     /// (``builds(ofVersion:)``). A bare version takes the build a step of the same version names, which the bundled
-    /// CLI has written since 2026-09-29, and otherwise every build its version names. `dev`, a number its version's
-    /// builds do not hold (an Xcode build stamps 1) and the version every unpackaged process records
-    /// (``LungfishAppVersion/developmentBaseline``) name no packaged build.
+    /// CLI has written since 2026-09-29, and otherwise every build its version names, as does the `dev` of that CLI before
+    /// (``isTheDevOfAnOlderRelease(_:version:)``). Any other `dev`, a number its version's builds do not hold (an Xcode
+    /// build stamps 1) and the baseline every unpackaged process records (``LungfishAppVersion/developmentBaseline``) name none.
     public static func builds(of envelope: ProvenanceEnvelope) -> ClosedRange<Int>? {
         let stepTexts = envelope.steps.flatMap { [$0.runtimeIdentity?.appVersion, $0.toolVersion] }.compactMap { $0 }
         let rootTexts = [envelope.runtimeIdentity.appVersion, envelope.legacyRun?.appVersion]
@@ -201,7 +201,7 @@ public enum AffectedResults {
             return stepTexts.lazy.compactMap { packagedBuild(in: $0) }.first.map { $0...$0 }
         }
         guard let named = parts(of: root) else { return nil }
-        if let bracket = named.build {
+        if let bracket = named.build, !isTheDevOfAnOlderRelease(bracket, version: named.version) {
             guard bracket.allSatisfy({ $0.isASCII && $0.isNumber }), let number = Int(bracket) else { return nil }
             if builds(ofVersion: named.version)?.contains(number) == true { return number...number }
         } else if let build = stepTexts.lazy.compactMap({ packagedBuild(in: $0, version: named.version) }).first {
