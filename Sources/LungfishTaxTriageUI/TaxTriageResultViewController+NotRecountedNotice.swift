@@ -23,17 +23,18 @@ extension TaxTriageResultViewController {
         return samples
     }
 
-    /// The line that names `samples`, which a rebuild did not recount, nil when there are none.
+    /// The line that names `samples`, which a rebuild did not recount, nil when there are none. The key does not record
+    /// which build the carried rows came from, so the reason is one that holds for each (TT-NOT-RECOUNTED-REASON-WORDS).
     static func notRecountedWords(samples: [String]) -> String? {
         guard let last = samples.last else { return nil }
         let names = samples.count == 1 ? last : samples.dropLast().joined(separator: ", ") + " and " + last
         if samples.count == 1 {
             return "Lungfish could not recount \(names) because its report is missing from this result. "
-                + "Its counts are from an earlier build, which may have counted a segmented virus's Reads on its first reference only. "
+                + "Its counts are from an earlier build of this result, whose counting rules this version has changed. "
                 + "To recount it, import the original TaxTriage run folder again, if you still have it."
         }
         return "Lungfish could not recount \(names) because their reports are missing from this result. "
-            + "Their counts are from an earlier build, which may have counted a segmented virus's Reads on its first reference only. "
+            + "Their counts are from an earlier build of this result, whose counting rules this version has changed. "
             + "To recount them, import the original TaxTriage run folder again, if you still have it."
     }
 
