@@ -86,6 +86,8 @@ final class VariantFilterProbeVTests: XCTestCase {
             typedPositions("gene!=BRCA1", in: database), [300],
             "gene!=BRCA1 is the complement of gene=BRCA1, so it keeps v3 alone and lists no BRCA1 record"
         )
+        // V2 guard: GENEINFO TP53:7157 beside ANN TP53 leaves gene!=TP53 too.
+        XCTAssertEqual(typedPositions("gene!=TP53", in: database), [100, 200], "gene!=TP53 lists no TP53 record")
     }
 
     // MARK: - GENEINFO-WHOLE-VALUE
@@ -95,6 +97,9 @@ final class VariantFilterProbeVTests: XCTestCase {
         XCTAssertEqual(typedPositions("gene=BRCA1", in: database), [100, 200], "GENEINFO names BRCA1 on v1 and v2")
         XCTAssertEqual(typedPositions("gene=NBR2", in: database), [200], "the second entry of v2 is NBR2")
         XCTAssertEqual(typedPositions("gene!=BRCA1", in: database), [300], "gene!=BRCA1 keeps v3 alone")
+        // V2 guards: the ruling's `gene!=NBR2` drops v2, and a gene ID is no symbol.
+        XCTAssertEqual(typedPositions("gene!=NBR2", in: database), [100, 300], "gene!=NBR2 drops v2")
+        XCTAssertEqual(typedPositions("gene=672", in: database), [], "672 is BRCA1's gene ID, not a symbol")
         // A key typed in full keeps the whole-value compare.
         XCTAssertEqual(typedPositions("GENEINFO=BRCA1:672", in: database), [100], "a typed full key compares the whole value")
     }
