@@ -98,5 +98,11 @@ final class DemultiplexCheckFailureWordsTests: XCTestCase {
         )
         XCTAssertTrue(words.contains("output holds records that the input does not, after 1 input records"), words)
         XCTAssertTrue(words.contains("Run it again, and if it stops the same way, run it with the 5' Distance and 3' Distance at 0"), words)
+        // W2-8-UX SF3. The message never named "this check", so its tail names the check in its own words.
+        XCTAssertTrue(
+            words.contains("which does not check the placed reads (on the command line, --max-distance-5prime and --max-distance-3prime)"),
+            words
+        )
+        XCTAssertFalse(words.contains("use this check"), "no tail points to a check this message never named: \(words)")
     }
 }

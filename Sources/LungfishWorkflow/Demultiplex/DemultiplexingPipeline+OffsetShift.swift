@@ -697,14 +697,14 @@ struct DemultiplexOffsetShiftPass {
             throw DemultiplexError.outputParsingFailed(
                 "cutadapt's \(leftover.name) output holds records that the input does not, after \(inputRecords) input records. "
                     + "Run it again, and if it stops the same way, run it with the 5' Distance and 3' Distance at 0, which does not "
-                    + "use this check (on the command line, --max-distance-5prime and --max-distance-3prime)."
+                    + "check the placed reads (on the command line, --max-distance-5prime and --max-distance-3prime)."
             )
         }
         guard written == inputRecords else {
             throw DemultiplexError.outputParsingFailed(
                 "checking the placed reads wrote \(written) records where the input holds \(inputRecords). "
                     + "Run it again, and if it stops the same way, run it with the 5' Distance and 3' Distance at 0, which does not "
-                    + "use this check (on the command line, --max-distance-5prime and --max-distance-3prime)."
+                    + "check the placed reads (on the command line, --max-distance-5prime and --max-distance-3prime)."
             )
         }
 
