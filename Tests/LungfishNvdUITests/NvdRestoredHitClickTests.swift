@@ -7,8 +7,8 @@
 // A click on the row that is already selected changes no selection, so `outlineViewSelectionDidChange` never ran and
 // the overview stayed. The outline needs a click action that shows the detail of the one selected row.
 //
-// The test keeps the view of one viewer with its second hit selected, restores it into a second viewer, sends the
-// outline's click action, and reads the words of the detail pane.
+// The test keeps the view of one viewer with its second hit selected, restores it into a second viewer opened on the
+// same result (`NvdMenuFixture`), sends the outline's click action, and reads the words of the detail pane.
 
 import XCTest
 import AppKit
@@ -33,16 +33,15 @@ final class NvdRestoredHitClickTests: XCTestCase {
 
     /// A click on the selected restored hit shows its detail and takes the overview words away.
     func testClickOnTheSelectedRestoredHitShowsItsDetail() throws {
-        let rows = [
-            Self.contigRow(sampleId: "sample-A", qseqid: "NODE_A"),
-            Self.contigRow(sampleId: "sample-B", qseqid: "NODE_B"),
-        ]
-        let before = makeViewer(rows: rows)
+        let fixture = try NvdMenuFixture(duplicateContigs: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: fixture.rootURL) }
+        let before = makeViewer(fixture)
+        XCTAssertGreaterThanOrEqual(before.testOutlineView.numberOfRows, 2, "the result has two hits")
         before.testSelectOutlineRow(1)
         let kept = before.captureNvdViewMemory()
         XCTAssertEqual(kept.selectedIdentities.count, 1, "the second hit is kept")
 
-        let restored = makeViewer(rows: rows)
+        let restored = makeViewer(fixture)
         _ = restored.applyNvdViewMemory(kept, dataChanged: false)
         XCTAssertEqual(restored.testOutlineSelectedRowIndexes(), IndexSet(integer: 1), "the restore selects the kept hit")
         XCTAssertTrue(
@@ -62,18 +61,13 @@ final class NvdRestoredHitClickTests: XCTestCase {
 
     // MARK: - Helpers
 
-    private func makeViewer(rows: [NvdContigRow]) -> NvdResultViewController {
+    private func makeViewer(_ fixture: NvdMenuFixture) -> NvdResultViewController {
         let viewer = NvdResultViewController()
+#if DEBUG
+        viewer.testDisableMiniBAMLoading = true
+#endif
         _ = viewer.view
-        viewer.configureWithCachedRows(
-            rows,
-            manifest: NvdManifest(
-                experiment: "restored-click", sampleCount: 2, contigCount: 2, hitCount: 2,
-                blastDbVersion: "db", snakemakeRunId: "run", sourceDirectoryPath: "/tmp",
-                samples: [], cachedTopContigs: nil
-            ),
-            bundleURL: URL(fileURLWithPath: "/tmp/nvd-restored-click", isDirectory: true)
-        )
+        viewer.configure(database: fixture.database, manifest: fixture.manifest, bundleURL: fixture.bundleURL)
         return viewer
     }
 
@@ -81,22 +75,5 @@ final class NvdRestoredHitClickTests: XCTestCase {
     private static func texts(in view: NSView) -> [String] {
         let own = (view as? NSTextField).map { [$0.stringValue] } ?? []
         return own + view.subviews.flatMap { texts(in: $0) }
-    }
-
-    private static func contigRow(sampleId: String, qseqid: String) -> NvdContigRow {
-        NvdContigRow(
-            sampleId: sampleId,
-            qseqid: qseqid,
-            qlen: 100,
-            adjustedTaxidName: "Example virus",
-            adjustedTaxidRank: "species",
-            sseqid: "NC_000001.1",
-            stitle: "Reference title",
-            pident: 99.5,
-            evalue: 1e-20,
-            bitscore: 120,
-            mappedReads: 10,
-            readsPerBillion: 10_000
-        )
     }
 }

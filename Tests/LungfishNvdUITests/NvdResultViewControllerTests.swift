@@ -974,7 +974,7 @@ final class NvdResultViewControllerTests: XCTestCase {
     }
 }
 
-private struct NvdMenuFixture {
+struct NvdMenuFixture {
     let rootURL: URL
     let bundleURL: URL
     let manifest: NvdManifest
