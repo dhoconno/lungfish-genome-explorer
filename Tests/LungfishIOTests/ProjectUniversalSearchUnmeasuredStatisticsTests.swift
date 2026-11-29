@@ -77,6 +77,32 @@ final class ProjectUniversalSearchUnmeasuredStatisticsTests: XCTestCase {
         XCTAssertEqual(try datasets(matching: "read_count>=1"), ["AllQ0", "FromFASTA"], "the FASTA counts are measured")
     }
 
+    /// A sidecar made from `seqkit stats` holds mean Q, Q20 and Q30 and no score histogram. Those scores are real, so the
+    /// index keeps them (DEMUX-STATS BIO review B1, `FASTQStatisticsDisplayRules.hasNoQualityScores`).
+    func testSearchOnQualityKeepsADatasetWhoseStatisticsHoldScoresButNoHistogram() throws {
+        try makeFASTQBundle(name: "FromFASTA", statistics: .measuringFASTA(text: ">r1\nACGTACGT\n>r2\nACGTAC\n"))
+        let seqkitOnly = FASTQDatasetStatistics(
+            readCount: 2, baseCount: 16,
+            meanReadLength: 8, minReadLength: 8, maxReadLength: 8,
+            medianReadLength: 8, n50ReadLength: 8,
+            meanQuality: 35, q20Percentage: 98, q30Percentage: 91, gcContent: 0.5,
+            readLengthHistogram: [8: 2], qualityScoreHistogram: [:],
+            perPositionQuality: []
+        )
+        try makeFASTQBundle(name: "SeqkitOnly", statistics: seqkitOnly)
+
+        let index = try ProjectUniversalSearchIndex(projectURL: projectURL)
+        try index.rebuild()
+        func datasets(matching query: String) throws -> [String] {
+            try index.search(rawQuery: "type:fastq_dataset \(query)", limit: 50)
+                .map { $0.url.deletingPathExtension().lastPathComponent }
+        }
+
+        XCTAssertEqual(try datasets(matching: "mean_quality>=30"), ["SeqkitOnly"], "real mean Q 35 is indexed")
+        XCTAssertEqual(try datasets(matching: "q30_percentage>=90"), ["SeqkitOnly"], "real Q30 91 is indexed")
+        XCTAssertEqual(try datasets(matching: "mean_quality<20"), [], "the FASTA holds no score and the other holds Q35")
+    }
+
     private func makeFASTQBundle(name: String, statistics: FASTQDatasetStatistics) throws {
         let bundleURL = projectURL.appendingPathComponent("\(name).lungfishfastq", isDirectory: true)
         try FileManager.default.createDirectory(at: bundleURL, withIntermediateDirectories: true)
