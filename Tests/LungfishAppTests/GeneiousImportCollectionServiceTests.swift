@@ -326,6 +326,46 @@ final class GeneiousImportCollectionServiceTests: XCTestCase {
         XCTAssertEqual([source[3], source[4]], ["1", "\(bases.count)"], "source 1..L must be GFF3 1 L.")
     }
 
+    /// GENEIOUS-XML-INTERVAL-PLUS-ONE review. Geneious writes positions from 1, with the minimum at or before the maximum.
+    /// A zero, negative or reversed pair is not a place on the sequence, so the feature is skipped with a warning that
+    /// names it, and it must not land on base 1.
+    func testXMLIntervalWithAZeroNegativeOrReversedEndIsSkippedWithAWarning() async throws {
+        let imported = try await importOnePackedSequence(
+            "CCCCATGAAATAG",
+            annotationsXML: "<sequenceAnnotations>"
+                + Self.annotationElementXML(type: "gene", name: "Zero start", minimum: "0", maximum: "4")
+                + Self.annotationElementXML(type: "gene", name: "Negative start", minimum: "-3", maximum: "2")
+                + Self.annotationElementXML(type: "gene", name: "Reversed", minimum: "7", maximum: "5")
+                + Self.annotationElementXML(type: "CDS", name: "Start codon", minimum: "5", maximum: "7")
+                + "</sequenceAnnotations>"
+        )
+
+        XCTAssertEqual(imported.rows.map { [$0[2], $0[3], $0[4]] }, [["CDS", "5", "7"]], "Only the valid feature may import.")
+        for name in ["Zero start", "Negative start", "Reversed"] {
+            let named = imported.warnings.filter { $0.contains("\"\(name)\"") && $0.contains("not imported") }
+            XCTAssertEqual(named.count, 1, "The warnings must name the skipped feature \(name): \(imported.warnings)")
+        }
+    }
+
+    /// GENEIOUS-XML-INTERVAL-PLUS-ONE review. The smallest integer must not trap when 1 is taken from it, and a value
+    /// too large for an integer is skipped the same way.
+    func testXMLIntervalWithTheSmallestIntegerIsSkippedWithoutATrap() async throws {
+        let imported = try await importOnePackedSequence(
+            "CCCCATGAAATAG",
+            annotationsXML: "<sequenceAnnotations>"
+                + Self.annotationElementXML(type: "gene", name: "Smallest", minimum: "\(Int.min)", maximum: "4")
+                + Self.annotationElementXML(type: "gene", name: "Too large", minimum: "5", maximum: "99999999999999999999")
+                + Self.annotationElementXML(type: "CDS", name: "Start codon", minimum: "5", maximum: "7")
+                + "</sequenceAnnotations>"
+        )
+
+        XCTAssertEqual(imported.rows.map { [$0[2], $0[3], $0[4]] }, [["CDS", "5", "7"]], "Only the valid feature may import.")
+        for name in ["Smallest", "Too large"] {
+            let named = imported.warnings.filter { $0.contains("\"\(name)\"") && $0.contains("not imported") }
+            XCTAssertEqual(named.count, 1, "The warnings must name the skipped feature \(name): \(imported.warnings)")
+        }
+    }
+
     /// GENEIOUS-XML-INTERVAL-PLUS-ONE. The binary annotation sidecar already turns its 1-based values 0-based, so its
     /// GFF3 is right today. This pin keeps the XML fix from moving it.
     func testSidecarCDSIntervalOverTheStartCodonStaysOnTheATG() async throws {
@@ -358,16 +398,25 @@ final class GeneiousImportCollectionServiceTests: XCTestCase {
         do {
             let result = try await makeService().importGeneiousExport(sourceURL: archiveURL, projectURL: projectURL)
             XCTFail("An import that makes nothing must refuse, not report \(result.collectionURL.lastPathComponent).")
-        } catch {
+        } catch let error as GeneiousImportScannerError {
+            XCTAssertEqual(error, .onlyInlineSequences(count: 2))
             let words = error.localizedDescription
-            XCTAssertTrue(words.contains("2 sequences"), "The refusal must say how many sequences it skipped: \(words)")
-            XCTAssertTrue(words.contains("inline"), "The refusal must say why: \(words)")
+            XCTAssertTrue(
+                words.contains("found 2 sequences stored inline"),
+                "The count is of the inline sequences found, not of every sequence: \(words)"
+            )
             XCTAssertTrue(words.contains("GenBank"), "The refusal must say what to do: \(words)")
         }
-        let collections = (try? fileManager.contentsOfDirectory(
-            atPath: projectURL.appendingPathComponent("Geneious Imports").path
-        )) ?? []
-        XCTAssertEqual(collections, [], "A refused import must leave no empty collection.")
+        // The refusal comes before any output folder exists, so there is nothing to roll back.
+        XCTAssertFalse(
+            fileManager.fileExists(atPath: projectURL.appendingPathComponent("Geneious Imports").path),
+            "A refused import must make no output folder."
+        )
+        let tempURL = projectURL.appendingPathComponent(".tmp", isDirectory: true)
+        if fileManager.fileExists(atPath: tempURL.path) {
+            let staging = try fileManager.contentsOfDirectory(atPath: tempURL.path).filter { $0.hasPrefix("geneious-import-") }
+            XCTAssertEqual(staging, [], "A refused import must leave no staging folder.")
+        }
     }
 
     /// GENEIOUS-INLINE-SEQUENCE-IMPORTS-NOTHING. When the import makes a bundle from a packed sequence, the inline
@@ -559,7 +608,7 @@ final class GeneiousImportCollectionServiceTests: XCTestCase {
         _ bases: String,
         annotationsXML: String,
         extraFiles: [String: Data] = [:]
-    ) async throws -> (bases: String, rows: [[String]]) {
+    ) async throws -> (bases: String, rows: [[String]], warnings: [String]) {
         let root = try makeTempDirectory()
         let source = root.appendingPathComponent("one-sequence-source", isDirectory: true)
         try fileManager.createDirectory(at: source, withIntermediateDirectories: true)
@@ -590,7 +639,7 @@ final class GeneiousImportCollectionServiceTests: XCTestCase {
         let fastaBases = imported.fasta.split(separator: "\n").filter { !$0.hasPrefix(">") }.joined()
         let rows = imported.gff3.split(separator: "\n").filter { !$0.hasPrefix("#") }
             .map { $0.split(separator: "\t", omittingEmptySubsequences: false).map(String.init) }
-        return (fastaBases, rows)
+        return (fastaBases, rows, imported.warnings)
     }
 
     /// One Geneious XML file of single-sequence GenBank documents, each with its residues inline in `<charSequence>`,
@@ -615,10 +664,17 @@ final class GeneiousImportCollectionServiceTests: XCTestCase {
 
     /// One inline annotation with one interval, in the form Geneious writes it.
     private static func inlineAnnotationXML(type: String, name: String, minimum: Int, maximum: Int) -> String {
+        "<sequenceAnnotations>"
+            + annotationElementXML(type: type, name: name, minimum: "\(minimum)", maximum: "\(maximum)")
+            + "</sequenceAnnotations>"
+    }
+
+    /// One `<annotation>` element with one interval whose two values are written as given.
+    private static func annotationElementXML(type: String, name: String, minimum: String, maximum: String) -> String {
         """
-        <sequenceAnnotations><annotation><description>\(name)</description><type>\(type)</type>
+        <annotation><description>\(name)</description><type>\(type)</type>
         <intervals><interval><minimumIndex>\(minimum)</minimumIndex><maximumIndex>\(maximum)</maximumIndex>
-        <direction>leftToRight</direction></interval></intervals></annotation></sequenceAnnotations>
+        <direction>leftToRight</direction></interval></intervals></annotation>
         """
     }
 
