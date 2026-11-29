@@ -10,7 +10,7 @@ import LungfishIO
 /// Lane AFF of backlog zero (2026-11-29, `docs/contracts/SCOPE-AND-DELIVERY.md`, Affected results). DEMUX-SHARED-NAME-CASE-FOLD
 /// is S1 (PROBE-S row 3). From 4de448dfa (build 354), which first named each demux output after its barcode, to Preview
 /// 2026.11.23 (15288), two barcodes whose output names a Mac disk takes for one, such as S1 and s1, or a barcode named
-/// unassigned, shared one file, so one set of reads was lost with exit 0. Lane F1 refuses such runs (22e0ba473). The CLI has
+/// unassigned, shared one file, so one set of reads was lost with exit 0. Lane F1 refuses such runs (c9058b3e1). The CLI has
 /// no sample sheet, so each output is named after a barcode id of the run's kit, and the row shows on a record whose kit could
 /// clash, or whose kit cannot be read (AFF-BIO ruling R1). The tests name the narrower kind by its raw value, so they build at
 /// a head where the kind does not exist.
@@ -66,7 +66,7 @@ final class AffectedResultsDemuxCaseFoldTests: XCTestCase {
         XCTAssertEqual(row.kinds, [try clashKind()])
         XCTAssertEqual(row.firstBuild, 354, "4de448dfa, the first cutadapt demultiplexing")
         XCTAssertEqual(row.lastBuild, 15288, "Preview 2026.11.23 is the newest build without the fix")
-        XCTAssertEqual(row.fixCommit, "22e0ba473", "F1's last fix commit")
+        XCTAssertEqual(row.fixCommit, "c9058b3e1", "F1's last fix commit")
         XCTAssertTrue(row.sentence.hasPrefix("If two samples"), "a kit that cannot be read keeps the row")
         XCTAssertTrue(row.whatToDo.contains("Demultiplex Barcodes again with this version"))
     }

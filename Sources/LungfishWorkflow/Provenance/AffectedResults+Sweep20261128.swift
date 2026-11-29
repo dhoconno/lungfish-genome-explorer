@@ -53,7 +53,7 @@ extension AffectedResults {
         ),
         // 4de448dfa (354), the first cutadapt demultiplexing, named each output after its barcode or sample, beside the output
         // unassigned (PROBE-S row 3). F1 refuses two samples whose output names a Mac disk takes for one, and a sample named
-        // unassigned (22e0ba473). The CLI has no sample sheet, so the record's kit names every output, and only a run whose kit
+        // unassigned (c9058b3e1). The CLI has no sample sheet, so the record's kit names every output, and only a run whose kit
         // could clash, or cannot be read, names the narrower kind (AFF-BIO ruling R1). An unreadable kit keeps the "If" words.
         AffectedResultRow(
             backlogID: "DEMUX-SHARED-NAME-CASE-FOLD", kinds: [.fastqDemultiplexOutputNamesCouldClash],
@@ -62,7 +62,7 @@ extension AffectedResults {
                 + "S1 and s1, or a sample was named unassigned, the version that ran it could keep one set of reads in the "
                 + "shared file and lose the other with no warning.",
             whatToDo: "If so, rename one of the samples and run Demultiplex Barcodes again with this version.",
-            fixCommit: "22e0ba473"
+            fixCommit: "c9058b3e1"
         ),
     ]
 
