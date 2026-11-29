@@ -292,6 +292,15 @@ extension UMILayoutCheckTests {
         XCTAssertEqual(first.read2Reads, 3)
     }
 
+    /// UMI-CHECK-DOUBLE-FAILURE-WORDS: when the motif within one mismatch is under its bar too, the distinct-UMI line gives
+    /// no one-base cause beside the first line's other kit or swapped reads.
+    func testADoubleFailureGivesNoOneBaseCause() {
+        let report = UMILayoutCheck.Report(counts: Self.counts(near: 0, exact: 0, distinct: 0), arguments: Self.arguments())
+        XCTAssertEqual(report.verdict, .failed)
+        XCTAssertFalse(report.words.contains("by one base"), report.words)
+        XCTAssertEqual(report.words.components(separatedBy: "\n").last, "UMI layout check failed: 0 of 1,000 pairs read (0.0%) hold a distinct UMI, under 50%, because only 0 (0.0%) start with ATCAATC exactly while 0 (0.0%) are within one mismatch. Try: check that the \(Self.kit) preset matches the kit. This sample gets no UMI counts.")
+    }
+
     func testFailuresSayWhatToTry() {
         let motif = UMILayoutCheck.Report(counts: Self.counts(near: 612, exact: 600, distinct: 590), arguments: Self.arguments())
         XCTAssertEqual(motif.verdict, .failed)
