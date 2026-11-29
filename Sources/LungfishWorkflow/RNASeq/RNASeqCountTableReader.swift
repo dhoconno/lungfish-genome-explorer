@@ -20,6 +20,12 @@ public enum RNASeqImportError: Error, Equatable, LocalizedError, Sendable {
     case duplicateFeature(String)
     case noSamples(String)
     case sampleIDsDiffer(onlyInFiles: [String], onlyInSheet: [String])
+    case negativeCount(file: String, line: Int, value: Double, sample: String)
+    case fractionalCount(file: String, line: Int, value: Double, sample: String, unit: RNASeqResultManifest.CountEntry.Unit)
+    case normalizedColumns(file: String)
+
+    private static let notCounts = "TPM, CPM, FPKM and other normalized values are not counts, and DESeq2 and edgeR need counts. "
+        + "Import the table of counts, such as salmon's NumReads."
 
     public var errorDescription: String? {
         switch self {
@@ -46,6 +52,14 @@ public enum RNASeqImportError: Error, Equatable, LocalizedError, Sendable {
             func list(_ ids: [String]) -> String { ids.isEmpty ? "none" : ids.joined(separator: ", ") }
             return "The sample ids of the files and the sample sheet differ. Only in the files: \(list(onlyInFiles)). Only in the sheet: \(list(onlyInSheet)). "
                 + "Make the sheet's run or sample column name the same samples as the files, or leave out --samples."
+        case .negativeCount(let file, let line, let value, let sample):
+            return "\(file) line \(line) holds \(RNASeqCountTableReader.cell(value)) for \(sample), and a count is 0 or more."
+        case .fractionalCount(let file, let line, let value, let sample, let unit):
+            let counted = unit == .pairs ? "read pairs" : unit == .umis ? "UMIs" : "reads"
+            return "\(file) line \(line) holds \(RNASeqCountTableReader.cell(value)) for \(sample), and a table of \(counted) holds whole numbers. "
+                + "salmon's estimated counts are fractional: import them with --unit estimated. " + Self.notCounts
+        case .normalizedColumns(let file):
+            return "Every sample column of \(file) sums to about 1,000,000, as TPM and CPM do. " + Self.notCounts
         }
     }
 }
@@ -84,6 +98,39 @@ public enum RNASeqCountTableReader {
             throw RNASeqImportError.duplicateFeature(repeated.id)
         }
         return table
+    }
+
+    /// Refuses a table whose values are no counts, naming the first failing cell in row order, then column order, on
+    /// line row + 2 of `file` (RNASEQ-IMPORT-TPM-AS-COUNTS). Under any unit a cell below 0 is refused. Under reads, pairs
+    /// or UMIs a cell that is not whole is refused. Two or more columns that each sum to within 1,000 of 1,000,000, as
+    /// TPM and CPM do, are refused, unless every cell is whole and every column sums to exactly 1,000,000, as counts
+    /// rarefied to a million do.
+    public static func checkCounts(_ table: RNASeqCountTable, unit: RNASeqResultManifest.CountEntry.Unit, file: String) throws {
+        func first(_ failing: (Double) -> Bool) -> (line: Int, value: Double, sample: String)? {
+            for (index, row) in table.rows.enumerated() {
+                if let hit = zip(row.counts, table.sampleIDs).first(where: { failing($0.0) }) { return (index + 2, hit.0, hit.1) }
+            }
+            return nil
+        }
+        if let cell = first({ $0 < 0 }) {
+            throw RNASeqImportError.negativeCount(file: file, line: cell.line, value: cell.value, sample: cell.sample)
+        }
+        let fraction = first { $0 != $0.rounded() }
+        if unit != .estimated, let cell = fraction {
+            throw RNASeqImportError.fractionalCount(file: file, line: cell.line, value: cell.value, sample: cell.sample, unit: unit)
+        }
+        var sums = [Double](repeating: 0, count: table.sampleIDs.count)
+        for row in table.rows {
+            for (column, value) in zip(sums.indices, row.counts) { sums[column] += value }
+        }
+        let aboutAMillion = sums.count >= 2 && sums.allSatisfy { abs($0 - 1_000_000) <= 1_000 }
+        let rarefied = fraction == nil && sums.allSatisfy { $0 == 1_000_000 }
+        if aboutAMillion && !rarefied { throw RNASeqImportError.normalizedColumns(file: file) }
+    }
+
+    /// A whole value without ".0", any other at Swift's shortest form, such as 556.478322.
+    static func cell(_ value: Double) -> String {
+        value == value.rounded() && abs(value) < 1e15 ? String(Int64(value)) : "\(value)"
     }
 
     private static func unquoted(_ cell: String) -> String {

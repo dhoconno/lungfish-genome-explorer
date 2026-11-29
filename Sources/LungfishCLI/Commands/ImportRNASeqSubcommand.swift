@@ -207,6 +207,7 @@ extension ImportCommand.RNASeqSubcommand {
             let notRecorded = RNASeqImportFacts.notRecorded
             if isTable {
                 let table = try RNASeqCountTableReader.read(inputs[0])
+                try RNASeqCountTableReader.checkCounts(table, unit: unit, file: inputs[0].lastPathComponent)
                 let match = try RNASeqSampleSheet.match(sheet, fileIDs: table.sampleIDs, byRun: false)
                 let request = RNASeqResultWriter.Request(
                     name: name, modality: .bulk, origin: .init(kind: .imported),
