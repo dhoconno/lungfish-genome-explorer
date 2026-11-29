@@ -182,6 +182,8 @@ public final class RNASeqEmbeddingGenePickerViewController: NSViewController, NS
         table.delegate = self
         table.target = self
         table.doubleAction = #selector(rowDoubleClicked)
+        // A click selects a row but leaves the keyboard in the search field, so Return then picks the clicked row.
+        table.refusesFirstResponder = true
         table.setAccessibilityIdentifier("rnaseq-cell-map-gene-picker-results")
         let scroll = NSScrollView()
         scroll.documentView = table
