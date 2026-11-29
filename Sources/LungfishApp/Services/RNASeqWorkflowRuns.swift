@@ -291,6 +291,8 @@ struct RNASeqCellMapSelectRunRequest: Sendable, Equatable {
     var form: RNASeqCellMapSelect.Form
     /// The new table, outside every `.lungfishrnaseq` folder. The leaf refuses one that exists.
     var outputURL: URL
+    /// The table is the first step of Pseudobulk Selected Cells…, so the row is named for that action.
+    var servesPseudobulk = false
 
     var argv: [String] {
         var arguments = ["rnaseq", "cell-map", "select", cellMapURL.path, "--embedding", embedding]
@@ -303,14 +305,14 @@ struct RNASeqCellMapSelectRunRequest: Sendable, Equatable {
 
     var run: RNASeqLeafRun {
         RNASeqLeafRun(
-            title: RNASeqCellMapSelectWords.title,
-            detail: "Selecting cells of \(cellMapURL.lastPathComponent) in \(embedding)",
+            title: servesPseudobulk ? RNASeqCellMapSelectWords.pseudobulkTitle : RNASeqCellMapSelectWords.title,
+            detail: "Selecting cells of \(cellMapURL.lastPathComponent) in \(embedding)" + (servesPseudobulk ? " to pseudobulk" : ""),
             operationType: .export,
             lockedBundleURLs: [cellMapURL],
             subcommand: "rnaseq cell-map select",
             argv: argv,
             outputURL: outputURL,
-            completionDetail: "Wrote the selection table \(outputURL.lastPathComponent)")
+            completionDetail: servesPseudobulk ? "Selected the cells to pseudobulk" : "Wrote the selection table \(outputURL.lastPathComponent)")
     }
 }
 
@@ -401,7 +403,8 @@ extension RNASeqLeafRoute {
         let folder = request.labelsURL.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let select = RNASeqCellMapSelectRunRequest(
-            cellMapURL: selection.cellMapURL, embedding: selection.embedding, form: selection.form, outputURL: request.labelsURL)
+            cellMapURL: selection.cellMapURL, embedding: selection.embedding, form: selection.form, outputURL: request.labelsURL,
+            servesPseudobulk: true)
         guard let selecting = launchSelect(
             select, routeContext: routeContext, operations: operations, runner: makeRunner(), environmentAdditions: selectEnvironment)
         else {
