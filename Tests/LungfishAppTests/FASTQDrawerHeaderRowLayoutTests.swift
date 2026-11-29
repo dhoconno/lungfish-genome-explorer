@@ -116,6 +116,23 @@ final class FASTQDrawerHeaderRowLayoutTests: XCTestCase {
         try assertNoCrowdingOnEveryTab(width: 1237)
     }
 
+    /// Where the row had room at the base, the fix changes nothing: the kit popup keeps its 230 pt and every button
+    /// keeps the width of its title.
+    func testARoomyRowKeepsTheKitPopupAndEveryButtonWhole() throws {
+        let (drawer, window) = hostedDrawer(width: 1237)
+        defer { window.close() }
+        let tabs = try XCTUnwrap(tabControl(in: drawer))
+        let row = try XCTUnwrap(tabs.superview)
+        let popup = try XCTUnwrap(row.subviews.compactMap { $0 as? NSPopUpButton }.first)
+        XCTAssertEqual(popup.frame.width, 230, accuracy: 0.5, "the kit popup shrank in a roomy row")
+        for case let button as NSButton in row.subviews where !button.isHidden && !(button is NSPopUpButton) {
+            XCTAssertGreaterThanOrEqual(
+                button.frame.width, button.intrinsicContentSize.width - 0.5,
+                "\(name(of: button)) was squeezed in a roomy row"
+            )
+        }
+    }
+
     func testTheTopRowDoesNotCrowdAt1000Points() throws {
         try assertNoCrowdingOnEveryTab(width: 1000)
     }
