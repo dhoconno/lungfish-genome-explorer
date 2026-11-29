@@ -1356,14 +1356,14 @@ public final class FASTQMetadataDrawerView: NSView, NSTableViewDataSource, NSTab
                 sampleName = value.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
             case "forwardBarcodeID":
                 let newID = value.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
-                // The old barcode's sequence does not stay beside a new ID. Launch fills an empty cell from the kit.
-                if newID != forwardBarcodeID { forwardSequence = nil }
+                // A new ID drops the old barcode's sequence (launch fills an empty cell from the kit); a first or emptied ID keeps it.
+                if let oldID = forwardBarcodeID?.nilIfEmpty, let newID, newID != oldID { forwardSequence = nil }
                 forwardBarcodeID = newID
             case "forwardSequence":
                 forwardSequence = value.trimmingCharacters(in: .whitespacesAndNewlines).uppercased().nilIfEmpty
             case "reverseBarcodeID":
                 let newID = value.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
-                if newID != reverseBarcodeID { reverseSequence = nil }
+                if let oldID = reverseBarcodeID?.nilIfEmpty, let newID, newID != oldID { reverseSequence = nil }
                 reverseBarcodeID = newID
             case "reverseSequence":
                 reverseSequence = value.trimmingCharacters(in: .whitespacesAndNewlines).uppercased().nilIfEmpty
