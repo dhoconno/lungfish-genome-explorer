@@ -6,6 +6,8 @@
 // in a table cell. A primer field and a Demux step field are text fields, and their text reaches the drawer only when
 // the edit ends. So text still being typed in one when the window closed, the app quit or the drawer refreshed was lost,
 // and no sheet said so. Each case types into the field's own field editor, as a person does, with no Return or Tab.
+// The lane's review added Save (SF2) and the drawer's Demultiplex... and Detect buttons (SF1), which read the drawer's
+// step at the click.
 
 import AppKit
 import XCTest
@@ -19,6 +21,8 @@ import LungfishWorkflow
 @MainActor
 final class FASTQDrawerStepFieldEditKeptTests: XCTestCase {
     private var root: URL!
+    /// The steps a hosted drawer asked this test, its delegate, to scout.
+    private var scoutedSteps: [DemultiplexStep] = []
 
     override func setUp() async throws {
         try await super.setUp()
@@ -61,6 +65,45 @@ final class FASTQDrawerStepFieldEditKeptTests: XCTestCase {
         try await assertTextStillBeingTypedIsKept(in: .demuxMinimumOverlap, route: .refresh)
     }
 
+    // MARK: - Save (review SF2)
+
+    func testSaveKeepsAPrimerStillBeingTyped() async throws {
+        try await assertTextStillBeingTypedIsKept(in: .forwardPrimer, route: .save)
+    }
+
+    func testSaveKeepsADemuxStepValueStillBeingTyped() async throws {
+        try await assertTextStillBeingTypedIsKept(in: .demuxMinimumOverlap, route: .save)
+    }
+
+    // MARK: - The drawer's own buttons (review SF1)
+
+    /// Demultiplex... opens Demultiplex Barcodes with the drawer's plan, which must hold a step value still being typed.
+    /// The dialog takes the step's Min Overlap from the plan and does not show it.
+    func testDemultiplexHandsOnADemuxStepValueStillBeingTyped() throws {
+        let (drawer, window) = hostedDrawer()
+        try startTyping("7", in: try demuxMinimumOverlapField(in: drawer), of: window)
+        var handedOn: [DemultiplexPlan] = []
+        drawer.onDemultiplex = { plan, _ in handedOn.append(plan) }
+
+        try XCTUnwrap(Self.button(sending: "stepDemultiplexClicked:", in: drawer), "the Demux tab has no Demultiplex\u{2026} button")
+            .performClick(nil)
+
+        XCTAssertEqual(handedOn.count, 1, "Demultiplex\u{2026} handed on no plan")
+        XCTAssertEqual(handedOn.first?.steps.first?.minimumOverlap, 7,
+                       "Demultiplex\u{2026} handed on the plan without the value still being typed in Min Overlap")
+    }
+
+    /// Detect scouts with the drawer's step, which must hold a value still being typed.
+    func testDetectScoutsWithADemuxStepValueStillBeingTyped() throws {
+        let (drawer, window) = hostedDrawer()
+        try startTyping("7", in: try demuxMinimumOverlapField(in: drawer), of: window)
+
+        try XCTUnwrap(Self.button(sending: "stepScoutClicked:", in: drawer), "the Demux tab has no Detect button").performClick(nil)
+
+        XCTAssertEqual(scoutedSteps.count, 1, "Detect asked for no scout")
+        XCTAssertEqual(scoutedSteps.first?.minimumOverlap, 7, "Detect scouted without the value still being typed in Min Overlap")
+    }
+
     // MARK: - The scene
 
     private enum Field: String {
@@ -75,6 +118,8 @@ final class FASTQDrawerStepFieldEditKeptTests: XCTestCase {
         case quit = "Quit"
         /// The selected dataset shown again, which loads the drawer anew.
         case refresh = "a refresh of the drawer"
+        /// The drawer's Save button.
+        case save = "Save"
     }
 
     private func assertTextStillBeingTypedIsKept(
@@ -138,6 +183,9 @@ final class FASTQDrawerStepFieldEditKeptTests: XCTestCase {
                            "Quit was held", file: file, line: line)
         case .refresh:
             viewer.refreshFASTQMetadataDrawerContent()
+        case .save:
+            try XCTUnwrap(Self.button(sending: "saveClicked:", in: drawer), "the drawer has no Save button", file: file, line: line)
+                .performClick(nil)
         }
 
         XCTAssertEqual(kept(kind, for: fastq), typed,
@@ -197,6 +245,52 @@ final class FASTQDrawerStepFieldEditKeptTests: XCTestCase {
         return (delegate, window, viewer, fastq)
     }
 
+    /// The drawer alone in a window, with this test as its delegate and one saved sample row.
+    private func hostedDrawer() -> (FASTQMetadataDrawerView, NSWindow) {
+        let drawer = FASTQMetadataDrawerView(delegate: self)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1237, height: 420), styleMask: [.titled],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.animationBehavior = .none
+        window.contentView = drawer
+        drawer.configure(fastqURL: nil, metadata: FASTQDemultiplexMetadata(sampleAssignments: [
+            FASTQSampleBarcodeAssignment(sampleID: "bc01", sampleName: "Saved name", forwardBarcodeID: "bc01"),
+        ]))
+        window.makeKeyAndOrderFront(nil)
+        drawer.layoutSubtreeIfNeeded()
+        addTeardownBlock { @MainActor in
+            while let sheet = window.attachedSheet { window.endSheet(sheet) }
+            window.close()
+        }
+        return (drawer, window)
+    }
+
+    /// The Demux tab with Advanced on, and its step's Min Overlap field.
+    private func demuxMinimumOverlapField(in drawer: FASTQMetadataDrawerView) throws -> NSTextField {
+        drawer.selectDemuxTab()
+        let advanced = try XCTUnwrap(
+            Self.views(in: drawer).compactMap { $0 as? NSButton }.first { $0.accessibilityLabel() == "Show advanced demultiplexing options" },
+            "the Demux tab has no Advanced check box"
+        )
+        if advanced.state == .off { advanced.performClick(nil) }
+        return try XCTUnwrap(
+            Self.views(in: drawer).compactMap { $0 as? NSTextField }.first { $0.accessibilityLabel() == "Minimum overlap" },
+            "the Demux tab has no Min Overlap field"
+        )
+    }
+
+    /// The person clicks in the field and types, and presses neither Return nor Tab.
+    private func startTyping(_ text: String, in field: NSTextField, of window: NSWindow) throws {
+        XCTAssertTrue(window.makeFirstResponder(field), "Precondition: the field took the focus")
+        let editor = try XCTUnwrap(window.firstResponder as? NSTextView, "the field did not start an edit")
+        editor.insertText(text, replacementRange: NSRange(location: 0, length: (editor.string as NSString).length))
+        XCTAssertTrue((editor.delegate as? NSTextField) === field, "Precondition: the text is still being typed in the field")
+    }
+
+    private static func button(sending action: String, in drawer: NSView) -> NSButton? {
+        views(in: drawer).compactMap { $0 as? NSButton }.first { $0.action == NSSelectorFromString(action) }
+    }
+
     private static func views(in view: NSView) -> [NSView] {
         view.subviews + view.subviews.flatMap { views(in: $0) }
     }
@@ -211,5 +305,14 @@ final class FASTQDrawerStepFieldEditKeptTests: XCTestCase {
                   let field = constraint.firstItem as? NSTextField, field.isEditable else { return nil }
             return field
         }.first
+    }
+}
+
+/// The hosted drawer's delegate, so Detect hands its step to the test and starts no scout.
+extension FASTQDrawerStepFieldEditKeptTests: FASTQMetadataDrawerViewDelegate {
+    func fastqMetadataDrawerViewDidSave(_ drawer: FASTQMetadataDrawerView, fastqURL: URL?, metadata: FASTQDemultiplexMetadata) {}
+
+    func fastqMetadataDrawerViewDidRequestScout(_ drawer: FASTQMetadataDrawerView, step: DemultiplexStep) {
+        scoutedSteps.append(step)
     }
 }
