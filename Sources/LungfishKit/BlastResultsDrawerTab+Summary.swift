@@ -48,9 +48,11 @@ extension BlastResultsDrawerTab {
     }
 
     /// What a result that was not judged gives in place of its counts, for the pane and the Operations row
-    /// (UX-BLAST-NOTAX item 5).
+    /// (UX-BLAST-NOTAX item 5). A row judged by names has no tax ID, so NCBI Taxonomy would not judge it and the words end at
+    /// the counts, as the line under the summary says (BLAST-NAMES-SUMMARY-WORDS).
     nonisolated public static func notJudgedWords(of result: BlastVerificationResult) -> String {
-        "not judged, \(result.significantHitCount) of \(result.totalReads) reads with a significant hit. NCBI Taxonomy is needed to judge them."
+        let counts = "not judged, \(result.significantHitCount) of \(result.totalReads) reads with a significant hit."
+        return result.judgedAt == .names ? counts : counts + " NCBI Taxonomy is needed to judge them."
     }
 
     /// What a verdict's counts are of, and what went out when that differs, one reading for the pane and the Operations row.
