@@ -97,7 +97,11 @@ final class RNASeqExportDesignTests: XCTestCase {
             let step = try XCTUnwrap(text.range(of: "ComBat_seq("), text)
             XCTAssertLessThan(check.lowerBound, step.lowerBound)
         }
-        XCTAssertFalse(RNASeqExportTemplates.deseq2(settings(.none, batch: nil)).contains("ComBat_seq("))
+        // RNASEQ-EXPORT-BATCH-STEP-EDIT: an export made with none holds the batch block too, behind the batch_step guard.
+        let none = RNASeqExportTemplates.deseq2(settings(.none, batch: nil))
+        let guarded = try XCTUnwrap(none.range(of: "if (batch_step != \"none\") {"), none)
+        let step = try XCTUnwrap(none.range(of: "ComBat_seq("), none)
+        XCTAssertLessThan(guarded.lowerBound, step.lowerBound)
     }
 
     func testTheDeseq2TemplateHoldsTheCutoffAsAlphaForBothCutoffs() {
@@ -187,12 +191,14 @@ final class RNASeqExportDesignTests: XCTestCase {
         }
     }
 
-    func testASvaBatchColumnThatIsNotAnRNameIsRefusedButACombatSeqOneIsNot() {
+    /// ComBat-seq once read the batch only as coldata[[batch_column]], so a name with a space ran in R. Since RNASEQ-S1 fix B the
+    /// batch stays in the model after ComBat-seq too, and `~ run id + group` is an R parse error, so both steps refuse the name.
+    func testABatchColumnThatIsNotAnRNameIsRefusedForCombatSeqAndSva() {
         // The batch crosses the groups, so only its name is wrong.
         let crossing = RNASeqExportSampleTable(
             columns: ["sample_id", "group", "run id"],
             rows: [["S1", "x", "p"], ["S2", "y", "p"], ["S3", "x", "q"], ["S4", "y", "q"], ["S5", "x", "p"], ["S6", "y", "q"]])
-        for step in [Step.sva] {
+        for step in [Step.sva, .combatSeq] {
             let chosen = RNASeqExportSettings(
                 design: ["group"], contrasts: [.init(factor: "group", numerator: "x", denominator: "y")], batch: "run id", batchCorrection: step)
             XCTAssertThrowsError(try RNASeqExportDesignCheck.check(chosen, samples: crossing)) {
@@ -202,11 +208,6 @@ final class RNASeqExportDesignTests: XCTestCase {
                 }
             }
         }
-        // ComBat-seq reads the batch as coldata[[batch_column]] and never puts it in a formula
-        // (RNASeqExportTemplates.swift:139, RNASeqExportTemplates+EdgeR.swift:18), so a name with a space runs in R.
-        let combat = RNASeqExportSettings(
-            design: ["group"], contrasts: [.init(factor: "group", numerator: "x", denominator: "y")], batch: "run id", batchCorrection: .combatSeq)
-        XCTAssertNoThrow(try RNASeqExportDesignCheck.check(combat, samples: crossing))
     }
 
     /// A contrast writes `deseq2-results/<factor>_<numerator>_<denominator>.tsv`, so a slash in a level names a folder that is not there.
@@ -255,5 +256,141 @@ final class RNASeqExportDesignTests: XCTestCase {
             }
         }
         XCTAssertNoThrow(try RNASeqExportDesignCheck.check(settings(.none, batch: nil, design: ["group"], levels: ("g2", "g1")), samples: nested))
+    }
+
+    // MARK: RNASEQ-EXPORT-BATCH-FACTOR-TIES, RNASEQ-EXPORT-FILTER-LAST-TERM and RNASEQ-EXPORT-BATCH-STEP-EDIT (SCR2/rulings/RNASEQ-S1.md)
+
+    /// The contrast tests a, which is not the last design term, as in DATA-R's seed-7 export (`work/row1-trial/counts.tsv`,
+    /// sha256 39f14b5a4e8e6475, with `sheet.tsv`, b24e3323d0075d09).
+    private func testsTheFirstTerm(_ step: Step = .combatSeq) -> RNASeqExportSettings {
+        RNASeqExportSettings(
+            design: ["a", "b"], contrasts: [.init(factor: "a", numerator: "y", denominator: "x")], batch: step == .none ? nil : "batch",
+            batchCorrection: step)
+    }
+
+    /// The lines of a script with the spaces at each end taken off, so a test asks for whole lines.
+    private func lines(_ text: String) -> [String] {
+        text.split(separator: "\n", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+    }
+
+    /// At a 5:1 batch, ComBat-seq with the last term b as group halved a's fold change (1.50 to 0.76) and 0 of 200 true genes
+    /// passed. The tested factor goes in as group, the other terms as covar_mod, and the batch stays in the model (fix B), which
+    /// took the observed FDR from 54.4% to 10.8% (RNASEQ-S1 Q2).
+    func testCombatSeqProtectsTheTestedFactorAndEveryOtherTermAndKeepsTheBatchInTheModel() throws {
+        let deseq2 = RNASeqExportTemplates.deseq2(testsTheFirstTerm())
+        let edger = RNASeqExportTemplates.edgerLimmaDream(testsTheFirstTerm())
+        let calls = [
+            (deseq2, ["counts <- round(ComBat_seq(counts, batch = coldata[[batch_column]], group = coldata[[tested]],",
+                      "covar_mod = if (length(others) > 0) coldata[, others, drop = FALSE] else NULL))",
+                      "storage.mode(counts) <- \"integer\""]),
+            (edger, ["counts <- ComBat_seq(counts, batch = coldata[[batch_column]], group = coldata[[tested]],",
+                     "covar_mod = if (length(others) > 0) coldata[, others, drop = FALSE] else NULL)"]),
+        ]
+        for (text, call) in calls {
+            XCTAssertFalse(text.contains("group = coldata[[design_terms[length(design_terms)]]]"), text)
+            let all = lines(text)
+            let ruled = [
+                "if (batch_step != \"none\") {",
+                "check_batch_design(coldata, design_terms, batch_column, batch_step)",
+                "check_batch_overlap(coldata, design_terms, batch_column, contrasts, batch_step)",
+                "suppressPackageStartupMessages(library(sva))",
+                "if (batch_step == \"combat-seq\") {",
+                "# ComBat-seq keeps every design term: the factor the first contrast tests as group, the other terms as covariates.",
+                "tested <- contrasts[[1]][1]",
+                "others <- setdiff(design_terms, c(tested, batch_column))",
+            ] + call + [
+                "# The adjusted counts keep no trace of the batch taken out, so the batch stays in the model and the p-values allow for it.",
+                "# They can still run a little low. The batch in design_terms with batch_step \"none\" is the stricter fit.",
+                "model_terms <- c(batch_column, design_terms)",
+                "} else {",
+                "# sva: surrogate variables with the design as the full model and the batch as the null model.",
+            ]
+            // The ruled lines stand one after another, in this order.
+            let start = try XCTUnwrap(all.firstIndex(of: ruled[0]), text)
+            XCTAssertEqual(Array(all[start..<min(all.count, start + ruled.count)]), ruled, text)
+        }
+    }
+
+    /// The ruled check_batch_overlap (RNASEQ-S1 Q2), word for word. It stops when the batch and all design terms lose rank
+    /// together, and prints a message for each contrast the batch costs a third or more of its precision (a cost of 1.5).
+    func testBothTemplatesWriteTheRuledOverlapCheckBeforeTheyCallIt() throws {
+        let overlap = #"""
+        # How much the batch in the model costs each contrast: the variance of its coefficient with the batch over that without.
+        check_batch_overlap <- function(coldata, design_terms, batch_column, contrasts, step) {
+          terms <- unique(c(batch_column, design_terms))
+          joint <- model.matrix(as.formula(paste("~", paste(terms, collapse = " + "))), coldata)
+          alone <- model.matrix(as.formula(paste("~", paste(design_terms, collapse = " + "))), coldata)
+          if (qr(alone)$rank < ncol(alone)) return(invisible(NULL))   # the design alone has no fit, and DESeq2 and edgeR say so
+          if (qr(joint)$rank < ncol(joint)) {
+            stop(step, " cannot run on the batch column ", batch_column, " with the design ~ ", paste(terms, collapse = " + "), ". ",
+                 "Together the design terms take up a difference between the batches, so no model can tell the batch apart from them. ",
+                 "Use a batch that crosses the levels of the design, or set batch_step to \"none\".", call. = FALSE)
+          }
+          for (cn in contrasts) {
+            cd <- coldata
+            cd[[cn[1]]] <- relevel(factor(cd[[cn[1]]]), ref = cn[3])
+            coef <- paste0(cn[1], cn[2])
+            with_batch <- solve(crossprod(model.matrix(as.formula(paste("~", paste(terms, collapse = " + "))), cd)))[coef, coef]
+            without <- solve(crossprod(model.matrix(as.formula(paste("~", paste(design_terms, collapse = " + "))), cd)))[coef, coef]
+            cost <- with_batch / without
+            if (cost >= 1.5) {
+              held <- table(cd[[batch_column]], cd[[cn[1]]])[, c(cn[2], cn[3]), drop = FALSE]
+              parts <- sprintf("the batch %s holds %d %s and %d %s", rownames(held), held[, 1], cn[2], held[, 2], cn[3])
+              where <- if (length(parts) > 1) paste0(paste(parts[-length(parts)], collapse = ", "), ", and ", parts[length(parts)]) else parts
+              message(sprintf("%s: the batch column %s overlaps %s, since %s. With the batch in the model, this comparison is as precise as %.1f of the %d samples would be in batches that cross %s, so fewer genes pass than the samples suggest.",
+                              paste(cn, collapse = "_"), batch_column, cn[1], where, nrow(cd) / cost, nrow(cd), cn[1]))
+            }
+          }
+        }
+        """#
+        let needsBatch = #"if (is.null(batch_column)) stop(step, " needs batch_column, the column of samples.tsv that names each sample's batch. Set it in the settings above.", call. = FALSE)"#
+        for step in [Step.none, .combatSeq, .sva] {
+            for text in [RNASeqExportTemplates.deseq2(testsTheFirstTerm(step)), RNASeqExportTemplates.edgerLimmaDream(testsTheFirstTerm(step))] {
+                let defined = try XCTUnwrap(text.range(of: overlap), "\(step): \(text)")
+                let called = try XCTUnwrap(text.range(of: "  check_batch_overlap(coldata, design_terms, batch_column, contrasts, batch_step)"), text)
+                XCTAssertLessThan(defined.lowerBound, called.lowerBound)
+                // An export made with none and edited to a batch step stops in LGE's words when batch_column is still NULL.
+                let all = lines(text)
+                let check = try XCTUnwrap(all.firstIndex(of: "check_batch_design <- function(coldata, design_terms, batch_column, step) {"), text)
+                XCTAssertEqual(all[check + 1], needsBatch, text)
+            }
+        }
+    }
+
+    /// RNASEQ-EXPORT-FILTER-LAST-TERM: with a at 3 y and 9 x and b at 6 and 6, filterByExpr on b kept 0 of 50 genes expressed
+    /// only in the 3 y samples, and on the contrasted factors it kept 50 of 50 (RNASEQ-S1 Q5). It holds with any batch step.
+    func testEdgersGeneFilterTakesTheContrastedFactorsAsGroup() {
+        let ruled = #"keep <- filterByExpr(y, group = interaction(coldata[, unique(vapply(contrasts, function(cn) cn[1], "")), drop = FALSE], drop = TRUE)) | !host"#
+        for step in [Step.none, .combatSeq, .sva] {
+            let text = RNASeqExportTemplates.edgerLimmaDream(testsTheFirstTerm(step))
+            XCTAssertTrue(lines(text).contains(ruled), "\(step): \(text)")
+            XCTAssertFalse(text.contains("filterByExpr(y, group = coldata[[design_terms[length(design_terms)]]])"), text)
+        }
+    }
+
+    /// RNASEQ-EXPORT-BATCH-STEP-EDIT: batch_step <- "none" in a combat-seq export still ran sva with 2 surrogate variables, and an
+    /// export made with none wrote no batch block, so batch_step <- "combat-seq" there did nothing (RNASEQ-S1 Q5).
+    func testEveryExportWritesTheBatchBlockAndRunsItOnlyWhenBatchStepIsNotNone() throws {
+        for step in [Step.none, .combatSeq, .sva] {
+            for text in [RNASeqExportTemplates.deseq2(testsTheFirstTerm(step)), RNASeqExportTemplates.edgerLimmaDream(testsTheFirstTerm(step))] {
+                let all = lines(text)
+                XCTAssertTrue(all.contains("batch_step <- \"\(step.rawValue)\"   # none, combat-seq or sva"), text)
+                let guarded = try XCTUnwrap(all.firstIndex(of: "if (batch_step != \"none\") {"), "\(step): \(text)")
+                XCTAssertEqual(all[guarded + 1], "check_batch_design(coldata, design_terms, batch_column, batch_step)", text)
+                // sva is loaded and run only inside the guard, so no line before it calls a batch step.
+                for word in ["library(sva)", "ComBat_seq(", "num.sv(", "svaseq("] {
+                    let first = try XCTUnwrap(all.firstIndex { $0.contains(word) }, word)
+                    XCTAssertGreaterThan(first, guarded, "\(step): \(word)")
+                }
+            }
+        }
+    }
+
+    /// A contrast may test any design column, so the settings no longer say that the last one is the tested factor.
+    func testTheSettingsSayEachContrastNamesTheFactorItTests() {
+        for text in [RNASeqExportTemplates.deseq2(testsTheFirstTerm()), RNASeqExportTemplates.edgerLimmaDream(testsTheFirstTerm())] {
+            XCTAssertTrue(lines(text).contains(#"design_terms <- c("a", "b")   # columns of samples.tsv in the model. Each contrast below names the factor it tests"#), text)
+            XCTAssertFalse(text.contains("the last one is the tested factor"), text)
+        }
     }
 }

@@ -75,6 +75,17 @@ final class RNASeqExportDialogTests: XCTestCase {
         XCTAssertTrue(RNASeqExportDefaults.cutoffHelp.contains("alpha in DESeq2"), "the words say that the cutoff is alpha")
     }
 
+    /// RNASEQ-EXPORT-BATCH-FACTOR-TIES (RNASEQ-S1 Q2): a contrast may test any design column, so the words no longer say that the
+    /// last one is the tested factor. The golden help holds the CLI's words, which the test above pins.
+    func testTheDesignWordsSayEachContrastNamesTheFactorItTests() {
+        XCTAssertEqual(
+            RNASeqExportDefaults.designHelp,
+            "A column of samples.tsv that enters the model. Repeat it for more columns. Each --contrast names the factor it tests")
+        XCTAssertEqual(
+            RNASeqPaneWords.designCaption,
+            "A column of samples.tsv that enters the model. Separate more than one with commas. Each contrast names the factor it tests.")
+    }
+
     // MARK: begin
 
     func testBeginNamesTheOperationTypeAndTheCommandThatRuns() throws {
