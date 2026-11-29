@@ -29,8 +29,9 @@ extension SalmonPlan {
         for pair in reads.pairs {
             guard case .separate(let r1, let r2) = pair.files else {
                 throw SalmonPlanError("\(name) holds its read pairs interleaved in one file, which a plan does not split, since "
-                    + "only the Mac route splits such a file. Quantify it on this Mac with lungfish-cli rnaseq quant, or import "
-                    + "its R1 and R2 as two files.")
+                    + "only the Mac route splits such a file. Quantify it on this Mac with lungfish-cli rnaseq quant, or write "
+                    + "its R1 and R2 files with lungfish-cli fastq deinterleave, copy them to the staging folder, and plan them as "
+                    + "reads in the staging folder with --staged-reads and --samplesheet.")
             }
             pairs.append(SalmonPlanSample.Pair(r1: try pinned(r1), r2: try pinned(r2)))
         }
