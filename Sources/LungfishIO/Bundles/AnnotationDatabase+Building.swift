@@ -359,6 +359,7 @@ extension AnnotationDatabase {
             }
 
             var attrs = parseGFF3Attributes(fields[8])
+            if attrs["ID"] == "." || attrs["ID"] == "" { attrs["ID"] = nil }  // a placeholder is no ID (PR-10 row 5)
             if fields[2] == "CDS", ["0", "1", "2"].contains(fields[7]) {
                 attrs["lungfish_gff_phase"] = fields[7]
             }
