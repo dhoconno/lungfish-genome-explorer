@@ -172,4 +172,17 @@ final class ONTFluidigmRoutePinTests: XCTestCase {
             sample(5): [Self.insert(5): 1],
         ])
     }
+
+    // MARK: - The S1 of section 1g
+
+    /// 10 error-free reads `rc(top(S6)) + rc(top(S7))`. The barcode is S7's, the first rc(CS2) of the reverse complement, and
+    /// the base cut S6's insert, the first on the read as given, so S7's bundle held S6's insert in 10 of 10 reads. The insert
+    /// must be cut beside the barcode that assigned the read.
+    func testJoinedReverseStrandAmpliconsWriteTheInsertBesideTheBarcode() async throws {
+        let reads = Array(repeating: Self.joined(Self.bottom(6), Self.bottom(7)), count: 10)
+        let run = try await split(reads)
+        XCTAssertEqual(run.result.assignedReadCount, 10)
+        XCTAssertEqual(run.inserts.keys.sorted(), [sample(7)], "the barcode is S7's")
+        XCTAssertEqual(run.inserts[sample(7)], [Self.insert(7): 10], "S7's bundle must hold S7's insert, not S6's")
+    }
 }
