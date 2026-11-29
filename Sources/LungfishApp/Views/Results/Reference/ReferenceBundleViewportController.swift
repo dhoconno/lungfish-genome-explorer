@@ -918,6 +918,7 @@ public class ReferenceBundleViewportController: NSViewController, SampleMetadata
         mappingRowsRefreshTask = Task { @MainActor [weak self] in
             var rows: [MappingContigSummary] = []
             var failures: [(track: String, reason: String)] = []
+            var measuredPredicates = 0
             for (track, bamURL, databaseURL) in trackFiles {
                 // One open of the track's stats database, off the main actor.
                 // A track whose read groups carry no usable SM tag stays
@@ -925,6 +926,7 @@ public class ReferenceBundleViewportController: NSViewController, SampleMetadata
                 let stats = await AlignmentTrackStatsSnapshot.read(track: track, databaseURL: databaseURL)
                 let usesRecordRows = stats.sampleCoversWholeBAM && stats.isImported(from: resultBAMURL)
                 let rowsBeforeTrack = rows.count
+                measuredPredicates += stats.sampleReadGroups.count
                 for (sampleID, readGroups) in stats.sampleReadGroups {
                     // A cancelled build reads as no rows, so a superseded refresh stops here.
                     guard !Task.isCancelled else { return }
@@ -950,10 +952,14 @@ public class ReferenceBundleViewportController: NSViewController, SampleMetadata
             self.alignmentTrackSummaryWarning = Self.measurementFailureWords(failures)
             self.updateSummaryBar()
             self.configureMappingContigRows(rows)
-            // All-mode rows represent different BAM/RG predicates. Do not
-            // auto-select one while the viewer is explicitly filtered to
-            // "all"; detail is meaningful only after an explicit row choice.
-            self.clearMappingSelectionAfterAllRebuild()
+            // All-mode rows of two or more BAM/RG predicates select none while
+            // the viewer shows "all": which track or sample to inspect is the
+            // person's choice. Rows of one measured predicate are the aggregate, so the
+            // list selects its row as a click does (MAPPING-OPENS-ALL-ALIGNMENTS-FIRST-PLACEHOLDER).
+            if measuredPredicates != 1
+                || !self.selectsTheOnePredicateRow(of: rows, preferredSelectionName: preferredSelectionName) {
+                self.clearMappingSelectionAfterAllRebuild()
+            }
             self.finishMappingRowsRefresh()
         }
     }
@@ -1396,6 +1402,20 @@ public class ReferenceBundleViewportController: NSViewController, SampleMetadata
         contigTableView.fastaDescriptionsByContig = Self.fastaDescriptions(for: rows, in: currentInput?.viewerBundleManifest)
         contigTableView.configure(rows: rows)
         announceReadyIfUsable()
+    }
+
+    /// When an All Alignments rebuild measured one (track, read groups) predicate and every row carries it, the rows are
+    /// the aggregate, so the list selects the preferred contig, else row 0, with the row's identity applied as a click
+    /// applies it. With no row shown, or with rows of two or more predicates, it selects nothing and returns false.
+    private func selectsTheOnePredicateRow(of rows: [MappingContigSummary], preferredSelectionName: String?) -> Bool {
+        guard let first = rows.first, !contigTableView.displayedRows.isEmpty, rows.allSatisfy({
+            $0.alignmentTrackID == first.alignmentTrackID && $0.readGroupIDs == first.readGroupIDs
+        }) else { return false }
+        if let preferredSelectionName, selectContig(named: preferredSelectionName, appliesAlignmentIdentity: true) {
+            return true
+        }
+        selectContig(at: 0, appliesAlignmentIdentity: true)
+        return true
     }
 
     private func clearMappingSelectionAfterAllRebuild() {

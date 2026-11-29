@@ -64,7 +64,9 @@ extension ReferenceBundleViewportController: ReferenceViewportMemoryOwner {
 
     /// An open, and the mapping list's own row refresh for one track when it lands, select the list's first displayed
     /// row, or none while it shows none (`refreshSelection`, `refreshSequenceSelection`). All Alignments selects none
-    /// when its rows land (`clearMappingSelectionAfterAllRebuild`), since each of its rows is another read predicate.
+    /// when its rebuild measured two or more read predicates (`clearMappingSelectionAfterAllRebuild`). Rows of one
+    /// measured predicate select the preferred contig, else the first, and apply its track
+    /// (`selectsTheOnePredicateRow`), so the list no longer shows All Alignments and its own row is the first displayed.
     /// So that selection is never a person's.
     var viewMemoryOwnSelection: [String] {
         let first: String? = switch currentInput?.kind {
