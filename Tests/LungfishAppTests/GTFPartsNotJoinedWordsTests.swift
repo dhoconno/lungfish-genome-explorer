@@ -36,9 +36,10 @@ final class GTFPartsNotJoinedWordsTests: XCTestCase {
         try await super.tearDown()
     }
 
-    /// The two sentences of `SCR/rulings/AFFECTED-WORDS-17.md`, item 3, as the ruling gives them.
-    private let transcriptWords = "This transcript came from a GTF track that an older version stored as one part, so this sequence includes its introns. Attach the GTF file again to join its exons, then extract it again."
-    private let cdsWords = "This CDS is one of several parts in a GTF track that an older version stored separately, so this protein is only part of it. Attach the GTF file again to join the parts, then copy the translation again."
+    /// The two sentences of `SCR/rulings/AFFECTED-WORDS-17.md`, item 3, with the step that removes the old track, so its
+    /// rows do not give the words again once the person has followed them (GTF-WORDS-DO-NOT-SAY-REMOVE-OLD-TRACK).
+    private let transcriptWords = "This transcript came from a GTF track that an older version stored as one part, so this sequence includes its introns. Attach the GTF file again to join its exons, remove the old track, then extract it again."
+    private let cdsWords = "This CDS is one of several parts in a GTF track that an older version stored separately, so this protein is only part of it. Attach the GTF file again to join the parts, remove the old track, then copy the translation again."
 
     private let gtfAttributes = ["transcript_id": "T1", "gene_id": "G1"]
 
@@ -347,10 +348,10 @@ final class GTFPartsNotJoinedWordsTests: XCTestCase {
 
     /// The ruling's sentences for each route, written out in full so a change to one word fails here. The CDS forms are
     /// in the review of AFFECTED-ANNOT, SF-2. The transcript form for a copy puts "copy it" where the ruling says "extract it".
-    private let cdsTranslationWords = "This CDS is one of several parts in a GTF track that an older version stored separately, so this protein is only part of it. Attach the GTF file again to join the parts, then copy the translation again."
-    private let cdsCopyWords = "This CDS is one of several parts in a GTF track that an older version stored separately, so this sequence is only part of it. Attach the GTF file again to join the parts, then copy it again."
-    private let cdsExtractionWords = "This CDS is one of several parts in a GTF track that an older version stored separately, so this sequence is only part of it. Attach the GTF file again to join the parts, then extract it again."
-    private let transcriptCopyWords = "This transcript came from a GTF track that an older version stored as one part, so this sequence includes its introns. Attach the GTF file again to join its exons, then copy it again."
+    private let cdsTranslationWords = "This CDS is one of several parts in a GTF track that an older version stored separately, so this protein is only part of it. Attach the GTF file again to join the parts, remove the old track, then copy the translation again."
+    private let cdsCopyWords = "This CDS is one of several parts in a GTF track that an older version stored separately, so this sequence is only part of it. Attach the GTF file again to join the parts, remove the old track, then copy it again."
+    private let cdsExtractionWords = "This CDS is one of several parts in a GTF track that an older version stored separately, so this sequence is only part of it. Attach the GTF file again to join the parts, remove the old track, then extract it again."
+    private let transcriptCopyWords = "This transcript came from a GTF track that an older version stored as one part, so this sequence includes its introns. Attach the GTF file again to join its exons, remove the old track, then copy it again."
 
     /// A viewer on a reference bundle with a sequence and one GTF track, `genes`, as an older version stored it: a
     /// `transcript` row of one part and each `CDS` line its own row, all with their `transcript_id`. T1 has two exons and
@@ -716,5 +717,39 @@ final class GTFPartsNotJoinedWordsTests: XCTestCase {
         let words = reportsShown(by: viewer) { $0.runAnnotationFASTAOperationImpl(annotation("CDS", 150, 201, id: "T1")) }
         XCTAssertEqual(operationDialogs, 2, "the operation dialog opens for the CDS line")
         XCTAssertEqual(sentences(words), [cdsExtractionWords])
+    }
+
+    // MARK: - The Inspector (COPY-TRANSLATION-OLD-GTF-NO-WORDS)
+
+    /// Inspector > Compute from Sequence on one CDS line of an old GTF track translates that exon's piece alone. The
+    /// viewer's routes say so, and this route gave the protein with no word. The notice is the words of the translation
+    /// route, and the line still gives its piece of the protein.
+    func testComputeFromSequenceSaysSoForAOnePartCDSLineOfAnOldGTFTrack() throws {
+        let viewer = try makeViewerOnGTFBundle()
+        let model = SelectionSectionViewModel()
+        model.referenceBundle = viewer.currentReferenceBundle
+
+        XCTAssertNotNil(model.computeTranslation(for: annotation("CDS", 150, 201, id: "T1")), "the line gives its piece")
+        XCTAssertEqual(
+            model.translationNotice, GTFPartsNotJoined.cdsWords(for: .translation),
+            "one CDS line of an old GTF track translated with no words"
+        )
+    }
+
+    /// A CDS with no other line in its track is whole and gets no words. A line that a sequence end clips keeps its clip
+    /// words and the old-track words follow them, so the one notice says both.
+    func testComputeFromSequenceKeepsTheClipWordsAndAddsTheOldTrackWordsAfterThem() throws {
+        let viewer = try makeViewerOnGTFBundle()
+        let model = SelectionSectionViewModel()
+        model.referenceBundle = viewer.currentReferenceBundle
+
+        XCTAssertNotNil(model.computeTranslation(for: annotation("CDS", 2001, 2499, id: "T2")))
+        XCTAssertNil(model.translationNotice, "a CDS with no other line in its track gets no words")
+
+        // The chromosome ends at 3,006, so six of these twelve bases are read. T1's two CDS lines are in the track.
+        XCTAssertNotNil(model.computeTranslation(for: annotation("CDS", 3000, 3012, id: "T1")))
+        let notice = try XCTUnwrap(model.translationNotice)
+        XCTAssertTrue(notice.hasPrefix("The sequence ends inside this annotation, so only 6 of its 12 coding bases were read."), notice)
+        XCTAssertTrue(notice.hasSuffix(" " + GTFPartsNotJoined.cdsWords(for: .translation)), notice)
     }
 }
