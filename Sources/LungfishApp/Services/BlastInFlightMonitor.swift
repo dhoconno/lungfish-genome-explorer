@@ -422,11 +422,18 @@ extension BlastInFlightMonitor.Worker {
     /// A pass that runs longer than this is ended, which ends the process and never the search (section 4).
     static let passWatchdog: Duration = .seconds(600)
 
+    /// What a result that was not judged reads when its search claimed no name and no tax ID, as a contig, a FASTA selection
+    /// or a 12S read sends. These are the words of the leaf's line (BLAST-NOTAX-NOCLAIM-WORDS).
+    private static let namedNoSpeciesWords = "Not judged: this search named no species to check, so its hits are listed without a verdict."
+
     /// Row 7 of UX-BLAST-WORDS Q1, from the record and the search file a pass has just saved.
     private static func collectedRowWords(output: URL) -> String? {
         let recordURL = output.appendingPathComponent(BlastSubmissionRecord.recordFileName)
         guard let record = try? BlastSubmissionRecord.load(recordURL) else { return nil }
-        let counts = blastVerificationCompletionDetail(record.result)
+        let namedNoSpecies = record.result.taxId == 0
+            && record.search.taxonomy.cladeTaxIds.isEmpty && record.search.taxonomy.cladeNames.isEmpty
+        let counts = record.result.confidence == .notJudged && namedNoSpecies
+            ? namedNoSpeciesWords : blastVerificationCompletionDetail(record.result)
         guard let file = try? BlastSearchStore(folder: output).load(), let line = BlastSearchWords.collected(in: file) else { return counts }
         // The words of a result that was not judged end in a period, so none is doubled (UX-BLAST-NOTAX item 5).
         return counts.hasSuffix(".") ? "\(counts) \(line)" : "\(counts). \(line)"

@@ -127,9 +127,20 @@ extension BlastCommand {
             return result.judgedSequenceCount == result.totalReads ? summary : summary + " sent=\(result.judgedSequenceCount)"
         }
 
+        /// Whether the search behind `record` claimed no name and no tax ID, as a contig, a FASTA selection or a 12S read
+        /// sends. It has no species for NCBI Taxonomy to give (BLAST-NOTAX-NOCLAIM-WORDS).
+        static func namedNoSpecies(_ record: BlastSubmissionRecord) -> Bool {
+            record.result.taxId == 0 && record.search.taxonomy.cladeTaxIds.isEmpty && record.search.taxonomy.cladeNames.isEmpty
+        }
+
         /// The line the leaf prints after the summary of a result that was not judged, with the record at `recordPath`.
+        /// A search that named no species says so and blames no lookup, in the words the collected row of the app uses.
         static func notJudgedLine(recordPath: String) -> String {
-            "Not judged: NCBI Taxonomy did not give this row's species, so a record of another species whose name holds the "
+            if let record = try? BlastSubmissionRecord.load(URL(fileURLWithPath: recordPath)), namedNoSpecies(record) {
+                return "Not judged: this search named no species to check, so its hits are listed without a verdict. "
+                    + "The hits are saved in \(recordPath)."
+            }
+            return "Not judged: NCBI Taxonomy did not give this row's species, so a record of another species whose name holds the "
                 + "row's name cannot be told apart. The hits are saved in \(recordPath). Install NCBI Taxonomy in the app's "
                 + "Plugin Manager (Databases tab) and pass --judged-at species only with its lineage."
         }
