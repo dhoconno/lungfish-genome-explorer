@@ -236,20 +236,10 @@ extension AffectedResults {
             return BarcodeKitRegistry.kit(byID: id)
         }.first
         guard let kit = recordedCustomKit(options) ?? builtIn else { return true }
-        return barcodeOutputsClash(kit.barcodes.map(\.id))
-    }
-
-    /// F1's check of a kit's outputs (`requireOutputNamesApart` in `DemultiplexingPipeline+Preflight.swift`, 22e0ba473), for
-    /// a kit whose barcodes are each a sample named after its id. Two ids are one output when their precomposed forms fold to
-    /// one string, as case-insensitive APFS folds them, and an id that folds to `unassigned` is the output of reads with no
-    /// barcode.
-    private static func barcodeOutputsClash(_ ids: [String]) -> Bool {
-        var outputs: Set<String> = []
-        for id in ids {
-            let key = id.precomposedStringWithCanonicalMapping.folding(options: .caseInsensitive, locale: nil)
-            if key == "unassigned" || !outputs.insert(key).inserted { return true }
-        }
-        return false
+        // F1's own check, as preflight makes it for a kit: each barcode is a sample named after its id. The row then shows on
+        // the runs this version refuses, and the two rules cannot drift (DEMUX-SHARED-NAME-CASE-FOLD).
+        let outputs = kit.barcodes.enumerated().map { (sample: String($0.offset), name: $0.element.id, output: $0.element.id) }
+        return (try? DemultiplexingPipeline.requireOutputNamesApart(outputs)) == nil
     }
 
     /// The custom definition a demultiplexing record names: the copy the run kept in its result folder, else the file `kit`
