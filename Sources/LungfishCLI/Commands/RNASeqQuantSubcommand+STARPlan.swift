@@ -94,7 +94,8 @@ extension RNASeqCommand.QuantSubcommand {
         return result
     }
 
-    /// The staged samples, or else one sample a bundle, read through a scratch folder that goes when the call ends.
+    /// The staged samples, or else one sample a bundle, read through a scratch folder that goes when the call ends. Bundles
+    /// of two layouts are refused before any plan, by the rule a staged sheet's rows meet (QUANT-BUNDLE-ROUTE-NO-ONE-LAYOUT-RULE).
     func bundleSamples(or staged: [SalmonPlanSample]) async throws -> [SalmonPlanSample] {
         guard staged.isEmpty else { return staged }
         let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("rnaseq-quant-plan-\(UUID().uuidString)", isDirectory: true)
@@ -104,6 +105,7 @@ extension RNASeqCommand.QuantSubcommand {
             try Task.checkCancellation()
             samples.append(try await SalmonPlan.sample(bundle: URL(fileURLWithPath: bundle, isDirectory: true), scratch: scratch))
         }
+        try Self.checkOneLayout(samples) { "The bundles give \($0) single-end reads and \($1) read pairs." }
         return samples
     }
 }

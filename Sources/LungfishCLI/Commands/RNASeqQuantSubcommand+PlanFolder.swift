@@ -41,10 +41,14 @@ extension RNASeqCommand.QuantSubcommand {
     /// Refuses a staged sheet whose rows mix one read file and a read pair, before any plan, on every chain and with or without
     /// `--trim`. The batch writer refuses such a mix only when the trim steps differ, and then in its generic words, and an
     /// untrimmed mix would write a batch whose samples no adopt can take together (SE-M1-BIO R2). It is the plan route's rule
-    /// for a batch, and it names the first sample of each layout, as the kit rule below names the first of each kind.
-    static func checkOneLayout(_ samples: [SalmonPlanSample]) throws {
+    /// for a batch, and it names the first sample of each layout, as the kit rule below names the first of each kind. `given`
+    /// is the first sentence, from the two names, so bundles say where their layouts came from (QUANT-BUNDLE-ROUTE-NO-ONE-LAYOUT-RULE).
+    static func checkOneLayout(
+        _ samples: [SalmonPlanSample],
+        given: (_ single: String, _ pair: String) -> String = { "The sample sheet gives \($0) one read file and \($1) a read pair." }
+    ) throws {
         guard let single = samples.first(where: { $0.pairs.isEmpty }), let pair = samples.first(where: { !$0.pairs.isEmpty }) else { return }
-        throw SalmonPlanError("The sample sheet gives \(single.name) one read file and \(pair.name) a read pair. A plan folder holds "
+        throw SalmonPlanError(given(single.name, pair.name) + " A plan folder holds "
             + "samples of one layout, so write the single-end samples and the pairs in two plan folders.")
     }
 
