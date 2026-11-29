@@ -1904,6 +1904,7 @@ public final class FASTQMetadataDrawerView: NSView, NSTableViewDataSource, NSTab
     }
 
     @objc private func stepScoutClicked(_ sender: NSButton) {
+        endCellEditing()
         ensureSingleDemuxStep()
         delegate?.fastqMetadataDrawerViewDidRequestScout(self, step: demuxSteps[0])
     }
@@ -2095,7 +2096,10 @@ public final class FASTQMetadataDrawerView: NSView, NSTableViewDataSource, NSTab
         notifyDemuxPlanChanged()
     }
 
-    @objc private func stepDemultiplexClicked(_ sender: NSButton) { onDemultiplex?(currentDemuxPlan(), allKits) }
+    @objc private func stepDemultiplexClicked(_ sender: NSButton) {
+        endCellEditing()
+        onDemultiplex?(currentDemuxPlan(), allKits)
+    }
 
     @objc private func saveClicked(_ sender: NSButton) {
         endCellEditing()
