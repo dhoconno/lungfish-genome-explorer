@@ -844,6 +844,85 @@ final class VariantsCommandTests: XCTestCase {
         )
     }
 
+    /// Sweep 2026-11-28 lane P1. A call that names its alignment track by display name passes the preflight, which
+    /// resolves the name, and the attach step must then reach that same track in the manifest. The caller steps are
+    /// stand-ins and the attach is the real service. The walk saw `Alignment track was not found in the bundle
+    /// manifest: <display name>` at `Attaching variant track to bundle`.
+    func testACallByDisplayNameAttachesToTheTrackThePreflightResolved() async throws {
+        let (bundle, track) = try await callAttachingToAlignmentTrack(named: "Sample BAM")
+
+        let database = bundle.appendingPathComponent(try XCTUnwrap(track.databasePath))
+        XCTAssertEqual(VariantDatabase.metadataValue(at: database, key: "source_alignment_track_id"), "aln-1")
+        XCTAssertEqual(VariantDatabase.metadataValue(at: database, key: "source_alignment_track_name"), "Sample BAM")
+    }
+
+    /// The same call by the track's identifier, which the app always sends, as the control of the test above.
+    func testACallByIdentifierAttachesToThatTrack() async throws {
+        let (bundle, track) = try await callAttachingToAlignmentTrack(named: "aln-1")
+
+        let database = bundle.appendingPathComponent(try XCTUnwrap(track.databasePath))
+        XCTAssertEqual(VariantDatabase.metadataValue(at: database, key: "source_alignment_track_id"), "aln-1")
+    }
+
+    /// Runs `variants call` on `makeAttachableBundle()` with `--alignment-track` set to `requested`, through the real
+    /// attach service, and returns the bundle with the variant track the call added. The stand-in preflight finds the
+    /// track by the identifier it is given, as the real one does.
+    private func callAttachingToAlignmentTrack(named requested: String) async throws -> (bundle: URL, track: VariantTrackInfo) {
+        let bundle = try makeAttachableBundle()
+        let staged = try makeStagedArtifacts()
+        let manifest = try BundleManifest.load(from: bundle)
+        let genome = try XCTUnwrap(manifest.genome)
+        let command = try VariantsCommand.CallSubcommand.parse([
+            "call", "--bundle", bundle.path, "--alignment-track", requested,
+            "--caller", "lofreq", "--name", "Sample LoFreq", "--format", "json",
+        ])
+        let runtime = VariantsCommand.Runtime(
+            preflight: { request in
+                BAMVariantCallingPreflightResult(
+                    manifest: manifest,
+                    alignmentTrack: try XCTUnwrap(manifest.alignments.first { $0.id == request.alignmentTrackID }),
+                    genome: genome,
+                    alignmentURL: bundle.appendingPathComponent("alignments/sample.sorted.bam"),
+                    alignmentIndexURL: bundle.appendingPathComponent("alignments/sample.sorted.bam.bai"),
+                    referenceFASTAURL: bundle.appendingPathComponent("genome/sequence.fa.gz"),
+                    referenceFAIURL: bundle.appendingPathComponent("genome/sequence.fa.gz.fai"),
+                    bamReferenceSequences: [
+                        SAMParser.ReferenceSequence(name: "chr1", length: 20, md5: nil, assembly: nil, uri: nil, species: nil)
+                    ],
+                    referenceNameMap: ["chr1": "chr1"],
+                    contigValidation: .exactMatch
+                )
+            },
+            runPipeline: { _, _, _ in
+                ViralVariantCallingPipelineResult(
+                    normalizedVCFURL: staged.vcfURL,
+                    stagedVCFGZURL: staged.vcfGZURL,
+                    stagedTabixURL: staged.tbiURL,
+                    referenceFASTAURL: bundle.appendingPathComponent("genome/sequence.fa.gz"),
+                    referenceFASTASHA256: "reference-sha",
+                    callerVersion: "2.1.5",
+                    callerParametersJSON: #"{"caller":"lofreq"}"#
+                )
+            },
+            importSQLite: { _, _ in
+                VariantSQLiteImportResult(
+                    databaseURL: staged.dbURL,
+                    variantCount: 2,
+                    didResumeIndexBuild: false,
+                    didResumeMaterialization: false
+                )
+            },
+            attachTrack: { request in
+                try await BundleVariantTrackAttachmentService().attach(request: request)
+            }
+        )
+
+        _ = try await command.executeForTesting(runtime: runtime) { _ in }
+
+        let track = try XCTUnwrap(BundleManifest.load(from: bundle).variants.first)
+        return (bundle, track)
+    }
+
     /// Only the completion carries artifacts. Every other line of a call is a plain event.
     func testOnlyTheCompletionOfACallCarriesArtifacts() async throws {
         let command = try VariantsCommand.CallSubcommand.parse([
