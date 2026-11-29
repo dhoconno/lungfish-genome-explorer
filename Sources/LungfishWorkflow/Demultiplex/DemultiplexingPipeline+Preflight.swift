@@ -23,7 +23,7 @@ extension DemultiplexingPipeline {
     /// read bases at 5' End or 3' End with a dual kit and no sample sheet, or with a dual Illumina-family kit, which leaves
     /// one of its two barcodes free, and a kit the chance floor cannot judge unless the person keeps its unchecked samples.
     /// It refuses an Exact Bare Barcode run whose read names carry two or more of the kit's barcodes, unless the person
-    /// keeps the unchecked samples too.
+    /// keeps the unchecked samples too, and an Exact Bare Barcode run on reads that carry the Fluidigm CS1 or CS2 tag.
     /// It runs no tool and writes only a scratch adapter file it removes, and returns the route the run takes.
     @discardableResult
     public func preflight(config: DemultiplexConfig) async throws -> DemultiplexSearchRoute {
@@ -86,6 +86,7 @@ extension DemultiplexingPipeline {
             guard supportsExactBareBarcodeDemux(config) else {
                 throw DemultiplexError.exactBareBarcodeUnsupported
             }
+            try await requireNoFluidigmTags(inputFASTQ: inputFASTQ)
             try await requireBarcodesOutsideReadNames(config: config, inputFASTQ: inputFASTQ)
             return route
         }
@@ -112,6 +113,32 @@ extension DemultiplexingPipeline {
         let present = await DemultiplexSearchRouteOwner.presentBarcodes(of: config.barcodeKit, inReadNamesOf: inputFASTQ)
         guard present >= 2 else { return }
         throw DemultiplexError.exactBareBarcodesInReadNames(kitName: config.barcodeKit.displayName, present: present)
+    }
+
+    /// Refuses an Exact Bare Barcode run on reads that carry the Fluidigm CS1 or CS2 tag: 5% or more of the first 1,000 reads,
+    /// read as the read-name check reads them, hold a 14-base core of either tag on either strand (FLD-BIO section 2c). The
+    /// engine searches the whole read, and CS1 holds the reverse complement of FLD0018, so with a kit that holds FLD0018 every
+    /// CS1-first read went to it, and the built-in kit put 3,000 of 3,000 real MHC reads in wrong samples (section 2b). The ONT
+    /// Fluidigm route reads the barcode after CS2. A core falls on a random 350-base read about 5 times in a million. No opt-in
+    /// runs the search anyway (FLD-BIO binding item 5a is UX's question).
+    func requireNoFluidigmTags(inputFASTQ: URL) async throws {
+        let cores = [ONTFluidigmAmpliconMaterializer.defaultForwardPrimer, ONTFluidigmAmpliconMaterializer.defaultReversePrimer]
+            .map { String($0.dropFirst(4).prefix(14)) }
+        let patterns = cores + cores.map { PlatformAdapters.reverseComplement($0) }
+        var read = 0
+        var tagged = 0
+        do {
+            for try await record in FASTQReader(validateSequence: false).records(from: inputFASTQ) {
+                read += 1
+                let bases = record.sequence.uppercased()
+                if patterns.contains(where: { bases.contains($0) }) { tagged += 1 }
+                if read == 1_000 { break }
+            }
+        } catch {
+            return
+        }
+        guard read > 0, tagged * 20 >= read else { return }
+        throw DemultiplexError.exactBareFluidigmTags(tagged: tagged, read: read)
     }
 
     /// Whether preflight refuses an Exact Bare Barcode run of `config` because the first read names of its input carry two

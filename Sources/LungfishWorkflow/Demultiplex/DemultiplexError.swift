@@ -62,6 +62,9 @@ public enum DemultiplexError: Error, LocalizedError, Sendable {
     /// were read as an index and the search of the read sequences finds them there only by chance (DEMUX-EXACT-BARE-NO-FLOOR,
     /// BIO-DEMUX-THREE item 7). The words name the split by the read names and the opt-in.
     case exactBareBarcodesInReadNames(kitName: String, present: Int)
+    /// An Exact Bare Barcode run whose first `read` reads hold `tagged` that carry the Fluidigm CS1 or CS2 tag, 5% or more
+    /// (FLD-BIO section 2c). The words name the ONT Fluidigm route and the split by the read names.
+    case exactBareFluidigmTags(tagged: Int, read: Int)
     /// The split by the read names read reads and found an index of the kit in none of their names (UX SF3).
     case noReadNameIndex(kitName: String)
     /// Detect Barcodes read the first read names of a file for an Illumina or Element kit and found no index (L9).
@@ -166,6 +169,8 @@ public enum DemultiplexError: Error, LocalizedError, Sendable {
             return "Searching \(searched) up to \(Self.grouped(distance)) bases from the \(side) of the read takes \(Self.grouped(lines)) Cutadapt search lines, \(each). That is more than the \(Self.grouped(DemultiplexingPipeline.observedPairLineCap)) a run can take, since Cutadapt spends time on every line before it reads the first read, so nothing was run. \(sits) inside a known adapter sequence, trim that sequence from the reads first and run again with the \(name) at 0, or lower the \(name) until the lines fit (on the command line, \(flag))."
         case .exactBareBarcodesInReadNames(let kitName, let present):
             return "The read names carry \(present) of the barcodes of the kit \"\(kitName)\", so these barcodes were read as an index. Exact Bare Barcode searches the read sequences, where it would find them only by chance, so nothing was run. To split the reads by the barcodes in their names, choose the engine Read Names (on the command line, --engine header-index). If the read sequences carry these barcodes too, run it again with Keep Unchecked Samples (on the command line, --keep-unchecked-samples), then check each sample against your sample sheet."
+        case .exactBareFluidigmTags(let tagged, let read):
+            return "\(Self.grouped(tagged)) of the first \(Self.grouped(read)) reads carry the Fluidigm CS1 or CS2 tag, so nothing was run. Exact Bare Barcode searches the whole read, and the tags and the insert hold Fluidigm barcodes by chance: CS1 itself holds the reverse complement of FLD0018, so with a kit that holds FLD0018 every read that starts with CS1 would go to that sample. For Fluidigm barcodes in ONT reads, use ONT Fluidigm Sample Split (on the command line, lungfish-cli fastq ont-fluidigm-samples). For MiSeq reads whose index is in the read names, choose the engine Read Names (on the command line, --engine header-index)."
         case .searchRouteRefused(let words):
             return words
         case .inputFileNotFound(let url):
