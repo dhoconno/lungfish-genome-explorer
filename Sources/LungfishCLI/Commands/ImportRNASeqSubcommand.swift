@@ -215,7 +215,7 @@ extension ImportCommand.RNASeqSubcommand {
                     counts: [.init(rows: .gene, column: .default, unit: unit, table: table)],
                     sourceFiles: [.init(url: inputs[0], relativePath: inputs[0].lastPathComponent, sample: nil, tool: notRecorded)],
                     notHost: [])
-                return (request, facts, "\(table.sampleIDs.count) samples and \(table.rows.count) features")
+                return (request, facts, "\(table.sampleIDs.count) \(table.sampleIDs.count == 1 ? "sample" : "samples") and \(table.rows.count) \(table.rows.count == 1 ? "feature" : "features")")
             }
             var folders: [SalmonQuantFolder] = []
             for url in inputs {
@@ -242,7 +242,7 @@ extension ImportCommand.RNASeqSubcommand {
                 route: route, referenceSet: nil, samples: match.records, genes: .ids(features), counts: counts,
                 sourceFiles: SalmonQuantFolderReader.sourceFiles(ordered), notHost: [],
                 quality: SalmonQuantFolderReader.qualityTable(ordered))
-            return (request, facts, "\(ordered.count) salmon folders and \(features.count) features")
+            return (request, facts, "\(ordered.count) \(ordered.count == 1 ? "salmon folder" : "salmon folders") and \(features.count) \(features.count == 1 ? "feature" : "features")")
         }
 
         /// The root record: the recorded command, the options given, and the facts the files state or do not.

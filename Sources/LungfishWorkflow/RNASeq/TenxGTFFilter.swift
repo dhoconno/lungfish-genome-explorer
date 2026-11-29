@@ -138,7 +138,7 @@ package enum TenxGTFFilter {
             let next = ruleVersion == 1 ? "or build it from an annotation that names each gene's biotype"
                 : "name --tenx-filter mkgtf-3.0.0 for a set whose genes carry a gene_biotype, as RefSeq and Ensembl sets do, or build it "
                     + "from a GENCODE annotation, whose transcript lines name both"
-            throw STARIndexError("The 10x filter rule \(list.rawValue) keeps none of the \(order.count) genes of derived/genes.gtf, "
+            throw STARIndexError("The 10x filter rule \(list.rawValue) \(order.count == 1 ? "drops the 1 gene" : "keeps none of the \(order.count) genes") of derived/genes.gtf, "
                 + "since \(why), so STAR would index no gene of the set and its matrix would hold none. Index the set without "
                 + "--tenx-filter, \(next). No plan or record was written.")
         }

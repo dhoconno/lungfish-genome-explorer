@@ -67,7 +67,7 @@ package enum STARCountTableReader {
         var seen = Set<String>()
         for (index, text) in lines.enumerated() {
             let cells = text.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
-            guard cells.count == 4 else { throw refuse("line \(index + 1) holds \(cells.count) columns, not 4") }
+            guard cells.count == 4 else { throw refuse("line \(index + 1) holds \(cells.count) \(cells.count == 1 ? "column" : "columns"), not 4") }
             let counts = try cells.dropFirst().map { cell -> Int in
                 guard let value = Int(cell), value >= 0 else { throw refuse("line \(index + 1) holds \"\(cell)\" where a count is") }
                 return value
@@ -109,7 +109,7 @@ package enum STARCountTableReader {
         var seen = Set<String>()
         for (index, text) in lines.enumerated().dropFirst(2) {
             let cells = text.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
-            guard cells.count == header.count else { throw refuse("line \(index + 1) holds \(cells.count) columns, not \(header.count)") }
+            guard cells.count == header.count else { throw refuse("line \(index + 1) holds \(cells.count) \(cells.count == 1 ? "column" : "columns"), not \(header.count)") }
             guard let count = Int(cells[cells.count - 1]), count >= 0 else {
                 throw refuse("line \(index + 1) holds \"\(cells[cells.count - 1])\" where a count is")
             }
