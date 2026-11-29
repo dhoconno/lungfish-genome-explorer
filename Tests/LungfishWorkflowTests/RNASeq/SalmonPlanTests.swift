@@ -247,6 +247,23 @@ final class SalmonPlanTests: XCTestCase {
         }
     }
 
+    /// Every import of a pair stores one interleaved file, even with storage optimisation off, so no import keeps R1 and
+    /// R2 as two files. The refusal names the step that works instead, a split with fastq deinterleave and a plan of the
+    /// two files as staged reads (row SALMON-PLAN-INTERLEAVED-BUNDLE-WORDS).
+    func testTheInterleavedRefusalNamesASplitAndAStagedPlanAndNoImportOfTwoFiles() async throws {
+        let fixtures = try ReadSetFixtures(in: root)
+        do {
+            _ = try await SalmonPlan.sample(bundle: fixtures.interleavedRoot, scratch: root.appendingPathComponent("s"))
+            XCTFail("an interleaved bundle has no plan")
+        } catch {
+            let words = (error as? LocalizedError)?.errorDescription ?? "\(error)"
+            XCTAssertFalse(words.contains("import its R1 and R2"), words)
+            XCTAssertTrue(words.contains("lungfish-cli fastq deinterleave"), words)
+            XCTAssertTrue(words.contains("--staged-reads"), words)
+            XCTAssertTrue(words.contains("--samplesheet"), words)
+        }
+    }
+
     // MARK: - Staged reads and the request rule (item 1)
 
     func stagedMade(threads: Int = 4) async throws -> (set: ReferenceSetOutcome, made: SalmonPlanOutcome) {
