@@ -51,8 +51,8 @@ reads.
 Examples:
   lungfish-cli fastq demultiplex reads.fastq.gz --kit truseq-single-a -o
 demux-out/
-  lungfish-cli fastq demultiplex reads.fastq.gz --kit fluidigm-access-array -o
-demux-out/ --engine exact-bare
+  lungfish-cli fastq demultiplex reads.fastq.gz --kit custom.csv -o demux-out/
+--engine exact-bare
   lungfish-cli fastq demultiplex reads.fastq.gz --kit custom.csv -o demux-out/
 --location bothends
 
