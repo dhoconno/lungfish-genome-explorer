@@ -32,7 +32,7 @@ extension GenBankWriter {
     /// INSDC's `/ncRNA_class` values other than `other`.
     static let ncRNAClasses: Set<String> = [
         "antisense_RNA", "autocatalytically_spliced_intron", "guide_RNA", "hammerhead_ribozyme", "lncRNA", "miRNA",
-        "piRNA", "rasiRNA", "ribozyme", "RNase_MRP_RNA", "RNase_P_RNA", "scRNA", "siRNA", "snoRNA", "snRNA", "SRP_RNA",
+        "piRNA", "pre_miRNA", "rasiRNA", "ribozyme", "RNase_MRP_RNA", "RNase_P_RNA", "scRNA", "siRNA", "snoRNA", "snRNA", "SRP_RNA",
         "telomerase_RNA", "vault_RNA", "Y_RNA",
     ]
 
@@ -64,7 +64,8 @@ extension GenBankWriter {
     /// its own key, and a listed type whose raw value is one (`CDS`, `mRNA`, `5'UTR`) prints it. transcript is
     /// `misc_RNA` and primary_transcript is `prim_transcript`. lnc_RNA, a value of INSDC's class list and any other
     /// name of letters, digits, `_` and `-` that ends in RNA is `ncRNA` with its `/ncRNA_class`, `other` outside the
-    /// list. promoter, enhancer, silencer, terminator and polyA_signal are `regulatory` with `/regulatory_class`, SNP,
+    /// list, except that a `pseudogenic_` name is `misc_feature` and a name that ends in mRNA, tRNA or rRNA takes that
+    /// key. promoter, enhancer, silencer, terminator and polyA_signal are `regulatory` with `/regulatory_class`, SNP,
     /// insertion and deletion are `variation`, pseudogene is `gene` with `/pseudo` and a primer is `primer_bind`.
     /// Every other type is `misc_feature`, as is a type over 15 characters or with a space.
     static func insdcKey(ofStoredType stored: String) -> (key: String, qualifier: (key: String, value: String)?) {
@@ -83,6 +84,8 @@ extension GenBankWriter {
         if stored == "primary_transcript" { return ("prim_transcript", nil) }
         if stored == "lnc_RNA" { return ("ncRNA", ("ncRNA_class", "lncRNA")) }
         if ncRNAClasses.contains(stored) { return ("ncRNA", ("ncRNA_class", stored)) }
+        if stored.hasPrefix("pseudogenic_") { return ("misc_feature", nil) }
+        if let key = ["mRNA", "tRNA", "rRNA"].first(where: { stored.hasSuffix($0) }) { return (key, nil) }
         if stored.range(of: "^[A-Za-z0-9_-]+RNA$", options: .regularExpression) != nil {
             return ("ncRNA", ("ncRNA_class", "other"))
         }

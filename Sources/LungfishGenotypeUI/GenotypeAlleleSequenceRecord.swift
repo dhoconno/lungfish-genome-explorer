@@ -287,6 +287,7 @@ private extension GenotypeAlleleSequenceRecord {
         let formatted = GenBankWriter(url: URL(fileURLWithPath: "/dev/null")).format(record)
         var annotationIndex = 0
         var inFeatures = false
+        var currentFeatureType: String?
         var lines: [String] = []
         for line in formatted.split(separator: "\n", omittingEmptySubsequences: false).map(String.init) {
             if line.hasPrefix("FEATURES") {
@@ -307,12 +308,16 @@ private extension GenotypeAlleleSequenceRecord {
                 || line.hasPrefix("                     /\(GenBankReader.rawLocationQualifierKey)") {
                 continue
             }
+            if let currentFeatureType, line == "                     /note=\"type: \(currentFeatureType)\"" {
+                continue
+            }
             if line.hasPrefix("     "), !line.hasPrefix("                     /"),
                annotationIndex < record.annotations.count {
                 let annotation = record.annotations[annotationIndex]
                 annotationIndex += 1
                 let featureType = annotation.qualifier(GenBankReader.rawFeatureTypeQualifierKey)
                     ?? annotation.type.rawValue
+                currentFeatureType = featureType
                 let location = annotation.qualifier(GenBankReader.rawLocationQualifierKey)
                     ?? EMBLFeature.location(annotation)
                 let paddedType = featureType.count < 15
