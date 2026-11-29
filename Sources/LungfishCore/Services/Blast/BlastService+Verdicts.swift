@@ -243,9 +243,10 @@ extension BlastService {
         /// No tier of the name rule matched.
         case noMatch
         /// Only the first word of the two names is the same, as it is for "Rotavirus C" and "Rotavirus A", or for two
-        /// "Human ..." viruses. The first word cannot tell one species from another, so the read counts neither way.
+        /// "Human ..." viruses, or the hit names a broader group than the row, as "Rotavirus" does for "Rotavirus A"
+        /// (BLAST-NOTAXID-CONTAINMENT). None of these can tell one species from another, so the read counts neither way.
         case firstWordOnly
-        /// The hit's name holds the queried name, or the other way round, or holds an accepted name whole.
+        /// The hit's name holds the queried name or an accepted name whole.
         case name
     }
 
@@ -338,13 +339,16 @@ extension BlastService {
     private enum OrganismNameTier: Equatable {
         /// The first word of the two names is the same.
         case firstWord
-        /// One name contains the other.
+        /// The queried name holds the hit's name and not the other way round, so the hit names a broader group than the
+        /// row does ("Rotavirus" for "Rotavirus A").
+        case broader
+        /// The hit's name holds the queried name, or the two are the same.
         case containment
     }
 
     /// Which tier of the name rule matches a hit organism to the queried taxon, or `nil` when none does. A pair that
-    /// holds one name in the other counts as `.containment` even when the first words are the same too, since that is
-    /// agreement on the name and not on its first word alone.
+    /// holds one name in the other counts as `.containment` or `.broader` even when the first words are the same too,
+    /// since that is agreement on the name and not on its first word alone.
     private static nonisolated func organismNameTier(
         hitOrganism: String,
         queriedTaxonName: String
@@ -356,9 +360,11 @@ extension BlastService {
 
         // Strategy 2: Containment match (handles virus names like "Oxbow virus"), on whole words as an accepted name is, so
         // "Alphapapillomavirus 10" is not "Alphapapillomavirus 1" (BLAST-ESVIRITU-FIRST-WORD, BIO review of BLAST-FIRSTWORD).
-        if BlastTaxonMatching.containsPhrase(hitOrganism, queriedTaxonName)
-            || BlastTaxonMatching.containsPhrase(queriedTaxonName, hitOrganism) {
+        if BlastTaxonMatching.containsPhrase(hitOrganism, queriedTaxonName) {
             return .containment
+        }
+        if BlastTaxonMatching.containsPhrase(queriedTaxonName, hitOrganism) {
+            return .broader
         }
 
         // Strategy 1: Genus-level match (first word of binomial name)
