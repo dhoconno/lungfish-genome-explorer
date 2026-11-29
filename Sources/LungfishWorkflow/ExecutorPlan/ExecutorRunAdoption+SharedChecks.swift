@@ -109,6 +109,16 @@ extension ExecutorRunAdoption {
                     "The run record's step \(index + 1) is not the plan's step \(index + 1), \(planned.id) of kind \(planned.kind.rawValue)."
                 )
             }
+            // A step the plan pins a tool for ran that tool. The plan pins none for the executor's own Q20 and Q30 count,
+            // whose record names lungfish-executor, so a step with no pin is not compared.
+            if let pin = planned.tool,
+               step.tool?.id != pin.id || step.tool?.version != pin.version || step.tool?.build != pin.build {
+                let ran = step.tool.map { "\($0.id) \($0.version) build \($0.build)" } ?? "no tool"
+                throw refusal(
+                    "\(field).tool",
+                    "The run record states \(ran) for the step \(planned.id), and the plan pins \(pin.id) \(pin.version) build \(pin.build)."
+                )
+            }
             guard step.outcome == .succeeded else {
                 throw refusal(
                     field,
