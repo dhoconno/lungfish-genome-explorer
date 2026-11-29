@@ -101,7 +101,7 @@ struct ExtractReadsSubcommand: AsyncParsableCommand {
     @Option(name: .customLong("ids"), help: "Path to read ID file (one ID per line, for --by-id)")
     var idsFile: String?
 
-    @Option(name: .customLong("source"), help: "Source FASTQ file(s). Repeat for paired-end. Mutually exclusive with --bam. (for --by-id)")
+    @Option(name: .customLong("source"), help: "Source FASTQ file(s). Repeat for paired-end. Mutually exclusive with --bam unless --index is given. (for --by-id)")
     var sourceFiles: [String] = []
 
     @Flag(name: .customLong("keep-read-pairs"), help: "Include both mates when either matches (for --by-id --source; automatic in --by-id --bam mode)")

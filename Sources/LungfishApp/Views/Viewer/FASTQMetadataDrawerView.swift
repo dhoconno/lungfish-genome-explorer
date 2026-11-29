@@ -174,9 +174,9 @@ public final class FASTQMetadataDrawerView: NSView, NSTableViewDataSource, NSTab
     private let stepOverlapField = NSTextField(string: "3")
     private let stepIndelsCheckbox = NSButton(checkboxWithTitle: "Allow indels", target: nil, action: nil)
     private let stepTrimCheckbox = NSButton(checkboxWithTitle: "Trim barcodes during demux", target: nil, action: nil)
-    private let stepDistance5Label = NSTextField(labelWithString: "5' Window:")
+    private let stepDistance5Label = NSTextField(labelWithString: "5' Distance:")
     private let stepDistance5Field = NSTextField(string: "0")
-    private let stepDistance3Label = NSTextField(labelWithString: "3' Window:")
+    private let stepDistance3Label = NSTextField(labelWithString: "3' Distance:")
     private let stepDistance3Field = NSTextField(string: "0")
     private let stepMinInsertLabel = NSTextField(labelWithString: "Min Insert:")
     private let stepMinInsertField = NSTextField(string: "2000")
@@ -783,7 +783,7 @@ public final class FASTQMetadataDrawerView: NSView, NSTableViewDataSource, NSTab
             stepDemultiplexButton.centerYAnchor.constraint(equalTo: stepIndelsCheckbox.centerYAnchor),
             stepDemultiplexButton.trailingAnchor.constraint(equalTo: stepDetailContainer.trailingAnchor, constant: -8),
 
-            // Row 6: 5' Window + 3' Window
+            // Row 6: 5' Distance + 3' Distance
             stepDistance5Label.topAnchor.constraint(equalTo: stepIndelsCheckbox.bottomAnchor, constant: 8),
             stepDistance5Label.leadingAnchor.constraint(equalTo: stepDetailContainer.leadingAnchor, constant: 8),
             stepDistance5Field.centerYAnchor.constraint(equalTo: stepDistance5Label.centerYAnchor),
@@ -808,7 +808,7 @@ public final class FASTQMetadataDrawerView: NSView, NSTableViewDataSource, NSTab
             demuxPatternLabel.bottomAnchor.constraint(equalTo: stepDetailContainer.bottomAnchor, constant: -6),
         ])
 
-        // demuxPatternLabel's top sits below the 5' Window row (cutadapt) or the Min Insert row (asymmetric).
+        // demuxPatternLabel's top sits below the 5' Distance row (cutadapt) or the Min Insert row (asymmetric).
         patternLabelTopToCutadapt = demuxPatternLabel.topAnchor.constraint(equalTo: stepDistance5Label.bottomAnchor, constant: 10)
         patternLabelTopToInsert = demuxPatternLabel.topAnchor.constraint(equalTo: stepMinInsertLabel.bottomAnchor, constant: 10)
         patternLabelTopToCutadapt.isActive = true

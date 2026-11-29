@@ -44,7 +44,8 @@ OPTIONS:
                           (esviritu, taxtriage, kraken2, naomgs, nvd)
   --ids <ids>             Path to read ID file (one ID per line, for --by-id)
   --source <source>       Source FASTQ file(s). Repeat for paired-end. Mutually
-                          exclusive with --bam. (for --by-id)
+                          exclusive with --bam unless --index is given. (for
+                          --by-id)
   --keep-read-pairs       Include both mates when either matches (for --by-id
                           --source; automatic in --by-id --bam mode)
   --no-keep-read-pairs    Extract only exact read IDs without pairing (for
