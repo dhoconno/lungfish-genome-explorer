@@ -189,7 +189,7 @@ public struct VariantSmartFilter: Equatable, Sendable {
 
     private static func parseSampleFieldComparison(_ clause: String) throws -> VariantSampleFieldComparison? {
         for op in VariantSmartComparisonOp.parseOrder {
-            guard let range = clause.range(of: op.rawValue) else { continue }
+            guard let range = clause.range(of: op.rawValue, range: operatorSearchRange(in: clause)) else { continue }
             let lhsText = String(clause[..<range.lowerBound]).trimmingCharacters(in: .whitespaces)
             let rhsText = String(clause[range.upperBound...]).trimmingCharacters(in: .whitespaces)
             guard rhsText.hasPrefix("Sample[") else { return nil }
@@ -203,9 +203,16 @@ public struct VariantSmartFilter: Equatable, Sendable {
         return nil
     }
 
+    /// Where the comparison operator of a clause is looked for: after the closing `]` of its first field reference, since a
+    /// sample name may hold `=`, `<` or `>` itself. A clause with no `]` is searched whole.
+    private static func operatorSearchRange(in clause: String) -> Range<String.Index> {
+        let start = clause.firstIndex(of: "]").map { clause.index(after: $0) } ?? clause.startIndex
+        return start..<clause.endIndex
+    }
+
     private static func parseSamplePredicate(_ clause: String) throws -> VariantSamplePredicate {
         for op in VariantSmartComparisonOp.parseOrder {
-            guard let range = clause.range(of: op.rawValue) else { continue }
+            guard let range = clause.range(of: op.rawValue, range: operatorSearchRange(in: clause)) else { continue }
             let lhsText = String(clause[..<range.lowerBound]).trimmingCharacters(in: .whitespaces)
             let rhs = String(clause[range.upperBound...]).trimmingCharacters(in: .whitespaces)
             let fieldRef = try parseOptionalWildcardReference(lhsText, original: clause)
