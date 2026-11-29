@@ -117,8 +117,12 @@ public struct GeneiousImportCollectionService: Sendable {
         var decodedDestinations: [String: String] = [:]
 
         progress?(0.16, "Decoding Geneious sequence payloads...")
+        var inlineSequenceCounts: [String: Int] = [:]
         let decodedSequenceSets = try GeneiousPackedSequenceExtractor()
-            .extractSequenceSets(rootURL: materialized.rootURL)
+            .extractSequenceSets(rootURL: materialized.rootURL, inlineSequenceCounts: &inlineSequenceCounts)
+        for (documentPath, count) in inlineSequenceCounts {
+            appendUnique(Self.inlineSequenceWarning(count: count, documentPath: documentPath), to: &warnings)
+        }
         if !decodedSequenceSets.isEmpty {
             let decodedFASTARoot = stagingURL.appendingPathComponent("Decoded FASTA", isDirectory: true)
             let annotationRoot = stagingURL.appendingPathComponent("Geneious Annotations", isDirectory: true)
@@ -219,6 +223,13 @@ public struct GeneiousImportCollectionService: Sendable {
             }
 
             processedItems.append(item.copy(lgeDestination: destination))
+        }
+
+        // GENEIOUS-INLINE-SEQUENCE-IMPORTS-NOTHING. An import that would make nothing but an empty collection refuses.
+        let inlineSequenceTotal = inlineSequenceCounts.values.reduce(0, +)
+        if nativeBundleURLs.isEmpty, preservedArtifactURLs.isEmpty, inlineSequenceTotal > 0 {
+            try? FileManager.default.removeItem(at: collectionURL)
+            throw GeneiousImportScannerError.onlyInlineSequences(count: inlineSequenceTotal)
         }
 
         let inventory = GeneiousImportInventory(
@@ -556,6 +567,14 @@ public struct GeneiousImportCollectionService: Sendable {
         default:
             return "."
         }
+    }
+
+    /// The warning for the sequences one Geneious XML file holds inline, which the import does not decode yet.
+    private static func inlineSequenceWarning(count: Int, documentPath: String) -> String {
+        let counted = count == 1 ? "1 sequence in \(documentPath) was" : "\(count) sequences in \(documentPath) were"
+        let them = count == 1 ? "it" : "them"
+        return "\(counted) not imported because the file stores \(them) inline, a layout Lungfish cannot read yet. "
+            + "Export \(them) from Geneious as GenBank and import that file."
     }
 
     private func warning(forPreservedItem item: GeneiousImportItem) -> String {

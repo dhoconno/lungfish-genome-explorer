@@ -7,12 +7,20 @@ struct GeneiousPackedSequenceExtractor {
         self.fileManager = fileManager
     }
 
-    func extractSequenceSets(rootURL: URL) throws -> [GeneiousDecodedSequenceSet] {
+    /// `inlineSequenceCounts` gets the number of sequences each Geneious XML file holds inline in `<charSequence>`,
+    /// keyed by its relative path. Only packed `fileData.N` sequences are decoded, so the caller says these were not.
+    func extractSequenceSets(
+        rootURL: URL,
+        inlineSequenceCounts: inout [String: Int]
+    ) throws -> [GeneiousDecodedSequenceSet] {
         let candidates = try geneiousXMLCandidates(rootURL: rootURL)
         var decodedSets: [GeneiousDecodedSequenceSet] = []
 
         for candidate in candidates {
             let parsed = try parseSequenceDocument(candidate.url)
+            if parsed.inlineSequenceCount > 0 {
+                inlineSequenceCounts[candidate.relativePath] = parsed.inlineSequenceCount
+            }
             guard !parsed.records.isEmpty else { continue }
 
             var records: [GeneiousDecodedSequenceRecord] = []
@@ -312,6 +320,8 @@ private struct ParsedGeneiousSequenceDocument: Equatable {
     var records: [ParsedGeneiousSequenceRecord] = []
     var annotationSidecarPaths: [String] = []
     var hasInlineAnnotations = false
+    /// The `<charSequence>` elements, of any document class, whose residues sit inline in the XML.
+    var inlineSequenceCount = 0
     var warnings: [String] = []
 }
 
@@ -652,6 +662,8 @@ private final class GeneiousPackedSequenceXMLParser: NSObject, XMLParserDelegate
     private var currentQualifier: ParsedAnnotationQualifierBuilder?
     private var activeCapture: CaptureTarget?
     private var activeText = ""
+    private var inInlineCharSequence = false
+    private var inlineCharSequenceHasResidues = false
 
     func parser(
         _ parser: XMLParser,
@@ -664,6 +676,11 @@ private final class GeneiousPackedSequenceXMLParser: NSObject, XMLParserDelegate
 
         if elementName == "geneiousDocument" {
             inSequenceListDocument = (attributeDict["class"] ?? "").contains("DefaultSequenceListDocument")
+        }
+
+        if elementName == "charSequence", attributeDict["xmlFileData"] == nil {
+            inInlineCharSequence = true
+            inlineCharSequenceHasResidues = false
         }
 
         guard inSequenceListDocument else { return }
@@ -744,6 +761,9 @@ private final class GeneiousPackedSequenceXMLParser: NSObject, XMLParserDelegate
     }
 
     func parser(_ parser: XMLParser, foundCharacters string: String) {
+        if inInlineCharSequence, !inlineCharSequenceHasResidues, string.contains(where: { !$0.isWhitespace }) {
+            inlineCharSequenceHasResidues = true
+        }
         guard activeCapture != nil else { return }
         activeText.append(string)
     }
@@ -756,6 +776,13 @@ private final class GeneiousPackedSequenceXMLParser: NSObject, XMLParserDelegate
     ) {
         if let activeCapture {
             finishCapture(activeCapture)
+        }
+
+        if elementName == "charSequence", inInlineCharSequence {
+            if inlineCharSequenceHasResidues {
+                document.inlineSequenceCount += 1
+            }
+            inInlineCharSequence = false
         }
 
         if elementName == "interval", let currentInterval {

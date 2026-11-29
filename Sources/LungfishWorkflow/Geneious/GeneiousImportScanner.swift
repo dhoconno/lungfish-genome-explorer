@@ -331,11 +331,20 @@ private final class GeneiousXMLMetadataParser: NSObject, XMLParserDelegate {
 
 public enum GeneiousImportScannerError: LocalizedError, Sendable, Equatable {
     case temporaryDirectoryRequired
+    /// Every sequence of the export sits inline in its XML, which the import does not decode yet, so it would make
+    /// nothing (GENEIOUS-INLINE-SEQUENCE-IMPORTS-NOTHING).
+    case onlyInlineSequences(count: Int)
 
     public var errorDescription: String? {
         switch self {
         case .temporaryDirectoryRequired:
             return "Scanning a Geneious archive requires a project-local temporary directory."
+        case .onlyInlineSequences(let count):
+            let counted = count == 1
+                ? "The 1 sequence in this Geneious export is"
+                : "The \(count) sequences in this Geneious export are"
+            return "Nothing was imported. \(counted) stored inline, a layout Lungfish cannot read yet. "
+                + "Export the sequences from Geneious as GenBank and import that file."
         }
     }
 }
