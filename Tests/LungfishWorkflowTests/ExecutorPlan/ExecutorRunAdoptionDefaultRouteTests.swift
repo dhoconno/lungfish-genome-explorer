@@ -167,7 +167,7 @@ final class ExecutorRunAdoptionDefaultRouteTests: XCTestCase {
         let refused = refusal(sample)
         XCTAssertEqual(refused?.field, "steps[2].argv")
         XCTAssertEqual(
-            refused?.cause, "The step salmon-quant ran salmon without --errorModel, and the plan states alignmentScoring as errorModel.")
+            refused?.cause, "The step salmon-quant ran salmon without --errorModel, and the plan states alignmentScoring as errorModel. \(ExecutorRunAdoption.damagedCopyNextStep)")
     }
 
     /// A batch of one sample counted with salmon's error model and one without is refused in words that name both

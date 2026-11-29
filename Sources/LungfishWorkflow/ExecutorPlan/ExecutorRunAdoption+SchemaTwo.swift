@@ -42,6 +42,11 @@ extension ExecutorRunAdoption {
     static let countsAdoptCommand = "lungfish-cli import rnaseq <folder> --adopt"
     static let indexAdoptCommand = "lungfish-cli rnaseq index-adopt"
 
+    /// The next step of a refusal that a damaged or edited copy of a returned folder causes, since its record disagrees
+    /// with the plan it ran.
+    static let damagedCopyNextStep =
+        "Copy the result folder again from the machine that ran the plan without changing it, or write the plan again and run it again."
+
     /// The checks of a run of a schema 2 plan that makes counts, in order: the checks every run takes, the plan's kind,
     /// one succeeded step for each planned step in the plan's order, each output as the plan names it, the record's
     /// payloads against the `home` outputs, and each setting in the argv of the step it changes. The step check is the
@@ -113,7 +118,7 @@ extension ExecutorRunAdoption {
                 guard let position = step.outputs.firstIndex(where: { $0.path == path }) else {
                     throw refusal(
                         "steps[\(index)].outputs",
-                        "The run record names no output \(path) for the step \(planned.id), which the plan's step writes with policy \(policy.rawValue)."
+                        "The run record names no output \(path) for the step \(planned.id), which the plan's step writes with policy \(policy.rawValue). \(damagedCopyNextStep)"
                     )
                 }
                 let output = step.outputs[position]
@@ -122,7 +127,7 @@ extension ExecutorRunAdoption {
                     throw refusal(
                         field,
                         "The run record states the output \(path) of the step \(planned.id) with policy \(output.policy?.rawValue ?? "none"), "
-                            + "and the plan gives \(policy.rawValue)."
+                            + "and the plan gives \(policy.rawValue). \(damagedCopyNextStep)"
                     )
                 }
                 guard policy == .home else { continue }
@@ -145,7 +150,7 @@ extension ExecutorRunAdoption {
             if let position = step.outputs.firstIndex(where: { !named.contains($0.path) }) {
                 throw refusal(
                     "steps[\(index)].outputs[\(position)]",
-                    "The run record names the output \(step.outputs[position].path) for the step \(planned.id), which the plan's step does not write."
+                    "The run record names the output \(step.outputs[position].path) for the step \(planned.id), which the plan's step does not write. \(damagedCopyNextStep)"
                 )
             }
         }
@@ -163,14 +168,14 @@ extension ExecutorRunAdoption {
                 throw refusal(
                     "payloads[\(position)]",
                     home.contains { $0.path == path }
-                        ? "The run record names the payload \(path) more than once, and the plan returns it home once."
-                        : "The run record names the payload \(path), which no step of the plan returns home."
+                        ? "The run record names the payload \(path) more than once, and the plan returns it home once. \(damagedCopyNextStep)"
+                        : "The run record names the payload \(path), which no step of the plan returns home. \(damagedCopyNextStep)"
                 )
             }
             unnamed.remove(at: at)
         }
         if let path = unnamed.first {
-            throw refusal("payloads", "The run record names no payload for the output \(path), which the plan returns home.")
+            throw refusal("payloads", "The run record names no payload for the output \(path), which the plan returns home. \(damagedCopyNextStep)")
         }
     }
 

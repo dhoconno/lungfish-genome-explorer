@@ -82,13 +82,13 @@ extension ExecutorRunAdoption {
             let argv = record.steps[index].argv
             let id = plan.steps[index].id
             if argv.contains(other) {
-                throw refusal("steps[\(index)].argv", "The step \(id) ran Trim Galore with \(other), and the plan states trimming as \(trimming).")
+                throw refusal("steps[\(index)].argv", "The step \(id) ran Trim Galore with \(other), and the plan states trimming as \(trimming). \(damagedCopyNextStep)")
             }
             if !argv.contains(wanted) {
                 throw refusal(
                     "steps[\(index)].argv",
                     "The step \(id) ran Trim Galore without \(wanted), and the plan states trimming as \(trimming). "
-                        + "Every trimmer call passes the poly-G setting."
+                        + "Every trimmer call passes the poly-G setting. \(damagedCopyNextStep)"
                 )
             }
         }
@@ -104,7 +104,7 @@ extension ExecutorRunAdoption {
             throw refusal(
                 "pipeline.route.settings",
                 "The plan states alignmentScoring as \(scoring), which is none of the values the adopt reads. A plan states "
-                    + "none or errorModel, or no alignmentScoring."
+                    + "none or errorModel, or no alignmentScoring. \(damagedCopyNextStep)"
             )
         }
         let wanted = scoring == "errorModel"
@@ -114,7 +114,7 @@ extension ExecutorRunAdoption {
             guard holds != wanted else { continue }
             throw refusal(
                 "steps[\(index)].argv",
-                "The step \(plan.steps[index].id) ran \(route.tool) \(holds ? "with" : "without") \(errorModelFlag), and \(stated)."
+                "The step \(plan.steps[index].id) ran \(route.tool) \(holds ? "with" : "without") \(errorModelFlag), and \(stated). \(damagedCopyNextStep)"
             )
         }
     }

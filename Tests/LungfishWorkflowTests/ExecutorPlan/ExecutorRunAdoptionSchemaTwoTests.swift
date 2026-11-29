@@ -316,19 +316,19 @@ final class ExecutorRunAdoptionSchemaTwoTests: XCTestCase {
         try returned.write()
         var refusal = countsRefusal(returned.folder)
         XCTAssertEqual(refusal?.field, "steps[0].outputs[2]")
-        XCTAssertEqual(refusal?.cause, "The run record states the output \(Fixture.trimReport) of the step trim with policy stays, and the plan gives home.")
+        XCTAssertEqual(refusal?.cause, "The run record states the output \(Fixture.trimReport) of the step trim with policy stays, and the plan gives home. \(ExecutorRunAdoption.damagedCopyNextStep)")
         returned.record.steps[0].outputs[2].policy = .home
         let log = returned.record.steps[1].outputs.removeLast()
         try returned.write()
         refusal = countsRefusal(returned.folder)
         XCTAssertEqual(refusal?.field, "steps[1].outputs")
-        XCTAssertEqual(refusal?.cause, "The run record names no output \(Fixture.quantLog) for the step quant, which the plan's step writes with policy stays.")
+        XCTAssertEqual(refusal?.cause, "The run record names no output \(Fixture.quantLog) for the step quant, which the plan's step writes with policy stays. \(ExecutorRunAdoption.damagedCopyNextStep)")
         returned.record.steps[1].outputs.append(log)
         returned.record.steps[1].outputs.append(ExecutorStepRecord.Output(path: "quant/extra.txt", bytes: 1, sha256: Fixture.digest, policy: .home))
         try returned.write()
         refusal = countsRefusal(returned.folder)
         XCTAssertEqual(refusal?.field, "steps[1].outputs[5]")
-        XCTAssertEqual(refusal?.cause, "The run record names the output quant/extra.txt for the step quant, which the plan's step does not write.")
+        XCTAssertEqual(refusal?.cause, "The run record names the output quant/extra.txt for the step quant, which the plan's step does not write. \(ExecutorRunAdoption.damagedCopyNextStep)")
     }
 
     /// A plan that makes no counts names `rnaseq index-adopt`, and each adopt names the other for the other's plan.
@@ -362,10 +362,10 @@ final class ExecutorRunAdoptionSchemaTwoTests: XCTestCase {
     /// Each trimmer step's recorded argv agrees with `trimming`, and a refusal names the step and prints `trimming`.
     func testTrimmerArgvThatDisagreesWithTrimmingIsRefusedNamingTheStep() throws {
         let cases: [(trimming: String, flag: String?, cause: String)] = [
-            (Fixture.polyGOff, "--poly_g", "The step trim ran Trim Galore with --poly_g, and the plan states trimming as \(Fixture.polyGOff)."),
-            (Fixture.polyGOn, "--no_poly_g", "The step trim ran Trim Galore with --no_poly_g, and the plan states trimming as \(Fixture.polyGOn)."),
-            (Fixture.polyGOff, nil, "The step trim ran Trim Galore without --no_poly_g, and the plan states trimming as \(Fixture.polyGOff). Every trimmer call passes the poly-G setting."),
-            (Fixture.polyGOn, nil, "The step trim ran Trim Galore without --poly_g, and the plan states trimming as \(Fixture.polyGOn). Every trimmer call passes the poly-G setting."),
+            (Fixture.polyGOff, "--poly_g", "The step trim ran Trim Galore with --poly_g, and the plan states trimming as \(Fixture.polyGOff). \(ExecutorRunAdoption.damagedCopyNextStep)"),
+            (Fixture.polyGOn, "--no_poly_g", "The step trim ran Trim Galore with --no_poly_g, and the plan states trimming as \(Fixture.polyGOn). \(ExecutorRunAdoption.damagedCopyNextStep)"),
+            (Fixture.polyGOff, nil, "The step trim ran Trim Galore without --no_poly_g, and the plan states trimming as \(Fixture.polyGOff). Every trimmer call passes the poly-G setting. \(ExecutorRunAdoption.damagedCopyNextStep)"),
+            (Fixture.polyGOn, nil, "The step trim ran Trim Galore without --poly_g, and the plan states trimming as \(Fixture.polyGOn). Every trimmer call passes the poly-G setting. \(ExecutorRunAdoption.damagedCopyNextStep)"),
         ]
         for (index, row) in cases.enumerated() {
             let plan = Fixture.plan(pipeline: Fixture.pipeline(trimming: row.trimming), steps: [Fixture.trimStep(polyG: row.flag), Fixture.quantStep()])
@@ -403,15 +403,15 @@ final class ExecutorRunAdoptionSchemaTwoTests: XCTestCase {
         try assertRefused(
             Fixture.plan(pipeline: Fixture.pipeline(alignmentScoring: "none"), steps: [Fixture.trimStep(), Fixture.quantStep(errorModel: true)]),
             name: "none-with-flag", field: "steps[1].argv",
-            cause: "The step quant ran salmon with --errorModel, and the plan states alignmentScoring as none."
+            cause: "The step quant ran salmon with --errorModel, and the plan states alignmentScoring as none. \(ExecutorRunAdoption.damagedCopyNextStep)"
         )
         try assertRefused(
             Fixture.plan(steps: [Fixture.trimStep(), Fixture.quantStep(errorModel: true)]), name: "absent-with-flag", field: "steps[1].argv",
-            cause: "The step quant ran salmon with --errorModel, and the plan states no alignmentScoring."
+            cause: "The step quant ran salmon with --errorModel, and the plan states no alignmentScoring. \(ExecutorRunAdoption.damagedCopyNextStep)"
         )
         try assertRefused(
             Fixture.plan(pipeline: Fixture.pipeline(alignmentScoring: "errorModel")), name: "error-model-without-flag", field: "steps[1].argv",
-            cause: "The step quant ran salmon without --errorModel, and the plan states alignmentScoring as errorModel."
+            cause: "The step quant ran salmon without --errorModel, and the plan states alignmentScoring as errorModel. \(ExecutorRunAdoption.damagedCopyNextStep)"
         )
         try assertAdopted(
             Fixture.plan(pipeline: Fixture.pipeline(alignmentScoring: "errorModel"), steps: [Fixture.trimStep(), Fixture.quantStep(errorModel: true)]),

@@ -116,7 +116,7 @@ extension ExecutorRunAdoption {
                 let ran = step.tool.map { "\($0.id) \($0.version) build \($0.build)" } ?? "no tool"
                 throw refusal(
                     "\(field).tool",
-                    "The run record states \(ran) for the step \(planned.id), and the plan pins \(pin.id) \(pin.version) build \(pin.build)."
+                    "The run record states \(ran) for the step \(planned.id), and the plan pins \(pin.id) \(pin.version) build \(pin.build). \(damagedCopyNextStep)"
                 )
             }
             guard step.outcome == .succeeded else {
