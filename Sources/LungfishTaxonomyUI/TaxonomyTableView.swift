@@ -430,7 +430,15 @@ public class TaxonomyTableView: NSView, NSOutlineViewDataSource, NSOutlineViewDe
     }
 
     private func updateCountLabel() {
-        countLabel.stringValue = tree.map { Self.countLabelText(filtered: filteredNodeIDs?.count, total: $0.allNodes().count) } ?? ""
+        guard let tree else {
+            countLabel.stringValue = ""
+            return
+        }
+        // A pick of several samples merges them under a root of its own. The table never draws that root and no sample's
+        // rows hold it, so it is no taxon. The count then agrees with the strip's "Taxa", the rows of the database.
+        let standIn = tree.readBase(for: tree.root).spansSamples
+        let filtered = filteredNodeIDs.map { $0.count - (standIn && $0.contains(ObjectIdentifier(tree.root)) ? 1 : 0) }
+        countLabel.stringValue = Self.countLabelText(filtered: filtered, total: tree.allNodes().count - (standIn ? 1 : 0))
     }
 
     /// The count label's words: "N of M taxa" while a filter narrows the table, "M taxa" otherwise.
