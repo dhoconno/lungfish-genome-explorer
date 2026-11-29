@@ -594,10 +594,10 @@ extension AnnotationDatabase {
                                 blockStartsStr = nil
                             }
 
-                            // Use attributes from the first occurrence, and, for a CDS, add the phase of the row's first stored
+                            // Keep what the lines agree on (`mergedPartAttributes`), and, for a CDS, add the phase of the row's first stored
                             // base in transcription order: the 5'-most line's phase less the bases the clip cut from
                             // the 5' end, which only a reverse CDS loses (BIO ruling on lane 13.65 R1 and R2).
-                            var mergedAttributes = feature.attributes
+                            var mergedAttributes = mergedPartAttributes(siblingFeatures.map(\.attributes))
                             var fivePrime = siblingFeatures[0]
                             for sibling in siblingFeatures.dropFirst()
                             where feature.strand == "-" ? sibling.end > fivePrime.end : sibling.start < fivePrime.start {

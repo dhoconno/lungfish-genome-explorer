@@ -13,4 +13,29 @@ extension AnnotationDatabase {
         }
         return ((phase - lost) % 3 + 3) % 3
     }
+
+    /// The GFF3 attributes that hold a list, whose values a merged row joins (BIO-c:57).
+    static let mergedListAttributeKeys: Set<String> = ["Dbxref", "Note", "Alias", "Ontology_term"]
+
+    /// The attributes of a row merged from several lines, given each line's in line order (BIO-c:57). An attribute
+    /// whose value is the same on every line stays. Where the lines differ, a list attribute keeps its distinct values
+    /// joined in line order, and any other attribute (exon_number, exon_id, Target and the like) is left out, since it
+    /// describes one part and not the row. A line that does not hold an attribute differs from one that does.
+    static func mergedPartAttributes(_ lines: [[String: String]]) -> [String: String] {
+        var merged: [String: String] = [:]
+        for key in Set(lines.flatMap(\.keys)) {
+            let values = lines.map { $0[key] }
+            if let first = values.first ?? nil, values.allSatisfy({ $0 == first }) {
+                merged[key] = first
+            } else if mergedListAttributeKeys.contains(key) {
+                var kept: [String] = []
+                for value in values.compactMap({ $0 }).flatMap({ $0.split(separator: ",").map(String.init) })
+                where !kept.contains(value) {
+                    kept.append(value)
+                }
+                merged[key] = kept.isEmpty ? nil : kept.joined(separator: ",")
+            }
+        }
+        return merged
+    }
 }
