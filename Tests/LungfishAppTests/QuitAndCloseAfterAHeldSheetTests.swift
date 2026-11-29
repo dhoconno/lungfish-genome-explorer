@@ -219,6 +219,29 @@ final class QuitAndCloseAfterAHeldSheetTests: XCTestCase {
         XCTAssertEqual(asked, 1, "the drawer's Quit sheet was asked more than once")
     }
 
+    /// Lane F2 round 4 (Codex): the one-use pass is set just before the fresh Quit. When that Quit never reaches the
+    /// gate, as when its sender has gone, the pass must not stay armed: a later Quit with a run going must still ask.
+    func testTheOneUsePassEndsWithItsFreshQuitEvenWhenThatQuitNeverArrives() async throws {
+        let scene = try await sceneWithAnEditThatCannotBeSaved()
+        FASTQDrawerEditQuitConfirmation.testingSheetAnswer = { _, _ in true }  // Quit Anyway
+        defer { FASTQDrawerEditQuitConfirmation.testingSheetAnswer = nil }
+        var operationsAsked = 0
+        scene.delegate.testingQuitWithRunningOperationsAnswer = { _ in operationsAsked += 1; return false }
+        var freshQuits = 0
+        XCTAssertEqual(scene.delegate.applicationShouldTerminate(freshQuit: { freshQuits += 1 }), .terminateCancel)
+        _ = await waitUntil(budget: WaitBudget.standard) { freshQuits == 1 }
+        XCTAssertEqual(freshQuits, 1, "Precondition: Quit Anyway did not send its fresh Quit")
+
+        let run = OperationCenter.shared.begin(
+            title: "F2 later run", detail: "running", operationType: .download, cliCommand: nil
+        ).rowID
+        defer { OperationCenter.shared.fail(id: run, detail: "test cleanup", errorMessage: "test cleanup") }
+        XCTAssertEqual(scene.delegate.applicationShouldTerminate(freshQuit: { freshQuits += 1 }), .terminateCancel,
+                       "a later Quit went on at once on the pass of a fresh Quit that never arrived, and ended the run")
+        _ = await waitUntil(budget: WaitBudget.standard) { operationsAsked == 1 }
+        XCTAssertEqual(operationsAsked, 1, "the later Quit did not ask about the running run")
+    }
+
     // MARK: - Fixture
 
     /// A project window with the FASTQ drawer open, a sample name typed and ended in its table, and a dataset folder that
