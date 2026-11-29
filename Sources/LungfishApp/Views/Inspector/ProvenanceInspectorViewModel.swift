@@ -551,6 +551,12 @@ final class ProvenanceInspectorViewModel {
             .dropLast()
         // A walk that stopped part way holds part of a lineage, and nobody waits for it.
         guard !Task.isCancelled else { return nil }
+        // A moved demultiplexing result reads the definition its run kept beside the record (DEMUX-SATURATED-KIT-ROW-NEEDS-
+        // DEFINITION-FILE).
+        var kind = affectedResultKind(for: item, envelope: envelope)
+        if kind == .fastqDemultiplex {
+            kind = AffectedResults.kind(of: envelope, recordFolder: resolved.sidecarURL.deletingLastPathComponent())
+        }
         return LookupOutcome(
             audit: audit,
             resolvedEnvelope: envelope,
@@ -558,7 +564,7 @@ final class ProvenanceInspectorViewModel {
             upstreamRuns: upstream.map { ProvenanceUpstreamRun(envelope: $0.envelope, sidecarURL: $0.sidecarURL) },
             sidecarText: sidecarText(at: resolved.sidecarURL, for: envelope),
             reading: resolved.reading, toolRoot: PortablePath.defaultManagedRoots.toolRoot,
-            affectedResultKind: affectedResultKind(for: item, envelope: envelope)
+            affectedResultKind: kind
         )
     }
 

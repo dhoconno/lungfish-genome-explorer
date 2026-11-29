@@ -22,8 +22,9 @@ extension AffectedResults {
     /// another kit, a dual kit or a file that cannot be read is not such a run. A record of a custom dual kit at Both Ends
     /// with no sample sheet, whose pairs were searched anywhere in the read, names the narrower kind of
     /// ``searchedCustomDualPairsAnywhere(_:)``, which `kind(of:)` asks first (DEMUX-DUAL-UNANCHORED, BIO-DUAL-ANCHOR item 7).
-    /// It reads a file, so the Inspector's lookup runs it off the main actor.
-    static func searchedWithAKitTheFloorCannotJudge(_ envelope: ProvenanceEnvelope) -> Bool {
+    /// It reads a file, so the Inspector's lookup runs it off the main actor. With `recordFolder`, a definition path that
+    /// cannot be read is read as the run's kept copy in that folder (``kind(of:recordFolder:)``).
+    static func searchedWithAKitTheFloorCannotJudge(_ envelope: ProvenanceEnvelope, recordFolder: URL? = nil) -> Bool {
         let options = envelope.options.explicit
         if case .string(let engine)? = options["engine"], engine != "cutadapt" { return false }
         if case .dictionary(let floor)? = options["chanceFloor"], case .string(let null)? = floor["null"] {
@@ -34,7 +35,7 @@ extension AffectedResults {
         if ["kit", "resolvedKit"].contains(where: { options[$0] == .string(fluidigm) }) { return true }
         guard case .string(let named)? = options["kit"], BarcodeKitRegistry.kit(byID: named) == nil else { return false }
         let url = URL(fileURLWithPath: named)
-        guard let data = try? Data(contentsOf: url),
+        guard let data = (try? Data(contentsOf: url)) ?? keptCopy(of: url, options, in: recordFolder),
               let kit = try? BarcodeKitRegistry.loadCustomKit(data: data, name: url.deletingPathExtension().lastPathComponent)
         else { return false }
         if kit.sourceKitID == fluidigm { return true }
@@ -240,6 +241,33 @@ extension AffectedResults {
         // the runs this version refuses, and the two rules cannot drift (DEMUX-SHARED-NAME-CASE-FOLD).
         let outputs = kit.barcodes.enumerated().map { (sample: String($0.offset), name: $0.element.id, output: $0.element.id) }
         return (try? DemultiplexingPipeline.requireOutputNamesApart(outputs)) == nil
+    }
+
+    /// The kind `envelope` names, read with `recordFolder`, the folder that holds the record now. A plain demultiplexing
+    /// kind is asked again for a kit the floor cannot judge, whose definition path, gone in a project moved since the run,
+    /// is read as the copy beside the record (DEMUX-SATURATED-KIT-ROW-NEEDS-DEFINITION-FILE, ARCH ruling). It reads a
+    /// file, so the Inspector's lookup runs it off the main actor.
+    public static func kind(of envelope: ProvenanceEnvelope, recordFolder: URL?) -> AffectedResultKind? {
+        let plain = kind(of: envelope)
+        guard plain == .fastqDemultiplex, let recordFolder,
+              searchedWithAKitTheFloorCannotJudge(envelope, recordFolder: recordFolder) else { return plain }
+        return .fastqDemultiplexSaturatedKit
+    }
+
+    /// The bytes of the file named as `url` in `recordFolder`, when the record names the copy a run kept. Since a2dcd689f
+    /// a run keeps its definition in its result folder under its own file name and records that path as `kit`, so `url`
+    /// sits in the recorded `output` folder. A record made before names the person's own file, and a file of that name
+    /// beside it is not the one the run read.
+    private static func keptCopy(of url: URL, _ options: [String: ParameterValue], in recordFolder: URL?) -> Data? {
+        let output: URL
+        switch options["output"] {
+        case .file(let named)?: output = named
+        case .string(let path)?: output = URL(fileURLWithPath: path)
+        default: return nil
+        }
+        guard let recordFolder,
+              url.deletingLastPathComponent().standardizedFileURL.path == output.standardizedFileURL.path else { return nil }
+        return try? Data(contentsOf: recordFolder.appendingPathComponent(url.lastPathComponent))
     }
 
     /// The custom definition a demultiplexing record names: the copy the run kept in its result folder, else the file `kit`
