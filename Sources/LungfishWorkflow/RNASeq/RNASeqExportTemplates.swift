@@ -35,6 +35,15 @@ public enum RNASeqExportTemplates {
     if (length(design_terms) == 0 || length(contrasts) == 0) {
       stop("This export was made without --design and --contrast. Run lungfish-cli rnaseq export again with them, or fill in the settings above.", call. = FALSE)
     }
+    # Each contrast writes its tables to files named factor_numerator_denominator, so two contrasts must not share a name.
+    contrast_spelled <- vapply(contrasts, paste, "", collapse = ":")
+    contrast_files <- vapply(contrasts, paste, "", collapse = "_")
+    contrast_same <- which(duplicated(contrast_files) & !duplicated(contrast_spelled))
+    if (length(contrast_same) > 0) {
+      contrast_first <- match(contrast_files[contrast_same[1]], contrast_files)
+      stop("The contrasts ", contrast_spelled[contrast_first], " and ", contrast_spelled[contrast_same[1]], " both write their results to files named ", contrast_files[contrast_first],
+           ", so one would overwrite the other. Rename one of the levels in samples.tsv and in the contrasts above.", call. = FALSE)
+    }
     counts  <- as.matrix(read.delim("counts.tsv", row.names = 1, check.names = FALSE))
     genes   <- read.delim("genes.tsv", row.names = 1, check.names = FALSE, colClasses = "character")
     coldata <- read.delim("samples.tsv", check.names = FALSE, colClasses = "character")
@@ -158,7 +167,8 @@ public enum RNASeqExportTemplates {
     # underscore, so no two columns can meet. The results and their files keep the names of samples.tsv.
     model_labels <- unique(model_terms)
     coldata <- coldata[, unique(c(model_labels, if (exists("random_terms")) random_terms)), drop = FALSE]
-    internal <- setNames(paste0("F", seq_along(model_labels), "_"), model_labels)
+    kept_names <- setdiff(names(coldata), model_labels)   # a kept column the block does not rename, such as a random term, keeps its name
+    internal <- setNames(setdiff(paste0("F", seq_len(length(model_labels) + length(kept_names)), "_"), kept_names)[seq_along(model_labels)], model_labels)
     names(coldata)[match(model_labels, names(coldata))] <- internal
     model_terms <- unname(internal[model_terms])
     contrasts <- lapply(contrasts, function(cn) c(internal[[cn[1]]], cn[2], cn[3]))

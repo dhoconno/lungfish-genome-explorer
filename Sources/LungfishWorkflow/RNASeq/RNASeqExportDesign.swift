@@ -266,6 +266,19 @@ public enum RNASeqExportDesignCheck {
                 }
             }
         }
+        // Each contrast writes its tables to files named factor_numerator_denominator, so two different contrasts must not share a
+        // name, as condition:a_b:c and condition:a:b_c would (Codex R3-5). The same contrast twice writes the same table twice.
+        var written: [String: String] = [:]
+        for contrast in settings.contrasts {
+            let spelled = "\(contrast.factor):\(contrast.numerator):\(contrast.denominator)"
+            let name = "\(contrast.factor)_\(contrast.numerator)_\(contrast.denominator)"
+            if let other = written[name], other != spelled {
+                throw RNASeqExportRefusal(
+                    "The contrasts \(other) and \(spelled) both write their results to files named \(name), so one would overwrite the other. "
+                        + "Rename one of the levels in the sample sheet, then use the new name in --contrast.")
+            }
+            written[name] = written[name] ?? spelled
+        }
     }
 
     private static func dummyCount(_ factors: [[String]]) -> Int { 1 + factors.reduce(0) { $0 + Set($1).count - 1 } }
