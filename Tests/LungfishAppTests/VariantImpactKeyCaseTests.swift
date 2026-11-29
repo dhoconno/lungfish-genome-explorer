@@ -7,9 +7,10 @@
 // or CSQ_IMPACT). A file whose only impact key is `Impact` built neither `_high_impact` nor `_tok_bio_hi`, so the High
 // Impact chip showed no count. The cache compares the key without case now.
 //
-// The tables are built by `warmSmartTokenCaches`. The import has a builder of its own for the same tables
-// (`VariantDatabase+CreateFromVCF.swift`, `createSmartTokenTables`), which this test does not reach: it warms the caches
-// on a writable handle, as the cache API is meant to be used, and does not depend on what the import built.
+// Two builders make the tables. `warmSmartTokenCaches` builds them on a writable handle, which the first test uses, and
+// does not depend on what the import built. The import builds them itself in `createSmartTokenTables`
+// (`VariantDatabase+CreateFromVCF.swift`), which the fresh-import test reaches: a freshly imported file whose only impact
+// key is `Impact` gets the tables at once, so its chip counts with no cache warm.
 
 import XCTest
 @testable import LungfishCore
@@ -79,6 +80,25 @@ final class VariantImpactKeyCaseTests: XCTestCase {
         writable.warmSmartTokenCaches(availableInfoKeys: Set(writable.infoKeys().map(\.key)))
         XCTAssertTrue(writable.highImpactCacheReady, "_high_impact is built")
         XCTAssertEqual(writable.tokenCacheState["highImpact"]?.count, 2, "_high_impact holds the two HIGH variants")
+    }
+
+    /// The import builds the same tables, so a fresh import of a file whose only impact key is `Impact` gets them with no
+    /// cache warm, and the chip counts the two HIGH variants.
+    func testAFreshImportWhoseOnlyImpactKeyIsMixedCaseGetsTheChipCount() throws {
+        let dbURL = try importDatabase(Self.vcf, name: "fresh-import")
+        let database = try VariantDatabase(url: dbURL)
+        XCTAssertTrue(database.highImpactCacheReady, "the import built _high_impact")
+        XCTAssertEqual(database.tokenCacheState["highImpact"]?.count, 2, "_high_impact holds the two HIGH variants")
+        XCTAssertEqual(database.tokenCacheState["highImpactBiological"]?.count, 2, "_tok_bio_hi holds them too")
+
+        let drawer = makeDrawer(databaseURL: dbURL)
+        XCTAssertEqual(drawer.smartTokenCounts[SmartToken.highImpact.rawValue], 2, "the High Impact chip counts the two variants")
+    }
+
+    /// Guard. A fresh import of the known spelling gets the same tables and the same chip count.
+    func testAFreshImportWithTheKnownSpellingGetsTheChipCount() throws {
+        let dbURL = try importDatabase(Self.vcf.replacingOccurrences(of: "Impact", with: "IMPACT"), name: "fresh-upper-case")
+        XCTAssertEqual(makeDrawer(databaseURL: dbURL).smartTokenCounts[SmartToken.highImpact.rawValue], 2, "the chip counts")
     }
 
     // MARK: - Helpers
