@@ -241,6 +241,74 @@ final class GenotypeResultSurfaceRouteTests: XCTestCase {
         try await assertTheEditIsSaved(edit, leftBy: "the app's close handler")
     }
 
+    /// GENOTYPE-WAITING-EDIT-NO-SIGN-AFTER-CLOSE (lane W7-3). The close button's own route, with the workbook lock held
+    /// and a matrix edit whose retry waits: `performClose` asks the window's delegate (`windowShouldClose`, with its
+    /// FASTQ drawer, running-operations and manual-haplotype steps) and then closes, and the app's close handler runs on
+    /// the same notification and drops the window's controller. Nothing the test holds keeps the split or the viewer, so
+    /// only the store can keep the controller. The edit is kept, so the close goes on at once and asks nothing.
+    func testWindowCloseWithAWaitingGenotypeEditKeepsTheEdit() async throws {
+        let app = makeAppDelegateWithTemporaryState()
+        let row = try await buildRow(of: "Genotype")
+        let body = "survive the close button"
+        weak var weakSplit: MainSplitViewController?
+        weak var weakController: GenotypeResultViewController?
+        var controllerID: ObjectIdentifier?
+        let queued = try await { () async throws -> (bundleURL: URL, lock: ONTGenotypeBundlePublicationLock, scheduler: HeldRetryScheduler) in
+            let harness = try ViewSwitchWindowHarness()
+            app.testingSetMainWindowControllers([harness.controller])
+            // The app's own close handler, which `registerNotifications()` adds for every window when the app launches.
+            let closing = harness.window
+            let observer = NotificationCenter.default.addObserver(
+                forName: NSWindow.willCloseNotification,
+                object: closing,
+                queue: nil
+            ) { _ in
+                MainActor.assumeIsolated {
+                    let note = Notification(name: NSWindow.willCloseNotification, object: closing)
+                    _ = app.perform(NSSelectorFromString("windowWillClose:"), with: note)
+                }
+            }
+            defer { NotificationCenter.default.removeObserver(observer) }
+            let edit = try await self.holdAnEdit(in: harness, row: row, body: body)
+            weakSplit = harness.split
+            weakController = edit.controller
+            controllerID = edit.controllerID
+
+            harness.window.performClose(nil)
+
+            let closed = await waitUntil(budget: .standard) { !harness.window.isVisible }
+            XCTAssertTrue(closed, "the close button did not close the window: sheet \(String(describing: harness.window.attachedSheet))")
+            XCTAssertNil(harness.split.viewerController.genotypeResultViewController, "the window closed with the viewer in place")
+            XCTAssertFalse(edit.undoManager.canUndo, "the closed window's Undo still targets the controller")
+            XCTAssertTrue(app.testingMainWindowControllers.isEmpty, "the app's close handler kept the window's controller")
+            harness.split.invalidateDisplayRequest()
+            harness.split.inspectorController.clearSelection()
+            // The harness keeps a closed window (isReleasedWhenClosed is false), so let go of the split as a release would.
+            harness.window.contentViewController = nil
+            return (edit.bundleURL, edit.lock, edit.scheduler)
+        }()
+
+        let gone = await waitUntil(budget: .lookup) { weakSplit == nil }
+        XCTAssertTrue(gone, "the split is still alive, so this test cannot tell a lost edit from a kept one")
+        XCTAssertNotNil(weakController, "the waiting edit's controller went with the window")
+        XCTAssertNotNil(
+            controllerID.flatMap { MainSplitViewController.retainedDeferredGenotypeResultControllers[$0] },
+            "the close button's route did not keep the controller in the store"
+        )
+        queued.lock.release()
+        queued.scheduler.fire()
+        await waitForAnnotationEdits()
+        let saved = try ONTGenotypeResultBundleData.loadOrCreateAnnotationSidecar(forBundleAt: queued.bundleURL)
+        XCTAssertTrue(
+            saved.matrixComments.contains { $0.body == body },
+            "the close button lost the waiting edit: \(saved.matrixComments.map(\.body))"
+        )
+        XCTAssertNil(
+            controllerID.flatMap { MainSplitViewController.retainedDeferredGenotypeResultControllers[$0] },
+            "the store kept the controller after its edit was saved"
+        )
+    }
+
     // MARK: - A refusal of the next surface
 
     /// The removal runs before the next surface loads, so a load that throws finds the edit already kept.
