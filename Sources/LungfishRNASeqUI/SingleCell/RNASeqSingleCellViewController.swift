@@ -113,7 +113,7 @@ public final class RNASeqSingleCellViewController: NSViewController {
             do {
                 let pages = try RNASeqSingleCellPages(cellsURL: cellsURL)
                 // The table asks for its rows on the main actor, so a page that fails to read reports here.
-                pages.onReadFailure = { [weak self] error in MainActor.assumeIsolated { self?.showReadFailure(error) } }
+                pages.onReadFailure = { [weak self] error in self?.showReadFailure(error) }
                 let source = RNASeqSingleCellTableSource(pages: pages, summary: shown)
                 summary = shown
                 failureWords = nil
