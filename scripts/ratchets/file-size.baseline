@@ -78,7 +78,7 @@ Sources/LungfishCLI/Commands/MarkdupCommand.swift 1101
 Sources/LungfishCLI/Commands/VariantsCommand.swift 1418
 Sources/LungfishCore/Bundles/BundleManifest.swift 814
 Sources/LungfishCore/Bundles/Converters/AnnotationConverter.swift 866
-Sources/LungfishCore/Bundles/ReferenceBundleBuilder.swift 1361
+Sources/LungfishCore/Bundles/ReferenceBundleBuilder.swift 1369
 Sources/LungfishCore/Models/AppSettings.swift 827
 Sources/LungfishCore/Services/Blast/BlastService.swift 990
 Sources/LungfishCore/Services/NCBI/NCBIService.swift 1921
@@ -161,7 +161,7 @@ Sources/LungfishWorkflow/Mapping/MappingViewerBundlePublicationService.swift 174
 Sources/LungfishWorkflow/Metagenomics/ClassificationPipeline.swift 2479
 Sources/LungfishWorkflow/Metagenomics/MetagenomicsDatabaseRegistry.swift 2042
 Sources/LungfishWorkflow/Metagenomics/MetagenomicsImportService.swift 2539
-Sources/LungfishWorkflow/Native/NativeBundleBuilder.swift 1781
+Sources/LungfishWorkflow/Native/NativeBundleBuilder.swift 1787
 Sources/LungfishWorkflow/Native/NativeToolRunner.swift 881
 Sources/LungfishWorkflow/ONTGenotyping/AIHaplotypingPatchValidator.swift 1247
 Sources/LungfishWorkflow/ONTGenotyping/AIHaplotypingRevisionPublisher.swift 905
