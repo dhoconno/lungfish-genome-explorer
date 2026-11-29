@@ -175,9 +175,19 @@ public final class DocumentSectionViewModel {
 
     private func showResultDocument(_ block: InspectorResultBlock?) {
         clearDocumentStates()
+        clearReferenceBundle()
         showResultBlock(block)
         referenceTrackCapabilities = nil
         clearAlignmentTrackInventory()
+    }
+
+    /// Takes the reference bundle's own rows (Organism and Assembly) out of the Summary. A result route calls this as it
+    /// starts, so a result never shows the bundle opened before it. `showResultBlock` does not, because the leave closure
+    /// of a result's viewer runs it as the next bundle opens and would wipe that bundle's rows (UX-NVD-INSPECTOR-STALE).
+    func clearReferenceBundle() {
+        manifest = nil
+        bundleURL = nil
+        selectedChromosome = nil
     }
 
     /// Holds `block` as the Summary's one result block, or none. A block belongs to the result on screen, so a route

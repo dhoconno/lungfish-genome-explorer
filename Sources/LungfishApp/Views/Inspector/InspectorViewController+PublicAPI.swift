@@ -975,13 +975,16 @@ extension InspectorViewController {
         timestamp: Date?,
         sourceSamples: [(sampleId: String, bundleURL: URL?)]
     ) {
+        viewModel.documentSectionViewModel.clearReferenceBundle() // a result route's start takes the bundle's rows out
         viewModel.documentSectionViewModel.showResultBlock(.operationDetails(.init(
             tool: tool, parameters: parameters, timestamp: timestamp, sourceSamples: sourceSamples
         )))
     }
 
-    /// Clears the Summary's result block (Operation Details, or a NAO-MGS or NVD block) for a result that has none.
+    /// Clears the Summary's result block (Operation Details, or a NAO-MGS or NVD block) for a result that has none, and
+    /// the reference bundle's rows, which no result shows. Each result route calls it as it starts.
     func clearBatchOperationDetails() {
+        viewModel.documentSectionViewModel.clearReferenceBundle()
         viewModel.documentSectionViewModel.showResultBlock(nil)
     }
 
