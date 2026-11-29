@@ -75,4 +75,28 @@ final class DemultiplexDetectDualFormConformanceTests: XCTestCase {
             XCTAssertEqual(result.unassignedCount, 0, label)
         }
     }
+
+    /// Detect on a file of the i5 primer's barcodes whose pairs sit 2 bases in from each end, 10 reads a row. The run's choice
+    /// sees offset 0 at distances 0 and 0, so no row carries a form and the choice is only the default. Detect keeps the
+    /// primer-form lines it wrote before and counts the 10 reads of each row. A stricter reading, one that took the default
+    /// as a decision, would count 0 here (W1-6 review SF-2, ruling 1).
+    func testDetectKeepsThePrimerLinesWhenNoRowCarriesAForm() async throws {
+        guard await NativeToolRunner.shared.isToolAvailable(.cutadapt),
+              await NativeToolRunner.shared.isToolAvailable(.seqkit) else {
+            try ToolAvailability.skipOrFail("managed cutadapt or seqkit is not installed")
+            return
+        }
+        let rows = DemultiplexDualFormTests.threePairs
+        let label = "primer form, pairs past offset 0"
+        let reads = DemultiplexDualFormTests.reads(rows, primer: true, offsets: [2])
+        let result = try await DemultiplexingPipeline().scout(
+            inputURL: try writeFASTQ(reads, "primer-offset.fastq"), kit: try kit(rows), errorRate: 0.15, progress: { _, _ in }
+        )
+        let hits = Dictionary(result.detections.map { ($0.barcodeID, $0.hitCount) }, uniquingKeysWith: +)
+        print("DETECTFORM \(label): scanned \(result.readsScanned), hits \(hits.sorted { $0.key < $1.key }), "
+              + "unassigned \(result.unassignedCount)")
+        XCTAssertEqual(result.readsScanned, 30, label)
+        XCTAssertEqual(hits, ["D01": 10, "N701-S502": 10, "T01": 10], label)
+        XCTAssertEqual(result.unassignedCount, 0, label)
+    }
 }
