@@ -351,7 +351,37 @@ extension RunSubcommand {
         if launchRequest.workDirectory == nil {
             launchRequest = launchRequest.replacing(workDirectory: scratchWorkDirectory)
         }
-        let stagedRequest = try NFCoreLaunchStaging.stage(launchRequest, in: stagingRoot.root)
+        let stagedRequest: NFCoreRunRequest
+        do {
+            stagedRequest = try NFCoreLaunchStaging.stage(launchRequest, in: stagingRoot.root)
+        } catch {
+            // The bundle was marked running above, so a copy that throws (an input removed since the run checked it, or
+            // a root that cannot be written) records the run as failed before the error ends the command
+            // (NFCORE-STAGE-THROW-NO-FAILED-RECORD). The record is the one a failed fastp config gets below.
+            try NFCoreRunBundleStore.write(
+                request.manifest(
+                    createdAt: bundleClock.startedAt,
+                    executionStatus: .failed,
+                    startedAt: processClock.startedAt,
+                    completedAt: processClock.now,
+                    exitCode: 1
+                ),
+                to: runBundleURL
+            )
+            try writeRunBundleProvenance(
+                request: request,
+                bundleURL: runBundleURL,
+                prepareOnly: false,
+                status: .failed,
+                exitCode: 1,
+                wallTime: processClock.elapsed,
+                stderr: error.localizedDescription,
+                readPairing: pairingDecisions,
+                effectiveSamplesheetURL: effectiveSamplesheetURL,
+                stagedAnnotation: stagedAnnotation
+            )
+            throw error
+        }
         // Newer nf-core releases express resource caps as Nextflow's
         // process.resourceLimits instead of --max_cpus / --max_memory.
         let resourcePlan = try NFCoreResourceLimits.plan(for: stagedRequest, in: launchScratch)
