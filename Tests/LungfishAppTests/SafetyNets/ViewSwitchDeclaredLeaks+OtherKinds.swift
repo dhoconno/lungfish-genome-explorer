@@ -127,11 +127,6 @@ extension ViewSwitchDeclaredLeaks {
             "- inspector: fastqStatistics",
             "- provenance: fastqBundle Reads/illumina-reads.lungfishfastq",
         ]),
-        leak("Reference", to: ["Kraken2", "EsViritu"], "NET-INSPECTOR-DOCUMENT-STAYS", [
-            "+ inspector: bundle=../k08-reference/Reference Sequences/MT192765.1.lungfishref",
-            "+ inspectorBlocks: organism, seeTheViewer, panelLayout, sampleFilter=1",
-            "- inspectorBlocks: panelLayout, sampleFilter=1",
-        ]),
         leak("Assembly", to: ["TaxTriage"], "NET-INSPECTOR-DOCUMENT-STAYS", [
             "+ inspector: assembly",
             "+ inspectorBlocks: seeTheViewer, panelLayout, operationDetails=TaxTriage, sampleFilter=1",
@@ -146,11 +141,6 @@ extension ViewSwitchDeclaredLeaks {
             "+ inspectorBlocks: seeTheViewer, panelLayout",
             "- inspectorBlocks: selectAResult, panelLayout",
         ]),
-        leak("Reference", to: ["TaxTriage"], "NET-INSPECTOR-DOCUMENT-STAYS", [
-            "+ inspector: bundle=../k08-reference/Reference Sequences/MT192765.1.lungfishref",
-            "+ inspectorBlocks: organism, seeTheViewer, panelLayout, operationDetails=TaxTriage, sampleFilter=1",
-            "- inspectorBlocks: panelLayout, operationDetails=TaxTriage, sampleFilter=1",
-        ]),
         leak("FASTA document", to: ["MHC reference"], "NET-DOCUMENT-STAYS", [
             "+ document: ../k17-fasta/Inputs/MT192765.1.fasta",
         ]),
@@ -161,11 +151,6 @@ extension ViewSwitchDeclaredLeaks {
             "+ inspector: genotype=../k11-genotype/Genotyping/DW472-mhc.lungfishgenotype",
             "+ inspectorBlocks: seeTheViewer, panelLayout",
             "- inspectorBlocks: selectAResult, panelLayout",
-        ]),
-        leak("Reference", to: ["NAO-MGS"], "NET-INSPECTOR-DOCUMENT-STAYS", [
-            "+ inspector: bundle=../k08-reference/Reference Sequences/MT192765.1.lungfishref",
-            "+ inspectorBlocks: organism, naoMgs, seeTheViewer, panelLayout, sampleFilter=5",
-            "- inspectorBlocks: naoMgs, seeTheViewer, panelLayout, sampleFilter=5",
         ]),
         leak("FASTQ", to: ["CZ ID"], "NET-INSPECTOR-DOCUMENT-STAYS", [
             "+ inspector: fastqStatistics",
@@ -178,11 +163,9 @@ extension ViewSwitchDeclaredLeaks {
         leak("Tree", to: ["Genotype"], "NET-DOCUMENT-STAYS", [
             "+ document: ../k17-fasta/Inputs/MT192765.1.fasta",
         ]),
-        leak("Reference", to: ["NVD"], "NET-INSPECTOR-DOCUMENT-STAYS, NET-DOCUMENT-STAYS", [
+        // smaller after UX-NVD-INSPECTOR-STALE took the reference bundle's rows out of a result (lane FIX-VS)
+        leak("Reference", to: ["NVD"], "NET-DOCUMENT-STAYS", [
             "+ document: ../k17-fasta/Inputs/MT192765.1.fasta",
-            "+ inspector: bundle=../k08-reference/Reference Sequences/MT192765.1.lungfishref",
-            "+ inspectorBlocks: organism, nvd, seeTheViewer, panelLayout, sampleFilter=3",
-            "- inspectorBlocks: nvd, seeTheViewer, panelLayout, sampleFilter=3",
         ]),
         leak("Assembly", to: ["CZ ID"], "NET-INSPECTOR-DOCUMENT-STAYS", [
             "+ inspector: assembly",
@@ -193,11 +176,6 @@ extension ViewSwitchDeclaredLeaks {
             "+ provenance: multipleSequenceAlignmentBundle ../k13-msa/Multiple Sequence Alignments/sars-cov-2-genomes-mafft.lungfishmsa",
             "- inspector: fastqStatistics",
             "- provenance: fastqBundle Reads/illumina-reads.lungfishfastq",
-        ]),
-        leak("Reference", to: ["CZ ID"], "NET-INSPECTOR-DOCUMENT-STAYS", [
-            "+ inspector: bundle=../k08-reference/Reference Sequences/MT192765.1.lungfishref",
-            "+ inspectorBlocks: organism, seeTheViewer, panelLayout",
-            "- inspectorBlocks: selectAResult, panelLayout",
         ]),
     ]
 }

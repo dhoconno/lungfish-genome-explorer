@@ -94,11 +94,9 @@ extension ViewSwitchDeclaredLeaks {
             "+ inspectorBlocks: seeTheViewer, panelLayout, sampleFilter=1",
             "- inspectorBlocks: panelLayout, sampleFilter=1",
         ]),
-        leak("NVD", to: ["EsViritu"], "NET-INSPECTOR-DOCUMENT-STAYS, NET-DOCUMENT-STAYS", [
+        // smaller after UX-NVD-INSPECTOR-STALE took the reference bundle's rows out of a result (lane FIX-VS)
+        leak("NVD", to: ["EsViritu"], "NET-DOCUMENT-STAYS", [
             "+ document: ../k17-fasta/Inputs/MT192765.1.fasta",
-            "+ inspector: bundle=../k08-reference/Reference Sequences/MT192765.1.lungfishref",
-            "+ inspectorBlocks: organism, seeTheViewer, panelLayout, sampleFilter=1",
-            "- inspectorBlocks: panelLayout, sampleFilter=1",
         ]),
         leak("EsViritu", to: ["Quick Look"], "NET-INSPECTOR-DOCUMENT-STAYS, NET-PROVENANCE-STAYS, NET-DOCUMENT-STAYS", [
             "+ document: ../k17-fasta/Inputs/MT192765.1.fasta",
@@ -108,17 +106,6 @@ extension ViewSwitchDeclaredLeaks {
             "+ inspector: assembly",
             "+ inspectorBlocks: seeTheViewer, panelLayout, operationDetails=TaxTriage, sampleFilter=1",
             "- inspectorBlocks: panelLayout, operationDetails=TaxTriage, sampleFilter=1",
-        ]),
-        // re-read on this pair after HOST-UX SF1 cleared the 12S blocks (manager ruling 22:3x)
-        leak("CZ ID", to: ["NAO-MGS"], "NET-INSPECTOR-DOCUMENT-STAYS", [
-            "+ inspector: bundle=../k08-reference/Reference Sequences/MT192765.1.lungfishref",
-            "+ inspectorBlocks: organism, naoMgs, seeTheViewer, panelLayout, sampleFilter=5",
-            "- inspectorBlocks: naoMgs, seeTheViewer, panelLayout, sampleFilter=5",
-        ]),
-        leak("NAO-MGS", to: ["EsViritu"], "NET-INSPECTOR-DOCUMENT-STAYS", [
-            "+ inspector: bundle=../k08-reference/Reference Sequences/MT192765.1.lungfishref",
-            "+ inspectorBlocks: organism, seeTheViewer, panelLayout, sampleFilter=1",
-            "- inspectorBlocks: panelLayout, sampleFilter=1",
         ]),
     ]
 }
