@@ -727,15 +727,6 @@ extension AnnotationDatabase {
         return insertCount
     }
 
-    /// The phase a CDS line's `lungfish_gff_phase` gives its first base once `lost` bases go from its 5' end,
-    /// ((p - lost) mod 3), or nil for a line with no phase of 0, 1 or 2.
-    static func cdsPhase(_ attributes: [String: String], losing lost: Int) -> Int? {
-        guard let phase = attributes[GFF3ExportIdentifiers.phaseKey].flatMap({ Int($0) }), (0...2).contains(phase) else {
-            return nil
-        }
-        return ((phase - lost) % 3 + 3) % 3
-    }
-
     /// Parses GFF3 or GTF-style attributes string into a dictionary.
     private static func parseGFF3Attributes(_ attributeString: String) -> [String: String] {
         parseFlexibleAttributes(attributeString)
