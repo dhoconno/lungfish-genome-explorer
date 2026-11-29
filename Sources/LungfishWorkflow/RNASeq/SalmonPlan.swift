@@ -30,7 +30,7 @@ package enum SalmonPlan {
             throw SalmonPlanError("The sample \(sample.name) \(what), so no plan was written.")
         }
         if let staged = sample.stagedPaths, staged.count != sample.reads.count {
-            throw SalmonPlanError("The sample \(sample.name) names \(staged.count) reads in the staging folder for its \(sample.reads.count) read files.")
+            throw SalmonPlanError("The sample \(sample.name) names \(staged.count) \(staged.count == 1 ? "read" : "reads") in the staging folder for its \(sample.reads.count) read \(sample.reads.count == 1 ? "file" : "files").")
         }
         let key = SalmonIndexKey(setID: id, salmonVersion: pins.salmon.version, k: request.k, decoys: request.decoys)
         let pinned = try request.index

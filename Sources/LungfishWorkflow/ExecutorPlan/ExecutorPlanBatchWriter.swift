@@ -306,7 +306,7 @@ package enum ExecutorPlanBatchWriter {
         for row in rows {
             guard let paths = row.stagedPaths else { continue }
             guard paths.count == row.inputs.count else {
-                throw ExecutorPlanError(field: "stagedPaths", reason: "The sample \(row.sampleName) names \(paths.count) reads in the staging folder for its \(row.inputs.count) input files.")
+                throw ExecutorPlanError(field: "stagedPaths", reason: "The sample \(row.sampleName) names \(paths.count) \(paths.count == 1 ? "read" : "reads") in the staging folder for its \(row.inputs.count) input \(row.inputs.count == 1 ? "file" : "files").")
             }
             for path in paths {
                 try checkStagedRead(path, sample: row.sampleName, layout: layout)
@@ -445,7 +445,7 @@ package enum ExecutorPlanBatchWriter {
             let inputs = plan.entries.filter { $0.role == .input }.count
             if let paths = job.stagedPaths {
                 guard paths.count == inputs else {
-                    throw ExecutorPlanError(field: "stagedPaths", reason: "The sample \(sample) names \(paths.count) reads in the staging folder for its \(inputs) input files.")
+                    throw ExecutorPlanError(field: "stagedPaths", reason: "The sample \(sample) names \(paths.count) \(paths.count == 1 ? "read" : "reads") in the staging folder for its \(inputs) input \(inputs == 1 ? "file" : "files").")
                 }
                 for path in paths { try checkStagedRead(path, sample: sample, layout: layout) }
                 try checkStagedReadNames(paths, sample: sample)
