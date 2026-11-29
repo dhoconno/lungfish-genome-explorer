@@ -50,6 +50,12 @@ extension RunSubcommand {
                 runBundleURL: runBundleURL,
                 params: &params
             )
+            // A samplesheet the caller wrote by hand is not read for names above, and the writer of the paired
+            // samplesheet refused a spaced name only after the run bundle was written, so the name is refused here,
+            // before anything is written (VIRALRECON-SPACED-NAME-LATE-REFUSALS).
+            try ViralReconSamplesheetBuilder.refuseSampleNamesWithSpace(
+                (resolvedInputs.illuminaSamples ?? []).map(\.sampleName)
+            )
         } catch let error as ViralReconCLIInputs.InputError {
             throw CLIError.workflowFailed(reason: error.localizedDescription)
         } catch let error as ViralReconReadPairing.PairingError {
