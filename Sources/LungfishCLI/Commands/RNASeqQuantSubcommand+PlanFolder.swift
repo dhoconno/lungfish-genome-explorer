@@ -52,6 +52,28 @@ extension RNASeqCommand.QuantSubcommand {
             + "samples of one layout, so write the single-end samples and the pairs in two plan folders.")
     }
 
+    /// The summary's line of a staged sheet's layout, one for the batch since the rule above holds, and a warning for each
+    /// single-end sample whose one read file is named as an R1 while the staged-reads list holds its R2 by name, as a sheet
+    /// whose r2 cells are empty by mistake plans every sample single-end (QUANT-PLAN-SUMMARY-NAMES-NO-LAYOUT).
+    static func layoutLines(_ samples: [SalmonPlanSample], listed: Set<String>) -> [String] {
+        let count = "\(samples.count) sample\(samples.count == 1 ? "" : "s")"
+        guard samples.allSatisfy({ $0.pairs.isEmpty }) else { return ["Reads: \(count) of read pairs."] }
+        var lines = ["Reads: \(count) of single-end reads, one read file each."]
+        for sample in samples {
+            guard let path = sample.stagedPaths?.first else { continue }
+            let name = (path as NSString).lastPathComponent
+            let suffix = [".fastq.gz", ".fq.gz", ".fastq", ".fq"].first { name.hasSuffix($0) } ?? ""
+            for (one, two) in [("_R1", "_R2"), ("_1", "_2")] where name.dropLast(suffix.count).hasSuffix(one) {
+                let mate = String(path.dropLast(one.count + suffix.count)) + two + suffix
+                guard listed.contains(mate) else { continue }
+                let r2 = (mate as NSString).lastPathComponent
+                lines.append("Warning: the single-end sample \(sample.name) reads \(name), and the staged-reads list also holds \(r2). "
+                    + "If the two are a read pair, name \(r2) in the r2 cell of \(sample.name).")
+            }
+        }
+        return lines
+    }
+
     /// The UMI branch's plan of each sample, on the set's adopted STAR 2.7.11b index, with the request rule of a UMI job.
     /// The kit's preset fixes the chain, so a sheet that names a kit for some samples only, and --chain, --trim, --k or
     /// --decoys beside a kit, are refused.
@@ -138,6 +160,11 @@ extension RNASeqCommand.QuantSubcommand {
             for job in planned.samples {
                 lines.append("The job of \(job.name) asks for \(job.figures.memoryMiB) MiB of memory, \(job.figures.cpus) CPUs and \(job.figures.diskGiB) GiB of disk.")
             }
+        }
+        // The layout follows the count of samples, since a staged sheet states it in its r2 cells and nothing else says it.
+        if let list = options.stagedReads, !staged.isEmpty {
+            let listed = Set(try ImportFastqStagedReads.read(list).reads.keys)
+            lines.insert(contentsOf: Self.layoutLines(staged.map(\.sample), listed: listed), at: 1)
         }
         if let rule { lines.append(rule) }
         let facts: [String: Any] = [
