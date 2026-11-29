@@ -43,7 +43,7 @@ final class FASTQDrawerQuitSheetHostTests: XCTestCase {
     }
 
     /// The project window that holds the drawer is in the Dock. The sheet goes on that window, brought back and in
-    /// front, not on another window.
+    /// front, and not the delegate's own project window.
     func testTheWindowThatHoldsTheDrawerComesBackFromTheDockToHoldTheSheet() throws {
         let delegate = makeAppDelegateWithTemporaryState()
         let window = DockedWindow(
@@ -54,6 +54,15 @@ final class FASTQDrawerQuitSheetHostTests: XCTestCase {
         window.animationBehavior = .none
         addTeardownBlock { @MainActor in window.orderOut(nil) }
         XCTAssertTrue(window.isMiniaturized, "Precondition: the window is not in the Dock")
+        // The delegate has its own project window, so the host is a choice between two windows. Without it the genotype
+        // Quit sheet's fallback also finds the window in the Dock, and this test could not tell the two apart.
+        let mainController = MainWindowController()
+        let mainWindow = try XCTUnwrap(mainController.window, "the delegate's project window did not load")
+        mainWindow.setFrameAutosaveName("")
+        mainWindow.animationBehavior = .none
+        delegate.mainWindowController = mainController
+        addTeardownBlock { @MainActor in mainController.close() }
+        XCTAssertFalse(mainWindow.isVisible, "Precondition: the delegate's project window is already in view")
 
         let host = delegate.windowForFASTQDrawerQuitSheet([edit(in: window)])
 
@@ -61,6 +70,7 @@ final class FASTQDrawerQuitSheetHostTests: XCTestCase {
         XCTAssertEqual(window.deminiaturizeCount, 1, "the window that holds the drawer was not brought back from the Dock")
         XCTAssertFalse(window.isMiniaturized, "the window that holds the drawer stayed in the Dock")
         XCTAssertTrue(window.isVisible, "the window that holds the drawer was not ordered in")
+        XCTAssertFalse(mainWindow.isVisible, "the delegate's project window was brought forward in place of the drawer's window")
     }
 
     /// The edit's window has gone. The sheet then goes where the genotype Quit sheet goes, the project window in front.
