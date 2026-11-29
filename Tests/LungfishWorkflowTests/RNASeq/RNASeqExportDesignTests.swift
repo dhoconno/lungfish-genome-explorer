@@ -481,7 +481,7 @@ final class RNASeqExportDesignTests: XCTestCase {
         ]
         let limma = #"tv <- topTable(eBayes(lmFit(v, design)), coef = coef, number = Inf, sort.by = "none")"#
         let dream = [
-            "fit <- eBayes(dream(vobj, dream_formula, cd))",
+            "fit <- eBayes(with_treatment(dream(vobj, dream_formula, cd)))",
             "# dream's fixed effects are the columns of design_formula, so it tests the column that edgeR and limma tested.",
             "coef <- contrast_column(model.matrix(design_formula, cd), unique(model_terms), cn, cd)",
             #"td <- topTable(fit, coef = coef, number = Inf, sort.by = "none")"#,
@@ -504,6 +504,12 @@ final class RNASeqExportDesignTests: XCTestCase {
             let relevels = all.indices.filter { all[$0] == "cd[[cn[1]]] <- relevel(factor(cd[[cn[1]]]), ref = cn[3])" }
             XCTAssertEqual(relevels.count, 3, text)
             for at in relevels { XCTAssertEqual(all[at + 1], coding, "\(step): line \(at)") }
+            // dream builds its own model and drops the coding of the factor, so its two calls run with treatment coding set for each
+            // call alone (RNASeqExportCodingConformanceTests runs the real dream under sum coding).
+            let scoped = #"with_treatment <- function(expr) { old <- options(contrasts = c("contr.treatment", "contr.poly")); on.exit(options(old)); expr }"#
+            let wrapper = try XCTUnwrap(all.firstIndex(of: scoped), "\(step): \(text)")
+            let voom = try XCTUnwrap(all.firstIndex(of: "vobj <- with_treatment(voomWithDreamWeights(yk, dream_formula, cd))"), text)
+            XCTAssertLessThan(wrapper, voom)
         }
         // DESeq2 holds the shared check, so it holds the helper once too.
         let deseq2 = lines(RNASeqExportTemplates.deseq2(testsTheFirstTerm()))

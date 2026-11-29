@@ -114,6 +114,53 @@ final class RNASeqExportCodingConformanceTests: RNASeqExportTestCase {
         }
     }
 
+    /// The real dream fit under sum coding, with no random term and with a random animal. At d982aed83 the coding set on the
+    /// factor did not reach dream's own model, and an end-to-end run gave 66 up and 79 down where the truth is 83 up and 70 down
+    /// (cor -0.970). The generated dream section runs from the line after dream_formula to the topTable line, and the estimate of
+    /// the tested column must be near the true log2 fold change of y over x, 1, under the column name ay.
+    func testUnderSumCodingTheRealDreamFitEstimatesTheRequestedDifference() throws {
+        let from = try XCTUnwrap(lines.firstIndex { $0.hasPrefix("dream_formula <- as.formula(") }) + 1
+        let to = try XCTUnwrap(lines.firstIndex { $0.hasPrefix("report(data.frame(gene_id = rownames(td), td,") })
+        let section = lines[from..<to].joined(separator: "\n")
+        let contrastColumn = try helper
+        let text = """
+        options(contrasts = c("contr.sum", "contr.poly"))
+        if (!requireNamespace("variancePartition", quietly = TRUE) || !requireNamespace("edgeR", quietly = TRUE)) {
+        cat("dream skipped\\n")
+        quit(status = 0)
+        }
+        suppressPackageStartupMessages({ library(edgeR); library(limma); library(variancePartition) })
+        \(contrastColumn)
+        set.seed(3)
+        coldata <- data.frame(animal = factor(rep(paste0("m", 1:6), each = 2)), batch = factor(rep(c("1", "2"), 6)), a = factor(rep(c("x", "y", "z"), 4)))
+        mu <- rep(500 * 2^c(x = 0, y = 1, z = 2)[as.character(coldata$a)], each = 30)
+        counts <- matrix(rnbinom(30 * 12, mu = mu, size = 50), 30, 12, dimnames = list(paste0("g", 1:30), paste0("s", 1:12)))
+        y <- DGEList(counts)
+        keep <- rep(TRUE, nrow(counts))
+        contrasts <- list(c("a", "y", "x"))
+        model_terms <- c("batch", "a")
+        design_formula <- ~ batch + a
+        for (dream_formula in list(~ batch + a, ~ batch + a + (1 | animal))) {
+        \(section)
+        cat(sprintf("dream %s %.3f\\n", colnames(fit$coefficients)[coef], mean(fit$coefficients[, coef])))
+        }
+        }
+
+        """
+        let run = try runR(text, name: "dream")
+        print("R dream run:\n\(run.output)")
+        if run.output.contains("dream skipped") {
+            try ToolAvailability.skipOrFail("variancePartition or edgeR is missing at \(rscript.path). Set LGE_RNASEQ_ENV to an environment with both.")
+        }
+        XCTAssertEqual(run.status, 0, run.output)
+        let fits = run.output.split(separator: "\n").filter { $0.hasPrefix("dream ") }.map { $0.split(separator: " ") }
+        XCTAssertEqual(fits.count, 2, run.output)
+        for fit in fits where fit.count == 3 {
+            XCTAssertEqual(fit[1], "ay", run.output)
+            XCTAssertGreaterThan(Double(fit[2]) ?? -9, 0.5, run.output)
+        }
+    }
+
     /// On designs with no name clash, in either term order and with either level as the reference, the index the fit loop takes
     /// is the place of paste0(factor, level) among limma's fitted coefficients, and the dream loop's is that among dream's.
     func testTheTestedIndexIsTheNamedColumnOfTheFittedCoefficients() throws {
