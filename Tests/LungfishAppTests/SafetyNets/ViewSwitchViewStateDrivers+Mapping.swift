@@ -284,7 +284,12 @@ final class ReferenceViewportViewMemoryTests: XCTestCase {
         let first = try bundle("First", Self.two)
         var viewport = try await open(mapping: first, store: store)
         pick("chr2", in: viewport)
-        XCTAssertNil(viewport.testEmbeddedViewerController.alignmentEvidenceCue, "a person's pick shows no cue")
+        XCTAssertEqual(
+            viewport.testEmbeddedViewerController.alignmentEvidenceCue, ViewMemoryWords.alignmentEvidenceLoading,
+            "a person's pick shows no click cue, only the loading words while its hash runs")
+        await viewport.testAwaitAlignmentActionContext()
+        XCTAssertNil(
+            viewport.testEmbeddedViewerController.alignmentEvidenceCue, "a person's pick shows no cue once its hash ends")
         viewport.testEmbeddedViewerController.zoomIn() // a user event handler, which marks the view changed
         viewport.testEmbeddedViewerController.clearBundleDisplay()
 
