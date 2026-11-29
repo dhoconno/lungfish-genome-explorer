@@ -247,6 +247,45 @@ final class RNASeqExportCodingConformanceTests: RNASeqExportTestCase {
         contrasts <- list(c("ab", "c", "b0"))
         """
 
+    /// Codex R3-5: a samples.tsv column named F1_ fitted as a random term kept its name while condition took the alias F1_ too,
+    /// so coldata[["F1_"]] gave condition. The generated block must give condition another alias and leave F1_ its own column.
+    func testTheInternalNamesSkipAColumnTheModelKeepsUnderItsOwnName() throws {
+        let renaming = internalNames(lines)
+        let text = """
+        coldata <- data.frame(condition = factor(rep(c("x", "y"), 6)), F1_ = factor(rep(paste0("m", 1:6), each = 2)), row.names = paste0("s", 1:12))
+        model_terms <- "condition"
+        random_terms <- "F1_"
+        contrasts <- list(c("condition", "y", "x"))
+        \(renaming)
+        cat(sprintf("names %s\\n", paste(names(coldata), collapse = " ")))
+        cat(sprintf("random %s\\n", identical(as.character(coldata[["F1_"]]), rep(paste0("m", 1:6), each = 2))))
+        cat(sprintf("fixed %s\\n", identical(as.character(coldata[[model_terms]]), rep(c("x", "y"), 6))))
+        cat(sprintf("label %s\\n", label(contrasts[[1]])))
+
+        """
+        let run = try runR(text, name: "aliases")
+        print("R alias run:\n\(run.output)")
+        XCTAssertEqual(run.status, 0, run.output)
+        for line in ["random TRUE\n", "fixed TRUE\n", "label condition_y_x\n"] { XCTAssertTrue(run.output.contains(line), "\(line)\(run.output)") }
+        XCTAssertFalse(run.output.contains("names F1_ F1_"), run.output)
+    }
+
+    /// Codex R3-5: an edited script with condition:a_b:c and condition:a:b_c would overwrite one table with the other. The generated
+    /// read block must stop in words that name both contrasts, before it reads a table.
+    func testTheReadBlockStopsOnTwoContrastsThatWriteTheSameFiles() throws {
+        let text = """
+        design_terms <- "condition"
+        batch_column <- NULL
+        contrasts <- list(c("condition", "a_b", "c"), c("condition", "a", "b_c"))
+        \(RNASeqExportTemplates.readBlock)
+
+        """
+        let run = try runR(text, name: "same-files")
+        print("R same-files run:\n\(run.output)")
+        XCTAssertEqual(run.status, 1, run.output)
+        XCTAssertTrue(run.output.contains("The contrasts condition:a_b:c and condition:a:b_c both write their results to files named condition_a_b_c, so one would overwrite the other."), run.output)
+    }
+
     /// Codex R3-4, S1 under the default coding: DESeq2 names its columns by paste0(factor, level), so with ~ a + ab it gave a's
     /// column as ab_c_vs_b0, +0.990 where the truth is -0.998. The generated lines from the internal names to results() must give
     /// ab's c over b0, -1 for g1-g20 against g41-g60.

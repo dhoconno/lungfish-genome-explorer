@@ -527,7 +527,8 @@ final class RNASeqExportDesignTests: XCTestCase {
         let block = [
             "model_labels <- unique(model_terms)",
             #"coldata <- coldata[, unique(c(model_labels, if (exists("random_terms")) random_terms)), drop = FALSE]"#,
-            #"internal <- setNames(paste0("F", seq_along(model_labels), "_"), model_labels)"#,
+            "kept_names <- setdiff(names(coldata), model_labels)   # a kept column the block does not rename, such as a random term, keeps its name",
+            #"internal <- setNames(setdiff(paste0("F", seq_len(length(model_labels) + length(kept_names)), "_"), kept_names)[seq_along(model_labels)], model_labels)"#,
             "names(coldata)[match(model_labels, names(coldata))] <- internal",
             "model_terms <- unname(internal[model_terms])",
             "contrasts <- lapply(contrasts, function(cn) c(internal[[cn[1]]], cn[2], cn[3]))",
@@ -546,6 +547,46 @@ final class RNASeqExportDesignTests: XCTestCase {
         }
         XCTAssertTrue(lines(RNASeqExportTemplates.deseq2(testsTheFirstTerm())).contains("name <- label(cn)"))
         XCTAssertTrue(lines(RNASeqExportTemplates.edgerLimmaDream(testsTheFirstTerm())).contains { $0.contains(#"paste0("dream_", label(cn))"#) })
+    }
+
+    /// Codex R3-5: a contrast writes its tables to files named factor_numerator_denominator, so condition:a_b:c and condition:a:b_c
+    /// both wrote condition_a_b_c and the second table overwrote the first. The export refuses the pair in words that name both
+    /// contrasts, and both scripts stop on it before they read a table, for a script edited after the export. The names stay.
+    func testTwoContrastsThatWriteTheSameFilesAreRefusedInSwiftAndInR() throws {
+        let sheet = RNASeqExportSampleTable(columns: ["sample_id", "condition"], rows: ["a_b", "c", "a", "b_c"].enumerated().flatMap { index, level in
+            [["S\(index)x", level], ["S\(index)y", level]]
+        })
+        let pair = RNASeqExportSettings(design: ["condition"], contrasts: [
+            .init(factor: "condition", numerator: "a_b", denominator: "c"), .init(factor: "condition", numerator: "a", denominator: "b_c"),
+        ])
+        XCTAssertThrowsError(try RNASeqExportDesignCheck.check(pair, samples: sheet)) {
+            XCTAssertEqual($0.localizedDescription, "The contrasts condition:a_b:c and condition:a:b_c both write their results to files named condition_a_b_c, "
+                + "so one would overwrite the other. Rename one of the levels in the sample sheet, then use the new name in --contrast.")
+        }
+        // The same contrast twice writes the same table twice, and two names that differ are not refused.
+        let distinct = RNASeqExportSettings(design: ["condition"], contrasts: [
+            .init(factor: "condition", numerator: "a_b", denominator: "c"), .init(factor: "condition", numerator: "a_b", denominator: "c"),
+            .init(factor: "condition", numerator: "a", denominator: "c"),
+        ])
+        XCTAssertNoThrow(try RNASeqExportDesignCheck.check(distinct, samples: sheet))
+        let guardLines = [
+            "# Each contrast writes its tables to files named factor_numerator_denominator, so two contrasts must not share a name.",
+            #"contrast_spelled <- vapply(contrasts, paste, "", collapse = ":")"#,
+            #"contrast_files <- vapply(contrasts, paste, "", collapse = "_")"#,
+            "contrast_same <- which(duplicated(contrast_files) & !duplicated(contrast_spelled))",
+            "if (length(contrast_same) > 0) {",
+            "contrast_first <- match(contrast_files[contrast_same[1]], contrast_files)",
+            #"stop("The contrasts ", contrast_spelled[contrast_first], " and ", contrast_spelled[contrast_same[1]], " both write their results to files named ", contrast_files[contrast_first],"#,
+            #"", so one would overwrite the other. Rename one of the levels in samples.tsv and in the contrasts above.", call. = FALSE)"#,
+            "}",
+        ]
+        for text in [RNASeqExportTemplates.deseq2(pair), RNASeqExportTemplates.edgerLimmaDream(pair)] {
+            let all = lines(text)
+            let start = try XCTUnwrap(all.firstIndex(of: guardLines[0]), text)
+            XCTAssertEqual(Array(all[start..<min(all.count, start + guardLines.count)]), guardLines, text)
+            let read = try XCTUnwrap(all.firstIndex { $0.hasPrefix("counts  <- as.matrix(read.delim(") }, text)
+            XCTAssertLessThan(start, read)
+        }
     }
 
     /// Codex R3-4: each batch and factor model can keep full rank while the fallback ~ batch + a + b does not. The batch X holds
