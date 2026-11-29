@@ -187,17 +187,24 @@ final class DemultiplexCaseFoldNamesTests: XCTestCase {
     }
 
     /// Every route writes the reads with no barcode to the output `unassigned` in the same folder, so a barcode or a sample
-    /// of that name, in any case, shares its file.
-    func testASampleNamedUnassignedIsRefused() async throws {
+    /// of that name, in any case, shares its file. BIO ran cutadapt 5.2 with a barcode `unassigned` on 5 reads, which exited
+    /// 0, said all 5 were written and kept 3 (F1-BIO should-fix 1, its F1b spec and case). The ids `unassigned2` and `S1` pass.
+    func testABarcodeNamedUnassignedIsRefusedBeforeAnyFile() async throws {
         let files = try project()
-        let kit = try Self.definitionKit(["Unassigned,\(Self.upperBarcode)", "S2,\(Self.lowerBarcode)"])
-        await assertPreflightRefuses(
-            DemultiplexConfig(inputURL: files.input, barcodeKit: kit, outputDirectory: files.output, barcodeLocation: .fivePrime),
-            prefix: "sampleNameIsUnassigned", words: ["\"Unassigned\"", "reads with no barcode", "Rename the sample"]
-        )
+        for name in ["unassigned", "Unassigned"] {
+            let kit = try Self.definitionKit(["\(name),\(Self.upperBarcode)", "S2,\(Self.lowerBarcode)"])
+            await assertPreflightRefuses(
+                DemultiplexConfig(inputURL: files.input, barcodeKit: kit, outputDirectory: files.output, barcodeLocation: .fivePrime),
+                prefix: "sampleNameIsTheUnassignedOutput", words: ["\"\(name)\"", "reads with no barcode", "Rename the sample"]
+            )
+        }
         await assertPreflightRefuses(
             try sheetConfig(files, samples: ["A", "unassigned"]),
-            prefix: "sampleNameIsUnassigned", words: ["\"unassigned\"", "reads with no barcode", "Rename the sample"]
+            prefix: "sampleNameIsTheUnassignedOutput", words: ["\"unassigned\"", "reads with no barcode", "Rename the sample"]
+        )
+        let near = try Self.definitionKit(["unassigned2,\(Self.upperBarcode)", "S1,\(Self.lowerBarcode)"])
+        try await DemultiplexingPipeline().preflight(
+            config: DemultiplexConfig(inputURL: files.input, barcodeKit: near, outputDirectory: files.output, barcodeLocation: .fivePrime)
         )
     }
 
