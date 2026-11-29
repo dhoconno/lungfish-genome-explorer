@@ -94,10 +94,11 @@ final class ProvenanceInspectorAffectedTests: XCTestCase {
     ]
 
     /// The rows of the S1 sweep hold every build up to 14223 and have their own pins (`AffectedResultsS1SweepTests`), so
-    /// the pins of the older rows here leave them out too.
+    /// the pins of the older rows here leave them out too, as they leave out the nf-core row of the sweep of 2026-11-28,
+    /// which holds every Viral Recon build up to 15190 (`AffectedResultsSweep20261128Tests`).
     private var newerRows: Set<String> {
         rowsOf56.union(["TT-LEGACY-CLEANUP-REMOVES-TOP", "TT-STRAIN-GROUP", "NAOMGS-DEDUP-READ-COUNT", "BLAST-NAME-PHRASE-LEAK"])
-            .union(rowsOfM2)
+            .union(rowsOfM2).union(["NFCORE-STAGED-COPY-CASE-ONLY-CLASH"])
     }
 
     /// The rows of lane AFFECTED-S1 m2, which also hold every build up to 14223.

@@ -255,12 +255,11 @@ public enum AffectedResults {
         return version.split(separator: ".").compactMap { Int($0) }
     }
 
-    /// The table, with the rows of the S1 fixes of sub-phase 5.6 in ``loosePairAndImportRows`` and those of the S1 sweep
-    /// before Preview 2026.11.17 in ``s1SweepRows``. The newest published
-    /// builds are `Lungfish 2026.11.16 (14223)`, 14072 (2026.11.15), 13927 (Stable 2026.11.14, a patch build), 13924
-    /// (2026.11.13), 13764 (2026.11.12) and `Lungfish 2026.11.11 (13672)` and, before it, 13603 (2026.11.10),
-    /// 13300 (2026.11.9), 13190 (2026.11.8), 12972 (2026.11.7), 12962 (2026.11.6), 12859, 12818, 12803, 12591, 12518
-    /// (2026.11.1), 12045 (2026.10.29), 11807 (2026.10.28) and 11609 (2026.10.27).
+    /// The table, with the rows of the S1 fixes of sub-phase 5.6 in ``loosePairAndImportRows``, those of the S1 sweep before
+    /// Preview 2026.11.17 in ``s1SweepRows`` and those from the sweep of 2026-11-28 on in ``sweep20261128Rows``. The newest
+    /// published builds are `Lungfish 2026.11.23 (15288)`, 15276, 15190 (Stable 2026.11.21), 15188, 15171, 14772, 14707,
+    /// 14223 (2026.11.16), 14072, 13927 (Stable 2026.11.14, a patch build), 13924, 13764, 13672 (2026.11.11), 13603, 13300,
+    /// 13190, 12972 (2026.11.7), 12962, 12859, 12818, 12803, 12591, 12518 (2026.11.1), 12045, 11807 and 11609 (2026.10.27).
     public static let rows: [AffectedResultRow] = [
         AffectedResultRow(
             backlogID: "BUILDDB-BAM-FIT", kinds: [.taxTriage], firstBuild: 2979, lastBuild: 12859,
@@ -615,7 +614,7 @@ public enum AffectedResults {
                 + "read names.",
             fixCommit: "eba5464b1"
         ),
-    ] + loosePairAndImportRows + s1SweepRows + annotationRouteRows
+    ] + loosePairAndImportRows + s1SweepRows + annotationRouteRows + sweep20261128Rows
 
     /// A published release, its version and the build of the commit it was packaged from.
     public struct PublishedRelease: Equatable, Sendable {
@@ -669,8 +668,9 @@ public enum AffectedResults {
         .init("2026.11.11", 13672), .init("2026.11.12", 13764), .init("2026.11.13", 13924),
         // Stable 2026.11.14 was packaged from a patch branch of v2026.11.7, whose tag counts 12984 commits, and stamped
         // 13927. It is left out, so its version names the builds between the two Previews, which hold 13927.
-        .init("2026.11.15", 14072),
-        .init("2026.11.16", 14223),
+        .init("2026.11.15", 14072), .init("2026.11.16", 14223), .init("2026.11.17", 14707), .init("2026.11.18", 14772),
+        .init("2026.11.19", 15171), .init("2026.11.20", 15188), .init("2026.11.21", 15190), .init("2026.11.22", 15276),
+        .init("2026.11.23", 15288),
     ]
 }
 

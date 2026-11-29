@@ -11,7 +11,7 @@ final class AffectedResultsTests: XCTestCase {
     /// and 2026.9.52 (`git rev-list --count v2026.9.52`), the last build without the older Viral Recon lineage fix.
     private let publishedBuilds: Set<Int> = [
         5442, 11609, 11807, 12045, 12518, 12591, 12803, 12818, 12859, 12962, 12972, 13190, 13300, 13603, 13672, 13764,
-        13924, 14072, 14223,
+        13924, 14072, 14223, 14707, 14772, 15171, 15188, 15190, 15276, 15288,
     ]
 
     private func version(_ build: Int) -> String { "Lungfish 2026.10.29 (\(build))" }
@@ -29,8 +29,12 @@ final class AffectedResultsTests: XCTestCase {
     /// (`AffectedResultsS1SweepTests`), so the pins of the older rows here leave them out too.
     private static let rowsOfS1Sweep = Set(AffectedResults.s1SweepRows.map(\.backlogID))
 
+    /// The rows from the sweep of 2026-11-28 on (`AffectedResults.sweep20261128Rows`), with their own pins
+    /// (`AffectedResultsSweep20261128Tests`, `AffectedResultsGeneiousImportTests`).
+    private static let rowsOfSweep20261128 = Set(AffectedResults.sweep20261128Rows.map(\.backlogID))
+
     private func olderRows(_ ids: [String]) -> [String] {
-        ids.filter { !Self.rowsOf56.contains($0) && !Self.rowsOfS1Sweep.contains($0) }
+        ids.filter { !Self.rowsOf56.contains($0) && !Self.rowsOfS1Sweep.contains($0) && !Self.rowsOfSweep20261128.contains($0) }
     }
 
     /// Every row a build holds for `kind`, in table order.
@@ -575,7 +579,7 @@ final class AffectedResultsTests: XCTestCase {
         XCTAssertEqual(AffectedResults.builds(ofVersion: "2026.10.29"), 11808...12045, "after 2026.10.28, up to its own")
         XCTAssertEqual(AffectedResults.builds(ofVersion: "2026.8.1"), 4192...4192, "the first published release")
         XCTAssertEqual(AffectedResults.builds(ofVersion: "2026.9.5"), 4363...4440, "never published, between 9.4 and 9.6")
-        for text in ["2026.11.17", "2026.7.30", "Lungfish 2026.10.29 (12045)", "2026.10.29.1", "dev", ""] {
+        for text in ["2026.11.24", "2026.7.30", "Lungfish 2026.10.29 (12045)", "2026.10.29.1", "dev", ""] {
             XCTAssertNil(AffectedResults.builds(ofVersion: text), text)
         }
         var fixture = ProvenanceEnvelope.fixture()
