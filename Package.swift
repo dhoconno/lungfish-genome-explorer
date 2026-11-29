@@ -380,7 +380,7 @@ let package = Package(
         ),
         .testTarget(
             name: "LungfishRNASeqUITests",
-            dependencies: ["LungfishRNASeqUI", "LungfishKit", "LungfishIO", "LungfishWorkflow", "LungfishTestSupport"],
+            dependencies: ["LungfishRNASeqUI", "LungfishKit", "LungfishIO", "LungfishWorkflow", "LungfishCLI", "LungfishTestSupport"],
             path: "Tests/LungfishRNASeqUITests"
         ),
 
