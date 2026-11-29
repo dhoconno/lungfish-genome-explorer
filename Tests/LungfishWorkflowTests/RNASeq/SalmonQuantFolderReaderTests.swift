@@ -191,4 +191,41 @@ final class SalmonQuantFolderReaderTests: XCTestCase {
             XCTAssertTrue(error.localizedDescription.contains("only when they all name the same gene"), error.localizedDescription)
         }
     }
+
+    // MARK: - count words of the tx2gene refusal
+
+    private static let tx2GeneAdvice = "A transcript version the table does not list takes the gene of its other versions only when they all name the same gene. "
+        + "Pass a table that names a gene for every transcript."
+
+    /// The words of the refusal for a folder that holds `ids`, where T2.3 resolves by its stem, T1.3 cannot (its stem
+    /// names two genes) and any other id is not in the table at all.
+    private func tx2GeneRefusalWords(_ ids: [String]) -> String {
+        let tx2gene = SalmonTx2Gene(geneByTranscript: ["T1.1": "G1", "T1.2": "G2", "T2.1": "G3", "T2.2": "G3"])
+        let folder = SalmonQuantFolder(
+            sample: "S1", url: root, transcripts: ids.map { .init(id: $0, numReads: 4) }, quality: .init(), keptFiles: [])
+        do {
+            _ = try SalmonQuantFolderReader.geneCounts([folder], tx2gene: tx2gene)
+        } catch {
+            return error.localizedDescription
+        }
+        XCTFail("the table gave every transcript a gene, so nothing was refused")
+        return ""
+    }
+
+    /// RNASEQ-TX2GENE-ONE-TRANSCRIPT-WORDS: one transcript without a gene reads as one transcript that has none, and not as
+    /// "1 transcripts ... have".
+    func testOneTranscriptWithoutAGeneIsNamedInTheSingular() {
+        let words = tx2GeneRefusalWords(["T2.3", "T1.3"])
+        XCTAssertEqual(
+            words,
+            "1 transcript of the salmon folders has no gene in the transcript-to-gene table, such as T1.3. " + Self.tx2GeneAdvice)
+    }
+
+    /// Any other count keeps the plural words it had.
+    func testTwoTranscriptsWithoutAGeneKeepTheirPluralWords() {
+        let words = tx2GeneRefusalWords(["T2.3", "T1.3", "T5.1"])
+        XCTAssertEqual(
+            words,
+            "2 transcripts of the salmon folders have no gene in the transcript-to-gene table, such as T1.3, T5.1. " + Self.tx2GeneAdvice)
+    }
 }
