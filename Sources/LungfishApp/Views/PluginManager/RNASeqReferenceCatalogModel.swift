@@ -71,6 +71,7 @@ final class RNASeqReferenceCatalogModel {
     static let installedHelp = "Plugin Manager cannot remove a reference set yet."
     static let packRefusal = "Install the RNA-Seq Analysis pack first, on the Packs tab."
     static let partlyInstalled = "Partly installed. Download adds the missing salmon index."
+    static let footerHelp = "Databases are measured on this Mac. Each installed RNA-seq reference set counts at its catalog size, the figure on its row, and is not measured here."
 
     /// The one figure on a row, such as "18.6 GB".
     func sizeWords(_ entry: ReferenceSetCatalogEntry) -> String {

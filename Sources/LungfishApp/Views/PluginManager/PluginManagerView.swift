@@ -983,6 +983,7 @@ struct DatabasesTabView: View {
             Text("Total: \(LungfishFormatters.formatBytes(RNASeqReferenceCatalogModel.footerBytes(databases: viewModel.totalDatabaseStorageBytes, rows: RNASeqReferenceCatalogModel.shared.rows))) used")
                 .font(.caption)
                 .foregroundStyle(Color.lungfishSecondaryText)
+                .help(RNASeqReferenceCatalogModel.footerHelp)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)

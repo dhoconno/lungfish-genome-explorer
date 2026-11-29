@@ -35,4 +35,9 @@ final class DatabasesFooterRNASeqTests: XCTestCase {
         XCTAssertEqual(RNASeqReferenceCatalogModel.footerBytes(databases: 100, rows: rows), 100 + 10_900_000_000)
         XCTAssertEqual(RNASeqReferenceCatalogModel.footerBytes(databases: 0, rows: [row(0, .notInstalled)]), 0)
     }
+
+    func testTheFooterHelpSaysASetCountsAtItsCatalogSizeAndIsNotMeasured() {
+        XCTAssertTrue(RNASeqReferenceCatalogModel.footerHelp.contains("catalog size"))
+        XCTAssertTrue(RNASeqReferenceCatalogModel.footerHelp.contains("not measured"))
+    }
 }
