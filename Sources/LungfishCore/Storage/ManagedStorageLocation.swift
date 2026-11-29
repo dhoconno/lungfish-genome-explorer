@@ -105,6 +105,23 @@ public struct ManagedStorageLocation: Sendable, Codable, Equatable {
         return .valid
     }
 
+    /// The check for a conda root a person names (`LUNGFISH_CONDA_ROOT`, `--conda-root`). Tools run from a folder
+    /// the account can read and not write, such as an administrator's shared root, so an existing folder that can be
+    /// read passes. An install into it then stops at `CondaRootMutationLock` in words that name the root. A folder
+    /// that does not exist yet must pass ``validateSelection(_:fileManager:)``, since an install creates it.
+    public static func validateCondaRootSelection(
+        _ url: URL,
+        fileManager: FileManager = .default
+    ) -> ValidationResult {
+        let result = validateSelection(url, fileManager: fileManager)
+        guard result == .invalid(.notWritable) else { return result }
+        let resolved = url.resolvingSymlinksInPath().standardizedFileURL
+        var isDirectory = ObjCBool(false)
+        guard fileManager.fileExists(atPath: resolved.path, isDirectory: &isDirectory), isDirectory.boolValue,
+              fileManager.isReadableFile(atPath: resolved.path) else { return result }
+        return .valid
+    }
+
     private static func nearestExistingDirectory(
         for url: URL,
         fileManager: FileManager

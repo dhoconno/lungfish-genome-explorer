@@ -74,7 +74,10 @@ extension CondaCommand {
 
     private static func validateStorageOverride(value: String, label: String) throws {
         let url = URL(fileURLWithPath: value, isDirectory: true).standardizedFileURL
-        guard case .invalid(let error) = ManagedStorageLocation.validateSelection(url) else { return }
+        // A conda root only needs to be read to run its tools; the storage root must be writable.
+        let result = label == "LUNGFISH_STORAGE_ROOT"
+            ? ManagedStorageLocation.validateSelection(url) : ManagedStorageLocation.validateCondaRootSelection(url)
+        guard case .invalid(let error) = result else { return }
         throw ArgumentParser.ValidationError(
             "Invalid \(label) override at \(url.path): \(error.localizedDescription)")
     }

@@ -187,7 +187,7 @@ public final class ManagedStorageConfigStore: @unchecked Sendable {
             .trimmingCharacters(in: .whitespacesAndNewlines),
            !override.isEmpty {
             let overrideURL = URL(fileURLWithPath: override, isDirectory: true).standardizedFileURL
-            guard case .valid = ManagedStorageLocation.validateSelection(overrideURL) else {
+            guard case .valid = ManagedStorageLocation.validateCondaRootSelection(overrideURL) else {
                 return currentLocation(environment: environment).condaRootURL
             }
             return overrideURL

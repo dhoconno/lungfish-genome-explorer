@@ -2,14 +2,14 @@
 import Darwin
 
 public enum CondaRootMutationLockError: Error, LocalizedError, Sendable {
-    case readOnlyRoot
+    case readOnlyRoot(path: String)
     case openFailed(path: String, errno: Int32)
     case lockFailed(path: String, errno: Int32)
 
     public var errorDescription: String? {
         switch self {
-        case .readOnlyRoot:
-            return "conda root is read-only; reinstall as the admin user"
+        case .readOnlyRoot(let path):
+            return "conda root \(path) is read-only; reinstall as the admin user"
         case .openFailed(let path, let code):
             return "Could not open conda install lock at \(path): \(String(cString: strerror(code)))"
         case .lockFailed(let path, let code):
@@ -74,7 +74,7 @@ public final class CondaRootMutationLock: @unchecked Sendable {
         }
 
         guard rootIsWritable(resolvedRoot) else {
-            throw CondaRootMutationLockError.readOnlyRoot
+            throw CondaRootMutationLockError.readOnlyRoot(path: resolvedRoot.path)
         }
 
         let lockURL = resolvedRoot.appendingPathComponent(filename)
@@ -83,7 +83,7 @@ public final class CondaRootMutationLock: @unchecked Sendable {
         guard fd >= 0 else {
             let code = errno
             if code == EACCES || code == EPERM || code == EROFS {
-                throw CondaRootMutationLockError.readOnlyRoot
+                throw CondaRootMutationLockError.readOnlyRoot(path: resolvedRoot.path)
             }
             throw CondaRootMutationLockError.openFailed(path: lockPath, errno: code)
         }
@@ -127,7 +127,7 @@ public final class CondaRootMutationLock: @unchecked Sendable {
         try Task.checkCancellation()
         let root = root.standardizedFileURL
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        guard rootIsWritable(root) else { throw CondaRootMutationLockError.readOnlyRoot }
+        guard rootIsWritable(root) else { throw CondaRootMutationLockError.readOnlyRoot(path: root.path) }
         let path = root.appendingPathComponent(filename).path
         let fd = open(path, O_CREAT | O_RDWR | O_CLOEXEC, S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH)
         guard fd >= 0 else { throw CondaRootMutationLockError.openFailed(path: path, errno: errno) }
