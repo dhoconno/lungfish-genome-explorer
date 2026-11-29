@@ -32,6 +32,8 @@ public final class RNASeqBulkViewController: NSViewController, NSTableViewDataSo
 
     private let matchLabel = RNASeqBulkViewController.label("", id: "rnaseq-bulk-matches")
     private var countCaptions: [NSTextField] = []
+    /// The line above each count tab's caption. It holds the quality read's refusal, and it is hidden when there is none.
+    private var countNotices: [NSTextField] = []
     private let qualityCaption = RNASeqBulkViewController.label("", id: "rnaseq-bulk-quality-caption", wraps: true)
     private let qualityNotes = RNASeqBulkViewController.label("", id: "rnaseq-bulk-quality-notes", wraps: true)
     private let correlationCaption = RNASeqBulkViewController.label("", id: "rnaseq-bulk-correlation-caption", wraps: true)
@@ -163,7 +165,10 @@ public final class RNASeqBulkViewController: NSViewController, NSTableViewDataSo
         for item in tabView.tabViewItems { tabView.removeTabViewItem(item) }
         countTables = []
         countCaptions = []
+        countNotices = []
         for (index, table) in model.tables.enumerated() {
+            let notice = Self.label("", id: "rnaseq-bulk-table-notice-\(index)", wraps: true)
+            notice.isHidden = true
             let caption = Self.label(table.caption, id: "rnaseq-bulk-table-caption-\(index)", wraps: true)
             let tableView = makeTable(id: "rnaseq-bulk-table-\(index)", tag: index, titles: model.columnTitles(table: index))
             tableView.setAccessibilityLabel("\(table.title) count table, \(table.unitWords)")
@@ -172,7 +177,8 @@ public final class RNASeqBulkViewController: NSViewController, NSTableViewDataSo
             }
             countTables.append(tableView)
             countCaptions.append(caption)
-            addTab(title: table.title, id: "rnaseq-bulk-tab-\(index)", views: [caption], table: tableView, below: [])
+            countNotices.append(notice)
+            addTab(title: table.title, id: "rnaseq-bulk-tab-\(index)", views: [notice, caption], table: tableView, below: [])
         }
         let quality = configureTable(qualityTable, id: Self.qualityTableID, tag: Self.qualityTag, titles: [])
         quality.setAccessibilityLabel("Quality of each sample")
@@ -252,6 +258,7 @@ public final class RNASeqBulkViewController: NSViewController, NSTableViewDataSo
     // MARK: - Quality
 
     private func showQuality() {
+        var refusal: String?
         switch model.quality {
         case .loading:
             qualityCaption.stringValue = RNASeqBulkWords.reading
@@ -260,6 +267,7 @@ public final class RNASeqBulkViewController: NSViewController, NSTableViewDataSo
             correlationScale.stringValue = ""
             setQualityColumns([])
         case .failed(let words):
+            refusal = words
             qualityCaption.stringValue = words
             correlationCaption.stringValue = words
             qualityNotes.stringValue = ""
@@ -275,6 +283,11 @@ public final class RNASeqBulkViewController: NSViewController, NSTableViewDataSo
                 correlationPlot.show(quality.correlation, cells: cells, caption: quality.correlation.caption)
             }
             correlationScale.stringValue = correlationPlot.lowestText.map { RNASeqBulkWords.scale(lowest: $0) } ?? ""
+        }
+        // The surface reads the count tables without hashing them, so the refusal also shows over each count table.
+        for notice in countNotices {
+            notice.stringValue = refusal ?? ""
+            notice.isHidden = refusal == nil
         }
         correlationInfo.isHidden = correlationScale.stringValue.isEmpty
         qualityTable.reloadData()
