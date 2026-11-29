@@ -413,13 +413,13 @@ public final class SPAdesAssemblyPipeline: @unchecked Sendable {
             )
         }
 
-        // 7. Compute assembly statistics
+        // 7. Compute assembly statistics. A failed read ends the run, so the contigs never open as an empty assembly.
         let statistics: AssemblyStatistics
         do {
             statistics = try AssemblyStatisticsCalculator.compute(from: contigsPath)
         } catch {
             logger.error("Failed to compute assembly statistics: \(error)")
-            statistics = AssemblyStatisticsCalculator.computeFromLengths([])
+            throw SPAdesPipelineError.statisticsUnreadable(contigsPath: contigsPath, reason: error.localizedDescription)
         }
 
         progress(1.0, "Assembly complete!")
@@ -693,6 +693,8 @@ public enum SPAdesPipelineError: Error, LocalizedError {
     case runtimeUnavailable(String)
     case spadesError(exitCode: Int32, message: String, suggestion: String)
     case outputNotFound(String)
+    /// SPAdes wrote `contigs.fasta`, and reading its statistics threw.
+    case statisticsUnreadable(contigsPath: URL, reason: String)
     case cancelled
 
     public var errorDescription: String? {
@@ -709,6 +711,9 @@ public enum SPAdesPipelineError: Error, LocalizedError {
             return "SPAdes failed (exit \(code)): \(message)"
         case .outputNotFound(let path):
             return "Expected output not found: \(path)"
+        case .statisticsUnreadable(let contigsPath, let reason):
+            return "SPAdes wrote contigs.fasta, but its assembly statistics could not be read (\(reason)). "
+                + "The file contigs.fasta is kept at \(contigsPath.path)."
         case .cancelled:
             return "Assembly was cancelled"
         }
@@ -728,6 +733,8 @@ public enum SPAdesPipelineError: Error, LocalizedError {
             return suggestion
         case .outputNotFound:
             return "Check the SPAdes log for errors"
+        case .statisticsUnreadable:
+            return "Check that contigs.fasta is a plain-text FASTA file."
         case .cancelled:
             return nil
         }
