@@ -913,7 +913,7 @@ extension AnnotationTableDrawerView {
     /// Reads pre-built token cache counts from variant databases (instant — no table scans).
     ///
     /// Token tables are built during import and persisted in the database file.
-    /// This just reads their row counts to populate chip labels.
+    /// This just reads their row counts to populate chip labels. A chip counts only a token ready in every track.
     func loadSmartTokenCounts(from index: AnnotationSearchIndex) {
         let handles = index.variantDatabaseHandles
         guard !handles.isEmpty else {
@@ -936,7 +936,7 @@ extension AnnotationTableDrawerView {
                 aggregatedCounts[key, default: 0] += value.count
             }
         }
-        smartTokenCounts = aggregatedCounts
+        smartTokenCounts = aggregatedCounts.filter { intersection?.contains($0.key) == true }
         materializedTokenNamesAcrossTracks = intersection ?? []
         rebuildChipButtons()
     }
