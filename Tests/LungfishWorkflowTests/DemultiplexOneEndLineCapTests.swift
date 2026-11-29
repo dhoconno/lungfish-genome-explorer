@@ -108,7 +108,7 @@ final class DemultiplexOneEndLineCapTests: XCTestCase {
         let typed = distance.formatted(.number.locale(Locale(identifier: "en_US")))
         let sits = barcodes == 1 ? "If the barcode sits" : "If the barcodes sit"
         return "Searching \(searched) up to \(typed) bases from the \(side) of the read takes \(lines) Cutadapt search lines, \(each). "
-            + "That is more than the 6,000 a run can take, since Cutadapt spends time on every line before it reads the first read, so nothing was run. "
+            + "That is more than the 6,000 lines Lungfish lets one run search, since Cutadapt spends time on every line before it reads the first read, so nothing was run. "
             + "\(sits) inside a known adapter sequence, trim that sequence from the reads first and run again with the \(name) at 0, "
             + "or lower the \(name) until the lines fit (on the command line, \(flag))."
     }
@@ -301,7 +301,7 @@ final class DemultiplexOneEndLineCapTests: XCTestCase {
         XCTAssertEqual(
             error.errorDescription,
             "Searching the 96 barcode pairs of \"Pair Kit\" up to 31 bases from the start of the read takes 6,144 Cutadapt search lines, one for each strand of each pair and start distance. "
-                + "That is more than the 6,000 a run can take, since Cutadapt spends time on every line before it reads the first read, so nothing was run. "
+                + "That is more than the 6,000 lines Lungfish lets one run search, since Cutadapt spends time on every line before it reads the first read, so nothing was run. "
                 + "If the barcodes sit inside a known adapter sequence, trim that sequence from the reads first and run again with the 5' Distance at 0, "
                 + "or lower the 5' Distance until the lines fit (on the command line, --max-distance-5prime)."
         )
@@ -314,7 +314,7 @@ final class DemultiplexOneEndLineCapTests: XCTestCase {
         XCTAssertEqual(
             error.errorDescription,
             "Searching the barcode pair of \"Pair Kit\" up to 3,000 bases from the end of the read takes 6,002 Cutadapt search lines, one for each strand and end distance. "
-                + "That is more than the 6,000 a run can take, since Cutadapt spends time on every line before it reads the first read, so nothing was run. "
+                + "That is more than the 6,000 lines Lungfish lets one run search, since Cutadapt spends time on every line before it reads the first read, so nothing was run. "
                 + "If the barcodes sit inside a known adapter sequence, trim that sequence from the reads first and run again with the 3' Distance at 0, "
                 + "or lower the 3' Distance until the lines fit (on the command line, --max-distance-3prime)."
         )
