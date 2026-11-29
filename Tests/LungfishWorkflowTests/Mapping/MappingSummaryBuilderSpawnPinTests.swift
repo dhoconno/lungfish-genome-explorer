@@ -246,9 +246,10 @@ final class MappingSummaryBuilderSpawnPinTests: XCTestCase {
         let primary = "SECONDARY,SUPPLEMENTARY,QCFAIL,DUP"
         XCTAssertEqual(try loggedCalls(f), [
             "<ROOT>|coverage -",
-            "<ROOT>|view -R <LIST> <ROOT>/input.bam",
-            "<ROOT>|view -c -F \(primary) -R <LIST> <ROOT>/input.bam",
-            "<ROOT>|view -h -F UNMAP,\(primary) -R <LIST> <ROOT>/input.bam",
+            // `-n` leaves out records with no RG tag, as consensus does (RG-FILTER-UNTAGGED-RECORDS).
+            "<ROOT>|view -R <LIST> -n <ROOT>/input.bam",
+            "<ROOT>|view -c -F \(primary) -R <LIST> -n <ROOT>/input.bam",
+            "<ROOT>|view -h -F UNMAP,\(primary) -R <LIST> -n <ROOT>/input.bam",
         ].sorted())
     }
 

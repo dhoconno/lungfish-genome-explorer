@@ -22,7 +22,8 @@ final class BAMRegionExtractionTests: XCTestCase {
 
         XCTAssertEqual(
             config.explicitViewArguments(outputBAM: URL(fileURLWithPath: "/stage/extracted.bam")),
-            ["view", "-b", "-q", "30", "-F", "2308", "-r", "normal", "-r", "tumor",
+            // `-n` leaves out records with no RG tag, as consensus does (RG-FILTER-UNTAGGED-RECORDS).
+            ["view", "-b", "-q", "30", "-F", "2308", "-r", "normal", "-r", "tumor", "-n",
              "-o", "/stage/extracted.bam", "-X", "/evidence/sample.bam", "/evidence/sample.bam.bai", "chrSynthetic:5-9"]
         )
         // The union of overlapping regions, which writes a read that overlaps
@@ -32,7 +33,7 @@ final class BAMRegionExtractionTests: XCTestCase {
                 outputBAM: URL(fileURLWithPath: "/stage/extracted.bam"),
                 mergingOverlappingRegions: true
             ),
-            ["view", "-b", "-M", "-q", "30", "-F", "2308", "-r", "normal", "-r", "tumor",
+            ["view", "-b", "-M", "-q", "30", "-F", "2308", "-r", "normal", "-r", "tumor", "-n",
              "-o", "/stage/extracted.bam", "-X", "/evidence/sample.bam", "/evidence/sample.bam.bai", "chrSynthetic:5-9"]
         )
     }
