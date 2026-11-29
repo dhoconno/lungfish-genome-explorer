@@ -40,7 +40,7 @@ final class VariantBarRefusedClauseTests: XCTestCase {
         XCTAssertEqual(query.infoFilters.map(\.key), ["DP", "NOSUCHKEY"],
                        "the other tokens keep their INFO route, and the refused clause adds no INFO filter")
         XCTAssertTrue(summary(of: "Sample[A].GT=1/1;Sample[B].GTT=1/1;DP>=10;NOSUCHKEY=5")
-            .contains("Unsupported sample field: GTT"), "the bar says that the clause on field GTT was not understood")
+            .contains("Rule not applied (Unsupported sample field: GTT)"), "the bar says that the clause on field GTT was not understood")
     }
 
     // MARK: - The route with no semicolon
@@ -66,7 +66,7 @@ final class VariantBarRefusedClauseTests: XCTestCase {
         XCTAssertEqual(query.smartFilter?.predicates.map(\.description), ["Sample[A].GT=1/1"])
         XCTAssertEqual(query.infoFilters.map(\.key), ["NOSUCHKEY"])
         XCTAssertEqual(query.nameFilter, "")
-        XCTAssertTrue(summary(of: text).contains("Unsupported smart-filter clause: sample[B].GT=1/1"))
+        XCTAssertTrue(summary(of: text).contains("Rule not applied (Unsupported smart-filter clause: sample[B].GT=1/1)"))
     }
 
     // MARK: - Every other token keeps its route
@@ -112,8 +112,8 @@ final class VariantBarRefusedClauseTests: XCTestCase {
         XCTAssertEqual(query.infoFilters.map(\.key), [], "\(text) must not become an INFO filter", line: line)
         XCTAssertEqual(query.nameFilter, "", "\(text) must not become a name search", line: line)
         XCTAssertNil(query.smartFilter, "\(text) is refused, so no smart filter applies", line: line)
-        XCTAssertTrue(summary(of: text).contains(words),
-                      "the bar's line must carry the parser's words \"\(words)\" for \(text), found \"\(summary(of: text))\"",
+        XCTAssertTrue(summary(of: text).contains("Rule not applied (\(words))"),
+                      "the bar's line must carry \"Rule not applied (\(words))\" for \(text), found \"\(summary(of: text))\"",
                       line: line)
     }
 
