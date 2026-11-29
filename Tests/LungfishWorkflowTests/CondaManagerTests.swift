@@ -637,7 +637,11 @@ final class CondaManagerTests: XCTestCase {
         XCTAssertThrowsError(
             try CondaRootMutationLock.withExclusiveLock(root: root, waitMessageWriter: { _ in })
         ) { error in
-            XCTAssertEqual(error.localizedDescription, "conda root is read-only; reinstall as the admin user")
+            // The words name the root, since a shared `LUNGFISH_CONDA_ROOT` is no longer the account's own folder.
+            XCTAssertEqual(
+                error.localizedDescription,
+                "conda root \(root.standardizedFileURL.path) is read-only; reinstall as the admin user"
+            )
         }
     }
 

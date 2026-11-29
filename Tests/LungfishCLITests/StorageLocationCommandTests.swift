@@ -89,6 +89,32 @@ final class StorageLocationCommandTests: XCTestCase {
             explicitCondaRoot: "/tmp/lungfish-explicit-conda-root"
         ))
     }
+
+    /// CONDA-ROOT-READONLY-OVERRIDE-IGNORED. Tools run from a shared conda root the account can read and not write,
+    /// so the CLI keeps it as `LUNGFISH_CONDA_ROOT` and `--conda-root`. A storage root must still be writable.
+    func testAReadOnlyCondaRootOverridePassesAndAReadOnlyStorageRootDoesNot() throws {
+        let base = FileManager.default.temporaryDirectory
+            .appendingPathComponent("conda-ro-cli-\(UUID().uuidString)", isDirectory: true)
+        let shared = base.appendingPathComponent("shared-conda", isDirectory: true)
+        try FileManager.default.createDirectory(at: shared, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: shared.path)
+        let originalEnvironment = CondaCommand.processEnvironmentOverride
+        defer {
+            CondaCommand.processEnvironmentOverride = originalEnvironment
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: shared.path)
+            try? FileManager.default.removeItem(at: base)
+        }
+
+        CondaCommand.processEnvironmentOverride = ["LUNGFISH_CONDA_ROOT": shared.path]
+        XCTAssertNoThrow(try CondaCommand.validateExplicitStorageOverrides(), "LUNGFISH_CONDA_ROOT")
+        CondaCommand.processEnvironmentOverride = [:]
+        XCTAssertNoThrow(try CondaCommand.validateExplicitStorageOverrides(explicitCondaRoot: shared.path), "--conda-root")
+
+        CondaCommand.processEnvironmentOverride = ["LUNGFISH_STORAGE_ROOT": shared.path]
+        XCTAssertThrowsError(try CondaCommand.validateExplicitStorageOverrides()) { error in
+            XCTAssertTrue("\(error)".contains("not writable"), "\(error)")
+        }
+    }
 }
 
 private actor CountingPackStatusService: PluginPackStatusProviding {
