@@ -13,25 +13,25 @@ extension ExecutorRunAdoption {
     /// warning the record keeps, such as reads that do not look unstranded, once the result is written.
     package static func adoptCounts(
         resultFolder: URL, projectDirectory: URL, name: String, storageRoot: URL? = nil, eventsOn: Bool = false,
-        warn: (String) -> Void = { _ in }
+        genomes: [String] = [], warn: (String) -> Void = { _ in }
     ) throws -> URL {
         try adoptCounts(
             resultFolder: resultFolder, projectDirectory: projectDirectory, name: name, storageRoot: storageRoot,
-            eventsOn: eventsOn, policy: .release, provenanceWriter: ProvenanceWriter(), warn: warn
+            eventsOn: eventsOn, genomes: genomes, policy: .release, provenanceWriter: ProvenanceWriter(), warn: warn
         )
     }
 
     static func adoptCounts(
-        resultFolder: URL, projectDirectory: URL, name: String, storageRoot: URL?, eventsOn: Bool = false,
+        resultFolder: URL, projectDirectory: URL, name: String, storageRoot: URL?, eventsOn: Bool = false, genomes: [String] = [],
         policy: ExecutorAdoptPolicy, provenanceWriter: ProvenanceWriter, warn: (String) -> Void = { _ in }
     ) throws -> URL {
         let started = Date()
         let root = storageRoot ?? ManagedStorageConfigStore().currentLocation().rootURL
-        let adoption = try prepareCounts(resultFolder, storageRoot: root, name: name, policy: policy)
+        let adoption = try prepareCounts(resultFolder, storageRoot: root, name: name, genomes: genomes, policy: policy)
         let analyses = projectDirectory.appendingPathComponent("Analyses", isDirectory: true)
         let resultURL = AnalysesFolder.batchSampleFileURL(named: name, extension: "lungfishrnaseq", in: analyses)
         let argv = [CLICommandIdentity.executableName] + countsCLIArguments(
-            resultFolder: resultFolder, projectDirectory: projectDirectory, name: name, storageRoot: storageRoot, eventsOn: eventsOn
+            resultFolder: resultFolder, projectDirectory: projectDirectory, name: name, storageRoot: storageRoot, eventsOn: eventsOn, genomes: genomes
         )
         let envelope = try countsEnvelope(
             adoption, argv: argv, resultFolder: resultFolder, projectDirectory: projectDirectory, result: resultURL, started: started
@@ -69,10 +69,10 @@ extension ExecutorRunAdoption {
     /// Every check and read of the adopt with nothing written (`--dry-run`), and the folder name the result would take.
     /// `warn` takes each warning the adopt would keep.
     package static func dryRunCounts(
-        resultFolder: URL, projectDirectory: URL, name: String, storageRoot: URL? = nil, warn: (String) -> Void = { _ in }
+        resultFolder: URL, projectDirectory: URL, name: String, storageRoot: URL? = nil, genomes: [String] = [], warn: (String) -> Void = { _ in }
     ) throws -> String {
         let root = storageRoot ?? ManagedStorageConfigStore().currentLocation().rootURL
-        try prepareCounts(resultFolder, storageRoot: root, name: name, policy: .release).warnings.forEach(warn)
+        try prepareCounts(resultFolder, storageRoot: root, name: name, genomes: genomes, policy: .release).warnings.forEach(warn)
         let analyses = projectDirectory.appendingPathComponent("Analyses", isDirectory: true)
         return AnalysesFolder.batchSampleFileURL(named: name, extension: "lungfishrnaseq", in: analyses)
             .lastPathComponent
@@ -80,12 +80,13 @@ extension ExecutorRunAdoption {
 
     /// The argv of `lungfish-cli import rnaseq <folder> --adopt` after the executable, the command the record names.
     package static func countsCLIArguments(
-        resultFolder: URL, projectDirectory: URL, name: String, storageRoot: URL?, eventsOn: Bool
+        resultFolder: URL, projectDirectory: URL, name: String, storageRoot: URL?, eventsOn: Bool, genomes: [String] = []
     ) -> [String] {
         var arguments = [
             "import", "rnaseq", resultFolder.standardizedFileURL.path, "--adopt",
             "--project", projectDirectory.standardizedFileURL.path, "--name", name,
         ]
+        for genome in genomes { arguments += ["--genome", genome] }
         if let storageRoot { arguments += ["--storage-root", storageRoot.standardizedFileURL.path] }
         if eventsOn { arguments += ["--format", "json"] }
         return arguments

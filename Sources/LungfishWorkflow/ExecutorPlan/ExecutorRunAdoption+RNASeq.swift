@@ -66,11 +66,17 @@ extension ExecutorRunAdoption {
     /// pipeline for all, the set under `storageRoot`, each salmon folder or STAR chain's table and each trim call's
     /// adapter, then the request `RNASeqResultWriter` takes.
     static func prepareCounts(
-        _ folder: URL, storageRoot: URL, name: String, policy: ExecutorAdoptPolicy
+        _ folder: URL, storageRoot: URL, name: String, genomes: [String] = [], policy: ExecutorAdoptPolicy
     ) throws -> ExecutorCountsAdoption {
         let runs = try checkCountsRuns(folder, policy: policy)
         // A single-cell plan's counts are STARsolo's matrix, which its own payload reads (lane SOLO-PLAN M3).
-        if runs[0].pipeline.modality == .singleCell { return try prepareSingleCell(runs, storageRoot: storageRoot, name: name) }
+        if runs[0].pipeline.modality == .singleCell {
+            return try prepareSingleCell(runs, storageRoot: storageRoot, name: name, genomes: genomes)
+        }
+        // The genomes name a single-cell reference, and a bulk plan has none (SOLO-ADOPT-HGMM-GENOMES-NOT-NAMED).
+        guard genomes.isEmpty else {
+            throw refusal("pipeline.modality", "--genome names the genomes of a single-cell reference, and this plan counts bulk reads.")
+        }
         let first = runs[0]
         let duplicates = try runs.map { try duplicatesState($0) }
         try checkOnePipeline(runs, duplicates: duplicates)

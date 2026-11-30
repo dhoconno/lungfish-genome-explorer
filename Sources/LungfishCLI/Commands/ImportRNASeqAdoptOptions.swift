@@ -56,7 +56,6 @@ extension ImportCommand.RNASeqSubcommand {
             ("--tx2gene", tx2genePath != nil, "the adopt sums genes through the table of the plan's reference set"),
             ("--samples", samplesPath != nil, "the plan names each sample"),
             ("--unit", unit != nil, "the plan's counting tool states its own unit"),
-            ("--genome", !genomes.isEmpty, fixed),
             ("--reference-set", referenceSetPath != nil, "the plan names its reference set, which the adopt reads in the storage root"),
             ("--not-host-bam", !notHostBAMValues.isEmpty, fixed),
         ]
@@ -93,15 +92,16 @@ extension ImportCommand.RNASeqSubcommand {
         }
         let startedAt = Date()
         let dryRun = adoptOptions.dryRun
+        let genomes = self.genomes
         let outcome = await ImportCancellation.run { () async throws -> String in
             emitter.emitProgress(0.1, message: "Checking \(folder.lastPathComponent)...")
             if dryRun {
                 return try ExecutorRunAdoption.dryRunCounts(
-                    resultFolder: folder, projectDirectory: projectURL, name: trimmedName, storageRoot: storageRoot,
+                    resultFolder: folder, projectDirectory: projectURL, name: trimmedName, storageRoot: storageRoot, genomes: genomes,
                     warn: { emitter.emitWarning($0) })
             }
             return try ExecutorRunAdoption.adoptCounts(
-                resultFolder: folder, projectDirectory: projectURL, name: trimmedName, storageRoot: storageRoot, eventsOn: eventsOn,
+                resultFolder: folder, projectDirectory: projectURL, name: trimmedName, storageRoot: storageRoot, eventsOn: eventsOn, genomes: genomes,
                 warn: { emitter.emitWarning($0) }
             ).path
         }

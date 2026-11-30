@@ -28,7 +28,7 @@ extension ExecutorRunAdoption {
     /// GTF against the set's under the storage root, then each sample's returned `solo/` folder read with
     /// `SingleCellFolderReader.read` and the writer's request.
     static func prepareSingleCell(
-        _ runs: [ExecutorAdoptedCountsRun], storageRoot: URL, name: String
+        _ runs: [ExecutorAdoptedCountsRun], storageRoot: URL, name: String, genomes: [String]
     ) throws -> ExecutorCountsAdoption {
         let first = runs[0]
         try checkOneSoloPipeline(runs)
@@ -41,12 +41,12 @@ extension ExecutorRunAdoption {
         var samples: [ExecutorCountsAdoptedSample] = []
         for run in runs {
             try Task.checkCancellation()
-            let solo = try soloSample(run)
+            let solo = try soloSample(run, genomes: genomes)
             let lines = solo.lines.merging(["indexRecord": .string(indexRecord)]) { _, record in record }
             samples.append(ExecutorCountsAdoptedSample(
                 run: run, counts: .singleCell(ExecutorSoloSample(folder: solo.folder, lines: lines)), duplicates: .umi, adapters: [:]))
         }
-        return ExecutorCountsAdoption(samples: samples, setURL: setURL, request: try soloRequest(name: name, samples: samples, set: set))
+        return ExecutorCountsAdoption(samples: samples, setURL: setURL, request: try soloRequest(name: name, samples: samples, set: set, genomes: genomes))
     }
 
     /// A STARsolo plan of a preset whose matrix the reader reads, and one route and one set for every sample. The
@@ -115,7 +115,7 @@ extension ExecutorRunAdoption {
 
     /// The counting step's `solo/` folder, read with the folder reader where the run returned it. Each file the reader
     /// keeps must be a `home` output of the step that the record states, so the result keeps only checked bytes.
-    static func soloSample(_ run: ExecutorAdoptedCountsRun) throws -> ExecutorSoloSample {
+    static func soloSample(_ run: ExecutorAdoptedCountsRun, genomes: [String]) throws -> ExecutorSoloSample {
         let sampleName = run.plan.sample.sampleName
         guard run.countingSteps.count == 1, let step = run.countingSteps.first else {
             throw refusal(
@@ -148,7 +148,7 @@ extension ExecutorRunAdoption {
         for key in soloRouteLines { if let value = run.route.settings[key] { lines[key] = .string(value) } }
         if let source = run.pipeline.settings.first(where: { $0.id == "barcodeListSource" }) { lines["barcodeListSource"] = .string(source.value) }
         // The files left out and the feature types, and none of the import's Not recorded lines, since the plan states each.
-        let facts = SingleCellFolderReader.facts([folder], genomes: []).filter { !RNASeqImportFacts.unstatedKeys.contains($0.key) }
+        let facts = SingleCellFolderReader.facts([folder], genomes: genomes).filter { !RNASeqImportFacts.unstatedKeys.contains($0.key) }
         lines.merge(facts) { line, _ in line }
         return ExecutorSoloSample(folder: folder, lines: lines)
     }
@@ -156,11 +156,11 @@ extension ExecutorRunAdoption {
     /// The writer's request as `import rnaseq` makes it for STARsolo folders, with the plan's route under STAR's name and
     /// version, `origin` `quantified`, and the genes and not-host ids of the set the plan names.
     static func soloRequest(
-        name: String, samples: [ExecutorCountsAdoptedSample], set: ReferenceSetOutcome
+        name: String, samples: [ExecutorCountsAdoptedSample], set: ReferenceSetOutcome, genomes: [String]
     ) throws -> RNASeqResultWriter.Request {
         let folders = samples.compactMap(\.soloSample).map(\.folder)
         let records = try RNASeqSampleSheet.match(nil, fileIDs: folders.map(\.sample), byRun: true).records
-        var request = try SingleCellFolderReader.request(folders, name: name, samples: records, genomes: [])
+        var request = try SingleCellFolderReader.request(folders, name: name, samples: records, genomes: genomes)
         let (route, referenceSet) = (samples[0].run.route, samples[0].run.pipeline.referenceSet)
         let genesURL = set.url.appendingPathComponent(set.manifest.derived.genes.path)
         let features = folders.first?.featureIDs ?? []
