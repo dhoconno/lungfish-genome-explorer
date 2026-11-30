@@ -71,6 +71,25 @@ final class ProvenanceInspectorGenotypeRunRecordTests: XCTestCase {
         )
     }
 
+    /// A run that reused nothing, beside an import's record, shows its own record and no Affected result row, even on the
+    /// last build the checkpoint row names (14223).
+    func testAGenotypingFolderWhoseRunReusedNothingShowsNoAffectedRow() async throws {
+        let folder = root.appendingPathComponent("project.lungfish/Analyses/clean.lungfishgenotype", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var run = ProvenanceEnvelope.fixture()
+        run.workflowName = AffectedResults.RecordName.fullLengthONTMHCGenotype
+        run.runtimeIdentity = ProvenanceRuntimeIdentity(appVersion: "Lungfish 2026.11.16 (14223)")
+        run.steps = [ProvenanceStep(toolName: "savont", toolVersion: "1.0", argv: ["savont"], exitStatus: 0)]
+        try ProvenanceWriter(signingProvider: nil).write(
+            run, toSidecar: folder.appendingPathComponent("full-length-ont-mhc-genotyping-provenance.json")
+        )
+        try writeImportRecord(to: folder)
+
+        let model = try await loaded(folder)
+        XCTAssertEqual(model.summary.workflowName, AffectedResults.RecordName.fullLengthONTMHCGenotype, "the run's record")
+        XCTAssertEqual(model.warnings.filter { $0.title == ProvenanceInspectorViewModel.affectedResultsWarningTitle }.count, 0)
+    }
+
     /// A genotyping folder with no run record still shows the record the lookup finds there.
     func testAGenotypingFolderWithOnlyAnImportRecordReadsIt() async throws {
         let folder = root.appendingPathComponent("project.lungfish/Analyses/older.lungfishgenotype", isDirectory: true)
