@@ -461,6 +461,7 @@ extension MainSplitViewController {
     func resetInspectorForProjectChange() {
         clearClassifierMetadataPresentation()
         clearBAMMetadataPresentation()
+        inspectorController?.beginViewMemoryVisit(for: nil) // the blank window shows no item, so none keeps a pick made now
         inspectorController?.clearSelection()
     }
 
