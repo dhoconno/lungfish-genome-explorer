@@ -29,6 +29,20 @@ final class GTFPartsNotJoinedTitleTests: XCTestCase {
         }
     }
 
+    /// The five GFF3 sentences get the same titles by route. The title comes from `report(words:)`, keyed on the end of the
+    /// sentence, so a re-worded GFF3 ending that flipped "Extracted" to "Copied" would otherwise fail no test (W12-1 review
+    /// SF-2). A pin, green at the lane head.
+    func testTheGFF3WordsGetTheSameTitlesByRoute() {
+        let titles: [(String, String)] = [
+            (GTFPartsNotJoined.gff3Words(isCDS: false, for: .copy), "Copied. The exons are not joined"),
+            (GTFPartsNotJoined.gff3Words(isCDS: false, for: .extraction), "Extracted. The exons are not joined"),
+            (GTFPartsNotJoined.gff3Words(isCDS: true, for: .copy), "Copied. The parts of this CDS are not joined"),
+            (GTFPartsNotJoined.gff3Words(isCDS: true, for: .translation), "Copied. The parts of this CDS are not joined"),
+            (GTFPartsNotJoined.gff3Words(isCDS: true, for: .extraction), "Extracted. The parts of this CDS are not joined"),
+        ]
+        for (words, title) in titles { XCTAssertEqual(GTFPartsNotJoined.report(words: words).title, title, words) }
+    }
+
     /// The default title of every other report stays "Could not" and the step.
     func testAReportWithNoTitleKeepsTheCouldNotTitle() {
         let report = FailureReport(
