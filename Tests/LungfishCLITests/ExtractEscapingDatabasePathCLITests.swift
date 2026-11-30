@@ -47,6 +47,25 @@ final class ExtractEscapingDatabasePathCLITests: XCTestCase {
         return bundle
     }
 
+    /// The four annotation tracks of `AnnotationLeftOutTrackCLITests`, all readable, and one variant track, "outside calls",
+    /// whose database path is a symbolic link to `../outside.db`, the way the annotation case above is made. The extraction
+    /// refuses the path before it opens the file, so any file stands for the database.
+    private func makeBundleWithAnEscapingVariantTrack() throws -> URL {
+        let bundle = try AnnotationLeftOutTrackCLITests.makeBundle(in: root, removing: [])
+        try Data("stand-in".utf8).write(to: root.appendingPathComponent("outside.db"))
+        let variants = bundle.appendingPathComponent("variants", isDirectory: true)
+        try FileManager.default.createDirectory(at: variants, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(
+            atPath: variants.appendingPathComponent("track-out.db").path, withDestinationPath: "../../outside.db"
+        )
+        let manifest = try BundleManifest.load(from: bundle).addingVariantTrack(VariantTrackInfo(
+            id: "calls-out", name: "outside calls", path: "variants/track-out.vcf.gz", indexPath: "",
+            databasePath: "variants/track-out.db"
+        ))
+        try manifest.save(to: bundle)
+        return bundle
+    }
+
     func testARegionBundleNamesATrackWhoseDatabasePathLeavesTheBundle() throws {
         let bundle = try makeBundleWithAnEscapingTrack()
         let output = root.appendingPathComponent("Extractions/Whole.lungfishref", isDirectory: true)
@@ -70,6 +89,28 @@ final class ExtractEscapingDatabasePathCLITests: XCTestCase {
             run.stdout.contains("1 annotation track is not in this bundle") && run.stdout.contains("outside genes"),
             "the completion line names it in the left-out words. \(run.stdout)"
         )
+    }
+
+    /// A variant track whose database path leaves the bundle is called a variant track, as every other left-out variant
+    /// track is (NEWERDB review B1): on standard error, in the completion line and in the remedy.
+    func testAVariantTrackWhoseDatabasePathLeavesTheBundleIsCalledAVariantTrack() throws {
+        let bundle = try makeBundleWithAnEscapingVariantTrack()
+        let output = root.appendingPathComponent("Extractions/Variant.lungfishref", isDirectory: true)
+
+        let run = try runCLI(
+            ["extract", "sequence", bundle.path, "chr1:1-60", "--bundle", "--output", output.path],
+            environment: ["LUNGFISH_CONDA_ROOT": try stubCondaRoot().path]
+        )
+
+        XCTAssertEqual(run.status, 0, "the extraction still writes. \(run.stdout) \(run.stderr)")
+        XCTAssertTrue(
+            run.stderr.contains("outside calls: its variant database is missing or cannot be read, so its variants are not in this bundle."),
+            "one standard error line names the variant track. \(run.stderr)"
+        )
+        XCTAssertTrue(run.stdout.contains("1 variant track is not in this bundle"), run.stdout)
+        XCTAssertTrue(run.stdout.contains("outside calls"), run.stdout)
+        XCTAssertTrue(run.stdout.contains("import those variants again"), run.stdout)
+        XCTAssertFalse(run.stdout.contains("annotation track"), run.stdout)
     }
 
     /// A joined-exon extract keeps no source track, healthy or not, and names none (PR-10 row 1), so the track whose path
