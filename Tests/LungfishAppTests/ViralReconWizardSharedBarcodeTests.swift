@@ -21,14 +21,16 @@ final class ViralReconWizardSharedBarcodeTests: XCTestCase {
         try? FileManager.default.removeItem(at: root)
     }
 
-    /// Two Nanopore bundles, `S1` and `S2`, whose metadata both give the barcode `barcode01`.
+    /// Two Nanopore bundles, `S1` and `S2`, whose metadata both give the barcode `barcode01`. The resolver reads a
+    /// barcode with `FASTQBundleCSVMetadata.value(forKey:)`, which takes a `key,value` file, so a header and a row of
+    /// columns would give no barcode, and the two bundles would take the index barcodes `01` and `02`.
     private func twoBundlesOnOneBarcode() throws -> [URL] {
         try ["S1", "S2"].map { name -> URL in
             let bundle = root.appendingPathComponent("\(name).lungfishfastq", isDirectory: true)
             try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
             let fastq = bundle.appendingPathComponent("\(name).fastq")
             try "@read1\nACGTACGTAC\n+\nIIIIIIIIII\n".write(to: fastq, atomically: true, encoding: .utf8)
-            try "sample_id,sample_name,barcode\n\(name),\(name),barcode01\n"
+            try "key,value\nbarcode,barcode01\n"
                 .write(to: bundle.appendingPathComponent("metadata.csv"), atomically: true, encoding: .utf8)
             try #"{"sequencingPlatform":"oxfordNanopore"}"#
                 .write(to: fastq.appendingPathExtension("lungfish-meta.json"), atomically: true, encoding: .utf8)
