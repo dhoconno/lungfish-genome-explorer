@@ -471,12 +471,13 @@ extension SequenceViewerView {
 
             case .newBundle:
                 let visibleFilter = computeVisibleSampleFilter()
-                createExtractionBundle(
+                // The write gate's sheet is the one the person answers, so its refusal ends the extraction with no words.
+                guard createExtractionBundle(
                     from: result,
                     request: request,
                     bundleName: config.bundleName,
                     sampleFilter: visibleFilter
-                )
+                ) else { return }
             }
 
             presentGTFPartsNotJoinedWords(for: request, route: GTFPartsNotJoined.route(for: config.outputMode))
@@ -486,25 +487,27 @@ extension SequenceViewerView {
         }
     }
 
+    /// False when the write gate refused, which has shown its own sheet and started nothing.
+    @discardableResult
     func createExtractionBundle(
         from result: LungfishCore.ExtractionResult,
         request: ExtractionRequest,
         bundleName: String,
         sampleFilter: Set<String>? = nil
-    ) {
+    ) -> Bool {
         let outputDir = extractionsDirectory()
         let projectURL = ProjectTempDirectory.findProjectRoot(outputDir)
         guard canWriteExtractionProjectOutputs(
             projectURL: projectURL,
             workflowName: "Sequence extraction"
-        ) else { return }
+        ) else { return false }
         let routeContext = OperationRouteContext(projectURL: projectURL, windowStateScope: windowStateScope)
         guard let bundle = currentReferenceBundle else {
             createExtractionBundleFromDocument(
                 from: result, request: request, bundleName: bundleName, outputDir: outputDir,
                 projectURL: projectURL, routeContext: routeContext
             )
-            return
+            return true
         }
 
         // The region extraction runs `extract sequence --bundle` (2.11 A48 M2), which reads the
@@ -534,6 +537,7 @@ extension SequenceViewerView {
         ) { itemId in
             Self.launchExtractionBundle(arguments: arguments, outputBundleURL: outputBundleURL, itemId: itemId)
         }
+        return true
     }
 
     /// Runs `arguments` on `CLIBundleBuildRunner` for the row `itemId`. The row completes with the
