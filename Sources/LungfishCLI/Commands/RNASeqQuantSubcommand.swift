@@ -111,6 +111,8 @@ extension RNASeqCommand {
             }
             switch ran {
             case .success(let outcome):
+                // A written result keeps its words on standard error: the JSON on standard output stays one object, and --quiet keeps them.
+                for line in Self.warningLines(of: outcome.warnings) { FileHandle.standardError.write(Data(line.utf8)) }
                 if globalOptions.outputFormat == .json {
                     let summary: [String: Any] = [
                         "setID": setID, "result": outcome.resultURL.path, "samples": outcome.samples,
@@ -136,6 +138,9 @@ extension RNASeqCommand {
                 }
             }
         }
+
+        /// One `Warning: ` line, newline ended, for each warning of a written result.
+        static func warningLines(of warnings: [String]) -> [String] { warnings.map { "Warning: \($0)\n" } }
 
         /// `--storage-root`, else the configured location, set in this process before anything reads it, as
         /// `rnaseq index` does, so salmon comes from the root the index is under.
