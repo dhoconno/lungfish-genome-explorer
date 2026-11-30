@@ -31,4 +31,10 @@ final class ImportNBaseQualityWordsTests: XCTestCase {
         XCTAssertTrue(help.contains(nBases), help)
     }
 
+    @MainActor
+    func testTheQualityBinningHelpItemSaysNBasesAreStoredAtQ0() {
+        let detail = oneLine(LungfishHelpContent.fastqImportQualityBinning.detail ?? "")
+        XCTAssertTrue(detail.contains("BBTools stores a called base at Q0 or Q1 as Q2"), detail)
+        XCTAssertTrue(detail.contains(nBases), detail)
+    }
 }
