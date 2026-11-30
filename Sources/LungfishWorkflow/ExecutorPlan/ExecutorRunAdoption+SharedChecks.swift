@@ -13,11 +13,24 @@ struct ExecutorAdoptCheckedFolder: Sendable {
     let resolver: PlanResourceResolver
     let plan: ExecutionPlan
     let record: ExecutorRunRecord
+    /// The bytes of `run-record.json` that `record` was decoded from.
+    let recordBytes: Data
     /// The image `staging.json` names, or nil for a folder that holds none.
     let stagingImage: ExecutorAdoptStagingImage?
 }
 
 extension ExecutorRunAdoption {
+    /// The checks every returned plan folder takes, under the release policy, for `rnaseq index-adopt`, whose run builds a
+    /// STAR index and makes no bundle (INDEX-ADOPT-RUNS-NO-SHARED-CHECKS). It returns the run record's bytes, which the
+    /// index adopt then reads, or refuses in the shared words with no record written.
+    package static func checkIndexRun(_ folder: URL) throws -> Data {
+        do {
+            return try checkShared(folder, policy: .release).recordBytes
+        } catch {
+            throw STARIndexError("\(error.cause) No index record was written.")
+        }
+    }
+
     /// The checks every returned plan folder takes, whatever its plan makes, in the order of the design's section 2: the
     /// folder, the plan and the record read and decoded, the outcome, the plan's digest, the manifest pin, the site facts
     /// and the staging image with its digest fact (lane EX-ADOPT). It writes nothing.
@@ -64,7 +77,7 @@ extension ExecutorRunAdoption {
         }
         let image = try stagingImage(in: resolver)
         try checkImageDigestFact(record.siteFacts, image: image)
-        return ExecutorAdoptCheckedFolder(resolver: resolver, plan: plan, record: record, stagingImage: image)
+        return ExecutorAdoptCheckedFolder(resolver: resolver, plan: plan, record: record, recordBytes: recordBytes, stagingImage: image)
     }
 
     /// The manifest the run read: present, the image's own unless the policy says otherwise, and the plan's pin.

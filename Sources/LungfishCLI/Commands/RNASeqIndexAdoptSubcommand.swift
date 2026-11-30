@@ -63,9 +63,9 @@ struct RNASeqIndexAdoptSubcommand: AsyncParsableCommand {
         let list = try RNASeqIndexPlanSubcommand.tenxList(tenxFilter)
         guard stagingFolder.hasPrefix("/") else { throw STARIndexError("--staging-folder must be an absolute path.") }
         let result = URL(fileURLWithPath: resultPath, isDirectory: true).standardizedFileURL
-        guard let data = try? Data(contentsOf: result.appendingPathComponent(ExecutorRunRecord.fileName)) else {
-            throw STARIndexError("\(result.path) holds no \(ExecutorRunRecord.fileName), so name the folder the job returned its files to.")
-        }
+        // The checks every adopt takes come first: the plan and the record decoded, the outcome, the plan's SHA-256, the
+        // manifest pin, the site facts and the staging image (INDEX-ADOPT-RUNS-NO-SHARED-CHECKS).
+        let data = try ExecutorRunAdoption.checkIndexRun(result)
         let setFolder = try RNASeqIndexPlanSubcommand.setFolder(for: setReference, storageRoot: storageRoot)
         let record = try STARIndexAdopt.adopt(
             runRecord: data, setFolder: setFolder, staging: ExecutorPlanStagingLayout(folder: stagingFolder, batch: batch),

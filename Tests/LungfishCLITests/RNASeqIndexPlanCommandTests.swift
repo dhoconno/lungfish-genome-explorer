@@ -508,8 +508,12 @@ final class RNASeqIndexPlanCommandTests: XCTestCase {
             try writeIndexRunRecord(for: set, in: result, leaving: key)
             XCTAssertThrowsError(try RNASeqIndexAdoptSubcommand.parse(parts.arguments).adopt(), key) { error in
                 let words = (error as? STARIndexError)?.message ?? "\(error)"
-                let named = key == "executor" ? ["buildPin", "sha256", "size"] : [key]
-                for part in ["executor"] + named {
+                // The executor writes `executor` in every record, so a record without it fails the shared decode first
+                // (INDEX-ADOPT-RUNS-NO-SHARED-CHECKS), in the words every adopt gives.
+                if key == "executor" {
+                    return XCTAssertEqual(words, "The run record cannot be adopted. This run record cannot be read. No index record was written.")
+                }
+                for part in ["executor", key] {
                     XCTAssertTrue(words.contains(part), "\(part) is missing from: \(words)")
                 }
             }
