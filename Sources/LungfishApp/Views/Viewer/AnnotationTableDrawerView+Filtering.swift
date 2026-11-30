@@ -1599,7 +1599,7 @@ extension AnnotationTableDrawerView {
         var query = VariantFilterQuery()
         var nameTokens: [String] = []
 
-        let tokens = text.split(whereSeparator: \.isWhitespace).map(String.init)
+        let tokens = VariantSmartFilter.tokens(of: text)
         let knownClausePrefixes = [
             "chr:", "chrom:", "pos:", "range:",
             "type:", "type=", "variant_type:", "variant_type=",

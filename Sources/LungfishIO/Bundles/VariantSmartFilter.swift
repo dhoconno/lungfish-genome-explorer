@@ -141,6 +141,59 @@ public struct VariantSmartFilter: Equatable, Sendable {
         return VariantSmartFilter(predicates: try clauses.map(parseClause))
     }
 
+    /// The tokens of a variant filter text that holds no `;`, which the filter bar reads one at a time.
+    ///
+    /// The text is cut at spaces, with two exceptions for a clause that opens with `Sample[` or `count(`, in any letter case.
+    /// The text inside `Sample[...]` stays whole, so a sample name with a space is one token. And a space next to the
+    /// comparison operator belongs to the clause, so `Sample[A].DP > 5` is the one token `Sample[A].DP>5`. A word after a
+    /// clause that is already whole, such as `<DEL>`, is a token of its own, and so is every word of any other text.
+    public static func tokens(of text: String) -> [String] {
+        var words: [String] = []
+        var current = ""
+        var index = text.startIndex
+        while index < text.endIndex {
+            let character = text[index]
+            index = text.index(after: index)
+            if character.isWhitespace {
+                if !current.isEmpty {
+                    words.append(current)
+                    current = ""
+                }
+                continue
+            }
+            current.append(character)
+            // A `[` with no `]` after it is an ordinary character, so the text still ends at its spaces.
+            if character == "[", current.lowercased().hasSuffix("sample["), let close = text[index...].firstIndex(of: "]") {
+                current.append(contentsOf: text[index...close])
+                index = text.index(after: close)
+            }
+        }
+        if !current.isEmpty { words.append(current) }
+
+        var tokens: [String] = []
+        for word in words {
+            if let last = tokens.last, opensSmartClause(last), continuesClause(last, with: word) {
+                tokens[tokens.count - 1] = last + word
+            } else {
+                tokens.append(word)
+            }
+        }
+        return tokens
+    }
+
+    private static func opensSmartClause(_ token: String) -> Bool {
+        ["sample[", "count("].contains { token.lowercased().hasPrefix($0) }
+    }
+
+    /// True when `word` is the rest of `clause`: the clause ends at its operator and waits for its value, or it holds no
+    /// clause the parser reads yet and the word starts with an operator.
+    private static func continuesClause(_ clause: String, with word: String) -> Bool {
+        let operatorCharacters: Set<Character> = ["=", "<", ">", "!"]
+        if let last = clause.last, operatorCharacters.contains(last) { return true }
+        guard let first = word.first, operatorCharacters.contains(first) else { return false }
+        return (try? parse(clause)) == nil
+    }
+
     public func compileSQL(limit: Int = 5000) throws -> VariantSmartCompiledSQL {
         let compiled = try compileSQLConditions()
         let boundedLimit = max(0, limit)
