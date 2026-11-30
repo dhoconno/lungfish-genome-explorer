@@ -153,6 +153,36 @@ final class RNASeqExportCommandTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: out.path), "a refused contrast writes nothing")
     }
 
+    /// RNASEQ-EXPORT-LEAF-INPUT-EDGES. A sheet that cannot be read, or that is not UTF-8 text, is the person's input, so it exits 3 as
+    /// a refusal and not 64 as a failure, and writes nothing. A sheet that starts with a UTF-8 byte order mark, as Excel saves it,
+    /// reads as the same sheet without one. That part passed at the base too, so it pins the row's third edge.
+    func testAnUnreadableOrNonUTF8SheetIsARefusalAndASheetWithAByteOrderMarkReads() async throws {
+        let results = try twoResults()
+        let binary = root.appendingPathComponent("binary.tsv")
+        try Data([0xFF, 0xFE, 0x73, 0x00, 0x80, 0x0A]).write(to: binary)
+        let missing = root.appendingPathComponent("missing.tsv")
+        for (sheet, needle) in [(binary, "binary.tsv could not be read, because it is not UTF-8 text"), (missing, "missing.tsv could not be read")] {
+            XCTAssertThrowsError(try RNASeqExportSheet.read(sheet)) { error in
+                XCTAssertTrue(error is RNASeqExportRefusal, "\(sheet.lastPathComponent): \(error)")
+                XCTAssertTrue(error.localizedDescription.contains(needle), error.localizedDescription)
+            }
+            let out = root.appendingPathComponent("export-\(sheet.lastPathComponent)", isDirectory: true)
+            do {
+                try await RNASeqExportSubcommand.parse(arguments(results, output: out, extra: extra + ["--sample-sheet", sheet.path])).run()
+                XCTFail("\(sheet.lastPathComponent) was exported")
+            } catch let code as ExitCode {
+                XCTAssertEqual(code, CLIExitCode.inputError.exitCode, sheet.lastPathComponent)
+            }
+            XCTAssertFalse(FileManager.default.fileExists(atPath: out.path), sheet.lastPathComponent)
+        }
+        let marked = root.appendingPathComponent("marked.tsv")
+        try (Data([0xEF, 0xBB, 0xBF]) + Data("sample\tday\nS1\tD3\nS2\tD5\nS3\tD3\nS4\tD5\n".utf8)).write(to: marked)
+        let out = root.appendingPathComponent("export-marked", isDirectory: true)
+        try await RNASeqExportSubcommand.parse(arguments(results, output: out, extra: extra + ["--sample-sheet", marked.path])).run()
+        let header = try String(contentsOf: out.appendingPathComponent("samples.tsv"), encoding: .utf8).prefix { $0 != "\n" }
+        XCTAssertTrue(header.split(separator: "\t").contains("day"), String(header))
+    }
+
     /// Every file under `folder` by its path inside it and its sha256, the record left out (Phase 5.2 lane RS-SC-HANDOFF).
     private func treeHashes(_ folder: URL) throws -> [String: String] {
         var all: [String: String] = [:]
