@@ -547,7 +547,7 @@ final class ProvenanceInspectorViewModel {
         // reads its run's record first, which names the build that made the calls, before the record a sample metadata
         // import wrote beside it (GENOTYPE-IMPORT-HIDES-TTL-ROW, `FullLengthONTMHCGenotypingRunRequest.provenanceURL`).
         let runRecord = item.sidebarType == .genotypeResultBundle
-            ? item.url?.appendingPathComponent("full-length-ont-mhc-genotyping-provenance.json") : nil
+            ? item.url?.appendingPathComponent(FullLengthONTMHCGenotypingRunRequest.provenanceFilename) : nil
         let resolved = runRecord.flatMap { url in
             ((try? ProvenanceEnvelopeReader.read(fromSidecar: url)) ?? nil).map { (sidecarURL: url, reading: $0) }
         } ?? item.url.flatMap { ProvenanceRecorder.findProvenanceReading(for: $0) }

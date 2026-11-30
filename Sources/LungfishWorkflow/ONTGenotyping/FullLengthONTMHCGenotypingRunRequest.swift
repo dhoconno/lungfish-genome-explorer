@@ -160,8 +160,12 @@ public struct FullLengthONTMHCGenotypingRunRequest: Sendable, Codable, Equatable
         outputDirectory.appendingPathComponent("cdna_clusters.fasta")
     }
 
+    /// The file name of the run's provenance record in the result folder. The Inspector reads the record by this name too
+    /// (GENOTYPE-IMPORT-HIDES-TTL-ROW).
+    public static let provenanceFilename = "full-length-ont-mhc-genotyping-provenance.json"
+
     public var provenanceURL: URL {
-        outputDirectory.appendingPathComponent("full-length-ont-mhc-genotyping-provenance.json")
+        outputDirectory.appendingPathComponent(Self.provenanceFilename)
     }
 
     public var failureProvenanceURL: URL {
