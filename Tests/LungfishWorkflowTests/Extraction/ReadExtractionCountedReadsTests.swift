@@ -95,6 +95,33 @@ final class ReadExtractionCountedReadsTests: XCTestCase {
         XCTAssertFalse(FASTQQualityScoreOrigin.readsCarryPlaceholderScores(fastqURL: payload), "measured reads stay unmarked")
     }
 
+    /// Row FLUIDIGM-MAPPED-MIX-REFUSES-ALL. A mix of counted and measured sources is refused before any folder is made, and
+    /// the words say that no read was extracted and name the measured source beside the counted bundle. The sentence that
+    /// extracted reads would show their scores as measured is not true of a mix.
+    func testTheRefusalOfMixedSourcesNamesTheMeasuredSources() async throws {
+        let service = try standInService()
+        let counted = try makeBundle(named: "counted", records: Self.countedRecords)
+        let measured = try makeBundle(named: "measured", records: "@r1\nACGTACGT\n+\n5555IIII\n")
+        let output = root.appendingPathComponent("out", isDirectory: true)
+        let config = ReadIDExtractionConfig(
+            sourceFASTQs: [counted, measured], readIDs: ["r1"], outputDirectory: output, outputBaseName: "picked"
+        )
+
+        var refusal: Error?
+        do {
+            _ = try await service.extractByReadIDs(config: config)
+        } catch {
+            refusal = error
+        }
+
+        let words = try XCTUnwrap((refusal as? LocalizedError)?.errorDescription, "the extraction of a mix refuses with words")
+        XCTAssertTrue(words.contains("No read was extracted"), "the words say nothing was extracted: \(words)")
+        XCTAssertTrue(words.contains("counted.lungfishfastq"), "the words name the counted bundle: \(words)")
+        XCTAssertTrue(words.contains("measured.lungfishfastq"), "the words name the measured source: \(words)")
+        XCTAssertFalse(words.contains("would show them as measured"), "a mix is not shown as measured: \(words)")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: output.path), "a refusal makes no folder")
+    }
+
     // MARK: - Fixtures
 
     /// The FASTQ of a `.lungfishfastq` bundle of `records`, `<name>.lungfishfastq/reads.fastq`.

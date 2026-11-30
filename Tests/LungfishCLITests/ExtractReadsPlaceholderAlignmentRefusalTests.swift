@@ -183,6 +183,44 @@ final class ExtractReadsPlaceholderAlignmentRefusalTests: XCTestCase {
         }
     }
 
+    // MARK: - The words of the refusal (W4-8, ruling FLUIDIGM-MAPPED-MIX-REFUSES-ALL)
+
+    /// An alignment mapped from reads built from counts together with measured reads is refused whole, and the words say that
+    /// no read of the alignment was extracted and name the measured input beside the counted bundle. The sentence that
+    /// extracted reads would show their scores as measured is not true of a mix, which is marked by its first 64 reads only.
+    func testTheRefusalOfAMixedMappingNamesTheMeasuredInputs() async throws {
+        let root = try TestTempDirectory.make(prefix: "ExtractMixedMappingWords")
+        defer { TestTempDirectory.cleanup(root) }
+        let counted = try makeBundle(in: root, named: "counted")
+        let measured = try makeBundle(in: root, named: "measured", marked: false)
+        let bam = try makeAlignment(in: root, mappedFrom: counted, also: measured)
+        let index = try makeIndex(for: bam)
+        let ids = try makeReadNames(in: root)
+
+        let argv = ["--by-id", "--ids", ids.path, "--bam", bam.path, "-o", root.appendingPathComponent("plain-out.fastq").path]
+        var plain = try ExtractReadsSubcommand.parse(argv)
+        plain.testingRawArgs = argv
+        try plain.validate()
+        var refusals: [(route: String, error: Error?)] = []
+        do {
+            try await plain.run()
+            refusals.append(("by read ID, plain", nil))
+        } catch {
+            refusals.append(("by read ID, plain", error))
+        }
+        for (name, selection) in appSelections(ids: ids) {
+            refusals.append((name, try await runTheAppsArgv(selection, bam: bam, index: index, root: root)))
+        }
+
+        for (route, error) in refusals {
+            let words = try XCTUnwrap(error.map { ExtractReadsSubcommand.message(for: $0) }, "\(route): the extraction of a mixed mapping ran")
+            XCTAssertTrue(words.contains("No read of the alignment was extracted"), "\(route): the words say nothing was extracted: \(words)")
+            XCTAssertTrue(words.contains("counted.lungfishfastq"), "\(route): the words name the counted bundle: \(words)")
+            XCTAssertTrue(words.contains("measured.lungfishfastq"), "\(route): the words name the measured input: \(words)")
+            XCTAssertFalse(words.contains("would show them as measured"), "\(route): a mix is not shown as measured: \(words)")
+        }
+    }
+
     // MARK: - Reads built from counts only (W4-8, rulings FLUIDIGM-EXTRACT-REFUSED and FLUIDIGM-EXTRACT-REFUSAL-SCOPE)
 
     /// An alignment mapped only from reads built from sequence counts holds their `u000001;size=N` names and written `I`
