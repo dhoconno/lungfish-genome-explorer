@@ -104,6 +104,31 @@ final class AnnotationDatabaseMergedPartAttributesTests: XCTestCase {
         XCTAssertEqual(merged["Ontology_term"], "GO:2,GO:1", "\(merged)")
     }
 
+    /// A shared exon written once for each transcript keeps both parents, the GFF3 form for a shared exon. Parent and
+    /// Derives_from are lists, as `GFF3Writer.listAttributeKeys` names them (review W8-5 SF1).
+    func testADifferingParentJoinsBothParents() async throws {
+        let rows = try await rows(of: "exon", importing: [
+            "chrT\ttest\texon\t101\t200\t.\t+\t.\tID=e1;Parent=tx1;Derives_from=d1",
+            "chrT\ttest\texon\t101\t200\t.\t+\t.\tID=e1;Parent=tx2;Derives_from=d2",
+        ], file: "parent.gff3")
+
+        XCTAssertEqual(rows.count, 1, "two lines with one ID are one row")
+        XCTAssertEqual(attributes(of: rows[0])["Parent"], "tx1,tx2", "\(attributes(of: rows[0]))")
+        XCTAssertEqual(attributes(of: rows[0])["Derives_from"], "d1,d2", "\(attributes(of: rows[0]))")
+    }
+
+    /// A Note is free text that may hold commas, so two lines' differing Notes are kept whole, never cut at a comma
+    /// (review W8-5 SF2).
+    func testDifferingNotesKeepEachWholeNote() async throws {
+        let rows = try await rows(of: "misc_feature", importing: [
+            "chrT\ttest\tmisc_feature\t101\t200\t.\t+\t.\tID=n1;Note=binds X%2C Y",
+            "chrT\ttest\tmisc_feature\t301\t400\t.\t+\t.\tID=n1;Note=binds Z%2C Y",
+        ], file: "notes.gff3")
+
+        XCTAssertEqual(rows.count, 1, "two lines with one ID are one row")
+        XCTAssertEqual(attributes(of: rows[0])["Note"], "binds X, Y,binds Z, Y", "\(attributes(of: rows[0]))")
+    }
+
     // MARK: - Other attributes
 
     /// An attribute that is not a list and differs between lines (Target) describes one part, so the row holds none.
