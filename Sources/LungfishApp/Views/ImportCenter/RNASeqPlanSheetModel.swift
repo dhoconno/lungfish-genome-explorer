@@ -60,6 +60,31 @@ enum RNASeqPlanWords {
     static let adoptNameHelp = "The name of the result."
     static let adoptStorageRootHelp = "Optional. The storage root that holds the plan's reference set (default: the configured location)."
 
+    /// The line that marks `rnaseq index-plan` and `rnaseq index-adopt`, which a refusal names and the app has no step for.
+    static let commandLineSteps = "This app has no step for lungfish-cli rnaseq index-plan or rnaseq index-adopt, so run them on the command line."
+
+    /// The flags that the plan commands name in a refusal, each with the sheet's own words, in the way of
+    /// `RNASeqCellMapSelectWords.paneWords`. A longer phrase comes before the flag it holds, so the sentence still reads whole.
+    private static let flagFields: [(flag: String, field: String)] = [
+        ("--request-memory-mib", "Memory (MiB)"), ("--request-cpus", "CPUs a job asks for"), ("--request-disk-gib", "Disk (GiB)"),
+        ("with --barcode-list", "in Barcode list"), ("--barcode-list", "Barcode list"), ("--tenx-filter", "10x filter"),
+        ("--storage-root", "storage location"),
+    ]
+
+    /// A refusal of a plan command in the sheet's words. A sentence that names `lungfish-cli` is a command line and keeps its
+    /// flags. A refusal that names `rnaseq index-plan` or `rnaseq index-adopt` ends with the line that marks them as steps for the
+    /// command line. The Operations row keeps the command's own words.
+    static func sheetWords(forCLIWords message: String) -> String {
+        var words = message.components(separatedBy: ". ").map { sentence in
+            sentence.contains("lungfish-cli")
+                ? sentence : flagFields.reduce(sentence) { $0.replacingOccurrences(of: $1.flag, with: $1.field) }
+        }.joined(separator: ". ")
+        if message.contains("rnaseq index-plan") || message.contains("rnaseq index-adopt") {
+            words += (words.hasSuffix(".") ? " " : ". ") + commandLineSteps
+        }
+        return words
+    }
+
     /// The CLI's sentence after the plan of the introns preset (`RNASeqSoloPlanSubcommand+Write.swift`), in the app's terms. It
     /// names the Import Center's single-cell card, which takes the same `<result folder>/solo`, and no command to run.
     static let introsAdopt = "Adopting a Linux run reads Solo.out/Gene only, so it refuses the folder this plan returns. Read its "
@@ -342,7 +367,7 @@ final class RNASeqPlanSheetModel {
             failure = nil
             note = "Checked. Every check passed and no folder was written. Choose Write Plan to write the plan."
         case .refused(let words):
-            failure = words
+            failure = RNASeqPlanWords.sheetWords(forCLIWords: words)
             note = nil
         case .cancelled:
             failure = nil
