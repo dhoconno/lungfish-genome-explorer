@@ -293,6 +293,20 @@ extension AffectedResults {
 
     /// The custom definition a demultiplexing record names: the copy the run kept in its result folder, else the file `kit`
     /// names when it is no built-in kit id, or nil when neither can be read.
+    /// Whether a `lungfish fastq demultiplex` record is an Exact Bare Barcode run whose kit holds FLD0018 or its reverse
+    /// complement, which the Fluidigm CS1 tag holds (EXACT-BARE-FLUIDIGM-TAGS, the kit test of `requireNoFluidigmTags`). A kit
+    /// that cannot be read keeps the kind, and the row's words start with "If".
+    static func searchedFluidigmTagsWithExactBare(_ envelope: ProvenanceEnvelope) -> Bool {
+        let options = envelope.options.explicit
+        guard options["engine"] == .string(DemultiplexEngine.exactBareBarcode.rawValue) else { return false }
+        let builtIn = ["resolvedKit", "kit"].lazy.compactMap { name -> BarcodeKitDefinition? in
+            guard case .string(let id)? = options[name] else { return nil }
+            return BarcodeKitRegistry.kit(byID: id)
+        }.first
+        guard let kit = recordedCustomKit(options) ?? builtIn else { return true }
+        return kit.barcodes.contains { ["CATGTCGTCA", "TGACGACATG"].contains($0.i7Sequence.uppercased()) }
+    }
+
     private static func recordedCustomKit(_ options: [String: ParameterValue]) -> BarcodeKitDefinition? {
         var urls: [URL] = []
         switch options["customBarcodeKit"] {

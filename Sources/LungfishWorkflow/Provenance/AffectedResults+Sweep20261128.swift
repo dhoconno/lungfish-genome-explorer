@@ -11,12 +11,17 @@ extension AffectedResults.RecordName {
     public static let geneiousImport = "Geneious Import"
     /// `lungfish import rnaseq`, the root record of the RNA-seq result it writes (`ImportRNASeqSubcommand.swift:250-252`).
     public static let rnaSeqImport = "RNA-seq import"
+    /// `lungfish fastq ont-fluidigm-samples`, the record of the run and of each sample bundle it wrote
+    /// (`FastqONTFluidigmSamplesSubcommand.swift:128-129`).
+    public static let ontFluidigmSamples = "lungfish fastq ont-fluidigm-samples"
+    /// The record of reads taken from an alignment (`AlignmentReadExtractionInvocation.swift:87`).
+    public static let alignmentReadExtraction = "lungfish alignment read extraction"
 }
 
 extension AffectedResults {
     /// The rows of the S1 fixes from the sweep of 2026-11-28 on (lanes L11, AFF and AFF2), and the TaxTriage control row that
     /// Preview 2026.11.1 lacked. Stable 2026.11.21 (15190) lacks the nf-core fix, which Preview 2026.11.22 (15276) holds, and
-    /// Preview 2026.11.23 (15288) lacks the Geneious, demux, GFF3 placeholder ID and RNA-seq count table fixes.
+    /// Preview 2026.11.23 (15288) lacks the fix of every other row here.
     /// GENEIOUS-NAME-SPACE-ANNOTATIONS-UNSHOWN has no row (L11 row 1, MOVE TO LEAVE), and TRANSLATION-FRAME-WINDOW-START
     /// moved a label and wrote no result, so it has none either.
     static let sweep20261128Rows: [AffectedResultRow] = [
@@ -89,6 +94,52 @@ extension AffectedResults {
             whatToDo: "If so, import a table of counts, such as salmon's NumReads, or import the salmon folders themselves.",
             fixCommit: "640fe77a8"
         ),
+        // FLD-BIO (FLUIDIGM-CHIMERA-INSERT). A read that held two amplicons read from the reverse strand was cut beside the
+        // other amplicon's barcode, 375 of 36,000 at 1% joined reads. FLD rounds 1 to 4 end in c5a8bd057. The record cannot tell
+        // a joined read, so the words start with "If". Reads of one amplicon gave the same bundles.
+        AffectedResultRow(
+            backlogID: "FLUIDIGM-CHIMERA-INSERT", kinds: [.ontFluidigmSampleSplit], firstBuild: nil, lastBuild: 15288,
+            sentence: "If a read of this run held two amplicons both read from the reverse strand, the version that made it "
+                + "could put one amplicon's sequence in another sample's bundle.",
+            whatToDo: "If your reads hold many joined amplicons, run ONT Fluidigm Sample Split again with this version, which "
+                + "cuts each sequence beside the barcode that named its sample.",
+            fixCommit: "c5a8bd057"
+        ),
+        // FLD-BIO (EXACT-BARE-FLUIDIGM-TAGS). Exact Bare Barcode, from 4389cd101 (2135), searched the whole read, and CS1 holds
+        // the reverse complement of FLD0018, so a kit that holds it took every CS1-first read (3,000 of 3,000). 0fa6b7f91
+        // refuses such a run. The record names no tag count, so the words start with "If".
+        AffectedResultRow(
+            backlogID: "EXACT-BARE-FLUIDIGM-TAGS", kinds: [.fastqDemultiplexExactBareFluidigm], firstBuild: 2135,
+            lastBuild: 15288,
+            sentence: "If the reads of this run carried the Fluidigm CS1 or CS2 tag, the version that ran it put them in the "
+                + "wrong samples, because the CS1 tag holds the reverse complement of barcode FLD0018.",
+            whatToDo: "If so, split these reads again with ONT Fluidigm Sample Split for ONT reads, or with the engine Read "
+                + "Names for MiSeq reads whose index is in the read names.",
+            fixCommit: "0fa6b7f91"
+        ),
+        // Lane RGU (RG-FILTER-UNTAGGED-RECORDS). samtools keeps a record with no RG tag under -r, so a read-group filter put
+        // such records in every sample's reads until 7a8fe57bb added -n. LGE's own mappings tag every record, so the words
+        // start with "If".
+        AffectedResultRow(
+            backlogID: "RG-FILTER-UNTAGGED-RECORDS", kinds: [.alignmentReadGroupExtraction], firstBuild: nil,
+            lastBuild: 15288,
+            sentence: "If the alignment file had reads with no read group, the version that made this file wrote those reads "
+                + "into the extracted reads of every sample, so it can hold reads of other samples.",
+            whatToDo: "Extract the sample's reads again with this version, which leaves out reads with no read group.",
+            fixCommit: "7a8fe57bb"
+        ),
+        // PROBE-S1 items 1 to 3 and lane STR (EXTRACT-STRAND-HELP). An unturned minus feature kept a minus label on plus bases,
+        // an unturned minus join came in transcription order with plus bases, and a turned plus join came as RC(A)+RC(B).
+        // f15ef75d8 landed as bbed7e7ea (`rulings/STR-LANDING.md`). Circular and nested joins stay GENBANK-LOCATION-MODEL.
+        AffectedResultRow(
+            backlogID: "EXTRACT-STRAND-HELP", kinds: [.sequenceExtractionStrandOrder], firstBuild: nil, lastBuild: 15288,
+            sentence: "If this bundle holds a minus-strand feature taken with Reverse complement off, or a feature of several "
+                + "parts joined with Reverse complement on, the version that made it could label plus-strand bases as "
+                + "minus-strand or join the parts in the wrong order.",
+            whatToDo: "Extract the feature again with this version, which labels plus-strand bases and joins the parts in "
+                + "order.",
+            fixCommit: "bbed7e7ea"
+        ),
     ]
 
     /// Whether `envelope`, a `Geneious Import` record, is that of a reference bundle decoded from a Geneious document. That
@@ -106,5 +157,34 @@ extension AffectedResults {
     static func importedACountTable(_ envelope: ProvenanceEnvelope) -> Bool {
         if case .string? = envelope.options.explicit["unit"] { return true }
         return false
+    }
+
+    /// The kind of a sample bundle of ONT Fluidigm Sample Split, and of reads taken from an alignment by read group, roots
+    /// that ``kindOfAnotherRoot(_:)`` reads after an in-place ingest.
+    static func kindOfASampleSplitOrAlignmentExtraction(_ envelope: ProvenanceEnvelope) -> AffectedResultKind? {
+        switch envelope.workflowName.trimmingCharacters(in: .whitespacesAndNewlines) {
+        case RecordName.ontFluidigmSamples: return .ontFluidigmSampleSplit
+        case RecordName.alignmentReadExtraction: return tookReadsOfReadGroups(envelope) ? .alignmentReadGroupExtraction : nil
+        default: return nil
+        }
+    }
+
+    /// Whether a record of reads taken from an alignment names a read-group filter (`AlignmentReadExtractionInvocation.swift:143`).
+    static func tookReadsOfReadGroups(_ envelope: ProvenanceEnvelope) -> Bool {
+        let named = envelope.options.explicit["readGroups"] ?? envelope.options.resolvedDefaults["readGroups"]
+        if case .array(let groups)? = named { return !groups.isEmpty }
+        return false
+    }
+
+    /// Whether an extraction took a minus-strand feature unturned, or a joined feature turned, the cases whose label or bases
+    /// the old build got wrong (EXTRACT-STRAND-HELP). Only the command names the strand (`--strand -`,
+    /// `SequenceExtractionPipeline.swift:322`), so a turned join that names none keeps the kind.
+    static func tookAStrandTheOldBuildGotWrong(_ envelope: ProvenanceEnvelope) -> Bool {
+        let argv = envelope.argv
+        let minus = argv.contains("--strand=-") || zip(argv, argv.dropFirst()).contains { pair in pair == ("--strand", "-") }
+        let named = envelope.options.explicit["reverse_complement"] ?? envelope.options.resolvedDefaults["reverse_complement"]
+        var turned = argv.contains("--reverse-complement")
+        if case .boolean(let value)? = named { turned = value }
+        return minus ? !turned : turned && askedForJoinedExons(envelope)
     }
 }

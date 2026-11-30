@@ -92,8 +92,9 @@ extension ProvenanceInspectorViewModel {
     /// has built the record's rows, with the `kind` that lookup worked out off the main actor
     /// (``LookupOutcome/affectedResultKind``), and it reads the record that lookup found without writing into the
     /// project. Only a demultiplexing record makes it read a file, the run's small kit definition, to tell whether two
-    /// outputs could share a name (DEMUX-SHARED-NAME-CASE-FOLD). A record that names an unaffected build, a build with no
-    /// number or no record at all adds nothing, and the viewer's strip goes when the item speaks for the viewer.
+    /// outputs could share a name (DEMUX-SHARED-NAME-CASE-FOLD) or an Exact Bare kit holds FLD0018 (EXACT-BARE-FLUIDIGM-TAGS).
+    /// A record that names an unaffected build, a build with no number or no record at all adds nothing, and the viewer's
+    /// strip goes when the item speaks for the viewer.
     /// `found` holds the rows the lookup worked out with the files beside the record (``AffectedResults/rows(for:kind:recordFolder:)``).
     func applyAffectedResults(kind: AffectedResultKind?, rows found: [AffectedResultRow]? = nil) {
         let rows: [AffectedResultRow]

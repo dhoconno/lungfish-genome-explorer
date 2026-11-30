@@ -23,23 +23,13 @@ public enum AffectedResultKind: String, CaseIterable, Sendable {
     /// The reads that `lungfish extract reads --by-classifier` took from a TaxTriage result, a FASTQ file or bundle. A
     /// kind of result the record names, never a type of the sidebar.
     case taxTriageReadExtraction
-    /// A demultiplexing run that searched the read bases with Cutadapt and a kit whose barcodes are so short that half of
-    /// all reads or more match one by chance, the kit the chance floor cannot judge (DEMUX-FLOOR-SATURATED-KIT). It is a
-    /// narrower ``fastqDemultiplex``, so every row of that kind names it too.
+    /// A narrower ``fastqDemultiplex``: Cutadapt with a kit the chance floor cannot judge (DEMUX-FLOOR-SATURATED-KIT).
     case fastqDemultiplexSaturatedKit
-    /// A demultiplexing run of Exact Bare Barcode whose input's read names carry two or more of the kit's barcodes, so it
-    /// searched the read sequences for barcodes that sat in the names (DEMUX-EXACT-BARE-NO-FLOOR, the names case). It is a
-    /// narrower ``fastqDemultiplex``, so every row of that kind names it too.
+    /// A narrower ``fastqDemultiplex``: Exact Bare Barcode on reads whose names carry the barcodes (DEMUX-EXACT-BARE-NO-FLOOR).
     case fastqDemultiplexExactBareNames
-    /// A demultiplexing run that searched the two barcodes of a custom dual-index definition at Both Ends with no sample
-    /// sheet with Cutadapt anywhere in each read, so reads with no barcode could land in a sample by chance
-    /// (DEMUX-DUAL-UNANCHORED, BIO-DUAL-ANCHOR items 7 and 12). It is a narrower ``fastqDemultiplex``, so every row of that
-    /// kind names it too.
+    /// A narrower ``fastqDemultiplex``: a custom dual definition at Both Ends, no sheet, searched anywhere (DEMUX-DUAL-UNANCHORED).
     case fastqDemultiplexDualSearchedAnywhere
-    /// A demultiplexing run that searched the two barcodes of a custom dual-index definition with no sample sheet at 5' End
-    /// or 3' End with Cutadapt, so one barcode of each pair was free and the other strand was searched as the swapped pair,
-    /// and reads from the reverse strand were left unassigned (DEMUX-DUAL-BARE-REVERSE, BIO-BARE-REVERSE items 5 and 6). It
-    /// is a narrower ``fastqDemultiplex``, so every row of that kind names it too.
+    /// A narrower ``fastqDemultiplex``: a custom dual definition at 5' or 3' End, no sheet, with Cutadapt (DEMUX-DUAL-BARE-REVERSE).
     case fastqDemultiplexDualOneEnd
     /// A demultiplexing run of a custom dual-index definition at Both Ends with no sample sheet that read each secondary
     /// sequence as written, in a definition with two rows whose first barcodes match and whose secondary sequences are
@@ -118,6 +108,14 @@ public enum AffectedResultKind: String, CaseIterable, Sendable {
     case fastqDemultiplexOutputNamesCouldClash
     /// An RNA-seq result `lungfish import rnaseq` read from one count table (RNASEQ-IMPORT-TPM-AS-COUNTS).
     case rnaSeqCountTableImport
+    /// A sample bundle of `lungfish fastq ont-fluidigm-samples` (FLUIDIGM-CHIMERA-INSERT).
+    case ontFluidigmSampleSplit
+    /// A narrower ``fastqDemultiplex``: Exact Bare Barcode with a kit that holds FLD0018 (EXACT-BARE-FLUIDIGM-TAGS).
+    case fastqDemultiplexExactBareFluidigm
+    /// Reads `lungfish alignment read extraction` took by read group (RG-FILTER-UNTAGGED-RECORDS).
+    case alignmentReadGroupExtraction
+    /// A narrower ``sequenceExtractionBundle`` of an unturned minus feature or a turned join (EXTRACT-STRAND-HELP).
+    case sequenceExtractionStrandOrder
 }
 
 /// One fix of an S1 that an earlier build wrote into a result.
