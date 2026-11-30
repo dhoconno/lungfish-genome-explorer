@@ -99,7 +99,7 @@ extension SequenceViewerView {
                 ("REF_DP", "Reference depth"), ("REF_RV", "Reference reverse reads"),
                 ("REF_QUAL", "Reference quality"), ("ALT_DP", "Alternate depth"),
                 ("ALT_RV", "Alternate reverse reads"), ("ALT_QUAL", "Alternate quality"),
-                ("MERGED_AF", "Merged frequencies"), ("MERGED_DP", "Merged depths"),
+                ("MERGED_AF", "Merged frequencies"), ("MERGED_DP", "Merged alt depths"),
             ]
             for (key, label) in callerLabels {
                 if let callerValue = fields[key], !callerValue.isEmpty, callerValue != "." {
