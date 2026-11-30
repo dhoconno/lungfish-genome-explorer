@@ -62,8 +62,10 @@ One test of lane STR moves as predicted. `SequenceExtractorStrandLabelTests.test
 ### Translation and the protein header (X1-3, `TranslationEngine`, `SequenceExtractor`)
 
 - The coding bases are F, and the frame is the phase of the first part in reading order, where the reader puts `/codon_start`. A mixed-strand CDS, such as a trans-spliced rps12 of a plastid record, translates across its parts the same way.
-- The protein header carries no tag of nucleotide orientation, so `[reverse complement]` goes from it on both strands. This moves the expectation of `SequenceExtractorStrandLabelTests.testTheProteinHeaderCarriesNoStrandOfBasesTag`.
+- The protein header carries no tag of nucleotide orientation, so `[reverse complement]` and `[feature orientation]` go from it on both strands, and one CDS gives one protein header with Reverse complement on or off. This moves the expectation of `SequenceExtractorStrandLabelTests.testTheProteinHeaderCarriesNoStrandOfBasesTag`.
+- `TranslationEngine` takes its order from the accessor (X1-3), so Copy Translation, the extractor's protein, the viewer's codon tooltip and the variant table read the same parts in the same order.
 - The viewer draws amino acids by `SequenceViewerView.codingCoordinateOrder`, which sorts the parts (lane STR, round 3). It takes the accessor in X1-3 if that fits in the lane's size, or becomes its own row.
+- Not built in X1-3, each its own row: the viewer's `codingCoordinateOrder` (outside the lane's files), and the translation of a mixed-strand CDS, which still reads every part on the plus strand. On a bundle, a minus CDS across the origin translates right only once X1-4 puts `/codon_start` on its 5' part and X1-5 reloads the stored order.
 
 ### The reader (X1-4, `GenBankReader`)
 
