@@ -154,3 +154,40 @@ extension RNASeqPseudobulkTests {
         XCTAssertEqual(outcome.facts["featureTypesLeftOut"], .dictionary([:]))
     }
 }
+
+extension RNASeqPseudobulkTests {
+    /// The cells with no label of a sample warn when they are half or more of that sample's cells, not of the result's
+    /// (BIO-b.md:29, review W11-3 S3). Two samples of 200 cells each: a table that labels all of donorA and the first 60 of
+    /// donorB leaves 140 of donorB (70 percent of it, 35 percent of the result) with no label, which warns. A table that labels
+    /// the first 150 of donorB leaves 50 (25 percent of it), which informs. A base of the whole result would warn on neither.
+    func testCellsWithNoLabelAreCountedAgainstTheirOwnSample() throws {
+        let result = try Self.singleCellResult(try ["donorA", "donorB"].map { try Self.starsoloCopy($0, in: root) }, name: "two", in: root)
+        let filtered = Self.starsolo.appendingPathComponent("Solo.out/Gene/filtered", isDirectory: true)
+        let barcodes = try String(contentsOf: filtered.appendingPathComponent("barcodes.tsv"), encoding: .utf8)
+            .split(separator: "\n").map(String.init)
+        XCTAssertEqual(barcodes.count, 200, "the cut holds 200 cells")
+        func labels(labellingOfDonorB count: Int, _ name: String) throws -> URL {
+            let rows = barcodes.map { "donorA\t\($0)\tT\n" } + barcodes.prefix(count).map { "donorB\t\($0)\tT\n" }
+            return try table("sample\tbarcode\tlabel\n" + rows.joined(), name)
+        }
+        /// The UMIs of the cut's cells after the first `count`, summed from its matrix, whose column n is barcode n.
+        func umis(after count: Int) throws -> UInt64 {
+            let text = try String(contentsOf: filtered.appendingPathComponent("matrix.mtx"), encoding: .utf8)
+            return text.split(separator: "\n").filter { !$0.hasPrefix("%") }.dropFirst().reduce(UInt64(0)) { total, line in
+                let entry = line.split(separator: " ")
+                return Int(entry[1])! > count ? total + UInt64(entry[2])! : total
+            }
+        }
+        let most = try sum(result, try labels(labellingOfDonorB: 60, "labels-b60.tsv"))
+        let mostCells = RNASeqPseudobulk.Unlabelled(sample: "donorB", cells: 140, umis: try umis(after: 60))
+        XCTAssertEqual(most.unlabelled, [mostCells])
+        XCTAssertEqual(most.warnings, [RNASeqPseudobulk.unlabelledWords(mostCells)],
+                       "140 of donorB's 200 cells is half or more of the sample, though 140 of the result's 400 is under half")
+        XCTAssertTrue(most.notes.contains(RNASeqPseudobulk.unlabelledWords(mostCells)), "\(most.notes)")
+        let few = try sum(result, try labels(labellingOfDonorB: 150, "labels-b150.tsv"))
+        let fewCells = RNASeqPseudobulk.Unlabelled(sample: "donorB", cells: 50, umis: try umis(after: 150))
+        XCTAssertEqual(few.unlabelled, [fewCells])
+        XCTAssertEqual(few.warnings, [], "50 of donorB's 200 cells is under half of the sample")
+        XCTAssertTrue(few.notes.contains(RNASeqPseudobulk.unlabelledWords(fewCells)), "\(few.notes)")
+    }
+}
