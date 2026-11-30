@@ -119,8 +119,8 @@ public struct FastpPairedRunOutcome: Sendable {
     /// How the reads were staged ahead of fastp when it detected the adapter,
     /// nil when they reached fastp as stored (trust session R1 and R2).
     public let stagedPairOrder: SeededPairOrder.Record?
-    /// The adapters a single-read run named in place of fastp's guess, nil when the caller named its own or the run
-    /// was paired or mixed (a mixed run's unpaired step names them in its argv only, ruling BIO-PROBES-E).
+    /// The adapters a single-read run, or the unpaired step of a mixed run, named in place of fastp's guess, nil when
+    /// the caller named its own or the run had no unpaired reads (ruling BIO-PROBES-E).
     public let singleReadAdapters: FastpPairedRunner.SingleReadAdapters?
 }
 
@@ -399,11 +399,15 @@ public enum FastpPairedRunner {
 
         // fastp on the unpaired reads of a mixed file, each on its own.
         var unpairedTrimmed: URL?
+        var unpairedAdapters: SingleReadAdapters?
         if expectedCounts.unpaired > 0 {
             let trimmed = scratch.appendingPathComponent("out_unpaired.fastq")
             // These reads run single-end, where fastp guesses the adapter from the reads it sees first, so a run that
             // detects the adapter names the adapters here as a single-read trim does (FASTP-UNPAIRED-STREAM-NO-ADAPTERS).
+            // The outcome keeps them, so the record holds their sequences as a single-read record does
+            // (FASTP-MIXED-RECORD-NO-ADAPTER-SEQUENCES).
             let adapters = try detectPairedAdapters ? SingleReadAdapters.bundled() : nil
+            unpairedAdapters = adapters
             let singleArgs = fastpArguments(
                 inputPath: unpaired.path,
                 outputPath: trimmed.path,
@@ -502,7 +506,7 @@ public enum FastpPairedRunner {
             stepOutputs: stepOutputs,
             extraSteps: extraSteps,
             stagedPairOrder: stagedPairOrder,
-            singleReadAdapters: nil
+            singleReadAdapters: unpairedAdapters
         )
     }
 
