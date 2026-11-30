@@ -826,13 +826,18 @@ public class SequenceViewerView: NSView {
     /// Spacing between variant and read tracks.
     let variantToReadPadding: CGFloat = 10
 
+    /// Room a variant track with nothing to show leaves for its status capsule (the capsule's 2 pt offset and 18 pt
+    /// height, then `variantToReadPadding`), so the read tier starts below it (ALIGN-LABEL-CAPSULE-OVER-DEPTH).
+    let variantStatusCapsuleReserve: CGFloat = 30
+
     /// Y offset where the read alignment track starts (below variants).
     var readTrackY: CGFloat {
         if showVariants && !filteredVisibleVariantAnnotations.isEmpty {
             return max(lastVariantBottomY + variantToReadPadding, variantTrackY + variantToReadPadding)
         }
-        // No variants visible → reads go where variants would
-        return variantTrackY
+        // No variants visible → reads go where variants would, below the status capsule a variant track draws there
+        let hasStatusCapsule = showVariants && currentReferenceBundle?.variantTrackIds.isEmpty == false
+        return variantTrackY + (hasStatusCapsule ? variantStatusCapsuleReserve : 0)
     }
 
     /// Cached filtered variant annotations. Invalidated by `invalidateFilteredVariantCache()`.
