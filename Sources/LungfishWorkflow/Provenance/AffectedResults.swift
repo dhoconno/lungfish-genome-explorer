@@ -116,10 +116,9 @@ public enum AffectedResultKind: String, CaseIterable, Sendable {
     case alignmentReadGroupExtraction
     /// A narrower ``sequenceExtractionBundle`` of an unturned minus feature or a turned join (EXTRACT-STRAND-HELP).
     case sequenceExtractionStrandOrder
-    /// Narrower ``fastqDemultiplex`` kinds of DEMUX-CHECK-PLACED-READS and AFFECTED-IDT-UD-PLANS-12803-12972.
-    case fastqDemultiplexPlacedReadsCheck, fastqDemultiplexIDTTablePairs
-    /// A narrower ``variantCalls`` whose iVar step got an annotation file, so codon merging was on (IVAR-CODON-MERGE-EDGES).
-    case variantCallsWithCodonMerging
+    /// Narrower kinds. The first two are of ``fastqDemultiplex`` (DEMUX-CHECK-PLACED-READS and AFFECTED-IDT-UD-PLANS-12803-12972),
+    /// the last is of ``variantCalls``, whose iVar step got an annotation file, so codon merging was on (IVAR-CODON-MERGE-EDGES).
+    case fastqDemultiplexPlacedReadsCheck, fastqDemultiplexIDTTablePairs, variantCallsWithCodonMerging
 }
 
 /// One fix of an S1 that an earlier build wrote into a result.
