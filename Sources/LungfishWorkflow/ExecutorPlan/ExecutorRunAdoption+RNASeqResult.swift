@@ -38,7 +38,12 @@ extension ExecutorRunAdoption {
         )
         try FileManager.default.createDirectory(at: analyses, withIntermediateDirectories: true)
         try RNASeqResultWriter(provenanceWriter: provenanceWriter).write(adoption.request, to: resultURL, envelope: envelope)
-        _ = try ReferenceSetOwner(storageRoot: root).recordUse(of: adoption.setURL, resultFolder: resultURL)
+        // The use holds the sha256 of the result's record, so it comes after the result, and a failure of it leaves a true result.
+        do {
+            _ = try ReferenceSetOwner(storageRoot: root).recordUse(of: adoption.setURL, resultFolder: resultURL)
+        } catch {
+            warn(ReferenceSetOwner.unrecordedUseWords(of: adoption.setURL, error: error))
+        }
         adoption.warnings.forEach(warn)
         return resultURL
     }

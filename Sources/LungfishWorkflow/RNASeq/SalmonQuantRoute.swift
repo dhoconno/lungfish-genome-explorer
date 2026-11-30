@@ -51,6 +51,8 @@ public struct SalmonQuantOutcome: Sendable {
     public var resultURL: URL
     public var index: SalmonIndexOutcome
     public var samples: [String]
+    /// What the person should know of a result that is written, such as a set whose use of it could not be recorded.
+    public var warnings: [String] = []
 }
 
 public enum SalmonQuantError: Error, LocalizedError, Equatable, Sendable {
@@ -172,8 +174,13 @@ public struct SalmonQuantRoute: Sendable {
             counts: made.counts, started: started)
         try RNASeqResultWriter(provenanceWriter: provenanceWriter).write(made, to: resultURL, envelope: envelope)
         try cache.recordUse(of: index, resultFolder: resultURL)
-        try owner.recordUse(of: setURL, resultFolder: resultURL)
-        return SalmonQuantOutcome(resultURL: resultURL, index: index, samples: samples.map(\.id))
+        var warnings: [String] = []
+        do {
+            try owner.recordUse(of: setURL, resultFolder: resultURL)
+        } catch {
+            warnings.append(ReferenceSetOwner.unrecordedUseWords(of: setURL, error: error))
+        }
+        return SalmonQuantOutcome(resultURL: resultURL, index: index, samples: samples.map(\.id), warnings: warnings)
     }
 
     /// The version of a managed tool from the `conda-meta` of its environment, which starts no process. `id` is the

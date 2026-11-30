@@ -31,4 +31,11 @@ extension ReferenceSetOwner {
         try DurableReplace.replace(try encoder.encode(use), named: name, in: uses)
         return url
     }
+
+    /// The warning of a result that is written when only its use of the set could not be recorded. The use holds the
+    /// sha256 of the result's written record, so it can only come after the result (ADOPT-SET-USE-RECORDED-AFTER-PUBLISH).
+    static func unrecordedUseWords(of setURL: URL, error: Error) -> String {
+        "The result was written, but Lungfish could not record its use of the reference set in \(setURL.path) "
+            + "(\(error.localizedDescription)). A set cleanup may not see this result, so keep that set while the result needs it."
+    }
 }

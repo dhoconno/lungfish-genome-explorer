@@ -167,5 +167,13 @@ extension SalmonQuantRouteTests {
         let outcome = try await quant([try pairBundle("A")], set: set)
         XCTAssertNoThrow(try RNASeqResultBundle.load(from: outcome.resultURL), "the result is written")
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: uses.path), [], "no use was recorded")
+        XCTAssertEqual(outcome.warnings.count, 1, "\(outcome.warnings)")
+        XCTAssertTrue(outcome.warnings.first?.contains(setURL.path) ?? false, "the warning names the set's folder: \(outcome.warnings)")
+        XCTAssertTrue(outcome.warnings.first?.contains("A set cleanup may not see this result") ?? false, "\(outcome.warnings)")
+    }
+
+    func testAResultWhoseSetUseIsRecordedCarriesNoWarning() async throws {
+        let outcome = try await quant([try pairBundle("A")], set: try await makeSetAndIndex())
+        XCTAssertEqual(outcome.warnings, [])
     }
 }
