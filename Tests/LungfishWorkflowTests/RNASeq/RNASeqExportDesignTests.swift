@@ -484,7 +484,8 @@ final class RNASeqExportDesignTests: XCTestCase {
             "} else {",
             "check_batch_overlap(coldata, design_terms, batch_column, contrasts, batch_step)",
             "}",
-            "}",
+            // RNASEQ-EXPORT-BATCH-STEP-NONE-SILENT (lane X1-8): a batch_column that no step and no design term uses stops next.
+            "} else if (!is.null(batch_column)) {",
         ]
         for step in [Step.none, .combatSeq, .sva] {
             for text in [RNASeqExportTemplates.deseq2(testsTheFirstTerm(step)), RNASeqExportTemplates.edgerLimmaDream(testsTheFirstTerm(step))] {
