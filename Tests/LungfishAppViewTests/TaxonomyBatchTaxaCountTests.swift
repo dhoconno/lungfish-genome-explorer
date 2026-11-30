@@ -148,4 +148,16 @@ final class TaxonomyBatchTaxaCountTests: XCTestCase {
         let listedForOne = table.sortedChildren(of: try XCTUnwrap(table.tree).root).map(\.name)
         XCTAssertEqual(listedForOne, [], "one sample picked, and the table listed these for a query no drawn row matches")
     }
+
+    /// KRAKEN2-SUNBURST-DIM-AFTER-PICK-UNPINNED (S4, probe PR-7). A pick hands the table a new tree, which filters it again
+    /// at once, so the chart dims by the new tree's matches. Both samples hold Influenza A virus under Viruses under root.
+    func testTheChartDimsByTheNewPickWhenAFilterIsTyped() throws {
+        let vc = try openBatch()
+        vc.testTableView.testingSetFilterText("influenza")
+
+        vc.samplePickerState?.selectedSamples = [Self.second]
+        vc.applyBatchSampleFilter()
+
+        XCTAssertEqual(vc.testSunburstView.filteredNodeIds, [1, 10239, 11320])
+    }
 }
