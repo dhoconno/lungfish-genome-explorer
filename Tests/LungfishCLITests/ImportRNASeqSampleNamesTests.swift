@@ -144,4 +144,52 @@ final class ImportRNASeqSampleNamesTests: XCTestCase {
             "lib1 counted 0 alignments, left out 0 not at NH 1, 2 without a CB or UB and 0 barcodes not in the raw list, "
                 + "so check the BAM's tags and barcodes")
     }
+
+    // MARK: - A count of one in the single-cell import's words (COUNT-OF-ONE-SC-IMPORT)
+
+    /// `ImportRNASeqSubcommand+SingleCell.swift:85`, one cell with no flag computed, then two.
+    func testTheImportLineReadsRightForOneCellNotComputed() {
+        let summary = ImportCommand.RNASeqSubcommand.Plan.notHostSummary
+        XCTAssertEqual(summary(0, 1), ", 0 flagged above ambient, 1 cell not computed (no ambient pool or no rRNA mask)")
+        XCTAssertEqual(summary(0, 2), ", 0 flagged above ambient, 2 cells not computed (no ambient pool or no rRNA mask)")
+    }
+
+    /// `ImportRNASeqSubcommand+SingleCell.swift:93`, a library that counted one alignment and has one barcode that the raw
+    /// list lacks, then one that counted none and has two.
+    func testTheImportLineReadsRightForOneBarcodeNotInTheRawList() {
+        let raw = SingleCellRawMatrix(barcodes: SingleCellBarcodeTable(data: Data("AAAC\n".utf8)), totals: [1])
+        func library(counted: Int, notInRaw: [String]) -> SingleCellNotHostSample {
+            let tallies = Dictionary(uniqueKeysWithValues: notInRaw.map { ($0, SingleCellNotHostTally(genome: [], records: [])) })
+            var sample = SingleCellNotHostPass.sample("GSM1", cells: [], raw: raw, pool: SingleCellAmbientPool(raw), tallies: tallies, extras: [])
+            sample.alignmentsCounted = counted
+            return sample
+        }
+        let note = ImportCommand.RNASeqSubcommand.Plan.notHostLeftOutNote
+        XCTAssertEqual(
+            note([library(counted: 1, notInRaw: ["TTTT"])]),
+            "; GSM1 counted 1 alignment, left out 0 not at NH 1, 0 without a CB or UB and 1 barcode not in the raw list, "
+                + "so check the BAM's tags and barcodes")
+        XCTAssertEqual(
+            note([library(counted: 0, notInRaw: ["TTTT", "GGGG"])]),
+            "; GSM1 counted 0 alignments, left out 0 not at NH 1, 0 without a CB or UB and 2 barcodes not in the raw list, "
+                + "so check the BAM's tags and barcodes")
+    }
+
+    /// `ImportRNASeqSubcommand+SingleCell.swift:118`, the summary of a Cell Ranger folder of one cell, which already
+    /// reads `folder` for one folder.
+    func testTheSummaryOfOneCellReadsInTheSingular() throws {
+        let matrix = root.appendingPathComponent("lib1/outs/filtered_feature_bc_matrix", isDirectory: true)
+        try FileManager.default.createDirectory(at: matrix, withIntermediateDirectories: true)
+        let files = [
+            "matrix.mtx": "%%MatrixMarket matrix coordinate integer general\n1 1 1\n1 1 5\n",
+            "features.tsv": "ENSMMUG1\tACTB\tGene Expression\n", "barcodes.tsv": "AAAC-1\n",
+        ]
+        for (name, text) in files { try Data(text.utf8).write(to: matrix.appendingPathComponent(name)) }
+        let outs = matrix.deletingLastPathComponent()
+        let one = ImportCommand.RNASeqSubcommand.Plan(
+            inputs: [outs], isTable: false, unit: .estimated, tx2gene: nil, sheet: nil, name: "one-cell", command: [], explicit: [:],
+            isSingleCell: true)
+        let summary = try one.request().2
+        XCTAssertTrue(summary.hasSuffix(" folder and 1 cell"), summary)
+    }
 }
