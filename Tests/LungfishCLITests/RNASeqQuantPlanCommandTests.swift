@@ -235,6 +235,32 @@ final class RNASeqQuantPlanCommandTests: XCTestCase {
         XCTAssertTrue(lines.contains("The job of S1 asks for 4096 MiB of memory, 2 CPUs and 20 GiB of disk."), "the person's figure stands")
     }
 
+    /// SALMON-PLAN-SHEET-REQUEST-DISK-UNREAD. A sheet's `request_disk` column is in whole GB for `import fastq` and the plan asks
+    /// in GiB, so the plan reads none of it and says so, in its summary and in the `--samplesheet` help. No figure moves.
+    func testASheetWithARequestDiskColumnIsToldThePlanDoesNotReadIt() async throws {
+        let set = try await setWithIndex(), files = try Self.writeImageFiles(in: root)
+        let staged = try writeStagedFiles()
+        func summary(sheet rows: [String], out name: String) async throws -> [String] {
+            try (rows.joined(separator: "\n") + "\n").write(to: staged.sheet, atomically: true, encoding: .utf8)
+            let out = root.appendingPathComponent("out/\(name)")
+            try FileManager.default.createDirectory(at: out.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let given = arguments(reads: [], set: set, out: out, files: files,
+                                  extra: Self.figures + ["--staged-reads", staged.list.path, "--samplesheet", staged.sheet.path])
+            return try await RNASeqCommand.QuantSubcommand.parse(given).writePlanFolder().lines
+        }
+        let (s1, s2) = (Self.stagedReads[0...1].map(\.path), Self.stagedReads[2...3].map(\.path))
+        let with = try await summary(sheet: ["sample,r1,r2,request_disk", "S1,\(s1[0]),\(s1[1]),40", "S2,\(s2[0]),\(s2[1]),60"], out: "with")
+        let without = try await summary(sheet: ["sample,r1,r2", "S1,\(s1[0]),\(s1[1])", "S2,\(s2[0]),\(s2[1])"], out: "without")
+        let sentence = "The salmon plan does not read the sheet's request_disk column; it takes disk from --request-disk-gib or the rule."
+        XCTAssertTrue(with.contains(sentence), with.joined(separator: "\n"))
+        XCTAssertFalse(without.contains { $0.contains("request_disk") }, "a sheet with no such column says nothing of it")
+        let jobs = { (lines: [String]) in lines.filter { $0.hasPrefix("The job of ") } }
+        XCTAssertEqual(jobs(with), jobs(without), "the column moves no figure")
+        XCTAssertTrue(jobs(with).count == 2 && jobs(with).allSatisfy { $0.hasSuffix("and 20 GiB of disk.") }, jobs(with).joined(separator: "\n"))
+        let help = RNASeqCommand.QuantSubcommand.helpMessage(columns: 10_000).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        XCTAssertTrue(help.contains(sentence), "the --samplesheet help says the same")
+    }
+
     // MARK: - Refusals and the dry run
 
     /// Runs the leaf on `arguments`, which it refuses with the input code, and returns the words. No plan folder is made.
