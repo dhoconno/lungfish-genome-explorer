@@ -243,6 +243,19 @@ final class FASTQDrawerRefusalWordsTests: XCTestCase {
         )
     }
 
+    /// X1-9 review SF3. The Quit sheet gave the folder advice for settings that do not decode, as the leave sheet did before
+    /// row 5. It names the settings file as the reason, and says that Save offers to set it aside.
+    func testTheQuitSheetForSettingsItCannotReadDoesNotAdviseTheFolder() async throws {
+        let dataset = try await unreadableOrReadableDataset(sidecar: Self.unreadableSidecar)
+        let reason = try Self.rawReason(for: dataset)
+        let bare = reason.hasSuffix(".") ? String(reason.dropLast()) : reason
+        let unkept = UnkeptFASTQDrawerEdit(datasetURL: dataset, reason: reason, window: nil)
+        XCTAssertEqual(
+            FASTQDrawerEditQuitConfirmation.advice(for: [unkept]),
+            "LGE cannot read the saved drawer settings of illumina-reads (\(bare)). Quit Anyway discards the edits. If you choose Don't Quit, they stay in the drawer: press Save, which offers to set that file aside."
+        )
+    }
+
     // MARK: - Fixture
 
     /// The files beside the sidecar that a set-aside made.

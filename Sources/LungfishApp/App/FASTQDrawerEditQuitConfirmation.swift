@@ -75,11 +75,22 @@ enum FASTQDrawerEditQuitConfirmation {
         return "The FASTQ drawer's edits for \(listed) were not saved."
     }
 
-    /// Why, what each button does, and what to try. Each reason is said once and ends with a full stop.
+    /// Why, what each button does, and what to try. Each reason is said once and ends with a full stop. Settings that do
+    /// not decode are the reason, not the folder, and Save offers to set them aside (FASTQ-DRAWER-UNDECODABLE-LEAVE-SHEET).
     static func advice(for unkept: [UnkeptFASTQDrawerEdit]) -> String {
+        let undecodable = unkept.map { ViewerViewController.fastqDrawerSettingsDoNotDecode($0.datasetURL) }
         var reasons: [String] = []
-        for reason in unkept.map({ $0.reason.hasSuffix(".") ? $0.reason : $0.reason + "." }) where !reasons.contains(reason) {
-            reasons.append(reason)
+        for (edit, doesNotDecode) in zip(unkept, undecodable) {
+            let reason = doesNotDecode
+                ? ViewerViewController.unreadableFASTQDrawerSettingsLine(edit)
+                : (edit.reason.hasSuffix(".") ? edit.reason : edit.reason + ".")
+            if !reasons.contains(reason) { reasons.append(reason) }
+        }
+        if !undecodable.contains(false) {
+            let files = unkept.count == 1 ? "that file" : "those files"
+            return (reasons + [
+                "Quit Anyway discards the edits. If you choose Don't Quit, they stay in the drawer: press Save, which offers to set \(files) aside.",
+            ]).joined(separator: " ")
         }
         let check = unkept.count == 1
             ? "\(unkept[0].name) is still in the project and that its folder"
