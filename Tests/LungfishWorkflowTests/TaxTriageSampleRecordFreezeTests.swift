@@ -14,6 +14,7 @@
 // cached asset from `workflow-source/taxtriage` without `-r` needs a git repository in the engine's home and is not
 // pinned here.
 
+import OSLog
 import XCTest
 import LungfishIO
 import LungfishTestSupport
@@ -141,9 +142,9 @@ final class TaxTriageSampleRecordFreezeTests: XCTestCase {
     /// arguments with `-c`, `-with-trace` and `-w`, and no durable argv. Its tool is `taxtriage` (RT4, flipped by B2)
     /// at the revision with the release tag beside it, and as the first step it names the record's tool. Its outputs
     /// are every file of the result folder except `work`, `download` and `workflow-source`, which the run prunes, plus
-    /// the alignment reference FASTA that `download/` keeps (TAXTRIAGE-REF-FASTA) and `taxtriage-result.json`, each an existing file with its digest, `count/` and the fastp FASTQ among them. Its
-    /// resolved defaults name the Kraken 2 database as E9 does, and the step's resolved options the Nextflow that ran
-    /// (RT5, added by B2).
+    /// the alignment reference FASTA that `download/` keeps (TAXTRIAGE-REF-FASTA) and `taxtriage-result.json`, each an
+    /// existing file with its digest, `count/` and the fastp FASTQ among them. Its resolved defaults name the Kraken 2
+    /// database as E9 does, and the step's resolved options the Nextflow that ran (RT5, added by B2).
     func testAPlainSampleRecordsTheArgvThatRanAsItsOneStep() async throws {
         let engine = try makeEngine()
         let reads = try writeFASTQ("S1.fastq", records: 7)
@@ -613,6 +614,75 @@ final class TaxTriageSampleRecordFreezeTests: XCTestCase {
         )
         XCTAssertEqual(
             ignored.map(\.taskLabel), [], "the routine failure of a clean control stayed in the ignored list: \(ignored)"
+        )
+    }
+
+    /// TT-PRUNE-FOLLOWS-SYMLINK, true at the base and after. The pipeline never makes a link, but a person can leave one,
+    /// `download` pointing at the `download` folder of another run. The review feared that the per-item delete of the
+    /// kept-FASTA cleanup would empty that folder. It cannot, because Foundation refuses to list a folder behind a link
+    /// (NSCocoaErrorDomain 256), so the cleanup stops at its catch before any delete. This pins that no file of the folder
+    /// the link names is deleted.
+    func testTheCleanupNeverEmptiesTheFolderASymbolicLinkedDownloadNames() async throws {
+        let engine = try makeEngine()
+        let reads = try writeFASTQ("S1.fastq", records: 3)
+        let c = config(TaxTriageSample(sampleId: "S1", fastq1: reads), output: "linked", database: try makeDatabase())
+        let elsewhere = root.appendingPathComponent("another-run", isDirectory: true)
+            .appendingPathComponent("download", isDirectory: true)
+        try seed(["S1.dwnld.references.fasta": ">ref\nACGT\n", "names.dmp": "names\n"], in: elsewhere)
+        try FileManager.default.createDirectory(at: c.outputDirectory, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(
+            at: c.outputDirectory.appendingPathComponent("download"), withDestinationURL: elsewhere
+        )
+
+        _ = try await engine.makePipeline().run(config: c)
+
+        for name in ["S1.dwnld.references.fasta", "names.dmp"] {
+            XCTAssertTrue(
+                FileManager.default.fileExists(atPath: elsewhere.appendingPathComponent(name).path),
+                "the cleanup deleted \(name) of the folder that download/ links to"
+            )
+        }
+    }
+
+    /// The lines the pipeline's cleanup logged in this process since `date`, read back from the unified log.
+    private func cleanupMessages(since date: Date) throws -> [String] {
+        let store = try OSLogStore(scope: .currentProcessIdentifier)
+        return try store.getEntries(at: store.position(date: date))
+            .compactMap { $0 as? OSLogEntryLog }
+            .filter { $0.date >= date && $0.subsystem == "com.lungfish.workflow" && $0.category == "TaxTriagePipeline" }
+            .map(\.composedMessage)
+            .filter { $0.hasPrefix("Pruned TaxTriage intermediate directory") }
+    }
+
+    /// TT-PRUNE-KEEP-NO-LOG. The cleanup logs one line for each folder it prunes, "Pruned TaxTriage intermediate
+    /// directory" and the folder's name. The branch that keeps the reference FASTA of `download/` and deletes its other
+    /// files logged nothing, so a run left no line for that folder.
+    func testTheCleanupLogsTheFolderItKeepsFilesOfAsItLogsOneItRemoves() async throws {
+        let engine = try makeEngine()
+        let reads = try writeFASTQ("S1.fastq", records: 3)
+        let c = config(TaxTriageSample(sampleId: "S1", fastq1: reads), output: "logged", database: try makeDatabase())
+        try seed([
+            "download/S1.dwnld.references.fasta": ">ref\nACGT\n",
+            "download/names.dmp": "names\n",
+            "work/ab/cd1234/.command.sh": "true\n",
+        ], in: c.outputDirectory)
+        let started = Date()
+
+        _ = try await engine.makePipeline().run(config: c)
+
+        // The log store lags the call, so each wait ends as soon as the line is in it. The line of work/ is there at
+        // the base, which shows that this reader sees what the cleanup logs.
+        let sawWork = try await waitUntil(budget: .lookup, pollInterval: .milliseconds(200)) {
+            try cleanupMessages(since: started).contains { $0.hasSuffix(": work") }
+        }
+        XCTAssertTrue(sawWork, "the log holds no line for work/, which the cleanup removes whole")
+        try await waitUntil(budget: .standard, pollInterval: .milliseconds(200)) {
+            try cleanupMessages(since: started).contains { $0.hasSuffix(": download") }
+        }
+        let messages = try cleanupMessages(since: started)
+        XCTAssertTrue(
+            messages.contains { $0.hasSuffix(": download") },
+            "the log holds no line for download/, which keeps its FASTA: \(messages)"
         )
     }
 }
