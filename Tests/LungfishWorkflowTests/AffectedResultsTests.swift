@@ -433,12 +433,17 @@ final class AffectedResultsTests: XCTestCase {
     }
 
     func testTheRootNamesAreTheNamesTheirWritersRecord() throws {
-        // `lungfish fastq trim` wrote the compat fixture's cancelled trim, and the CHTC adoption of 2026.10.25 build 11392
-        // wrote the import whose recipe fastp trim passed --detect_adapter_for_pe (fixture README).
-        let trim = try fixtureRecord(
+        // The compat fixture holds the record of a `lungfish fastq trim` whose run was cancelled, which gets no kind
+        // (AFFECTED-TRIM-STATUS-WORDS), and the same record of a completed run has the trim kind. The CHTC adoption of
+        // 2026.10.25 build 11392 wrote the import whose recipe fastp trim passed --detect_adapter_for_pe (fixture README).
+        let cancelled = try fixtureRecord(
             "provenance-compat/cases/s1-cancelled-single-step/Analyses/fastq-trim-cancelled/.lungfish-provenance.json"
         )
-        XCTAssertEqual(trim.workflowName, AffectedResults.RecordName.fastqTrim)
+        XCTAssertEqual(cancelled.workflowName, AffectedResults.RecordName.fastqTrim)
+        XCTAssertEqual(cancelled.status, .cancelled)
+        XCTAssertNil(AffectedResults.kind(of: cancelled))
+        var trim = cancelled
+        trim.status = .completed
         XCTAssertEqual(AffectedResults.kind(of: trim), .fastqTrim)
         let adopted = try fixtureRecord("provenance-adopted-run/Imports/SRR24403534.lungfishfastq/.lungfish-provenance.json")
         XCTAssertEqual(adopted.workflowName, AffectedResults.RecordName.fastqImport)

@@ -710,8 +710,8 @@ extension AffectedResults {
     static let fastpPairedAdapterGuess = "--detect_adapter_for_pe"
 
     /// The kind of result `envelope` records, read from its root workflow name and its steps, or nil when no row speaks
-    /// about it. A trim is only a record whose root is one of the two trim commands, never a step of that name inside
-    /// another run, and never a trim that named its adapter or turned adapter trimming off
+    /// about it. A trim is only a completed record whose root is one of the two trim commands, never a step of that
+    /// name inside another run, and never a trim that named its adapter or turned adapter trimming off
     /// (`trimLeftNoAdapterToGuess`). A FASTQ import is a recipe import only when a fastp step of its recipe guessed
     /// the adapter pair, since a recipe's fastp runs on read pairs (`FastpTrimStep.swift:19`) and its dedup and
     /// length-filter steps turn adapter trimming off. Variant calls count only when iVar called them, which
@@ -723,6 +723,7 @@ extension AffectedResults {
     public static func kind(of envelope: ProvenanceEnvelope) -> AffectedResultKind? {
         switch envelope.workflowName.trimmingCharacters(in: .whitespacesAndNewlines) {
         case RecordName.fastqTrim, RecordName.fastqAdapterTrim:
+            guard envelope.status == .completed else { return nil }
             return trimLeftNoAdapterToGuess(envelope) ? nil : .fastqTrim
         case RecordName.fastqDemultiplex:
             if searchedReadNameBarcodesWithExactBare(envelope) { return .fastqDemultiplexExactBareNames }
