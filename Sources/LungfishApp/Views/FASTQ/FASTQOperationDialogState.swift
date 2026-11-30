@@ -1260,7 +1260,7 @@ final class FASTQOperationDialogState {
         case .savont:
             return "Use Savont to cluster each FASTQ dataset separately and save counted consensus sequences as FASTA."
         case .ontGenotyping:
-            return "Keep full-amplicon matches allowing only indels from one ONT barcode FASTQ, split reads by barcode, and report genotypes in Excel."
+            return "Keep full-amplicon matches allowing only indels, from one barcoded FASTQ or prepared samples, and report genotypes in Excel."
         case .mafft:
             return "Align selected FASTA records with MAFFT into a native MSA bundle."
         case .minimap2:
@@ -1517,7 +1517,7 @@ final class FASTQOperationDialogState {
                 return "Select at least one FASTQ dataset."
             }
             if selectedInputURLs.count != 1 && !ontGenotypingUsesPreparedSampleInputs {
-                return "Select one ONT barcode FASTQ dataset."
+                return "Select one barcoded FASTQ dataset, or prepared sample datasets."
             }
             if auxiliaryInputURL(for: .referenceSequence) == nil {
                 return "Select a reference sequence to continue."

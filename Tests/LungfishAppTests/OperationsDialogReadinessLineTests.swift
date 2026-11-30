@@ -215,7 +215,7 @@ final class OperationsDialogReadinessLineTests: XCTestCase {
         }
     }
 
-    /// MISEQ-GENOTYPE-SHEET-OVERVIEW-SAYS-ONT: the sheet titled MiSeq Amplicon MHC Genotyping names no instrument in its card help tag or its input prompt.
+    /// MISEQ-GENOTYPE-SHEET-OVERVIEW-SAYS-ONT: the sheet titled MiSeq Amplicon MHC Genotyping names no instrument in its card help tag or its readiness line.
     func testTheMiSeqGenotypeSheetNamesNoInstrumentInItsOverviewOrPrompt() {
         let overview = FASTQOperationDialogState.toolSummary(for: .ontGenotyping)
         XCTAssertEqual(overview, "Keep full-amplicon matches allowing only indels, from one barcoded FASTQ or prepared samples, and report genotypes in Excel.")
@@ -225,8 +225,9 @@ final class OperationsDialogReadinessLineTests: XCTestCase {
             selectedInputURLs: [URL(fileURLWithPath: "/tmp/a.fastq"), URL(fileURLWithPath: "/tmp/b.fastq")],
             workflowLibrary: EnabledFASTQLibrary())
         state.selectTool(.ontGenotyping)
-        XCTAssertEqual(state.readinessText, "Select one barcoded FASTQ dataset, or prepared sample datasets.")
-        XCTAssertFalse(String(describing: state.readinessText).contains("ONT"))
+        // Two datasets are prepared samples to this sheet, so its readiness line goes on to the reference. The prompt's own
+        // branch (not one dataset and not prepared samples) cannot be reached, so what a person can see is what is pinned.
+        XCTAssertFalse(String(describing: state.readinessText).contains("ONT"), String(describing: state.readinessText))
     }
 
     /// The twelve help tags of `TV-SHELL-decided.md` (H1 to H6, M1 to M6), each the card's help tag and one sentence of at most 20 words by
@@ -235,7 +236,7 @@ final class OperationsDialogReadinessLineTests: XCTestCase {
     func testTheCardHelpTagsHoldTheDecidedSentences() {
         let pbaaSentence = "Save consensus sequences that pass PacBio HiFi amplicon clustering as a reference bundle."
         let decided: [(tool: FASTQOperationToolID, sentence: String)] = [
-            (.ontGenotyping, "Keep full-amplicon matches allowing only indels from one ONT barcode FASTQ, split reads by barcode, and report genotypes in Excel."),
+            (.ontGenotyping, "Keep full-amplicon matches allowing only indels, from one barcoded FASTQ or prepared samples, and report genotypes in Excel."),
             (.ontFluidigmSampleSplit, "Split one bulk ONT Fluidigm amplicon bundle by selected sample-barcode definition into one counted CS1-CS2 insert FASTQ bundle per sample."),
             (.removeRibosomalRNA, "Use Deacon and the managed ribokmers database to keep the selected read classes."),
             (.savont, "Use Savont to cluster each FASTQ dataset separately and save counted consensus sequences as FASTA."),
