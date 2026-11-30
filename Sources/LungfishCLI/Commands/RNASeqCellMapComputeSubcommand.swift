@@ -16,7 +16,8 @@ struct RNASeqCellMapComputeSubcommand: AsyncParsableCommand {
         commandName: "compute",
         abstract: "Compute a UMAP and Leiden clusters of a single-cell result as a cell map",
         discussion: "Runs LGE's pinned Scanpy route on the result's matrices with exact nearest neighbours, then checks its table and "
-            + "writes a new cell map beside the result. A run predicted to need more than 40% of this Mac's memory is refused before it starts."
+            + "writes a new cell map beside the result. The route runs on 1 thread unless --threads is given, so the same result gives the "
+            + "same layout each time. A run predicted to need more than 40% of this Mac's memory is refused before it starts."
     )
 
     /// The words of a cancelled run.
