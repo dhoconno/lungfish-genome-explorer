@@ -206,7 +206,8 @@ extension AppDelegate {
     }
 
     /// Runs the plan and ends its row: Completed with the plan folder's name, Cancelled when no folder was written, or
-    /// Failed with the command's words.
+    /// Failed with the command's words. A row that was asked to cancel ends Cancelled whatever is passed here
+    /// (OperationCenter.finishWorker), so a plan that finished first reaches the sheet as .written or .checked.
     @MainActor
     static func runRNASeqPlan(
         request: RNASeqPlanRequest,
