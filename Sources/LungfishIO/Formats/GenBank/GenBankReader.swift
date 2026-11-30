@@ -943,13 +943,13 @@ public final class GenBankReader: Sendable {
             return LocationParseResult(intervals: intervals)
         }
 
-        // Handle order()
+        // Handle order(), whose parts read as the parts of join() do
         if expression.hasPrefix("order(") && expression.hasSuffix(")") {
             let inner = String(expression.dropFirst(6).dropLast(1))
             let parts = splitLocationParts(inner)
             var intervals: [AnnotationInterval] = []
             for part in parts {
-                let parsedPart = try parseLocationExpression(part, lineNumber: lineNumber, strand: strand, nested: false)
+                let parsedPart = try parseLocationExpression(part, lineNumber: lineNumber, strand: strand, nested: true)
                 intervals.append(contentsOf: parsedPart.intervals)
             }
             return LocationParseResult(intervals: intervals)
