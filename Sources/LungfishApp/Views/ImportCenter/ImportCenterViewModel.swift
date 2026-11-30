@@ -853,7 +853,7 @@ final class ImportCenterViewModel {
         if request.didPresent {
             ImportCenterWindowController.close()
         } else {
-            rejectDispatch("Open a writable project window before configuring this import.")
+            rejectDispatch([.rnaseqBulkPlan, .rnaseqTenXPlan].contains(action) ? "Open a window of the app before planning." : "Open a writable project window before configuring this import.")
         }
     }
 
