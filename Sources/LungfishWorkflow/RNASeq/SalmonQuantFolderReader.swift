@@ -389,13 +389,23 @@ public enum SalmonQuantFolderReader {
     public static func route(
         _ folders: [SalmonQuantFolder], tx2geneName: String?, versionFree: [String] = []
     ) throws -> RNASeqResultManifest.Route {
-        func one(_ label: String, _ value: (SalmonQuantFolder.Quality) -> String?) throws -> String {
-            let values = Set(folders.map { value($0.quality) ?? RNASeqImportFacts.notRecorded })
-            guard values.count <= 1 else { throw RNASeqImportError.routesDiffer(label) }
+        func one(_ label: String, naming: Bool = false, _ value: (SalmonQuantFolder.Quality) -> String?) throws -> String {
+            let each = folders.map { value($0.quality) ?? RNASeqImportFacts.notRecorded }
+            let values = Set(each)
+            guard values.count <= 1 else {
+                guard naming else { throw RNASeqImportError.routesDiffer(label) }
+                // A person with many folders cannot tell which ran which -l, so the words name the samples of each value
+                // and the two ways out. The frame of `routesDiffer` ends the sentence.
+                let groups = values.sorted().map { kind in
+                    "\(kind) in \(zip(folders, each).filter { $0.1 == kind }.map { $0.0.sample }.joined(separator: ", "))"
+                }
+                throw RNASeqImportError.routesDiffer(
+                    "\(label) (\(groups.joined(separator: "; ")). Import one strand at a time, or run salmon again with one -l for all)")
+            }
             return values.first ?? RNASeqImportFacts.notRecorded
         }
         let version = try one("salmon version") { $0.salmonVersion }
-        let strand = try one("library strand set by salmon's -l") { $0.libTypeOption.map(Self.strand) }
+        let strand = try one("library strand set by salmon's -l", naming: true) { $0.libTypeOption.map(Self.strand) }
         let detected = Set(folders.map { $0.quality.libraryType ?? RNASeqImportFacts.notRecorded }).sorted()
         var settings = [
             "indexSeqHash": try one("index (index_seq_hash)") { $0.indexHashes["index_seq_hash"] },

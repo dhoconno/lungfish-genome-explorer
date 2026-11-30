@@ -60,7 +60,9 @@ final class SalmonQuantFolderStrandRouteTests: XCTestCase {
                                        replacing: "\"libType\": \"A\"", with: "\"libType\": \"IU\"")
         let folders = try [reverse, unstranded].map { try SalmonQuantFolderReader.read(folder: $0) }
         XCTAssertThrowsError(try SalmonQuantFolderReader.route(folders, tx2geneName: nil)) { error in
-            XCTAssertEqual(error as? RNASeqImportError, .routesDiffer("library strand set by salmon's -l"))
+            XCTAssertEqual(
+                error as? RNASeqImportError,
+                .routesDiffer("library strand set by salmon's -l (SR in S1; U in S2. Import one strand at a time, or run salmon again with one -l for all)"))
         }
     }
 
@@ -100,7 +102,9 @@ final class SalmonQuantFolderStrandRouteTests: XCTestCase {
         XCTAssertEqual(folders.map(\.quality.libTypeOption), ["A", "IU"])
         XCTAssertEqual(folders.map(\.quality.libraryType), ["IU", "IU"])
         XCTAssertThrowsError(try SalmonQuantFolderReader.route(folders, tx2geneName: nil)) { error in
-            XCTAssertEqual(error as? RNASeqImportError, .routesDiffer("library strand set by salmon's -l"))
+            XCTAssertEqual(
+                error as? RNASeqImportError,
+                .routesDiffer("library strand set by salmon's -l (A in S1; U in S2. Import one strand at a time, or run salmon again with one -l for all)"))
         }
     }
 
