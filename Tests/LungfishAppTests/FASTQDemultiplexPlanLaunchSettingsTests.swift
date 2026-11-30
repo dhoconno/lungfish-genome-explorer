@@ -81,9 +81,9 @@ final class FASTQDemultiplexPlanLaunchSettingsTests: XCTestCase {
 
     // MARK: - K2
 
-    /// The plan step's Min Overlap 5, Allow Indels off and Search reverse complement on are the dialog's after
-    /// Demultiplex… opens it. At the base the dialog had no such settings, so a run took the command's defaults.
-    func testPlanStepOverlapIndelsAndReverseComplementReachTheDialog() throws {
+    /// The plan step's Min Overlap 5 and Allow Indels off are the dialog's after Demultiplex… opens it. At the base the
+    /// dialog had no such settings, so a run took the command's defaults.
+    func testPlanStepOverlapAndIndelsReachTheDialog() throws {
         let kit = try kit("truseq-single-a")
         let barcode = kit.barcodes[0]
         let row = FASTQSampleBarcodeAssignment(
