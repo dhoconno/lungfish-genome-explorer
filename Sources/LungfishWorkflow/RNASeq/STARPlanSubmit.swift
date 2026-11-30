@@ -24,7 +24,8 @@ package enum STARPlanSubmit {
     package static let memoryFactor = 1.25
     package static let diskFactor = 1.5
     /// gzip FASTQ bytes a pair: LINUX-HOST's jobs read 10.40 GB for 71.85 M pairs, 144.7 bytes, taken down to 140 so an
-    /// estimate errs toward more pairs. Plain reads take more bytes a pair, so their estimate errs the same way.
+    /// estimate errs toward more pairs. Plain reads take more bytes a pair, so a plain file that this Mac holds gives its pairs
+    /// from its first 1,000 records (``plainMillionPairs(_:)``), and the disk adds the plain bytes beyond this rate.
     package static let bytesPerPair = 140.0
 
     /// Millions of pairs, or of reads for single reads, from the bytes of the plan's reads.
@@ -32,9 +33,42 @@ package enum STARPlanSubmit {
         Double(plan.entries.filter { $0.role == .input }.reduce(Int64(0)) { $0 + $1.size }) / bytesPerPair / 1e6
     }
 
+    /// Millions of pairs, or of reads for single reads, of plain reads on this Mac: each file's bytes over the bytes a record takes
+    /// in its first 1,000. Nil for gzip reads, which keep ``bytesPerPair``, and for reads in a staging folder, which LGE opens none of.
+    static func plainMillionPairs(_ made: STARPlanOutcome) -> Double? {
+        let inputs = made.plan.entries.filter { $0.role == .input }
+        guard !inputs.isEmpty, inputs.allSatisfy({ !$0.relativePath.hasSuffix(".gz") }) else { return nil }
+        var records = 0.0
+        for entry in inputs {
+            guard let file = made.sources[entry.relativePath], let bytes = bytesPerRecord(of: file) else { return nil }
+            records += Double(entry.size) / bytes
+        }
+        return records / (made.sample.pairs.isEmpty ? 1 : 2) / 1e6
+    }
+
+    /// The mean bytes of a record in the first 1,000 records of a plain FASTQ file, or nil when it holds none.
+    private static func bytesPerRecord(of file: URL) -> Double? {
+        guard let handle = try? FileHandle(forReadingFrom: file) else { return nil }
+        defer { try? handle.close() }
+        var (lines, offset, end, records) = (0, 0, 0, 0)
+        while records < 1000, let chunk = try? handle.read(upToCount: 1 << 20), !chunk.isEmpty {
+            for byte in chunk {
+                offset += 1
+                guard byte == 0x0A else { continue }
+                lines += 1
+                if lines % 4 == 0 {
+                    (records, end) = (records + 1, offset)
+                    if records == 1000 { break }
+                }
+            }
+        }
+        return records > 0 ? Double(end) / Double(records) : nil
+    }
+
     /// The person's value for each figure, else the rule's. CPUs are STAR's `--runThreadN`. Memory is 1.25 times the fit's
     /// peak, rounded up to a whole GiB, and disk 1.5 times the fit's disk, rounded up to 10 GiB, so a 50 M pair cynomolgus
-    /// sample asks for 8 CPUs, 29,696 MiB and 60 GiB. A genome with no fit takes all three from the person or is refused.
+    /// sample asks for 8 CPUs, 29,696 MiB and 60 GiB. The fit's disk per pair holds gzip reads, so plain reads add their bytes
+    /// beyond ``bytesPerPair`` a pair to it. A genome with no fit takes all three from the person or is refused.
     package static func figures(
         for manifest: ReferenceSetManifest, made: STARPlanOutcome, millionPairs: Double? = nil, memoryMiB: Int64? = nil,
         cpus: Int? = nil, diskGiB: Int? = nil
@@ -62,13 +96,16 @@ package enum STARPlanSubmit {
                 + "its own: run one sample on a small job and read STAR's own peak memory and the job's disk. "
                 + "Give \(missing.joined(separator: ", ")).")
         }
-        let pairs = millionPairs ?? estimatedMillionPairs(made.plan)
+        let pairs = millionPairs ?? plainMillionPairs(made) ?? estimatedMillionPairs(made.plan)
+        let inputs = made.plan.entries.filter { $0.role == .input }
+        let plainBytes = inputs.allSatisfy { !$0.relativePath.hasSuffix(".gz") } ? Double(inputs.reduce(Int64(0)) { $0 + $1.size }) : 0
+        let plainGiB = max(0, plainBytes - pairs * 1e6 * bytesPerPair) / 1_073_741_824
         let memory = fit.map { fit -> Int64 in
             let bytes = memoryFactor * (fit.peakBytes + fit.peakBytesPerMillionPairs * pairs)
             return Int64((bytes / 1_073_741_824).rounded(.up)) * 1024
         }
         let disk = fit.map { fit -> Int in
-            Int((diskFactor * (fit.diskGiB + fit.diskGiBPerMillionPairs * pairs) / 10).rounded(.up)) * 10
+            Int((diskFactor * (fit.diskGiB + fit.diskGiBPerMillionPairs * pairs + plainGiB) / 10).rounded(.up)) * 10
         }
         return SalmonPlanSubmit.Figures(memoryMiB: memoryMiB ?? memory ?? 0, cpus: made.threads, diskGiB: diskGiB ?? disk ?? 0)
     }
