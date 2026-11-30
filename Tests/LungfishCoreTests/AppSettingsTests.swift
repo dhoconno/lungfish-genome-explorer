@@ -275,6 +275,19 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(AppSettings.shared.provenanceSigningPublicKeyPath, "/tmp/key.pub")
     }
 
+    /// PROVSIGN-SAVED-KEY-WIRING. The section of Settings that set these two values is gone, so a file an older version
+    /// saved with a chosen provider still has to load, and its values stay where `AppSettings` keeps them.
+    @MainActor
+    func testAnOlderFileWithASavedSigningProviderStillLoads() {
+        let olderFile = #"{"provenanceSigningProvider":"cosign","provenanceSigningPublicKeyPath":"/tmp/lab-key.pub"}"#
+        defaults.set(olderFile.data(using: .utf8), forKey: "com.lungfish.appSettings")
+
+        AppSettings.load()
+
+        XCTAssertEqual(AppSettings.shared.provenanceSigningProvider, "cosign")
+        XCTAssertEqual(AppSettings.shared.provenanceSigningPublicKeyPath, "/tmp/lab-key.pub")
+    }
+
     // MARK: - Reset
 
     @MainActor
