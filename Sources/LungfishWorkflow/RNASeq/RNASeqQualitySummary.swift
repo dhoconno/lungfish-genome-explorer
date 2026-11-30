@@ -76,7 +76,7 @@ public struct RNASeqQualitySummary: Equatable, Sendable {
     /// mitochondrial ones `Mt_rRNA`, and RefSeq names both kinds `rRNA`.
     public static let rRNABiotypes = ["rRNA", "Mt_rRNA"]
     public static let noRRNAGenesText = "no rRNA genes annotated"
-    public static let noNotHostText = "no not-host features"
+    public static let noNotHostText = "no extra sequences"
     public static let noCountsText = "no counts"
     public static var notRecordedText: String { RNASeqResultBundle.notRecordedText }
 

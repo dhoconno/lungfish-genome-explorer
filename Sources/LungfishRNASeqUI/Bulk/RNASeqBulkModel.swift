@@ -44,7 +44,7 @@ public struct RNASeqBulkTable: Equatable, Sendable {
         let what = rows == .gene ? "genes" : "transcripts"
         let kind = column == .masked ? "Counts the mask moves out of the default count," : "Counts"
         let end = column == .masked ? "The mask column of genes.tsv names each gene's mask."
-            : "Name, biotype and not host are as genes.tsv lists them."
+            : "Name, biotype and extra sequence are as genes.tsv lists them."
         return "\(kind) in \(unitWords) from \(path), \(rowCount) \(what) by \(sampleIDs.count) samples. \(end)"
     }
 }
@@ -70,25 +70,25 @@ public struct RNASeqBulkQuality: Equatable, Sendable {
     public static let columnTitles: [String: String] = [
         "sample_id": "Sample", "library_size": "Library size", "library_size_source": "Library size from",
         "mapping_rate_percent": "Mapping rate (%)", "library_type": "Library type", "counted": "Counted",
-        "rrna_percent": "On rRNA genes (%)", "not_host_percent": "Not host (%)", "globin_percent": "On globin genes (%)",
+        "rrna_percent": "On rRNA genes (%)", "not_host_percent": "On extra sequences (%)", "globin_percent": "On globin genes (%)",
     ]
 
     /// The lines under the quality table, the rule of each share as the CLI's record states it. A result that names no
-    /// reference set reads Not recorded in every Not host cell, so its line says that and not that the manifest lists
+    /// reference set reads Not recorded in every On extra sequences cell, so its line says that and not that the manifest lists
     /// no features, which a person reads as none.
     public var notes: [String] {
         let noReferenceSet = !summary.samples.isEmpty
             && summary.samples.allSatisfy { $0.notHostPercent == RNASeqQualitySummary.notRecordedText }
         return ["rRNA", "notHost", "globin"].compactMap { key -> String? in
             if key == "notHost", noReferenceSet {
-                return "Not host: \(RNASeqQualitySummary.notRecordedText), since this result names no reference set "
-                    + "that says which features are not host."
+                return "Extra sequences: \(RNASeqQualitySummary.notRecordedText), since this result names no reference set "
+                    + "that says which features are extra sequences."
             }
             return samples.facts[key].map { "\(Self.noteLabels[key] ?? key): \($0)." }
         }
     }
 
-    static let noteLabels = ["rRNA": "rRNA genes", "notHost": "Not host", "globin": "Globin genes"]
+    static let noteLabels = ["rRNA": "rRNA genes", "notHost": "Extra sequences", "globin": "Globin genes"]
 }
 
 /// Where the quality view stands. A refusal holds the words of `rnaseq quality`.
@@ -112,7 +112,7 @@ public final class RNASeqBulkModel {
     public private(set) var showCount = 0
 
     /// The titles of the three columns of `genes.tsv` that sit beside the feature id.
-    public static let geneColumnTitles = ["Name", "Biotype", "Not host"]
+    public static let geneColumnTitles = ["Name", "Biotype", "Extra sequence"]
     public static var notRecordedText: String { RNASeqResultBundle.notRecordedText }
 
     @ObservationIgnored private var generation = 0
