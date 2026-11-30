@@ -296,10 +296,14 @@ public enum RNASeqExportTemplates {
         shrink_type <- if (requireNamespace("ashr", quietly = TRUE)) "ashr" else "normal"
         for (cn in contrasts) {
           res <- with_treatment(results(dds, contrast = cn, alpha = padj_cutoff))
-          shrunk <- tryCatch(with_treatment(lfcShrink(dds, contrast = cn, res = res, type = shrink_type, quiet = TRUE)), error = function(e) NULL)
+          # A failed shrink keeps the table and says so, and the column shrink_type reads failed in place of the type that ran.
+          shrunk <- tryCatch(with_treatment(lfcShrink(dds, contrast = cn, res = res, type = shrink_type, quiet = TRUE)), error = function(e) e)
+          failed <- inherits(shrunk, "error")
+          if (failed) message(sprintf("%s: lfcShrink with type %s failed (%s), so log2FoldChange_shrunk is NA and shrink_type reads failed in this table. The genes that pass do not depend on it.", label(cn), shrink_type, conditionMessage(shrunk)))
           table <- data.frame(gene_id = rownames(res), as.data.frame(res), check.names = FALSE)
           # The shrunken value sits beside the MLE value and never decides which genes pass.
-          table$log2FoldChange_shrunk <- if (is.null(shrunk)) NA_real_ else shrunk$log2FoldChange
+          table$log2FoldChange_shrunk <- if (failed) NA_real_ else shrunk$log2FoldChange
+          table$shrink_type <- if (failed) "failed" else shrink_type
           table$not_host <- !host
           deg <- !is.na(table$padj) & table$padj < padj_cutoff
           if (!is.null(lfc_bar)) deg <- deg & abs(table$log2FoldChange) >= lfc_bar
