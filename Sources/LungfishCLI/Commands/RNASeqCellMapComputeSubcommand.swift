@@ -55,11 +55,13 @@ struct RNASeqCellMapComputeSubcommand: AsyncParsableCommand {
         let quiet = globalOptions.quiet
         let events = CLIEventEmitter(enabled: eventsOn, emit: printEventLine)
         events.emitStart(message: "Computing a cell map of a single-cell result.")
+        // LGE's own step lines and each line the route writes to stderr go the same way, as an info event and a human line.
+        let emit: @Sendable (String) -> Void = { line in
+            events.emitLog(.info, line)
+            if !quiet { printHumanLine(line, eventsOn: eventsOn) }
+        }
         let outcome = await runCancellingOnSIGTERM { () async throws -> String in
-            try await command.compute(launch: launch) { line in
-                events.emitLog(.info, line)
-                if !quiet { printHumanLine(line, eventsOn: eventsOn) }
-            }
+            try await command.compute(launch: launch, step: emit, log: emit)
         }
         switch outcome {
         case .success(let message):
@@ -77,16 +79,16 @@ struct RNASeqCellMapComputeSubcommand: AsyncParsableCommand {
         }
     }
 
-    /// Runs the route through `launch` and writes the cell map. `step` gets LGE's own lines.
+    /// Runs the route through `launch` and writes the cell map. `step` gets LGE's own lines and `log` each line the route writes to stderr.
     func compute(launch: @escaping RNASeqCellMapCompute.Launch, physicalMemory: UInt64 = ProcessInfo.processInfo.physicalMemory,
-                 step: (String) -> Void) async throws -> String {
+                 step: (String) -> Void, log: @escaping @Sendable (String) -> Void = { _ in }) async throws -> String {
         let startedAt = Date()
         let writer = RNASeqResultWriter(provenanceWriter: ProvenanceWriter(), stageObserver: { stage, _ in
             if stage == .tablesWritten { try ViewerExportLeaf.checkpointAfterStaging() }
         })
         let (_, summary) = try await RNASeqCellMapCompute.compute(
             .init(parent: resultURL, threads: threads, seed: seed), output: outputURL, physicalMemory: physicalMemory,
-            launch: launch, writer: writer, step: step
+            launch: launch, writer: writer, step: step, log: log
         ) { run, summary in
             envelope(run, summary: summary, startedAt: startedAt)
         }
