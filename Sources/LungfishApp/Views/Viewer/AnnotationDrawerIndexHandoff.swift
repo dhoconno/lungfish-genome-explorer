@@ -198,7 +198,7 @@ enum AnnotationDrawerIndexHandoff {
             existing.stringValue = words
             return
         }
-        let label = NSTextField(wrappingLabelWithString: words)
+        let label = FootLineLabel(wrappingLabelWithString: words)
         label.identifier = noticeIdentifier
         label.alignment = .center
         label.font = .systemFont(ofSize: 12)
