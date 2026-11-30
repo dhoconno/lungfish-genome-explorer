@@ -20,8 +20,8 @@ struct ImportRNASeqAdoptOptions: ParsableArguments {
             discussion: """
             The one input names the returned plan folder, which holds plan.json, run-record.json and the run's count \
             files, or a returned batch folder, which holds one such folder a sample as <sample>/. The counts are \
-            those the plan's route names, salmon's on the reads or by LGE's default route (STAR, then salmon -a on \
-            STAR's transcriptome alignments), STAR GeneCounts' column 2 (unstranded), featureCounts' table, or the UMI \
+            those the plan's route names, salmon's on the reads or salmon -a's on STAR's transcriptome alignments when \
+            the plan maps with STAR first, STAR GeneCounts' column 2 (unstranded), featureCounts' table, or the UMI \
             branch's count of UMIs per gene from umi_tools. A UMI sample whose layout check failed has no counts and \
             is refused in the check's words. A STARsolo plan of rnaseq solo-plan gives the filtered matrix of \
             Solo.out/Gene as one single-cell result. A batch gives one result of all its samples, and when any sample \
