@@ -129,7 +129,7 @@ Sources/LungfishKit/MiniBAMViewController.swift 1008
 Sources/LungfishKit/MiniPileupView.swift 861
 Sources/LungfishKit/OperationCenter.swift 1385
 Sources/LungfishNaoMgsUI/NaoMgsResultViewController.swift 3081
-Sources/LungfishNvdUI/NvdResultViewController.swift 3100
+Sources/LungfishNvdUI/NvdResultViewController.swift 3116
 Sources/LungfishOperations/AI/AIAssistantService.swift 893
 Sources/LungfishOperations/AI/AIToolRegistry.swift 951
 Sources/LungfishOperations/AnnotationSearchIndex.swift 1602
