@@ -406,13 +406,22 @@ enum ImportStreamCapture {
         }
     }
 
-    /// A line with `folder` rewritten to `/work`, in the plain and the slash-escaped spelling a line can hold. Both
-    /// scratch folders of the transcript tests call it.
+    /// A line with `folder` rewritten to `/work`, in the plain and the slash-escaped spelling a line can hold, and in
+    /// both spellings of a /tmp, /var or /etc folder. Foundation drops a leading /private when a command standardizes a
+    /// path, so a checkout under /private/tmp prints /tmp for the folder that the test process knows as /private/tmp.
+    /// The longer spelling goes first, since the shorter one is a tail of it. Both scratch folders of the transcript
+    /// tests call it.
     static func rewrittenToWork(_ line: String, folder: URL) -> String {
-        let escaped = folder.path.replacingOccurrences(of: "/", with: "\\/")
-        return line
-            .replacingOccurrences(of: escaped, with: "\\/work")
-            .replacingOccurrences(of: folder.path, with: "/work")
+        var spellings = [folder.path]
+        if folder.path.hasPrefix("/private/") {
+            spellings.append(String(folder.path.dropFirst("/private".count)))
+        } else if ["/tmp/", "/var/", "/etc/"].contains(where: { folder.path.hasPrefix($0) }) {
+            spellings.append("/private" + folder.path)
+        }
+        return spellings.sorted { $0.count > $1.count }.reduce(line) { text, spelling in
+            text.replacingOccurrences(of: spelling.replacingOccurrences(of: "/", with: "\\/"), with: "\\/work")
+                .replacingOccurrences(of: spelling, with: "/work")
+        }
     }
 
     // MARK: Checked-in transcripts
