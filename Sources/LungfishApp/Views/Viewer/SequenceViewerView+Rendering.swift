@@ -226,10 +226,11 @@ extension SequenceViewerView {
                 )
             } else if !frameTranslationFrames.isEmpty, let seq = cachedBundleSequence,
                       let seqRegion = cachedSequenceRegion {
+                let plan = frameTranslationPlan(bundle: bundle, chromosome: seqRegion.chromosome)
                 TranslationTrackRenderer.drawFrameTranslations(
-                    frames: frameTranslationFrames,
+                    frames: plan.frames,
                     sequence: seq, sequenceStart: seqRegion.start,
-                    contigLength: bundle.chromosomeLength(named: seqRegion.chromosome).map { Int($0) } ?? seqRegion.end,
+                    contigLength: plan.contigLength,
                     frame: frame,
                     context: context,
                     yOffset: transY,
@@ -823,6 +824,17 @@ extension SequenceViewerView {
                 drawTrackLoadingBadge(context: context, message: ReadTrackRenderer.noReferenceBadgeMessage, yOffset: rowsY + 2, tooltip: ReadTrackRenderer.noReferenceBadgeTooltip)
             }
         }
+    }
+
+    /// The reading frames the translation overlay draws for a stretch of `chromosome`, and the length of the whole
+    /// sequence they count from. A reverse frame counts from the last base, so the length is the manifest's, or the
+    /// sequence index's when the manifest lists no such sequence. With neither, only forward frames are drawn, since
+    /// they count from the first base and need no length (TRANSLATION-REVERSE-NO-LENGTH).
+    func frameTranslationPlan(bundle: ReferenceBundle, chromosome: String) -> (frames: [ReadingFrame], contigLength: Int) {
+        guard let length = bundle.chromosomeLength(named: chromosome) ?? bundle.indexedChromosomeLength(named: chromosome) else {
+            return (frameTranslationFrames.filter { !$0.isReverse }, 0)
+        }
+        return (frameTranslationFrames, Int(length))
     }
 
     /// The stateful packing portion of detached rendering. Keeping this beside

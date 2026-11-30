@@ -176,6 +176,23 @@ extension ReferenceBundle {
         chromosome(named: name)?.length
     }
 
+    /// Returns the length of a sequence as the sequence index (the `.fai`) records it, for a bundle whose manifest
+    /// lists no such chromosome.
+    ///
+    /// - Parameter name: The sequence name as the index spells it
+    /// - Returns: Length in base pairs, or nil when the bundle has no genome, its index cannot be read, or the index
+    ///   holds no such sequence
+    public func indexedChromosomeLength(named name: String) -> Int64? {
+        guard let genome = manifest.genome,
+              let reader = try? sequenceCache.reader(
+                  for: self, path: genome.path, indexPath: genome.indexPath, gzipIndexPath: genome.gzipIndexPath
+              ) else { return nil }
+        switch reader {
+        case .bgzip(let bgzipReader): return bgzipReader.fastaIndex.length(of: name).map { Int64($0) }
+        case .plain(let plainReader): return plainReader.index.length(of: name).map { Int64($0) }
+        }
+    }
+
     /// Name of the first chromosome in the bundle, read without copying every name as ``chromosomeNames`` does.
     public var firstChromosomeName: String? {
         manifest.genome?.chromosomes.first?.name
