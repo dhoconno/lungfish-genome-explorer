@@ -3,7 +3,9 @@ import Testing
 
 @Suite("IVarCodonMerger")
 struct IVarCodonMergerTests {
-    private func snp(pos: Int, ref: String, alt: String, freq: Double, dp: Int = 100, refCodon: String?, altCodon: String?) -> IVarTSVRow {
+    private func snp(
+        pos: Int, ref: String, alt: String, freq: Double, dp: Int = 100, refCodon: String?, altCodon: String?, posAA: Int? = nil
+    ) -> IVarTSVRow {
         IVarTSVRow(
             region: "MN908947.3",
             pos: pos,
@@ -24,7 +26,7 @@ struct IVarCodonMergerTests {
             refAA: nil,
             altCodon: altCodon,
             altAA: nil,
-            posAA: nil,
+            posAA: posAA,
             kind: .snp
         )
     }
@@ -112,8 +114,10 @@ struct IVarCodonMergerTests {
         #expect(result.consensus.map(\.kind) == [.single, .single])
         #expect(result.consensus.map { $0.rows[0].altFreq } == [0.295572, 0.0948601])
         #expect(result.consensus.map { $0.rows[0].totalDP } == [8898, 7432])
-        // The all-haplotypes list is not part of the fix.
-        #expect(result.allHaplotypes.map(\.positions) == [[469], [470], [469, 470]])
+        // IVAR-CODON-MERGE-EDGES part 2. POS_AA 148 and 149 are two codons, so the pair is no group and the
+        // all-haplotypes list holds each change alone. At the base the shared ALT_CODON made it a group and the list
+        // also held the pair `[469, 470]`, a haplotype of two codons.
+        #expect(result.allHaplotypes.map(\.positions) == [[469], [470]])
     }
 
     @Test("two minor changes of one codon at 0.30 and 0.04 are both kept")
@@ -174,5 +178,77 @@ struct IVarCodonMergerTests {
             let result = IVarCodonMerger.merge(rows: rows, consensusAF: 0.75, mergeAFThreshold: 0.25)
             #expect(result.consensus.map(\.positions) == [[100], [101]], "frequencies \(first) and \(second)")
         }
+    }
+
+    // MARK: IVAR-CODON-MERGE-EDGES (BIO-c)
+    //
+    // (1) A group merges only when every member is above Consensus AF and sum(AF) - (n - 1) > 0.5, so the
+    // frequencies prove that most reads carry every change. (2) A group is one codon: the same POS_AA and feature
+    // where the rows have them, else the same REF_CODON. ALT_CODON alone never groups. (3) The all-haplotypes
+    // list also holds a change that is alone in its codon.
+
+    @Test("at Consensus AF 0.3, changes at 0.31 and 0.32 in one codon stay two records")
+    func minorPairAboveALowConsensusAFStaysApart() throws {
+        let rows = [
+            snp(pos: 100, ref: "G", alt: "A", freq: 0.31, refCodon: "GCT", altCodon: "ACT"),
+            snp(pos: 101, ref: "C", alt: "T", freq: 0.32, refCodon: "GCT", altCodon: "ATT"),
+        ]
+        let result = IVarCodonMerger.merge(rows: rows, consensusAF: 0.3, mergeAFThreshold: 0.25)
+        // At the base both were above 0.3, so they merged into one record at 0.31, although no read need carry both.
+        #expect(result.consensus.map(\.positions) == [[100], [101]])
+        #expect(result.consensus.map(\.kind) == [.single, .single])
+    }
+
+    @Test("at Consensus AF 0.5, changes at 0.6 and 0.6 stay apart, and at 0.8 and 0.8 they merge")
+    func lowConsensusAFMergesOnlyWhenMostReadsCarryBoth() throws {
+        let apart = [
+            snp(pos: 100, ref: "G", alt: "A", freq: 0.6, refCodon: "GCT", altCodon: "ACT"),
+            snp(pos: 101, ref: "C", alt: "T", freq: 0.6, refCodon: "GCT", altCodon: "ATT"),
+        ]
+        #expect(IVarCodonMerger.merge(rows: apart, consensusAF: 0.5, mergeAFThreshold: 0.25).consensus.count == 2)
+        let together = [
+            snp(pos: 100, ref: "G", alt: "A", freq: 0.8, refCodon: "GCT", altCodon: "ACT"),
+            snp(pos: 101, ref: "C", alt: "T", freq: 0.8, refCodon: "GCT", altCodon: "ATT"),
+        ]
+        let merged = IVarCodonMerger.merge(rows: together, consensusAF: 0.5, mergeAFThreshold: 0.25)
+        #expect(merged.consensus.map(\.positions) == [[100, 101]])
+    }
+
+    @Test("two near-fixed changes in two codons that share one ALT_CODON stay two records")
+    func sharedAltCodonInTwoCodonsDoesNotGroup() throws {
+        let byPosAA = [
+            snp(pos: 469, ref: "C", alt: "A", freq: 0.98, refCodon: "AAC", altCodon: "AAA", posAA: 148),
+            snp(pos: 470, ref: "C", alt: "A", freq: 0.97, refCodon: "CAA", altCodon: "AAA", posAA: 149),
+        ]
+        let first = IVarCodonMerger.merge(rows: byPosAA, consensusAF: 0.75, mergeAFThreshold: 0.25)
+        // At the base the shared ALT_CODON AAA grouped them, and they merged into `469 CC>AA`.
+        #expect(first.consensus.map(\.positions) == [[469], [470]])
+        let byRefCodon = byPosAA.map { row in
+            snp(pos: row.pos, ref: row.ref, alt: row.alt, freq: row.altFreq, refCodon: row.refCodon, altCodon: row.altCodon)
+        }
+        let second = IVarCodonMerger.merge(rows: byRefCodon, consensusAF: 0.75, mergeAFThreshold: 0.25)
+        #expect(second.consensus.map(\.positions) == [[469], [470]])
+    }
+
+    @Test("two changes with one POS_AA and feature are one codon and merge")
+    func samePosAAAndFeatureGroup() throws {
+        let rows = [
+            snp(pos: 100, ref: "G", alt: "A", freq: 0.98, refCodon: "GCT", altCodon: "ACT", posAA: 34),
+            snp(pos: 101, ref: "C", alt: "T", freq: 0.97, refCodon: "GCT", altCodon: "ATT", posAA: 34),
+        ]
+        let result = IVarCodonMerger.merge(rows: rows, consensusAF: 0.75, mergeAFThreshold: 0.25)
+        #expect(result.consensus.map(\.positions) == [[100, 101]])
+    }
+
+    @Test("a change alone in its codon is also in the all-haplotypes list")
+    func singleChangeIsInTheAllHaplotypesList() throws {
+        let rows = [
+            snp(pos: 100, ref: "G", alt: "A", freq: 0.95, refCodon: "GCT", altCodon: "ACT"),
+            snp(pos: 200, ref: "C", alt: "T", freq: 0.40, refCodon: nil, altCodon: nil),
+        ]
+        let result = IVarCodonMerger.merge(rows: rows, consensusAF: 0.75, mergeAFThreshold: 0.25)
+        // At the base a group of one went to the primary list only, so this list was empty.
+        #expect(result.allHaplotypes.map(\.positions) == [[100], [200]])
+        #expect(result.allHaplotypes.map(\.kind) == [.single, .single])
     }
 }
