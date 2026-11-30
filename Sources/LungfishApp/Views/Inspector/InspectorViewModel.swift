@@ -107,6 +107,10 @@ public final class InspectorViewModel {
     /// tab of its own and which is never kept as its pick (INSP-WINDOW-TAB-BECOMES-PICK). A person's pick, the item's
     /// kept entry or the next visit ends it.
     @ObservationIgnored var windowFallbackTab: InspectorTab?
+    /// Whether the tab ``applyPersonTab()`` shows has shown in this visit, and whether the app set Selected Item in it.
+    /// After either, ``reconcileSelectedTab()`` no longer moves onto it (INSP-RECONCILE-SELECTED-TAB-REAPPLIES-KEPT-TAB).
+    @ObservationIgnored var personTabShownInVisit = false
+    @ObservationIgnored var appSetSelectedItemInVisit = false
     /// The item on show and its read of the store (`InspectorViewController+ViewMemory.swift`).
     @ObservationIgnored var viewMemoryVisit: InspectorViewMemoryVisit?
     /// The item each URL read last in the session, so a return applies its kept view at once while the read runs again
@@ -119,6 +123,7 @@ public final class InspectorViewModel {
         appSetsTab = true
         selectedTab = tab
         appSetsTab = false
+        if tab == .selectedItem { appSetSelectedItemInVisit = true }
     }
 
     /// Sets the tab the content opens on, then shows the tab the person picked or kept for the item when the content
@@ -129,7 +134,9 @@ public final class InspectorViewModel {
     }
 
     /// Moves ``selectedTab`` back onto a listed tab when the current one stops
-    /// being available, then onto the item's kept tab once the content offers it.
+    /// being available, then onto the item's kept tab once the content offers it,
+    /// only until that tab has shown once in the visit and never after the app set
+    /// Selected Item (INSP-RECONCILE-SELECTED-TAB-REAPPLIES-KEPT-TAB).
     ///
     /// ``availableTabs`` is derived from ``contentMode``, the AI setting, and
     /// whether an alignment document is loaded, so any of those changing can
@@ -137,6 +144,7 @@ public final class InspectorViewModel {
     /// wherever those inputs change.
     func reconcileSelectedTab() {
         if !availableTabs.contains(selectedTab) { setAppTab(availableTabs.first ?? .bundle) }
+        guard !personTabShownInVisit, !appSetSelectedItemInVisit else { return }
         applyPersonTab()
     }
 

@@ -73,9 +73,10 @@ extension InspectorViewModel {
     /// Shows the tab the person picked or kept for the item, or else the window's fallback, once the content offers it.
     /// A kept Selected Item tab whose selection was not kept leaves the content's tab, with no line (VS U7).
     func applyPersonTab() {
-        guard let tab = personTab ?? windowFallbackTab, tab != shownTab, availableTabs.contains(tab) else { return }
+        guard let tab = personTab ?? windowFallbackTab, availableTabs.contains(tab) else { return }
         if tab == .selectedItem, !selectedItemShowsASelection { return }
-        setAppTab(tab)
+        if tab != shownTab { setAppTab(tab) }
+        personTabShownInVisit = true
     }
 
     /// Keeps the Inspector's view for the item on show, in the store and never in the bundle. A view equal to the
@@ -101,6 +102,8 @@ extension InspectorViewModel {
         applyingViewMemory = true
         personTab = nil
         windowFallbackTab = nil
+        personTabShownInVisit = false
+        appSetSelectedItemInVisit = false
         shownSamplesExpanded = true
         shownReadStyleSubsection = .alignment
         guard let url else {
@@ -153,6 +156,7 @@ extension InspectorViewModel {
         shownReadStyleSubsection = ReadStyleViewSubsection(rawValue: kept.readStyleSubsection) ?? .alignment
         personTab = kept.tab.flatMap(InspectorTab.init(rawValue:))
         windowFallbackTab = nil // the item's kept view wins over the window's tab
+        personTabShownInVisit = false // the kept tab has not shown in this visit yet
         applyPersonTab()
         applyingViewMemory = false
     }
