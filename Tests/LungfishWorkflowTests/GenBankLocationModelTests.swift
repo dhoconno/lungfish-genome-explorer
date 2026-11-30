@@ -235,7 +235,6 @@ final class GenBankLocationModelTests: XCTestCase {
     func testCase4ANestedComplementedJoinIsStoredInReadingOrder() throws {
         let feature = try readFeature("join(complement(join(2..4,7..9)),12..14)", circular: false)
         XCTAssertEqual(feature.intervals.map(\.strand), [.reverse, .reverse, .forward])
-        XCTExpectFailure("X1-4: the base keeps the inner join's written order, 2..4 then 7..9")
         XCTAssertEqual(feature.intervals.map(\.start), [6, 1, 11])
     }
 
