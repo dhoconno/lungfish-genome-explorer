@@ -608,6 +608,9 @@ class GateBehaviorTests(unittest.TestCase):
         self.assertEqual(evidence["classBound"]["unrun"], [])
         named = "LungfishIntegrationTests.AlphaHangTests ran out of its 2 s bound in " + SERIAL_TESTS[0]
         self.assertIn(named, evidence["errors"][0])
+        # GATE-TIMEOUT-NAMES-CASE. The runner read the start of the case it killed and says how long it had run.
+        self.assertEqual(list(hung["runningCases"]), [SERIAL_TESTS[0]])
+        self.assertRegex(evidence["errors"][0], re.escape(named) + r" \(running for [0-9.]+ s\) and was killed")
         self.assertIn("GATE CLASS TIMEOUT: " + named, result.stdout)
         self.assertLess(result.stdout.index("GATE CLASS TIMEOUT"), result.stdout.index("GATE FAIL"))
         self.assert_stand_in_gone(child)
@@ -896,6 +899,8 @@ class FullTierBundleTests(unittest.TestCase):
         self.assertEqual((after["bundle"], after["passed"]), ("LungfishCLITests", True))
         self.assertEqual(evidence["bundleBound"]["timedOut"], ["LungfishAppTests"])
         self.assertIn("LungfishAppTests ran out of its 2 s bound in " + BUNDLED_TESTS[0], evidence["errors"][0])
+        self.assertRegex(evidence["errors"][0], re.escape("LungfishAppTests ran out of its 2 s bound in "
+                                                          + BUNDLED_TESTS[0]) + r" \(running for [0-9.]+ s\) and was killed")
 
     def test_a_bundle_that_would_start_after_the_budget_is_spent_is_named_unrun(self):
         _, status, evidence = run_gate_in_process("bundle_hang", "full", "", full_tier_bundle=TWO_BUNDLES,
