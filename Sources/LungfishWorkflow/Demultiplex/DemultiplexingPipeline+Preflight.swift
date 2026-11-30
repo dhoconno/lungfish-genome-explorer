@@ -152,10 +152,15 @@ extension DemultiplexingPipeline {
     /// or more of the kit's barcodes. The dialog shows Keep Unchecked Samples with that engine exactly then, for any input
     /// it was given, so the box reaches every run there that `--keep-unchecked-samples` reaches. A kit the engine cannot
     /// match is refused for that first, so it is not one this refuses. The caller passes the config without the opt-in.
+    /// An input whose names cannot be read here, such as a virtual bundle whose reads are made only at run time, counts as
+    /// one it can refuse, since preflight reads the made file (DEMUX-EXACT-BARE-NAMES-BOX-UNREADABLE-INPUT). The box stays off.
     public func exactBareCanRefuseReadNames(config: DemultiplexConfig) async -> Bool {
         guard supportsExactBareBarcodeDemux(config) else { return false }
+        let inputFASTQ = resolveInputFASTQ(config.inputURL)
+        guard let names = await DemultiplexSearchRouteOwner.probedNames(of: inputFASTQ, kit: config.barcodeKit),
+              !names.isEmpty else { return true }
         do {
-            try await requireBarcodesOutsideReadNames(config: config, inputFASTQ: resolveInputFASTQ(config.inputURL))
+            try await requireBarcodesOutsideReadNames(config: config, inputFASTQ: inputFASTQ)
             return false
         } catch {
             return true

@@ -139,8 +139,8 @@ extension FASTQOperationDialogState {
 
     /// Whether the dialog shows Keep Unchecked Samples: with Cutadapt, exactly when preflight's predicate says it can
     /// refuse the chosen kit (`DemultiplexingPipeline.chanceCheckCanRefuseKit`), with Exact Bare Barcode, exactly when it
-    /// says the read names of a chosen input carry the kit's barcodes (`exactBareCanRefuseReadNames`), and only for the
-    /// settings it was asked.
+    /// says the read names of a chosen input carry the kit's barcodes or cannot be read (`exactBareCanRefuseReadNames`), and
+    /// only for the settings it was asked.
     var showsDemultiplexKeepUncheckedSamples: Bool {
         (demultiplexEngine == .cutadapt || demultiplexEngine == .exactBareBarcode) && demultiplexChanceCheck.canRefuse
             && demultiplexChanceCheck.answered == demultiplexChanceCheckSettings
