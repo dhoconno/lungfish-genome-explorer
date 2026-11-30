@@ -34,4 +34,23 @@ final class ClassifierExtractionErrorRebuildWordsTests: XCTestCase {
         XCTAssertTrue(Self.refusal.contains("Run \(command), then extract again."), Self.refusal)
         XCTAssertTrue(Self.notice.contains("Run \(command), then open the result again."), Self.notice)
     }
+
+    // MARK: - TAXTRIAGE-REBUILD-SECOND-REFUSAL
+
+    /// The sentence before the command. The rebuild gives a file only to the sample whose name it starts with, then a dot,
+    /// underscore or hyphen, so a sample whose own BAM holds its name in another case or in the middle has no BAM after it.
+    private static let rename = "If sample 'S1' has its own BAM in the minimap2 folder under a name that holds 'S1' in "
+        + "another case or in the middle, first rename that file to begin with 'S1' and then a dot, underscore or hyphen."
+
+    /// Both words say to rename such a file before they name the command, so the person does not meet a second refusal,
+    /// `bamNotFound`, after following the first one. Red before the fix, whose words go from the first sentence to the command.
+    func testTheWordsSayToRenameABAMTheRebuildNoLongerFitsBeforeTheCommand() {
+        let opening = "This result's database was built by a version of Lungfish before 2026.11.6, so the BAM it records for "
+            + "sample 'S1', S1_2.bam, may be another sample's."
+        let command = "`lungfish-cli build-db taxtriage \"/Volumes/Lab/TaxTriage run 7\" --force --no-cleanup`"
+        XCTAssertEqual(
+            Self.refusal, opening + " No reads were extracted. " + Self.rename + " Run \(command), then extract again."
+        )
+        XCTAssertEqual(Self.notice, opening + " " + Self.rename + " Run \(command), then open the result again.")
+    }
 }
