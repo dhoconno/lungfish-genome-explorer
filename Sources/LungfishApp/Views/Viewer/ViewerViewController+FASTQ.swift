@@ -5,6 +5,7 @@
 import AppKit
 import LungfishCore
 import LungfishIO
+import LungfishWorkflow
 import os.log
 
 private let logger = Logger(subsystem: LogSubsystem.app, category: "ViewerViewController")
@@ -102,6 +103,19 @@ extension ViewerViewController {
         syncDemuxConfigToController()
         currentFASTQDatasetURL = fastqURL
 
+        // A demultiplexed sample whose barcode the run folder's record names within chance says so on the status line,
+        // which shows the sample's record, in the words of the run's Operations row (DEMUX-CHANCE-ONE-READ-SAMPLES).
+        if let bundleURL = fastqSourceURL,
+           case .demuxedVirtual(let barcodeID, _, _, _, _)? = fastqDerivativeManifest?.payload {
+            Task { [weak self, weak controller] in
+                let line = await Task.detached {
+                    ViewerViewController.sampleChanceLine(bundleURL: bundleURL, barcodeID: barcodeID)
+                }.value
+                guard let line, let self, let controller, self.fastqDatasetController === controller else { return }
+                controller.updateOperationStatus(line)
+            }
+        }
+
         // Post notification for inspector (includes metadata if available)
         var userInfo: [String: Any] = ["statistics": statistics]
         if let sra = sraRunInfo { userInfo["sraRunInfo"] = sra }
@@ -130,6 +144,20 @@ extension ViewerViewController {
 
         logger.info("displayFASTQDataset: Showing dashboard with \(statistics.readCount) reads")
         return true
+    }
+
+    /// The floor's line for `barcodeID`, a sample of a demultiplex run, from the record of the run folder that holds
+    /// `bundleURL`, in the words of the run's Operations row (`FASTQDemultiplexChanceNotice.floorNotice(for:)`), or nil
+    /// when the record does not name the barcode within chance, holds no `chanceFloor` block or cannot be read. It reads a
+    /// file, so a caller runs it off the main actor.
+    nonisolated static func sampleChanceLine(bundleURL: URL, barcodeID: String) -> String? {
+        guard let envelope = try? ProvenanceEnvelopeReader.loadCanonical(from: bundleURL.deletingLastPathComponent()),
+              case .dictionary(let floor)? = envelope.options.explicit["chanceFloor"],
+              case .dictionary(let within)? = floor["barcodesWithinChance"],
+              case .integer(let readCount)? = within[barcodeID] else { return nil }
+        var null = DemultiplexChanceFloor.Null.randomBases
+        if case .string(let raw)? = floor["null"], let named = DemultiplexChanceFloor.Null(rawValue: raw) { null = named }
+        return DemultiplexChanceWords.withinChanceSummary([(barcodeID: barcodeID, readCount: readCount)], null: null)
     }
 
     /// What the dashboard leaves on the viewer goes with it. The surface calls this on every removal.

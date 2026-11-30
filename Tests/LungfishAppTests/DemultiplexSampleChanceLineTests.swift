@@ -137,4 +137,16 @@ final class DemultiplexSampleChanceLineTests: XCTestCase {
             "the sample's view shows the floor's line: \(dashboardWords().filter { !$0.isEmpty })"
         )
     }
+
+    /// The control, added with the fix: a sample of the same run whose barcode the record does not name gets no line, and
+    /// a sample folder with no record gets none.
+    func testASampleTheRecordDoesNotNameGetsNoLine() throws {
+        try writeRunRecord()
+        let sample = try makeSample("D701")
+
+        XCTAssertNil(ViewerViewController.sampleChanceLine(bundleURL: sample.bundle, barcodeID: "D701"))
+        XCTAssertEqual(ViewerViewController.sampleChanceLine(bundleURL: sample.bundle, barcodeID: "D703"), Self.d703Line)
+        let elsewhere = root.appendingPathComponent("no-record/D703.lungfishfastq", isDirectory: true)
+        XCTAssertNil(ViewerViewController.sampleChanceLine(bundleURL: elsewhere, barcodeID: "D703"))
+    }
 }
