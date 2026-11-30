@@ -81,9 +81,10 @@ extension ViewportHost {
                 self?.removeResetLine()
                 _ = adopter?.restoreViewMemory(start.view, dataChanged: false)
                 // The view the reset shows is the start from now on, as the reference and genotype viewers re-base
-                // theirs, so a restore that cannot give back the start exactly still leaves the item off (VS-INSP).
-                if let adopter { start.view = adopter.captureViewMemory() }
+                // theirs, so a restore that cannot give back the start exactly still leaves the item off (VS-INSP). The
+                // adopter announces first, since one that finishes its restore there has its view only afterwards.
                 adopter?.announceViewMemory()
+                if let adopter { start.view = adopter.captureViewMemory() }
             },
             announce: { [weak adopter] in adopter?.announceViewMemory() },
             differs: { [weak adopter] in adopter.map { $0.captureViewMemory() != start.view } ?? false })
