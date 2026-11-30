@@ -348,7 +348,7 @@ public class ReferenceBundleViewportController: NSViewController, SampleMetadata
             // A sort or a filter of the list emits the selected row again. The contig already shown keeps its zoom.
             guard self.contigTableView.rowIdentity(for: row) != self.displayedContigRowIdentity else { return }
             self.displaySelectedContig(row)
-            self.notePersonsPick()
+            if self.displayedContigRowIdentity != nil { self.notePersonsPick() } // a placeholder shows no row, so it is no pick
         }
         contigTableView.onSelectionCleared = { [weak self] in
             guard let self, !self.isReplacingMappingRows else { return }
