@@ -60,6 +60,21 @@ final class ReferenceSetGTFTranscriptIDTests: XCTestCase {
         XCTAssertTrue(words.hasPrefix("Line 7 of the annotation (feature type CDS) has an empty or missing transcript_id"), words)
     }
 
+    /// Each type of the list is refused at its line, and the list holds no gene-level type (W9-3 review, SF1).
+    func testEveryTranscriptLineTypeWithAnEmptyTranscriptIDIsRefused() async throws {
+        XCTAssertEqual(ReferenceSetAnnotationReader.transcriptLineTypes, [
+            "transcript", "exon", "CDS", "UTR", "5UTR", "3UTR", "five_prime_utr", "three_prime_utr", "start_codon", "stop_codon",
+        ])
+        let line = "chr1\tt\texon\t21\t30\t.\t+\t.\tgene_id \"G1\"; transcript_id \"T1\";"
+        for type in ReferenceSetAnnotationReader.transcriptLineTypes.sorted() {
+            let broken = ReferenceSetOwnerTests.annotation.replacingOccurrences(
+                of: line, with: "chr1\tt\t\(type)\t21\t30\t.\t+\t.\tgene_id \"G1\"; transcript_id \"\";")
+            XCTAssertNotEqual(broken, ReferenceSetOwnerTests.annotation)
+            let words = try await refusal(of: broken, deriver: StandInTranscriptDeriver())
+            XCTAssertTrue(words.hasPrefix("Line 5 of the annotation (feature type \(type)) has an empty or missing transcript_id"), "\(type): \(words)")
+        }
+    }
+
     /// RefSeq writes `transcript_id ""` on a gene line and the set build already drops it, so a gene line stays no refusal.
     func testAGeneLineWithAnEmptyTranscriptIDStillBuilds() async throws {
         let line = "chr1\tt\tgene\t1\t30\t.\t+\t.\tgene_id \"G1\"; gene_name \"Alpha\"; gene_biotype \"protein_coding\";"
