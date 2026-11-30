@@ -65,8 +65,8 @@ final class AffectedResultsAFF2HandoffRowsTests: XCTestCase {
         )
         XCTAssertEqual(
             row.whatToDo,
-            "Run ONT Fluidigm Sample Split again with this version. It says how many reads held joined amplicons and cuts "
-                + "each sequence beside the barcode that named its sample."
+            "Run ONT Fluidigm Sample Split again with this version, which says how many reads held joined amplicons and "
+                + "cuts each sequence beside the barcode that named its sample."
         )
     }
 

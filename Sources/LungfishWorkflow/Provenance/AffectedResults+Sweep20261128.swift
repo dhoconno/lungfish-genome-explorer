@@ -103,8 +103,8 @@ extension AffectedResults {
             backlogID: "FLUIDIGM-CHIMERA-INSERT", kinds: [.ontFluidigmSampleSplit], firstBuild: 2428, lastBuild: 15288,
             sentence: "If a read of this run held two amplicons both read from the reverse strand, the version that made it "
                 + "could put one amplicon's sequence in another sample's bundle.",
-            whatToDo: "Run ONT Fluidigm Sample Split again with this version. It says how many reads held joined amplicons and "
-                + "cuts each sequence beside the barcode that named its sample.",
+            whatToDo: "Run ONT Fluidigm Sample Split again with this version, which says how many reads held joined amplicons "
+                + "and cuts each sequence beside the barcode that named its sample.",
             fixCommit: "c5a8bd057"
         ),
         // FLD-BIO (EXACT-BARE-FLUIDIGM-TAGS). Exact Bare Barcode, from 4389cd101 (2135), searched the whole read, and CS1 holds
