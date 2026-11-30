@@ -155,8 +155,9 @@ extension AffectedResults {
                 + "indexes with one Distance at 0, or it set aside reads that fit two barcodes equally, the version that ran "
                 + "it could put reads in the wrong sample or in Unassigned, take a real sample for chance matches, or "
                 + "overcount the reads of paired input it sent to Unassigned.",
-            whatToDo: "If so, run Demultiplex Barcodes again with this version, then redo what was made from its sample "
-                + "files, such as mappings, assemblies and counts.",
+            whatToDo: "If so, run Demultiplex Barcodes again with this version and redo what was made from its sample "
+                + "files, such as mappings, assemblies and counts, but if the input was paired and only the last case "
+                + "holds, only the Unassigned count was wrong and the sample files are right.",
             fixCommit: "c579cd0a9"
         ),
         // Lane AFF3, review W8-6 ruling 4.1 (a). 6a39102ac (13070) merged a codon's changes when each was above Consensus AF,
