@@ -141,6 +141,9 @@ extension ViewSwitchViewStateTests {
         ("NVD", "VS-RESET-NVD"), ("TaxTriage", "VS-RESET-TAXTRIAGE"),
     ]
 
+    /// The kinds whose rows come in after the show, so the loop reads their start once the late restore has run.
+    static let kindsWithALateStart: Set<String> = ["NVD", "TaxTriage"]
+
     /// For each kind that keeps a view: off at a first visit, on after a person's change, and off again after Reset
     /// View, which shows the starting view. A declared kind must still fail one of these checks.
     func testResetViewIsEnabledOnlyWhileTheViewDiffersFromItsStartOnEveryKindThatKeepsAView() async throws {
@@ -157,6 +160,13 @@ extension ViewSwitchViewStateTests {
             harness.keepViews(in: loadedStore())
             try await show(fixture, in: harness, driver: driver)
             let inspector = harness.split.inspectorController!
+            if Self.kindsWithALateStart.contains(driver.kind) {
+                // These kinds load after the show, and the late restore takes the start once its rows are in
+                // (INSP-ROUTES-NVD-TAXTRIAGE-READ-BEFORE-LATE-APPLY), so the start is read once the view has settled.
+                _ = await waitUntil(budget: .lookup, pollInterval: .milliseconds(25)) {
+                    !inspector.openViewDiffersFromItsStart
+                }
+            }
             let start = try driver.read(in: harness)
             var failed: [String] = []
             if inspector.openViewDiffersFromItsStart { failed.append("a first visit shows its starting view") }
