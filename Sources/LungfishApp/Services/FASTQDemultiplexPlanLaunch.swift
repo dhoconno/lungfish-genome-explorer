@@ -184,8 +184,9 @@ struct FASTQDemultiplexPlanLaunch {
             state.demultiplexEngine = .headerIndex
         }
         switch step.barcodeLocation {
-        case .fivePrime: state.demultiplexLocation = "5prime"
-        case .threePrime: state.demultiplexLocation = "3prime"
+        // The Location picker's own tags, which the chance caption reads too. The CLI takes them as `--location`.
+        case .fivePrime: state.demultiplexLocation = "fiveprime"
+        case .threePrime: state.demultiplexLocation = "threeprime"
         case .bothEnds: state.demultiplexLocation = "bothends"
         }
         state.demultiplexErrorRate = step.errorRate
