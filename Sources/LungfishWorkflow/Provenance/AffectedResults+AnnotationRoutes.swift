@@ -84,6 +84,12 @@ extension AffectedResults {
         return envelope.argv.contains("--source-bundle") || envelope.argv.contains("--bundle")
     }
 
+    /// Whether the extraction `envelope` records asked for the exons of a feature to be joined (`concatenate_exons`).
+    static func askedForJoinedExons(_ envelope: ProvenanceEnvelope) -> Bool {
+        if case .boolean(let asked)? = extractionOption("concatenate_exons", in: envelope) { return asked }
+        return envelope.argv.contains("--concatenate-exons")
+    }
+
     /// Whether `envelope`, a record of `lungfish variants call`, holds an iVar step that was given no annotation file, so codon
     /// merging was off (`ViralVariantCallingPipeline.ivarVariantArguments` adds `-g` only when the GFF export returned a file).
     /// A reference with no annotations runs the same way, so the row says "If".
