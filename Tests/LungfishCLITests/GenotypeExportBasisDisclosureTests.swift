@@ -116,6 +116,35 @@ final class GenotypeExportBasisDisclosureTests: XCTestCase {
         )
     }
 
+    /// N is what the Excel export carries: the latest assignment of each
+    /// sample, locus and slot with a valid label, at a locus the manual
+    /// haplotype index knows. A repeated key and an unknown locus add nothing.
+    func testManualHaplotypeLineCountsWhatTheExcelExportCarries() throws {
+        typealias Warning = GenotypeExportManualHaplotypeWarningTests
+        let root = try TestTempDirectory.make(prefix: "manual-haplotype-line-count")
+        defer { TestTempDirectory.cleanup(root) }
+        let assignments: [ManualHaplotypeAssignment] = [
+            .init(sample: "S1", locus: "MHC-A", slot: .h1, label: "M1A",
+                  colorTokenIndex: 1, diagnosticAlleles: [], notes: ""),
+            .init(sample: "S1", locus: "MHC-A", slot: .h1, label: "M1B",
+                  colorTokenIndex: 2, diagnosticAlleles: [], notes: ""),
+            .init(sample: "S2", locus: "MHC-DR", slot: .h1, label: "M9",
+                  colorTokenIndex: 3, diagnosticAlleles: [], notes: ""),
+            .init(sample: "S2", locus: "MHC-B", slot: .h2, label: "M2",
+                  colorTokenIndex: 4, diagnosticAlleles: [], notes: ""),
+        ]
+        let bundle = try Warning.makeGenotypeOnlyBundle(in: root, assignments: assignments)
+        let loaded = try loadResultAndSidecar(bundle)
+        let line = try XCTUnwrap(GenotypeExportBasisDisclosure.manualHaplotypeLine(
+            for: loaded.result, sidecar: loaded.sidecar, route: GenotypeExportBasisDisclosure.delimitedRoute
+        ))
+        XCTAssertTrue(line.contains("2 manual haplotype assignments."), line)
+        let carried = try GenotypeExportCallFixtures.workbookCalls(of: bundle)
+            .flatMap { [$0.h1.effective, $0.h2.effective] }
+            .filter { !$0.isEmpty }
+        XCTAssertEqual(carried.count, 2, "N in the line is the number of slots the workbook fills")
+    }
+
     private func loadResultAndSidecar(
         _ bundle: URL
     ) throws -> (result: ONTGenotypeResultBundleData, sidecar: GenotypeAnnotationSidecar) {
