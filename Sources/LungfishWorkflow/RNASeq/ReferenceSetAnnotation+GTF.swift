@@ -70,8 +70,14 @@ struct ReferenceSetGTFFeature {
 }
 
 extension ReferenceSetAnnotationReader {
+    /// The feature types that belong to a transcript, so each needs its `transcript_id`. A gene line has none by design.
+    static let transcriptLineTypes: Set<String> = [
+        "transcript", "exon", "CDS", "UTR", "5UTR", "3UTR", "five_prime_utr", "three_prime_utr", "start_codon", "stop_codon",
+    ]
+
     /// The first pass: the genes, the sequence names, the dropped features, and the genes, contigs and strands each
-    /// transcript id names.
+    /// transcript id names. It refuses the first line of a transcript with no transcript id, since genes.tsv would count the
+    /// line and gffread would write no record for it.
     static func scanGTF(_ url: URL, into read: inout ReferenceSetAnnotationRead) throws -> Scan {
         var scan = Scan()
         var seenNames = Set<String>()
@@ -85,6 +91,11 @@ extension ReferenceSetAnnotationReader {
             guard !geneID.isEmpty else {
                 read.dropped.append("\(feature.contig)\t\(feature.type)\t\(feature.start)\t\(feature.end)")
                 return
+            }
+            if feature.transcript.isEmpty, transcriptLineTypes.contains(feature.type) {
+                throw ReferenceSetError.invalidRequest(
+                    "Line \(lineNumber) of the annotation (feature type \(feature.type)) has an empty or missing transcript_id, "
+                    + "so the set was not built. Give that line the id of its transcript or remove it, then build the set again.")
             }
             let gene = scan.genes[geneID] ?? Gene(contig: feature.contig, firstLine: lineNumber)
             scan.genes[geneID] = gene
