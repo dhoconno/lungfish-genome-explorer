@@ -289,7 +289,11 @@ extension SequenceExtractionBundleBuilder {
                 trackLogger.info("buildBundle: Extracted \(variantCount) variants for track \(sourceTrack.id)")
             } catch {
                 trackLogger.warning("buildBundle: Variant extraction failed for track \(sourceTrack.id, privacy: .public) (non-fatal): \(error.localizedDescription)")
-                copyFailed.append(AnnotationDatabase.LeftOutTrack(id: sourceTrack.id, name: sourceTrack.name))
+                // A variant database a newer version of Lungfish made is refused by the reader, so the words say to update.
+                copyFailed.append(AnnotationDatabase.LeftOutTrack(
+                    id: sourceTrack.id, name: sourceTrack.name,
+                    madeByNewerVersion: AnnotationDatabase.isNewerSchema(error) ? true : nil, isVariantTrack: true
+                ))
             }
         }
         return (variantTracks, copyFailed)

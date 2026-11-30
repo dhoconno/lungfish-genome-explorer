@@ -21,25 +21,34 @@ extension AnnotationDatabase {
         /// Lungfish writes, so the fix is to update Lungfish and not to import again. Nil for every other reason, and
         /// absent from the JSON of runs that never wrote it.
         public let madeByNewerVersion: Bool?
+        /// True for a variant track, which an extraction leaves out when its database cannot be read or its copy fails, so
+        /// the words call it a variant track with variants and not an annotation track with annotations. Nil for an
+        /// annotation track, and absent from the JSON of runs that never wrote it.
+        public let isVariantTrack: Bool?
 
-        public init(id: String, name: String, madeByNewerVersion: Bool? = nil) {
+        public init(id: String, name: String, madeByNewerVersion: Bool? = nil, isVariantTrack: Bool? = nil) {
             self.id = id
             self.name = name
             self.madeByNewerVersion = madeByNewerVersion
+            self.isVariantTrack = isVariantTrack
         }
 
         /// One line for this track, in the drawer's words (`AnnotationDrawerIndexHandoff.trackNotInTableLine`).
         /// `place` names what the route wrote, such as "file", "bundle" or "table".
         public func line(notIn place: String) -> String {
             let matter = madeByNewerVersion == true ? "was made by a newer version of Lungfish" : "is missing or cannot be read"
-            return "\(name): its annotation database \(matter), so its annotations are not in this \(place)."
+            let variant = isVariantTrack == true
+            return "\(name): its \(variant ? "variant" : "annotation") database \(matter), "
+                + "so its \(variant ? "variants" : "annotations") are not in this \(place)."
         }
 
         /// This track as `convert` words it when it read several bundles, followed by the bundle it is missing from,
         /// so two bundles that each lack a track of one name stay two names. It is the form the app's batch export
         /// uses for a file, "name (file)".
         public func named(inBundle bundle: String) -> LeftOutTrack {
-            LeftOutTrack(id: id, name: "\(name) (\(bundle))", madeByNewerVersion: madeByNewerVersion)
+            LeftOutTrack(
+                id: id, name: "\(name) (\(bundle))", madeByNewerVersion: madeByNewerVersion, isVariantTrack: isVariantTrack
+            )
         }
     }
 
@@ -112,10 +121,18 @@ extension AnnotationDatabase {
     }
 
     /// Whether `error` is the reader's refusal of a database whose `schema_version` is newer than the one it reads
-    /// ("Unsupported schema_version 99; expected 4"). An older schema and every other reason are not.
-    private static func isNewerSchema(_ error: Error) -> Bool {
-        guard case AnnotationDatabaseError.invalidSchema(let message) = error,
-              message.hasPrefix("Unsupported schema_version") else { return false }
+    /// ("Unsupported schema_version 99; expected 4"), whether the annotation reader or the variant reader refused it. An
+    /// older schema and every other reason are not.
+    public static func isNewerSchema(_ error: Error) -> Bool {
+        let message: String
+        if case AnnotationDatabaseError.invalidSchema(let found) = error {
+            message = found
+        } else if case VariantDatabaseError.invalidSchema(let found) = error {
+            message = found
+        } else {
+            return false
+        }
+        guard message.hasPrefix("Unsupported schema_version") else { return false }
         let numbers = message.split { !$0.isNumber }.compactMap { Int($0) }
         return numbers.count == 2 && numbers[0] > numbers[1]
     }
@@ -153,10 +170,11 @@ extension AnnotationDatabase {
             guard !tracks.isEmpty else { return nil }
             let parts = kinds(tracks).map { kind -> String in
                 let one = kind.tracks.count == 1
+                let noun = kind.variant ? "variant" : "annotation"
                 let lead = one
-                    ? "1 annotation track is not in this \(place), because its annotation database \(matter(kind.newer, one))"
-                    : "\(kind.tracks.count) annotation tracks are not in this \(place), because their annotation databases \(matter(kind.newer, one))"
-                return "\(lead): \(names(kind.tracks)). \(fix(kind.newer))"
+                    ? "1 \(noun) track is not in this \(place), because its \(noun) database \(matter(kind.newer, one))"
+                    : "\(kind.tracks.count) \(noun) tracks are not in this \(place), because their \(noun) databases \(matter(kind.newer, one))"
+                return "\(lead): \(names(kind.tracks)). \(kind.variant && !kind.newer ? variantRemedy : fix(kind.newer))"
             }
             return parts.joined(separator: " ") + " \(again(notIn: place, step: step))"
         }
@@ -164,15 +182,20 @@ extension AnnotationDatabase {
         /// The remedy for a database a newer version of Lungfish made, which only an update fixes.
         public static let updateRemedy = "Update Lungfish and open the bundle again."
 
-        /// The tracks in the two kinds that need a different remedy, the databases a newer version of Lungfish made and
-        /// the rest, the rest first. A kind with no track is left out.
+        /// The remedy for a variant track whose database could not be read, which names the variants and not the annotations.
+        public static let variantRemedy = "Reopen the bundle, and if this repeats, import those variants again."
+
+        /// The tracks in the kinds that need a different sentence or remedy, the annotation tracks before the variant tracks
+        /// and, in each, the databases a newer version of Lungfish made after the rest. A kind with no track is left out.
         private static func kinds(
             _ tracks: [AnnotationDatabase.LeftOutTrack]
-        ) -> [(tracks: [AnnotationDatabase.LeftOutTrack], newer: Bool)] {
-            [
-                (tracks: tracks.filter { $0.madeByNewerVersion != true }, newer: false),
-                (tracks: tracks.filter { $0.madeByNewerVersion == true }, newer: true),
-            ].filter { !$0.tracks.isEmpty }
+        ) -> [(tracks: [AnnotationDatabase.LeftOutTrack], newer: Bool, variant: Bool)] {
+            [(false, false), (false, true), (true, false), (true, true)].map { variant, newer in
+                (
+                    tracks: tracks.filter { ($0.isVariantTrack == true) == variant && ($0.madeByNewerVersion == true) == newer },
+                    newer: newer, variant: variant
+                )
+            }.filter { !$0.tracks.isEmpty }
         }
 
         /// What is the matter with the database of one track or of several.

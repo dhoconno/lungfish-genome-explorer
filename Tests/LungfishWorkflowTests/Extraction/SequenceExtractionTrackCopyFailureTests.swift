@@ -211,8 +211,8 @@ final class SequenceExtractionTrackCopyFailureTests: XCTestCase {
         ])
 
         XCTAssertEqual(
-            run.leftOut, [AnnotationDatabase.LeftOutTrack(id: Self.unwritableTrackID, name: "calls b")],
-            "the variant track that failed to copy is named")
+            run.leftOut, [AnnotationDatabase.LeftOutTrack(id: Self.unwritableTrackID, name: "calls b", isVariantTrack: true)],
+            "the variant track that failed to copy is named, as a variant track")
         XCTAssertEqual(
             try BundleManifest.load(from: run.url).variants.map(\.name), ["calls a"],
             "the healthy variant track is still copied and the failed one is not in the bundle")
