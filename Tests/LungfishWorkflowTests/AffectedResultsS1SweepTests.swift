@@ -261,8 +261,9 @@ final class AffectedResultsS1SweepTests: XCTestCase {
     /// RECORDS, Affected facts 1, and RECORDS-BIO R4. Up to 14223 a sample metadata import wrote its own root record,
     /// `Sample metadata import`, over the record of the run that stood in the result. The 12S kind comes from the sidebar
     /// type (`ProvenanceInspectorAffectedTests`), and a TaxTriage, EsViritu, Kraken 2 or NAO-MGS result whose record is the
-    /// import's shows the other-type row beside its own rows. NVD takes no metadata import, and a FASTQ bundle or a folder
-    /// that held no record got the import's record as its first, so the record alone is no kind.
+    /// import's shows the other-type row beside its own rows, and so does an NVD result, which the Inspector's import reaches
+    /// (RECORDS-IMPORT-FALLBACK-TYPES). A FASTQ bundle or a folder that held no record got the import's record as its first,
+    /// so the record alone is no kind.
     func testAResultWhoseRecordAMetadataImportReplacedShowsTheReplacedRecordRow() {
         let imported = record("Sample metadata import")
         XCTAssertEqual(shown(imported, Self.twelveSReplaced), ["TWELVES-IMPORT-REPLACES-RUN-RECORD"])
@@ -272,7 +273,7 @@ final class AffectedResultsS1SweepTests: XCTestCase {
         XCTAssertEqual(shown(imported, .kraken2), ["BLAST-NAME-PHRASE-LEAK", "RECORDS-AFFECTED-OTHER-RESULT-TYPES"])
         XCTAssertEqual(shown(imported, .naoMgs),
                        ["NAOMGS-DEDUP-READ-COUNT", "BLAST-NAME-PHRASE-LEAK", "RECORDS-AFFECTED-OTHER-RESULT-TYPES"])
-        XCTAssertEqual(shown(imported, .nvd), ["BLAST-NAME-PHRASE-LEAK"])
+        XCTAssertEqual(shown(imported, .nvd), ["BLAST-NAME-PHRASE-LEAK", "RECORDS-AFFECTED-OTHER-RESULT-TYPES"])
         XCTAssertEqual(AffectedResults.kind(of: imported)?.rawValue, nil)
         XCTAssertEqual(shown(record("lungfish.esviritu.run"), .esViritu), ["BLAST-NAME-PHRASE-LEAK"], "the run's own record")
         XCTAssertEqual(shown(record("Sample metadata import", appVersion: "Lungfish 2026.11.17 (14224)"), .esViritu), [])

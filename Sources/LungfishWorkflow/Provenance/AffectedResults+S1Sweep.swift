@@ -191,8 +191,11 @@ extension AffectedResults {
     /// (`ResultBundleSampleMetadataResolver.swift:7-36`): EsViritu (`EsVirituPipeline.swift:652,686`, RECORDS-BIO R4),
     /// TaxTriage, Kraken 2 and EsViritu runs (`AnalysisRunExecutor`, step P4) and NAO-MGS imports
     /// (`MetagenomicsImportService.swift:1206`). A genotyping run writes `full-length-ont-mhc-genotyping-provenance.json`,
-    /// which the import never wrote over, so it is not here. NVD takes no metadata import.
-    static let kindsWhoseRunRecordAnImportReplaced: Set<AffectedResultKind> = [.taxTriage, .esViritu, .kraken2, .naoMgs]
+    /// which the import never wrote over, so it is not here. The resolver's fallback (`ResultBundleSampleMetadataResolver.swift:38`)
+    /// reaches no NVD folder, whose `hits.sqlite` it opens as NAO-MGS's, but the Inspector's import reaches an NVD import's
+    /// folder (`MainSplitViewController+ClassifierDisplay.swift:1147-1154`), so NVD is here. A CZ ID folder holds no sample
+    /// folder and its viewer offers no import, so no route reached it (RECORDS-IMPORT-FALLBACK-TYPES).
+    static let kindsWhoseRunRecordAnImportReplaced: Set<AffectedResultKind> = [.taxTriage, .esViritu, .kraken2, .naoMgs, .nvd]
 
     /// The narrower kinds `envelope` names beside the kind of its result, whose rows that result shows too, since one record
     /// names one kind (``kind(of:)``): a TaxTriage result the legacy cleanup rebuilt, a result whose run record a metadata
