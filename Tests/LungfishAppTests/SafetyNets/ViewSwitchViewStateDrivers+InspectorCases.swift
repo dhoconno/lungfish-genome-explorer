@@ -54,6 +54,7 @@ extension ViewSwitchViewStateTests {
             store.loadProject(at: project)
             do {
                 let harness = try ViewSwitchWindowHarness()
+                defer { harness.close() }
                 harness.keepViews(in: store)
                 try await settledShow(fixture, in: harness, driver: driver)
                 if keepCase.changeFirst { try await driver.change(in: harness) }
@@ -65,7 +66,6 @@ extension ViewSwitchViewStateTests {
                 await assertShownTab(tab, in: harness, "\(driver.kind): through a switch")
                 harness.split.viewerController.surfaceHost.captureActive()
                 store.flushSynchronously()
-                harness.close()
             }
             let relaunched = ViewMemoryStore(root: root.appendingPathComponent("tabs-\(driver.kind)-\(tab.rawValue)"))
             relaunched.loadProject(at: project)
