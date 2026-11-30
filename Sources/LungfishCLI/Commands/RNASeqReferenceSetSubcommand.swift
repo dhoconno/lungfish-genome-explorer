@@ -21,6 +21,9 @@ extension RNASeqCommand {
                 """
         )
 
+        /// The words of a cancelled build.
+        static let cancelledMessage = "The reference set build was cancelled. No set was written."
+
         @Option(name: .customLong("genome"), help: "Genome FASTA, plain or gzip, or a .lungfishref reference bundle")
         var genomePath: String
 
@@ -86,8 +89,12 @@ extension RNASeqCommand {
                 FileHandle.standardError.write(Data("Error: \(error.localizedDescription)\n".utf8))
                 throw CLIExitCode.inputError.exitCode
             }
+            // A SIGTERM cancels the build, so the owner removes its stage and the command exits 125 (ADDING-AN-OPERATION.md).
+            let owner = ReferenceSetOwner(storageRoot: root)
+            let argv = CommandLine.arguments
+            let ran = await runCancellingOnSIGTERM { try await owner.build(request, argv: argv) }
             do {
-                let outcome = try await ReferenceSetOwner(storageRoot: root).build(request, argv: CommandLine.arguments)
+                let outcome = try ran.get()
                 if globalOptions.outputFormat == .json {
                     let summary: [String: Any] = ["id": outcome.manifest.id, "path": outcome.url.path, "reused": outcome.reused]
                     let data = try JSONSerialization.data(withJSONObject: summary, options: [.sortedKeys, .withoutEscapingSlashes])
@@ -97,6 +104,9 @@ extension RNASeqCommand {
                     print(outcome.url.path)
                 }
                 for note in outcome.notes { FileHandle.standardError.write(Data("Note: \(note)\n".utf8)) }
+            } catch is CancellationError {
+                FileHandle.standardError.write(Data("\(Self.cancelledMessage)\n".utf8))
+                throw CLIExitCode.cancelled.exitCode
             } catch let error as ReferenceSetError {
                 FileHandle.standardError.write(Data("Error: \(error.localizedDescription)\n".utf8))
                 throw CLIExitCode.inputError.exitCode
