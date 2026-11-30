@@ -3634,8 +3634,8 @@ operations:
         control: number
         default: "0.75"
         allowed: a decimal between 0 and 1
-        effect: Sets the frequency above which a variant counts as the consensus base. Two adjacent changes in the same codon are folded into one row when both clear this bar.
-        when_to_change: Lower it when a real double change sits at an intermediate frequency and you want it merged anyway.
+        effect: Sets the frequency above which a variant counts as the consensus base. Changes in one codon are folded into one row only when each clears this bar and their frequencies show that most reads carry all of them.
+        when_to_change: Rarely. Lowering it does not fold changes at intermediate frequencies, because a folded row needs most reads to carry every change in it.
         cli_flag: --ivar-consensus-af
       - label: Merge AF distance
         control: number

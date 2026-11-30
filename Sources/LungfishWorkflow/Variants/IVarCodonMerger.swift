@@ -1,8 +1,9 @@
-// IVarCodonMerger.swift - Codon-aware grouping of iVar SNP rows. Adjacent SNPs that share a
-// REF_CODON or ALT_CODON value are grouped, and all 2^n REF/ALT combinations are enumerated for
-// the all-haplotypes list. The primary list merges a group into one record only when every member
-// is above the consensus frequency (BIO-F5-READ-ORDER, Question 3), which is stricter than
-// nf-core/viralrecon's ivar_variants_to_vcf.py. Every other group keeps each member as its own record.
+// IVarCodonMerger.swift - Codon-aware grouping of iVar SNP rows. Adjacent SNPs in one codon are
+// grouped, and all 2^n - 1 REF/ALT combinations are enumerated for the all-haplotypes list, which
+// also lists a change alone in its codon. The primary list merges a group into one record only when
+// the frequencies prove most reads carry every change (BIO-F5-READ-ORDER, Question 3, and BIO-c
+// IVAR-CODON-MERGE-EDGES), which is stricter than nf-core/viralrecon's ivar_variants_to_vcf.py.
+// Every other group keeps each member as its own record.
 
 import Foundation
 
@@ -45,6 +46,7 @@ public enum IVarCodonMerger {
             if group.count == 1 {
                 let single = MergedVariant(positions: [group[0].pos], rows: [group[0]], kind: .single)
                 consensus.append(single)
+                allHaplotypes.append(single)
                 continue
             }
             if mergeRuleCheck(afs: group.map(\.altFreq), consensusAF: consensusAF) {
@@ -70,7 +72,7 @@ public enum IVarCodonMerger {
         return Output(consensus: consensus, allHaplotypes: allHaplotypes)
     }
 
-    /// Group rows whose positions are consecutive AND share a REF_CODON or ALT_CODON. Indels and rows with no codon info land in singleton groups.
+    /// Group rows whose positions are consecutive AND lie in one codon (`sameCodon`). Indels and rows with no codon info land in singleton groups.
     static func adjacentCodonGroups(rows: [IVarTSVRow]) -> [[IVarTSVRow]] {
         var groups: [[IVarTSVRow]] = []
         var current: [IVarTSVRow] = []
@@ -85,7 +87,7 @@ public enum IVarCodonMerger {
             }
             if let prev = current.last,
                row.pos == prev.pos + 1,
-               (row.refCodon == prev.refCodon || row.altCodon == prev.altCodon) {
+               sameCodon(prev, row) {
                 current.append(row)
             } else {
                 if !current.isEmpty {
@@ -100,12 +102,24 @@ public enum IVarCodonMerger {
         return groups
     }
 
+    /// Whether two adjacent rows lie in one codon: the same POS_AA of the same feature when both rows carry them,
+    /// otherwise the same REF_CODON, as viralrecon groups. A shared ALT_CODON alone never makes one codon, since two
+    /// codons can change to the same triplet (PR8 469 AAC>AAA and 470 CAA>AAA, codons 148 and 149).
+    static func sameCodon(_ a: IVarTSVRow, _ b: IVarTSVRow) -> Bool {
+        if let aaA = a.posAA, let aaB = b.posAA, let featureA = a.gffFeature, let featureB = b.gffFeature {
+            return aaA == aaB && featureA == featureB
+        }
+        guard let codon = a.refCodon else { return false }
+        return codon == b.refCodon
+    }
+
     /// True when a group of changes in one codon becomes one merged record. That holds only when every
-    /// member is above `consensusAF`, because then at least AF1 + AF2 - 1 of the reads carry both changes
-    /// and the change of the codon is real. Any other group is written as one record for each member.
+    /// member is above `consensusAF` and sum(AF) - (n - 1) > 0.5, since at least that share of the reads
+    /// carries every change, so most reads carry the codon's change. At the default of 0.75 every pair
+    /// above it passes. Any other group is written as one record for each member.
     /// viralrecon's 0.4 to 0.6 rule and its distance rule are not used. They joined a 29.6% change and a
     /// 9.5% change on PR8 into one record at 9.5%, and the 29.6% allele had no row (F6).
     static func mergeRuleCheck(afs: [Double], consensusAF: Double) -> Bool {
-        afs.allSatisfy { $0 > consensusAF }
+        afs.allSatisfy { $0 > consensusAF } && afs.reduce(0, +) - Double(afs.count - 1) > 0.5
     }
 }
