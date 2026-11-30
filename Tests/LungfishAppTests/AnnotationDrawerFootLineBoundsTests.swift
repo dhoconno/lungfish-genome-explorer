@@ -182,6 +182,33 @@ final class AnnotationDrawerFootLineBoundsTests: XCTestCase {
         )
     }
 
+    // MARK: - NOTICE-LABEL-NARROW-CUT
+
+    /// A bundle whose only annotation database is missing shows the no-index words and one line for the track. In a pane
+    /// of 455 pt the words wrap at the width they have, and the label is as tall as its words need there, for bundle
+    /// names of several lengths. At the base the label held the height of its words at 520 pt, and the last line was cut
+    /// for most of the names (the probe PR-9 counted 63 of 81 name lengths at this width).
+    func testTheNoIndexWordsShowTheirLastLineInANarrowPane() async throws {
+        let stem = String(repeating: "Alpha beta gamma ", count: 8)
+        for length in [4, 14, 27, 41, 58, 77, 96] {
+            let bundleName = String(stem.prefix(length)).trimmingCharacters(in: .whitespaces)
+            let bundle = try makeBundle(named: bundleName, trackNames: ["Genes"], openedCount: 0)
+            let (viewer, drawer) = try await showDrawer(of: bundle, width: 455)
+            let notice = try XCTUnwrap(
+                drawer.subviews.first { $0.identifier == AnnotationDrawerIndexHandoff.noticeIdentifier } as? NSTextField,
+                "the drawer shows no no-index words for a name of \(length) characters"
+            )
+            let needed = Self.neededHeight(of: notice)
+            print("W5-4 narrow notice, name of \(length) characters: label \(notice.frame), its words need \(needed) pt")
+            XCTAssertGreaterThanOrEqual(
+                notice.frame.height, needed - 1,
+                "name of \(length) characters, pane 455 pt wide: the no-index words are \(notice.frame.height) pt tall and "
+                    + "need \(needed) pt at their width of \(notice.frame.width) pt, so the last line is cut"
+            )
+            viewer.clearBundleDisplay()
+        }
+    }
+
     // MARK: - Reads
 
     private static func footLabel(of drawer: AnnotationTableDrawerView) -> NSTextField? {
