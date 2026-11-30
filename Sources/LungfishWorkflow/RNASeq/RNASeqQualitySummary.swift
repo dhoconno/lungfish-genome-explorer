@@ -108,8 +108,9 @@ public struct RNASeqQualitySummary: Equatable, Sendable {
         rRNAGenes = table.table.rows.map(\.id).filter(rRNA.contains)
         notHostFeatures = result.manifest.notHost
         let source = "column sum of \(table.entry.path) in \(Self.unitWords(table.entry.unit))"
-        // An import names no reference set, so its files hold no not_host flags and its empty notHost list is no finding.
+        // An import names no reference set, so its files hold no not_host flags or gene biotypes, and an empty list of either is no finding.
         let noNotHost = result.manifest.referenceSet == nil ? Self.notRecordedText : Self.noNotHostText
+        let noRRNA = result.manifest.referenceSet == nil ? Self.notRecordedText : Self.noRRNAGenesText
         samples = table.table.sampleIDs.enumerated().map { index, sample in
             var total = Decimal(0)
             var onRRNA = Decimal(0)
@@ -128,7 +129,7 @@ public struct RNASeqQualitySummary: Equatable, Sendable {
                 mappingRatePercent: Self.quality(result.quality, sample: sample, column: "percent_mapped") ?? Self.notRecordedText,
                 libraryType: Self.quality(result.quality, sample: sample, column: "library_type") ?? Self.notRecordedText,
                 counted: Self.sumText(total),
-                rRNAPercent: rRNA.isEmpty ? Self.noRRNAGenesText : Self.percent(onRRNA, of: total),
+                rRNAPercent: rRNA.isEmpty ? noRRNA : Self.percent(onRRNA, of: total),
                 notHostPercent: notHost.isEmpty ? noNotHost : Self.percent(onNotHost, of: total),
                 // No rule names the globin genes yet (lane RS-BULK-VIEW M1, a BIO row), so the share reads Not recorded.
                 globinPercent: Self.notRecordedText)
