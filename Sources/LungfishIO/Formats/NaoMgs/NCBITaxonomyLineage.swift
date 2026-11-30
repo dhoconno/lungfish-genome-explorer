@@ -104,6 +104,19 @@ public enum NCBITaxonomyLineage {
         return BlastTaxonomyContext(cladeTaxIds: clade.taxIds, cladeNames: judging, basis: .species)
     }
 
+    /// The tax ID whose scientific name is `name`, in any case, or nil when `names.dmp` is missing or files the name under no
+    /// ID or under more than one (BLAST-NAMES-ROW-NO-VERDICT). It makes two passes: the IDs whose name holds the words, then
+    /// those names, since a name that only holds them, as "Rotavirus A strain X" holds "Rotavirus A", is not the species.
+    static func taxId(ofScientificName name: String, taxonomyDirectory: URL?) -> Int? {
+        let wanted = name.trimmingCharacters(in: .whitespaces)
+        guard let taxonomyDirectory, !wanted.isEmpty else { return nil }
+        let holders = scanScientificNames(of: [], holding: [wanted], taxonomyDirectory: taxonomyDirectory).holders[0]
+        guard !holders.isEmpty else { return nil }
+        let found = scanScientificNames(of: Set(holders), holding: [], taxonomyDirectory: taxonomyDirectory).names
+        let exact = holders.filter { found[$0]?.caseInsensitiveCompare(wanted) == .orderedSame }
+        return exact.count == 1 ? exact[0] : nil
+    }
+
     /// The table of one read of `nodes.dmp` and the ID `taxId` stands under there, its own or the one `merged.dmp` says
     /// it became, or nil when the file is missing or holds neither.
     private static func nodeTable(holding taxId: Int, taxonomyDirectory: URL) -> (table: NodeTable, taxId: Int)? {

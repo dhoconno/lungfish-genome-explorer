@@ -84,7 +84,7 @@ final class ViralDetectionBlastNameLookupTests: XCTestCase {
         XCTAssertEqual(context.basis, .species, "a name that NCBI Taxonomy files under one ID gives the row a verdict")
         XCTAssertEqual(context.cladeTaxIds, [101, 102])
         XCTAssertEqual(context.cladeNames, ["Rondani's wasp virus 1"], "the name bare of the note, as no record carries it")
-        XCTAssertEqual(context.relatedNames, ["Cripavirus"])
+        XCTAssertEqual(context.relatedNames, [], "the adjusted species cell already names the genus")
     }
 
     /// Pins, green at the base. A name that no ID holds, a name filed under two IDs and an install with no table keep the

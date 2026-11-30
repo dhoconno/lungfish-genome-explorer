@@ -29,17 +29,34 @@ extension ViralDetection {
         return text.trimmingCharacters(in: .whitespaces)
     }
 
+    /// The row's name without EsViritu's ` [tax adj: …]` note, which no NCBI record carries.
+    static func untaggedName(_ raw: String) -> String {
+        let bare = raw.range(of: " [tax adj:").map { String(raw[..<$0.lowerBound]) } ?? raw
+        return bare.trimmingCharacters(in: .whitespaces)
+    }
+
     /// The taxonomy judged at species level, the way NAO-MGS is (BIO-BLAST-WALK Q2). The row's tax ID is the one EsViritu's
     /// database files its accession under, and the row takes that ID's species clade. The clade names are the row's own
     /// name and the path's NCBI names, never EsViritu's species name, which on 23 of the table's rows names another
     /// NCBI species. It reads local files only and takes seconds, so call it off the main actor.
     ///
-    /// With either directory nil, or no tax ID or lineage for the row, it is the names-only ``blastTaxonomyContext``.
+    /// With either directory nil, or no tax ID or lineage for the row, it is the names-only ``blastTaxonomyContext``. A row
+    /// that the database table gives no ID, as a `[tax adj: …]` row whose accession the table files under another species,
+    /// takes the one ID that NCBI Taxonomy files its name under, bare of the note (BLAST-NAMES-ROW-NO-VERDICT). With no table
+    /// the row's ID is unknown, so no name is looked up.
     public func blastTaxonomyContext(databaseDirectory: URL?, taxonomyDirectory: URL?) -> BlastTaxonomyContext {
         let names = blastTaxonomyContext
-        guard let databaseDirectory,
-              let taxId = EsVirituDatabaseTaxonomy.taxId(accession: accession, species: species, databaseDirectory: databaseDirectory),
-              let lineage = NCBITaxonomyLineage.blastTaxonomyContext(of: taxId, names: [name], taxonomyDirectory: taxonomyDirectory)
+        guard let databaseDirectory else { return names }
+        var rowName = name
+        var taxId = EsVirituDatabaseTaxonomy.taxId(accession: accession, species: species, databaseDirectory: databaseDirectory)
+        if taxId == nil, FileManager.default.fileExists(
+            atPath: databaseDirectory.appendingPathComponent(EsVirituDatabaseTaxonomy.tableFileName).path
+        ) {
+            rowName = Self.untaggedName(name)
+            taxId = NCBITaxonomyLineage.taxId(ofScientificName: rowName, taxonomyDirectory: taxonomyDirectory)
+        }
+        guard let taxId,
+              let lineage = NCBITaxonomyLineage.blastTaxonomyContext(of: taxId, names: [rowName], taxonomyDirectory: taxonomyDirectory)
         else { return names }
         return BlastTaxonomyContext(
             cladeTaxIds: lineage.cladeTaxIds, cladeNames: lineage.cladeNames, relatedNames: names.relatedNames,
