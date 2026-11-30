@@ -40,6 +40,17 @@ extension FASTQOperationPlanner {
         return names
     }
 
+    /// The folder under `runFolder` that `directory` is or sits in, or nil when `directory` is the run folder itself or
+    /// sits outside it. A run of one dataset writes the run folder and has no folder of its own. The lines that say which
+    /// dataset is running read the folder from the path, so two datasets with one name read `reads` and `reads-2` as their
+    /// folders do (SAME-STEM-RUNNING-LINE-WORDS).
+    static func runFolderName(containing directory: URL, under runFolder: URL) -> String? {
+        let parts = directory.standardizedFileURL.pathComponents
+        let base = runFolder.standardizedFileURL.pathComponents
+        guard parts.count > base.count, parts.starts(with: base) else { return nil }
+        return parts[base.count]
+    }
+
     private static func foldedFolderName(_ name: String) -> String {
         name.precomposedStringWithCanonicalMapping.lowercased()
     }

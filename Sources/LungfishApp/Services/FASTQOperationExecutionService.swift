@@ -409,8 +409,8 @@ struct FASTQOperationExecutionService {
                 // Name the sample and its position in the batch so the
                 // Operations panel shows which of N is running, instead of
                 // holding a stale "Launching lungfish-cli..." for the whole run.
-                let planSampleName = executionPlan.resolvedRequest.inputURLs.first
-                    .map(FASTQOperationPlanner.sanitizedStem(for:))
+                let planSampleName = FASTQOperationPlanner.runFolderName(containing: executionDirectory, under: outputDirectory)
+                    ?? executionPlan.resolvedRequest.inputURLs.first.map(FASTQOperationPlanner.sanitizedStem(for:))
                 let toolPhaseFraction = 0.01
                     + (Double(planIndex) / Double(totalPlans)) * 0.49
                 let toolPhaseMessage: String

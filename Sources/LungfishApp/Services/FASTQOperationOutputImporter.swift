@@ -500,6 +500,7 @@ struct BundleFASTQOperationImporter: FASTQOperationDirectImporting {
             return try await importSequenceOutputs(
                 outputURLs,
                 originalRequest: originalRequest,
+                outputDirectory: outputDirectory,
                 progress: progress
             )
 
@@ -1011,6 +1012,7 @@ struct BundleFASTQOperationImporter: FASTQOperationDirectImporting {
     private func importSequenceOutputs(
         _ outputURLs: [URL],
         originalRequest: FASTQOperationLaunchRequest,
+        outputDirectory: URL,
         progress: FASTQOperationImportProgressHandler? = nil
     ) async throws -> [URL] {
         guard !outputURLs.isEmpty else { return [] }
@@ -1052,7 +1054,9 @@ struct BundleFASTQOperationImporter: FASTQOperationDirectImporting {
             // the writer's own sub-phase messages (e.g. statistics) are
             // reported at that sample's slot rather than re-scaled.
             let sampleFraction = min(1.0, 0.5 + (Double(index) / Double(totalOutputs)) * 0.5)
-            let sampleName = sourceInputURL.map(FASTQOperationPlanner.sanitizedStem(for:))
+            let sampleName = FASTQOperationPlanner.runFolderName(
+                containing: outputURL.deletingLastPathComponent(), under: outputDirectory
+            ) ?? sourceInputURL.map(FASTQOperationPlanner.sanitizedStem(for:))
                 ?? FASTQOperationPlanner.sanitizedStem(for: outputURL)
             progress?(
                 sampleFraction,
