@@ -16,6 +16,7 @@
 import LungfishCore
 import LungfishIO
 import LungfishTestSupport
+import SQLite3
 import XCTest
 @testable import LungfishWorkflow
 
@@ -265,5 +266,82 @@ final class SequenceExtractionTrackCopyFailureTests: XCTestCase {
         XCTAssertEqual(run.leftOut, [], "a variant track that keeps no call in the region is not a track that failed")
         XCTAssertEqual(try BundleManifest.load(from: run.url).variants.map(\.name), ["calls a"])
         XCTAssertNil(try recordedLeftOutTracks(in: run.url), "the record writes no left-out key")
+    }
+
+    // MARK: - The kind of a track and a database a newer version made (backlog-zero NEWERDB, rows 2 and 3)
+
+    /// The words the run ends on, as `extract sequence --bundle` says them.
+    private func closingWords(of run: (url: URL, leftOut: [AnnotationDatabase.LeftOutTrack])) -> String {
+        SequenceExtractionPipeline.BuildOutcome(bundleURL: run.url, leftOutTracks: run.leftOut).completionMessage
+    }
+
+    /// VARIANT-TRACK-LEFTOUT-WORDS-SAY-ANNOTATION. A variant track whose copy failed was called an annotation track, its
+    /// annotation database was said to be missing, and the remedy was to import those annotations again, which does not
+    /// bring the variants back. It is a variant track with a variant remedy.
+    func testAVariantTrackWhoseCopyFailsIsCalledAVariantTrack() async throws {
+        let healthy = try makeSourceVariantDatabase(name: "calls-a")
+        let failing = try makeSourceVariantDatabase(name: "calls-b")
+
+        let run = try await extractWholeContig(keepingVariants: [
+            .init(id: "track-va", name: "calls a", databaseURL: healthy, variantType: .snp),
+            .init(id: Self.unwritableTrackID, name: "calls b", databaseURL: failing, variantType: .snp),
+        ])
+
+        XCTAssertEqual(
+            closingWords(of: run),
+            "Bundle ready. 1 variant track is not in this bundle, because its variant database is missing or cannot be read: "
+                + "calls b. Reopen the bundle, and if this repeats, import those variants again. Then extract again."
+        )
+    }
+
+    /// EXTRACT-COPY-FAIL-WORDS-SAY-UNREADABLE. The copy opens a variant database through the reader, which refuses one a
+    /// newer version of Lungfish made, and the track came back with no reason, so the words said it was unreadable. They
+    /// say to update Lungfish.
+    func testAVariantDatabaseMadeByANewerVersionSaysToUpdateLungfish() async throws {
+        let healthy = try makeSourceVariantDatabase(name: "calls-a")
+        let newer = try makeSourceVariantDatabase(name: "calls-n")
+        try setSchemaVersion(4, of: newer)
+
+        let run = try await extractWholeContig(keepingVariants: [
+            .init(id: "track-va", name: "calls a", databaseURL: healthy, variantType: .snp),
+            .init(id: "track-vn", name: "calls n", databaseURL: newer, variantType: .snp),
+        ])
+
+        XCTAssertEqual(
+            closingWords(of: run),
+            "Bundle ready. 1 variant track is not in this bundle, because its variant database was made by a newer version of "
+                + "Lungfish: calls n. Update Lungfish and open the bundle again. Then extract again."
+        )
+        XCTAssertEqual(try BundleManifest.load(from: run.url).variants.map(\.name), ["calls a"])
+    }
+
+    /// An annotation database a newer version made is found when the build opens the source tracks, before any copy, so it
+    /// already says to update Lungfish. This pin passes at the base.
+    func testAnAnnotationDatabaseMadeByANewerVersionAlreadySaysToUpdateLungfish() async throws {
+        let healthy = try makeSourceDatabase(name: "genes-a", gene: "geneA", start: 0, end: 12)
+        let newer = try makeSourceDatabase(name: "genes-n", gene: "geneN", start: 12, end: 24)
+        try setSchemaVersion(99, of: newer)
+
+        let run = try await extractWholeContig(keeping: [
+            .init(id: "track-a", name: "genes a", databaseURL: healthy, annotationType: .gene),
+            .init(id: "track-n", name: "genes n", databaseURL: newer, annotationType: .gene),
+        ])
+
+        XCTAssertEqual(
+            closingWords(of: run),
+            "Bundle ready. 1 annotation track is not in this bundle, because its annotation database was made by a newer "
+                + "version of Lungfish: genes n. Update Lungfish and open the bundle again. Then extract again."
+        )
+    }
+
+    /// Gives the database at `url` the `schema_version` of a newer version of Lungfish, which the reader refuses.
+    private func setSchemaVersion(_ version: Int, of url: URL) throws {
+        var db: OpaquePointer?
+        XCTAssertEqual(sqlite3_open_v2(url.path, &db, SQLITE_OPEN_READWRITE, nil), SQLITE_OK)
+        defer { sqlite3_close(db) }
+        XCTAssertEqual(
+            sqlite3_exec(db, "UPDATE db_metadata SET value = '\(version)' WHERE key = 'schema_version'", nil, nil, nil),
+            SQLITE_OK
+        )
     }
 }
