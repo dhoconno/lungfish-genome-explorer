@@ -87,6 +87,14 @@ final class ImportRNASeqSampleNamesTests: XCTestCase {
         }
     }
 
+    /// One folder given twice is refused in the words it had before the parent-name rule, and not as two folders to rename.
+    func testTheSameFolderGivenTwiceIsRefusedAsARepeatedSample() throws {
+        let folder = try salmonFolder("S1/quant")
+        XCTAssertThrowsError(try plan([folder, folder]).request()) { error in
+            XCTAssertEqual(error.localizedDescription, "The sample quant appears twice. Each sample is one folder or one column.")
+        }
+    }
+
     // MARK: - The single-cell import's warnings (RNASEQ-IMPORT-SC-WARNINGS-NOT-SHOWN)
 
     /// A stand-in samtools in a scratch home, as `SingleCellNotHostSetTests` places it: the version, a header that holds the
