@@ -41,7 +41,9 @@ extension SalmonPlan {
         guard let published = try cache.published(key) else {
             let options = (key.k == 31 ? "" : " --k \(key.k)") + (key.decoys == .none ? " --decoys none" : "")
             throw SalmonPlanError("The set \(key.setID) has no published salmon index \(key.folderName) on this Mac, and a plan "
-                + "never builds one. Build it with lungfish-cli rnaseq index --set \(key.setID)\(options), then write the plan again.")
+                + "never builds one. The plan's image runs salmon \(key.salmonVersion), so the index must be one that salmon "
+                + "\(key.salmonVersion) built. Build it with lungfish-cli rnaseq index --set \(key.setID)\(options), which uses "
+                + "this Mac's salmon, check that the index it names is \(key.folderName), then write the plan again.")
         }
         let file = try JSONDecoder().decode(
             SalmonIndexKeyFile.self, from: Data(contentsOf: published.url.appendingPathComponent(SalmonIndexKeyFile.filename)))
