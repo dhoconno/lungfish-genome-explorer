@@ -485,7 +485,10 @@ def parse_native_warnings(log_text: str) -> list[str]:
         elif unresolved:
             blocks.append((
                 f"{unresolved.group(1)} of {unresolved.group(2)} primer dimers could not be resolved. "
-                "The pairs are listed in unsolvable_primer_dimers.txt.", []))
+                "The two primers of each listed pair may bind each other in their pool, "
+                "which can lower the yield of their amplicons. "
+                "varVAMP lists the pairs in unsolvable_primer_dimers.txt, "
+                "in this input's folder under native/adapter-output/native in the saved scheme.", []))
         elif blocks and raw[:1].isspace() and line.startswith("-"):
             blocks[-1][1].append(line.lstrip("- ").strip())
     return [f"{head} {'; '.join(items)}" if items else head for head, items in blocks]

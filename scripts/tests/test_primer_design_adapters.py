@@ -602,7 +602,11 @@ class VarVAMPCoverageDiagnosticsTests(unittest.TestCase):
     def test_unresolved_primer_dimers_give_a_warning_that_names_the_count_and_the_file(self):
         # varVAMP reports unresolved dimers as a progress result, not as a WARNING line (VARVAMP-UNSOLVED-DIMERS-SILENT).
         unresolved = "Job:\t Trying to solve primer dimers. \nResult:\t 5/37 dimers could not be resolved\n"
-        warning = "5 of 37 primer dimers could not be resolved. The pairs are listed in unsolvable_primer_dimers.txt."
+        warning = (
+            "5 of 37 primer dimers could not be resolved. The two primers of each listed pair may bind each other "
+            "in their pool, which can lower the yield of their amplicons. varVAMP lists the pairs in "
+            "unsolvable_primer_dimers.txt, in this input's folder under native/adapter-output/native in the saved scheme."
+        )
         self.assertEqual(parse_native_warnings(unresolved), [warning])
         # The warning joins the others in log order, and a log of resolved dimers stays silent.
         self.assertEqual(parse_native_warnings(self.LOG + "Result:\t 5/37 dimers could not be resolved\n")[2:], [warning])
