@@ -214,6 +214,15 @@ extension DemultiplexingPipeline {
         for (code, bases) in codes { sets[Int(UInt8(ascii: code))] = bases }
         return sets
     }()
+
+    /// Whether a barcode's letter matches a read's base: the same letter, an N, or an IUPAC code whose set holds the base,
+    /// A, C, G or T. A read's own ambiguity code matches no other letter, as Cutadapt reads a read by default. The one
+    /// matcher of the choice of form and of the check of placed reads (DEMUX-FIT-IUPAC-LETTERS).
+    static func barcodeLetter(_ letter: UInt8, matches base: UInt8) -> Bool {
+        guard letter != base, letter != UInt8(ascii: "N") else { return true }
+        let read = iupacBaseSets[Int(base)]
+        return read.nonzeroBitCount == 1 && iupacBaseSets[Int(letter)] & read != 0
+    }
 }
 
 /// One row of a custom dual-index definition as the choice of form tests it.
@@ -282,18 +291,10 @@ private struct DualFormRow {
     private static func matches(_ barcode: [UInt8], _ errors: Int, _ read: [UInt8], at start: Int) -> Bool {
         guard start >= 0, start + barcode.count <= read.count else { return false }
         var found = 0
-        for index in barcode.indices where !holds(barcode[index], read[start + index]) {
+        for index in barcode.indices where !DemultiplexingPipeline.barcodeLetter(barcode[index], matches: read[start + index]) {
             found += 1
             if found > errors { return false }
         }
         return true
-    }
-
-    /// Whether a barcode's letter matches a read's base: the same letter, an N, or an IUPAC code whose set holds the base,
-    /// A, C, G or T. A read's own ambiguity code matches no other letter, as Cutadapt reads a read by default.
-    private static func holds(_ letter: UInt8, _ base: UInt8) -> Bool {
-        guard letter != base, letter != UInt8(ascii: "N") else { return true }
-        let read = DemultiplexingPipeline.iupacBaseSets[Int(base)]
-        return read.nonzeroBitCount == 1 && DemultiplexingPipeline.iupacBaseSets[Int(letter)] & read != 0
     }
 }

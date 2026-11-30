@@ -217,8 +217,10 @@ extension DemultiplexingPipeline {
 /// It reads the lines as a writer wrote them for Cutadapt: `^N{a}F...BN{b}$` (linked), `^N{a}F` (5') and `BN{b}$` (3').
 /// The lines of one output with the same barcodes are one shape, searched at every offset from 0 to the largest `a` and
 /// the largest `b` they carry. A barcode fits with at most floor(error rate x its bases that are not N) errors
-/// (``DemultiplexingPipeline/barcodeErrorBudget(_:errorRate:)``, the budget of the choice of form), with an N of the
-/// barcode or of the offset matching any base, an N of the read matching no base, and indels counted as Cutadapt counts
+/// (``DemultiplexingPipeline/barcodeErrorBudget(_:errorRate:)``, the budget of the choice of form), with each IUPAC letter
+/// of the barcode matching the bases it stands for as the choice of form matches it
+/// (``DemultiplexingPipeline/barcodeLetter(_:matches:)``, DEMUX-FIT-IUPAC-LETTERS), an N of the offset matching any base,
+/// an N of the read matching no base, and indels counted as Cutadapt counts
 /// them when the run allows them. A linked shape fits when its front fits and its back fits in the rest of the read
 /// after the front, as Cutadapt searches a linked line, at the sum of the two errors. Cutadapt ranks the lines that match
 /// a read by score, and each N of an offset scores as a matched base, so a line further in can beat the right row's line
@@ -522,7 +524,7 @@ extension AnchoredOffsetFit {
             for offset in 0...reach where offset + width <= length {
                 var errors = 0
                 for (index, base) in probe.bases.enumerated()
-                where base != Self.wildcard && text[offset + index] != base {
+                where !DemultiplexingPipeline.barcodeLetter(base, matches: text[offset + index]) {
                     errors += 1
                     if errors > probe.budget { break }
                 }
@@ -550,7 +552,8 @@ extension AnchoredOffsetFit {
                 current[0] = row + 1
                 var least = current[0]
                 for column in 1...columns {
-                    let substitution = previous[column - 1] + (base == Self.wildcard || text[column - 1] == base ? 0 : 1)
+                    let substitution = previous[column - 1]
+                        + (DemultiplexingPipeline.barcodeLetter(base, matches: text[column - 1]) ? 0 : 1)
                     let value = min(substitution, previous[column] + 1, current[column - 1] + 1)
                     current[column] = value
                     least = min(least, value)
@@ -564,8 +567,6 @@ extension AnchoredOffsetFit {
             }
             return best
         }
-
-        private static let wildcard = UInt8(ascii: "N")
     }
 }
 
