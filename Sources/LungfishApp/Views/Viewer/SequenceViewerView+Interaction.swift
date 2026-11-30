@@ -2039,6 +2039,7 @@ extension SequenceViewerView {
             return
         }
         if selectionRange == nil {
+            guard !refusesCopyOfOversizedView(step: "Copy the selection") else { return }
             selectVisibleRegion()
         }
         guard let range = selectionRange else {

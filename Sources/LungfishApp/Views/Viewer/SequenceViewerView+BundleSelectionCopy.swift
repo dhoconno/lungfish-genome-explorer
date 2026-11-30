@@ -7,10 +7,29 @@ import LungfishCore
 import LungfishKit
 
 extension SequenceViewerView {
+    /// The most bases a Copy with nothing selected takes from the view. Past it the copy is refused in words, and the
+    /// person selects the bases, zooms in, or selects all. An explicit selection, Select All included, is never capped
+    /// (COPY-SELECTION-CAP-AND-WORDS, ruling R-17).
+    static let copyFromViewCap = 1_000_000
+
     /// Edit > Copy. The menu item is the standard `copy:` action, which nothing in the viewer answered, so the item
     /// stayed greyed out here and only the Command-C key reached the copy.
     @objc func copy(_ sender: Any?) {
         copySelectionToClipboard()
+    }
+
+    /// Shows the refusal and returns true when a Copy with nothing selected would take more than `copyFromViewCap`
+    /// bases, the whole of the view. It selects nothing and leaves the pasteboard alone, so a second Command-C meets
+    /// the same words rather than a "selection" the person never made.
+    func refusesCopyOfOversizedView(step: String) -> Bool {
+        guard let frame = viewController?.referenceFrame else { return false }
+        let lower = max(0, Int(frame.start))
+        let span = max(lower + 1, Int(ceil(frame.end))) - lower
+        guard span > Self.copyFromViewCap else { return false }
+        ViewerRefusalSeam.present(
+            ViewerRefusalReports.viewTooLargeToCopy(step: step, bases: span, cap: Self.copyFromViewCap), in: window
+        )
+        return true
     }
 
     /// The bases of `range` on `chromosome` when the cached window holds all of them, or nil.
@@ -28,13 +47,14 @@ extension SequenceViewerView {
     }
 
     /// Copies the selection of a view that holds no `sequence` because it fetches the bases it draws on demand. With
-    /// nothing selected it takes the visible region, as a single sequence does. It reads the cached window when that
-    /// holds the selection and the bundle otherwise, off the main actor.
+    /// nothing selected it takes the visible region, as a single sequence does, up to `copyFromViewCap` bases. It reads
+    /// the cached window when that holds the selection and the bundle otherwise, off the main actor.
     func copyBundleSelectionToClipboard(step: String) {
         // Every copy bumps the generation, so a slower fetch of an older copy that lands later is dropped.
         fastaOperationFetchGeneration += 1
         let generation = fastaOperationFetchGeneration
         if selectionRange == nil {
+            if refusesCopyOfOversizedView(step: step) { return }
             selectVisibleRegion()
         }
         let frame = viewController?.referenceFrame
@@ -59,6 +79,10 @@ extension SequenceViewerView {
         }
         guard let bundle = currentReferenceBundle else {
             ViewerRefusalSeam.present(ViewerRefusalReports.selectionBasesNotRead(step: step), in: window)
+            return
+        }
+        guard bundle.manifest.genome != nil else {
+            ViewerRefusalSeam.present(ViewerRefusalReports.referenceHoldsNoGenome(step: step), in: window)
             return
         }
         let region = GenomicRegion(chromosome: chromosome, start: lower, end: upper)
@@ -90,8 +114,28 @@ extension ViewerRefusalReports {
     static func selectionBasesNotRead(step: String) -> FailureReport {
         FailureReport(
             failedStep: step,
-            whatHappened: "Lungfish could not read the selected bases from the reference, so nothing was copied. The reference's sequence file may be missing, or it may have been changed or cut after it was indexed.",
+            whatHappened: "Lungfish could not read the selected bases from the reference, so nothing was copied. The reference's sequence file may be missing, or it may have changed since it was imported.",
             nextStep: "Check that the reference is still in the project. If its sequence file was changed, import the original FASTA again, then copy the selection again.",
+            underlying: nil
+        )
+    }
+
+    /// The open reference holds no genome sequence (a variant-only bundle), so there is nothing to read.
+    static func referenceHoldsNoGenome(step: String) -> FailureReport {
+        FailureReport(
+            failedStep: step,
+            whatHappened: "This reference holds no genome sequence, so there are no bases to copy.",
+            nextStep: "Open a reference that holds a genome sequence, then copy again.",
+            underlying: nil
+        )
+    }
+
+    /// Nothing is selected and the view shows more bases than a Copy takes from it.
+    static func viewTooLargeToCopy(step: String, bases: Int, cap: Int) -> FailureReport {
+        FailureReport(
+            failedStep: step,
+            whatHappened: "Nothing is selected, and the view shows \(bases.formatted()) bases, more than the \(cap.formatted()) that Copy takes from the view. Nothing was copied.",
+            nextStep: "Select the bases to copy, or zoom in and copy again. To copy the whole sequence, press Command-A, then Command-C.",
             underlying: nil
         )
     }
