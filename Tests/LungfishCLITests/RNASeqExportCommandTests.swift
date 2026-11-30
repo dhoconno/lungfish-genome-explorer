@@ -153,6 +153,43 @@ final class RNASeqExportCommandTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: out.path), "a refused contrast writes nothing")
     }
 
+    /// RNASEQ-EXPORT-NEGATIVE-BAR-PARSER-WORDS. `-1` looked like a flag to the parser, so a negative bar or cutoff was refused in the
+    /// parser's words for a missing value and never reached `validate()` and its own sentence. Both options take the next input as
+    /// the value. The same call parses with a good value, so each throw is the negative one.
+    func testANegativeBarOrCutoffIsRefusedInLungfishsWords() throws {
+        let a = try result("a", route: salmon, samples: ["S1", "S2"])
+        let out = root.appendingPathComponent("export1", isDirectory: true)
+        XCTAssertNoThrow(try RNASeqExportSubcommand.parse(arguments([a], output: out, extra: ["--lfc-bar", "1", "--padj-cutoff", "0.5"])))
+        let bar = "--lfc-bar is a log2 fold change of 0 or more"
+        let cutoff = "--padj-cutoff is a fraction above 0 and at most 1"
+        for (flag, value, words) in [("--lfc-bar", "-1", bar), ("--lfc-bar", "-0.5", bar), ("--padj-cutoff", "-1", cutoff), ("--padj-cutoff", "-0.05", cutoff)] {
+            XCTAssertThrowsError(try RNASeqExportSubcommand.parse(arguments([a], output: out, extra: [flag, value])), "\(flag) \(value)") { error in
+                let message = RNASeqExportSubcommand.message(for: error)
+                XCTAssertTrue(message.contains(words), "\(flag) \(value): \(message)")
+            }
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: out.path), "a refused bar writes nothing")
+    }
+
+    /// The same row. A bar of `-0` is the bar of 0, since a bar of 0 passes every gene with a fold change and so does `-0`, and the
+    /// record and both scripts write it as 0 and not as `-0.0`.
+    func testAFoldChangeBarOfNegativeZeroIsHeldAndWrittenAsZero() async throws {
+        let out = root.appendingPathComponent("export1", isDirectory: true)
+        let command = try RNASeqExportSubcommand.parse(
+            arguments(try twoResults(), output: out, extra: ["--design", "group", "--contrast", "group:TB:HIV", "--lfc-bar", "-0"]))
+        XCTAssertEqual(command.settings().lfcBar, 0)
+        XCTAssertEqual(command.settings().lfcBar?.sign, .plus, "-0 is held as 0")
+        try await command.run()
+        let record = try XCTUnwrap(try ProvenanceEnvelopeReader.loadCanonical(from: out))
+        XCTAssertEqual(record.options.resolvedDefaults["lfcBar"], .string("0.0"), "the record holds lfcBar as 0")
+        XCTAssertEqual(record.argv[try XCTUnwrap(record.argv.firstIndex(of: "--lfc-bar")) + 1], "0.0", "the recorded command names the bar as 0")
+        for script in ["deseq2.R", "edger-limma-dream.R"] {
+            let text = try String(contentsOf: out.appendingPathComponent(script), encoding: .utf8)
+            XCTAssertTrue(text.contains("lfc_bar <- 0.0"), "\(script) writes the bar as 0")
+            XCTAssertFalse(text.contains("lfc_bar <- -0"), "\(script) never writes the bar as -0")
+        }
+    }
+
     /// RNASEQ-EXPORT-LEAF-INPUT-EDGES. A sheet that cannot be read, or that is not UTF-8 text, is the person's input, so it exits 3 as
     /// a refusal and not 64 as a failure, and writes nothing. A sheet that starts with a UTF-8 byte order mark, as Excel saves it,
     /// reads as the same sheet without one. That part passed at the base too, so it pins the row's third edge.
