@@ -31,14 +31,17 @@ public enum AnnotationGFF3Export {
     }
 
     /// The annotation databases of a bundle's tracks that exist, in the manifest's track order. A track with no
-    /// database, or with a database path that leaves the bundle, is skipped, as the app's loader always skipped it.
-    public static func annotationDatabaseURLs(bundleURL: URL, manifest: BundleManifest) -> [URL] {
+    /// database, a database path that leaves the bundle or a database file that is missing is skipped in silence, so
+    /// this list is for an input list only. A route that writes annotations opens through
+    /// `AnnotationDatabase.openBundleTracks`, which names each track it leaves out.
+    static func annotationDatabaseURLs(bundleURL: URL, manifest: BundleManifest) -> [URL] {
         annotationDatabases(bundleURL: bundleURL, manifest: manifest).map(\.url)
     }
 
-    /// The same databases, each beside the id of the manifest track that holds it. A row's `annotation_db_track_id`
-    /// carries that id, which the GFF3 export reads to tell the databases of a bundle apart.
-    public static func annotationDatabases(bundleURL: URL, manifest: BundleManifest) -> [(trackID: String, url: URL)] {
+    /// The same databases, each beside the id of the manifest track that holds it, and skipped in silence in the same
+    /// way. A row's `annotation_db_track_id` carries that id, which the GFF3 export reads to tell the databases of a
+    /// bundle apart.
+    static func annotationDatabases(bundleURL: URL, manifest: BundleManifest) -> [(trackID: String, url: URL)] {
         manifest.annotations.compactMap { track in
             guard let dbPath = track.databasePath,
                   let dbURL = try? BundleManifest.validatedBundleMemberURL(
