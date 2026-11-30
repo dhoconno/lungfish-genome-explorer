@@ -88,10 +88,14 @@ public enum RNASeqCountTableReader {
         let name = url.lastPathComponent
         var table: RNASeqCountTable
         do {
-            table = try RNASeqCountTable(tsv: Data(contentsOf: url), path: name)
+            table = try RNASeqCountTable(tsv: bytes(of: url), path: name)
         } catch RNASeqResultError.invalidTable(let path, let reason) {
             // The table is the person's input file, and no result exists yet for the result error's words to name.
             throw RNASeqImportError.invalidFile(path: path, reason: reason)
+        } catch let error as GzipError {
+            var detail = error.localizedDescription
+            if case .decompressionFailed(let gzipsWords) = error { detail = gzipsWords }
+            throw RNASeqImportError.invalidFile(path: name, reason: "gzip could not inflate it (\(detail))")
         }
         table.sampleIDs = table.sampleIDs.map(unquoted)
         for index in table.rows.indices { table.rows[index].id = unquoted(table.rows[index].id) }
@@ -105,6 +109,15 @@ public enum RNASeqCountTableReader {
             throw RNASeqImportError.duplicateFeature(repeated.id)
         }
         return table
+    }
+
+    /// The bytes of the table, inflated first when the file starts with gzip's two magic bytes, `1f 8b`, whatever its name.
+    /// gzip runs through ToolProcess and throws on a cut stream, so a short file is never read as a short table.
+    private static func bytes(of url: URL) throws -> Data {
+        guard try MatrixMarketReader.isGzipFile(url) else { return try Data(contentsOf: url) }
+        var inflated = Data()
+        try GzipInputStream(url: url).forEachDecompressedChunk { inflated.append($0) }
+        return inflated
     }
 
     /// Refuses a table whose values are no counts, naming the first failing cell in row order, then column order, on
