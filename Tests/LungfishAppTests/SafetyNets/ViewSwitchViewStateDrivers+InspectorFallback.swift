@@ -3,9 +3,10 @@
 // Copyright (c) 2026 Lungfish Contributors
 // SPDX-License-Identifier: MIT
 //
-// INSP-WINDOW-TAB-BECOMES-PICK, INSP-NIL-VISIT-AFTER-EMPTY-SELECTION-CHURN, INSP-KEPT-TAB-LANDS-AFTER-READ-FLICKER and
-// INSP-RECONCILE-SELECTED-TAB-REAPPLIES-KEPT-TAB (`SCR2/rulings/SWIFT.md`, `SCR2/rulings/UX-b.md`). Each window keeps
-// its views in a store under the test's own folder (QA 6).
+// INSP-WINDOW-TAB-BECOMES-PICK, INSP-NIL-VISIT-AFTER-EMPTY-SELECTION-CHURN, INSP-KEPT-TAB-LANDS-AFTER-READ-FLICKER,
+// INSP-RECONCILE-SELECTED-TAB-REAPPLIES-KEPT-TAB and INSP-RELAUNCH-ON-PROJECT-SEQUENCE-DROPS-WINDOW-TAB (not
+// reproducible, kept as a pin) (`SCR2/rulings/SWIFT.md`, `SCR2/rulings/UX-b.md`). Each window keeps its views in a store
+// under the test's own folder (QA 6).
 
 import AppKit
 import XCTest
@@ -58,6 +59,37 @@ extension ViewSwitchViewStateTests {
         else { return XCTFail("the subsection change kept the reference's entry") }
         XCTAssertEqual(kept.readStyleSubsection, ReadStyleViewSubsection.reads.rawValue, "the subsection is kept")
         XCTAssertNil(kept.tab, "the window's tab is not kept as the reference's pick: \(kept.tab ?? "nil")")
+    }
+
+    /// A relaunch on a project sequence opens on the window's tab. The base already did: the nil visit drops
+    /// `windowStateTab`, but nothing sets the sequence's own tab afterwards (closed as not reproducible at 1e0161423).
+    func testRelaunchOnAProjectSequenceOpensOnTheWindowsTab() async throws {
+        let panelDefaults = HostDefaultsRestorer(keys: [
+            MainSplitViewController.sidebarCollapsedDefaultsKey, MainSplitViewController.inspectorCollapsedDefaultsKey,
+            MainSplitViewController.sidebarWidthDefaultsKey, MainSplitViewController.inspectorWidthDefaultsKey,
+        ])
+        defer { panelDefaults.restore() }
+        let native = project.deletingLastPathComponent().appendingPathComponent("Native.lungfish", isDirectory: true)
+        let file = try ProjectFile.create(at: native, name: "Native")
+        _ = try file.addSequence(Sequence(name: "chrS", alphabet: .dna, bases: "ACGTACGTACGT"))
+        try file.save()
+        let harness = try ViewSwitchWindowHarness()
+        defer { harness.close() }
+        harness.keepViews(in: loadedStore())
+        let session = harness.split.projectSession
+        try session.openProject(at: native)
+        let document = try XCTUnwrap(session.documents.first { $0.projectSequenceID != nil }, "the project lists chrS")
+        let id = try XCTUnwrap(document.projectSequenceID)
+        let content = RestorableContentState(
+            kind: "projectSequence", url: document.url, payload: ["projectSequenceID": id.uuidString])
+        // The relaunch of a native project, as `AppDelegate` opens one with its window's snapshot.
+        harness.split.applyProjectSessionState(restoring: relaunchSnapshot(content, tab: .view, projectURL: native))
+        let landed = await waitUntil(budget: .lookup, pollInterval: .milliseconds(25)) {
+            harness.split.externalDocumentLoadTask == nil
+                && harness.split.inspectorController.viewModel.contentMode == .genomics
+        }
+        XCTAssertTrue(landed, "the relaunch showed the project sequence")
+        XCTAssertEqual(shownTab(in: harness), .view, "the project sequence opens on the window's tab")
     }
 
     /// An empty notice and then the same row again, as a sidebar rescan posts with no person's deselect, keep the
