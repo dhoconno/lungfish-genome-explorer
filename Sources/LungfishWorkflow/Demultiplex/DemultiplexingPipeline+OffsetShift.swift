@@ -14,7 +14,9 @@ extension DemultiplexingPipeline {
         var moved = 0
         /// The placed reads that two or more rows fit at their fewest errors, or that another row fits at fewer errors or
         /// as well out to ``AnchoredOffsetFit/basesPastTheDistance`` bases past the distances, which went to Unassigned
-        /// whole. The record names them as `ambiguousReads`, and the Unassigned count holds them.
+        /// whole. The record names them as `ambiguousReads`, and the Unassigned count holds them. It counts mates, and the
+        /// mate pass can put a set-aside mate back in its fragment's row, so a paired run's record names none until a
+        /// recount after the mate pass (DEMUX-PAIRED-AMBIGUOUS-COUNT, BIO-a L2).
         var ambiguous = 0
         /// Of `ambiguous`, the reads whose row was the one row with the fewest errors within the distances, which another
         /// row fits at fewer errors or as well past them (BIO-OFFSET-PAST-DISTANCE).

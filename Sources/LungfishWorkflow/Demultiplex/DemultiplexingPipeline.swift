@@ -949,8 +949,8 @@ public final class DemultiplexingPipeline: @unchecked Sendable {
             chanceFloor: chanceFloor,
             engine: .cutadapt,
             secondaryForm: adapterConfig.secondaryForm,
-            ambiguousReads: offsetShift?.ambiguous,
-            ambiguousReadsEnds: offsetShift?.ends
+            ambiguousReads: placesMates ? nil : offsetShift?.ambiguous,
+            ambiguousReadsEnds: placesMates ? nil : offsetShift?.ends
         )
     }
 
