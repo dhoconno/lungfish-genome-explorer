@@ -96,6 +96,35 @@ final class ImportFastqStagedReadsTests: XCTestCase {
         XCTAssertEqual(plan.sample.originalFilenames, ["SRR1_1.fastq", "SRR1_2.fastq"])
     }
 
+    /// PLAN-ENTRY-ORDER-PIN-GAP (backlog zero lane W4-6, FIX-ROUTES-5 backlog item 1). `planRows` builds the order of a sample's
+    /// files itself (`ImportFastqPlanOptions.swift:330`), apart from `SamplePair.inputFiles`, the only order the pair test above
+    /// holds. The node reads the pair of a plan as its first two `input` entries (`PlanReadPairs.swift:10-12`), so a reorder there
+    /// moves its pair off entries 0 and 1, which gives a false refusal or a missed check. A plan written through `import fastq
+    /// --write-plan` with the executor options of `fixture.stagedArguments` has R1 as its first input entry and R2 as its second,
+    /// for a staged pair and for a pair measured on this Mac whose files are named in the opposite order. A run's third file, the one
+    /// with no mate, cannot come after them in a plan to pin, since a plan of three files is refused (`ExecutorPlanNoPlanForm`).
+    func testAPlansFirstTwoInputEntriesAreTheNodesPairR1ThenR2() async throws {
+        let fixture = try writeFixture()
+        let staged = root.appendingPathComponent("staged", isDirectory: true)
+        try await ImportCommand.FastqSubcommand.parse(fixture.stagedArguments(folder: staged)).run()
+        let mac = try writeMacPair("M")
+        let digests = try mac.map { PortableDigest.sha256Hex(of: try Data(contentsOf: $0)) }
+        XCTAssertEqual(Set(digests).count, 2, "the two Mac files differ")
+        let measured = root.appendingPathComponent("measured", isDirectory: true)
+        try await ImportCommand.FastqSubcommand.parse(
+            mac.reversed().map(\.path) + fixture.planArguments(folder: measured) + ["--platform", "illumina"] + Fixture.settings
+        ).run()
+        let cases = [
+            (staged, "S1", Self.reads[0...1].map(\.sha256)), (staged, "S2", Self.reads[2...3].map(\.sha256)),
+            (measured, "M", digests),
+        ]
+        for (folder, sample, expected) in cases {
+            let plan = try ExecutionPlan.decode(Data(contentsOf: folder.appendingPathComponent("\(sample)/plan.json")))
+            let inputs = plan.entries.filter { $0.role == .input }
+            XCTAssertEqual(inputs.prefix(2).map(\.sha256), expected, "\(sample): the first two input entries are R1, then R2")
+        }
+    }
+
     /// Two files measured on this Mac and the same bytes declared in a list at staging paths give one `plan.json` for
     /// each sample, byte for byte: a staged plan is the plan of those bytes.
     func testStagedPlanEqualsMeasuredPlanOfSameBytes() async throws {
