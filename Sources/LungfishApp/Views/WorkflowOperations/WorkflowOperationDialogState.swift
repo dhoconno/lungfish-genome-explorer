@@ -270,6 +270,7 @@ final class WorkflowOperationDialogState {
         )
         applyReferenceDefaultsForCurrentAmpliconMode()
         cacheReferenceBundleSummaryIfNeeded(self.selectedReferenceURL)
+        chooseSelectedRNASeqResults(from: sidebarInputSelection)
         self.enablementObserver = WorkflowOperationNotificationObserver(
             NotificationCenter.default.addObserver(
                 forName: .workflowLibraryEnablementDidChange,
@@ -1162,6 +1163,13 @@ final class WorkflowOperationDialogState {
         }
     }
 
+    /// A result selected in the sidebar is already chosen in the export row, and in the pseudobulk row when it is the only one.
+    private func chooseSelectedRNASeqResults(from selection: WorkflowSidebarInputSelection?) {
+        guard let urls = selection?.rnaSeqResultURLs, !urls.isEmpty else { return }
+        rnaSeqExport.resultURLs = urls
+        if urls.count == 1 { rnaSeqPseudobulk.resultURL = urls[0] }
+    }
+
     func setIncludeSubfolderBundles(_ include: Bool) {
         includeSubfolderBundles = include
         guard let sidebarInputSelection else { return }
@@ -1199,6 +1207,7 @@ final class WorkflowOperationDialogState {
         self.sidebarInputSelection = sidebarInputSelection
         includeSubfolderBundles = false
         setReads(resolvedReadURLs)
+        chooseSelectedRNASeqResults(from: sidebarInputSelection)
         if projectDiscoveryMode == .asynchronous {
             if projectChanged {
                 clearProjectDiscoverySnapshot()

@@ -19,6 +19,8 @@ struct WorkflowSidebarInputSelection: Equatable {
     let selectedFolderNames: [String]
     let emptyFolderNames: [String]
     let additionalDescendantBundleCount: Int
+    /// The `.lungfishrnaseq` results selected. They are no read input, and the export and pseudobulk rows of the dialog start from them.
+    let rnaSeqResultURLs: [URL]
 
     init(
         directReadURLs: [URL],
@@ -32,7 +34,8 @@ struct WorkflowSidebarInputSelection: Equatable {
         skippedItemCount: Int,
         selectedFolderNames: [String],
         emptyFolderNames: [String],
-        additionalDescendantBundleCount: Int
+        additionalDescendantBundleCount: Int,
+        rnaSeqResultURLs: [URL] = []
     ) {
         self.directReadURLs = directReadURLs
         self.recursiveReadURLs = recursiveReadURLs
@@ -46,6 +49,7 @@ struct WorkflowSidebarInputSelection: Equatable {
         self.selectedFolderNames = selectedFolderNames
         self.emptyFolderNames = emptyFolderNames
         self.additionalDescendantBundleCount = additionalDescendantBundleCount
+        self.rnaSeqResultURLs = rnaSeqResultURLs
     }
 
     var hasAdditionalDescendantBundles: Bool {
@@ -121,6 +125,7 @@ struct WorkflowSidebarInputSelection: Equatable {
         var folderNames: [String] = []
         var explicitCount = 0
         var emptyFolders: [String] = []
+        var rnaSeqURLs: [URL] = []
 
         func appendDirect(_ url: URL) {
             let standardized = url.standardizedFileURL
@@ -195,6 +200,7 @@ struct WorkflowSidebarInputSelection: Equatable {
                 continue
             }
 
+            if let url = rnaSeqResultURL(for: item), !rnaSeqURLs.contains(url) { rnaSeqURLs.append(url) }
             skippedCount += 1
         }
 
@@ -212,13 +218,20 @@ struct WorkflowSidebarInputSelection: Equatable {
             skippedItemCount: skippedCount,
             selectedFolderNames: folderNames,
             emptyFolderNames: emptyFolders,
-            additionalDescendantBundleCount: additionalDescendantCount
+            additionalDescendantBundleCount: additionalDescendantCount,
+            rnaSeqResultURLs: rnaSeqURLs
         )
     }
 
     private static func fastqBundleURL(for item: SidebarItem) -> URL? {
         guard item.type == .fastqBundle, let url = item.url else { return nil }
         return resolveReadBundleURL(from: url)
+    }
+
+    private static func rnaSeqResultURL(for item: SidebarItem) -> URL? {
+        guard let url = item.url?.standardizedFileURL,
+              url.pathExtension.lowercased() == RNASeqResultBundle.directoryExtension else { return nil }
+        return url
     }
 
     private static func readURL(for item: SidebarItem) -> URL? {
