@@ -764,9 +764,9 @@ public class ReferenceBundleViewportController: NSViewController, SampleMetadata
             return
         }
 
-        // A refresh chooses a row to navigate, but it must not turn the first
-        // All Alignments row into a new track/RG filter. Explicit table
-        // selection still applies the identity carried by that row.
+        // A refresh chooses a row to navigate. The open shows that row twice, from the table's callback and from selectContig.
+        // appliesAlignmentIdentity: false only skips this call's apply, so it keeps the first All Alignments row from becoming
+        // a track/RG filter here, and the first display's identity stands. A table selection applies its row's identity.
         selectContig(at: 0, appliesAlignmentIdentity: false)
     }
 
