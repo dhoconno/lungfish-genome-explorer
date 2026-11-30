@@ -105,8 +105,31 @@ extension ViewerViewController: FASTQMetadataDrawerViewDelegate {
             }
         }
         drawer.configure(fastqURL: currentFASTQDatasetURL, metadata: metadata)
-        if let unreadable { drawer.updateScoutStatus(Self.unreadableFASTQDrawerSettingsLine(unreadable)) }
+        if let unreadable {
+            drawer.updateScoutStatus(Self.unreadableFASTQDrawerSettingsLine(unreadable))
+        } else if metadata == nil, let datasetURL = currentFASTQDatasetURL, let copy = Self.setAsideFASTQDrawerSettings(of: datasetURL) {
+            // Refresh QC Summary sets settings it cannot read aside and writes new ones, so the drawer says where they went.
+            drawer.updateScoutStatus(Self.setAsideFASTQDrawerSettingsLine(
+                UnkeptFASTQDrawerEdit(datasetURL: datasetURL, reason: "", window: nil), copy: copy
+            ))
+        }
         syncDemuxConfigToController()
+    }
+
+    /// The newest copy of the dataset's settings that was set aside because it could not be read, as
+    /// `<sidecar>.unreadable-<date>` beside the sidecar. The date sorts as text, so the greatest name is the newest.
+    static func setAsideFASTQDrawerSettings(of datasetURL: URL) -> URL? {
+        let sidecar = FASTQMetadataStore.metadataURL(for: datasetURL)
+        let folder = sidecar.deletingLastPathComponent()
+        let copies = ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [])
+            .filter { $0.hasPrefix(sidecar.lastPathComponent + ".unreadable-") }
+        return copies.max().map { folder.appendingPathComponent($0) }
+    }
+
+    /// The drawer's status line for settings that were set aside, naming the copy that holds them.
+    static func setAsideFASTQDrawerSettingsLine(_ unkept: UnkeptFASTQDrawerEdit, copy: URL) -> String {
+        "LGE could not read the saved drawer settings of \(unkept.name), so it set that file aside as \(copy.lastPathComponent) "
+            + "and kept it with the dataset. The drawer starts with new settings."
     }
 
     public func fastqMetadataDrawerViewDidSave(
