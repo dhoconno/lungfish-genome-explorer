@@ -49,10 +49,10 @@ extension MainSplitViewController {
             cancelFASTQLoadIfNeeded(hideProgress: true, reason: "selected non-FASTQ item '\(item.title)'")
         }
 
-        // Skip non-displayable container types
+        // A container shows nothing of its own and clears the viewer as a selection of containers only does.
         guard item.type != .folder && item.type != .project && item.type != .group else {
-            mainSplitLogger.debug("displayContent: Skipping container item type")
-            return
+            viewerController.clearViewport(statusMessage: "No sequence selected")
+            return inspectorController.beginViewMemoryVisit(for: nil) // nothing shows, so no item keeps a pick
         }
 
         // Batch group items: route directly to the batch aggregated viewer

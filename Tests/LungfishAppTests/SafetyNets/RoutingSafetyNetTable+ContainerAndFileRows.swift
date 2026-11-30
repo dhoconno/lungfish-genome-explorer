@@ -18,18 +18,23 @@ extension RoutingSafetyNetTable {
     static var containerRows: [RoutingRow] {
         [
             RoutingRow(family: .containers, name: "group header", type: .group) { _ in
-                // A container opens no viewport. It is only a heading.
-                RoutingRowFixture(item: SidebarItem(title: "Analyses", type: .group), expected: nothing())
+                // A container opens no viewport. It is only a heading, and it clears the viewer as a selection of
+                // containers only does (AFFECTED-STRIP-GONE-ON-FOLDER).
+                RoutingRowFixture(
+                    item: SidebarItem(title: "Analyses", type: .group), expected: nothing(status: "No sequence selected")
+                )
             },
             RoutingRow(family: .containers, name: "folder", type: .folder) { context in
                 let folder = try SafetyNetFiles.makeDirectory(context.url("Imports", isDirectory: true))
-                return RoutingRowFixture(item: RoutingSafetyNetItems.scanned(folder), expected: nothing())
+                return RoutingRowFixture(
+                    item: RoutingSafetyNetItems.scanned(folder), expected: nothing(status: "No sequence selected")
+                )
             },
             RoutingRow(family: .containers, name: "project root", type: .project) { context in
                 let project = try SafetyNetFiles.makeDirectory(context.url("Safety.lungfish", isDirectory: true))
                 return RoutingRowFixture(
                     item: RoutingSafetyNetItems.scanned(project, isRoot: true),
-                    expected: nothing()
+                    expected: nothing(status: "No sequence selected")
                 )
             },
             RoutingRow(family: .containers, name: "FASTQ batch operation without a folder", type: .batchGroup) { _ in
