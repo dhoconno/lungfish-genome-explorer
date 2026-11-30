@@ -32,8 +32,10 @@ public enum FastpTrimOperation: Equatable, Sendable {
         switch self {
         case .combined(_, _, _, let adapterTrimming, let adapterSequence):
             return adapterTrimming && adapterSequence == nil
-        case .adapter(let sequence, let sequenceR2, let adapterFastaPath):
-            return sequence == nil && sequenceR2 == nil && adapterFastaPath == nil
+        case .adapter(let sequence, _, let adapterFastaPath):
+            // A trim that names only a read 2 adapter runs as the unnamed trim, since single reads have no read 2 and
+            // fastp would guess their read 1 adapter from the reads it sees first (ruling BIO-a, FASTP-FASTA-ONLY-TRIM-GUESSES).
+            return sequence == nil && adapterFastaPath == nil
         case .quality, .fixed:
             return false
         }
@@ -88,8 +90,10 @@ public enum FastpTrimOptions {
             args += cutFlags(for: mode)
         case .adapter(let sequence, let sequenceR2, let adapterFastaPath):
             args += reportSuppression
-            if let sequence {
-                args += ["--adapter_sequence", sequence]
+            // fastp guesses a single-read adapter unless -a names one, so a trim that names a FASTA and no read 1 adapter
+            // names the FASTA's first sequence (ruling BIO-a, FASTP-FASTA-ONLY-TRIM-GUESSES).
+            if let named = sequence ?? adapterFastaPath.flatMap({ firstSequence(inFASTA: $0) }) {
+                args += ["--adapter_sequence", named]
             }
             if let sequenceR2 {
                 args += ["--adapter_sequence_r2", sequenceR2]
@@ -114,6 +118,23 @@ public enum FastpTrimOptions {
         "--json", "/dev/null",
         "--html", "/dev/null",
     ]
+
+    /// The first record of a FASTA with its lines joined, or nil when the file cannot be read or holds no sequence.
+    private static func firstSequence(inFASTA path: String) -> String? {
+        guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { return nil }
+        var sequence = ""
+        var inRecord = false
+        for line in text.split(whereSeparator: \.isNewline) {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix(">") {
+                if inRecord { break }
+                inRecord = true
+            } else if inRecord {
+                sequence += trimmed
+            }
+        }
+        return sequence.isEmpty ? nil : sequence
+    }
 
     private static func cutFlags(for mode: FASTQQualityTrimMode) -> [String] {
         switch mode {
