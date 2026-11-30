@@ -78,9 +78,9 @@ extension AffectedResults {
         AffectedResultRow(
             backlogID: "MULTIPART-PLACEHOLDER-ID-MERGES-SEPARATE-FEATURES", kinds: [.annotationTrackImport], firstBuild: 116,
             lastBuild: 15288,
-            sentence: "If this track came from a GFF3 file whose lines carried the placeholder ID \".\" or an empty ID, the old "
-                + "version joined those lines into one feature with several parts, so the feature count was too low and "
-                + "the joined feature spanned unrelated regions.",
+            sentence: "If this track came from a GFF3 file whose lines carried the placeholder ID \".\" or an empty ID, the "
+                + "version that imported it could join those lines into one feature with several parts, so the feature "
+                + "count could be too low and the joined feature could span unrelated regions.",
             whatToDo: "Import the GFF3 file again with this version, which keeps each such line as its own feature, then "
                 + "remove the old track.",
             fixCommit: "30a49128d"
@@ -103,7 +103,7 @@ extension AffectedResults {
             backlogID: "FLUIDIGM-CHIMERA-INSERT", kinds: [.ontFluidigmSampleSplit], firstBuild: 2428, lastBuild: 15288,
             sentence: "If a read of this run held two amplicons both read from the reverse strand, the version that made it "
                 + "could put one amplicon's sequence in another sample's bundle.",
-            whatToDo: "If your reads hold many joined amplicons, run ONT Fluidigm Sample Split again with this version, which "
+            whatToDo: "Run ONT Fluidigm Sample Split again with this version. It says how many reads held joined amplicons and "
                 + "cuts each sequence beside the barcode that named its sample.",
             fixCommit: "c5a8bd057"
         ),
