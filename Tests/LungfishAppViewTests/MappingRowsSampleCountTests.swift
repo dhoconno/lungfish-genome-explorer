@@ -49,6 +49,9 @@ final class MappingRowsSampleCountTests: XCTestCase {
         let shown = rows.map { "\($0.sampleID ?? "no sample") \($0.mappedReads)" }.joined(separator: ", ")
         XCTAssertEqual(rows.map(\.mappedReads).reduce(0, +), 5, "the BAM holds 5 records, and the rows show \(shown)")
         XCTAssertEqual(rows.map(\.sampleID), ["S1"], "the declared sample's row is the only one")
+        let table = viewport.testContigTableView
+        XCTAssertEqual(table.tableView.selectedRow, 0, "one read predicate, so the open selects its first row as a click does")
+        XCTAssertEqual(table.displayedRows.first?.readGroupIDs, [], "the row filters by no group, so the viewer shows the whole BAM it counts")
     }
 
     /// The other direction. A group that names the sample and a group that names none are different sets of records, so
