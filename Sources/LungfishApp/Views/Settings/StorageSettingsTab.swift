@@ -16,6 +16,7 @@ struct StorageSettingsTab: View {
         let displayPath: String
         let displayState: ManagedStorageDisplayState
         let previousRootPath: String?
+        let keptToolNames: [String]
         let locationBadgeText: String
         let locationStatusDescription: String
         let showsMalformedBootstrapWarning: Bool
@@ -27,6 +28,7 @@ struct StorageSettingsTab: View {
     @State private var displayPath: String = ""
     @State private var displayState: ManagedStorageDisplayState = .defaultRoot
     @State private var previousRootPath: String?
+    @State private var keptToolNames: [String] = []
     @State private var currentOperationMessage: String?
     @State private var showingCleanupConfirmation: Bool = false
     @State private var showingErrorAlert: Bool = false
@@ -74,13 +76,20 @@ struct StorageSettingsTab: View {
         }
 
         let previousRootPath: String?
+        let keptToolNames: [String]
         if case .loaded(let config) = bootstrapState,
            config.migrationState == .completed,
            let candidatePath = config.previousRootPath,
            !candidatePath.isEmpty {
             previousRootPath = candidatePath
+            keptToolNames = ManagedStorageCoordinator.toolsKeptByCleanup(
+                previousRoot: URL(fileURLWithPath: candidatePath, isDirectory: true),
+                activeRoot: URL(fileURLWithPath: config.activeRootPath, isDirectory: true),
+                fileManager: fileManager
+            )
         } else {
             previousRootPath = nil
+            keptToolNames = []
         }
 
         let locationBadgeText = switch displayState {
@@ -105,6 +114,7 @@ struct StorageSettingsTab: View {
             displayPath: displayPath,
             displayState: displayState,
             previousRootPath: previousRootPath,
+            keptToolNames: keptToolNames,
             locationBadgeText: configStore.automaticallySharedPreviewLocation != nil ? "Shared with Preview" : locationBadgeText,
             locationStatusDescription: configStore.automaticallySharedPreviewLocation != nil
                 ? "Dependency pins match. Debug is using Preview’s tools and databases." : locationStatusDescription,
@@ -266,7 +276,7 @@ struct StorageSettingsTab: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             if let previousRootPath {
-                Text("This deletes the tools in \(previousRootPath) and each database the new location also holds. Other databases there are kept.")
+                Text(Self.cleanupMessage(previousRootPath: previousRootPath, keptToolNames: keptToolNames))
             }
         }
         .confirmationDialog(
@@ -287,6 +297,19 @@ struct StorageSettingsTab: View {
         } message: {
             Text(errorMessage)
         }
+    }
+
+    /// The words of the cleanup confirmation. The old tools go only once the new location holds each of them, so when some
+    /// are missing there the words name them, six at most, as the tools that stay.
+    static func cleanupMessage(previousRootPath: String, keptToolNames: [String]) -> String {
+        guard !keptToolNames.isEmpty else {
+            return "This deletes the tools in \(previousRootPath) and each database the new location also holds. Other databases there are kept."
+        }
+        let shown = keptToolNames.prefix(6).joined(separator: ", ")
+        let more = keptToolNames.count > 6 ? ", and \(keptToolNames.count - 6) more" : ""
+        return "This deletes each database in \(previousRootPath) that the new location also holds. "
+            + "The tools there are kept until the new location holds them too: \(shown)\(more). "
+            + "Other databases there are kept."
     }
 
     static func formatBytes(_ bytes: Int64) -> String {
@@ -476,6 +499,7 @@ struct StorageSettingsTab: View {
         displayPath = viewState.displayPath
         displayState = viewState.displayState
         previousRootPath = viewState.previousRootPath
+        keptToolNames = viewState.keptToolNames
         canRevealCurrentLocation = viewState.canRevealCurrentLocation
     }
 }

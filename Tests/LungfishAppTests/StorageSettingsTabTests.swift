@@ -64,6 +64,13 @@ final class StorageSettingsTabTests: XCTestCase {
         let previousRoot = tempHome.appendingPathComponent("old-root", isDirectory: true)
         try FileManager.default.createDirectory(at: activeRoot, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: previousRoot, withIntermediateDirectories: true)
+        for environment in [
+            previousRoot.appendingPathComponent("conda/envs/samtools"),
+            previousRoot.appendingPathComponent("conda/envs/bcftools"),
+            activeRoot.appendingPathComponent("conda/envs/bcftools"),
+        ] {
+            try FileManager.default.createDirectory(at: environment, withIntermediateDirectories: true)
+        }
 
         let config = ManagedStorageBootstrapConfig(
             activeRootPath: activeRoot.path,
@@ -83,6 +90,26 @@ final class StorageSettingsTabTests: XCTestCase {
         XCTAssertEqual(state.displayState, .customRoot(ManagedStorageLocation(rootURL: activeRoot)))
         XCTAssertEqual(state.previousRootPath, previousRoot.path)
         XCTAssertTrue(state.showsCleanupAction)
+        XCTAssertEqual(state.keptToolNames, ["samtools"], "the new location lacks samtools, so the old tools stay")
         XCTAssertFalse(state.showsMalformedBootstrapWarning)
+    }
+
+    @MainActor
+    func testTheCleanupWordsNameTheToolsThatStay() {
+        XCTAssertEqual(
+            StorageSettingsTab.cleanupMessage(previousRootPath: "/old", keptToolNames: []),
+            "This deletes the tools in /old and each database the new location also holds. Other databases there are kept."
+        )
+        XCTAssertEqual(
+            StorageSettingsTab.cleanupMessage(previousRootPath: "/old", keptToolNames: ["bcftools", "samtools"]),
+            "This deletes each database in /old that the new location also holds. "
+                + "The tools there are kept until the new location holds them too: bcftools, samtools. "
+                + "Other databases there are kept."
+        )
+        let many = (1...9).map { "tool\($0)" }
+        XCTAssertTrue(
+            StorageSettingsTab.cleanupMessage(previousRootPath: "/old", keptToolNames: many)
+                .contains("tool1, tool2, tool3, tool4, tool5, tool6, and 3 more. Other databases there are kept.")
+        )
     }
 }

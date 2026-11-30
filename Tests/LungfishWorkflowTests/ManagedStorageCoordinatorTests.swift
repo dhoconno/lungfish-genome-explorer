@@ -532,6 +532,24 @@ final class ManagedStorageCoordinatorTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: moved.newConda.appendingPathComponent("envs/samtools/bin/samtools").path))
     }
 
+    /// `toolsKeptByCleanup` names what the new root lacks, sorted, and passes over a hidden item such as `.DS_Store`.
+    func testToolsKeptByCleanupNamesWhatTheNewRootLacksAndSkipsHiddenItems() async throws {
+        let moved = try await makeMovedRoots(oldEnvironments: ["samtools", "bcftools", "bwa"], newEnvironments: ["bwa"])
+        try Data().write(to: moved.oldConda.appendingPathComponent("envs/.DS_Store"))
+        let oldRoot = tempDir.appendingPathComponent("old-root", isDirectory: true)
+        let newRoot = tempDir.appendingPathComponent("new-root", isDirectory: true)
+
+        XCTAssertEqual(
+            ManagedStorageCoordinator.toolsKeptByCleanup(previousRoot: oldRoot, activeRoot: newRoot),
+            ["bcftools", "samtools"]
+        )
+        XCTAssertEqual(
+            ManagedStorageCoordinator.toolsKeptByCleanup(previousRoot: newRoot, activeRoot: oldRoot),
+            [],
+            "the new root holds nothing the old one lacks"
+        )
+    }
+
     func testRemoveOldLocalCopiesRejectsNestedRootRelationships() async throws {
         let home = tempDir.appendingPathComponent("home", isDirectory: true)
         let oldRoot = tempDir.appendingPathComponent("old-root", isDirectory: true)

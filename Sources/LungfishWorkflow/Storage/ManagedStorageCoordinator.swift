@@ -104,10 +104,13 @@ public actor ManagedStorageCoordinator {
 
         if previousRoot != activeRoot, fileManager.fileExists(atPath: previousRoot.path) {
             let previousLocation = ManagedStorageLocation(rootURL: previousRoot)
-            for managedURL in [
-                previousLocation.condaRootURL,
-                previousLocation.dependencyReceiptURL,
-            ] {
+            // A move installs no tools, so the old `conda` may hold the only copy. It goes once the active root holds each
+            // environment it holds, as a database goes only where the active root holds it.
+            var managedURLs = [previousLocation.dependencyReceiptURL]
+            if Self.toolsKeptByCleanup(previousRoot: previousRoot, activeRoot: activeRoot, fileManager: fileManager).isEmpty {
+                managedURLs.insert(previousLocation.condaRootURL, at: 0)
+            }
+            for managedURL in managedURLs {
                 if fileManager.fileExists(atPath: managedURL.path) {
                     try fileManager.removeItem(at: managedURL)
                 }
@@ -131,6 +134,28 @@ public actor ManagedStorageCoordinator {
         config.previousRootPath = nil
         config.migrationState = nil
         try saveBootstrapConfig(config)
+    }
+
+    /// The environments in the previous root's `conda/envs` that the active root's `conda/envs` does not hold, sorted by
+    /// name. ``removeOldLocalCopies()`` keeps the old `conda` while any is listed, and Settings > Storage names them in
+    /// its cleanup confirmation. A hidden item is not an environment.
+    public static func toolsKeptByCleanup(
+        previousRoot: URL,
+        activeRoot: URL,
+        fileManager: FileManager = .default
+    ) -> [String] {
+        func environments(in root: URL) -> [String] {
+            let folder = ManagedStorageLocation(rootURL: root).condaRootURL
+                .appendingPathComponent("envs", isDirectory: true)
+            let items = try? fileManager.contentsOfDirectory(
+                at: folder,
+                includingPropertiesForKeys: nil,
+                options: [.skipsHiddenFiles]
+            )
+            return (items ?? []).map(\.lastPathComponent)
+        }
+        let held = Set(environments(in: activeRoot))
+        return environments(in: previousRoot).filter { !held.contains($0) }.sorted()
     }
 
     /// Deletes each item in `oldFolder` that `activeFolder` holds at the same relative path, descends into a folder both
