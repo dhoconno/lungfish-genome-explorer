@@ -96,11 +96,14 @@ struct FastqInterleaveSubcommand: AsyncParsableCommand {
             + "A record may be cut short or a gzip file may be damaged, so check that both files are complete. "
             + "Any output file left behind is incomplete, so delete it before you run this again."
         // Reformat prints a Java exception. Its message follows the line that names the exception and its stack frames follow
-        // the message, so the last line is a frame and the line after the name is the one that says what it found.
+        // the message, so the last line is a frame and the line after the name is the one that says what it found. A line that
+        // starts with "Error:" comes first, since for a truncated gzip file it names the cause and the file, and the lines
+        // after it only describe the pairing that broke.
         let lines = stderr.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty && !$0.hasPrefix("at ") }
+        let errorLine = lines.first { $0.hasPrefix("Error:") }
         let named = lines.firstIndex { $0.contains("Exception") }.flatMap { lines.indices.contains($0 + 1) ? lines[$0 + 1] : nil }
-        if let found = named ?? lines.last {
+        if let found = errorLine ?? named ?? lines.last {
             words += " BBTools reformat said \"\(found.trimmingCharacters(in: CharacterSet(charactersIn: ". ")))\"."
         }
         return words
