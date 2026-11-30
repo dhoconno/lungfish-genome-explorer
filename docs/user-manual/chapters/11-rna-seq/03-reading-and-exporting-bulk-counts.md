@@ -179,7 +179,7 @@ The header over every RNA-seq result shows the facts that its [manifest](../../G
 
 Each count table of the result has a tab, titled **Genes** or **Transcripts**. The fixture's result has both, since the import kept salmon's transcript counts and added the gene sums. A reference set that masks features, such as rRNA genes, adds a tab such as **Genes, masked**. A line over each table names its file, unit, and size.
 
-The columns are **Gene**, **Name**, **Biotype**, **Not host**, and then one column per sample. A biotype is the kind of gene, such as protein-coding or rRNA. **Not host** says whether a row belongs to the reference set's extra sequences and not to the species studied. Each count reads exactly as the file holds it, in the unit the line above names. For the fixture that unit is estimated counts, salmon's estimates of read pairs, which can hold fractions. **Name**, **Biotype**, and **Not host** come from the result's `genes.tsv` and read **Not recorded** where that file is empty, as they do on every row of the fixture.
+The columns are **Gene**, **Name**, **Biotype**, **Extra sequence**, and then one column per sample. A biotype is the kind of gene, such as protein-coding or rRNA. **Extra sequence** says whether a row belongs to the reference set's extra sequences and not to the species studied. Each count reads exactly as the file holds it, in the unit the line above names. For the fixture that unit is estimated counts, salmon's estimates of read pairs, which can hold fractions. **Name**, **Biotype**, and **Extra sequence** come from the result's `genes.tsv` and read **Not recorded** where that file is empty, as they do on every row of the fixture.
 
 The search field keeps the rows whose gene id or name contains what you type, in any case, in every count tab at once.
 
@@ -198,14 +198,14 @@ The **Quality** tab shows one row per sample, with the same cells that `lungfish
 | **Library type** | How the reads sit on the RNA, in the counting tool's code | IU in every sample |
 | **Counted** | The sum of the sample's column in the count table, which each share below divides | 9430 for A_1, 14260 for B_1 |
 | **On rRNA genes (%)** | The percent of **Counted** on host genes whose biotype is rRNA or Mt_rRNA | no rRNA genes annotated |
-| **Not host (%)** | The percent of **Counted** on the extra sequences of the reference set | Not recorded |
+| **On extra sequences (%)** | The percent of **Counted** on the extra sequences of the reference set | Not recorded |
 | **On globin genes (%)** | The percent of **Counted** on globin genes | Not recorded, since LGE names no globin genes |
 
 Read **Library size**, **Counted**, and **Mapping rate (%)** together. For each fixture library, salmon processed the 1,000,000 read pairs that the fixture cut from the run but placed only about 1 percent of them, since its index, the lookup table of sequences it matches reads against, holds only the 92 spike-in sequences. So **Counted** is 9,430 estimated counts for A_1, and **Mapping rate (%)** reads 0.943, which is already a percent and means less than 1 percent of pairs, not 94 percent. The whole runs of A_1 and B_1, counted against the human transcripts and the spike-ins, mapped 84.3 and 85.8 percent of their pairs, as the fixture's `README.md` records.
 
 A library type of IU, in salmon's code, means [paired-end](../../GLOSSARY.md#paired-end) reads that face each other from an unstranded library, one that does not record which strand of the DNA each RNA was copied from ([salmon's guide to library types](https://salmon.readthedocs.io/en/latest/library_type.html)).
 
-**On rRNA genes (%)** sums only host genes, the genes of the species studied, whose biotype in `genes.tsv` is rRNA or Mt_rRNA. Those are the names that Ensembl, GENCODE, and RefSeq give ribosomal RNA genes, and rRNA that the annotation does not list as a gene is left out. The fixture's genes have no biotypes, so the cell reads "no rRNA genes annotated". **Not host (%)** needs a reference set that marks its extra sequences, which an import lacks, so it reads **Not recorded**.
+**On rRNA genes (%)** sums only host genes, the genes of the species studied, whose biotype in `genes.tsv` is rRNA or Mt_rRNA. Those are the names that Ensembl, GENCODE, and RefSeq give ribosomal RNA genes, and rRNA that the annotation does not list as a gene is left out. The fixture's genes have no biotypes, so the cell reads "no rRNA genes annotated". **On extra sequences (%)** needs a reference set that marks its extra sequences, which an import lacks, so it reads **Not recorded**.
 
 ### The Correlation tab of the bulk view
 
