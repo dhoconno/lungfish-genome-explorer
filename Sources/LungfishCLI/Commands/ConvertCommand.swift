@@ -158,7 +158,11 @@ struct ConvertCommand: AsyncParsableCommand {
         for (position, inputURL) in inputURLs.enumerated() {
             let read = try await readInput(inputURL)
             provenanceInputs += read.records
-            if writesAnnotations { leftOut += read.leftOut }
+            if writesAnnotations {
+                // Two bundles can each lack a track of one name, so with several inputs each name carries its bundle.
+                let bundleName = inputURL.deletingPathExtension().lastPathComponent
+                leftOut += inputURLs.count > 1 ? read.leftOut.map { $0.named(inBundle: bundleName) } : read.leftOut
+            }
             if !inputFormats.contains(read.format) { inputFormats.append(read.format) }
             let readAnnotations = read.annotations.map { Self.withInputTrackTag($0, input: position) }
             sourced += read.sequences.map { ($0, readAnnotations) }

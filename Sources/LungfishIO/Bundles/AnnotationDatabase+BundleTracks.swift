@@ -28,6 +28,13 @@ extension AnnotationDatabase {
         public func line(notIn place: String) -> String {
             "\(name): its annotation database is missing or cannot be read, so its annotations are not in this \(place)."
         }
+
+        /// This track as `convert` words it when it read several bundles, followed by the bundle it is missing from,
+        /// so two bundles that each lack a track of one name stay two names. It is the form the app's batch export
+        /// uses for a file, "name (file)".
+        public func named(inBundle bundle: String) -> LeftOutTrack {
+            LeftOutTrack(id: id, name: "\(name) (\(bundle))")
+        }
     }
 
     /// One track a caller lists, with the database file it names, or nil when the path leaves the bundle.
