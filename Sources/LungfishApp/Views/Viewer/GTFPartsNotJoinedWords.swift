@@ -16,9 +16,10 @@ import SQLite3
 /// The words show only when the selected feature is a `transcript`, `mRNA` or `CDS` row of one part, its attributes hold
 /// a `transcript_id`, and the same track holds another row of the part type with that `transcript_id`: `exon` for a
 /// transcript or mRNA, `CDS` for a CDS. A transcript or mRNA row of one part with sibling exon rows is what the old import
-/// wrote, so its sequence is the span with its introns whether or not exons are to be joined. A GFF3 row never matches:
-/// its mRNA holds blocks and its CDS is merged by `ID`, and its exons carry `Parent` and no `transcript_id` in the stored
-/// text. A true one-exon transcript is quiet, because its one exon row has the transcript's own span and so is no other part.
+/// wrote, so its sequence is the span with its introns whether or not exons are to be joined. A joined GFF3 row never
+/// matches: its mRNA holds blocks and its CDS is merged by `ID`. A GFF3 row of one part with no `transcript_id` gets
+/// `gff3Words` when another row of its type shares its `ID`, as an older import stored each part. A true one-exon
+/// transcript is quiet, because its one exon row has the transcript's own span and so is no other part.
 enum GTFPartsNotJoined {
     /// Where the words show. The last words of each sentence name what the person did, so a copy of the nucleotides is
     /// not told to copy the translation again.
@@ -67,9 +68,24 @@ enum GTFPartsNotJoined {
         }
     }
 
+    /// The words for a row of a GFF3 track that an older version stored one row a part, each with the feature's shared
+    /// `ID` and no blocks, so the track needs its GFF3 imported again (GFF3-SHARED-ID-TRACK-WORDS-BEFORE-USE,
+    /// BIO-EXPORT-REOPEN-MULTIPART-17R section 5). The endings follow the GTF words, route by route.
+    static func gff3Words(isCDS: Bool, for route: Route) -> String {
+        let protein = isCDS && route == .translation
+        let ending = protein ? "copy the translation again" : route == .copy ? "copy it again" : "extract it again"
+        return "This \(isCDS ? "CDS" : "transcript") is stored as several parts in a GFF3 track that an older version made, so this \(protein ? "protein" : "sequence") is only part of it. Import the GFF3 again to join the parts, remove the old track, then \(ending)."
+    }
+
     /// The `transcript_id` of a row, or nil when it holds none.
     static func transcriptID(in attributes: [String: String]) -> String? {
         guard let id = attributes["transcript_id"]?.trimmingCharacters(in: .whitespaces), !id.isEmpty else { return nil }
+        return id
+    }
+
+    /// The GFF3 `ID` of a row, or nil when it holds none.
+    static func gff3ID(in attributes: [String: String]) -> String? {
+        guard let id = attributes["ID"]?.trimmingCharacters(in: .whitespaces), !id.isEmpty else { return nil }
         return id
     }
 
@@ -100,8 +116,11 @@ enum GTFPartsNotJoined {
         route: Route = .extraction,
         siblingCount: @autoclosure () -> Int
     ) -> String? {
-        guard partCount == 1, partType(of: type) != nil, transcriptID(in: attributes) != nil else { return nil }
-        guard siblingCount() >= 1 else { return nil }
+        guard partCount == 1, partType(of: type) != nil else { return nil }
+        // A row with no `transcript_id` is a GFF3 row, whose siblings are the rows of its type that share its `ID`.
+        let isGTF = transcriptID(in: attributes) != nil
+        guard isGTF || gff3ID(in: attributes) != nil, siblingCount() >= 1 else { return nil }
+        guard isGTF else { return gff3Words(isCDS: type == .cds, for: route) }
         return type == .cds ? cdsWords(for: route) : transcriptWords(for: route)
     }
 
@@ -137,12 +156,17 @@ enum GTFPartsNotJoined {
 
     /// The number of sibling rows of `annotation` in the first of `databaseURLs` that holds any.
     static func siblingCount(for annotation: SequenceAnnotation, attributes: [String: String], databaseURLs: [URL]) -> Int {
-        guard let part = partType(of: annotation.type), let id = transcriptID(in: attributes),
-              let chromosome = annotation.chromosome else { return 0 }
+        guard var part = partType(of: annotation.type), let chromosome = annotation.chromosome else { return 0 }
+        var key = "transcript_id"
+        var found = transcriptID(in: attributes)
+        if found == nil, let id = gff3ID(in: attributes) {
+            (part, key, found) = (annotation.type.rawValue, "ID", id)
+        }
+        guard let id = found else { return 0 }
         for url in databaseURLs {
             let count = siblingRowCount(
                 in: url, partType: part, chromosome: chromosome, transcriptID: id,
-                excludingStart: annotation.start, excludingEnd: annotation.end
+                excludingStart: annotation.start, excludingEnd: annotation.end, key: key
             )
             if count > 0 { return count }
         }
@@ -162,7 +186,8 @@ enum GTFPartsNotJoined {
         chromosome: String,
         transcriptID: String,
         excludingStart: Int,
-        excludingEnd: Int
+        excludingEnd: Int,
+        key: String = "transcript_id"
     ) -> Int {
         var handle: OpaquePointer?
         guard sqlite3_open_v2(databaseURL.path, &handle, SQLITE_OPEN_READONLY, nil) == SQLITE_OK, let db = handle else {
@@ -181,7 +206,7 @@ enum GTFPartsNotJoined {
         let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
         sqlite3_bind_text(statement, 1, partType, -1, transient)
         sqlite3_bind_text(statement, 2, chromosome, -1, transient)
-        sqlite3_bind_text(statement, 3, ";transcript_id=\(storedForm(transcriptID));", -1, transient)
+        sqlite3_bind_text(statement, 3, ";\(key)=\(storedForm(transcriptID));", -1, transient)
         sqlite3_bind_int64(statement, 4, Int64(excludingStart))
         sqlite3_bind_int64(statement, 5, Int64(excludingEnd))
         guard sqlite3_step(statement) == SQLITE_ROW else { return 0 }
