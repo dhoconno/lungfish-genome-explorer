@@ -287,7 +287,7 @@ final class GTFPartsNotJoinedWordsTests: XCTestCase {
         for words in [transcriptWords, cdsWords] {
             let report = GTFPartsNotJoined.report(words: words)
             XCTAssertEqual(
-                report.title, words == cdsWords ? "Could not join the parts of this CDS" : "Could not join the exons of this transcript"
+                report.title, words == cdsWords ? "Copied. The parts of this CDS are not joined" : "Extracted. The exons are not joined"
             )
             XCTAssertEqual(report.whatHappened + " " + report.nextStep, words)
             XCTAssertTrue(report.whatHappened.hasSuffix("."), report.whatHappened)
@@ -503,14 +503,14 @@ final class GTFPartsNotJoinedWordsTests: XCTestCase {
 
         for type in ["transcript", "mRNA"] {
             let reports = reportsShown(by: viewer) { $0.copyAnnotationAsFASTAImpl(annotation(type, 100, 900, id: "T1")) }
-            XCTAssertEqual(reports.map(\.title), ["Could not join the exons of this transcript"], type)
+            XCTAssertEqual(reports.map(\.title), ["Copied. The exons are not joined"], type)
         }
         let copy = reportsShown(by: viewer) { $0.copyAnnotationAsFASTAImpl(annotation("CDS", 150, 201, id: "T1")) }
-        XCTAssertEqual(copy.map(\.title), ["Could not join the parts of this CDS"])
+        XCTAssertEqual(copy.map(\.title), ["Copied. The parts of this CDS are not joined"])
         let translation = reportsShown(by: viewer) {
             $0.copyAnnotationTranslationAsFASTAImpl(annotation("CDS", 150, 201, id: "T1"))
         }
-        XCTAssertEqual(translation.map(\.title), ["Could not join the parts of this CDS"])
+        XCTAssertEqual(translation.map(\.title), ["Copied. The parts of this CDS are not joined"])
     }
 
     /// SF-2: each route says what it did. Copy translation says protein and "copy the translation again". A copy of the
