@@ -6,26 +6,12 @@
 // the end of the walk (ViewSwitchKinds.eulerCircuit) and no earlier line moved. A mapping result and a reference bundle
 // share one class, so these pairs are the matrix's only read of a switch between them. Neither direction leaves a line.
 // A `reference:` or `bamContext:` line declared here would be another bundle's reads on screen, an S1, so none may be.
-// What stays is the Inspector's mapping state and the route's chrome. Since UX-NVD-INSPECTOR-STALE a result route takes
-// the bundle's own rows out of the Inspector, so no `bundle=` line stays either (lane FIX-VS).
+// What stays is the route's chrome. Since UX-NVD-INSPECTOR-STALE a result route takes the bundle's own rows out of the
+// Inspector, so no `bundle=` line stays either (lane FIX-VS), and since INSPECTOR-MAPPING-STATE-STAYS it takes the
+// mapping state out, so Kraken2, EsViritu, TaxTriage and CZ ID after a mapping result declare nothing (lane W3-5).
 
 extension ViewSwitchDeclaredLeaks {
     static let fromTheMappingResultKind: [DeclaredViewSwitchLeak] = [
-        leak("Mapping result", to: ["Kraken2", "EsViritu"], "NET-INSPECTOR-DOCUMENT-STAYS", [
-            "+ inspector: mapping",
-            "+ inspectorBlocks: seeTheViewer, panelLayout, sampleFilter=1",
-            "- inspectorBlocks: panelLayout, sampleFilter=1",
-        ]),
-        leak("Mapping result", to: ["TaxTriage"], "NET-INSPECTOR-DOCUMENT-STAYS", [
-            "+ inspector: mapping",
-            "+ inspectorBlocks: seeTheViewer, panelLayout, operationDetails=TaxTriage, sampleFilter=1",
-            "- inspectorBlocks: panelLayout, operationDetails=TaxTriage, sampleFilter=1",
-        ]),
-        leak("Mapping result", to: ["CZ ID"], "NET-INSPECTOR-DOCUMENT-STAYS", [
-            "+ inspector: mapping",
-            "+ inspectorBlocks: seeTheViewer, panelLayout",
-            "- inspectorBlocks: selectAResult, panelLayout",
-        ]),
         leak("Mapping result", to: ["FASTQ"], "NET-ALIGNMENT-SECTION-STAYS", [
             "+ inspectorBlocks: document, alignmentBundle, fastqMetadata, fastqPBAAArtifacts",
             "- inspectorBlocks: document, fastqMetadata, fastqPBAAArtifacts",

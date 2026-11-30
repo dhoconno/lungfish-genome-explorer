@@ -986,6 +986,7 @@ extension InspectorViewController {
     func clearBatchOperationDetails() {
         let summary = viewModel.documentSectionViewModel
         summary.clearReferenceBundle()
+        summary.updateMappingDocument(nil) // a mapping result's Summary, which a result after it read (NEW-24)
         // The track actions go as the classifier evidence route takes them, which keeps its visible track id.
         summary.referenceTrackCapabilities = nil
         (summary.alignmentTrackRows, summary.selectVisibleAlignmentTrack, summary.removeDerivedAlignmentTrack) = ([], nil, nil)
