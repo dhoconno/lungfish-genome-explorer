@@ -401,6 +401,9 @@ final class OperationsDialogPaneOrderTests: XCTestCase {
         "fastq.rnaSeqQuant": [
             "Inputs",
             "/tmp/reads.fastq",
+            // The result's name, a field above the reference set (W11-5, ruling UX-a row 2).
+            "Name",
+            "Name of the result",
             "Reference set",
             // With no set installed the group says where to get one, in place of the empty picker (2026-11-26).
             "Download a reference set in Plugin Manager to count these reads.",
