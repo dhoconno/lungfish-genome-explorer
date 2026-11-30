@@ -128,6 +128,8 @@ public struct ReferenceSetOwner: Sendable {
             let manifest = try await fill(hold.url, id: id, request: request, hashed: hashed, version: version)
             let envelope = makeEnvelope(manifest, finalURL: finalURL, argv: argv, inputs: hashed.descriptors, version: version, started: started)
             try provenanceWriter.write(envelope, to: hold.url, bundleLayoutRoot: finalURL)
+            // The set folder reaches the disk before the rename that publishes it (W9-3 review, SF2).
+            try Self.syncTree(hold.url)
             renaming = true
             try PortableRename.exclusive(hold.url, to: finalURL)
             return ReferenceSetOutcome(url: finalURL, manifest: manifest, reused: false)
