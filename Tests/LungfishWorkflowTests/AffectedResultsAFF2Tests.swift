@@ -49,9 +49,9 @@ final class AffectedResultsAFF2Tests: XCTestCase {
         XCTAssertEqual(row.fixCommit, "30a49128d", "10b45d3d2 of lane W8-5 as it landed")
         XCTAssertEqual(
             row.sentence,
-            "If this track came from a GFF3 file whose lines carried the placeholder ID \".\" or an empty ID, the old "
-                + "version joined those lines into one feature with several parts, so the feature count was too low and "
-                + "the joined feature spanned unrelated regions."
+            "If this track came from a GFF3 file whose lines carried the placeholder ID \".\" or an empty ID, the version "
+                + "that imported it could join those lines into one feature with several parts, so the feature count could "
+                + "be too low and the joined feature could span unrelated regions."
         )
         XCTAssertEqual(
             row.whatToDo,
