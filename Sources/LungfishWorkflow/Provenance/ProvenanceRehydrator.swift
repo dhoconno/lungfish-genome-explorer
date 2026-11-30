@@ -185,7 +185,7 @@ public enum ProvenanceRehydrator {
             decodedCandidates: &decodedCandidates
         )
 
-        let mappedSourcePaths = Set(pathMap.keys)
+        let mappedSourcePaths = Set(pathMap.keys.map(canonicalPath))
         if mappedSourcePaths.isEmpty {
             return decodedCandidates.first
         }
@@ -196,9 +196,10 @@ public enum ProvenanceRehydrator {
         var bestCoverage = 0
         var bestDeclaredCoverage = 0
         for candidate in decodedCandidates {
-            let coverage = provenanceOutputPaths(candidate.envelope).intersection(mappedSourcePaths).count
-            let declaredPaths = Set(candidate.envelope.outputs.map(\.path)
-                + (candidate.envelope.output.map { [$0.path] } ?? []))
+            let coverage = Set(provenanceOutputPaths(candidate.envelope).map(canonicalPath))
+                .intersection(mappedSourcePaths).count
+            let declaredPaths = Set((candidate.envelope.outputs.map(\.path)
+                + (candidate.envelope.output.map { [$0.path] } ?? [])).map(canonicalPath))
             let declaredCoverage = declaredPaths.intersection(mappedSourcePaths).count
             if coverage > bestCoverage || (coverage > 0 && coverage == bestCoverage && declaredCoverage > bestDeclaredCoverage) {
                 bestCandidate = candidate
@@ -541,7 +542,19 @@ public enum ProvenanceRehydrator {
         if let mapped = pathMap[path] {
             return mapped
         }
-        return pathMap[URL(fileURLWithPath: path).standardizedFileURL.path]
+        if let mapped = pathMap[URL(fileURLWithPath: path).standardizedFileURL.path] {
+            return mapped
+        }
+        let canonical = canonicalPath(path)
+        return pathMap.first { canonicalPath($0.key) == canonical }?.value
+    }
+
+    /// One spelling for the two a symlinked folder gives a path, such as `/var/...` and `/private/var/...`
+    /// (RIBO-OUTPUT-PATH-SPELLING). Only the folder is resolved, so a file that is itself a link keeps its own path.
+    private static func canonicalPath(_ path: String) -> String {
+        let url = URL(fileURLWithPath: path).standardizedFileURL
+        return url.deletingLastPathComponent().resolvingSymlinksInPath()
+            .appendingPathComponent(url.lastPathComponent).path
     }
 
     private static func rewriteArguments(_ arguments: [String], pathMap: [String: String]) -> [String] {
