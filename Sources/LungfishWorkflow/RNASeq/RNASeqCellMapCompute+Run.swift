@@ -109,7 +109,7 @@ extension RNASeqCellMapCompute {
     @discardableResult
     public static func compute(
         _ options: Options, output: URL, physicalMemory: UInt64 = ProcessInfo.processInfo.physicalMemory,
-        launch: Launch, writer: RNASeqResultWriter, environment: URL? = nil, script: URL? = nil,
+        launch: Launch, writer: RNASeqResultWriter, environment environmentFolder: URL? = nil, script: URL? = nil,
         temporaryRoot: URL = FileManager.default.temporaryDirectory,
         step: (String) -> Void = { _ in }, log: @escaping @Sendable (String) -> Void = { _ in },
         makeEnvelope: (Run, RNASeqResultWriter.CellMapSummary) throws -> ProvenanceEnvelope
@@ -119,7 +119,7 @@ extension RNASeqCellMapCompute {
         let script = try script ?? bundledScript()
         let found = try RNASeqResultBundle.sha256Hex(fileAt: script)
         guard found == scriptSHA256 else { throw RNASeqCellMapComputeRefusal.scriptChanged(found: found) }
-        if let environment, !FileManager.default.fileExists(atPath: environment.path) { throw RNASeqCellMapComputeRefusal.notInstalled }
+        if let environmentFolder, !FileManager.default.fileExists(atPath: environmentFolder.path) { throw RNASeqCellMapComputeRefusal.notInstalled }
 
         let fileManager = FileManager.default
         let temporary = temporaryRoot.appendingPathComponent("lungfish-cell-map-compute-\(UUID().uuidString)", isDirectory: true)

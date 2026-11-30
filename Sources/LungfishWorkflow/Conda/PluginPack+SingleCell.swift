@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 @preconcurrency import Foundation
+import LungfishCore
 
 extension PluginPack {
     /// The tools of `lungfish-cli rnaseq cell-map compute` (5.5 C9). Scanpy, python-igraph, leidenalg and umap-learn

@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 import Foundation
+import LungfishCore
 
 /// Each way `rnaseq cell-map compute` stops before it writes a cell map, in words that say what to do.
 public enum RNASeqCellMapComputeRefusal: Error, LocalizedError, Equatable {
