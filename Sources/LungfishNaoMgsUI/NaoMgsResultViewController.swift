@@ -321,21 +321,10 @@ public final class NaoMgsResultViewController: NSViewController, NSSplitViewDele
     private var detailRebuildCount = 0
     private var miniBAMLoadStartCount = 0
 
-    /// Test-only seam replacing the real `NaoMgsBamMaterializer.materializeAll`
-    /// subprocess call in the on-demand fallback path (F41 regression coverage).
-    /// Receives the captured generation for this fallback invocation so tests
-    /// can order/delay completions deterministically without real samtools/BAM I/O.
-    var testMaterializationHook: (@Sendable (Int) async -> Void)?
-
     /// Test-only seam for the strand-fix check (lane NAO-BAM-STALE): the BAM's orientation for a load generation, nil if unreadable.
     var testStrandFixOrientationHook: (@Sendable (Int) async -> NaoMgsBamOrientation?)?
     /// `(generation, applied)` for each strand-fix check that ended, `applied` when it changed the note.
     var testStrandFixOutcomes: [(generation: Int, applied: Bool)] = []
-
-    /// Records `(generation, contig)` for every fallback materialization write
-    /// that passed the `miniBAMLoadGeneration` guard and was applied to a
-    /// miniBAM card (F41 regression coverage).
-    private(set) var testAppliedFallbackWrites: [(generation: Int, contig: String)] = []
 #endif
 
     // MARK: - Selection Sync
@@ -1360,59 +1349,12 @@ public final class NaoMgsResultViewController: NSViewController, NSSplitViewDele
                         readNameAllowlist: readNameAllowlist
                     )
                 } else {
-                    // Fallback: materialize on-demand for result directories that
-                    // predate the NAO-MGS BAM materializer feature.
-                    //
-                    // Guarded by `miniBAMLoadGeneration` (F41): this detached task
-                    // isn't cancelled when `miniBAMLoadingTask` is cancelled, and
-                    // `buildMiniBAMList()` fully rebuilds `miniBAMControllers` on
-                    // every new selection, so a slow materialization from a
-                    // superseded selection must not clobber a newer one's card.
-                    let capturedSummary = summary
-                    let capturedIndex = index
-                    let capturedResultURL = resultURL
-                    let capturedDbPath = database.databaseURL.path
-                    let capturedGeneration = thisGeneration
-                    Task.detached { [weak self] in
-                        // Without samtools nothing runs, and the completion below then finds the file missing.
-                        let materialize = {
-                            guard let samtoolsPath = Self.naomgsLocateSamtools() else { return }
-                            _ = try? NaoMgsBamMaterializer.materializeAll(
-                                dbPath: capturedDbPath, resultURL: capturedResultURL, samtoolsPath: samtoolsPath
-                            )
-                        }
-#if DEBUG
-                        if let hook = await self?.testMaterializationHook { await hook(capturedGeneration) } else { materialize() }
-#else
-                        materialize()
-#endif
-                        DispatchQueue.main.async { [weak self] in
-                            MainActor.assumeIsolated {
-                                guard let self else { return }
-                                guard capturedGeneration == self.miniBAMLoadGeneration else { return }
-                                if FileManager.default.fileExists(atPath: bamURL.path),
-                                   capturedIndex < self.miniBAMControllers.count {
-                                    self.miniBAMControllers[capturedIndex].displayContig(
-                                        bamURL: bamURL,
-                                        contig: capturedSummary.accession,
-                                        contigLength: max(capturedSummary.referenceLength, 1),
-                                        readNameAllowlist: readNameAllowlist
-                                    )
-#if DEBUG
-                                    self.testAppliedFallbackWrites.append(
-                                        (generation: capturedGeneration, contig: capturedSummary.accession)
-                                    )
-#endif
-                                } else if !FileManager.default.fileExists(atPath: bamURL.path) {
-                                    // The fallback could not make the file, so the note says it is missing (NAO-BAM-MISSING).
-                                    self.startStrandFixCheck(
-                                        sample: sample, bamRelativePath: bamRelativePath,
-                                        generation: capturedGeneration, afterFallback: true
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    // The file is missing. A display writes nothing into a result (UX 6), so nothing rebuilds it here
+                    // and the note says at once that it is missing and points to a re-import (NAOMGS-VIEW-WRITES-BAM,
+                    // ruling W2-ARCH R-2 fix (b)).
+                    self.startStrandFixCheck(
+                        sample: sample, bamRelativePath: bamRelativePath, generation: thisGeneration, afterFallback: true
+                    )
                 }
 
                 // Remove per-card spinner

@@ -49,13 +49,13 @@ extension NaoMgsResultViewController {
         + "wrong way round, so many reads show false mismatches. To see them correctly, import the same NAO-MGS "
         + "results file again in the Import Center (NAO-MGS Results). The counts and read IDs are right."
 
-    /// The note when the sample's BAM is missing and the on-demand fallback could not make it again (ruling
-    /// UX-NAO-BAM-STALE R4). It names the file, says what that means for the panels and says what to try. It does not
-    /// say why the file is gone, since a removal by hand and an import that never wrote it look the same.
+    /// The note when the sample's BAM is missing (ruling UX-NAO-BAM-STALE R4). It names the file, says what that means
+    /// for the panels and says what to try. It does not say why the file is gone, since a removal by hand and an import
+    /// that never wrote it look the same. The viewer tries no rebuild, as a display writes nothing into a result
+    /// (ruling W2-ARCH R-2), so the words claim none.
     static func miniBAMMissingBAMNoteWords(file: String) -> String {
         "The alignment file \(file) is missing from this result, so the read panels are empty. "
-            + "Lungfish could not rebuild it. To see the reads, import the same NAO-MGS results file again in the "
-            + "Import Center (NAO-MGS Results)."
+            + "To see the reads, import the same NAO-MGS results file again in the Import Center (NAO-MGS Results)."
     }
 
     /// Builds the note label in today's words, adds it to `container` and keeps it, so that a strand-fix check that
@@ -73,12 +73,11 @@ extension NaoMgsResultViewController {
         return label
     }
 
-    /// Reads the header of the sample's BAM off the main actor, in a detached task like the missing-BAM fallback's, and
-    /// changes the note only when it finds the BAM made before the strand fix or, with `afterFallback`, still missing,
-    /// and `generation` is still the current load, so a check of an earlier selection never sets a later one's note.
-    /// A file missing at load is not final, since the fallback may still make it, so the load-time call leaves the note
-    /// alone and the fallback calls again with `afterFallback` when it ends and the file is still not there. Nothing
-    /// rebuilds or writes the BAM here.
+    /// Reads the header of the sample's BAM off the main actor, in a detached task, and changes the note only when it
+    /// finds the BAM made before the strand fix or, with `afterFallback`, missing, and `generation` is still the current
+    /// load, so a check of an earlier selection never sets a later one's note. The load-time call leaves the note alone
+    /// for a missing file, and the read panels' load calls again with `afterFallback` when it finds no file to show.
+    /// Nothing rebuilds or writes the BAM here or there.
     func startStrandFixCheck(sample: String, bamRelativePath: String?, generation: Int, afterFallback: Bool = false) {
         guard let database else { return }
         let resultURL = database.databaseURL.deletingLastPathComponent()
@@ -115,7 +114,7 @@ extension NaoMgsResultViewController {
     }
 
     /// Sets the note through its one label and its one generation guard. A BAM made before the strand fix gets the
-    /// re-import words, and a file that is missing once the fallback has ended gets the missing-file words. Every other
+    /// re-import words, and a file the read panels' load found missing gets the missing-file words. Every other
     /// answer keeps today's note, so the note makes no claim the check did not make.
     private func applyStrandFixCheck(_ finding: StrandFixFinding, file: String, generation: Int, afterFallback: Bool) {
         let words: String?

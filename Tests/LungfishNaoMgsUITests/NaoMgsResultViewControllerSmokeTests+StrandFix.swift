@@ -6,7 +6,7 @@
 // displayed sample's BAM once for each load of the read panels, off the main actor. When the BAM was made before the
 // strand fix, the note under the miniBAM header says so and says what to do. For a fixed BAM, an unreadable header and
 // a check of a superseded selection, the note keeps its words. The check only reads, so no file of the result changes.
-// A DEBUG seam stands in for samtools, as `testMaterializationHook` does for the fallback.
+// A DEBUG seam stands in for samtools.
 
 import AppKit
 import CryptoKit
@@ -44,12 +44,12 @@ extension NaoMgsResultViewControllerSmokeTests {
         + "wrong way round, so many reads show false mismatches. To see them correctly, import the same NAO-MGS "
         + "results file again in the Import Center (NAO-MGS Results). The counts and read IDs are right."
 
-    /// The note for a BAM that is missing and that the fallback could not rebuild (lane NAO-BAM-MISSING, ruling
+    /// The note for a BAM that is missing (lane NAO-BAM-MISSING, ruling
     /// UX-NAO-BAM-STALE R4). It names the file, says what follows for the panels and says what to try, and it is spelled
     /// out so a change of wording fails.
     private static let missingNote =
         "The alignment file bams/sample-A.bam is missing from this result, so the read panels are empty. "
-        + "Lungfish could not rebuild it. To see the reads, import the same NAO-MGS results file again in the "
+        + "To see the reads, import the same NAO-MGS results file again in the "
         + "Import Center (NAO-MGS Results)."
 
     /// A check ends within milliseconds, and the wait returns as soon as it has. The budget leaves room for a loaded Mac.
@@ -135,15 +135,14 @@ extension NaoMgsResultViewControllerSmokeTests {
         )
     }
 
-    /// The sample's BAM is gone (removed by hand, or never written) and the fallback cannot make it again, so the card is
+    /// The sample's BAM is gone (removed by hand, or never written), so the card is
     /// blank. The note then says which file is missing and what to try, and the words write nothing into the result, a
-    /// header-only BAM included. The fallback is a seam that makes no file, like a database that holds no reads.
-    /// The digest check covers the words path only, since the hook replaces the writer, and the guard that stops a
+    /// header-only BAM included.
+    /// The digest check covers the whole click, and the guard that stops a
     /// header-only BAM is pinned by `testUnforcedMaterializeOfAPurgedDatabaseWithNoBAMWritesNoBAM`.
     @MainActor func testMissingBAMShowsItsWordsAndWritesNothing() throws {
         let rig = try openStrandFixResult(withBAM: false)
         defer { closeStrandFixResult(rig) }
-        rig.controller.testMaterializationHook = { _ in }
         let before = try resultFileDigests(rig.folder)
         XCTAssertNil(before["bams/sample-A.bam"], "the fixture has no BAM for the sample")
 
@@ -155,31 +154,7 @@ extension NaoMgsResultViewControllerSmokeTests {
         )
         XCTAssertEqual(Self.miniBAMNote(in: rig.controller.view)?.textColor, .labelColor, "the note is drawn to be seen")
         XCTAssertEqual(try resultFileDigests(rig.folder), before, "the words write no file into the result")
-        XCTAssertTrue(rig.controller.testAppliedFallbackWrites.isEmpty, "no card was drawn from a written file")
     }
-
-    /// The BAM is missing at load, which the check reports at once, but the fallback then makes it and the card draws.
-    /// Words that say the panels are empty must not show while they fill, so the note keeps today's words, and no check
-    /// of the load changes it. The real file check runs here, with no strand hook, so the load-time answer is `.missing`.
-    @MainActor func testBAMTheFallbackMakesKeepsTheReferenceNote() throws {
-        let rig = try openStrandFixResult(withBAM: false)
-        defer { closeStrandFixResult(rig) }
-        let bamURL = rig.folder.appendingPathComponent("bams/sample-A.bam")
-        rig.controller.testMaterializationHook = { _ in _ = FileManager.default.createFile(atPath: bamURL.path, contents: Data()) }
-
-        try selectStrandFixTaxon("sample-A:111", in: rig.controller)
-
-        XCTAssertTrue(
-            waitUntilOnRunLoop(budget: Self.checkBudget) {
-                rig.controller.testAppliedFallbackWrites.contains { $0.generation == 1 }
-                    && rig.controller.testStrandFixOutcomes.contains { $0.generation == 1 }
-            },
-            "the fallback made the file, the card was drawn from it and the load-time check ended"
-        )
-        XCTAssertEqual(Self.miniBAMNote(in: rig.controller.view)?.stringValue, Self.referenceNote)
-        XCTAssertFalse(rig.controller.testStrandFixOutcomes.contains { $0.applied }, "no check changed the note")
-    }
-
     // MARK: - Fixture
 
     private struct StrandFixRig {

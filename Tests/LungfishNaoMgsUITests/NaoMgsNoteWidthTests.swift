@@ -152,7 +152,7 @@ final class NaoMgsNoteWidthTests: XCTestCase {
 
     /// Opens a one-sample result with two taxa, selects the first and returns once the note shows `note`'s words,
     /// which the viewer sets after its own check of the sample's BAM. The strand-fix note follows a BAM that the check
-    /// finds made before the fix. The missing-BAM note follows a result with no BAM that the fallback cannot make.
+    /// finds made before the fix. The missing-BAM note follows a result with no BAM.
     @MainActor private func openResult(showing note: LongNote) throws -> Rig {
         let rig: Rig
         switch note {
@@ -160,7 +160,6 @@ final class NaoMgsNoteWidthTests: XCTestCase {
             rig = try openResult(withBAM: true) { _ in .beforeStrandFix }
         case .missingBAM:
             rig = try openResult(withBAM: false, hook: nil)
-            rig.controller.testMaterializationHook = { _ in }
         }
         let table = rig.controller.testTaxonomyTableView
         let row = try XCTUnwrap((0..<table.numberOfRows).first { rig.controller.testDisplayedTaxonOrder[$0] == "sample-A:111" })
