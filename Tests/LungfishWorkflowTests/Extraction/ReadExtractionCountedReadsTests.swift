@@ -119,6 +119,7 @@ final class ReadExtractionCountedReadsTests: XCTestCase {
         XCTAssertTrue(words.contains("counted.lungfishfastq"), "the words name the counted bundle: \(words)")
         XCTAssertTrue(words.contains("measured.lungfishfastq"), "the words name the measured source: \(words)")
         XCTAssertFalse(words.contains("would show them as measured"), "a mix is not shown as measured: \(words)")
+        XCTAssertTrue(words.contains("in separate runs"), "the words give a next step: \(words)")
         XCTAssertFalse(FileManager.default.fileExists(atPath: output.path), "a refusal makes no folder")
     }
 

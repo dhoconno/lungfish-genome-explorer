@@ -218,6 +218,10 @@ final class ExtractReadsPlaceholderAlignmentRefusalTests: XCTestCase {
             XCTAssertTrue(words.contains("counted.lungfishfastq"), "\(route): the words name the counted bundle: \(words)")
             XCTAssertTrue(words.contains("measured.lungfishfastq"), "\(route): the words name the measured input: \(words)")
             XCTAssertFalse(words.contains("would show them as measured"), "\(route): a mix is not shown as measured: \(words)")
+            XCTAssertTrue(
+                words.contains("Map the counted reads and the measured reads in separate runs"),
+                "\(route): the words give a next step: \(words)"
+            )
         }
     }
 
