@@ -27,6 +27,7 @@ final class TaxTriageStaleDatabaseRebuildsTests: XCTestCase {
         let words = TaxTriageStaleDatabaseRebuilds.notShownMessage(resultURL: result)
         XCTAssertTrue(words.contains(result.path), words)
         XCTAssertTrue(words.contains("build-db taxtriage"), words)
+        XCTAssertTrue(words.contains("--force --no-cleanup."), words)
         XCTAssertTrue(words.contains("--force"), words)
     }
 

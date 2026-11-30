@@ -13,7 +13,7 @@ extension TaxTriageStaleDatabaseRebuilds {
         "These TaxTriage read counts were made by an older version of Lungfish and can read 0 or too few for an organism "
             + "with several references or strains, such as Influenza A, so they are not shown. Lungfish recounts them once when the "
             + "project is open for editing. Open the project for editing and select the result again, or run "
-            + "lungfish-cli build-db taxtriage \"\(resultURL.path)\" --force."
+            + "lungfish-cli build-db taxtriage \"\(resultURL.path)\" --force --no-cleanup."
     }
 
     /// What the placeholder says while the recount runs.

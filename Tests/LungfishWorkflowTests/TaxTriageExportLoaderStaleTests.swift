@@ -31,6 +31,7 @@ final class TaxTriageExportLoaderStaleTests: XCTestCase {
         XCTAssertThrowsError(try TaxTriageExportLoader.load(resultURL: folder, samples: [], searchText: nil)) { error in
             let words = (error as? LocalizedError)?.errorDescription ?? "\(error)"
             XCTAssertTrue(words.contains("build-db taxtriage"), "the words name the command that rebuilds it: \(words)")
+            XCTAssertTrue(words.contains("--force --no-cleanup, or open the result in Lungfish"), words)
             XCTAssertTrue(words.contains("--force"), "the words name the flag: \(words)")
             XCTAssertTrue(words.contains(folder.path), "the words name the result folder: \(words)")
             XCTAssertEqual(
