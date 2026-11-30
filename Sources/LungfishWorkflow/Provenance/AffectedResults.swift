@@ -269,7 +269,7 @@ public enum AffectedResults {
                 + "when its own BAM file was missing, so its alignment view, Unique Reads and Extract Reads "
                 + "could come from the other sample.",
             whatToDo: "Open the result in a project you can edit, which builds its database again, or on the "
-                + "command line run lungfish-cli build-db taxtriage <result folder> --force.",
+                + "command line run lungfish-cli build-db taxtriage <result folder> --force, then export again any table made from it.",
             fixCommit: "a77b7dd43"
         ),
         AffectedResultRow(

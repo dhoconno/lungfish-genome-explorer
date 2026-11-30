@@ -29,6 +29,13 @@ extension TaxTriageDatabase {
         return Set(samples)
     }
 
+    /// The metadata of the database at `url`, read through a read-only open, empty for a missing or unreadable database.
+    /// It reads the file, so the Inspector calls it from its detached lookup (AFFECTED-REPAIRED-RESULT-KEEPS-NOTICE).
+    public static func metadata(ofDatabaseAt url: URL) -> [String: String] {
+        guard FileManager.default.fileExists(atPath: url.path), let database = try? TaxTriageDatabase(at: url) else { return [:] }
+        return (try? database.fetchMetadata()) ?? [:]
+    }
+
     /// True for a database of a build before BUILDDB-BAM-FIT (no `fitted_bam_samples` key) with a row whose BAM is
     /// neither `{sample}.bam` nor `{sample}.{sample}.dwnld.references.bam`, the only databases that can hold another
     /// sample's BAM. ``isStale(forResultDirectory:)`` reads it (MGR-1, the narrowed rule of the BIO review of BUILDDB-FIX).

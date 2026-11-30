@@ -92,10 +92,11 @@ extension ProvenanceInspectorViewModel {
     /// project. Only a demultiplexing record makes it read a file, the run's small kit definition, to tell whether two
     /// outputs could share a name (DEMUX-SHARED-NAME-CASE-FOLD). A record that names an unaffected build, a build with no
     /// number or no record at all adds nothing, and the viewer's strip goes when the item speaks for the viewer.
-    func applyAffectedResults(kind: AffectedResultKind?) {
+    /// `found` holds the rows the lookup worked out with the files beside the record (``AffectedResults/rows(for:kind:recordFolder:)``).
+    func applyAffectedResults(kind: AffectedResultKind?, rows found: [AffectedResultRow]? = nil) {
         let rows: [AffectedResultRow]
         if let envelope = resolvedEnvelope, let kind {
-            rows = AffectedResults.rows(for: envelope, kind: kind)
+            rows = found ?? AffectedResults.rows(for: envelope, kind: kind)
         } else {
             rows = []
         }

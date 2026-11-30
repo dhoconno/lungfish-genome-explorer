@@ -513,7 +513,7 @@ final class ProvenanceInspectorViewModel {
                 self.apply(outcome, item: item)
                 self.callLineageReady(for: item, found: outcome.resolvedEnvelope != nil)
             }
-            self.applyAffectedResults(kind: outcome.affectedResultKind)
+            self.applyAffectedResults(kind: outcome.affectedResultKind, rows: outcome.affectedRows)
         }
     }
 
@@ -553,9 +553,10 @@ final class ProvenanceInspectorViewModel {
         guard !Task.isCancelled else { return nil }
         // A moved demultiplexing result reads the definition its run kept beside the record (DEMUX-SATURATED-KIT-ROW-NEEDS-
         // DEFINITION-FILE).
+        let recordFolder = resolved.sidecarURL.deletingLastPathComponent()
         var kind = affectedResultKind(for: item, envelope: envelope)
         if kind == .fastqDemultiplex {
-            kind = AffectedResults.kind(of: envelope, recordFolder: resolved.sidecarURL.deletingLastPathComponent())
+            kind = AffectedResults.kind(of: envelope, recordFolder: recordFolder)
         }
         return LookupOutcome(
             audit: audit,
@@ -564,7 +565,8 @@ final class ProvenanceInspectorViewModel {
             upstreamRuns: upstream.map { ProvenanceUpstreamRun(envelope: $0.envelope, sidecarURL: $0.sidecarURL) },
             sidecarText: sidecarText(at: resolved.sidecarURL, for: envelope),
             reading: resolved.reading, toolRoot: PortablePath.defaultManagedRoots.toolRoot,
-            affectedResultKind: kind
+            affectedResultKind: kind,
+            affectedRows: kind.map { AffectedResults.rows(for: envelope, kind: $0, recordFolder: recordFolder) }
         )
     }
 
@@ -584,9 +586,10 @@ final class ProvenanceInspectorViewModel {
         var reading: ProvenanceEnvelopeReader.Reading? = nil
         var statusWasRecorded: Bool? = nil
         var toolRoot: URL? = nil
-        /// The kind of affected result the item is, from the item and the record, worked out here so that the main actor
-        /// reads no file for it (``ProvenanceInspectorViewModel/applyAffectedResults(kind:)``).
+        /// The kind of affected result the item is and the rows it shows, which a TaxTriage result's database can narrow,
+        /// worked out here so that the main actor reads no file for them (``ProvenanceInspectorViewModel/applyAffectedResults(kind:rows:)``).
         var affectedResultKind: AffectedResultKind? = nil
+        var affectedRows: [AffectedResultRow]? = nil
     }
 
     /// Applies a completed off-main lookup's result to published state. Must only be called

@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 import Foundation
+import LungfishIO
 
 extension AffectedResults.RecordName {
     /// `lungfish build-db taxtriage` (`BuildDbProvenanceTool.workflowName`, `BuildDbCommand+Provenance.swift:32`). It is
@@ -293,5 +294,27 @@ extension AffectedResults {
         guard case .boolean(true)? = envelope.options.explicit["deleteOriginals"] else { return false }
         return envelope.steps.contains { $0.toolName == "FASTQIngestionPipeline" }
             && !envelope.steps.contains { $0.toolName == "TaxonomyExtractionPipeline" }
+    }
+}
+
+// MARK: - The rows a record shows with the files beside it (BIO-a)
+
+extension AffectedResults {
+    /// The rows ``rows(for:kind:)`` gives, less those the files in `recordFolder`, the folder of the record, show a later
+    /// build repaired. It reads files, so the Inspector calls it from its detached lookup. Opening a TaxTriage result in a
+    /// project the app can edit builds `taxtriage.sqlite` again and counts it, but never rewrites the record, which names the
+    /// build that ran the analysis (AFFECTED-REPAIRED-RESULT-KEEPS-NOTICE). So BUILDDB-BAM-FIT goes once the database holds
+    /// the `fitted_bam_samples` mark, and TTREADS once it holds a read-count mark that a build with the TTREADS fix wrote,
+    /// each of which starts with `odr_reads_aligned` (``TaxTriageDatabase/currentReadCount``). A database with no mark keeps both.
+    public static func rows(
+        for envelope: ProvenanceEnvelope, kind: AffectedResultKind, recordFolder: URL
+    ) -> [AffectedResultRow] {
+        let shown = rows(for: envelope, kind: kind)
+        guard kind == .taxTriage else { return shown }
+        let marks = TaxTriageDatabase.metadata(ofDatabaseAt: recordFolder.appendingPathComponent("taxtriage.sqlite"))
+        var repaired: Set<String> = []
+        if marks[TaxTriageDatabase.fittedBAMSamplesMetadataKey] != nil { repaired.insert("BUILDDB-BAM-FIT") }
+        if marks[TaxTriageDatabase.readCountMetadataKey]?.hasPrefix("odr_reads_aligned") == true { repaired.insert("TTREADS") }
+        return shown.filter { !repaired.contains($0.backlogID) }
     }
 }
