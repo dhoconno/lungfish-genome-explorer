@@ -167,10 +167,16 @@ public struct ProvenanceLineageResolver: Sendable {
             // By checksum, against every sidecar in the project.
             // A producer ran before its consumer: a later run that
             // decompressed the same reference holds the same bytes but
-            // is not where this record got them.
+            // is not where this record got them. The order is the
+            // record's date, or, when a join dated the record, the time
+            // of the steps that made the file.
             if let checksum = descriptor.checksumSHA256, !checksum.isEmpty,
                let producers = producers(ofChecksum: checksum),
-               visitProducers(producers.filter { $0.recordID != current.id && $0.createdAt <= current.createdAt }) {
+               visitProducers(
+                   producers.filter { $0.recordID != current.id },
+                   checksum: checksum,
+                   notLaterThan: current.createdAt
+               ) {
                 return
             }
             // A file inside a reference bundle with no record of its own:
@@ -212,7 +218,7 @@ public struct ProvenanceLineageResolver: Sendable {
                ),
                let checksum = genome.checksumSHA256,
                let producers = producers(ofChecksum: checksum),
-               visitProducers(producers.filter { $0.createdAt <= current.createdAt }) {
+               visitProducers(producers, checksum: checksum, notLaterThan: current.createdAt) {
                 return
             }
             guard !stopped() else { return }
@@ -242,11 +248,17 @@ public struct ProvenanceLineageResolver: Sendable {
 
         /// Reads each producer in full and visits it, canonical sidecars first. True when one was
         /// read, or when the walk stopped, so the caller looks no further.
-        private mutating func visitProducers(_ producers: [ProvenanceSidecarIndex.Producer]) -> Bool {
+        private mutating func visitProducers(
+            _ producers: [ProvenanceSidecarIndex.Producer],
+            checksum: String,
+            notLaterThan limit: Date
+        ) -> Bool {
             var visitedOne = false
             for producer in producers {
                 guard !stopped() else { return true }
                 guard let envelope = ProvenanceSidecarIndex.readRecord(at: producer.sidecarURL) else { continue }
+                guard producer.createdAt <= limit || Self.wasMade(checksum: checksum, by: envelope, noLaterThan: limit)
+                else { continue }
                 visitedOne = true
                 visit(envelope: envelope, sidecarURL: producer.sidecarURL)
             }
@@ -254,6 +266,17 @@ public struct ProvenanceLineageResolver: Sendable {
         }
 
         // MARK: Helpers
+
+        /// Whether the steps that made the file say they ran no later than `limit`, or hold no time at all. A join into an
+        /// older record that held no date dates the record with the join's own run and leaves the older steps no time, so
+        /// the record's date does not say when the file was made. A later run that made the same bytes holds later step
+        /// times and is still left out.
+        static func wasMade(checksum: String, by envelope: ProvenanceEnvelope, noLaterThan limit: Date) -> Bool {
+            let makers = envelope.steps.filter { step in step.outputs.contains { $0.checksumSHA256 == checksum } }
+            guard !makers.isEmpty else { return false }
+            guard let earliest = makers.compactMap({ $0.startedAt ?? $0.completedAt }).min() else { return true }
+            return earliest <= limit
+        }
 
         static func dependencyDescriptors(of envelope: ProvenanceEnvelope) -> [ProvenanceFileDescriptor] {
             var seen = Set<String>()
