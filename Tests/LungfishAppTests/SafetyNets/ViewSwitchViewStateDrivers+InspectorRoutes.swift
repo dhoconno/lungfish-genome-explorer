@@ -240,6 +240,8 @@ extension ViewSwitchViewStateTests {
     }
 
     /// A deselect shows no item, so a pick made then is kept for none and the item before keeps its own tab (SWIFT B1).
+    /// The deselect runs through MainSplit's debounced clear, which ends the visit, and not the sidebar's notice alone
+    /// (INSP-NIL-VISIT-AFTER-EMPTY-SELECTION-CHURN).
     func testInspectorPickAfterADeselectIsNotKeptForTheItemBefore() async throws {
         let driver = ReferenceViewStateDriver(route: .reference)
         let (fixture, other) = try await fixtures(for: driver)
@@ -248,11 +250,9 @@ extension ViewSwitchViewStateTests {
         harness.keepViews(in: loadedStore())
         try await settledShow(fixture, in: harness, driver: driver)
         pick(.provenance, in: harness)
-        let sidebar: SidebarViewController = harness.split.sidebarController
-        let scope = try XCTUnwrap(sidebar.windowStateScope, "the sidebar has no window scope")
-        NotificationCenter.default.post(
-            name: .sidebarSelectionChanged, object: sidebar,
-            userInfo: ["items": [SidebarItem](), NotificationUserInfoKey.windowStateScope: scope])
+        harness.split.sidebarDidSelectItem(nil)
+        let cleared = await waitUntil(budget: .lookup, pollInterval: .milliseconds(25)) { !driver.isShown(in: harness) }
+        XCTAssertTrue(cleared, "the deselect cleared the viewer")
         pick(.analysis, in: harness)
 
         try await leave(for: other, in: harness, driver: driver)

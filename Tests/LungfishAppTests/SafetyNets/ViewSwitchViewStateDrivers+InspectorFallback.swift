@@ -59,4 +59,29 @@ extension ViewSwitchViewStateTests {
         XCTAssertEqual(kept.readStyleSubsection, ReadStyleViewSubsection.reads.rawValue, "the subsection is kept")
         XCTAssertNil(kept.tab, "the window's tab is not kept as the reference's pick: \(kept.tab ?? "nil")")
     }
+
+    /// An empty notice and then the same row again, as a sidebar rescan posts with no person's deselect, keep the
+    /// visit: the kept tab and subsection stay with no Bundle frame (INSP-NIL-VISIT-AFTER-EMPTY-SELECTION-CHURN).
+    func testEmptySelectionChurnKeepsTheInspectorsVisit() async throws {
+        let driver = ReferenceViewStateDriver(route: .reference)
+        let (fixture, _) = try await fixtures(for: driver)
+        let harness = try ViewSwitchWindowHarness()
+        defer { harness.close() }
+        harness.keepViews(in: loadedStore())
+        try await settledShow(fixture, in: harness, driver: driver)
+        pick(.provenance, in: harness)
+        let model = harness.split.inspectorController.viewModel
+        model.selectedReadStyleViewSubsection = .reads
+        let sidebar: SidebarViewController = harness.split.sidebarController
+        let scope = try XCTUnwrap(sidebar.windowStateScope, "the sidebar has no window scope")
+        NotificationCenter.default.post(
+            name: .sidebarSelectionChanged, object: sidebar,
+            userInfo: ["items": [SidebarItem](), NotificationUserInfoKey.windowStateScope: scope])
+        NotificationCenter.default.post(
+            name: .sidebarSelectionChanged, object: sidebar,
+            userInfo: ["item": fixture.item, "items": [fixture.item], NotificationUserInfoKey.windowStateScope: scope])
+
+        XCTAssertEqual(shownTab(in: harness), .provenance, "the churn shows no Bundle frame")
+        XCTAssertEqual(model.selectedReadStyleViewSubsection, .reads, "the subsection keeps its state through the churn")
+    }
 }
