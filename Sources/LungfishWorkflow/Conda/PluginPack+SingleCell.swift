@@ -13,7 +13,8 @@ extension PluginPack {
         PluginPack(
             id: "single-cell",
             name: "Single-Cell Analysis",
-            description: "Computes a two-dimensional cell map and clusters from single-cell RNA-seq results",
+            description: "Computes a two-dimensional cell map and clusters from single-cell RNA-seq results, "
+                + "which you run with \(CLICommandIdentity.executableName) rnaseq cell-map compute",
             sfSymbol: "circle.grid.3x3",
             packages: ["scanpy", "python-igraph", "leidenalg", "umap-learn"],
             category: "Single Cell",
@@ -76,7 +77,7 @@ extension PluginPack {
                     )
                 ),
             ],
-            estimatedSizeMB: 800
+            estimatedSizeMB: 765
         )
     }
 }
