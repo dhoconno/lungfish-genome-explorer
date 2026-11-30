@@ -123,6 +123,28 @@ final class ReadExtractionCountedReadsTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: output.path), "a refusal makes no folder")
     }
 
+    /// W4-8 review SF2. Two bundles of one name in two folders, one of counted reads and one of measured reads, are two
+    /// sources, so the mix is refused. Red when the sources are keyed by file name: the two then read as one counted bundle.
+    func testSourcesFromTwoBundlesOfOneNameThatMixAreRefused() async throws {
+        let service = try standInService()
+        let counted = try makeBundle(named: "a/S01", records: Self.countedRecords)
+        let measured = try makeBundle(named: "b/S01", records: "@r1\nACGTACGT\n+\n5555IIII\n")
+        let config = ReadIDExtractionConfig(
+            sourceFASTQs: [counted, measured], readIDs: ["r1"],
+            outputDirectory: root.appendingPathComponent("out", isDirectory: true), outputBaseName: "picked"
+        )
+
+        var refusal: Error?
+        do {
+            _ = try await service.extractByReadIDs(config: config)
+        } catch {
+            refusal = error
+        }
+
+        let words = try XCTUnwrap((refusal as? LocalizedError)?.errorDescription, "the extraction of a mix refuses with words")
+        XCTAssertTrue(words.contains("No read was extracted"), "the words say nothing was extracted: \(words)")
+    }
+
     // MARK: - Fixtures
 
     /// The FASTQ of a `.lungfishfastq` bundle of `records`, `<name>.lungfishfastq/reads.fastq`.
