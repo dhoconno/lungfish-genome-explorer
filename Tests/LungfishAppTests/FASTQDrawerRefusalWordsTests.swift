@@ -88,6 +88,19 @@ final class FASTQDrawerRefusalWordsTests: XCTestCase {
         XCTAssertEqual(alert.buttons.map(\.title), ["OK"])
     }
 
+    // MARK: - Row 2, FASTQ-DRAWER-KEEP-NO-WINDOW-NO-SHEET
+
+    /// The presenter did nothing with no window, so a keep that failed left a log line only. It runs the alert
+    /// app-modal, as `FailurePresenter` does. A recording alert stands in, so the test never blocks on a real one.
+    func testTheKeepSheetStillShowsWhenTheViewerHasNoWindow() {
+        let alert = RecordingAlert()
+        alert.messageText = "The FASTQ drawer's edits for illumina-reads were not saved."
+
+        ViewerViewController.presentUnkeptFASTQDrawerEdit(alert, nil)
+
+        XCTAssertEqual(alert.modalRuns, 1, "a keep that failed with no window gave no sheet at all")
+    }
+
     // MARK: - Fixture
 
     /// The files beside the sidecar that a set-aside made.
