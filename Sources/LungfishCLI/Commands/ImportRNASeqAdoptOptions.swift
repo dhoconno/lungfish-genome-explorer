@@ -51,13 +51,13 @@ struct ImportRNASeqAdoptOptions: ParsableArguments {
 extension ImportCommand.RNASeqSubcommand {
     /// Each option `--adopt` refuses, in the order the help lists it, with whether it was given and why it is refused.
     var adoptRefusedOptions: [(option: String, given: Bool, reason: String)] {
-        let fixed = "the plan the run followed fixed it"
-        return [
+        [
             ("--tx2gene", tx2genePath != nil, "the adopt sums genes through the table of the plan's reference set"),
             ("--samples", samplesPath != nil, "the plan names each sample"),
             ("--unit", unit != nil, "the plan's counting tool states its own unit"),
             ("--reference-set", referenceSetPath != nil, "the plan names its reference set, which the adopt reads in the storage root"),
-            ("--not-host-bam", !notHostBAMValues.isEmpty, fixed),
+            // A plan fixes no BAM, and the adopt reads none, so this is no setting of the plan.
+            ("--not-host-bam", !notHostBAMValues.isEmpty, "the adopt reads no BAM"),
         ]
     }
 
