@@ -932,7 +932,12 @@ public class AppDelegate: NSObject, NSApplicationDelegate,
                         return
                     }
                     self.hasConfirmedQuitWithRunningOperations = true
-                    OperationCenter.shared.cancelAll()
+                    // No run is cancelled until every sheet of the chain has answered, so Don't Quit on a later sheet
+                    // keeps the runs (QUIT-NO-WINDOW-CANCELS-OPERATIONS).
+                    let replyCancellingOperations: @MainActor (Bool) -> Void = { allowed in
+                        if allowed { OperationCenter.shared.cancelAll() }
+                        reply(allowed)
+                    }
                     // Re-run the full gate chain (manual-haplotype transitions,
                     // pending project tasks) rather than replying true
                     // directly — cancelling operations does not by itself
@@ -942,15 +947,15 @@ public class AppDelegate: NSObject, NSApplicationDelegate,
                     // result was previously discarded and the app never quit.
                     // `.terminateLater` means the inner path owns the
                     // reply itself.
-                    switch self.applicationShouldTerminate(reply: reply) {
+                    switch self.applicationShouldTerminate(reply: replyCancellingOperations) {
                     case .terminateNow:
-                        reply(true)
+                        replyCancellingOperations(true)
                     case .terminateCancel:
                         reply(false)
                     case .terminateLater:
                         break
                     @unknown default:
-                        reply(true)
+                        replyCancellingOperations(true)
                     }
                 }
                 return .terminateLater
@@ -1009,14 +1014,12 @@ public class AppDelegate: NSObject, NSApplicationDelegate,
         defer { live.stop() }
         alert.applyLungfishBranding()
 
-        let window = mainWindowController?.window
-            ?? NSApp.keyWindow
-            ?? NSApp.windows.first { $0.isVisible && $0.canBecomeKey }
-        // With no visible window there is nothing to present a sheet on, and the
-        // project rules forbid app-modal runModal. Let the quit proceed; the
-        // termination path cancels running operations and awaits them.
-        guard let window else {
-            return true
+        // The sheet goes on the window the two edit sheets use, in view and in front (QUIT-NO-WINDOW-CANCELS-OPERATIONS).
+        // The project rules forbid app-modal runModal, so with no window at all the person cannot be asked: Quit does
+        // not go on, no run is cancelled, and the Dock icon marks it.
+        guard let window = windowForGenotypeQuitSheet() else {
+            NSApp.requestUserAttention(.criticalRequest)
+            return false
         }
         #if DEBUG
         if let answer = testingQuitWithRunningOperationsSheet { return await answer(window) }
