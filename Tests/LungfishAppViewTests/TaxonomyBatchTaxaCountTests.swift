@@ -34,7 +34,8 @@ final class TaxonomyBatchTaxaCountTests: XCTestCase {
     }
 
     /// Opens a batch of two samples, each with a root, a domain and two species. Both samples hold Influenza A virus.
-    private func openBatch() throws -> TaxonomyViewController {
+    /// `secondClassified` is how many of the second sample's 1000 reads Kraken 2 classified, 400 unless a test says so.
+    private func openBatch(secondClassified: Int = 400) throws -> TaxonomyViewController {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("KrakenTaxaCount-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
@@ -45,15 +46,16 @@ final class TaxonomyBatchTaxaCountTests: XCTestCase {
             (Self.second, "Human betaherpesvirus 5", 10359),
         ]
         for (sample, otherName, otherTaxId) in others {
+            let reads = sample == Self.second ? secondClassified : 400
             rows += [
-                row(sample, "root", 1, "R", "Root", clade: 400, parent: nil, depth: 0),
-                row(sample, "Viruses", 10239, "D", "Domain", clade: 400, parent: 1, depth: 1),
-                row(sample, otherName, otherTaxId, "S", "Species", clade: 200, parent: 10239, depth: 2),
-                row(sample, "Influenza A virus", 11320, "S", "Species", clade: 200, parent: 10239, depth: 2),
+                row(sample, "root", 1, "R", "Root", clade: reads, parent: nil, depth: 0),
+                row(sample, "Viruses", 10239, "D", "Domain", clade: reads, parent: 1, depth: 1),
+                row(sample, otherName, otherTaxId, "S", "Species", clade: reads / 2, parent: 10239, depth: 2),
+                row(sample, "Influenza A virus", 11320, "S", "Species", clade: reads / 2, parent: 10239, depth: 2),
             ]
             metadata["total_reads_\(sample)"] = "1000"
-            metadata["classified_reads_\(sample)"] = "400"
-            metadata["unclassified_reads_\(sample)"] = "600"
+            metadata["classified_reads_\(sample)"] = "\(reads)"
+            metadata["unclassified_reads_\(sample)"] = "\(1000 - reads)"
         }
         let db = try Kraken2Database.create(at: dir.appendingPathComponent("kraken2.sqlite"), rows: rows, metadata: metadata)
         let vc = TaxonomyViewController()
@@ -147,6 +149,33 @@ final class TaxonomyBatchTaxaCountTests: XCTestCase {
 
         let listedForOne = table.sortedChildren(of: try XCTUnwrap(table.tree).root).map(\.name)
         XCTAssertEqual(listedForOne, [], "one sample picked, and the table listed these for a query no drawn row matches")
+    }
+
+    /// TAXONOMY-FILTER-MATCHES-HIDDEN-ROOT (tsv:352). The stand-in root of a pick of several samples reads `100.0%`, and the
+    /// table never draws it. No drawn row reads `100.0%` here, so a filter on it lists no row.
+    func testAPercentOnlyTheHiddenRootHoldsListsNoRow() throws {
+        let vc = try openBatch()
+        let table = vc.testTableView
+
+        table.testingSetFilterText("100.0%")
+
+        let listed = table.sortedChildren(of: try XCTUnwrap(table.tree).root).map(\.name)
+        XCTAssertEqual(listed, [], "no drawn row reads 100.0%, and the table listed these")
+        XCTAssertEqual(table.testingCountLabelText, "0 of 8 taxon rows")
+    }
+
+    /// A sample whose reads all classified reads `100.0%`. The filter lists that sample's rows and none of the other sample's,
+    /// which the hidden root, matching the same percent, used to bring in with its whole clade.
+    func testAPercentOneSampleHoldsListsOnlyThatSample() throws {
+        let vc = try openBatch(secondClassified: 1000)
+        let table = vc.testTableView
+
+        table.testingSetFilterText("100.0%")
+
+        let listed = table.sortedChildren(of: try XCTUnwrap(table.tree).root).map(\.name)
+        XCTAssertEqual(listed, [Self.second], "the table listed these for a percent only one sample holds")
+        // The sample's row, the domain row, and its two species.
+        XCTAssertEqual(table.testingCountLabelText, "4 of 8 taxon rows")
     }
 
     /// KRAKEN2-SUNBURST-DIM-AFTER-PICK-UNPINNED (S4, probe PR-7). A pick hands the table a new tree, which filters it again
