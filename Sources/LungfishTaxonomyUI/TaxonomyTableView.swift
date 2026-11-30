@@ -434,11 +434,10 @@ public class TaxonomyTableView: NSView, NSOutlineViewDataSource, NSOutlineViewDe
             countLabel.stringValue = ""
             return
         }
-        // A pick of several samples merges them under a root of its own. The table never draws that root and no sample's
-        // rows hold it, so it is no taxon. The count then agrees with the strip's "Taxon rows", the rows of the database.
-        let standIn = tree.readBase(for: tree.root).spansSamples
-        let filtered = filteredNodeIDs.map { $0.count - (standIn && $0.contains(ObjectIdentifier(tree.root)) ? 1 : 0) }
-        countLabel.stringValue = Self.countLabelText(filtered: filtered, total: tree.allNodes().count - (standIn ? 1 : 0))
+        // The table draws the root's children and never the root, which is the stand-in of a pick of several samples or one
+        // sample's own root row. The label counts the rows it draws, so for several samples it is the strip's "Taxon rows".
+        let filtered = filteredNodeIDs.map { $0.count - ($0.contains(ObjectIdentifier(tree.root)) ? 1 : 0) }
+        countLabel.stringValue = Self.countLabelText(filtered: filtered, total: tree.allNodes().count - 1)
     }
 
     /// The count label's words: "N of M taxon rows" while a filter narrows the table, "M taxon rows" otherwise.
