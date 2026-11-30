@@ -719,15 +719,17 @@ public enum ExtractionError: Error, LocalizedError, Sendable {
     /// reader marks it by its first 64 reads only, so the extraction is refused (lane FLUIDIGM-CHILDREN F7). Reads built
     /// from counts alone run, since the child keeps their names and written scores, which mark it (W4-8, ruling BIO-a L1).
     ///
-    /// The associated value is the name of the bundle of counted reads.
-    case placeholderScores(bundleName: String)
+    /// The associated values are the name of the bundle of counted reads, the names of the measured inputs, and whether
+    /// the reads are those of an alignment's mapping record, as against FASTQ sources.
+    case placeholderScores(bundleName: String, measuredInputs: [String], ofAlignment: Bool)
 
     // MARK: - LocalizedError
 
     public var errorDescription: String? {
         switch self {
-        case .placeholderScores(let bundleName):
-            return "\(bundleName) holds reads built from sequence counts. Their quality scores were written, not measured, and extracted reads would show them as measured, so Lungfish does not extract them."
+        case .placeholderScores(let bundleName, let measuredInputs, let ofAlignment):
+            let start = ofAlignment ? "No read of the alignment was extracted, because it mixes" : "No read was extracted, because the reads mix"
+            return "\(start) reads built from sequence counts in \(bundleName), whose quality scores were written, not measured, with measured reads from \(measuredInputs.joined(separator: ", ")). Extracted reads of both kinds could not show which quality scores were measured, so Lungfish does not extract them together."
         case .noSourceFASTQ:
             return "No source FASTQ files are available for extraction"
         case .emptyReadIDSet:

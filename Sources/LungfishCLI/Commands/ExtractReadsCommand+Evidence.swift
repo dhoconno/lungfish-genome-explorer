@@ -139,14 +139,14 @@ extension ExtractReadsSubcommand {
         // An alignment mapped from reads built from counts holds the written `I` on every base, and so do source FASTQs of such
         // reads. They keep their counted names in the bundle this route publishes, which mark it, so reads of one kind run, and
         // a mix with measured reads is refused before anything is hashed or staged (FLUIDIGM-3 review B1, W4-8).
-        var origins = ReadExtractionService.scoreOrigins(ofAlignment: invocation.alignmentURL)
+        var refusal = ReadExtractionService.mixedScoreRefusal(ofAlignment: invocation.alignmentURL)
         if case .readNames(let selection) = invocation.selection {
             // The original reads of a mapping that ran on a file written for its run sit in no bundle, which says nothing about
             // their scores; the record of the run beside the alignment does (FLUIDIGM-4 BIO review B1).
             let sources = ReadExtractionService.scoreOrigins(of: selection.sourceFASTQs, looseFilesAreMeasured: true)
-            if !sources.counted.isEmpty { origins = sources }
+            if !sources.counted.isEmpty { refusal = ReadExtractionService.mixedScoreRefusal(sources) }
         }
-        if let refusal = ReadExtractionService.mixedScoreRefusal(origins) { throw refusal }
+        if let refusal = refusal { throw refusal }
         // Scientific gate 1: the evidence as the run found it, hashed before staging.
         var snapshots: [AlignmentEvidenceFileSnapshot] = []
         for (_, url) in evidence { snapshots.append(try await snapshot(url)) }

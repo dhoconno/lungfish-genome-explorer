@@ -636,7 +636,7 @@ struct ExtractReadsSubcommand: AsyncParsableCommand {
         // The reads are wrapped in a plain bundle that no mark can sit on. Reads built from counts keep their names and written
         // `I` in it, which mark it, so they run, and an alignment that mixes them with measured reads is refused before any
         // tool runs (FLUIDIGM-CHILDREN review B1, W4-8). The app's "Extract Reads... (original reads)" runs this command.
-        if let refusal = ReadExtractionService.mixedScoreRefusal(ReadExtractionService.scoreOrigins(ofAlignment: bamURL)) {
+        if let refusal = ReadExtractionService.mixedScoreRefusal(ofAlignment: bamURL) {
             throw refusal
         }
 
@@ -702,7 +702,7 @@ struct ExtractReadsSubcommand: AsyncParsableCommand {
         // The reads are wrapped in a plain bundle that no mark can sit on. Reads built from counts keep their names and written
         // `I` in it, which mark it, so they run, and an alignment that mixes them with measured reads is refused before any
         // tool runs (FLUIDIGM-CHILDREN review B1, W4-8). The app's "Extract Reads... (original reads)" runs this command.
-        if let refusal = ReadExtractionService.mixedScoreRefusal(ReadExtractionService.scoreOrigins(ofAlignment: bamURL)) {
+        if let refusal = ReadExtractionService.mixedScoreRefusal(ofAlignment: bamURL) {
             throw refusal
         }
         let config = BAMRegionExtractionConfig(

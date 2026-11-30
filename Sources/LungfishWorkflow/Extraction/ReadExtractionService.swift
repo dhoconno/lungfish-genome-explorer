@@ -90,9 +90,16 @@ public actor ReadExtractionService {
     /// The refusal of an extraction from reads built from sequence counts together with reads whose scores were measured, or
     /// nil when every read is of one kind. The child of a mix is marked by its first 64 reads only, so the extraction is
     /// refused whole. Counted reads alone run, since the child keeps their `u000001;size=N` names and written `I` (W4-8).
-    package static func mixedScoreRefusal(_ origins: (counted: [String], measured: [String])) -> ExtractionError? {
+    package static func mixedScoreRefusal(
+        _ origins: (counted: [String], measured: [String]), ofAlignment: Bool = false
+    ) -> ExtractionError? {
         guard let bundleName = origins.counted.first, !origins.measured.isEmpty else { return nil }
-        return .placeholderScores(bundleName: bundleName)
+        return .placeholderScores(bundleName: bundleName, measuredInputs: origins.measured, ofAlignment: ofAlignment)
+    }
+
+    /// The refusal of an extraction from the alignment `bamURL` whose mapping record mixes the two kinds, or nil.
+    package static func mixedScoreRefusal(ofAlignment bamURL: URL) -> ExtractionError? {
+        mixedScoreRefusal(scoreOrigins(ofAlignment: bamURL), ofAlignment: true)
     }
 
     // MARK: - Extract by Read IDs
