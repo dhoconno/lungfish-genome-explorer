@@ -41,3 +41,39 @@ extension AnnotationDatabase {
         return merged
     }
 }
+
+struct AnnotationDatabaseBuildPlan {
+    var schemaSQL: String
+    var metadataSQL: String
+    var indexSQLStatements: [String]
+
+    static let `default` = AnnotationDatabaseBuildPlan(
+        schemaSQL: """
+        CREATE TABLE annotations (
+            name TEXT NOT NULL,
+            type TEXT NOT NULL,
+            chromosome TEXT NOT NULL,
+            start INTEGER NOT NULL,
+            end INTEGER NOT NULL,
+            strand TEXT NOT NULL DEFAULT '.',
+            attributes TEXT,
+            block_count INTEGER,
+            block_sizes TEXT,
+            block_starts TEXT,
+            gene_name TEXT
+        );
+        CREATE TABLE db_metadata (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );
+        """,
+        metadataSQL: "INSERT INTO db_metadata VALUES ('schema_version', '4')",
+        indexSQLStatements: [
+            "CREATE INDEX idx_annotations_name ON annotations(name COLLATE NOCASE)",
+            "CREATE INDEX idx_annotations_type ON annotations(type)",
+            "CREATE INDEX idx_annotations_chrom ON annotations(chromosome)",
+            "CREATE INDEX idx_annotations_region ON annotations(chromosome, start, end)",
+            "CREATE INDEX idx_annotations_gene_name ON annotations(gene_name COLLATE NOCASE)",
+        ]
+    )
+}
