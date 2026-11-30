@@ -41,9 +41,11 @@ final class AnnotationDrawerFootLineBoundsTests: XCTestCase {
     /// the item reads off. At the base the drawer went down to its 8 pt handle with 4 pt of the foot line on it, and
     /// the item stayed on.
     func testMakeDrawerShorterStopsWhereTheFootLineShowsWholeAndThenReadsOff() throws {
+        // One missing track keeps the foot line short. The viewport of a window controller is only 240 pt wide in a test, so
+        // the words wrap at 220 pt, and the foot line of three missing tracks is 154 pt tall and wants a drawer taller
+        // than the first step of the keys leaves.
         let bundle = try makeBundle(
-            named: "Shortest Fixture",
-            trackNames: ["Genes", "Repeat Regions", "Conserved Elements", "Assembly Gaps"], openedCount: 1
+            named: "Shortest Fixture", trackNames: ["Genes", "Repeat Regions"], openedCount: 1
         )
         let windowController = MainWindowController()
         _ = windowController.window
