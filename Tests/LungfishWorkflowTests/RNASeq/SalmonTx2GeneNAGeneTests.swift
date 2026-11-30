@@ -28,7 +28,7 @@ final class SalmonTx2GeneNAGeneTests: XCTestCase {
     /// that holds a gene named NA is made.
     func testATx2GeneWithTwoNAGenesIsRefusedAndNoGeneNamedNAIsMade() throws {
         let url = try write("transcript_id\tgene_id\nT1\tG1\nT2\tNA\nT3\tG3\nT4\tNA\n")
-        XCTAssertThrowsError(try SalmonTx2Gene.read(url)) { error in
+        XCTAssertThrowsError(try SalmonTx2Gene.read(url, refusingNAGenes: true)) { error in
             XCTAssertEqual(
                 error.localizedDescription,
                 "tx2gene.tsv could not be read, because 2 lines have NA or no gene_id, the first on line 3. " + Self.steps
@@ -39,7 +39,7 @@ final class SalmonTx2GeneNAGeneTests: XCTestCase {
     /// One line says its place without a count, and R's quoted table still holds the gene as a bare NA.
     func testOneNAGeneInATableThatRQuotedIsRefusedAtItsLine() throws {
         let url = try write("\"transcript_id\"\t\"gene_id\"\n\"T1\"\t\"G1\"\n\"T2\"\tNA\n")
-        XCTAssertThrowsError(try SalmonTx2Gene.read(url)) { error in
+        XCTAssertThrowsError(try SalmonTx2Gene.read(url, refusingNAGenes: true)) { error in
             XCTAssertEqual(
                 error.localizedDescription,
                 "tx2gene.tsv could not be read, because line 3 has NA or no gene_id. " + Self.steps
@@ -50,7 +50,7 @@ final class SalmonTx2GeneNAGeneTests: XCTestCase {
     /// An empty gene is counted with the NA genes, and the first of them is named whichever kind it is.
     func testAnEmptyGeneIsCountedWithTheNAGenes() throws {
         let url = try write("transcript_id\tgene_id\nT1\tG1\nT2\t\nT3\tNA\n")
-        XCTAssertThrowsError(try SalmonTx2Gene.read(url)) { error in
+        XCTAssertThrowsError(try SalmonTx2Gene.read(url, refusingNAGenes: true)) { error in
             XCTAssertEqual(
                 error.localizedDescription,
                 "tx2gene.tsv could not be read, because 2 lines have NA or no gene_id, the first on line 3. " + Self.steps
@@ -61,7 +61,7 @@ final class SalmonTx2GeneNAGeneTests: XCTestCase {
     /// A gene whose id only starts with NA is a gene, so the refusal takes the whole id and nothing shorter.
     func testGenesThatOnlyStartWithNAAreStillGenes() throws {
         let url = try write("transcript_id\tgene_id\nT1\tNAT1\nT2\tNA2\n")
-        XCTAssertEqual(try SalmonTx2Gene.read(url).geneByTranscript, ["T1": "NAT1", "T2": "NA2"])
+        XCTAssertEqual(try SalmonTx2Gene.read(url, refusingNAGenes: true).geneByTranscript, ["T1": "NAT1", "T2": "NA2"])
     }
 
     /// A reference set's own table, read after `rnaseq quant` or on `import rnaseq --adopt`, may name a real gene NA, such as

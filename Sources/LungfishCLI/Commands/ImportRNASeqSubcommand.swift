@@ -234,7 +234,7 @@ extension ImportCommand.RNASeqSubcommand {
             let transcripts = try SalmonQuantFolderReader.transcriptCounts(ordered)
             var counts = [RNASeqResultWriter.CountInput(rows: .transcript, column: .default, unit: .estimated, table: transcripts)]
             var features = transcripts.rows.map(\.id)
-            let table = try tx2gene.map(SalmonTx2Gene.read)
+            let table = try tx2gene.map { try SalmonTx2Gene.read($0, refusingNAGenes: true) }
             if let table {
                 let genes = try SalmonQuantFolderReader.geneCounts(ordered, tx2gene: table)
                 counts.insert(.init(rows: .gene, column: .default, unit: .estimated, table: genes), at: 0)

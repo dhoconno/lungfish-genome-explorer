@@ -90,7 +90,9 @@ public struct SalmonTx2Gene: Sendable, Equatable {
         return !version.isEmpty && version.allSatisfy(\.isASCII) && version.allSatisfy(\.isNumber) ? String(id[..<dot]) : id
     }
 
-    public static func read(_ url: URL) throws -> SalmonTx2Gene {
+    /// `refusingNAGenes` is for a table the person brings to an import, where NA is R's missing value. A reference set's own
+    /// table, which LGE wrote, may name a real gene NA, such as influenza's neuraminidase.
+    public static func read(_ url: URL, refusingNAGenes: Bool = false) throws -> SalmonTx2Gene {
         let name = url.lastPathComponent
         // R's write.table quotes every text cell by default, the header too, so one surrounding pair of double quotes goes
         // from each cell, as the count-table reader takes it from header cells and row ids.
@@ -118,7 +120,7 @@ public struct SalmonTx2Gene: Sendable, Equatable {
                 throw RNASeqImportError.invalidFile(path: name, reason: "line \(index + 2) names no transcript and gene")
             }
             let transcript = row[transcriptColumn], gene = row[geneColumn]
-            if gene.isEmpty || gene == "NA" {
+            if gene.isEmpty || (refusingNAGenes && gene == "NA") {
                 noGene.append(index + 2)
                 continue
             }
