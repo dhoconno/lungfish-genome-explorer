@@ -65,6 +65,21 @@ final class ViralReconDocumentSectionTests: XCTestCase {
         XCTAssertTrue(labels.contains("Run Quality Summary"))
     }
 
+    // viralrecon's MultiQC table reads one of two flagstat files for "# Mapped reads", and the app shows the table as
+    // viralrecon wrote it, so the row that opens it says so (VIRALRECON-MULTIQC-MAPPED-AND-N-QUALITY).
+    func testTheRunQualitySummaryRowSaysMappedReadsIsViralReconsOwnMultiQCFigure() throws {
+        let bundle = try makeBundle(reports: ["summary_variants_metrics_mqc.csv"])
+
+        let state = try XCTUnwrap(ViralReconDocumentStateBuilder.state(
+            forBundleAt: bundle,
+            sampleName: "S1"))
+
+        let row = try XCTUnwrap(state.sections.flatMap { $0.rows }.first { $0.label == "Run Quality Summary" })
+        XCTAssertTrue(
+            row.detail.contains("\"# Mapped reads\" is viralrecon's own MultiQC figure, shown as viralrecon wrote it."),
+            row.detail)
+    }
+
     // Ingest flattens both mosdepth tables into reports/, so their source
     // directories are gone. The label used to be read from the whole ancestor
     // path, so a bundle anywhere under a folder whose name mentions
