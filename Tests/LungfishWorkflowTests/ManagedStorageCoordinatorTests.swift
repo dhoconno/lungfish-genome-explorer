@@ -469,7 +469,7 @@ final class ManagedStorageCoordinatorTests: XCTestCase {
     private func makeMovedRoots(
         oldEnvironments: [String],
         newEnvironments: [String]
-    ) async throws -> (coordinator: ManagedStorageCoordinator, oldConda: URL, newConda: URL) {
+    ) async throws -> (coordinator: ManagedStorageCoordinator, oldConda: URL, newConda: URL, configStore: ManagedStorageConfigStore) {
         let home = tempDir.appendingPathComponent("home", isDirectory: true)
         let oldRoot = tempDir.appendingPathComponent("old-root", isDirectory: true)
         let newRoot = tempDir.appendingPathComponent("new-root", isDirectory: true)
@@ -494,7 +494,7 @@ final class ManagedStorageCoordinatorTests: XCTestCase {
         try requireContainedStorage(configStore, destination: newRoot)
         try await coordinator.changeLocation(to: newRoot)
         try requireContainedStorage(configStore)
-        return (coordinator, oldConda, newConda)
+        return (coordinator, oldConda, newConda, configStore)
     }
 
     func testRemoveOldLocalCopiesKeepsToolsTheNewRootDoesNotHold() async throws {
@@ -508,6 +508,8 @@ final class ManagedStorageCoordinatorTests: XCTestCase {
             Data("tool".utf8),
             "the old samtools stayed, since the new root holds no tool"
         )
+        guard case .loaded(let config) = moved.configStore.bootstrapConfigLoadState() else { return XCTFail("config not loaded") }
+        XCTAssertNil(config.previousRootPath, "the cleanup forgets the old folder, so the dialog says it will not offer the tools again")
     }
 
     func testRemoveOldLocalCopiesKeepsEveryOldToolWhileTheNewRootLacksOne() async throws {

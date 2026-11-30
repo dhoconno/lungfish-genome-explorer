@@ -103,13 +103,14 @@ final class StorageSettingsTabTests: XCTestCase {
         XCTAssertEqual(
             StorageSettingsTab.cleanupMessage(previousRootPath: "/old", keptToolNames: ["bcftools", "samtools"]),
             "This deletes each database in /old that the new location also holds. "
-                + "The tools there are kept until the new location holds them too: bcftools, samtools. "
+                + "The tools there stay, because the new location does not hold them yet: bcftools, samtools. "
+                + "Lungfish will not offer to remove them later, so delete the conda folder in /old yourself when you no longer need it. "
                 + "Other databases there are kept."
         )
         let many = (1...9).map { "tool\($0)" }
         XCTAssertTrue(
             StorageSettingsTab.cleanupMessage(previousRootPath: "/old", keptToolNames: many)
-                .contains("tool1, tool2, tool3, tool4, tool5, tool6, and 3 more. Other databases there are kept.")
+                .contains("tool1, tool2, tool3, tool4, tool5, tool6, and 3 more. Lungfish will not offer to remove them later")
         )
     }
 }
