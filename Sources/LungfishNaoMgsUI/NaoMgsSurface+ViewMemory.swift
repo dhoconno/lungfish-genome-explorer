@@ -63,7 +63,22 @@ extension NaoMgsSurface: ViewMemoryAdopting {
     }
 
     /// Applies a kept view, each field by its rule, and returns what it could not bring back.
+    ///
+    /// Once the split has its first position, a divider moved with `setPosition` stays where the split's own sizes
+    /// hold it, since both panes hold at the same low priority, so Reset View left a moved divider at 0.45. The
+    /// divider is placed again as the first position places it, at the share the restore kept or where the viewer
+    /// puts it (VS-RESET-NAOMGS).
     public func restoreViewMemory(_ state: ViewState, dataChanged: Bool) -> ViewMemoryLoss {
-        controller?.applyNaoMgsViewMemory(state.view, dataChanged: dataChanged) ?? []
+        guard let controller else { return [] }
+        let lost = controller.applyNaoMgsViewMemory(state.view, dataChanged: dataChanged)
+        let coordinator = controller.splitCoordinator
+        if coordinator.didSetInitialSplitPosition {
+            coordinator.invalidateInitialSplitPosition()
+            coordinator.applyInitialSplitPositionIfNeeded(
+                to: controller.splitView,
+                defaultLeadingFraction: controller.keptSplitFraction ?? controller.currentDefaultLeadingFraction(),
+                minimumExtents: controller.currentMinimumExtents())
+        }
+        return lost
     }
 }
