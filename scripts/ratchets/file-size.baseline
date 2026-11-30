@@ -78,7 +78,7 @@ Sources/LungfishCLI/Commands/MarkdupCommand.swift 1101
 Sources/LungfishCLI/Commands/VariantsCommand.swift 1418
 Sources/LungfishCore/Bundles/BundleManifest.swift 814
 Sources/LungfishCore/Bundles/Converters/AnnotationConverter.swift 866
-Sources/LungfishCore/Bundles/ReferenceBundleBuilder.swift 1375
+Sources/LungfishCore/Bundles/ReferenceBundleBuilder.swift 1393
 Sources/LungfishCore/Models/AppSettings.swift 827
 Sources/LungfishCore/Services/Blast/BlastService.swift 990
 Sources/LungfishCore/Services/NCBI/NCBIService.swift 1921
