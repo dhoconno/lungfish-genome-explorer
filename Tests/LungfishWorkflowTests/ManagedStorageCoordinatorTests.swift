@@ -463,6 +463,57 @@ final class ManagedStorageCoordinatorTests: XCTestCase {
         )
     }
 
+    /// STORAGE-MOVE-RECEIPT-EMPTY-CONDA. The receipt says the tools are installed where it sits, so a move carries it
+    /// only when the new root holds each tool the old root holds. The old root here holds samtools.
+    private func moveCarryingAReceipt(
+        toolInstaller: @escaping ManagedStorageCoordinator.ToolInstaller
+    ) async throws -> (payload: Data, newReceipt: URL) {
+        let home = tempDir.appendingPathComponent("home", isDirectory: true)
+        let oldRoot = tempDir.appendingPathComponent("old-root", isDirectory: true)
+        let newRoot = tempDir.appendingPathComponent("new-root", isDirectory: true)
+        let configStore = ManagedStorageConfigStore(homeDirectory: home, environmentProvider: { [:] })
+        try configStore.setActiveRoot(oldRoot)
+        try FileManager.default.createDirectory(
+            at: ManagedStorageLocation(rootURL: oldRoot).condaRootURL.appendingPathComponent("envs/samtools", isDirectory: true),
+            withIntermediateDirectories: true
+        )
+        let payload = Data(#"{"schemaVersion":1}"#.utf8)
+        FileManager.default.createFile(
+            atPath: ManagedStorageLocation(rootURL: oldRoot).dependencyReceiptURL.path,
+            contents: payload
+        )
+        let coordinator = ManagedStorageCoordinator(
+            configStore: configStore,
+            validator: { ManagedStorageLocation(rootURL: $0) },
+            databaseMigrator: { _, _ in },
+            toolInstaller: toolInstaller,
+            verifier: { _ in }
+        )
+        try requireContainedStorage(configStore, destination: newRoot)
+        try await coordinator.changeLocation(to: newRoot)
+        return (payload, ManagedStorageLocation(rootURL: newRoot).dependencyReceiptURL)
+    }
+
+    func testChangeLocationLeavesTheDependencyReceiptBehindWhenTheNewRootLacksATool() async throws {
+        let moved = try await moveCarryingAReceipt(toolInstaller: { _ in })
+
+        XCTAssertFalse(
+            FileManager.default.fileExists(atPath: moved.newReceipt.path),
+            "the new root holds no tool, so no receipt says it does"
+        )
+    }
+
+    func testChangeLocationCarriesTheDependencyReceiptWhenTheNewRootHoldsEachTool() async throws {
+        let moved = try await moveCarryingAReceipt(toolInstaller: { conda in
+            try FileManager.default.createDirectory(
+                at: conda.appendingPathComponent("envs/samtools", isDirectory: true),
+                withIntermediateDirectories: true
+            )
+        })
+
+        XCTAssertEqual(try Data(contentsOf: moved.newReceipt), moved.payload)
+    }
+
     /// STORAGE-CLEANUP-DELETES-CONDA. A move installs no tools (the app builds its coordinator with the default tool
     /// installer, which does nothing), so the new root's `conda` is empty and the old one may hold the only copy. The
     /// cleanup keeps it until the new root holds each environment it holds, as it keeps a database the new root lacks.
