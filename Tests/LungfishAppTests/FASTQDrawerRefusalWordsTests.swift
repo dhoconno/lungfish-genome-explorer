@@ -167,6 +167,44 @@ final class FASTQDrawerRefusalWordsTests: XCTestCase {
         )
     }
 
+    // MARK: - Row 5, FASTQ-DRAWER-UNDECODABLE-LEAVE-SHEET
+
+    /// Leaving the drawer with an edit on settings that do not decode gave the sheet with the folder advice. The reason is
+    /// the settings file, so the sheet says so, says that nothing was saved, and says that Save offers to set it aside.
+    /// The close route builds its sheet from the same words.
+    func testLeavingADrawerWithAnEditOnSettingsItCannotReadDoesNotAdviseTheFolder() async throws {
+        let harness = try ViewSwitchWindowHarness()
+        defer { harness.close() }
+        let viewer = harness.split.viewerController!
+        var asked: [NSAlert] = []
+        let present = ViewerViewController.presentUnkeptFASTQDrawerEdit
+        ViewerViewController.presentUnkeptFASTQDrawerEdit = { alert, _ in asked.append(alert) }
+        defer { ViewerViewController.presentUnkeptFASTQDrawerEdit = present }
+        let first = try await unreadableOrReadableDataset(sidecar: nil, named: "First", savedSampleName: "Saved name")
+        let second = try await unreadableOrReadableDataset(sidecar: nil, named: "Second")
+        try show(first, in: viewer)
+        viewer.toggleFASTQMetadataDrawer()
+        let drawer = try XCTUnwrap(viewer.fastqMetadataDrawerView, "the drawer did not open")
+        drawer.updateSampleAssignments([FASTQSampleBarcodeAssignment(sampleID: "bc02", sampleName: "Typed", forwardBarcodeID: "bc02")])
+        try Self.unreadableSidecar.write(to: FASTQMetadataStore.metadataURL(for: first))
+        let reason = try Self.rawReason(for: first)
+        let bare = reason.hasSuffix(".") ? String(reason.dropLast()) : reason
+
+        try show(second, in: viewer)
+
+        XCTAssertEqual(asked.count, 1, "an edit that could not be kept was dropped with no sheet")
+        XCTAssertEqual(asked.first?.messageText, "The FASTQ drawer's edits for illumina-reads were not saved.")
+        XCTAssertEqual(
+            asked.first?.informativeText,
+            "LGE cannot read the saved drawer settings of illumina-reads (\(bare)). Nothing was saved, and that file is as it was. Select it again, make the edits again and press Save, which offers to set that file aside."
+        )
+        let unkept = UnkeptFASTQDrawerEdit(datasetURL: first, reason: reason, window: nil)
+        XCTAssertEqual(
+            ViewerViewController.unkeptFASTQDrawerEditAlert(unkept, closingWindow: true).informativeText,
+            "LGE cannot read the saved drawer settings of illumina-reads (\(bare)). Nothing was saved, and that file is as it was. The window closes when you press OK. Then open the project, select it, make the edits again and press Save, which offers to set that file aside."
+        )
+    }
+
     // MARK: - Fixture
 
     /// The files beside the sidecar that a set-aside made.
