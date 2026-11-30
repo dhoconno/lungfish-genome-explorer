@@ -399,6 +399,7 @@ def graphical_session(candidate_home):
 # account's Lungfish domains aside before the first launch and restores them exactly after the last candidate exits.
 ACCOUNT_DOMAINS = ("com.lungfish.browser", "com.lungfish.browser.preview")
 RUNNING_LUNGFISH = re.compile(r'bundleID="(com\.lungfish\.browser[^"]*)"')
+ERE_SPECIAL = re.compile(r"([.^$*+?(){}\[\]|\\])")
 DOMAIN_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*(?:\.[A-Za-z0-9-]+)+")
 JOURNAL_NAME = ".lungfish-smoke-journal"
 # The account's Lungfish files outside the domains, copied aside and back byte for byte. The first two are
@@ -455,9 +456,11 @@ class AccountPreferencesGuard:
 
     Enter (a) refuses while a com.lungfish.browser* app runs, (b) restores a journal a crashed run left and
     stops, (c) exports each domain and copies the files into the journal, then deletes the domains. Exit waits
-    for the last candidate to quit, records the candidate's writes, then (d) deletes and imports each domain
+    for the last candidate to quit, asks the gate's own copy to quit by its path if a red run left it up (once,
+    with one more wait), records the candidate's writes, then (d) deletes and imports each domain
     and copies the files back, and (e) checks a fresh export and every file against the journal. A verified
     restore removes the journal. A mismatch fails, keeps the journal and names the commands that restore it.
+    A copy that still runs fails the exit the same way, before any restore.
     """
 
     def __init__(self, home, identifiers, runner=run_tool, exit_wait=30.0):
@@ -466,6 +469,7 @@ class AccountPreferencesGuard:
         if not self.domains or any(DOMAIN_NAME.fullmatch(d) is None for d in self.domains):
             raise EvidenceError("the smoke guard takes reverse-DNS preference domains only: %r" % (identifiers,))
         self.runner, self.exit_wait = runner, exit_wait
+        self.candidate_app = None  # the path of the gate's own copy of the candidate, set once the copy exists
         self.journal = self.home / JOURNAL_NAME
         self.evidence = {"guardedDomains": self.domains, "journal": str(self.journal)}
 
@@ -518,10 +522,13 @@ class AccountPreferencesGuard:
         return False
 
     def record_writes(self):
-        """Waits for the last candidate to quit, then records what it wrote, before the restore removes the trace."""
-        deadline = time.monotonic() + self.exit_wait
-        while (running := self.running_lungfish()) and time.monotonic() < deadline:
-            time.sleep(0.5)
+        """Waits for the last candidate to quit, then records what it wrote, before the restore removes the trace. A red
+        run can leave the gate's own copy up, and a journal that waits for the owner to quit it keeps the owner's
+        preferences from them, so the copy is asked to quit by its path, once, and the wait runs once more."""
+        running = self.wait_for_quit()
+        if running and self.candidate_app is not None:
+            self.runner(["pkill", "-TERM", "-f", ERE_SPECIAL.sub(r"\\\1", str(self.candidate_app)) + "/Contents/"])
+            running = self.wait_for_quit()
         if running:
             raise EvidenceError("Lungfish is still running (%s) after the smoke, so the gate left the account's "
                                 "Lungfish preferences in %s. Quit Lungfish, then restore them with:\n%s"
@@ -540,6 +547,13 @@ class AccountPreferencesGuard:
         after = shared_file_list_state(self.home)
         self.evidence["sharedFileListChanged"] = sorted(
             name for name in set(after) | set(self.shared_before) if after.get(name) != self.shared_before.get(name))
+
+    def wait_for_quit(self):
+        """The bundle ids of the Lungfish apps that still run once `exit_wait` seconds have passed, none when all quit."""
+        deadline = time.monotonic() + self.exit_wait
+        while (running := self.running_lungfish()) and time.monotonic() < deadline:
+            time.sleep(0.5)
+        return running
 
     def manifest(self):
         try:
@@ -953,6 +967,7 @@ def run(args):
         # The guard wraps every candidate launch, from the first to the exit of the last copy. Its before and
         # after records hold the account's Lungfish domains and files, equal only after an exact restore.
         guard = account_preferences_guard(session["accountHome"], [bundle, *ACCOUNT_DOMAINS])
+        guard.candidate_app = launched
         executed = None
         try:
             with guard:
