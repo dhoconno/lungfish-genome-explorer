@@ -90,4 +90,17 @@ final class SalmonQuantFolderStrandRouteTests: XCTestCase {
         XCTAssertEqual(route.settings["libraryStrand"], "A")
         XCTAssertNil(route.settings["libraryStrandWarning"])
     }
+
+    /// -l A against an explicit -l is two routes, even when salmon detected the explicit type (W9-2 review SF2).
+    func testOptionAAndAnExplicitTypeAreRefusedAsTwoRoutes() throws {
+        let auto = try Self.copy("SRR896663", as: "S1", into: root)
+        let explicit = try Self.copy("SRR896663", as: "S2", into: root, file: "cmd_info.json",
+                                     replacing: "\"libType\": \"A\"", with: "\"libType\": \"IU\"")
+        let folders = try [auto, explicit].map { try SalmonQuantFolderReader.read(folder: $0) }
+        XCTAssertEqual(folders.map(\.quality.libTypeOption), ["A", "IU"])
+        XCTAssertEqual(folders.map(\.quality.libraryType), ["IU", "IU"])
+        XCTAssertThrowsError(try SalmonQuantFolderReader.route(folders, tx2geneName: nil)) { error in
+            XCTAssertEqual(error as? RNASeqImportError, .routesDiffer("library strand set by salmon's -l"))
+        }
+    }
 }
