@@ -119,21 +119,22 @@ public enum FastpTrimOptions {
         "--html", "/dev/null",
     ]
 
-    /// The first record of a FASTA with its lines joined, or nil when the file cannot be read or holds no sequence.
+    /// The first record of a FASTA that fastp takes with `-a`, with its lines joined and in upper case: only A, C, G and T,
+    /// and at least 6 bases (fastp drops shorter records from an adapter FASTA). fastp refuses any other letter in `-a`,
+    /// though it reads the same record from the FASTA, so a soft-masked or N-holding record is passed over for the next
+    /// one (review W9-5, B1). Nil when the file cannot be read or no record qualifies.
     private static func firstSequence(inFASTA path: String) -> String? {
         guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { return nil }
-        var sequence = ""
-        var inRecord = false
+        var records: [String] = []
         for line in text.split(whereSeparator: \.isNewline) {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if trimmed.hasPrefix(">") {
-                if inRecord { break }
-                inRecord = true
-            } else if inRecord {
-                sequence += trimmed
+                records.append("")
+            } else if !records.isEmpty {
+                records[records.count - 1] += trimmed.uppercased()
             }
         }
-        return sequence.isEmpty ? nil : sequence
+        return records.first { $0.count >= 6 && $0.allSatisfy { "ACGT".contains($0) } }
     }
 
     private static func cutFlags(for mode: FASTQQualityTrimMode) -> [String] {
