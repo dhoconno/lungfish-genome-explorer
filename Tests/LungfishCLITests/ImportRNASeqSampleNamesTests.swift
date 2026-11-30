@@ -5,6 +5,7 @@
 import ArgumentParser
 import Foundation
 import XCTest
+import LungfishCore
 import LungfishIO
 import LungfishTestSupport
 @testable import LungfishCLI
@@ -84,5 +85,63 @@ final class ImportRNASeqSampleNamesTests: XCTestCase {
             XCTAssertTrue(words.contains(third.path), words)
             XCTAssertFalse(words.contains(second.path), "the folder that gives a sample of its own is not named: \(words)")
         }
+    }
+
+    // MARK: - The single-cell import's warnings (RNASEQ-IMPORT-SC-WARNINGS-NOT-SHOWN)
+
+    /// A stand-in samtools in a scratch home, as `SingleCellNotHostSetTests` places it: the version, a header that holds the
+    /// set's one record at its 10 bases, and two alignments of it with no CB or UB, so the BAM counts nothing.
+    private func standInRunner(in folder: URL) throws -> NativeToolRunner {
+        let home = folder.appendingPathComponent("home", isDirectory: true)
+        let samtools = CoreToolLocator.managedExecutableURL(
+            environment: "samtools", executableName: "samtools", homeDirectory: home, appIdentity: .current)
+        try FileManager.default.createDirectory(at: samtools.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let alignment = { (name: String) in "\(name)\\t0\\tNC_045512.2\\t1\\t255\\t5M\\t*\\t0\\t0\\t*\\t*\\tNH:i:1" }
+        let script = """
+            #!/bin/sh
+            case "$*" in
+              *version*) echo "samtools 1.20"; exit 0 ;;
+              "view -H "*) printf '@HD\\tVN:1.4\\tSO:coordinate\\n@SQ\\tSN:1\\tLN:5000\\n@SQ\\tSN:NC_045512.2\\tLN:10\\n' ;;
+              "view "*" NC_045512.2") printf '\(alignment("r1"))\\n\(alignment("r2"))\\n' ;;
+              *) echo "unexpected: $*" >&2; exit 2 ;;
+            esac
+            """
+        try Data(script.utf8).write(to: samtools)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: samtools.path)
+        return NativeToolRunner(toolsDirectory: nil, homeDirectory: home)
+    }
+
+    /// The warnings a not-host import of one library sends as events, with the library's raw matrix too small for an ambient
+    /// pool and its BAM carrying no barcode tags. Today the import line holds both facts and no event carries either.
+    func testAnImportWithNoAmbientPoolSendsWarningEventsThatNameTheLibrary() async throws {
+        let scratch = try ImportStreamCapture.Scratch()
+        defer { scratch.remove() }
+        let (set, outs, bam) = try ImportRNASeqCommandTests.writeNotHostInputs(in: scratch.root, notHost: true)
+        let raw = outs.appendingPathComponent("raw_feature_bc_matrix", isDirectory: true)
+        try FileManager.default.createDirectory(at: raw, withIntermediateDirectories: true)
+        try Data("%%MatrixMarket matrix coordinate integer general\n1 3 3\n1 1 3\n1 2 6\n1 3 1\n".utf8)
+            .write(to: raw.appendingPathComponent("matrix.mtx"))
+        try Data("AAAC-1\nCCCG-1\nGGGT-1\n".utf8).write(to: raw.appendingPathComponent("barcodes.tsv"))
+        let runner = try standInRunner(in: scratch.root)
+        let plan = ImportCommand.RNASeqSubcommand.Plan(
+            inputs: [outs], isTable: false, unit: .estimated, tx2gene: nil, sheet: nil, name: "lib1", command: [], explicit: [:],
+            isSingleCell: true, referenceSet: set, notHostBAMs: [("lib1", bam)])
+        let emitter = ImportCLIEventEmitter(enabled: true)
+
+        let output = try await ImportStreamCapture.capture(in: scratch) {
+            _ = try await plan.fullRequest(runner: runner, warn: { emitter.emitWarning($0) })
+        }
+
+        XCTAssertNil(output.thrown)
+        let warnings = try output.standardOutput.compactMap { line -> String? in
+            guard case let .log(.warning, message)? = try CLIEventLineDecoder().decodeLine(line)?.event else { return nil }
+            return message
+        }
+        XCTAssertEqual(warnings.count, 2, "\(warnings)")
+        XCTAssertEqual(warnings.first, "lib1: 2 cells not computed (3 barcodes, too few for an ambient pool)")
+        XCTAssertEqual(
+            warnings.last,
+            "lib1 counted 0 alignments, left out 0 not at NH 1, 2 without a CB or UB and 0 barcodes not in the raw list, "
+                + "so check the BAM's tags and barcodes")
     }
 }
