@@ -36,7 +36,7 @@ package enum STARPlan {
             throw STARPlanError("The sample \(sample.name) \(what), so no plan was written.")
         }
         if let staged = sample.stagedPaths, staged.count != sample.reads.count {
-            throw STARPlanError("The sample \(sample.name) names \(staged.count) \(staged.count == 1 ? "read" : "reads") in the staging folder for its \(sample.reads.count) read \(sample.reads.count == 1 ? "file" : "files").")
+            throw STARPlanError("The sample \(sample.name) names \(staged.count) \(staged.count == 1 ? "read file" : "read files") in the staging folder for its \(sample.reads.count) read \(sample.reads.count == 1 ? "file" : "files"), so name each read file by its path in the staging folder.")
         }
         if let nmax = request.multimapNmax, nmax < 1 {
             throw STARPlanError("--outFilterMultimapNmax is a number of loci from 1 up, and \(nmax) is not.")

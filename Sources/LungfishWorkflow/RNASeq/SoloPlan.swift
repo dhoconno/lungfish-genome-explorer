@@ -49,7 +49,7 @@ package enum SoloPlan {
                 + "STARsolo counts 10x pairs, read 1 the barcode and UMI and read 2 the cDNA, so give each lane's read 1 and read 2.")
         }
         if let staged = sample.stagedPaths, staged.count != sample.reads.count {
-            throw SoloPlanError("The sample \(sample.name) names \(staged.count) \(staged.count == 1 ? "read" : "reads") in the staging folder for its \(sample.reads.count) read \(sample.reads.count == 1 ? "file" : "files").")
+            throw SoloPlanError("The sample \(sample.name) names \(staged.count) \(staged.count == 1 ? "read file" : "read files") in the staging folder for its \(sample.reads.count) read \(sample.reads.count == 1 ? "file" : "files"), so name each read file by its path in the staging folder.")
         }
         guard sample.duplicatesSource != .recipe else {
             throw SoloPlanError("The reads of \(sample.name) lost duplicates at import, without UMIs, so molecules that STARsolo "
