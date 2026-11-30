@@ -445,8 +445,10 @@ public class TaxonomyTableView: NSView, NSOutlineViewDataSource, NSOutlineViewDe
 
     private func applyFilter() {
         let query = filterText.trimmingCharacters(in: .whitespaces).lowercased()
-
-        if query.isEmpty && !columnFilterSet.isActive {
+        // A filter on a hidden column does not apply. A tree with no Bracken estimate hides that column and its filter mark.
+        var columns = columnFilterSet
+        if brackenColumn?.isHidden == true { columns.removeFilters(for: ColumnID.bracken) }
+        if query.isEmpty && !columns.isActive {
             filteredNodeIDs = nil
             directMatchNodeIDs = []
         } else {
@@ -457,11 +459,9 @@ public class TaxonomyTableView: NSView, NSOutlineViewDataSource, NSOutlineViewDe
 
             // The root is never drawn, so it is no row to match, and a match on it would list the whole table.
             for node in tree.allNodes() where node !== tree.root {
-                // A node is a direct match only when it satisfies BOTH the
-                // free-text query and the active column filters.
+                // A node is a direct match only when it satisfies BOTH the free-text query and the active column filters.
                 let passesQuery = query.isEmpty || nodeMatchesFilter(node: node, query: query)
-                let passesColumns = !columnFilterSet.isActive
-                    || columnFilterSet.matches { nodeMatchesColumnFilter($0, node: node) }
+                let passesColumns = columns.matches { nodeMatchesColumnFilter($0, node: node) }
                 guard passesQuery && passesColumns else { continue }
 
                 matches.insert(ObjectIdentifier(node))
