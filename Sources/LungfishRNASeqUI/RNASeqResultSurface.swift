@@ -158,7 +158,13 @@ public final class RNASeqResultSurface: ResultViewport {
         do {
             return .loaded(try RNASeqResultBundle.load(from: bundleURL))
         } catch {
-            return .failed(error.localizedDescription)
+            // The view shows these words as they are, so the step goes after them, as `surfaceFailureWords` puts it.
+            var words = error.localizedDescription
+            if let step = (error as? any LocalizedError)?.recoverySuggestion {
+                if let last = words.last, !".!?".contains(last) { words += "." }
+                words += " " + step
+            }
+            return .failed(words)
         }
     }
 }
