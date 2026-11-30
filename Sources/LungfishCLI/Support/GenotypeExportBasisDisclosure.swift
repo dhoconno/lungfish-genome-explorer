@@ -43,7 +43,8 @@ enum GenotypeExportBasisDisclosure {
     ) -> String? {
         guard let result,
               case .eligible = GenotypeManualHaplotypeAuthority.evaluate(result.manifest),
-              GenotypeActiveHaplotypeAnalysisResolver.activeAnalysis(for: result, sidecar: sidecar) == nil else {
+              GenotypeActiveHaplotypeAnalysisResolver.activeAnalysis(
+                  for: result, bundleURL: result.bundleURL, sidecar: sidecar) == nil else {
             return nil
         }
         let count = GenotypeManualHaplotypeAssignmentIndex(assignments: sidecar.manualHaplotypeAssignments)
