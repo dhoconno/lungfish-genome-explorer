@@ -58,7 +58,7 @@ OPTIONS:
   --exclude-duplicates    Exclude PCR/optical duplicate-flagged reads -F 0x400
                           (for --by-id --bam only; duplicates are INCLUDED by
                           default)
-  --bam <bam>             BAM file path (for --by-region)
+  --bam <bam>             BAM file path (for --by-region or --by-id)
   --region <region>       Genomic region to extract (repeatable, for
                           --by-region)
   --database <database>   SQLite database path (for --by-db)

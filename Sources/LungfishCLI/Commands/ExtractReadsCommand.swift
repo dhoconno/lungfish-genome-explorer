@@ -118,7 +118,7 @@ struct ExtractReadsSubcommand: AsyncParsableCommand {
 
     // MARK: - By-Region Options
 
-    @Option(name: .customLong("bam"), help: "BAM file path (for --by-region)")
+    @Option(name: .customLong("bam"), help: "BAM file path (for --by-region or --by-id)")
     var bamFile: String?
 
     @Option(name: .customLong("region"), help: "Genomic region to extract (repeatable, for --by-region)")
@@ -266,7 +266,7 @@ struct ExtractReadsSubcommand: AsyncParsableCommand {
             }
             guard !(hasSource && hasBam) else {
                 throw CLIError.validationFailed(errors: [
-                    "--source and --bam are mutually exclusive with --by-id — choose a FASTQ source (--source) or a BAM source (--bam), not both"
+                    "--by-id takes a FASTQ source (--source) or a BAM source (--bam), not both, unless --index is given"
                 ])
             }
 
