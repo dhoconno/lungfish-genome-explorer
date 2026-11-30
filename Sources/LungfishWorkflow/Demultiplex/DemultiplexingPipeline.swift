@@ -792,6 +792,7 @@ public final class DemultiplexingPipeline: @unchecked Sendable {
         }
 
         // Process results and write derived manifests
+        let placeholderScores = sourceCarriesPlaceholderScores(config)  // once a run (FLUIDIGM-DEMUX-PER-CHILD-READ)
         for (i, result) in bundleResults.enumerated() {
             let stats = result.statistics
             if result.isUnassigned {
@@ -849,10 +850,10 @@ public final class DemultiplexingPipeline: @unchecked Sendable {
                     ),
                     lineage: [demuxOp],
                     operation: demuxOp,
-                    cachedStatistics: sourceCarriesPlaceholderScores(config) ? stats.withoutQualities : stats,
+                    cachedStatistics: placeholderScores ? stats.withoutQualities : stats,
                     pairingMode: config.inputPairingMode ?? inferredPairingMode(from: parentBundleURL ?? config.inputURL),
                     sequenceFormat: config.inputSequenceFormat,
-                    qualityScoresArePlaceholders: sourceCarriesPlaceholderScores(config) ? true : nil
+                    qualityScoresArePlaceholders: placeholderScores ? true : nil
                 )
                 try saveRequiredDerivedManifest(
                     derivedManifest,
@@ -1023,6 +1024,7 @@ public final class DemultiplexingPipeline: @unchecked Sendable {
         var assignedReadCount = 0
 
         // Process each sample result
+        let placeholderScores = sourceCarriesPlaceholderScores(config)  // once a run (FLUIDIGM-DEMUX-PER-CHILD-READ)
         for (i, sampleResult) in demuxResult.sampleResults.enumerated() {
             let bundleName = "\(sampleResult.sampleName).\(FASTQBundle.directoryExtension)"
             let bundleURL = config.outputDirectory
@@ -1070,10 +1072,10 @@ public final class DemultiplexingPipeline: @unchecked Sendable {
                     ),
                     lineage: [demuxOp],
                     operation: demuxOp,
-                    cachedStatistics: sourceCarriesPlaceholderScores(config) ? stats.withoutQualities : stats,
+                    cachedStatistics: placeholderScores ? stats.withoutQualities : stats,
                     pairingMode: config.inputPairingMode ?? inferredPairingMode(from: config.sourceBundleURL ?? config.inputURL),
                     sequenceFormat: config.inputSequenceFormat,
-                    qualityScoresArePlaceholders: sourceCarriesPlaceholderScores(config) ? true : nil
+                    qualityScoresArePlaceholders: placeholderScores ? true : nil
                 )
                 try saveRequiredDerivedManifest(
                     derivedManifest,
@@ -1150,10 +1152,10 @@ public final class DemultiplexingPipeline: @unchecked Sendable {
                     ),
                     lineage: [demuxOp],
                     operation: demuxOp,
-                    cachedStatistics: sourceCarriesPlaceholderScores(config) ? stats.withoutQualities : stats,
+                    cachedStatistics: placeholderScores ? stats.withoutQualities : stats,
                     pairingMode: config.inputPairingMode ?? inferredPairingMode(from: config.sourceBundleURL ?? config.inputURL),
                     sequenceFormat: config.inputSequenceFormat,
-                    qualityScoresArePlaceholders: sourceCarriesPlaceholderScores(config) ? true : nil
+                    qualityScoresArePlaceholders: placeholderScores ? true : nil
                 )
                 try saveRequiredDerivedManifest(
                     derivedManifest,

@@ -502,6 +502,7 @@ extension DemultiplexingPipeline {
         let bundleCount = nonEmptyBarcodes.count + (config.unassignedDisposition == .keep && unassigned.readCount > 0 ? 1 : 0)
         let progressPerBundle = 0.15 / max(1.0, Double(bundleCount))
         var completedBundles = 0
+        let placeholderScores = sourceCarriesPlaceholderScores(config)  // once a run (FLUIDIGM-DEMUX-PER-CHILD-READ)
 
         func writeBundleFiles(
             accumulator: ExactBareBarcodeAccumulator,
@@ -544,11 +545,10 @@ extension DemultiplexingPipeline {
                     ),
                     lineage: [demuxOp],
                     operation: demuxOp,
-                    cachedStatistics: sourceCarriesPlaceholderScores(config)
-                        ? cachedStatistics.withoutQualities : cachedStatistics,
+                    cachedStatistics: placeholderScores ? cachedStatistics.withoutQualities : cachedStatistics,
                     pairingMode: config.inputPairingMode ?? inferredPairingMode(from: parentBundleURL ?? config.inputURL),
                     sequenceFormat: config.inputSequenceFormat,
-                    qualityScoresArePlaceholders: sourceCarriesPlaceholderScores(config) ? true : nil
+                    qualityScoresArePlaceholders: placeholderScores ? true : nil
                 )
                 try saveRequiredDerivedManifest(
                     derivedManifest,
