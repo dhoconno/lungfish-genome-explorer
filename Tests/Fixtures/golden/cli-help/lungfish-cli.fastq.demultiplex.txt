@@ -11,10 +11,10 @@ Useful for internal Illumina barcodes within ONT reads, re-demultiplexing,
 or demultiplexing with custom barcode sets.
 
 Built-in kits: truseq-single-a, truseq-single-b, truseq-ht-dual, nextera-xt-v2,
-idt-ud-indexes, fluidigm-access-array, pacbio-sequel-16-v3,
-pacbio-sequel-96-v2, pacbio-sequel-384-v1, m13-universal-primers, ont-nbd104,
-ont-nbd114, ont-nbd104-114, ont-nbd114-96, ont-pbc096, ont-rbk004,
-ont-rbk114-24, ont-rbk114-96, ont-16s114-24, ont-rab204-214.
+fluidigm-access-array, pacbio-sequel-16-v3, pacbio-sequel-96-v2,
+pacbio-sequel-384-v1, m13-universal-primers, ont-nbd104, ont-nbd114,
+ont-nbd104-114, ont-nbd114-96, ont-pbc096, ont-rbk004, ont-rbk114-24,
+ont-rbk114-96, ont-16s114-24, ont-rab204-214.
 
 Custom definitions can be CSV, TSV, or whitespace-delimited text:
   id,sequence[,secondary_sequence][,sample_name]
@@ -63,15 +63,15 @@ ARGUMENTS:
 
 OPTIONS:
   --kit <kit>             Barcode kit: truseq-single-a, truseq-single-b,
-                          truseq-ht-dual, nextera-xt-v2, idt-ud-indexes,
-                          fluidigm-access-array, pacbio-sequel-16-v3,
-                          pacbio-sequel-96-v2, pacbio-sequel-384-v1,
-                          m13-universal-primers, ont-nbd104, ont-nbd114,
-                          ont-nbd104-114, ont-nbd114-96, ont-pbc096,
-                          ont-rbk004, ont-rbk114-24, ont-rbk114-96,
-                          ont-16s114-24, ont-rab204-214, or path to custom
-                          CSV/TSV/text barcode definition. Custom definitions
-                          can be CSV, TSV, or whitespace text with columns
+                          truseq-ht-dual, nextera-xt-v2, fluidigm-access-array,
+                          pacbio-sequel-16-v3, pacbio-sequel-96-v2,
+                          pacbio-sequel-384-v1, m13-universal-primers,
+                          ont-nbd104, ont-nbd114, ont-nbd104-114,
+                          ont-nbd114-96, ont-pbc096, ont-rbk004, ont-rbk114-24,
+                          ont-rbk114-96, ont-16s114-24, ont-rab204-214, or path
+                          to custom CSV/TSV/text barcode definition. Custom
+                          definitions can be CSV, TSV, or whitespace text with
+                          columns
                           id,sequence[,secondary_sequence][,sample_name]; a
                           header line may name the columns instead
                           (id,sequence,sample_name). Example:
