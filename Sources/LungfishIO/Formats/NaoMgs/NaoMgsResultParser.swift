@@ -314,68 +314,69 @@ public final class NaoMgsResultParser: @unchecked Sendable {
                 continue
             }
 
-            // For v2 format, synthesize a CIGAR from query_len if no explicit cigar column
-            var cigar = naoStringField(fields, map.cigar)
-            if cigar.isEmpty {
-                let queryLen = naoIntField(fields, map.queryLen)
-                if queryLen > 0 {
-                    cigar = "\(queryLen)M"  // Simple full-length match
-                }
-            }
-
-            // For v2 format, derive alignment score from available fields
-            let alignScore = naoDoubleField(fields, map.bestAlignmentScore)
-            // Use alignment score as proxy for bit score if no explicit bitscore column
-            let bitScore = naoDoubleField(fields, map.bitScore)
-            let effectiveBitScore = bitScore > 0 ? bitScore : alignScore
-
-            // Parse v2 fields
-            let editDist = naoIntField(fields, map.editDistance)
-            let fragLen = naoIntField(fields, map.fragmentLength)
-            let rcStr = naoStringField(fields, map.queryRC).lowercased()
-            let isRC = rcStr == "true" || rcStr == "1"
-            let pairStat = naoStringField(fields, map.pairStatus)
-            let qLen = naoIntField(fields, map.queryLen)
-
+            // One hit for each placed mate, decided as `NaoMgsDatabase.createStreaming` decides it, so every route
+            // counts what the app counts (ruling W2-BIO R-3, NAOMGS-PARSER-DROPS-SECOND-MATE). A mate is placed when
+            // its sequence is not empty or NA and its start parses (0 is a start). NAO-MGS writes NA for a mate that
+            // did not pass its alignment filters, and a row whose only placed mate is the second is kept.
             let readSeq = naoStringField(fields, map.readSequence)
+            let readSeqRev = naoStringField(fields, map.readSequenceRev)
+            let r1Placed = !readSeq.isEmpty && readSeq != "NA"
+                && (map.refStart == nil || naoParsedIntField(fields, map.refStart) != nil)
+            let r2Placed = !readSeqRev.isEmpty && readSeqRev != "NA" && naoParsedIntField(fields, map.refStartRev) != nil
+            let bitScore = naoDoubleField(fields, map.bitScore)
+            let pident = naoDoubleField(fields, map.percentIdentity)
 
-            // Skip rows with no alignment data — NAO-MGS outputs "NA" for
-            // reads that didn't pass alignment filters.
-            if readSeq.isEmpty || readSeq == "NA" { continue }
-            if cigar.isEmpty { continue }
-
-            let hit = NaoMgsVirusHit(
-                sample: fields[map.sample],
-                seqId: fields[map.seqId],
-                taxId: taxId,
-                bestAlignmentScore: alignScore,
-                cigar: cigar,
-                queryStart: naoIntField(fields, map.queryStart),
-                queryEnd: naoIntField(fields, map.queryEnd),
-                refStart: naoIntField(fields, map.refStart),
-                refEnd: naoIntField(fields, map.refEnd),
-                readSequence: readSeq,
-                readQuality: naoStringField(fields, map.readQuality),
-                subjectSeqId: naoStringField(fields, map.subjectSeqId),
-                subjectTitle: naoStringField(fields, map.subjectTitle),
-                bitScore: effectiveBitScore,
-                eValue: naoDoubleField(fields, map.eValue),
-                percentIdentity: {
-                    // v1 format has explicit pident column; v2 derives from edit distance
-                    let pident = naoDoubleField(fields, map.percentIdentity)
-                    if pident > 0 { return pident }
-                    // Derive identity from edit distance: identity = (1 - editDist/queryLen) * 100
-                    let effectiveLen = qLen > 0 ? qLen : readSeq.count
-                    guard effectiveLen > 0 else { return 0 }
-                    return max(0, (1.0 - Double(editDist) / Double(effectiveLen)) * 100.0)
-                }(),
-                editDistance: editDist,
-                fragmentLength: fragLen,
-                isReverseComplement: isRC,
-                pairStatus: pairStat,
-                queryLength: qLen > 0 ? qLen : readSeq.count
-            )
-            hits.append(hit)
+            func mateHit(
+                seq: String, qual: String, start: Int, end: Int, cigar: String, score: Double, edit: Int, qLen: Int,
+                rc: Int?, queryStart: Int = 0, queryEnd: Int = 0
+            ) -> NaoMgsVirusHit {
+                let length = qLen > 0 ? qLen : seq.count
+                let rcStr = naoStringField(fields, rc).lowercased()
+                return NaoMgsVirusHit(
+                    sample: fields[map.sample],
+                    seqId: fields[map.seqId],
+                    taxId: taxId,
+                    bestAlignmentScore: score,
+                    // Where the file gives no CIGAR, a full-length match, as the streaming import takes it.
+                    cigar: cigar.isEmpty || cigar == "NA" ? "\(length)M" : cigar,
+                    queryStart: queryStart,
+                    queryEnd: queryEnd,
+                    refStart: start,
+                    refEnd: end,
+                    readSequence: seq,
+                    readQuality: qual,
+                    subjectSeqId: naoStringField(fields, map.subjectSeqId),
+                    subjectTitle: naoStringField(fields, map.subjectTitle),
+                    // The alignment score stands in for the bit score when the file has none (v2).
+                    bitScore: bitScore > 0 ? bitScore : score,
+                    eValue: naoDoubleField(fields, map.eValue),
+                    // v1 gives pident, and v2 derives it from the edit distance: (1 - edit / length) * 100.
+                    percentIdentity: pident > 0 ? pident : (length > 0 ? max(0, (1.0 - Double(edit) / Double(length)) * 100.0) : 0),
+                    editDistance: edit,
+                    fragmentLength: naoIntField(fields, map.fragmentLength),
+                    isReverseComplement: rcStr == "true" || rcStr == "1",
+                    pairStatus: naoStringField(fields, map.pairStatus),
+                    queryLength: length
+                )
+            }
+            if r1Placed {
+                hits.append(mateHit(
+                    seq: readSeq, qual: naoStringField(fields, map.readQuality),
+                    start: naoIntField(fields, map.refStart), end: naoIntField(fields, map.refEnd),
+                    cigar: naoStringField(fields, map.cigar), score: naoDoubleField(fields, map.bestAlignmentScore),
+                    edit: naoIntField(fields, map.editDistance), qLen: naoIntField(fields, map.queryLen), rc: map.queryRC,
+                    queryStart: naoIntField(fields, map.queryStart), queryEnd: naoIntField(fields, map.queryEnd)
+                ))
+            }
+            if r2Placed {
+                hits.append(mateHit(
+                    seq: readSeqRev, qual: naoStringField(fields, map.readQualityRev),
+                    start: naoIntField(fields, map.refStartRev), end: 0,
+                    cigar: "", score: naoDoubleField(fields, map.bestAlignmentScoreRev),
+                    edit: naoIntField(fields, map.editDistanceRev), qLen: naoIntField(fields, map.queryLenRev),
+                    rc: map.queryRCRev
+                ))
+            }
         }
 
         lineProgress?(lineNumber)
