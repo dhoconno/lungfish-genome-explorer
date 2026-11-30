@@ -75,7 +75,7 @@ final class TaxonomyBatchTaxaCountTests: XCTestCase {
     func testTheTableCountsTheRowsTheStripCountsForTwoSamples() throws {
         let vc = try openBatch()
 
-        let strip = vc.testSummaryBar.cards.first(where: { $0.label == "Taxa" })?.value
+        let strip = vc.testSummaryBar.cards.first(where: { $0.label == "Taxon rows" })?.value
 
         XCTAssertEqual(strip, "8", "two samples of four rows each")
         XCTAssertEqual(
@@ -105,5 +105,21 @@ final class TaxonomyBatchTaxaCountTests: XCTestCase {
         vc.applyBatchSampleFilter()
 
         XCTAssertEqual(vc.testTableView.testingCountLabelText, TaxonomyTableView.countLabelText(filtered: nil, total: 4))
+    }
+
+    /// KRAKEN2-STRIP-TAXA-COUNTS-ROWS (S3). The strip's card said `Taxa`, and it counts a taxon once for each sample it
+    /// appears in (423 rows for 338 tax ids on the walked batch). The card and the table's label both say `Taxon rows`.
+    func testTheStripAndTheTableCallTheirCountTaxonRows() throws {
+        let vc = try openBatch()
+
+        let cards = vc.testSummaryBar.cards.map { "\($0.label) \($0.value)" }
+
+        XCTAssertTrue(cards.contains("Taxon rows 8"), "the strip reads \(cards)")
+        XCTAssertFalse(cards.contains { $0.hasPrefix("Taxa ") }, "the strip reads \(cards)")
+        XCTAssertEqual(vc.testTableView.testingCountLabelText, "8 taxon rows")
+
+        vc.testTableView.testingSetFilterText("Influenza")
+
+        XCTAssertEqual(vc.testTableView.testingCountLabelText, "6 of 8 taxon rows")
     }
 }

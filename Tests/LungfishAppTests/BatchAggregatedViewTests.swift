@@ -1819,8 +1819,8 @@ final class SummaryBarBatchTests: XCTestCase {
         vc.loadViewIfNeeded()
         let bar = vc.testSummaryBar
         bar.updateBatch(sampleCount: 2, totalRows: 450, databaseName: "standard")
-        let taxaCard = bar.cards.first(where: { $0.label == "Taxa" })
-        XCTAssertNotNil(taxaCard, "Cards should include a 'Taxa' card in batch mode")
+        let taxaCard = bar.cards.first(where: { $0.label == "Taxon rows" })
+        XCTAssertNotNil(taxaCard, "Cards should include a 'Taxon rows' card in batch mode")
         XCTAssertEqual(taxaCard?.value, "450")
     }
 
