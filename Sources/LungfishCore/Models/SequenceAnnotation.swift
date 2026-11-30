@@ -176,6 +176,40 @@ public struct SequenceAnnotation: Identifiable, Codable, Sendable {
         return !zip(intervals, intervals.dropFirst()).allSatisfy { $0.start <= $1.start }
     }
 
+    /// The qualifier that keeps a GenBank feature's location text as read (`GenBankReader.rawLocationQualifierKey`).
+    public static let rawGenBankLocationQualifierKey = "_lf_raw_genbank_location"
+
+    /// The parts from the 5' end of the feature to its 3' end (`docs/formats/genbank-locations.md`).
+    ///
+    /// When the GenBank location text names the stored parts, they are stored in reading order, reversed under an
+    /// outermost `complement(`. Otherwise a stored order that is not ascending is the reading order, and an
+    /// ascending one reads ascending on plus and descending on minus.
+    public var readingOrderIntervals: [AnnotationInterval] {
+        let pairs = { (spans: [[Int]]) in spans.sorted { $0.lexicographicallyPrecedes($1) } }
+        if let text = qualifier(Self.rawGenBankLocationQualifierKey)?.filter({ !$0.isWhitespace }),
+           let spans = Self.genBankSpans(text), pairs(spans) == pairs(intervals.map { [$0.start, $0.end] }) {
+            return text.hasPrefix("complement(") ? intervals.reversed() : intervals
+        }
+        if isOriginSpanning { return intervals }
+        let ascending = intervals.sorted { $0.start < $1.start }
+        return strand == .reverse ? ascending.reversed() : ascending
+    }
+
+    /// The 0-based half-open spans a GenBank location names, as the reader stores them, or nil for a form it cannot name.
+    private static func genBankSpans(_ text: String) -> [[Int]]? {
+        var tokens = text.replacingOccurrences(of: "<", with: "").replacingOccurrences(of: ">", with: "")
+        for word in ["complement", "join", "order", "(", ")"] {
+            tokens = tokens.replacingOccurrences(of: word, with: ",")
+        }
+        var spans: [[Int]] = []
+        for token in tokens.split(separator: ",") {
+            let ends = token.components(separatedBy: "..").flatMap { $0.components(separatedBy: "^") }
+            guard ends.count <= 2, let first = Int(ends[0]), let last = Int(ends[ends.count - 1]) else { return nil }
+            spans.append([first - 1, last])
+        }
+        return spans
+    }
+
     /// Checks if this annotation overlaps a given range
     public func overlaps(start: Int, end: Int) -> Bool {
         for interval in intervals {

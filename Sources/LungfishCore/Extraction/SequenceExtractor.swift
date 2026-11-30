@@ -32,18 +32,24 @@ public struct ExtractionRequest: Sendable {
     /// For discontiguous annotations: if true, concatenate exons (remove introns).
     public let concatenateExons: Bool
 
+    /// Whether the record is circular, so an annotation's span and flanks may run across the origin. A record of
+    /// unknown topology is linear (`docs/formats/genbank-locations.md`).
+    public let isCircular: Bool
+
     public init(
         source: Source,
         flank5Prime: Int = 0,
         flank3Prime: Int = 0,
         reverseComplement: Bool = false,
-        concatenateExons: Bool = false
+        concatenateExons: Bool = false,
+        isCircular: Bool = false
     ) {
         self.source = source
         self.flank5Prime = max(0, flank5Prime)
         self.flank3Prime = max(0, flank3Prime)
         self.reverseComplement = reverseComplement
         self.concatenateExons = concatenateExons
+        self.isCircular = isCircular
     }
 
     /// Builds the default extraction request for an annotation, in feature
@@ -56,7 +62,8 @@ public struct ExtractionRequest: Sendable {
     public static func defaultAnnotationRequest(
         for annotation: SequenceAnnotation,
         flank5Prime: Int = 0,
-        flank3Prime: Int = 0
+        flank3Prime: Int = 0,
+        isCircular: Bool = false
     ) -> ExtractionRequest {
         let splicedTypes: Set<AnnotationType> = [.cds, .mRNA, .transcript]
         return ExtractionRequest(
@@ -64,7 +71,8 @@ public struct ExtractionRequest: Sendable {
             flank5Prime: flank5Prime,
             flank3Prime: flank3Prime,
             reverseComplement: annotation.strand == .reverse,
-            concatenateExons: annotation.isDiscontinuous && splicedTypes.contains(annotation.type)
+            concatenateExons: annotation.isDiscontinuous && splicedTypes.contains(annotation.type),
+            isCircular: isCircular
         )
     }
 }
@@ -92,7 +100,8 @@ public struct ExtractionResult: Sendable {
     /// Effective start coordinate (including flanking, clamped).
     public let effectiveStart: Int
 
-    /// Effective end coordinate (including flanking, clamped).
+    /// Effective end coordinate (including flanking, clamped). On a circular record a span that runs across the
+    /// origin ends at or below `effectiveStart`.
     public let effectiveEnd: Int
 
     /// Whether the sequence was reverse-complemented.
@@ -203,6 +212,7 @@ public enum SequenceExtractor {
                 flank3Prime: request.flank3Prime,
                 reverseComplement: request.reverseComplement,
                 concatenateExons: request.concatenateExons,
+                isCircular: request.isCircular,
                 sequenceProvider: sequenceProvider,
                 chromosomeLength: chromosomeLength
             )
@@ -295,26 +305,25 @@ public enum SequenceExtractor {
         flank3Prime: Int,
         reverseComplement: Bool,
         concatenateExons: Bool,
+        isCircular: Bool,
         sequenceProvider: SequenceProvider,
         chromosomeLength: Int
     ) throws -> ExtractionResult {
         let chromosome = annotation.chromosome ?? ""
         guard !annotation.intervals.isEmpty else { throw ExtractionError.emptyRegion }
+        let circular = isCircular && chromosomeLength > 0
 
         let genomicOrderIntervals = annotation.intervals.sorted { $0.start < $1.start }
-        let boundingStart = genomicOrderIntervals.first!.start
+        var spanStart = genomicOrderIntervals.first!.start
         // The farthest end, since a part that starts earlier can reach past the part that starts last.
-        let boundingEnd = genomicOrderIntervals.map(\.end).max()!
-
-        // Transcription order: ascending genomic order on '+', descending on
-        // '-' for an ordinary linear feature — matching `TranslationEngine.
-        // translateCDS` and the app-level rendering convention. For an
-        // origin-spanning feature on a circular molecule, the annotation's
-        // stored interval order already IS transcription order and
-        // must not be re-sorted in either genomic direction.
-        let transcriptionOrderIntervals: [AnnotationInterval] = annotation.isOriginSpanning
-            ? annotation.intervals
-            : (annotation.strand == .reverse ? genomicOrderIntervals.reversed() : genomicOrderIntervals)
+        var spanEnd = genomicOrderIntervals.map(\.end).max()!
+        // The parts from the feature's 5' end to its 3' end (docs/formats/genbank-locations.md, Extraction).
+        let readingOrder = annotation.readingOrderIntervals
+        // On a circular record a feature whose parts cross the origin spans from its high part, across the origin,
+        // to its low part. Its end is lifted by the record's length, so the span still runs from start to end.
+        if circular, let wrap = originCrossing(readingOrder, of: annotation) {
+            (spanStart, spanEnd) = (wrap.start, wrap.end + chromosomeLength)
+        }
 
         // Flanks are specified in feature orientation (5' flank is
         // upstream of the gene, 3' flank is downstream), not by coordinate. For
@@ -324,72 +333,56 @@ public enum SequenceExtractor {
         let isReverseStrand = annotation.strand == .reverse
         let genomicFlank5 = isReverseStrand ? flank3Prime : flank5Prime
         let genomicFlank3 = isReverseStrand ? flank5Prime : flank3Prime
+        // A flank stops at a linear record's ends, and on a circular one where it would reach the feature's own span.
+        let room = max(0, chromosomeLength - (spanEnd - spanStart))
+        let flankBefore = min(genomicFlank5, circular ? room : spanStart)
+        let flankAfter = min(genomicFlank3, circular ? room - flankBefore : chromosomeLength - spanEnd)
+        let regionStart = spanStart - flankBefore
+        let regionEnd = spanEnd + flankAfter
+        // Plus-strand bases, read across the origin of a circular record.
+        func read(_ start: Int, _ end: Int) throws -> String {
+            var pieces = [(start, end)]
+            if circular {
+                let first = (start % chromosomeLength + chromosomeLength) % chromosomeLength
+                let last = first + end - start
+                pieces = last <= chromosomeLength ? [(first, last)] : [(first, chromosomeLength), (0, last - chromosomeLength)]
+            }
+            return try pieces.map { piece in
+                guard let bases = sequenceProvider(chromosome, piece.0, piece.1) else {
+                    throw ExtractionError.sequenceNotAvailable("\(chromosome):\(piece.0)-\(piece.1)")
+                }
+                return bases
+            }.joined()
+        }
 
         let finalSequence: String
-        let effectiveStart: Int
-        let effectiveEnd: Int
         let isConcatenated: Bool
+        // A span or flank across the origin ends below its start (`ExtractionResult.effectiveEnd`).
+        let effectiveStart = circular ? (regionStart % chromosomeLength + chromosomeLength) % chromosomeLength : regionStart
+        let effectiveEnd = circular ? ((regionEnd - 1) % chromosomeLength + chromosomeLength) % chromosomeLength + 1 : regionEnd
 
         if annotation.isDiscontinuous && concatenateExons {
-            // Concatenate exon sequences, add flanking to outer bounds
-            let flankStart = max(0, boundingStart - genomicFlank5)
-            let flankEnd = min(chromosomeLength, boundingEnd + genomicFlank3)
-            effectiveStart = flankStart
-            effectiveEnd = flankEnd
-
             // Fetch the two flanking segments once, in genomic order.
             // A flank that was asked for and cannot be read is a failed read, as an exon is. Leaving it
             // out would hand back a shorter sequence with no word.
-            let lowFlankSeq: String?
-            if flankStart < boundingStart {
-                guard let flank = sequenceProvider(chromosome, flankStart, boundingStart) else {
-                    throw ExtractionError.sequenceNotAvailable("\(chromosome):\(flankStart)-\(boundingStart)")
-                }
-                lowFlankSeq = flank
-            } else {
-                lowFlankSeq = nil
-            }
-            let highFlankSeq: String?
-            if boundingEnd < flankEnd {
-                guard let flank = sequenceProvider(chromosome, boundingEnd, flankEnd) else {
-                    throw ExtractionError.sequenceNotAvailable("\(chromosome):\(boundingEnd)-\(flankEnd)")
-                }
-                highFlankSeq = flank
-            } else {
-                highFlankSeq = nil
-            }
+            let lowFlankSeq: String? = try flankBefore > 0 ? read(regionStart, spanStart) : nil
+            let highFlankSeq: String? = try flankAfter > 0 ? read(spanEnd, regionEnd) : nil
 
-            // Exon sequences, individually reverse-complemented when requested
-            // and assembled in transcription order — matching
-            // `TranslationEngine.translateCDS`. Whole-string RC
-            // of a single ascending-order concatenation is only equivalent to
-            // this for a linear feature; it is NOT equivalent for an
-            // origin-spanning circular feature, whose stored interval order is
-            // already transcription order rather than genomic-ascending.
-            var exonParts: [String] = []
-            // Turned parts join in transcription order. Parts left on the plus strand join in the order the
-            // plus strand reads them, genomic order or the stored order across the origin, so a minus feature
-            // written as stored reads as the plus strand end to end (STR review B1, Codex item 1).
-            let plusStrandOrderIntervals = annotation.isOriginSpanning ? annotation.intervals : genomicOrderIntervals
-            // A turned feature of another strand joins in the reverse of plus-strand order, so its bases are
-            // the reverse complement of the join, RC(B) then RC(A) (Codex item 2).
-            let joinOrderIntervals: [AnnotationInterval]
-            if !reverseComplement {
-                joinOrderIntervals = plusStrandOrderIntervals
-            } else if annotation.strand == .reverse {
-                joinOrderIntervals = transcriptionOrderIntervals
-            } else {
-                joinOrderIntervals = Array(plusStrandOrderIntervals.reversed())
-            }
-            for interval in joinOrderIntervals {
+            // F, the feature's bases 5' to 3': its parts in reading order, each minus part turned. A turned minus
+            // feature and any other feature left unturned give F, and the other choice gives the reverse
+            // complement of F, so the two outputs of one feature are always each other's reverse complement.
+            var featureBases = ""
+            for interval in readingOrder {
                 guard let exonSeq = sequenceProvider(chromosome, interval.start, interval.end) else {
                     throw ExtractionError.sequenceNotAvailable(
                         "\(chromosome):\(interval.start)-\(interval.end)"
                     )
                 }
-                exonParts.append(reverseComplement ? TranslationEngine.reverseComplement(exonSeq) : exonSeq)
+                let partStrand = interval.strand ?? annotation.strand
+                featureBases += partStrand == .reverse ? TranslationEngine.reverseComplement(exonSeq) : exonSeq
             }
-            let exonsInOrder = exonParts.joined()
+            let exonsInOrder = isReverseStrand == reverseComplement
+                ? featureBases : TranslationEngine.reverseComplement(featureBases)
 
             if reverseComplement {
                 // Feature 5' end is the genomic-high-coordinate side on the
@@ -403,15 +396,8 @@ public enum SequenceExtractor {
             }
             isConcatenated = true
         } else {
-            // Contiguous: fetch full bounding region + flanking
-            effectiveStart = max(0, boundingStart - genomicFlank5)
-            effectiveEnd = min(chromosomeLength, boundingEnd + genomicFlank3)
-
-            guard let rawSequence = sequenceProvider(chromosome, effectiveStart, effectiveEnd) else {
-                throw ExtractionError.sequenceNotAvailable(
-                    "\(chromosome):\(effectiveStart)-\(effectiveEnd)"
-                )
-            }
+            // Contiguous: fetch the span + flanking
+            let rawSequence = try read(regionStart, regionEnd)
             finalSequence = reverseComplement ? TranslationEngine.reverseComplement(rawSequence) : rawSequence
             isConcatenated = false
         }
@@ -453,7 +439,8 @@ public enum SequenceExtractor {
             strand: annotation.strand,
             annotationType: annotation.type,
             // The bases read 5' to 3' on the feature's strand: a minus feature turned, or another joined and not.
-            featureOrientation: annotation.strand == .reverse ? reverseComplement : (isConcatenated && !reverseComplement)
+            featureOrientation: annotation.strand == .reverse ? reverseComplement : (isConcatenated && !reverseComplement),
+            circularLength: circular ? chromosomeLength : nil
         )
 
         return ExtractionResult(
@@ -470,6 +457,24 @@ public enum SequenceExtractor {
         )
     }
 
+    /// The span of a one-strand feature whose parts, in reading order, cross the origin once: from the start of its
+    /// parts past the origin's high side to the end of its parts on the low side. Nil for any other feature.
+    private static func originCrossing(
+        _ parts: [AnnotationInterval], of annotation: SequenceAnnotation
+    ) -> (start: Int, end: Int)? {
+        let strands = Set(parts.map { $0.strand ?? annotation.strand })
+        guard parts.count > 1, strands.count == 1 else { return nil }
+        let minus = strands.first == .reverse
+        // Along its strand, a part that goes back has passed the origin.
+        let backs = parts.indices.dropFirst().filter {
+            minus ? parts[$0].start > parts[$0 - 1].start : parts[$0].start < parts[$0 - 1].start
+        }
+        guard backs.count == 1, let back = backs.first else { return nil }
+        let (low, high) = minus ? (parts[..<back], parts[back...]) : (parts[back...], parts[..<back])
+        let start = high.map(\.start).min()!, end = low.map(\.end).max()!
+        return end <= start ? (start, end) : nil
+    }
+
     private static func buildHeader(
         name: String,
         chromosome: String,
@@ -480,17 +485,23 @@ public enum SequenceExtractor {
         concatenated: Bool,
         strand: Strand? = nil,
         annotationType: AnnotationType? = nil,
-        featureOrientation: Bool = false
+        featureOrientation: Bool = false,
+        circularLength: Int? = nil
     ) -> String {
         // Coordinates are written 1-based inclusive (the convention the ruler, the
         // annotation drawer, Go to Location and the CLI region argument all use) and the
         // bracket says so, so a reader can paste the span straight back into Go to Location.
         // Internal storage stays 0-based half-open; see `GenomicRegion.displayString`.
         var parts = [name]
-        parts.append(
-            "[\(GenomicRegion.plainDisplayString(chromosome: chromosome, start: start, end: end)), "
-            + "\(GenomicRegion.displayCoordinateSystem)]"
-        )
+        let region: String
+        if let length = circularLength, end <= start {
+            // A span across the origin of a circular record names its two pieces.
+            region = GenomicRegion.plainDisplayString(chromosome: chromosome, start: start, end: length) + " and "
+                + GenomicRegion.plainDisplayString(chromosome: chromosome, start: 0, end: end) + " across the origin"
+        } else {
+            region = GenomicRegion.plainDisplayString(chromosome: chromosome, start: start, end: end)
+        }
+        parts.append("[\(region), \(GenomicRegion.displayCoordinateSystem)]")
 
         if let type = annotationType {
             parts.append("[\(type.rawValue)]")

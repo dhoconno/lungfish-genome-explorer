@@ -91,8 +91,11 @@ extension SequenceViewerView {
         }
 
         let chromLength = chromosomeLengthForAnnotation(annotation)
-
-        let request = ExtractionRequest.defaultAnnotationRequest(for: annotation)
+        // The topology of a downloaded bundle's record or of the open sequence. Unknown is linear.
+        let topology = currentReferenceBundle.map { bundle in
+            bundle.manifest.metadata?.first { $0.name == "Record" }?.items.first { $0.label == "Topology" }?.value
+        } ?? (sequence?.isCircular == true ? "circular" : nil)
+        let request = ExtractionRequest.defaultAnnotationRequest(for: annotation, isCircular: topology == "circular")
 
         do {
             let result = try SequenceExtractor.extract(

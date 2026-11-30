@@ -120,6 +120,24 @@ final class GenBankLocationModelTests: XCTestCase {
         XCTAssertEqual(extract(feature, from: Self.linear, reverseComplement: false, concatenate: true), "CCGCCT")
     }
 
+    /// The header of a span across the origin names its two pieces, 16..20 and 1..5.
+    func testTheHeaderOfASpanAcrossTheOriginNamesItsTwoPieces() throws {
+        let feature = try readFeature("join(16..20,1..5)", circular: true)
+        let request = ExtractionRequest(source: .annotation(feature), concatenateExons: false)
+        let result = try SequenceExtractor.extract(
+            request: Self.circularRequest(request),
+            sequenceProvider: { _, start, end in Self.bases(Self.circular, start, end) },
+            chromosomeLength: Self.circular.count
+        )
+        XCTAssertEqual(result.fastaHeader, "part [CIRC:16-20 and CIRC:1-5 across the origin, 1-based] [mRNA] [strand: +] [10 bp]")
+        XCTAssertEqual([result.effectiveStart, result.effectiveEnd], [15, 5])
+    }
+
+    /// LungfishCore names the reader's location qualifier by the same key, since the reading order depends on it.
+    func testTheReadingOrderUsesTheReadersLocationKey() {
+        XCTAssertEqual(SequenceAnnotation.rawGenBankLocationQualifierKey, GenBankReader.rawLocationQualifierKey)
+    }
+
     // MARK: - X1-3: translation and the protein header
 
     /// STR-LANDING 2, the translation: the minus CDS `complement(join(15..20,1..6))` with `/codon_start=2` reads RC(1..6)
@@ -297,7 +315,10 @@ final class GenBankLocationModelTests: XCTestCase {
 
     /// `request` on a circular record, as the app's Copy as FASTA builds it for a circular bundle.
     private static func circularRequest(_ request: ExtractionRequest) -> ExtractionRequest {
-        request
+        ExtractionRequest(
+            source: request.source, flank5Prime: request.flank5Prime, flank3Prime: request.flank3Prime,
+            reverseComplement: request.reverseComplement, concatenateExons: request.concatenateExons, isCircular: true
+        )
     }
 
     /// The bases of the request the app's Copy as FASTA builds (`ViewerViewController.copyAnnotationAsFASTAImpl`).
