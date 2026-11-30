@@ -90,8 +90,8 @@ extension ViralVariantCallingPipelineTests {
     }
 
     /// IVAR-PLAN-LINE-SAYS-GFF. The plan line and the line the run records agree on `-g` for the bundle `prepare` leaves.
-    /// The plan reads `ivarCodonMergingLeftOutTrack()` and the run reads `exportBundleGFFIfAvailable`, so a later change to
-    /// one of them alone turns these three tests red (W6-2 review, SF1).
+    /// The plan and the run both read `ivarCodonTrackChoice()` (IVAR-GFF-EXPORT-GAPS), so a later change to the plan's
+    /// test or the run's alone turns these three tests red (W6-2 review, SF1).
     private func assertPlanLineAndRunAgreeOnTheGFF(
         expectGFF: Bool, prepare: () throws -> Void, file: StaticString = #filePath, line: UInt = #line
     ) async throws {

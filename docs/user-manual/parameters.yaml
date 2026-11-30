@@ -3679,7 +3679,7 @@ operations:
       primer-trim toggle. When the app finds its own primer-trim record beside the BAM,
       the toggle is checked and greyed out and a caption below it reads "Primer-trimmed
       by Lungfish on <date> using <scheme>". Behind the dialog the pipeline exports the
-      bundle's annotations to ivar-annotations.gff3 and runs "samtools mpileup -aa -A
+      bundle's first annotation track that holds CDS features to ivar-annotations.gff3 and runs "samtools mpileup -aa -A
       -d 600000 -B -Q 20 -q 0 -f <ref> <bam>" piped into "ivar variants". The GFF3 is
       what lets adjacent within-codon changes merge into one row. The converter writes
       TYPE as the only INFO key, leaves QUAL as a literal dot, and can emit the FILTER

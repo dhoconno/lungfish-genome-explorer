@@ -29,11 +29,13 @@ public struct ViralVariantCallingPipeline: Sendable {
         /// bcftools only: `"explicit"` when the user chose it, otherwise the
         /// `VariantCallingPloidyInference.Basis` that derived it.
         let ploidyBasis: String?
-        /// iVar only, and only when its codon merging was off because the first annotation track's database is
-        /// missing or cannot be read (ANNOT-EXPORT-MISSING-TRACK): `"off"`, the reason, and the track by name.
+        /// iVar only, and only when its codon merging was off because the database of the track it reads is missing
+        /// or cannot be read, or its export failed (ANNOT-EXPORT-MISSING-TRACK): `"off"`, the reason, and the track.
         let ivarCodonMerging: String?
         let ivarCodonMergingOffReason: String?
         let leftOutTracks: [String]?
+        /// iVar only: the annotation track whose CDS iVar read for codon positions (IVAR-GFF-EXPORT-GAPS).
+        let ivarCodonTrack: String?
 
         /// Each property is its own key, except the left-out tracks, which keep the key of the record
         /// (`AnnotationDatabase.LeftOutWords.provenanceKey`).
@@ -41,7 +43,7 @@ public struct ViralVariantCallingPipeline: Sendable {
             case caller, threads, minimumAlleleFrequency, minimumDepth, ivarPrimerTrimConfirmed, ivarConsensusAF
             case ivarMergeAFThreshold, ivarBadQualityThreshold, ivarIgnoreStrandBias, medakaModel, platform
             case clair3ModelPath, advancedOptions, advancedArguments, extraArgs, ploidy, ploidyBasis
-            case ivarCodonMerging, ivarCodonMergingOffReason
+            case ivarCodonMerging, ivarCodonMergingOffReason, ivarCodonTrack
             case leftOutTracks = "left_out_tracks"
         }
     }
@@ -481,8 +483,18 @@ public struct ViralVariantCallingPipeline: Sendable {
             throw ViralVariantCallingPipelineError.referenceStagingFailed("Failed to compute staged FASTA checksum.")
         }
 
-        // Read once, so the run's note and its caller settings cannot disagree.
-        let codonLeftOut = ivarCodonMergingLeftOutTrack()
+        // Read once, so the run's note and its caller settings cannot disagree. iVar's step records no GFF input when
+        // the export of the track it was to read failed, and that turns codon merging off too.
+        let codonChoice = ivarCodonTrackChoice()
+        let ivarSteps = provenanceSteps.filter { $0.toolName == "ivar" }
+        let exportFailed = !ivarSteps.isEmpty && !ivarSteps.contains { $0.inputs.contains { $0.format == .gff3 } }
+        let codonLeftOut = codonChoice.leftOut
+            ?? codonChoice.read.flatMap { exportFailed ? AnnotationDatabase.LeftOutTrack(id: $0.id, name: $0.name) : nil }
+        let codonTrack = codonLeftOut == nil ? codonChoice.read?.name : nil
+        var notes = codonLeftOut.map { [Self.codonMergingOffNote($0)] } ?? []
+        if let codonTrack, !codonChoice.notRead.isEmpty {
+            notes.append(Self.codonTrackNote(read: codonTrack, notRead: codonChoice.notRead))
+        }
 
         return ViralVariantCallingPipelineResult(
             normalizedVCFURL: plan.normalizedVCFURL,
@@ -495,23 +507,35 @@ public struct ViralVariantCallingPipeline: Sendable {
                 appliedMinimumAlleleFrequency: effectiveMinimumAlleleFrequency,
                 appliedMinimumDepth: effectiveMinimumDepth,
                 plan: plan,
-                codonLeftOut: codonLeftOut
+                codonLeftOut: codonLeftOut,
+                codonTrack: codonTrack
             ),
             commandLine: executedCommandLine,
             provenanceSteps: provenanceSteps,
-            notes: codonLeftOut.map { [Self.codonMergingOffNote($0)] } ?? []
+            notes: notes
         )
     }
 
-    /// The bundle's first annotation track when iVar's codon merging cannot read it, because its database is missing
-    /// or cannot be read. It opens through the shared reader, as the GFF passthrough does. Nil for another caller, for
-    /// a bundle with no annotation track and for a first track with no database, which are normal.
-    private func ivarCodonMergingLeftOutTrack() -> AnnotationDatabase.LeftOutTrack? {
-        guard request.caller == .ivar, let manifest = try? BundleManifest.load(from: request.bundleURL),
-              let first = manifest.annotations.first, first.databasePath != nil else { return nil }
-        let listed = AnnotationDatabase.listedTracks(bundleURL: request.bundleURL, manifest: manifest)
-            .filter { $0.id == first.id }.prefix(1)
-        return AnnotationDatabase.openTracks(Array(listed)).leftOut.first
+    /// The annotation track iVar reads codon positions from (IVAR-GFF-EXPORT-GAPS): the first listed track whose
+    /// database opens and holds a CDS, with the names of the later tracks that hold one too. When no track that opens
+    /// holds a CDS, the first track that could not be read is left out, since it may be the one that does. Empty for
+    /// another caller and for a bundle with no annotation database, which are normal. The plan line, the run and its
+    /// result all read this one choice, through the shared reader.
+    private func ivarCodonTrackChoice() -> (
+        read: AnnotationDatabase.OpenedTrack?, notRead: [String], leftOut: AnnotationDatabase.LeftOutTrack?
+    ) {
+        guard request.caller == .ivar, let manifest = try? BundleManifest.load(from: request.bundleURL) else {
+            return (nil, [], nil)
+        }
+        let tracks = AnnotationDatabase.openBundleTracks(bundleURL: request.bundleURL, manifest: manifest)
+        let withCDS = tracks.opened.filter { $0.database.allTypes().contains("CDS") }
+        return (withCDS.first, withCDS.dropFirst().map(\.name), withCDS.isEmpty ? tracks.leftOut.first : nil)
+    }
+
+    /// The run's words when more than one track holds a CDS, since iVar reads one GFF.
+    static func codonTrackNote(read track: String, notRead others: [String]) -> String {
+        "Codon and amino-acid changes come from \(track), the bundle's first annotation track with CDS features. "
+            + "iVar reads one track, so it did not read \(others.joined(separator: ", "))."
     }
 
     /// The run's words when codon merging was off for a left-out track: the cause, then the effect, then the remedy and
@@ -1441,14 +1465,11 @@ public struct ViralVariantCallingPipeline: Sendable {
         )
     }
 
-    /// The GFF the plan line names. The run passes `-g` for the first annotation track alone, and only when its database
-    /// opens (`exportBundleGFFIfAvailable`), so the plan applies the same test (IVAR-PLAN-LINE-SAYS-GFF).
+    /// The GFF the plan line names. The run passes `-g` for the track `ivarCodonTrackChoice()` reads, the first whose
+    /// database opens and holds a CDS (`exportBundleGFFIfAvailable`), so the plan applies the same choice
+    /// (IVAR-PLAN-LINE-SAYS-GFF, IVAR-GFF-EXPORT-GAPS).
     private func plannedIVarGFFURL(workingDirectory: URL) -> URL? {
-        guard let first = preflight.manifest.annotations.first,
-              first.databasePath?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false,
-              ivarCodonMergingLeftOutTrack() == nil else {
-            return nil
-        }
+        guard ivarCodonTrackChoice().read != nil else { return nil }
         return workingDirectory.appendingPathComponent("ivar-annotations.gff3")
     }
 
@@ -1559,42 +1580,15 @@ public struct ViralVariantCallingPipeline: Sendable {
     }
 
     private func exportBundleGFFIfAvailable(plan: ViralVariantCallingExecutionPlan) async -> URL? {
-        let manifest: BundleManifest
-        do {
-            manifest = try BundleManifest.load(from: request.bundleURL)
-        } catch {
-            // Could not load the bundle manifest. Skip GFF passthrough and let
-            // iVar run without per-codon merging. Logged so a curious user can
-            // find the cause in Console.app, but not surfaced as an error.
-            logger.warning("Could not load bundle manifest for GFF export: \(error.localizedDescription, privacy: .public)")
-            return nil
-        }
-        guard let firstAnnotation = manifest.annotations.first else {
-            // No annotations attached; this is normal for un-annotated bundles.
-            // Skip codon merging silently.
-            return nil
-        }
-        guard firstAnnotation.databasePath != nil else {
-            // Annotation present but no database path; nothing we can convert
-            // to GFF for iVar.
-            return nil
-        }
-        // The shared reader (ANNOT-EXPORT-MISSING-TRACK). A first track it cannot read turns codon merging off, and
-        // the run's result and caller settings say so (`codonMergingOffNote`).
-        let listed = AnnotationDatabase.listedTracks(bundleURL: request.bundleURL, manifest: manifest)
-            .filter { $0.id == firstAnnotation.id }.prefix(1)
-        guard let opened = AnnotationDatabase.openTracks(Array(listed)).opened.first else {
-            logger.error("iVar codon merging is off: the first annotation track's database is missing or cannot be read")
-            return nil
-        }
+        // The track `ivarCodonTrackChoice()` reads, the first that holds a CDS. None is normal for a bundle without CDS.
+        // A track the shared reader cannot read (ANNOT-EXPORT-MISSING-TRACK), or an export that fails, turns codon
+        // merging off, and the run's result and caller settings say so (`codonMergingOffNote`).
+        guard let track = ivarCodonTrackChoice().read else { return nil }
         do {
             let outURL = plan.workingDirectory.appendingPathComponent("ivar-annotations.gff3")
-            try AnnotationDatabaseGFFExporter.export(database: opened.database, to: outURL)
+            try AnnotationDatabaseGFFExporter.export(database: track.database, to: outURL)
             return outURL
         } catch {
-            // The bundle has annotations but we couldn't open the database or
-            // export GFF. This is unexpected; record the cause so the next
-            // reader has a hint without needing to re-instrument the code.
             logger.error("Failed to export bundle GFF for iVar codon merging: \(error.localizedDescription, privacy: .public)")
             return nil
         }
@@ -1681,7 +1675,8 @@ public struct ViralVariantCallingPipeline: Sendable {
         appliedMinimumAlleleFrequency: Double?,
         appliedMinimumDepth: Int?,
         plan: ViralVariantCallingExecutionPlan,
-        codonLeftOut: AnnotationDatabase.LeftOutTrack?
+        codonLeftOut: AnnotationDatabase.LeftOutTrack?,
+        codonTrack: String?
     ) -> String {
         let isIvar = request.caller == .ivar
         let isBcftools = request.caller == .bcftools
@@ -1706,7 +1701,8 @@ public struct ViralVariantCallingPipeline: Sendable {
             ploidyBasis: isBcftools ? resolvedPloidyBasis : nil,
             ivarCodonMerging: codonLeftOut == nil ? nil : "off",
             ivarCodonMergingOffReason: codonLeftOut.map(Self.codonMergingOffNote),
-            leftOutTracks: codonLeftOut.map { [$0.name] }
+            leftOutTracks: codonLeftOut.map { [$0.name] },
+            ivarCodonTrack: isIvar ? codonTrack : nil
         )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
