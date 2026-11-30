@@ -89,7 +89,9 @@ public enum NativeToolError: Error, LocalizedError, Sendable {
         case .toolNotFound(let tool):
             return "Required tool '\(tool)' was not found in the expected location."
         case .executionFailed(let tool, let code, let stderr):
-            return "Tool '\(tool)' failed with exit code \(code): \(stderr)"
+            // Exit 137 from a wrapper, or SIGKILL's own number from this runner, is a tool the Mac stopped for memory.
+            let stop = ToolProcessMemoryStop(tool: tool, exitCode: code == SIGKILL ? ToolProcessMemoryStop.killedExitCode : code)
+            return stop?.message() ?? "Tool '\(tool)' failed with exit code \(code): \(stderr)"
         case .timeout(let tool, let seconds):
             return CondaToolTimeLimit.stoppedWords("Tool '\(tool)'", seconds: seconds)
         case .invalidArguments(let reason):

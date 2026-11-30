@@ -43,7 +43,9 @@ public enum CondaError: Error, LocalizedError, Sendable {
         case .toolNotFound(let tool, let env):
             return "Tool '\(tool)' not found in environment '\(env)'"
         case .executionFailed(let tool, let code, let stderr):
-            return "Tool '\(tool)' failed with exit code \(code): \(stderr)"
+            // Exit 137 from `micromamba run`, or SIGKILL's own number from a runner, is a tool the Mac stopped for memory.
+            let stop = ToolProcessMemoryStop(tool: tool, exitCode: code == SIGKILL ? ToolProcessMemoryStop.killedExitCode : code)
+            return stop?.message() ?? "Tool '\(tool)' failed with exit code \(code): \(stderr)"
         case .linuxOnlyPackage(let name):
             return "Package '\(name)' is only available for Linux. Use Apple Containers to run it."
         case .networkError(let msg):
