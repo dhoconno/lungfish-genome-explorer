@@ -282,6 +282,11 @@ extension TaxTriageResultViewController {
         if let table = memory.table, batchFlatTableView.applyViewMemory(table, dataChanged: dataChanged).filtersDropped {
             lost.insert(.filters)
         }
+        // A table kept with no sort shows the open's order. The table's restore sets a kept sort only, so a person's
+        // header sort goes here, and with it the top row the open selects comes back (VS-RESET-TAXTRIAGE).
+        if let table = memory.table, table.sort == nil, !batchFlatTableView.tableView.sortDescriptors.isEmpty {
+            batchFlatTableView.tableView.sortDescriptors = []
+        }
 
         let search = dataChanged ? "" : memory.searchText
         if dataChanged, !memory.searchText.isEmpty { lost.insert(.filters) }
