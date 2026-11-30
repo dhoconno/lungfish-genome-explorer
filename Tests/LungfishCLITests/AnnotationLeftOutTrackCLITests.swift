@@ -271,14 +271,61 @@ final class AnnotationLeftOutTrackCLITests: XCTestCase {
         process.arguments = arguments
         process.environment = CLISIGTERMHarness.childEnvironment(overriding: environment)
         process.currentDirectoryURL = root
-        let stdout = Pipe()
-        let stderr = Pipe()
-        process.standardOutput = stdout
-        process.standardError = stderr
+        return try Self.runBounded(process)
+    }
+
+    /// ANNOT-EXPORT-TESTS-BARE-WAITS. A command that has not finished when its budget ends is ended and the run throws,
+    /// so a hung `lungfish-cli` fails its test at the budget and does not hang the tier. `cat` on a pipe that never
+    /// closes stands in for the hung command.
+    func testABoundedRunEndsACommandThatDoesNotFinishWhenItsBudgetEnds() {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/cat")
+        let neverClosed = Pipe()
+        process.standardInput = neverClosed
+        let started = ContinuousClock.now
+
+        XCTAssertThrowsError(try Self.runBounded(process, budget: WaitBudget(name: "hung command", duration: .seconds(2))))
+
+        XCTAssertLessThan(ContinuousClock.now - started, .seconds(30), "the run ended at its budget")
+        _ = neverClosed
+    }
+
+    /// Runs `process` and returns its status and output. A command still running when the budget ends is ended and
+    /// fails the test, so a hung `lungfish-cli` cannot hang the tier (ANNOT-EXPORT-TESTS-BARE-WAITS). The output goes to
+    /// files and not to pipes, so a command that writes a lot never blocks on a reader that is not there.
+    static func runBounded(
+        _ process: Process, budget: WaitBudget = WaitBudget.lookup.raised(to: .seconds(300))
+    ) throws -> (status: Int32, stdout: String, stderr: String) {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AnnotationLeftOutTrackCLIRun-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let outURL = folder.appendingPathComponent("stdout.txt")
+        let errURL = folder.appendingPathComponent("stderr.txt")
+        FileManager.default.createFile(atPath: outURL.path, contents: nil)
+        FileManager.default.createFile(atPath: errURL.path, contents: nil)
+        let outHandle = try FileHandle(forWritingTo: outURL)
+        let errHandle = try FileHandle(forWritingTo: errURL)
+        defer {
+            try? outHandle.close()
+            try? errHandle.close()
+        }
+        process.standardOutput = outHandle
+        process.standardError = errHandle
+        let exited = DispatchSemaphore(value: 0)
+        process.terminationHandler = { _ in exited.signal() }
         try process.run()
-        let outData = stdout.fileHandleForReading.readDataToEndOfFile()
-        let errData = stderr.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        return (process.terminationStatus, String(decoding: outData, as: UTF8.self), String(decoding: errData, as: UTF8.self))
+        guard exited.wait(timeout: .now() + budget.seconds) == .success else {
+            process.terminate()
+            throw NSError(
+                domain: "AnnotationLeftOutTrackCLITests", code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "lungfish-cli did not finish in \(Int(budget.seconds)) s and was ended. \(process.arguments ?? [])"]
+            )
+        }
+        return (
+            process.terminationStatus,
+            String(decoding: try Data(contentsOf: outURL), as: UTF8.self),
+            String(decoding: try Data(contentsOf: errURL), as: UTF8.self)
+        )
     }
 }

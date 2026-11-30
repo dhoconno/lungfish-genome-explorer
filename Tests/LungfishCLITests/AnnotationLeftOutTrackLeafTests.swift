@@ -134,14 +134,6 @@ final class AnnotationLeftOutTrackLeafTests: XCTestCase {
         process.arguments = arguments
         process.environment = CLISIGTERMHarness.childEnvironment(overriding: [:])
         process.currentDirectoryURL = root
-        let stdout = Pipe()
-        let stderr = Pipe()
-        process.standardOutput = stdout
-        process.standardError = stderr
-        try process.run()
-        let outData = stdout.fileHandleForReading.readDataToEndOfFile()
-        let errData = stderr.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        return (process.terminationStatus, String(decoding: outData, as: UTF8.self), String(decoding: errData, as: UTF8.self))
+        return try AnnotationLeftOutTrackCLITests.runBounded(process)
     }
 }
