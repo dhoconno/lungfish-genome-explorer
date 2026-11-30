@@ -51,7 +51,37 @@ final class FastqInterleaveReformatFailureWordsTests: XCTestCase {
         XCTAssertFalse(words.contains("\tat "), words)
     }
 
-    /// A message of one line, such as a damaged gzip file ends, is quoted as it is.
+    /// W4-5 review SF2. A truncated gzip file makes reformat print `Error: truncated or corrupt input for '<file>'; data may
+    /// be incomplete.` first. A pairing assertion follows that is only a consequence and points at `repair.sh`, which LGE does
+    /// not offer. The quote is the error line, which names the cause and the file. The stand-in is the stderr that reformat
+    /// 40.02 printed for a 40-byte cut of an R1 gzip file paired with a whole R2 (the real command on that pair quoted the
+    /// `repair.sh` line before the fix), with the paths shortened and the stack cut to its first frame.
+    func testATruncatedGzipQuotesTheErrorLineAndNotTheLastLine() {
+        let stderr = """
+            java -ea -Xmx300m -Xms300m -cp /Users/someone/.lungfish/conda/envs/bbtools/opt/bbmap-40.02-0/current/ jgi.ReformatReads in1=/data/S_R1.fastq.gz in2=/data/S_R2.fastq.gz out=/data/out.fastq
+            Executing jgi.ReformatReads [in1=/data/S_R1.fastq.gz, in2=/data/S_R2.fastq.gz, out=/data/out.fastq]
+
+            Set INTERLEAVED to false
+            Input is being processed as paired
+            Writing interleaved.
+            Error: truncated or corrupt input for '/data/S_R1.fastq.gz'; data may be incomplete.
+            java.lang.AssertionError:
+            There appear to be different numbers of reads in the paired input files.
+            The pairing may have been corrupted by an upstream process.  It may be fixable by running repair.sh.
+            \tat stream.ConcurrentGenericReadInputStream.pair(ConcurrentGenericReadInputStream.java:554)
+            """
+        let words = FastqInterleaveSubcommand.reformatFailureWords(
+            in1: "/data/S_R1.fastq.gz", in2: "/data/S_R2.fastq.gz", stderr: stderr
+        )
+        XCTAssertTrue(
+            words.hasSuffix("BBTools reformat said \"Error: truncated or corrupt input for '/data/S_R1.fastq.gz'; data may be incomplete\"."),
+            words
+        )
+        XCTAssertFalse(words.contains("repair.sh"), words)
+    }
+
+    /// A message of one line is quoted as it is. The text is an invented stand-in for a Java exception on one line, and not
+    /// measured output, since reformat 40.02 prints the `Error:` line above for a damaged gzip file.
     func testAMessageOfOneLineIsQuotedAsItIs() {
         let stderr = "Exception in thread \"Thread-3\" java.lang.RuntimeException: java.io.EOFException: Unexpected end of ZLIB input stream\n"
             + "\tat stream.ReadStreamByteBuffer.run(ReadStreamByteBuffer.java:44)\n"
