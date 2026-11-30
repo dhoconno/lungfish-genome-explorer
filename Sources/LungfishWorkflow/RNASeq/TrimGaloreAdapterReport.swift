@@ -166,6 +166,24 @@ extension TrimGaloreAdapterReport {
         return "Trim Galore chose different adapters for the samples of this result, \(list(parts))."
     }
 
+    /// What the Trim Galore calls in the record of each of `folders` say about the adapter, for a record that joins results:
+    /// one entry a folder, holding the distinct sentences of its calls (Not recorded when its record names no call), and the
+    /// sentence of `differentAdapters` over the calls of every folder (ruling BIO-b, RNASEQ-EXPORT-JOIN-NO-ADAPTER-SENTENCE).
+    package static func sentences(ofRecordsAt folders: [URL]) -> (each: [String], different: String?) {
+        var calls: [ProvenanceStep] = []
+        let each = folders.map { folder -> String in
+            let record = (try? ProvenanceEnvelopeReader.loadCanonical(from: folder)) ?? nil
+            let steps = (record?.steps ?? []).filter { $0.toolName == "trim_galore" }
+            calls += steps
+            var sentences: [String] = []
+            for step in steps {
+                if case .string(let sentence)? = step.resolvedOptions["adapter"], !sentences.contains(sentence) { sentences.append(sentence) }
+            }
+            return sentences.isEmpty ? notRecorded : sentences.joined(separator: " ")
+        }
+        return (each, differentAdapters(in: calls))
+    }
+
     /// "a", "a and b", or "a, b and c".
     static func list(_ items: [String]) -> String {
         guard let last = items.last else { return "" }

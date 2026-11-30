@@ -89,6 +89,9 @@ public enum RNASeqExport {
             ("edger-limma-dream.R", Data(RNASeqExportTemplates.edgerLimmaDream(settings, minimumAnimals: minimumAnimals).utf8)),
         ]
         let bar = settings.lfcBar.map { "\($0)" } ?? "none"
+        // Each source's adapter sentence, and one sentence when the sources got different adapters. The adapters are cut before
+        // counting, so a difference refuses nothing (ruling BIO-b, RNASEQ-EXPORT-JOIN-NO-ADAPTER-SENTENCE).
+        let adapters = TrimGaloreAdapterReport.sentences(ofRecordsAt: join.results.map(\.url))
         var resolved: [String: ParameterValue] = [
             "padjCutoff": .string("\(settings.padjCutoff)"), "alpha": .string("\(settings.padjCutoff)"), "lfcBar": .string(bar),
             "design": .array(settings.design.map(ParameterValue.string)),
@@ -97,13 +100,14 @@ public enum RNASeqExport {
             "route": .string(RNASeqExportWords.route(join.route)), "referenceSet": .string(RNASeqExportWords.referenceSet(join.referenceSet)),
             // The one unit the join allows, so a reader can tell whether deseq2.R rounded the counts.
             "unit": .string(join.unit.rawValue),
-            "results": .array(join.results.map { item in
+            "results": .array(zip(join.results, adapters.each).map { item, adapter in
                 .dictionary(["name": .string(item.manifest.name), "folder": .string(item.label), "route": .string(RNASeqExportWords.route(item.manifest.route)),
-                             "referenceSet": .string(RNASeqExportWords.referenceSet(item.manifest.referenceSet)), "samples": .integer(item.result.samples.count)])
+                             "referenceSet": .string(RNASeqExportWords.referenceSet(item.manifest.referenceSet)), "samples": .integer(item.result.samples.count), "adapter": .string(adapter)])
             }),
         ]
         // Only a pseudobulk record names the minimum, so the record of a bulk export is as it was.
         if let minimumAnimals { resolved["minimumAnimals"] = .integer(minimumAnimals) }
+        if let different = adapters.different { resolved["adapters"] = .string(different) }
         try Task.checkCancellation()
         try ScientificFileExportProvenance.writeFolderAtomically(.cliLeaf(
             workflowName: "RNA-seq export", sourceURLs: urls + (sheetURL.map { [$0] } ?? []), outputURL: folder, outputFormat: .text, argv: argv,
