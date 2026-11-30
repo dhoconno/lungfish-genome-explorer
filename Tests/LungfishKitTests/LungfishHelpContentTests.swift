@@ -74,7 +74,6 @@ final class LungfishHelpContentTests: XCTestCase {
             "workflow.bam.primerTrim.minReadLength",
             "workflow.bam.primerTrim.minQuality",
             "workflow.bam.variantCalling.ivarConsensusAF",
-            "workflow.bam.variantCalling.ivarMergeAF",
             "workflow.bam.variantCalling.ivarBadQuality",
         ]
 

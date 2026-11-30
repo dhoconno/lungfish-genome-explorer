@@ -815,7 +815,7 @@ extension VariantsCommand {
         @Option(name: .customLong("ivar-consensus-af"), help: "Allele frequency threshold above which an iVar haplotype counts as consensus")
         var ivarConsensusAF: Double = 0.75
 
-        @Option(name: .customLong("ivar-merge-af-threshold"), help: "Maximum allele frequency distance for merging adjacent iVar SNPs")
+        @Option(name: .customLong("ivar-merge-af-threshold"), help: "Not used since the codon merge rule changed. Kept so older scripts still run.")
         var ivarMergeAFThreshold: Double = 0.25
 
         @Option(name: .customLong("ivar-bad-quality-threshold"), help: "iVar ALT_QUAL below this fails the bq filter")

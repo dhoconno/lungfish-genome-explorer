@@ -3637,14 +3637,6 @@ operations:
         effect: Sets the frequency above which a variant counts as the consensus base. Changes in one codon are folded into one row only when each clears this bar and their frequencies show that most reads carry all of them.
         when_to_change: Rarely. Lowering it does not fold changes at intermediate frequencies, because a folded row needs most reads to carry every change in it.
         cli_flag: --ivar-consensus-af
-      - label: Merge AF distance
-        control: number
-        default: "0.25"
-        allowed: a decimal between 0 and 1
-        effect: Is passed to the converter and recorded, but it no longer decides a merge. A same-codon group is folded into one row only when every change in it is above Consensus allele frequency, although the help of the flag still says otherwise.
-        when_to_change: never, since it no longer changes the output
-        cli_flag: --ivar-merge-af-threshold
-        source: Sources/LungfishWorkflow/Variants/IVarCodonMerger.swift:3
       - label: Minimum ALT quality
         control: number
         default: "20"
@@ -3673,6 +3665,9 @@ operations:
       - flag: -t, --threads
         default: auto
         effect: Sets how many threads the run may use, where the GUI always takes the machine's processor count.
+      - flag: --ivar-merge-af-threshold
+        default: "0.25"
+        effect: Not used since the codon merge rule changed. Kept so older scripts still run.
     notes: >-
       The detail pane stacks Overview, Thresholds, iVar Settings, iVar Options, Extra
       arguments, and Readiness. Only iVar shows the iVar Options section and the

@@ -194,13 +194,6 @@ struct BAMVariantCallingToolPanes: View {
                         .lungfishHelp(LungfishHelpContent.bamVariantIvarConsensusAF)
                 }
                 HStack {
-                    Text("Merge AF distance")
-                    Spacer()
-                    TextField("0.25", value: $state.ivarMergeAFThreshold, format: .number)
-                        .frame(width: 70)
-                        .lungfishHelp(LungfishHelpContent.bamVariantIvarMergeAF)
-                }
-                HStack {
                     Text("Minimum ALT quality")
                     Spacer()
                     TextField("20", value: $state.ivarBadQualityThreshold, format: .number)

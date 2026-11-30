@@ -31,8 +31,8 @@ OPTIONS:
                           Allele frequency threshold above which an iVar
                           haplotype counts as consensus (default: 0.75)
   --ivar-merge-af-threshold <ivar-merge-af-threshold>
-                          Maximum allele frequency distance for merging
-                          adjacent iVar SNPs (default: 0.25)
+                          Not used since the codon merge rule changed. Kept so
+                          older scripts still run. (default: 0.25)
   --ivar-bad-quality-threshold <ivar-bad-quality-threshold>
                           iVar ALT_QUAL below this fails the bq filter
                           (default: 20)

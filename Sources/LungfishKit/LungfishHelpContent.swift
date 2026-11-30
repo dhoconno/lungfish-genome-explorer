@@ -732,14 +732,6 @@ public enum LungfishHelpContent {
         provenanceRelevant: true
     )
 
-    public static let bamVariantIvarMergeAF = HelpItem(
-        id: "workflow.bam.variantCalling.ivarMergeAF",
-        summary: "Allele-frequency distance used when merging nearby iVar calls.",
-        detail: "Merge threshold changes iVar call grouping and is written with command provenance.",
-        audience: .powerUser,
-        provenanceRelevant: true
-    )
-
     public static let bamVariantIvarBadQuality = HelpItem(
         id: "workflow.bam.variantCalling.ivarBadQuality",
         summary: "Minimum ALT base quality required before iVar keeps a variant.",
@@ -988,7 +980,6 @@ public enum LungfishHelpContent {
         bamVariantOntModel,
         bamVariantSequencingPlatform,
         bamVariantIvarConsensusAF,
-        bamVariantIvarMergeAF,
         bamVariantIvarBadQuality,
         bamVariantIvarStrandBias,
     ]
