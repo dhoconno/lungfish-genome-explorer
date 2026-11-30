@@ -5,7 +5,7 @@ Sources/LungfishApp/App/AppDelegate+SequenceMenu.swift 823
 Sources/LungfishApp/App/AppDelegate+ToolsMenu.swift 820
 Sources/LungfishApp/App/AppDelegate.swift 2661
 Sources/LungfishApp/App/MainMenu.swift 1364
-Sources/LungfishApp/Services/FASTQOperationExecutionService.swift 864
+Sources/LungfishApp/Services/FASTQOperationExecutionService.swift 872
 Sources/LungfishApp/Services/FASTQOperationOutputImporter.swift 1347
 Sources/LungfishApp/Services/FASTQOperationPlanner.swift 1047
 Sources/LungfishApp/Services/ProjectStorageCoordinator.swift 960
