@@ -408,9 +408,11 @@ public struct TaxTriageResult: Sendable, Codable, Equatable {
             .appendingPathComponent("download", isDirectory: true)
             .appendingPathComponent("\(sampleID).dwnld.references.fasta")
 
+        // A run's cleanup deletes an empty reference FASTA before this list is made, so a missing one is as empty as the
+        // one an imported folder still holds (TT-CLEAN-CONTROL-ALIGN-FAILURE-IGNORED).
         return hasAtMostOneNonEmptyLine(at: mergedTaxidURL) &&
             isEmptyFile(at: combinedMapURL) &&
-            isEmptyFile(at: referenceFastaURL)
+            (isEmptyFile(at: referenceFastaURL) || !FileManager.default.fileExists(atPath: referenceFastaURL.path))
     }
 
     private static func hasAtMostOneNonEmptyLine(at url: URL) -> Bool {
