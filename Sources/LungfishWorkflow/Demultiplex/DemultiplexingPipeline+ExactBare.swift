@@ -316,6 +316,15 @@ extension DemultiplexingPipeline {
             }
         }
 
+        // A split by the names that found no index of the kit in any name stops in words, so the staging area
+        // discards the run and no result with every read in Unassigned is published (UX SF3). It needs only the
+        // counts, so the one-stream pass asks before it joins any read ID into a bundle (DEMUXSPLIT-NOINDEX-STRAY-IDS).
+        func refuseANameSplitThatFoundNoIndex() throws {
+            if byReadNames, totalReads > 0, !barcodeAccumulators.contains(where: { $0.readCount > 0 }) {
+                throw DemultiplexError.noReadNameIndex(kitName: config.barcodeKit.displayName)
+            }
+        }
+
         let workerCount = max(1, min(config.threads, inputURLs.count))
         let runWords = byReadNames ? "the split by the index in the read names" : "exact bare-barcode demultiplexing"
         // The split reads each file of a multi-file input as its own shard, since each file has its own i5 orientation.
@@ -462,6 +471,7 @@ extension DemultiplexingPipeline {
             // and no bundle of the reads it saw is published (DEMUXSPLIT-CANCEL-PARTIAL-RESULT).
             try Task.checkCancellation()
             mateCalls.add(pairer.calls)
+            try refuseANameSplitThatFoundNoIndex()
             try idWriter.closeAll()
             for index in barcodeAccumulators.indices where barcodeAccumulators[index].readCount > 0 {
                 try addReadIDs(shard: 0, of: config.barcodeKit.barcodes[index].id)
@@ -476,11 +486,7 @@ extension DemultiplexingPipeline {
         }
 
         try outputCache.closeAll()
-        // A split by the names that found no index of the kit in any name stops in words, so the staging area
-        // discards the run and no result with every read in Unassigned is published (UX SF3).
-        if byReadNames, totalReads > 0, !barcodeAccumulators.contains(where: { $0.readCount > 0 }) {
-            throw DemultiplexError.noReadNameIndex(kitName: config.barcodeKit.displayName)
-        }
+        try refuseANameSplitThatFoundNoIndex()
         progress(0.80, "Creating exact demultiplex bundles...")
 
         var barcodeResults: [BarcodeResult] = []
