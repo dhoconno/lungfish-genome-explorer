@@ -717,8 +717,15 @@ public final class GenBankReader: Sendable {
                 )
             } catch {
                 guard let warningHandler else { throw error }
+                let words: String
+                switch error as? GenBankError {
+                case .reversedLocation?, .remoteLocation?:
+                    words = "Left out this \(featureType). \(error.localizedDescription)"
+                default:
+                    words = error.localizedDescription
+                }
                 warningHandler(GenBankParseWarning(
-                    message: error.localizedDescription,
+                    message: words,
                     recordIdentifier: locusName,
                     featureType: featureType,
                     sourceLocation: locationStr,
@@ -1294,7 +1301,8 @@ public enum GenBankError: Error, LocalizedError {
         case .invalidLocation(let location):
             return "Invalid GenBank location: \(location)"
         case .reversedLocation(let location):
-            return "The location \(location) ends before it starts, which only a circular record allows."
+            return "The location \(location) ends before it starts, which only a circular record allows. "
+                + "If the molecule is circular, mark its LOCUS line circular."
         case .remoteLocation(let location, let accession):
             return "The location \(location) names bases in another record (\(accession)), which LGE does not read."
         case .invalidSequence(let name, let underlying):
