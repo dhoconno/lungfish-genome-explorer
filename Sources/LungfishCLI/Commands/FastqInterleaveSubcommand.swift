@@ -51,7 +51,7 @@ struct FastqInterleaveSubcommand: AsyncParsableCommand {
         let runClock = ProvenanceRunClock()
         let result = try await runner.run(.reformat, arguments: args, environment: env, timeout: AnalysisTimeLimit.launchTimeout)
         guard result.isSuccess else {
-            throw CLIError.conversionFailed(reason: "reformat.sh interleave failed: \(result.stderr)")
+            throw CLIError.conversionFailed(reason: Self.reformatFailureWords(in1: in1, in2: in2, stderr: result.stderr))
         }
         let in1URL = URL(fileURLWithPath: in1)
         let in2URL = URL(fileURLWithPath: in2)
@@ -85,5 +85,24 @@ struct FastqInterleaveSubcommand: AsyncParsableCommand {
             runClock: runClock
         )
         FileHandle.standardError.write(Data("Interleaved reads written to \(output.output)\n".utf8))
+    }
+
+    /// The words of an interleave that reformat could not finish. The pair check reads both files whole, but a record cut
+    /// short or a gzip file that does not decompress reaches reformat, which stops with Java words. These lead, name the two
+    /// files and say what to check, and end on the one line of the tool's message that says what it found.
+    static func reformatFailureWords(in1: String, in2: String, stderr: String) -> String {
+        let names = [in1, in2].map { URL(fileURLWithPath: $0).lastPathComponent }
+        var words = "The reads of \(names[0]) and \(names[1]) could not be interleaved. "
+            + "A record may be cut short or a gzip file may be damaged, so check that both files are complete. "
+            + "Any output file left behind is incomplete, so delete it before you run this again."
+        // Reformat prints a Java exception. Its message follows the line that names the exception and its stack frames follow
+        // the message, so the last line is a frame and the line after the name is the one that says what it found.
+        let lines = stderr.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty && !$0.hasPrefix("at ") }
+        let named = lines.firstIndex { $0.contains("Exception") }.flatMap { lines.indices.contains($0 + 1) ? lines[$0 + 1] : nil }
+        if let found = named ?? lines.last {
+            words += " BBTools reformat said \"\(found.trimmingCharacters(in: CharacterSet(charactersIn: ". ")))\"."
+        }
+        return words
     }
 }
