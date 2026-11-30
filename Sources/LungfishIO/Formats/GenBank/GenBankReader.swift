@@ -909,18 +909,26 @@ public final class GenBankReader: Sendable {
     static func parseLocation(_ locationStr: String, lineNumber: Int) throws -> ([AnnotationInterval], Strand) {
         let location = locationStr.trimmingCharacters(in: .whitespaces)
 
-        let parsedLocation = try parseLocationExpression(location, lineNumber: lineNumber, strand: .forward)
+        let parsedLocation = try parseLocationExpression(location, lineNumber: lineNumber, strand: .forward, nested: false)
 
         return (parsedLocation.intervals, parsedLocation.featureStrand)
     }
 
-    private static func parseLocationExpression(_ expr: String, lineNumber: Int, strand: Strand) throws -> LocationParseResult {
+    /// Parses `expr` into stored parts (`docs/formats/genbank-locations.md`). `complement(X)` reverses the parts of X
+    /// and turns each one. Only an outermost `complement(...)` (`nested` false) keeps the order in which the plus
+    /// strand meets its parts, so every other part is stored in reading order.
+    private static func parseLocationExpression(
+        _ expr: String, lineNumber: Int, strand: Strand, nested: Bool
+    ) throws -> LocationParseResult {
         var expression = expr.trimmingCharacters(in: .whitespaces)
 
         // Handle complement()
         if expression.hasPrefix("complement(") && expression.hasSuffix(")") {
             expression = String(expression.dropFirst(11).dropLast(1))
-            return try parseLocationExpression(expression, lineNumber: lineNumber, strand: complemented(strand))
+            let inner = try parseLocationExpression(
+                expression, lineNumber: lineNumber, strand: complemented(strand), nested: true
+            )
+            return nested ? LocationParseResult(intervals: inner.intervals.reversed()) : inner
         }
 
         // Handle join()
@@ -929,7 +937,7 @@ public final class GenBankReader: Sendable {
             let parts = splitLocationParts(inner)
             var intervals: [AnnotationInterval] = []
             for part in parts {
-                let parsedPart = try parseLocationExpression(part, lineNumber: lineNumber, strand: strand)
+                let parsedPart = try parseLocationExpression(part, lineNumber: lineNumber, strand: strand, nested: true)
                 intervals.append(contentsOf: parsedPart.intervals)
             }
             return LocationParseResult(intervals: intervals)
@@ -941,7 +949,7 @@ public final class GenBankReader: Sendable {
             let parts = splitLocationParts(inner)
             var intervals: [AnnotationInterval] = []
             for part in parts {
-                let parsedPart = try parseLocationExpression(part, lineNumber: lineNumber, strand: strand)
+                let parsedPart = try parseLocationExpression(part, lineNumber: lineNumber, strand: strand, nested: false)
                 intervals.append(contentsOf: parsedPart.intervals)
             }
             return LocationParseResult(intervals: intervals)
