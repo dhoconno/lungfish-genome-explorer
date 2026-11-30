@@ -415,6 +415,29 @@ final class SalmonIndexCacheTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: outcome.indexURL.appendingPathComponent("info.json").path), "the index stays")
     }
 
+    /// The refusal ends when the person confirms that the index may go, and a result that is gone is then as good as dead.
+    func testTheRemovalGoesOnPastAnUnseenUseOnlyWhenThePersonConfirms() async throws {
+        let set = try await makeSet()
+        let outcome = try await ensure(SalmonIndexRequest(setID: set.manifest.id))
+        let folder = try result("quant-gone", naming: Self.builtHashes)
+        try cache().recordUse(of: outcome, resultFolder: folder)
+        try FileManager.default.removeItem(at: folder)
+        XCTAssertThrowsError(try cache().remove(outcome.key))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: outcome.url.path), "an unconfirmed removal leaves the index")
+
+        try cache().remove(outcome.key, unseenUsesConfirmed: true)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: outcome.url.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: setFolder(set.manifest.id).path), "an empty set folder goes too")
+    }
+
+    /// A use whose result is there and names the index holds it, confirmed or not, as before.
+    func testAConfirmationDoesNotLetARemovalPastAUseWhoseResultIsThere() async throws {
+        let outcome = try await ensure(SalmonIndexRequest(setID: try await makeSet().manifest.id))
+        try cache().recordUse(of: outcome, resultFolder: try result("quant", naming: Self.builtHashes))
+        XCTAssertThrowsError(try cache().remove(outcome.key, unseenUsesConfirmed: true))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: outcome.url.path))
+    }
+
     func testLaunchCleanupLeavesBothFoldersWhole() async throws {
         let manager = TempFileManager(appIdentity: .debug, temporaryDirectory: base.appendingPathComponent("tmp", isDirectory: true))
         let temporary = manager.temporaryRootURL
