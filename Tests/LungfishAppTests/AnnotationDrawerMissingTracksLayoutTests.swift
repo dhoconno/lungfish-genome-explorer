@@ -181,6 +181,12 @@ final class AnnotationDrawerMissingTracksLayoutTests: XCTestCase {
             "the foot line draws \(reach) pt above the top of the collapsed drawer, over the viewer: label \(label.frame), "
                 + "drawer \(drawer.frame)"
         )
+        // FOOTLINE-COLLAPSED-SLIVER (W5-4). The 8 pt drawer is its handle, and the foot line leaves it alone. At the
+        // base the label was visible and 4 pt tall, and its first line printed on the handle.
+        XCTAssertTrue(
+            label.isHidden || label.frame.height < 1,
+            "the collapsed drawer shows \(label.frame.height) pt of the foot line on its handle: label \(label.frame), drawer \(drawer.frame)"
+        )
     }
 
     // MARK: - Reads
