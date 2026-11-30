@@ -1272,6 +1272,7 @@ extension DemultiplexingPipeline {
             let ctx = config.demuxAdapterContext
             let useRevcomp = config.searchReverseComplement
             var lines: [String] = []
+            var entries: [(name: String, sequence: String)] = []
             for assignment in config.sampleAssignments {
                 guard let sequence = resolveSequence(
                     explicitSequence: assignment.forwardSequence,
@@ -1288,9 +1289,22 @@ extension DemultiplexingPipeline {
                 let name = sanitizedSampleIdentifier(assignment.sampleID)
                 lines.append(">\(name)")
                 lines.append(spec)
+                entries.append((name, contextualizedSequence(sequence, role: .i7, context: ctx)))
             }
             guard !lines.isEmpty else {
                 throw DemultiplexError.combinatorialRequiresSampleAssignments
+            }
+            // A kit read on one strand searches the sheet's barcodes as its kit run does, anchored at the run's location
+            // and distances, and never as `X...rc(X)`, which places only reads that also carry the barcode's reverse
+            // complement (DEMUX-ASSIGNMENTS-LINKED-LATENT, ruling BIO-a L3).
+            if !useRevcomp && !config.barcodeKit.platform.readsCanBeReverseComplemented {
+                try requireOneEndSearchLinesWithinCap(config: config, barcodes: entries.count, strands: entries.count)
+                try writeSingleEndAdapterFASTA(
+                    entries: entries, location: config.barcodeLocation, maxDistanceFrom5Prime: config.maxDistanceFrom5Prime,
+                    maxDistanceFrom3Prime: config.maxDistanceFrom3Prime, to: adapterFASTA
+                )
+                try validateAdapterFASTA(at: adapterFASTA, kitName: config.barcodeKit.displayName)
+                return AdapterConfiguration(adapterFASTA: adapterFASTA, adapterFlag: adapterFlag(for: config.barcodeLocation))
             }
             let content = lines.joined(separator: "\n") + "\n"
             try content.write(to: adapterFASTA, atomically: true, encoding: .utf8)
