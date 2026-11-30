@@ -403,7 +403,7 @@ extension ExtractSequenceSubcommand {
         let variants = bundle.variantTrackIds.compactMap { id -> SequenceExtractionSourceVariantTrack? in
             guard let track = bundle.variantTrack(id: id), let path = track.databasePath else { return nil }
             guard let url = try? bundle.memberURL(for: path, field: "variants[\(id)].databasePath") else {
-                outside.append(AnnotationDatabase.LeftOutTrack(id: track.id, name: track.name))
+                outside.append(AnnotationDatabase.LeftOutTrack(id: track.id, name: track.name, isVariantTrack: true))
                 return nil
             }
             return SequenceExtractionSourceVariantTrack(
