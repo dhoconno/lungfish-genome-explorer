@@ -122,6 +122,7 @@ Proposed words for the reader's refusals, which X1-4 settles with its review.
 | `testPinAJoinOfComplementedPartsReadsInItsWrittenOrder` | pin, `join(complement(a),complement(b))` | none |
 | `testPinAReloadedJoinOfComplementedPartsReadsInItsWrittenOrder` | pin, the database route of the row above | none |
 | `testPinAnUnturnedMinusJoinAcrossTheOriginReadsThePlusStrand` | pin, lane STR's landed result | none |
+| `testPinATurnedPlusFeatureSaysItsBasesAreTheMinusStrand` | pin, the header of a turned plus feature (EXTRACT-PLUS-RC-FEATURE-ORIENTATION-TAG) | none |
 
 ## Order of the lanes
 

@@ -294,6 +294,23 @@ final class GenBankLocationModelTests: XCTestCase {
         XCTAssertEqual(extract(feature, from: Self.circular, reverseComplement: false, concatenate: true), "TACCATTTCA")
     }
 
+    /// EXTRACT-PLUS-RC-FEATURE-ORIENTATION-TAG (X1-3 item 3): the turned bases of a plus feature are its minus strand,
+    /// so the header says `[minus-strand bases]` and not `[feature orientation]`, joined or not.
+    func testPinATurnedPlusFeatureSaysItsBasesAreTheMinusStrand() throws {
+        let feature = try readFeature("join(2..5,8..14)", circular: false)
+        let headers = try [true, false].map { concatenate in
+            try SequenceExtractor.extract(
+                request: ExtractionRequest(source: .annotation(feature), reverseComplement: true, concatenateExons: concatenate),
+                sequenceProvider: { _, start, end in Self.bases(Self.linear, start, end) },
+                chromosomeLength: Self.linear.count
+            ).fastaHeader
+        }
+        XCTAssertEqual(headers, [
+            "part [LIN:2-14, 1-based] [mRNA] [strand: +] [minus-strand bases] [reverse complement] [exons concatenated] [11 bp]",
+            "part [LIN:2-14, 1-based] [mRNA] [strand: +] [minus-strand bases] [reverse complement] [13 bp]",
+        ])
+    }
+
     // MARK: - Helpers
 
     private static func bases(_ sequence: String, _ start: Int, _ end: Int) -> String? {
