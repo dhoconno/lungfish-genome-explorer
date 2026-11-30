@@ -129,11 +129,13 @@ extension FASTQDemultiplexChanceNotice {
     static let secondaryFormLinePrefix = "The run read each secondary sequence "
 
     /// The way a run of a Custom Definition of dual indexes at Both Ends with no sample sheet read the secondary sequence,
-    /// from the `secondaryForm` and `secondaryFormVotes` of its run folders' records, each line once, or nil when no record
-    /// names it (DEMUX-DUAL-FORM, UX-WORDS-2 section 3 (c)). It is a line of information and no warning. It reads files.
+    /// from the `secondaryForm` and `secondaryFormVotes` of its run folders' records, or nil when no record names it
+    /// (DEMUX-DUAL-FORM, UX-WORDS-2 section 3 (c)). It is a line of information and no warning. It reads files.
+    /// When two or more run folders give a line, each line starts "In <input folder name>, ", the folder of its command,
+    /// as the floor's line names `S2 in poolB`, so each input's line shows once (DEMUX-FORM-LINE-NO-INPUT-NAME).
     static func secondaryFormLine(for result: FASTQOperationExecutionResult) -> String? {
         guard case .derivative(.demultiplex, _, _) = result.resolvedRequest else { return nil }
-        var lines: [String] = []
+        var lines: [(folder: URL, line: String)] = []
         for folder in runFolders(for: result) {
             guard let envelope = try? ProvenanceEnvelopeReader.loadCanonical(from: folder),
                   case .string(let form)? = envelope.options.explicit["secondaryForm"] else { continue }
@@ -141,12 +143,13 @@ extension FASTQDemultiplexChanceNotice {
             if case .dictionary(let recorded)? = envelope.options.explicit["secondaryFormVotes"] {
                 for (key, value) in recorded { if case .integer(let count) = value { votes[key] = count } }
             }
-            if let line = DemultiplexingPipeline.SecondaryFormChoice(recordedForm: form, votes: votes)?.line,
-               !lines.contains(line) {
-                lines.append(line)
+            if let line = DemultiplexingPipeline.SecondaryFormChoice(recordedForm: form, votes: votes)?.line {
+                lines.append((folder: folder, line: line))
             }
         }
-        return lines.isEmpty ? nil : lines.joined(separator: " ")
+        guard lines.count > 1 else { return lines.first?.line }
+        return lines.map { "In \($0.folder.lastPathComponent), " + $0.line.prefix(1).lowercased() + $0.line.dropFirst() }
+            .joined(separator: " ")
     }
 
     /// The count of reads that two rows fit at their fewest errors, from the `ambiguousReads` of the run folders' records,
@@ -179,11 +182,20 @@ extension FASTQDemultiplexChanceNotice {
         return line.range(of: "[0-9][0-9,]* reads?" + marker, options: .regularExpression)?.lowerBound
     }
 
+    /// Where the first line of ``secondaryFormLine(for:)`` starts in `line`. The prefix is found ignoring case, since a line
+    /// that names its input reads "In poolA, the run read ...", and such a line starts at the first "In " before the prefix,
+    /// which no line of the floor holds, so the name stays with its line (DEMUX-FORM-LINE-NO-INPUT-NAME).
+    static func secondaryFormLineStart(in line: String) -> String.Index? {
+        guard let found = line.range(of: secondaryFormLinePrefix, options: .caseInsensitive) else { return nil }
+        guard line[found].hasPrefix("the") else { return found.lowerBound }
+        return line[..<found.lowerBound].range(of: "In ")?.lowerBound ?? found.lowerBound
+    }
+
     /// The information line of ``rowWords(for:)`` split into the floor's limit and the lines of the form and of the reads
     /// that two rows fit, which come last.
     static func informationParts(_ line: String?) -> (floorLimit: String?, form: String?) {
         guard let line else { return (nil, nil) }
-        let starts = [line.range(of: secondaryFormLinePrefix)?.lowerBound, ambiguousReadsLineStart(in: line)]
+        let starts = [secondaryFormLineStart(in: line), ambiguousReadsLineStart(in: line)]
         guard let start = starts.compactMap({ $0 }).min() else { return (line, nil) }
         let limit = line[..<start].trimmingCharacters(in: .whitespaces)
         return (limit.isEmpty ? nil : limit, String(line[start...]))
