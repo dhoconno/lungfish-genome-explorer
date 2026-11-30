@@ -361,6 +361,11 @@ extension AnnotationDatabase {
                 for parentID in parentStr.split(separator: ",").map(String.init) {
                     childrenByParent[parentID, default: []].append(index)
                 }
+                // A transcript with no ID is named by no Parent, so an exon or CDS line that carries its transcript_id is its
+                // child whatever its Parent names, as one with no Parent is (a GFF3 that parents its exons on the gene).
+                if exonTypes.contains(fields[2]) || cdsTypes.contains(fields[2]), let transcriptID = attrs["transcript_id"], !transcriptID.isEmpty {
+                    childrenByTranscript["\(fields[0])\u{1F}\(transcriptID)", default: []].append(index)
+                }
             } else if let transcriptKey, exonTypes.contains(fields[2]) || cdsTypes.contains(fields[2]) {
                 childrenByTranscript[transcriptKey, default: []].append(index)
             }
