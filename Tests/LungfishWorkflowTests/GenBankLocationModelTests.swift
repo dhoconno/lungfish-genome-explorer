@@ -252,7 +252,6 @@ final class GenBankLocationModelTests: XCTestCase {
     /// STR-LANDING 6: `order()` takes the rule of `join`.
     func testCase6OrderTakesTheRuleOfJoin() throws {
         let feature = try readFeature("order(complement(join(2..4,7..9)),12..14)", circular: false)
-        XCTExpectFailure("X1-4: the base keeps the inner join's written order inside order() too")
         XCTAssertEqual(feature.intervals.map(\.start), [6, 1, 11])
     }
 
