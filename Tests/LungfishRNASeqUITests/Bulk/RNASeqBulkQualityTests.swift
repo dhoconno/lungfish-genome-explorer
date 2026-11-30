@@ -84,12 +84,12 @@ final class RNASeqBulkQualityTests: XCTestCase {
         }
         XCTAssertEqual(quality.samples.columns.map { RNASeqBulkQuality.columnTitles[$0] ?? "<none>" }, [
             "Sample", "Library size", "Library size from", "Mapping rate (%)", "Library type", "Counted",
-            "On rRNA genes (%)", "Not host (%)", "On globin genes (%)",
+            "On rRNA genes (%)", "On extra sequences (%)", "On globin genes (%)",
         ])
         XCTAssertEqual(quality.notes.count, 3, "the rule of each share, as the CLI's record states it")
         XCTAssertEqual(
-            quality.notes[1], "Not host: Not recorded, since this result names no reference set that says which features are not host.",
-            "the note under the table says what the Not host cells say, not that no feature is listed")
+            quality.notes[1], "Extra sequences: Not recorded, since this result names no reference set that says which features are extra sequences.",
+            "the note under the table says what the On extra sequences cells say, not that no feature is listed")
         XCTAssertTrue(quality.notes[0].hasPrefix("rRNA genes: annotated rRNA genes, the host genes whose biotype in genes.tsv is rRNA or Mt_rRNA"))
     }
 
@@ -97,7 +97,7 @@ final class RNASeqBulkQualityTests: XCTestCase {
     func testTheNotHostNoteOfAResultOnASetKeepsTheRecord() async throws {
         let quality = try loaded(try await RNASeqBulkFixtures.show(try RNASeqBulkFixtures.writeNamed(into: root)))
         XCTAssertEqual(quality.notes.count, 3)
-        XCTAssertEqual(quality.notes[1], "Not host: the 1 feature that the manifest lists under notHost.")
+        XCTAssertEqual(quality.notes[1], "Extra sequences: the 1 feature that the manifest lists under notHost.")
     }
 
     @MainActor

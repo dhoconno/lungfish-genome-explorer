@@ -48,9 +48,9 @@ final class RNASeqBulkMaskedCountsWordsTests: XCTestCase {
     func testTheLineOverADefaultTableIsAsItWas() {
         XCTAssertEqual(table(.gene, .default).caption,
                        "Counts in reads from counts/genes.counts.tsv, 2 genes by 3 samples. "
-                       + "Name, biotype and not host are as genes.tsv lists them.")
+                       + "Name, biotype and extra sequence are as genes.tsv lists them.")
         XCTAssertEqual(table(.transcript, .default, unit: .umis).caption,
                        "Counts in UMIs from counts/transcripts.counts.tsv, 2 transcripts by 3 samples. "
-                       + "Name, biotype and not host are as genes.tsv lists them.")
+                       + "Name, biotype and extra sequence are as genes.tsv lists them.")
     }
 }

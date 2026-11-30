@@ -130,7 +130,7 @@ final class RNASeqQualitySummaryTests: RNASeqExportTestCase {
     /// result that names a set and lists no extra feature keeps the words that say there is none.
     func testAResultThatNamesAReferenceSetAndListsNoNotHostFeatureKeepsTheWordsThatSayThereIsNone() throws {
         let url = try make(.init(name: "plain", samples: ["S1"]))
-        XCTAssertEqual(try RNASeqQualitySummary.read(resultAt: url).samples[0].notHostPercent, "no not-host features")
+        XCTAssertEqual(try RNASeqQualitySummary.read(resultAt: url).samples[0].notHostPercent, "no extra sequences")
     }
 
     /// The writer sums the transcripts of a gene in doubles, so a printed cell can carry the noise of that sum

@@ -42,7 +42,7 @@ final class RNASeqBulkTableTests: XCTestCase {
         // The table on screen shows the model's cells: the id, the three columns of genes.tsv, then each count.
         let table = controller.countTables[0]
         XCTAssertEqual(controller.numberOfRows(in: table), model.tables[0].rowCount)
-        XCTAssertEqual(table.tableColumns.map(\.title), ["Gene", "Name", "Biotype", "Not host"] + RNASeqFixtures.salmonRunIDs)
+        XCTAssertEqual(table.tableColumns.map(\.title), ["Gene", "Name", "Biotype", "Extra sequence"] + RNASeqFixtures.salmonRunIDs)
         let lines = file.split(separator: "\n").dropFirst().map { $0.split(separator: "\t").map(String.init) }
         for (row, cells) in lines.enumerated() {
             let shown = (0..<table.numberOfColumns).map { column -> String in
@@ -59,7 +59,7 @@ final class RNASeqBulkTableTests: XCTestCase {
         let c1 = try await RNASeqBulkFixtures.show(try RNASeqBulkFixtures.importSalmonC1(into: root))
         XCTAssertEqual(c1.model.tables[0].unitWords, "estimated counts")
         XCTAssertEqual(c1.model.tables[0].caption, "Counts in estimated counts from counts/genes.counts.tsv, "
-            + "\(c1.model.tables[0].rowCount) genes by 2 samples. Name, biotype and not host are as genes.tsv lists them.")
+            + "\(c1.model.tables[0].rowCount) genes by 2 samples. Name, biotype and extra sequence are as genes.tsv lists them.")
         let texts = Dictionary(uniqueKeysWithValues: RNASeqBulkFixtures.allSubviews(of: c1.view).compactMap { view -> (String, String)? in
             guard let field = view as? NSTextField, !field.accessibilityIdentifier().isEmpty else { return nil }
             return (field.accessibilityIdentifier(), field.stringValue)
