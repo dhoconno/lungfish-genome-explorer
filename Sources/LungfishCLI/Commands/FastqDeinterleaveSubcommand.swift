@@ -166,6 +166,15 @@ struct FastqDeinterleaveSubcommand: AsyncParsableCommand {
             FileHandle.standardError.write(Data(
                 "Deinterleaved by read name: \(counts.pairs) pairs → \(out1) and \(out2), \(counts.unpaired) reads without a mate → \(unpairedURL.path)\n".utf8
             ))
+            // R1 and R2 hold only the pairs, so a count of those two files leaves the other reads out
+            // (DEINTERLEAVE-UNPAIRED-LEFT-OUT-OF-COUNT).
+            if counts.unpaired > 0 {
+                let one = counts.unpaired == 1
+                let reads = one ? "1 read without a mate went" : "\(counts.unpaired) reads without a mate went"
+                FileHandle.standardError.write(Data(
+                    "Note: \(reads) to \(unpairedURL.path) and \(one ? "is" : "are") not in \(out1) or \(out2), so a count of the two pair files leaves \(one ? "it" : "them") out.\n".utf8
+                ))
+            }
 
         case .singleEnd, .pairedFiles:
             throw ValidationError(

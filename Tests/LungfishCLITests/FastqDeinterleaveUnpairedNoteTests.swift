@@ -73,5 +73,24 @@ final class FastqDeinterleaveUnpairedNoteTests: XCTestCase {
         XCTAssertTrue(line.contains("3 reads without a mate"), "the Note names the count: \(line)")
         XCTAssertTrue(line.contains(unpaired.path), "the Note names where they went: \(line)")
         XCTAssertTrue(line.contains("not in \(out1.path) or \(out2.path)"), "the Note says they are not in R1 or R2: \(line)")
+        XCTAssertTrue(line.hasSuffix("so a count of the two pair files leaves them out."), line)
+    }
+
+    /// One read with no mate is named in the singular.
+    func testTheNoteNamesASingleReadInTheSingular() async throws {
+        let input = root.appendingPathComponent("one.fastq")
+        try FASTQLayoutRecordFixtures.write([.pairs(2), .singles(1)], to: input)
+        let out1 = root.appendingPathComponent("r1.fastq")
+        let out2 = root.appendingPathComponent("r2.fastq")
+        let unpaired = root.appendingPathComponent("unpaired.fastq")
+
+        let text = try await standardError(of: FastqDeinterleaveSubcommand.parse([
+            input.path, "--out1", out1.path, "--out2", out2.path, "--unpaired", unpaired.path,
+        ]))
+
+        let note = text.split(separator: "\n").map(String.init).first { $0.hasPrefix("Note:") }
+        let line = try XCTUnwrap(note, "Standard error held: \(text)")
+        XCTAssertTrue(line.hasPrefix("Note: 1 read without a mate went to \(unpaired.path) and is not in"), line)
+        XCTAssertTrue(line.hasSuffix("leaves it out."), line)
     }
 }
