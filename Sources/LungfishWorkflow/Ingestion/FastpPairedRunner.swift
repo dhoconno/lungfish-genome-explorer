@@ -287,6 +287,14 @@ public enum FastpPairedRunner {
         }
         let stepID = UUID()
 
+        // A trim that stops after it began to write the person's output leaves nothing there that looks like a result
+        // (FASTP-FAILED-TRIM-PARTIAL-OUTPUT). A run that fails before it writes the output removes nothing of it.
+        var outputBegun = false
+        var finished = false
+        defer {
+            if outputBegun && !finished { try? FileManager.default.removeItem(atPath: outputPath) }
+        }
+
         guard let expectedCounts = plan.expectedCounts else {
             // fastp guesses a single-end adapter from the reads it sees first, and two orders of one file gave two
             // guesses even when the reads were staged in a seeded order (ruling BIO-PROBES-E). So a trim that names no
@@ -299,10 +307,12 @@ public enum FastpPairedRunner {
                 options: options + (adapters?.arguments ?? []),
                 detectPairedAdapters: false
             )
+            outputBegun = true
             let result = try await execute(.fastp, args)
             guard result.isSuccess else {
                 throw FastpPairedRunError("\(failureLabel) failed: \(result.stderr)")
             }
+            finished = true
             return FastpPairedRunOutcome(
                 plan: plan, result: result, nativeArguments: args, stepID: stepID,
                 stepInputs: nil,
@@ -439,6 +449,8 @@ public enum FastpPairedRunner {
 
         // Interleave out1/out2 again (and append the unpaired reads) into
         // the plain output, or into a scratch file that gzip then writes.
+        // fastp has finished and the work from here on writes the output (or its gzip), so a failure removes it.
+        outputBegun = true
         let compress = outputPath.lowercased().hasSuffix(".gz")
         let plainTarget = compress ? scratch.appendingPathComponent("interleaved.fastq") : outputURL
         let interleaveClock = ProvenanceRunClock()
@@ -497,6 +509,7 @@ public enum FastpPairedRunner {
             ))
         }
 
+        finished = true
         return FastpPairedRunOutcome(
             plan: plan,
             result: pairedResult,
