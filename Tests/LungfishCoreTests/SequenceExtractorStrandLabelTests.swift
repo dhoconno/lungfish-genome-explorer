@@ -42,4 +42,38 @@ final class SequenceExtractorStrandLabelTests: XCTestCase {
             "GENEB [chrT:1001-1400, 1-based] [gene] [strand: +] [400 bp]"
         )
     }
+
+    /// A minus feature of two parts, joined and not turned, reads as the plus strand in genomic order (STR review B1).
+    func testAJoinedMinusFeatureNotTurnedJoinsItsPartsInPlusStrandOrder() throws {
+        let result = try joined(reverseComplement: false)
+        XCTAssertEqual(result.nucleotideSequence, "TGCAA" + "ACGTT", "A then B on the plus strand, not B then A")
+        XCTAssertEqual(
+            result.fastaHeader,
+            "GENEJ [chrT:101-205, 1-based] [mRNA] [strand: -] [plus-strand bases] [exons concatenated] [10 bp]"
+        )
+    }
+
+    func testAJoinedMinusFeatureTurnedKeepsItsBasesAndHeader() throws {
+        let result = try joined(reverseComplement: true)
+        XCTAssertEqual(result.nucleotideSequence, "AACGTTTGCA")
+        XCTAssertEqual(
+            result.fastaHeader,
+            "GENEJ [chrT:101-205, 1-based] [mRNA] [strand: -] [reverse complement] [exons concatenated] [feature orientation] [10 bp]"
+        )
+    }
+
+    private func joined(reverseComplement: Bool) throws -> ExtractionResult {
+        let annotation = SequenceAnnotation(
+            type: .mRNA, name: "GENEJ", chromosome: "chrT",
+            intervals: [AnnotationInterval(start: 100, end: 105), AnnotationInterval(start: 200, end: 205)],
+            strand: .reverse
+        )
+        return try SequenceExtractor.extract(
+            request: ExtractionRequest(
+                source: .annotation(annotation), reverseComplement: reverseComplement, concatenateExons: true
+            ),
+            sequenceProvider: { _, start, end in String(Self.genome.dropFirst(start).prefix(end - start)) },
+            chromosomeLength: Self.genome.count
+        )
+    }
 }
