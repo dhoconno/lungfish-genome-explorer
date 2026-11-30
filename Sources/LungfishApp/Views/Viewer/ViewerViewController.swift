@@ -1302,7 +1302,7 @@ public class ViewerViewController: NSViewController {
         return "\(trimmed).fa"
     }
 
-    /// `afterChoice` runs once the panel returns a file, never after its Cancel, so words about the file wait for it.
+    /// `afterChoice` runs once the export has written the file, never after the panel's Cancel or a failed export.
     func exportFASTARecords(_ records: [String], suggestedName: String, afterChoice: (() -> Void)? = nil) {
         guard !records.isEmpty, let window = view.window else { return }
         let savePanelPresenter = fastaRecordsSavePanelPresenter
@@ -1313,13 +1313,13 @@ public class ViewerViewController: NSViewController {
             ) else {
                 return
             }
-            afterChoice?()
-            if let export = self.fastaRecordsExportForTesting { export(records, destination); return }
+            if let export = self.fastaRecordsExportForTesting { export(records, destination); afterChoice?(); return }
             // `lungfish-cli extract sequence` writes the file and its record behind an Operations row (2.12 lane 12.34, A11).
-            await Self.runFASTARecordsExport(records: records, outputURL: destination) { message in
+            let begun = await Self.runFASTARecordsExport(records: records, outputURL: destination) { message in
                 logger.error("FASTA export failed for \(destination.lastPathComponent, privacy: .public): \(message, privacy: .public)")
                 self.presentBlockingAlert(title: "FASTA Export Failed", message: message)
             }
+            if let begun, case .completed = await begun.task.value { afterChoice?() }
         }
     }
 
