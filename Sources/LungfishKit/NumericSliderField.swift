@@ -275,8 +275,9 @@ public struct InlineNumericSliderField: View {
             }
         }
         .onAppear { text = format(value) }
+        // Typing writes only the text, so a value that changes while the field has focus came from the slider or a
+        // reset. Mirror it at once, or the focus loss would commit the old text over it.
         .onChange(of: value) { _, newValue in
-            guard !isFocused else { return }
             text = format(newValue)
         }
         .onChange(of: isFocused) { _, focused in
