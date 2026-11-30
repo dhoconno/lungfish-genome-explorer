@@ -48,6 +48,17 @@ final class ProvenanceInspectorRepairedTaxTriageTests: XCTestCase {
         }
     }
 
+    func testADatabaseThatKeptSamplesItDidNotRecountKeepsBothRows() async throws {
+        let folder = try makeTaxTriageResultFolder(record: stable, marks: [
+            TaxTriageDatabase.fittedBAMSamplesMetadataKey: "[]",
+            TaxTriageDatabase.readCountMetadataKey: TaxTriageDatabase.currentReadCount,
+            "not_recounted_samples": "[\"S2\"]",
+        ])
+        let posted = try await loadTaxTriageResult(folder).posted
+        XCTAssertTrue(posted.contains("BUILDDB-BAM-FIT"), "the rebuild kept S2's rows as the older database held them")
+        XCTAssertTrue(posted.contains("TTREADS"), "the rebuild did not recount S2")
+    }
+
     func testTheBAMFitRowSaysToExportItsTablesAgain() throws {
         let row = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == "BUILDDB-BAM-FIT" })
         XCTAssertTrue(row.whatToDo.hasSuffix("--force, then export again any table made from it."), row.whatToDo)
