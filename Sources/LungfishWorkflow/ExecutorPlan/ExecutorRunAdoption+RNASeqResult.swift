@@ -45,7 +45,25 @@ extension ExecutorRunAdoption {
             warn(ReferenceSetOwner.unrecordedUseWords(of: adoption.setURL, error: error))
         }
         adoption.warnings.forEach(warn)
+        writeUMIReport(adoption, into: resultFolder, warn: warn)
         return resultURL
+    }
+
+    static let umiReportName = "UMIPlanReport.tsv"
+
+    /// A UMI adopt leaves the per-sample report of `UMIPlanReport`, one row a sample it adopted, in `folder`, the folder the
+    /// person adopted from, whose `home` files the rows read (UMI-REPORT-NOT-IN-CLI). It comes after the result, so a
+    /// refused batch and `--dry-run` write none, and a failure of it leaves a true result and warns. `warn` says which file.
+    static func writeUMIReport(_ adoption: ExecutorCountsAdoption, into folder: URL, warn: (String) -> Void) {
+        guard adoption.samples[0].umiCounts != nil else { return }
+        let url = folder.appendingPathComponent(umiReportName)
+        do {
+            let rows = try adoption.samples.map { try UMIPlanReport.row(sample: $0.name, result: $0.run.folder) }
+            try DurableReplace.replace(Data(UMIPlanReport.tsv(rows).utf8), named: umiReportName, in: folder)
+            warn("The per-sample UMI report is in \(url.path).")
+        } catch {
+            warn("The result was written, but Lungfish could not write the per-sample UMI report \(url.path) (\(error.localizedDescription)).")
+        }
     }
 
     /// Every check and read of the adopt with nothing written (`--dry-run`), and the folder name the result would take.
