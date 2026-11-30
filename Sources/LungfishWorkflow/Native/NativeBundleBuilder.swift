@@ -1390,10 +1390,7 @@ public final class NativeBundleBuilder: ObservableObject {
         }
 
         // The index keeps one record of a name, and the annotation and BED steps key a dictionary by it (lane N3).
-        var seenNames = Set<String>()
-        if let repeated = chromosomes.first(where: { !seenNames.insert($0.name).inserted }) {
-            throw BundleBuildError.duplicateSequenceName(repeated.name)
-        }
+        if let refusal = BundleBuildError.repeatedNames(in: chromosomes.map(\.name)) { throw refusal }
 
         return chromosomes
     }

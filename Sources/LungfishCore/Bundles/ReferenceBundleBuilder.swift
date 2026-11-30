@@ -265,6 +265,9 @@ public enum BundleBuildError: Error, LocalizedError, Sendable {
     /// Two FASTA records share a name, the first word of their headers.
     case duplicateSequenceName(String)
 
+    /// More than one FASTA record takes each of these names, two or more names in the order they repeat.
+    case duplicateSequenceNames([String])
+
     /// Failed to create bundle directory structure.
     case directoryCreationFailed(URL, String)
 
@@ -315,6 +318,13 @@ public enum BundleBuildError: Error, LocalizedError, Sendable {
         case .duplicateSequenceName(let name):
             return "More than one sequence is named \"\(name)\". A sequence takes its name from the first word "
                 + "of its header line. Make each sequence name unique and try again."
+        case .duplicateSequenceNames(let names):
+            let quoted = names.prefix(3).map { "\"\($0)\"" }
+            let listing = names.count > 3
+                ? quoted.joined(separator: ", ") + " and \(names.count - 3) more"
+                : quoted.dropLast().joined(separator: ", ") + " and " + (quoted.last ?? "")
+            return "Each of these names is used by more than one sequence: \(listing). A sequence takes its name from "
+                + "the first word of its header line. Make each sequence name unique and try again."
         case .directoryCreationFailed(let url, let reason):
             return "Failed to create directory at \(url.path): \(reason)"
         case .outputBundleAlreadyExists(let url):
@@ -352,7 +362,7 @@ public enum BundleBuildError: Error, LocalizedError, Sendable {
             return "Check file permissions and ensure the file is not locked."
         case .invalidFASTAFormat:
             return "Ensure the file is a valid FASTA format with proper headers."
-        case .duplicateSequenceName:
+        case .duplicateSequenceName, .duplicateSequenceNames:
             return "Make the first word of each FASTA header unique."
         case .directoryCreationFailed:
             return "Check disk space and write permissions for the output directory."
@@ -379,6 +389,17 @@ public enum BundleBuildError: Error, LocalizedError, Sendable {
         case .cancelled:
             return "Restart the build process if needed."
         }
+    }
+}
+
+extension BundleBuildError {
+    /// The refusal for records that share a name, or nil when every name is unique. One repeated name gives
+    /// ``duplicateSequenceName(_:)``, and more give ``duplicateSequenceNames(_:)`` (REPEATED-NAME-REFUSAL-WORDS b).
+    public static func repeatedNames(in names: [String]) -> BundleBuildError? {
+        var seen = Set<String>()
+        var listed = Set<String>()
+        let repeated = names.filter { !seen.insert($0).inserted && listed.insert($0).inserted }
+        return repeated.count > 1 ? .duplicateSequenceNames(repeated) : repeated.first.map { .duplicateSequenceName($0) }
     }
 }
 
@@ -1038,10 +1059,7 @@ private struct ReferenceBundleBuildExecutor: Sendable {
         }
 
         // The same refusal as NativeBundleBuilder's parse, since the index keeps one record of a name (lane W1-1).
-        var seenNames = Set<String>()
-        if let repeated = chromosomes.first(where: { !seenNames.insert($0.name).inserted }) {
-            throw BundleBuildError.duplicateSequenceName(repeated.name)
-        }
+        if let refusal = BundleBuildError.repeatedNames(in: chromosomes.map(\.name)) { throw refusal }
 
         logger.info("Found \(chromosomes.count) sequences in FASTA")
 
