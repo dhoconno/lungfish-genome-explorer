@@ -29,6 +29,22 @@ PROJECT_PATH="${LUNGFISH_XCODE_PROJECT:-$ROOT_DIR/Lungfish.xcodeproj}"
 SCHEME_NAME="${LUNGFISH_XCODE_SCHEME:-Lungfish}"
 DESTINATION="${LUNGFISH_XCUI_DESTINATION:-platform=macOS}"
 DERIVED_DATA_PATH="${LUNGFISH_XCUI_DERIVED_DATA_PATH:-$ROOT_DIR/.build/xcode-xcui}"
+
+# xcodebuild resolves the project's packages while it builds and rewrites the tracked Package.resolved files (it drops a
+# pin and changes the originHash), which would leave the tree changed after a run. Both files go back as they were when
+# the script ends, however it ends, so an edit that was already there stays (XCUI-RESOLVED-REWRITE).
+RESOLVED_FILES=("$ROOT_DIR/Package.resolved" "$PROJECT_PATH/project.xcworkspace/xcshareddata/swiftpm/Package.resolved")
+RESOLVED_KEPT="$(mktemp -d)"
+for index in "${!RESOLVED_FILES[@]}"; do
+  if [ -f "${RESOLVED_FILES[$index]}" ]; then cp -p "${RESOLVED_FILES[$index]}" "$RESOLVED_KEPT/$index"; fi
+done
+restore_resolved_files() {
+  for index in "${!RESOLVED_FILES[@]}"; do
+    if [ -f "$RESOLVED_KEPT/$index" ]; then cp -p "$RESOLVED_KEPT/$index" "${RESOLVED_FILES[$index]}"; fi
+  done
+  rm -rf "$RESOLVED_KEPT"
+}
+trap restore_resolved_files EXIT
 UI_TEST_TARGET="${LUNGFISH_XCUI_TARGET_NAME:-LungfishXCUITests}"
 
 # The fixtures folder for the run, from either spelling (xcodebuild forwards TEST_RUNNER_ names to the runner, but the
