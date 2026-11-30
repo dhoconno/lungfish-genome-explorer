@@ -231,9 +231,15 @@ public enum RNASeqExportDesignCheck {
             "if", "else", "repeat", "while", "function", "for", "in", "next", "break", "TRUE", "FALSE", "NULL", "Inf", "NaN", "NA",
             "NA_integer_", "NA_real_", "NA_complex_", "NA_character_",
         ]
+        // A reserved word already holds only letters, so its words say that R keeps it (NEW-20).
+        if reserved.contains(name) {
+            throw RNASeqExportRefusal(
+                "The \(role) \(name) is not a name that R can use in a model formula, because R keeps the word \(name) for itself, "
+                    + "so deseq2.R and edger-limma-dream.R would stop on it. Rename the column in the sample sheet, then pass the new name to \(flag).")
+        }
         let afterDot = name.dropFirst().first
         let starts = name.first.map { $0.isLetter || ($0 == "." && afterDot?.isNumber != true) } ?? false
-        guard starts, !reserved.contains(name), name.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "." || $0 == "_" }) else {
+        guard starts, name.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "." || $0 == "_" }) else {
             throw RNASeqExportRefusal(
                 "The \(role) \(name) is not a name that R can use in a model formula, so deseq2.R and edger-limma-dream.R would stop on it. "
                     + "Rename the column in the sample sheet so that it holds only letters, numbers, dots and underscores and starts with a letter, "
@@ -251,6 +257,12 @@ public enum RNASeqExportDesignCheck {
                 throw RNASeqExportRefusal(
                     "The contrast \(spelled) tests the column \(contrast.factor), which --design does not name. \(held) "
                         + "Add --design \(contrast.factor), or test a column that --design names.")
+            }
+            // group:TB:TB tests no difference, and the scripts stopped on it in R after the folder was written (NEW-20).
+            guard contrast.numerator != contrast.denominator else {
+                throw RNASeqExportRefusal(
+                    "The contrast \(spelled) compares the level \(contrast.numerator) of \(contrast.factor) with itself, so it tests no difference. "
+                        + "Name two different levels of \(contrast.factor) in --contrast.")
             }
             let levels = Array(Set(values)).sorted()
             for level in [contrast.numerator, contrast.denominator] {
