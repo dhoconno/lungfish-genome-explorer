@@ -224,6 +224,10 @@ With `--reference-bundle` the run then publishes a `.lungfishref` bundle of the 
 
 Before 2.10 the command printed the same lines on standard error behind `--json-events`, and the Reassemble and FASTQ operation rows recorded that switch. It stays as a hidden alias of `--format json`, so a recorded command still replays, and its events now go to standard output too. The summary tables go to standard error while the switch is on.
 
+## Counting RNA-seq reads
+
+`rnaseq quant` keeps its `.result` row and also prints `progress` lines. With `--format json` it prints one `progress` line before the salmon run of each sample, and then its summary document as the last line of standard output. For sample `n` of `count`, counted from 0, the line has the fraction `n / count` and the message `Counting sample <n + 1> of <count>: <sample id>`, so the first line is at 0 and none reaches 1. Each line is flushed as it is written. The summary has no `event` key, so a reader of events skips it, and a reader of the document takes the last line that starts with `{`, as the app's quant runner does. The command prints no `start`, `complete` or `failed` line. The Operations row shows each `progress` line as its bar and its detail. Without `--format json` the command prints no `progress` line. A script that read all of standard output as one JSON value now reads the last line instead.
+
 ## The contract table
 
 `CLIEventContractTable` in `Sources/LungfishWorkflow/CLIEvents/CLIEventContract.swift` holds one row for each leaf command of `lungfish-cli`. A leaf is a command with no subcommands. A row is keyed by the leaf's path without the program name, such as `msa annotate add`, and it says in one of four cases what the leaf writes for a machine reader.
