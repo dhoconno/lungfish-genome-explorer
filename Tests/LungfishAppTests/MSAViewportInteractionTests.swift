@@ -425,6 +425,23 @@ final class MSAViewportInteractionTests: XCTestCase {
         XCTAssertEqual(request?.selectedRowCount, 1)
     }
 
+    /// A right-click on the first row's name chooses that row, as it does for any other row. The cell the alignment
+    /// selects when it opens is only where the cursor starts, so Export Alignment gives the clicked row and not the
+    /// whole alignment (MSA-EXPORT-FIRST-ROW-NAME-RIGHT-CLICK).
+    func testRightClickingTheFirstRowsNameExportsThatRow() async throws {
+        let controller = try await controller()
+        let gutter = try descendant(controller.view, "multiple-sequence-alignment-row-gutter")
+        var request: MultipleSequenceAlignmentExportRequest?
+        controller.onExportAlignmentRequested = { request = $0 }
+        let menu = try XCTUnwrap(gutter.menu(for: try event(in: gutter, x: 70, row: 0, type: .rightMouseDown)))
+        let export = try XCTUnwrap(menu.items.first { $0.title == "Export Alignment…" })
+        let action = try XCTUnwrap(export.action)
+        XCTAssertTrue(NSApplication.shared.sendAction(action, to: export.target, from: export))
+        let rows = try XCTUnwrap(controller.bundle?.rows)
+        XCTAssertEqual(request?.rows, rows[0].id, "the clicked first row exports, as the name of any other row does")
+        XCTAssertEqual(request?.selectedRowCount, 1)
+    }
+
     func testAnnotationAccessibilityOverlayDoesNotSwallowModifiedRowClicks() async throws {
         let controller = try await controller()
         try controller.testingAddAnnotationFromSelection(name: "feature", type: "gene")
