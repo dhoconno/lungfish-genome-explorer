@@ -171,14 +171,26 @@ extension AppDelegate {
         _ left: [(file: String, tracks: [AnnotationDatabase.LeftOutTrack])]
     ) -> String? {
         let lost = left.filter { !$0.tracks.isEmpty }
-        let count = lost.reduce(0) { $0 + $1.tracks.count }
-        guard count > 0 else { return nil }
-        let named = lost.map { "\(AnnotationDatabase.LeftOutWords.names($0.tracks)) (\($0.file))" }
-        let lead = count == 1
-            ? "1 annotation track is not in its file, because its annotation database is missing or cannot be read"
-            : "\(count) annotation tracks are not in their files, because their annotation databases are missing or cannot be read"
-        let again = AnnotationDatabase.LeftOutWords.again(notIn: "file")
-        return "\(lead): \(named.joined(separator: "; ")). \(AnnotationDatabase.LeftOutWords.remedy) \(again)"
+        guard !lost.isEmpty else { return nil }
+        // A database that a newer version of Lungfish made needs an update and the rest need an import, so each kind is
+        // its own sentence with its own remedy, the rest first, as the shared words of one file order them.
+        let parts = [false, true].compactMap { newer -> String? in
+            let files = lost.compactMap { entry -> (file: String, tracks: [AnnotationDatabase.LeftOutTrack])? in
+                let tracks = entry.tracks.filter { ($0.madeByNewerVersion == true) == newer }
+                if tracks.isEmpty { return nil }
+                return (file: entry.file, tracks: tracks)
+            }
+            let count = files.reduce(0) { $0 + $1.tracks.count }
+            guard count > 0 else { return nil }
+            let one = count == 1
+            let matter = AnnotationDatabase.LeftOutWords.matter(newer, one)
+            let lead = one
+                ? "1 annotation track is not in its file, because its annotation database \(matter)"
+                : "\(count) annotation tracks are not in their files, because their annotation databases \(matter)"
+            let named = files.map { "\(AnnotationDatabase.LeftOutWords.names($0.tracks)) (\($0.file))" }
+            return "\(lead): \(named.joined(separator: "; ")). \(AnnotationDatabase.LeftOutWords.fix(newer))"
+        }
+        return parts.joined(separator: " ") + " " + AnnotationDatabase.LeftOutWords.again(notIn: "file")
     }
 
     /// Runs `export` for each bundle in order and keeps each file's left-out tracks with its file name. A bundle with

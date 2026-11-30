@@ -176,14 +176,14 @@ extension AnnotationDatabase {
         }
 
         /// What is the matter with the database of one track or of several.
-        private static func matter(_ newer: Bool, _ one: Bool) -> String {
+        public static func matter(_ newer: Bool, _ one: Bool) -> String {
             newer
                 ? (one ? "was" : "were") + " made by a newer version of Lungfish"
                 : (one ? "is" : "are") + " missing or cannot be read"
         }
 
         /// What the person does about a kind of left-out track.
-        private static func fix(_ newer: Bool) -> String {
+        public static func fix(_ newer: Bool) -> String {
             newer ? updateRemedy : remedy
         }
 
