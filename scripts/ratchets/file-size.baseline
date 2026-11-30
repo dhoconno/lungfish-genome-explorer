@@ -98,7 +98,7 @@ Sources/LungfishGenotypeUI/GenotypeResultDisplaySectionViewModel.swift 1277
 Sources/LungfishGenotypeUI/GenotypeResultViewController.swift 11214
 Sources/LungfishGenotypeUI/GenotypeSampleComparisonModel.swift 843
 Sources/LungfishGenotypeUI/GenotypeSampleComparisonPanel.swift 1372
-Sources/LungfishIO/Bundles/AlignmentDataProvider.swift 1229
+Sources/LungfishIO/Bundles/AlignmentDataProvider.swift 1233
 Sources/LungfishIO/Bundles/AlignmentMetadataDatabase.swift 875
 Sources/LungfishIO/Bundles/GenotypeAnnotationSidecar.swift 991
 Sources/LungfishIO/Bundles/GenotypeHaplotypeAnalyzer.swift 1368
