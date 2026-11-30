@@ -133,6 +133,8 @@ extension BuildDbCommand {
             let provenanceInputs = BuildDbCommand.buildDbInputRecords(tool: .taxTriage, resultURL: resultURL)
             let samtoolsProvenance = BuildDbSamtoolsProvenanceCollector(handOver: events.step)
             let databaseSnapshot = try BuildDbDatabaseSnapshot.capture(dbURL: dbURL)
+            // A forced rebuild of a plain result names the database it replaces, as one of an executor result does.
+            let replacedDatabase = cleanup == .legacy ? Self.replacedDatabaseRemoval(of: dbURL) : nil
 
             let built: BuildDbRunResult
             do {
@@ -219,7 +221,7 @@ extension BuildDbCommand {
                     runClock: runClock,
                     inputRecords: provenanceInputs + (carried.map { [$0.input] } ?? []),
                     stderr: carried?.warning(databaseName: dbURL.lastPathComponent),
-                    additionalSteps: samtoolsProvenance.steps,
+                    additionalSteps: (replacedDatabase.map { [$0] } ?? []) + samtoolsProvenance.steps,
                     writesFolderRecord: options.writesFolderRecord,
                     events: events
                 )

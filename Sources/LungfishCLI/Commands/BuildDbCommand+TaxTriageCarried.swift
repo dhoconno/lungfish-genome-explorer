@@ -11,6 +11,7 @@
 // and names those samples in the database's metadata.
 
 import Foundation
+import LungfishCore
 import LungfishIO
 import LungfishWorkflow
 
@@ -18,6 +19,19 @@ extension BuildDbCommand.TaxTriageSubcommand {
     /// Metadata key naming the samples whose rows a build kept from the database it replaced without recounting them,
     /// a JSON array in byte order. A build that kept none writes no key.
     static let notRecountedSamplesMetadataKey = "not_recounted_samples"
+
+    /// The removal step of the database that a forced rebuild of a plain result replaces, with the digest and size the
+    /// file has before the build writes its successor, or nil when none is there (BUILDDB-FORCE-NO-REMOVAL-STEP). A
+    /// rebuild of an executor result names it from its earlier record instead (`rebuildExecutorResult`).
+    static func replacedDatabaseRemoval(of dbURL: URL) -> ProvenanceStep? {
+        guard FileManager.default.fileExists(atPath: dbURL.path) else { return nil }
+        return RecordedRemovalStep.step(
+            toolName: replacedIndexRemovalToolName,
+            api: "BuildDbCommand.TaxTriageSubcommand.buildDatabase(in:options:cleanup:recordedFiles:events:)",
+            removing: [ProvenanceFileDescriptor(fileRecord: ProvenanceRecorder.fileRecord(url: dbURL, role: .input))],
+            clock: ProvenanceRunClock()
+        )
+    }
 
     /// The samples that the database a build replaces holds and that no report of the folder holds any more, with their
     /// rows, accession map entries and organism references as that database holds them.
