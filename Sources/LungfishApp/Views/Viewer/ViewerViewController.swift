@@ -133,8 +133,6 @@ public class ViewerViewController: NSViewController {
     /// The tops of the canvas and the progress overlay, pinned to the gene tab bar's bottom. The reset line takes them
     /// off the bar while it shows, and `removeViewMemoryLine` puts them back, so neither has two tops or none.
     var contentTopPins: [NSLayoutConstraint] = []
-    /// The empty canvas's whole, selectable copy of a message the status bar cuts (`showEmptyViewerMessage`).
-    var emptyViewerMessageLabel: NSTextField?
     
     /// The preview of a file, while the surface host shows it.
     var quickLookPreviewController: QuickLookPreviewController? { installedSurface?.viewController as? QuickLookPreviewController }
@@ -271,10 +269,8 @@ public class ViewerViewController: NSViewController {
     /// `.viewportContentModeDidChange` so the inspector and toolbar can adapt.
     public var contentMode: ViewportContentMode = .empty {
         didSet {
-            // Every content installation, including the same mode, dismisses saved analysis results and the empty
-            // viewer's message, which `clearViewport` shows again after its own `.empty`.
-            clearSurface(ifShowing: .bundle(.primerAnalysis), .analysis(.primerOrder))
-            emptyViewerMessageLabel?.isHidden = true
+            // Every content installation, including the same mode, dismisses saved results and the empty message.
+            dismissSavedResultsAndEmptyViewerMessage()
             guard contentMode != oldValue else { return }
             guard publishesGlobalViewportNotifications else { return }
             NotificationCenter.default.post(
@@ -2076,12 +2072,11 @@ public class ViewerViewController: NSViewController {
         // Clear search index
         annotationSearchIndex = nil
 
-        // Update status bar
-        statusBar.update(position: statusMessage, selection: nil, scale: 1.0)
+        // Update status bar, and the empty canvas for a message the bar cuts
+        updateStatusBarAndEmptyViewerMessage(statusMessage)
 
         // Ensure genomics viewer components are visible (in case QuickLook hid them)
         showGenomicsViewer()
-        showEmptyViewerMessage(statusMessage)
 
         // Trigger redraw
         viewerView.needsDisplay = true

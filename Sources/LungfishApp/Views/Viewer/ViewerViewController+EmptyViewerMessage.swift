@@ -5,6 +5,26 @@
 import AppKit
 
 extension ViewerViewController {
+    static let emptyViewerMessageID = NSUserInterfaceItemIdentifier("viewer-empty-message")
+
+    /// The empty canvas's whole, selectable copy of a message the status bar cuts, found in the canvas by its identifier.
+    var emptyViewerMessageLabel: NSTextField? {
+        viewerView?.subviews.first { $0.identifier == Self.emptyViewerMessageID } as? NSTextField
+    }
+
+    /// Every content installation, including the same mode, dismisses saved analysis results and the empty viewer's
+    /// message, which `clearViewport` shows again after its own `.empty` (`contentMode`'s `didSet`).
+    func dismissSavedResultsAndEmptyViewerMessage() {
+        clearSurface(ifShowing: .bundle(.primerAnalysis), .analysis(.primerOrder))
+        emptyViewerMessageLabel?.isHidden = true
+    }
+
+    /// Writes `message` to the status bar and shows it whole in the empty canvas as well (`clearViewport`).
+    func updateStatusBarAndEmptyViewerMessage(_ message: String) {
+        statusBar.update(position: message, selection: nil, scale: 1.0)
+        showEmptyViewerMessage(message)
+    }
+
     /// Shows a message other than the two defaults, such as a refusal, whole in the empty canvas under its placeholder,
     /// wrapped and selectable. The status bar gives the message a third of its width and cuts its middle, and keeps
     /// that line and its tooltip (STATUS-BAR-CUTS-WORDS).
@@ -13,7 +33,7 @@ extension ViewerViewController {
         guard shows || emptyViewerMessageLabel != nil else { return }
         let label = emptyViewerMessageLabel ?? NSTextField(wrappingLabelWithString: "")
         if emptyViewerMessageLabel == nil {
-            emptyViewerMessageLabel = label
+            label.identifier = Self.emptyViewerMessageID
             label.translatesAutoresizingMaskIntoConstraints = false
             label.isSelectable = true
             label.alignment = .center
