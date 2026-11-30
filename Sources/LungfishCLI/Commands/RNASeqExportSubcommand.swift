@@ -40,10 +40,11 @@ struct RNASeqExportSubcommand: AsyncParsableCommand {
     @Option(name: .customLong("contrast"), help: "FACTOR:NUMERATOR:DENOMINATOR, such as group:TB:HIV. Repeat it for more contrasts")
     var contrastWords: [String] = []
 
-    @Option(name: .customLong("padj-cutoff"), help: "The adjusted p-value cutoff, which is also alpha in DESeq2's results()")
+    // Both take the next input as the value, so a value that starts with a minus sign reaches validate() and its own sentence.
+    @Option(name: .customLong("padj-cutoff"), parsing: .unconditional, help: "The adjusted p-value cutoff, which is also alpha in DESeq2's results()")
     var padjCutoff: Double = 0.05
 
-    @Option(name: .customLong("lfc-bar"), help: "A bar on the absolute log2 fold change. None by default")
+    @Option(name: .customLong("lfc-bar"), parsing: .unconditional, help: "A bar on the absolute log2 fold change. None by default")
     var lfcBar: Double?
 
     @Option(name: .customLong("batch"), help: "The column of samples.tsv that names each sample's batch, for --batch-correction")
@@ -61,6 +62,7 @@ struct RNASeqExportSubcommand: AsyncParsableCommand {
     mutating func validate() throws {
         guard padjCutoff > 0, padjCutoff <= 1 else { throw ValidationError("--padj-cutoff is a fraction above 0 and at most 1, such as 0.05.") }
         if let lfcBar, !(lfcBar >= 0 && lfcBar.isFinite) { throw ValidationError("--lfc-bar is a log2 fold change of 0 or more, such as 1.") }
+        if lfcBar == 0 { lfcBar = 0 }   // -0 is the bar of 0, so the record, the recorded command and both scripts write 0.0 and not -0.0
         guard RNASeqExportSettings.BatchCorrection(rawValue: batchCorrection) != nil else {
             throw ValidationError("--batch-correction is none, combat-seq or sva.")
         }
