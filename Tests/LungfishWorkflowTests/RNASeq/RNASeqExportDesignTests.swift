@@ -459,8 +459,10 @@ final class RNASeqExportDesignTests: XCTestCase {
 
     /// RNASEQ-EXPORT-FILTER-LAST-TERM: with a at 3 y and 9 x and b at 6 and 6, filterByExpr on b kept 0 of 50 genes expressed
     /// only in the 3 y samples, and on the contrasted factors it kept 50 of 50 (RNASEQ-S1 Q5). It holds with any batch step.
+    /// RNASEQ-EXPORT-FILTER-INTERACTION-SMALL-CELL (lane X1-8): each contrasted factor is the group in turn, not their interaction,
+    /// whose smallest cell can be one sample. With one contrasted factor the filter is the ruled one.
     func testEdgersGeneFilterTakesTheContrastedFactorsAsGroup() throws {
-        let ruled = #"keep <- filterByExpr(y, group = interaction(coldata[, unique(vapply(contrasts, function(cn) cn[1], "")), drop = FALSE], drop = TRUE)) | !host"#
+        let ruled = #"keep <- Reduce("|", lapply(unique(vapply(contrasts, function(cn) cn[1], "")), function(f) filterByExpr(y, group = coldata[[f]]))) | !host"#
         for step in [Step.none, .combatSeq, .sva] {
             let text = RNASeqExportTemplates.edgerLimmaDream(testsTheFirstTerm(step))
             XCTAssertTrue(lines(text).contains(ruled), "\(step): \(text)")

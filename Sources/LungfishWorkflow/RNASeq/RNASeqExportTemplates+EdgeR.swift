@@ -69,8 +69,9 @@ extension RNASeqExportTemplates {
         host_y <- calcNormFactors(DGEList(counts[host, , drop = FALSE]))
         y$samples$lib.size <- host_y$samples$lib.size
         y$samples$norm.factors <- host_y$samples$norm.factors
-        # The filter keeps a gene expressed in the smallest group a contrast compares, so its group is the contrasted factors.
-        keep <- filterByExpr(y, group = interaction(coldata[, unique(vapply(contrasts, function(cn) cn[1], "")), drop = FALSE], drop = TRUE)) | !host
+        # The filter keeps a gene expressed in the smallest group a contrast compares. Each contrasted factor is the group in turn and
+        # a gene kept on any is kept, so a cell where two factors meet in one sample does not set the bar.
+        keep <- Reduce("|", lapply(unique(vapply(contrasts, function(cn) cn[1], "")), function(f) filterByExpr(y, group = coldata[[f]]))) | !host
         cat(sprintf("filterByExpr removed %d of %d genes, so %d are tested\\n", sum(!keep), length(keep), sum(keep)))
         design_formula <- as.formula(paste("~", paste(unique(model_terms), collapse = " + ")))
         report <- function(table, name, p, lfc) {
