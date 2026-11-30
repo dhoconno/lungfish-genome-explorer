@@ -198,13 +198,13 @@ public enum ClassifierExtractionError: Error, LocalizedError, Sendable, Equatabl
                 outcome: "Lungfish sent nothing to BLAST."
             )
         case .extractionTooLargeForMemory(let reads, let taxon, let neededBytes, let physicalMemoryBytes):
-            return "Extracting \(reads) reads of \(taxon) needs about \(MemoryWords.bytes(neededBytes)) of memory, "
+            return "Extracting \(Self.grouped(reads)) reads of \(taxon) needs about \(MemoryWords.bytes(neededBytes)) of memory, "
                 + "more than half of this Mac's \(MemoryWords.bytes(physicalMemoryBytes)). "
                 + "Choose a smaller taxon, or extract these reads on a Mac with more memory."
         case .samtoolsFailed(let sampleId, let stderr):
             return "samtools view failed for sample '\(sampleId)': \(stderr)"
         case .clipboardCapExceeded(let requested, let cap):
-            return "Selection contains \(requested) reads, which exceeds the clipboard cap of \(cap). Choose Save to File, Save as Bundle, or Share instead."
+            return "Selection contains \(Self.grouped(requested)) reads, which exceeds the clipboard cap of \(Self.grouped(cap)). Choose Save to File, Save as Bundle, or Share instead."
         case .destinationNotWritable(let url):
             return "Destination is not writable: \(url.path)"
         case .fastaConversionFailed(let reason):
@@ -250,6 +250,12 @@ public enum ClassifierExtractionError: Error, LocalizedError, Sendable, Equatabl
         return "The reads at \(place) are not the reads this result was made from. Of the \(named) \(named == 1 ? "read" : "reads") it names, "
             + "\(missing) \(missing == 1 ? "is" : "are") missing and \(otherLength) \(otherLength == 1 ? "has" : "have") another length. "
             + "They were probably trimmed, filtered or basecalled again after the classification. \(nothing) \(next)"
+    }
+
+    /// `count` with its digits grouped as a person reads them, 60,000,000, in the en_US form the rest of the words use
+    /// (READID-MEM-REFUSAL-DIGITS).
+    private static func grouped(_ count: Int) -> String {
+        count.formatted(.number.grouping(.automatic).locale(Locale(identifier: "en_US")))
     }
 
     /// `text` made safe to paste between double quotes in a shell, with a backslash before each `\`, `"`, `$` and backtick.
