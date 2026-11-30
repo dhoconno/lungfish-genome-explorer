@@ -97,6 +97,13 @@ extension ProvenanceRecorder {
         let selectedIsDirectory = isDirectory(standardizedURL)
 
         if selectedIsDirectory {
+            // A genotyping result holds the record of its run beside any record a sample metadata import wrote there. The
+            // run's record names the steps, the tool versions and a reused sample, so it is read first
+            // (GENOTYPE-EXPORT-WRITES-IMPORT-RECORD). A record that cannot be read leaves the folder's other candidates.
+            let runRecord = standardizedURL.appendingPathComponent(FullLengthONTMHCGenotypingRunRequest.provenanceFilename)
+            if let reading = readRecord(fromSidecar: runRecord) {
+                return (runRecord, reading)
+            }
             if let nestedOperation = singleNestedOperationProvenanceCandidate(
                 for: standardizedURL,
                 listing: listing
