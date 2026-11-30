@@ -27,7 +27,7 @@ public enum RNASeqCellMapComputeRefusal: Error, LocalizedError, Equatable {
                 + "(\(RNASeqCellMapImportRefusal.count(prediction.cells, "cell")), "
                 + "\(RNASeqCellMapImportRefusal.number(prediction.entries)) stored entries), more than 40% of this Mac's "
                 + "\(Self.bytes(prediction.physicalMemory)) (\(Self.bytes(prediction.bound))). This Mac can compute about "
-                + "\(RNASeqCellMapImportRefusal.count(prediction.cellsAtThisDepth, "cell")) of this depth. Choose fewer cells, use a Mac with more memory, "
+                + "\(RNASeqCellMapImportRefusal.count(prediction.cellsAtThisDepth, "cell")) of this depth. Use a Mac with more memory, "
                 + "or compute the embedding elsewhere and bring it in with Import Embedding."
         case .seed(let seed):
             return "The seed \(seed) is not offered. The route's pin, its tests and its record check hold seed 0, so run again with --seed 0."

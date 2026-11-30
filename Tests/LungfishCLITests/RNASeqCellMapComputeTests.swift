@@ -225,8 +225,8 @@ final class RNASeqCellMapComputeTests: XCTestCase {
         XCTAssertThrowsError(try RNASeqCellMapCompute.checkMemory(g3)) { error in
             XCTAssertEqual(error.localizedDescription,
                            "Not started: this cell map is predicted to need about 8.1 GB of memory at its peak (152,425 cells, 164,171,876 stored entries), "
-                           + "more than 40% of this Mac's 16.0 GB (6.4 GB). This Mac can compute about 118,076 cells of this depth. Choose fewer cells, "
-                           + "use a Mac with more memory, or compute the embedding elsewhere and bring it in with Import Embedding.")
+                           + "more than 40% of this Mac's 16.0 GB (6.4 GB). This Mac can compute about 118,076 cells of this depth. Use a Mac with more memory, "
+                           + "or compute the embedding elsewhere and bring it in with Import Embedding.")
         }
         let draw = Prediction(cells: 100_000, entries: 164_171_876, physicalMemory: 16 * gib)
         XCTAssertEqual(draw.peak, 6_491_718_760)
@@ -279,8 +279,8 @@ final class RNASeqCellMapComputeTests: XCTestCase {
         XCTAssertThrowsError(try RNASeqCellMapCompute.checkMemory(deep)) { error in
             XCTAssertEqual(error.localizedDescription,
                            "Not started: this cell map is predicted to need about 7.8 GB of memory at its peak (50,000 cells, 264,115,061 stored entries), "
-                           + "more than 40% of this Mac's 16.0 GB (6.4 GB). This Mac can compute about 40,744 cells of this depth. Choose fewer cells, "
-                           + "use a Mac with more memory, or compute the embedding elsewhere and bring it in with Import Embedding.")
+                           + "more than 40% of this Mac's 16.0 GB (6.4 GB). This Mac can compute about 40,744 cells of this depth. Use a Mac with more memory, "
+                           + "or compute the embedding elsewhere and bring it in with Import Embedding.")
         }
         let roomy = Prediction(cells: 50_000, entries: 264_115_061, physicalMemory: 32 * gib)
         XCTAssertEqual(roomy.bound, 13_743_895_347)
