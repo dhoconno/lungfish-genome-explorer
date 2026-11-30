@@ -50,12 +50,14 @@ extension FASTQDemultiplexChanceNotice {
 
     /// The floor's line for the barcodes the run's records name within chance, or nil when they name none, hold no
     /// `chanceFloor` block or cannot be read. A record's barcodes come in the natural order of their IDs, since a record
-    /// keeps them in a dictionary. When several commands wrote a floor, each barcode is named with its command's folder,
-    /// the input's name (`S2 in poolB`), since each input has a folder of that barcode, and each null keeps its own
-    /// sentence. It reads files, so a caller runs it off the main actor.
+    /// keeps them in a dictionary. When several commands wrote a floor, or the run made several commands and only some
+    /// wrote one (the Read Names route writes none), each barcode is named with its command's folder, the input's name
+    /// (`S2 in poolB`), since each input has a folder of that barcode, and each null keeps its own sentence. It reads
+    /// files, so a caller runs it off the main actor.
     static func floorNotice(for result: FASTQOperationExecutionResult) -> String? {
         guard case .derivative(.demultiplex, _, _) = result.resolvedRequest else { return nil }
         let blocks = floorBlocks(for: result)
+        let namesInput = blocks.count > 1 || result.executedInvocations.count > 1
         var byNull: [(null: DemultiplexChanceFloor.Null, counts: [(barcodeID: String, readCount: Int)])] = []
         for (folder, floor) in blocks {
             guard case .dictionary(let within)? = floor["barcodesWithinChance"], !within.isEmpty else { continue }
@@ -63,7 +65,7 @@ extension FASTQDemultiplexChanceNotice {
             if case .string(let raw)? = floor["null"], let named = DemultiplexChanceFloor.Null(rawValue: raw) { null = named }
             let counts = within.compactMap { key, value -> (barcodeID: String, readCount: Int)? in
                 guard case .integer(let count) = value else { return nil }
-                return (barcodeID: blocks.count > 1 ? "\(key) in \(folder.lastPathComponent)" : key, readCount: count)
+                return (barcodeID: namesInput ? "\(key) in \(folder.lastPathComponent)" : key, readCount: count)
             }.sorted { $0.barcodeID.localizedStandardCompare($1.barcodeID) == .orderedAscending }
             if let index = byNull.firstIndex(where: { $0.null == null }) {
                 byNull[index].counts += counts
