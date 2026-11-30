@@ -163,6 +163,14 @@ final class AffectedResultsAFF3Tests: XCTestCase {
                 ["ambiguousReads": .integer(0), "ambiguousReadsEnds": .string("fivePrime")]
             )),
             ("a run the check did not read", demux(kit: BarcodeKitRegistry.truseqHTDual.id, fivePrime: 0, threePrime: 0)),
+            ("a 3' single-index run that set reads aside", demux(
+                kit: BarcodeKitRegistry.truseqSingleA.id, location: "3prime", fivePrime: 0, threePrime: 3,
+                ["ambiguousReads": .integer(4), "ambiguousReadsEnds": .string("threePrime")]
+            )),
+            ("paired input that set none aside", demux(
+                kit: BarcodeKitRegistry.truseqHTDual.id, fivePrime: 2, threePrime: 2,
+                ["ambiguousReads": .integer(0), "mateCalls": .dictionary(["pairs": .integer(10)])]
+            )),
             ("Fluidigm Access Array on Cutadapt", demux(
                 kit: BarcodeKitRegistry.fluidigmAccessArray.id, fivePrime: 3, threePrime: 0,
                 ["mateCalls": .dictionary(["pairs": .integer(10)])]
