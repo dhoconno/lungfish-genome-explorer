@@ -42,7 +42,10 @@ final class FASTQDemultiplexFloorRoutesConformanceTests: XCTestCase {
     /// 3,000 reads of 60 bases in `format`. 200 carry S1 at the 5' end and its reverse complement at the 3' end, so a
     /// 5', 3' or both-ends search finds them and S1 beats the floor. 2 carry S2 the same way, a count within chance that
     /// the floor names. The rest are random bases from a fixed seed.
-    private func writeReads(_ format: SequenceFormat, seed: UInt64, paired: Bool = false, to url: URL) throws {
+    ///
+    /// `counted` names the reads as `CountedFASTQMaterializer` does, `u000001;size=N`, which the reads of a Fluidigm bundle
+    /// built from the counts of a FASTA carry with a written `I` on every base (FLUIDIGM-CUTADAPT-ROUTES-UNTESTED).
+    private func writeReads(_ format: SequenceFormat, seed: UInt64, paired: Bool = false, counted: Bool = false, to url: URL) throws {
         var state = seed
         var text = ""
         for index in 0..<3_000 {
@@ -54,11 +57,12 @@ final class FASTQDemultiplexFloorRoutesConformanceTests: XCTestCase {
             }
             read += tail
             let quality = String(repeating: "I", count: 60)
+            let readName = counted ? String(format: "u%06d;size=%d", index + 1, 1 + index % 7) : "r\(index)"
             if paired {
                 // An interleaved pair: the read as mate 1 and again as mate 2, so both mates carry the barcode at each end.
                 text += "@r\(index)/1\n\(read)\n+\n\(quality)\n@r\(index)/2\n\(read)\n+\n\(quality)\n"
             } else {
-                text += format == .fasta ? ">r\(index)\n\(read)\n" : "@r\(index)\n\(read)\n+\n\(quality)\n"
+                text += format == .fasta ? ">\(readName)\n\(read)\n" : "@\(readName)\n\(read)\n+\n\(quality)\n"
             }
         }
         try text.write(to: url, atomically: true, encoding: .utf8)
@@ -66,13 +70,15 @@ final class FASTQDemultiplexFloorRoutesConformanceTests: XCTestCase {
 
     /// A reads bundle in `project` that holds one file of `format`, as the sidebar hands it to the dialog.
     private func makeInput(
-        _ name: String, _ format: SequenceFormat, seed: UInt64, in project: URL, paired: Bool = false, derived: Bool = false
+        _ name: String, _ format: SequenceFormat, seed: UInt64, counted: Bool = false, in project: URL,
+        paired: Bool = false, derived: Bool = false
     ) throws -> URL {
         let bundle = project.appendingPathComponent("\(name).\(FASTQBundle.directoryExtension)", isDirectory: true)
         try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
         guard derived else {
             try writeReads(
-                format, seed: seed, paired: paired, to: bundle.appendingPathComponent(format == .fasta ? "reads.fasta" : "reads.fastq")
+                format, seed: seed, paired: paired, counted: counted,
+                to: bundle.appendingPathComponent(format == .fasta ? "reads.fasta" : "reads.fastq")
             )
             return bundle
         }
@@ -213,5 +219,90 @@ final class FASTQDemultiplexFloorRoutesConformanceTests: XCTestCase {
             }
         }
         XCTAssertEqual(missed, [], "a route of the dialog misses the floor's words")
+    }
+
+    /// W14-2, FLUIDIGM-CUTADAPT-ROUTES-UNTESTED. The cutadapt route of Demultiplex Barcodes (`DemultiplexingPipeline`,
+    /// `.demuxedVirtual` children) marks a child of reads built from sequence counts and stores its statistics without
+    /// quality figures, and leaves a child of other reads unmarked. The Swift-native routes have stand-in cases
+    /// (`DemultiplexingPipelineTests.testAChildOfPlaceholderReadsIsMarked`), and no case ran this route with the tool. The
+    /// input is the reads of a Fluidigm sample, `u000001;size=N` with `I` on every base, in a derived bundle whose manifest
+    /// holds no mark, so the reader tells it by its own records. The ONT demultiplex has a cutadapt route too (`ONTPacBioBarcodeDemuxMaterializer`),
+    /// which no run reaches, since every barcode sheet it loads has sample assignments and takes the exact route.
+    func testARealCutadaptDemultiplexMarksTheChildrenOfCountedReadsAndStoresNoQualityFigures() async throws {
+        guard await NativeToolRunner.shared.isToolAvailable(.cutadapt) else {
+            try ToolAvailability.skipOrFail("managed cutadapt is not installed")
+        }
+        let cli = try XCTUnwrap(cli)
+        for (label, counted) in [("counted reads", true), ("measured reads", false)] {
+            let project = root.appendingPathComponent("\(counted ? "counted" : "measured").lungfish", isDirectory: true)
+            let analyses = project.appendingPathComponent("Analyses", isDirectory: true)
+            try FileManager.default.createDirectory(at: analyses, withIntermediateDirectories: true)
+            let input = try makeInput("pool", .fastq, seed: 7, counted: counted, in: project)
+            // A bundle that holds a derived manifest, with no mark on it. The pipeline writes the manifest of each child, and so
+            // its mark, only for such a source (`FASTQDerivedPayloadRoot.childRoot`). The children of a plain bundle are files.
+            let operation = FASTQDerivativeOperation(kind: .subsampleCount, count: 3_000)
+            try FASTQBundle.saveDerivedManifest(
+                FASTQDerivedBundleManifest(
+                    name: "pool", parentBundleRelativePath: ".", rootBundleRelativePath: ".", rootFASTQFilename: "reads.fastq",
+                    payload: .full(fastqFilename: "reads.fastq"), lineage: [operation], operation: operation,
+                    cachedStatistics: .empty, pairingMode: .singleEnd, qualityScoresArePlaceholders: nil
+                ),
+                in: input
+            )
+            let sheet = project.appendingPathComponent("sheet.csv")
+            try "id,sequence\nS1,\(Self.s1)\nS2,\(Self.s2)\n".write(to: sheet, atomically: true, encoding: .utf8)
+            let request = FASTQOperationLaunchRequest.derivative(
+                request: .demultiplex(
+                    kitID: "sheet", customCSVPath: sheet.path, location: "bothends", symmetryMode: nil,
+                    maxDistanceFrom5Prime: 0, maxDistanceFrom3Prime: 0, errorRate: 0.15, engine: .cutadapt,
+                    trimBarcodes: true, sampleAssignments: nil, kitOverride: nil
+                ),
+                inputURLs: [input], outputMode: .perInput
+            )
+            let service = FASTQOperationExecutionService(
+                commandRunner: LungfishCLIProcessRunner(cliURLProvider: { cli }),
+                directImporter: BundleFASTQOperationImporter(destinationDirectory: analyses)
+            )
+            let result = try await service.execute(
+                request: request,
+                workingDirectory: analyses.appendingPathComponent("demultiplex-run", isDirectory: true),
+                logHandler: { _, _ in }
+            )
+
+            // Every bundle under the project, wherever the run put it, whose manifest names a barcode of the sheet.
+            var bundles: [URL] = []
+            let inside = FileManager.default.enumerator(at: project, includingPropertiesForKeys: nil)
+            while let next = inside?.nextObject() as? URL {
+                if FASTQBundle.isBundleURL(next) { bundles.append(next) }
+            }
+            let children = bundles.compactMap { bundle -> (barcode: String, bundle: URL, manifest: FASTQDerivedBundleManifest?)? in
+                let barcode = bundle.deletingPathExtension().lastPathComponent
+                guard ["S1", "S2"].contains(barcode) else { return nil }
+                return (barcode, bundle, FASTQBundle.loadDerivedManifest(in: bundle))
+            }
+            print(
+                "PLACEHOLDER-ROUTE \(label): "
+                    + children.map { "\($0.barcode) mark=\(String(describing: $0.manifest?.qualityScoresArePlaceholders))" }
+                        .joined(separator: " ")
+            )
+            XCTAssertEqual(children.map(\.barcode).sorted(), ["S1", "S2"], "\(label): the run made a child of each barcode")
+            XCTAssertTrue(
+                children.contains { $0.barcode == "S1" && ($0.manifest?.cachedStatistics.readCount ?? 0) > 0 },
+                "\(label): the run made no child of barcode S1 that holds reads"
+            )
+            for (barcode, _, found) in children {
+                let manifest = try XCTUnwrap(found, "\(label), \(barcode): the child holds a derived manifest")
+                let statistics = manifest.cachedStatistics
+                if counted {
+                    XCTAssertEqual(manifest.qualityScoresArePlaceholders, true, "\(label), \(barcode): the child carries the mark")
+                    XCTAssertEqual(statistics.meanQuality, 0, "\(label), \(barcode): Mean Q of reads no instrument scored")
+                    XCTAssertEqual(statistics.q30Percentage, 0, "\(label), \(barcode): Q30")
+                    XCTAssertTrue(statistics.qualityScoreHistogram.isEmpty, "\(label), \(barcode): score histogram")
+                    XCTAssertTrue(statistics.perPositionQuality.isEmpty, "\(label), \(barcode): per-position quality")
+                } else {
+                    XCTAssertNil(manifest.qualityScoresArePlaceholders, "\(label), \(barcode): a child of other reads carries no mark")
+                }
+            }
+        }
     }
 }
