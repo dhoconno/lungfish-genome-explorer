@@ -25,7 +25,7 @@ Sources/LungfishApp/Views/Inspector/Sections/DocumentSection.swift 1805
 Sources/LungfishApp/Views/Inspector/Sections/ReadStyleSection.swift 2774
 Sources/LungfishApp/Views/Inspector/Sections/SelectionSection.swift 1582
 Sources/LungfishApp/Views/Inspector/Sections/VariantSection.swift 807
-Sources/LungfishApp/Views/MainWindow/MainSplitViewController+ClassifierDisplay.swift 1332
+Sources/LungfishApp/Views/MainWindow/MainSplitViewController+ClassifierDisplay.swift 1334
 Sources/LungfishApp/Views/MainWindow/MainSplitViewController+ContentDisplay.swift 967
 Sources/LungfishApp/Views/MainWindow/MainSplitViewController+FASTQImport.swift 989
 Sources/LungfishApp/Views/MainWindow/MainSplitViewController+GenomicsDisplay.swift 1107
@@ -135,7 +135,7 @@ Sources/LungfishOperations/AI/AIToolRegistry.swift 951
 Sources/LungfishOperations/AnnotationSearchIndex.swift 1602
 Sources/LungfishPhylogeneticsUI/PhylogeneticTreeViewController.swift 1563
 Sources/LungfishTaxTriageUI/TaxTriageBatchOverviewView.swift 867
-Sources/LungfishTaxTriageUI/TaxTriageResultViewController.swift 4506
+Sources/LungfishTaxTriageUI/TaxTriageResultViewController.swift 4507
 Sources/LungfishTaxonomyUI/TaxaCollectionsDrawerView.swift 806
 Sources/LungfishTaxonomyUI/TaxonomySunburstView.swift 871
 Sources/LungfishTaxonomyUI/TaxonomyTableView.swift 1589
