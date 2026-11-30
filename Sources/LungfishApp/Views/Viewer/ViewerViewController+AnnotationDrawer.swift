@@ -705,7 +705,7 @@ extension ViewerViewController: AnnotationTableDrawerDelegate {
             toggleAnnotationDrawer()
             return
         }
-        drawer.dragHandle.resize(by: delta)
+        drawer.dragHandle.resize(by: annotationDrawerStep(delta, in: drawer))
     }
 
     public func annotationDrawerDidDragDivider(_ drawer: AnnotationTableDrawerView, deltaY: CGFloat) {

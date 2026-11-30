@@ -235,7 +235,46 @@ extension ViewerViewController {
     }
 }
 
+extension ViewerViewController {
+    /// The step the drawer takes for `delta` from View > Make Drawer Taller or Shorter. A shorter step stops at the height
+    /// that shows the foot line whole, and a drawer already at that height or under it takes none
+    /// (DRAWER-SHORTEST-FOOTLINE-CUT).
+    func annotationDrawerStep(_ delta: CGFloat, in drawer: AnnotationTableDrawerView) -> CGFloat {
+        guard delta < 0, let floor = drawer.shortestStepHeight, let height = annotationDrawerHeightConstraint?.constant else {
+            return delta
+        }
+        return min(0, max(delta, floor - height))
+    }
+
+    /// Whether View > Make Drawer Shorter has a step left. The embedded drawer of a reference viewport answers for the host.
+    /// An open drawer stops at its shortest step height, which is its handle when it shows no foot line. A closed drawer
+    /// opens on the press, so the item stays on for it.
+    var annotationDrawerCanStepShorter: Bool {
+        if let viewport = drawerOwningReferenceViewport { return viewport.activeSequenceViewerController.annotationDrawerCanStepShorter }
+        guard isAnnotationDrawerOpen, let drawer = annotationDrawerView,
+              let height = annotationDrawerHeightConstraint?.constant else { return true }
+        return height > (drawer.shortestStepHeight ?? AnnotationDrawerSizing.dividerHeight) + 0.5
+    }
+
+    /// Whether View > Make Drawer Taller (`taller`) or Make Drawer Shorter has a step to take.
+    func offersDrawerHeightStep(taller: Bool) -> Bool {
+        offersResizableAnnotationDrawer && (taller || annotationDrawerCanStepShorter)
+    }
+}
+
 extension AnnotationTableDrawerView {
+    /// The shortest height View > Make Drawer Shorter takes the drawer to while it shows a foot line: the chrome above the
+    /// table, the gap over the foot line, the foot line at the height its words need at the width it has, and the gap under
+    /// it. The chrome keeps its height in a short drawer, so the table's top is read from the layout. Nil when the drawer
+    /// shows no foot line (DRAWER-SHORTEST-FOOTLINE-CUT).
+    var shortestStepHeight: CGFloat? {
+        guard let label = subviews.first(where: { $0.identifier == AnnotationDrawerIndexHandoff.missingTracksIdentifier }) else {
+            return nil
+        }
+        let tableTop = isFlipped ? scrollView.frame.minY : bounds.maxY - scrollView.frame.maxY
+        return tableTop + 4 + label.intrinsicContentSize.height + 4
+    }
+
     /// The state of a drawer that no index has reached and none is building. It ends the loading state, empties the
     /// table through the entry for a drawer with no index, and shows `noIndexYetWords` where the table would be. The
     /// next index to arrive replaces all of it through `setSearchIndex` and the notice step of the handoff.

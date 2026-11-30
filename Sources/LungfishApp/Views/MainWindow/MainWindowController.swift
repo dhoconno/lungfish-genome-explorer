@@ -562,7 +562,7 @@ public class MainWindowController: NSWindowController, NSMenuItemValidation {
             return true
         }
         if action == #selector(makeDrawerTaller(_:)) || action == #selector(makeDrawerShorter(_:)) {
-            return mainSplitViewController?.viewerController?.offersResizableAnnotationDrawer == true
+            return mainSplitViewController?.viewerController?.offersDrawerHeightStep(taller: action == #selector(makeDrawerTaller(_:))) == true
         }
         if ViewerZoomAvailability.zoomSelectors.contains(action) {
             return ViewerZoomAvailability.canZoom(
