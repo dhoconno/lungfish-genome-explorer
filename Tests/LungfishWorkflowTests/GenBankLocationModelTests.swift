@@ -259,7 +259,8 @@ final class GenBankLocationModelTests: XCTestCase {
 
     /// The words of the reader's refusal of a span that ends before it starts on a linear record.
     private static func reversedWords(_ location: String) -> String {
-        "The location \(location) ends before it starts, which only a circular record allows."
+        "The location \(location) ends before it starts, which only a circular record allows. "
+            + "If the molecule is circular, mark its LOCUS line circular."
     }
 
     /// GENBANK-REVERSED-SPAN-TRAPS: on a circular record the span `16..5` is the join across the origin, 16..20 then
@@ -284,7 +285,7 @@ final class GenBankLocationModelTests: XCTestCase {
         }
         let read = try readRecovering("16..5", key: "gene", circular: false)
         XCTAssertEqual(read.features.count, 0)
-        XCTAssertEqual(read.warnings.map(\.message), [Self.reversedWords("16..5")])
+        XCTAssertEqual(read.warnings.map(\.message), ["Left out this gene. " + Self.reversedWords("16..5")])
         XCTAssertEqual(read.warnings.map(\.featureType), ["gene"])
     }
 
@@ -302,7 +303,7 @@ final class GenBankLocationModelTests: XCTestCase {
         XCTAssertEqual(feature.intervals.map(Self.describe), ["19..20 phase -", "0..1 phase -"])
         let read = try readRecovering("20^1", key: "misc_feature", circular: false)
         XCTAssertEqual(read.features.count, 0)
-        XCTAssertEqual(read.warnings.map(\.message), [Self.reversedWords("20^1")])
+        XCTAssertEqual(read.warnings.map(\.message), ["Left out this misc_feature. " + Self.reversedWords("20^1")])
     }
 
     /// GENBANK-REMOTE-PART-READ-AS-LOCAL: the part `AB123456.1:1..5` lies in another record. The reader refuses it
@@ -314,7 +315,7 @@ final class GenBankLocationModelTests: XCTestCase {
         }
         let read = try readRecovering("join(AB123456.1:1..5,7..9)", key: "CDS", circular: false)
         XCTAssertEqual(read.features.count, 0)
-        XCTAssertEqual(read.warnings.map(\.message), [words])
+        XCTAssertEqual(read.warnings.map(\.message), ["Left out this CDS. " + words])
         XCTAssertEqual(read.warnings.map(\.featureType), ["CDS"])
     }
 
