@@ -128,7 +128,7 @@ extension AnnotationDatabase {
                     let content = try String(contentsOf: bedURL, encoding: .utf8)
                     var insertCount = 0
 
-                    for line in content.split(separator: "\n") {
+                    for (index, line) in content.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
                         guard !line.hasPrefix("#") else { continue }
                         let fields = line.split(separator: "\t", omittingEmptySubsequences: false)
                         guard fields.count >= 4 else { continue }
@@ -175,6 +175,25 @@ extension AnnotationDatabase {
                             geneName = parsed["gene"]
                         } else {
                             geneName = nil
+                        }
+
+                        // A start below 0, an end before the start, or a block (read as `toAnnotation()` reads it) that
+                        // starts below 0, has a size below 0 or runs past the end stops every reader at `AnnotationInterval`,
+                        // so the line is refused by name and nothing is stored (ANNOTATION-RECORD-NEGATIVE-SPAN-TRAP).
+                        var fault: String? = start < 0 ? "starts below 0" : end < start ? "ends before it starts" : nil
+                        if fault == nil, let blockCount, blockCount > 1, let blockSizes, let blockStarts {
+                            let sizes = blockSizes.split(separator: ",").compactMap { Int($0) }
+                            let offsets = blockStarts.split(separator: ",").compactMap { Int($0) }
+                            if sizes.count >= blockCount, offsets.count >= blockCount, let bad = (0..<blockCount).first(where: {
+                                offsets[$0] < -start || sizes[$0] < 0 || sizes[$0] > end - start - offsets[$0]  // no overflow
+                            }) {
+                                fault = offsets[bad] < -start ? "has block \(bad + 1) starting below 0"
+                                    : sizes[bad] < 0 ? "has block \(bad + 1) with a size below 0" : "has block \(bad + 1) running past its end"
+                            }
+                        }
+                        if let fault {
+                            throw AnnotationDatabaseError.createFailed("Feature \"\(name)\" on \(chrom) (line \(index + 1) of "
+                                + "\(bedURL.lastPathComponent)) \(fault), so nothing was stored. Fix the line and try again.")
                         }
 
                         sqlite3_reset(insertStmt)
