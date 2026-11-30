@@ -109,6 +109,15 @@ extension RNASeqPseudobulkTests {
         XCTAssertNil(words(root.appendingPathComponent("new.lungfishrnaseq")))
     }
 
+    /// A name whose stem the sample sanitizer would change is refused by `checkOutput`, which the leaf runs before the sum, and
+    /// not first by the writer after the sum (review W10-7, SF-2).
+    func testAnOutputNameTheSampleRuleWouldChangeIsRefusedBeforeTheSum() throws {
+        XCTAssertThrowsError(try RNASeqPseudobulk.checkOutput(root.appendingPathComponent("a:b.lungfishrnaseq", isDirectory: true))) { error in
+            XCTAssertEqual(error as? RNASeqResultWriterError,
+                           .folderNameWouldChange(name: "a:b.lungfishrnaseq", suggested: "a_b.lungfishrnaseq"))
+        }
+    }
+
     /// The rows are the `Gene Expression` features only, and the record counts each other type (docs/formats/rnaseq-bundle.md,
     /// Pseudobulk). Both cuts hold `Gene Expression` alone, so this folder adds an antibody feature of 50 UMIs a cell
     /// (review RS-PSEUDOBULK BIO, fix SF1).
