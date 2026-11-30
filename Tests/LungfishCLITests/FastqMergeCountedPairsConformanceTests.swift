@@ -139,4 +139,17 @@ final class FastqMergeCountedRefusalTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(one).hasPrefix("1 pair did not merge, and --count-duplicates"), "\(String(describing: one))")
         XCTAssertTrue(try XCTUnwrap(one).contains("Nothing was written."), "\(String(describing: one))")
     }
+
+    /// The help is the one place that can warn before bbmerge has run: the refusal only comes after it, since only
+    /// bbmerge says which pairs merge. It must say that the command stops, and no longer that unmerged reads are
+    /// counted and lose their mate pairing (X2-5 review SF1).
+    func testTheHelpSaysTheCommandStopsWhenAPairDoesNotMerge() {
+        let help = FastqMergeSubcommand.helpMessage(columns: 400)
+        XCTAssertTrue(
+            help.contains("stops and writes nothing when any pair does not merge"),
+            "the --count-duplicates help warns that the command stops: \(help)")
+        XCTAssertFalse(
+            help.contains("lose their mate pairing"),
+            "the --count-duplicates help no longer says that reads that did not merge are counted: \(help)")
+    }
 }
