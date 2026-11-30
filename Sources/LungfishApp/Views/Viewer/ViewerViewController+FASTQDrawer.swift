@@ -331,8 +331,8 @@ extension ViewerViewController: FASTQMetadataDrawerViewDelegate {
         guard let kit = BarcodeKitRegistry.kit(byID: step.barcodeKitID) else {
             fastqDrawerLogger.warning("Scout requested but barcode kit '\(step.barcodeKitID)' not found")
             Self.presentUnkeptFASTQDrawerEdit(Self.detectRefusedAlert(
-                "Detect cannot find the barcode kit.",
-                "LGE has no installed barcode kit with the id \"\(step.barcodeKitID)\", so Detect has nothing to search for. Choose an installed kit in the Kit list, then press Detect again."
+                "Detect cannot search this kit.",
+                "Detect searches only the barcode kits built into LGE, and the chosen kit, \"\(step.barcodeKitID)\", is not one of them. Choose a built-in kit in the Kit list, then press Detect again."
             ), view.window)
             return
         }

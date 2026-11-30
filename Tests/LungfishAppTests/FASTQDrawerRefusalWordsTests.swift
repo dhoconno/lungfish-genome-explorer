@@ -80,10 +80,10 @@ final class FASTQDrawerRefusalWordsTests: XCTestCase {
 
         XCTAssertEqual(asked.count, 1, "Detect on a kit the registry lacks showed no words")
         let alert = try XCTUnwrap(asked.first?.alert)
-        XCTAssertEqual(alert.messageText, "Detect cannot find the barcode kit.")
+        XCTAssertEqual(alert.messageText, "Detect cannot search this kit.")
         XCTAssertEqual(
             alert.informativeText,
-            "LGE has no installed barcode kit with the id \"no-such-kit\", so Detect has nothing to search for. Choose an installed kit in the Kit list, then press Detect again."
+            "Detect searches only the barcode kits built into LGE, and the chosen kit, \"no-such-kit\", is not one of them. Choose a built-in kit in the Kit list, then press Detect again."
         )
         XCTAssertEqual(alert.buttons.map(\.title), ["OK"])
     }
