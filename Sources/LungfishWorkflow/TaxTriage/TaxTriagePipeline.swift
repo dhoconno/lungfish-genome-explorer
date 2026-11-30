@@ -1287,9 +1287,9 @@ public actor TaxTriagePipeline {
                     for item in try fm.contentsOfDirectory(at: dirURL, includingPropertiesForKeys: nil) where !kept.contains(item) {
                         try fm.removeItem(at: item)
                     }
-                    continue
+                } else {
+                    try fm.removeItem(at: dirURL)
                 }
-                try fm.removeItem(at: dirURL)
                 logger.info("Pruned TaxTriage intermediate directory: \(dirName, privacy: .public)")
             } catch {
                 logger.warning("Failed to prune \(dirName, privacy: .public): \(error.localizedDescription, privacy: .public)")
