@@ -208,6 +208,16 @@ final class GenBankLocationModelTests: XCTestCase {
         XCTAssertNil(result?.protein)
     }
 
+    /// TRANSLATE-MIXED-STRAND-CDS, the frame: `/codon_start=2` sits on complement(2..4), the first part in reading
+    /// order, so the read skips one base of CCG CCT and gives CGC, `R`. The base read CGG CCT and gave GGC, `G`.
+    func testCase5AMixedStrandCDSKeepsTheFirstPartsPhase() throws {
+        let cds = try readFeature(
+            "join(complement(2..4),7..9)", key: "CDS", qualifiers: ["/codon_start=2"], circular: false
+        )
+        XCTAssertEqual(cds.intervals.map(\.phase), [1, nil])
+        XCTAssertEqual(translate(cds, from: Self.linear), "R")
+    }
+
     // MARK: - X1-4: the reader
 
     /// STR-LANDING 2, the reader: `/codon_start` goes on 1..6, the 5' part of `complement(join(15..20,1..6))`.
