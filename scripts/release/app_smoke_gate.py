@@ -526,7 +526,9 @@ class AccountPreferencesGuard:
         run can leave the gate's own copy up, and a journal that waits for the owner to quit it keeps the owner's
         preferences from them, so the copy is asked to quit by its path, once, and the wait runs once more."""
         running = self.wait_for_quit()
-        if running and self.candidate_app is not None:
+        # Only an absolute path of an app can name the copy. An empty or root path would match every app on the Mac.
+        if (running and self.candidate_app is not None and Path(self.candidate_app).is_absolute()
+                and Path(self.candidate_app).suffix == ".app"):
             self.runner(["pkill", "-TERM", "-f", ERE_SPECIAL.sub(r"\\\1", str(self.candidate_app)) + "/Contents/"])
             running = self.wait_for_quit()
         if running:
