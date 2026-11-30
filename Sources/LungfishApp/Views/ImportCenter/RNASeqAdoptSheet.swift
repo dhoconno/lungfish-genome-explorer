@@ -87,6 +87,15 @@ final class RNASeqAdoptSheetModel {
 
     var canRun: Bool { phase == .editing && missingChoice == nil }
 
+    /// Whether the run that ended in `failure` was a Check, which writes nothing.
+    private var lastRunWasCheck = false
+
+    /// The line under a refusal. A Check writes nothing, so a refused Check says so. An Adopt that failed may have written
+    /// before it stopped, so it says only what to do next (RNASEQ-ADOPT-NOTHING-WRITTEN-WORDS).
+    var afterFailure: String {
+        (lastRunWasCheck ? "Nothing was written. " : "") + "Change what the message names, then choose Check or Adopt again."
+    }
+
     func request(dryRun: Bool) -> RNASeqAdoptRequest? {
         guard missingChoice == nil else { return nil }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -104,6 +113,7 @@ final class RNASeqAdoptSheetModel {
         guard canRun, let request = request(dryRun: dryRun), let start else { return }
         failure = nil
         note = nil
+        lastRunWasCheck = dryRun
         phase = .running
         operationID = start(request) { [weak self] outcome in self?.finish(outcome) }
         if operationID == nil {
@@ -182,7 +192,7 @@ struct RNASeqAdoptSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
                     .accessibilityIdentifier("rnaseq-adopt-failure")
-                Text("Nothing was written. Change what the message names, then choose Check or Adopt again.")
+                Text(model.afterFailure)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
