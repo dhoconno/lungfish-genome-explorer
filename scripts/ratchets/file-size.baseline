@@ -119,7 +119,7 @@ Sources/LungfishIO/Formats/GenBank/GenBankReader.swift 1479
 Sources/LungfishIO/Formats/Kraken/Kraken2Database.swift 951
 Sources/LungfishIO/Formats/NaoMgs/NaoMgsDatabase+Create.swift 1013
 Sources/LungfishIO/Formats/Nvd/NvdDatabase.swift 906
-Sources/LungfishIO/Formats/TaxTriage/TaxTriageDatabase.swift 840
+Sources/LungfishIO/Formats/TaxTriage/TaxTriageDatabase.swift 867
 Sources/LungfishIO/Search/ProjectUniversalSearchIndex+Indexers.swift 1246
 Sources/LungfishKit/BatchTableView.swift 1406
 Sources/LungfishKit/BlastResultsDrawerTab.swift 1963
