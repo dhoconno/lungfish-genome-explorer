@@ -21,7 +21,15 @@ public struct RNASeqExportSheet: Equatable, Sendable {
 
     public static func read(_ url: URL) throws -> RNASeqExportSheet {
         let name = url.lastPathComponent
-        let lines = try SalmonQuantFolderReader.tsvRows(Data(contentsOf: url), path: name).map { $0.map { $0.trimmingCharacters(in: .whitespaces) } }
+        // The sheet is the person's input, so a file that cannot be read or is not text is a refusal (exit 3) and not a failure.
+        let data: Data
+        do { data = try Data(contentsOf: url) } catch {
+            throw RNASeqExportRefusal("\(name) could not be read. \(error.localizedDescription) Check the path that --sample-sheet names.")
+        }
+        guard let text = try? SalmonQuantFolderReader.tsvRows(data, path: name) else {
+            throw RNASeqExportRefusal("\(name) could not be read, because it is not UTF-8 text. Save the sample sheet as tab-separated UTF-8 text.")
+        }
+        let lines = text.map { $0.map { $0.trimmingCharacters(in: .whitespaces) } }
         guard let header = lines.first, let key = header.firstIndex(of: "sample") ?? header.firstIndex(of: "sample_id") else {
             throw RNASeqExportRefusal("\(name) could not be read, because its first line names no sample column. A sample sheet is tab-separated, and its first line names a sample column.")
         }
