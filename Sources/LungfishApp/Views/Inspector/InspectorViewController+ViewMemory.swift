@@ -64,10 +64,14 @@ extension InspectorViewModel {
             readStyleSubsection: shownReadStyleSubsection.rawValue)
     }
 
-    /// Whether the Selected Item tab shows a selection, so a kept Selected Item tab has something to show.
+    /// Whether the Selected Item tab shows a selection, so a kept Selected Item tab has something to show: an annotation,
+    /// a variant, a read, a tree node, a sequence region or an alignment selection
+    /// (INSP-SELECTED-ITEM-TAB-IGNORES-TREE-REGION-MSA-SELECTION).
     var selectedItemShowsASelection: Bool {
-        selectedAnnotation != nil || variantSectionViewModel.hasVariantSelection
-            || readStyleSectionViewModel.selectedRead != nil
+        let selection = selectionSectionViewModel
+        return selectedAnnotation != nil || variantSectionViewModel.hasVariantSelection
+            || readStyleSectionViewModel.selectedRead != nil || selection.phylogeneticTreeSelection != nil
+            || selection.sequenceRegionSelection != nil || selection.multipleSequenceAlignmentSelection != nil
     }
 
     /// Shows the tab the person picked or kept for the item, or else the window's fallback, once the content offers it.
