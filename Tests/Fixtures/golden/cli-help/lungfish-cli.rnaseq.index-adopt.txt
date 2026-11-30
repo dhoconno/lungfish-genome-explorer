@@ -10,8 +10,9 @@ on the Linux machine, and nothing here copies one.
 USAGE: lungfish-cli rnaseq index-adopt [<options>] <result-path> --set <set> --staging-folder <staging-folder> --batch <batch>
 
 ARGUMENTS:
-  <result-path>           The folder the job returned its files to, which holds
-                          run-record.json
+  <result-path>           The sample's folder of the plan, which holds
+                          plan.json, with the files the job returned copied
+                          beside it
 
 OPTIONS:
   --set <set>             The id of the reference set the index was built from,

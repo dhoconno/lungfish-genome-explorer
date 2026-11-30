@@ -21,7 +21,7 @@ struct RNASeqIndexAdoptSubcommand: AsyncParsableCommand {
             """
     )
 
-    @Argument(help: "The folder the job returned its files to, which holds run-record.json")
+    @Argument(help: "The sample's folder of the plan, which holds plan.json, with the files the job returned copied beside it")
     var resultPath: String
 
     @Option(name: .customLong("set"), help: "The id of the reference set the index was built from, or the path of its folder")
