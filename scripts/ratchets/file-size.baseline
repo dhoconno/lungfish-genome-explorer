@@ -117,7 +117,7 @@ Sources/LungfishIO/Formats/FASTQ/ONTBarcodeData.swift 831
 Sources/LungfishIO/Formats/FASTQ/PacBioBarcodeData.swift 1011
 Sources/LungfishIO/Formats/GenBank/GenBankReader.swift 1479
 Sources/LungfishIO/Formats/Kraken/Kraken2Database.swift 951
-Sources/LungfishIO/Formats/NaoMgs/NaoMgsDatabase+Create.swift 1013
+Sources/LungfishIO/Formats/NaoMgs/NaoMgsDatabase+Create.swift 1027
 Sources/LungfishIO/Formats/Nvd/NvdDatabase.swift 906
 Sources/LungfishIO/Formats/TaxTriage/TaxTriageDatabase.swift 867
 Sources/LungfishIO/Search/ProjectUniversalSearchIndex+Indexers.swift 1246
