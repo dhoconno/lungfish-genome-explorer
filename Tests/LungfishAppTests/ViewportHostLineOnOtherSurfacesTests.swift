@@ -230,6 +230,21 @@ final class ViewportHostLineOnOtherSurfacesTests: XCTestCase {
         XCTAssertEqual(goneNext.bar.maxY, visible.maxY, accuracy: 0.5,
                        "and after the next run-loop turn, but \(goneNext.words), and one layout later \(goneLater.words)",
                        file: file, line: line)
+
+        // A resize keeps the bar below the toolbar with no line, and at the line's bottom with it.
+        window.setContentSize(NSSize(width: 900, height: 620))
+        window.layoutIfNeeded()
+        let resizedGone = nvdFirstRow(controller, viewer)
+        XCTAssertEqual(resizedGone.bar.maxY, window.contentLayoutRect.maxY, accuracy: 0.5,
+                       "after a resize with no line, the summary bar starts below the toolbar, but \(resizedGone.words)",
+                       file: file, line: line)
+        viewer.surfaceHost.showResetLine(ViewMemoryWords.viewReset)
+        window.layoutIfNeeded()
+        let resized = nvdFirstRow(controller, viewer)
+        let resizedLine = try XCTUnwrap(resized.line, "the line shows after a resize", file: file, line: line)
+        XCTAssertEqual(resized.bar.maxY, resizedLine.minY, accuracy: 0.5,
+                       "after a resize with the line, the summary bar starts at the line's bottom, but \(resized.words)",
+                       file: file, line: line)
     }
 
     func testNvdsSummaryBarFollowsTheLineThatShowsWithTheInstall() throws {
