@@ -759,6 +759,53 @@ class AppSmokeGateTests(unittest.TestCase):
             self.assertIn("still running", str(raised.exception))
             self.assertEqual(account.ended, [], "No path names a copy of the gate's own, so no app is asked to quit")
 
+    def test_guard_ends_nothing_for_a_path_that_is_not_an_app(self):
+        import app_smoke_gate
+        with tempfile.TemporaryDirectory() as temporary:
+            home = make_account_home(temporary)
+            account = EndableAccount(OWNER_DOMAINS)
+            guard = app_smoke_gate.AccountPreferencesGuard(home, GUARDED, runner=account, exit_wait=0)
+            guard.candidate_app = Path("/")
+            with self.assertRaises(EvidenceError) as raised:
+                with guard:
+                    account.running = ["com.lungfish.browser.preview"]
+            self.assertIn("still running", str(raised.exception))
+            self.assertEqual(account.ended, [], "A path that is not an app names no copy of the gate's own, so no app is asked to quit")
+
+    @unittest.skipUnless(sys.platform == "darwin", "the pattern is read by the macOS pkill")
+    def test_the_end_request_ends_only_the_copy_on_a_real_pkill(self):
+        import signal
+        import subprocess
+        import app_smoke_gate
+
+        class RealKill(EndableAccount):
+            def __call__(self, argv):
+                if argv[:2] == ["pkill", "-TERM"]:
+                    self.ended.append(argv[-1])
+                    subprocess.run(argv, check=False)
+                    self.running = []
+                    return 0, ""
+                return super().__call__(argv)
+
+        with tempfile.TemporaryDirectory() as temporary:
+            home = make_account_home(temporary)
+            copy = Path(temporary) / "cache/lungfish-app-smoke-ab12/app/Lungfish (Preview) +1.app"
+            apps = {"copy": copy,
+                    "sibling": Path(temporary) / "cache/lungfish-app-smoke-ab12-other/app/Lungfish (Preview) +1.app",
+                    "lookalike": Path(str(copy).replace(".app", "Xapp")),
+                    "installed": Path("/Applications/Lungfish Fake.app")}
+            started = {name: subprocess.Popen([str(app / "Contents/MacOS/Lungfish"), "60"], executable="/bin/sleep")
+                       for name, app in apps.items()}
+            self.addCleanup(lambda: [process.kill() for process in started.values()])
+            account = RealKill(OWNER_DOMAINS)
+            guard = app_smoke_gate.AccountPreferencesGuard(home, GUARDED, runner=account, exit_wait=0)
+            guard.candidate_app = copy
+            with guard:
+                account.running = ["com.lungfish.browser.preview"]
+            self.assertEqual(started["copy"].wait(timeout=10), -signal.SIGTERM, "The copy's process ended")
+            for name in ("sibling", "lookalike", "installed"):
+                self.assertIsNone(started[name].poll(), name + " is not the copy and keeps running")
+
     def test_termination_signal_unwinds_the_guard(self):
         import os
         import signal
