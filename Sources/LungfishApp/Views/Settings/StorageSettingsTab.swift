@@ -308,7 +308,8 @@ struct StorageSettingsTab: View {
         let shown = keptToolNames.prefix(6).joined(separator: ", ")
         let more = keptToolNames.count > 6 ? ", and \(keptToolNames.count - 6) more" : ""
         return "This deletes each database in \(previousRootPath) that the new location also holds. "
-            + "The tools there are kept until the new location holds them too: \(shown)\(more). "
+            + "The tools there stay, because the new location does not hold them yet: \(shown)\(more). "
+            + "Lungfish will not offer to remove them later, so delete the conda folder in \(previousRootPath) yourself when you no longer need it. "
             + "Other databases there are kept."
     }
 
