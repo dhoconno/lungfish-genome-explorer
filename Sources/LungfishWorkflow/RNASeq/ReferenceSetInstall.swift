@@ -165,8 +165,8 @@ package struct ReferenceSetInstall: Sendable {
         let request = ReferenceSetRequest(
             name: "\(row.species) \(row.assemblyName) \(row.annotationSource) \(row.annotationRelease)", species: row.species,
             assemblyName: row.assemblyName, assemblyAccession: row.assemblyAccession, assemblySourceURL: row.genomeURL,
-            annotationSource: row.annotationSource, annotationRelease: row.annotationRelease, genome: local[0],
-            annotation: local[1], expected: row)
+            annotationSource: row.annotationSource, annotationRelease: row.annotationRelease, annotationSourceURL: row.annotationURL,
+            genome: local[0], annotation: local[1], expected: row)
         let set = try await owner.build(request, argv: argv)
 
         try Task.checkCancellation()

@@ -64,7 +64,7 @@ An input given as a symbolic link is read and copied as the file the link names,
 | `schemaVersion` | 2, which adds `derived.countingGTF`. A set of 1 still opens (section A set written before its counting GTF), and a higher number is refused in words before the rest is read, as a result's is ([rnaseq-bundle.md](rnaseq-bundle.md)) |
 | `id`, `name`, `species` | The id above, a display name and the species |
 | `assembly` | The assembly name, accession and source URL, such as GRCh38, Mmul_10 or T2T-MFA8v1.1 (`docs/plans/2026-10-02-architecture-program.md:111`) |
-| `annotation` | The GTF's source and release, its path and sha256 |
+| `annotation` | The GTF's source and release, its path and sha256, and in a set that `rnaseq install-reference` built the address the GTF was downloaded from (`sourceURL`), as `assembly` keeps the genome's |
 | `genome` | The genome FASTA's path and sha256, and the `.lungfishref` it came from with that bundle's `md5_checksum` when it came from one |
 | `extras` | One entry a sequence the person added, with its name, kind (virus, bacterium or spike-in), path, sha256 and records, and in the deposit layout the path and sha256 of the extra's own GTF (`annotationPath`, `annotationSHA256`, kept as `extras/<name>.gtf`), each flagged not-host (`docs/plans/2026-10-02-architecture-program.md:113`). An extra's rRNA mask is its entry in `masks` and never its own features |
 | `layout` | `lge`, or `deposit` with the study it reproduces |

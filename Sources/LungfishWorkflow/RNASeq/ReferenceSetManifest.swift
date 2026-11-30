@@ -24,6 +24,9 @@ public struct ReferenceSetManifest: Codable, Sendable, Equatable {
         public var release: String
         public var path: String
         public var sha256: String
+        /// The address the GTF was downloaded from, kept by `rnaseq install-reference` as `assembly.sourceURL` keeps the genome's.
+        /// A set built from files the person gave has none, and a set written before the key reads it as nil.
+        public var sourceURL: String?
     }
 
     public struct Genome: Codable, Sendable, Equatable {

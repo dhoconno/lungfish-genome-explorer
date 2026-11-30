@@ -58,6 +58,8 @@ public struct ReferenceSetRequest: Sendable {
     public var assemblySourceURL: String?
     public var annotationSource: String
     public var annotationRelease: String
+    /// The address the GTF was downloaded from, which the manifest keeps as `annotation.sourceURL`.
+    public var annotationSourceURL: String?
     /// A FASTA, plain or gzip, or a `.lungfishref` whose genome is read and never written.
     public var genome: URL
     public var annotation: URL
@@ -71,8 +73,8 @@ public struct ReferenceSetRequest: Sendable {
 
     public init(
         name: String, species: String, assemblyName: String, assemblyAccession: String? = nil,
-        assemblySourceURL: String? = nil, annotationSource: String, annotationRelease: String, genome: URL,
-        annotation: URL, extras: [ReferenceSetExtraInput] = [], layout: ReferenceSetLayout = .lge,
+        assemblySourceURL: String? = nil, annotationSource: String, annotationRelease: String, annotationSourceURL: String? = nil,
+        genome: URL, annotation: URL, extras: [ReferenceSetExtraInput] = [], layout: ReferenceSetLayout = .lge,
         mitochondrialContigs: [String] = [], assemblyReport: URL? = nil, expected: ReferenceSetDefault? = nil
     ) {
         self.name = name
@@ -82,6 +84,7 @@ public struct ReferenceSetRequest: Sendable {
         self.assemblySourceURL = assemblySourceURL
         self.annotationSource = annotationSource
         self.annotationRelease = annotationRelease
+        self.annotationSourceURL = annotationSourceURL
         self.genome = genome
         self.annotation = annotation
         self.extras = extras
