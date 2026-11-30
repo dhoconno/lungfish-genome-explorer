@@ -140,7 +140,18 @@ extension ViewerViewController {
     /// The words a person reads when a surface did not open. They say what happened and
     /// then what to try, which `localizedDescription` alone leaves out. An error with no
     /// next step of its own gets `fallback`, and a description with no full stop gets one.
+    ///
+    /// A `CancellationError` is the memory guard's (`AppMemoryGuard`): only the guard cancels a load that is still
+    /// current, since a newer show or a clear makes the old load stale first and its route then shows nothing. Its
+    /// words name what was opening, from a headline of the form `Unable to open the <what>.`
     func surfaceFailureWords(_ headline: String, _ error: any Error, orElse fallback: String = "Select the item again.") -> String {
+        if error is CancellationError {
+            var what = "item"
+            for prefix in ["Unable to open the ", "Unable to load "] where headline.hasPrefix(prefix) {
+                what = String(headline.dropFirst(prefix.count).prefix { $0 != "." })
+            }
+            return "LGE stopped opening the \(what) because memory ran low. Close other windows or apps, then select it again."
+        }
         let localized = error as? any LocalizedError
         var what = localized?.errorDescription ?? error.localizedDescription
         if let last = what.last, !".!?".contains(last) { what += "." }
