@@ -280,21 +280,13 @@ public enum TranslationEngine {
         let threePrimeLoss: Int
     }
 
-    /// The intervals of `annotation` in transcription order.
-    ///
-    /// For an ordinary linear feature this is ascending genomic order on '+' and descending on '-', matching the
-    /// app-level rendering convention (`SequenceViewerView.codingCoordinateOrder`). `SequenceAnnotation.intervals`
-    /// is no longer force-sorted ascending by `SequenceAnnotation.init`, so for an origin-spanning feature on a
-    /// circular molecule (GenBank `join(4000..4200,1..100)`) the stored order already is the transcription
-    /// order. Sorting it in either direction would scramble it, since no single genomic direction recovers the
-    /// order across an origin wrap. `annotation.isOriginSpanning` tells the two cases apart from the interval
-    /// coordinates alone.
+    /// The intervals of `annotation` in transcription order, its reading order from the 5' part to the 3' part
+    /// (`SequenceAnnotation.readingOrderIntervals`, docs/formats/genbank-locations.md). The GenBank location text
+    /// sets it, so `complement(join(4000..4200,1..100))` reads 1..100 first. With no text, an ordinary linear
+    /// feature reads ascending on '+' and descending on '-', and a stored order that is not ascending, such as an
+    /// origin-spanning `join(4000..4200,1..100)`, already is the reading order.
     private static func transcriptionOrder(of annotation: SequenceAnnotation) -> [AnnotationInterval] {
-        if annotation.isOriginSpanning {
-            return annotation.intervals
-        }
-        let ascending = annotation.intervals.sorted { $0.start < $1.start }
-        return annotation.strand == .reverse ? ascending.reversed() : ascending
+        annotation.readingOrderIntervals
     }
 
     /// Reads every segment of `annotation`, joins the bases in transcription order and finds the frame.
