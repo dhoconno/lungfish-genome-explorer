@@ -78,7 +78,11 @@ public actor ManagedStorageCoordinator {
             try await databaseMigrator(current.databaseRootURL, validated.databaseRootURL)
             try await toolInstaller(validated.condaRootURL)
             try await verifier(validated)
-            copyDependencyReceipt(from: current, to: validated)
+            // The receipt says the tools are installed where it sits, so it moves only with them. A move whose installer
+            // brought none leaves no receipt at the new root, and the next launch plans from the disk, as on a new Mac.
+            if Self.toolsKeptByCleanup(previousRoot: current.rootURL, activeRoot: validated.rootURL, fileManager: fileManager).isEmpty {
+                copyDependencyReceipt(from: current, to: validated)
+            }
             try saveBootstrapConfig(ManagedStorageBootstrapConfig(
                 activeRootPath: validated.rootURL.path,
                 previousRootPath: borrowingPreview ? nil : current.rootURL.path,
