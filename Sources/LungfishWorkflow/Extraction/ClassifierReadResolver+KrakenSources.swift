@@ -328,9 +328,12 @@ extension ClassifierReadResolver {
         let reads = kraken2SelectionReadCount(tree: tree, taxIds: taxIds, scope: scope)
         let needed = UInt64(max(0, reads)) * extractionBytesPerFragment
         guard needed > share.limitBytes else { return }
+        // Three names say which taxa, and the rest is a count, so a selection of hundreds of taxa does not give an alert
+        // as long as the list (READID-MEM-REFUSAL-MANY-NAMES).
         let names = taxIds.sorted().map { tree.node(taxId: $0)?.name ?? "taxon \($0)" }
+        let shown = names.prefix(3).joined(separator: ", ")
         throw ClassifierExtractionError.extractionTooLargeForMemory(
-            reads: reads, taxon: names.joined(separator: ", "), neededBytes: needed,
+            reads: reads, taxon: names.count > 3 ? "\(shown) and \(names.count - 3) more" : shown, neededBytes: needed,
             physicalMemoryBytes: share.physicalMemoryBytes
         )
     }
