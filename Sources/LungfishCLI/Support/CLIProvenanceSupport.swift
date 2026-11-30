@@ -246,7 +246,17 @@ enum CLIProvenanceSupport {
                 }
                 continue
             }
-            let focusedEnvelope = envelope.focusedOnOutput(ProvenanceFileDescriptor(fileRecord: output))
+            var focusedEnvelope = envelope.focusedOnOutput(ProvenanceFileDescriptor(fileRecord: output))
+            // The steps that write this output may read only scratch copies (a paired fastp trim re-interleaves fastp's
+            // own outputs), and the focus then drops every input of the run, so the sidecar would name files that are
+            // gone and none the person gave (FASTP-TRIM-RECORD-FACTS). It keeps the run's inputs in that case.
+            let runInputPaths = Set(inputs.map { URL(fileURLWithPath: $0.path).canonicalFilePath })
+            let isRunInput = { (descriptor: ProvenanceFileDescriptor) in
+                descriptor.role == .input && runInputPaths.contains(URL(fileURLWithPath: descriptor.path).canonicalFilePath)
+            }
+            if !focusedEnvelope.files.contains(where: isRunInput) {
+                focusedEnvelope.files += envelope.files.filter(isRunInput)
+            }
             try writer.write(focusedEnvelope, toSidecar: ProvenanceRecorder.fileSidecarURL(for: outputURL))
         }
         return envelope
