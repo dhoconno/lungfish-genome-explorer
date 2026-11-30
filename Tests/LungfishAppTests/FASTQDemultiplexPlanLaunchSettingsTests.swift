@@ -97,6 +97,28 @@ final class FASTQDemultiplexPlanLaunchSettingsTests: XCTestCase {
         XCTAssertEqual(state.demultiplexAllowIndels, false, "the plan's Allow Indels did not reach the dialog")
     }
 
+    /// The request of a plan run lists the plan's Min Overlap and Allow indels beside its other settings, as the CLI's
+    /// record holds them, and lists neither for a run that set neither. At the base the map held neither, so the app's
+    /// grouped record and the batch manifest of a plan run lacked them (DEMUX-REQUEST-PARAMETERS-NO-OVERLAP).
+    func testRequestParametersListThePlansMinOverlapAndAllowIndels() {
+        func request(overlap: Int?, indels: Bool?) -> FASTQDerivativeRequest {
+            .demultiplex(
+                kitID: "truseq-single-a", customCSVPath: nil, location: "bothends", symmetryMode: nil,
+                maxDistanceFrom5Prime: 0, maxDistanceFrom3Prime: 0, errorRate: 0.15, engine: .cutadapt,
+                trimBarcodes: true, minimumOverlap: overlap, allowIndels: indels, sampleAssignments: nil, kitOverride: nil
+            )
+        }
+        let unset = [
+            "kitID": "truseq-single-a", "location": "bothends", "errorRate": "0.15", "engine": "cutadapt",
+            "trimBarcodes": "true",
+        ]
+        XCTAssertEqual(request(overlap: nil, indels: nil).batchParameters, unset)
+        XCTAssertEqual(
+            request(overlap: 5, indels: false).batchParameters,
+            unset.merging(["minimumOverlap": "5", "allowIndels": "false"]) { $1 }
+        )
+    }
+
     // MARK: - Location
 
     /// A plan at 5' End or 3' End opens the dialog on the Location picker's own tags, "fiveprime" and "threeprime". At the
