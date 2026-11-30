@@ -2,9 +2,9 @@
 // Copyright (c) 2026 Lungfish Contributors
 // SPDX-License-Identifier: MIT
 //
-// The read-time case makes each change with no row click, since a click starts the row's detail load and the NAO-MGS
-// detail load can write the sample's BAM into the result, a write older than view memory that the two classes below
-// pin and name. The kept view still holds a selected row, so the restore's own select is checked to write nothing.
+// The read-time case makes each change with no row click, since a click starts the row's detail load. The NAO-MGS
+// detail load once wrote the sample's BAM into the result, and the two classes below pin that it writes nothing. The
+// kept view still holds a selected row, so the restore's own select is checked to write nothing.
 
 import XCTest
 @testable import LungfishApp
@@ -96,44 +96,46 @@ private func showNaoMgsResult(
     return (try XCTUnwrap(driver.viewer(in: harness)), result)
 }
 
-/// Counts the calls of the viewer's materializer seam.
+/// Clicks the first taxon of a NAO-MGS result whose sample BAM is missing, waits for the missing-file note and checks
+/// that the click wrote nothing into the result (NAOMGS-VIEW-WRITES-BAM, ruling W2-ARCH R-2 fix (b)). At the base the
+/// click fell back to `NaoMgsBamMaterializer.materializeAll`, which made `bams/` and, with samtools, the sample's BAM.
 @MainActor
-final class NaoMgsMaterializerCalls {
-    var count = 0
-    func add() { count += 1 }
+private func checkATaxonClickWritesNothing(prefix: String) async throws {
+    let root = try TestTempDirectory.make(prefix: prefix)
+    defer { TestTempDirectory.cleanup(root) }
+    let project = try SafetyNetFiles.makeDirectory(root.appendingPathComponent("Views.lungfish", isDirectory: true))
+    let harness = try ViewSwitchWindowHarness()
+    defer { harness.close() }
+    let (viewer, result) = try await showNaoMgsResult(in: harness, project: project)
+    let bams = result.appendingPathComponent("bams", isDirectory: true)
+    XCTAssertFalse(FileManager.default.fileExists(atPath: bams.path), "the result holds no bams folder before the click")
+    let before = try ProjectDigest(of: result)
+
+    viewer.testSelectTaxonomyRow(0)
+    let noted = await waitUntil(budget: .lookup, pollInterval: .milliseconds(50)) {
+        viewer.miniBAMNoteLabel?.stringValue.contains("is missing from this result") == true
+    }
+    let note = viewer.miniBAMNoteLabel?.stringValue ?? ""
+    XCTAssertTrue(noted, "the click shows the missing-file note: \"\(note)\"")
+    XCTAssertFalse(note.contains("could not rebuild"), "nothing tries to rebuild the file, so the note does not say so")
+    XCTAssertFalse(FileManager.default.fileExists(atPath: bams.path), "a person's taxon click writes no bams folder")
+    XCTAssertEqual(try ProjectDigest(of: result).entries, before.entries, "a display writes nothing into a result (UX 6)")
 }
 
-/// The stand-in of `NaoMgsDetailLoadWriteConformanceTests`, run with no tool: a person's taxon click on a result with no
-/// `bams/` folder asks the materializer for the sample's BAM, the on-demand fallback of the row's detail load
-/// (`NaoMgsResultViewController` mini BAM load). The seam takes the call, so nothing is written.
+/// The stand-in of `NaoMgsDetailLoadWriteConformanceTests`, run with whatever tools the machine has: a person's taxon
+/// click on a result with no `bams/` folder shows the missing-file note and writes nothing.
 @MainActor
 final class NaoMgsDetailLoadWriteTests: XCTestCase {
-    func testAPersonsTaxonClickAsksTheMaterializerForTheSamplesBam() async throws {
-        let root = try TestTempDirectory.make(prefix: "NaoMgsDetailLoadWrite")
-        defer { TestTempDirectory.cleanup(root) }
-        let project = try SafetyNetFiles.makeDirectory(root.appendingPathComponent("Views.lungfish", isDirectory: true))
-        let harness = try ViewSwitchWindowHarness()
-        defer { harness.close() }
-        let (viewer, result) = try await showNaoMgsResult(in: harness, project: project)
-        let calls = NaoMgsMaterializerCalls()
-        viewer.testMaterializationHook = { _ in await calls.add() }
-
-        viewer.testSelectTaxonomyRow(0)
-        let asked = await waitUntil(budget: .lookup, pollInterval: .milliseconds(25)) { calls.count > 0 }
-        XCTAssertTrue(asked, "a person's taxon click asks the materializer for the sample's BAM")
-        let bams = result.appendingPathComponent("bams", isDirectory: true)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: bams.path), "the stand-in writes nothing")
+    func testAPersonsTaxonClickShowsTheMissingNoteAndWritesNothing() async throws {
+        try await checkATaxonClickWritesNothing(prefix: "NaoMgsDetailLoadWrite")
     }
 }
 
-/// The write itself, with the managed samtools: a person's taxon click on a NAO-MGS result with no `bams/` folder
-/// writes `bams/<sample>.bam` and its index into the result. `NaoMgsResultViewController`'s mini BAM load falls back to
-/// `NaoMgsBamMaterializer.materializeAll`, which makes the folder (`NaoMgsBamMaterializer.swift`, `bamsDir`). It was in
-/// the code before view memory, and the restore never reaches it. Filed for the manager as a detail load that writes
-/// into a result (UX 6).
+/// The same click with the managed samtools, which at the base let the fallback write `bams/<sample>.bam` and its
+/// index into the result. Run it with `LUNGFISH_REQUIRE_TOOLS=1` so it cannot skip.
 @MainActor
 final class NaoMgsDetailLoadWriteConformanceTests: XCTestCase {
-    func testAPersonsTaxonClickWritesTheSamplesBamIntoTheResult() async throws {
+    func testAPersonsTaxonClickWritesNothingIntoTheResult() async throws {
         guard NaoMgsResultViewController.naomgsLocateSamtools() != nil else {
             if ProcessInfo.processInfo.environment["LUNGFISH_REQUIRE_TOOLS"] == "1" {
                 XCTFail("LUNGFISH_REQUIRE_TOOLS=1 and the managed samtools is not installed")
@@ -141,19 +143,6 @@ final class NaoMgsDetailLoadWriteConformanceTests: XCTestCase {
             }
             throw XCTSkip("needs the managed samtools; NaoMgsDetailLoadWriteTests is the stand-in")
         }
-        let root = try TestTempDirectory.make(prefix: "NaoMgsDetailLoadWriteConformance")
-        defer { TestTempDirectory.cleanup(root) }
-        let project = try SafetyNetFiles.makeDirectory(root.appendingPathComponent("Views.lungfish", isDirectory: true))
-        let harness = try ViewSwitchWindowHarness()
-        defer { harness.close() }
-        let (viewer, result) = try await showNaoMgsResult(in: harness, project: project)
-        let bams = result.appendingPathComponent("bams", isDirectory: true)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: bams.path), "the result holds no bams folder before the click")
-
-        viewer.testSelectTaxonomyRow(0)
-        let applied = await waitUntil(budget: .lookup, pollInterval: .milliseconds(50)) { !viewer.testAppliedFallbackWrites.isEmpty }
-        XCTAssertTrue(applied, "the detail load materialized the sample's BAM and showed it")
-        let written = (try? FileManager.default.contentsOfDirectory(atPath: bams.path))?.sorted() ?? []
-        XCTAssertTrue(written.contains { $0.hasSuffix(".bam") }, "a person's taxon click writes the sample's BAM into the result: \(written)")
+        try await checkATaxonClickWritesNothing(prefix: "NaoMgsDetailLoadWriteConformance")
     }
 }
