@@ -154,6 +154,12 @@ struct RNASeqPlanSheet: View {
             .accessibilityIdentifier("rnaseq-plan-chain")
             Spacer()
         }
+        Text(model.chainCaption)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.leading, RNASeqImportLayout.labelWidth + 8)
+            .accessibilityIdentifier("rnaseq-plan-chain-words")
     }
 
     private var bundlesSummary: String {

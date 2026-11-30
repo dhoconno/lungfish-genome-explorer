@@ -110,6 +110,22 @@ final class RNASeqPlanSheetModel {
         "salmon", "star-salmon", "star-salmon-errormodel", "star-2.7.11b-genecounts", "star-2.7.3a-genecounts",
         "star-2.7.11b-featurecounts",
     ]
+    /// What each chain counts and the index it needs, from the help of `rnaseq quant --chain` in the app's terms. A STAR chain
+    /// pins the STAR index of its version, which an earlier run built on the Linux machine and left in the staging folder. A
+    /// test holds one entry for each id of `chains`.
+    static let chainWords: [String: String] = [
+        "salmon": "Counts the reads with salmon, on the salmon index this Mac published for the set.",
+        "star-salmon": "Maps with STAR 2.7.11b, then counts STAR's transcriptome alignments with salmon." + starIndexWords("2.7.11b"),
+        "star-salmon-errormodel": "The same as star-salmon, with salmon's --errorModel added." + starIndexWords("2.7.11b"),
+        "star-2.7.11b-genecounts": "Counts genes with the GeneCounts of STAR 2.7.11b." + starIndexWords("2.7.11b"),
+        "star-2.7.3a-genecounts": "Counts genes with the GeneCounts of STAR 2.7.3a." + starIndexWords("2.7.3a"),
+        "star-2.7.11b-featurecounts": "Counts exons with featureCounts on the alignments of STAR 2.7.11b." + starIndexWords("2.7.11b"),
+    ]
+
+    private static func starIndexWords(_ version: String) -> String {
+        " It needs the STAR \(version) index of the set, which an earlier run built on the Linux machine and left in the staging folder."
+    }
+
     /// The `--tenx-filter` values of `rnaseq solo-plan`.
     static let tenXFilters = ["mkgtf-3.0.0", "gencode-2020-A"]
     /// The CPUs a job asks for when `--request-cpus` is left out, which the help of both commands states.
@@ -184,6 +200,8 @@ final class RNASeqPlanSheetModel {
 
     /// The words under the 10x preset: what it counts, from the plan's own record line.
     var presetWords: String { RNASeqPlanWords.presetWords(preset) }
+    /// The words under the Chain pop-up: what the chosen chain counts and the index it needs. No chain is the command's salmon.
+    var chainCaption: String { Self.chainWords[chain ?? "salmon"] ?? "" }
     /// The words under the 10x barcode list: its source.
     var barcodeListWords: String { RNASeqPlanWords.barcodeListWords(preset: preset, supplied: barcodeList) }
 
