@@ -156,6 +156,62 @@ final class FlyeProfileSelectorTests: XCTestCase {
         XCTAssertNil(selection.readQuality)
     }
 
+    // MARK: - Reads that carry no quality scores (ASSEMBLY-CAPTION-PLACEHOLDER-Q, ruling BIO-c)
+
+    /// When nothing was measured, the run record says why the catalog default was preselected, so it reads "because"
+    /// where a measurement reads "from" (FLYE-BASIS-WORDS-UNMEASURED). The caption keeps its words.
+    func testTheBasisSaysWhyWhenNothingWasMeasured() {
+        let selection = FlyeProfileSelector.selection(readQuality: nil, basis: .bundleStatistics)
+        XCTAssertEqual(
+            selection.provenanceBasis(appliedProfileID: nil),
+            "nano-hq preselected because read quality could not be measured"
+        )
+        XCTAssertEqual(
+            selection.provenanceBasis(appliedProfileID: "nano-raw"),
+            "nano-raw chosen by the user; nano-hq was preselected because read quality could not be measured"
+        )
+    }
+
+    /// One score of Q2 or below on every base is the placeholder that reads with no scores carry, not a measured Q2. The
+    /// profile stays Nano Raw, the more tolerant mode for reads of unknown quality, and the words say the reads carry no
+    /// quality scores.
+    func testABundleWhoseStatisticsHoldOnePlaceholderScoreCarriesNoQualityScores() async throws {
+        let bundle = tempDir.appendingPathComponent("flat-q2.lungfishfastq", isDirectory: true)
+        try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
+        let reads = try writeFASTQ(named: "flat-q2.lungfishfastq/reads.fastq", qualityCharacter: "#", readCount: 20)
+        FASTQMetadataStore.save(
+            PersistedFASTQMetadata(computedStatistics: makeStatistics(meanQuality: 2, histogram: [2: 4_000])),
+            for: reads
+        )
+
+        for input in [bundle, reads] {
+            let selection = await FlyeProfileSelector.select(forInputURL: input)
+            XCTAssertEqual(selection.profileID, "nano-raw", "profile for \(input.lastPathComponent)")
+            XCTAssertEqual(selection.caption, "Nano Raw preselected: the reads carry no quality scores.")
+            XCTAssertEqual(
+                selection.provenanceBasis(appliedProfileID: nil),
+                "nano-raw preselected because the reads carry no quality scores"
+            )
+            XCTAssertEqual(
+                selection.provenanceBasis(appliedProfileID: "nano-hq"),
+                "nano-hq chosen by the user; nano-raw was preselected because the reads carry no quality scores"
+            )
+        }
+    }
+
+    /// Reads with no stored statistics are sampled, and the sampled reads follow the same rule: Q2 on every sampled
+    /// base is no measurement. Q3 is a called score and is measured.
+    func testSampledReadsThatHoldOnePlaceholderScoreCarryNoQualityScores() async throws {
+        let flat = try writeFASTQ(named: "sampled-q2.fastq", qualityCharacter: "#", readCount: 20)
+        let selection = await FlyeProfileSelector.select(forInputURL: flat)
+        XCTAssertEqual(selection.profileID, "nano-raw")
+        XCTAssertEqual(selection.caption, "Nano Raw preselected: the reads carry no quality scores.")
+
+        let q3 = try writeFASTQ(named: "sampled-q3.fastq", qualityCharacter: "$", readCount: 20)
+        let measured = await FlyeProfileSelector.select(forInputURL: q3)
+        XCTAssertEqual(measured.caption, "Nano Raw preselected: median read quality Q3 from the first 20 reads.")
+    }
+
     // MARK: - Helpers
 
     private func writeFASTQ(named name: String, qualityCharacter: Character, readCount: Int) throws -> URL {
