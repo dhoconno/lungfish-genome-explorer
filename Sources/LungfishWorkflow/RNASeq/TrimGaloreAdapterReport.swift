@@ -35,11 +35,16 @@ package struct TrimGaloreAdapterReport: Sendable, Equatable {
     package let adapters: [Adapter]?
     /// `parameters.adapters_r2`, empty when the call set none.
     package let read2: [Adapter]
+    /// Whether the call was paired, from the report's `mode`. A paired call that sets no read 2 adapter cuts read 2 at the
+    /// read 1 adapter (the BIO-b measure of Trim Galore 2.3.0, row TRIMGALORE-READ2-ADAPTER-NONE-WORDS).
+    package let paired: Bool
     /// `parameters.length_cutoff`.
     package let lengthCutoff: Int?
     package let detection: Detection
 
     package static let notRecorded = "Not recorded"
+    /// The read 2 line of a paired call that sets no read 2 adapter of its own.
+    package static let read2UsesRead1 = "none set (read 2 uses the read 1 adapter)"
     package static let unreadable = "Not recorded (Trim Galore wrote no readable JSON trimming report for this call)"
 
     /// Reads a call's JSON reports, the read 1 report first, and the text of its console.
@@ -53,8 +58,8 @@ package struct TrimGaloreAdapterReport: Sendable, Equatable {
         let parameters = json?["parameters"] as? [String: Any] ?? [:]
         return TrimGaloreAdapterReport(
             version: json?["trim_galore_version"] as? String, adapters: json == nil ? nil : adapterList(parameters["adapters"]),
-            read2: adapterList(parameters["adapters_r2"]), lengthCutoff: parameters["length_cutoff"] as? Int,
-            detection: detection(in: console))
+            read2: adapterList(parameters["adapters_r2"]), paired: (json?["mode"] as? String) == "paired-end",
+            lengthCutoff: parameters["length_cutoff"] as? Int, detection: detection(in: console))
     }
 
     /// Reads the JSON reports a call wrote into `folder`, its `-o` folder, and the text of its console.
@@ -108,15 +113,16 @@ extension TrimGaloreAdapterReport {
         }
     }
 
-    /// The trim step's lines: the sentence, the adapter's name and sequence, the read 2 adapter ("none" when empty), the
-    /// length cutoff and the console line as written (ruling BIO-PLAN-ADAPTER item 4).
+    /// The trim step's lines: the sentence, the adapter's name and sequence, the read 2 adapter ("none" when empty, and the
+    /// words of `read2UsesRead1` for a paired call), the length cutoff and the console line as written (ruling
+    /// BIO-PLAN-ADAPTER item 4).
     package var lines: [String: ParameterValue] {
         var lines: [String: ParameterValue] = ["adapter": .string(sentence)]
         if let adapters {
             lines["adapterName"] = .string(adapters.isEmpty ? "none" : adapters.map { $0.name ?? Self.notRecorded }.joined(separator: " and "))
             lines["adapterSequence"] = .string(adapters.isEmpty ? "none" : adapters.map(\.sequence).joined(separator: " and "))
             let read2Words = read2.map { adapter in adapter.name.map { "\($0) \(adapter.sequence)" } ?? adapter.sequence }
-            lines["adapterRead2"] = .string(read2.isEmpty ? "none" : read2Words.joined(separator: " and "))
+            lines["adapterRead2"] = .string(read2.isEmpty ? (paired ? Self.read2UsesRead1 : "none") : read2Words.joined(separator: " and "))
             lines["lengthCutoff"] = lengthCutoff.map(ParameterValue.integer) ?? .string(Self.notRecorded)
         }
         switch detection {
@@ -146,7 +152,7 @@ extension TrimGaloreAdapterReport {
                   case .string(let name)? = step.resolvedOptions["adapterName"],
                   case .string(let sequence)? = step.resolvedOptions["adapterSequence"] else { continue }
             var adapter = name == notRecorded ? "the adapter \(sequence)" : "the \(name) adapter \(sequence)"
-            if case .string(let read2)? = step.resolvedOptions["adapterRead2"], read2 != "none" {
+            if case .string(let read2)? = step.resolvedOptions["adapterRead2"], read2 != "none", read2 != read2UsesRead1 {
                 adapter += " with the read 2 adapter \(read2)"
             }
             if let at = groups.firstIndex(where: { $0.adapter == adapter }) {
