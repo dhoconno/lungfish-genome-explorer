@@ -337,6 +337,8 @@ final class SalmonPlanTests: XCTestCase {
             + "node may hold the job. LGE took your figure, since an index with no decoys may need less.")
         XCTAssertNotNil(try SalmonPlanSubmit.figures(for: manifest, made: made, memoryMiB: 5_684).warning)
         XCTAssertNil(try SalmonPlanSubmit.figures(for: manifest, made: made, memoryMiB: 5_685).warning, "5,685 MiB holds the peak")
+        XCTAssertNil(try SalmonPlanSubmit.figures(for: manifest, made: made, memoryMiB: Int64.max).warning,
+                     "a huge request is taken with no crash and no warning")
         XCTAssertNil(try SalmonPlanSubmit.figures(for: manifest, made: made).warning, "the rule asks 8,192 MiB")
         XCTAssertNil(try SalmonPlanSubmit.figures(for: set.manifest, made: made, memoryMiB: 1, cpus: 8, diskGiB: 1).warning,
                      "a genome with no measured peak has nothing to warn of")
