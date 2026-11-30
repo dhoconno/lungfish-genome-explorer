@@ -193,6 +193,21 @@ final class GenBankLocationModelTests: XCTestCase {
         XCTAssertEqual(translate(cds, from: Self.linear), "PP")
     }
 
+    /// TRANSLATE-MIXED-STRAND-CDS, the loss on a turned part: a read that starts at base 3 cuts the low end of
+    /// complement(2..4), which is that part's 3' end. That is a hole before 7..9, so there is no protein. The base
+    /// took the cut as a 5' loss, moved the frame and gave `P`.
+    func testCase5AMixedStrandCDSCutAtTheTurnedPartsLowEndHasNoProtein() throws {
+        let cds = try readFeature(
+            "join(complement(2..4),7..9)", key: "CDS", qualifiers: ["/codon_start=1"], circular: false
+        )
+        let result = TranslationEngine.translateCDS(annotation: cds, segmentProvider: { start, end in
+            let from = max(start, 2)
+            guard from < end else { return nil }
+            return Self.bases(Self.linear, from, end).map { TranslationEngine.SegmentRead(start: from, sequence: $0) }
+        })
+        XCTAssertNil(result?.protein)
+    }
+
     // MARK: - X1-4: the reader
 
     /// STR-LANDING 2, the reader: `/codon_start` goes on 1..6, the 5' part of `complement(join(15..20,1..6))`.
