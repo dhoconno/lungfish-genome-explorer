@@ -30,10 +30,17 @@ enum AnnotationDrawerIndexHandoff {
     static let noIndexYetWords = "No annotations to show for this view."
 
     /// The words for a bundle whose annotation table could not be built. They offer no Retry button, since
-    /// reopening the bundle is what builds the index again.
-    static func noIndexWords(bundleName: String) -> String {
-        "The annotation table could not be built for \(bundleName), because its annotation database is missing "
-            + "or cannot be read. Reopen the bundle, and if this repeats, import its annotations again."
+    /// reopening the bundle is what builds the index again. A database a newer version of Lungfish made is fixed by an
+    /// update and not by an import, so when every track not in the table is such a database the words say only that, and
+    /// when some are the words add the update remedy after the import remedy.
+    static func noIndexWords(bundleName: String, missing: [AnnotationTrackInfo] = [], newer: Set<String> = []) -> String {
+        let lead = "The annotation table could not be built for \(bundleName), because its annotation database "
+        let update = AnnotationDatabase.LeftOutWords.updateRemedy
+        if !missing.isEmpty, missing.allSatisfy({ newer.contains($0.id) }) {
+            return lead + "was made by a newer version of Lungfish. " + update
+        }
+        let words = lead + "is missing or cannot be read. Reopen the bundle, and if this repeats, import its annotations again."
+        return missing.contains { newer.contains($0.id) } ? words + " " + update : words
     }
 
     /// Whether the build ended with no table to show. A listed track's annotations are not in the table
@@ -58,8 +65,16 @@ enum AnnotationDrawerIndexHandoff {
 
     /// One line for a track whose annotations are not in the table.
     static func trackNotInTableLine(_ track: AnnotationTrackInfo) -> String {
+        trackNotInTableLine(track, madeByNewerVersion: false)
+    }
+
+    /// One line for a track whose annotations are not in the table, with its cause when its database was made by a newer
+    /// version of Lungfish.
+    static func trackNotInTableLine(_ track: AnnotationTrackInfo, madeByNewerVersion newer: Bool) -> String {
         guard track.databasePath == nil else {
-            return AnnotationDatabase.LeftOutTrack(id: track.id, name: track.name).line(notIn: "table")
+            return AnnotationDatabase.LeftOutTrack(
+                id: track.id, name: track.name, madeByNewerVersion: newer ? true : nil
+            ).line(notIn: "table")
         }
         let count = track.featureCount ?? 0
         return "\(track.name): this bundle has no annotation database for its \(count.formatted()) "
@@ -67,11 +82,17 @@ enum AnnotationDrawerIndexHandoff {
     }
 
     /// The last line under the track lines of a drawer that shows the tracks that did open. Reopening the bundle can
-    /// bring back a database that could not be read, but it cannot add one that was never built.
-    static func tracksNotInTableRemedy(for tracks: [AnnotationTrackInfo]) -> String {
-        tracks.contains { $0.databasePath != nil }
+    /// bring back a database that could not be read, but it cannot add one that was never built. No import fixes a database
+    /// a newer version of Lungfish made, which an update fixes, so those tracks (`newer`, by id) get the update remedy,
+    /// after the import remedy of the others.
+    static func tracksNotInTableRemedy(for tracks: [AnnotationTrackInfo], newer: Set<String> = []) -> String {
+        let others = tracks.filter { !newer.contains($0.id) }
+        let importWords = others.contains { $0.databasePath != nil }
             ? "Reopen the bundle, and if this repeats, import those annotations again."
             : "Import those annotations again."
+        guard others.count < tracks.count else { return importWords }
+        let update = AnnotationDatabase.LeftOutWords.updateRemedy
+        return others.isEmpty ? update : importWords + " " + update
     }
 
     /// The most tracks a foot line or the no-index words name. A bundle that lists more names the first three and counts
@@ -79,8 +100,8 @@ enum AnnotationDrawerIndexHandoff {
     private static let maximumTrackLines = 3
 
     /// One line for each track that is not in the table, up to three, and one line that counts the rest.
-    static func trackLines(for missing: [AnnotationTrackInfo]) -> [String] {
-        var lines = missing.prefix(maximumTrackLines).map(trackNotInTableLine)
+    static func trackLines(for missing: [AnnotationTrackInfo], newer: Set<String> = []) -> [String] {
+        var lines = missing.prefix(maximumTrackLines).map { trackNotInTableLine($0, madeByNewerVersion: newer.contains($0.id)) }
         let rest = missing.count - maximumTrackLines
         if rest > 0 {
             lines.append(rest == 1 ? "And 1 more track is not in this table either." : "And \(rest) more tracks are not in this table either.")
@@ -89,9 +110,9 @@ enum AnnotationDrawerIndexHandoff {
     }
 
     /// The words at the foot of a drawer that shows the tracks that did open, or nil when every listed track opened.
-    static func missingTracksWords(for missing: [AnnotationTrackInfo]) -> String? {
+    static func missingTracksWords(for missing: [AnnotationTrackInfo], newer: Set<String> = []) -> String? {
         guard !missing.isEmpty else { return nil }
-        return (trackLines(for: missing) + [tracksNotInTableRemedy(for: missing)]).joined(separator: "\n")
+        return (trackLines(for: missing, newer: newer) + [tracksNotInTableRemedy(for: missing, newer: newer)]).joined(separator: "\n")
     }
 
     /// Marks the track lines of a drawer whose table shows the tracks that did open, at the foot of the drawer.
@@ -251,15 +272,18 @@ extension ViewerViewController {
     private func refreshAnnotationIndexNotice(for index: AnnotationSearchIndex, bundle: ReferenceBundle?) {
         guard let drawer = annotationDrawerView else { return }
         let missing = bundle.map { AnnotationDrawerIndexHandoff.tracksNotInTable(index, bundle: $0) } ?? []
+        let newer = Set(index.leftOutAnnotationTracks.filter { $0.madeByNewerVersion == true }.map(\.id))
         guard let bundle, AnnotationDrawerIndexHandoff.endedWithNoIndex(index, bundle: bundle) else {
             AnnotationDrawerIndexHandoff.setNotice(nil, in: drawer)
-            AnnotationDrawerIndexHandoff.setMissingTracksNotice(AnnotationDrawerIndexHandoff.missingTracksWords(for: missing), in: drawer)
+            AnnotationDrawerIndexHandoff.setMissingTracksNotice(
+                AnnotationDrawerIndexHandoff.missingTracksWords(for: missing, newer: newer), in: drawer
+            )
             return
         }
         AnnotationDrawerIndexHandoff.setMissingTracksNotice(nil, in: drawer)
         AnnotationDrawerIndexHandoff.setNotice(
-            ([AnnotationDrawerIndexHandoff.noIndexWords(bundleName: bundle.manifest.name)]
-                + AnnotationDrawerIndexHandoff.trackLines(for: missing)).joined(separator: "\n"),
+            ([AnnotationDrawerIndexHandoff.noIndexWords(bundleName: bundle.manifest.name, missing: missing, newer: newer)]
+                + AnnotationDrawerIndexHandoff.trackLines(for: missing, newer: newer)).joined(separator: "\n"),
             in: drawer
         )
     }
