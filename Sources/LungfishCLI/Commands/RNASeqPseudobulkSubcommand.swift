@@ -100,7 +100,7 @@ struct RNASeqPseudobulkSubcommand: AsyncParsableCommand {
         try Task.checkCancellation()
         if cellMap != nil { notes(.warning, RNASeqPseudobulk.selectionWords) }
         let cells = summed.kept.reduce(0) { $0 + $1.cells }
-        return "Summed \(cells) cells into \(summed.kept.count) groups of \(name)"
+        return "Summed \(cells) cells into \(summed.kept.count) group\(summed.kept.count == 1 ? "" : "s") of \(name)"
     }
 
     /// Refuses a `--cell-map` other than the cell map that the `--labels` table's own record names (CM-SELECT-CLI-SWIFT

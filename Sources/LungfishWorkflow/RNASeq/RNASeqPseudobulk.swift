@@ -58,7 +58,7 @@ public enum RNASeqPseudobulk {
     }
 
     public static func droppedWords(_ group: Group) -> String {
-        "Group \(group.sample) \(group.label) holds \(group.cells) cells, under \(minimumCells), and is left out."
+        "Group \(group.sample) \(group.label) holds \(group.cells) \(group.cells == 1 ? "cell" : "cells"), under \(minimumCells), and is left out."
     }
 
     public static func unlabelledWords(_ cells: Unlabelled) -> String {
