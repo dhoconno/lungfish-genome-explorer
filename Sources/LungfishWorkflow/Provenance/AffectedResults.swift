@@ -600,8 +600,8 @@ public enum AffectedResults {
         // names, wrote a built-in dual kit's rows on two lines into gzip outputs. 794ae5bff writes them plain and gzips after.
         AffectedResultRow(
             backlogID: "DEMUX-SHARED-NAME-GZIP", kinds: [.fastqDemultiplexSharedNameGzip], firstBuild: 4192, lastBuild: 13764,
-            sentence: "This run searched for pairs of barcodes, or for two rows of a Custom Definition that share a name, and the "
-                + "build that ran it could leave out all the reads of a sample without a warning and count only the reads it kept.",
+            sentence: "This run searched for pairs of barcodes, or used a Custom Definition with two rows of the same name, and "
+                + "the build that ran it could leave out all the reads of a sample without a warning and count only the reads it kept.",
             whatToDo: demultiplexRunAgainAndRedo,
             fixCommit: "794ae5bff"
         ),

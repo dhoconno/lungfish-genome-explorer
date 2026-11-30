@@ -48,8 +48,8 @@ final class AffectedResultsDEMUXSHAREDNAMEGZIPTests: XCTestCase {
         XCTAssertTrue(AffectedResults.publishedReleases.contains(.init("2026.11.12", 13764)))
         // DEMUX-SHARED-NAME-ROUTES-NOT-NAMED (BIO-a): the row also holds a single-index Custom Definition whose rows share a
         // name, so the sentence names that case too.
-        XCTAssertEqual(row.sentence, "This run searched for pairs of barcodes, or for two rows of a Custom Definition that "
-                       + "share a name, and the build that ran it could leave out all the reads of a sample without a warning "
+        XCTAssertEqual(row.sentence, "This run searched for pairs of barcodes, or used a Custom Definition with two rows of the "
+                       + "same name, and the build that ran it could leave out all the reads of a sample without a warning "
                        + "and count only the reads it kept.")
         // DEMUX-AFFECTED-NO-REDO-DOWNSTREAM: what was made from a sample file that lost its reads stays wrong.
         XCTAssertEqual(row.whatToDo, "Run it again in this version, then redo what was made from its sample files, such "
