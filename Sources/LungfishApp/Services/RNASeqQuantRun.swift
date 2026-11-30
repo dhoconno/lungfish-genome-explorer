@@ -28,7 +28,10 @@ struct RNASeqQuantRunRequest: Sendable, Equatable {
     var trim: Bool
     var polyGTrimming: Bool
     /// The result's name, which `--name` gives it. A request that is given none names the command's own default.
-    var name: String = "RNA-seq counts"
+    var name: String = RNASeqQuantRunRequest.defaultName
+
+    /// The name `lungfish-cli rnaseq quant` gives a result when it is passed none, which the pane's name starts with.
+    static let defaultName = "RNA-seq counts"
 
     /// The argv after the binary name. This one array runs, shows in the Operations row and parses back through the
     /// real subcommand. Every setting is named, so the recorded command keeps its meaning if a default changes.

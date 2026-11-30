@@ -87,6 +87,8 @@ final class RNASeqQuantDialogModel {
     var decoys: RNASeqQuantRunRequest.Decoys = .genome
     var trim = false
     var polyGTrimming = false
+    /// The result's name, which the request passes as `--name`.
+    var name = RNASeqQuantRunRequest.defaultName
 
     func refreshSets(storageRoot: URL = ManagedStorageConfigStore().currentLocation().rootURL) {
         availableSets = RNASeqQuantReferenceSets.choices(storageRoot: storageRoot)
@@ -132,6 +134,7 @@ final class RNASeqQuantDialogModel {
             return "This reference set has no salmon index for k \(k) \(decoys == .genome ? "with" : "without") genome decoys. "
                 + "Choose k 31 with genome decoys, or download the set again in Plugin Manager, which builds that index."
         }
+        if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "Give the result a name." }
         return nil
     }
 
@@ -140,7 +143,8 @@ final class RNASeqQuantDialogModel {
               let projectURL, let referenceSetID else { return nil }
         return RNASeqQuantRunRequest(
             bundleURLs: Self.bundleURLs(from: inputs), projectURL: projectURL, setID: referenceSetID,
-            k: k, decoys: decoys, trim: trim, polyGTrimming: trim && polyGTrimming)
+            k: k, decoys: decoys, trim: trim, polyGTrimming: trim && polyGTrimming,
+            name: name.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 }
 
@@ -179,6 +183,10 @@ private struct RNASeqQuantSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
+            group("Name") {
+                TextField("Name of the result", text: $model.name)
+                    .accessibilityIdentifier("rnaseq-quant-name")
+            }
             group("Reference set") {
                 if model.availableSets.isEmpty {
                     Text(RNASeqQuantDefaults.noSetMessage).font(.body)
