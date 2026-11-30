@@ -372,8 +372,9 @@ final class DemultiplexDualOffsetShiftTests: XCTestCase {
     // MARK: - Paired input
 
     /// An interleaved file of two fragments whose first mate of fragment 1 two rows fit with no error at 3/3 and e 0: the
-    /// run ends, every record is in one place, and the count names the one record the check set aside (BIO review of
-    /// DEMUX-DUAL-OFFSET-SHIFT, SF3). Where the fragment lands is the mate pass's call, and the test prints it.
+    /// run ends and every record is in one place (BIO review of DEMUX-DUAL-OFFSET-SHIFT, SF3). The mate pass puts fragment 1
+    /// in X-1 by its second mate, so Unassigned is empty, and a paired run names no `ambiguousReads`, which the check
+    /// counts per mate before the mate pass (DEMUX-PAIRED-AMBIGUOUS-COUNT, BIO-a L2; it named 1 before).
     func testAnInterleavedFragmentWhoseFirstMateTiesRunsToTheEndAndCountsItsRecords() async throws {
         let clean = Self.fillers(Self.x1x5).filter { $0.name.hasPrefix("X-1|F3-") }.map(\.sequence)
         let reads: [Read] = [
@@ -394,6 +395,8 @@ final class DemultiplexDualOffsetShiftTests: XCTestCase {
         XCTAssertEqual(Set(places).count, places.count, "no record is in two places")
         XCTAssertEqual(outcome.placed.values.map(\.count).reduce(0, +) + outcome.unassignedCount, 4)
         XCTAssertEqual(outcome.wrong, [])
-        XCTAssertEqual(outcome.ambiguous, "1")
+        XCTAssertEqual(outcome.row(of: "X-1|pair-1/1"), "X-1", "the tied mate goes with its fragment")
+        XCTAssertEqual(outcome.unassignedCount, 0)
+        XCTAssertEqual(outcome.ambiguous, "none", "no read went to Unassigned")
     }
 }
