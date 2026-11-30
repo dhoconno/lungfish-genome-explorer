@@ -233,6 +233,8 @@ extension SidebarViewController: NSMenuDelegate {
             return
         }
 
+        guard canWriteSidebarProjectOutputs(workflowName: "Bundle merge", targetURL: destinationDirectory) else { return }
+
         let alert = NSAlert()
         alert.messageText = "Merge into New Bundle"
         alert.informativeText = Self.mergeDialogInformativeText(for: mergeKind)
@@ -252,6 +254,8 @@ extension SidebarViewController: NSMenuDelegate {
 
             Task { @MainActor [weak self] in
                 guard let self else { return }
+                // Another writer may have taken the lock while the sheet was up.
+                guard self.canWriteSidebarProjectOutputs(workflowName: "Bundle merge", targetURL: destinationDirectory) else { return }
 
                 do {
                     let mergedURL: URL
