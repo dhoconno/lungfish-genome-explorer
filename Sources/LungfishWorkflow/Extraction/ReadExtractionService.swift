@@ -86,15 +86,16 @@ public actor ReadExtractionService {
     /// carry placeholder scores (`counted`, a bundle when any of its inputs does) and those whose reads do not (`measured`).
     package static func scoreOrigins(of inputs: [URL], looseFilesAreMeasured: Bool) -> (counted: [String], measured: [String]) {
         var isCounted: [String: Bool] = [:]
-        var names: [String] = []
+        var keys: [String] = []
         for input in inputs {
             let bundle = SequenceInputResolver.enclosingFASTQBundleURL(for: input)
             guard bundle != nil || looseFilesAreMeasured else { continue }
-            let name = (bundle ?? input).lastPathComponent
-            if isCounted[name] == nil { names.append(name) }
-            isCounted[name] = isCounted[name] == true || FASTQQualityScoreOrigin.readsCarryPlaceholderScores(fastqURL: input)
+            let key = (bundle ?? input).standardizedFileURL.path
+            if isCounted[key] == nil { keys.append(key) }
+            isCounted[key] = isCounted[key] == true || FASTQQualityScoreOrigin.readsCarryPlaceholderScores(fastqURL: input)
         }
-        return (names.filter { isCounted[$0] == true }, names.filter { isCounted[$0] != true })
+        let name = { (key: String) in URL(fileURLWithPath: key).lastPathComponent }
+        return (keys.filter { isCounted[$0] == true }.map(name), keys.filter { isCounted[$0] != true }.map(name))
     }
 
     /// The refusal of an extraction from reads built from sequence counts together with reads whose scores were measured, or
