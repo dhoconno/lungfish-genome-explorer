@@ -156,7 +156,6 @@ final class GenBankLocationModelTests: XCTestCase {
                 "codon_start": AnnotationQualifier("2"),
             ]
         )
-        XCTExpectFailure("X1-3: the base reads the parts in stored order and takes the phase of 15..20")
         XCTAssertEqual(translate(cds, from: Self.circular), "*NG")
     }
 
