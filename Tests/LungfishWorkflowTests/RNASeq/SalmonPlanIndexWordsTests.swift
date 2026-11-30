@@ -21,6 +21,9 @@ final class SalmonPlanIndexWordsTests: XCTestCase {
             XCTAssertTrue(words.contains("which uses this Mac's salmon, check that the index it names is "
                 + "salmon-2.11.0-k31-genome-decoys, then write the plan again."), words)
             XCTAssertTrue(words.contains("lungfish-cli rnaseq index --set set-0123456789ab"), words)
+            // The next step when this Mac's salmon is not the image's (review W3-2 SF-1).
+            XCTAssertTrue(words.contains("If it names another folder, this Mac's salmon is not salmon 2.11.0, and no plan of this "
+                + "image can be written until it is."), words)
         }
     }
 }
