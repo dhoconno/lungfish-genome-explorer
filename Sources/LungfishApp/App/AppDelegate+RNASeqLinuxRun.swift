@@ -75,7 +75,7 @@ struct CLIRNASeqPlanRunner: RNASeqPlanCommandRunning {
         let outcome = await CLIProcessLauncher.run(
             spec,
             cancellation: cancellation,
-            onStdoutLine: { _ in },
+            onStdoutLine: { log($0) },
             onStderrLine: { log($0) }
         )
         switch outcome {
