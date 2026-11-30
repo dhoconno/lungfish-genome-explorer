@@ -203,7 +203,8 @@ struct BundleExtractAnnotationsSubcommand: AsyncParsableCommand {
                 sequence += try await bundle.fetchSequence(region: region)
             }
             if record.strand == "-" {
-                sequence = reverseComplement(sequence)
+                // The window's complement: every IUPAC code has its pair and case is kept (EXTRACT-ANNOTATIONS-MINUS-IUPAC-TO-N).
+                sequence = TranslationEngine.reverseComplement(sequence)
             }
             let name = record.geneName ?? record.name
             let source = blocks.map { "\($0.start + 1)-\($0.end)" }.joined(separator: ",")
@@ -224,21 +225,5 @@ struct BundleExtractAnnotationsSubcommand: AsyncParsableCommand {
             index = end
         }
         return lines.joined(separator: "\n")
-    }
-
-    private func reverseComplement(_ sequence: String) -> String {
-        String(sequence.reversed().map { base in
-            switch base {
-            case "A": return "T"
-            case "C": return "G"
-            case "G": return "C"
-            case "T", "U": return "A"
-            case "a": return "t"
-            case "c": return "g"
-            case "g": return "c"
-            case "t", "u": return "a"
-            default: return "N"
-            }
-        })
     }
 }
