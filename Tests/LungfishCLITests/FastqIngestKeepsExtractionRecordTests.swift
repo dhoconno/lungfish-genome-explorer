@@ -87,6 +87,40 @@ final class FastqIngestKeepsExtractionRecordTests: XCTestCase {
         XCTAssertEqual(merged.steps.last?.toolName, "FASTQIngestionPipeline")
     }
 
+    /// RECORDS-CARRIED-STEP-OUTPUT-PATH (backlog zero lane W4-6). With `--delete-originals` the input is gone when the run ends, so the
+    /// record must name no output that is gone. The folder's own steps are rewritten to the ingested file, and the step carried from the
+    /// input's own record is the extraction's, whose output is the input. It went through no rewrite and named the removed file, with the
+    /// removed file's digest (ARCH ruling on the row). Every output of every step exists after the original goes, and the extraction's step
+    /// names the ingested file with its digest, as the folder's own steps do.
+    func testAfterDeleteOriginalsEveryOutputAStepNamesExists() async throws {
+        let source = root.appendingPathComponent("SRR12486983.fastq.gz")
+        try Data("the reads the extraction read".utf8).write(to: source)
+        let input = root.appendingPathComponent("HSV-1_taxid10298.fastq")
+        try Data(ReadSetFixtures.fastq((1...4).map { "frag\($0)/1" }).utf8).write(to: input)
+        try await writeStandingRootRecord(in: root)
+        try await writeExtractionRecord(of: input, source: source)
+
+        let merged = try await ingestRecord(input: input, deleteOriginals: true)
+        // Step 6 of the run, which `writeRecord` leaves to `ingest`. The record is written first, and the original goes after it.
+        try FileManager.default.removeItem(at: input)
+
+        for step in merged.steps {
+            for output in step.outputs {
+                XCTAssertTrue(
+                    FileManager.default.fileExists(atPath: output.path),
+                    "\(step.toolName) names \(output.path), which is gone"
+                )
+            }
+        }
+        let ingested = FastqIngestRun.finalOutputURL(folder: root, inputs: [input])
+        let extraction = try XCTUnwrap(merged.steps.first { $0.toolName == "TaxonomyExtractionPipeline" })
+        XCTAssertEqual(extraction.outputs.map(\.path), [ingested.path], "the extraction's output is the ingested file")
+        XCTAssertEqual(
+            extraction.outputs.map(\.checksumSHA256), [String(repeating: "b", count: 64)],
+            "with the digest of the ingested file"
+        )
+    }
+
     /// An own record that cannot be read is not removed with its original, and the log says so, since the folder's record
     /// holds no step from it and the file is the only copy (BIO review of RECORDS, SF1).
     func testAnOwnRecordThatCannotBeReadIsKeptAndSaidSo() throws {
@@ -157,9 +191,12 @@ final class FastqIngestKeepsExtractionRecordTests: XCTestCase {
     /// The run `fastq ingest` makes for `input`, with its events going to `events`.
     func ingestRun(
         input: URL,
+        deleteOriginals: Bool = false,
         events: CLIEventEmitter = CLIEventEmitter(enabled: false, emit: { _ in })
     ) throws -> FastqIngestRun {
-        let command = try FastqIngestSubcommand.parse([input.path, "--binning", "none", "--skip-clumpify"])
+        let command = try FastqIngestSubcommand.parse(
+            [input.path, "--binning", "none", "--skip-clumpify"] + (deleteOriginals ? ["--delete-originals"] : [])
+        )
         let urls = command.inputURLs()
         return FastqIngestRun(
             inputs: urls,
@@ -174,11 +211,11 @@ final class FastqIngestKeepsExtractionRecordTests: XCTestCase {
 
     /// The record `FastqIngestRun.writeRecord` writes into the folder of `input`, with no tool run (the pipeline's result,
     /// the output and its digests are made by hand), merged over the record that stands there.
-    func ingestRecord(input: URL) async throws -> ProvenanceEnvelope {
+    func ingestRecord(input: URL, deleteOriginals: Bool = false) async throws -> ProvenanceEnvelope {
         let command = try FastqIngestSubcommand.parse([input.path, "--binning", "none", "--skip-clumpify"])
         let urls = command.inputURLs()
         let options = command.runOptions()
-        let run = try ingestRun(input: input)
+        let run = try ingestRun(input: input, deleteOriginals: deleteOriginals)
         let folder = urls[0].deletingLastPathComponent()
         let output = FastqIngestRun.finalOutputURL(folder: folder, inputs: urls)
         try Data("x".utf8).write(to: output)
