@@ -8,6 +8,7 @@
 // annotations and names no database read "0 annotations" with no words.
 
 import AppKit
+import SQLite3
 import XCTest
 @testable import LungfishApp
 @testable import LungfishCore
@@ -91,6 +92,92 @@ final class AnnotationDrawerMissingTrackWordsTests: XCTestCase {
         XCTAssertNotNil(line, "the drawer says nothing of the track with no database. It reads \(readable).")
         XCTAssertTrue(line?.contains("4 annotations") == true, line ?? "")
         viewer.clearBundleDisplay()
+    }
+
+    // MARK: - A database a newer version of Lungfish made (backlog-zero NEWERDB, row 1)
+
+    /// A database a newer version of Lungfish made, beside one that opened. The track line says so, and the foot line says
+    /// to update Lungfish, since the fix is a newer Lungfish and not an import.
+    func testADatabaseMadeByANewerVersionBesideOneThatOpenedSaysToUpdateLungfish() async throws {
+        let bundle = try makeBundle(named: "Newer Beside One Fixture", tracks: [
+            AnnotationTrackInfo(id: "genes", name: "Genes", path: "annotations/genes.bb", databasePath: "annotations/genes.db"),
+            AnnotationTrackInfo(id: "repeats", name: "Repeat Regions", path: "annotations/repeats.bb", databasePath: "annotations/repeats.db"),
+        ])
+        try writeAnnotationDatabase(rows: 2, into: bundle)
+        try writeAnnotationDatabaseMadeByANewerVersion(named: "repeats", into: bundle)
+        let (viewer, drawer) = try await showDrawer(of: bundle)
+
+        XCTAssertEqual(drawer.totalAnnotationCount, 2, "Precondition: the track that opened shows its rows.")
+        XCTAssertEqual(
+            Self.footLines(of: drawer),
+            [
+                "Repeat Regions: its annotation database was made by a newer version of Lungfish, so its annotations are not in this table.",
+                "Update Lungfish and open the bundle again.",
+            ]
+        )
+        viewer.clearBundleDisplay()
+    }
+
+    /// A database made by a newer version and a missing one, beside one that opened. Each track line says its own cause,
+    /// and the foot line gives the import words for the missing one and then the update words for the newer one.
+    func testADatabaseMadeByANewerVersionAndAMissingOneEachGetTheirOwnRemedy() async throws {
+        let bundle = try makeBundle(named: "Newer And Missing Fixture", tracks: [
+            AnnotationTrackInfo(id: "genes", name: "Genes", path: "annotations/genes.bb", databasePath: "annotations/genes.db"),
+            AnnotationTrackInfo(id: "repeats", name: "Repeat Regions", path: "annotations/repeats.bb", databasePath: "annotations/repeats.db"),
+            AnnotationTrackInfo(id: "conserved", name: "Conserved Elements", path: "annotations/conserved.bb", databasePath: "annotations/conserved.db"),
+        ])
+        try writeAnnotationDatabase(rows: 2, into: bundle)
+        try writeAnnotationDatabaseMadeByANewerVersion(named: "repeats", into: bundle)
+        let (viewer, drawer) = try await showDrawer(of: bundle)
+
+        XCTAssertEqual(
+            Self.footLines(of: drawer),
+            [
+                "Repeat Regions: its annotation database was made by a newer version of Lungfish, so its annotations are not in this table.",
+                "Conserved Elements: its annotation database is missing or cannot be read, so its annotations are not in this table.",
+                "Reopen the bundle, and if this repeats, import those annotations again. Update Lungfish and open the bundle again.",
+            ]
+        )
+        viewer.clearBundleDisplay()
+    }
+
+    /// When no database opens and the only one was made by a newer version, the no-index words say to update Lungfish.
+    func testTheNoIndexWordsSayToUpdateLungfishWhenTheOnlyDatabaseWasMadeByANewerVersion() async throws {
+        let bundleName = "Newer Only Fixture"
+        let bundle = try makeBundle(named: bundleName, tracks: [
+            AnnotationTrackInfo(id: "genes", name: "Genes", path: "annotations/genes.bb", databasePath: "annotations/genes.db"),
+        ])
+        try writeAnnotationDatabaseMadeByANewerVersion(named: "genes", into: bundle)
+        let (viewer, drawer) = try await showDrawer(of: bundle)
+
+        let notice = try XCTUnwrap(
+            drawer.subviews.first { $0.identifier == AnnotationDrawerIndexHandoff.noticeIdentifier } as? NSTextField,
+            "the drawer shows no no-index words"
+        )
+        XCTAssertEqual(
+            notice.stringValue.components(separatedBy: "\n"),
+            [
+                "The annotation table could not be built for \(bundleName), because its annotation database was made by a newer version of Lungfish. Update Lungfish and open the bundle again.",
+                "Genes: its annotation database was made by a newer version of Lungfish, so its annotations are not in this table.",
+            ]
+        )
+        viewer.clearBundleDisplay()
+    }
+
+    /// Writes `annotations/<name>.db` as a database a newer version of Lungfish made, one whose `schema_version` is above
+    /// the one this version reads, so the shared reader refuses it.
+    private func writeAnnotationDatabaseMadeByANewerVersion(named name: String, into bundle: URL) throws {
+        let bed = scratch.appendingPathComponent("\(name)-\(UUID().uuidString).bed")
+        try "chr1\t1000\t1200\tgene-n\t0\t+\n".write(to: bed, atomically: true, encoding: .utf8)
+        let database = bundle.appendingPathComponent("annotations/\(name).db")
+        _ = try AnnotationDatabase.createFromBED(bedURL: bed, outputURL: database)
+        try FileManager.default.removeItem(at: bed)
+        var handle: OpaquePointer?
+        XCTAssertEqual(sqlite3_open_v2(database.path, &handle, SQLITE_OPEN_READWRITE, nil), SQLITE_OK)
+        defer { sqlite3_close(handle) }
+        XCTAssertEqual(
+            sqlite3_exec(handle, "UPDATE db_metadata SET value = '99' WHERE key = 'schema_version'", nil, nil, nil), SQLITE_OK
+        )
     }
 
     // MARK: - Fixture
