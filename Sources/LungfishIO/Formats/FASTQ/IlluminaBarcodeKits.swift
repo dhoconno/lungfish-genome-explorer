@@ -9,14 +9,15 @@ import Foundation
 /// Registry of built-in and custom barcode kits for demultiplexing.
 public enum BarcodeKitRegistry {
 
-    /// Returns all built-in barcode kit definitions.
+    /// Returns all built-in barcode kit definitions that LGE offers, the list every picker and the CLI help read. The
+    /// kit `idt-ud-indexes` is not among them, since its table was never checked against Illumina's index sheet
+    /// (IDT-UD-TABLE-UNVERIFIED, ruling BIO-a L3). ``kit(byID:)`` still finds it, so an older plan or command is refused.
     public static func builtinKits() -> [BarcodeKitDefinition] {
         [
             truseqSingleA,
             truseqSingleB,
             truseqHTDual,
             nexteraXTv2,
-            idtUDIndexes,
             fluidigmAccessArray,
             pacbioSequel16V3,
             pacbioSequel96V2,
@@ -35,9 +36,9 @@ public enum BarcodeKitRegistry {
         ]
     }
 
-    /// Looks up a built-in kit by ID.
+    /// Looks up a built-in kit by ID, `idt-ud-indexes` included, so preflight, Detect and a plan refuse that kit in words.
     public static func kit(byID id: String) -> BarcodeKitDefinition? {
-        builtinKits().first { $0.id == id }
+        (builtinKits() + [idtUDIndexes]).first { $0.id == id }
     }
 
     /// Loads a custom barcode kit from a delimited text file.

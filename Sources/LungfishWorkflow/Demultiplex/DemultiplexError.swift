@@ -195,9 +195,9 @@ public enum DemultiplexError: Error, LocalizedError, Sendable {
         case .ambiguousAdapterSequences(let kitName):
             return "Two barcodes in the kit \"\(kitName)\" give the same search sequence, so their reads could not be told apart and nothing was run. Choose Custom Definition and enter the barcodes from your index sheet."
         case .kitSequencesUnderCheck(let kitName):
-            return "The built-in sequences for \"\(kitName)\" are being checked, so this kit is off for now and nothing was run. Choose Custom Definition (on the command line, pass --kit with your own barcode file) and enter the i7 and i5 sequences from your index sheet."
+            return "LGE no longer offers the kit \"\(kitName)\", because its built-in sequences were never checked against Illumina's index sheet, so nothing was run. Choose Custom Definition (on the command line, pass --kit with your own barcode file) and enter the i7 and i5 sequences from your index sheet."
         case .definitionHoldsKitSequencesUnderCheck(let kitName):
-            return "This definition holds LGE's built-in sequences for \"\(kitName)\", which are being checked, so nothing was run. Enter the i7 and i5 sequences from your index sheet in a Custom Definition (on the command line, pass --kit with your own barcode file)."
+            return "This definition holds LGE's built-in sequences for \"\(kitName)\", which were never checked against Illumina's index sheet, so nothing was run. Delete its \"# kit:\" line and type the i7 and i5 sequences from your index sheet."
         case .dualKitNeedsBothEnds(let kitName, let builtIn):
             let words = "The kit \"\(kitName)\" has its first index at the start of a read and its second at the end, so it can be searched only at Both Ends, and nothing was run. Choose Both Ends (on the command line, --location bothends) and run it again."
             // A built-in kit's indexes sit at the read ends. The barcodes of a definition the person wrote can sit some
