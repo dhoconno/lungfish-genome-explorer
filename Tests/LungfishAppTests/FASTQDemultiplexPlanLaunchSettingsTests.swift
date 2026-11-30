@@ -97,6 +97,29 @@ final class FASTQDemultiplexPlanLaunchSettingsTests: XCTestCase {
         XCTAssertEqual(state.demultiplexAllowIndels, false, "the plan's Allow Indels did not reach the dialog")
     }
 
+    // MARK: - Location
+
+    /// A plan at 5' End or 3' End opens the dialog on the Location picker's own tags, "fiveprime" and "threeprime". At the
+    /// base the plan launch set the CLI's spellings "5prime" and "3prime", which neither the picker nor the chance caption
+    /// knows (DEMUX-PLAN-LAUNCH-LOCATION-TAG-MISMATCH).
+    func testPlanLocationReachesTheDialogAsThePickersTags() throws {
+        let kit = try kit("truseq-single-a")
+        let barcode = kit.barcodes[0]
+        let row = FASTQSampleBarcodeAssignment(
+            sampleID: barcode.id, sampleName: "S1", forwardBarcodeID: barcode.id, forwardSequence: barcode.i7Sequence,
+            reverseBarcodeID: barcode.id, reverseSequence: barcode.i7Sequence
+        )
+        let tags: [(location: BarcodeLocation, tag: String)] = [
+            (.fivePrime, "fiveprime"), (.threePrime, "threeprime"), (.bothEnds, "bothends"),
+        ]
+        for (location, tag) in tags {
+            let plan = DemultiplexStep(label: "Plan", barcodeKitID: kit.id, barcodeLocation: location, sampleAssignments: [row])
+            XCTAssertEqual(
+                dialogState(try launch(plan)).demultiplexLocation, tag, "a plan at \(location) did not open the picker on \(tag)"
+            )
+        }
+    }
+
     // MARK: - K5
 
     /// A 5' sequence typed in a kit row is the definition's sequence. At the base the definition held the kit's.
