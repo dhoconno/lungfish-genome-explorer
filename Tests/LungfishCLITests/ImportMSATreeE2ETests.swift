@@ -397,16 +397,22 @@ enum ImportStreamCapture {
 
         /// The scratch folder becomes `/work`, in the plain and the slash-escaped spelling a line can hold.
         func normalized(_ line: String) -> String {
-            let escaped = root.path.replacingOccurrences(of: "/", with: "\\/")
-            return line
-                .replacingOccurrences(of: escaped, with: "\\/work")
-                .replacingOccurrences(of: root.path, with: "/work")
+            ImportStreamCapture.rewrittenToWork(line, folder: root)
         }
 
         /// The file that a normalized `/work` path names, for a check that it exists.
         func resolved(_ normalizedPath: String) -> URL {
             URL(fileURLWithPath: root.path + normalizedPath.dropFirst("/work".count))
         }
+    }
+
+    /// A line with `folder` rewritten to `/work`, in the plain and the slash-escaped spelling a line can hold. Both
+    /// scratch folders of the transcript tests call it.
+    static func rewrittenToWork(_ line: String, folder: URL) -> String {
+        let escaped = folder.path.replacingOccurrences(of: "/", with: "\\/")
+        return line
+            .replacingOccurrences(of: escaped, with: "\\/work")
+            .replacingOccurrences(of: folder.path, with: "/work")
     }
 
     // MARK: Checked-in transcripts

@@ -820,10 +820,7 @@ final class CLIEventTranscriptCoverageTests: XCTestCase {
 
         /// The scratch folder becomes `/work`, in the plain and the slash-escaped spelling a line can hold.
         func normalized(_ line: String) -> String {
-            let escaped = root.path.replacingOccurrences(of: "/", with: "\\/")
-            return line
-                .replacingOccurrences(of: escaped, with: "\\/work")
-                .replacingOccurrences(of: root.path, with: "/work")
+            ImportStreamCapture.rewrittenToWork(line, folder: root)
         }
 
         func msaBundle(_ name: String, _ fasta: String) throws -> URL {
