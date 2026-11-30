@@ -296,7 +296,8 @@ extension ReferenceBundleViewportController {
     }
 
     private func hangInDetailArea(_ line: NSView) {
-        detailContentContainer.addSubview(line)
+        // First in subview order, which VoiceOver follows, and above nothing, since the stack's tops keep every view clear of it.
+        detailContentContainer.addSubview(line, positioned: .below, relativeTo: nil)
         NSLayoutConstraint.activate([
             line.leadingAnchor.constraint(equalTo: detailContentContainer.leadingAnchor),
             line.trailingAnchor.constraint(equalTo: detailContentContainer.trailingAnchor),
