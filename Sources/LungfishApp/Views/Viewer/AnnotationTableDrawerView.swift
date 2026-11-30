@@ -1627,7 +1627,7 @@ public class AnnotationTableDrawerView: NSView, NSTableViewDataSource, NSTableVi
         if annotationType.rawValue.caseInsensitiveCompare(resultType) == .orderedSame {
             return true
         }
-        return AnnotationType.from(rawString: resultType) == annotationType
+        return AnnotationDatabaseRecord.annotationType(forStoredType: resultType).type == annotationType
     }
 
     static func chromosomeMatches(_ annotationChromosome: String?, _ resultChromosome: String) -> Bool {
