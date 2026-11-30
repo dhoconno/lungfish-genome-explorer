@@ -110,14 +110,29 @@ public struct SalmonTx2Gene: Sendable, Equatable {
         let body = rows.dropFirst()
         let rowNamed = !body.isEmpty && body.allSatisfy { $0.count == header.count + 1 && $0.last?.isEmpty == false }
         var map: [String: String] = [:]
+        // R writes a missing gene as NA, and a gene named NA would sum every such transcript into one gene, so a line whose
+        // gene is NA or empty is refused with the first such line and how many there are.
+        var noGene: [Int] = []
         for (index, row) in body.map({ rowNamed ? Array($0.dropFirst()) : $0 }).enumerated() {
-            guard max(transcriptColumn, geneColumn) < row.count, !row[transcriptColumn].isEmpty, !row[geneColumn].isEmpty else {
+            guard max(transcriptColumn, geneColumn) < row.count, !row[transcriptColumn].isEmpty else {
                 throw RNASeqImportError.invalidFile(path: name, reason: "line \(index + 2) names no transcript and gene")
             }
             let transcript = row[transcriptColumn], gene = row[geneColumn]
+            if gene.isEmpty || gene == "NA" {
+                noGene.append(index + 2)
+                continue
+            }
             if let earlier = map.updateValue(gene, forKey: transcript), earlier != gene {
                 throw RNASeqImportError.invalidFile(path: name, reason: "the transcript \(transcript) maps to \(earlier) and to \(gene)")
             }
+        }
+        if let first = noGene.first {
+            let one = noGene.count == 1
+            throw RNASeqImportError.invalidFile(
+                path: name,
+                reason: (one ? "line \(first) has" : "\(noGene.count) lines have") + " NA or no gene_id" + (one ? "" : ", the first on line \(first)")
+                    + ". NA is R's missing value, and a gene named NA would sum unrelated transcripts. "
+                    + "Name a gene for \(one ? "this transcript" : "each of these transcripts"), such as its own id when no gene is known, and import again")
         }
         return SalmonTx2Gene(geneByTranscript: map)
     }
