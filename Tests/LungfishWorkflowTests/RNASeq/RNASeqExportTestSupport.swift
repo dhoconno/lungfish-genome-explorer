@@ -37,6 +37,8 @@ enum RNASeqExportFixture {
         var biotypes: [String: String] = [:]
         /// The unit of every count table of the result.
         var unit: RNASeqResultManifest.CountEntry.Unit = .estimated
+        /// How the result came to be. An import is `imported`, and no reference set goes with it.
+        var origin = RNASeqResultManifest.Origin(kind: .quantified)
     }
 
     /// Writes one result into `analyses` with the one writer and returns its folder. The gene table is the set's own
@@ -67,7 +69,7 @@ enum RNASeqExportFixture {
         let maskedCounts: [RNASeqResultWriter.CountInput] = spec.masked
             ? [.init(rows: .gene, column: .masked, unit: spec.unit, table: RNASeqCountTable(sampleIDs: spec.samples, rows: [all[all.count - 1]]))] : []
         let request = RNASeqResultWriter.Request(
-            name: spec.name, modality: .bulk, origin: .init(kind: .quantified), route: spec.route, referenceSet: spec.set,
+            name: spec.name, modality: .bulk, origin: spec.origin, route: spec.route, referenceSet: spec.set,
             samples: spec.samples.map { RNASeqSampleRecord(id: $0, group: spec.groups[$0], runs: [$0]) },
             genes: spec.set == nil ? .ids(spec.genes) : .referenceSetTable(url: genesURL, keeping: spec.genes),
             counts: [.init(rows: .gene, column: .default, unit: spec.unit, table: RNASeqCountTable(sampleIDs: spec.samples, rows: rows))] + maskedCounts,

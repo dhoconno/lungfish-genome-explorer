@@ -84,6 +84,28 @@ final class RNASeqExportRouteTests: RNASeqExportTestCase {
         XCTAssertNil(alone.referenceSet)
     }
 
+    /// RNASEQ-IMPORTS-NEVER-JOIN. No import names a reference set, and LGE did not count the reads of an import, so the
+    /// advice to count them again does not fit. The advice is one import of their files, which checks them as one route.
+    /// A result LGE counted keeps the advice to count again, and so does a join that holds one such result.
+    func testAJoinOfTwoImportsAdvisesOneImportOfTheirFilesAndNotACountOfTheReadsAgain() throws {
+        let imported = RNASeqResultManifest.Origin(kind: .imported)
+        let a = try make(.init(name: "imported1", set: nil, samples: ["S1", "S2"], origin: imported))
+        let b = try make(.init(name: "imported2", set: nil, samples: ["T1", "T2"], origin: imported))
+        XCTAssertThrowsError(try Fix.join([a, b])) {
+            XCTAssertEqual(
+                $0.localizedDescription,
+                "The reference set of imported1.lungfishrnaseq and imported2.lungfishrnaseq is Not recorded, so LGE cannot show that these results were counted "
+                    + "against one set. A table joins results only when each names its reference set and all name the same one. "
+                    + "Export each result by itself, or import their files together in one import, which checks them as one route.")
+        }
+        let counted = try make(.init(name: "counted", set: nil, samples: ["U1"]))
+        XCTAssertThrowsError(try Fix.join([a, counted])) {
+            XCTAssertTrue(
+                $0.localizedDescription.hasSuffix("Export each result by itself, or count the reads again with LGE against a reference set."),
+                $0.localizedDescription)
+        }
+    }
+
     func testPairedAndSingleEndSamplesOfOneRoutePassAsOneRoute() throws {
         let paired = RNASeqQualityTable(columns: ["library_type"], rows: [.init(sample: "P1", values: ["IU"]), .init(sample: "P2", values: ["IU"])])
         let single = RNASeqQualityTable(columns: ["library_type"], rows: [.init(sample: "U1", values: ["SF"]), .init(sample: "U2", values: ["SF"])])
