@@ -91,4 +91,63 @@ extension ViewSwitchViewStateTests {
         XCTAssertEqual(annotations.visibleTypes, Set(AnnotationType.allCases), "Reset View shows every type")
         XCTAssertFalse(inspector.openViewDiffersFromItsStart, "Reset View disables the item")
     }
+
+    /// Reset View returns the drawer's row and tab to the drawer's default, and the view kept after it holds no drawer
+    /// entry, so the next visit's drawer is at the default too (VS-RESET-DRAWER).
+    func testResetViewReturnsTheDrawerToItsDefaultNowAndAtTheNextVisit() async throws {
+        let driver = ReferenceViewStateDriver(route: .reference)
+        let (fixture, other) = try await fixtures(for: driver)
+        let harness = try ViewSwitchWindowHarness()
+        defer { harness.close() }
+        harness.keepViews(in: loadedStore())
+        try await show(fixture, in: harness, driver: driver)
+        let inspector = harness.split.inspectorController!
+
+        var drawer = try await shownResetDrawer(in: harness)
+        drawer.tableView.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false) // a person's pick
+        XCTAssertNotNil(drawer.keptViewMemory?.row, "the drawer holds its row")
+        try await driver.change(in: harness)
+        chooseResetView(in: harness)
+        XCTAssertTrue(drawer.tableView.selectedRowIndexes.isEmpty, "Reset View leaves no drawer row selected")
+        XCTAssertNil(drawer.keptViewMemory, "the drawer is at its default after the row")
+        XCTAssertFalse(inspector.openViewDiffersFromItsStart, "Reset View disables the item")
+
+        drawer.switchToTab(.samples)
+        XCTAssertEqual(drawer.keptViewMemory?.tab, AnnotationTableDrawerView.DrawerTab.samples.rawValue)
+        try await driver.change(in: harness)
+        chooseResetView(in: harness)
+        XCTAssertEqual(drawer.activeTab, .annotations, "Reset View shows the drawer's default tab")
+        XCTAssertNil(drawer.keptViewMemory, "the drawer is at its default after the tab")
+        XCTAssertFalse(inspector.openViewDiffersFromItsStart, "Reset View disables the item")
+
+        // A change after the reset is kept, and it keeps no drawer entry.
+        try await driver.change(in: harness)
+        try await leave(for: other, in: harness, driver: driver)
+        try await show(fixture, in: harness, driver: driver)
+        drawer = try await shownResetDrawer(in: harness)
+        XCTAssertEqual(drawer.activeTab, .annotations, "the next visit's drawer opens on its default tab")
+        XCTAssertTrue(drawer.tableView.selectedRowIndexes.isEmpty, "the next visit's drawer selects no row")
+    }
+
+    /// The reference viewer's drawer, opened as View > Show Drawer opens it, with rows on show: the bundle's own once
+    /// they load, or two rows of the in-memory path.
+    private func shownResetDrawer(in harness: ViewSwitchWindowHarness) async throws -> AnnotationTableDrawerView {
+        let viewport = try XCTUnwrap(
+            (harness.split.viewerController.installedSurface as? ReferenceBundleSurface)?.controller, "the reference shows")
+        if !viewport.isEmbeddedAnnotationDrawerOpen { viewport.toggleEmbeddedAnnotationDrawer() }
+        let drawer = try XCTUnwrap(viewport.testEmbeddedViewerController.annotationDrawerView, "the drawer opens")
+        _ = await waitUntil(budget: .lookup, pollInterval: .milliseconds(25)) {
+            !drawer.isLoading && !drawer.displayedAnnotations.isEmpty
+        }
+        if drawer.displayedAnnotations.isEmpty {
+            drawer.setAnnotations([
+                AnnotationSearchResult(name: "orf1ab", chromosome: "MT192765.1", start: 265, end: 21_555, trackId: "genes",
+                                       annotationRowId: 1),
+                AnnotationSearchResult(name: "S", chromosome: "MT192765.1", start: 21_562, end: 25_384, trackId: "genes",
+                                       annotationRowId: 2),
+            ])
+        }
+        XCTAssertFalse(drawer.displayedAnnotations.isEmpty, "the drawer shows rows")
+        return drawer
+    }
 }
