@@ -154,13 +154,14 @@ extension AnnotationDatabase {
             }
         }
 
-        /// The refusal when the manifest lists annotation tracks and no database of them can be read (BIO item 6). It
-        /// keeps the remedy alone, since nothing was written.
+        /// The refusal when no annotation could be read and a listed database is missing or cannot be read (BIO item 6).
+        /// It names the left-out tracks and claims no total, since a track whose database opened and holds no feature is
+        /// not left out and is not in the count. It keeps the remedy alone, since nothing was written.
         public static func noneCouldBeRead(sourceName: String, _ tracks: [AnnotationDatabase.LeftOutTrack]) -> String {
-            let count = tracks.count == 1 ? "1 annotation track" : "\(tracks.count) annotation tracks"
-            let its = tracks.count == 1 ? "its annotation database is" : "their annotation databases are"
-            return "\(sourceName) lists \(count), but \(its) missing or cannot be read: \(names(tracks)). "
-                + "Nothing was written. \(remedy)"
+            let databases = tracks.count == 1
+                ? "The annotation database of 1 track is" : "The annotation databases of \(tracks.count) tracks are"
+            return "No annotations could be read from \(sourceName). Nothing was written. "
+                + "\(databases) missing or cannot be read: \(names(tracks)). \(remedy)"
         }
 
         /// The not-found words of Go to Gene when some tracks were not searched. They keep the remedy alone, since
