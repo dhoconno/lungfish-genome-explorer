@@ -57,7 +57,7 @@ enum FASTQStatisticsDisplayRules {
     /// Whether the reads carry no quality scores at all, as FASTA records and bridged reads do (ONT-BIO Backlog 3).
     /// A record with a mean Q, Q20 or Q30 above 0 has scores whichever producer built it, and `seqkit stats -a -T`
     /// gives those three numbers with no score histogram, so the empty histogram alone does not say the reads have no
-    /// scores (DEMUX-STATS BIO review B1). One placeholder score on every base counts as none.
+    /// scores (DEMUX-STATS BIO review B1). A placeholder score on every base counts as none.
     static func hasNoQualityScores(_ statistics: FASTQDatasetStatistics) -> Bool {
         guard statistics.readCount > 0 else { return false }
         let neverScored = statistics.qualityScoreHistogram.isEmpty
@@ -67,7 +67,7 @@ enum FASTQStatisticsDisplayRules {
         return neverScored || holdsOnlyAPlaceholderScore(statistics)
     }
 
-    /// One score of Q2 or below on every counted base, the rule LungfishIO holds for the app, the search index and the
+    /// A score of Q2 or below on every counted base, the rule LungfishIO holds for the app, the search index and the
     /// workflow (`FASTQDatasetStatistics.holdsOnlyAPlaceholderScore`).
     static func holdsOnlyAPlaceholderScore(_ statistics: FASTQDatasetStatistics) -> Bool {
         statistics.holdsOnlyAPlaceholderScore

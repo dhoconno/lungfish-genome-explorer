@@ -15,13 +15,14 @@ extension FASTQDatasetStatistics {
         readCount == 0 || maxReadLength > 0
     }
 
-    /// One score of Q2 or below on every counted base. Reads that never had scores carry a placeholder, and the storage
+    /// A score of Q2 or below on every counted base. Reads that never had scores carry a placeholder, and the storage
     /// pass writes a called Q0 or Q1 as Q2 (`BBToolsQualityArguments.keepEveryScore`), so they read Q0 on the parent and
-    /// Q2 on every bundle made from them (walk 2026.11.6 rows 7 and 9, WALK-BIO 2.4, QUALITY-BIO B1). The app's views,
-    /// the project search index and the Flye profile selector ask this one rule (SEARCH-INDEX-FLAT-Q2-AS-REAL).
+    /// Q2 on every bundle made from them (walk 2026.11.6 rows 7 and 9, WALK-BIO 2.4, QUALITY-BIO B1), and a merge of the
+    /// two holds both (PLACEHOLDER-RULE-MIXED-LOW-SCORES). The app's views, the project search index and the Flye profile
+    /// selector ask this one rule (SEARCH-INDEX-FLAT-Q2-AS-REAL).
     public var holdsOnlyAPlaceholderScore: Bool {
         let scores = qualityScoreHistogram.filter { $0.value > 0 }.map(\.key)
-        return scores.count == 1 && scores[0] <= 2
+        return !scores.isEmpty && scores.allSatisfy { $0 <= 2 }
     }
 
     /// These statistics with the score fields cleared, for reads whose scores were made up, such as the synthetic
