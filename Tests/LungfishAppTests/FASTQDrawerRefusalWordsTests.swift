@@ -101,6 +101,31 @@ final class FASTQDrawerRefusalWordsTests: XCTestCase {
         XCTAssertEqual(alert.modalRuns, 1, "a keep that failed with no window gave no sheet at all")
     }
 
+    // MARK: - Row 3, FASTQ-DRAWER-UNREADABLE-SIDECAR-LOOP
+
+    /// Refresh QC Summary sets a settings file it cannot read aside and writes a fresh one, so the drawer opened with no
+    /// sample rows and no word. It now says that the file could not be read and was set aside, and names the copy.
+    func testTheDrawerSaysThatRefreshQCSetTheUnreadableSettingsAside() async throws {
+        let harness = try ViewSwitchWindowHarness()
+        defer { harness.close() }
+        let viewer = harness.split.viewerController!
+        let (bundle, dataset) = try await unreadableBundle()
+        try await refreshQCSummary(of: bundle, fastq: dataset)
+        let copies = try setAside(beside: FASTQMetadataStore.metadataURL(for: dataset))
+        XCTAssertEqual(copies.count, 1, "Precondition: Refresh QC Summary set the file aside. Files: \(copies.map(\.lastPathComponent))")
+        XCTAssertNotNil(try FASTQMetadataStore.loadIfPresent(for: dataset), "Precondition: a fresh sidecar was written")
+
+        try show(dataset, in: viewer)
+        viewer.toggleFASTQMetadataDrawer()
+        let drawer = try XCTUnwrap(viewer.fastqMetadataDrawerView, "the drawer did not open")
+
+        XCTAssertEqual(
+            Self.statusLine(of: drawer),
+            "LGE could not read the saved drawer settings of illumina-reads, so it set that file aside as \(copies[0].lastPathComponent) and kept it with the dataset. The drawer starts with new settings.",
+            "the drawer opened with no word that the settings were set aside"
+        )
+    }
+
     // MARK: - Fixture
 
     /// The files beside the sidecar that a set-aside made.
