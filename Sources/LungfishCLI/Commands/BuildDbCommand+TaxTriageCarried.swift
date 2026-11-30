@@ -12,6 +12,7 @@
 
 import Foundation
 import LungfishIO
+import LungfishWorkflow
 
 extension BuildDbCommand.TaxTriageSubcommand {
     /// Metadata key naming the samples whose rows a build kept from the database it replaced without recounting them,
@@ -28,6 +29,9 @@ extension BuildDbCommand.TaxTriageSubcommand {
         /// The carried samples the earlier database marked as fitted to another sample's BAM, or, for a database built
         /// before that mark, those with a recorded BAM named other than the sample's own two (BUILDDB-BAM-FIT).
         let fittedSamples: [String]
+        /// The earlier database, with the digest it had when its rows were read, before the build replaced it. The build
+        /// step names it as an input (TT-REBUILD-RECORD-NO-CARRIED-INPUT).
+        let input: FileRecord
 
         /// Nil when no database is at `dbURL`, when it cannot be read, or when `rows` hold every sample it holds. Throws
         /// when it lists a sample beyond `rows` whose rows cannot be read, so the build fails and the database stays.
@@ -64,7 +68,8 @@ extension BuildDbCommand.TaxTriageSubcommand {
                 rows: carried,
                 accessionMap: accessionMap,
                 references: orderedReferences(of: carried, in: earlier),
-                fittedSamples: fitted
+                fittedSamples: fitted,
+                input: ProvenanceRecorder.fileRecord(url: dbURL, role: .input)
             )
         }
 

@@ -217,7 +217,7 @@ extension BuildDbCommand {
                     noCleanup: options.noCleanup,
                     globalOptions: options.globalOptions,
                     runClock: runClock,
-                    inputRecords: provenanceInputs,
+                    inputRecords: provenanceInputs + (carried.map { [$0.input] } ?? []),
                     stderr: carried?.warning(databaseName: dbURL.lastPathComponent),
                     additionalSteps: samtoolsProvenance.steps,
                     writesFolderRecord: options.writesFolderRecord,
