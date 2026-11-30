@@ -106,5 +106,9 @@ final class ViralReconSingleEndAdapterRevisionRunTests: XCTestCase {
         XCTAssertNotNil(runner.configs["lungfish-fastp-adapters.config"], "the pinned revision gets the config as before")
         XCTAssertFalse(run.stderr.contains("trims its single-end samples with its own FASTP words"), run.stderr)
         let envelope = try XCTUnwrap(ProvenanceEnvelopeReader.loadCanonical(from: run.bundle))
+        let recorded = try XCTUnwrap(try envelope.legacyWorkflowRun().parameters["singleReadAdapters"])
+        guard case .dictionary = recorded else {
+            return XCTFail("the record names the adapters, not a line: \(recorded)")
+        }
     }
 }
