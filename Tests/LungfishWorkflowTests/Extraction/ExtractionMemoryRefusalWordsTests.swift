@@ -52,7 +52,74 @@ final class ExtractionMemoryRefusalWordsTests: XCTestCase {
         )
     }
 
+    // MARK: - READID-MEM-BATCH-LATE-REFUSAL
+
+    /// The refusal of a batch says which sample is too large. Red before the fix, whose words name no sample.
+    @MainActor
+    func testABatchRefusalNamesTheSampleThatIsTooLarge() async throws {
+        let root = try TestTempDirectory.make(prefix: "extraction-refusal-sample")
+        addTeardownBlock { TestTempDirectory.cleanup(root) }
+        let (project, batch) = try Self.makeBatch(in: root, readsOfS2: 60_000_000)
+
+        let words = await Self.refusal(of: batch, selections: Self.batchSelections, in: project)
+
+        XCTAssertEqual(words, "Extracting 60,000,000 reads of Homo sapiens in sample 'S2'" + Self.ending)
+    }
+
+    /// A batch refuses before it takes up its first sample, so a long batch does not extract the samples before the large
+    /// one for nothing, and a person watching the progress sees no sample load. Red before the fix, whose first sample is
+    /// loaded and then skipped (its reads are not there) before the second one is refused.
+    @MainActor
+    func testABatchRefusesBeforeItTakesUpItsFirstSample() async throws {
+        let root = try TestTempDirectory.make(prefix: "extraction-refusal-first")
+        addTeardownBlock { TestTempDirectory.cleanup(root) }
+        let (project, batch) = try Self.makeBatch(in: root, readsOfS2: 60_000_000)
+        let messages = ReadIdentityMessages()
+
+        let words = await Self.refusal(
+            of: batch, selections: Self.batchSelections, in: project, progress: { _, message in messages.append(message) }
+        )
+
+        XCTAssertTrue(words?.contains("of memory") ?? false, "the batch is refused: \(words ?? "no error")")
+        XCTAssertEqual(
+            messages.all.filter { $0.contains("S1") || $0.contains("S2") }, [],
+            "no sample was taken up before the refusal"
+        )
+    }
+
+    /// The budget is each sample's alone, since one sample's table is gone before the next one's is filled. Two samples of
+    /// 20 M reads, 6 GB each and 12 GB together, pass the 8 GiB that half this Mac is, and end at their missing reads.
+    @MainActor
+    func testABatchOfSamplesThatEachFitIsNotRefusedForTheirSum() async throws {
+        let root = try TestTempDirectory.make(prefix: "extraction-refusal-sum")
+        addTeardownBlock { TestTempDirectory.cleanup(root) }
+        let (project, batch) = try Self.makeBatch(in: root, readsOfS2: 20_000_000, readsOfS1: 20_000_000)
+
+        let words = await Self.refusal(of: batch, selections: Self.batchSelections, in: project)
+
+        XCTAssertNotNil(words, "the reads are not there, so the batch ends in an error")
+        XCTAssertFalse(words?.contains("of memory") ?? false, "each sample fits this Mac: \(words ?? "no error")")
+    }
+
     // MARK: - Helpers
+
+    /// The selection of Homo sapiens in each of the two samples of ``makeBatch(in:readsOfS2:readsOfS1:)``.
+    private static let batchSelections = [
+        ClassifierRowSelector(sampleId: "S1", taxIds: [9606]),
+        ClassifierRowSelector(sampleId: "S2", taxIds: [9606]),
+    ]
+
+    /// A project with a batch result of two samples, S1 and S2, each with Homo sapiens at the number of reads given.
+    @MainActor
+    private static func makeBatch(
+        in root: URL, readsOfS2: Int, readsOfS1: Int = 1_000
+    ) throws -> (project: ReadIdentityProject, batch: URL) {
+        let project = try ReadIdentityProject(root: root)
+        let batch = project.project.appendingPathComponent("Analyses/kraken2-batch", isDirectory: true)
+        try writeResult(in: batch.appendingPathComponent("S1", isDirectory: true), taxa: [(9606, "Homo sapiens", readsOfS1)])
+        try writeResult(in: batch.appendingPathComponent("S2", isDirectory: true), taxa: [(9606, "Homo sapiens", readsOfS2)])
+        return (project, batch)
+    }
 
     /// Writes into `folder` a Kraken 2 result whose kreport counts `taxa` under the root, from a reads file that is not there.
     private static func writeResult(in folder: URL, taxa: [(id: Int, name: String, reads: Int)]) throws {
