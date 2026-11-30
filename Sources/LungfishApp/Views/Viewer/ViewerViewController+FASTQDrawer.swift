@@ -121,6 +121,7 @@ extension ViewerViewController: FASTQMetadataDrawerViewDelegate {
             fastqDrawerLogger.info("Saved FASTQ demultiplex metadata for \(targetURL.lastPathComponent, privacy: .public)")
         } catch let error as DecodingError {
             // Settings that do not decode are set aside, never deleted, and only when the person says so (UX-a item (b)).
+            drawer.saveFailed = true
             let unreadable = UnkeptFASTQDrawerEdit(datasetURL: targetURL, reason: error.localizedDescription, window: view.window)
             Self.presentUnreadableFASTQDrawerSettings(Self.unreadableFASTQDrawerSettingsAlert(unreadable), view.window) {
                 [weak self, weak drawer] response in
@@ -134,6 +135,7 @@ extension ViewerViewController: FASTQMetadataDrawerViewDelegate {
                     try self.writeFASTQDrawerMetadata(metadata, to: targetURL)
                     drawer.markSettingsKept()
                 } catch {
+                    drawer.saveFailed = true
                     let unkept = UnkeptFASTQDrawerEdit(datasetURL: targetURL, reason: error.localizedDescription, window: self.view.window)
                     Self.presentUnkeptFASTQDrawerEdit(Self.unkeptFASTQDrawerEditAlert(unkept), self.view.window)
                 }
@@ -142,6 +144,7 @@ extension ViewerViewController: FASTQMetadataDrawerViewDelegate {
         } catch {
             fastqDrawerLogger.warning("Failed to save FASTQ demultiplex metadata for \(targetURL.lastPathComponent, privacy: .public): \(error)")
             // The leave route's sheet, so a Save that was refused says why and does not only log.
+            drawer.saveFailed = true
             let unkept = UnkeptFASTQDrawerEdit(datasetURL: targetURL, reason: error.localizedDescription, window: view.window)
             Self.presentUnkeptFASTQDrawerEdit(Self.unkeptFASTQDrawerEditAlert(unkept), view.window)
         }

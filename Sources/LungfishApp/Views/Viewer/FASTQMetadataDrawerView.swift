@@ -370,7 +370,12 @@ public final class FASTQMetadataDrawerView: NSView, NSTableViewDataSource, NSTab
     /// Records the settings shown now as saved. Called after a load and after a save that wrote the sidecar.
     public func markSettingsKept() {
         keptSettings = currentSettings()
+        saveFailed = false
     }
+
+    /// Set by the delegate when Save's write fails, so a Save with no edit does not say it saved
+    /// (FASTQ-DRAWER-SAVE-NO-EDIT-SAYS-SAVED). Settings kept again clear it.
+    var saveFailed = false
 
     /// Ends an edit still being typed in a table cell or a drawer field, so the drawer holds it before it is saved or left.
     public func endCellEditing() {
@@ -2117,7 +2122,7 @@ public final class FASTQMetadataDrawerView: NSView, NSTableViewDataSource, NSTab
 
     /// Save's status line, also after a Save the person confirmed in a sheet.
     func showSaveResult() {
-        statusLabel.stringValue = hasWaitingEdit
+        statusLabel.stringValue = hasWaitingEdit || saveFailed
             ? "Not saved. Check that the dataset is still in the project and its folder can be written."
             : "Saved with this dataset. Demultiplex\u{2026} runs it."
     }
