@@ -291,8 +291,6 @@ extension AffectedResults {
         return try? Data(contentsOf: recordFolder.appendingPathComponent(url.lastPathComponent))
     }
 
-    /// The custom definition a demultiplexing record names: the copy the run kept in its result folder, else the file `kit`
-    /// names when it is no built-in kit id, or nil when neither can be read.
     /// Whether a `lungfish fastq demultiplex` record is an Exact Bare Barcode run whose kit holds FLD0018 or its reverse
     /// complement, which the Fluidigm CS1 tag holds (EXACT-BARE-FLUIDIGM-TAGS, the kit test of `requireNoFluidigmTags`). A kit
     /// that cannot be read keeps the kind, and the row's words start with "If".
@@ -307,6 +305,8 @@ extension AffectedResults {
         return kit.barcodes.contains { ["CATGTCGTCA", "TGACGACATG"].contains($0.i7Sequence.uppercased()) }
     }
 
+    /// The custom definition a demultiplexing record names: the copy the run kept in its result folder, else the file `kit`
+    /// names when it is no built-in kit id, or nil when neither can be read.
     private static func recordedCustomKit(_ options: [String: ParameterValue]) -> BarcodeKitDefinition? {
         var urls: [URL] = []
         switch options["customBarcodeKit"] {
