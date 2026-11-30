@@ -473,4 +473,27 @@ final class ExecutorPlanBatchSchemaTwoTests: XCTestCase {
             XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path), item.name)
         }
     }
+
+    /// STAR-PLAN-GENES-GTF-NOT-HASHED-AT-WRITE, the made file. A reference source inside the plan folder is a file that the command
+    /// writes after the batch, as `rnaseq index-plan --tenx-filter` writes its filtered GTF from the bytes the plan pinned, so the
+    /// write does not read it. A reference source outside the folder is still read, and one that is not there is refused.
+    func testAReferenceSourceInsideThePlanFolderIsNotReadAndOneOutsideIs() throws {
+        let folder = root.appendingPathComponent("batch", isDirectory: true)
+        let path = "references/\(Self.set)/derived/transcripts.fa"
+        let built = try emission()
+        func withSource(_ source: URL) -> ExecutorPlanBatchJob {
+            var sources = built.sources
+            sources[path] = source
+            return ExecutorPlanBatchJob(
+                emission: ExecutorPlanEmission(plan: built.plan, sources: sources),
+                submit: ExecutorPlanSubmitValues(sampleName: "S", requestDiskGiB: 30, requestMemoryMiB: 40_960, requestCpus: 8))
+        }
+        let made = withSource(folder.appendingPathComponent("made/transcripts.fa"))
+        XCTAssertNoThrow(try ExecutorPlanBatchWriter.write([made], image: image, layout: layout, into: folder))
+
+        let elsewhere = withSource(root.appendingPathComponent("elsewhere/transcripts.fa"))
+        let other = root.appendingPathComponent("other", isDirectory: true)
+        XCTAssertThrowsError(try ExecutorPlanBatchWriter.write([elsewhere], image: image, layout: layout, into: other))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: other.path), "no folder is left")
+    }
 }
