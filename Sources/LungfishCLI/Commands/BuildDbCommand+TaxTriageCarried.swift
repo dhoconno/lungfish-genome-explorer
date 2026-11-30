@@ -68,6 +68,17 @@ extension BuildDbCommand.TaxTriageSubcommand {
             )
         }
 
+        /// True when a database that ``read(from:keeping:)`` can read is at `dbURL` and holds a sample. A build of a folder
+        /// that holds no report then keeps every sample of that database, named as not recounted, and does not refuse
+        /// (TT-NO-REPORT-RESULT-STILL-FAILS, ruling BIO-c). Nothing is rebuilt from `top/`, which is gone.
+        static func holdsSamples(at dbURL: URL) -> Bool {
+            guard FileManager.default.fileExists(atPath: dbURL.path), let earlier = try? TaxTriageDatabase(at: dbURL) else { return false }
+            return !((try? earlier.fetchSamples()) ?? []).isEmpty
+        }
+
+        /// Where the build says it read its rows from when the folder holds no report and every sample is carried.
+        static let noReportSourceDescription = "this folder, which holds no report"
+
         /// The metadata value of ``notRecountedSamplesMetadataKey``.
         var metadataValue: String {
             guard let data = try? JSONEncoder().encode(samples), let value = String(data: data, encoding: .utf8) else { return "[]" }

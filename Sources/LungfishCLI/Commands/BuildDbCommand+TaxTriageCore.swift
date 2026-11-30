@@ -645,6 +645,10 @@ extension BuildDbCommand {
                 ]
                 return (rows, accessionMap, "serial sample result directories", sources, lines + Self.taxTriageFittedBAMLines(in: rows))
             }
+            // No report at all. The build carries every sample of the database already there (BIO-c).
+            if CarriedSamples.holdsSamples(at: resultURL.appendingPathComponent("taxtriage.sqlite")) {
+                return ([], [], CarriedSamples.noReportSourceDescription, [], [])
+            }
 
             throw ValidationError(
                 "No supported TaxTriage taxonomy report found in \(resultURL.path). Expected report/<sample>.odr.txt, <sample>.organisms.report.txt, report/multiqc_data/multiqc_confidences.txt, top/*.top_report.tsv, or serial sample subdirectories containing those reports"
