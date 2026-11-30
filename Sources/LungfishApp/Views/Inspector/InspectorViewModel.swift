@@ -109,6 +109,9 @@ public final class InspectorViewModel {
     @ObservationIgnored var windowFallbackTab: InspectorTab?
     /// The item on show and its read of the store (`InspectorViewController+ViewMemory.swift`).
     @ObservationIgnored var viewMemoryVisit: InspectorViewMemoryVisit?
+    /// The item each URL read last in the session, so a return applies its kept view at once while the read runs again
+    /// (INSP-KEPT-TAB-LANDS-AFTER-READ-FLICKER).
+    @ObservationIgnored var lastReadViewMemoryItems: [URL: ViewMemoryItem] = [:]
     @ObservationIgnored var applyingViewMemory = false
 
     /// Sets a tab the app chose, such as the Selected Item tab after a pick in the viewer. It is not a person's pick.

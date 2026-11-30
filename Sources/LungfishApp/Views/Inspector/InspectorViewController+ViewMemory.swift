@@ -34,6 +34,8 @@ final class InspectorViewMemoryVisit {
     var read = false
     /// A person's pick made before the read landed, kept as soon as it lands (LESSONS 1).
     var changedBeforeRead = false
+    /// The key of the item this URL read last, whose kept view applied as the visit began, nil when none was read.
+    var earlierKey: ViewMemoryKey?
 
     init(url: URL, store: ViewMemoryStore) {
         self.url = url
@@ -117,6 +119,11 @@ extension InspectorViewModel {
         applyingViewMemory = false
         let visit = InspectorViewMemoryVisit(url: url, store: store)
         viewMemoryVisit = visit
+        // The item this URL read last applies its kept view at once, and the read below wins when its key differs.
+        if let earlier = lastReadViewMemoryItems[url] {
+            visit.earlierKey = store.key(for: InspectorViewMemoryVisit.inspectorItem(of: earlier))
+            applyKeptView(under: visit.earlierKey, of: earlier, in: store)
+        }
         Task.detached(priority: .userInitiated) { [weak self] in
             let item = ViewMemoryItem.read(at: url)
             await self?.viewMemoryDidRead(item, for: visit)
@@ -125,13 +132,21 @@ extension InspectorViewModel {
 
     private func viewMemoryDidRead(_ item: ViewMemoryItem, for visit: InspectorViewMemoryVisit) {
         guard viewMemoryVisit === visit else { return }
+        lastReadViewMemoryItems[visit.url] = item
         visit.item = item
         visit.key = visit.store.key(for: InspectorViewMemoryVisit.inspectorItem(of: item))
         visit.read = true
         // A pick made first stays, and is kept now (LESSONS 1).
         guard !visit.changedBeforeRead else { return keepViewMemory() }
-        guard let key = visit.key,
-              case .view(let kept, _, _) = visit.store.restorable(InspectorViewMemory.self, for: key, folder: item.folder)
+        // The view kept under the key read last already shows (INSP-KEPT-TAB-LANDS-AFTER-READ-FLICKER).
+        guard visit.key != visit.earlierKey else { return }
+        applyKeptView(under: visit.key, of: item, in: visit.store)
+    }
+
+    /// Applies the view the store keeps for `item` under `key`, if any.
+    private func applyKeptView(under key: ViewMemoryKey?, of item: ViewMemoryItem, in store: ViewMemoryStore) {
+        guard let key,
+              case .view(let kept, _, _) = store.restorable(InspectorViewMemory.self, for: key, folder: item.folder)
         else { return }
         applyingViewMemory = true
         shownSamplesExpanded = kept.samplesExpanded
