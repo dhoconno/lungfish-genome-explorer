@@ -87,7 +87,8 @@ final class RNASeqPlanSheetTests: XCTestCase {
     func testTheSheetsAskForWhatTheCommandNeedsAndSayWhatIsMissing() {
         let plans = RNASeqPlanSheetFixtures.plans
         let model = RNASeqPlanSheetModel(kind: .bulk, appHasFiles: true)
-        XCTAssertEqual(model.missingChoice, "Give the id of the reference set.")
+        XCTAssertEqual(model.missingChoice, "Choose a reference set.", "the bulk sheet picks its set, the 10x sheet gives its id")
+        XCTAssertEqual(RNASeqPlanSheetModel(kind: .tenX, appHasFiles: true).missingChoice, "Give the id of the reference set.")
         model.setID = "ens"
         XCTAssertEqual(model.missingChoice, "Choose the FASTQ bundles to plan.")
         model.bundles = [URL(fileURLWithPath: "/data/a.lungfishfastq")]

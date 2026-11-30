@@ -231,6 +231,23 @@ final class RNASeqPlanSheetModel {
     /// The words under the 10x barcode list: its source.
     var barcodeListWords: String { RNASeqPlanWords.barcodeListWords(preset: preset, supplied: barcodeList) }
 
+    /// The reference sets under the storage root, for the pop-up of the bulk sheet. The 10x sheet keeps a text field, since the
+    /// index of its set sits in the Linux staging folder and not under this Mac's storage root.
+    private(set) var availableSets: [RNASeqQuantReferenceSetChoice] = []
+
+    /// Lists the sets under `storageRoot`, drops a chosen set that the root does not hold and chooses the one set there is, as the
+    /// Quantify dialog does.
+    func refreshSets(storageRoot: URL = ManagedStorageConfigStore().currentLocation().rootURL) {
+        availableSets = RNASeqQuantReferenceSets.choices(storageRoot: storageRoot)
+        if !availableSets.contains(where: { $0.id == setID }) { setID = "" }
+        if setID.isEmpty, availableSets.count == 1 { setID = availableSets[0].id }
+    }
+
+    /// The words under the bulk pop-up. With no set to choose they are the Quantify dialog's words.
+    var referenceSetHelp: String {
+        availableSets.isEmpty ? RNASeqQuantDefaults.noSetMessage : "A reference set under the storage root."
+    }
+
     // MARK: - The command
 
     private static func wholeNumber(_ text: String) -> Int? {
@@ -241,7 +258,7 @@ final class RNASeqPlanSheetModel {
 
     /// Why Check and Write Plan are not available yet, in words, or nil when the sheet's values make a command.
     var missingChoice: String? {
-        if Self.blank(setID) { return "Give the id of the reference set." }
+        if Self.blank(setID) { return kind == .bulk ? "Choose a reference set." : "Give the id of the reference set." }
         switch (kind, reads) {
         case (.bulk, .bundles):
             if bundles.isEmpty { return "Choose the FASTQ bundles to plan." }

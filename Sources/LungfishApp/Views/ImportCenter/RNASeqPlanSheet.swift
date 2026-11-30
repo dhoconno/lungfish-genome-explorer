@@ -83,11 +83,32 @@ struct RNASeqPlanSheet: View {
                 .accessibilityIdentifier("rnaseq-plan-introduction")
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
-                    RNASeqPlanTextRow(
-                        title: "Reference set:", placeholder: "Id of the set", text: $model.setID,
-                        help: model.kind == .tenX ? RNASeqPlanWords.tenXSetHelp : "The id of a reference set under the storage root.",
-                        identifier: "rnaseq-plan-set"
-                    )
+                    if model.kind == .bulk {
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(alignment: .firstTextBaseline) {
+                                Text("Reference set:").frame(width: RNASeqImportLayout.labelWidth, alignment: .trailing)
+                                Picker("Reference set", selection: $model.setID) {
+                                    Text("Choose a reference set").tag("")
+                                    ForEach(model.availableSets) { Text($0.label).tag($0.id) }
+                                }
+                                .labelsHidden()
+                                .frame(width: 320)
+                                .accessibilityIdentifier("rnaseq-plan-set")
+                                Spacer()
+                            }
+                            Text(model.referenceSetHelp)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .padding(.leading, RNASeqImportLayout.labelWidth + 8)
+                        }
+                        .task { model.refreshSets() }
+                    } else {
+                        RNASeqPlanTextRow(
+                            title: "Reference set:", placeholder: "Id of the set", text: $model.setID,
+                            help: RNASeqPlanWords.tenXSetHelp, identifier: "rnaseq-plan-set"
+                        )
+                    }
                     if model.kind == .bulk { bulkRows } else { tenXRows }
                     RNASeqPlanTextRow(
                         title: "Staging folder:", placeholder: "/path/on/the/linux/machine", text: $model.stagingFolder,
