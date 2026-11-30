@@ -91,8 +91,8 @@ operations:
       - label: Built-In Kit
         control: popup
         default: the first registered built-in kit
-        allowed: "truseq-single-a, truseq-single-b, truseq-ht-dual, nextera-xt-v2, idt-ud-indexes, fluidigm-access-array, pacbio-sequel-16-v3, pacbio-sequel-96-v2, pacbio-sequel-384-v1, m13-universal-primers, ont-nbd104, ont-nbd114, ont-nbd104-114, ont-nbd114-96, ont-pbc096, ont-rbk004, ont-rbk114-24, ont-rbk114-96, ont-16s114-24, ont-rab204-214"
-        effect: Names the commercial barcode set used to split the pooled reads. Each kit is a fixed list of index sequences and their sample labels. The kit idt-ud-indexes, shown as IDT for Illumina UD Indexes (96 pairs), is listed but refused on every route, the Demux tab plan, Detect, fastq scout, the run and a definition written from its table, until its sequences are checked.
+        allowed: "truseq-single-a, truseq-single-b, truseq-ht-dual, nextera-xt-v2, fluidigm-access-array, pacbio-sequel-16-v3, pacbio-sequel-96-v2, pacbio-sequel-384-v1, m13-universal-primers, ont-nbd104, ont-nbd114, ont-nbd104-114, ont-nbd114-96, ont-pbc096, ont-rbk004, ont-rbk114-24, ont-rbk114-96, ont-16s114-24, ont-rab204-214"
+        effect: Names the commercial barcode set used to split the pooled reads. Each kit is a fixed list of index sequences and their sample labels. The kit idt-ud-indexes is no longer offered, because its built-in sequences were never checked against Illumina's index sheet. An older plan, a command or a definition whose "# kit:" line names it is refused before anything runs.
         when_to_change: Change it to match the kit the library was prepared with, because a wrong kit assigns almost every read to the unassigned bin. For IDT UD indexes, use Custom Definition with your own barcode file.
         cli_flag: --kit
         source: Sources/LungfishWorkflow/Demultiplex/DemultiplexingPipeline+Preflight.swift:197
