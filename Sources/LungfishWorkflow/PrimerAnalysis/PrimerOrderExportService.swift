@@ -391,6 +391,13 @@ public struct PrimerOrderExportService: Sendable {
     }
     progress?(0.35, "Creating the order workbook and detailed CSV…")
     let receipt = try await PrimerOrderSheetWriter.write(oligos: oligos, metadata: metadata, selection: selection, to: staged)
+    // An Olivar or varVAMP order also holds the generic scheme sheet beside the workbook, one row an oligo.
+    if !selection.isPrimer3CandidateSelection, let document = snapshot.primerSchemeResultsDocument,
+      let assayIDs = selection.selectedAssayIDs {
+      let rows = try PrimerSchemeOrderSheet.rows(from: document,
+        selection: .selectedAssays(Set(assayIDs.compactMap(UUID.init(uuidString:)))))
+      try PrimerSchemeOrderSheet.csv(rows: rows).write(to: staged.appendingPathComponent(PrimerSchemeOrderSheet.filename))
+    }
     let normalizedSelection = selection.selectedAssayIDs != nil
     let sequenceSemantics = selection.isPrimer3CandidateSelection
       ? "Exact saved Primer3 oligos in 5prime-to-3prime orientation from the included candidate pairs; each pair is an independent alternative, not a member of a scheme or pool."

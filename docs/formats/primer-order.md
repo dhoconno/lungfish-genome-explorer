@@ -9,6 +9,7 @@ A displayed-oligo order is a project-owned analysis directory under `Analyses/`.
 | `primer-order.xlsx` | Populated IDT `Sheet1` followed by `Order metadata` |
 | `IDT-oPools.xlsx` | Identical vendor sheet in a single-sheet upload copy |
 | `ordering.csv` | One row per captured oligo, including identity and optional order details |
+| `primer-scheme-ordering-v1.csv` | For an Olivar or varVAMP order, one row per oligo of each saved assay with probes included, and each row's candidate status, rank and native pool |
 | `order.json` | Schema version, order metadata, frozen selection, normalized ordered oligos, template SHA-256 and original publication path |
 | `template.xlsx` | Exact hash-pinned template used by this export |
 | `template-parts/` | Untouched extracted OpenXML template |
