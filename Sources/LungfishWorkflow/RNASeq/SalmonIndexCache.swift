@@ -10,6 +10,7 @@
 
 import Foundation
 import LungfishCore
+import LungfishIO
 
 /// Whether the genome goes into the index as decoys.
 public enum SalmonIndexDecoys: String, Codable, Sendable, CaseIterable {
@@ -191,12 +192,21 @@ public struct SalmonIndexCache: Sendable {
         return try settled(url, key: key)
     }
 
-    /// A published index whose `index-key.json` names this key and whose `index/info.json` is there.
+    /// A published index whose `index-key.json` names this key, whose `index/info.json` is there and whose files are as long
+    /// as its root record says. An index with no readable record settles on its key file.
     func settled(_ url: URL, key: SalmonIndexKey) throws -> SalmonIndexOutcome {
         guard let data = try? Data(contentsOf: url.appendingPathComponent(SalmonIndexKeyFile.filename)),
               let file = try? JSONDecoder().decode(SalmonIndexKeyFile.self, from: data), file.key == key,
               FileManager.default.fileExists(atPath: url.appendingPathComponent("\(Self.indexFolderName)/info.json").path)
         else { throw SalmonIndexError.publishedIndexDiffers(path: url.path) }
+        // The record names each file by the path it had at its build, so the part after the key folder's name is read.
+        let marker = "/\(url.lastPathComponent)/"
+        for output in (try? ProvenanceEnvelopeReader.load(from: url))?.outputs ?? [] {
+            guard let size = output.fileSize, let range = output.path.range(of: marker, options: .backwards) else { continue }
+            guard url.appendingPathComponent(String(output.path[range.upperBound...])).fileSizeBytes == Int64(clamping: size) else {
+                throw SalmonIndexError.publishedIndexDiffers(path: url.path)
+            }
+        }
         return SalmonIndexOutcome(url: url, key: key, hashes: file.hashes, reused: true)
     }
 }

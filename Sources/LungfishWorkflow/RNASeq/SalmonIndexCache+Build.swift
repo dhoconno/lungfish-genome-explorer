@@ -45,6 +45,8 @@ extension SalmonIndexCache {
             try provenanceWriter.writeBundleProvenanceLayout(envelope, toBundleRoot: hold.url, descriptorBundleRoot: finalURL)
             try FileManager.default.createDirectory(
                 at: hold.url.appendingPathComponent(Self.usesFolderName, isDirectory: true), withIntermediateDirectories: false)
+            // The index and the stage reach the disk before the rename publishes them, so a later run never reuses a cut file.
+            try ReferenceSetOwner.syncTree(hold.url)
             renaming = true
             try PortableRename.exclusive(hold.url, to: finalURL)
             return SalmonIndexOutcome(url: finalURL, key: key, hashes: file.hashes, reused: false)

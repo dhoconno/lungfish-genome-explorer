@@ -79,6 +79,20 @@ extension ReferenceSetOwner {
         _ = fsync(descriptor)
     }
 
+    /// Syncs each file under `folder`, then each folder under it, then `folder`, so all of it is on the disk before a rename
+    /// publishes it. A link is not followed.
+    static func syncTree(_ folder: URL) throws {
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] {
+            let child = folder.appendingPathComponent(name)
+            switch (try? FileManager.default.attributesOfItem(atPath: child.path))?[.type] as? FileAttributeType {
+            case .typeDirectory: try syncTree(child)
+            case .typeRegular: try syncFile(child)
+            default: continue
+            }
+        }
+        syncFolder(folder)
+    }
+
     /// Copies `source` to `relativePath` in the stage, syncs the copy and its folder, and checks the copy's sha256 against the
     /// first read.
     func copyChecked(_ source: URL, to relativePath: String, in stage: URL, sha: String) throws -> URL {
