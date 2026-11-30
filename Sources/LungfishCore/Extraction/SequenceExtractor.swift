@@ -362,7 +362,12 @@ public enum SequenceExtractor {
             // origin-spanning circular feature, whose stored interval order is
             // already transcription order rather than genomic-ascending.
             var exonParts: [String] = []
-            for interval in transcriptionOrderIntervals {
+            // Turned parts join in transcription order. Parts left on the plus strand join in plus-strand
+            // order, so a minus feature written as stored reads as the plus strand end to end (STR review B1).
+            let joinOrderIntervals = (annotation.strand == .reverse && !reverseComplement)
+                ? Array(transcriptionOrderIntervals.reversed())
+                : transcriptionOrderIntervals
+            for interval in joinOrderIntervals {
                 guard let exonSeq = sequenceProvider(chromosome, interval.start, interval.end) else {
                     throw ExtractionError.sequenceNotAvailable(
                         "\(chromosome):\(interval.start)-\(interval.end)"
@@ -433,7 +438,7 @@ public enum SequenceExtractor {
             concatenated: isConcatenated,
             strand: annotation.strand,
             annotationType: annotation.type,
-            featureOrientation: reverseComplement || isConcatenated
+            featureOrientation: reverseComplement || (isConcatenated && annotation.strand != .reverse)
         )
 
         return ExtractionResult(
