@@ -16,6 +16,8 @@ import LungfishTestSupport
 extension LoosePairShortMateTests {
 
     static let bz2Words = "Paired reads need FASTQ files (.fastq or .fq) or FASTA files (.fasta, .fa, .fna or .fsa), with or without .gz. S_R1.fastq.bz2 has an unsupported name. Nothing ran. Decompress or rename it, or run each file as single reads."
+    /// What Kraken2 adds to its short words for a bzip2 file (KRAKEN2-BZ2-PAIR-WORDS, backlog zero lane W4-6).
+    static let bz2Kraken2Next = ". A bzip2 file is not read here, so write the reads as gzip, plain FASTQ or plain FASTA, then run again."
     static let extensionlessWords = "Paired reads need FASTQ files (.fastq or .fq) or FASTA files (.fasta, .fa, .fna or .fsa), with or without .gz. S_R2 has an unsupported name. Nothing ran. Decompress or rename it, or run each file as single reads."
 
     /// TaxTriage took a `.bz2` pair unchecked and now gives the format words. EsViritu and Kraken2 refuse such a file
@@ -23,7 +25,7 @@ extension LoosePairShortMateTests {
     func testABz2PairIsRefusedByEveryLoosePairedRoute() async throws {
         let r1 = try writeMates("S_R1.fastq.bz2", mate: 1, count: 200)
         let r2 = try writeMates("S_R2.fastq.bz2", mate: 2, count: 120)
-        try await assertFormatRefusals(r1: r1, r2: r2, formatWords: Self.bz2Words, unreadable: r1)
+        try await assertFormatRefusals(r1: r1, r2: r2, formatWords: Self.bz2Words, unreadable: r1, kraken2Next: Self.bz2Kraken2Next)
     }
 
     func testAnR2WithNoExtensionIsRefusedByEveryLoosePairedRoute() async throws {
@@ -33,7 +35,7 @@ extension LoosePairShortMateTests {
     }
 
     /// One comparison of every route's words and exit code (FIX-ROUTES-SWIFT SF2's table form).
-    func assertFormatRefusals(r1: URL, r2: URL, formatWords: String, unreadable: URL) async throws {
+    func assertFormatRefusals(r1: URL, r2: URL, formatWords: String, unreadable: URL, kraken2Next: String = "") async throws {
         var observed: [String] = []
         var expected: [String] = []
         for route in Route.allCases {
@@ -45,7 +47,7 @@ extension LoosePairShortMateTests {
             case .esVirituPaired, .esVirituBatch:
                 expected.append("\(route.rawValue) | Sequence input does not contain a readable FASTQ or FASTA payload: \(unreadable.path) | 3")
             case .kraken2Paired, .kraken2Batch:
-                expected.append("\(route.rawValue) | Could not detect format for file: \(unreadable.path) | 3")
+                expected.append("\(route.rawValue) | Could not detect format for file: \(unreadable.path)\(kraken2Next) | 3")
             }
         }
         XCTAssertEqual(observed, expected)

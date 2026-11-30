@@ -15,7 +15,11 @@ public enum Kraken2InputFormatError: Error, LocalizedError, AnalysisRunExitCodin
 
     public var errorDescription: String? {
         switch self {
-        case .undetected(let path): return "Could not detect format for file: \(path)"
+        case .undetected(let path):
+            // A bzip2 file is a read file that nothing here reads, so the words name what to write instead (KRAKEN2-BZ2-PAIR-WORDS).
+            let words = "Could not detect format for file: \(path)"
+            guard path.lowercased().hasSuffix(".bz2") else { return words }
+            return words + ". A bzip2 file is not read here, so write the reads as gzip, plain FASTQ or plain FASTA, then run again."
         case .mixed: return "All input sequence files must use the same format (FASTA or FASTQ)."
         }
     }
