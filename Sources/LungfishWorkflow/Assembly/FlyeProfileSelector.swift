@@ -19,6 +19,10 @@ public struct FlyeProfileSelection: Sendable, Equatable, Codable {
         case unavailable
         /// The read type chose the mode: PacBio HiFi or PacBio CLR reads.
         case readType
+        /// Every base holds a score of Q2 or below, the placeholder of reads that carry no scores, so Nano Raw, the
+        /// more tolerant mode for reads of unknown quality, applies (`FASTQDatasetStatistics.holdsOnlyAPlaceholderScore`,
+        /// ruling BIO-c ASSEMBLY-CAPTION-PLACEHOLDER-Q).
+        case noQualityScores
     }
 
     public let profileID: String
@@ -53,10 +57,12 @@ public struct FlyeProfileSelection: Sendable, Equatable, Codable {
     /// When the user overrode the preselection, both profiles are recorded.
     public func provenanceBasis(appliedProfileID: String?) -> String {
         let applied = appliedProfileID ?? profileID
+        // A measurement is named with "from". With none, the words say why (FLYE-BASIS-WORDS-UNMEASURED).
+        let link = basis == .unavailable || basis == .noQualityScores ? "because" : "from"
         if applied == profileID {
-            return "\(profileID) preselected from \(measurementDescription)"
+            return "\(profileID) preselected \(link) \(measurementDescription)"
         }
-        return "\(applied) chosen by the user; \(profileID) was preselected from \(measurementDescription)"
+        return "\(applied) chosen by the user; \(profileID) was preselected \(link) \(measurementDescription)"
     }
 
     private var measurementDescription: String {
@@ -68,6 +74,8 @@ public struct FlyeProfileSelection: Sendable, Equatable, Codable {
             return "median read quality \(readQualityLabel ?? "unknown") from the first \(count) reads"
         case .unavailable:
             return "read quality could not be measured"
+        case .noQualityScores:
+            return "the reads carry no quality scores"
         case .readType:
             return profileID == FlyeProfileSelector.pacbioRawProfileID
                 ? "PacBio subread (CLR) read headers"
@@ -187,18 +195,23 @@ public enum FlyeProfileSelector {
     }
 
     /// Median per-read quality over the first `readLimit` reads of a FASTQ
-    /// (plain or gzipped). Runs wherever it is awaited, never on the main actor.
+    /// (plain or gzipped), and whether every base read holds a placeholder
+    /// score, the rule of `FASTQDatasetStatistics.holdsOnlyAPlaceholderScore`.
+    /// Runs wherever it is awaited, never on the main actor.
     public static func sampledReadQuality(
         from fastqURL: URL,
         readLimit: Int = sampleReadLimit
-    ) async throws -> (readQuality: Double, readCount: Int)? {
+    ) async throws -> (readQuality: Double, readCount: Int, scoresArePlaceholders: Bool)? {
         guard readLimit > 0 else { return nil }
         var qualities: [Double] = []
+        var scoresArePlaceholders = true
         qualities.reserveCapacity(readLimit)
         let reader = FASTQReader(validateSequence: false)
         for try await record in reader.records(from: fastqURL) {
             if let quality = readQuality(of: record.quality) {
                 qualities.append(quality)
+                scoresArePlaceholders = scoresArePlaceholders && record.quality.qualitiesIn(0..<record.quality.count)
+                    .allSatisfy { $0 <= FASTQDatasetStatistics.highestPlaceholderScore }
             }
             if qualities.count >= readLimit { break }
         }
@@ -208,7 +221,7 @@ public enum FlyeProfileSelector {
         let median = sorted.count.isMultiple(of: 2)
             ? (sorted[middle - 1] + sorted[middle]) / 2
             : sorted[middle]
-        return (median, sorted.count)
+        return (median, sorted.count, scoresArePlaceholders)
     }
 
     // MARK: - Input resolution
@@ -244,12 +257,21 @@ public enum FlyeProfileSelector {
             return selection(readQuality: nil, basis: .unavailable)
         }
 
-        if let metadata = FASTQMetadataStore.load(for: fastqURL),
-           let quality = readQuality(fromMetadata: metadata) {
-            return selection(readQuality: quality, basis: .bundleStatistics)
+        // A score of Q2 or below on every base is a placeholder, not a measured quality, in the bundle's statistics
+        // and in the sampled reads alike (ruling BIO-c).
+        if let metadata = FASTQMetadataStore.load(for: fastqURL) {
+            if metadata.computedStatistics?.holdsOnlyAPlaceholderScore == true {
+                return noQualityScoresSelection
+            }
+            if let quality = readQuality(fromMetadata: metadata) {
+                return selection(readQuality: quality, basis: .bundleStatistics)
+            }
         }
 
         if let sampled = try? await sampledReadQuality(from: fastqURL) {
+            if sampled.scoresArePlaceholders {
+                return noQualityScoresSelection
+            }
             return selection(
                 readQuality: sampled.readQuality,
                 basis: .sampledReads,
@@ -259,6 +281,12 @@ public enum FlyeProfileSelector {
 
         return selection(readQuality: nil, basis: .unavailable)
     }
+
+    /// Nano Raw for reads that carry no quality scores, the mode the read quality rule already gave them, so no
+    /// result changes and only the words do (ruling BIO-c).
+    private static let noQualityScoresSelection = FlyeProfileSelection(
+        profileID: nanoRawProfileID, readQuality: nil, basis: .noQualityScores
+    )
 
     private static func phred(fromMeanErrorProbability probability: Double) -> Double {
         guard probability > 0 else { return 93 }

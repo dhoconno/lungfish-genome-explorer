@@ -22,8 +22,11 @@ extension FASTQDatasetStatistics {
     /// selector ask this one rule (SEARCH-INDEX-FLAT-Q2-AS-REAL).
     public var holdsOnlyAPlaceholderScore: Bool {
         let scores = qualityScoreHistogram.filter { $0.value > 0 }.map(\.key)
-        return !scores.isEmpty && scores.allSatisfy { $0 <= 2 }
+        return !scores.isEmpty && scores.allSatisfy { $0 <= Self.highestPlaceholderScore }
     }
+
+    /// The highest score that stands for no score, Q2 (`holdsOnlyAPlaceholderScore`).
+    public static let highestPlaceholderScore: UInt8 = 2
 
     /// These statistics with the score fields cleared, for reads whose scores were made up, such as the synthetic
     /// scores a FASTA bridge writes. The empty score histogram says no score was measured.
