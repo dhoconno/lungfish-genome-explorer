@@ -282,6 +282,7 @@ public final class FASTQMetadataDrawerView: NSView, NSTableViewDataSource, NSTab
 
     public func configure(fastqURL: URL?, metadata: FASTQDemultiplexMetadata?) {
         self.fastqURL = fastqURL
+        isReadOnly = fastqURL == nil
         if let metadata {
             sampleAssignments = metadata.sampleAssignments
             customBarcodeSets = metadata.customBarcodeSets
@@ -330,8 +331,15 @@ public final class FASTQMetadataDrawerView: NSView, NSTableViewDataSource, NSTab
         refreshPrimerTrimControls()
         tableView.reloadData()
         // With no FASTQ file the drawer has nowhere to keep an edit, so it takes none (FASTQ-DRAWER-NO-DATASET-EDIT-LOST).
-        let canSave = fastqURL != nil
-        for control in [saveButton, addButton, removeButton, importButton, preferredSetPopup] as [NSControl] { control.isEnabled = canSave }
+        // Demultiplex…, Primer Trim and Dedup stay on (review W5-8, ruling R3). The location control and Remove Custom
+        // Kit follow their own rules in the refreshes above.
+        let canSave = !isReadOnly
+        let editControls: [NSControl] = [
+            saveButton, addButton, removeButton, importButton, preferredSetPopup, stepKitPopup, stepSymmetryPopup,
+            stepErrorRateField, stepOverlapField, stepIndelsCheckbox, stepTrimCheckbox, stepDistance5Field,
+            stepDistance3Field, stepMinInsertField, stepScoutButton, stepImportKitButton,
+        ]
+        for control in editControls { control.isEnabled = canSave }
         statusLabel.stringValue = !canSave ? "These settings cannot be saved here, since this view has no FASTQ file of its own."
             : sampleAssignments.isEmpty ? "No FASTQ sample metadata loaded."
             : "Loaded \(sampleAssignments.count) sample assignment(s)."
@@ -376,6 +384,9 @@ public final class FASTQMetadataDrawerView: NSView, NSTableViewDataSource, NSTab
     /// Set by the delegate when Save's write fails, so a Save with no edit does not say it saved
     /// (FASTQ-DRAWER-SAVE-NO-EDIT-SAYS-SAVED). Settings kept again clear it.
     var saveFailed = false
+
+    /// Set by configure when the view has no FASTQ file, so no control takes an edit Save cannot keep.
+    private var isReadOnly = false
 
     /// Ends an edit still being typed in a table cell or a drawer field, so the drawer holds it before it is saved or left.
     public func endCellEditing() {
@@ -1798,7 +1809,7 @@ public final class FASTQMetadataDrawerView: NSView, NSTableViewDataSource, NSTab
         selectedKitBarcodes = kit.barcodes
         selectedKitName = kit.displayName
         kitDetailLabel.stringValue = "Kit Reference: \(kit.displayName) — \(kit.barcodes.count) barcode(s)"
-        stepRemoveKitButton.isEnabled = customBarcodeSets.contains(where: { $0.id == kit.id })
+        stepRemoveKitButton.isEnabled = !isReadOnly && customBarcodeSets.contains(where: { $0.id == kit.id })
         kitDetailTable.reloadData()
     }
 
@@ -1854,7 +1865,7 @@ public final class FASTQMetadataDrawerView: NSView, NSTableViewDataSource, NSTab
             stepLocationControl.isEnabled = false
             stepLocationControl.selectedSegment = 2 // Both
         case .singleEnd:
-            stepLocationControl.isEnabled = true
+            stepLocationControl.isEnabled = !isReadOnly
         }
     }
 
