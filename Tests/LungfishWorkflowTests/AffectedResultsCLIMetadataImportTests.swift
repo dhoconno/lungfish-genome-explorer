@@ -28,8 +28,8 @@ final class AffectedResultsCLIMetadataImportTests: XCTestCase {
     /// `MetadataImportCLIKeepsRunRecordTests.testFreezeTheImportsOwnRecordInAResultThatHasNone` pins it.
     static func cliRecord(_ appVersion: String) -> ProvenanceEnvelope {
         var envelope = ProvenanceEnvelope.fixture(
-            workflowName: "Sample metadata import", toolName: CLICommandIdentity.executableName,
-            argv: [CLICommandIdentity.executableName, "import", "metadata", "--quiet", "/Data/sheet.csv", "--bundle",
+            workflowName: "Sample metadata import", toolName: "lungfish-cli",
+            argv: ["lungfish-cli", "import", "metadata", "--quiet", "/Data/sheet.csv", "--bundle",
                    "/Project/Analyses/esviritu-2026-11-20"]
         )
         envelope.runtimeIdentity = ProvenanceRuntimeIdentity(appVersion: appVersion)

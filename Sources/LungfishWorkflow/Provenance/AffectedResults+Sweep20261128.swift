@@ -204,9 +204,11 @@ extension AffectedResults {
     /// Whether `envelope` is the record `lungfish-cli import metadata` wrote, whose argv starts with the CLI's name and the
     /// command (`MetadataSubcommand.swift:146-159`). The app's import names the app and `import-sample-metadata`
     /// (`SampleMetadataBundleImportService.swift:76-82`), so its record is never one.
+    /// The name is the literal the builds up to 15288 wrote, not `CLICommandIdentity.executableName`, so a later
+    /// rename of the executable cannot change which records this row reaches.
     static func isTheRecordOfACLIMetadataImport(_ envelope: ProvenanceEnvelope) -> Bool {
         isTheRecordOfAMetadataImport(envelope)
-            && Array(envelope.argv.prefix(3)) == [CLICommandIdentity.executableName, "import", "metadata"]
+            && Array(envelope.argv.prefix(3)) == ["lungfish-cli", "import", "metadata"]
     }
 
     /// Whether `envelope`, a `Geneious Import` record, is that of a reference bundle decoded from a Geneious document. That
