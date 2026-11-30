@@ -122,4 +122,24 @@ final class TaxonomyBatchTaxaCountTests: XCTestCase {
 
         XCTAssertEqual(vc.testTableView.testingCountLabelText, "6 of 8 taxon rows")
     }
+
+    /// KRAKEN2-FILTER-MATCHES-HIDDEN-ROOT (S3). The filter tested the root, which the table never draws, as a row. A pick
+    /// of several samples puts a stand-in named `Root` there, so the query `root` matched it and listed every row of the
+    /// pick, though no row the table draws matches. One sample's own root row is not drawn either.
+    func testAQueryOnlyTheHiddenRootMatchesListsNoRow() throws {
+        let vc = try openBatch()
+        let table = vc.testTableView
+
+        table.testingSetFilterText("root")
+
+        let listed = table.sortedChildren(of: try XCTUnwrap(table.tree).root).map(\.name)
+        XCTAssertEqual(listed, [], "two samples picked, and the table listed these for a query no drawn row matches")
+        XCTAssertEqual(table.testingCountLabelText, "0 of 8 taxon rows")
+
+        vc.samplePickerState?.selectedSamples = [Self.first]
+        vc.applyBatchSampleFilter()
+
+        let listedForOne = table.sortedChildren(of: try XCTUnwrap(table.tree).root).map(\.name)
+        XCTAssertEqual(listedForOne, [], "one sample picked, and the table listed these for a query no drawn row matches")
+    }
 }
