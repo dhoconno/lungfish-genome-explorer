@@ -1656,8 +1656,11 @@ extension DemultiplexingPipeline {
             }
             for strand in strands {
                 let name = observedOrientationAdapterName(entry.name, suffix: strand.suffix)
-                for offset5 in fivePrimeOffsets {
-                    for offset3 in threePrimeOffsets {
+                // The other strand reads the molecule's 3' flank first, so its lines mirror the two distances
+                // (DEMUX-REVERSE-UNEQUAL-FLANKS, ruling BIO-a L3).
+                let mirrored = strand.suffix != Self.observedForwardOrientationSuffix
+                for offset5 in mirrored ? threePrimeOffsets : fivePrimeOffsets {
+                    for offset3 in mirrored ? fivePrimeOffsets : threePrimeOffsets {
                         lines.append(">\(name)")
                         lines.append("^\(wildcardExact(offset5))\(strand.front)...\(strand.back)\(wildcardExact(offset3))$")
                     }
@@ -1826,8 +1829,9 @@ extension DemultiplexingPipeline {
                     first: reverse.first,
                     second: reverse.second,
                     location: location,
-                    fivePrimeOffsets: fivePrimeOffsets,
-                    threePrimeOffsets: threePrimeOffsets
+                    // At Both Ends the molecule's flanks swap on this strand (DEMUX-REVERSE-UNEQUAL-FLANKS).
+                    fivePrimeOffsets: location == .bothEnds ? threePrimeOffsets : fivePrimeOffsets,
+                    threePrimeOffsets: location == .bothEnds ? fivePrimeOffsets : threePrimeOffsets
                 )
                 for pattern in reversePatterns {
                     lines.append(">\(entry.name)")
