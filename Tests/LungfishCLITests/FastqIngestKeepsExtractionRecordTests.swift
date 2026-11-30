@@ -136,7 +136,16 @@ final class FastqIngestKeepsExtractionRecordTests: XCTestCase {
             },
             "the ingest step names the original it read, with the digest read before the removal"
         )
-        XCTAssertFalse(ingest.argv.contains(ingested.path), "the run's own command is not rewritten to the ingested file")
+        // The path rewrite sets a step's replay argv and command line and never its argv (`GUIImportedProvenanceRehydrator`), so
+        // these two are what show a run's own step sent through the folder's path map (landing 24's finding on the W4-6 review's SF1).
+        XCTAssertFalse(
+            (ingest.durableReplayArgv ?? ingest.argv).contains(ingested.path),
+            "the run's own replay command is not rewritten to the ingested file"
+        )
+        XCTAssertFalse(
+            ingest.reproducibleCommand.contains(ingested.path),
+            "the run's own command line is not rewritten to the ingested file"
+        )
     }
 
     /// An own record that cannot be read is not removed with its original, and the log says so, since the folder's record
