@@ -829,7 +829,7 @@ extension SequenceViewerView {
     /// The tooltip of the "No reference" badge in a classifier's evidence viewer. That viewer reads the alignment its
     /// result wrote, so it can load no reference and add no MD tags, and the words say where each step is taken
     /// (EVIDENCE-BADGE-STEPS-NOT-TAKEABLE). The TaxTriage step can be taken from the result, so it stays the last words.
-    static let evidenceNoReferenceBadgeTooltip =
+    nonisolated static let evidenceNoReferenceBadgeTooltip =
         "No reference sequence is loaded and the alignment has no MD tags, so base identity cannot be compared " +
         "against the reference and every base shows as a mismatch letter. This viewer cannot load a reference or " +
         "add MD tags. To read these reads against a reference, map them to a reference bundle with Map Reads and " +
