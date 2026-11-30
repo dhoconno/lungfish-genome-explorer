@@ -220,6 +220,12 @@ extension InspectorViewController {
         // The minimums the viewer does not keep, which Reset View returns too (VS-INSP BIO SF-2).
         if viewer.genotypeResultViewController != nil,
            viewModel.genotypeResultDisplaySectionViewModel.countFiltersDifferFromDefaults { return true }
+        // The annotation filters the viewer does not keep (VS B6), which Reset View returns to their defaults too
+        // (VS-RESET-DIM-ON-FILTERS).
+        if viewModel.contentMode == .genomics || viewModel.contentMode == .mapping {
+            let annotations = viewModel.annotationSectionViewModel
+            if !annotations.filterText.isEmpty || annotations.visibleTypes != Set(AnnotationType.allCases) { return true }
+        }
         return referenceViewerOnShow?.viewMemoryDiffersFromStart ?? false
     }
 
