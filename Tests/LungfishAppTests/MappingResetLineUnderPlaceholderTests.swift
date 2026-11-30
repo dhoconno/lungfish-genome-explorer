@@ -179,6 +179,9 @@ final class MappingResetLineUnderPlaceholderTests: XCTestCase {
         let lastLine = try XCTUnwrap(subviews.lastIndex(where: isLine))
         let firstOther = try XCTUnwrap(subviews.firstIndex { !isLine($0) })
         XCTAssertLessThan(lastLine, firstOther, "a line is read after the placeholder or the viewer")
+        let filterAt = try XCTUnwrap(subviews.firstIndex { $0 is ViewMemoryFilterLineView })
+        let resetAt = try XCTUnwrap(subviews.firstIndex { $0 is ViewMemoryResetLineView })
+        XCTAssertLessThan(filterAt, resetAt, "VoiceOver reads the filter line before the reset line, as the screen stacks them")
     }
 
     // MARK: - The reference viewer's line (pin)
