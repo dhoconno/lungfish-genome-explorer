@@ -10,8 +10,8 @@
 //
 // EXTRACT-VARIANT-COPY-FAIL-LOG-ONLY (S2). A source variant track whose database could not be opened or whose copy
 // failed was skipped the same way, so the new bundle lacked its calls and a reader could take the region for call-free.
-// It is now named with the others. The one `LeftOutTrack` has no kind, so a variant track is named as an annotation
-// track is, by its id and name.
+// It is now named with the others. The one `LeftOutTrack` carries `isVariantTrack`, so the words call it a variant track,
+// and a variant database a newer version of Lungfish made says to update Lungfish (backlog-zero NEWERDB).
 
 import LungfishCore
 import LungfishIO
