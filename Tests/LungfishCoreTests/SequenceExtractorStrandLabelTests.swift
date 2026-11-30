@@ -62,11 +62,69 @@ final class SequenceExtractorStrandLabelTests: XCTestCase {
         )
     }
 
-    private func joined(reverseComplement: Bool) throws -> ExtractionResult {
+    /// `complement(join(16..20,1..5))` on a circular sequence, joined and not turned, follows the plus strand
+    /// across the origin: 16..20, then 1..5 (Codex review of STR, item 1).
+    func testAJoinedMinusFeatureAcrossTheOriginNotTurnedKeepsItsStoredOrder() throws {
+        let sequence = "ATAATCCCCCCCCCCATGGC"
+        let annotation = SequenceAnnotation(
+            type: .mRNA, name: "wrapM", chromosome: "chr1",
+            intervals: [AnnotationInterval(start: 15, end: 20), AnnotationInterval(start: 0, end: 5)], strand: .reverse
+        )
+        XCTAssertTrue(annotation.isOriginSpanning)
+        let result = try SequenceExtractor.extract(
+            request: ExtractionRequest(source: .annotation(annotation), reverseComplement: false, concatenateExons: true),
+            sequenceProvider: { _, start, end in String(sequence.dropFirst(start).prefix(end - start)) },
+            chromosomeLength: sequence.count
+        )
+        XCTAssertEqual(result.nucleotideSequence, "ATGGC" + "ATAAT", "16..20 then 1..5, as the plus strand reads across the origin")
+        XCTAssertTrue(result.fastaHeader.contains("[strand: -] [plus-strand bases]"), result.fastaHeader)
+    }
+
+    /// A plus feature of two parts, joined and turned, is the reverse complement of the join, RC(B) then RC(A),
+    /// and its bases read on the minus strand, not in feature orientation (Codex review of STR, item 2).
+    func testAJoinedPlusFeatureTurnedIsTheReverseComplementOfTheJoin() throws {
+        let result = try joined(reverseComplement: true, strand: .forward)
+        XCTAssertEqual(result.nucleotideSequence, "AACGT" + "TTGCA", "RC(B) then RC(A)")
+        XCTAssertEqual(
+            result.fastaHeader,
+            "GENEJ [chrT:101-205, 1-based] [mRNA] [strand: +] [minus-strand bases] [reverse complement] [exons concatenated] [10 bp]"
+        )
+    }
+
+    func testAPlusFeatureTurnedSaysItsBasesReadAsTheMinusStrand() throws {
+        XCTAssertEqual(
+            try header(strand: .forward, reverseComplement: true),
+            "GENEB [chrT:1001-1400, 1-based] [gene] [strand: +] [minus-strand bases] [reverse complement] [400 bp]"
+        )
+    }
+
+    /// The protein follows the CDS strand whatever the bases do, so its header carries no strand-of-bases tag
+    /// (Codex review of STR, item 3).
+    func testTheProteinHeaderCarriesNoStrandOfBasesTag() throws {
+        for (strand, reverseComplement) in [(Strand.reverse, false), (Strand.forward, true)] {
+            let annotation = SequenceAnnotation(
+                type: .cds, name: "CDSB", chromosome: "chrT", start: 1000, end: 1030, strand: strand
+            )
+            let result = try SequenceExtractor.extract(
+                request: ExtractionRequest(source: .annotation(annotation), reverseComplement: reverseComplement),
+                sequenceProvider: { _, start, end in String(Self.genome.dropFirst(start).prefix(end - start)) },
+                chromosomeLength: Self.genome.count
+            )
+            let fasta = try XCTUnwrap(SequenceExtractor.formatProteinFASTA(result))
+            let header = try XCTUnwrap(fasta.split(separator: "\n").first.map(String.init))
+            XCTAssertEqual(
+                header,
+                ">CDSB [chrT:1001-1030, 1-based] [CDS] [strand: \(strand.rawValue)]"
+                    + (reverseComplement ? " [reverse complement]" : "") + " [30 bp] [protein]"
+            )
+        }
+    }
+
+    private func joined(reverseComplement: Bool, strand: Strand = .reverse) throws -> ExtractionResult {
         let annotation = SequenceAnnotation(
             type: .mRNA, name: "GENEJ", chromosome: "chrT",
             intervals: [AnnotationInterval(start: 100, end: 105), AnnotationInterval(start: 200, end: 205)],
-            strand: .reverse
+            strand: strand
         )
         return try SequenceExtractor.extract(
             request: ExtractionRequest(

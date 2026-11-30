@@ -42,6 +42,19 @@ extension CLIFunctionalTests {
         XCTAssertEqual(header, ">GENEB [chrT:1001-1400, 1-based] [gene] [strand: +] [400 bp]")
     }
 
+    /// The app's row shows the `complete` event's message, so that message carries the warning's words too
+    /// (Codex review of STR, item 4).
+    func testStrandMinusWithoutReverseComplementSaysSoInTheCompletionMessage() async throws {
+        let run = try await runTwinExtraction(["--strand", "-", "--format", "json"], output: "minus-events")
+        _ = try XCTUnwrap(run.header ?? skipHeader(run))
+        XCTAssertTrue(
+            run.output.contains(
+                "Bundle ready. The minus-strand feature keeps its plus-strand bases, tagged [plus-strand bases] in the header."
+            ),
+            run.output
+        )
+    }
+
     /// The app's Extract dialog on a minus feature with Reverse complement ticked, its default.
     func testTheAppRouteWithReverseComplementTickedKeepsItsHeaderAndGivesNoWarning() async throws {
         let source = try twinCopy()
@@ -61,6 +74,8 @@ extension CLIFunctionalTests {
         let run = try await capture(command, output: output)
         XCTAssertFalse(run.warnings.contains("[plus-strand bases]"), run.warnings)
         let header = try XCTUnwrap(run.header ?? skipHeader(run))
+        XCTAssertTrue(run.output.contains("Bundle ready"), run.output)
+        XCTAssertFalse(run.output.contains("[plus-strand bases]"), run.output)
         XCTAssertEqual(
             header, ">GENEB [chrT:1001-1400, 1-based] [gene] [strand: -] [reverse complement] [feature orientation] [400 bp]"
         )
@@ -70,6 +85,7 @@ extension CLIFunctionalTests {
 
     private struct TwinRun {
         let warnings: String
+        let output: String
         let failure: String?
         let header: String?
     }
@@ -96,14 +112,20 @@ extension CLIFunctionalTests {
         return try await capture(command, output: output)
     }
 
-    /// Runs `command` with standard error written to a file, and returns what it received and the first
-    /// line of the bundle's genome when the run published one.
+    /// Runs `command` with standard output and standard error written to files, and returns what they
+    /// received and the first line of the bundle's genome when the run published one.
     private func capture(_ command: ExtractSequenceSubcommand, output: URL) async throws -> TwinRun {
+        let outURL = tempDirectory.appendingPathComponent("stdout-\(UUID().uuidString).txt")
         let errURL = tempDirectory.appendingPathComponent("stderr-\(UUID().uuidString).txt")
+        FileManager.default.createFile(atPath: outURL.path, contents: nil)
         FileManager.default.createFile(atPath: errURL.path, contents: nil)
+        let outFile = try FileHandle(forWritingTo: outURL)
         let errFile = try FileHandle(forWritingTo: errURL)
+        fflush(stdout)
         fflush(stderr)
+        let savedOut = dup(STDOUT_FILENO)
         let saved = dup(STDERR_FILENO)
+        dup2(outFile.fileDescriptor, STDOUT_FILENO)
         dup2(errFile.fileDescriptor, STDERR_FILENO)
         var failure: String?
         do {
@@ -111,13 +133,18 @@ extension CLIFunctionalTests {
         } catch {
             failure = String(describing: error)
         }
+        fflush(stdout)
         fflush(stderr)
+        dup2(savedOut, STDOUT_FILENO)
         dup2(saved, STDERR_FILENO)
+        close(savedOut)
         close(saved)
+        try outFile.close()
         try errFile.close()
+        let printed = try String(contentsOf: outURL, encoding: .utf8)
         let warnings = try String(contentsOf: errURL, encoding: .utf8)
-        guard failure == nil else { return TwinRun(warnings: warnings, failure: failure, header: nil) }
-        return TwinRun(warnings: warnings, failure: nil, header: try firstGenomeLine(in: output))
+        guard failure == nil else { return TwinRun(warnings: warnings, output: printed, failure: failure, header: nil) }
+        return TwinRun(warnings: warnings, output: printed, failure: nil, header: try firstGenomeLine(in: output))
     }
 
     private func firstGenomeLine(in bundle: URL) throws -> String? {
