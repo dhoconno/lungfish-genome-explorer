@@ -431,6 +431,7 @@ public final class GenBankReader: Sendable {
                     lines: lines,
                     startIndex: lineIndex + 1,
                     locusName: locus?.name,
+                    circularLength: locus?.topology == .circular ? locus?.length : nil,
                     warningHandler: featureWarningHandler
                 )
                 features = parsedFeatures
@@ -676,6 +677,7 @@ public final class GenBankReader: Sendable {
         lines: [String],
         startIndex: Int,
         locusName: String?,
+        circularLength: Int?,
         warningHandler: ((GenBankParseWarning) -> Void)?
     ) throws -> ([SequenceAnnotation], Int) {
         var features: [SequenceAnnotation] = []
@@ -710,7 +712,9 @@ public final class GenBankReader: Sendable {
             let intervals: [AnnotationInterval]
             let strand: Strand
             do {
-                (intervals, strand) = try Self.parseLocation(locationStr, lineNumber: lineIndex)
+                (intervals, strand) = try Self.parseLocation(
+                    locationStr, lineNumber: lineIndex, circularLength: circularLength
+                )
             } catch {
                 guard let warningHandler else { throw error }
                 warningHandler(GenBankParseWarning(
@@ -906,10 +910,16 @@ public final class GenBankReader: Sendable {
         }
     }
 
-    static func parseLocation(_ locationStr: String, lineNumber: Int) throws -> ([AnnotationInterval], Strand) {
+    /// `circularLength` is the record's length when its LOCUS line says circular, so a span that ends before it
+    /// starts reads across the origin. It is nil for a linear record, which refuses such a span.
+    static func parseLocation(
+        _ locationStr: String, lineNumber: Int, circularLength: Int? = nil
+    ) throws -> ([AnnotationInterval], Strand) {
         let location = locationStr.trimmingCharacters(in: .whitespaces)
 
-        let parsedLocation = try parseLocationExpression(location, lineNumber: lineNumber, strand: .forward, nested: false)
+        let parsedLocation = try parseLocationExpression(
+            location, lineNumber: lineNumber, strand: .forward, nested: false, circularLength: circularLength
+        )
 
         return (parsedLocation.intervals, parsedLocation.featureStrand)
     }
@@ -918,7 +928,7 @@ public final class GenBankReader: Sendable {
     /// and turns each one. Only an outermost `complement(...)` (`nested` false) keeps the order in which the plus
     /// strand meets its parts, so every other part is stored in reading order.
     private static func parseLocationExpression(
-        _ expr: String, lineNumber: Int, strand: Strand, nested: Bool
+        _ expr: String, lineNumber: Int, strand: Strand, nested: Bool, circularLength: Int?
     ) throws -> LocationParseResult {
         var expression = expr.trimmingCharacters(in: .whitespaces)
 
@@ -926,7 +936,8 @@ public final class GenBankReader: Sendable {
         if expression.hasPrefix("complement(") && expression.hasSuffix(")") {
             expression = String(expression.dropFirst(11).dropLast(1))
             let inner = try parseLocationExpression(
-                expression, lineNumber: lineNumber, strand: complemented(strand), nested: true
+                expression, lineNumber: lineNumber, strand: complemented(strand), nested: true,
+                circularLength: circularLength
             )
             return nested ? LocationParseResult(intervals: inner.intervals.reversed()) : inner
         }
@@ -937,7 +948,9 @@ public final class GenBankReader: Sendable {
             let parts = splitLocationParts(inner)
             var intervals: [AnnotationInterval] = []
             for part in parts {
-                let parsedPart = try parseLocationExpression(part, lineNumber: lineNumber, strand: strand, nested: true)
+                let parsedPart = try parseLocationExpression(
+                    part, lineNumber: lineNumber, strand: strand, nested: true, circularLength: circularLength
+                )
                 intervals.append(contentsOf: parsedPart.intervals)
             }
             return LocationParseResult(intervals: intervals)
@@ -949,15 +962,19 @@ public final class GenBankReader: Sendable {
             let parts = splitLocationParts(inner)
             var intervals: [AnnotationInterval] = []
             for part in parts {
-                let parsedPart = try parseLocationExpression(part, lineNumber: lineNumber, strand: strand, nested: true)
+                let parsedPart = try parseLocationExpression(
+                    part, lineNumber: lineNumber, strand: strand, nested: true, circularLength: circularLength
+                )
                 intervals.append(contentsOf: parsedPart.intervals)
             }
             return LocationParseResult(intervals: intervals)
         }
 
         // Parse simple range: start..end or start^end or single position
-        let interval = try parseSimpleLocation(expression, lineNumber: lineNumber, strand: strand)
-        return LocationParseResult(intervals: [interval])
+        let intervals = try parseSimpleLocation(
+            expression, lineNumber: lineNumber, strand: strand, circularLength: circularLength
+        )
+        return LocationParseResult(intervals: intervals)
     }
 
     private static func complemented(_ strand: Strand) -> Strand {
@@ -997,7 +1014,9 @@ public final class GenBankReader: Sendable {
         return parts
     }
 
-    private static func parseSimpleLocation(_ expr: String, lineNumber: Int, strand: Strand) throws -> AnnotationInterval {
+    private static func parseSimpleLocation(
+        _ expr: String, lineNumber: Int, strand: Strand, circularLength: Int?
+    ) throws -> [AnnotationInterval] {
         var expression = expr
 
         // Handle complement() if still present (nested complement)
@@ -1017,8 +1036,7 @@ public final class GenBankReader: Sendable {
                   let end = parsePosition(parts[1]) else {
                 throw GenBankError.invalidLocation(expression)
             }
-            // GenBank uses 1-based coordinates, convert to 0-based
-            return AnnotationInterval(start: start - 1, end: end, strand: strand)
+            return try spanParts(start, end, of: expression, strand: strand, circularLength: circularLength)
         }
 
         // Handle insertion point: start^end
@@ -1030,16 +1048,33 @@ public final class GenBankReader: Sendable {
                 throw GenBankError.invalidLocation(expression)
             }
             // For insertion points, the feature is between the two positions
-            return AnnotationInterval(start: start - 1, end: end, strand: strand)
+            return try spanParts(start, end, of: expression, strand: strand, circularLength: circularLength)
         }
 
         // Single position
         if let pos = parsePosition(expression) {
             // Single position becomes a 1-bp interval
-            return AnnotationInterval(start: pos - 1, end: pos, strand: strand)
+            return [AnnotationInterval(start: pos - 1, end: pos, strand: strand)]
         }
 
         throw GenBankError.invalidLocation(expression)
+    }
+
+    /// The 1-based span `start..end` as 0-based stored parts. A span that ends before it starts is the join across
+    /// the origin of a circular record, `join(start..length,1..end)`, and is refused on a linear record
+    /// (`docs/formats/genbank-locations.md`).
+    private static func spanParts(
+        _ start: Int, _ end: Int, of expression: String, strand: Strand, circularLength: Int?
+    ) throws -> [AnnotationInterval] {
+        if start <= end {
+            return [AnnotationInterval(start: start - 1, end: end, strand: strand)]
+        }
+        guard let length = circularLength else { throw GenBankError.reversedLocation(expression) }
+        guard start <= length, end >= 1 else { throw GenBankError.invalidLocation(expression) }
+        return [
+            AnnotationInterval(start: start - 1, end: length, strand: strand),
+            AnnotationInterval(start: 0, end: end, strand: strand),
+        ]
     }
 
     private static func parsePosition(_ str: String) -> Int? {
@@ -1242,6 +1277,8 @@ public enum GenBankError: Error, LocalizedError {
     case invalidEncoding
     case invalidFormat(String, line: Int)
     case invalidLocation(String)
+    /// A span or site that ends before it starts, such as `16..5`, on a record that is not circular.
+    case reversedLocation(String)
     case invalidSequence(name: String, underlying: SequenceError)
 
     public var errorDescription: String? {
@@ -1254,6 +1291,8 @@ public enum GenBankError: Error, LocalizedError {
             return "Invalid GenBank format at line \(line): \(message)"
         case .invalidLocation(let location):
             return "Invalid GenBank location: \(location)"
+        case .reversedLocation(let location):
+            return "The location \(location) ends before it starts, which only a circular record allows."
         case .invalidSequence(let name, let underlying):
             return "Invalid sequence '\(name)': \(underlying.localizedDescription)"
         }
