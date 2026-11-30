@@ -35,6 +35,10 @@ public struct SalmonQuantFolder: Sendable, Equatable {
         public var seqBiasCorrect: Bool?
         public var gcBiasCorrect: Bool?
         public var posBiasCorrect: Bool?
+        /// `mapping_type`, `opt_type` and `keep_duplicates` of `meta_info.json`, keys of the route since each changes NumReads.
+        public var mappingType: String?
+        public var optType: String?
+        public var keepDuplicates: Bool?
         /// Every `index_*hash*` key of `meta_info.json` with its value as given.
         public var indexHashes: [String: String] = [:]
     }
@@ -132,6 +136,9 @@ public enum SalmonQuantFolderReader {
         var seqBiasCorrect: Bool?
         var gcBiasCorrect: Bool?
         var posBiasCorrect: Bool?
+        var mappingType: String?
+        var optType: String?
+        var keepDuplicates: Bool?
     }
 
     private struct LibFormatCounts: Decodable {
@@ -188,6 +195,9 @@ public enum SalmonQuantFolderReader {
         quality.seqBiasCorrect = meta.seqBiasCorrect
         quality.gcBiasCorrect = meta.gcBiasCorrect
         quality.posBiasCorrect = meta.posBiasCorrect
+        quality.mappingType = meta.mappingType
+        quality.optType = meta.optType
+        quality.keepDuplicates = meta.keepDuplicates
         quality.indexHashes = hashes.values
         let kept = readFiles + keptIfPresent.filter { fileManager.fileExists(atPath: folder.appendingPathComponent($0).path) }
         return SalmonQuantFolder(
@@ -348,8 +358,10 @@ public enum SalmonQuantFolderReader {
         }
     }
 
-    /// The one route of `folders`. Folders of two salmon versions, two indexes or two strands of salmon's `-l` are refused,
-    /// since their counts would join two routes in one table (`docs/formats/rnaseq-bundle.md`, One table, one route). The
+    /// The one route of `folders`. Folders of two salmon versions, two indexes (any of the four hashes), two strands of
+    /// salmon's `-l`, or two values of a setting that changes NumReads (`mapping_type`, `opt_type`, `keep_duplicates`) are
+    /// refused, since their counts would join two routes in one table (`docs/formats/rnaseq-bundle.md`, One table, one
+    /// route). `num_bootstraps` changes no NumReads and stays out. The
     /// type salmon detected is no key: it stays each sample's `library_type` column, and `libraryType` lists the types
     /// stated, which LGE's own runs record as `detectedLibraryType`.
     public static func route(_ folders: [SalmonQuantFolder], tx2geneName: String?) throws -> RNASeqResultManifest.Route {
@@ -363,6 +375,12 @@ public enum SalmonQuantFolderReader {
         let detected = Set(folders.map { $0.quality.libraryType ?? RNASeqImportFacts.notRecorded }).sorted()
         var settings = [
             "indexSeqHash": try one("index (index_seq_hash)") { $0.indexHashes["index_seq_hash"] },
+            "indexNameHash": try one("index (index_name_hash)") { $0.indexHashes["index_name_hash"] },
+            "indexDecoySeqHash": try one("index (index_decoy_seq_hash)") { $0.indexHashes["index_decoy_seq_hash"] },
+            "indexDecoyNameHash": try one("index (index_decoy_name_hash)") { $0.indexHashes["index_decoy_name_hash"] },
+            "mappingType": try one("mapping type (mapping_type)") { $0.mappingType },
+            "optType": try one("optimization method (opt_type)") { $0.optType },
+            "keepDuplicates": try one("duplicate transcripts kept in the index (keep_duplicates)") { $0.keepDuplicates.map { "\($0)" } },
             "libraryStrand": strand,
             "libraryType": detected.isEmpty ? RNASeqImportFacts.notRecorded : detected.joined(separator: " and "),
             "seqBiasCorrect": try one("sequence bias correction") { $0.seqBiasCorrect.map { "\($0)" } },
