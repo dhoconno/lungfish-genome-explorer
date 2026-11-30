@@ -32,15 +32,6 @@ package enum GTFPartsNotJoined {
         case extraction
     }
 
-    /// The route that an output mode of the Extract Sequence dialog takes.
-    static func route(for outputMode: ExtractionOutputMode) -> Route {
-        switch outputMode {
-        case .clipboardNucleotide: return .copy
-        case .clipboardProtein: return .translation
-        case .newBundle: return .extraction
-        }
-    }
-
     /// The words for a transcript or mRNA row. The ruling's sentence ends "then extract it again.", and a copy of the
     /// nucleotides ends "then copy it again." A translation cannot reach a transcript, since only a CDS has a protein, so
     /// it takes the extraction ending.
@@ -122,20 +113,6 @@ package enum GTFPartsNotJoined {
         guard isGTF || gff3ID(in: attributes) != nil, siblingCount() >= 1 else { return nil }
         guard isGTF else { return gff3Words(isCDS: type == .cds, for: route) }
         return type == .cds ? cdsWords(for: route) : transcriptWords(for: route)
-    }
-
-    /// The report that carries `words`: the first sentence says what is so, and the rest says what to do. The copy or the
-    /// extraction itself worked, so the sheet's title says so first, "Copied." or "Extracted." by the sentence's last
-    /// words, and then names the join that did not happen, never "Could not" (GTF-WORDS-TITLE-DOES-NOT-SAY-COPY-WORKED).
-    static func report(words: String) -> FailureReport {
-        let isCDS = words.hasPrefix("This CDS")
-        let step = isCDS ? "Join the parts of this CDS" : "Join the exons of this transcript"
-        let done = words.hasSuffix("extract it again.") ? "Extracted" : "Copied"
-        let title = "\(done). \(isCDS ? "The parts of this CDS are not joined" : "The exons are not joined")"
-        let split = words.range(of: ". ")
-        let whatHappened = split.map { String(words[..<$0.lowerBound]) + "." } ?? words
-        let nextStep = split.map { String(words[$0.upperBound...]) } ?? ""
-        return FailureReport(failedStep: step, whatHappened: whatHappened, nextStep: nextStep, underlying: nil, title: title)
     }
 
     // MARK: - The sibling rows
@@ -225,6 +202,31 @@ package enum GTFPartsNotJoined {
             .replacingOccurrences(of: "=", with: "%3D")
             .replacingOccurrences(of: "&", with: "%26")
             .replacingOccurrences(of: ",", with: "%2C")
+    }
+}
+
+extension GTFPartsNotJoined {
+    /// The route that an output mode of the Extract Sequence dialog takes.
+    static func route(for outputMode: ExtractionOutputMode) -> Route {
+        switch outputMode {
+        case .clipboardNucleotide: return .copy
+        case .clipboardProtein: return .translation
+        case .newBundle: return .extraction
+        }
+    }
+
+    /// The report that carries `words`: the first sentence says what is so, and the rest says what to do. The copy or the
+    /// extraction itself worked, so the sheet's title says so first, "Copied." or "Extracted." by the sentence's last
+    /// words, and then names the join that did not happen, never "Could not" (GTF-WORDS-TITLE-DOES-NOT-SAY-COPY-WORKED).
+    static func report(words: String) -> FailureReport {
+        let isCDS = words.hasPrefix("This CDS")
+        let step = isCDS ? "Join the parts of this CDS" : "Join the exons of this transcript"
+        let done = words.hasSuffix("extract it again.") ? "Extracted" : "Copied"
+        let title = "\(done). \(isCDS ? "The parts of this CDS are not joined" : "The exons are not joined")"
+        let split = words.range(of: ". ")
+        let whatHappened = split.map { String(words[..<$0.lowerBound]) + "." } ?? words
+        let nextStep = split.map { String(words[$0.upperBound...]) } ?? ""
+        return FailureReport(failedStep: step, whatHappened: whatHappened, nextStep: nextStep, underlying: nil, title: title)
     }
 }
 
