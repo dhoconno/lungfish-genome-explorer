@@ -158,9 +158,11 @@ struct SampleMetadataBundleImportService {
             // A record that stands in the bundle is the run that made it, such as the 12S matching, and the import joins
             // it as a later step, as an edit does. The import writes its own record only when the bundle has none
             // (TWELVES-IMPORT-REPLACES-RUN-RECORD). A throw here restores the bundle as the snapshot holds it.
-            let existing: ProvenanceEnvelope?
+            let existing: ProvenanceEnvelopeReader.Reading?
             do {
-                existing = try ProvenanceEnvelopeReader.load(from: bundleURL)
+                existing = try ProvenanceEnvelopeReader.read(
+                    fromSidecar: bundleURL.appendingPathComponent(ProvenanceRecorder.provenanceFilename)
+                )
             } catch {
                 throw SampleMetadataBundleImportError.unreadableRecord(
                     bundleURL.appendingPathComponent(ProvenanceRecorder.provenanceFilename).path
@@ -186,13 +188,15 @@ struct SampleMetadataBundleImportService {
     /// The import as a step of the record that stands in the bundle, built as the edit builds its own
     /// (`SampleMetadataEditPersistenceService.persist`). It depends on the record's last step. The record keeps its name,
     /// argv, options, exit status and earlier steps, and its files and outputs gain the import's. The import's own options
-    /// are the step's resolved options.
+    /// are the step's resolved options. A record that holds no date of its own was dated by the reader, with the date of
+    /// its file or with 1970, and that date is not written as a fact, so the joined record takes the date of the import.
     private func appending(
         _ run: ProvenanceEnvelope,
-        to existing: ProvenanceEnvelope,
+        to reading: ProvenanceEnvelopeReader.Reading,
         startedAt: Date,
         endedAt: Date
     ) -> ProvenanceEnvelope {
+        let existing = reading.envelope
         let inputs = run.files.filter { $0.role != .output }
         let step = ProvenanceStep(
             toolName: run.workflowName,
@@ -213,6 +217,9 @@ struct SampleMetadataBundleImportService {
             completedAt: endedAt
         )
         return existing.with { copy in
+            if reading.createdAtWasInvented {
+                copy.createdAt = startedAt
+            }
             copy.files = deduplicatedPreferringLast(existing.files + inputs + run.outputs)
             copy.outputs = deduplicatedPreferringLast(existing.outputs + run.outputs)
             copy.steps = existing.steps + [step]
