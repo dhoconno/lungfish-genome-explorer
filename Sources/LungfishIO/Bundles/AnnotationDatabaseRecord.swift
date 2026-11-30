@@ -93,13 +93,18 @@ extension AnnotationDatabaseRecord {
         default: strandValue = .unknown
         }
 
-        // Build intervals from BED12 block data if available
+        // Build intervals from BED12 block data if available. A row an import stored before it refused negative spans
+        // reads clamped, since `AnnotationInterval.init` stops the process on a start below 0 or an end before the start:
+        // the span starts at 0 or later and ends at its start or later, and a block list with a block that starts below 0
+        // or has a size below 0 reads as the span, as a short list does (ANNOTATION-RECORD-NEGATIVE-SPAN-TRAP).
+        let spanStart = max(0, start), spanEnd = max(max(0, start), end)
         var intervals: [AnnotationInterval]
         if let bc = blockCount, bc > 1,
            let sizes = blockSizes, let starts = blockStarts {
             let sizeArr = sizes.split(separator: ",").compactMap { Int($0) }
             let startArr = starts.split(separator: ",").compactMap { Int($0) }
-            if sizeArr.count >= bc && startArr.count >= bc {
+            if sizeArr.count >= bc && startArr.count >= bc
+                && (0..<bc).allSatisfy({ start + startArr[$0] >= 0 && sizeArr[$0] >= 0 }) {
                 intervals = (0..<bc).map { i in
                     AnnotationInterval(
                         start: start + startArr[i],
@@ -107,10 +112,10 @@ extension AnnotationDatabaseRecord {
                     )
                 }
             } else {
-                intervals = [AnnotationInterval(start: start, end: end)]
+                intervals = [AnnotationInterval(start: spanStart, end: spanEnd)]
             }
         } else {
-            intervals = [AnnotationInterval(start: start, end: end)]
+            intervals = [AnnotationInterval(start: spanStart, end: spanEnd)]
         }
 
         // The 5' phase goes on the interval first in transcription order, where `GenBankReader` puts `/codon_start`
