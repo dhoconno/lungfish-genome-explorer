@@ -369,11 +369,13 @@ struct FastqIngestRun {
                 { fresh in
                     // The merge takes the folder's root record, or else the first record among the inputs' own. The record of
                     // an input's own that it did not take is the extraction's, and `retireSidecars` removes it with the
-                    // original, so its steps join the run before the merge (PAIRING-RECORD-LOST).
+                    // original, so its steps join the folder's record before the merge (PAIRING-RECORD-LOST). The merge then
+                    // rewrites what a removed original's outputs name in them as it does in the folder's own steps
+                    // (RECORDS-CARRIED-STEP-OUTPUT-PATH).
                     try InPlaceIngestionProvenance.mergedInPlaceIngestionEnvelope(
-                        existingEnvelope: found.envelope,
+                        existingEnvelope: Self.carryingOwnRecords(of: originalInputs, into: found, besides: fresh),
                         sourceProvenanceURL: found.sourceURL,
-                        ingestionEnvelope: Self.carryingOwnRecords(of: originalInputs, into: fresh, besides: found),
+                        ingestionEnvelope: fresh,
                         replacedInputFiles: replaced,
                         finalFASTQURL: output,
                         finalFASTQDescriptor: ProvenanceFileDescriptor(fileRecord: outputRecord)
@@ -383,15 +385,17 @@ struct FastqIngestRun {
         )
     }
 
-    /// The steps of each input's own record, which the merge did not take, put in front of the run's steps in the order
-    /// they ran. An input's own record, `<file>.lungfish-provenance.json`, is the extraction's for a file that
-    /// `extract taxa-collection` wrote. It holds the source FASTQ with its digest, and the extraction's options, which the
-    /// step keeps as its resolved options. A step that the folder's record or the run holds already, by id, is not added
-    /// again, and a record that cannot be read is left out, and `retireSidecars` keeps it and says so.
+    /// The folder's record with the steps of each input's own record, which the merge did not take, added after its own steps
+    /// in the order they ran, so the run's steps follow them. An input's own record, `<file>.lungfish-provenance.json`, is the
+    /// extraction's for a file that `extract taxa-collection` wrote. It holds the source FASTQ with its digest, and the
+    /// extraction's options, which the step keeps as its resolved options. The steps are the folder's history, so the merge
+    /// rewrites their outputs with the folder's own, and no step names a file that `--delete-originals` removed. A step that the
+    /// folder's record or the run holds already, by id, is not added again, and a record that cannot be read is left out, and
+    /// `retireSidecars` keeps it and says so.
     static func carryingOwnRecords(
         of inputs: [URL],
-        into fresh: ProvenanceEnvelope,
-        besides found: (envelope: ProvenanceEnvelope, sourceURL: URL?)
+        into found: (envelope: ProvenanceEnvelope, sourceURL: URL?),
+        besides fresh: ProvenanceEnvelope
     ) -> ProvenanceEnvelope {
         let mergedPath = found.sourceURL?.standardizedFileURL.path
         var known = Set((found.envelope.steps + fresh.steps).map(\.id))
@@ -410,10 +414,10 @@ struct FastqIngestRun {
                 carried.append(carriedStep)
             }
         }
-        guard !carried.isEmpty else { return fresh }
-        return fresh.with {
-            $0.steps = carried + fresh.steps
-            $0.files = fresh.files + carried.flatMap(\.inputs)
+        guard !carried.isEmpty else { return found.envelope }
+        return found.envelope.with {
+            $0.steps = found.envelope.steps + carried
+            $0.files = found.envelope.files + carried.flatMap(\.inputs)
         }
     }
 
