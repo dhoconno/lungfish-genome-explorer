@@ -24,7 +24,8 @@ class DimerWarningWordsTests(unittest.TestCase):
             "The two primers of each listed pair may bind each other in their pool, "
             "which can lower the yield of their amplicons. "
             "varVAMP lists the pairs in unsolvable_primer_dimers.txt, "
-            "in this input's folder under native/adapter-output/native in the saved scheme."
+            "in this input's folder under native/adapter-output/native in the saved scheme. "
+            "Check those pairs before you order primers."
         ])
 
 

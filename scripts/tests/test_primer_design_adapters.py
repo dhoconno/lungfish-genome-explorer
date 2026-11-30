@@ -605,7 +605,8 @@ class VarVAMPCoverageDiagnosticsTests(unittest.TestCase):
         warning = (
             "5 of 37 primer dimers could not be resolved. The two primers of each listed pair may bind each other "
             "in their pool, which can lower the yield of their amplicons. varVAMP lists the pairs in "
-            "unsolvable_primer_dimers.txt, in this input's folder under native/adapter-output/native in the saved scheme."
+            "unsolvable_primer_dimers.txt, in this input's folder under native/adapter-output/native in the saved scheme. "
+            "Check those pairs before you order primers."
         )
         self.assertEqual(parse_native_warnings(unresolved), [warning])
         # The warning joins the others in log order, and a log of resolved dimers stays silent.
