@@ -168,17 +168,9 @@ extension ViewSwitchViewStateTests {
 
     // MARK: - Reset View (VS U3)
 
-    /// Runs View > Reset View as a click on the item does, with a view of the window as the sender, and puts the app's
-    /// saved settings back as they were, since the base's item saved them.
+    /// Runs View > Reset View as a click on the item does, with a view of the window as the sender. It resets the view
+    /// on show only and saves no app settings (VS U3), so the runner's defaults need no restore.
     func chooseResetView(in harness: ViewSwitchWindowHarness) {
-        let preferences = LungfishAppIdentity.current.preferences
-        let saved = preferences.object(forKey: "com.lungfish.appSettings")
-        let appearance = AppSettings.shared.sequenceAppearance
-        defer {
-            if let saved { preferences.set(saved, forKey: "com.lungfish.appSettings") }
-            else { preferences.removeObject(forKey: "com.lungfish.appSettings") }
-            AppSettings.shared.sequenceAppearance = appearance
-        }
         AppDelegate().resetViewSettingsToDefaults(harness.split.viewerController.view)
     }
 
