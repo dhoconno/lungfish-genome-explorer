@@ -255,6 +255,39 @@ final class GenBankLocationModelTests: XCTestCase {
         XCTAssertEqual(feature.intervals.map(\.start), [6, 1, 11])
     }
 
+    // MARK: - X1-4: spans across the origin, read or refused with words, never a trap
+
+    /// The words of the reader's refusal of a span that ends before it starts on a linear record.
+    private static func reversedWords(_ location: String) -> String {
+        "The location \(location) ends before it starts, which only a circular record allows."
+    }
+
+    /// GENBANK-REVERSED-SPAN-TRAPS: on a circular record the span `16..5` is the join across the origin, 16..20 then
+    /// 1..5. The parser call with the circular length comes first. The base does not take that argument, so it fails
+    /// to compile this class and never reaches its trap.
+    func testAReversedSpanOnACircularRecordIsTheJoinAcrossTheOrigin() throws {
+        let (parts, strand) = try GenBankReader.parseLocation("16..5", lineNumber: 1, circularLength: 20)
+        XCTAssertEqual(parts.map(Self.describe), ["15..20 phase -", "0..5 phase -"])
+        XCTAssertEqual(strand, .forward)
+        XCTAssertThrowsError(try GenBankReader.parseLocation("25..5", lineNumber: 1, circularLength: 20))
+
+        let feature = try readFeature("complement(16..5)", circular: true)
+        XCTAssertEqual(feature.strand, .reverse)
+        XCTAssertEqual(feature.intervals.map(Self.describe), ["15..20 phase -", "0..5 phase -"])
+    }
+
+    /// GENBANK-REVERSED-SPAN-TRAPS: on a linear record the span `16..5` is refused with words, and the feature is left
+    /// out of a recovering read.
+    func testAReversedSpanOnALinearRecordIsRefusedWithWords() throws {
+        XCTAssertThrowsError(try GenBankReader.parseLocation("16..5", lineNumber: 1, circularLength: nil)) {
+            XCTAssertEqual($0.localizedDescription, Self.reversedWords("16..5"))
+        }
+        let read = try readRecovering("16..5", key: "gene", circular: false)
+        XCTAssertEqual(read.features.count, 0)
+        XCTAssertEqual(read.warnings.map(\.message), [Self.reversedWords("16..5")])
+        XCTAssertEqual(read.warnings.map(\.featureType), ["gene"])
+    }
+
     // MARK: - X1-5: the GFF3 writer and the annotation database
 
     /// STR-LANDING 7: the GFF3 rows of the minus CDS `complement(join(16..20,1..6))` with `/codon_start=2`, in stored
@@ -462,6 +495,17 @@ final class GenBankLocationModelTests: XCTestCase {
         let record = try XCTUnwrap(try GenBankReader(url: url).readAllSync().first)
         XCTAssertEqual(record.locus.topology, circular ? .circular : .linear)
         return try XCTUnwrap(record.annotations.first { $0.type != .source })
+    }
+
+    /// Reads the record as the bundle import does, which leaves out a feature whose location the reader refuses, and
+    /// returns the features other than the source with the reader's warnings.
+    private func readRecovering(
+        _ location: String, key: String, circular: Bool
+    ) throws -> (features: [SequenceAnnotation], warnings: [GenBankParseWarning]) {
+        let url = try writeRecord(location, key: key, circular: circular)
+        let result = try GenBankReader(url: url).readAllRecoveringAnnotationsSync()
+        let record = try XCTUnwrap(result.records.first)
+        return (record.annotations.filter { $0.type != .source }, result.warnings)
     }
 
     @MainActor
