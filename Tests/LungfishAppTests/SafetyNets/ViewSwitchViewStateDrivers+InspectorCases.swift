@@ -256,4 +256,25 @@ extension ViewSwitchViewStateTests {
             XCTAssertEqual(model.shownTab, .selectedItem, "the kept Selected Item tab shows \(name)")
         }
     }
+
+    /// Each refresh of a multi-selection begins a visit with no item, which leaves the disclosure as the person set it.
+    /// The next item still opens it at its default, and a window's tab a relaunch set still goes at a visit with no item
+    /// (INSP-MULTISELECTION-REFRESH-RESETS-DISCLOSURE).
+    func testRefreshOfAMultiSelectionLeavesTheDisclosureAsSet() async throws {
+        let (fixture, _) = try await fixtures(for: ReferenceViewStateDriver(route: .reference))
+        let url = try XCTUnwrap(fixture.item.url)
+        let store = loadedStore()
+        let model = InspectorViewModel()
+        model.beginViewMemoryVisit(for: url, store: store)
+        model.beginViewMemoryVisit(for: nil, store: store) // a multi-selection shows
+        model.samplesExpanded = false // a click on the disclosure
+        model.beginViewMemoryVisit(for: nil, store: store) // its refresh (`MainSplitViewController+MultiDocument.swift`)
+        XCTAssertFalse(model.samplesExpanded, "the refresh leaves the disclosure closed")
+
+        model.windowStateTab = .analysis // a relaunch's window tab
+        model.beginViewMemoryVisit(for: nil, store: store)
+        XCTAssertNil(model.windowStateTab, "a visit with no item still drops the window's tab")
+        model.beginViewMemoryVisit(for: url, store: store)
+        XCTAssertTrue(model.samplesExpanded, "the next item opens the disclosure at its default")
+    }
 }
