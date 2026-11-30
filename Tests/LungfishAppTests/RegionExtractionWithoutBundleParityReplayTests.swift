@@ -90,7 +90,11 @@ final class RegionExtractionWithoutBundleParityReplayTests: XCTestCase {
         for run in [runs.c, runs.cPrime] {
             XCTAssertEqual(run.outcome.end, .completed, "\(run.side): \(run.outcome.detail)")
         }
-        XCTAssertEqual(runs.c.outcome.detail, "Bundle ready", "the row's complete words")
+        // The reverse CDS is written as stored, so the row says its bases read as the plus strand (STR, Codex item 4).
+        let ready = parityCase == .genBankFeature
+            ? "Bundle ready. The minus-strand feature keeps its plus-strand bases, tagged [plus-strand bases] in the header."
+            : "Bundle ready"
+        XCTAssertEqual(runs.c.outcome.detail, ready, "the row's complete words")
     }
 
     // MARK: - The sides

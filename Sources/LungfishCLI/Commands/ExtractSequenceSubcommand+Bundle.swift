@@ -45,9 +45,13 @@ extension ExtractSequenceSubcommand {
             // ANNOT-EXPORT-MISSING-TRACK. Each source track whose database could not be read is named on standard
             // error, in the row's last words and in the completion line.
             AnnotationDatabase.LeftOutWords.writeStandardErrorLines(leftOut, notIn: "bundle")
+            // The app's row shows this message and not standard error, so it repeats the --strand - warning.
+            let ready = featureName != nil && strand == Strand.reverse.rawValue && !reverseComplement
+                ? "Bundle ready. The minus-strand feature keeps its plus-strand bases, tagged [plus-strand bases] in the header."
+                : "Bundle ready"
             events.emitComplete(
                 output: bundleURL.path,
-                message: AnnotationDatabase.LeftOutWords.message("Bundle ready", leftOut: leftOut, notIn: "bundle")
+                message: AnnotationDatabase.LeftOutWords.message(ready, leftOut: leftOut, notIn: "bundle")
             )
             if !globalOptions.quiet {
                 printHumanLine(
