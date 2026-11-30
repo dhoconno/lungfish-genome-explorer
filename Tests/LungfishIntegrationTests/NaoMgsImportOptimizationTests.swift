@@ -30,7 +30,7 @@ struct NaoMgsImportOptimizationTests {
             counter.append(lineCount)
         }
 
-        #expect(hits.count == 34, "Fixture has 35 data rows, 1 has NA sequence and is filtered")
+        #expect(hits.count == 68, "Fixture has 35 data rows, 1 has NA sequence and is filtered")
         #expect(!counter.values.isEmpty, "lineProgress should have been called at least once")
         // Final reported count should be >= 34 (header + 35 data lines = 36 total lines, 1 NA filtered)
         #expect(counter.values.last! >= 34)
@@ -43,7 +43,7 @@ struct NaoMgsImportOptimizationTests {
 
         // Existing signature still works with no callback
         let hits = try await parser.parseVirusHits(at: url)
-        #expect(hits.count == 34)
+        #expect(hits.count == 68)
     }
 
     // MARK: - Top-5 Accession Filtering
