@@ -6,8 +6,9 @@
 // open one of the two sheets. A sheet holds the values the command takes (`--name`, `--samples`, `--tx2gene`, `--unit`,
 // `--genome`, `--reference-set` and a `--not-host-bam` for each sample), builds the argv in one place
 // (`CLIImportRunner.buildRNASeqImportArguments`) and hands it to its launcher, which registers the Operations row with
-// that argv and runs it on `CLIImportRunner`. The sheet computes no count. It keeps the CLI's own words when the command
-// refuses, so a person can change a value and run again without choosing the inputs twice.
+// that argv and runs it on `CLIImportRunner`. The sheet computes no count. It shows the CLI's words when the command refuses,
+// with each flag they name given as the field of the sheet, so a person can change a value and run again without choosing the
+// inputs twice.
 
 import Foundation
 import LungfishCore
@@ -76,7 +77,8 @@ final class RNASeqImportSheetModel {
     var notHostBAMs: [Int: URL] = [:]
 
     private(set) var phase: Phase = .editing
-    /// The CLI's words after a refusal, or the line that says a cancel imported nothing.
+    /// The CLI's words after a refusal, with each flag it names given as the sheet's field (``sheetWords(forCLIWords:)``), or the
+    /// line that says a cancel imported nothing.
     private(set) var failure: String?
     /// What to do after a refusal, shown under the CLI's words. Nil for a cancel and for every other state.
     private(set) var hint: String?
@@ -260,6 +262,42 @@ final class RNASeqImportSheetModel {
         }
     }
 
+    /// The command's refusal in the words of this sheet. The command names an option by its flag, such as --genome, and the
+    /// sheet shows that option as a field of another name, such as Genomes, so each flag becomes its field. A phrase of the
+    /// command that reads badly with only the flag swapped is rewritten whole first, and a flag no phrase caught is then swapped
+    /// for its field. Words that name no flag stay as the command wrote them, and the command and the Operations row keep their
+    /// flags for a person who runs the command (BACKLOG RNASEQ-IMPORT-REFUSAL-NAMES-FLAGS).
+    nonisolated static func sheetWords(forCLIWords message: String) -> String {
+        let rewrites: [(String, String)] = [
+            ("--name cannot be empty", "Give the result a name."),
+            ("Pass --unit reads, pairs, umis or estimated.", "Choose the unit its numbers are in."),
+            ("so --unit takes only a count table", "so a unit is chosen only for a count table"),
+            ("import them with --unit estimated.", "choose Estimated counts as the unit."),
+            ("--tx2gene sums the transcripts of salmon folders and takes no ",
+             "A transcript-to-gene table sums the transcripts of salmon folders and takes no "),
+            ("--genome names the genomes of a single-cell matrix", "Genomes names the genomes of a single-cell matrix"),
+            ("with --genome, or none.", "in Genomes, or leave Genomes empty."),
+            ("or leave out --samples.", "or clear the Sample sheet."),
+            ("--reference-set and --not-host-bam count", "A reference set and its BAMs count"),
+            ("--not-host-bam needs --reference-set, ", "A BAM needs a reference set, "),
+            ("Pass --not-host-bam ", "Choose the sorted, indexed BAM of "),
+            ("=<path to its sorted, indexed BAM>.", "."),
+            ("--not-host-bam names the sample ", "The BAM rows name the sample "),
+            ("--not-host-bam takes <sample>=<path>, and ", "The BAM rows give <sample>=<path>, and "),
+            // A flag that no phrase above caught.
+            ("--not-host-bam", "BAM"),
+            ("--reference-set", "Reference set"),
+            ("--tx2gene", "Transcript-to-gene table"),
+            ("--genome", "Genomes"),
+            ("--samples", "Sample sheet"),
+            ("--unit", "Unit"),
+            ("--name", "Name"),
+        ]
+        var words = message
+        for (cli, sheet) in rewrites { words = words.replacingOccurrences(of: cli, with: sheet) }
+        return words
+    }
+
     func finish(_ outcome: RNASeqImportOutcome) {
         operationID = nil
         phase = .editing
@@ -270,8 +308,9 @@ final class RNASeqImportSheetModel {
             onImported?(url)
             onDismiss?()
         case .refused(let words):
-            // The command's words stay as written. The hint says how to go on in the sheet's own terms (RS-GLUE-UX SF-3).
-            failure = words
+            // The command's words, with each flag it names given as the field of this sheet. The hint says how to go on in
+            // the sheet's own terms (RS-GLUE-UX SF-3).
+            failure = Self.sheetWords(forCLIWords: words)
             hint = RNASeqImportWords.afterARefusal
         case .cancelled:
             failure = "The import was cancelled. Nothing was imported."

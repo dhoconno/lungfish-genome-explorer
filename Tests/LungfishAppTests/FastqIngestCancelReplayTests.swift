@@ -410,7 +410,8 @@ final class FastqIngestCancelReplayTests: XCTestCase {
     }
 
     /// X5. A sheet whose sample ids differ from the folders is refused, and the refusal shows the command's own words on
-    /// the Operations row and in the sheet, which stays open with its values so a person can change them and run again.
+    /// the Operations row and the same words in the sheet's field names, which stays open with its values so a person can
+    /// change them and run again.
     func testASheetWhoseIdsDifferFromTheFoldersIsRefusedInTheCommandsWordsOnTheRowAndInTheSheet() async throws {
         await OperationCenter.useTemporaryFailureReportsForTesting()
         _ = try rnaSeqCLI()
@@ -432,7 +433,10 @@ final class FastqIngestCancelReplayTests: XCTestCase {
 
         XCTAssertTrue(refused, "the run ended in a refusal")
         let words = RNASeqImportError.sampleIDsDiffer(onlyInFiles: ["SRR896663", "SRR896743"], onlyInSheet: ["A", "B"]).errorDescription
-        XCTAssertEqual(model.failure, words, "the sheet shows the command's words")
+        XCTAssertEqual(
+            model.failure, words.map(RNASeqImportSheetModel.sheetWords(forCLIWords:)),
+            "the sheet shows the command's words, with the flag they name given as the sheet's field")
+        XCTAssertNil(model.failure?.range(of: "--samples"), "the sheet has no flag to name")
         XCTAssertTrue((model.failure?.range(of: "Only in the files: SRR896663, SRR896743. Only in the sheet: A, B.") != nil) == true)
         XCTAssertEqual(model.phase, .editing, "the sheet stays open, ready to run again")
         XCTAssertEqual(model.sampleSheet, sheet)
