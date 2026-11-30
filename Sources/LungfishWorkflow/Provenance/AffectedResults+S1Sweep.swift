@@ -239,6 +239,8 @@ extension AffectedResults {
             return anInPlaceIngestDroppedTheExtractionRecord(envelope) ? .fastqIngestDroppedExtractionRecord : nil
         case RecordName.geneiousImport:
             return decodedFromAGeneiousDocument(envelope) ? .geneiousReferenceImport : nil
+        case RecordName.rnaSeqImport:
+            return importedACountTable(envelope) ? .rnaSeqCountTableImport : nil
         default:
             return mergedIngestOfTwoLooseFiles(envelope) ? .fastqIngestLoosePair : nil
         }

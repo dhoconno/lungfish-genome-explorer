@@ -55,8 +55,10 @@ extension ProvenanceInspectorViewModel {
             return envelope.flatMap(AffectedResults.kind(of:))
         case .registeredBundle:
             // A kind registered by data has no sidebar type of its own (`SidebarItem.swift:69-72`), so its record names the kind.
-            // Only the adopt of an RNA-seq plan's counts is read here, so no other registered kind shows a row it did not show.
-            return envelope.flatMap(AffectedResults.kind(of:)) == .rnaSeqPlanRun ? .rnaSeqPlanRun : nil
+            // Only the adopt of an RNA-seq plan's counts and an RNA-seq import of one count table are read here, so no other
+            // registered kind shows a row it did not show.
+            let kind = envelope.flatMap(AffectedResults.kind(of:))
+            return kind == .rnaSeqPlanRun || kind == .rnaSeqCountTableImport ? kind : nil
         case .referenceBundle:
             // A region bundle an extraction wrote, a bundle whose own record is the import of a GFF3 or GTF track and a bundle
             // a Geneious import decoded name their kind in that record. No other reference bundle shows a row it did not show

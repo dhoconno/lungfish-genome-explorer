@@ -9,12 +9,14 @@ extension AffectedResults.RecordName {
     /// A Geneious import, the record of its collection folder (`GeneiousImportCollectionService.swift:696`) and of each
     /// reference bundle it made, which the rehydrator names (`:98`, `ReferenceBundleImportProvenanceRehydrator.swift:83-86`).
     public static let geneiousImport = "Geneious Import"
+    /// `lungfish import rnaseq`, the root record of the RNA-seq result it writes (`ImportRNASeqSubcommand.swift:250-252`).
+    public static let rnaSeqImport = "RNA-seq import"
 }
 
 extension AffectedResults {
-    /// The rows of the S1 fixes from the sweep of 2026-11-28 on (lanes L11 and AFF), and the TaxTriage control row that
+    /// The rows of the S1 fixes from the sweep of 2026-11-28 on (lanes L11, AFF and AFF2), and the TaxTriage control row that
     /// Preview 2026.11.1 lacked. Stable 2026.11.21 (15190) lacks the nf-core fix, which Preview 2026.11.22 (15276) holds, and
-    /// Preview 2026.11.23 (15288) lacks the Geneious and demux fixes.
+    /// Preview 2026.11.23 (15288) lacks the Geneious, demux, GFF3 placeholder ID and RNA-seq count table fixes.
     /// GENEIOUS-NAME-SPACE-ANNOTATIONS-UNSHOWN has no row (L11 row 1, MOVE TO LEAVE), and TRANSLATION-FRAME-WINDOW-START
     /// moved a label and wrote no result, so it has none either.
     static let sweep20261128Rows: [AffectedResultRow] = [
@@ -64,6 +66,29 @@ extension AffectedResults {
             whatToDo: "If so, rename one of the samples and run Demultiplex Barcodes again with this version.",
             fixCommit: "c9058b3e1"
         ),
+        // PROBE-S1 item 4 (W8-5 review R6). A GFF3 import joined the lines whose ID was "." or empty into one row of several
+        // blocks, and so did a bundle built with a GFF3 file. 10b45d3d2 landed as 30a49128d. The first build was not measured,
+        // and the record cannot tell a placeholder ID from a real one, so the words start with "If".
+        AffectedResultRow(
+            backlogID: "MULTIPART-PLACEHOLDER-ID-MERGES-SEPARATE-FEATURES", kinds: [.annotationTrackImport], firstBuild: nil,
+            lastBuild: 15288,
+            sentence: "If this track came from a GFF3 file whose lines carried the placeholder ID \".\" or an empty ID, the old "
+                + "version joined those lines into one feature with several parts, so the feature count was too low and "
+                + "the joined feature spanned unrelated regions.",
+            whatToDo: "Import the GFF3 file again with this version, which keeps each such line as its own feature, then "
+                + "remove the old track.",
+            fixCommit: "30a49128d"
+        ),
+        // RNASEQ-S1 (lane R2). From its first table import, 1954e0f07 (13236), `import rnaseq` took a table of TPM, CPM or FPKM
+        // values as counts. 640fe77a8 refuses a table of TPM or CPM values, and FPKM stays a Known limit (RNASEQ-S1 Q6). The
+        // record cannot tell the values, so the words start with "If".
+        AffectedResultRow(
+            backlogID: "RNASEQ-IMPORT-TPM-AS-COUNTS", kinds: [.rnaSeqCountTableImport], firstBuild: 13236, lastBuild: 15288,
+            sentence: "If this result was imported from a table of TPM, CPM or FPKM values, the version that imported it took "
+                + "those values as counts with no warning, so DESeq2 and edgeR give false p-values on it.",
+            whatToDo: "If so, import a table of counts, such as salmon's NumReads, or import the salmon folders themselves.",
+            fixCommit: "640fe77a8"
+        ),
     ]
 
     /// Whether `envelope`, a `Geneious Import` record, is that of a reference bundle decoded from a Geneious document. That
@@ -74,5 +99,12 @@ extension AffectedResults {
         guard case .string(let path)? = envelope.options.explicit["source_relative_path"] else { return false }
         let ext = URL(fileURLWithPath: path.trimmingCharacters(in: .whitespacesAndNewlines)).pathExtension.lowercased()
         return ext == "geneious" || ext == "xml"
+    }
+
+    /// Whether `envelope`, an `RNA-seq import` record, read one count table. Only that route records `unit` as text, the unit
+    /// `--unit` gave (`ImportRNASeqSubcommand.swift:96-100`). Salmon and single-cell folders record it as null.
+    static func importedACountTable(_ envelope: ProvenanceEnvelope) -> Bool {
+        if case .string? = envelope.options.explicit["unit"] { return true }
+        return false
     }
 }

@@ -18,8 +18,7 @@ public enum AffectedResultKind: String, CaseIterable, Sendable {
     case fastqTrim
     /// A FASTQ bundle made by an import that ran a recipe's fastp step.
     case fastqRecipeImport
-    /// A sample bundle of a demultiplexing run, or the run's folder. A kind of result the record names, never a type of
-    /// the sidebar.
+    /// A sample bundle of a demultiplexing run, or the run's folder. A kind of result the record names, never a type of the sidebar.
     case fastqDemultiplex
     /// The reads that `lungfish extract reads --by-classifier` took from a TaxTriage result, a FASTQ file or bundle. A
     /// kind of result the record names, never a type of the sidebar.
@@ -117,6 +116,8 @@ public enum AffectedResultKind: String, CaseIterable, Sendable {
     case geneiousReferenceImport
     /// A demux run whose kit could give two samples one output, or cannot be read (DEMUX-SHARED-NAME-CASE-FOLD).
     case fastqDemultiplexOutputNamesCouldClash
+    /// An RNA-seq result `lungfish import rnaseq` read from one count table (RNASEQ-IMPORT-TPM-AS-COUNTS).
+    case rnaSeqCountTableImport
 }
 
 /// One fix of an S1 that an earlier build wrote into a result.
@@ -227,8 +228,7 @@ public enum AffectedResults {
         return nil
     }
 
-    /// The build a `Lungfish <version> (<build>)` text names when its version's builds hold it, for `version` alone
-    /// when one is given.
+    /// The build a `Lungfish <version> (<build>)` text names when its version's builds hold it, for `version` alone when one is given.
     static func packagedBuild(in text: String, version: String? = nil) -> Int? {
         guard let named = parts(of: text), let bracket = named.build, version == nil || named.version == version,
               bracket.allSatisfy({ $0.isASCII && $0.isNumber }), let build = Int(bracket),
