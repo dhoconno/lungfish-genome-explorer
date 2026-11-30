@@ -166,7 +166,10 @@ struct FASTQDemultiplexPlanLaunch {
         guard let projectURL else {
             throw DemultiplexPlanRefusal(words: "This dataset is outside a project, so there is no project folder to keep the plan's barcode definition in. Add the dataset to a project, then press Demultiplex\u{2026} again.")
         }
-        guard let kit = kits.first(where: { $0.id == step.barcodeKitID }) else {
+        // A kit that left the picker, as the unchecked IDT UD kit did, still resolves, so an older plan on it meets the
+        // kit's own refusal and not "not a kit this version knows" (IDT-UD-TABLE-UNVERIFIED, rulings BIO-a.md:35).
+        guard let kit = kits.first(where: { $0.id == step.barcodeKitID })
+            ?? BarcodeKitRegistry.kit(byID: step.barcodeKitID) else {
             throw DemultiplexPlanRefusal(words: "The plan's kit \(step.barcodeKitID) is not a kit this version knows. Choose a kit in the Demux tab.")
         }
         let data = Data(try DemultiplexPlanDefinition(step: step, kit: kit).csvText.utf8)
