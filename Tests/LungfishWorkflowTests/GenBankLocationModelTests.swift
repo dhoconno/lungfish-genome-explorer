@@ -305,6 +305,19 @@ final class GenBankLocationModelTests: XCTestCase {
         XCTAssertEqual(read.warnings.map(\.message), [Self.reversedWords("20^1")])
     }
 
+    /// GENBANK-REMOTE-PART-READ-AS-LOCAL: the part `AB123456.1:1..5` lies in another record. The reader refuses it
+    /// with words and leaves the CDS out, where the base read it as bases 1..5 of this record with no word.
+    func testAPartInAnotherRecordIsRefusedWithWordsNotReadAsLocalBases() throws {
+        let words = "The location AB123456.1:1..5 names bases in another record (AB123456.1), which LGE does not read."
+        XCTAssertThrowsError(try GenBankReader.parseLocation("join(AB123456.1:1..5,7..9)", lineNumber: 1)) {
+            XCTAssertEqual($0.localizedDescription, words)
+        }
+        let read = try readRecovering("join(AB123456.1:1..5,7..9)", key: "CDS", circular: false)
+        XCTAssertEqual(read.features.count, 0)
+        XCTAssertEqual(read.warnings.map(\.message), [words])
+        XCTAssertEqual(read.warnings.map(\.featureType), ["CDS"])
+    }
+
     // MARK: - X1-5: the GFF3 writer and the annotation database
 
     /// STR-LANDING 7: the GFF3 rows of the minus CDS `complement(join(16..20,1..6))` with `/codon_start=2`, in stored
