@@ -97,7 +97,10 @@ final class FastqMergeProvenanceTests: XCTestCase {
         let fileEnvelope = try XCTUnwrap(
             ProvenanceEnvelopeReader.load(fromSidecar: ProvenanceRecorder.fileSidecarURL(for: outputURL))
         )
-        XCTAssertEqual(fileEnvelope.steps.map(\.toolName), ["/usr/bin/gzip"])
+        // A step that lists no file stays in the sidecar of every output (`focusedOnOutput`), so since bbmerge and the join
+        // list none, the sidecar of the published file holds all three steps. It held the gzip step only while the two
+        // scratch files made the other steps list files the output is not.
+        XCTAssertEqual(fileEnvelope.steps.map(\.toolName), ["bbmerge", "lungfish fastq merge concatenate", "/usr/bin/gzip"])
         XCTAssertEqual(fileEnvelope.output?.path, outputURL.path)
     }
 
@@ -193,7 +196,10 @@ final class FastqMergeProvenanceTests: XCTestCase {
         let fileEnvelope = try XCTUnwrap(
             ProvenanceEnvelopeReader.load(fromSidecar: ProvenanceRecorder.fileSidecarURL(for: outputURL))
         )
-        XCTAssertEqual(fileEnvelope.steps.map(\.toolName), ["/usr/bin/gzip"])
+        // As above, the steps that list no file stay in the sidecar of the published file.
+        XCTAssertEqual(
+            fileEnvelope.steps.map(\.toolName), ["bbmerge", "lungfish fastq merge count-duplicates", "/usr/bin/gzip"]
+        )
         XCTAssertEqual(fileEnvelope.output?.path, outputURL.path)
     }
 }
