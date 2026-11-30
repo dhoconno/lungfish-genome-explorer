@@ -46,6 +46,14 @@ final class RNASeqSidebarResultCarryTests: XCTestCase {
         XCTAssertNil(state.rnaSeqPseudobulk.resultURL, "the pseudobulk row takes one single-cell result, so it is not guessed from several")
     }
 
+    /// The Tools menu hands the dialog the selection only when it holds a read, a folder or a result, so a person who has selected
+    /// one result and nothing else gets it chosen (F1 of the W4-2 report).
+    func testTheToolsMenuKeepsASelectionThatHoldsOnlyAResult() {
+        let items = [SidebarItem(title: "one", type: .registeredBundle, url: one)]
+        let resolution = AppDelegate.resolveWorkflowSidebarInputSelectionForOperations(items: items, projectURL: nil)
+        XCTAssertEqual(resolution.sidebarInputSelection?.rnaSeqResultURLs, [one])
+    }
+
     func testAnOpenDialogTakesTheResultOfTheNextSelection() {
         let state = makeState(selecting: [])
         state.configureProject(projectURL: nil, selectedReadURLs: [], sidebarInputSelection: selection(of: [two]))
