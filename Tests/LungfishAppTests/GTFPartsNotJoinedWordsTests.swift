@@ -735,6 +735,15 @@ final class GTFPartsNotJoinedWordsTests: XCTestCase {
         XCTAssertEqual(sentences(words), [cdsExtractionWords])
     }
 
+    /// AFFECTED-ANNOT-ROUTE-B-WORDS-BEFORE-RUN: the words follow the person's Run in the operation dialog, as they follow
+    /// the choice in the Extract Sequence dialog, so the dialog's open, and a Cancel after it, leave none on screen.
+    func testTheFASTQFASTAOperationShowsNoWordsWhenItsDialogOpens() throws {
+        let viewer = try makeViewerOnGTFBundle()
+        let opened = reportsShown(by: viewer) { $0.runAnnotationFASTAOperationImpl(annotation("CDS", 150, 201, id: "T1")) }
+        XCTAssertEqual(operationDialogs, 1, "the operation dialog opens for the CDS line")
+        XCTAssertEqual(sentences(opened), [], "the words show before the person has pressed Run, so a Cancel leaves them")
+    }
+
     // MARK: - The Inspector (COPY-TRANSLATION-OLD-GTF-NO-WORDS)
 
     /// Inspector > Compute from Sequence on one CDS line of an old GTF track translates that exon's piece alone. The
