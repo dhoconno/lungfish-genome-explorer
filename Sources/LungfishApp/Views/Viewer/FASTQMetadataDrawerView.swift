@@ -329,8 +329,11 @@ public final class FASTQMetadataDrawerView: NSView, NSTableViewDataSource, NSTab
         refreshStepDetail()
         refreshPrimerTrimControls()
         tableView.reloadData()
-        statusLabel.stringValue = sampleAssignments.isEmpty
-            ? "No FASTQ sample metadata loaded."
+        // With no FASTQ file the drawer has nowhere to keep an edit, so it takes none (FASTQ-DRAWER-NO-DATASET-EDIT-LOST).
+        let canSave = fastqURL != nil
+        for control in [saveButton, addButton, removeButton, importButton, preferredSetPopup] as [NSControl] { control.isEnabled = canSave }
+        statusLabel.stringValue = !canSave ? "These settings cannot be saved here, since this view has no FASTQ file of its own."
+            : sampleAssignments.isEmpty ? "No FASTQ sample metadata loaded."
             : "Loaded \(sampleAssignments.count) sample assignment(s)."
         markSettingsKept()
     }
@@ -1349,6 +1352,11 @@ public final class FASTQMetadataDrawerView: NSView, NSTableViewDataSource, NSTab
     }
 
     // MARK: - NSTableViewDelegate
+
+    /// A cell edits only while Save can keep the edit (FASTQ-DRAWER-NO-DATASET-EDIT-LOST).
+    public func tableView(_ tableView: NSTableView, shouldEdit tableColumn: NSTableColumn?, row: Int) -> Bool {
+        saveButton.isEnabled
+    }
 
     public func tableView(_ tableView: NSTableView, setObjectValue object: Any?, for tableColumn: NSTableColumn?, row: Int) {
         guard let tableColumn, let value = object as? String else { return }
