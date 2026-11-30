@@ -358,4 +358,21 @@ final class ReferenceSetOwnerTests: XCTestCase {
             XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent(escaped).path), escaped)
         }
     }
+
+    // MARK: - REFSET-EXTRA-GTF-LATE-REFUSAL (backlog-zero lane W4-4)
+
+    /// An extra with its own GTF in LGE's layout is refused before the genome is copied and before gffread runs, which takes
+    /// minutes on a real genome. The refusal once stood in the extras loop, after the host's gffread run.
+    func testAnExtraAnnotationInLGELayoutIsRefusedBeforeAnythingIsDerived() async throws {
+        let deriver = StandInTranscriptDeriver()
+        do {
+            _ = try await owner(deriver).build(request(layout: .lge, virusAnnotation: true))
+            XCTFail("LGE's layout takes no annotation of an extra, so the build must be refused")
+        } catch let error as ReferenceSetError {
+            guard case .invalidRequest(let words) = error else { return XCTFail("\(error)") }
+            XCTAssertTrue(words.contains("so the extra takes no annotation"), words)
+        }
+        XCTAssertEqual(deriver.runCount, 0, "the refusal comes before the host's gffread run")
+        XCTAssertEqual(try entries(), [], "the refused build leaves no stage and no set")
+    }
 }
