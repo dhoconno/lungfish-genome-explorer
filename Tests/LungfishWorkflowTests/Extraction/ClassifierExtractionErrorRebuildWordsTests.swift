@@ -4,7 +4,9 @@
 //
 // Backlog-zero lane W3-1. For a database built before 2026.11.6 the Extract refusal and the notice of the TaxTriage view,
 // the Inspector and BLAST Verify end with the `build-db taxtriage --force` command that builds the database anew. Its
-// default run removes intermediate files and records no step for them (TAXTRIAGE-REBUILD-CLEANUP-UNRECORDED).
+// default run removes intermediate files and records no step for them (TAXTRIAGE-REBUILD-CLEANUP-UNRECORDED), and a sample
+// whose own BAM the rebuild no longer fits meets a second refusal (TAXTRIAGE-REBUILD-SECOND-REFUSAL). Two other refusals
+// wrote their read counts with no digit grouping (READID-MEM-REFUSAL-DIGITS).
 
 import XCTest
 @testable import LungfishWorkflow
@@ -52,5 +54,21 @@ final class ClassifierExtractionErrorRebuildWordsTests: XCTestCase {
             Self.refusal, opening + " No reads were extracted. " + Self.rename + " Run \(command), then extract again."
         )
         XCTAssertEqual(Self.notice, opening + " " + Self.rename + " Run \(command), then open the result again.")
+    }
+
+    // MARK: - READID-MEM-REFUSAL-DIGITS
+
+    /// The memory refusal and the clipboard cap refusal read their counts with grouped digits, as a person reads them. Red
+    /// before the fix, whose words read "Extracting 60000000 reads" and "12345 reads".
+    func testTwoRefusalsGroupTheDigitsOfTheirCounts() {
+        let memory = ClassifierExtractionError.extractionTooLargeForMemory(
+            reads: 60_000_000, taxon: "Homo sapiens", neededBytes: 18_000_000_000, physicalMemoryBytes: 16 << 30
+        ).errorDescription ?? ""
+        XCTAssertTrue(memory.hasPrefix("Extracting 60,000,000 reads of Homo sapiens needs about "), memory)
+        XCTAssertEqual(
+            ClassifierExtractionError.clipboardCapExceeded(requested: 12_345, cap: 10_000).errorDescription,
+            "Selection contains 12,345 reads, which exceeds the clipboard cap of 10,000. "
+                + "Choose Save to File, Save as Bundle, or Share instead."
+        )
     }
 }
