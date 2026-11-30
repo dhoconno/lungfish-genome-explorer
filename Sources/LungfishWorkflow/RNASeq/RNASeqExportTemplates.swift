@@ -170,8 +170,8 @@ public enum RNASeqExportTemplates {
     static let unusedBatchStop = #"""
     } else if (!is.null(batch_column)) {
       stop("batch_column names ", batch_column, ", the column a batch step corrects, and batch_step is \"none\", so no step runs and the model leaves ",
-           batch_column, " out. Set batch_step to \"combat-seq\" or \"sva\", add ", batch_column, " to design_terms to model it, ",
-           "or set batch_column to NULL to fit with no batch. Then run this script again.", call. = FALSE)
+           batch_column, " out. Set batch_step to \"combat-seq\" or \"sva\", or add ", batch_column, " to design_terms so the model holds the batch. ",
+           "Then run this script again.", call. = FALSE)
     }
     """#
 
