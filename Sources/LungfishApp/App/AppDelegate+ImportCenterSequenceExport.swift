@@ -194,11 +194,14 @@ extension AppDelegate {
     }
 
     /// Runs `export` for each bundle in order and keeps each file's left-out tracks with its file name. A bundle with
-    /// no target is skipped.
+    /// no target is skipped. `written` hears each file's name and left-out tracks as soon as the file is written, so a
+    /// batch that fails part way still has the result of the files before the failure
+    /// (BATCH-EXPORT-FAILURE-LOSES-LEFTOUT-WORDS).
     nonisolated static func exportBatchNamingLeftOutTracks(
         bundleURLs: [URL], targets: [URL: URL],
         beforeEach: (Int, URL, URL) async -> Void,
-        export: (URL, URL) async throws -> SequenceExportRoute.Outcome
+        export: (URL, URL) async throws -> SequenceExportRoute.Outcome,
+        written: (String, [AnnotationDatabase.LeftOutTrack]) -> Void = { _, _ in }
     ) async throws -> (count: Int, leftOut: [(file: String, tracks: [AnnotationDatabase.LeftOutTrack])]) {
         var count = 0
         var leftOut: [(file: String, tracks: [AnnotationDatabase.LeftOutTrack])] = []
@@ -209,8 +212,31 @@ extension AppDelegate {
             let outcome = try await export(bundleURL, outputURL)
             count += outcome.count
             leftOut.append((outputURL.lastPathComponent, outcome.leftOutTracks))
+            written(outputURL.lastPathComponent, outcome.leftOutTracks)
         }
         return (count, leftOut)
+    }
+
+    /// The words a batch that fails part way shows, for the row's detail and error detail and for the alert. The files
+    /// already written stay on disk, so when any of them leaves a track out, the sentence that names those tracks, each
+    /// with its file, follows the failure's own words. A failure with nothing to add keeps the words it had.
+    nonisolated static func batchSequenceExportFailureWords(
+        _ error: any Error,
+        written: [(file: String, tracks: [AnnotationDatabase.LeftOutTrack])]
+    ) -> (detail: String, report: FailureReport) {
+        let report = AppFailureReports.exportSequences(error)
+        let lost = written.filter { !$0.tracks.isEmpty }
+        guard !lost.isEmpty else { return (error.localizedDescription, report) }
+        let named = lost.map { "\(AnnotationDatabase.LeftOutWords.names($0.tracks)) (\($0.file))" }
+        let sentence = "The files already written leave out these tracks: \(named.joined(separator: "; "))."
+        func followed(_ words: String) -> String { (words.hasSuffix(".") ? words : words + ".") + " " + sentence }
+        return (
+            followed(error.localizedDescription),
+            FailureReport(
+                failedStep: report.failedStep, whatHappened: followed(report.whatHappened), nextStep: report.nextStep,
+                underlying: error
+            )
+        )
     }
 
     nonisolated static func batchSequenceExportTargets(

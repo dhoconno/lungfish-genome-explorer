@@ -885,6 +885,7 @@ extension AppDelegate {
                 routeContext: routeContext
             ) { opID in
                 let task = Task.detached { [weak self] in
+                    var written: [(file: String, tracks: [AnnotationDatabase.LeftOutTrack])] = []
                     do {
                         let done = try await AppDelegate.exportBatchNamingLeftOutTracks(
                             bundleURLs: bundleURLs,
@@ -904,7 +905,8 @@ extension AppDelegate {
                                 try await self?.performSequenceExportNamingLeftOutTracks(
                                     inputs: [bundleURL], outputURL: outputURL, format: format, compression: compression
                                 ) ?? SequenceExportRoute.Outcome(count: 0, leftOutTracks: [])
-                            }
+                            },
+                            written: { written.append(($0, $1)) }
                         )
                         let words = AppDelegate.batchSequenceExportCompletionWords(
                             fileCount: bundleURLs.count, sequenceCount: done.count, folderName: outputFolder.lastPathComponent, leftOut: done.leftOut
@@ -931,16 +933,16 @@ extension AppDelegate {
                         }
                     } catch {
                         debugLog("presentBatchSequenceExport: Failed - \(error)")
-                        let report = AppFailureReports.exportSequences(error)
+                        let failure = AppDelegate.batchSequenceExportFailureWords(error, written: written)
                         DispatchQueue.main.async {
                             MainActor.assumeIsolated {
                                 guard OperationCenter.shared.fail(
                                     id: opID,
-                                    detail: error.localizedDescription,
+                                    detail: failure.detail,
                                     errorMessage: "Batch sequence export failed",
-                                    errorDetail: error.localizedDescription
+                                    errorDetail: failure.detail
                                 ) else { return }
-                                FailurePresenter.present(report, in: window)
+                                FailurePresenter.present(failure.report, in: window)
                             }
                         }
                     }
