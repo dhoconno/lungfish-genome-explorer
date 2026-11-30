@@ -38,6 +38,14 @@ extension RNASeqCommand.QuantSubcommand {
         }
     }
 
+    /// Whether the staged sheet has the `request_disk` column that `import fastq` reads, which this plan does not
+    /// (SALMON-PLAN-SHEET-REQUEST-DISK-UNREAD).
+    func sheetHasRequestDiskColumn() throws -> Bool {
+        guard let sheetPath = planOptions.samplesheet else { return false }
+        return try FASTQSampleSheet.samplePairsAllowingSingleEnd(url: URL(fileURLWithPath: sheetPath))
+            .contains { $0.metadata.contains { $0.key.lowercased() == ImportCommand.FastqSubcommand.requestDiskColumn } }
+    }
+
     /// Refuses a staged sheet whose rows mix one read file and a read pair, before any plan, on every chain and with or without
     /// `--trim`. The batch writer refuses such a mix only when the trim steps differ, and then in its generic words, and an
     /// untrimmed mix would write a batch whose samples no adopt can take together (SE-M1-BIO R2). It is the plan route's rule
@@ -166,6 +174,7 @@ extension RNASeqCommand.QuantSubcommand {
             let listed = Set(try ImportFastqStagedReads.read(list).reads.keys)
             lines.insert(contentsOf: Self.layoutLines(staged.map(\.sample), listed: listed), at: 1)
         }
+        if try sheetHasRequestDiskColumn() { lines.append(RNASeqQuantPlanOptions.requestDiskUnread) }
         // The jobs of a batch ask alike on one genome, so the first job's warning speaks for all of them.
         if let warning = planned.samples.lazy.compactMap({ $0.figures.warning }).first { lines.append("Warning: " + warning) }
         if let rule { lines.append(rule) }

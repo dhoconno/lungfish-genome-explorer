@@ -56,6 +56,10 @@ struct RNASeqQuantPlanOptions: ParsableArguments {
         + "and a UMI kit take read pairs only. A plan folder holds samples of one layout, so write the single-end samples and the "
         + "pairs in two plan folders."
 
+    /// What the plan's summary and the help of `--samplesheet` both say of a sheet's `request_disk` column, which `import fastq`
+    /// reads in whole GB while this plan asks in GiB (SALMON-PLAN-SHEET-REQUEST-DISK-UNREAD).
+    static let requestDiskUnread = "The salmon plan does not read the sheet's request_disk column; it takes disk from --request-disk-gib or the rule."
+
     @Option(name: .customLong("staged-reads"), help: ArgumentHelp(
         "A tab-separated list of reads already in the staging folder, with each read's absolute path, size in bytes and SHA-256, "
             + "for --write-plan with --samplesheet",
@@ -70,7 +74,7 @@ struct RNASeqQuantPlanOptions: ParsableArguments {
             + UMIPlan.presets.map { "\($0.id) for \($0.label)" }.joined(separator: ", ") + ". A sheet with a kit plans the UMI "
             + "branch, which runs each pair's layout check, umi_tools extract, STAR 2.7.11b on the kept read alone on the set's adopted "
             + "STAR 2.7.11b index, featureCounts' gene tags and umi_tools count per gene, so a count is molecules. The kit's "
-            + "preset fixes that chain, so leave out --chain, --trim, --k and --decoys.",
+            + "preset fixes that chain, so leave out --chain, --trim, --k and --decoys. " + RNASeqQuantPlanOptions.requestDiskUnread,
         valueName: "file"))
     var samplesheet: String?
 
