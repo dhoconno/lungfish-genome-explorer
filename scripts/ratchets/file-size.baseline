@@ -71,7 +71,7 @@ Sources/LungfishCLI/Commands/BAMCommand.swift 1071
 Sources/LungfishCLI/Commands/ExtractReadsCommand.swift 941
 Sources/LungfishCLI/Commands/GATKCommand.swift 1094
 Sources/LungfishCLI/Commands/GenotypeAIHaplotypingSubcommand.swift 1017
-Sources/LungfishCLI/Commands/GenotypeExportSubcommand.swift 997
+Sources/LungfishCLI/Commands/GenotypeExportSubcommand.swift 999
 Sources/LungfishCLI/Commands/ImportCommand.swift 1020
 Sources/LungfishCLI/Commands/MSACommand.swift 2761
 Sources/LungfishCLI/Commands/MarkdupCommand.swift 1101
