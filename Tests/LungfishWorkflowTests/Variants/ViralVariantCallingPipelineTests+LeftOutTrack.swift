@@ -88,6 +88,37 @@ extension ViralVariantCallingPipelineTests {
         XCTAssertTrue(plan.commandLine.contains("-g \(gff)"), plan.commandLine)
     }
 
+    /// IVAR-PLAN-LINE-SAYS-GFF. The plan line and the line the run records agree on `-g` for the bundle `prepare` leaves.
+    /// The plan reads `ivarCodonMergingLeftOutTrack()` and the run reads `exportBundleGFFIfAvailable`, so a later change to
+    /// one of them alone turns these three tests red (W6-2 review, SF1).
+    private func assertPlanLineAndRunAgreeOnTheGFF(
+        expectGFF: Bool, prepare: () throws -> Void, file: StaticString = #filePath, line: UInt = #line
+    ) async throws {
+        let toolRunner = try makeFakeVariantToolRunner()
+        let pipeline = try makePipeline(caller: .ivar, annotations: [Self.genesTrack], toolRunner: toolRunner)
+        try prepare()
+        let plan = try await pipeline.buildExecutionPlan()
+        let result = try await pipeline.run()
+        XCTAssertEqual(plan.commandLine.contains(" -g "), expectGFF, "plan: \(plan.commandLine)", file: file, line: line)
+        XCTAssertEqual(result.commandLine.contains(" -g "), expectGFF, "run: \(result.commandLine)", file: file, line: line)
+    }
+
+    func testIVarPlanLineAndRunAgreeOnNoGFFWhenTheFirstTracksDatabaseIsMissing() async throws {
+        try await assertPlanLineAndRunAgreeOnTheGFF(expectGFF: false, prepare: {})
+    }
+
+    func testIVarPlanLineAndRunAgreeOnNoGFFWhenTheFirstTracksDatabaseCannotBeRead() async throws {
+        try await assertPlanLineAndRunAgreeOnTheGFF(expectGFF: false, prepare: {
+            let folder = self.tempDir.appendingPathComponent("test.lungfishref/annotations", isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data("not a database".utf8).write(to: folder.appendingPathComponent("genes.db"))
+        })
+    }
+
+    func testIVarPlanLineAndRunAgreeOnTheGFFWhenTheFirstTracksDatabaseOpens() async throws {
+        try await assertPlanLineAndRunAgreeOnTheGFF(expectGFF: true, prepare: { try self.writeOpenableGenesDatabase() })
+    }
+
     func testIVarRunOfABundleWithNoAnnotationTrackRecordsNoLeftOutTrack() async throws {
         let toolRunner = try makeFakeVariantToolRunner()
         let pipeline = try makePipeline(caller: .ivar, toolRunner: toolRunner)
