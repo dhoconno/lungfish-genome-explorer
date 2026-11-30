@@ -173,6 +173,15 @@ final class GenBankLocationModelTests: XCTestCase {
         XCTAssertFalse(header.contains("[reverse complement]"), header)
     }
 
+    /// The ascending `join(complement(2..5),complement(15..18))` translates in its written order, RC(2..5) then RC(15..18),
+    /// TGAAGTAA: TGA AGT, `*S`. The base sorted the parts descending and gave `VM` (X1-3 review SF3).
+    func testAnAscendingJoinOfComplementedPartsTranslatesInItsWrittenOrder() throws {
+        let cds = try readFeature(
+            "join(complement(2..5),complement(15..18))", key: "CDS", qualifiers: ["/codon_start=1"], circular: true
+        )
+        XCTAssertEqual(translate(cds, from: Self.circular), "*S")
+    }
+
     /// STR-LANDING 5, the translation (TRANSLATE-MIXED-STRAND-CDS): the CDS `join(complement(2..4),7..9)` reads
     /// RC(2..4) then 7..9, CCG CCT, the bases case 5 extracts, so its protein is `PP`. The base read 2..4 unturned,
     /// CGG CCT, `RP`.

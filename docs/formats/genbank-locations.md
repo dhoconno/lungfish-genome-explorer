@@ -113,6 +113,7 @@ Proposed words for the reader's refusals, which X1-4 settles with its review.
 | `testCase5AMixedStrandJoinTurnsEachMinusPart` | 5, mixed strands | X1-2 |
 | `testCase2AMinusCDSAcrossTheOriginTranslatesFromItsFivePrimePart` | 2, translation | X1-3 |
 | `testCase9TheProteinOfATurnedPlusCDSSaysNoReverseComplement` | 9, protein header | X1-3 |
+| `testAnAscendingJoinOfComplementedPartsTranslatesInItsWrittenOrder` | the translation of the ascending join of complemented parts (added) | X1-3 |
 | `testCase2CodonStartLandsOnTheFivePrimePartOfAMinusCDSAcrossTheOrigin` | 2, `/codon_start` | X1-4 |
 | `testCase4ANestedComplementedJoinIsStoredInReadingOrder` | 4, nested join | X1-4 |
 | `testCase6OrderTakesTheRuleOfJoin` | 6, `order()` | X1-4 |
