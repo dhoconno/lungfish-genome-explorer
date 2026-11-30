@@ -84,8 +84,9 @@ final class NaoMgsUniqueReadCountPairKeyTests: XCTestCase {
         XCTAssertEqual(counts.accessionUnique, 2, "the accession counts the same two reads")
     }
 
-    /// Red at the base, with 2 unique reads. A row whose R2 has no alignment has one placed mate and keys on that mate
-    /// alone, so two such rows repeat each other, and neither repeats R1 of a pair, whose key holds R2 as well.
+    /// A row whose R2 has no alignment has one placed mate and keys on that mate alone, so two such rows repeat each
+    /// other. Both sit where R1 of fragment_c sits, and samtools markdup marks a single read in a pair's place as a
+    /// duplicate, so both are duplicates (NAOMGS-LONE-MATE-BESIDE-PAIR moved this pin from 3 unique reads).
     func testALonePlacedMateKeysAlone() async throws {
         let counts = try await importCounts([
             Self.row("lone_a", start: 100, startRev: nil),
@@ -94,7 +95,7 @@ final class NaoMgsUniqueReadCountPairKeyTests: XCTestCase {
         ])
 
         XCTAssertEqual(counts.hits, 4, "two lone mates and a pair of two")
-        XCTAssertEqual(counts.unique, 3, "one lone mate, as lone_b repeats lone_a, and the two mates of fragment_c")
-        XCTAssertEqual(counts.accessionUnique, 3, "the accession counts the same three reads")
+        XCTAssertEqual(counts.unique, 2, "the two mates of fragment_c, as both lone mates sit in its R1's place")
+        XCTAssertEqual(counts.accessionUnique, 2, "the accession counts the same two reads")
     }
 }
