@@ -269,4 +269,141 @@ final class ExactBareHeaderIndexMemoryTests: XCTestCase {
         let ownLeft = try FileManager.default.contentsOfDirectory(atPath: own.path).filter { $0.hasPrefix(".exact-bare") }
         XCTAssertEqual(ownLeft, [], "the failed pass leaves no scratch folder in its output")
     }
+
+    // MARK: - The order of the IDs of pairs (DEMUXSPLIT-IDS-PAIRED-UNPINNED)
+
+    /// How the two mates of a pair are named. A slash pair is `p3/1` and `p3/2`, two IDs. A Casava pair is `p3` twice, one ID
+    /// that both mates list.
+    private enum PairNames: CaseIterable {
+        case slash, casava
+    }
+
+    /// One pair of the input and the list that takes its IDs: a sample's id, or "unassigned".
+    private struct PairPlan {
+        let firstIndex: String
+        let secondIndex: String
+        let owner: String
+    }
+
+    private static let unreadableIndex = "NNNNNNNN+NNNNNNNN"
+
+    private static func plateIndex(_ sample: Int) -> String {
+        "\(HeaderIndexReads.plate[sample].i7)+\(HeaderIndexReads.plate[sample].i5)"
+    }
+
+    private static func pairs(_ count: Int, _ first: String, second: String? = nil, owner: String) -> [PairPlan] {
+        Array(repeating: PairPlan(firstIndex: first, secondIndex: second ?? first, owner: owner), count: count)
+    }
+
+    /// `plan` in a fixed order that mixes its lists, so no list holds a run of neighbours in the file.
+    private static func mixed(_ plan: [PairPlan]) -> [PairPlan] {
+        plan.enumerated().sorted { ($0.offset * 17) % 61 < ($1.offset * 17) % 61 }.map(\.element)
+    }
+
+    private static func ids(ofPair number: Int, _ names: PairNames) -> [String] {
+        names == .slash ? ["p\(number)/1", "p\(number)/2"] : ["p\(number)", "p\(number)"]
+    }
+
+    /// Writes `plan` as an interleaved FASTQ, mate 1 then mate 2 of each pair, the pairs numbered from `firstNumber`.
+    private func writePairs(_ plan: [PairPlan], firstNumber: Int, _ names: PairNames, to url: URL) throws {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        var text = ""
+        for (offset, pair) in plan.enumerated() {
+            let number = firstNumber + offset
+            for (mate, index) in [(1, pair.firstIndex), (2, pair.secondIndex)] {
+                let name = names == .slash ? "p\(number)/\(mate)" : "p\(number)"
+                text += "@\(name) \(mate):N:0:\(index)\nACGTACGTAC\n+\nIIIIIIIIII\n"
+            }
+        }
+        try text.write(to: url, atomically: true, encoding: .utf8)
+    }
+
+    /// The lines each list must hold: the IDs of its pairs, mate 1 then mate 2, in the order of `plan`.
+    private func expectedLists(_ plan: [PairPlan], firstNumber: Int, _ names: PairNames) -> [String: [String]] {
+        var lists: [String: [String]] = [:]
+        for (offset, pair) in plan.enumerated() {
+            lists[pair.owner, default: []] += Self.ids(ofPair: firstNumber + offset, names)
+        }
+        return lists
+    }
+
+    /// Checks that each list holds exactly the lines `expected` gives, in that order, and that no other list holds reads.
+    private func assertLists(
+        _ expected: [String: [String]], in result: DemultiplexResult, output: URL, label: String
+    ) throws {
+        var bundles: [String: String] = [:]
+        for barcode in result.manifest.barcodes where barcode.readCount > 0 { bundles[barcode.barcodeID] = barcode.bundleRelativePath }
+        if let path = result.manifest.unassigned.bundleRelativePath { bundles["unassigned"] = path }
+        XCTAssertEqual(Set(bundles.keys), Set(expected.keys), "\(label): the samples that hold reads")
+        for (id, lines) in expected.sorted(by: { $0.key < $1.key }) {
+            guard let path = bundles[id] else { continue }
+            let url = output.appendingPathComponent(path, isDirectory: true).appendingPathComponent("read-ids.txt")
+            XCTAssertEqual(
+                try String(contentsOf: url, encoding: .utf8), lines.map { $0 + "\n" }.joined(),
+                "\(label) \(id): read-ids.txt lists the mates of each pair in the order of the input"
+            )
+        }
+    }
+
+    /// An interleaved file of pairs, in each output mode and with each way of naming a mate. A pair whose mates agree, one
+    /// whose second mate has no readable index, one whose mates disagree and one that no sample has all list both mates, mate 1
+    /// first, at the place of the pair in the input. The manifest counts the pairs, so the pairing ran and no list is the
+    /// list of single reads.
+    func testInterleavedPairsListEachMatesIDsInTheOrderOfTheInput() async throws {
+        let plan = Self.mixed(
+            Self.pairs(20, Self.plateIndex(0), owner: "S01") + Self.pairs(20, Self.plateIndex(1), owner: "S02")
+                + Self.pairs(10, Self.plateIndex(2), second: Self.unreadableIndex, owner: "S03")
+                + Self.pairs(5, Self.plateIndex(0), second: Self.plateIndex(1), owner: "unassigned")
+                + Self.pairs(5, HeaderIndexReads.foreign[0], owner: "unassigned")
+        )
+        for mode in OutputMode.allCases {
+            for names in PairNames.allCases {
+                let label = "pairs, \(names), \(mode.rawValue)"
+                let workspace = root.appendingPathComponent("pairs-\(names)-\(mode.rawValue).lungfish/workspace", isDirectory: true)
+                let bundle = workspace.appendingPathComponent("pairs.\(FASTQBundle.directoryExtension)", isDirectory: true)
+                try writePairs(plan, firstNumber: 0, names, to: bundle.appendingPathComponent("reads.fastq"))
+                let output = workspace.appendingPathComponent("demux-out", isDirectory: true)
+                let result = try await DemultiplexingPipeline().run(
+                    config: config(input: bundle, output: output, mode: mode, rootFASTQFilename: "reads.fastq"),
+                    progress: { _, _ in }
+                )
+                XCTAssertEqual(result.manifest.mateCalls?.pairs, plan.count, "\(label): the run paired the mates")
+                try assertLists(expectedLists(plan, firstNumber: 0, names), in: result, output: output, label: label)
+            }
+        }
+    }
+
+    /// A bundle of two files, each an interleaved file of pairs. S03 has no pair in the first file, so its list is the
+    /// second file's alone, and S01 and the unassigned list hold the first file's pairs and then the second's.
+    func testASampleMissingFromTheFirstFileListsTheLaterFilesPairsInTheOrderOfTheInput() async throws {
+        let first = Self.mixed(
+            Self.pairs(15, Self.plateIndex(0), owner: "S01") + Self.pairs(15, Self.plateIndex(1), owner: "S02")
+                + Self.pairs(5, HeaderIndexReads.foreign[1], owner: "unassigned")
+        )
+        let second = Self.mixed(
+            Self.pairs(10, Self.plateIndex(0), owner: "S01") + Self.pairs(20, Self.plateIndex(2), owner: "S03")
+                + Self.pairs(5, Self.plateIndex(0), second: Self.plateIndex(1), owner: "unassigned")
+        )
+        let plan = first + second
+        for mode in OutputMode.allCases {
+            let label = "two files of pairs, \(mode.rawValue)"
+            let workspace = root.appendingPathComponent("missing-\(mode.rawValue).lungfish/workspace", isDirectory: true)
+            let bundle = workspace.appendingPathComponent("pool.\(FASTQBundle.directoryExtension)", isDirectory: true)
+            let chunks = bundle.appendingPathComponent("chunks", isDirectory: true)
+            try writePairs(first, firstNumber: 0, .slash, to: chunks.appendingPathComponent("a.fastq"))
+            try writePairs(second, firstNumber: first.count, .slash, to: chunks.appendingPathComponent("b.fastq"))
+            let files = ["a", "b"].map {
+                "{\"filename\": \"chunks/\($0).fastq\", \"originalPath\": \"/tmp/\($0).fastq\", \"sizeBytes\": 1, \"isSymlink\": false}"
+            }
+            try "{\"version\": 1, \"files\": [\(files.joined(separator: ", "))]}"
+                .write(to: bundle.appendingPathComponent("source-files.json"), atomically: true, encoding: .utf8)
+            let output = workspace.appendingPathComponent("demux-out", isDirectory: true)
+            let result = try await DemultiplexingPipeline().run(
+                config: config(input: bundle, output: output, mode: mode, rootFASTQFilename: "chunks/a.fastq", threads: 2),
+                progress: { _, _ in }
+            )
+            XCTAssertEqual(result.manifest.mateCalls?.pairs, plan.count, "\(label): the run paired the mates of both files")
+            try assertLists(expectedLists(plan, firstNumber: 0, .slash), in: result, output: output, label: label)
+        }
+    }
 }

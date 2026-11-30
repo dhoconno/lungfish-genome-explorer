@@ -14,6 +14,7 @@
 // not decode gives nil, so a measured run is never refused for it.
 
 import XCTest
+import LungfishCore
 import LungfishIO
 import LungfishTestSupport
 @testable import LungfishWorkflow
@@ -142,6 +143,64 @@ final class ReadExtractionAlignmentProvenanceTests: XCTestCase {
         XCTAssertNil(
             ReadExtractionService.placeholderScoreSourceName(ofAlignment: both),
             "the track's own record, a measured run, wins over the folder's record of a placeholder run"
+        )
+    }
+
+    /// FLUIDIGM-RECORD-IN-PROJECT-UNPINNED. The two tests above save the record outside a project, where it stores an input
+    /// file's path in full. Inside a `.lungfish` project the writer stores the path from the project (`@/counted.lungfishfastq`),
+    /// and `PortablePath.resolveJSON` turns it back into a path when the record is read. A staged file stands outside every
+    /// bundle, so the input record is the only way to its bundle, and a form of the stored path that reading did not resolve
+    /// would give nil here and extract a plain bundle with Mean Q 40.0. Both records are asked, the folder's
+    /// `mapping-provenance.json` and the one beside an adopted BAM. Controls: the same records of a bundle with measured scores
+    /// give nil.
+    func testARecordSavedInsideAProjectStillNamesTheBundleBehindAStagedFile() throws {
+        let outside = try XCTUnwrap(root)
+        let project = outside.appendingPathComponent("trial.lungfish", isDirectory: true)
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        root = project
+        defer { root = outside }
+
+        let counted = try makeBundle(named: "counted", placeholders: true)
+        let measured = try makeBundle(named: "measured", placeholders: false)
+        let staged = try makeStagedReads()
+
+        let folderRun = try makeAlignment(named: "folder-counted", mapperRanOn: [staged], inputRecords: [counted])
+        XCTAssertEqual(
+            try storedInputFilePath(
+                inRecordAt: folderRun.deletingLastPathComponent().appendingPathComponent("mapping-provenance.json")
+            ),
+            "\(PortablePath.projectPrefix)counted.lungfishfastq",
+            "saved inside a project, the folder's record stores the path from the project"
+        )
+        XCTAssertEqual(
+            ReadExtractionService.placeholderScoreSourceName(ofAlignment: folderRun),
+            "counted.lungfishfastq",
+            "the folder's record, read back inside the project, still names the bundle behind the staged file"
+        )
+
+        let adopted = try makeAdoptedAlignment(named: "adopted-counted", mapperRanOn: [staged], inputRecords: [counted])
+        XCTAssertEqual(
+            try storedInputFilePath(inRecordAt: MappingProvenance.trackRecordURL(forAlignmentAt: adopted)),
+            "\(PortablePath.projectPrefix)counted.lungfishfastq",
+            "saved inside a project, the record beside the BAM stores the path from the project"
+        )
+        XCTAssertEqual(
+            ReadExtractionService.placeholderScoreSourceName(ofAlignment: adopted),
+            "counted.lungfishfastq",
+            "the record beside the BAM, read back inside the project, still names the bundle behind the staged file"
+        )
+
+        let measuredFolder = try makeAlignment(named: "folder-measured", mapperRanOn: [staged], inputRecords: [measured])
+        XCTAssertNil(
+            ReadExtractionService.placeholderScoreSourceName(ofAlignment: measuredFolder),
+            "the folder's record of an unmarked bundle names no bundle"
+        )
+        let measuredAdopted = try makeAdoptedAlignment(
+            named: "adopted-measured", mapperRanOn: [staged], inputRecords: [measured]
+        )
+        XCTAssertNil(
+            ReadExtractionService.placeholderScoreSourceName(ofAlignment: measuredAdopted),
+            "the record beside the BAM of an unmarked bundle names no bundle"
         )
     }
 

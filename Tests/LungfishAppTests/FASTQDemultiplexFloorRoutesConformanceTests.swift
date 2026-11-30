@@ -42,7 +42,7 @@ final class FASTQDemultiplexFloorRoutesConformanceTests: XCTestCase {
     /// 3,000 reads of 60 bases in `format`. 200 carry S1 at the 5' end and its reverse complement at the 3' end, so a
     /// 5', 3' or both-ends search finds them and S1 beats the floor. 2 carry S2 the same way, a count within chance that
     /// the floor names. The rest are random bases from a fixed seed.
-    private func writeReads(_ format: SequenceFormat, seed: UInt64, to url: URL) throws {
+    private func writeReads(_ format: SequenceFormat, seed: UInt64, paired: Bool = false, to url: URL) throws {
         var state = seed
         var text = ""
         for index in 0..<3_000 {
@@ -53,25 +53,66 @@ final class FASTQDemultiplexFloorRoutesConformanceTests: XCTestCase {
                 read += ["A", "C", "G", "T"][Int((state >> 33) % 4)]
             }
             read += tail
-            text += format == .fasta
-                ? ">r\(index)\n\(read)\n"
-                : "@r\(index)\n\(read)\n+\n\(String(repeating: "I", count: 60))\n"
+            let quality = String(repeating: "I", count: 60)
+            if paired {
+                // An interleaved pair: the read as mate 1 and again as mate 2, so both mates carry the barcode at each end.
+                text += "@r\(index)/1\n\(read)\n+\n\(quality)\n@r\(index)/2\n\(read)\n+\n\(quality)\n"
+            } else {
+                text += format == .fasta ? ">r\(index)\n\(read)\n" : "@r\(index)\n\(read)\n+\n\(quality)\n"
+            }
         }
         try text.write(to: url, atomically: true, encoding: .utf8)
     }
 
     /// A reads bundle in `project` that holds one file of `format`, as the sidebar hands it to the dialog.
-    private func makeInput(_ name: String, _ format: SequenceFormat, seed: UInt64, in project: URL) throws -> URL {
+    private func makeInput(
+        _ name: String, _ format: SequenceFormat, seed: UInt64, in project: URL, paired: Bool = false, derived: Bool = false
+    ) throws -> URL {
         let bundle = project.appendingPathComponent("\(name).\(FASTQBundle.directoryExtension)", isDirectory: true)
         try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
-        try writeReads(format, seed: seed, to: bundle.appendingPathComponent(format == .fasta ? "reads.fasta" : "reads.fastq"))
+        guard derived else {
+            try writeReads(
+                format, seed: seed, paired: paired, to: bundle.appendingPathComponent(format == .fasta ? "reads.fasta" : "reads.fastq")
+            )
+            return bundle
+        }
+        // A virtual derivative, as the sidebar offers it: no reads of its own, only the IDs of the reads it keeps (all 3,000)
+        // and a preview, with the bundle that holds the reads as its root.
+        let source = project.appendingPathComponent("\(name)-source.\(FASTQBundle.directoryExtension)", isDirectory: true)
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+        let sourceReads = source.appendingPathComponent("reads.fastq")
+        try writeReads(.fastq, seed: seed, paired: paired, to: sourceReads)
+        try (0..<3_000).map { "r\($0)" }.joined(separator: "\n").appending("\n")
+            .write(to: bundle.appendingPathComponent("read-ids.txt"), atomically: true, encoding: .utf8)
+        let head = try String(contentsOf: sourceReads, encoding: .utf8).split(separator: "\n").prefix(40).joined(separator: "\n")
+        try (head + "\n").write(to: bundle.appendingPathComponent("preview.fastq"), atomically: true, encoding: .utf8)
+        let operation = FASTQDerivativeOperation(kind: .searchText, query: "r")
+        try FASTQBundle.saveDerivedManifest(
+            FASTQDerivedBundleManifest(
+                name: name,
+                parentBundleRelativePath: "@/\(source.lastPathComponent)",
+                rootBundleRelativePath: "@/\(source.lastPathComponent)",
+                rootFASTQFilename: "reads.fastq",
+                payload: .subset(readIDListFilename: "read-ids.txt"),
+                lineage: [operation],
+                operation: operation,
+                cachedStatistics: .countsOnlyFixture(readCount: 3_000, baseCount: 180_000),
+                pairingMode: .singleEnd,
+                sequenceFormat: .fastq
+            ),
+            in: bundle
+        )
         return bundle
     }
 
+    /// `paired` writes each input as an interleaved FASTQ of mates, `derived` makes each a virtual derivative of a bundle that
+    /// holds the reads. Both are off for the routes above them.
     private struct Route {
         let label: String
         let inputs: [(name: String, format: SequenceFormat)]
         let mode: FASTQOperationOutputMode
+        var paired = false
+        var derived = false
     }
 
     /// Every route the dialog reaches for Demultiplex Barcodes. Its output picker offers per input and grouped
@@ -84,6 +125,17 @@ final class FASTQDemultiplexFloorRoutesConformanceTests: XCTestCase {
         Route(label: "two FASTQ per input", inputs: [("poolA", .fastq), ("poolB", .fastq)], mode: .perInput),
         Route(label: "two FASTQ grouped", inputs: [("poolA", .fastq), ("poolB", .fastq)], mode: .groupedResult),
         Route(label: "FASTQ and FASTA grouped", inputs: [("poolA", .fastq), ("poolB", .fasta)], mode: .groupedResult),
+        // The routes of DEMUX-GROUPED-FLOOR-TEST-GAPS: two FASTA inputs, a FASTA input ahead of a FASTQ one, a paired input
+        // and a virtual derived bundle, each per input and grouped where the dialog offers both.
+        Route(label: "two FASTA per input", inputs: [("poolA", .fasta), ("poolB", .fasta)], mode: .perInput),
+        Route(label: "two FASTA grouped", inputs: [("poolA", .fasta), ("poolB", .fasta)], mode: .groupedResult),
+        Route(label: "FASTA and FASTQ grouped", inputs: [("poolA", .fasta), ("poolB", .fastq)], mode: .groupedResult),
+        Route(label: "paired FASTQ per input", inputs: [("pool", .fastq)], mode: .perInput, paired: true),
+        Route(label: "paired FASTQ grouped", inputs: [("pool", .fastq)], mode: .groupedResult, paired: true),
+        Route(label: "derived bundle per input", inputs: [("pool", .fastq)], mode: .perInput, derived: true),
+        // "derived bundle grouped" (the same input, `.groupedResult`, `derived: true`) is not here. At f128b32ee it gives
+        // neither floor line, where the same input per input and a plain bundle grouped give both
+        // (DEMUX-GROUPED-DERIVED-NO-FLOOR, W6-5 report). Add it with the fix.
     ]
 
     func testEveryRouteOfARealCutadaptDemultiplexGivesTheFloorsWords() async throws {
@@ -97,7 +149,9 @@ final class FASTQDemultiplexFloorRoutesConformanceTests: XCTestCase {
             let analyses = project.appendingPathComponent("Analyses", isDirectory: true)
             try FileManager.default.createDirectory(at: analyses, withIntermediateDirectories: true)
             let inputs = try route.inputs.enumerated().map { offset, input in
-                try makeInput(input.name, input.format, seed: UInt64(7 + offset), in: project)
+                try makeInput(
+                    input.name, input.format, seed: UInt64(7 + offset), in: project, paired: route.paired, derived: route.derived
+                )
             }
             let sheet = project.appendingPathComponent("sheet.csv")
             try "id,sequence\nS1,\(Self.s1)\nS2,\(Self.s2)\n".write(to: sheet, atomically: true, encoding: .utf8)

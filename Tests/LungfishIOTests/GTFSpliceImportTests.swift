@@ -54,10 +54,11 @@ final class GTFSpliceImportTests: XCTestCase {
         + String(repeating: "TTGACCAG", count: 5)
 
     private static func gtfLine(
-        _ type: String, _ start: Int, _ end: Int, strand: String, phase: String = ".", transcript: String?
+        _ type: String, _ start: Int, _ end: Int, strand: String, phase: String = ".", transcript: String?, tag: String? = nil
     ) -> String {
         var attributes = "gene_id \"G1\"; "
         if let transcript { attributes += "transcript_id \"\(transcript)\"; " }
+        if let tag { attributes += "tag \"\(tag)\"; " }
         attributes += "gene_name \"GENE1\";"
         return "chr1\ttest\t\(type)\t\(start)\t\(end)\t.\t\(strand)\t\(phase)\t\(attributes)"
     }
@@ -303,5 +304,82 @@ final class GTFSpliceImportTests: XCTestCase {
         XCTAssertEqual(transcript.blockCount, 2)
         XCTAssertEqual(transcript.blockSizes, "15,16")
         XCTAssertEqual(transcript.blockStarts, "0,14")
+    }
+
+    // MARK: - A CDS that starts mid-codon (GTF-TESTS-ONLY-PHASE-ZERO)
+
+    /// A GENCODE `cds_start_NF` transcript on `strand` and the 300 bp chromosome it sits on. Its CDS start was not found, so
+    /// the CDS reads `phase` bases of a codon that began upstream and then `codons29`, and column 8 of its 5'-most CDS line is
+    /// `phase`, the bases to drop before the first whole codon (the lines above all start at phase 0). The CDS is two lines,
+    /// the first 50 bases in the 5'-most line and the rest in the other, whose phase keeps the codons whole. Exon 1 holds the
+    /// 5' UTR and the first 50 CDS bases, and exon 2 the rest of the CDS, the stop codon and the 3' UTR. The lines are listed
+    /// 5' to 3' of the transcript, as GENCODE writes both strands.
+    private static func partialStartTranscript(strand: String, phase: Int) -> (lines: [String], genome: String) {
+        let cds = String("CC".prefix(phase)) + codons29
+        let exon1 = "CTTAGGCTTA" + piece(cds, 0..<50)
+        let rest = cds.count - 50
+        let exon2 = piece(cds, 50..<cds.count) + "TAA" + String(String(repeating: "GGATCC", count: 4).prefix(60 - rest - 3))
+        let restPhase = String((3 - (50 - phase) % 3) % 3)
+        let tag = "cds_start_NF"
+        if strand == "+" {
+            let genome = String(repeating: "ACGTTGCAAG", count: 5) + exon1
+                + "GT" + String(repeating: "CA", count: 43) + "AG"
+                + exon2 + String(repeating: "TTGACCAG", count: 5)
+            let end = 200 + rest
+            return ([
+                gtfLine("gene", 51, 260, strand: "+", transcript: nil),
+                gtfLine("transcript", 51, 260, strand: "+", transcript: "T5", tag: tag),
+                gtfLine("exon", 51, 110, strand: "+", transcript: "T5", tag: tag),
+                gtfLine("CDS", 61, 110, strand: "+", phase: String(phase), transcript: "T5", tag: tag),
+                gtfLine("exon", 201, 260, strand: "+", transcript: "T5", tag: tag),
+                gtfLine("CDS", 201, end, strand: "+", phase: restPhase, transcript: "T5", tag: tag),
+                gtfLine("stop_codon", end + 1, end + 3, strand: "+", phase: "0", transcript: "T5"),
+            ], genome)
+        }
+        let genome = String(repeating: "ACGTTGCAAG", count: 10)                  // 1-100
+            + reverseComplement(exon2)                                           // 101-160
+            + String(repeating: "TC", count: 20)                                 // 161-200
+            + reverseComplement(exon1)                                           // 201-260
+            + String(repeating: "TTGACCAG", count: 5)                            // 261-300
+        let start = 161 - rest
+        return ([
+            gtfLine("gene", 101, 260, strand: "-", transcript: nil),
+            gtfLine("transcript", 101, 260, strand: "-", transcript: "T5", tag: tag),
+            gtfLine("exon", 201, 260, strand: "-", transcript: "T5", tag: tag),
+            gtfLine("CDS", 201, 250, strand: "-", phase: String(phase), transcript: "T5", tag: tag),
+            gtfLine("exon", 101, 160, strand: "-", transcript: "T5", tag: tag),
+            gtfLine("CDS", start, 160, strand: "-", phase: restPhase, transcript: "T5", tag: tag),
+            gtfLine("stop_codon", start - 3, start - 1, strand: "-", phase: "0", transcript: "T5"),
+        ], genome)
+    }
+
+    /// The 5'-most CDS line starts at phase 1 or 2, on each strand. The merged CDS row keeps the phase of that line, which the
+    /// other line's phase does not equal, so only the 5' phase can say where the first whole codon starts. The interval first
+    /// in transcription order carries it, and Copy translation drops the leading partial codon and gives the 29 amino acids.
+    /// Phase 0 gives the protein with no bases dropped, so only a phase of 1 or 2 shows the row read the column.
+    func testACDSThatStartsMidCodonKeepsThePhaseOfItsFivePrimeLineOnBothStrands() async throws {
+        for strand in ["+", "-"] {
+            for phase in [1, 2] {
+                let label = "strand \(strand), phase \(phase)"
+                let fixture = Self.partialStartTranscript(strand: strand, phase: phase)
+                XCTAssertEqual(fixture.genome.count, 300, "\(label): the fixture is a 300 bp chromosome")
+                let rows = try await importRows(fixture.lines, file: "partial-\(strand == "+" ? "plus" : "minus")-\(phase).gtf")
+
+                let cdsRows = rows.filter { $0.type == "CDS" }
+                XCTAssertEqual(cdsRows.count, 1, "\(label): the two CDS lines of one transcript are one CDS row")
+                let cds = try XCTUnwrap(cdsRows.first)
+                XCTAssertEqual(cds.blockCount, 2, label)
+                XCTAssertEqual(cds.blockSizes, strand == "+" ? "50,\(37 + phase)" : "\(37 + phase),50", label)
+                XCTAssertEqual(cds.fivePrimePhase, phase, "\(label): the row keeps the phase of its 5'-most line")
+                XCTAssertEqual(
+                    cds.toAnnotation().intervals.map(\.phase), strand == "+" ? [phase, nil] : [nil, phase],
+                    "\(label): the interval first in transcription order carries the phase"
+                )
+                XCTAssertEqual(
+                    try extract(cds, genome: fixture.genome).proteinSequence, Self.protein29,
+                    "\(label): the translation starts at the first whole codon"
+                )
+            }
+        }
     }
 }
