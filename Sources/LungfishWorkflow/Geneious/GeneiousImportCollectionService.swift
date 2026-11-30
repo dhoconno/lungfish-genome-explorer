@@ -854,7 +854,7 @@ public struct GeneiousImportCollectionService: Sendable {
     /// The one name each record has in the FASTA header and in the GFF3 seqid, in record order. A repeat of an earlier
     /// name takes `_2`, `_3` and so on, and never a name another record has, so the bundle keeps every sequence and
     /// each feature stays on its own.
-    private static func uniqueSequenceNames(_ records: [GeneiousDecodedSequenceRecord]) -> [String] {
+    static func uniqueSequenceNames(_ records: [GeneiousDecodedSequenceRecord]) -> [String] {
         let names = records.map { Self.fastaEscapedHeader($0.name) }
         var taken = Set(names)
         var seen = Set<String>()
