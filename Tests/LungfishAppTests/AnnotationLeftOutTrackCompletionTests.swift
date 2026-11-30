@@ -204,8 +204,8 @@ final class AnnotationLeftOutTrackCompletionTests: XCTestCase {
 
     // MARK: - Row 5, the Call Variants row
 
-    private let note = "Codon merging was off for this run, because the annotation database of Genes, the bundle's first "
-        + "annotation track, is missing or cannot be read. So its calls carry no codon or amino-acid change. "
+    private let note = "Codon merging was off for this run, because the annotation database of Genes is missing or cannot be "
+        + "read. So the calls of this run carry no codon or amino-acid change. "
         + "Reopen the bundle, and if this repeats, import those annotations again. Then call variants again."
 
     func testCallVariantsCompletionCarriesTheNotesTheCLIReports() throws {
