@@ -187,8 +187,26 @@ import LungfishWorkflow
             }
             builder = try builder.output(metadataURL, format: .text, role: .output)
 
-            let envelope = try builder.complete(exitStatus: 0, startedAt: runClock.startedAt, endedAt: runClock.now)
-            _ = try ProvenanceWriter().write(envelope, to: bundleURL)
+            let endedAt = runClock.now
+            let envelope = try builder.complete(exitStatus: 0, startedAt: runClock.startedAt, endedAt: endedAt)
+            // The record that stands in the result is the run that made it, and the import joins it as a later step, as
+            // the app's import does. The import writes its own record only when the result has none
+            // (IMPORT-METADATA-CLI-OVERWRITES-RUN-RECORD). A throw here restores the result as the snapshot holds it.
+            let recordURL = bundleURL.appendingPathComponent(ProvenanceRecorder.provenanceFilename)
+            let existing: ProvenanceEnvelopeReader.Reading?
+            do {
+                existing = try ProvenanceEnvelopeReader.read(fromSidecar: recordURL)
+            } catch {
+                print(TerminalFormatter(useColors: globalOptions.useColors).error(
+                    "The metadata was not imported, because the run record of this result could not be read: "
+                        + "\(recordURL.path). The result is unchanged. Run the analysis again to make a new record."
+                ))
+                throw CLIExitCode.inputError.exitCode
+            }
+            let recorded = existing.map {
+                appending(envelope, to: $0, startedAt: runClock.startedAt, endedAt: endedAt)
+            } ?? envelope
+            _ = try ProvenanceWriter().write(recorded, to: bundleURL)
         }
 
         private func format(for url: URL) -> FileFormat {
