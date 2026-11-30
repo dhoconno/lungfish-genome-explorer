@@ -138,7 +138,8 @@ def span_bound_warnings(
     named = 5
     lengths = " ".join(f"{name} is {length} bp." for name, length in outside[:named])
     if len(outside) > named:
-        lengths += f" {len(outside) - named} more are outside the range too."
+        more = len(outside) - named
+        lengths += f" {more} more {'is' if more == 1 else 'are'} outside the range too."
     if len(outside) == 1:
         head = f"1 of {len(amplicons)} {noun} is outside"
         tail = (
