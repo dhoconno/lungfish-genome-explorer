@@ -119,6 +119,24 @@ final class FastqIngestKeepsExtractionRecordTests: XCTestCase {
             extraction.outputs.map(\.checksumSHA256), [String(repeating: "b", count: 64)],
             "with the digest of the ingested file"
         )
+        XCTAssertEqual(
+            extraction.outputs.map { $0.originPath.map { URL(fileURLWithPath: $0).lastPathComponent } },
+            ["HSV-1_taxid10298.fastq"], "the rewritten output keeps the removed file as its origin"
+        )
+        XCTAssertTrue(
+            extraction.inputs.contains { URL(fileURLWithPath: $0.path).lastPathComponent == "SRR12486983.fastq.gz" },
+            "the extraction still names the source FASTQ it read"
+        )
+        let ingest = try XCTUnwrap(merged.steps.last)
+        XCTAssertEqual(ingest.toolName, "FASTQIngestionPipeline")
+        XCTAssertTrue(
+            ingest.inputs.contains {
+                URL(fileURLWithPath: $0.path).lastPathComponent == "HSV-1_taxid10298.fastq"
+                    && $0.checksumSHA256 == String(repeating: "a", count: 64)
+            },
+            "the ingest step names the original it read, with the digest read before the removal"
+        )
+        XCTAssertFalse(ingest.argv.contains(ingested.path), "the run's own command is not rewritten to the ingested file")
     }
 
     /// An own record that cannot be read is not removed with its original, and the log says so, since the folder's record
