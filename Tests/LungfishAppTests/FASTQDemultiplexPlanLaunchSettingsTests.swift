@@ -182,6 +182,10 @@ final class FASTQDemultiplexPlanLaunchSettingsTests: XCTestCase {
             "\(kit.id) has one second index"
         )
         let other = try XCTUnwrap(earlier.i5Sequence)
+        // TruSeq HT Dual gives each second index to 12 barcodes, so the refusal names the first and counts the rest
+        // (DEMUX-K5-WORDS-NAME-FIRST-OF-SHARED-INDEX).
+        let rest = kit.barcodes.filter { $0.i5Sequence?.uppercased() == other.uppercased() }.count - 1
+        XCTAssertEqual(rest, 11, "a TruSeq HT Dual second index is shared by 12 barcodes")
         let row = FASTQSampleBarcodeAssignment(
             sampleID: chosen.id, sampleName: nil, forwardBarcodeID: chosen.id, forwardSequence: chosen.i7Sequence,
             reverseBarcodeID: chosen.id, reverseSequence: other
@@ -190,8 +194,8 @@ final class FASTQDemultiplexPlanLaunchSettingsTests: XCTestCase {
             XCTAssertEqual(
                 (error as? DemultiplexPlanRefusal)?.words,
                 "The unnamed sample of barcode \(chosen.id) has the barcode \(chosen.id), and its 3' Sequence cell holds "
-                    + "\(other), the sequence of \(earlier.id). Choose \(earlier.id) as its barcode, or clear the cell to "
-                    + "use \(chosen.id)'s sequence."
+                    + "\(other), the sequence of \(earlier.id) and \(rest) other barcodes. Choose the barcode with your "
+                    + "pair of indexes, or clear the cell to use \(chosen.id)'s sequence."
             )
         }
     }
@@ -264,5 +268,50 @@ final class FASTQDemultiplexPlanLaunchSettingsTests: XCTestCase {
         )
         let definition = try DemultiplexPlanDefinition(step: step(kit, rows: [row]), kit: kit)
         XCTAssertEqual(definition.csvText, "id,sequence,secondary_sequence,sample_name\nS1,TTTTGGGGCC,CCAACCAACC,S1\n")
+    }
+
+    // MARK: - K5, an index that several barcodes share
+
+    /// On TruSeq HT Dual a first index is shared by 8 barcodes, so naming one of them gives advice that is one of 8, and a
+    /// wrong choice is refused again. The refusal names the first, counts the rest and says which barcode to choose
+    /// (DEMUX-K5-WORDS-NAME-FIRST-OF-SHARED-INDEX).
+    func testASharedIndexInAFivePrimeCellRefusesNamingTheFirstBarcodeAndCountingTheRest() throws {
+        let kit = try kit("truseq-ht-dual")
+        let first = kit.barcodes[0]
+        let chosen = try XCTUnwrap(kit.barcodes.first { $0.i7Sequence != first.i7Sequence }, "\(kit.id) has one first index")
+        XCTAssertEqual(kit.barcodes.filter { $0.i7Sequence == first.i7Sequence }.count, 8, "a first index is shared by 8")
+        let row = FASTQSampleBarcodeAssignment(
+            sampleID: chosen.id, sampleName: "S1", forwardBarcodeID: chosen.id, forwardSequence: first.i7Sequence,
+            reverseBarcodeID: chosen.id, reverseSequence: chosen.i5Sequence
+        )
+        XCTAssertThrowsError(try launch(step(kit, rows: [row]))) { error in
+            XCTAssertEqual(
+                (error as? DemultiplexPlanRefusal)?.words,
+                "The sample name S1 has the barcode \(chosen.id), and its 5' Sequence cell holds \(first.i7Sequence), "
+                    + "the sequence of \(first.id) and 7 other barcodes. Choose the barcode with your pair of indexes, "
+                    + "or clear the cell to use \(chosen.id)'s sequence."
+            )
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: project.appendingPathComponent("Barcode Definitions").path))
+    }
+
+    /// A second barcode that shares the index reads "1 other barcode", and a barcode with another index is not counted.
+    func testTwoBarcodesSharingAFivePrimeIndexReadOneOtherBarcode() throws {
+        let kit = BarcodeKitDefinition(
+            id: "shared-i7", displayName: "Shared i7", isDualIndexed: true,
+            barcodes: [
+                BarcodeEntry(id: "A", i7Sequence: "ACGTACGTAC", i5Sequence: "GTCAGTCAGT"),
+                BarcodeEntry(id: "B", i7Sequence: "ACGTACGTAC", i5Sequence: "CCAACCAACC"),
+                BarcodeEntry(id: "C", i7Sequence: "TTTTGGGGCC", i5Sequence: "AAGGAAGGAA"),
+            ]
+        )
+        let row = FASTQSampleBarcodeAssignment(
+            sampleID: "C", sampleName: "S1", forwardBarcodeID: "C", forwardSequence: "ACGTACGTAC",
+            reverseBarcodeID: "C", reverseSequence: "AAGGAAGGAA"
+        )
+        XCTAssertThrowsError(try DemultiplexPlanDefinition(step: step(kit, rows: [row]), kit: kit)) { error in
+            let words = (error as? DemultiplexPlanRefusal)?.words ?? "\(error)"
+            XCTAssertTrue(words.contains("the sequence of A and 1 other barcode. Choose"), words)
+        }
     }
 }
