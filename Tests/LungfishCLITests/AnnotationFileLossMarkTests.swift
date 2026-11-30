@@ -49,6 +49,22 @@ final class AnnotationFileLossMarkTests: XCTestCase {
         XCTAssertEqual(lines.filter { !$0.isEmpty && !$0.hasPrefix("#") }.count, 3, "the other tracks' genes follow")
     }
 
+    /// `convert` writes GFF3 too. Its file carries the same line, with its own step word.
+    func testGFF3ConvertOfABundleWithOneMissingDatabaseNamesItInACommentLineAfterTheVersionLine() throws {
+        let bundle = try AnnotationLeftOutTrackCLITests.makeBundle(in: root, removing: ["track-c"])
+        let output = root.appendingPathComponent("NG-4tracks-convert.gff3")
+
+        let run = try runCLI([
+            "convert", bundle.path, "--to", output.path, "--to-format", "gff3", "--include-annotations",
+        ])
+
+        XCTAssertEqual(run.status, 0, "the conversion still writes. \(run.stdout) \(run.stderr)")
+        let lines = try String(contentsOf: output, encoding: .utf8).components(separatedBy: "\n")
+        XCTAssertEqual(lines.first, "##gff-version 3")
+        XCTAssertEqual(lines.dropFirst().first, "# " + words(step: "convert"))
+        XCTAssertEqual(lines.filter { $0.hasPrefix("##") }, ["##gff-version 3"], "no second directive")
+    }
+
     /// A file with every track read matches what the writer gave before, byte for byte.
     func testGFF3ExportOfAHealthyBundleIsByteForByteWhatTheWriterGives() async throws {
         let bundle = try AnnotationLeftOutTrackCLITests.makeBundle(in: root, removing: [])
