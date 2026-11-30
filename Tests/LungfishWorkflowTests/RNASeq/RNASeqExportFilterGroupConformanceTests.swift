@@ -94,4 +94,42 @@ final class RNASeqExportFilterGroupConformanceTests: RNASeqExportTestCase {
             XCTAssertTrue(run.output.contains(line), "\(line)\(run.output)")
         }
     }
+
+    /// With one contrasted factor the filter keeps exactly the genes of the ruled filter, the interaction of that one column
+    /// (`rulings/RNASEQ-S1.md:107`), so the results of a single-factor export do not move. Two contrasts on a, b uncontrasted.
+    /// X1-8 review SF2: a pin, not a red test, since it passes before row 4 as well.
+    func testOneContrastedFactorKeepsTheGenesOfTheRuledFilter() throws {
+        let oneFactor = RNASeqExportSettings(
+            design: ["b", "a"], contrasts: [.init(factor: "a", numerator: "y", denominator: "x"), .init(factor: "a", numerator: "z", denominator: "x")])
+        let filter = try XCTUnwrap(RNASeqExportTemplates.edgerLimmaDream(oneFactor).split(separator: "\n")
+            .map { $0.trimmingCharacters(in: .whitespaces) }.first { $0.hasPrefix("keep <- ") })
+        let text = """
+        if (!requireNamespace("edgeR", quietly = TRUE)) {
+        cat("edgeR skipped\\n")
+        quit(status = 0)
+        }
+        suppressPackageStartupMessages(library(edgeR))
+        set.seed(7)
+        coldata <- data.frame(a = factor(c(rep("x", 6), rep("y", 4), rep("z", 2))), b = factor(rep(c("p", "q"), 6)))
+        contrasts <- list(c("a", "y", "x"), c("a", "z", "x"))
+        counts <- matrix(rnbinom(100 * 12, mu = 100, size = 10), 100, 12, dimnames = list(sprintf("g%03d", 1:100), paste0("s", 1:12)))
+        extra <- t(sapply(1:12, function(k) c(rep(300, k), rep(0, 12 - k))))
+        dimnames(extra) <- list(paste0("k", 1:12), colnames(counts))
+        counts <- rbind(counts, extra)
+        host <- rep(TRUE, nrow(counts))
+        y <- DGEList(counts)
+        \(filter)
+        ruled <- filterByExpr(y, group = interaction(coldata[, "a", drop = FALSE], drop = TRUE)) | !host
+        cat(sprintf("one factor same as ruled %s\\n", identical(keep, ruled)))
+        cat(sprintf("genes kept %d of %d\\n", sum(keep), length(keep)))
+
+        """
+        let run = try runR(text, name: "filter-one-factor")
+        print("R filter one factor run:\n\(run.output)")
+        if run.output.contains("edgeR skipped") {
+            try ToolAvailability.skipOrFail("edgeR is missing at \(rscript.path). Set LGE_RNASEQ_ENV to an environment with it.")
+        }
+        XCTAssertEqual(run.status, 0, run.output)
+        XCTAssertTrue(run.output.contains("one factor same as ruled TRUE\n"), run.output)
+    }
 }
