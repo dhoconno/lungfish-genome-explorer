@@ -172,7 +172,52 @@ final class PrimerAnalysisViewerModelTests: XCTestCase {
     let snapshot = try PrimerAnalysisViewerSnapshot.load(from: moved)
     XCTAssertEqual(snapshot.primalSchemeResults.count, 1)
     XCTAssertEqual(snapshot.primalSchemeResults.first?.orderSheetURL,
-      moved.appendingPathComponent("native/ordering-v1.csv"))
+      moved.appendingPathComponent("native/\(PrimalSchemeOrderSheet.filename)"))
+  }
+
+  /// PRIMER-ORDER-CSV-STRAND-APOSTROPHE. A new analysis stores `ordering-v2.csv` with a plain sign, and the viewer
+  /// compares it with the v2 form.
+  func testANewAnalysisStoresOrderingV2WithAPlainStrandSignAndTheViewerOpensIt() throws {
+    let fixture = try makeBundle(grouping: .independent, nativeScheme: true,
+      orderSheetOverride: Self.storedOrderSheet(strandCell: "+"), orderSheetName: "ordering-v2.csv")
+    defer { try? FileManager.default.removeItem(at: fixture.root) }
+    let snapshot = try PrimerAnalysisViewerSnapshot.load(from: fixture.bundleURL)
+    XCTAssertEqual(snapshot.primalSchemeResults.first?.orderSheetURL,
+      fixture.bundleURL.appendingPathComponent("native/ordering-v2.csv"))
+  }
+
+  /// An analysis stored by 2026.11.22 holds `ordering-v1.csv` with an apostrophe before the sign. It still opens, by a
+  /// byte compare against the v1 form, and the viewer rewrites no stored file.
+  func testAnAnalysisStoredBy20261122StillOpensWithItsV1SheetUnchanged() throws {
+    let v1 = Self.storedOrderSheet(strandCell: "'+")
+    let fixture = try makeBundle(grouping: .independent, nativeScheme: true,
+      orderSheetOverride: v1, orderSheetName: "ordering-v1.csv")
+    defer { try? FileManager.default.removeItem(at: fixture.root) }
+    let before = try byteSnapshot(of: fixture.bundleURL)
+    let snapshot = try PrimerAnalysisViewerSnapshot.load(from: fixture.bundleURL)
+    let sheetURL = try XCTUnwrap(snapshot.primalSchemeResults.first?.orderSheetURL)
+    XCTAssertEqual(sheetURL, fixture.bundleURL.appendingPathComponent("native/ordering-v1.csv"))
+    XCTAssertEqual(try Data(contentsOf: sheetURL), v1)
+    XCTAssertEqual(try byteSnapshot(of: fixture.bundleURL), before)
+  }
+
+  /// A stored v2 sheet is compared with the v2 form, so one that holds the v1 bytes is refused.
+  func testAV2SheetThatHoldsTheV1FormIsRefused() throws {
+    let fixture = try makeBundle(grouping: .independent, nativeScheme: true,
+      orderSheetOverride: Self.storedOrderSheet(strandCell: "'+"), orderSheetName: "ordering-v2.csv")
+    defer { try? FileManager.default.removeItem(at: fixture.root) }
+    XCTAssertThrowsError(try PrimerAnalysisViewerSnapshot.load(from: fixture.bundleURL)) { error in
+      XCTAssertTrue(error.localizedDescription.contains("Ordering worksheet"))
+    }
+  }
+
+  /// The worksheet of the fixture's one BED record (`reference 0 2 LEFT 1 + AC`), with the strand cell given.
+  private static func storedOrderSheet(strandCell: String) -> Data {
+    let header = "\"Pool\",\"Oligo name\",\"Sequence (5′–3′)\",\"Length (nt)\",\"Native reference\","
+      + "\"Start (1-based inclusive)\",\"End (1-based inclusive)\",\"Strand\",\"Ambiguous bases\","
+      + "\"Synthesis scale\",\"Purification\",\"Modifications\",\"Order notes\""
+    let row = "\"1\",\"LEFT\",\"AC\",\"2\",\"reference\",\"1\",\"2\",\"\(strandCell)\",\"0\",\"\",\"\",\"\",\"\""
+    return Data((header + "\r\n" + row + "\r\n").utf8)
   }
 
   func testChecksummedButInconsistentOrderingWorksheetRejectsDisplay() throws {
@@ -198,7 +243,8 @@ final class PrimerAnalysisViewerModelTests: XCTestCase {
     includeResults: Bool = true,
     duplicateInputs: Bool = false,
     nativeScheme: Bool = false,
-    orderSheetOverride: Data? = nil
+    orderSheetOverride: Data? = nil,
+    orderSheetName: String = PrimalSchemeOrderSheet.filename
   ) throws -> Fixture {
     let root = canonicalTemporaryDirectory().appendingPathComponent(UUID().uuidString, isDirectory: true)
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -212,11 +258,11 @@ final class PrimerAnalysisViewerModelTests: XCTestCase {
     if nativeScheme {
       let referenceURL = root.appendingPathComponent("reference.fasta")
       try Data(">reference\nACGT\n".utf8).write(to: referenceURL)
-      let orderURL = root.appendingPathComponent("ordering-v1.csv")
+      let orderURL = root.appendingPathComponent(orderSheetName)
       try (orderSheetOverride ?? PrimalSchemeOrderSheet.csv(fromBED: bed)).write(to: orderURL)
       extraArtifacts = [
         .init(sourceURL: referenceURL, relativePath: "native/reference.fasta", role: "nativeOutput", format: "fasta"),
-        .init(sourceURL: orderURL, relativePath: "native/ordering-v1.csv", role: "orderingSheet", format: "csv"),
+        .init(sourceURL: orderURL, relativePath: "native/" + orderSheetName, role: "orderingSheet", format: "csv"),
       ]
     }
     let analysisID = UUID()

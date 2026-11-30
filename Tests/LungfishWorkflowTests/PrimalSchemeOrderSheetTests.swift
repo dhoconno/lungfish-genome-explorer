@@ -21,6 +21,19 @@ final class PrimalSchemeOrderSheetTests: XCTestCase {
     XCTAssertTrue(csv.contains("\"AC\",\"2\",\"ref\",\"1\",\"3\""))
   }
 
+  /// PRIMER-ORDER-CSV-STRAND-APOSTROPHE. The sheet a new analysis stores is `ordering-v2.csv`, with a plain sign in the
+  /// strand cell. A name that starts a formula keeps its apostrophe.
+  func testTheStrandCellIsAPlainSignInTheV2SheetAndANameThatStartsAFormulaKeepsItsApostrophe() throws {
+    let bed = Data("ref\t0\t2\t+LEFT\t1\t+\tAC\nref\t2\t4\tRIGHT\t1\t-\tGT\n".utf8)
+    let rows = String(decoding: try PrimalSchemeOrderSheet.csv(fromBED: bed), as: UTF8.self)
+      .components(separatedBy: "\r\n")
+    XCTAssertTrue(rows[1].hasPrefix("\"1\",\"'+LEFT\""), rows[1])
+    XCTAssertTrue(rows[1].contains("\"1\",\"2\",\"+\",\"0\""), rows[1])
+    XCTAssertTrue(rows[2].contains("\"3\",\"4\",\"-\",\"0\""), rows[2])
+    XCTAssertEqual(PrimalSchemeOrderSheet.filename, "ordering-v2.csv")
+    XCTAssertEqual(PrimalSchemeOrderSheet.schemaVersion, 2)
+  }
+
   func testInvalidNativeRecordsCannotProduceMisleadingOrderSheet() {
     for line in ["ref\t0\t2\tP\t0\t+\tAC", "ref\t0\t3\tP\t1\t+\t", "ref\t0\t2\tP\t1\t?\tAC", "ref\t0\t2\tP\t1\t+\tA!"] {
       XCTAssertThrowsError(try PrimalSchemeOrderSheet.csv(fromBED: Data(line.utf8)))
@@ -32,6 +45,6 @@ final class PrimalSchemeOrderSheetTests: XCTestCase {
       Data("@ref\t0\t4\tA,\"B\t1\t-\tAGTC\n".utf8)), as: UTF8.self)
     XCTAssertTrue(csv.contains("\"A,\"\"B\",\"AGTC\""))
     XCTAssertTrue(csv.contains("\"'@ref\""))
-    XCTAssertTrue(csv.contains("\"1\",\"4\",\"'-\""))
+    XCTAssertTrue(csv.contains("\"1\",\"4\",\"-\""))
   }
 }
