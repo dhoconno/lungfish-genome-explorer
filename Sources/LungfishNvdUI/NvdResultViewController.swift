@@ -1534,6 +1534,20 @@ public final class NvdResultViewController: NSViewController, NSSplitViewDelegat
 
     // MARK: - Layout
 
+    /// The summary bar's top, held below the title bar and toolbar that the view runs under.
+    private var summaryBarTop: NSLayoutConstraint?
+
+    /// Sets the band the view runs under from where it stands in its window, before each layout. The safe-area guide
+    /// follows a move of the view one pass late, so a bar pinned to it stayed a toolbar's height below the host's reset
+    /// line when the line showed after the first layout, and under the toolbar once the line went
+    /// (NVD-LINE-FIRST-ROW-SAFE-AREA-LAG).
+    public override func viewWillLayout() {
+        super.viewWillLayout()
+        guard let window = view.window, let summaryBarTop else { return }
+        let band = max(0, view.convert(view.bounds, to: nil).maxY - window.contentLayoutRect.maxY)
+        if abs(summaryBarTop.constant - band) > 0.5 { summaryBarTop.constant = band }
+    }
+
     private func layoutSubviews() {
         let summaryHeight = summaryBar.heightAnchor.constraint(
             equalToConstant: summaryBar.preferredContentHeight
@@ -1541,9 +1555,11 @@ public final class NvdResultViewController: NSViewController, NSSplitViewDelegat
         summaryBar.onPreferredContentHeightChanged = { [weak summaryHeight] height in
             summaryHeight?.constant = height
         }
+        let summaryTop = summaryBar.topAnchor.constraint(equalTo: view.topAnchor)
+        summaryBarTop = summaryTop
         NSLayoutConstraint.activate([
-            // Summary bar (top)
-            summaryBar.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            // Summary bar (top, below the band the view runs under)
+            summaryTop,
             summaryBar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             summaryBar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             summaryHeight,

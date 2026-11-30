@@ -159,10 +159,9 @@ final class ViewportHostLineOnOtherSurfacesTests: XCTestCase {
         _ = try viewer.showSurface(.analysis(.nvd), input: controller, as: NvdSurface.self)
         XCTAssertFalse(try XCTUnwrap(viewer.installedSurface).pinsTopToSafeArea, "NVD keeps the default")
 
-        // Only the surface is pinned here. NVD's summary bar reads the controller's safe-area guide, which in this
-        // harness stays one move behind the surface after six layout passes: 66 pt below the line's bottom with the
-        // line up, and at the viewer's top edge once it goes (finding NVD-LINE-FIRST-ROW-SAFE-AREA-LAG, not pinned).
-        try assertTheLineShowsBelowTheToolbar(viewer, surface: controller.view, firstRow: nil, name: "NVD")
+        // The summary bar reads where the surface stands in its window and not the safe-area guide, which stays one
+        // move behind the surface (NVD-LINE-FIRST-ROW-SAFE-AREA-LAG), so its first row follows the line as the others do.
+        try assertTheLineShowsBelowTheToolbar(viewer, surface: controller.view, firstRow: controller.summaryBar, name: "NVD")
     }
 
     /// Lets the run loop take one turn, as the display cycle does between a layout and the next frame. The wait helper
