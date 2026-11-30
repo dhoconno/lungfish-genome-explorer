@@ -150,4 +150,22 @@ extension SalmonQuantRouteTests {
         XCTAssertEqual(use.recordSHA256, try ProvenanceFileHasher.sha256(of: record))
         XCTAssertNoThrow(try owner.settled(setURL, id: set), "a use leaves the set settled")
     }
+
+    // MARK: - ADOPT-SET-USE-RECORDED-AFTER-PUBLISH, the Mac route
+
+    /// The use file holds the sha256 of the result's written record, so it comes after the result. A set whose `uses/`
+    /// cannot be written leaves a true result, which the route returns and does not refuse.
+    func testAResultWhoseSetUseCannotBeRecordedIsReturnedAndNotRefused() async throws {
+        let set = try await makeSetAndIndex()
+        let setURL = ReferenceSetOwner(storageRoot: root).setsFolder
+            .appendingPathComponent("\(set).\(ReferenceSetManifest.folderExtension)", isDirectory: true)
+        let uses = setURL.appendingPathComponent(ReferenceSetOwner.usesFolderName, isDirectory: true)
+        try FileManager.default.createDirectory(at: uses, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: uses.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: uses.path) }
+
+        let outcome = try await quant([try pairBundle("A")], set: set)
+        XCTAssertNoThrow(try RNASeqResultBundle.load(from: outcome.resultURL), "the result is written")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: uses.path), [], "no use was recorded")
+    }
 }

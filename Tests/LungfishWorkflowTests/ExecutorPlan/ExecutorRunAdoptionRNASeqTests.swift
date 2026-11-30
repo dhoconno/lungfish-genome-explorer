@@ -123,6 +123,33 @@ final class ExecutorRunAdoptionRNASeqTests: XCTestCase {
             provenanceWriter: ProvenanceWriter(signingProvider: nil))
     }
 
+    // MARK: - ADOPT-SET-USE-RECORDED-AFTER-PUBLISH
+
+    /// The use file holds the sha256 of the result's written record, so it can only come after the result. When only the
+    /// set's `uses/` cannot be written, the adopt has made a true result: it returns the result and warns once, in words
+    /// that name the set's folder and say that a cleanup of the set may not see the result.
+    func testAResultWhoseSetUseCannotBeRecordedIsReturnedWithOneWarningThatNamesTheSet() async throws {
+        let set = try await buildSet()
+        let uses = set.url.appendingPathComponent(ReferenceSetOwner.usesFolderName, isDirectory: true)
+        try FileManager.default.createDirectory(at: uses, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: uses.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: uses.path) }
+        let returned = try Fixture.make(root: root, name: "sample1", plan: try pinned(), contents: try Self.returnedFiles(set))
+
+        var warnings: [String] = []
+        let result = try ExecutorRunAdoption.adoptCounts(
+            resultFolder: returned.folder, projectDirectory: project, name: "mito", storageRoot: storageRoot, policy: .release,
+            provenanceWriter: ProvenanceWriter(signingProvider: nil), warn: { warnings.append($0) })
+
+        XCTAssertNoThrow(try RNASeqResultBundle.load(from: result), "the result is written")
+        XCTAssertEqual(warnings.count, 1, "\(warnings)")
+        let setFolder = ReferenceSetOwner(storageRoot: storageRoot).setsFolder
+            .appendingPathComponent("\(set.manifest.id).\(ReferenceSetManifest.folderExtension)", isDirectory: true)
+        XCTAssertTrue(warnings.first?.contains(setFolder.path) ?? false, "the warning names the set's folder: \(warnings)")
+        XCTAssertTrue(warnings.first?.contains("A set cleanup may not see this result") ?? false, "\(warnings)")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: uses.path), [], "no use was recorded")
+    }
+
     // MARK: - M2 item 1, the payload
 
     /// A batch folder gives one result that holds all its samples, with gene sums by the set's table, the plan's route
