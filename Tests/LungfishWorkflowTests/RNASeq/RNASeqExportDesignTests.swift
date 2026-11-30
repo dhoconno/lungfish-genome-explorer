@@ -126,6 +126,17 @@ final class RNASeqExportDesignTests: XCTestCase {
         XCTAssertFalse(text.contains("abs(table$log2FoldChange_shrunk)"), "the shrunken value never gates")
     }
 
+    /// RNASEQ-EXPORT-SHRINK-SILENT. A failed `lfcShrink` left an all-NA `log2FoldChange_shrunk` with no word, and the table did not
+    /// say which type ran. Each contrast table now holds `shrink_type`, and a failed shrink prints a message that names the contrast,
+    /// the type and R's own error, and the column then reads `failed`.
+    func testEachTableNamesTheShrinkTypeAndAFailedShrinkSaysSoInWords() {
+        let text = RNASeqExportTemplates.deseq2(settings(.none, batch: nil))
+        XCTAssertTrue(text.contains("table$shrink_type <- if (failed) \"failed\" else shrink_type"), "the table holds a shrink_type column")
+        XCTAssertTrue(text.contains("if (failed) message(sprintf(\"%s: lfcShrink with type %s failed (%s)"), "a failed shrink prints a message")
+        XCTAssertTrue(text.contains("label(cn), shrink_type, conditionMessage(shrunk)"), "the message names the contrast, the type and R's error")
+        XCTAssertFalse(text.contains("error = function(e) NULL"), "a failed shrink is no longer swallowed")
+    }
+
     func testBothTemplatesTakeSizeFactorsFromHostRowsOnly() {
         let chosen = settings(.none, batch: nil)
         XCTAssertTrue(RNASeqExportTemplates.deseq2(chosen).contains("controlGenes = which(host)"))
