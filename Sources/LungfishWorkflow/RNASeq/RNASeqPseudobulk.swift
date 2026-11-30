@@ -72,6 +72,7 @@ public enum RNASeqPseudobulk {
     /// Refuses an output that exists, that is no `.lungfishrnaseq` name or whose folder is missing.
     public static func checkOutput(_ url: URL) throws {
         guard RNASeqResultBundle.isBundleURL(url) else { throw RNASeqPseudobulkRefusal.notAResultName(name: url.lastPathComponent) }
+        try RNASeqResultWriter.checkFolderName(url)
         guard !FileManager.default.fileExists(atPath: url.path) else { throw RNASeqPseudobulkRefusal.outputExists(path: url.path) }
         var isDirectory: ObjCBool = false
         let folder = url.deletingLastPathComponent()

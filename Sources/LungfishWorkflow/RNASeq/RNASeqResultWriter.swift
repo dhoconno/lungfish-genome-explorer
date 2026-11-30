@@ -144,12 +144,7 @@ public struct RNASeqResultWriter: Sendable {
         guard RNASeqResultBundle.isBundleURL(resultURL) else {
             throw RNASeqResultWriterError.notAResultFolder(resultURL.lastPathComponent)
         }
-        let stem = resultURL.deletingPathExtension().lastPathComponent
-        let clean = SampleFolderNaming.sanitizedDirectoryName(for: stem)
-        guard clean == stem else {
-            throw RNASeqResultWriterError.folderNameWouldChange(
-                name: resultURL.lastPathComponent, suggested: "\(clean).\(RNASeqResultBundle.directoryExtension)")
-        }
+        try Self.checkFolderName(resultURL)
         let fileManager = FileManager.default
         guard !fileManager.fileExists(atPath: resultURL.path) else {
             throw RNASeqResultWriterError.alreadyExists(resultURL.lastPathComponent)
@@ -169,6 +164,17 @@ public struct RNASeqResultWriter: Sendable {
             throw error
         }
         return resultURL
+    }
+
+    /// Refuses a result name whose stem the sample sanitizer would change. `write` calls it before any file is made, and
+    /// `RNASeqPseudobulk.checkOutput` calls it before the sum, so a refused name costs no work.
+    static func checkFolderName(_ resultURL: URL) throws {
+        let stem = resultURL.deletingPathExtension().lastPathComponent
+        let clean = SampleFolderNaming.sanitizedDirectoryName(for: stem)
+        guard clean == stem else {
+            throw RNASeqResultWriterError.folderNameWouldChange(
+                name: resultURL.lastPathComponent, suggested: "\(clean).\(RNASeqResultBundle.directoryExtension)")
+        }
     }
 
     func note(_ stage: Stage, _ url: URL) throws {
