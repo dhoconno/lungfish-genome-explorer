@@ -150,8 +150,8 @@ extension AffectedResults {
         AffectedResultRow(
             backlogID: "PAIRING-RECORD-LOST", kinds: [.fastqIngestDroppedExtractionRecord], firstBuild: nil,
             lastBuild: 14223,
-            sentence: "Ingesting this file in place may have dropped the record of the extraction it came from, which held the "
-                + "source file, its digest and the per-taxon counts.",
+            sentence: "Lungfish's ingestion of this file, which replaced the original file, may have dropped the record of the "
+                + "extraction it came from, which held the source file, its digest and the per-taxon counts.",
             whatToDo: "Extract the reads again if you need that record.",
             fixCommit: "cc18a4e12"
         ),
