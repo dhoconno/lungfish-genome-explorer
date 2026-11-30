@@ -98,6 +98,18 @@ extension NaoMgsDatabase {
         var accessionIntervals: [String: [(start: Int, end: Int)]] = [:]
         var accessionMaxExtent: [String: Int] = [:]
         var name: String = ""
+        /// The places of full pairs' mates, and of lone placed mates by accession (NAOMGS-LONE-MATE-BESIDE-PAIR).
+        var pairMatePlaces: Set<UInt64> = []
+        var loneMatePlaces: [String: Set<UInt64>] = [:]
+
+        /// Unique reads of the taxon, or of one accession: the mates of distinct pairs, and each lone mate's place that
+        /// no full pair's mate holds, since samtools markdup marks a single read in a pair's place as a duplicate.
+        func uniqueReads(accession: String? = nil) -> Int {
+            let lone = accession.map { loneMatePlaces[$0] ?? [] }
+                ?? loneMatePlaces.values.reduce(into: Set<UInt64>()) { $0.formUnion($1) }
+            let paired = accession.map { accessionSignatures[$0]?.count ?? 0 } ?? alignmentSignatures.count
+            return paired + lone.subtracting(pairMatePlaces).count
+        }
     }
 
     /// Creates a new NAO-MGS database by streaming rows from one or more TSV files
@@ -435,8 +447,8 @@ extension NaoMgsDatabase {
 
                     // A mate keys on its whole pair (the accession, both starts, both strands and both lengths), as
                     // `NaoMgsDatabase+Summaries.swift` keys a pair, and on its slot in the pair. So a mate is a duplicate
-                    // only when its pair is one, and the two mates of a pair stay two reads. A lone placed mate keys
-                    // alone, with no half for the other mate (NAOMGS-DEDUP-READ-COUNT).
+                    // only when its pair is one, and the two mates of a pair stay two reads (NAOMGS-DEDUP-READ-COUNT).
+                    // A lone placed mate keys on its own place, apart, and counts only where no full pair's mate sits.
                     let r1Half: UInt64? = r1Placed
                         ? alignmentHash(
                             accession: subjectSeqId,
@@ -460,18 +472,20 @@ extension NaoMgsDatabase {
                         hasher.combine(slot)
                         return UInt64(bitPattern: Int64(hasher.finalize()))
                     }
-                    if r1Placed {
-                        let r1SigHash = mateSignature(slot: 1)
-                        acc.alignmentSignatures.insert(r1SigHash)
-                        acc.accessionSignatures[subjectSeqId, default: []].insert(r1SigHash)
+                    func addMate(_ half: UInt64?, slot: Int) {
+                        guard let half else { return }
                         acc.accessionReadCounts[subjectSeqId, default: 0] += 1
+                        guard r1Half != nil, r2Half != nil else {
+                            acc.loneMatePlaces[subjectSeqId, default: []].insert(half)
+                            return
+                        }
+                        let signature = mateSignature(slot: slot)
+                        acc.alignmentSignatures.insert(signature)
+                        acc.accessionSignatures[subjectSeqId, default: []].insert(signature)
+                        acc.pairMatePlaces.insert(half)
                     }
-                    if hasR2 && r2HasStart {
-                        let r2SigHash = mateSignature(slot: 2)
-                        acc.alignmentSignatures.insert(r2SigHash)
-                        acc.accessionSignatures[subjectSeqId, default: []].insert(r2SigHash)
-                        acc.accessionReadCounts[subjectSeqId, default: 0] += 1
-                    }
+                    addMate(r1Half, slot: 1)
+                    addMate(r2Half, slot: 2)
 
                     // Per-accession coverage intervals
                     if r1Placed {
@@ -616,15 +630,15 @@ extension NaoMgsDatabase {
 
         for (sample, taxonMap) in accumulators {
             for (taxId, acc) in taxonMap {
-                let uniqueReads = acc.alignmentSignatures.count
+                let uniqueReads = acc.uniqueReads()
                 let avgIdentity = acc.hitCount > 0 ? acc.identitySum / Double(acc.hitCount) : 0
                 let avgBitScore = acc.hitCount > 0 ? acc.bitScoreSum / Double(acc.hitCount) : 0
                 let avgEditDist = acc.hitCount > 0 ? Double(acc.editDistanceSum) / Double(acc.hitCount) : 0
                 let pcrDups = acc.hitCount - uniqueReads
 
                 // Top 5 accessions by unique read count
-                let topAccessions = acc.accessionSignatures
-                    .map { (accession: $0.key, count: $0.value.count) }
+                let topAccessions = Set(acc.accessionSignatures.keys).union(acc.loneMatePlaces.keys)
+                    .map { (accession: $0, count: acc.uniqueReads(accession: $0)) }
                     .sorted { $0.count > $1.count }
                     .prefix(5)
                     .map { $0.accession }
@@ -685,7 +699,7 @@ extension NaoMgsDatabase {
             for (taxId, acc) in taxonMap {
                 for accession in acc.accessions {
                     let totalReads = acc.accessionReadCounts[accession] ?? 0
-                    let uniqueReads = acc.accessionSignatures[accession]?.count ?? 0
+                    let uniqueReads = acc.uniqueReads(accession: accession)
                     let maxExtent = acc.accessionMaxExtent[accession] ?? 0
                     let intervals = acc.accessionIntervals[accession] ?? []
                     let coveredBP = computeCoveredBasePairs(intervals)
