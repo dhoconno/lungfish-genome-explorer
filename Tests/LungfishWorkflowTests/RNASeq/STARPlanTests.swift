@@ -382,4 +382,108 @@ final class STARPlanTests: XCTestCase {
         let planText = String(decoding: try made.plan.encoded(), as: UTF8.self)
         XCTAssertFalse(planText.contains("29696") || planText.contains("/staging/"), "no figure or staging path in a plan byte")
     }
+
+    // MARK: - The guards of a STAR batch and its request rule (lane W3-8)
+
+    /// The request figures of a 50 M pair cynomolgus sample.
+    static let requestFigures = SalmonPlanSubmit.Figures(memoryMiB: 29_696, cpus: 8, diskGiB: 60)
+
+    /// The image a batch of `made` is written for.
+    func imageRecord(of made: STARPlanOutcome) -> ExecutorPlanImageRecord {
+        ExecutorPlanImageRecord(
+            sif: ExecutorPlanImageFile(fileName: "lge-tools.sif", sha256: String(repeating: "d", count: 64), size: 100),
+            imageManifest: made.plan.imageManifest)
+    }
+
+    /// STAR-STAGED-READ-NAMED-LIKE-INDEX-FILE. A job takes each file it reads by its name, so a staged read named like an index
+    /// file that the same job reads from the staging folder (the stand-in index holds Genome, SA and chrName.txt) would land
+    /// on it. The write and the dry run refuse it with the read named and the way out, and leave no folder.
+    func testAStagedReadNamedLikeAnIndexFileIsRefusedAtWrite() async throws {
+        let read = SalmonPlanStagedRead(path: "\(Self.staging)/reads/SA", size: 700, sha256: String(repeating: "e", count: 64))
+        let sample = SalmonPlan.stagedSample(name: "SRR1", pairs: [], singles: [read])
+        let (_, made) = try await made(.featureCounts, star: "2.7.11b", sample: sample)
+        let expected = ExecutorPlanError(
+            field: "stagedPaths", reason: "The read \(read.path) of sample SRR1 has the name SA of an index file the job reads, "
+                + "and a job takes each file by its name, so rename the read file.")
+        let folder = root.appendingPathComponent("read-named-sa", isDirectory: true)
+        XCTAssertThrowsError(try STARPlanSubmit.write(
+            [(made, Self.requestFigures)], image: imageRecord(of: made), layout: Self.layout, into: folder)) {
+            XCTAssertEqual($0 as? ExecutorPlanError, expected)
+        }
+        XCTAssertThrowsError(try ExecutorPlanBatchWriter.dryRun(
+            [STARPlanSubmit.job(made, figures: Self.requestFigures)], image: imageRecord(of: made), layout: Self.layout)) {
+            XCTAssertEqual($0 as? ExecutorPlanError, expected)
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path), "no folder is left")
+    }
+
+    /// STAR-PLAN-GENES-GTF-NOT-HASHED-AT-WRITE. The plan pins `derived/genes.gtf` by the digest in the set's manifest, and the
+    /// batch lists the Mac file to copy. A GTF changed after the set was built is refused at write and in a dry run, with the
+    /// file, both digests and the way back named, while the GTF as built still writes.
+    func testAGTFChangedAfterTheSetWasBuiltIsRefusedAtWrite() async throws {
+        let (set, made) = try await made(.featureCounts, star: "2.7.11b", sample: stagedSample(pairs: 1))
+        let gtf = set.url.appendingPathComponent(try set.manifest.requireCountingGTF().path)
+        let entry = try XCTUnwrap(made.plan.entries.first { $0.role == .reference && $0.reference?.index == nil })
+        XCTAssertEqual(entry.sha256, try PortableDigest.sha256Hex(ofFileAt: gtf), "the set is as it was built")
+        let whole = root.appendingPathComponent("gtf-as-built", isDirectory: true)
+        XCTAssertNoThrow(try STARPlanSubmit.write(
+            [(made, Self.requestFigures)], image: imageRecord(of: made), layout: Self.layout, into: whole))
+
+        try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: gtf.path)
+        try (try Data(contentsOf: gtf) + Data("# edited\n".utf8)).write(to: gtf)
+        let found = try PortableDigest.sha256Hex(ofFileAt: gtf)
+        let expected = ExecutorPlanError(
+            field: "entries", reason: "The file \(gtf.path) is not the file the plan of SRR1 pins as \(entry.relativePath). "
+                + "It has the SHA-256 \(found), and the plan pins \(entry.sha256), so it changed after its set was built. "
+                + "Put the original file back, or move the set's folder to the Trash, build the set again and write the plan again.")
+        let folder = root.appendingPathComponent("gtf-changed", isDirectory: true)
+        XCTAssertThrowsError(try STARPlanSubmit.write(
+            [(made, Self.requestFigures)], image: imageRecord(of: made), layout: Self.layout, into: folder)) {
+            XCTAssertEqual($0 as? ExecutorPlanError, expected)
+        }
+        XCTAssertThrowsError(try ExecutorPlanBatchWriter.dryRun(
+            [STARPlanSubmit.job(made, figures: Self.requestFigures)], image: imageRecord(of: made), layout: Self.layout)) {
+            XCTAssertEqual($0 as? ExecutorPlanError, expected)
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path), "no folder is left")
+    }
+
+    /// STAR-PLAN-REQUEST-FIT-BY-ASSEMBLY-NAME. The fit was measured on an index of --genomeSAsparseD 2. An adopted index of
+    /// another sparseness holds a suffix array of another size, so the fit's memory and disk are not asked for it. The
+    /// person's figures still win, and an index of the default sparseness keeps the fit.
+    func testAnIndexOfAnotherSparsenessTakesNoMeasuredFigure() async throws {
+        let (set, made) = try await made(.featureCounts, star: "2.7.11b", sample: stagedSample(pairs: 1))
+        var macaque = set.manifest
+        macaque.assembly.name = "Macaca_fascicularis_6.0"
+        var dense = made
+        dense.index.genomeSAsparseD = 1
+        let refused = words { _ = try STARPlanSubmit.figures(for: macaque, made: dense, millionPairs: 50) }
+        XCTAssertEqual(refused, "LGE has no measured figures for STAR on an index built with --genomeSAsparseD 1, since its "
+            + "measured jobs read an index built with --genomeSAsparseD 2 and an index of another sparseness holds a suffix array "
+            + "of another size. Run one sample on a small job and read STAR's own peak memory and the job's disk. "
+            + "Give --request-memory-mib, --request-disk-gib.")
+        let memoryOnly = words { _ = try STARPlanSubmit.figures(for: macaque, made: dense, millionPairs: 50, memoryMiB: 49_152) }
+        XCTAssertTrue(memoryOnly.hasSuffix("Give --request-disk-gib."), memoryOnly)
+        XCTAssertEqual(try STARPlanSubmit.figures(for: macaque, made: dense, memoryMiB: 49_152, cpus: 8, diskGiB: 80),
+                       SalmonPlanSubmit.Figures(memoryMiB: 49_152, cpus: 8, diskGiB: 80))
+        XCTAssertEqual(try STARPlanSubmit.figures(for: macaque, made: made, millionPairs: 50), Self.requestFigures)
+    }
+
+    /// STAR-PLAN-README-INDEX-OPENING. An index file that an earlier run left is in the staging folder already and has no
+    /// source on the Mac, so the README of a batch that reads one never says that each file other than the image and a
+    /// barcode list has a source. A batch with no staged index keeps the sentence it has.
+    func testTheReadmeOfABatchThatReadsAStagedIndexDoesNotGiveEveryFileASource() async throws {
+        func flat(_ text: String) -> String { text.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+        let (_, made) = try await made(.featureCounts, star: "2.7.11b", sample: stagedSample(pairs: 1))
+        let folder = root.appendingPathComponent("index-batch", isDirectory: true)
+        try STARPlanSubmit.write([(made, Self.requestFigures)], image: imageRecord(of: made), layout: Self.layout, into: folder)
+        let readme = flat(try String(contentsOf: folder.appendingPathComponent("README.txt"), encoding: .utf8))
+        let every = "Each file other than the image and a barcode list you supplied also has a source"
+        XCTAssertFalse(readme.contains(every), readme)
+        XCTAssertTrue(readme.contains("Each file other than the image, a barcode list you supplied and an index file an earlier "
+            + "run left also has a source, the file on the Mac to copy or link."), readme)
+        let plain = ExecutorPlanBatchReadme.schemaTwoText(
+            layout: Self.layout, image: imageRecord(of: made).sif, maxJobs: 10, home: [], staged: [], placements: [])
+        XCTAssertTrue(flat(plain).contains(every + ", the file on the Mac to copy or link."), plain)
+    }
 }
