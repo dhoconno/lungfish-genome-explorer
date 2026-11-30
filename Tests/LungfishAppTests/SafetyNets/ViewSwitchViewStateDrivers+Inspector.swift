@@ -136,6 +136,41 @@ extension ViewSwitchViewStateTests {
         XCTAssertNil(driver.resetLineWords(in: harness))
     }
 
+    /// A Selected Item tab picked over a selection is kept, and a relaunch, which keeps no selection, opens the tab the
+    /// content sets with no line while the item's entry still holds Selected Item (VS U7,
+    /// INSP-TAB-CASES-SIX-PAIRS-ONE-RELAUNCH).
+    func testInspectorSelectedItemTabKeptThroughARelaunchOpensTheContentsTab() async throws {
+        let driver = ReferenceViewStateDriver(route: .reference)
+        let (fixture, _) = try await fixtures(for: driver)
+        do {
+            let store = loadedStore()
+            let harness = try ViewSwitchWindowHarness()
+            defer { harness.close() }
+            harness.keepViews(in: store)
+            try await settledShow(fixture, in: harness, driver: driver)
+            let model = harness.split.inspectorController.viewModel
+            model.selectedAnnotation = SequenceAnnotation(type: .gene, name: "env", chromosome: "chr1", start: 10, end: 90)
+            pick(.selectedItem, in: harness)
+            XCTAssertEqual(model.currentViewMemory.tab, InspectorTab.selectedItem.rawValue, "the pick is the item's")
+            harness.split.viewerController.surfaceHost.captureActive()
+            store.flushSynchronously()
+        }
+        let relaunched = loadedStore()
+        let harness = try ViewSwitchWindowHarness()
+        defer { harness.close() }
+        harness.keepViews(in: relaunched)
+        try await settledShow(fixture, in: harness, driver: driver)
+        let visit = try XCTUnwrap(harness.split.inspectorController.viewModel.viewMemoryVisit)
+        let key = try XCTUnwrap(visit.key, "the Inspector read the reference's key")
+        guard case .view(let kept, _, _) = relaunched.restorable(
+            InspectorViewMemory.self, for: key, folder: visit.item?.folder)
+        else { return XCTFail("the Selected Item pick was kept through the relaunch") }
+        XCTAssertEqual(kept.tab, InspectorTab.selectedItem.rawValue, "the entry holds Selected Item")
+        XCTAssertNil(harness.split.inspectorController.viewModel.selectedAnnotation, "no selection survives a relaunch")
+        XCTAssertEqual(shownTab(in: harness), .bundle, "with no selection, the tab the content sets")
+        XCTAssertNil(driver.resetLineWords(in: harness), "no line")
+    }
+
     // MARK: - The read style subsection
 
     func testInspectorReadStyleSubsectionKeepsThroughARelaunchAndStartsAtItsDefaultOnAnotherItem() async throws {
