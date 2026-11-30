@@ -488,7 +488,8 @@ def parse_native_warnings(log_text: str) -> list[str]:
                 "The two primers of each listed pair may bind each other in their pool, "
                 "which can lower the yield of their amplicons. "
                 "varVAMP lists the pairs in unsolvable_primer_dimers.txt, "
-                "in this input's folder under native/adapter-output/native in the saved scheme.", []))
+                "in this input's folder under native/adapter-output/native in the saved scheme. "
+                "Check those pairs before you order primers.", []))
         elif blocks and raw[:1].isspace() and line.startswith("-"):
             blocks[-1][1].append(line.lstrip("- ").strip())
     return [f"{head} {'; '.join(items)}" if items else head for head, items in blocks]
