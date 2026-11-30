@@ -77,7 +77,7 @@ final class RNASeqBulkQualityTests: XCTestCase {
     func testTheWordsOfAnImportAreTheWordsTheCLIWrites() async throws {
         let quality = try loaded(try await RNASeqBulkFixtures.show(try RNASeqBulkFixtures.importSalmonC1(into: root)))
         for sample in quality.summary.samples {
-            XCTAssertEqual(sample.rRNAPercent, "no rRNA genes annotated", sample.sample)
+            XCTAssertEqual(sample.rRNAPercent, "Not recorded", "an import names no reference set, \(sample.sample)")
             XCTAssertEqual(sample.notHostPercent, "Not recorded", "an import names no reference set, \(sample.sample)")
             XCTAssertEqual(sample.globinPercent, "Not recorded", sample.sample)
             XCTAssertEqual(sample.librarySizeSource, "salmon num_processed", sample.sample)

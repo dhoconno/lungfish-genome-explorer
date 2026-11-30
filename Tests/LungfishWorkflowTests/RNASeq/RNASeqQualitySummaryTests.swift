@@ -48,7 +48,7 @@ final class RNASeqQualitySummaryTests: RNASeqExportTestCase {
             XCTAssertEqual(Double(row.mappingRatePercent), mapped, row.sample)
             XCTAssertEqual(row.mappingRatePercent, "\(mapped)", "percent_mapped as salmon printed it, \(row.sample)")
             XCTAssertEqual(row.libraryType, types.joined(separator: ","), row.sample)
-            XCTAssertEqual(row.rRNAPercent, "no rRNA genes annotated", "an import names no reference set, \(row.sample)")
+            XCTAssertEqual(row.rRNAPercent, "Not recorded", "an import names no reference set, so its files do not say which genes are rRNA, \(row.sample)")
             XCTAssertEqual(row.notHostPercent, "Not recorded", "an import names no reference set, so its files do not say which features are not host, \(row.sample)")
             XCTAssertEqual(row.globinPercent, "Not recorded", "no globin rule is named, \(row.sample)")
         }
