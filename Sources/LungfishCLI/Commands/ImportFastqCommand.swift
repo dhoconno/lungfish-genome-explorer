@@ -197,7 +197,7 @@ extension ImportCommand {
                 for (sample, error) in result.errors {
                     reporter.text(formatter.error("  \(sample): \(error)"))
                 }
-                throw reporter.failSamples(result.errors)
+                throw reporter.failSamples(result.errors, refusedPairs: result.refusedPairs)
             }
             reporter.complete(message: "Imported \(result.completed) sample(s)")
         }

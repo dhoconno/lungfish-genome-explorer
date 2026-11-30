@@ -91,12 +91,15 @@ final class ImportFastqReporter: @unchecked Sendable {
     }
 
     /// Ends a run whose samples failed with one `failed` line. Its message is the last failure, as the
-    /// app's row showed it, and its detail lists every failure when there are more than one.
-    func failSamples(_ errors: [(sample: String, error: String)]) -> ExitCode {
+    /// app's row showed it, and its detail lists every failure when there are more than one. The code is
+    /// the refused-input code 3 when every failed sample failed on a loose pair out of step by name
+    /// (`refusedPairs`, IMPORT-LOOSE-PAIR-EXIT-64), and the failed-sample code 64 otherwise.
+    func failSamples(_ errors: [(sample: String, error: String)], refusedPairs: Int = 0) -> ExitCode {
         let failures = lock.withLock { stream.failures }
         let all = failures.isEmpty ? errors.map { "\($0.sample): \($0.error)" } : failures
         events.emitFailed(all.last ?? "The import failed", detail: all.count > 1 ? all.joined(separator: "\n") : nil)
-        return CLIExitCode.workflowError.exitCode
+        let refused = refusedPairs > 0 && refusedPairs == errors.count
+        return (refused ? CLIExitCode.inputError : CLIExitCode.workflowError).exitCode
     }
 
     /// Ends a run that finished with one `complete` line naming each bundle it made. A run that made

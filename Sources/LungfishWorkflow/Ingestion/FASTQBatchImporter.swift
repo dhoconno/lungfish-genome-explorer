@@ -80,6 +80,10 @@ public enum FASTQBatchImporter {
         public let totalDurationSeconds: Double
         public let errors: [(sample: String, error: String)]
         public let cancelled: Bool // a cancel stopped the batch before every sample was done
+        /// How many of the failed samples failed because the names of their R1 and R2 are out of step
+        /// (`FASTQPairInterleaver.InterleaveError.mateNameMismatch`). A run whose every failed sample did is a
+        /// refused input and not a failed sample, so the command exits 3 (IMPORT-LOOSE-PAIR-EXIT-64).
+        public var refusedPairs = 0
     }
 
     struct RequiredSeqkitStats: Sendable, Equatable {
@@ -493,6 +497,7 @@ public enum FASTQBatchImporter {
         var cancelled = false
         var errors: [(sample: String, error: String)] = []
         var written = BundlesWrittenByThisImport() // no sample writes one of these, whatever --force says
+        var refusedPairs = 0 // failed samples whose R1 and R2 names are out of step
 
         for (index, pair) in pairs.enumerated() {
             if Task.isCancelled { cancelled = true; break } // a cancel (lungfish-cli turns SIGTERM into one) stops the batch
@@ -530,6 +535,7 @@ public enum FASTQBatchImporter {
                 cancelled = true
             case .failure(let error):
                 recordFailure(error, of: pair.sampleName, log: log, into: &errors)
+                if case .mateNameMismatch? = error as? FASTQPairInterleaver.InterleaveError { refusedPairs += 1 }
                 written.insertFailed(bundleOutputURL(for: pair, in: config.projectDirectory))
             }
         }
@@ -542,7 +548,7 @@ public enum FASTQBatchImporter {
 
         return ImportResult(
             completed: completed, skipped: skipped, failed: errors.count,
-            totalDurationSeconds: totalDuration, errors: errors, cancelled: cancelled
+            totalDurationSeconds: totalDuration, errors: errors, cancelled: cancelled, refusedPairs: refusedPairs
         )
     }
 
