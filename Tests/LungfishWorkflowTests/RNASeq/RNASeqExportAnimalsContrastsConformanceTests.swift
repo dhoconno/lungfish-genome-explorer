@@ -119,4 +119,38 @@ final class RNASeqExportAnimalsContrastsConformanceTests: RNASeqExportTestCase {
             design: ["group"], contrasts: [contrast("group", "D", "C"), contrast("group", "T", "B"), contrast("group", "C", "T")])
         try assertAgree(samples, settings, name: "order", refused: true)
     }
+
+    // MARK: - One column an animal a compared level (RNASEQ-PSEUDOBULK-ANIMAL-NOT-MODELED, ruling W2-X1-7-F1)
+
+    /// X1-7's layout: `count` animals, each with a column of each label (T first), the first half in the condition ctl and the rest in trt.
+    private func labels(_ count: Int = 6, of labels: [String] = ["T", "B"], width: Int = 1) -> RNASeqExportSampleTable {
+        let rows = (0..<count).flatMap { index in
+            labels.map { label -> [String] in
+                let animal = "A" + String(format: "%0\(width)d", index + 1)
+                return ["\(animal)_\(label)", animal, label, index < count / 2 ? "ctl" : "trt"]
+            }
+        }
+        return RNASeqExportSampleTable(columns: ["sample_id", "animal", "ct", "cond"], rows: rows)
+    }
+
+    private func byCondition(_ design: [String] = ["ct", "cond"]) -> RNASeqExportSettings {
+        RNASeqExportSettings(design: design, contrasts: [contrast("cond", "trt", "ctl")])
+    }
+
+    func testTwoColumnsOfOneAnimalInAComparedLevelAreRefusedInRAsInSwift() throws {
+        try assertAgree(labels(), byCondition(), name: "twice", refused: true)
+    }
+
+    func testMoreThanTenAnimalsWithTwoColumnsAreCutAtTenInRAsInSwift() throws {
+        try assertAgree(labels(12, width: 2), byCondition(), name: "twice-twelve", refused: true)
+    }
+
+    func testTooFewAnimalsComeBeforeTwoColumnsInRAsInSwift() throws {
+        try assertAgree(labels(4), byCondition(), name: "twice-too-few", refused: true)
+    }
+
+    func testAContrastWithinEachAnimalAndOneLabelPassInRAsInSwift() throws {
+        try assertAgree(labels(), RNASeqExportSettings(design: ["ct", "cond"], contrasts: [contrast("ct", "B", "T")]), name: "within", refused: false)
+        try assertAgree(labels(of: ["T"]), byCondition(["cond"]), name: "one-label", refused: false)
+    }
 }

@@ -259,4 +259,78 @@ final class RNASeqExportAnimalsTests: RNASeqExportTestCase {
         XCTAssertFalse(text.contains("level ten"), "group:T:B names no level ten: \(text)")
         try nothingWritten()
     }
+
+    // MARK: - One column an animal a compared level (RNASEQ-PSEUDOBULK-ANIMAL-NOT-MODELED, ruling W2-X1-7-F1)
+
+    private let twiceIntro = "A pseudobulk comparison takes one column from each animal in each level it compares, because two columns of one "
+        + "animal are not two animals and the scripts would report false genes."
+    private let twiceAdvice = "Make a pseudobulk of one label at a time and export each, or compare levels that each animal gives one column, such as two labels."
+
+    /// X1-7's layout: animals A1 to A6, each with a column of the label T and one of B (s1 to s12, T first), the first half of the
+    /// animals in the condition ctl and the rest in trt, and the sheet that gives each column its `ct` and `cond`.
+    private func labelsOfAnimals(_ count: Int = 6, labels: [String] = ["T", "B"], name: String = "pb") throws -> (result: URL, sheet: URL) {
+        var columns: [RNASeqAnimalsColumn] = []
+        var lines = ["sample\tct\tcond"]
+        for index in 0..<count {
+            for (offset, label) in ["T", "B"].enumerated() where labels.contains(label) {
+                let id = "s\(2 * index + offset + 1)"
+                columns.append(RNASeqAnimalsColumn(id: id, animal: "A\(index + 1)", group: label))
+                lines.append("\(id)\t\(label)\t\(index < count / 2 ? "ctl" : "trt")")
+            }
+        }
+        let sheet = root.appendingPathComponent("sheet-\(name).tsv")
+        try lines.joined(separator: "\n").appending("\n").write(to: sheet, atomically: true, encoding: .utf8)
+        return (try animalsResult(name, columns), sheet)
+    }
+
+    private func byCondition(design: [String] = ["ct", "cond"]) -> RNASeqExportSettings {
+        RNASeqExportSettings(design: design, contrasts: [.init(factor: "cond", numerator: "trt", denominator: "ctl")])
+    }
+
+    func testAnAnimalWithTwoColumnsInAComparedLevelIsRefusedWithTheAnimalItsColumnsAndTheLevelAndNothingIsWritten() throws {
+        let six = try labelsOfAnimals()
+        let text = words([six.result], sheet: six.sheet, settings: byCondition())
+        let found = (1...6).map { "the animal A\($0) gives 2 columns (s\(2 * $0 - 1), s\(2 * $0)) to the level \($0 <= 3 ? "ctl" : "trt") of cond" }
+        XCTAssertEqual(text, "\(twiceIntro) Here \(found.joined(separator: ", and ")). \(twiceAdvice)")
+        XCTAssertTrue(text.contains("the animal A4 gives 2 columns (s7, s8) to the level trt of cond"), text)
+        try nothingWritten()
+    }
+
+    func testAContrastWithinEachAnimalAndAPseudobulkOfOneLabelStillExport() throws {
+        let six = try labelsOfAnimals()
+        let withinAnimals = RNASeqExportSettings(design: ["ct", "cond"], contrasts: [.init(factor: "ct", numerator: "B", denominator: "T")])
+        XCTAssertNoThrow(try export([six.result], sheet: six.sheet, settings: withinAnimals), "ct:B:T takes one column of each animal in B and in T")
+        let one = try labelsOfAnimals(labels: ["T"], name: "one")
+        XCTAssertNoThrow(try export([one.result], sheet: one.sheet, settings: byCondition(design: ["cond"]), name: "one-label"), "one label gives one column an animal")
+    }
+
+    func testTooFewAnimalsAreRefusedBeforeTwoColumnsOfOneAnimal() throws {
+        let four = try labelsOfAnimals(4)
+        let text = words([four.result], sheet: four.sheet, settings: byCondition())
+        XCTAssertEqual(text, "\(intro) \(because) Here the level ctl of cond holds columns of 2 animals (A1, A2), "
+            + "and the level trt of cond holds columns of 2 animals (A3, A4). \(advice)")
+    }
+
+    func testMoreThanTenAnimalsWithTwoColumnsNameTheFirstTenAndCountTheRest() {
+        let rows = (1...12).flatMap { animal in
+            ["T", "B"].map { ["A\(String(format: "%02d", animal))_\($0)", "A\(String(format: "%02d", animal))", $0, animal <= 6 ? "ctl" : "trt"] }
+        }
+        let samples = RNASeqExportSampleTable(columns: ["sample_id", "animal", "ct", "cond"], rows: rows)
+        XCTAssertThrowsError(try RNASeqExportDesignCheck.checkAnimals(byCondition(), samples: samples)) {
+            let text = $0.localizedDescription
+            XCTAssertTrue(text.contains("the animal A10 gives 2 columns (A10_T, A10_B) to the level trt of cond, and 2 more. \(twiceAdvice)"), text)
+            XCTAssertFalse(text.contains("A11"), text)
+        }
+    }
+
+    func testBothScriptsOfAPseudobulkHoldTheOneColumnRuleBeforeTheFit() throws {
+        let out = try export([try animalsResult("pb", animalColumns([("B", ["A1", "A2", "A3"]), ("T", ["A1", "A2", "A3"])]))])
+        for (name, fit) in [("deseq2.R", "DESeqDataSetFromMatrix("), ("edger-limma-dream.R", "DGEList(counts)")] {
+            let text = try script(name, in: out)
+            let rule = try XCTUnwrap(text.range(of: "the animal %1$s gives %2$s columns (%3$s) to the level %4$s of %5$s"), "\(name) holds the rule")
+            XCTAssertTrue(text.contains(#"\#(twiceIntro) Here %1$s. \#(twiceAdvice)"#), "\(name) holds the words")
+            let fitted = try XCTUnwrap(text.range(of: fit), "\(name) fits")
+            XCTAssertTrue(rule.lowerBound < fitted.lowerBound, "\(name) holds the rule before the fit")
+        }
+    }
 }
