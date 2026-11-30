@@ -55,8 +55,8 @@ public actor ReadExtractionService {
     /// `mapping-provenance.json`, twice: `inputFASTQPaths` are the files the mapper ran on (the payload file inside a bundle
     /// with one, a file written for the run, outside every bundle, for a derived, chunked or concatenated bundle) and
     /// `inputFiles` are the inputs as the run found them (the bundle, its manifest, its payload). Both are asked, so a bundle
-    /// is found whichever way its reads reached the mapper, and a file in no bundle is not listed. The record is the one
-    /// beside the BAM, `<bam stem>.mapping-provenance.json`, which `bam adopt-mapping` keeps for each adopted track since
+    /// is found whichever way its reads reached the mapper, and a file in no bundle is listed only as a mapper input whose
+    /// own reads were measured. The record is the one beside the BAM, `<bam stem>.mapping-provenance.json`, which `bam adopt-mapping` keeps for each adopted track since
     /// 2.13, and failing that the folder's `mapping-provenance.json` that a mapping run leaves (FLUIDIGM-3 review B2). A
     /// folder with no record, or one that does not decode, gives two empty lists.
     package static func scoreOrigins(ofAlignment bamURL: URL) -> (counted: [String], measured: [String]) {
@@ -69,7 +69,17 @@ public actor ReadExtractionService {
             record.path.hasPrefix("/") ? URL(fileURLWithPath: record.path) : folder.appendingPathComponent(record.path)
         }
         let inputs = provenance.inputFASTQPaths.map { URL(fileURLWithPath: $0) } + recordedInputs
-        return scoreOrigins(of: inputs, looseFilesAreMeasured: false)
+        let origins = scoreOrigins(of: inputs, looseFilesAreMeasured: false)
+        // A file the mapper ran on that sits in no bundle stands for a counted bundle only when its own reads are counted
+        // reads; a measured one (a plain FASTQ given to the run) is a measured input. A missing one says nothing (W4-8 review B1).
+        let looseMeasured = provenance.inputFASTQPaths.map { URL(fileURLWithPath: $0) }.filter {
+            SequenceInputResolver.enclosingFASTQBundleURL(for: $0) == nil
+                && FileManager.default.fileExists(atPath: $0.path)
+                && !FASTQQualityScoreOrigin.fileHoldsCountedReads($0)
+        }.map(\.lastPathComponent)
+        var measured = origins.measured
+        for name in looseMeasured where !measured.contains(name) { measured.append(name) }
+        return (origins.counted, measured)
     }
 
     /// `inputs` split by bundle, or by file for one in no bundle when `looseFilesAreMeasured`, into the names whose reads

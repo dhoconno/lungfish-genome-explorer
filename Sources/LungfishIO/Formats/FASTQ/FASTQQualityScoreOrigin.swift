@@ -74,7 +74,7 @@ package enum FASTQQualityScoreOrigin {
     /// True when at least one record is read and each of the first 64 records has a first name token that begins
     /// `u`, six or more digits, `;size=` and a digit, and a quality line of only `I`. Plain or gzip, the same line
     /// reader the FASTQ reader uses. A file that cannot be read, an empty file and a file that is not FASTQ give false.
-    private static func fileHoldsCountedReads(_ file: URL) -> Bool {
+    package static func fileHoldsCountedReads(_ file: URL) -> Bool {
         var lineIndex = 0
         var records = 0
         var counted = true
