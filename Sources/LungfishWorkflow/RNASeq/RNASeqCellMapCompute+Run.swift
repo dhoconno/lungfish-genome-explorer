@@ -104,11 +104,12 @@ extension RNASeqCellMapCompute {
     }
 
     /// Runs the route on `options.parent` and writes the cell map `output` through `writer`. `step` gets LGE's own
-    /// lines and `log` each line the script writes to stderr.
+    /// lines and `log` each line the script writes to stderr. `environment`, when given, is the route's environment folder,
+    /// and a run whose folder is missing stops with `notInstalled` before its first line.
     @discardableResult
     public static func compute(
         _ options: Options, output: URL, physicalMemory: UInt64 = ProcessInfo.processInfo.physicalMemory,
-        launch: Launch, writer: RNASeqResultWriter, script: URL? = nil,
+        launch: Launch, writer: RNASeqResultWriter, environment: URL? = nil, script: URL? = nil,
         temporaryRoot: URL = FileManager.default.temporaryDirectory,
         step: (String) -> Void = { _ in }, log: @escaping @Sendable (String) -> Void = { _ in },
         makeEnvelope: (Run, RNASeqResultWriter.CellMapSummary) throws -> ProvenanceEnvelope
@@ -118,6 +119,7 @@ extension RNASeqCellMapCompute {
         let script = try script ?? bundledScript()
         let found = try RNASeqResultBundle.sha256Hex(fileAt: script)
         guard found == scriptSHA256 else { throw RNASeqCellMapComputeRefusal.scriptChanged(found: found) }
+        if let environment, !FileManager.default.fileExists(atPath: environment.path) { throw RNASeqCellMapComputeRefusal.notInstalled }
 
         let fileManager = FileManager.default
         let temporary = temporaryRoot.appendingPathComponent("lungfish-cell-map-compute-\(UUID().uuidString)", isDirectory: true)

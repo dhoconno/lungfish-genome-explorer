@@ -41,7 +41,8 @@ public enum RNASeqCellMapComputeRefusal: Error, LocalizedError, Equatable {
         case .scriptChanged(let found):
             return "The route's script in this build has sha256 \(found), not \(RNASeqCellMapCompute.scriptSHA256). Install LGE again."
         case .notInstalled:
-            return "The Single-Cell Analysis pack is not installed. Install it in Plugin Manager, then compute the cell map again."
+            return "The Single-Cell Analysis pack is not installed. Install it in Plugin Manager or run "
+                + "`\(CLICommandIdentity.executableName) conda install --pack single-cell`, then compute the cell map again."
         case .scriptFailed(let exitCode, let line):
             return "The route stopped with exit code \(exitCode) and wrote no cell map. Its last line was: \(line)"
         case .recordUnreadable:

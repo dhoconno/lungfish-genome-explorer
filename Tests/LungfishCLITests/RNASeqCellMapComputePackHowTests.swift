@@ -25,8 +25,9 @@ final class RNASeqCellMapComputePackHowTests: XCTestCase {
         let output = scratch.root.appendingPathComponent("Analyses/umap.lungfishrnaseq", isDirectory: true)
         let command = try RNASeqCellMapComputeSubcommand.parse([result.path, "--output", output.path])
         let manager = CondaManager(rootPrefix: scratch.root.appendingPathComponent("conda", isDirectory: true))
+        let environment = await manager.environmentURL(named: RNASeqCellMapCompute.environmentName)
         let captured = try await ImportStreamCapture.capture(in: scratch) {
-            try await command.run(launch: RNASeqCellMapCompute.condaLaunch(manager))
+            try await command.run(launch: RNASeqCellMapCompute.condaLaunch(manager), environment: environment)
         }
         let lines = captured.standardOutput + captured.standardError
         XCTAssertFalse(lines.contains { $0.contains("Computing a cell map of") }, "a step line came before the refusal: \(lines)")

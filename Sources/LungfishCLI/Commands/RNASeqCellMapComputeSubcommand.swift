@@ -46,10 +46,14 @@ struct RNASeqCellMapComputeSubcommand: AsyncParsableCommand {
          "--seed", String(seed), "--threads", String(threads), "--output", outputURL.path]
     }
 
-    func run() async throws { try await run(launch: RNASeqCellMapCompute.condaLaunch()) }
+    func run() async throws {
+        let environment = await CondaManager.shared.environmentURL(named: RNASeqCellMapCompute.environmentName)
+        try await run(launch: RNASeqCellMapCompute.condaLaunch(), environment: environment)
+    }
 
-    /// The leaf with its launch given, so the transcript capture runs it in process on a stand-in route.
-    func run(launch: @escaping RNASeqCellMapCompute.Launch) async throws {
+    /// The leaf with its launch given, so the transcript capture runs it in process on a stand-in route. A run given the
+    /// route's `environment` folder stops before its first line when the folder is missing, and a stand-in gives none.
+    func run(launch: @escaping RNASeqCellMapCompute.Launch, environment: URL? = nil) async throws {
         let command = self
         let eventsOn = globalOptions.outputFormat == .json
         let quiet = globalOptions.quiet
@@ -61,7 +65,7 @@ struct RNASeqCellMapComputeSubcommand: AsyncParsableCommand {
             if !quiet { printHumanLine(line, eventsOn: eventsOn) }
         }
         let outcome = await runCancellingOnSIGTERM { () async throws -> String in
-            try await command.compute(launch: launch, step: emit, log: emit)
+            try await command.compute(launch: launch, environment: environment, step: emit, log: emit)
         }
         switch outcome {
         case .success(let message):
@@ -80,7 +84,8 @@ struct RNASeqCellMapComputeSubcommand: AsyncParsableCommand {
     }
 
     /// Runs the route through `launch` and writes the cell map. `step` gets LGE's own lines and `log` each line the route writes to stderr.
-    func compute(launch: @escaping RNASeqCellMapCompute.Launch, physicalMemory: UInt64 = ProcessInfo.processInfo.physicalMemory,
+    func compute(launch: @escaping RNASeqCellMapCompute.Launch, environment: URL? = nil,
+                 physicalMemory: UInt64 = ProcessInfo.processInfo.physicalMemory,
                  step: (String) -> Void, log: @escaping @Sendable (String) -> Void = { _ in }) async throws -> String {
         let startedAt = Date()
         let writer = RNASeqResultWriter(provenanceWriter: ProvenanceWriter(), stageObserver: { stage, _ in
@@ -88,7 +93,7 @@ struct RNASeqCellMapComputeSubcommand: AsyncParsableCommand {
         })
         let (_, summary) = try await RNASeqCellMapCompute.compute(
             .init(parent: resultURL, threads: threads, seed: seed), output: outputURL, physicalMemory: physicalMemory,
-            launch: launch, writer: writer, step: step, log: log
+            launch: launch, writer: writer, environment: environment, step: step, log: log
         ) { run, summary in
             envelope(run, summary: summary, startedAt: startedAt)
         }
