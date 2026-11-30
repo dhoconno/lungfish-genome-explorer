@@ -83,13 +83,15 @@ struct FastqIngestRun {
     private static let pipelineShare = 0.9
 
     func run() async throws -> Outcome {
-        try checkInputs()
-        let fileManager = FileManager.default
-        let folder = inputs[0].deletingLastPathComponent()
-        let staging = try Self.makeStagingFolder(for: inputs[0])
-        defer { try? fileManager.removeItem(at: staging) }
         var published = false
         do {
+            // The check reads both files of a pair whole, so it sits inside the `do` as the rest of the run does, and a SIGTERM
+            // that kills its read is a cancel and not "Validation failed" (INGEST-CHECK-SIGTERM-EXIT).
+            try checkInputs()
+            let fileManager = FileManager.default
+            let folder = inputs[0].deletingLastPathComponent()
+            let staging = try Self.makeStagingFolder(for: inputs[0])
+            defer { try? fileManager.removeItem(at: staging) }
             return try await ingest(folder: folder, staging: staging, published: &published)
         } catch {
             // The pipeline wraps a tool's cancellation in its own error, so the task says whether
