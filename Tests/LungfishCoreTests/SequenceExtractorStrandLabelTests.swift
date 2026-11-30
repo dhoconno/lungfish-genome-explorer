@@ -100,10 +100,11 @@ final class SequenceExtractorStrandLabelTests: XCTestCase {
         )
     }
 
-    /// The protein follows the CDS strand whatever the bases do, so its header carries no strand-of-bases tag
-    /// (Codex review of STR, item 3).
+    /// The protein follows the CDS strand whatever the bases do, so its header carries no tag of nucleotide
+    /// orientation, and one CDS gives one protein header with Reverse complement on or off (Codex review of STR,
+    /// item 3, and docs/formats/genbank-locations.md, X1-3).
     func testTheProteinHeaderCarriesNoStrandOfBasesTag() throws {
-        for (strand, reverseComplement) in [(Strand.reverse, false), (Strand.forward, true)] {
+        for (strand, reverseComplement) in [(Strand.reverse, false), (.reverse, true), (.forward, false), (.forward, true)] {
             let annotation = SequenceAnnotation(
                 type: .cds, name: "CDSB", chromosome: "chrT", start: 1000, end: 1030, strand: strand
             )
@@ -115,9 +116,8 @@ final class SequenceExtractorStrandLabelTests: XCTestCase {
             let fasta = try XCTUnwrap(SequenceExtractor.formatProteinFASTA(result))
             let header = try XCTUnwrap(fasta.split(separator: "\n").first.map(String.init))
             XCTAssertEqual(
-                header,
-                ">CDSB [chrT:1001-1030, 1-based] [CDS] [strand: \(strand.rawValue)]"
-                    + (reverseComplement ? " [reverse complement]" : "") + " [30 bp] [protein]"
+                header, ">CDSB [chrT:1001-1030, 1-based] [CDS] [strand: \(strand.rawValue)] [30 bp] [protein]",
+                "strand \(strand.rawValue), reverse complement \(reverseComplement)"
             )
         }
     }

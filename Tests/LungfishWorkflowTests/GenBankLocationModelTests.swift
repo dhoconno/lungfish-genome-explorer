@@ -170,7 +170,6 @@ final class GenBankLocationModelTests: XCTestCase {
         )
         let header = String(try XCTUnwrap(SequenceExtractor.formatProteinFASTA(result)?.split(separator: "\n").first))
         XCTAssertTrue(header.hasSuffix("[protein]"), header)
-        XCTExpectFailure("X1-3: the base copies the nucleotide header's [reverse complement] tag")
         XCTAssertFalse(header.contains("[reverse complement]"), header)
     }
 
