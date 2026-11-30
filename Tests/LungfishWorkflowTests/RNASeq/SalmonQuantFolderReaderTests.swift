@@ -137,7 +137,7 @@ final class SalmonQuantFolderReaderTests: XCTestCase {
     func testAFolderWithoutItsLibraryFormatIsRefused() throws {
         let copy = try copyRun("SRR896663", leaving: "lib_format_counts.json")
         XCTAssertThrowsError(try SalmonQuantFolderReader.read(folder: copy)) { error in
-            XCTAssertEqual(error as? RNASeqImportError, .missingFile(folder: "SRR896663", file: "lib_format_counts.json"))
+            XCTAssertEqual(error as? RNASeqImportError, .missingFile(folder: copy.path, file: "lib_format_counts.json"))
             XCTAssertTrue(error.localizedDescription.contains("lib_format_counts.json"), error.localizedDescription)
         }
     }

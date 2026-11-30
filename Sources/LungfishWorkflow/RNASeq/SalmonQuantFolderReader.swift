@@ -190,14 +190,15 @@ public enum SalmonQuantFolderReader {
         }
     }
 
-    /// Reads `folder`. The sample id is the folder's name.
+    /// Reads `folder`. The sample id is the folder's name, and a refusal names the folder's path, since `A/quant` and
+    /// `B/quant` are two folders that one import can hold.
     public static func read(folder: URL) throws -> SalmonQuantFolder {
         let name = folder.lastPathComponent
         let fileManager = FileManager.default
         for file in readFiles where !fileManager.fileExists(atPath: folder.appendingPathComponent(file).path) {
-            throw RNASeqImportError.missingFile(folder: name, file: file)
+            throw RNASeqImportError.missingFile(folder: folder.path, file: file)
         }
-        let transcripts = try quant(folder.appendingPathComponent("quant.sf"), path: "\(name)/quant.sf")
+        let transcripts = try quant(folder.appendingPathComponent("quant.sf"), path: "\(folder.path)/quant.sf")
         let meta: MetaInfo = try decode(folder, "aux_info/meta_info.json", snakeCase: true)
         let hashes: IndexHashes = try decode(folder, "aux_info/meta_info.json", snakeCase: false)
         let format: LibFormatCounts = try decode(folder, "lib_format_counts.json", snakeCase: true)
@@ -238,7 +239,7 @@ public enum SalmonQuantFolderReader {
     }
 
     private static func decode<T: Decodable>(_ folder: URL, _ file: String, snakeCase: Bool) throws -> T {
-        let path = "\(folder.lastPathComponent)/\(file)"
+        let path = "\(folder.path)/\(file)"
         let decoder = JSONDecoder()
         if snakeCase { decoder.keyDecodingStrategy = .convertFromSnakeCase }
         do {
