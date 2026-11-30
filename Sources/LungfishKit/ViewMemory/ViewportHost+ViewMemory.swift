@@ -201,22 +201,32 @@ extension ViewportHost {
 public final class ViewMemoryResetLineView: NSView {
     /// The line's words.
     public let label: NSTextField
+    private var contentTypographyObservation: ContentTypographyNotificationObservation?
 
     public init(words: String) {
         label = NSTextField(wrappingLabelWithString: words)
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         label.translatesAutoresizingMaskIntoConstraints = false
-        label.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         label.textColor = .secondaryLabelColor
         label.setAccessibilityIdentifier("view-memory-reset-line")
         addSubview(label)
+        // The text starts where the filter line's starts and takes the content caption size it takes.
         NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
+            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
             label.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -12),
             label.topAnchor.constraint(equalTo: topAnchor, constant: 4),
             label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -4),
         ])
+        let notifications = NotificationCenterContentTypographyNotifications(notificationCenter: .default)
+        contentTypographyObservation = notifications.observe(.contentTextSizeDidChange) { [weak self] in
+            self?.applyContentTypography()
+        }
+        applyContentTypography()
+    }
+
+    private func applyContentTypography() {
+        label.font = ContentTypography.current().font(for: .caption)
     }
 
     @available(*, unavailable)
