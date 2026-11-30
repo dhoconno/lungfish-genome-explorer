@@ -161,6 +161,41 @@ final class ExecutorRunAdoptionUMITests: XCTestCase {
         XCTAssertEqual(try line("short"), .string("STAR left 127 of 364 input reads unmapped as too short (34.8%), in star/Log.final.out"))
     }
 
+    // MARK: - UMI-REPORT-NOT-IN-CLI, the table
+
+    /// An adopt of a UMI folder leaves `UMIPlanReport.tsv` in the folder it adopted, one row a sample it adopted, as the
+    /// per-sample report reads the sample's `home` files, and says which file it is. `--dry-run` writes none, and the
+    /// folder that holds the table adopts again to the same counts and the same UMI lines.
+    func testAnAdoptLeavesThePerSampleReportInTheFolderItAdoptedAndTheFolderAdoptsAgainTheSame() async throws {
+        try await buildSet()
+        let sample = try batch().appendingPathComponent("S1", isDirectory: true)
+        let table = sample.appendingPathComponent("UMIPlanReport.tsv")
+        _ = try ExecutorRunAdoption.dryRunCounts(resultFolder: sample, projectDirectory: project, name: "umi", storageRoot: storageRoot)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: table.path), "a dry run writes nothing")
+
+        var said: [String] = []
+        let first = try ExecutorRunAdoption.adoptCounts(
+            resultFolder: sample, projectDirectory: project, name: "umi", storageRoot: storageRoot, policy: .release,
+            provenanceWriter: ProvenanceWriter(signingProvider: nil), warn: { said.append($0) })
+        let expected = UMIPlanReport.tsv([try UMIPlanReport.row(sample: "S1", result: sample)])
+        XCTAssertEqual(try String(contentsOf: table, encoding: .utf8), expected)
+        XCTAssertEqual(said.count, 1, "\(said)")
+        XCTAssertTrue(said.first?.contains(table.path) ?? false, "the adopt's words name the file: \(said)")
+
+        let second = try adopt(sample, name: "again")
+        func counts(_ result: URL) throws -> [String] {
+            let table = try XCTUnwrap(try RNASeqResultBundle.load(from: result).counts.first).table
+            return table.rows.map { "\($0.id)=\($0.counts[0])" }
+        }
+        func lines(_ result: URL) throws -> [ParameterValue?] {
+            let record = try XCTUnwrap(try ProvenanceEnvelopeReader.loadCanonical(from: result))
+            let options = try XCTUnwrap(record.steps.last).resolvedOptions
+            return ["umiCheck", "umiExtraction", "starTooShort", "filesLeftOut"].map { options[$0] }
+        }
+        XCTAssertEqual(try counts(second), try counts(first))
+        XCTAssertEqual(try lines(second), try lines(first))
+    }
+
     // MARK: - Item 3, the genes
 
     /// umi_tools lists only the genes it counted a UMI on, so a table without ND6 adopts ND6 at 0, and a table with an id
