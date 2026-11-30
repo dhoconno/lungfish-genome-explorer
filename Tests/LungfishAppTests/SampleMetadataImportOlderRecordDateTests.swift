@@ -88,6 +88,24 @@ final class SampleMetadataImportOlderRecordDateTests: XCTestCase {
         XCTAssertNotNil(importStep.completedAt)
     }
 
+    /// Guard. An older record that holds a date of its own under one of the reader's date keys keeps it. The reader dated
+    /// nothing, so `createdAtWasInvented` is false and the import takes no date of its own for the record.
+    func testAnImportIntoAnOlderRecordThatHoldsItsOwnDateKeepsThatDate() throws {
+        try writeTwelveSBundle()
+        let recorded = Date(timeIntervalSince1970: 1_700_000_000)
+        try writeOlderRecordWithNoDate(startedAt: recorded)
+        let before = try XCTUnwrap(ProvenanceEnvelopeReader.read(fromSidecar: recordURL))
+        XCTAssertEqual(before.shape, .primitive, "the fixture is an older record the reader reshapes")
+        XCTAssertFalse(before.createdAtWasInvented, "the record holds a date, so the reader dates nothing")
+        XCTAssertEqual(before.envelope.createdAt.timeIntervalSince1970, recorded.timeIntervalSince1970, accuracy: 1)
+
+        _ = try importMetadata()
+
+        let after = try XCTUnwrap(ProvenanceEnvelopeReader.read(fromSidecar: recordURL))
+        XCTAssertEqual(after.envelope.createdAt.timeIntervalSince1970, recorded.timeIntervalSince1970, accuracy: 1)
+        XCTAssertFalse(after.createdAtWasInvented)
+    }
+
     /// Guard. A bare run holds the start it recorded, so that start stays the record's date after the import.
     func testAnImportIntoABareRunKeepsTheStartTheRunRecorded() throws {
         try writeTwelveSBundle()
@@ -134,9 +152,9 @@ final class SampleMetadataImportOlderRecordDateTests: XCTestCase {
 
     /// An older record the reader reshapes: it names a run and one step with that step's own times, and it holds no date at
     /// the top, so the reader dates it with the date of its file, which this sets to a known old date.
-    private func writeOlderRecordWithNoDate() throws {
+    private func writeOlderRecordWithNoDate(startedAt recordedStart: Date? = nil) throws {
         let formatter = ISO8601DateFormatter()
-        let record: [String: Any] = [
+        var record: [String: Any] = [
             "workflowName": "lungfish fastq 12s-match",
             "toolName": "lungfish-cli",
             "toolVersion": "2026.11.16",
@@ -152,6 +170,9 @@ final class SampleMetadataImportOlderRecordDateTests: XCTestCase {
                 "wallTimeSeconds": 42,
             ]],
         ]
+        if let recordedStart {
+            record["startedAt"] = formatter.string(from: recordedStart)
+        }
         try JSONSerialization.data(withJSONObject: record, options: [.sortedKeys]).write(to: recordURL)
         try FileManager.default.setAttributes([.modificationDate: fileDate], ofItemAtPath: recordURL.path)
     }
