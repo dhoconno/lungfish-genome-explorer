@@ -49,6 +49,11 @@ final class FastqIngestCarryingOwnRecordsShapesTests: XCTestCase {
         try ProvenanceJSON.encoder.encode(envelope).write(to: ProvenanceRecorder.fileSidecarURL(for: file))
     }
 
+    /// The step of `envelope` with `id`, so a record that lacks it fails an assertion and never an index.
+    private func carriedStep(_ id: UUID, in envelope: ProvenanceEnvelope) throws -> ProvenanceStep {
+        try XCTUnwrap(envelope.steps.first { $0.id == id }, "the record holds the step \(id)")
+    }
+
     private func folderRecord() -> (envelope: ProvenanceEnvelope, sourceURL: URL?) {
         (
             record("lungfish extract taxa-collection", steps: [step(rootStepID)]),
@@ -85,9 +90,12 @@ final class FastqIngestCarryingOwnRecordsShapesTests: XCTestCase {
             merged.files.map(\.path), folder.envelope.files.map(\.path) + ["/runs/source_1.fastq", "/runs/source_2.fastq"],
             "the source file of each extraction joins the record"
         )
-        XCTAssertEqual(merged.steps[1].resolvedOptions["taxa"], .string("Hepatitis B virus"), "each step keeps its own file's options")
-        XCTAssertEqual(merged.steps[2].resolvedOptions["taxa"], .string("Norovirus GII"))
-        XCTAssertEqual(merged.steps[0], folder.envelope.steps[0], "the folder's own step is not changed")
+        XCTAssertEqual(
+            try carriedStep(firstStep.id, in: merged).resolvedOptions["taxa"], .string("Hepatitis B virus"),
+            "each step keeps its own file's options"
+        )
+        XCTAssertEqual(try carriedStep(secondStep.id, in: merged).resolvedOptions["taxa"], .string("Norovirus GII"))
+        XCTAssertEqual(try carriedStep(rootStepID, in: merged), folder.envelope.steps[0], "the folder's own step is not changed")
     }
 
     /// The folder holds no root record, so the merge took the first file's own record as its base. That record is not
@@ -110,8 +118,8 @@ final class FastqIngestCarryingOwnRecordsShapesTests: XCTestCase {
         )
 
         XCTAssertEqual(merged.steps.map(\.id), [firstStep.id, secondStep.id], "the base's step once, then the second file's")
-        XCTAssertEqual(merged.steps[0], firstStep, "the base's step is not changed")
-        XCTAssertEqual(merged.steps[1].resolvedOptions["taxa"], .string("Norovirus GII"))
+        XCTAssertEqual(try carriedStep(firstStep.id, in: merged), firstStep, "the base's step is not changed")
+        XCTAssertEqual(try carriedStep(secondStep.id, in: merged).resolvedOptions["taxa"], .string("Norovirus GII"))
         XCTAssertEqual(merged.files.map(\.path), firstRecord.files.map(\.path) + ["/runs/source_2.fastq"])
     }
 
