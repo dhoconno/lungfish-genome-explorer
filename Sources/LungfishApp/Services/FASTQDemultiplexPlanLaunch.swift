@@ -120,8 +120,15 @@ struct DemultiplexPlanDefinition {
         // index, so a cell equal to the first index is no sequence the person typed (DEMUX-PLAN-TYPED-CELL-NO-I5).
         guard let kitSequence else { return cell == barcode.i7Sequence.uppercased() ? nil : cell }
         if cell == kitSequence.uppercased() { return nil }
-        if let other = kitSequences.first(where: { $0.id != barcode.id && $0.sequence.uppercased() == cell }) {
-            throw DemultiplexPlanRefusal(words: "\(label) has the barcode \(barcode.id), and its \(end) Sequence cell holds \(cell), the sequence of \(other.id). Choose \(other.id) as its barcode, or clear the cell to use \(barcode.id)'s sequence.")
+        let others = kitSequences.filter { $0.id != barcode.id && $0.sequence.uppercased() == cell }
+        if let other = others.first {
+            // One barcode with the sequence is the one to choose. An index several barcodes share (a TruSeq HT Dual index
+            // is shared by 8 or 12) names the first and counts the rest, and the right barcode is the one with the
+            // person's pair of indexes (DEMUX-K5-WORDS-NAME-FIRST-OF-SHARED-INDEX).
+            let rest = others.count - 1
+            let owners = rest == 0 ? other.id : "\(other.id) and \(rest) other barcode\(rest == 1 ? "" : "s")"
+            let advice = rest == 0 ? "Choose \(other.id) as its barcode" : "Choose the barcode with your pair of indexes"
+            throw DemultiplexPlanRefusal(words: "\(label) has the barcode \(barcode.id), and its \(end) Sequence cell holds \(cell), the sequence of \(owners). \(advice), or clear the cell to use \(barcode.id)'s sequence.")
         }
         return cell
     }
