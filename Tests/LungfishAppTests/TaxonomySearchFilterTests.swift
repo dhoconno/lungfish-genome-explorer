@@ -303,6 +303,46 @@ struct TaxonomyBrackenColumnTests {
             == ["Bat coronavirus", "Severe acute respiratory syndrome-related coronavirus"])
     }
 
+    /// KRAKEN2-BRACKEN-FILTER-EMPTY-ON-NO-BRACKEN-SAMPLE (S3). A pick of samples with no Bracken estimate hides the column and
+    /// its filter mark with it. The kept filter used to fail every row, so the table read `0 of 5 taxon rows` with no mark to say why.
+    @Test("A Bracken filter does not apply while the column is hidden, and applies again when estimates return")
+    func brackenFilterDoesNotApplyWhileTheColumnIsHidden() {
+        func treeWithEstimates() -> (tree: TaxonTree, root: TaxonNode) {
+            let f = makeSearchFixtureTree()
+            var tree = f.tree
+            BrackenParser.mergeBracken(
+                rows: [
+                    BrackenRow(
+                        name: "Escherichia coli", taxId: 562, taxonomyLevel: "S",
+                        krakenAssignedReads: 700, addedReads: 1_500,
+                        newEstReads: 2_200, fractionTotalReads: 0.55
+                    ),
+                ],
+                into: &tree
+            )
+            return (tree, f.root)
+        }
+        let first = treeWithEstimates()
+        let table = TaxonomyTableView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
+        table.tree = first.tree
+        table.testingApplyColumnFilter(.init(columnId: "bracken", op: .greaterOrEqual, value: "1000"))
+        #expect(table.sortedChildren(of: first.root).map(\.name) == ["Bacteria"])
+
+        // The next pick holds no estimate, so the column is hidden and the table lists every row.
+        let bare = makeSearchFixtureTree()
+        table.tree = bare.tree
+
+        #expect(table.testingIsBrackenColumnVisible == false)
+        #expect(table.sortedChildren(of: bare.root).map(\.name) == ["Bacteria", "Viruses"])
+        #expect(table.testingCountLabelText == TaxonomyTableView.countLabelText(filtered: nil, total: 5))
+
+        // The filter stays with its column, so a pick with estimates narrows the table again.
+        let again = treeWithEstimates()
+        table.tree = again.tree
+
+        #expect(table.sortedChildren(of: again.root).map(\.name) == ["Bacteria"])
+    }
+
     @Test("Bracken is registered as a standard column name for metadata joins")
     func brackenIsStandardColumnName() {
         let table = TaxonomyTableView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
