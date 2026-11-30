@@ -713,7 +713,8 @@ final class DemultiplexSaturatedKitTests: XCTestCase {
                 + "read and up to 8 bases from the end takes 15,552 Cutadapt search lines, one for each pair, strand and "
                 + "combination of start and end distance. That is more than the 6,000 a run can take, since Cutadapt spends time "
                 + "on every line before it reads the first read, so nothing was run. If the barcodes sit inside a known adapter "
-                + "sequence, trim that sequence from the reads first and run again with both distances at 0, or lower the 5' "
+                + "sequence, trim that sequence from the reads first with Adapter Removal or Trim Fixed Bases, and run again "
+                + "with both distances at 0, or lower the 5' "
                 + "Distance and 3' Distance until the lines fit (on the command line, --max-distance-5prime and "
                 + "--max-distance-3prime)."
         )

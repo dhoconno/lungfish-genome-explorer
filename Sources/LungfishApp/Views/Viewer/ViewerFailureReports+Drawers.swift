@@ -73,7 +73,7 @@ extension ViewerFailureReports {
                     nextStep: "Delete the definition's \"# kit:\" line and type the i7 and i5 sequences from your index sheet.",
                     underlying: error
                 )
-            case .noBarcodeAboveChance(let kitName, _):
+            case .noBarcodeAboveChance(let kitName, _, _, _):
                 return FailureReport(
                     failedStep: failedStep,
                     whatHappened: "No barcode of the kit \"\(kitName)\" matched more reads than chance alone gives, so no barcodes were detected.",

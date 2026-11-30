@@ -288,7 +288,12 @@ extension DemultiplexingPipeline {
             outcome.null = .saturatedKit
         }
         guard outcome.anyBarcodeBeatsTheFloor else {
-            throw DemultiplexError.noBarcodeAboveChance(kitName: config.barcodeKit.displayName)
+            // The floor runs on the route that searches the read sequences, whose record names the engine the person
+            // chose or, with none chosen, `cutadapt` (`DemultiplexingPipeline.swift:950`). The words name the Distance of
+            // each end the run read (DEMUX-DISTANCE-WORDS).
+            throw DemultiplexError.noBarcodeAboveChance(
+                kitName: config.barcodeKit.displayName, engine: config.engine ?? .cutadapt, location: config.barcodeLocation
+            )
         }
         return outcome
     }

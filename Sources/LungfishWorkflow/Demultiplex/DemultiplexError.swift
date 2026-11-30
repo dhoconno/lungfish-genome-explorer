@@ -35,8 +35,13 @@ public enum DemultiplexError: Error, LocalizedError, Sendable {
     case searchRouteRefused(String)
     /// No barcode of a search of the read bases beat BIO's chance floor (L5, 3.3 tally).
     /// On the route that reads a custom dual-index definition's secondary sequence both ways, the words say the way the
-    /// column is written is not the cause (DEMUX-DUAL-FORM, UX-WORDS-2 section 3 (b)).
-    case noBarcodeAboveChance(kitName: String, readsSecondaryBothWays: Bool = false)
+    /// column is written is not the cause (DEMUX-DUAL-FORM, UX-WORDS-2 section 3 (b)). `engine` is the engine the run's
+    /// record names. A run that searched the read sequences is told to set the Distance of each end `location` reads, and
+    /// a Read Names run or an error with no engine names no distance (DEMUX-DISTANCE-WORDS).
+    case noBarcodeAboveChance(
+        kitName: String, readsSecondaryBothWays: Bool = false, engine: DemultiplexEngine? = nil,
+        location: BarcodeLocation = .bothEnds
+    )
     /// A search of the read bases with a kit whose barcodes are so short that half of all reads or more match one by
     /// chance, which the floor cannot tell from reads with no barcode, and no opt-in (DEMUX-FLOOR-SATURATED-KIT).
     case chanceCheckCannotJudgeKit(kitName: String)
@@ -134,10 +139,21 @@ public enum DemultiplexError: Error, LocalizedError, Sendable {
             return "Detect Barcodes read the first \(namesRead) read names and found no index in them, so it counted no barcode of \(kitName). It counts Illumina and Element kits from the index that bcl2fastq or BCL Convert writes in each read name, and names such as those SRA gives by default carry none. For barcodes inside the reads, run Demultiplex Barcodes with a Custom Definition of their sequences (on the command line, fastq demultiplex --kit with your barcode file)."
         case .noReadNameIndex(let kitName):
             return "No read name carried an index of \(kitName), so Demultiplex Barcodes made no sample files. The reads may carry no index in their names, the index may belong to another kit, or the reads may already be split into one file per sample. Choose the kit the library was made with, search the read sequences with Cutadapt, or import this file as one sample."
-        case .noBarcodeAboveChance(let kitName, let readsSecondaryBothWays):
+        case .noBarcodeAboveChance(let kitName, let readsSecondaryBothWays, let engine, let location):
             let form = readsSecondaryBothWays
-                ? " The run looked for the secondary sequence of each row both as written and reverse complemented, so the way the secondary sequences are written is not the cause. If your barcodes sit some bases in from the read ends, set 5' Distance and 3' Distance to that many bases (on the command line, --max-distance-5prime and --max-distance-3prime)." : ""
-            return "No barcode of \(kitName) matched more reads than chance alone gives, so Demultiplex Barcodes made no sample files. The index in the read names may match no barcode of this kit, the index may sit in index reads that are not in this file, the reads may already be split into one file per sample, or a barcode may be on too few reads to stand above chance.\(form) Choose the kit the library was made with, check the barcode sequences and the end of the read you chose for a Custom Definition, or import this file as one sample."
+                ? " The run looked for the secondary sequence of each row both as written and reverse complemented, so the way the secondary sequences are written is not the cause." : ""
+            var distance = ""
+            if let engine, engine != .headerIndex {
+                switch location {
+                case .fivePrime:
+                    distance = " If your barcodes sit some bases in from the start of the read, set 5' Distance to that many bases (on the command line, --max-distance-5prime)."
+                case .threePrime:
+                    distance = " If your barcodes sit some bases in from the end of the read, set 3' Distance to that many bases (on the command line, --max-distance-3prime)."
+                default:
+                    distance = " If your barcodes sit some bases in from the read ends, set 5' Distance and 3' Distance to that many bases (on the command line, --max-distance-5prime and --max-distance-3prime)."
+                }
+            }
+            return "No barcode of \(kitName) matched more reads than chance alone gives, so Demultiplex Barcodes made no sample files. The index in the read names may match no barcode of this kit, the index may sit in index reads that are not in this file, the reads may already be split into one file per sample, or a barcode may be on too few reads to stand above chance.\(form)\(distance) Choose the kit the library was made with, check the barcode sequences and the end of the read you chose for a Custom Definition, or import this file as one sample."
         case .chanceCheckCannotJudgeKit(let kitName):
             return "The barcodes of the kit \"\(kitName)\" are so short that about half of all reads or more match one of them by chance, so the check for chance matches cannot tell this pool from reads that carry no barcode, and nothing was run. If the reads carry these barcodes, run it again with Keep Unchecked Samples (on the command line, --keep-unchecked-samples), then check each sample against your sample sheet."
         case .chanceCheckCannotJudgeKitSearchedAnywhere(let kitName):
@@ -147,7 +163,7 @@ public enum DemultiplexError: Error, LocalizedError, Sendable {
         case .tooManySearchLines(let kitName, let pairs, let fivePrime, let threePrime, let lines):
             let searched = pairs == 1
                 ? "the barcode pair of \"\(kitName)\"" : "the \(Self.grouped(pairs)) barcode pairs of \"\(kitName)\""
-            return "Searching \(searched) up to \(fivePrime) bases from the start of the read and up to \(threePrime) bases from the end takes \(lines == Int.max ? "more than " : "")\(Self.grouped(lines)) Cutadapt search lines, one for each pair, strand and combination of start and end distance. That is more than the \(Self.grouped(DemultiplexingPipeline.observedPairLineCap)) a run can take, since Cutadapt spends time on every line before it reads the first read, so nothing was run. If the barcodes sit inside a known adapter sequence, trim that sequence from the reads first and run again with both distances at 0, or lower the 5' Distance and 3' Distance until the lines fit (on the command line, --max-distance-5prime and --max-distance-3prime)."
+            return "Searching \(searched) up to \(fivePrime) bases from the start of the read and up to \(threePrime) bases from the end takes \(lines == Int.max ? "more than " : "")\(Self.grouped(lines)) Cutadapt search lines, one for each pair, strand and combination of start and end distance. That is more than the \(Self.grouped(DemultiplexingPipeline.observedPairLineCap)) a run can take, since Cutadapt spends time on every line before it reads the first read, so nothing was run. \(Self.capStep(fivePrime: fivePrime, threePrime: threePrime, lines: lines))"
         case .tooManyOneEndSearchLines(let kitName, let barcodes, let fromThreePrime, let distance, let lines):
             let side = fromThreePrime ? "end" : "start"
             let name = fromThreePrime ? "3' Distance" : "5' Distance"
@@ -169,7 +185,14 @@ public enum DemultiplexError: Error, LocalizedError, Sendable {
                 each = barcodes == 1 ? "one for each \(side) distance" : "one for each barcode and \(side) distance"
             }
             let sits = barcodes == 1 && !pairs ? "If the barcode sits" : "If the barcodes sit"
-            return "Searching \(searched) up to \(Self.grouped(distance)) bases from the \(side) of the read takes \(Self.grouped(lines)) Cutadapt search lines, \(each). That is more than the \(Self.grouped(DemultiplexingPipeline.observedPairLineCap)) lines Lungfish lets one run search, since Cutadapt spends time on every line before it reads the first read, so nothing was run. \(sits) inside a known adapter sequence, trim that sequence from the reads first and run again with the \(name) at 0, or lower the \(name) until the lines fit (on the command line, \(flag))."
+            let cap = DemultiplexingPipeline.observedPairLineCap
+            // At distance 0, or with barcodes whose lines pass the cap at 0, no distance makes the lines fit
+            // (DEMUX-DISTANCE-WORDS).
+            let alone = distance <= 0 || (!stepsOverflowed && lines != Int.max && lines / steps > cap)
+            let step = alone
+                ? "A run at one end takes at most \(Self.grouped(cap)) search lines, even with the \(name) at 0. List only this pool's \(pairs ? "pairs" : "barcodes") in a sample sheet and run again."
+                : "\(sits) inside a known adapter sequence, trim that sequence from the reads first with Adapter Removal or Trim Fixed Bases, and run again with the \(name) at 0, or lower the \(name) until the lines fit (on the command line, \(flag))."
+            return "Searching \(searched) up to \(Self.grouped(distance)) bases from the \(side) of the read takes \(Self.grouped(lines)) Cutadapt search lines, \(each). That is more than the \(Self.grouped(cap)) lines Lungfish lets one run search, since Cutadapt spends time on every line before it reads the first read, so nothing was run. \(step)"
         case .exactBareBarcodesInReadNames(let kitName, let present):
             return "The read names carry \(present) of the barcodes of the kit \"\(kitName)\", so these barcodes were read as an index. Exact Bare Barcode searches the read sequences, where it would find them only by chance, so nothing was run. To split the reads by the barcodes in their names, choose the engine Read Names (on the command line, --engine header-index). If the read sequences carry these barcodes too, run it again with Keep Unchecked Samples (on the command line, --keep-unchecked-samples), then check each sample against your sample sheet."
         case .exactBareFluidigmTags(let tagged, let read):
@@ -211,6 +234,22 @@ public enum DemultiplexError: Error, LocalizedError, Sendable {
         case .fileSetNeedsInterleaving(let bundleName, let fileNames):
             return "The bundle \"\(bundleName)\" holds \(fileNames.count) FASTQ files (\(fileNames.joined(separator: ", "))) and no source-files.json, so they are the R1 and R2 of one sample. Exact-barcode demultiplexing calls every read on its own, so the two mates of a pair would not follow one call, and nothing was run. Make one interleaved FASTQ file of the pair (lungfish-cli fastq interleave), then demultiplex that file."
         }
+    }
+
+    /// The last sentence of ``tooManySearchLines(kitName:pairs:maxDistanceFrom5Prime:maxDistanceFrom3Prime:lines:)``. At
+    /// 0/0, or with pairs whose lines pass the cap at 0/0, no distance makes the lines fit, so the words name the most a
+    /// run takes and the sample sheet (DEMUX-DISTANCE-WORDS).
+    static func capStep(fivePrime: Int, threePrime: Int, lines: Int) -> String {
+        let cap = DemultiplexingPipeline.observedPairLineCap
+        var alone = max(0, fivePrime) == 0 && max(0, threePrime) == 0
+        if !alone, lines != Int.max, fivePrime < Int.max, threePrime < Int.max {
+            let (cells, overflow) = (max(0, fivePrime) + 1).multipliedReportingOverflow(by: max(0, threePrime) + 1)
+            alone = !overflow && lines / cells > cap
+        }
+        if alone {
+            return "A run at Both Ends takes at most \(grouped(cap / 2)) barcode pairs, even with both distances at 0. List only this pool's pairs in a sample sheet and run again."
+        }
+        return "If the barcodes sit inside a known adapter sequence, trim that sequence from the reads first with Adapter Removal or Trim Fixed Bases, and run again with both distances at 0, or lower the 5' Distance and 3' Distance until the lines fit (on the command line, --max-distance-5prime and --max-distance-3prime)."
     }
 
     /// `value` with a comma between each group of three digits, as the words write counts.
