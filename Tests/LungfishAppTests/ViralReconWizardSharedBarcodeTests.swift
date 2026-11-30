@@ -28,7 +28,7 @@ final class ViralReconWizardSharedBarcodeTests: XCTestCase {
             try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
             let fastq = bundle.appendingPathComponent("\(name).fastq")
             try "@read1\nACGTACGTAC\n+\nIIIIIIIIII\n".write(to: fastq, atomically: true, encoding: .utf8)
-            try "sample_name,barcode\n\(name),barcode01\n"
+            try "sample_id,sample_name,barcode\n\(name),\(name),barcode01\n"
                 .write(to: bundle.appendingPathComponent("metadata.csv"), atomically: true, encoding: .utf8)
             try #"{"sequencingPlatform":"oxfordNanopore"}"#
                 .write(to: fastq.appendingPathExtension("lungfish-meta.json"), atomically: true, encoding: .utf8)

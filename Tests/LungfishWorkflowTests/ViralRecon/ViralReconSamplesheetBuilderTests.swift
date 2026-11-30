@@ -252,10 +252,10 @@ final class ViralReconSamplesheetBuilderTests: XCTestCase {
     func testNanoporeStagingRefusesTwoSamplesOnOneBarcodeBeforeCopyingReads() throws {
         let temp = try ViralReconWorkflowTestFixtures.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: temp) }
-        let samples = try ViralReconInputResolver.makeSamples(from: nanoporeInputs([
+        let samples = try samplesWithoutTheSharedBarcodeRefusal([
             (run: "Run A", name: "ONT_A", barcode: "barcode01"),
             (run: "Run B", name: "ONT_B", barcode: "BC1"),
-        ], in: temp))
+        ], in: temp)
         let staging = temp.appendingPathComponent("staging", isDirectory: true)
 
         XCTAssertThrowsError(try ViralReconSamplesheetBuilder.stageNanoporeInputs(samples: samples, in: staging)) { error in
@@ -275,10 +275,10 @@ final class ViralReconSamplesheetBuilderTests: XCTestCase {
     func testNanoporeStagingRefusesATypedBarcodeThatMeetsTheIndexFallback() throws {
         let temp = try ViralReconWorkflowTestFixtures.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: temp) }
-        let samples = try ViralReconInputResolver.makeSamples(from: nanoporeInputs([
+        let samples = try samplesWithoutTheSharedBarcodeRefusal([
             (run: "Run A", name: "ONT_A", barcode: "02"),
             (run: "Run B", name: "ONT_B", barcode: nil),
-        ], in: temp))
+        ], in: temp)
         XCTAssertEqual(samples.map(\.barcode), ["02", "02"], "the second input takes its position as its barcode")
 
         XCTAssertThrowsError(
@@ -288,6 +288,23 @@ final class ViralReconSamplesheetBuilderTests: XCTestCase {
             )
         ) { error in
             XCTAssertTrue(error.localizedDescription.contains("both use the barcode “02”"), error.localizedDescription)
+        }
+    }
+
+    /// The samples `makeSamples` makes, without its refusal of a shared barcode (X4-3), so that `stageNanoporeInputs`
+    /// meets the rule itself, as it does for a caller that builds its samples by hand.
+    private func samplesWithoutTheSharedBarcodeRefusal(
+        _ rows: [(run: String, name: String, barcode: String?)],
+        in directory: URL
+    ) throws -> [ViralReconSample] {
+        try nanoporeInputs(rows, in: directory).enumerated().map { index, input in
+            ViralReconSample(
+                sampleName: input.sampleName,
+                sourceBundleURL: input.bundleURL,
+                fastqURLs: input.fastqURLs,
+                barcode: input.barcode ?? String(format: "%02d", index + 1),
+                sequencingSummaryURL: input.sequencingSummaryURL
+            )
         }
     }
 

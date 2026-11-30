@@ -683,12 +683,15 @@ enum ViralReconWizardInputPolicy {
         let resolved = try urls.map { url in
             try resolveInput(url, platformOverride: platformOverride)
         }
-        _ = try effectivePlatform(from: resolved)
+        let platform = try effectivePlatform(from: resolved)
         // Each input was resolved alone, so the set is checked here as the detecting branch checks it. A repeated
         // sample name shows when the inputs are picked, not after Run (VIRALRECON-SAME-NAME-WIZARD-LATE).
-        try ViralReconSamplesheetBuilder.refuseInputsThatShareASampleName(
-            resolved.map { (name: $0.sampleName, url: $0.bundleURL) }
-        )
+        if let platform {
+            try ViralReconSamplesheetBuilder.refuseInputsThatShareASampleName(
+                resolved.map { (name: $0.sampleName, url: $0.bundleURL) },
+                platform: platform
+            )
+        }
         // The samples are made as Run makes them, so two Nanopore inputs on one barcode show here too
         // (VIRALRECON-SHARED-BARCODE-WIZARD-LATE).
         if resolved.count > 1 {

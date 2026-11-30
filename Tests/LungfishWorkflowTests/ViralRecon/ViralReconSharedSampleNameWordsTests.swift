@@ -12,7 +12,8 @@ final class ViralReconSharedSampleNameWordsTests: XCTestCase {
             name: name,
             input: URL(fileURLWithPath: "/runs/Run A/NTC.lungfishfastq"),
             otherName: otherName,
-            otherInput: URL(fileURLWithPath: "/runs/Run B/NTC.lungfishfastq")
+            otherInput: URL(fileURLWithPath: "/runs/Run B/NTC.lungfishfastq"),
+            platform: .illumina
         )
     }
 
