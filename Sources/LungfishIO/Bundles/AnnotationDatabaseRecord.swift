@@ -331,4 +331,24 @@ extension AnnotationDatabase {
         }
         return map
     }
+
+    /// ``createFromGFF3(gffURL:outputURL:chromosomeSizes:)``, which also returns the lines it skipped because each
+    /// repeats an earlier line exactly, so the words can say so (GFF3-IMPORT-SKIPPED-LINES-UNSAID).
+    public static func createFromGFF3(
+        countingRepeatsIn gffURL: URL,
+        outputURL: URL,
+        chromosomeSizes: [(String, Int64)]? = nil
+    ) async throws -> (stored: Int, repeatedLinesSkipped: Int) {
+        var skipped = 0
+        let stored = try await createFromGFF3(
+            gffURL: gffURL, outputURL: outputURL, chromosomeSizes: chromosomeSizes, buildPlan: .default,
+            repeatedLinesSkipped: { skipped = $0 }
+        )
+        return (stored, skipped)
+    }
+
+    /// "1 repeated line skipped" or "<n> repeated lines skipped" for a count above zero, and nil for none.
+    public static func repeatedLinesSkippedWords(_ count: Int) -> String? {
+        count > 0 ? "\(count) repeated line\(count == 1 ? "" : "s") skipped" : nil
+    }
 }

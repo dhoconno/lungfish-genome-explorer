@@ -302,7 +302,8 @@ extension AnnotationDatabase {
         gffURL: URL,
         outputURL: URL,
         chromosomeSizes: [(String, Int64)]? = nil,
-        buildPlan: AnnotationDatabaseBuildPlan
+        buildPlan: AnnotationDatabaseBuildPlan,
+        repeatedLinesSkipped: (Int) -> Void = { _ in }
     ) async throws -> Int {
         // Transcript-level types whose children get aggregated into blocks
         let transcriptTypes: Set<String> = [
@@ -331,6 +332,8 @@ extension AnnotationDatabase {
         var allFeatures: [ParsedFeature] = []
         var childrenByParent: [String: [Int]] = [:]
         var childrenByTranscript: [String: [Int]] = [:]
+        var seenLines = Set<SHA256.Digest>()
+        var repeatedLines = 0
 
         for try await line in gffURL.lines {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
@@ -343,6 +346,8 @@ extension AnnotationDatabase {
             guard fields.count >= 9 else { continue }
 
             guard let start = Int(fields[3]), let end = Int(fields[4]) else { continue }
+            // An exact repeat of a line stores nothing new (BIO-GFF3-IMPORT-DEDUP-17), so it is counted and skipped.
+            guard seenLines.insert(SHA256.hash(data: Data(trimmed.utf8))).inserted else { repeatedLines += 1; continue }
 
             let strand: String
             switch fields[6] {
@@ -725,6 +730,7 @@ extension AnnotationDatabase {
         }
         try publishBuiltAnnotationDatabase(stagingURL: stagingURL, to: outputURL)
         dbLogger.info("Created GFF3 annotation database with \(insertCount) records at \(outputURL.lastPathComponent)")
+        repeatedLinesSkipped(repeatedLines)
         return insertCount
     }
 

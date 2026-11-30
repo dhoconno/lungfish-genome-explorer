@@ -183,10 +183,11 @@ extension SequenceCommand {
                     trackName: trackName,
                     invocationArgv: recordedArguments(sourceURL: sourceURL, bundleURL: bundleURL)
                 )
+                let skipped = AnnotationDatabase.repeatedLinesSkippedWords(result.repeatedLinesSkipped).map { ", \($0)" } ?? ""
                 let message = "Imported \(result.featureCount) annotations"
-                events.emitComplete(output: result.bundleURL.path, message: message)
+                events.emitComplete(output: result.bundleURL.path, message: message + skipped)
                 if !globalOptions.quiet {
-                    printHumanLine("\(message) into track \(result.track.id).", eventsOn: eventsOn)
+                    printHumanLine("\(message) into track \(result.track.id)\(skipped).", eventsOn: eventsOn)
                 }
             } catch is CancellationError {
                 // A cancel is not a failure. The app's transport reports it from the exit.

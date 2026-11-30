@@ -1089,8 +1089,8 @@ public final class NativeBundleBuilder: ObservableObject {
                     }
                 }
 
-                let dbRecordCount = try await AnnotationDatabase.createFromGFF3(
-                    gffURL: gffInput,
+                let (dbRecordCount, repeatedLines) = try await AnnotationDatabase.createFromGFF3(
+                    countingRepeatsIn: gffInput,
                     outputURL: dbOutputURL,
                     chromosomeSizes: chromosomeSizes
                 )
@@ -1102,7 +1102,7 @@ public final class NativeBundleBuilder: ObservableObject {
                 let trackInfo = AnnotationTrackInfo(
                     id: input.id,
                     name: input.name,
-                    description: annotationDescription(for: input, featureCount: dbRecordCount),
+                    description: annotationDescription(for: input, featureCount: dbRecordCount, repeatedLines: repeatedLines),
                     path: dbOutputPath,
                     databasePath: dbRecordCount > 0 ? dbOutputPath : nil,
                     annotationType: input.annotationType,
@@ -1160,7 +1160,7 @@ public final class NativeBundleBuilder: ObservableObject {
         return annotationInfos
     }
 
-    private func annotationDescription(for input: AnnotationInput, featureCount: Int) -> String? {
+    private func annotationDescription(for input: AnnotationInput, featureCount: Int, repeatedLines: Int = 0) -> String? {
         if let description = input.description {
             return description
         }
@@ -1171,7 +1171,7 @@ public final class NativeBundleBuilder: ObservableObject {
         }
         let ext = detectionURL.pathExtension.lowercased()
         guard featureCount == 0, ["gff", "gff3", "gtf"].contains(ext) else {
-            return nil
+            return AnnotationDatabase.repeatedLinesSkippedWords(repeatedLines)
         }
         return "No annotations found in source GFF3"
     }

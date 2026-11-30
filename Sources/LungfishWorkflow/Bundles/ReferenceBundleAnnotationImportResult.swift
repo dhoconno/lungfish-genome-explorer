@@ -11,10 +11,13 @@ public struct ReferenceBundleAnnotationImportResult: Sendable, Equatable {
     public let bundleURL: URL
     public let track: AnnotationTrackInfo
     public let featureCount: Int
+    /// The GFF3 lines skipped because each repeats an earlier line exactly (GFF3-IMPORT-SKIPPED-LINES-UNSAID).
+    public let repeatedLinesSkipped: Int
 
-    public init(bundleURL: URL, track: AnnotationTrackInfo, featureCount: Int) {
+    public init(bundleURL: URL, track: AnnotationTrackInfo, featureCount: Int, repeatedLinesSkipped: Int = 0) {
         self.bundleURL = bundleURL
         self.track = track
         self.featureCount = featureCount
+        self.repeatedLinesSkipped = repeatedLinesSkipped
     }
 }
