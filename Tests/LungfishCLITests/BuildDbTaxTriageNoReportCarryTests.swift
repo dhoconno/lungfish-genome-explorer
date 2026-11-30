@@ -90,6 +90,42 @@ final class BuildDbTaxTriageNoReportCarryTests: XCTestCase {
         )
     }
 
+    // MARK: - Row 4, the record names the carried database
+
+    /// TT-REBUILD-RECORD-NO-CARRIED-INPUT. A batch of A, read from its report, and B, whose rows came only from `B/top/`,
+    /// which an older build removed. The `--force` rebuild keeps B's rows from the earlier database, so its build step lists
+    /// that database among its inputs with the digest it had before the rebuild replaced it. Red before the fix, whose
+    /// inputs leave every database out.
+    func testARebuildThatCarriesRowsNamesTheEarlierDatabaseAsAnInput() async throws {
+        let batch = root.appendingPathComponent("taxtriage-batch", isDirectory: true)
+        try FileManager.default.createDirectory(at: batch, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(
+            at: fixture("taxtriage-odr-3.3.8").appendingPathComponent("SRR12486983", isDirectory: true),
+            to: batch.appendingPathComponent("A", isDirectory: true)
+        )
+        try makeTopOnlySample(at: batch.appendingPathComponent("B", isDirectory: true))
+        _ = try await BuildDbCommand.TaxTriageSubcommand.buildDatabase(
+            in: batch, options: try options(force: false, noCleanup: true), events: .silent
+        )
+        try FileManager.default.removeItem(at: batch.appendingPathComponent("B/top", isDirectory: true))
+        let databaseURL = batch.appendingPathComponent("taxtriage.sqlite")
+        let earlier = try XCTUnwrap(ProvenanceRecorder.sha256(of: databaseURL), "the first build wrote a database")
+
+        _ = try await BuildDbCommand.TaxTriageSubcommand.buildDatabase(in: batch, options: try options(force: true), events: .silent)
+
+        let database = try TaxTriageDatabase(at: databaseURL)
+        XCTAssertEqual(try database.fetchMetadata()["not_recounted_samples"], "[\"SRR35517702\"]", "the rebuild carried B")
+        XCTAssertNotEqual(ProvenanceRecorder.sha256(of: databaseURL), earlier, "the rebuild replaced the database")
+        let sidecar = try XCTUnwrap(ProvenanceRecorder.loadEnvelope(fromSidecar: ProvenanceRecorder.fileSidecarURL(for: databaseURL)))
+        let build = try XCTUnwrap(sidecar.steps.last, "the record holds the build step")
+        XCTAssertTrue(
+            build.inputs.contains {
+                URL(fileURLWithPath: $0.path).lastPathComponent == "taxtriage.sqlite" && $0.checksumSHA256 == earlier && $0.role == .input
+            },
+            "the build step names the database it carried rows from: \(build.inputs.map(\.path))"
+        )
+    }
+
     // MARK: - Helpers
 
     private func fixture(_ name: String) -> URL {
