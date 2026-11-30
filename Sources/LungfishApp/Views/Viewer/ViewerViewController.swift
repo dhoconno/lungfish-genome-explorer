@@ -133,6 +133,8 @@ public class ViewerViewController: NSViewController {
     /// The tops of the canvas and the progress overlay, pinned to the gene tab bar's bottom. The reset line takes them
     /// off the bar while it shows, and `removeViewMemoryLine` puts them back, so neither has two tops or none.
     var contentTopPins: [NSLayoutConstraint] = []
+    /// The empty canvas's whole, selectable copy of a message the status bar cuts (`showEmptyViewerMessage`).
+    private var emptyViewerMessageLabel: NSTextField?
     
     /// The preview of a file, while the surface host shows it.
     var quickLookPreviewController: QuickLookPreviewController? { installedSurface?.viewController as? QuickLookPreviewController }
@@ -269,8 +271,10 @@ public class ViewerViewController: NSViewController {
     /// `.viewportContentModeDidChange` so the inspector and toolbar can adapt.
     public var contentMode: ViewportContentMode = .empty {
         didSet {
-            // Every content installation, including the same mode, dismisses saved analysis results.
+            // Every content installation, including the same mode, dismisses saved analysis results and the empty
+            // viewer's message, which `clearViewport` shows again after its own `.empty`.
             clearSurface(ifShowing: .bundle(.primerAnalysis), .analysis(.primerOrder))
+            emptyViewerMessageLabel?.isHidden = true
             guard contentMode != oldValue else { return }
             guard publishesGlobalViewportNotifications else { return }
             NotificationCenter.default.post(
@@ -2077,6 +2081,7 @@ public class ViewerViewController: NSViewController {
 
         // Ensure genomics viewer components are visible (in case QuickLook hid them)
         showGenomicsViewer()
+        showEmptyViewerMessage(statusMessage)
 
         // Trigger redraw
         viewerView.needsDisplay = true
@@ -2084,6 +2089,33 @@ public class ViewerViewController: NSViewController {
         headerView.needsDisplay = true
 
         logger.info("clearViewport: All viewport state cleared")
+    }
+
+    /// Shows a message other than the two defaults, such as a refusal, whole in the empty canvas under its placeholder,
+    /// wrapped and selectable. The status bar gives the message a third of its width and cuts its middle, and keeps
+    /// that line and its tooltip (STATUS-BAR-CUTS-WORDS).
+    private func showEmptyViewerMessage(_ message: String) {
+        let shows = !message.isEmpty && message != "No sequence loaded" && message != "No sequence selected"
+        guard shows || emptyViewerMessageLabel != nil else { return }
+        let label = emptyViewerMessageLabel ?? NSTextField(wrappingLabelWithString: "")
+        if emptyViewerMessageLabel == nil {
+            emptyViewerMessageLabel = label
+            label.translatesAutoresizingMaskIntoConstraints = false
+            label.isSelectable = true
+            label.alignment = .center
+            label.textColor = .secondaryLabelColor
+            label.preferredMaxLayoutWidth = 520
+            label.setAccessibilityIdentifier("viewer-empty-message")
+            viewerView.addSubview(label)
+            NSLayoutConstraint.activate([
+                label.centerXAnchor.constraint(equalTo: viewerView.centerXAnchor),
+                label.topAnchor.constraint(equalTo: viewerView.centerYAnchor, constant: 40),
+                label.widthAnchor.constraint(lessThanOrEqualToConstant: 520),
+                label.widthAnchor.constraint(lessThanOrEqualTo: viewerView.widthAnchor, constant: -48),
+            ])
+        }
+        label.stringValue = shows ? message : ""
+        label.isHidden = !shows
     }
 
     // MARK: - Document Display
