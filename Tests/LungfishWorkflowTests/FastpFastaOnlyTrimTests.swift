@@ -44,6 +44,19 @@ final class FastpFastaOnlyTrimOptionsTests: XCTestCase {
         XCTAssertFalse(operation.detectsPairedAdapters, "the FASTA names the adapters, so the bundled list stays out")
     }
 
+    /// fastp refuses `-a` with any letter but A, C, G and T, though it reads the same record from the FASTA, so a
+    /// soft-masked or N-holding first record is passed over for the next record fastp takes (review W9-5, B1).
+    func testAFirstRecordThatFastpWouldRefuseWithDashAIsPassedOver() throws {
+        let masked = try fasta(">masked\nagatcggaagagcNNacacg\n>second\nctgtctcttata\n")
+        let options = FastpTrimOptions.options(for: .adapter(sequence: nil, sequenceR2: nil, adapterFastaPath: masked), threads: 1)
+        XCTAssertEqual(values(after: "--adapter_sequence", in: options), ["CTGTCTCTTATA"], "\(options)")
+        XCTAssertEqual(values(after: "--adapter_fasta", in: options), [masked])
+        let none = try fasta(">n\nACGTNACGT\n>short\nACGT\n")
+        let fallback = FastpTrimOptions.options(for: .adapter(sequence: nil, sequenceR2: nil, adapterFastaPath: none), threads: 1)
+        XCTAssertEqual(values(after: "--adapter_sequence", in: fallback), [], "no record fastp takes, so no -a")
+        XCTAssertEqual(values(after: "--adapter_fasta", in: fallback), [none])
+    }
+
     /// A read 1 adapter that the trim names is the one fastp is told, and the FASTA adds its own sequences beside it.
     func testAnAdapterThatTheTrimNamesIsNeverReplacedByTheFastasFirstSequence() throws {
         let path = try fasta(">first\nAGATCGGAAGAGC\n")
