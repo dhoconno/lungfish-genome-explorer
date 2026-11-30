@@ -133,12 +133,13 @@ extension AffectedResults {
         // The same fix for the other results the import takes whose run or import writes a root record in the result
         // folder: EsViritu (RECORDS-BIO R4), the runs the executor records and NAO-MGS imports
         // (``kindsWhoseRunRecordAnImportReplaced``). The run's build went with its record, so no older row can be judged
-        // by it, and the words say so (IMPORT-BUILD-HIDES-OLDER-ROWS, BIO-a).
+        // by it, and the words say so (IMPORT-BUILD-HIDES-OLDER-ROWS, BIO-a). They say may have, since the folder cannot
+        // show whether a run record was there before the import's (RECORDS-OTHER-TYPES-FIRST-RECORD).
         AffectedResultRow(
             backlogID: "RECORDS-AFFECTED-OTHER-RESULT-TYPES", kinds: [.resultRunRecordReplaced], firstBuild: nil,
             lastBuild: 14223,
-            sentence: "A sample metadata import replaced the run's record of this result, so Lungfish cannot tell which "
-                + "faults of older versions touched it.",
+            sentence: "A sample metadata import may have replaced the run's record of this result, so Lungfish cannot tell "
+                + "which faults of older versions touched it.",
             whatToDo: "To get a full record, run the analysis again with this version, or import the original results file "
                 + "again for a NAO-MGS result.",
             fixCommit: "cc18a4e12"
