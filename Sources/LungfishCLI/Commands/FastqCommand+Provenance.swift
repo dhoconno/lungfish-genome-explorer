@@ -87,20 +87,16 @@ func recordFASTQMergeProvenance(
         : bbmergeResult.arguments
     let inputRecords = inputRecords ?? [ProvenanceRecorder.fileRecord(url: inputURL, format: .fastq, role: .input)]
     let finalOutputRecord = ProvenanceRecorder.fileRecord(url: finalOutputURL, format: .fastq, role: .output)
-    let bbmergeOutputRecords = bbmergeOutputURLs
-        .filter { FileManager.default.fileExists(atPath: $0.path) }
-        .map { ProvenanceRecorder.fileRecord(url: $0, format: .fastq, role: .output) }
 
     let bbmergeStepID = UUID()
     let concatenateStepID = UUID()
     let concatenatedURL = gzipResult?.inputURL ?? finalOutputURL
-    let concatenateInputs = bbmergeOutputRecords.map { ProvenanceFileDescriptor(fileRecord: $0).withRole(.input) }
-    let concatenateOutput = try ProvenanceFileDescriptor.file(
-        url: concatenatedURL,
-        format: .fastq,
-        role: .output
-    )
-    let concatenatedInputPaths = bbmergeOutputRecords.map(\.path)
+    // bbmerge writes its two files, and a compressed run joins them, in a scratch folder the command removes when it
+    // ends. The command lines keep those paths since they are what ran, and the file lists name only the files that
+    // stay, the inputs and the published output (MERGE-RECORD-TEMP-OUTPUTS).
+    let concatenateOutputs = try gzipResult == nil
+        ? [ProvenanceFileDescriptor.file(url: finalOutputURL, format: .fastq, role: .output)] : []
+    let concatenatedInputPaths = bbmergeOutputURLs.map(\.path).filter { FileManager.default.fileExists(atPath: $0) }
     let concatenateShell = "cat "
         + concatenatedInputPaths.map(shellEscape).joined(separator: " ")
         + " > "
@@ -111,8 +107,8 @@ func recordFASTQMergeProvenance(
             toolName: "lungfish fastq merge concatenate",
             toolVersion: WorkflowRun.currentAppVersion,
             argv: ["/bin/sh", "-lc", concatenateShell],
-            inputs: concatenateInputs,
-            outputs: [concatenateOutput],
+            inputs: [],
+            outputs: concatenateOutputs,
             exitStatus: 0,
             wallTimeSeconds: concatenateWallTime,
             dependsOn: [bbmergeStepID],
@@ -122,11 +118,6 @@ func recordFASTQMergeProvenance(
     ]
 
     if let gzipResult {
-        let gzipInput = try ProvenanceFileDescriptor.file(
-            url: gzipResult.inputURL,
-            format: .fastq,
-            role: .input
-        )
         let gzipOutput = try ProvenanceFileDescriptor.file(
             url: gzipResult.outputURL,
             format: .fastq,
@@ -137,7 +128,7 @@ func recordFASTQMergeProvenance(
                 toolName: gzipResult.command.first ?? "/usr/bin/gzip",
                 toolVersion: "system",
                 argv: gzipResult.command,
-                inputs: [gzipInput],
+                inputs: [],
                 outputs: [gzipOutput],
                 exitStatus: Int(gzipResult.exitCode),
                 wallTimeSeconds: gzipResult.wallTime,
@@ -159,7 +150,7 @@ func recordFASTQMergeProvenance(
         stepID: bbmergeStepID,
         stepCommand: bbmergeCommand,
         stepInputs: inputRecords,
-        stepOutputs: bbmergeOutputRecords,
+        stepOutputs: [],
         extraSteps: extraSteps + materializationSteps,
         inputs: inputRecords,
         outputs: [finalOutputRecord],
@@ -193,15 +184,13 @@ func recordFASTQCountedMergeProvenance(
         : bbmergeResult.arguments
     let inputRecords = inputRecords ?? [ProvenanceRecorder.fileRecord(url: inputURL, format: .fastq, role: .input)]
     let finalOutputRecord = ProvenanceRecorder.fileRecord(url: finalOutputURL, format: .fastq, role: .output)
-    let bbmergeOutputRecords = bbmergeOutputURLs
-        .filter { FileManager.default.fileExists(atPath: $0.path) }
-        .map { ProvenanceRecorder.fileRecord(url: $0, format: .fastq, role: .output) }
 
     let bbmergeStepID = UUID()
     let countedStepID = UUID()
-    let countedInputs = bbmergeOutputRecords
-        .map { ProvenanceFileDescriptor(fileRecord: $0).withRole(.input) }
-    let countedOutput = ProvenanceFileDescriptor(fileRecord: countedResult.materializedOutput)
+    // bbmerge's two files stand in a scratch folder the command removes when it ends, and the counted file of a
+    // compressed run is a hidden file that is compressed and removed. The file lists name only the files that stay.
+    let countedOutputs = countedResult.compression == nil
+        ? [ProvenanceFileDescriptor(fileRecord: countedResult.materializedOutput)] : []
     let countedCommand = [CLICommandIdentity.executableName, "fastq"] + cliArguments
 
     var extraSteps = [
@@ -210,8 +199,8 @@ func recordFASTQCountedMergeProvenance(
             toolName: "lungfish fastq merge count-duplicates",
             toolVersion: WorkflowRun.currentAppVersion,
             argv: countedCommand,
-            inputs: countedInputs,
-            outputs: [countedOutput],
+            inputs: [],
+            outputs: countedOutputs,
             exitStatus: 0,
             dependsOn: [bbmergeStepID],
             startedAt: completedAt,
@@ -225,7 +214,7 @@ func recordFASTQCountedMergeProvenance(
                 toolName: compression.command.first ?? "/usr/bin/gzip",
                 toolVersion: "system",
                 argv: compression.command,
-                inputs: [ProvenanceFileDescriptor(fileRecord: compression.input).withRole(.input)],
+                inputs: [],
                 outputs: [ProvenanceFileDescriptor(fileRecord: compression.output).withRole(.output)],
                 exitStatus: Int(compression.exitCode),
                 wallTimeSeconds: compression.wallTime,
@@ -247,7 +236,7 @@ func recordFASTQCountedMergeProvenance(
         stepID: bbmergeStepID,
         stepCommand: bbmergeCommand,
         stepInputs: inputRecords,
-        stepOutputs: bbmergeOutputRecords,
+        stepOutputs: [],
         extraSteps: extraSteps + materializationSteps,
         inputs: inputRecords,
         outputs: [finalOutputRecord],

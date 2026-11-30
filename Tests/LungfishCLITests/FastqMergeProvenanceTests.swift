@@ -66,18 +66,22 @@ final class FastqMergeProvenanceTests: XCTestCase {
         XCTAssertEqual(envelope.steps.count, 3)
 
         let bbmergeStep = try XCTUnwrap(envelope.steps.first { $0.toolName == "bbmerge" })
-        XCTAssertEqual(bbmergeStep.outputs.map(\.path), [mergedURL.path, unmergedURL.path])
+        // bbmerge's two files and the joined file stand in a scratch folder the command removes (MERGE-RECORD-TEMP-OUTPUTS),
+        // so no list names them and the command lines still do.
+        XCTAssertEqual(bbmergeStep.outputs.map(\.path), [])
         XCTAssertFalse(bbmergeStep.outputs.contains { $0.path == outputURL.path })
         XCTAssertEqual(bbmergeStep.stderr, "bbmerge summary")
 
         let concatenateStep = try XCTUnwrap(envelope.steps.first { $0.toolName == "lungfish fastq merge concatenate" })
-        XCTAssertEqual(concatenateStep.inputs.map(\.path), [mergedURL.path, unmergedURL.path])
-        XCTAssertEqual(concatenateStep.outputs.map(\.path), [concatenatedURL.path])
+        XCTAssertEqual(concatenateStep.inputs.map(\.path), [])
+        XCTAssertEqual(concatenateStep.outputs.map(\.path), [])
+        XCTAssertTrue(concatenateStep.argv.joined(separator: " ").contains(mergedURL.path))
+        XCTAssertTrue(concatenateStep.argv.joined(separator: " ").contains(unmergedURL.path))
         XCTAssertEqual(concatenateStep.exitStatus, 0)
 
         let gzipStep = try XCTUnwrap(envelope.steps.first { $0.toolName == "/usr/bin/gzip" })
         XCTAssertEqual(gzipStep.argv, ["/usr/bin/gzip", "-c", concatenatedURL.path])
-        XCTAssertEqual(gzipStep.inputs.map(\.path), [concatenatedURL.path])
+        XCTAssertEqual(gzipStep.inputs.map(\.path), [])
         XCTAssertEqual(gzipStep.outputs.map(\.path), [outputURL.path])
         XCTAssertEqual(gzipStep.exitStatus, 0)
         XCTAssertEqual(gzipStep.wallTimeSeconds, 0.25)
@@ -173,16 +177,17 @@ final class FastqMergeProvenanceTests: XCTestCase {
         XCTAssertEqual(envelope.steps.count, 3)
 
         let bbmergeStep = try XCTUnwrap(envelope.steps.first { $0.toolName == "bbmerge" })
-        XCTAssertEqual(bbmergeStep.outputs.map(\.path), [mergedURL.path, unmergedURL.path])
+        // bbmerge's two files and the hidden counted file stand in places the command removes (MERGE-RECORD-TEMP-OUTPUTS).
+        XCTAssertEqual(bbmergeStep.outputs.map(\.path), [])
         XCTAssertFalse(bbmergeStep.outputs.contains { $0.path == outputURL.path })
 
         let countedStep = try XCTUnwrap(envelope.steps.first { $0.toolName == "lungfish fastq merge count-duplicates" })
-        XCTAssertEqual(countedStep.inputs.map(\.path), [mergedURL.path, unmergedURL.path])
-        XCTAssertEqual(countedStep.outputs.map(\.path), [countedRawURL.path])
+        XCTAssertEqual(countedStep.inputs.map(\.path), [])
+        XCTAssertEqual(countedStep.outputs.map(\.path), [])
 
         let gzipStep = try XCTUnwrap(envelope.steps.first { $0.toolName == "/usr/bin/gzip" })
         XCTAssertEqual(gzipStep.argv, ["/usr/bin/gzip", "-1", "-c", countedRawURL.path])
-        XCTAssertEqual(gzipStep.inputs.map(\.path), [countedRawURL.path])
+        XCTAssertEqual(gzipStep.inputs.map(\.path), [])
         XCTAssertEqual(gzipStep.outputs.map(\.path), [outputURL.path])
 
         let fileEnvelope = try XCTUnwrap(
