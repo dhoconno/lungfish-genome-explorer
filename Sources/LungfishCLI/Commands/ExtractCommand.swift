@@ -174,7 +174,7 @@ struct ExtractSequenceSubcommand: AsyncParsableCommand {
 
     @Option(
         name: .customLong("strand"),
-        help: "With --feature-name, the feature's strand, + or -. A - feature keeps its plus-strand bases, tagged [plus-strand bases] in the header, unless you add --reverse-complement"
+        help: "With --feature-name, the feature's strand, + or -. A minus-strand feature keeps its plus-strand bases, tagged [plus-strand bases] in the header, unless you add --reverse-complement"
     )
     var strand: String?
 
