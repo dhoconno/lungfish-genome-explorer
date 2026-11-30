@@ -689,6 +689,11 @@ enum ViralReconWizardInputPolicy {
         try ViralReconSamplesheetBuilder.refuseInputsThatShareASampleName(
             resolved.map { (name: $0.sampleName, url: $0.bundleURL) }
         )
+        // The samples are made as Run makes them, so two Nanopore inputs on one barcode show here too
+        // (VIRALRECON-SHARED-BARCODE-WIZARD-LATE).
+        if resolved.count > 1 {
+            _ = try ViralReconInputResolver.makeSamples(from: resolved)
+        }
         return resolved
     }
 

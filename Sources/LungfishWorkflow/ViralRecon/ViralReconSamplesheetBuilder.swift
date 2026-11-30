@@ -87,18 +87,7 @@ public enum ViralReconSamplesheetBuilder {
             throw ValidationError.virtualNanoporeBundle(virtual.sourceBundleURL)
         }
         try refuseSampleNamesWithSpace(samples.map(\.sampleName))
-        // Two samples on one barcode are copied into one `barcodeNN` folder by file name, and the second
-        // `reads.fastq.gz` replaces the first, so they are refused before anything is created (VR-SAME-NAME).
-        var sampleOfBarcode: [String: ViralReconSample] = [:]
-        for sample in samples {
-            let barcode = normalizedBarcode(sample.barcode).directoryValue
-            if let earlier = sampleOfBarcode[barcode] {
-                throw SharedBarcodeError(
-                    barcode: barcode, input: earlier.sourceBundleURL, otherInput: sample.sourceBundleURL
-                )
-            }
-            sampleOfBarcode[barcode] = sample
-        }
+        try refuseSamplesThatShareABarcode(samples)
         let fastqPassDirectory = directory.appendingPathComponent("fastq_pass", isDirectory: true)
         try FileManager.default.createDirectory(at: fastqPassDirectory, withIntermediateDirectories: true)
 
@@ -195,6 +184,24 @@ public enum ViralReconSamplesheetBuilder {
     private static func isCompressedFASTQ(_ url: URL) -> Bool {
         let path = url.path.lowercased()
         return path.hasSuffix(".fastq.gz") || path.hasSuffix(".fq.gz")
+    }
+
+    /// Refuses the first sample whose barcode folder (`barcodeNN`) an earlier sample already uses. Each sample's reads
+    /// are copied into its folder by file name, and the second `reads.fastq.gz` replaces the first, so the samples are
+    /// refused before anything is created (VR-SAME-NAME). The wizard, the app's Run and `workflow run` with bundle
+    /// inputs reach this through ``ViralReconInputResolver/makeSamples(from:)``, so the refusal shows when the inputs
+    /// are picked (VIRALRECON-SHARED-BARCODE-WIZARD-LATE).
+    public static func refuseSamplesThatShareABarcode(_ samples: [ViralReconSample]) throws {
+        var sampleOfBarcode: [String: ViralReconSample] = [:]
+        for sample in samples {
+            let barcode = normalizedBarcode(sample.barcode).directoryValue
+            if let earlier = sampleOfBarcode[barcode] {
+                throw SharedBarcodeError(
+                    barcode: barcode, input: earlier.sourceBundleURL, otherInput: sample.sourceBundleURL
+                )
+            }
+            sampleOfBarcode[barcode] = sample
+        }
     }
 
     private static func normalizedBarcode(_ value: String?) -> (samplesheetValue: String, directoryValue: String) {

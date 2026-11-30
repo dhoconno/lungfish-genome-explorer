@@ -50,7 +50,7 @@ public enum ViralReconInputResolver {
             resolvedInputs.map { (name: $0.sampleName, url: $0.bundleURL) }
         )
 
-        return resolvedInputs.enumerated().map { index, input in
+        let samples = resolvedInputs.enumerated().map { index, input in
             let barcode: String?
             if input.platform == .nanopore {
                 barcode = input.barcode ?? String(format: "%02d", index + 1)
@@ -65,6 +65,12 @@ public enum ViralReconInputResolver {
                 sequencingSummaryURL: input.sequencingSummaryURL
             )
         }
+        // Two Nanopore samples on one barcode would share a folder, so they are refused here as they are at Run
+        // (VIRALRECON-SHARED-BARCODE-WIZARD-LATE).
+        if platforms.first == .nanopore {
+            try ViralReconSamplesheetBuilder.refuseSamplesThatShareABarcode(samples)
+        }
+        return samples
     }
 
     public static func resolveInputs(from urls: [URL]) throws -> [ViralReconResolvedInput] {
