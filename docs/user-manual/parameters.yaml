@@ -849,10 +849,13 @@ operations:
         default: "false"
         effect: Writes the merged FASTQ gzip-compressed.
     notes: >-
-      The dialog always passes --count-duplicates, so identical merged sequences
-      collapse into counted exemplars whose support is written into the FASTQ
-      header as size=N. The CLI leaves that flag off by default. The input must
-      be an interleaved FASTQ.
+      The dialog never passes --count-duplicates. The result holds the merged
+      reads with bbmerge's own scores, then the pairs that did not merge. The
+      CLI leaves that flag off by default. With it, identical sequences, merged
+      and unmerged alike, collapse into one record each, named
+      u<number>;size=<reads>. The written scores are Q40 placeholders, and reads
+      that did not merge lose their mate pairing. The input must be an
+      interleaved FASTQ.
 
   fastq.repair-paired-end-files:
     title: Repair Paired-End Files
