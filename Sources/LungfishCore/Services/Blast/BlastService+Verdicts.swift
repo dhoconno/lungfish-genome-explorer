@@ -82,7 +82,14 @@ extension BlastService {
             let ranked = group.enumerated().sorted {
                 (weight($0.element), $0.element.bitScore ?? 0, $1.offset) > (weight($1.element), $1.element.bitScore ?? 0, $0.offset)
             }.map(\.element)
-            let disagree = group.contains { weight($0) == 4 } && group.contains { weight($0) == 3 }
+            // A mate that aligns well but cannot be placed, as one whose best match shares only the first word of the row's name,
+            // is neither support nor contradiction. Beside a contradicting mate it disagrees as a supporting mate does, so the
+            // pair reads Ambiguous (BLAST-MATE-FIRSTWORD-CONTRADICTS). A mate with a weak alignment says nothing, so the
+            // contradicting mate decides. The 90 and 80 are `verifiedIdentityThreshold` and `verifiedCoverageThreshold`.
+            let unplaced: (BlastReadResult) -> Bool = {
+                $0.verdict == .ambiguous && $0.tieSummary == nil && ($0.percentIdentity ?? 0) >= 90 && ($0.queryCoverage ?? 0) >= 80
+            }
+            let disagree = (group.contains { weight($0) == 4 } || group.contains(where: unplaced)) && group.contains { weight($0) == 3 }
             return ranked[0].fragmentRow(
                 verdict: disagree ? .ambiguous : ranked[0].verdict, matchesQueriedTaxon: !disagree && ranked[0].matchesQueriedTaxon,
                 hasLCADisagreement: disagree || group.contains(where: \.hasLCADisagreement), otherMates: Array(ranked.dropFirst())
