@@ -800,6 +800,59 @@ class NativeNormalizationTests(unittest.TestCase):
                 self.assertEqual(roles, {"forward", "reverse", "probe"})
 
 
+class VarvampQpcrOffTargetRankingTests(unittest.TestCase):
+    """QPCR-SCREEN-DOES-NOT-STEER. varVAMP means to put an assay with an off-target amplicon last, but its qpcr.py sorts
+    on a key its BLAST step never sets, so its table does not. LGE selects rank 1, so a clean assay is selected whenever
+    one exists."""
+
+    OLIGO = "ACGTACGTACGTACGTACGT"
+
+    def ranked(self, assays):
+        """Normalize a qPCR folder of (name, off_target_amplicons, penalty) and return (name, rank, status) by rank."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "ambiguous_consensus.fasta").write_text(
+                ">vv_ambiguous_consensus\n" + "ACGT" * 150 + "\n", encoding="utf-8")
+            amplicons, primers, primer_rows, design_rows = [], [], [], []
+            for index, (name, flag, penalty) in enumerate(assays):
+                base = index * 100
+                amplicons.append(f"vv_ambiguous_consensus\t{base + 10}\t{base + 100}\t{name}\t{index + 1}\t.\n")
+                for suffix, strand, start in (("LEFT", "+", base + 10), ("PROBE", "-", base + 40), ("RIGHT", "-", base + 80)):
+                    primers.append(
+                        f"vv_ambiguous_consensus\t{start}\t{start + 20}\t{name}_{suffix}\t{index + 1}\t{strand}\t{self.OLIGO}\n")
+                    primer_rows.append(
+                        f"{name}\t{suffix}\t{start + 1}\t{start + 20}\t{self.OLIGO}\t20\t50\t60\t50\t60\t{penalty}\t{flag}\n")
+                design_rows.append(f"{name}\t{flag}\t{penalty}\t-1.0\t90\t{base + 11}\t{base + 100}\t{self.OLIGO}\n")
+            (root / "amplicons.bed").write_text("".join(amplicons), encoding="utf-8")
+            (root / "primers.bed").write_text("".join(primers), encoding="utf-8")
+            (root / "qpcr_primers.tsv").write_text(
+                "qpcr_scheme\toligo_type\tstart\tstop\tseq\tsize\tgc_best\ttemp_best\tmean_gc\tmean_temp\tpenalty\t"
+                "off_target_amplicons\n" + "".join(primer_rows), encoding="utf-8")
+            (root / "qpcr_design.tsv").write_text(
+                "qpcr_scheme\toff_target_amplicons\tpenalty\tdeltaG\tlength\tstart\tstop\tseq\n" + "".join(design_rows),
+                encoding="utf-8")
+            target, _warnings = normalize_varvamp_outputs(
+                root, mode="qpcr", source_input_id=INPUT_ID, target_id=str(uuid.uuid4()),
+                label="synthetic", reference_path="native/input/ambiguous_consensus.fasta", minimum=70, maximum=200,
+            )
+        return [(a["nativeMetadata"]["ampliconID"], a["rank"], a["status"]) for a in target["assays"]]
+
+    def test_a_flagged_assay_ranks_below_a_clean_one_whatever_its_penalty(self):
+        self.assertEqual(
+            self.ranked([("varVAMP_0", "Yes", 1.0), ("varVAMP_1", "No", 2.0)]),
+            [("varVAMP_1", 1, "selected"), ("varVAMP_0", 2, "alternative")])
+
+    def test_assays_keep_penalty_order_within_the_clean_group_and_within_the_flagged_group(self):
+        names = [name for name, _rank, _status in self.ranked([
+            ("varVAMP_0", "Yes", 1.0), ("varVAMP_1", "No", 5.0), ("varVAMP_2", "Yes", 0.5), ("varVAMP_3", "n.d.", 3.0)])]
+        self.assertEqual(names, ["varVAMP_3", "varVAMP_1", "varVAMP_2", "varVAMP_0"])
+
+    def test_with_every_assay_clean_the_order_is_penalty_then_table_order(self):
+        self.assertEqual(
+            self.ranked([("varVAMP_0", "No", 3.0), ("varVAMP_1", "n.d.", 1.0), ("varVAMP_2", "No", 1.0)]),
+            [("varVAMP_1", 1, "selected"), ("varVAMP_2", 2, "alternative"), ("varVAMP_0", 3, "alternative")])
+
+
 class SpanBoundWarningTests(unittest.TestCase):
     """G1. An amplicon a few bp outside the requested size range stays in the scheme and the run says so."""
 
