@@ -83,7 +83,12 @@ public struct SalmonTx2Gene: Sendable, Equatable {
 
     public static func read(_ url: URL) throws -> SalmonTx2Gene {
         let name = url.lastPathComponent
-        let rows = try SalmonQuantFolderReader.tsvRows(Data(contentsOf: url), path: name)
+        // R's write.table quotes every text cell by default, the header too, so one surrounding pair of double quotes goes
+        // from each cell, as the count-table reader takes it from header cells and row ids (NEW-18).
+        func unquoted(_ cell: String) -> String {
+            cell.count >= 2 && cell.hasPrefix("\"") && cell.hasSuffix("\"") ? String(cell.dropFirst().dropLast()) : cell
+        }
+        let rows = try SalmonQuantFolderReader.tsvRows(Data(contentsOf: url), path: name).map { $0.map(unquoted) }
         guard let header = rows.first, let transcriptColumn = header.firstIndex(of: "transcript_id"),
               let geneColumn = header.firstIndex(of: "gene_id") else {
             throw RNASeqImportError.invalidFile(
