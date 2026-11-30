@@ -662,8 +662,8 @@ public final class ViralDetectionTableView: NSView, NSOutlineViewDataSource, NSO
         countLabel.stringValue = Self.countLabelText(filtered: filteredItems?.count, total: assemblyItems.count)
     }
 
-    /// The count label's words: "N of M assemblies" while a filter narrows the table, "M assemblies" otherwise.
-    static func countLabelText(filtered: Int?, total: Int) -> String { filtered.map { "\($0) of \(total) assemblies" } ?? "\(total) assemblies" }
+    /// The count label's words: "N of M assemblies" while a filter narrows the table, "M assemblies" otherwise, and "0 assemblies" for a table with none.
+    static func countLabelText(filtered: Int?, total: Int) -> String { filtered.flatMap { total > 0 ? "\($0) of \(total) assemblies" : nil } ?? "\(total) assemblies" }
 
     // MARK: - Search / Filter
 
