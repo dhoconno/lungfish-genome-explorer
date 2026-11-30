@@ -119,9 +119,10 @@ final class GTFPartsNotJoinedWordsTests: XCTestCase {
         }
     }
 
-    /// A GFF3 row never gets the words. Its mRNA holds blocks and its CDS is merged by `ID`, so a row of several parts
-    /// is left alone before any query runs, and a GFF3 row with no `transcript_id` has nothing to look up.
-    func testAGFF3RowNeverGetsTheWords() {
+    /// A joined GFF3 row never gets the words. Its mRNA holds blocks and its CDS is merged by `ID`, so a row of several
+    /// parts is left alone before any query runs. A GFF3 row of one part asks for the other rows of its type that share
+    /// its `ID`, which only a track an older version stored one row a part holds (GFF3-SHARED-ID-TRACK-WORDS-BEFORE-USE).
+    func testAJoinedGFF3RowNeverGetsTheWordsAndAOnePartRowAsksForItsSharedID() {
         var queries = 0
         let ncbi = ["ID": "rna-NM_1", "Parent": "gene-A", "transcript_id": "NM_1"]
         XCTAssertNil(GTFPartsNotJoined.words(
@@ -132,12 +133,14 @@ final class GTFPartsNotJoinedWordsTests: XCTestCase {
             type: .cds, partCount: 2, attributes: ncbi,
             siblingCount: { queries += 1; return 3 }()
         ))
+        XCTAssertEqual(queries, 0, "a joined GFF3 row ran the query")
         let ensembl = ["ID": "transcript:ENST1", "Parent": "gene:ENSG1"]
-        XCTAssertNil(GTFPartsNotJoined.words(
-            type: .mRNA, partCount: 1, attributes: ensembl,
-            siblingCount: { queries += 1; return 3 }()
-        ))
-        XCTAssertEqual(queries, 0, "a GFF3 row ran the query")
+        XCTAssertNil(GTFPartsNotJoined.words(type: .mRNA, partCount: 1, attributes: ensembl, siblingCount: 0))
+        XCTAssertEqual(
+            GTFPartsNotJoined.words(type: .mRNA, partCount: 1, attributes: ensembl, siblingCount: { queries += 1; return 2 }()),
+            "This transcript is stored as several parts in a GFF3 track that an older version made, so this sequence is only part of it. Import the GFF3 again to join the parts, remove the old track, then extract it again."
+        )
+        XCTAssertEqual(queries, 1, "a one-part GFF3 row asks for the rows that share its ID")
     }
 
     /// Only a transcript, mRNA or CDS row can get the words.
