@@ -90,4 +90,21 @@ final class DemultiplexExactBareReadIDJoinTests: XCTestCase {
             }
         }
     }
+
+    // MARK: - DEMUXSPLIT-NOINDEX-STRAY-IDS
+
+    /// Names that carry no index of the kit: the split refuses, and the folder holds no bundle of unassigned reads.
+    func testASplitThatFindsNoIndexLeavesNoUnassignedBundle() async throws {
+        let input = try bundle("no-index", names: (0..<30).map { "r\($0) 1:N:0:NNNNNNNN" }, files: 1)
+        let output = root.appendingPathComponent("out-no-index", isDirectory: true)
+        do {
+            let result = try await split(input, into: output)
+            XCTFail("a split that found no index returned \(result.manifest.unassigned.readCount) unassigned reads")
+        } catch {
+            XCTAssertTrue(String(describing: error).hasPrefix("noReadNameIndex("), "\(error)")
+        }
+        let bundles = ((try? FileManager.default.contentsOfDirectory(atPath: output.path)) ?? [])
+            .filter { $0.hasSuffix(".\(FASTQBundle.directoryExtension)") }
+        XCTAssertEqual(bundles, [], "a refused split left a bundle")
+    }
 }
