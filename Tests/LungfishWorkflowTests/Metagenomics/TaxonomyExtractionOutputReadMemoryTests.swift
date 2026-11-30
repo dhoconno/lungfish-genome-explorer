@@ -52,6 +52,40 @@ final class TaxonomyExtractionOutputReadMemoryTests: XCTestCase {
         )
     }
 
+    /// The join of two files, as the route does it with the pairs file and the reads file. The pairs file ends in no line
+    /// break, so the join writes one before the first record of the reads file, the branch of the pooled loop that a join
+    /// of one file never meets (READID-JOIN-TEST-ONE-SOURCE).
+    func testTheJoinOfTwoExtractedFilesKeepsNoChunkOfTheOutputAfterItIsWritten() async throws {
+        let root = try TestTempDirectory.make(prefix: "extraction-output-join-two")
+        addTeardownBlock { TestTempDirectory.cleanup(root) }
+        let pairs = root.appendingPathComponent("kraken2-pairs.fastq")
+        let reads = root.appendingPathComponent("kraken2-reads.fastq")
+        let joined = root.appendingPathComponent("kraken2-concat.fastq")
+        let pairsWritten = try Self.writeOutput(to: pairs, blockCount: 100, endingInLineBreak: false)
+        let readsWritten = try Self.writeOutput(to: reads, blockCount: Self.blocks - 100)
+        let total = pairsWritten.bytes + readsWritten.bytes
+        XCTAssertGreaterThanOrEqual(total, 200 << 20, "the two files are at least 200 MiB together")
+        let resolver = ClassifierReadResolver()
+
+        let rise = try await peakRise {
+            try await resolver.concatenateFiles([pairs, reads], into: joined)
+        }
+
+        XCTAssertEqual(
+            try Self.size(of: joined), total + 1, "the joined file holds every byte of both files and the one line break"
+        )
+        XCTAssertEqual(
+            try Self.bytes(of: joined, at: pairsWritten.bytes, count: 2), Data("\n@".utf8),
+            "the line break stands between the last record of the pairs file and the first of the reads file"
+        )
+        print("TaxonomyExtractionOutputReadMemoryTests join of two files: footprint rise \(rise) B over an output of \(total) B")
+        XCTAssertLessThanOrEqual(
+            rise, Self.allowedRise,
+            "the join of two files of \(total) B raised the footprint by \(rise) B, over the "
+                + "\(Self.allowedRise) B that a chunk in hand and the join's buffers allow, so it kept its chunks"
+        )
+    }
+
     // MARK: - The 1 MiB pass
 
     /// The count of the reads of the joined file, which the route reports and checks against zero.
@@ -128,9 +162,13 @@ final class TaxonomyExtractionOutputReadMemoryTests: XCTestCase {
         return peak > baseline ? peak - baseline : 0
     }
 
-    /// Writes a FASTQ of 150-base reads with 37-character names, `blocks` blocks of whole records one block at a time,
-    /// and returns its size and its record count.
-    private static func writeOutput(to url: URL) throws -> (bytes: UInt64, records: Int) {
+    /// Writes a FASTQ of 150-base reads with 37-character names, `blockCount` blocks (`blocks` when nil) of whole records
+    /// one block at a time, and returns its size and its record count. With `endingInLineBreak` false the file lacks the
+    /// last line break of its last record.
+    private static func writeOutput(
+        to url: URL, blockCount: Int? = nil, endingInLineBreak: Bool = true
+    ) throws -> (bytes: UInt64, records: Int) {
+        let blockCount = blockCount ?? blocks
         let record = "@A00123:45:H7KLMDSX5:1:1101:10000:0001 1:N:0:ATCACG\n"
             + String(repeating: "ACGT", count: 37) + "AC\n+\n"
             + String(repeating: "I", count: 150) + "\n"
@@ -139,14 +177,27 @@ final class TaxonomyExtractionOutputReadMemoryTests: XCTestCase {
         FileManager.default.createFile(atPath: url.path, contents: nil)
         let handle = try FileHandle(forWritingTo: url)
         defer { try? handle.close() }
-        for _ in 0..<blocks {
+        for _ in 0..<blockCount {
             try handle.write(contentsOf: block)
         }
-        return (UInt64(block.count * blocks), recordsPerBlock * blocks)
+        var bytes = UInt64(block.count * blockCount)
+        if !endingInLineBreak {
+            bytes -= 1
+            try handle.truncate(atOffset: bytes)
+        }
+        return (bytes, recordsPerBlock * blockCount)
     }
 
     private static func size(of url: URL) throws -> UInt64 {
         (try FileManager.default.attributesOfItem(atPath: url.path)[.size] as? UInt64) ?? 0
+    }
+
+    /// The `count` bytes of `url` that start at `offset`.
+    private static func bytes(of url: URL, at offset: UInt64, count: Int) throws -> Data {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        try handle.seek(toOffset: offset)
+        return try handle.read(upToCount: count) ?? Data()
     }
 }
 
