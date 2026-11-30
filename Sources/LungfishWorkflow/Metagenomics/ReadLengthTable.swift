@@ -133,13 +133,13 @@ final class ReadLengthTable: ReadIDCollection {
             return check
         }
 
-        /// Moves the fragment `id` to the lists, with what its value holds, and adds `expected` and `found` to them.
+        /// Moves the fragment `id` to the lists, with what its value holds, and adds `expected` and `found` to them. The
+        /// lists change in place, since a copy taken out of `spilled` and put back copies them whole at each call, and an ID
+        /// recorded K times would cost O(K) a call (READID-MEM-SPILL-REPEAT-COPY).
         private mutating func spill(_ id: String, expected: [KrakenReadLength] = [], found: [KrakenReadLength] = []) {
             guard let entry = entries[id] else { return }
-            var lists = spilled[id] ?? Spill(expected: entry.expectedReads, found: entry.foundReads)
-            lists.expected += expected
-            lists.found += found
-            spilled[id] = lists
+            spilled[id, default: Spill(expected: entry.expectedReads, found: entry.foundReads)].expected += expected
+            spilled[id]?.found += found
             entries[id]?.bits |= Entry.spilledBit
         }
     }
