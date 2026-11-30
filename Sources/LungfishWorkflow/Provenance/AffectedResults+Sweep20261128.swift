@@ -72,10 +72,11 @@ extension AffectedResults {
             fixCommit: "c9058b3e1"
         ),
         // PROBE-S1 item 4 (W8-5 review R6). A GFF3 import joined the lines whose ID was "." or empty into one row of several
-        // blocks, and so did a bundle built with a GFF3 file. 10b45d3d2 landed as 30a49128d. The first build was not measured,
-        // and the record cannot tell a placeholder ID from a real one, so the words start with "If".
+        // blocks, and so did a bundle built with a GFF3 file. CDS lines were joined by ID from f65e155b1 (116), and lines of
+        // every type from f240120f3 (14689). 10b45d3d2 landed as 30a49128d. The record cannot tell a placeholder ID from a
+        // real one, so the words start with "If".
         AffectedResultRow(
-            backlogID: "MULTIPART-PLACEHOLDER-ID-MERGES-SEPARATE-FEATURES", kinds: [.annotationTrackImport], firstBuild: nil,
+            backlogID: "MULTIPART-PLACEHOLDER-ID-MERGES-SEPARATE-FEATURES", kinds: [.annotationTrackImport], firstBuild: 116,
             lastBuild: 15288,
             sentence: "If this track came from a GFF3 file whose lines carried the placeholder ID \".\" or an empty ID, the old "
                 + "version joined those lines into one feature with several parts, so the feature count was too low and "
@@ -95,10 +96,11 @@ extension AffectedResults {
             fixCommit: "640fe77a8"
         ),
         // FLD-BIO (FLUIDIGM-CHIMERA-INSERT). A read that held two amplicons read from the reverse strand was cut beside the
-        // other amplicon's barcode, 375 of 36,000 at 1% joined reads. FLD rounds 1 to 4 end in c5a8bd057. The record cannot tell
-        // a joined read, so the words start with "If". Reads of one amplicon gave the same bundles.
+        // other amplicon's barcode, 375 of 36,000 at 1% joined reads. FLD rounds 1 to 4 end in c5a8bd057. The old cut came
+        // with the materializer in b2be7b9dd (2428). The record cannot tell a joined read, so the words start with "If".
+        // Reads of one amplicon gave the same bundles.
         AffectedResultRow(
-            backlogID: "FLUIDIGM-CHIMERA-INSERT", kinds: [.ontFluidigmSampleSplit], firstBuild: nil, lastBuild: 15288,
+            backlogID: "FLUIDIGM-CHIMERA-INSERT", kinds: [.ontFluidigmSampleSplit], firstBuild: 2428, lastBuild: 15288,
             sentence: "If a read of this run held two amplicons both read from the reverse strand, the version that made it "
                 + "could put one amplicon's sequence in another sample's bundle.",
             whatToDo: "If your reads hold many joined amplicons, run ONT Fluidigm Sample Split again with this version, which "
@@ -118,10 +120,10 @@ extension AffectedResults {
             fixCommit: "0fa6b7f91"
         ),
         // Lane RGU (RG-FILTER-UNTAGGED-RECORDS). samtools keeps a record with no RG tag under -r, so a read-group filter put
-        // such records in every sample's reads until 7a8fe57bb added -n. LGE's own mappings tag every record, so the words
-        // start with "If".
+        // such records in every sample's reads until 7a8fe57bb added -n. The record names readGroups from d0c533838 (8535).
+        // LGE's own mappings tag every record, so the words start with "If".
         AffectedResultRow(
-            backlogID: "RG-FILTER-UNTAGGED-RECORDS", kinds: [.alignmentReadGroupExtraction], firstBuild: nil,
+            backlogID: "RG-FILTER-UNTAGGED-RECORDS", kinds: [.alignmentReadGroupExtraction], firstBuild: 8535,
             lastBuild: 15288,
             sentence: "If the alignment file had reads with no read group, the version that made this file wrote those reads "
                 + "into the extracted reads of every sample, so it can hold reads of other samples.",
@@ -130,9 +132,10 @@ extension AffectedResults {
         ),
         // PROBE-S1 items 1 to 3 and lane STR (EXTRACT-STRAND-HELP). An unturned minus feature kept a minus label on plus bases,
         // an unturned minus join came in transcription order with plus bases, and a turned plus join came as RC(A)+RC(B).
-        // f15ef75d8 landed as bbed7e7ea (`rulings/STR-LANDING.md`). Circular and nested joins stay GENBANK-LOCATION-MODEL.
+        // f15ef75d8 landed as bbed7e7ea (`rulings/STR-LANDING.md`). The join order came with 8260be365 (5097), and `--strand`
+        // with 3194c5a07. Circular and nested joins stay GENBANK-LOCATION-MODEL.
         AffectedResultRow(
-            backlogID: "EXTRACT-STRAND-HELP", kinds: [.sequenceExtractionStrandOrder], firstBuild: nil, lastBuild: 15288,
+            backlogID: "EXTRACT-STRAND-HELP", kinds: [.sequenceExtractionStrandOrder], firstBuild: 5097, lastBuild: 15288,
             sentence: "If this bundle holds a minus-strand feature taken with Reverse complement off, or a feature of several "
                 + "parts joined with Reverse complement on, the version that made it could label plus-strand bases as "
                 + "minus-strand or join the parts in the wrong order.",
