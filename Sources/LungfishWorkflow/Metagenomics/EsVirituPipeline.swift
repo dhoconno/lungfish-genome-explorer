@@ -28,6 +28,9 @@ public enum EsVirituPipelineError: Error, LocalizedError, Sendable {
     /// The result sidecar could not be persisted.
     case resultSidecarSaveFailed(URL, String)
 
+    /// An earlier run's folder of input links could not be cleared, so this run did not start. The string is the reason.
+    case inputLinksNotCleared(URL, String)
+
     /// Could not determine the EsViritu version.
     case versionDetectionFailed
 
@@ -56,6 +59,8 @@ public enum EsVirituPipelineError: Error, LocalizedError, Sendable {
             return parts.joined(separator: " ")
         case .resultSidecarSaveFailed(let url, let reason):
             return "Failed to save EsViritu result sidecar at \(url.path): \(reason)"
+        case .inputLinksNotCleared(let folder, let reason):
+            return "EsViritu did not start. The folder \(folder.path) was left by an earlier run and could not be cleared. \(reason) Delete that folder, then run EsViritu again."
         case .versionDetectionFailed:
             return "Could not determine EsViritu version"
         case .cancelled:
@@ -401,12 +406,11 @@ public actor EsVirituPipeline {
         var symlinkPaths: [URL] = []
         let needsSymlinks = config.inputFiles.contains { $0.path.contains(" ") }
             || config.outputDirectory.path.contains(" ")
+        defer { if needsSymlinks { try? fm.removeItem(at: symlinkDir) } }
 
         if needsSymlinks {
-            // A folder that a failed run left holds links at the paths this run is about to make, so it goes whole first.
-            if fm.fileExists(atPath: symlinkDir.path) {
-                try fm.removeItem(at: symlinkDir)
-            }
+            // A folder that an earlier run left holds links at the paths this run is about to make, so it goes whole first.
+            try Self.clearStaleInputLinks(at: symlinkDir)
             try fm.createDirectory(at: symlinkDir, withIntermediateDirectories: true)
             for (index, inputFile) in config.inputFiles.enumerated() {
                 // The input's index leads its link's name, so two inputs of one file name in different folders, or of two
@@ -549,11 +553,6 @@ public actor EsVirituPipeline {
             }
             try? fm.removeItem(at: tempOutput)
             logger.info("Moved results from temp dir to \(config.outputDirectory.path)")
-        }
-
-        // Clean up input symlinks
-        if needsSymlinks {
-            try? fm.removeItem(at: symlinkDir)
         }
 
         // Phase 4b: Parse output (0.90 -- 0.95)

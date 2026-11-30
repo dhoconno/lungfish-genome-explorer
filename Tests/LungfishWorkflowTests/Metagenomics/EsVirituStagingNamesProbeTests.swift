@@ -132,24 +132,21 @@ final class EsVirituStagingNamesProbeTests: XCTestCase {
         XCTAssertEqual(given.map(\.line), ["reads-named-with-a-space", "reads-named-with-an-underscore"], "given \(given)")
     }
 
-    /// A run that fails leaves its links in the output folder, and the next run into that folder links the same inputs
-    /// again, each at the path its earlier link has, so a link that is there must not stop the run.
-    func testLinksLeftByAFailedRunDoNotStopTheNextRunIntoTheSameFolder() async throws {
+    /// A run that is stopped abruptly, or the failed run of an older build, leaves its links in the output folder, and the
+    /// next run into that folder links the same inputs again, each at the path its earlier link has, so a link that is
+    /// there must not stop the run. A run that fails now removes its own links (ESV-INPUT-LINKS-LEFTOVERS), so this test
+    /// makes the folder by hand, with both links at the paths the next run makes and both to run B's file.
+    func testLinksLeftByAnAbruptlyStoppedRunDoNotStopTheNextRunIntoTheSameFolder() async throws {
         let standIn = try StagingStandIn()
         defer { standIn.remove() }
         let mate1 = try standIn.input(folder: "Run A", name: "reads.fastq.gz", line: "mate-1-from-run-A")
         let mate2 = try standIn.input(folder: "Run B", name: "reads.fastq.gz", line: "mate-2-from-run-B")
         let config = standIn.config(inputs: [mate1, mate2], paired: true)
-        XCTAssertTrue(FileManager.default.createFile(atPath: standIn.failFlag.path, contents: Data()))
-        do {
-            try await detect(config, with: standIn)
-            XCTFail("the stand-in EsViritu was set to fail")
-        } catch is EsVirituPipelineError {
-            // The failed first run.
-        }
         let links = config.outputDirectory.appendingPathComponent("_input_links", isDirectory: true)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: links.path), "a failed run leaves its links, the premise of this test")
-        try FileManager.default.removeItem(at: standIn.failFlag)
+        try FileManager.default.createDirectory(at: links, withIntermediateDirectories: true)
+        for name in ["0_reads.fastq.gz", "1_reads.fastq.gz"] {
+            try FileManager.default.createSymbolicLink(at: links.appendingPathComponent(name), withDestinationURL: mate2)
+        }
         try await detect(config, with: standIn)
         let given = try standIn.given()
         XCTAssertEqual(given.map(\.line), ["mate-1-from-run-A", "mate-2-from-run-B"], "given \(given)")

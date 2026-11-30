@@ -16,6 +16,19 @@ extension EsVirituConfig {
 }
 
 extension EsVirituPipeline {
+    /// Clears the `_input_links` folder that an earlier run left in the output folder, since this run links its inputs at the
+    /// same paths. `detect` removes its own links when it ends, so a folder found here comes from a run that was stopped
+    /// abruptly or from an older build. A folder that cannot be removed stops the run in words that name it, where the
+    /// system's message names only its last part.
+    static func clearStaleInputLinks(at folder: URL) throws {
+        guard FileManager.default.fileExists(atPath: folder.path) else { return }
+        do {
+            try FileManager.default.removeItem(at: folder)
+        } catch {
+            throw EsVirituPipelineError.inputLinksNotCleared(folder, error.localizedDescription)
+        }
+    }
+
     /// Run parameters that name the bundles behind the execution files. They
     /// are the inputs as given (`originalInputs`) and the `lungfish-cli fastq
     /// materialize` command that rebuilds each materialized file
