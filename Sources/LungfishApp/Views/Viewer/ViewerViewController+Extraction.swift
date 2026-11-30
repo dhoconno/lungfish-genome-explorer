@@ -171,11 +171,12 @@ extension SequenceViewerView {
                 sequenceProvider: provider,
                 chromosomeLength: chromLength
             )
+            // The words follow the person's Run in the dialog, so its open and a Cancel show none, as the extraction route's do.
             viewController?.presentFASTAOperationDialog(
                 records: [SequenceExtractor.formatFASTA(result)],
-                suggestedName: annotation.name
+                suggestedName: annotation.name,
+                afterRun: { [weak self] in self?.presentGTFPartsNotJoinedWords(for: request, route: .extraction) }
             )
-            presentGTFPartsNotJoinedWords(for: request, route: .extraction)
         } catch {
             extractionLogger.error("Failed to prepare annotation for FASTQ/FASTA operation: \(error.localizedDescription)")
             presentExtractionFailure(step: "Prepare the annotation for a FASTQ/FASTA operation", error: error)

@@ -112,7 +112,7 @@ extension AppDelegate {
         preferredInputURLs: [URL] = [],
         mafftAllSequenceCount: Int = 0,
         mafftSelectedSequenceNames: [String] = [],
-        configureState: (@MainActor (FASTQOperationDialogState) -> Void)? = nil
+        configureState: (@MainActor (FASTQOperationDialogState) -> Void)? = nil, afterRun: (() -> Void)? = nil
     ) {
         guard let originController = activeMainWindowController(sender: sender),
               let originSplit = originController.mainSplitViewController,
@@ -172,7 +172,7 @@ extension AppDelegate {
                 mafftSelectedSequenceNames: mafftSelectedSequenceNames,
                 configure: configureState,
                 onRun: { [weak self] state in
-                guard let self else { return }
+                guard let self else { return }; defer { afterRun?() } // what waited for the Run, never run by a Cancel
                 debugLog("showFASTQOperationsDialog: confirmed \(state.selectedToolID.rawValue) for \(state.selectedInputURLs.count) input(s)")
 
                 if let request = state.pendingViralReconRequest {

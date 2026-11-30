@@ -373,7 +373,7 @@ final class SequenceViewerInteractionAsyncBundleReadTests: XCTestCase {
         viewerController.viewerView.selectVisibleRegion()
 
         var presentedSuggestedNames: [String] = []
-        viewerController.fastaOperationDialogPresenterForTesting = { _, suggestedName, _, _ in
+        viewerController.fastaOperationDialogPresenterForTesting = { _, suggestedName, _, _, _ in
             presentedSuggestedNames.append(suggestedName)
         }
 

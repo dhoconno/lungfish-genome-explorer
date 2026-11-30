@@ -92,7 +92,7 @@ public class ViewerViewController: NSViewController {
         _ records: [String],
         _ suggestedName: String,
         _ initialCategory: FASTQOperationCategoryID,
-        _ initialToolID: FASTQOperationToolID?
+        _ initialToolID: FASTQOperationToolID?, _ afterRun: (() -> Void)?
     ) -> Void
 
     /// Presents an extraction-failure alert. `nil` (the default) uses the real
@@ -1857,10 +1857,10 @@ public class ViewerViewController: NSViewController {
         records: [String],
         suggestedName: String,
         initialCategory: FASTQOperationCategoryID = .searchSubsetting,
-        initialToolID: FASTQOperationToolID? = nil
+        initialToolID: FASTQOperationToolID? = nil, afterRun: (() -> Void)? = nil
     ) {
         if let fastaOperationDialogPresenterForTesting {
-            fastaOperationDialogPresenterForTesting(records, suggestedName, initialCategory, initialToolID)
+            fastaOperationDialogPresenterForTesting(records, suggestedName, initialCategory, initialToolID, afterRun)
             return
         }
         guard !records.isEmpty, !FASTAOperationCatalog.availableToolIDs().isEmpty else { return }
@@ -1882,7 +1882,7 @@ public class ViewerViewController: NSViewController {
                 initialToolID: initialToolID,
                 preferredInputURLs: [durableSources[0]],
                 mafftAllSequenceCount: totalCount,
-                mafftSelectedSequenceNames: selectedIDs
+                mafftSelectedSequenceNames: selectedIDs, afterRun: afterRun
             )
             return
         }
@@ -1903,7 +1903,7 @@ public class ViewerViewController: NSViewController {
             view,
             initialCategory: initialCategory,
             initialToolID: initialToolID,
-            preferredInputURLs: [bundleURL]
+            preferredInputURLs: [bundleURL], afterRun: afterRun
         )
     }
 

@@ -71,7 +71,7 @@ final class FASTACollectionViewerRoutingTests: XCTestCase {
         _ = viewer.view
         var capturedCategory: FASTQOperationCategoryID?
         var capturedTool: FASTQOperationToolID?
-        viewer.fastaOperationDialogPresenterForTesting = { _, _, category, tool in
+        viewer.fastaOperationDialogPresenterForTesting = { _, _, category, tool, _ in
             capturedCategory = category
             capturedTool = tool
         }
@@ -93,7 +93,7 @@ final class FASTACollectionViewerRoutingTests: XCTestCase {
         _ = viewer.view
         var capturedCategory: FASTQOperationCategoryID?
         var capturedTool: FASTQOperationToolID?
-        viewer.fastaOperationDialogPresenterForTesting = { _, _, category, tool in
+        viewer.fastaOperationDialogPresenterForTesting = { _, _, category, tool, _ in
             capturedCategory = category
             capturedTool = tool
         }

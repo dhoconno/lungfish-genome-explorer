@@ -354,6 +354,7 @@ final class GTFPartsNotJoinedWordsTests: XCTestCase {
     private let bases = String(repeating: "ATGGCTAAA", count: 334)
     private var retainedController: ViewerViewController?
     private var operationDialogs = 0
+    private var operationDialogHooks: [(() -> Void)?] = []
 
     /// The ruling's sentences for each route, written out in full so a change to one word fails here. The CDS forms are
     /// in the review of AFFECTED-ANNOT, SF-2. The transcript form for a copy puts "copy it" where the ruling says "extract it".
@@ -415,7 +416,10 @@ final class GTFPartsNotJoinedWordsTests: XCTestCase {
         controller.loadView()
         retainedController = controller
         // The FASTQ/FASTA operation dialog is counted and not shown.
-        controller.fastaOperationDialogPresenterForTesting = { [weak self] _, _, _, _ in self?.operationDialogs += 1 }
+        controller.fastaOperationDialogPresenterForTesting = { [weak self] _, _, _, _, afterRun in
+            self?.operationDialogs += 1
+            self?.operationDialogHooks.append(afterRun)
+        }
         let viewer = try XCTUnwrap(controller.viewerView)
         viewer.viewController = controller
         viewer.setReferenceBundle(ReferenceBundle(url: bundleURL, manifest: manifest))
@@ -448,6 +452,19 @@ final class GTFPartsNotJoinedWordsTests: XCTestCase {
         }
         ViewerRefusalSeam.$presenter.withValue(recorder) { route(viewer) }
         return recorder.reports
+    }
+
+    /// The reports the operation route presents at its dialog's open and after the person's Run, which runs the dialog's hook.
+    private func reportsAroundRun(by viewer: SequenceViewerView, _ route: (SequenceViewerView) -> Void) -> (before: [FailureReport], after: [FailureReport]) {
+        operationDialogHooks = []
+        let recorder = WordsRecorder()
+        var before: [FailureReport] = []
+        ViewerRefusalSeam.$presenter.withValue(recorder) {
+            route(viewer)
+            before = recorder.reports
+            for hook in operationDialogHooks { hook?() }
+        }
+        return (before, recorder.reports)
     }
 
     private func sentences(_ reports: [FailureReport]) -> [String] {
@@ -506,10 +523,10 @@ final class GTFPartsNotJoinedWordsTests: XCTestCase {
             sentences(reportsShown(by: viewer) { $0.copyAnnotationTranslationAsFASTAImpl(cds) }), [cdsTranslationWords]
         )
         XCTAssertEqual(
-            sentences(reportsShown(by: viewer) { $0.runAnnotationFASTAOperationImpl(transcript) }), [transcriptWords]
+            sentences(reportsAroundRun(by: viewer) { $0.runAnnotationFASTAOperationImpl(transcript) }.after), [transcriptWords]
         )
         XCTAssertEqual(
-            sentences(reportsShown(by: viewer) { $0.runAnnotationFASTAOperationImpl(cds) }), [cdsExtractionWords]
+            sentences(reportsAroundRun(by: viewer) { $0.runAnnotationFASTAOperationImpl(cds) }.after), [cdsExtractionWords]
         )
     }
 
@@ -721,27 +738,19 @@ final class GTFPartsNotJoinedWordsTests: XCTestCase {
         XCTAssertEqual(askedAboutQuietRows, [0, 1], "a row that gets no words leaves the next row of its kind to be asked")
     }
 
-    /// AA-3, the FASTQ/FASTA operation: the dialog opens, and the words follow it in the extraction form. A one-exon
-    /// transcript opens the dialog and gets none.
+    /// AA-3, the FASTQ/FASTA operation: the words follow the person's Run in the dialog, in the extraction form, so the
+    /// dialog's open and a Cancel show none (AFFECTED-ANNOT-ROUTE-B-WORDS-BEFORE-RUN). A one-exon transcript gets none.
     func testTheFASTQFASTAOperationSaysSoForOnePartGTFRows() throws {
         let viewer = try makeViewerOnGTFBundle()
 
-        let quiet = reportsShown(by: viewer) { $0.runAnnotationFASTAOperationImpl(annotation("transcript", 2000, 2500, id: "T2")) }
+        let quiet = reportsAroundRun(by: viewer) { $0.runAnnotationFASTAOperationImpl(annotation("transcript", 2000, 2500, id: "T2")) }
         XCTAssertEqual(operationDialogs, 1, "the operation dialog opens for a one-exon transcript")
-        XCTAssertEqual(sentences(quiet), [])
+        XCTAssertEqual(sentences(quiet.before + quiet.after), [])
 
-        let words = reportsShown(by: viewer) { $0.runAnnotationFASTAOperationImpl(annotation("CDS", 150, 201, id: "T1")) }
+        let words = reportsAroundRun(by: viewer) { $0.runAnnotationFASTAOperationImpl(annotation("CDS", 150, 201, id: "T1")) }
         XCTAssertEqual(operationDialogs, 2, "the operation dialog opens for the CDS line")
-        XCTAssertEqual(sentences(words), [cdsExtractionWords])
-    }
-
-    /// AFFECTED-ANNOT-ROUTE-B-WORDS-BEFORE-RUN: the words follow the person's Run in the operation dialog, as they follow
-    /// the choice in the Extract Sequence dialog, so the dialog's open, and a Cancel after it, leave none on screen.
-    func testTheFASTQFASTAOperationShowsNoWordsWhenItsDialogOpens() throws {
-        let viewer = try makeViewerOnGTFBundle()
-        let opened = reportsShown(by: viewer) { $0.runAnnotationFASTAOperationImpl(annotation("CDS", 150, 201, id: "T1")) }
-        XCTAssertEqual(operationDialogs, 1, "the operation dialog opens for the CDS line")
-        XCTAssertEqual(sentences(opened), [], "the words show before the person has pressed Run, so a Cancel leaves them")
+        XCTAssertEqual(sentences(words.before), [], "the words show before the person has pressed Run, so a Cancel leaves them")
+        XCTAssertEqual(sentences(words.after), [cdsExtractionWords])
     }
 
     // MARK: - The Inspector (COPY-TRANSLATION-OLD-GTF-NO-WORDS)
