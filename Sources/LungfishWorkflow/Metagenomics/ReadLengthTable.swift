@@ -50,6 +50,8 @@ final class ReadLengthTable: ReadIDCollection {
         storage.withLock { $0.entries[id] != nil }
     }
 
+    /// Calls `body` with each ID in turn, with the table's lock held for the whole pass. The lock is not recursive, so
+    /// `body` must not call the table, or it waits on itself (READID-MEM-FOREACH-HOLDS-LOCK).
     func forEachID(_ body: (String) throws -> Void) throws {
         try storage.withLock { storage in
             for id in storage.entries.keys { try body(id) }
