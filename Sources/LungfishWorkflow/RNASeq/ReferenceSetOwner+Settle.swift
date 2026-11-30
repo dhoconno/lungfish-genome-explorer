@@ -36,6 +36,7 @@ extension ReferenceSetOwner {
         try DurableReplace.replace(Data(pairs.utf8), named: "transcripts.tsv", in: derived)
         func entry(_ name: String, tool: String, version: String) throws -> ReferenceSetManifest.DerivedFile {
             let url = derived.appendingPathComponent(name)
+            try Self.syncFile(url)
             return .init(path: "derived/\(name)", sha256: try ProvenanceFileHasher.sha256(of: url), size: url.fileSizeBytes,
                          tool: tool, version: version)
         }
@@ -46,7 +47,9 @@ extension ReferenceSetOwner {
         return (tables, listed)
     }
 
-    /// Settles a published set: its manifest names this id and every file it names is there at its size.
+    /// Settles a published set: its manifest names this id and every file it names is there at its size. The manifest holds
+    /// no size for an input copy, so the root record's input of the same sha256 gives it. A set with no readable record
+    /// settles on what its manifest holds.
     func settled(_ url: URL, id: String) throws -> ReferenceSetOutcome {
         let manifest = try ReferenceSetManifest.load(from: url)
         guard manifest.id == id else {
@@ -56,6 +59,16 @@ extension ReferenceSetOwner {
             throw ReferenceSetError.publishedSetDiffers(id: id, file: file.path, folder: url.path)
         }
         for file in manifest.derived.files where url.appendingPathComponent(file.path).fileSizeBytes != file.size {
+            throw ReferenceSetError.publishedSetDiffers(id: id, file: file.path, folder: url.path)
+        }
+        var inputSizes: [String: UInt64] = [:]
+        for input in (try? ProvenanceEnvelopeReader.load(from: url))?.files ?? [] where input.role == .input {
+            if let sha = input.checksumSHA256, let size = input.fileSize { inputSizes[sha] = size }
+        }
+        for file in manifest.namedFiles {
+            guard let size = inputSizes[file.sha256], url.appendingPathComponent(file.path).fileSizeBytes != Int64(clamping: size) else {
+                continue
+            }
             throw ReferenceSetError.publishedSetDiffers(id: id, file: file.path, folder: url.path)
         }
         return ReferenceSetOutcome(url: url, manifest: manifest, reused: true)

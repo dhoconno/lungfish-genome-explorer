@@ -61,11 +61,32 @@ extension ReferenceSetOwner {
         }
     }
 
-    /// Copies `source` to `relativePath` in the stage and checks the copy's sha256 against the first read.
+    /// Writes the bytes of the file at `url` through to the disk. A later build reuses a published set, so each copy in it is
+    /// synced before the set is published, and a crash cannot leave a copy cut short under a set that settles.
+    static func syncFile(_ url: URL) throws {
+        let descriptor = open(url.path, O_RDONLY | O_CLOEXEC)
+        guard descriptor >= 0 else { throw ReferenceSetError.unreadable(url.path) }
+        defer { close(descriptor) }
+        guard fsync(descriptor) == 0 else { throw ReferenceSetError.invalidRequest("Lungfish could not write \(url.path).") }
+    }
+
+    /// Writes the entries of the folder at `url` through to the disk, after the files in it. A volume that refuses to sync a
+    /// folder holds nothing more to sync, so a refusal is no error.
+    static func syncFolder(_ url: URL) {
+        let descriptor = open(url.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+        guard descriptor >= 0 else { return }
+        defer { close(descriptor) }
+        _ = fsync(descriptor)
+    }
+
+    /// Copies `source` to `relativePath` in the stage, syncs the copy and its folder, and checks the copy's sha256 against the
+    /// first read.
     func copyChecked(_ source: URL, to relativePath: String, in stage: URL, sha: String) throws -> URL {
         let target = stage.appendingPathComponent(relativePath)
         try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
         try FileManager.default.copyItem(at: source, to: target)
+        try Self.syncFile(target)
+        Self.syncFolder(target.deletingLastPathComponent())
         let found = try ProvenanceFileHasher.sha256(of: target)
         guard found == sha else { throw ReferenceSetError.checksumMismatch(file: source.lastPathComponent, expected: sha, found: found) }
         return target
