@@ -37,8 +37,8 @@ final class AffectedResultsStripTests: XCTestCase {
 
         let strip = try XCTUnwrap(AffectedResultsStrip.strip(in: container))
         XCTAssertEqual(strip.label.stringValue, words)
-        XCTAssertTrue(words.hasPrefix(try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == "BUILDDB-BAM-FIT" }).sentence),
-                      "the first row of the table leads")
+        let control = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == "TAXTRIAGE-FAILED-CONTROL-READS-CLEAN" })
+        XCTAssertTrue(words.hasPrefix(control.sentence), "the negative-control row leads (AFFECTED-STRIP-WORDS-AND-WIRING)")
         XCTAssertFalse(top.isActive, "the surface starts below the strip, not at the container's edge")
         XCTAssertTrue(container.constraints.contains {
             $0.isActive && $0.firstItem === surface && $0.firstAttribute == .top

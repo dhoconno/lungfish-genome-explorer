@@ -300,6 +300,18 @@ extension AffectedResults {
 // MARK: - The rows a record shows with the files beside it (BIO-a)
 
 extension AffectedResults {
+    /// The rows that lead the table. Each of the first four can make a TaxTriage negative control read clean, which undoes
+    /// every call of the batch, and BUILDDB-BAM-FIT touches one sample's views and counts (AFFECTED-STRIP-WORDS-AND-WIRING).
+    static let leadingRowIDs = [
+        "TAXTRIAGE-FAILED-CONTROL-READS-CLEAN", "TAXTRIAGE-CONTROL-PARTIAL-RESULT", "TTREADS", "IMPORT-TAXTRIAGE-BATCH-HIDDEN",
+        "BUILDDB-BAM-FIT",
+    ]
+
+    /// The table in the order the Inspector's Warnings and the viewer's strip show it, which is table order: the rows of
+    /// ``leadingRowIDs`` first, then every other row of ``writtenRows`` in its written order.
+    public static let rows: [AffectedResultRow] = leadingRowIDs.compactMap { id in writtenRows.first { $0.backlogID == id } }
+        + writtenRows.filter { !leadingRowIDs.contains($0.backlogID) }
+
     /// The rows ``rows(for:kind:)`` gives, less those the files in `recordFolder`, the folder of the record, show a later
     /// build repaired. It reads files, so the Inspector calls it from its detached lookup. Opening a TaxTriage result in a
     /// project the app can edit builds `taxtriage.sqlite` again and counts it, but never rewrites the record, which names the

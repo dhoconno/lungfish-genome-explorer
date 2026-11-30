@@ -259,10 +259,10 @@ public enum AffectedResults {
         return version.split(separator: ".").compactMap { Int($0) }
     }
 
-    /// The table, with the rows of the S1 fixes of sub-phase 5.6 in ``loosePairAndImportRows``, those of the S1 sweep before
-    /// Preview 2026.11.17 in ``s1SweepRows`` and those from the sweep of 2026-11-28 on in ``sweep20261128Rows``. The build of
-    /// each published release, up to `Lungfish 2026.11.23 (15288)`, is in ``publishedReleases``.
-    public static let rows: [AffectedResultRow] = [
+    /// The table as written, with the rows of the S1 fixes of 5.6 in ``loosePairAndImportRows``, those of the S1 sweep before
+    /// Preview 2026.11.17 in ``s1SweepRows`` and those from 2026-11-28 on in ``sweep20261128Rows``, which ``rows`` shows in this
+    /// order after the control rows it puts first. Each release's build, to 2026.11.23 (15288), is in ``publishedReleases``.
+    static let writtenRows: [AffectedResultRow] = [
         AffectedResultRow(
             backlogID: "BUILDDB-BAM-FIT", kinds: [.taxTriage], firstBuild: 2979, lastBuild: 12859,
             sentence: "The version that made this result could give a TaxTriage sample another sample's BAM file "
