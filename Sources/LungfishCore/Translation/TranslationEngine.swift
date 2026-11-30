@@ -299,7 +299,9 @@ public enum TranslationEngine {
     ) -> CodingLayout? {
         guard !annotation.intervals.isEmpty else { return nil }
 
-        let isReverse = annotation.strand == .reverse
+        // Each part reads on its own strand, which a mixed-strand feature such as `join(complement(2..4),7..9)`
+        // stores on the part, and otherwise on the feature's strand.
+        let isReverse = { (interval: AnnotationInterval) in (interval.strand ?? annotation.strand) == .reverse }
         let ordered = transcriptionOrder(of: annotation)
 
         // Read each segment in transcription order. A segment that fails before the first one that reads
@@ -328,8 +330,8 @@ public enum TranslationEngine {
                 interval: interval,
                 read: read,
                 baseCount: baseCount,
-                fivePrimeLoss: isReverse ? highLoss : lowLoss,
-                threePrimeLoss: isReverse ? lowLoss : highLoss
+                fivePrimeLoss: isReverse(interval) ? highLoss : lowLoss,
+                threePrimeLoss: isReverse(interval) ? lowLoss : highLoss
             ))
         }
 
@@ -350,7 +352,7 @@ public enum TranslationEngine {
         var codingSequence = ""
         var genomicPositions: [Int] = []
         for segment in segments {
-            if isReverse {
+            if isReverse(segment.interval) {
                 codingSequence += reverseComplement(segment.read.sequence)
                 let top = min(segment.read.start + segment.baseCount, segment.interval.end)
                 genomicPositions.append(contentsOf: (0..<segment.baseCount).map { top - 1 - $0 })
