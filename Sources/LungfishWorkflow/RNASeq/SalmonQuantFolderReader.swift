@@ -84,7 +84,7 @@ public struct SalmonTx2Gene: Sendable, Equatable {
     public static func read(_ url: URL) throws -> SalmonTx2Gene {
         let name = url.lastPathComponent
         // R's write.table quotes every text cell by default, the header too, so one surrounding pair of double quotes goes
-        // from each cell, as the count-table reader takes it from header cells and row ids (NEW-18).
+        // from each cell, as the count-table reader takes it from header cells and row ids.
         func unquoted(_ cell: String) -> String {
             cell.count >= 2 && cell.hasPrefix("\"") && cell.hasSuffix("\"") ? String(cell.dropFirst().dropLast()) : cell
         }

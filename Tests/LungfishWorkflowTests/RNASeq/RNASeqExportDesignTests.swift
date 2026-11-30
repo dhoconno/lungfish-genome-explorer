@@ -258,7 +258,7 @@ final class RNASeqExportDesignTests: XCTestCase {
         XCTAssertNoThrow(try RNASeqExportDesignCheck.check(settings(.none, batch: nil, design: ["group"], levels: ("g2", "g1")), samples: nested))
     }
 
-    /// NEW-20. A reserved word such as NA or TRUE already holds only letters, so its refusal says that R keeps the word and never
+    /// A reserved word such as NA or TRUE already holds only letters, so its refusal says that R keeps the word and never
     /// tells the person to use only letters, numbers, dots and underscores. A batch column gets the same words.
     func testAReservedWordAsAColumnIsRefusedInWordsThatSayRKeepsIt() {
         for name in ["NA", "TRUE", "if", "Inf", "NA_real_"] {
@@ -279,7 +279,7 @@ final class RNASeqExportDesignTests: XCTestCase {
         }
     }
 
-    /// NEW-20. `group:TB:TB` compares a level with itself and passed both checks, so the folder was written and the scripts stopped
+    /// `group:TB:TB` compares a level with itself and passed both checks, so the folder was written and the scripts stopped
     /// in R. The check runs before the export writes anything (`RNASeqExport.run`).
     func testAContrastOfALevelWithItselfIsRefusedInWords() {
         let samples = RNASeqExportSampleTable(columns: ["sample_id", "group"], rows: (1...6).map { ["S\($0)", $0 <= 3 ? "TB" : "HIV"] })

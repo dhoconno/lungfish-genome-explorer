@@ -162,7 +162,7 @@ final class SalmonQuantFolderReaderTests: XCTestCase {
         }
     }
 
-    /// NEW-18. R's write.table quotes each text cell by default, the header too, so such a table was refused as naming no
+    /// R's write.table quotes each text cell by default, the header too, so such a table was refused as naming no
     /// transcript_id and gene_id columns. It reads as the plain table, as a quoted count table does since L7.
     func testATx2GeneThatRWroteWithItsDefaultQuotesReadsAsThePlainTable() throws {
         let url = root.appendingPathComponent("tx2gene.tsv")

@@ -242,7 +242,7 @@ public enum RNASeqExportDesignCheck {
             "if", "else", "repeat", "while", "function", "for", "in", "next", "break", "TRUE", "FALSE", "NULL", "Inf", "NaN", "NA",
             "NA_integer_", "NA_real_", "NA_complex_", "NA_character_",
         ]
-        // A reserved word already holds only letters, so its words say that R keeps it (NEW-20).
+        // A reserved word already holds only letters, so its words say that R keeps it.
         if reserved.contains(name) {
             throw RNASeqExportRefusal(
                 "The \(role) \(name) is not a name that R can use in a model formula, because R keeps the word \(name) for itself, "
@@ -269,7 +269,7 @@ public enum RNASeqExportDesignCheck {
                     "The contrast \(spelled) tests the column \(contrast.factor), which --design does not name. \(held) "
                         + "Add --design \(contrast.factor), or test a column that --design names.")
             }
-            // group:TB:TB tests no difference, and the scripts stopped on it in R after the folder was written (NEW-20).
+            // group:TB:TB tests no difference, and the scripts stopped on it in R after the folder was written.
             guard contrast.numerator != contrast.denominator else {
                 throw RNASeqExportRefusal(
                     "The contrast \(spelled) compares the level \(contrast.numerator) of \(contrast.factor) with itself, so it tests no difference. "
