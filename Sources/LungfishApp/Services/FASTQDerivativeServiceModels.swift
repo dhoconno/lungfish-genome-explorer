@@ -298,7 +298,10 @@ public enum FASTQDerivativeRequest: Sendable, Equatable {
             return [:]
         case .translate(let frameOffset):
             return ["frame": "\(frameOffset + 1)"]
-        case .demultiplex(let kitID, _, let location, _, _, _, let errorRate, let engine, let trimBarcodes, _, _, _, _, _):
+        case .demultiplex(
+            let kitID, _, let location, _, _, _, let errorRate, let engine, let trimBarcodes, let minimumOverlap,
+            let allowIndels, _, _, _
+        ):
             if engine == .headerIndex { return ["kitID": kitID, "engine": engine.rawValue, "indexMismatches": "\(DemultiplexSearchRouteOwner.indexMismatches)"] }
             if engine == .exactBareBarcode {
                 return [
@@ -309,7 +312,14 @@ public enum FASTQDerivativeRequest: Sendable, Equatable {
                     "trimBarcodes": "false",
                 ]
             }
-            return ["kitID": kitID, "location": location, "errorRate": "\(errorRate)", "engine": engine.rawValue, "trimBarcodes": "\(trimBarcodes)"]
+            var params = [
+                "kitID": kitID, "location": location, "errorRate": "\(errorRate)", "engine": engine.rawValue,
+                "trimBarcodes": "\(trimBarcodes)",
+            ]
+            // The Demux tab's Min Overlap and Allow indels when the plan set them, as the CLI's record holds them.
+            if let minimumOverlap { params["minimumOverlap"] = "\(minimumOverlap)" }
+            if let allowIndels { params["allowIndels"] = "\(allowIndels)" }
+            return params
         case .orient(_, let wordLength, _, _, let extraArguments):
             var params = ["wordLength": "\(wordLength)"]
             if !extraArguments.isEmpty {
