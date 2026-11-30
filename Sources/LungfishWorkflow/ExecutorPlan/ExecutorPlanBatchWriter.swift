@@ -457,7 +457,23 @@ package enum ExecutorPlanBatchWriter {
                 }
             }
         }
+        try checkReferenceSources(of: jobs[0])
         return try folderNames(forSamples: jobs.map(\.submit.sampleName))
+    }
+
+    /// Refuses a reference file on the Mac that is not the file its entry pins. A plan takes the digest of a set's file from the
+    /// set's manifest, so a file changed since the set was built would reach the node as a file its job refuses at the
+    /// transfer (STAR-PLAN-GENES-GTF-NOT-HASHED-AT-WRITE). Only the first job's files are read, since the jobs of a batch pin the
+    /// same ones. An index file has no Mac file here, and its digest was read when the earlier run was adopted.
+    private static func checkReferenceSources(of job: ExecutorPlanBatchJob) throws {
+        let emission = job.emission
+        for entry in emission.plan.entries where entry.role == .reference && entry.reference?.index == nil {
+            guard let url = emission.sources[entry.relativePath] else { continue }
+            let found = try ExecutorPlanSourceFile.measuring(url)
+            guard found.sha256 == entry.sha256, found.size == entry.size else {
+                throw ExecutorPlanError(field: "entries", reason: "The file \(url.path) is not the file the plan of \(job.submit.sampleName) pins as \(entry.relativePath). It has the SHA-256 \(found.sha256), and the plan pins \(entry.sha256), so it changed after its set was built. Put the original file back, or move the set's folder to the Trash, build the set again and write the plan again.")
+            }
+        }
     }
 
     /// A schema 2 job's memory, CPUs and disk, which only its emitter's rule knows, each present and within the pool's
