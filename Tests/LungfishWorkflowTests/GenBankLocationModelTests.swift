@@ -1,0 +1,334 @@
+// GenBankLocationModelTests.swift - the test inventory of docs/formats/genbank-locations.md
+// Copyright (c) 2026 Lungfish Contributors
+// SPDX-License-Identifier: MIT
+
+import XCTest
+@testable import LungfishCore
+@testable import LungfishIO
+@testable import LungfishWorkflow
+
+/// The inventory of the GenBank location model (`docs/formats/genbank-locations.md`, backlog rows
+/// GENBANK-LOCATION-MODEL and CIRCULAR-SPAN-AND-FLANKS-LINEAR-BOX).
+///
+/// Each `testCase` holds a case of the STR-LANDING list that is wrong at the base. It sits under `XCTExpectFailure`,
+/// whose message names the lane that fixes it, so the class passes until that lane lands. That lane deletes the
+/// `XCTExpectFailure` line and the case becomes a plain assert. A lane that fixes a case and keeps the line fails
+/// the class, since the expected failure is not recorded.
+///
+/// Each `testPin` holds a result the base gives right that rounds 3 and 4 of lane STR broke: GFF3 row order, the
+/// phases of an unwrapped CDS, tied-block geometry in the database, and `join(complement(a),complement(b))`. No lane
+/// moves a pin.
+///
+/// The class is in LungfishWorkflowTests because the BED12 import (`NativeBundleBuilder.convertGenBankToBED`) is in
+/// LungfishWorkflow. The reader, the extractor, the translation and the GFF3 writer are reached from here as well.
+/// Expected bases follow the INSDC reading: `complement(X)` reverses the parts of X and turns each one, and `join`
+/// and `order` keep the written order. Each value was worked by hand and checked by a script.
+final class GenBankLocationModelTests: XCTestCase {
+    /// Lane STR's 20-base circular record: 1..6 is TTTCAT and 15..20 is TTACCA.
+    private static let circular = "TTTCATGGGGGGGGTTACCA"
+    /// A 30-base linear record whose short parts differ from their reverse complements.
+    private static let linear = "ACGGATCCTTAGCATGCAAGTCCGATTGCA"
+
+    private var folder: URL!
+
+    override func setUpWithError() throws {
+        folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("genbank-location-model-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    // MARK: - X1-2: extraction
+
+    /// STR-LANDING 1 (the app's Copy as FASTA): `complement(join(16..20,1..5))` turned reads RC(1..5) then RC(16..20).
+    func testCase1ATurnedMinusJoinAcrossTheOriginReadsFivePrimeToThreePrime() throws {
+        let feature = try readFeature("complement(join(16..20,1..5))", circular: true)
+        XCTExpectFailure("X1-2: the base turns the parts in stored order, RC(16..20) then RC(1..5)")
+        XCTAssertEqual(extract(feature, from: Self.circular, reverseComplement: true, concatenate: true), "TGAAATGGTA")
+    }
+
+    /// STR-LANDING 1, the other output: `join(complement(15..18),complement(2..5))` is the feature
+    /// `complement(join(2..5,15..18))`, so its unturned bases are 2..5 then 15..18, the reverse complement of the
+    /// turned GTAATGAA (the check Codex asked for in round 2).
+    func testCase1TheUnturnedBasesOfAJoinOfComplementedPartsAreTheReverseComplementOfTheTurned() throws {
+        let feature = try readFeature("join(complement(15..18),complement(2..5))", circular: true)
+        XCTAssertEqual(extract(feature, from: Self.circular, reverseComplement: true, concatenate: true), "GTAATGAA")
+        XCTExpectFailure("X1-2: the base writes the parts unturned in stored order, 15..18 then 2..5")
+        XCTAssertEqual(extract(feature, from: Self.circular, reverseComplement: false, concatenate: true), "TTCATTAC")
+    }
+
+    /// STR-LANDING 3, the span: with Concatenate Exons off, `join(16..20,1..5)` on a circle is the ten bases 16..20
+    /// then 1..5, not the box 1..20. X1-2 passes the record's circular topology into this call.
+    func testCase3TheSpanAcrossTheOriginIsItsTenBasesNotTheLinearBox() throws {
+        let feature = try readFeature("join(16..20,1..5)", circular: true)
+        XCTExpectFailure("X1-2: the base takes the linear box 1..20, all 20 bases")
+        XCTAssertEqual(extract(feature, from: Self.circular, reverseComplement: false, concatenate: false), "TACCATTTCA")
+    }
+
+    /// STR-LANDING 3, the flanks: two bases each side of `join(16..20,1..5)` on a circle are 14..15 and 6..7.
+    func testCase3TheFlanksAcrossTheOriginAreTheBasesBesideTheParts() throws {
+        let feature = try readFeature("join(16..20,1..5)", circular: true)
+        XCTExpectFailure("X1-2: the base's box 1..20 reaches both ends, so it drops the flanks with no word")
+        XCTAssertEqual(
+            extract(feature, from: Self.circular, reverseComplement: false, concatenate: true, flanks: 2),
+            "GT" + "TACCATTTCA" + "TG"
+        )
+    }
+
+    /// STR-LANDING 5: the mixed-strand `join(complement(2..4),7..9)` reads RC(2..4) then 7..9.
+    func testCase5AMixedStrandJoinTurnsEachMinusPart() throws {
+        let feature = try readFeature("join(complement(2..4),7..9)", circular: false)
+        XCTAssertEqual(feature.intervals.map(\.strand), [.reverse, .forward])
+        XCTExpectFailure("X1-2: the base reads both parts on the plus strand, CGG then CCT")
+        XCTAssertEqual(extract(feature, from: Self.linear, reverseComplement: false, concatenate: true), "CCGCCT")
+    }
+
+    // MARK: - X1-3: translation and the protein header
+
+    /// STR-LANDING 2, the translation: the minus CDS `complement(join(15..20,1..6))` with `/codon_start=2` reads RC(1..6)
+    /// then RC(15..20), ATGAAATGGTAA, and skips one base: TGA AAT GGT, `*NG`. The annotation is built as the reader
+    /// stores it once X1-4 lands, with the phase on 1..6, so this case waits on X1-3 only.
+    func testCase2AMinusCDSAcrossTheOriginTranslatesFromItsFivePrimePart() {
+        let cds = SequenceAnnotation(
+            type: .cds, name: "wrapCDS", chromosome: "CIRC",
+            intervals: [
+                AnnotationInterval(start: 14, end: 20, strand: .reverse),
+                AnnotationInterval(start: 0, end: 6, phase: 1, strand: .reverse),
+            ],
+            strand: .reverse,
+            qualifiers: [
+                GenBankReader.rawLocationQualifierKey: AnnotationQualifier("complement(join(15..20,1..6))"),
+                "codon_start": AnnotationQualifier("2"),
+            ]
+        )
+        XCTExpectFailure("X1-3: the base reads the parts in stored order and takes the phase of 15..20")
+        XCTAssertEqual(translate(cds, from: Self.circular), "*NG")
+    }
+
+    /// STR-LANDING 9: the protein of a plus CDS follows the CDS whichever way its bases were turned, so its header
+    /// does not say `[reverse complement]`.
+    func testCase9TheProteinOfATurnedPlusCDSSaysNoReverseComplement() throws {
+        let cds = SequenceAnnotation(type: .cds, name: "plusCDS", chromosome: "LIN", start: 0, end: 30, strand: .forward)
+        let result = try SequenceExtractor.extract(
+            request: ExtractionRequest(source: .annotation(cds), reverseComplement: true),
+            sequenceProvider: { _, start, end in Self.bases(Self.linear, start, end) },
+            chromosomeLength: Self.linear.count
+        )
+        let header = String(try XCTUnwrap(SequenceExtractor.formatProteinFASTA(result)?.split(separator: "\n").first))
+        XCTAssertTrue(header.hasSuffix("[protein]"), header)
+        XCTExpectFailure("X1-3: the base copies the nucleotide header's [reverse complement] tag")
+        XCTAssertFalse(header.contains("[reverse complement]"), header)
+    }
+
+    // MARK: - X1-4: the reader
+
+    /// STR-LANDING 2, the reader: `/codon_start` goes on 1..6, the 5' part of `complement(join(15..20,1..6))`.
+    func testCase2CodonStartLandsOnTheFivePrimePartOfAMinusCDSAcrossTheOrigin() throws {
+        let cds = try readFeature(
+            "complement(join(15..20,1..6))", key: "CDS", qualifiers: ["/codon_start=2"], circular: true
+        )
+        XCTAssertEqual(cds.intervals.map(\.start), [14, 0])
+        XCTExpectFailure("X1-4: the base puts the phase on the part with the highest start, 15..20")
+        XCTAssertEqual(cds.intervals.map(\.phase), [nil, 1])
+    }
+
+    /// STR-LANDING 4: `join(complement(join(2..4,7..9)),12..14)` reads RC(7..9), RC(2..4), then 12..14, and the
+    /// reader stores a complemented group inside a join in that reading order.
+    func testCase4ANestedComplementedJoinIsStoredInReadingOrder() throws {
+        let feature = try readFeature("join(complement(join(2..4,7..9)),12..14)", circular: false)
+        XCTAssertEqual(feature.intervals.map(\.strand), [.reverse, .reverse, .forward])
+        XCTExpectFailure("X1-4: the base keeps the inner join's written order, 2..4 then 7..9")
+        XCTAssertEqual(feature.intervals.map(\.start), [6, 1, 11])
+    }
+
+    /// STR-LANDING 6: `order()` takes the rule of `join`.
+    func testCase6OrderTakesTheRuleOfJoin() throws {
+        let feature = try readFeature("order(complement(join(2..4,7..9)),12..14)", circular: false)
+        XCTExpectFailure("X1-4: the base keeps the inner join's written order inside order() too")
+        XCTAssertEqual(feature.intervals.map(\.start), [6, 1, 11])
+    }
+
+    // MARK: - X1-5: the GFF3 writer and the annotation database
+
+    /// STR-LANDING 7: the GFF3 rows of the minus CDS `complement(join(16..20,1..6))` with `/codon_start=2`, in stored
+    /// order. In reading order 1..6 comes first with phase 1, then 16..20 with phase (1 - 6) mod 3 = 1.
+    @MainActor
+    func testCase7TheGFF3PhasesOfAMinusCDSAcrossTheOriginFollowItsReadingOrder() async throws {
+        let cds = try readFeature(
+            "complement(join(16..20,1..6))", key: "CDS", qualifiers: ["/codon_start=2"], circular: true
+        )
+        let rows = try await gff3Rows(cds)
+        XCTAssertEqual(rows.map(\.span), ["16..20", "1..6"])
+        XCTExpectFailure("X1-5: the base takes 16..20 as the 5' part and writes 1..6 with phase 2")
+        XCTAssertEqual(rows.map(\.phase), ["1", "1"])
+    }
+
+    /// STR-LANDING 8: the BED12 row of `complement(join(15..20,1..6))` keeps ascending blocks, as BED12 asks, and the
+    /// annotation built from that row has its parts in the order the reader stores them, with the phase on 1..6.
+    @MainActor
+    func testCase8TheDatabaseRowOfAMinusCDSAcrossTheOriginReloadsInStoredOrder() async throws {
+        let url = try writeRecord(
+            "complement(join(15..20,1..6))", key: "CDS", qualifiers: ["/codon_start=2"], circular: true
+        )
+        let fields = try await bedFields(of: url)
+        XCTAssertEqual(fields[10...11], ["6,6,", "0,14,"])
+        let reloaded = record(from: fields).toAnnotation()
+        XCTExpectFailure("X1-5: the base reloads the blocks ascending, 1..6 then 15..20, and puts the phase on 15..20")
+        XCTAssertEqual(reloaded.intervals.map(Self.describe), ["14..20 phase -", "0..6 phase 1"])
+    }
+
+    // MARK: - Pins: plain passes at the base, moved by no lane
+
+    /// Rounds 3 and 4 of lane STR swapped the first pair. The GFF3 writer keeps the stored order.
+    @MainActor
+    func testPinGFF3RowsKeepTheStoredOrder() async throws {
+        let written = try readFeature("join(complement(15..18),complement(2..5))", circular: true)
+        let plusOrder = try readFeature("complement(join(2..5,15..18))", circular: true)
+        let writtenRows = try await gff3Rows(written)
+        let plusOrderRows = try await gff3Rows(plusOrder)
+        XCTAssertEqual(writtenRows.map(\.span), ["15..18", "2..5"])
+        XCTAssertEqual(plusOrderRows.map(\.span), ["2..5", "15..18"])
+    }
+
+    /// The GFF3 phases of a CDS that does not cross the origin, on either strand.
+    @MainActor
+    func testPinGFF3PhasesOfAnUnwrappedCDS() async throws {
+        let minus = try readFeature(
+            "complement(join(2..5,8..14))", key: "CDS", qualifiers: ["/codon_start=2"], circular: false
+        )
+        let plus = try readFeature("join(2..5,8..14)", key: "CDS", qualifiers: ["/codon_start=3"], circular: false)
+        let minusRows = try await gff3Rows(minus)
+        let plusRows = try await gff3Rows(plus)
+        XCTAssertEqual(minusRows.map { "\($0.span) phase \($0.phase)" }, ["2..5 phase 0", "8..14 phase 1"])
+        XCTAssertEqual(plusRows.map { "\($0.span) phase \($0.phase)" }, ["2..5 phase 2", "8..14 phase 1"])
+    }
+
+    /// `join(complement(2..5),complement(2..7))` imports as the blocks 2..5 and 6..7. Round 4 reversed the parts
+    /// before the import's start sort, which changed this row (Codex round 4).
+    @MainActor
+    func testPinTiedBlocksKeepTheirDatabaseGeometry() async throws {
+        let url = try writeRecord("join(complement(2..5),complement(2..7))", circular: false)
+        let fields = try await bedFields(of: url)
+        XCTAssertEqual(fields[1...2], ["1", "7"])
+        XCTAssertEqual(fields[9...11], ["2", "4,2,", "0,4,"])
+        XCTAssertEqual(record(from: fields).toAnnotation().intervals.map(Self.describe), ["1..5 phase -", "5..7 phase -"])
+    }
+
+    /// The base reads `join(complement(15..18),complement(2..5))` right: RC(15..18) then RC(2..5), and as a CDS, VM.
+    func testPinAJoinOfComplementedPartsReadsInItsWrittenOrder() throws {
+        let cds = try readFeature(
+            "join(complement(15..18),complement(2..5))", key: "CDS", qualifiers: ["/codon_start=1"], circular: true
+        )
+        XCTAssertEqual(cds.intervals.map(\.phase), [0, nil])
+        XCTAssertEqual(extract(cds, from: Self.circular, reverseComplement: true, concatenate: true), "GTAATGAA")
+        XCTAssertEqual(translate(cds, from: Self.circular), "VM")
+    }
+
+    /// Lane STR's landed result, read from GenBank: `complement(join(16..20,1..5))` unturned reads the plus strand
+    /// across the origin, 16..20 then 1..5.
+    func testPinAnUnturnedMinusJoinAcrossTheOriginReadsThePlusStrand() throws {
+        let feature = try readFeature("complement(join(16..20,1..5))", circular: true)
+        XCTAssertEqual(extract(feature, from: Self.circular, reverseComplement: false, concatenate: true), "TACCATTTCA")
+    }
+
+    // MARK: - Helpers
+
+    private static func bases(_ sequence: String, _ start: Int, _ end: Int) -> String? {
+        guard start >= 0, start <= end, end <= sequence.count else { return nil }
+        return String(sequence.dropFirst(start).prefix(end - start))
+    }
+
+    private static func describe(_ interval: AnnotationInterval) -> String {
+        "\(interval.start)..\(interval.end) phase \(interval.phase.map(String.init) ?? "-")"
+    }
+
+    private func extract(
+        _ feature: SequenceAnnotation, from sequence: String, reverseComplement: Bool, concatenate: Bool, flanks: Int = 0
+    ) -> String? {
+        let request = ExtractionRequest(
+            source: .annotation(feature), flank5Prime: flanks, flank3Prime: flanks,
+            reverseComplement: reverseComplement, concatenateExons: concatenate
+        )
+        return try? SequenceExtractor.extract(
+            request: request,
+            sequenceProvider: { _, start, end in Self.bases(sequence, start, end) },
+            chromosomeLength: sequence.count
+        ).nucleotideSequence
+    }
+
+    private func translate(_ cds: SequenceAnnotation, from sequence: String) -> String? {
+        TranslationEngine.translateCDS(
+            annotation: cds, sequenceProvider: { start, end in Self.bases(sequence, start, end) }
+        )?.protein
+    }
+
+    /// Writes a one-feature GenBank record over `circular` or `linear` and returns its file.
+    private func writeRecord(
+        _ location: String, key: String = "mRNA", qualifiers: [String] = [], circular: Bool
+    ) throws -> URL {
+        let sequence = circular ? Self.circular : Self.linear
+        let name = circular ? "CIRC" : "LIN"
+        let topology = circular ? "circular" : "linear  "
+        var lines = [
+            "LOCUS       \(name)                    \(sequence.count) bp    DNA     \(topology) UNK 01-JAN-2024",
+            "DEFINITION  GenBank location model fixture.",
+            "ACCESSION   \(name)",
+            "VERSION     \(name).1",
+            "FEATURES             Location/Qualifiers",
+            "     source          1..\(sequence.count)",
+            "                     /organism=\"synthetic construct\"",
+            "     " + key.padding(toLength: 16, withPad: " ", startingAt: 0) + location,
+            "                     /gene=\"part\"",
+        ]
+        lines += qualifiers.map { "                     " + $0 }
+        lines += ["ORIGIN", "        1 \(sequence.lowercased())", "//", ""]
+        let url = folder.appendingPathComponent("\(UUID().uuidString).gb")
+        try lines.joined(separator: "\n").write(to: url, atomically: true, encoding: .utf8)
+        return url
+    }
+
+    private func readFeature(
+        _ location: String, key: String = "mRNA", qualifiers: [String] = [], circular: Bool
+    ) throws -> SequenceAnnotation {
+        let url = try writeRecord(location, key: key, qualifiers: qualifiers, circular: circular)
+        let record = try XCTUnwrap(try GenBankReader(url: url).readAllSync().first)
+        XCTAssertEqual(record.locus.topology, circular ? .circular : .linear)
+        return try XCTUnwrap(record.annotations.first { $0.type != .source })
+    }
+
+    @MainActor
+    private func gff3Rows(_ feature: SequenceAnnotation) async throws -> [(span: String, phase: String)] {
+        let url = folder.appendingPathComponent("\(UUID().uuidString).gff3")
+        try await GFF3Writer.write([feature], to: url)
+        return try String(contentsOf: url, encoding: .utf8)
+            .split(separator: "\n")
+            .filter { !$0.hasPrefix("#") }
+            .map { $0.split(separator: "\t", omittingEmptySubsequences: false) }
+            .filter { $0.count >= 9 }
+            .map { (span: "\($0[3])..\($0[4])", phase: String($0[7])) }
+    }
+
+    /// The BED12 row the bundle import writes for the record's one feature (the source feature is skipped).
+    @MainActor
+    private func bedFields(of genBank: URL) async throws -> [String] {
+        let bed = folder.appendingPathComponent("\(UUID().uuidString).bed")
+        _ = try await NativeBundleBuilder().convertGenBankToBED(from: genBank, to: bed)
+        let rows = try String(contentsOf: bed, encoding: .utf8).split(separator: "\n").filter { !$0.hasPrefix("#") }
+        XCTAssertEqual(rows.count, 1)
+        let fields = try XCTUnwrap(rows.first).split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
+        XCTAssertEqual(fields.count, 14)
+        return fields
+    }
+
+    /// A database record built from the columns of a BED12 row.
+    private func record(from fields: [String]) -> AnnotationDatabaseRecord {
+        AnnotationDatabaseRecord(
+            name: fields[3], type: fields[12], chromosome: fields[0],
+            start: Int(fields[1]) ?? -1, end: Int(fields[2]) ?? -1, strand: fields[5], attributes: fields[13],
+            blockCount: Int(fields[9]), blockSizes: fields[10], blockStarts: fields[11]
+        )
+    }
+}
