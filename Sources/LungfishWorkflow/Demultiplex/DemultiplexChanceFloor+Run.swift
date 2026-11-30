@@ -136,6 +136,8 @@ extension DemultiplexChanceFloor {
     /// The chance that a read of random bases matches one of `lines`, a union bound over the lines. Each side of a
     /// linked line must match, an `N` is a wildcard, and cutadapt allows `floor(errorRate x bases)` errors a side.
     /// With a `composition`, a `^`-anchored side takes the share of each base at each read position in place of 1/4.
+    /// With none, each side's chance is worked out once and kept (`uniformSideChance`), since preflight sums a kit's share
+    /// several times a run and the distance lines of a pair repeat its two sides (QA-DEMUX-CHANCE-MEMO).
     static func chanceProbability(
         ofLines lines: [String], errorRate: Double, allowsIndels: Bool, composition: [[Double]]? = nil
     ) -> Double {
@@ -144,22 +146,33 @@ extension DemultiplexChanceFloor {
             let spec = line.split(separator: ";", maxSplits: 1).first.map(String.init) ?? line
             var probability = 1.0
             for side in spec.components(separatedBy: "...") {
-                let anchoredStart = side.hasPrefix("^")
-                let anchoredEnd = side.hasSuffix("$")
-                let text = side.replacingOccurrences(of: "\\{[0-9]+\\}", with: "", options: .regularExpression)
-                var bases = text.uppercased().compactMap { "ACGT".firstIndex(of: $0).map { UInt8("ACGT".distance(from: "ACGT".startIndex, to: $0)) } }
-                if anchoredEnd && !anchoredStart { bases.reverse() }
-                let errors = Int((errorRate * Double(bases.count)).rounded(.down))
-                let anchored = anchoredMatchProbability(
-                    bases, errors: errors, allowsIndels: allowsIndels,
-                    composition: anchoredStart && !anchoredEnd ? composition : nil
-                )
-                // A side anchored at neither end may start anywhere in a read, bounded at 300 starts.
-                probability *= anchoredStart || anchoredEnd ? anchored : min(1, 300 * anchored)
+                guard composition == nil else {
+                    probability *= sideChance(side, errorRate: errorRate, allowsIndels: allowsIndels, composition: composition)
+                    continue
+                }
+                probability *= uniformSideChance("\(errorRate.bitPattern)|\(allowsIndels)|\(side)") {
+                    sideChance(side, errorRate: errorRate, allowsIndels: allowsIndels, composition: nil)
+                }
             }
             total += probability
         }
         return min(1, total)
+    }
+
+    /// The chance that a read matches one side of a cutadapt line, `floor(errorRate x bases)` errors allowed.
+    private static func sideChance(_ side: String, errorRate: Double, allowsIndels: Bool, composition: [[Double]]?) -> Double {
+        let anchoredStart = side.hasPrefix("^")
+        let anchoredEnd = side.hasSuffix("$")
+        let text = side.replacingOccurrences(of: "\\{[0-9]+\\}", with: "", options: .regularExpression)
+        var bases = text.uppercased().compactMap { "ACGT".firstIndex(of: $0).map { UInt8("ACGT".distance(from: "ACGT".startIndex, to: $0)) } }
+        if anchoredEnd && !anchoredStart { bases.reverse() }
+        let errors = Int((errorRate * Double(bases.count)).rounded(.down))
+        let anchored = anchoredMatchProbability(
+            bases, errors: errors, allowsIndels: allowsIndels,
+            composition: anchoredStart && !anchoredEnd ? composition : nil
+        )
+        // A side anchored at neither end may start anywhere in a read, bounded at 300 starts.
+        return anchoredStart || anchoredEnd ? anchored : min(1, 300 * anchored)
     }
 
     /// The share of `base` at read position `position`, a quarter where the composition does not reach.

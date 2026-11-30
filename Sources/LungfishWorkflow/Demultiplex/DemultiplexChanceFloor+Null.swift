@@ -180,6 +180,22 @@ extension DemultiplexChanceFloor {
         return 0
     }
 
+    /// Each side's chance on random bases, keyed by the error rate's bits, the indel rule and the side's text, kept for the
+    /// process as `decoyIndexCache` is, and the count of sides worked out rather than read here, which tests read
+    /// (QA-DEMUX-CHANCE-MEMO).
+    static let uniformSideChances = Mutex<(chances: [String: Double], workedOut: Int)>((chances: [:], workedOut: 0))
+
+    /// The kept chance of the side `key` names, or the one `compute` works out, which is then kept.
+    static func uniformSideChance(_ key: String, compute: () -> Double) -> Double {
+        if let kept = uniformSideChances.withLock({ $0.chances[key] }) { return kept }
+        let chance = compute()
+        uniformSideChances.withLock { state in
+            state.chances[key] = chance
+            state.workedOut += 1
+        }
+        return chance
+    }
+
     private static let decoyIndexCache = Mutex<[String: DecoyIndex]>([:])
 
     /// The decoys of the kit of `patterns`, built once a kit and kept, or nil when the kit cannot measure a margin (item 6):
