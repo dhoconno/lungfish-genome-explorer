@@ -304,13 +304,6 @@ extension AnnotationDatabase {
         chromosomeSizes: [(String, Int64)]? = nil,
         buildPlan: AnnotationDatabaseBuildPlan
     ) async throws -> Int {
-        let chromSizeMap: [String: Int64]?
-        if let sizes = chromosomeSizes {
-            chromSizeMap = try AnnotationDatabase.uniqueChromosomeSizeMap(sizes)
-        } else {
-            chromSizeMap = nil
-        }
-
         // Transcript-level types whose children get aggregated into blocks
         let transcriptTypes: Set<String> = [
             "mRNA", "transcript", "lnc_RNA", "Lnc_RNA", "rRNA", "tRNA", "snRNA", "snoRNA",
@@ -405,6 +398,11 @@ extension AnnotationDatabase {
         }
 
         dbLogger.info("createFromGFF3: Parsed \(allFeatures.count) features from \(gffURL.lastPathComponent)")
+
+        // The sizes are checked once the lines are read, so a repeated name refuses only a file with a feature on it.
+        let chromSizeMap = try chromosomeSizes.map {
+            try AnnotationDatabase.uniqueChromosomeSizeMap($0, seqids: Set(allFeatures.map(\.seqid)))
+        }
 
         let stagingURL = SQLiteDatabasePublication.stagingURL(for: outputURL)
         defer { SQLiteDatabasePublication.removeDatabase(at: stagingURL) }

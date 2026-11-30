@@ -319,12 +319,13 @@ public enum AnnotationDatabaseError: Error, LocalizedError, Sendable {
 
 extension AnnotationDatabase {
     /// The length of each sequence keyed by its name. A bundle built before the import refused repeated
-    /// names can hold one name twice, and the first such name throws
-    /// ``AnnotationDatabaseError/duplicateSequenceName(_:)`` before anything is written.
-    static func uniqueChromosomeSizeMap(_ sizes: [(String, Int64)]) throws -> [String: Int64] {
+    /// names can hold one name twice. The first such name that `seqids` uses throws
+    /// ``AnnotationDatabaseError/duplicateSequenceName(_:)`` before anything is written. A name no line uses
+    /// passes, since a feature on another sequence has one sequence to sit on (REPEATED-NAME-REFUSAL-WORDS d).
+    static func uniqueChromosomeSizeMap(_ sizes: [(String, Int64)], seqids: Set<String>) throws -> [String: Int64] {
         var map: [String: Int64] = [:]
         for (name, length) in sizes {
-            if map.updateValue(length, forKey: name) != nil {
+            if map.updateValue(length, forKey: name) != nil, seqids.contains(name) {
                 throw AnnotationDatabaseError.duplicateSequenceName(name)
             }
         }
