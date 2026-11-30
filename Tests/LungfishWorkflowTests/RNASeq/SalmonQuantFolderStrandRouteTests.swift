@@ -103,4 +103,19 @@ final class SalmonQuantFolderStrandRouteTests: XCTestCase {
             XCTAssertEqual(error as? RNASeqImportError, .routesDiffer("library strand set by salmon's -l"))
         }
     }
+
+    /// LGE runs salmon with -l A, so a run whose samples detected two strands is the common case. The adopted run's record
+    /// names the samples of each strand, as the import's record does, and not only the detected types (W9-2 review SF1).
+    /// Red before the fix, where the facts the adoption copies into the route's settings leave the warning out.
+    func testAnAdoptedRunOfTwoDetectedStrandsCarriesTheWarning() throws {
+        let first = try Self.copy("SRR896663", as: "S1", into: root)
+        let stranded = try Self.copy("SRR896663", as: "S2", into: root, replacing: "\"IU\"", with: "\"ISR\"")
+        let third = try Self.copy("SRR896663", as: "S3", into: root)
+        let folders = try [first, stranded, third].map { try SalmonQuantFolderReader.read(folder: $0) }
+        let route = try SalmonQuantFolderReader.route(folders, tx2geneName: nil)
+        let facts = try ExecutorRunAdoption.salmonRunFacts(folders, salmon: route)
+        XCTAssertEqual(facts["detectedLibraryType"], "ISR and IU")
+        XCTAssertNotNil(facts["libraryStrandWarning"], "the adopted run's record names the samples of each strand")
+        XCTAssertEqual(facts["libraryStrandWarning"], route.settings["libraryStrandWarning"])
+    }
 }
