@@ -80,7 +80,7 @@ final class FullLengthONTMHCCheckpointReuseStepArgvTests: XCTestCase {
     /// The step the pipeline records when the run reuses the checkpoint.
     private func reuseStep(_ run: Run) -> FullLengthONTMHCProvenanceStep {
         FullLengthONTMHCGenotypingPipeline().sampleCheckpointReuseStep(
-            checkpointURL: run.checkpoint, result: run.result
+            checkpointURL: run.checkpoint, request: run.request, result: run.result
         )
     }
 

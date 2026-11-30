@@ -111,6 +111,7 @@ extension FullLengthONTMHCGenotypingPipeline {
                 prepSteps: steps,
                 reuseStep: sampleCheckpointReuseStep(
                     checkpointURL: checkpoint.url,
+                    request: request,
                     result: checkpoint.result
                 )
             )

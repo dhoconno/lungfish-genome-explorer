@@ -439,8 +439,11 @@ extension FullLengthONTMHCGenotypingPipeline {
         }
     }
 
+    /// The step a run records for a sample it did not compute again. Its argv is the command that ran, which the CLI
+    /// reads, and the saved checkpoint is an input of the step, as a file it took.
     internal func sampleCheckpointReuseStep(
         checkpointURL: URL,
+        request: FullLengthONTMHCGenotypingRunRequest,
         result: FullLengthONTMHCSampleResult
     ) -> FullLengthONTMHCProvenanceStep {
         let completedAt = Date()
@@ -451,15 +454,7 @@ extension FullLengthONTMHCGenotypingPipeline {
         return FullLengthONTMHCProvenanceStep(
             toolName: "lungfish full-length ONT MHC sample checkpoint reuse",
             toolVersion: WorkflowRun.currentAppVersion,
-            argv: [
-                CLICommandIdentity.executableName,
-                "fastq",
-                "full-length-ont-mhc-genotype",
-                "reuse-sample-checkpoint",
-                result.sample,
-                "--checkpoint",
-                checkpointURL.path,
-            ],
+            argv: request.argv,
             inputs: [checkpointURL],
             outputs: outputs,
             exitStatus: 0,
