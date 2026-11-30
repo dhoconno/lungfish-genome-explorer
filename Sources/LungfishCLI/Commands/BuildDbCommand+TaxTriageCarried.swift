@@ -44,11 +44,8 @@ extension BuildDbCommand.TaxTriageSubcommand {
             guard !samples.isEmpty else { return nil }
             let carried = try earlier.fetchRows(samples: samples)
 
-            var accessionMap: [TaxTriageAccessionEntry] = []
-            var organisms = Set<String>()
-            for row in carried where organisms.insert("\(row.sample)\t\(row.organism)").inserted {
-                accessionMap += (try? earlier.fetchAccessions(sample: row.sample, organism: row.organism)) ?? []
-            }
+            // Every entry of a carried sample, since a gcfmap name can differ from the name of its row.
+            let accessionMap = samples.flatMap { (try? earlier.fetchAccessions(sample: $0)) ?? [] }
             let metadata = (try? earlier.fetchMetadata()) ?? [:]
             let fitted: [String]
             if metadata[TaxTriageDatabase.fittedBAMSamplesMetadataKey] != nil {

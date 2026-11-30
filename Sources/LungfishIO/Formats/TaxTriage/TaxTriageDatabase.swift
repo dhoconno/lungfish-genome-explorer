@@ -693,6 +693,33 @@ public final class TaxTriageDatabase: @unchecked Sendable {
         return results
     }
 
+    /// Returns every accession entry of a sample, whatever organism name its gcfmap line used, ordered by organism and
+    /// accession. A gcfmap name can differ from the name of its row, as a strain's does from its species', so a rebuild
+    /// that keeps a sample's rows keeps its entries through this (TT-CARRIED-ACCESSION-BY-EXACT-NAME).
+    public func fetchAccessions(sample: String) throws -> [TaxTriageAccessionEntry] {
+        guard let db else { throw TaxTriageDatabaseError.queryFailed("Database not open") }
+
+        let sql = "SELECT sample, organism, accession, description FROM accession_map WHERE sample = ? ORDER BY organism, accession"
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
+            throw TaxTriageDatabaseError.queryFailed(String(cString: sqlite3_errmsg(db)))
+        }
+        defer { sqlite3_finalize(stmt) }
+        ttBindText(stmt, 1, sample)
+
+        var results: [TaxTriageAccessionEntry] = []
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            let desc: String? = sqlite3_column_type(stmt, 3) == SQLITE_NULL ? nil : String(cString: sqlite3_column_text(stmt, 3))
+            results.append(TaxTriageAccessionEntry(
+                sample: String(cString: sqlite3_column_text(stmt, 0)),
+                organism: String(cString: sqlite3_column_text(stmt, 1)),
+                accession: String(cString: sqlite3_column_text(stmt, 2)),
+                description: desc
+            ))
+        }
+        return results
+    }
+
     // MARK: - Private Helpers
 
     private func countRows(
