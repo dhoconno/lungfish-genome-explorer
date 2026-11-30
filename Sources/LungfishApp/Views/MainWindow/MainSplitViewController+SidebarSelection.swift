@@ -233,6 +233,7 @@ extension MainSplitViewController: SidebarSelectionDelegate {
                     self.invalidateDisplayRequest()
                     self.cancelFASTQLoadIfNeeded(hideProgress: true, reason: "selection cleared")
                     self.viewerController.clearViewport(statusMessage: "No sequence selected")
+                    self.inspectorController.beginViewMemoryVisit(for: nil) // nothing shows, so no item keeps a pick
                     self.inspectorController.clearSelection()
                 }
             }
@@ -265,6 +266,7 @@ extension MainSplitViewController: SidebarSelectionDelegate {
                     self.invalidateDisplayRequest()
                     self.cancelFASTQLoadIfNeeded(hideProgress: true, reason: "multi-select containers only")
                     self.viewerController.clearViewport(statusMessage: "No sequence selected")
+                    self.inspectorController.beginViewMemoryVisit(for: nil) // nothing shows, so no item keeps a pick
                     self.inspectorController.clearSelection()
                     return
                 }

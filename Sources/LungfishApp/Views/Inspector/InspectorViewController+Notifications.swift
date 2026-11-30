@@ -30,7 +30,8 @@ extension InspectorViewController {
             activeContentSelectionIdentity = nil
             selectedFASTQMetadataTargetBundleURLs = []
             clearTransientSelectionState()
-            beginViewMemoryVisit(for: nil) // nothing shows, so no item keeps a pick made now (VS U7)
+            // The visit ends at MainSplit's debounced clear, not here: a deselect and reselect of one row keeps it
+            // (INSP-NIL-VISIT-AFTER-EMPTY-SELECTION-CHURN).
             return
         }
 
@@ -38,7 +39,7 @@ extension InspectorViewController {
         activeContentSelectionIdentity = notification.userInfo?[NotificationUserInfoKey.contentSelectionIdentity]
             as? ContentSelectionIdentity
         let selectedItems = notification.userInfo?["items"] as? [SidebarItem] ?? [item]
-        // A rescan posts no selection and then the same row with no new display, so the row's visit begins again (VS U7).
+        // A row noticed while no visit is live, as after a cleared selection, begins its visit before the display (VS U7).
         if viewModel.viewMemoryVisit == nil, selectedItems.count == 1, item.userInfo["documentID"] == nil {
             beginViewMemoryVisit(for: item.url)
         }
