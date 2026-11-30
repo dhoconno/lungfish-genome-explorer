@@ -162,7 +162,13 @@ extension DemultiplexingPipeline {
         /// the files of later shards are appended in shard order.
         func addReadIDs(shard shardIndex: Int, of name: String) throws {
             let source = ExactBareReadIDWriter.fileURL(in: shardDirectory(for: shardIndex, root: idRoot), sample: name)
-            guard fm.fileExists(atPath: source.path) else { return }
+            // Each caller joins a name only when its count is above 0, and the pass writes an ID for every read it
+            // counts, so a missing file is a fault and stops the run in words (DEMUXSPLIT-ADDREADIDS-SILENT-SKIP).
+            guard fm.fileExists(atPath: source.path) else {
+                throw DemultiplexError.bundleCreationFailed(
+                    barcode: name, underlying: "the split counted its reads but wrote no list of their IDs"
+                )
+            }
             let destination = try bundleURL(for: name).appendingPathComponent("read-ids.txt")
             if namesWithReadIDs.contains(name) {
                 try appendFile(source, to: destination)
