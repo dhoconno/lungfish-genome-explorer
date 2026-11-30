@@ -87,10 +87,11 @@ public enum ScientificTableWriterError: LocalizedError, Equatable {
 
 /// Type-preserving writer shared by scientific list exports.
 ///
-/// Text beginning with an Excel formula prefix is apostrophe-protected in CSV/TSV.
+/// Text beginning with an Excel formula prefix is apostrophe-protected in CSV/TSV, except a cell that is exactly `+`
+/// or `-`, which starts no formula and is written plain (a Strand column). No column is exempt by name.
 /// XLSX uses explicit inline-string cells and therefore retains the unmodified text.
 public enum ScientificTableWriter {
-    public static let formulaTextPolicy = "CSV/TSV prefixes formula-like text with an apostrophe; XLSX stores all text as inline strings"
+    public static let formulaTextPolicy = "CSV/TSV prefixes formula-like text with an apostrophe, except a cell that is exactly + or -; XLSX stores all text as inline strings"
     public static let missingValuePolicy = "Missing values are empty fields/cells"
     public static let numericPolicy = "Typed integers and finite doubles are written without grouping or display rounding; textual identifiers remain text"
 
@@ -200,6 +201,7 @@ public enum ScientificTableWriter {
     }
 
     private static func protectFormulaText(_ value: String) -> String {
+        if value == "+" || value == "-" { return value }
         let dangerous = CharacterSet(charactersIn: "=+-@\t\r")
         let inspected = value.drop(while: { $0 == " " })
         guard let first = inspected.unicodeScalars.first, dangerous.contains(first) else { return value }

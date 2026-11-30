@@ -32,13 +32,13 @@ final class AnnotationTableExportPinTests: XCTestCase {
         XCTAssertEqual(snapshot.rowIdentities, ["genes:1", "genes:2"])
         try assertDelimited(snapshot, csv: """
         Name,Type,Chromosome,Start (0-based),"End (0-based, exclusive)",Size (bp),Strand,Track,product,note
-        orf1ab,gene,NC_045512.2,265,21555,21290,'+,Genes,ORF1ab polyprotein,'=SUM(A1)
-        S,CDS,NC_045512.2,21562,25384,3822,'-,genes,"surface, glycoprotein",
+        orf1ab,gene,NC_045512.2,265,21555,21290,+,Genes,ORF1ab polyprotein,'=SUM(A1)
+        S,CDS,NC_045512.2,21562,25384,3822,-,genes,"surface, glycoprotein",
 
         """, tsv: """
         Name\tType\tChromosome\tStart (0-based)\tEnd (0-based, exclusive)\tSize (bp)\tStrand\tTrack\tproduct\tnote
-        orf1ab\tgene\tNC_045512.2\t265\t21555\t21290\t'+\tGenes\tORF1ab polyprotein\t'=SUM(A1)
-        S\tCDS\tNC_045512.2\t21562\t25384\t3822\t'-\tgenes\tsurface, glycoprotein\t
+        orf1ab\tgene\tNC_045512.2\t265\t21555\t21290\t+\tGenes\tORF1ab polyprotein\t'=SUM(A1)
+        S\tCDS\tNC_045512.2\t21562\t25384\t3822\t-\tgenes\tsurface, glycoprotein\t
 
         """)
         try assertWorkbookAndJSON(snapshot)
