@@ -144,8 +144,11 @@ final class ExtractReadsPlaceholderAlignmentRefusalTests: XCTestCase {
         XCTAssertFalse(words.contains("reads.fastq"), "the words name no file that every bundle holds: \(words)")
     }
 
-    /// Control (BIO 3): the same two selections over the alignment of reads whose scores were measured are not refused. The BAM
-    /// has two bytes, so each run ends in the tool's own words, never in the refusal's.
+    /// Control (BIO 3, W14-2 FLUIDIGM-MEASURED-CONTROL-ENDS-ANYWHERE): the same two selections over the alignment of reads whose
+    /// scores were measured are not refused, and each run reaches its stager, the step that runs samtools. The stagers are
+    /// stand-ins that note the call and stop, so a run that ends for another reason before them (a refusal, a missing file, a
+    /// failed contig check) is told from one that reached the tool. The form before this one passed for any ending but the
+    /// refusal's words.
     func testTheEvidenceRouteDoesNotRefuseTheAlignmentOfMeasuredReads() async throws {
         let root = try TestTempDirectory.make(prefix: "ExtractEvidenceMeasuredBAM")
         defer { TestTempDirectory.cleanup(root) }
@@ -155,11 +158,36 @@ final class ExtractReadsPlaceholderAlignmentRefusalTests: XCTestCase {
         let ids = try makeReadNames(in: root)
 
         for (name, selection) in appSelections(ids: ids) {
-            let failure = try await runTheAppsArgv(selection, bam: bam, index: index, root: root)
-            if let error = failure {
-                let words = ExtractReadsSubcommand.message(for: error)
-                XCTAssertFalse(words.contains("built from sequence counts"), "\(name): reads with measured scores are not refused: \(words)")
+            let invocation = AlignmentReadExtractionInvocation(
+                alignmentURL: bam, indexURL: index, decodingReferenceURL: nil, selection: selection,
+                readsName: "out", outputURL: root.appendingPathComponent("out.lungfishfastq")
+            )
+            let reached = StagerLog()
+            var stages = ExtractReadsEvidenceStages()
+            stages.header = { _ in "@SQ\tSN:chr1\tLN:1000\n" }
+            stages.region = { _ in
+                await reached.add("region")
+                throw ReachedTheStager()
             }
+            stages.sources = { _, _, _ in
+                await reached.add("sources")
+                throw ReachedTheStager()
+            }
+            stages.alignment = { _, _, _ in
+                await reached.add("alignment")
+                throw ReachedTheStager()
+            }
+            do {
+                _ = try await ExtractReadsSubcommand.extractEvidence(invocation, stages: stages)
+                XCTFail("\(name): the stand-in stager stops the run, so it cannot end without an error")
+            } catch is ReachedTheStager {
+                // The run passed the refusal check, the hashing and the contig check, and reached its stager.
+            } catch {
+                XCTFail("\(name): the run ended before its stager: \(ExtractReadsSubcommand.message(for: error))")
+            }
+            let stager = name == "by region" ? "region" : "alignment"
+            let calls = await reached.names
+            XCTAssertEqual(calls, [stager], "\(name): the run reaches its stager once")
         }
     }
 
@@ -516,3 +544,15 @@ final class ExtractReadsPlaceholderAlignmentRefusalTests: XCTestCase {
         return bam
     }
 }
+
+/// The stagers that a run on measured reads reached, in order (the control of FLUIDIGM-MEASURED-CONTROL-ENDS-ANYWHERE).
+private actor StagerLog {
+    private(set) var names: [String] = []
+
+    func add(_ name: String) {
+        names.append(name)
+    }
+}
+
+/// What a stand-in stager throws to stop a run that reached it.
+private struct ReachedTheStager: Error {}
