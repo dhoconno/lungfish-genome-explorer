@@ -63,4 +63,32 @@ extension ViewSwitchViewStateTests {
         try await show(fixture, in: harness, driver: driver)
         return harness
     }
+
+    /// The annotation filter text and the visible types enable Reset View while they differ from their defaults, and
+    /// Reset View returns them and turns the item off (VS-RESET-DIM-ON-FILTERS).
+    func testResetViewIsEnabledWhileAnAnnotationFilterDiffersFromItsDefault() async throws {
+        let driver = ReferenceViewStateDriver(route: .reference)
+        let (fixture, _) = try await fixtures(for: driver)
+        let harness = try ViewSwitchWindowHarness()
+        defer { harness.close() }
+        harness.keepViews(in: loadedStore())
+        try await show(fixture, in: harness, driver: driver)
+        let inspector = harness.split.inspectorController!
+        let annotations = inspector.viewModel.annotationSectionViewModel
+        XCTAssertFalse(inspector.openViewDiffersFromItsStart, "a first visit shows its starting view")
+
+        annotations.filterText = "orf"
+        annotations.notifyFilterChanged()
+        XCTAssertTrue(inspector.openViewDiffersFromItsStart, "the annotation filter text enables the item")
+        chooseResetView(in: harness)
+        XCTAssertEqual(annotations.filterText, "", "Reset View clears the filter text")
+        XCTAssertFalse(inspector.openViewDiffersFromItsStart, "Reset View disables the item")
+
+        annotations.visibleTypes = [.gene]
+        annotations.notifyFilterChanged()
+        XCTAssertTrue(inspector.openViewDiffersFromItsStart, "the visible types enable the item")
+        chooseResetView(in: harness)
+        XCTAssertEqual(annotations.visibleTypes, Set(AnnotationType.allCases), "Reset View shows every type")
+        XCTAssertFalse(inspector.openViewDiffersFromItsStart, "Reset View disables the item")
+    }
 }
