@@ -26,7 +26,7 @@ final class AssembleProfileResolutionTests: XCTestCase {
 
     func testExplicitProfileWinsAndCarriesNoBasis() async throws {
         let url = try writeFASTQ(qualityCharacter: "(")
-        let resolved = await AssembleCommand.resolveProfile(tool: .flye, explicitProfile: "nano-hq", inputURL: url)
+        let resolved = await AssembleCommand.resolveProfile(tool: .flye, explicitProfile: "nano-hq", inputURLs: [url])
         XCTAssertEqual(resolved.profileID, "nano-hq")
         XCTAssertNil(resolved.basis)
     }
@@ -39,26 +39,26 @@ final class AssembleProfileResolutionTests: XCTestCase {
         let resolved = await AssembleCommand.resolveProfile(
             tool: .flye, explicitProfile: "nano-raw",
             explicitProfileBasis: "Nano Raw preselected: median read quality Q8 is below Q10",
-            inputURL: url)
+            inputURLs: [url])
         XCTAssertEqual(resolved.profileID, "nano-raw")
         XCTAssertEqual(resolved.basis, "Nano Raw preselected: median read quality Q8 is below Q10")
     }
 
     func testFlyeWithoutProfileAppliesTheReadQualityRule() async throws {
         let rawURL = try writeFASTQ(qualityCharacter: "(")
-        let raw = await AssembleCommand.resolveProfile(tool: .flye, explicitProfile: nil, inputURL: rawURL)
+        let raw = await AssembleCommand.resolveProfile(tool: .flye, explicitProfile: nil, inputURLs: [rawURL])
         XCTAssertEqual(raw.profileID, "nano-raw")
         XCTAssertEqual(raw.basis, "nano-raw preselected from median read quality Q7 from the first 12 reads")
 
         let hqURL = try writeFASTQ(qualityCharacter: "-", name: "hq.fastq")
-        let hq = await AssembleCommand.resolveProfile(tool: .flye, explicitProfile: nil, inputURL: hqURL)
+        let hq = await AssembleCommand.resolveProfile(tool: .flye, explicitProfile: nil, inputURLs: [hqURL])
         XCTAssertEqual(hq.profileID, "nano-hq")
         XCTAssertEqual(hq.basis, "nano-hq preselected from median read quality Q12 from the first 12 reads")
     }
 
     func testOtherAssemblersKeepTheirPipelineDefault() async throws {
         let url = try writeFASTQ(qualityCharacter: "(")
-        let resolved = await AssembleCommand.resolveProfile(tool: .spades, explicitProfile: nil, inputURL: url)
+        let resolved = await AssembleCommand.resolveProfile(tool: .spades, explicitProfile: nil, inputURLs: [url])
         XCTAssertNil(resolved.profileID)
         XCTAssertNil(resolved.basis)
     }

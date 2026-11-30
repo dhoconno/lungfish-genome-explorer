@@ -253,7 +253,7 @@ struct AssembleCommand: AsyncParsableCommand {
             tool: tool,
             explicitProfile: profile,
             explicitProfileBasis: profileBasis,
-            inputURL: inputURLs.first,
+            inputURLs: inputURLs,
             readType: resolvedReadType
         )
 
@@ -385,25 +385,25 @@ struct AssembleCommand: AsyncParsableCommand {
     /// `--profile-basis` gives one (the app passes the read-quality
     /// preselection its sheet made, so a window run records it too). Without one,
     /// Flye takes the same read-quality preselection the app's sheet makes
-    /// (Nano Raw under Q10, Nano HQ otherwise), measured on the ORIGINAL
-    /// input so an imported bundle's persisted statistics are used before
+    /// (Nano Raw under Q10, Nano HQ otherwise), measured on every ORIGINAL
+    /// input, the lowest quality setting the mode, so an imported bundle's persisted statistics are used before
     /// any reads are sampled. Other assemblers keep their pipeline defaults.
     static func resolveProfile(
         tool: AssemblyTool,
         explicitProfile: String?,
         explicitProfileBasis: String? = nil,
-        inputURL: URL?,
+        inputURLs: [URL],
         readType: AssemblyReadType? = nil
     ) async -> (profileID: String?, basis: String?) {
         if let explicitProfile {
             let basis = explicitProfileBasis?.trimmingCharacters(in: .whitespacesAndNewlines)
             return (explicitProfile, basis?.isEmpty == false ? basis : nil)
         }
-        guard tool == .flye, let inputURL else {
+        guard tool == .flye, !inputURLs.isEmpty else {
             return (nil, nil)
         }
-        let selection = await FlyeProfileSelector.select(forInputURL: inputURL, readType: readType)
-        return (selection.profileID, selection.provenanceBasis(appliedProfileID: nil))
+        let selected = await FlyeProfileSelector.select(forInputURLs: inputURLs, readType: readType)
+        return (selected.profileID, selected.basis)
     }
 
     static func parseExtraArgs(_ extraArgs: String, deprecatedAdvancedOptions: String) throws -> [String] {

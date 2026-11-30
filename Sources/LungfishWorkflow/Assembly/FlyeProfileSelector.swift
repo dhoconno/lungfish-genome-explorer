@@ -282,6 +282,34 @@ public enum FlyeProfileSelector {
         return selection(readQuality: nil, basis: .unavailable)
     }
 
+    /// The profile and its recorded basis for every input of a run (ruling BIO-c ASSEMBLY-FIRST-INPUT-ONLY). Each input is
+    /// measured as one input is, and the lowest read quality sets the mode, so Nano Raw applies when any input is under
+    /// Q10. With several inputs the basis names the input that set the mode and how many were measured. An input that
+    /// cannot be measured is named and sets nothing. A mode the read type fixes holds for every input.
+    public static func select(forInputURLs inputURLs: [URL], readType: AssemblyReadType?) async -> (profileID: String, basis: String) {
+        var measured: [(name: String, quality: Double, selection: FlyeProfileSelection)] = []
+        var unmeasured: [String] = []
+        var first: FlyeProfileSelection?
+        for url in inputURLs {
+            let one = await select(forInputURL: url, readType: readType)
+            if one.basis == .readType { return (one.profileID, one.provenanceBasis(appliedProfileID: nil)) }
+            first = first ?? one
+            if let quality = one.readQuality {
+                measured.append((url.lastPathComponent, quality, one))
+            } else {
+                unmeasured.append(url.lastPathComponent)
+            }
+        }
+        let lowest = measured.min { $0.quality < $1.quality }
+        let chosen = lowest?.selection ?? first ?? selection(readQuality: nil, basis: .unavailable)
+        var basis = chosen.provenanceBasis(appliedProfileID: nil)
+        if inputURLs.count > 1 {
+            if let lowest { basis += " in \(lowest.name)" + (measured.count > 1 ? ", the lowest of \(measured.count) inputs" : "") }
+            if !unmeasured.isEmpty { basis += ", and \(unmeasured.joined(separator: ", ")) could not be measured and set nothing" }
+        }
+        return (chosen.profileID, basis)
+    }
+
     /// Nano Raw for reads that carry no quality scores, the mode the read quality rule already gave them, so no
     /// result changes and only the words do (ruling BIO-c).
     private static let noQualityScoresSelection = FlyeProfileSelection(
