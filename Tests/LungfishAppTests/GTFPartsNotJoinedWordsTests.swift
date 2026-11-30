@@ -434,10 +434,17 @@ final class GTFPartsNotJoinedWordsTests: XCTestCase {
     private func reportsShown(by viewer: SequenceViewerView, _ route: (SequenceViewerView) -> Void) -> [FailureReport] {
         let recorder = WordsRecorder()
         let board = NSPasteboard.general
-        let before = board.string(forType: .string)
+        // Every item with the data of each of its types, so a clipboard that held an image or a file comes back whole.
+        let kept: [[(NSPasteboard.PasteboardType, Data)]] = (board.pasteboardItems ?? []).map { item in
+            item.types.compactMap { type in item.data(forType: type).map { (type, $0) } }
+        }
         defer {
             board.clearContents()
-            if let before { board.setString(before, forType: .string) }
+            _ = board.writeObjects(kept.map { entries -> NSPasteboardItem in
+                let item = NSPasteboardItem()
+                for (type, data) in entries { _ = item.setData(data, forType: type) }
+                return item
+            })
         }
         ViewerRefusalSeam.$presenter.withValue(recorder) { route(viewer) }
         return recorder.reports
