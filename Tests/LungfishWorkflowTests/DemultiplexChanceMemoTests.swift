@@ -57,21 +57,25 @@ final class DemultiplexChanceMemoTests: XCTestCase {
 
     /// The ruling's counter: a preflight's two sums, unit 1 then unit 2, work out each distinct side at most once, and a
     /// second preflight works out none. At the base every sum worked out every side of every line, 11,520 a sum here.
+    /// The error rate is one no other test uses, so the first sum has to work its sides out. A count that stayed 0 would
+    /// mean the kept numbers were never read, which a count of "at most" alone cannot tell (W12-6 review SF1).
     func testASecondSumOfTheKitWorksOutNoSide() async throws {
-        let patterns = try await truSeqLines(errorRate: 0.15)
+        let patterns = try await truSeqLines(errorRate: 0.1371)
         let lines = patterns.values.joined()
         let sides = Set(lines.flatMap { ($0.split(separator: ";", maxSplits: 1).first.map(String.init) ?? $0).components(separatedBy: "...") })
         XCTAssertEqual(lines.count, 5_760)
 
         let before = sidesWorkedOut
         for unit in [1, 2] {
-            XCTAssertFalse(DemultiplexChanceFloor.isSaturated(patterns: patterns, errorRate: 0.15, allowsIndels: true, unit: unit))
+            XCTAssertFalse(DemultiplexChanceFloor.isSaturated(patterns: patterns, errorRate: 0.1371, allowsIndels: true, unit: unit))
         }
-        XCTAssertLessThanOrEqual(sidesWorkedOut - before, sides.count, "each of the \(sides.count) sides once at most")
+        let firstSum = sidesWorkedOut - before
+        XCTAssertGreaterThan(firstSum, 0, "the first sum at a new error rate works sides out, so the kept numbers are in use")
+        XCTAssertLessThanOrEqual(firstSum, sides.count, "each of the \(sides.count) sides once at most")
 
         let warm = sidesWorkedOut
         for unit in [1, 2] {
-            XCTAssertFalse(DemultiplexChanceFloor.isSaturated(patterns: patterns, errorRate: 0.15, allowsIndels: true, unit: unit))
+            XCTAssertFalse(DemultiplexChanceFloor.isSaturated(patterns: patterns, errorRate: 0.1371, allowsIndels: true, unit: unit))
         }
         XCTAssertEqual(sidesWorkedOut - warm, 0, "a second preflight works nothing out")
     }
@@ -105,7 +109,8 @@ final class DemultiplexChanceMemoTests: XCTestCase {
                 for (index, unit) in [1, 2].enumerated() {
                     let setting = "indels \(indels), unit \(unit), pass \(pass)"
                     let share = DemultiplexChanceFloor.uniformKitShare(patterns: patterns, errorRate: 0.15, allowsIndels: indels, unit: unit)
-                    XCTAssertEqual(share, pinned.units[index].share, accuracy: 1e-15, setting)
+                    // Bit for bit: the pinned doubles are the base probe's shortest round-trip prints (W12-6 review SF1).
+                    XCTAssertEqual(share.bitPattern, pinned.units[index].share.bitPattern, setting)
                     XCTAssertFalse(DemultiplexChanceFloor.isSaturated(patterns: patterns, errorRate: 0.15, allowsIndels: indels, unit: unit))
                     let outcome = DemultiplexChanceFloor.evaluate(
                         patterns: patterns, counts: counts, readsSearched: 200_000, unassigned: 150_000, errorRate: 0.15,
