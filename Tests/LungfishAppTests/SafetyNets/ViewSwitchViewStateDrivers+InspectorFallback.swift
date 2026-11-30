@@ -107,4 +107,17 @@ extension ViewSwitchViewStateTests {
         XCTAssertEqual(shownTab(in: harness), .provenance, "the kept tab shows at once on the return")
         await assertShownTab(.provenance, in: harness, "the kept tab stays once the reference and the read land")
     }
+
+    /// In one visit the kept tab shows, a viewer pick sets Selected Item, and an alignment load's reconcile leaves
+    /// Selected Item on show (INSP-RECONCILE-SELECTED-TAB-REAPPLIES-KEPT-TAB).
+    func testReconcileAfterTheAppSetSelectedItemKeepsSelectedItem() {
+        let model = InspectorViewModel()
+        model.contentMode = .genomics
+        model.personTab = .provenance
+        model.reconcileSelectedTab()
+        XCTAssertEqual(model.selectedTab, .provenance, "the kept tab shows")
+        model.setAppTab(.selectedItem)
+        model.reconcileSelectedTab()
+        XCTAssertEqual(model.selectedTab, .selectedItem, "the reconcile does not move off the app's Selected Item")
+    }
 }
