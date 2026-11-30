@@ -278,6 +278,57 @@ final class SalmonIndexCacheTests: XCTestCase {
         XCTAssertTrue(said, "the second build says that it waits. Standard error held \(heard), and salmon had run \(ran)")
     }
 
+    // MARK: - The set's bytes (RNASEQ-INDEX-SET-BYTES-UNCHECKED)
+
+    /// Writes another base over the first one after the first header, so the file keeps its length and the size check of
+    /// `settled` passes. Only a hash tells it from the file the manifest names.
+    func changeOneBase(in url: URL) throws {
+        try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: url.path)
+        var data = try Data(contentsOf: url)
+        let first = try XCTUnwrap(data.firstIndex(of: 0x0A)) + 1
+        data[first] = data[first] == 0x41 ? 0x43 : 0x41
+        try data.write(to: url)
+    }
+
+    /// What `ensure` throws for the request, nil when it builds.
+    func refusal(_ request: SalmonIndexRequest) async -> Error? {
+        do {
+            _ = try await ensure(request)
+            return nil
+        } catch {
+            return error
+        }
+    }
+
+    func testABuildRefusesAGenomeOrTranscriptsItReadsThatChangedAfterTheSetWasBuiltAndNamesTheFile() async throws {
+        let genomeSet = try await makeSet(release: "7")
+        let transcriptsSet = try await makeSet(release: "8")
+        let genome = genomeSet.manifest.genome.path
+        let transcripts = transcriptsSet.manifest.derived.transcripts.path
+        try changeOneBase(in: genomeSet.url.appendingPathComponent(genome))
+        try changeOneBase(in: transcriptsSet.url.appendingPathComponent(transcripts))
+        let cases: [(ReferenceSetOutcome, String, SalmonIndexDecoys)] = [
+            (genomeSet, genome, .genome), (transcriptsSet, transcripts, .genome), (transcriptsSet, transcripts, .none),
+        ]
+        for (set, file, decoys) in cases {
+            let error = await refusal(SalmonIndexRequest(setID: set.manifest.id, decoys: decoys))
+            guard let refused = error as? ReferenceSetError, case .publishedSetDiffers(let id, let named, _) = refused else {
+                XCTFail("a \(decoys.rawValue) build read \(file) of \(set.manifest.id), which changed after the set was built, and was not refused: \(String(describing: error))")
+                continue
+            }
+            XCTAssertEqual(id, set.manifest.id)
+            XCTAssertEqual(named, file)
+            XCTAssertTrue(refused.localizedDescription.contains(file), refused.localizedDescription)
+        }
+        XCTAssertEqual(log(), [], "no salmon starts")
+        for set in [genomeSet, transcriptsSet] {
+            XCTAssertEqual(try entries(setFolder(set.manifest.id)), [], "no stage is left")
+        }
+        // A build with no decoys reads no genome, so a genome that is not the set's does not stop it.
+        let plain = try await ensure(SalmonIndexRequest(setID: genomeSet.manifest.id, decoys: .none))
+        XCTAssertFalse(plain.reused)
+    }
+
     // MARK: - Row 2, cleanup
 
     func testAUseFileIsWrittenOnceAndNeverRewritten() async throws {
