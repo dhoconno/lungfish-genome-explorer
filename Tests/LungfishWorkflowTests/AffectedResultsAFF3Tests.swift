@@ -110,8 +110,9 @@ final class AffectedResultsAFF3Tests: XCTestCase {
         )
         XCTAssertEqual(
             row.whatToDo,
-            "If so, run Demultiplex Barcodes again with this version, then redo what was made from its sample files, such as "
-                + "mappings, assemblies and counts."
+            "If so, run Demultiplex Barcodes again with this version and redo what was made from its sample files, such as "
+                + "mappings, assemblies and counts, but if the input was paired and only the last case holds, only the Unassigned count "
+                + "was wrong and the sample files are right."
         )
         XCTAssertTrue(held(check, checked, 13924))
         XCTAssertTrue(held(check, checked, 15288))
