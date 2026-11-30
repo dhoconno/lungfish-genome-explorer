@@ -1,11 +1,13 @@
-// ImportFastqLoosePairExitTests.swift - the default import refuses a loose pair out of step by name with exit 3
+// ImportFastqLoosePairExitTests.swift - the default import exits 3 when every failed sample was a loose pair out of step by name
 // Copyright (c) 2026 Lungfish Contributors
 // SPDX-License-Identifier: MIT
 //
 // Backlog zero, lane W12-8, row IMPORT-LOOSE-PAIR-EXIT-64. ARCH's rule is that a refused input exits 3 and a failed
 // sample exits 64. The plan route (`--write-plan`) and `fastq ingest` refuse two files out of step by name with exit 3
-// before anything is written, but the default import found the same pair inside its first sample, listed it under
-// "Failed samples:" and exited 64, though no bundle was made. The words stay the interleaver's.
+// before anything is written. The default import finds the same pair inside its first sample's own check, lists it
+// under "Failed samples:" and exited 64, though no bundle was made. The design of the batch stays (review B-S2). A bad
+// pair fails alone, the other samples go on, and an earlier bundle is kept. Only the run's exit code moves, to 3 when
+// every failed sample failed on names out of step. A sample that failed for any other reason keeps 64.
 
 import XCTest
 import ArgumentParser
@@ -38,6 +40,15 @@ final class ImportFastqLoosePairExitTests: XCTestCase {
         }
     }
 
+    /// `<sample>_R1.fastq` and `<sample>_R2.fastq` in `folder` that hold no FASTQ record, so the sample fails on the
+    /// files themselves and not on their names.
+    private func writeNotFASTQPair(_ sample: String, in folder: URL) throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for mate in [1, 2] {
+            try Data("this is not a FASTQ record\n".utf8).write(to: folder.appendingPathComponent("\(sample)_R\(mate).fastq"))
+        }
+    }
+
     /// The exit status `import fastq <folder>` ends with, or nil when it returns.
     private func importStatus(of folder: URL) async throws -> Int32? {
         let command = try ImportCommand.FastqSubcommand.parse([
@@ -52,10 +63,9 @@ final class ImportFastqLoosePairExitTests: XCTestCase {
         return nil
     }
 
-    private var imports: URL { project.appendingPathComponent("Imports", isDirectory: true) }
-
     private func bundles() -> [String] {
-        ((try? FileManager.default.contentsOfDirectory(atPath: imports.path)) ?? []).sorted()
+        let imports = project.appendingPathComponent("Imports", isDirectory: true)
+        return ((try? FileManager.default.contentsOfDirectory(atPath: imports.path)) ?? []).sorted()
     }
 
     /// Red at the base, where the sample's own check refuses the pair and the run ends in the failed-sample code 64.
@@ -69,9 +79,9 @@ final class ImportFastqLoosePairExitTests: XCTestCase {
         XCTAssertEqual(bundles(), [], "a refused pair makes no bundle")
     }
 
-    /// The refusal comes before any sample starts, as the plan route's does, so a sample whose files are in step makes no
-    /// bundle in the same run. Red at the base, where that sample imports and the run exits 64.
-    func testARefusedPairStopsTheBatchBeforeAnySampleIsMade() async throws {
+    /// The sample fails alone (review B-S2). A sample whose files are in step imports beside it, and only the run's
+    /// code is a refusal's. Red at the base, where the code is 64.
+    func testARefusedPairFailsAloneAndTheOtherSamplesGoOn() async throws {
         let folder = root.appendingPathComponent("reads", isDirectory: true)
         try writePair("a", in: folder, r2Order: [1, 3, 2])
         try writePair("b", in: folder, r2Order: [1, 2, 3])
@@ -79,10 +89,24 @@ final class ImportFastqLoosePairExitTests: XCTestCase {
         let status = try await importStatus(of: folder)
 
         XCTAssertEqual(status, 3)
-        XCTAssertEqual(bundles(), [], "no sample of a refused batch is made")
+        XCTAssertEqual(bundles(), ["b.lungfishfastq"], "the sample in step is made and the refused one is not")
     }
 
-    /// A pair in step is not touched by the check, so the same fixture with R2 in R1's order imports and returns.
+    /// A failed sample of another kind keeps the failed-sample code, whatever else was refused beside it. Green at the
+    /// base too, so the fix cannot take a real failure for a refusal.
+    func testAFailedSampleOfAnotherKindKeepsTheFailedSampleCode() async throws {
+        let folder = root.appendingPathComponent("reads", isDirectory: true)
+        try writePair("a", in: folder, r2Order: [1, 3, 2])
+        try writeNotFASTQPair("c", in: folder)
+
+        let status = try await importStatus(of: folder)
+
+        XCTAssertEqual(status, 64)
+        XCTAssertEqual(bundles(), [])
+    }
+
+    /// A pair in step is not touched, so the same fixture with R2 in R1's order imports and returns. Green at the base
+    /// too.
     func testAPairInStepStillImports() async throws {
         let folder = root.appendingPathComponent("reads", isDirectory: true)
         try writePair("a", in: folder, r2Order: [1, 2, 3])
@@ -90,21 +114,6 @@ final class ImportFastqLoosePairExitTests: XCTestCase {
         let status = try await importStatus(of: folder)
 
         XCTAssertNil(status)
-        XCTAssertEqual(bundles(), ["a.lungfishfastq"])
-    }
-
-    /// A sample whose bundle is complete is skipped by the import, so a rerun does not read its files again and a pair
-    /// that went out of step since is not refused. The first run makes the bundle, then R2 is rewritten out of step.
-    func testARerunDoesNotReadTheFilesOfASampleItSkips() async throws {
-        let folder = root.appendingPathComponent("reads", isDirectory: true)
-        try writePair("a", in: folder, r2Order: [1, 2, 3])
-        let first = try await importStatus(of: folder)
-        XCTAssertNil(first)
-
-        try writePair("a", in: folder, r2Order: [1, 3, 2])
-        let rerun = try await importStatus(of: folder)
-
-        XCTAssertNil(rerun, "the sample is skipped, so its files are not checked")
         XCTAssertEqual(bundles(), ["a.lungfishfastq"])
     }
 }
