@@ -17,6 +17,32 @@ final class AssemblyWizardSheetTests: XCTestCase {
         )
     }
 
+    // ASSEMBLY-FLYE-PICK-READ-TYPE-CONFLICT (ruling UX-b): the Read Type row shows the read type the picked tool runs.
+    // Over reads of another class it says why, and "Locked" is for a row that shows what was detected.
+    func testReadTypeCaptionSaysWhyFlyeReadsIlluminaReadsAsOntReads() {
+        let caption = AssemblyWizardSheet.lockedReadTypeCaption(detected: .illuminaShortReads, tool: .flye)
+        XCTAssertEqual(caption, "Flye takes long reads, so it reads these as ONT reads.")
+        XCTAssertFalse(caption.contains("Locked"))
+    }
+
+    func testReadTypeCaptionStaysLockedWhenTheToolTakesTheDetectedReads() {
+        let locked = "Locked from FASTQ header detection."
+        XCTAssertEqual(AssemblyWizardSheet.lockedReadTypeCaption(detected: .illuminaShortReads, tool: .spades), locked)
+        XCTAssertEqual(AssemblyWizardSheet.lockedReadTypeCaption(detected: .ontReads, tool: .flye), locked)
+        XCTAssertEqual(AssemblyWizardSheet.lockedReadTypeCaption(detected: .pacBioHiFi, tool: .flye), locked)
+    }
+
+    func testReadTypeCaptionNamesTheToolForTheOtherAssemblers() {
+        XCTAssertEqual(
+            AssemblyWizardSheet.lockedReadTypeCaption(detected: .ontReads, tool: .spades),
+            "SPAdes takes short reads, so it reads these as Illumina short reads."
+        )
+        XCTAssertEqual(
+            AssemblyWizardSheet.lockedReadTypeCaption(detected: .illuminaShortReads, tool: .hifiasm),
+            "Hifiasm takes long reads, so it reads these as PacBio HiFi/CCS."
+        )
+    }
+
     func testRunRequiresManagedAssemblyToolReadiness() {
         let blocked = AssemblyWizardRunPresentation(
             hasInputFiles: true,
