@@ -115,9 +115,10 @@ extension AnnotationDatabase {
 
         /// The step to repeat once the remedy is done. A file, a bundle or a table that left a track out is already
         /// written and stays incomplete until the person makes it again, which the remedy alone does not say. It is
-        /// "Then extract again." for a bundle and "Then export again." for anything else a route writes.
-        public static func again(notIn place: String) -> String {
-            place == "bundle" ? "Then extract again." : "Then export again."
+        /// "Then extract again." for a bundle and "Then export again." for anything else a route writes. A route that
+        /// is a command of its own, such as `convert`, names it in `step`, so the CLI never points at a step it lacks.
+        public static func again(notIn place: String, step: String? = nil) -> String {
+            "Then \(step ?? (place == "bundle" ? "extract" : "export")) again."
         }
 
         /// The track names, joined for a sentence.
@@ -126,18 +127,22 @@ extension AnnotationDatabase {
         }
 
         /// The sentence a completion message ends with, or nil when no track was left out. `place` names what the route
-        /// wrote, such as "file", "bundle" or "table", and sets the step it ends on (``again(notIn:)``).
-        public static func summary(_ tracks: [AnnotationDatabase.LeftOutTrack], notIn place: String) -> String? {
+        /// wrote, such as "file", "bundle" or "table", and sets the step it ends on (``again(notIn:step:)``).
+        public static func summary(
+            _ tracks: [AnnotationDatabase.LeftOutTrack], notIn place: String, step: String? = nil
+        ) -> String? {
             guard !tracks.isEmpty else { return nil }
             let lead = tracks.count == 1
                 ? "1 annotation track is not in this \(place), because its annotation database is missing or cannot be read"
                 : "\(tracks.count) annotation tracks are not in this \(place), because their annotation databases are missing or cannot be read"
-            return "\(lead): \(names(tracks)). \(remedy) \(again(notIn: place))"
+            return "\(lead): \(names(tracks)). \(remedy) \(again(notIn: place, step: step))"
         }
 
         /// `message`, then the summary when a track was left out.
-        public static func message(_ message: String, leftOut tracks: [AnnotationDatabase.LeftOutTrack], notIn place: String) -> String {
-            guard let summary = summary(tracks, notIn: place) else { return message }
+        public static func message(
+            _ message: String, leftOut tracks: [AnnotationDatabase.LeftOutTrack], notIn place: String, step: String? = nil
+        ) -> String {
+            guard let summary = summary(tracks, notIn: place, step: step) else { return message }
             let base = message.hasSuffix(".") ? message : message + "."
             return "\(base) \(summary)"
         }

@@ -331,7 +331,8 @@ struct ConvertCommand: AsyncParsableCommand {
         if !globalOptions.quiet {
             printHumanLine(
                 formatter.success(AnnotationDatabase.LeftOutWords.message(
-                    "Converted \(sequences.count) sequence(s) to \(outputURL.lastPathComponent)", leftOut: leftOut, notIn: "file"
+                    "Converted \(sequences.count) sequence(s) to \(outputURL.lastPathComponent)",
+                    leftOut: leftOut, notIn: "file", step: "convert"
                 )),
                 eventsOn: globalOptions.outputFormat == .json
             )
