@@ -558,7 +558,7 @@ struct AssemblyWizardSheet: View {
                 if readTypeIsLockedToDetection {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(effectiveReadType.displayName)
-                        Text("Locked from FASTQ header detection.")
+                        Text(Self.lockedReadTypeCaption(detected: compatibilityEvaluation.resolvedReadType ?? effectiveReadType, tool: selectedTool))
                             .font(.caption)
                             .foregroundStyle(Color.lungfishSecondaryText)
                     }
@@ -950,6 +950,14 @@ struct AssemblyWizardSheet: View {
 
     static func initialManualReadTypeConfirmationState() -> Bool {
         true
+    }
+
+    /// The note under the Read Type row while the detection fixes it. The row shows the read type the picked tool runs,
+    /// so a tool that does not take the detected reads says why (ruling UX-b ASSEMBLY-FLYE-PICK-READ-TYPE-CONFLICT).
+    static func lockedReadTypeCaption(detected: AssemblyReadType, tool: AssemblyTool) -> String {
+        let effective = AssemblyCompatibility.effectiveReadType(tool: tool, readType: detected)
+        guard effective != detected else { return "Locked from FASTQ header detection." }
+        return "\(tool.displayName) takes \(effective == .illuminaShortReads ? "short" : "long") reads, so it reads these as \(effective.displayName)."
     }
 
     static func detectedReadTypeSummary(
