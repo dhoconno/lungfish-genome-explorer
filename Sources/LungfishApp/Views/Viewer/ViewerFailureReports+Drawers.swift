@@ -11,8 +11,8 @@ extension ViewerFailureReports {
     /// The barcode scout of the FASTQ drawer stopped (ALERT-C4). The scout starts no Operations row. It throws
     /// `DemultiplexError.inputFileNotFound` when the FASTQ file is gone, `emptyAdapterSequences` or
     /// `ambiguousAdapterSequences` from its adapter check before any search tool starts (W-18, so the body says no search
-    /// ran and gives the kit's cause), `kitSequencesUnderCheck` or `definitionHoldsKitSequencesUnderCheck` when the
-    /// kit's built-in sequences are being checked (FIX-IDT, same words), a floor refusal (`noBarcodeAboveChance` or a
+    /// ran and gives the kit's cause), `kitSequencesUnderCheck` or `definitionHoldsKitSequencesUnderCheck` when a
+    /// kit's built-in sequences were never checked (IDT-UD-TABLE-UNVERIFIED), a floor refusal (`noBarcodeAboveChance` or a
     /// `chanceCheckCannotJudgeKit` case), `ProjectTempError` when the FASTQ file sits outside a project, and otherwise
     /// the search tool's failure, whose text goes to the details.
     /// `kit` gives the way out for its platform: an Illumina or Element kit is counted from the read names, and Detect
@@ -59,11 +59,18 @@ extension ViewerFailureReports {
                     nextStep: kitWayOut,
                     underlying: error
                 )
-            case .kitSequencesUnderCheck(let kitName), .definitionHoldsKitSequencesUnderCheck(let kitName):
+            case .kitSequencesUnderCheck(let kitName):
                 return FailureReport(
                     failedStep: failedStep,
-                    whatHappened: "No search was run, because the built-in sequences for the kit \"\(kitName)\" are being checked and Lungfish does not use them for now. No barcodes were detected and no files changed.",
+                    whatHappened: "No search was run, because Lungfish no longer offers the kit \"\(kitName)\": its built-in sequences were never checked against Illumina's index sheet. No barcodes were detected and no files changed.",
                     nextStep: kitWayOut,
+                    underlying: error
+                )
+            case .definitionHoldsKitSequencesUnderCheck(let kitName):
+                return FailureReport(
+                    failedStep: failedStep,
+                    whatHappened: "No search was run, because this definition holds the built-in sequences for the kit \"\(kitName)\", which were never checked against Illumina's index sheet. No barcodes were detected and no files changed.",
+                    nextStep: "Delete the definition's \"# kit:\" line and type the i7 and i5 sequences from your index sheet.",
                     underlying: error
                 )
             case .noBarcodeAboveChance(let kitName, _):

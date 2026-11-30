@@ -71,8 +71,32 @@ final class BarcodeDetectionFailureWordsTests: XCTestCase {
             XCTAssertTrue(report.whatHappened.contains(kit), "the body names the kit: \(report.whatHappened)")
             XCTAssertTrue(report.whatHappened.contains("No search was run"), "the body says nothing ran: \(report.whatHappened)")
             XCTAssertFalse(report.nextStep.contains("FASTQ file is complete"), "the file is not the cause: \(report.nextStep)")
-            XCTAssertTrue(report.nextStep.contains("Custom Definition"), "the next step offers the way out: \(report.nextStep)")
+            // A definition that holds the kit's pairs is sent to its own "# kit:" line instead (W10-1 review SF1, below).
+            if case .kitSequencesUnderCheck = error {
+                XCTAssertTrue(report.nextStep.contains("Custom Definition"), "the next step offers the way out: \(report.nextStep)")
+            }
         }
+    }
+
+    // W10-1 review SF1 (S3, UX). W10-1 took the IDT UD kit out of every kit list for good, and it returns only as a new
+    // row, so "are being checked and Lungfish does not use them for now" promised a check that no longer comes. Detect
+    // now says the sequences were never checked against Illumina's index sheet, and a definition that holds the kit's
+    // pairs is told to delete its "# kit:" line and type the sheet's i7 and i5 sequences (`requireVerifiedKitSequences`).
+    func testIDTRefusalsOnDetectPromiseNoCheckAndNameTheKitLine() throws {
+        let kit = "IDT for Illumina UD Indexes (96 pairs)"
+        let kitReport = ViewerFailureReports.detectBarcodes(DemultiplexError.kitSequencesUnderCheck(kitName: kit))
+        let definitionReport = ViewerFailureReports.detectBarcodes(DemultiplexError.definitionHoldsKitSequencesUnderCheck(kitName: kit))
+        for report in [kitReport, definitionReport] {
+            XCTAssertFalse(report.whatHappened.contains("being checked"), "no check is coming: \(report.whatHappened)")
+            XCTAssertTrue(
+                report.whatHappened.contains("never checked against Illumina's index sheet"),
+                "the body says why the kit is not used: \(report.whatHappened)"
+            )
+        }
+        XCTAssertTrue(
+            definitionReport.nextStep.contains("Delete the definition's \"# kit:\" line"),
+            "a definition is told which line to delete: \(definitionReport.nextStep)"
+        )
     }
 
     // Backlog zero lane W2-8, DEMUX-DETECT-FAILURE-WORDS (S3). Every other `DemultiplexError` took the catch-all words,
