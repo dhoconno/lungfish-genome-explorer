@@ -32,6 +32,9 @@ extension ViewSwitchViewStateTests {
             InspectorTabCase(driver: ReferenceViewStateDriver(route: .mapping), tab: .view),
             InspectorTabCase(driver: GenotypeViewStateDriver(), tab: .annotations),
             InspectorTabCase(driver: GenotypeViewStateDriver(), tab: .view),
+            // Open row INSP-12S-PROVENANCE-TAB-NOT-KEPT: a 12S result's Provenance pick does not come back through a
+            // switch, even with the tab's save in place, so the pair is not listed. When the row closes, add
+            // `InspectorTabCase(driver: TwelveSViewStateDriver(), tab: .provenance)` here.
         ]
     }
 
