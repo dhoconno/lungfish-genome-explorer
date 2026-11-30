@@ -239,7 +239,8 @@ final class DemultiplexDualFormTests: XCTestCase {
             + "complements of each other, each within the error rate. The first reads fit these rows both ways, with the "
             + "secondary sequence as it appears at the end of the read and as the i5 primer's barcode, so Demultiplex Barcodes "
             + "cannot tell which sample each read belongs to, and nothing was run. If one of these rows is not in this pool, "
-            + "remove it from the definition and run again."
+            + "remove it from the definition and run again. If both are in this pool, this version cannot tell their reads "
+            + "apart."
         for primer in [true, false] {
             for errorRate in [0, 0.15] {
                 let (words, published) = try await refusal(Self.pair, Self.reads(Self.pair, primer: primer), errorRate: errorRate)
@@ -258,7 +259,8 @@ final class DemultiplexDualFormTests: XCTestCase {
                        + "rate. The first reads fit these rows both ways, with the secondary sequence as it appears at the end of "
                        + "the read and as the i5 primer's barcode, so Demultiplex Barcodes cannot tell which sample each read "
                        + "belongs to, and nothing was run. If one row of a pair is not in this pool, remove it from the "
-                       + "definition and run again.")
+                       + "definition and run again. If both rows of a pair are in this pool, this version cannot tell their "
+                       + "reads apart.")
         XCTAssertFalse(published)
         assertProse(words, "dualFormUndecided, four rows")
     }

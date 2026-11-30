@@ -114,9 +114,12 @@ public enum DemultiplexError: Error, LocalizedError, Sendable {
             guard rows.count > 2 else {
                 return named + " have " + match + fit
                     + " If one of these rows is not in this pool, remove it from the definition and run again."
+                    + " If both are in this pool, this version cannot tell their reads apart."
             }
+            // The closing sentence says what holds when every row is in the pool (DEMUX-READS-ALIKE-NO-NEXT-STEP).
             return named + " come in pairs, and the two rows of each pair have " + match + fit
                 + " If one row of a pair is not in this pool, remove it from the definition and run again."
+                + " If both rows of a pair are in this pool, this version cannot tell their reads apart."
         case .dualFormMixed(let kitName, let asWritten, let reverseComplemented):
             func rows(_ names: [String]) -> String { names.count == 1 ? "the row \(names[0])" : "the rows \(Self.list(names))" }
             func carry(_ names: [String]) -> String { names.count == 1 ? "carries" : "carry" }
