@@ -81,10 +81,12 @@ OPTIONS:
                           (default: bothends)
   --max-distance-5prime <max-distance-5prime>
                           Cutadapt max bases from 5' terminus where barcodes
-                          may start (default: 0)
+                          may start, counted on the strand that reads i7 first
+                          (default: 0)
   --max-distance-3prime <max-distance-3prime>
                           Cutadapt max bases from 3' terminus where barcodes
-                          may end (default: 0)
+                          may end, counted on the strand that reads i7 first
+                          (default: 0)
   --error-rate <error-rate>
                           Cutadapt maximum error rate for barcode matching
                           (default: 0.15)
