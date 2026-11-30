@@ -12,7 +12,8 @@ import XCTest
 @testable import LungfishApp
 @testable import LungfishCLI
 import LungfishCore
-import LungfishKit
+import LungfishIO
+@testable import LungfishKit
 import LungfishKitTestSupport
 import LungfishOperations
 import LungfishWorkflow
@@ -148,5 +149,71 @@ final class AnnotationTableExportRowTests: XCTestCase {
         }
         let inputs = folder.appendingPathComponent(ViewerExportSelection.inputsFolderName)
         XCTAssertFalse(FileManager.default.fileExists(atPath: inputs.path), "nothing is written before the refusal")
+    }
+
+    // MARK: - The words of a completed row (DRAWER-EXPORT-ROW-LEFTOUT-UNPINNED)
+
+    /// The call site hands the row the tracks its index left out for the annotations tab, and none for another tab.
+    func testOnlyTheAnnotationsTabNamesTheTracksTheIndexLeftOut() {
+        let track = AnnotationDatabase.LeftOutTrack(id: "genes", name: "Genes")
+        let annotations = AnnotationTableExport.Tab.annotations.rawValue
+        XCTAssertEqual(
+            AnnotationTableDrawerView.tableExportLeftOut(tab: annotations, indexLeftOut: [track]), [track],
+            "the annotations tab reads the index, so it names the track the index left out"
+        )
+        XCTAssertEqual(AnnotationTableDrawerView.tableExportLeftOut(tab: annotations, indexLeftOut: nil), [])
+        for other in [AnnotationTableExport.Tab.variants.rawValue, "samples"] {
+            XCTAssertEqual(
+                AnnotationTableDrawerView.tableExportLeftOut(tab: other, indexLeftOut: [track]), [],
+                "the \(other) tab does not read the index, so it names no track"
+            )
+        }
+        XCTAssertEqual(AnnotationTableDrawerView.tableExportLeftOut(tab: nil, indexLeftOut: [track]), [])
+    }
+
+    /// The row a completed export settles names each track the index left out, in the drawer's words. The leaf is a
+    /// stand-in that writes the file and ends with the complete event, so the row settles as it does for the real leaf.
+    /// With `leftOutTracks` dropped on the way to the row, its words are the bare "Exported 2 rows to genes.tsv".
+    func testTheCompletedRowNamesEachLeftOutTrack() async throws {
+        let track = AnnotationDatabase.LeftOutTrack(id: "genes", name: "Genes")
+        let output = folder.appendingPathComponent("genes.tsv")
+        let invocation = AnnotationTableExport.invocation(
+            bundleURL: folder.appendingPathComponent("Reference.lungfishref", isDirectory: true),
+            tab: .annotations,
+            format: .tsv,
+            selectionURL: folder.appendingPathComponent(".lungfish-export-inputs/one/selection.json"),
+            outputURL: output,
+            force: true
+        )
+        let begun = try XCTUnwrap(AnnotationTableDrawerView.beginAnnotationTableExportOperation(
+            invocation: invocation,
+            rowCount: 2,
+            leftOutTracks: [track],
+            runner: CLIViewerExportRunner(cliURLOverride: try standInLeaf(writing: output))
+        ) { failure in XCTFail("the stand-in leaf completes, found \(failure.message)") })
+        defer { OperationCenter.shared.clearItem(id: begun.operationID) }
+
+        let outcome = await begun.task.value
+
+        XCTAssertEqual(outcome, .completed(output))
+        let row = try XCTUnwrap(OperationCenter.shared.items.first { $0.id == begun.operationID })
+        XCTAssertEqual(row.state, .completed)
+        let bare = "Exported 2 rows to genes.tsv"
+        XCTAssertNotEqual(row.detail, bare, "the row names the track the index left out")
+        XCTAssertEqual(row.detail, AnnotationDatabase.LeftOutWords.message(bare, leftOut: [track], notIn: "table"))
+        XCTAssertTrue(row.detail.contains("Genes"), "the track is named, found \(row.detail)")
+    }
+
+    /// A stand-in leaf that writes `output` and ends with the complete event naming it.
+    private func standInLeaf(writing output: URL) throws -> URL {
+        let script = folder.appendingPathComponent("stand-in-leaf.sh")
+        try Data("""
+        #!/bin/sh
+        printf 'a\\tb\\n' > "\(output.path)"
+        printf '%s\\n' '{"event":"complete","outputs":["\(output.path)"],"progress":1,"schemaVersion":2}'
+        exit 0
+        """.utf8).write(to: script)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+        return script
     }
 }

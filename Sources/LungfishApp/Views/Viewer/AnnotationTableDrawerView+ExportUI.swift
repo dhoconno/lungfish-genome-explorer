@@ -188,8 +188,7 @@ extension AnnotationTableDrawerView {
         let fileName = URL(fileURLWithPath: invocation.output).lastPathComponent
         // ANNOT-EXPORT-MISSING-TRACK. The annotations tab reads the index, which holds only the databases that opened,
         // so the words name each track whose database is missing or cannot be read.
-        let leftOut = invocation.tab == AnnotationTableExport.Tab.annotations.rawValue
-            ? (searchIndex?.leftOutAnnotationTracks ?? []) : []
+        let leftOut = Self.tableExportLeftOut(tab: invocation.tab, indexLeftOut: searchIndex?.leftOutAnnotationTracks)
         let words = Self.tableExportCompletionWords(rowCount: rowCount, fileName: fileName, leftOut: leftOut)
         guard let begun = Self.beginAnnotationTableExportOperation(
             invocation: invocation, rowCount: rowCount, leftOutTracks: leftOut,
@@ -202,6 +201,14 @@ extension AnnotationTableDrawerView {
                 self?.queryProgressLabel.stringValue = words
             }
         }
+    }
+
+    /// The tracks a table export's words name. Only the annotations tab reads the index, which holds only the
+    /// databases that opened, so every other tab names none (ANNOT-EXPORT-MISSING-TRACK).
+    nonisolated static func tableExportLeftOut(
+        tab: String?, indexLeftOut: [AnnotationDatabase.LeftOutTrack]?
+    ) -> [AnnotationDatabase.LeftOutTrack] {
+        tab == AnnotationTableExport.Tab.annotations.rawValue ? (indexLeftOut ?? []) : []
     }
 
     private func presentScientificExportError(_ error: Error) {
