@@ -318,6 +318,20 @@ final class AffectedResultsS1SweepTests: XCTestCase {
                              Self.checkpointReuse), [])
     }
 
+    /// STRIP-WORDS-LENGTH (UX-b). The strip of the counted merge is one sentence of at most 35 words, which still names the
+    /// quality score of 40 on every base, the one copy kept of each read sequence and the lost mate pairing.
+    func testTheMergeRowIsOneShortSentenceThatStillNamesWhatItDid() throws {
+        let row = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == "MERGE-COUNTED-INVENTED-Q" })
+        let sentences = row.sentence.split(whereSeparator: { ".!?".contains($0) })
+        XCTAssertEqual(sentences.count, 1, row.sentence)
+        for sentence in sentences {
+            XCTAssertLessThanOrEqual(sentence.split(separator: " ").count, 35, String(sentence))
+        }
+        for phrase in ["quality score of 40 on every base", "one copy of each read sequence", "mate pairing"] {
+            XCTAssertTrue(row.sentence.contains(phrase), "the sentence names \"\(phrase)\"")
+        }
+    }
+
     /// The words of the brief, with BIO-MERGE Q3 for the merge and RECORDS-BIO R4's "may have dropped" for the pairing.
     func testTheRowsOfM2SayTheirRulingsWords() {
         let words: [String: (sentence: String, whatToDo: String)] = [
@@ -331,10 +345,8 @@ final class AffectedResultsS1SweepTests: XCTestCase {
                     + "reads, while Q20 and Q30 are not changed.",
                 "Run the operation again to measure the stored reads."),
             "MERGE-COUNTED-INVENTED-Q": (
-                "The version that made these merged reads kept one copy of each read sequence and wrote a quality score of "
-                    + "40 on every base in place of the scores bbmerge and the sequencer gave, so the quality shown for them, "
-                    + "and any trimming or filtering by quality, used scores no instrument measured, and reads that did not merge "
-                    + "lost their mate pairing, and each copy stands for several reads that later steps count once.",
+                "The version that made these reads wrote a quality score of 40 on every base, kept one copy of "
+                    + "each read sequence, which later steps count once, and dropped the mate pairing of unmerged reads.",
                 "Merge the original read pairs again with this version, and redo any trimming, filtering, assembly, mapping "
                     + "or variant calling that used these merged reads."),
             "TWELVES-IMPORT-REPLACES-RUN-RECORD": (
