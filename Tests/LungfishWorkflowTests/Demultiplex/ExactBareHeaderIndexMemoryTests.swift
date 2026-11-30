@@ -374,7 +374,9 @@ final class ExactBareHeaderIndexMemoryTests: XCTestCase {
     }
 
     /// A bundle of two files, each an interleaved file of pairs. S03 has no pair in the first file, so its list is the
-    /// second file's alone, and S01 and the unassigned list hold the first file's pairs and then the second's.
+    /// second file's alone, and S01 and the unassigned list hold the first file's pairs and then the second's. The two files
+    /// run as shards, so this reaches the place loop of `processShard`, which the single file of the test above does not. That
+    /// loop alone, with its mate order reversed, turns the lists red in both output modes (W6-5 review SF2).
     func testASampleMissingFromTheFirstFileListsTheLaterFilesPairsInTheOrderOfTheInput() async throws {
         let first = Self.mixed(
             Self.pairs(15, Self.plateIndex(0), owner: "S01") + Self.pairs(15, Self.plateIndex(1), owner: "S02")
