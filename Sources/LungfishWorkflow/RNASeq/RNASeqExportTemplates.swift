@@ -165,6 +165,16 @@ public enum RNASeqExportTemplates {
     }
     """#
 
+    /// The end of the batch branch of both scripts. The export sets batch_column only with a batch step, so batch_column set with
+    /// batch_step "none" and the batch out of design_terms comes from an edit, and the scripts stop on it as the export refuses it.
+    static let unusedBatchStop = #"""
+    } else if (!is.null(batch_column)) {
+      stop("batch_column names ", batch_column, ", the column a batch step corrects, and batch_step is \"none\", so no step runs and the model leaves ",
+           batch_column, " out. Set batch_step to \"combat-seq\" or \"sva\", add ", batch_column, " to design_terms to model it, ",
+           "or set batch_column to NULL to fit with no batch. Then run this script again.", call. = FALSE)
+    }
+    """#
+
     /// The internal names of the model (lane R3, Codex R3-4), written after the batch block and before any fit in both scripts.
     /// DESeq2 and dream go by column names, and a factor name and a level can run together into another's column name.
     static let internalBlock = #"""
@@ -275,7 +285,7 @@ public enum RNASeqExportTemplates {
           } else {
             check_batch_overlap(coldata, design_terms, batch_column, contrasts, batch_step)
           }
-        }
+        \(unusedBatchStop)
 
         """
         return """

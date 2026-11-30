@@ -52,7 +52,7 @@ extension RNASeqExportTemplates {
           } else {
             check_batch_overlap(coldata, design_terms, batch_column, contrasts, batch_step)
           }
-        }
+        \(unusedBatchStop)
 
         """
         return """
