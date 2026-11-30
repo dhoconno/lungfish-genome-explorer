@@ -158,7 +158,10 @@ extension ExtractSequenceSubcommand {
             ),
             progressHandler: { fraction, message in events.emitProgress(fraction, message: message) }
         )
-        return (built.url, result.nucleotideSequence.count, built.leftOutAnnotationTracks)
+        // A track whose database path leaves the bundle is named with the tracks left out. A joined extract keeps no
+        // source track and names none (EXTRACT-ESCAPING-DB-PATH-UNNAMED).
+        let outside = concatenateExons ? [] : tracks.outside
+        return (built.url, result.nucleotideSequence.count, built.leftOutAnnotationTracks + outside)
     }
 
     /// The words a record of a GenBank document's region keeps, since the bundle keeps no annotation
@@ -380,25 +383,34 @@ extension ExtractSequenceSubcommand {
         return missing.reduce(existing.resolvingSymlinksInPath()) { $0.appendingPathComponent($1) }.path
     }
 
-    /// Every annotation and variant track of the bundle that has a database, as the viewer collects them.
+    /// Every annotation and variant track of the bundle that has a database, as the viewer collects them, and by name
+    /// each track whose database path leaves the bundle, which is never read (EXTRACT-ESCAPING-DB-PATH-UNNAMED).
     private static func sourceTracks(of bundle: ReferenceBundle) -> (
-        annotations: [SequenceExtractionSourceAnnotationTrack], variants: [SequenceExtractionSourceVariantTrack]
+        annotations: [SequenceExtractionSourceAnnotationTrack], variants: [SequenceExtractionSourceVariantTrack],
+        outside: [AnnotationDatabase.LeftOutTrack]
     ) {
+        var outside: [AnnotationDatabase.LeftOutTrack] = []
         let annotations = bundle.annotationTrackIds.compactMap { id -> SequenceExtractionSourceAnnotationTrack? in
-            guard let track = bundle.annotationTrack(id: id), let path = track.databasePath,
-                  let url = try? bundle.memberURL(for: path, field: "annotations[\(id)].databasePath") else { return nil }
+            guard let track = bundle.annotationTrack(id: id), let path = track.databasePath else { return nil }
+            guard let url = try? bundle.memberURL(for: path, field: "annotations[\(id)].databasePath") else {
+                outside.append(AnnotationDatabase.LeftOutTrack(id: track.id, name: track.name))
+                return nil
+            }
             return SequenceExtractionSourceAnnotationTrack(
                 id: track.id, name: track.name, databaseURL: url, annotationType: track.annotationType
             )
         }
         let variants = bundle.variantTrackIds.compactMap { id -> SequenceExtractionSourceVariantTrack? in
-            guard let track = bundle.variantTrack(id: id), let path = track.databasePath,
-                  let url = try? bundle.memberURL(for: path, field: "variants[\(id)].databasePath") else { return nil }
+            guard let track = bundle.variantTrack(id: id), let path = track.databasePath else { return nil }
+            guard let url = try? bundle.memberURL(for: path, field: "variants[\(id)].databasePath") else {
+                outside.append(AnnotationDatabase.LeftOutTrack(id: track.id, name: track.name))
+                return nil
+            }
             return SequenceExtractionSourceVariantTrack(
                 id: track.id, name: track.name, databaseURL: url, variantType: track.variantType
             )
         }
-        return (annotations, variants)
+        return (annotations, variants, outside)
     }
 
     /// The words the process was started with when it runs `extract sequence`, which the record names.
