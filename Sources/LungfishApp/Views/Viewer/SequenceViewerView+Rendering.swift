@@ -821,10 +821,21 @@ extension SequenceViewerView {
             ReadTrackRenderer.drawBaseReads(packedReads: packed, overflow: overflow, frame: frame.figureFrame, referenceSequence: source.referenceSequence, referenceStart: 0, settings: settings, verticalCompress: verticallyCompressContigSetting, maxRowsLimit: maxRows, maskedPositions: [], layout: cachedPackedReadLayout, clipRect: rect, mismatchCache: cachedReadMismatchCache, context: context, figureTheme: figureTheme, rect: rect)
             context.restoreGState()
             if source.referenceSequence == nil && ReadTrackRenderer.shouldShowNoReferenceBadge(hasReference: false, hasMDTags: packed.contains(where: { $0.read.mdTag != nil })) {
-                drawTrackLoadingBadge(context: context, message: ReadTrackRenderer.noReferenceBadgeMessage, yOffset: rowsY + 2, tooltip: ReadTrackRenderer.noReferenceBadgeTooltip)
+                drawTrackLoadingBadge(context: context, message: ReadTrackRenderer.noReferenceBadgeMessage, yOffset: rowsY + 2, tooltip: Self.evidenceNoReferenceBadgeTooltip)
             }
         }
     }
+
+    /// The tooltip of the "No reference" badge in a classifier's evidence viewer. That viewer reads the alignment its
+    /// result wrote, so it can load no reference and add no MD tags, and the words say where each step is taken
+    /// (EVIDENCE-BADGE-STEPS-NOT-TAKEABLE). The TaxTriage step can be taken from the result, so it stays the last words.
+    static let evidenceNoReferenceBadgeTooltip =
+        "No reference sequence is loaded and the alignment has no MD tags, so base identity cannot be compared " +
+        "against the reference and every base shows as a mismatch letter. This viewer cannot load a reference or " +
+        "add MD tags. To read these reads against a reference, map them to a reference bundle with Map Reads and " +
+        "open the mapping result, which loads that reference. To add MD tags, run samtools calmd on the alignment " +
+        "file outside Lungfish. For a TaxTriage result, an earlier version of Lungfish may have deleted its " +
+        "references after the run. Run TaxTriage again on its samples in this version, which keeps them."
 
     /// The reading frames the translation overlay draws for a stretch of `chromosome`, and the length of the whole
     /// sequence they count from. A reverse frame counts from the last base, so the length is the manifest's, or the
