@@ -92,6 +92,70 @@ final class BundleExtractAnnotationsBasesBlocksAndPartsTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: output.path), "no bundle is written", file: file, line: line)
     }
 
+    // MARK: - EXTRACT-ANNOTATIONS-CLI-GTF-PARTS-NO-WORD
+
+    /// The window's sentence for a CDS that an older GTF import stored as one row a part, on the extraction route.
+    private static let cdsPartsSentence = "This CDS is one of several parts in a GTF track that an older version stored separately, so this sequence is only part of it. Attach the GTF file again to join the parts, remove the old track, then extract it again."
+
+    /// A bundle built before the GTF-SPLICE fix keeps a CDS as one row a part, each with the `transcript_id`. The window says
+    /// so when one is extracted. The command wrote each part as a record with no word. It now prints the window's sentence
+    /// once, however many parts there are, as a Note on standard error, and writes the records as before.
+    func testACDSStoredInPartsPrintsTheWindowsSentenceOnceAsANote() async throws {
+        let source = try makeBundle(sequence: String(repeating: "A", count: 500), rows: [
+            ["chr1", "100", "200", "cdsPart1", "0", "+", "100", "200", "0", "1", "100,", "0,", "CDS", "ID=cdsPart1;transcript_id=tx1"],
+            ["chr1", "250", "300", "cdsPart2", "0", "+", "250", "300", "0", "1", "50,", "0,", "CDS", "ID=cdsPart2;transcript_id=tx1"],
+            ["chr1", "350", "400", "cdsPart3", "0", "+", "350", "400", "0", "1", "50,", "0,", "CDS", "ID=cdsPart3;transcript_id=tx1"],
+        ])
+        let output = root.appendingPathComponent("cds.lungfishref", isDirectory: true)
+        let command = try BundleExtractAnnotationsSubcommand.parse([
+            "--bundle", source.path, "--track", "genes", "--feature-type", "CDS",
+            "--output-bundle", output.path, "--quiet",
+        ])
+
+        let said = try await captureStandardError { try await command.run() }
+
+        XCTAssertEqual(notes(in: said), ["Note: \(Self.cdsPartsSentence)"], said)
+        let extracted = try await ReferenceBundle(url: output)
+        let names = try XCTUnwrap(extracted.manifest.genome?.chromosomes).map(\.name).sorted()
+        XCTAssertEqual(names, ["cdsPart1", "cdsPart2", "cdsPart3"], "each part is still written as its own record")
+    }
+
+    /// A CDS joined in one row of two blocks, as a current import writes it, has no parts to name, so no Note goes out.
+    func testAJoinedCDSPrintsNoNote() async throws {
+        let source = try makeBundle(sequence: String(repeating: "A", count: 500), rows: [
+            ["chr1", "100", "400", "joinedCDS", "0", "+", "100", "400", "0", "2", "100,100", "0,200", "CDS", "ID=joinedCDS;transcript_id=tx1"],
+        ])
+        let output = root.appendingPathComponent("joined.lungfishref", isDirectory: true)
+        let command = try BundleExtractAnnotationsSubcommand.parse([
+            "--bundle", source.path, "--track", "genes", "--feature-type", "CDS",
+            "--output-bundle", output.path, "--quiet",
+        ])
+
+        let said = try await captureStandardError { try await command.run() }
+
+        XCTAssertEqual(notes(in: said), [], said)
+    }
+
+    private func notes(in standardError: String) -> [String] {
+        standardError.split(separator: "\n").map(String.init).filter { $0.hasPrefix("Note: ") }
+    }
+
+    /// Runs `operation` with standard error pointed at a file and returns what it wrote.
+    private func captureStandardError(_ operation: () async throws -> Void) async throws -> String {
+        let errorFile = root.appendingPathComponent("stderr-\(UUID().uuidString).txt")
+        let descriptor = open(errorFile.path, O_CREAT | O_WRONLY | O_TRUNC, 0o644)
+        guard descriptor >= 0 else { throw CocoaError(.fileWriteUnknown) }
+        let saved = dup(STDERR_FILENO)
+        dup2(descriptor, STDERR_FILENO)
+        close(descriptor)
+        defer {
+            dup2(saved, STDERR_FILENO)
+            close(saved)
+        }
+        try await operation()
+        return (try? String(contentsOf: errorFile, encoding: .utf8)) ?? ""
+    }
+
     // MARK: - Fixtures
 
     /// `source.lungfishref`: one chromosome `chr1` of `sequence` and a track `genes` built from the BED12 `rows`
