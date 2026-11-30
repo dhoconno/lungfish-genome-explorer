@@ -33,6 +33,27 @@ extension ViewSwitchViewStateTests {
         XCTAssertTrue(closed, "Reset View closes the rows: \((try? driver.read(in: harness)) ?? [])")
     }
 
+    /// Reset View on a TaxTriage result returns the open's order, which has no sort, and so the open's top row
+    /// (VS-RESET-TAXTRIAGE).
+    func testResetViewReturnsTheTaxTriageOrderAndItsTopRow() async throws {
+        let driver = TaxTriageViewStateDriver()
+        let harness = try await shownForReset(driver)
+        defer { harness.close() }
+        await driver.settle(in: harness)
+        let start = try driver.read(in: harness)
+        try await driver.change(in: harness)
+        await driver.settle(in: harness)
+        XCTAssertNotEqual(try driver.read(in: harness)[TaxTriageViewStateDriver.sortLine], start[TaxTriageViewStateDriver.sortLine])
+
+        chooseResetView(in: harness)
+        let back = await waitUntil(budget: .lookup, pollInterval: .milliseconds(25)) {
+            guard let now = try? driver.read(in: harness) else { return false }
+            return now[TaxTriageViewStateDriver.sortLine] == start[TaxTriageViewStateDriver.sortLine]
+                && now[TaxTriageViewStateDriver.selectedLine] == start[TaxTriageViewStateDriver.selectedLine]
+        }
+        XCTAssertTrue(back, "Reset View shows \(start), not \((try? driver.read(in: harness)) ?? [])")
+    }
+
     /// A window that keeps its views, showing the driver's kind as the loop shows it.
     private func shownForReset(_ driver: any ViewStateDriver) async throws -> ViewSwitchWindowHarness {
         let fixture = try await ViewSwitchFixtures.build(try ViewSwitchFixtures.kind(named: driver.kind), in: project)
