@@ -76,6 +76,56 @@ final class MetadataImportCLIKeepsRunRecordTests: XCTestCase {
         XCTAssertTrue(facts.files.contains { $0.role == "input" && $0.path.hasSuffix("twelve-s-metadata.csv") })
     }
 
+    // MARK: - The defect
+
+    /// The defect. The record keeps the run's name, argv, options, date and steps, and the import is one more step after them.
+    func testACLIImportKeepsTheRunRecordAndAddsItselfAsOneStep() throws {
+        try writeRunRecord()
+        let before = try ProvenanceCompatFacts.project(sidecar: recordURL, projectRoot: projectRoot)
+        let beforeEnvelope = try XCTUnwrap(ProvenanceEnvelopeReader.load(from: bundleURL))
+
+        try runImport()
+
+        let after = try ProvenanceCompatFacts.project(sidecar: recordURL, projectRoot: projectRoot)
+        XCTAssertEqual(after.workflowName, before.workflowName, "the record is still the run's")
+        XCTAssertEqual(after.argv, before.argv)
+        XCTAssertEqual(after.toolName, before.toolName)
+        XCTAssertEqual(after.toolVersion, before.toolVersion)
+        XCTAssertEqual(after.exitStatus, before.exitStatus)
+        XCTAssertEqual(after.explicitOptions, before.explicitOptions)
+        XCTAssertEqual(after.defaultOptions, before.defaultOptions)
+        XCTAssertEqual(after.resolvedDefaultOptions, before.resolvedDefaultOptions)
+        XCTAssertEqual(after.recorded["createdAt"], before.recorded["createdAt"])
+        XCTAssertEqual(after.steps.count, before.steps.count + 1, "the import is one more step")
+        XCTAssertEqual(Array(after.steps.prefix(before.steps.count)), before.steps, "the run's steps stand as they were")
+        for output in before.outputs {
+            XCTAssertTrue(after.outputs.contains(output), "the run's output \(output.path) is still named")
+        }
+
+        let importStep = try XCTUnwrap(after.steps.last)
+        XCTAssertEqual(importStep.toolName, "Sample metadata import")
+        XCTAssertEqual(importStep.exitStatus, 0)
+        XCTAssertEqual(Array(importStep.argv.prefix(3)), [CLICommandIdentity.executableName, "import", "metadata"])
+        XCTAssertTrue(importStep.argv.contains("--bundle"))
+        XCTAssertTrue(importStep.outputs.contains { $0.path.hasSuffix("Run.lungfish12s/metadata/sample_metadata.tsv") })
+        XCTAssertTrue(after.outputs.contains { $0.path.hasSuffix("Run.lungfish12s/metadata/sample_metadata.tsv") })
+        let afterEnvelope = try XCTUnwrap(ProvenanceEnvelopeReader.load(from: bundleURL))
+        XCTAssertEqual(afterEnvelope.steps.last?.dependsOn, [try XCTUnwrap(beforeEnvelope.steps.last).id])
+    }
+
+    /// A run record that exists and cannot be read stops the import, as in the app, and the result is as it was.
+    func testAnUnreadableRunRecordStopsTheCLIImportAndLeavesTheResultAsItWas() throws {
+        try Data("{".utf8).write(to: recordURL)
+
+        XCTAssertThrowsError(try runImport())
+
+        XCTAssertEqual(try Data(contentsOf: recordURL), Data("{".utf8), "the record is as it was")
+        XCTAssertFalse(
+            FileManager.default.fileExists(atPath: bundleURL.appendingPathComponent("metadata/sample_metadata.tsv").path),
+            "the metadata the import wrote is gone"
+        )
+    }
+
     // MARK: - Fixtures
 
     /// A 12S result with its manifest and sample table, and no run record yet.
