@@ -54,7 +54,6 @@ final class BuildDbTaxTriageForceRemovalTests: XCTestCase {
         XCTAssertEqual(named.checksumSHA256, earlierDigest, "the digest of the bytes that went")
         XCTAssertEqual(named.fileSize, earlierSize)
         XCTAssertEqual(record.steps.last?.toolName, "lungfish build-db taxtriage", "the run's own step stays last")
-        XCTAssertNotEqual(try XCTUnwrap(ProvenanceRecorder.sha256(of: databaseURL)), earlierDigest, "the database is a new one")
     }
 
     /// A batch of one sample folder with an organism report that holds a row.

@@ -38,9 +38,14 @@ final class BuildDbTaxTriageCarriedAccessionReadTests: XCTestCase {
         let rowsOfB = try TaxTriageDatabase(at: databaseURL).fetchRows(samples: ["B"]).count
         XCTAssertGreaterThan(rowsOfB, 0, "the first build reads B from top/")
         try FileManager.default.removeItem(at: batch.appendingPathComponent("B/top", isDirectory: true))
+        // A column renamed away keeps the table and its name, so the earlier database still opens and the query for a
+        // carried sample's accession entries fails. A dropped table fails the open check, which carries nothing.
         var handle: OpaquePointer?
         XCTAssertEqual(sqlite3_open(databaseURL.path, &handle), SQLITE_OK)
-        XCTAssertEqual(sqlite3_exec(handle, "DROP TABLE accession_map", nil, nil, nil), SQLITE_OK)
+        XCTAssertEqual(
+            sqlite3_exec(handle, "ALTER TABLE accession_map RENAME COLUMN accession TO accession_unreadable", nil, nil, nil),
+            SQLITE_OK
+        )
         sqlite3_close(handle)
 
         var again = BuildDbRunOptions(globalOptions: globalOptions)
@@ -55,7 +60,8 @@ final class BuildDbTaxTriageCarriedAccessionReadTests: XCTestCase {
         let words = try XCTUnwrap(
             failure, "the rebuild went on and published a database whose carried sample B has no accession entries"
         ).localizedDescription
-        XCTAssertTrue(words.contains("accession_map"), "the words name what could not be read: \(words)")
+        XCTAssertTrue(words.contains("TaxTriage database query failed"), "the words are the database's own, as the rows' are: \(words)")
+        XCTAssertTrue(words.contains("accession"), "the words name the accession entries: \(words)")
         XCTAssertEqual(
             try TaxTriageDatabase(at: databaseURL).fetchRows(samples: ["B"]).count, rowsOfB, "the earlier database stays"
         )
