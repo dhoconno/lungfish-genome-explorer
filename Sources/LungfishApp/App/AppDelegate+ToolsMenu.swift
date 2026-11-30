@@ -317,7 +317,7 @@ extension AppDelegate {
     ) -> (selectedReadURLs: [URL], sidebarInputSelection: WorkflowSidebarInputSelection?) {
         let sidebarInputSelection = WorkflowSidebarInputSelection.resolve(items: items, projectURL: projectURL)
         let selectedReadURLs = sidebarInputSelection.selectedReadURLs(includeSubfolders: false)
-        if sidebarInputSelection.folderSelectionCount > 0 || !selectedReadURLs.isEmpty {
+        if sidebarInputSelection.folderSelectionCount > 0 || !selectedReadURLs.isEmpty || !sidebarInputSelection.rnaSeqResultURLs.isEmpty {
             return (selectedReadURLs, sidebarInputSelection)
         }
 
