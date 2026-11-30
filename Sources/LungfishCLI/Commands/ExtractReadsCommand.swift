@@ -633,11 +633,11 @@ struct ExtractReadsSubcommand: AsyncParsableCommand {
         guard fm.fileExists(atPath: bamURL.path) else {
             throw ExtractReadsRefusal("BAM file not found: \(bamFile!)")
         }
-        // The reads are wrapped in a plain bundle that no mark can sit on, and the BAM of an alignment mapped from placeholder
-        // reads holds the written `I`, so the extraction is refused in the words of the read-ID extraction before any tool
-        // runs (FLUIDIGM-CHILDREN review B1). The app's "Extract Reads... (original reads)" runs this command.
-        if let bundleName = ReadExtractionService.placeholderScoreSourceName(ofAlignment: bamURL) {
-            throw LungfishWorkflow.ExtractionError.placeholderScores(bundleName: bundleName)
+        // The reads are wrapped in a plain bundle that no mark can sit on. Reads built from counts keep their names and written
+        // `I` in it, which mark it, so they run, and an alignment that mixes them with measured reads is refused before any
+        // tool runs (FLUIDIGM-CHILDREN review B1, W4-8). The app's "Extract Reads... (original reads)" runs this command.
+        if let refusal = ReadExtractionService.mixedScoreRefusal(ReadExtractionService.scoreOrigins(ofAlignment: bamURL)) {
+            throw refusal
         }
 
         let format: ReadIDBAMExtractionFormat = (classifierFormat == "fasta") ? .fasta : .fastq
@@ -699,11 +699,11 @@ struct ExtractReadsSubcommand: AsyncParsableCommand {
         guard fm.fileExists(atPath: bamURL.path) else {
             throw ExtractReadsRefusal("BAM file not found: \(bamFile!)")
         }
-        // The reads are wrapped in a plain bundle that no mark can sit on, and the BAM of an alignment mapped from placeholder
-        // reads holds the written `I`, so the extraction is refused in the words of the read-ID extraction before any tool
-        // runs (FLUIDIGM-CHILDREN review B1). The app's "Extract Reads... (original reads)" runs this command.
-        if let bundleName = ReadExtractionService.placeholderScoreSourceName(ofAlignment: bamURL) {
-            throw LungfishWorkflow.ExtractionError.placeholderScores(bundleName: bundleName)
+        // The reads are wrapped in a plain bundle that no mark can sit on. Reads built from counts keep their names and written
+        // `I` in it, which mark it, so they run, and an alignment that mixes them with measured reads is refused before any
+        // tool runs (FLUIDIGM-CHILDREN review B1, W4-8). The app's "Extract Reads... (original reads)" runs this command.
+        if let refusal = ReadExtractionService.mixedScoreRefusal(ReadExtractionService.scoreOrigins(ofAlignment: bamURL)) {
+            throw refusal
         }
         let config = BAMRegionExtractionConfig(
             bamURL: bamURL,

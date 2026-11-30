@@ -136,28 +136,17 @@ extension ExtractReadsSubcommand {
         if case .readNames(let selection) = invocation.selection {
             names = try readNames(in: selection.file)
         }
-        // An alignment mapped from placeholder reads holds the written `I` on every base, and so do source FASTQs of such
-        // reads. The bundle this route publishes has no mark, so it would open with Mean Q 40.0 (FLUIDIGM-3 review B1):
-        // refuse in the words of the read-ID extraction before anything is hashed or staged.
-        var placeholderSource: String?
-        switch invocation.selection {
-        case .regions:
-            placeholderSource = ReadExtractionService.placeholderScoreSourceName(ofAlignment: invocation.alignmentURL)
-        case .readNames(let selection) where selection.sourceFASTQs.isEmpty:
-            placeholderSource = ReadExtractionService.placeholderScoreSourceName(ofAlignment: invocation.alignmentURL)
-        case .readNames(let selection):
+        // An alignment mapped from reads built from counts holds the written `I` on every base, and so do source FASTQs of such
+        // reads. They keep their counted names in the bundle this route publishes, which mark it, so reads of one kind run, and
+        // a mix with measured reads is refused before anything is hashed or staged (FLUIDIGM-3 review B1, W4-8).
+        var origins = ReadExtractionService.scoreOrigins(ofAlignment: invocation.alignmentURL)
+        if case .readNames(let selection) = invocation.selection {
             // The original reads of a mapping that ran on a file written for its run sit in no bundle, which says nothing about
             // their scores; the record of the run beside the alignment does (FLUIDIGM-4 BIO review B1).
-            placeholderSource = selection.sourceFASTQs
-                .first(where: { FASTQQualityScoreOrigin.readsCarryPlaceholderScores(fastqURL: $0) })
-                .map { source in
-                    let folder = source.deletingLastPathComponent()
-                    return FASTQBundle.isBundleURL(folder) ? folder.lastPathComponent : source.lastPathComponent
-                } ?? ReadExtractionService.placeholderScoreSourceName(ofAlignment: invocation.alignmentURL)
+            let sources = ReadExtractionService.scoreOrigins(of: selection.sourceFASTQs, looseFilesAreMeasured: true)
+            if !sources.counted.isEmpty { origins = sources }
         }
-        if let bundleName = placeholderSource {
-            throw LungfishWorkflow.ExtractionError.placeholderScores(bundleName: bundleName)
-        }
+        if let refusal = ReadExtractionService.mixedScoreRefusal(origins) { throw refusal }
         // Scientific gate 1: the evidence as the run found it, hashed before staging.
         var snapshots: [AlignmentEvidenceFileSnapshot] = []
         for (_, url) in evidence { snapshots.append(try await snapshot(url)) }

@@ -43,33 +43,56 @@ public actor ReadExtractionService {
 
     // MARK: - Alignments of placeholder reads
 
-    /// The file name of the bundle whose reads, written scores and all, the alignment `bamURL` was mapped from, or nil
-    /// (FLUIDIGM-CHILDREN review B1).
-    ///
-    /// Mapping keeps the FASTQ quality string, so the BAM of mapped placeholder reads holds the written `I` on every
-    /// base and any bundle extracted from it would show Mean Q 40.0 with no mark. The run records its inputs beside the
-    /// alignment, in `mapping-provenance.json`, twice: `inputFASTQPaths` are the files the mapper ran on (the payload file
-    /// inside a bundle with one, a file written for the run, outside every bundle, for a derived, chunked or concatenated
-    /// bundle) and `inputFiles` are the inputs as the run found them (the bundle, its manifest, its payload). Both are
-    /// asked, so the bundle is found whichever way its reads reached the mapper, and the first whose reads carry
-    /// placeholder scores gives its bundle's file name. The record is the one beside the BAM, `<bam stem>.mapping-provenance.json`,
-    /// which `bam adopt-mapping` keeps for each adopted track since 2.13 and which a viewport's alignment holds, and failing
-    /// that the folder's `mapping-provenance.json` that a mapping run leaves (FLUIDIGM-3 review B2). A folder with no record,
-    /// one that does not decode, or an input no such bundle stands behind, gives nil.
+    /// The file name of the first bundle whose reads, written scores and all, the alignment `bamURL` was mapped from, or nil
+    /// (FLUIDIGM-CHILDREN review B1). A caller that must tell reads built from counts from measured reads asks `scoreOrigins`.
     package static func placeholderScoreSourceName(ofAlignment bamURL: URL) -> String? {
+        scoreOrigins(ofAlignment: bamURL).counted.first
+    }
+
+    /// The bundles the alignment `bamURL` was mapped from, by file name, `counted` when their reads carry placeholder scores
+    /// and `measured` when they do not (W4-8, ruling BIO-a L1). Mapping keeps the FASTQ quality string, so the BAM of mapped
+    /// placeholder reads holds the written `I` on every base. The run records its inputs beside the alignment, in
+    /// `mapping-provenance.json`, twice: `inputFASTQPaths` are the files the mapper ran on (the payload file inside a bundle
+    /// with one, a file written for the run, outside every bundle, for a derived, chunked or concatenated bundle) and
+    /// `inputFiles` are the inputs as the run found them (the bundle, its manifest, its payload). Both are asked, so a bundle
+    /// is found whichever way its reads reached the mapper, and a file in no bundle is not listed. The record is the one
+    /// beside the BAM, `<bam stem>.mapping-provenance.json`, which `bam adopt-mapping` keeps for each adopted track since
+    /// 2.13, and failing that the folder's `mapping-provenance.json` that a mapping run leaves (FLUIDIGM-3 review B2). A
+    /// folder with no record, or one that does not decode, gives two empty lists.
+    package static func scoreOrigins(ofAlignment bamURL: URL) -> (counted: [String], measured: [String]) {
         let folder = bamURL.deletingLastPathComponent()
         let trackRecord = MappingProvenance.trackRecordURL(forAlignmentAt: bamURL)
         guard let provenance = MappingProvenance.load(fromFile: trackRecord) ?? MappingProvenance.load(from: folder) else {
-            return nil
+            return ([], [])
         }
         let recordedInputs = provenance.inputFiles.map { record in
             record.path.hasPrefix("/") ? URL(fileURLWithPath: record.path) : folder.appendingPathComponent(record.path)
         }
         let inputs = provenance.inputFASTQPaths.map { URL(fileURLWithPath: $0) } + recordedInputs
-        guard let source = inputs.first(where: { FASTQQualityScoreOrigin.readsCarryPlaceholderScores(fastqURL: $0) }) else {
-            return nil
+        return scoreOrigins(of: inputs, looseFilesAreMeasured: false)
+    }
+
+    /// `inputs` split by bundle, or by file for one in no bundle when `looseFilesAreMeasured`, into the names whose reads
+    /// carry placeholder scores (`counted`, a bundle when any of its inputs does) and those whose reads do not (`measured`).
+    package static func scoreOrigins(of inputs: [URL], looseFilesAreMeasured: Bool) -> (counted: [String], measured: [String]) {
+        var isCounted: [String: Bool] = [:]
+        var names: [String] = []
+        for input in inputs {
+            let bundle = SequenceInputResolver.enclosingFASTQBundleURL(for: input)
+            guard bundle != nil || looseFilesAreMeasured else { continue }
+            let name = (bundle ?? input).lastPathComponent
+            if isCounted[name] == nil { names.append(name) }
+            isCounted[name] = isCounted[name] == true || FASTQQualityScoreOrigin.readsCarryPlaceholderScores(fastqURL: input)
         }
-        return SequenceInputResolver.enclosingFASTQBundleURL(for: source)?.lastPathComponent ?? source.lastPathComponent
+        return (names.filter { isCounted[$0] == true }, names.filter { isCounted[$0] != true })
+    }
+
+    /// The refusal of an extraction from reads built from sequence counts together with reads whose scores were measured, or
+    /// nil when every read is of one kind. The child of a mix is marked by its first 64 reads only, so the extraction is
+    /// refused whole. Counted reads alone run, since the child keeps their `u000001;size=N` names and written `I` (W4-8).
+    package static func mixedScoreRefusal(_ origins: (counted: [String], measured: [String])) -> ExtractionError? {
+        guard let bundleName = origins.counted.first, !origins.measured.isEmpty else { return nil }
+        return .placeholderScores(bundleName: bundleName)
     }
 
     // MARK: - Extract by Read IDs
@@ -108,14 +131,11 @@ public actor ReadExtractionService {
         guard ids.idCount > 0 else {
             throw ExtractionError.emptyReadIDSet
         }
-        // The FASTQ child of an extraction is a plain bundle that no mark can sit on, so reads built from sequence counts,
-        // whose written scores a view would measure as Q40, are refused before any folder or tool (FLUIDIGM-CHILDREN F7).
-        for source in config.sourceFASTQs where FASTQQualityScoreOrigin.readsCarryPlaceholderScores(fastqURL: source) {
-            let folder = source.deletingLastPathComponent()
-            throw ExtractionError.placeholderScores(
-                bundleName: FASTQBundle.isBundleURL(folder) ? folder.lastPathComponent : source.lastPathComponent
-            )
-        }
+        // The FASTQ child of an extraction is a plain bundle that no mark can sit on. Reads built from sequence counts keep their
+        // names and written scores in it, which mark it, so they run, and a mix of them with measured reads is refused before
+        // any folder or tool, since a view would measure the written Q40 as real (FLUIDIGM-CHILDREN F7, W4-8).
+        let origins = Self.scoreOrigins(of: config.sourceFASTQs, looseFilesAreMeasured: true)
+        if let refusal = Self.mixedScoreRefusal(origins) { throw refusal }
 
         let fm = FileManager.default
         try fm.createDirectory(at: config.outputDirectory, withIntermediateDirectories: true)

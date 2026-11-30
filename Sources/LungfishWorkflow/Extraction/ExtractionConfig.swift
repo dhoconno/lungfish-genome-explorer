@@ -714,10 +714,12 @@ public enum ExtractionError: Error, LocalizedError, Sendable {
     /// The associated value describes the failure reason.
     case bundleCreationFailed(String)
 
-    /// A source FASTQ sits in a bundle whose reads carry placeholder scores. The FASTQ child of an extraction is a plain
-    /// bundle that no mark can sit on, so the extraction is refused (lane FLUIDIGM-CHILDREN F7).
+    /// The reads to extract mix reads built from sequence counts, whose written scores no instrument measured, with reads
+    /// whose scores were measured. The FASTQ child of an extraction is a plain bundle that no mark can sit on, and the
+    /// reader marks it by its first 64 reads only, so the extraction is refused (lane FLUIDIGM-CHILDREN F7). Reads built
+    /// from counts alone run, since the child keeps their names and written scores, which mark it (W4-8, ruling BIO-a L1).
     ///
-    /// The associated value is the name of the source bundle.
+    /// The associated value is the name of the bundle of counted reads.
     case placeholderScores(bundleName: String)
 
     // MARK: - LocalizedError
