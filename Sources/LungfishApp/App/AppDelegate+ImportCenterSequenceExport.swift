@@ -118,20 +118,8 @@ extension AppDelegate {
     }
 
     /// Runs `lungfish-cli convert` on `inputs`, the files of the selection after staging, and returns the count
-    /// of sequences written. The command is the one the row records (``SequenceExportRoute``), and it compresses.
-    nonisolated func performSequenceExport(
-        inputs: [URL],
-        outputURL: URL,
-        format: SequenceExportFormat,
-        compression: SequenceExportCompression
-    ) async throws -> Int {
-        try await performSequenceExportNamingLeftOutTracks(
-            inputs: inputs, outputURL: outputURL, format: format, compression: compression
-        ).count
-    }
-
-    /// Runs the export as ``performSequenceExport(inputs:outputURL:format:compression:)`` does, and returns the
-    /// annotation tracks the command left out with the count (ANNOT-EXPORT-MISSING-TRACK, row 2).
+    /// of sequences written with the annotation tracks the command left out (ANNOT-EXPORT-MISSING-TRACK, row 2). The
+    /// command is the one the row records (``SequenceExportRoute``), and it compresses.
     nonisolated func performSequenceExportNamingLeftOutTracks(
         inputs: [URL],
         outputURL: URL,

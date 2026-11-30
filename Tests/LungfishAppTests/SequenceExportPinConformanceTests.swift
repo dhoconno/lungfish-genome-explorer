@@ -586,9 +586,9 @@ final class SequenceExportPinConformanceTests: XCTestCase {
         let staged = try SequenceExportStaging.stage(sources, format: format, outputURL: output)
         if let folder = staged.folder { stagedFolders.append(folder) }
         _ = try await staged.run { inputs in
-            try await makeAppDelegateWithTemporaryState().performSequenceExport(
+            try await makeAppDelegateWithTemporaryState().performSequenceExportNamingLeftOutTracks(
                 inputs: inputs, outputURL: output, format: format, compression: compression
-            )
+            ).count
         }
     }
 
