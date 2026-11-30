@@ -107,7 +107,8 @@ extension AppMemoryGuard.Actions {
             },
             cancelOperation: { id, words in
                 OperationCenter.shared.log(id: id, level: .error, message: words)
-                OperationCenter.shared.cancel(id: id)
+                // The row settles in LGE's words, since `Cancelled by user` would say a person stopped it.
+                OperationCenter.shared.cancel(id: id, settlingWith: "Stopped by LGE: memory ran low")
             },
             cancelLoads: {
                 var cancelled = 0

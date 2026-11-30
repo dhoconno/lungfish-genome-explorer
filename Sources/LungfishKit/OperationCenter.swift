@@ -953,8 +953,7 @@ public final class OperationCenter: ObservableObject {
         let previousOrder = items.map(\.id)
         let routeContext = items[index].routeContext
         items[index].state = state
-        items[index].detail = cancelling
-            ? (committed ? "Finished before Cancel took effect" : "Cancelled by user") : detail
+        items[index].detail = cancelling ? cancelledDetail(id: id, committed: committed) : detail
         items[index].onCancel = nil
         items[index].bundleURLs = state == .completed ? bundleURLs : []
         items[index].outputURLs = state == .completed ? outputURLs : []
@@ -1060,7 +1059,7 @@ public final class OperationCenter: ObservableObject {
     private func forceAcknowledgeCancellationIfStillCancelling(id: UUID) {
         guard let index = items.firstIndex(where: { $0.id == id }),
               items[index].state == .cancelling else { return }
-        // `finishWorker` always writes the plain "Cancelled by user" detail once cancellation wins,
+        // `finishWorker` writes "Cancelled by user", or the words LGE stopped the row with, once cancellation wins,
         // so the diagnostic that this was a *forced* cancellation is a log entry, which names a
         // bundle lock only when the row holds one (Phase 2.9 UX inventory T10).
         let holdsBundleLock = bundleLocks.values.contains { $0.operationID == id }

@@ -9,6 +9,9 @@ import Synchronization
 /// returned, so a flag that holds only while that call runs cannot tell it which cancel it is.
 private let rowsCancelledByAQuit = Mutex<Set<UUID>>([])
 
+/// The detail each row that LGE stopped, not a person, settles with in place of `Cancelled by user`, until it settles.
+private let rowsStoppedByLGE = Mutex<[UUID: String]>([:])
+
 public extension OperationCenter.Item.State {
     /// Whether the row has reached its end, the one set a person can clear. A waiting row has not, though it is not active.
     var hasEnded: Bool {
@@ -72,6 +75,20 @@ public extension OperationCenter {
         changes.send(.updated(id: id, index: index))
         postStateChangedNotification(id: id, state: .waiting)
         return true
+    }
+
+    /// Cancels a running row that LGE stopped, not a person, through ``cancel(id:)`` as a person's Stop does. The row
+    /// settles Cancelled with `detail` in place of `Cancelled by user`, however its worker acknowledges the cancel.
+    func cancel(id: UUID, settlingWith detail: String) {
+        cancel(id: id)
+        guard items.first(where: { $0.id == id })?.state == .cancelling else { return }
+        rowsStoppedByLGE.withLock { $0[id] = detail }
+    }
+
+    /// The detail a cancelling row settles with, which takes the row out of those LGE stopped.
+    internal func cancelledDetail(id: UUID, committed: Bool) -> String {
+        let stopped = rowsStoppedByLGE.withLock { $0.removeValue(forKey: id) }
+        return committed ? "Finished before Cancel took effect" : stopped ?? "Cancelled by user"
     }
 
     /// Gives a row that has settled Cancelled the words of a person's Stop, which say more than `Cancelled by user`.
