@@ -81,11 +81,12 @@ struct CLIRNASeqPlanRunner: RNASeqPlanCommandRunning {
         switch outcome {
         case .launchFailed(let reason):
             throw RNASeqPlanRunError.launchFailed(reason)
-        case .cancelled:
-            throw RNASeqPlanRunError.cancelled
+        case .cancelled(let exit):
+            // A command that exited 0 had written its folder before the cancel reached it, so the plan ends as written.
+            if exit?.status != 0 { throw RNASeqPlanRunError.cancelled }
         case .exited(let exit):
-            if Task.isCancelled { throw RNASeqPlanRunError.cancelled }
             guard exit.status == 0 else {
+                if Task.isCancelled { throw RNASeqPlanRunError.cancelled }
                 let words = Self.words(fromStandardError: "\(exit.stderr)")
                 throw RNASeqPlanRunError.failed(words.isEmpty ? "The plan stopped with status \(exit.status)." : words)
             }
