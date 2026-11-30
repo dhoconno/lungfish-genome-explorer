@@ -257,7 +257,7 @@ public actor CLIImportRunner {
         onError: @escaping @Sendable (String) -> Void
     ) async {
         guard let binaryURL = Self.cliBinaryPath() else {
-            let msg = "lungfish-cli binary not found"
+            let msg = Self.cliNotFoundWords
             logger.error("\(msg, privacy: .public)")
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
@@ -384,6 +384,10 @@ public actor CLIImportRunner {
         let detail: String?
     }
 
+    /// What the row says when no `lungfish-cli` is found, at the check that runs first and in ``failure(for:sawStart:binaryURL:)``.
+    static let cliNotFoundWords =
+        "LGE could not find its command-line tool, lungfish-cli, so nothing was imported. Reinstall LGE, then import again."
+
     /// The failure of a run, or nil for an import that completed and named no
     /// bundle, as one that skipped every sample does.
     static func failure(for error: CLISubprocessTransport.RunError, sawStart: Bool, binaryURL: URL) -> Failure? {
@@ -398,13 +402,18 @@ public actor CLIImportRunner {
             // open, and the transport ends the text with that reason.
             let message = status == 0
                 ? (text.split(separator: "\n").last.map(String.init) ?? "lungfish-cli did not finish its output")
-                : "CLI exited with status \(status)"
+                : "The import stopped with an error (lungfish-cli exit status \(status)). "
+                    + "The details say why; fix what they name, then import again."
             let detail = status == 0 ? text : [message, text].filter { !$0.isEmpty }.joined(separator: "\n\n")
             return sawStart ? Failure(message: message, detail: detail) : mismatch(binaryURL, detail: detail)
         case .cliNotFound:
-            return Failure(message: "lungfish-cli binary not found", detail: nil)
+            return Failure(message: cliNotFoundWords, detail: nil)
         case let .launchFailed(reason):
-            return Failure(message: "Failed to launch CLI process: \(reason)", detail: nil)
+            return Failure(
+                message: "LGE could not start its command-line tool (\(reason)). "
+                    + "Quit and reopen LGE, and if it happens again, reinstall LGE.",
+                detail: nil
+            )
         }
     }
 
