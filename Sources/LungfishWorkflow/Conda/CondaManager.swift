@@ -42,8 +42,8 @@ public enum CondaError: Error, LocalizedError, Sendable {
             return "Package '\(name)' not found in bioconda or conda-forge"
         case .toolNotFound(let tool, let env):
             return "Tool '\(tool)' not found in environment '\(env)'"
-        case .executionFailed(let tool, let code, let stderr):  // 137 from `micromamba run`, 9 from a runner: SIGKILL, a memory stop
-            return ToolProcessMemoryStop(tool: tool, exitCode: code == SIGKILL ? 137 : code)?.message() ?? "Tool '\(tool)' failed with exit code \(code): \(stderr)"
+        case .executionFailed(let tool, let code, let stderr):  // 137 from `micromamba run`, 9 from a runner: SIGKILL, a memory stop, not for the micromamba probe
+            return (tool == "micromamba" ? nil : ToolProcessMemoryStop(tool: tool, exitCode: code == SIGKILL ? 137 : code))?.message() ?? "Tool '\(tool)' failed with exit code \(code): \(stderr)"
         case .linuxOnlyPackage(let name):
             return "Package '\(name)' is only available for Linux. Use Apple Containers to run it."
         case .networkError(let msg):
