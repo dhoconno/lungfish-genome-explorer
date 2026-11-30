@@ -73,6 +73,9 @@ final class CloseConfirmationFlagResetTests: XCTestCase {
         window.toolbar?.autosavesConfiguration = false
         window.animationBehavior = .none
         window.isReleasedWhenClosed = false
+        // The running-operations sheet makes the window visible and key. Ordered out in the teardown, it leaves no
+        // visible key window behind for the test state observer to report.
+        addTeardownBlock { @MainActor in window.orderOut(nil) }
         return (controller, window)
     }
 }
