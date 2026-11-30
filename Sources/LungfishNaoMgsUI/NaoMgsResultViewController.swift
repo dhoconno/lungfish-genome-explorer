@@ -2673,10 +2673,14 @@ public final class NaoMgsResultViewController: NSViewController, NSSplitViewDele
 
         let pct = totalHits > 0 ? Double(row.hitCount) / Double(totalHits) * 100 : 0
         let pctStr = String(format: "%.1f%%", pct)
+        // The total is the selected samples' hits, so the words name them (NAO-SHARE-SCOPE-WORDS).
+        let n = selectedSamples.count
+        let scope = n == 1 ? "its sample's hits" : n == 0 ? "all hits" : "the hits in \(n) samples"
 
         let displayName = row.name.isEmpty ? "Taxid \(row.taxId)" : row.name
+        let info = "\(displayName) \u{2014} \(readStr) hits (\(pctStr) of \(scope))"
         resultActions.showSelection(
-            count: 1, info: "\(displayName) \u{2014} \(readStr) hits (\(pctStr))", extractable: database != nil,
+            count: 1, info: info, extractable: database != nil,
             blastRow: bundleURL.map { row.blastSavedSearchRow(sourceResultURL: $0) }
         )
     }

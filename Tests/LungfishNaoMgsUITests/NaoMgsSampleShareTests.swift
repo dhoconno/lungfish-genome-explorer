@@ -70,7 +70,7 @@ final class NaoMgsSampleShareTests: XCTestCase {
         controller.testTaxonomyTableView.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
         let info = controller.actionBar.infoLabel.stringValue
         XCTAssertTrue(
-            info.hasSuffix("2 hits (50.0%)"),
+            info.hasSuffix("2 hits (50.0% of its sample's hits)"),
             "One of two equal paired taxa is half of its sample, and the bar reads \"\(info)\""
         )
     }
