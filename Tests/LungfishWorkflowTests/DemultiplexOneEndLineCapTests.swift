@@ -158,6 +158,49 @@ final class DemultiplexOneEndLineCapTests: XCTestCase {
         XCTAssertEqual(try records(file), Self.kit.barcodes.count * 9)
     }
 
+    /// A single-index kit at Both Ends writes the 5' lines, so the cap counts the 5' Distance and reads no 3' Distance. A 3'
+    /// Distance of `Int.max` is not refused and 12 x 9 records are written, and the other way round, a 5' Distance of
+    /// `Int.max`, is refused for the 5' Distance (DEMUX-ONEEND-BOTHENDS-UNUSED-DISTANCE-UNTESTED). Base: green.
+    func testAnUnusedThreeDistanceOfIntMaxAtBothEndsRunsWithTheFiveDistance() async throws {
+        let ran = try await adapterAttempt(location: .bothEnds, fivePrime: 8, threePrime: Int.max)
+        XCTAssertNil(ran.refusal, "a 3' Distance of Int.max with Both Ends picked is not refused")
+        XCTAssertEqual(try records(XCTUnwrap(ran.file)), Self.kit.barcodes.count * 9)
+        let refused = try await adapterAttempt(location: .bothEnds, fivePrime: Int.max, threePrime: 8)
+        assertRefused(
+            refused, kit: Self.kit, barcodes: Self.kit.barcodes.count, fromThreePrime: false, distance: Int.max,
+            lines: Int.max, "Both Ends at Int.max/8"
+        )
+    }
+
+    // MARK: - R2b: a negative distance counts as 0 (DEMUX-CAP-NEGATIVE-UNPINNED)
+
+    /// A negative distance reads as 0 wherever one is held, so a run with one is not refused and writes the lines of a run at
+    /// 0: `DemultiplexConfig` clamps it when it is made, the cap counts it as 0 and a writer's offsets are `[0]`. The command
+    /// line refuses a negative one before any of them (`FastqCommand`, "Max barcode distances must be non-negative"). No
+    /// config made by its initializer holds a negative, so the cap's own `max(0, ...)` is reached by none and is pinned only
+    /// with the other two. Base: green.
+    func testANegativeDistanceCountsAsZeroInTheConfigTheCapAndTheOffsets() async throws {
+        let dual = BarcodeKitRegistry.truseqHTDual
+        let config = DemultiplexConfig(
+            inputURL: folder.appendingPathComponent("reads.fastq"), barcodeKit: dual,
+            outputDirectory: folder.appendingPathComponent("out"), barcodeLocation: .bothEnds, errorRate: 0.15,
+            maxDistanceFrom5Prime: -100, maxDistanceFrom3Prime: -100
+        )
+        XCTAssertEqual(config.maxDistanceFrom5Prime, 0, "the config reads a negative 5' Distance as 0")
+        XCTAssertEqual(config.maxDistanceFrom3Prime, 0, "the config reads a negative 3' Distance as 0")
+        XCTAssertNoThrow(try DemultiplexingPipeline().requireSearchLinesWithinCap(config: config, pairs: 96, strands: 192))
+        XCTAssertEqual(DemultiplexingPipeline.offsets(upTo: -100), [0])
+        XCTAssertEqual(DemultiplexingPipeline.offsets(upTo: Int.min), [0])
+        let negative = try await adapterAttempt(dual, location: .bothEnds, fivePrime: -100, threePrime: -100)
+        let zero = try await adapterAttempt(dual, location: .bothEnds, fivePrime: 0, threePrime: 0)
+        XCTAssertNil(negative.refusal, "-100/-100 on the built-in dual kit is not refused")
+        XCTAssertEqual(try records(XCTUnwrap(negative.file)), 192)
+        XCTAssertEqual(try records(XCTUnwrap(zero.file)), 192)
+        let single = try await adapterAttempt(location: .fivePrime, fivePrime: -100, threePrime: -100)
+        XCTAssertNil(single.refusal, "-100/-100 on the single-index kit at 5' End is not refused")
+        XCTAssertEqual(try records(XCTUnwrap(single.file)), Self.kit.barcodes.count)
+    }
+
     // MARK: - R3: the boundary
 
     /// `fit` is the last distance whose lines, 12 x (fit + 1), are 6,000 or fewer. It writes them, and the next distance is
