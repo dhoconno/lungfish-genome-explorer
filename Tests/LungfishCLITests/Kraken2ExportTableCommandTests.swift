@@ -167,6 +167,21 @@ final class Kraken2ExportTableCommandTests: XCTestCase {
         )
     }
 
+    /// KRAKEN2-EXPORT-TAXA-COUNTS-ROOT (S4). The count is the rows of the tree the file writes, and the Root row is one of
+    /// them, the stand-in Root of several samples or the root row of one sample. The message says so, and the recorded
+    /// `nodeCount` stays the same number.
+    func testTheMessageSaysTheCountHoldsTheRootRow() throws {
+        let merged = folder.appendingPathComponent("merged-words.tsv")
+        let both = try command(leafArguments(database, output: merged)).export()
+        XCTAssertEqual(both.message, "Exported 5 taxa (the Root row included) to merged-words.tsv")
+        XCTAssertEqual(try Self.envelope(of: merged).options.resolvedDefaults["nodeCount"], .integer(5))
+
+        let single = folder.appendingPathComponent("one-words.tsv")
+        let one = try command(leafArguments(batchFolder, output: single, extra: ["--sample", "sample-B"])).export()
+        XCTAssertEqual(one.message, "Exported 2 taxa (the Root row included) to one-words.tsv")
+        XCTAssertEqual(try Self.envelope(of: single).options.resolvedDefaults["nodeCount"], .integer(2))
+    }
+
     func testRecordNamesTheLeafAndItsCanonicalArgv() throws {
         let output = folder.appendingPathComponent("record.csv")
         let arguments = ["kraken2", "export", "table", database.path, "--output-format", "csv", "--output", output.path]
