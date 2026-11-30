@@ -34,10 +34,17 @@ extension ExecutorRunAdoption {
         try checkOneSoloPipeline(runs)
         let (setURL, set) = try countsReferenceSet(first.pipeline.referenceSet, storageRoot: storageRoot)
         for run in runs { try checkSoloGTF(run, set: set) }
+        // The index record the route's key finds on this Mac, beside `index` (SOLO-ADOPT-NAMES-NO-INDEX-RECORD).
+        let indexRecord = try first.route.settings["index"].map {
+            try STARIndexRecordStore(storageRoot: storageRoot).recordLine(setID: first.pipeline.referenceSet.id, key: $0)
+        } ?? "Not recorded on this Mac"
         var samples: [ExecutorCountsAdoptedSample] = []
         for run in runs {
             try Task.checkCancellation()
-            samples.append(ExecutorCountsAdoptedSample(run: run, counts: .singleCell(try soloSample(run)), duplicates: .umi, adapters: [:]))
+            let solo = try soloSample(run)
+            let lines = solo.lines.merging(["indexRecord": .string(indexRecord)]) { _, record in record }
+            samples.append(ExecutorCountsAdoptedSample(
+                run: run, counts: .singleCell(ExecutorSoloSample(folder: solo.folder, lines: lines)), duplicates: .umi, adapters: [:]))
         }
         return ExecutorCountsAdoption(samples: samples, setURL: setURL, request: try soloRequest(name: name, samples: samples, set: set))
     }

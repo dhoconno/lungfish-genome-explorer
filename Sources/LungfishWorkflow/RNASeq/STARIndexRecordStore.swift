@@ -112,6 +112,18 @@ package struct STARIndexRecordStore: Sendable {
         return target
     }
 
+    /// The record line of a result that counted through the index of the set and key (SOLO-ADOPT-NAMES-NO-INDEX-RECORD): the
+    /// SHA-256 of the record's file and, for schema 2, the run record's SHA-256 and the executor build, or
+    /// `Not recorded on this Mac` when no record of that key is here. A record that cannot be read is refused in its words.
+    package func recordLine(setID: String, key: String) throws -> String {
+        guard let record = try find(setID: setID, key: key) else { return "Not recorded on this Mac" }
+        let digest = PortableDigest.sha256Hex(of: try Data(contentsOf: try url(setID: setID, key: key)))
+        guard let run = record.run else {
+            return "Index record SHA-256 \(digest), adopted before LGE kept the run that built the index"
+        }
+        return "Index record SHA-256 \(digest), run record SHA-256 \(run.runRecordSHA256), built by the executor \(Self.build(run))"
+    }
+
     /// The executor build of a run in words, its `lgeVersion` or else the binary's SHA-256.
     package static func build(_ run: STARIndexRecord.Run?) -> String {
         run?.executor.buildPin?.lgeVersion ?? run?.executor.sha256.map { "the binary with SHA-256 \($0)" } ?? "no recorded executor"
