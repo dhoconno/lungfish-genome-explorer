@@ -304,14 +304,68 @@ final class ExtractReadsPlaceholderAlignmentRefusalTests: XCTestCase {
         }
     }
 
+    // MARK: - A plain FASTQ the mapper ran on beside a counted bundle (W4-8 review B1)
+
+    /// `lungfish map` given a counted bundle's payload and a plain FASTQ records both in `inputFASTQPaths`. The plain file
+    /// sits in no bundle, and its reads were measured, so the mapping mixes the two kinds and is refused, with the file named.
+    /// Red when every mapper input in no bundle is left unlisted: the counted bundle is then the only input and nothing refuses.
+    func testAMappingOfACountedBundleAndAPlainMeasuredFASTQIsRefusedAndNamesTheFile() throws {
+        let root = try TestTempDirectory.make(prefix: "ExtractMixedPlainFASTQ")
+        defer { TestTempDirectory.cleanup(root) }
+        let counted = try makeBundle(in: root, named: "counted")
+        let plain = root.appendingPathComponent("plain.fastq")
+        try "@r1\nACGTACGT\n+\n5555IIII\n".write(to: plain, atomically: true, encoding: .utf8)
+        let bam = try makeAlignment(in: root, inputFASTQURLs: [counted.appendingPathComponent("reads.fastq"), plain])
+
+        let refusal = try XCTUnwrap(ReadExtractionService.mixedScoreRefusal(ofAlignment: bam), "a mapping of counted and measured reads is refused")
+        let words = try XCTUnwrap(refusal.errorDescription)
+        XCTAssertTrue(words.contains("plain.fastq"), "the words name the measured file: \(words)")
+        XCTAssertTrue(words.contains("counted.lungfishfastq"), "the words name the counted bundle: \(words)")
+    }
+
+    /// A mapping that ran on a file written for its run, of counted reads, beside its reference: the record names the
+    /// counted bundle and `reference.fa` among `inputFiles`. Neither the staged file nor the reference is a measured input.
+    func testAMappingOfAStagedFileOfCountedReadsBesideItsReferenceIsNotRefused() throws {
+        let root = try TestTempDirectory.make(prefix: "ExtractCountedStagedFile")
+        defer { TestTempDirectory.cleanup(root) }
+        let bam = try makeCountedStagedMapping(in: root)
+
+        XCTAssertNil(ReadExtractionService.mixedScoreRefusal(ofAlignment: bam), "a mapping of counted reads alone is not refused")
+    }
+
+    /// The same mapping once its staged file was removed. A missing file says nothing of its reads.
+    func testAMappingWhoseStagedFileWasRemovedIsNotRefused() throws {
+        let root = try TestTempDirectory.make(prefix: "ExtractCountedStagedFileRemoved")
+        defer { TestTempDirectory.cleanup(root) }
+        let bam = try makeCountedStagedMapping(in: root)
+        try FileManager.default.removeItem(at: root.appendingPathComponent("staged/materialized.fastq"))
+
+        XCTAssertNil(ReadExtractionService.mixedScoreRefusal(ofAlignment: bam), "a removed staged file is not a measured input")
+    }
+
     // MARK: - Fixtures
 
+    /// A mapping whose mapper ran on `staged/materialized.fastq`, three records built from counts, with the counted bundle
+    /// and `reference.fa` recorded among `inputFiles`, as a mapping of a derived bundle records them.
+    private func makeCountedStagedMapping(in root: URL) throws -> URL {
+        let counted = try makeBundle(in: root, named: "counted")
+        let staged = try makeStagedFile(
+            in: root, records: "@u000001;size=18\nACGTACGT\n+\nIIIIIIII\n@u000002;size=11\nTTGGCCAA\n+\nIIIIIIII\n@u000003;size=7\nCCCCAAAA\n+\nIIIIIIII\n"
+        )
+        let reference = root.appendingPathComponent("reference.fa")
+        try ">chr1\nACGTACGTACGT\n".write(to: reference, atomically: true, encoding: .utf8)
+        return try makeAlignment(
+            in: root, inputFASTQURLs: [staged],
+            inputFiles: [LungfishWorkflow.FileRecord(path: counted.path), LungfishWorkflow.FileRecord(path: reference.path)]
+        )
+    }
+
     /// A file the mapping wrote for its run, `staged/materialized.fastq`, in no bundle.
-    private func makeStagedFile(in root: URL) throws -> URL {
+    private func makeStagedFile(in root: URL, records: String = "@r1\nACGTACGT\n+\nIIIIIIII\n") throws -> URL {
         let folder = root.appendingPathComponent("staged", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let file = folder.appendingPathComponent("materialized.fastq")
-        try "@r1\nACGTACGT\n+\nIIIIIIII\n".write(to: file, atomically: true, encoding: .utf8)
+        try records.write(to: file, atomically: true, encoding: .utf8)
         return file
     }
 
@@ -395,6 +449,13 @@ final class ExtractReadsPlaceholderAlignmentRefusalTests: XCTestCase {
     /// A folder as a mapping run leaves it: `mapped.bam` of two bytes beside a `mapping-provenance.json` whose mapper ran on
     /// the payload of `bundle`.
     private func makeAlignment(in root: URL, mappedFrom bundle: URL, also other: URL? = nil) throws -> URL {
+        try makeAlignment(
+            in: root, inputFASTQURLs: ([bundle] + (other.map { [$0] } ?? [])).map { $0.appendingPathComponent("reads.fastq") }
+        )
+    }
+
+    /// The same folder, whose mapper ran on `inputFASTQURLs` and whose record holds `inputFiles`.
+    private func makeAlignment(in root: URL, inputFASTQURLs: [URL], inputFiles: [LungfishWorkflow.FileRecord] = []) throws -> URL {
         let folder = root.appendingPathComponent("mapping", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let bam = folder.appendingPathComponent("mapped.bam")
@@ -409,13 +470,14 @@ final class ExtractReadsPlaceholderAlignmentRefusalTests: XCTestCase {
             includeSecondary: true,
             includeSupplementary: true,
             advancedArguments: [],
-            inputFASTQURLs: ([bundle] + (other.map { [$0] } ?? [])).map { $0.appendingPathComponent("reads.fastq") },
+            inputFASTQURLs: inputFASTQURLs,
             referenceFASTAURL: root.appendingPathComponent("reference.fa"),
             mapperInvocation: MappingCommandInvocation(label: "minimap2", argv: ["minimap2", "-a"]),
             normalizationInvocations: [],
             mapperVersion: "test",
             samtoolsVersion: "test",
             wallClockSeconds: 1,
+            inputFiles: inputFiles,
             exitStatus: 0
         ).save(to: folder)
         return bam
