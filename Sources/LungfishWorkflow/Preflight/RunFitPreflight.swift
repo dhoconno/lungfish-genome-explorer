@@ -171,10 +171,11 @@ package enum RunFitPreflight {
     /// Linux route.
     static func memoryRefusal(needBytes: Int64, haveBytes: Int64, basis: String, linuxRoute: String) -> String {
         let need = ByteCountFormatter.string(fromByteCount: needBytes, countStyle: .memory)
-        var have = ByteCountFormatter.string(fromByteCount: haveBytes, countStyle: .memory)
-        if have == need { have = "just under " + have }
+        let have = ByteCountFormatter.string(fromByteCount: haveBytes, countStyle: .memory)
+        // Memory is fixed hardware that the About window names as it is, so a need that reads the same is the one that is over.
+        let amount = need == have ? "just over \(need)" : "about \(need)"
         return sentences(
-            "This run needs about \(need) of memory\(bracketed(basis)), and this Mac has \(have), so it was not started.",
+            "This run needs \(amount) of memory\(bracketed(basis)), and this Mac has \(have), so it was not started.",
             "Run it on a Linux machine with at least \(wholeUnits(needBytes, of: gibibyte)) GB of memory.",
             linuxRoute
         )
