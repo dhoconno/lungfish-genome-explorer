@@ -245,7 +245,8 @@ final class FASTQDrawerStepFieldEditKeptTests: XCTestCase {
         return (delegate, window, viewer, fastq)
     }
 
-    /// The drawer alone in a window, with this test as its delegate and one saved sample row.
+    /// The drawer alone in a window, with this test as its delegate and one saved sample row. It names a dataset that is
+    /// never read, since a drawer with none takes no edit in its Demux fields (backlog-zero W5-8).
     private func hostedDrawer() -> (FASTQMetadataDrawerView, NSWindow) {
         let drawer = FASTQMetadataDrawerView(delegate: self)
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1237, height: 420), styleMask: [.titled],
@@ -253,7 +254,8 @@ final class FASTQDrawerStepFieldEditKeptTests: XCTestCase {
         window.isReleasedWhenClosed = false
         window.animationBehavior = .none
         window.contentView = drawer
-        drawer.configure(fastqURL: nil, metadata: FASTQDemultiplexMetadata(sampleAssignments: [
+        let neverRead = FileManager.default.temporaryDirectory.appendingPathComponent("drw-hosted-never-read.fastq")
+        drawer.configure(fastqURL: neverRead, metadata: FASTQDemultiplexMetadata(sampleAssignments: [
             FASTQSampleBarcodeAssignment(sampleID: "bc01", sampleName: "Saved name", forwardBarcodeID: "bc01"),
         ]))
         window.makeKeyAndOrderFront(nil)
