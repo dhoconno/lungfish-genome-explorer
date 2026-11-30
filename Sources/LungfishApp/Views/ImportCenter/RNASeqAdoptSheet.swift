@@ -96,6 +96,16 @@ final class RNASeqAdoptSheetModel {
         (lastRunWasCheck ? "Nothing was written. " : "") + "Change what the message names, then choose Check or Adopt again."
     }
 
+    /// Says so when the returned folder is outside the project. The adopt writes the folder's own path into the result's
+    /// record, so the recorded command replays from no other place (RNASEQ-ADOPT-EXTERNAL-NO-REPLAY). The replay itself is
+    /// the ARCH row RNASEQ-IMPORT-EXTERNAL-NO-REPLAY.
+    var outsideProjectNote: String? {
+        let inside = projectURL.resolvingSymlinksInPath().standardizedFileURL.path + "/"
+        guard !folder.resolvingSymlinksInPath().standardizedFileURL.path.hasPrefix(inside) else { return nil }
+        return "This folder is outside the project, so the result's record names it by its path and its command does not replay "
+            + "from another place."
+    }
+
     func request(dryRun: Bool) -> RNASeqAdoptRequest? {
         guard missingChoice == nil else { return nil }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -186,6 +196,13 @@ struct RNASeqAdoptSheet: View {
 
     private var footer: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if let outside = model.outsideProjectNote {
+                Text(outside)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("rnaseq-adopt-outside-note")
+            }
             if let failure = model.failure {
                 Text(failure)
                     .foregroundStyle(Color.red)
