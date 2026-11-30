@@ -72,6 +72,9 @@ public final class RNASeqSingleCellViewController: NSViewController {
         split.translatesAutoresizingMaskIntoConstraints = false
         split.addArrangedSubview(top)
         split.addArrangedSubview(bottom)
+        // A taller window gives its height to the summary pane. The result header above holds its own height at the default
+        // priority of 250, and two panes that also hold at 250 let the header grow into a blank band over a 160 pt summary.
+        split.setHoldingPriority(NSLayoutConstraint.Priority(rawValue: 249), forSubviewAt: 0)
         root.addSubview(split)
         NSLayoutConstraint.activate([
             split.topAnchor.constraint(equalTo: root.topAnchor),
