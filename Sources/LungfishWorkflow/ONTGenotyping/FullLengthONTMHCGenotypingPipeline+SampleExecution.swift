@@ -97,7 +97,8 @@ extension FullLengthONTMHCGenotypingPipeline {
                 preparedFASTQ: preparedFASTQ,
                 request: request,
                 referenceFASTAURL: referenceFASTAURL,
-                execution: execution
+                execution: execution,
+                refusalHandler: { progressHandler?(progressFraction, $0) }
            ) {
             progressHandler?(
                 progressFraction,

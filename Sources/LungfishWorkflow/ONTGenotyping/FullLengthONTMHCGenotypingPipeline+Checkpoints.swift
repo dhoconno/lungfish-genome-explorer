@@ -264,27 +264,36 @@ extension FullLengthONTMHCGenotypingPipeline {
         preparedFASTQ: URL,
         request: FullLengthONTMHCGenotypingRunRequest,
         referenceFASTAURL: URL,
-        execution: FullLengthONTMHCSampleExecutionConfiguration
+        execution: FullLengthONTMHCSampleExecutionConfiguration,
+        refusalHandler: ((String) -> Void)? = nil
     ) throws -> (url: URL, result: FullLengthONTMHCSampleResult)? {
         let checkpointURL = sampleCheckpointURL(for: scheduled.sample, request: request)
         guard FileManager.default.fileExists(atPath: checkpointURL.path) else { return nil }
+        // A saved checkpoint the run does not reuse says why, as a reuse says it reused (CKPT-REJECT-SILENT).
+        func refused(_ reason: String) -> (url: URL, result: FullLengthONTMHCSampleResult)? {
+            refusalHandler?("Not reusing saved results for \(scheduled.sample): \(reason).")
+            return nil
+        }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         guard let checkpoint = try? decoder.decode(
             FullLengthONTMHCSampleCheckpoint.self,
             from: Data(contentsOf: checkpointURL)
-        ) else { return nil }
-        guard checkpoint.schemaVersion == FullLengthONTMHCSampleCheckpoint.schemaVersion,
-              checkpoint.signature == (try sampleCheckpointSignature(
-                scheduled: scheduled,
-                preparedFASTQ: preparedFASTQ,
-                request: request,
-                referenceFASTAURL: referenceFASTAURL,
-                execution: execution
-              )),
-              durableSampleCheckpointOutputsExist(for: checkpoint.result),
+        ), checkpoint.schemaVersion == FullLengthONTMHCSampleCheckpoint.schemaVersion else {
+            return refused("they were saved by an earlier version of Lungfish, or their record cannot be read")
+        }
+        guard checkpoint.signature == (try sampleCheckpointSignature(
+            scheduled: scheduled,
+            preparedFASTQ: preparedFASTQ,
+            request: request,
+            referenceFASTAURL: referenceFASTAURL,
+            execution: execution
+        )) else {
+            return refused("its inputs or settings changed since they were saved")
+        }
+        guard durableSampleCheckpointOutputsExist(for: checkpoint.result),
               try sampleCheckpointOutputsAreIntact(checkpoint) else {
-            return nil
+            return refused("its files changed since they were saved")
         }
         return (checkpointURL, checkpoint.result)
     }
