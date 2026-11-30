@@ -125,4 +125,42 @@ final class AnnotationDatabaseSplitTranscriptTests: XCTestCase {
         XCTAssertEqual(mRNA.blockSizes, "100,100")
         XCTAssertEqual(mRNA.blockStarts, "0,200")
     }
+
+    // MARK: - GTF-PARTS-COMMENT-WRONG-FOR-GFF3-TRANSCRIPTS
+
+    /// A GFF3 transcript with no ID and a transcript_id, whose exons carry the same transcript_id and name the gene as their
+    /// Parent. No Parent can name a transcript with no ID, so the transcript_id joins the exons to it. At the base the mRNA
+    /// kept one part, with its three exon rows beside it, which is what earns the words for a GTF track stored in parts.
+    func testAGFF3TranscriptWithNoIDHasItsExonBlocksThroughTheirTranscriptID() async throws {
+        let rows = try await importRows([
+            "chr1\ttest\tgene\t100\t600\t.\t+\t.\tID=gene1;Name=G1",
+            "chr1\ttest\tmRNA\t100\t600\t.\t+\t.\tParent=gene1;Name=M1;transcript_id=T1",
+            "chr1\ttest\texon\t100\t200\t.\t+\t.\tParent=gene1;transcript_id=T1",
+            "chr1\ttest\texon\t300\t400\t.\t+\t.\tParent=gene1;transcript_id=T1",
+            "chr1\ttest\texon\t500\t600\t.\t+\t.\tParent=gene1;transcript_id=T1",
+        ], file: "no-id-mrna.gff3")
+
+        let mRNA = try XCTUnwrap(rows.first { $0.type == "mRNA" })
+        XCTAssertEqual(mRNA.blockCount, 3, "one block for each exon")
+        XCTAssertEqual(mRNA.blockSizes, "101,101,101")
+        XCTAssertEqual(mRNA.blockStarts, "0,200,400")
+        XCTAssertEqual(rows.filter { $0.type == "exon" }.count, 3, "each exon keeps its own row")
+    }
+
+    /// The control, the same transcript with an ID that its exons name as their Parent while they carry its transcript_id
+    /// too. Its blocks come from the Parent, once each, and the transcript_id adds none.
+    func testAGFF3TranscriptWithAnIDAndExonsThatAlsoCarryItsTranscriptIDHasEachExonOnce() async throws {
+        let rows = try await importRows([
+            "chr1\ttest\tgene\t100\t600\t.\t+\t.\tID=gene1;Name=G1",
+            "chr1\ttest\tmRNA\t100\t600\t.\t+\t.\tID=m1;Parent=gene1;Name=M1;transcript_id=T1",
+            "chr1\ttest\texon\t100\t200\t.\t+\t.\tID=ex1;Parent=m1;transcript_id=T1",
+            "chr1\ttest\texon\t300\t400\t.\t+\t.\tID=ex2;Parent=m1;transcript_id=T1",
+            "chr1\ttest\texon\t500\t600\t.\t+\t.\tID=ex3;Parent=m1;transcript_id=T1",
+        ], file: "id-mrna.gff3")
+
+        let mRNA = try XCTUnwrap(rows.first { $0.type == "mRNA" })
+        XCTAssertEqual(mRNA.blockCount, 3)
+        XCTAssertEqual(mRNA.blockSizes, "101,101,101")
+        XCTAssertEqual(mRNA.blockStarts, "0,200,400")
+    }
 }
