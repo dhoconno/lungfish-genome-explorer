@@ -167,6 +167,44 @@ final class FASTQDrawerRefusalWordsTests: XCTestCase {
         )
     }
 
+    /// X1-9 review SF1. Set Aside and Save whose move fails leaves the settings file where it was, still undecodable, so the
+    /// leave sheet's new branch fired on Save's own failure and sent the person back to the Save that had just failed. The
+    /// sheet keeps the folder advice, since the folder is what refused the move.
+    func testASetAsideThatCannotMoveTheFileKeepsTheFolderAdvice() async throws {
+        let harness = try ViewSwitchWindowHarness()
+        defer { harness.close() }
+        let viewer = harness.split.viewerController!
+        let dataset = try await unreadableOrReadableDataset(sidecar: Self.unreadableSidecar)
+        let sidecar = FASTQMetadataStore.metadataURL(for: dataset)
+        var asked: [(alert: NSAlert, answer: @MainActor (NSApplication.ModalResponse) -> Void)] = []
+        let present = ViewerViewController.presentUnreadableFASTQDrawerSettings
+        ViewerViewController.presentUnreadableFASTQDrawerSettings = { alert, _, answer in asked.append((alert, answer)) }
+        defer { ViewerViewController.presentUnreadableFASTQDrawerSettings = present }
+        var refused: [NSAlert] = []
+        let presentRefusal = ViewerViewController.presentUnkeptFASTQDrawerEdit
+        ViewerViewController.presentUnkeptFASTQDrawerEdit = { alert, _ in refused.append(alert) }
+        defer { ViewerViewController.presentUnkeptFASTQDrawerEdit = presentRefusal }
+
+        try show(dataset, in: viewer)
+        viewer.toggleFASTQMetadataDrawer()
+        let drawer = try XCTUnwrap(viewer.fastqMetadataDrawerView, "the drawer did not open")
+        try XCTUnwrap(Self.button(sending: "addClicked:", in: drawer), "the drawer has no Add").performClick(nil)
+        try XCTUnwrap(Self.button(sending: "saveClicked:", in: drawer), "the drawer has no Save").performClick(nil)
+        XCTAssertEqual(asked.count, 1, "Precondition: Save on settings it cannot read asked what to do")
+        let folder = sidecar.deletingLastPathComponent()
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
+
+        asked[0].answer(.alertFirstButtonReturn)
+
+        XCTAssertEqual(try setAside(beside: sidecar).count, 0, "Precondition: the folder refused the move")
+        XCTAssertEqual(refused.count, 1, "the move that failed gave no sheet")
+        let text = try XCTUnwrap(refused.first?.informativeText)
+        XCTAssertTrue(text.contains("The settings saved earlier are unchanged."), text)
+        XCTAssertTrue(text.contains("its folder can be written"), text)
+        XCTAssertFalse(text.contains("which offers to set that file aside"), "the sheet sends the person back to the Save that just failed: \(text)")
+    }
+
     // MARK: - Row 5, FASTQ-DRAWER-UNDECODABLE-LEAVE-SHEET
 
     /// Leaving the drawer with an edit on settings that do not decode gave the sheet with the folder advice. The reason is

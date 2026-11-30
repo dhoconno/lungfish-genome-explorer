@@ -163,7 +163,7 @@ extension ViewerViewController: FASTQMetadataDrawerViewDelegate {
                     let unkept = UnkeptFASTQDrawerEdit(datasetURL: targetURL, reason: error.localizedDescription, window: self.view.window)
                     // A newer copy than before means the move went through and the write then failed (FASTQ-DRAWER-SAVE-MOVE-THEN-WRITE-FAIL-WORDS).
                     let moved = Self.setAsideFASTQDrawerSettings(of: targetURL).flatMap { $0 == earlier ? nil : $0 }
-                    Self.presentUnkeptFASTQDrawerEdit(Self.unkeptFASTQDrawerEditAlert(unkept, setAside: moved), self.view.window)
+                    Self.presentUnkeptFASTQDrawerEdit(Self.unkeptFASTQDrawerEditAlert(unkept, setAside: moved, afterSetAside: true), self.view.window)
                 }
                 drawer.showSaveResult()
             }
@@ -276,7 +276,8 @@ extension ViewerViewController: FASTQMetadataDrawerViewDelegate {
     }
 
     /// `setAside` is the copy a Save moved the earlier settings to before its write failed, which the words then name.
-    static func unkeptFASTQDrawerEditAlert(_ unkept: UnkeptFASTQDrawerEdit, closingWindow: Bool = false, setAside: URL? = nil) -> NSAlert {
+    /// `afterSetAside` is true on Set Aside and Save's own failure. Save's offer was just taken, so the folder advice stays.
+    static func unkeptFASTQDrawerEditAlert(_ unkept: UnkeptFASTQDrawerEdit, closingWindow: Bool = false, setAside: URL? = nil, afterSetAside: Bool = false) -> NSAlert {
         let name = unkept.name
         let alert = NSAlert()
         alert.alertStyle = .warning
@@ -289,7 +290,7 @@ extension ViewerViewController: FASTQMetadataDrawerViewDelegate {
             "The settings saved earlier were set aside as \($0.lastPathComponent) before the write, so that file holds them now "
                 + "and the dataset has no settings file."
         } ?? "The settings saved earlier are unchanged."
-        if Self.fastqDrawerSettingsDoNotDecode(unkept.datasetURL) {
+        if !afterSetAside, Self.fastqDrawerSettingsDoNotDecode(unkept.datasetURL) {
             // The file is the reason and the folder is not, and Save is the way on (FASTQ-DRAWER-UNDECODABLE-LEAVE-SHEET).
             let then = closingWindow ? "Then open the project, select it, make the edits again" : "Select it again, make the edits again"
             alert.informativeText = "\(Self.unreadableFASTQDrawerSettingsLine(unkept)) Nothing was saved, and that file is as it was.\(closes) "
