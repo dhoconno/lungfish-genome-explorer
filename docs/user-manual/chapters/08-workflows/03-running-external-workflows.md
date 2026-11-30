@@ -183,7 +183,7 @@ The logs end the way a successful engine ends them, with `failed=0` for Nextflow
 
 The output has the shape you expected. For your own pipeline, check that the manifest's `pathTemplate` matches where the pipeline writes, or the run ends Failed. The Nextflow example writes `hello-world-nextflow.lungfishref` holding `genome/sequence.fa`, a `.fai` index, and a manifest for one four-base sequence named `hello`.
 
-The Snakemake example writes `results/hello-world-snakemake.lungfishref` with a `sequence.fasta` and a manifest that is an empty JSON object, `{}`. LGE does not check an output against its declared bundle type, so that sparse output is the example's own design.
+The Snakemake example writes `hello-world-snakemake.lungfishref` with a `sequence.fasta` and a manifest that is an empty JSON object, `{}`. LGE does not check an output against its declared bundle type, so that sparse output is the example's own design.
 
 ## On the command line
 
@@ -201,7 +201,7 @@ lungfish-cli workflow run "$PACKAGES/hello-world-nextflow.lungfishflowpkg/main.n
 
 lungfish-cli workflow run "$PACKAGES/hello-world-snakemake.lungfishflowpkg/Snakefile" \
   --results-dir "$HOME/Desktop/smk-results" \
-  --expected-output "$HOME/Desktop/smk-results/results/hello-world-snakemake.lungfishref" \
+  --expected-output "$HOME/Desktop/smk-results/hello-world-snakemake.lungfishref" \
   --bundle-root "$HOME/Desktop/bundles" \
   --cpus 2
 ```
@@ -210,7 +210,7 @@ lungfish-cli workflow run "$PACKAGES/hello-world-snakemake.lungfishflowpkg/Snake
 
 Give each input to `workflow run` with `--input`, the reference first, and LGE passes the paths on as one comma-joined `input` parameter. Each `--param name=value` adds one named parameter, and `--params-file` reads names and values from a JSON file. `--bundle-root` names the folder for the run bundle.
 
-The engine comes from the file name, a lower-case `.nf` extension for Nextflow and a name containing `snakefile` in any case for Snakemake, so keep the `.nf` extension in lower case. A run that executes needs at least one `--expected-output` naming exactly where the pipeline writes, because that is the file LGE records a checksum of, and the Snakemake example writes one folder deeper, into `results/`. Find that path in the pipeline's own code, such as a Nextflow `publishDir` line or a Snakemake `output` line. `--dry-run` and `--prepare-only`, which write nothing or only the run bundle, need none. The command-line `--executor` flag, which [`workflow run`](../appendices/cli-reference.md#workflow-run) documents, applies only to Viral Recon.
+The engine comes from the file name, a lower-case `.nf` extension for Nextflow and a name containing `snakefile` in any case for Snakemake, so keep the `.nf` extension in lower case. A run that executes needs at least one `--expected-output` naming exactly where the pipeline writes, because that is the file LGE records a checksum of. Find that path in the pipeline's own code, such as a Nextflow `publishDir` line or a Snakemake `output` line. `--dry-run` and `--prepare-only`, which write nothing or only the run bundle, need none. The command-line `--executor` flag, which [`workflow run`](../appendices/cli-reference.md#workflow-run) documents, applies only to Viral Recon.
 
 ## Next
 
