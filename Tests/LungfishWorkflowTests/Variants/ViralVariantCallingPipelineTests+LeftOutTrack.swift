@@ -49,12 +49,13 @@ extension ViralVariantCallingPipelineTests {
         id: "genes", name: "Genes", path: "annotations/genes.db", databasePath: "annotations/genes.db"
     )
 
-    /// `annotations/genes.db` of the bundle `makePipeline` made, a real database that opens.
+    /// `annotations/genes.db` of the bundle `makePipeline` made, a real database that opens and holds a CDS, since iVar
+    /// reads the first track that holds one (IVAR-GFF-EXPORT-GAPS).
     func writeOpenableGenesDatabase() throws {
         let folder = tempDir.appendingPathComponent("test.lungfishref/annotations", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let bed = tempDir.appendingPathComponent("genes.bed")
-        try "chr1\t0\t9\tgeneA\t0\t+\n".write(to: bed, atomically: true, encoding: .utf8)
+        try "chr1\t0\t9\tgeneA\t0\t+\t0\t9\t0\t1\t9,\t0,\tCDS\n".write(to: bed, atomically: true, encoding: .utf8)
         _ = try AnnotationDatabase.createFromBED(bedURL: bed, outputURL: folder.appendingPathComponent("genes.db"))
     }
 
