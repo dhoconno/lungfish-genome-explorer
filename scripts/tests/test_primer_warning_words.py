@@ -46,6 +46,13 @@ class OutOfBandLineCapTests(unittest.TestCase):
             "Check their lengths against your protocol before you order primers."
         ])
 
+    def test_one_more_outside_reads_is_not_are(self):
+        amplicons = [(f"amp_{index}", 350) for index in range(6)] + [("amp_in", 400)]
+        warnings = adapter_common.span_bound_warnings(amplicons, minimum=360, maximum=440, engine="Olivar")
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("amp_4 is 350 bp. 1 more is outside the range too. Olivar wrote them", warnings[0])
+        self.assertNotIn("1 more are", warnings[0])
+
 
 if __name__ == "__main__":
     unittest.main()
