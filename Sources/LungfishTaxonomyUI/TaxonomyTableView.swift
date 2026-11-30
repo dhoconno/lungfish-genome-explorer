@@ -456,7 +456,8 @@ public class TaxonomyTableView: NSView, NSOutlineViewDataSource, NSOutlineViewDe
             var matches = Set<ObjectIdentifier>()
             var context = Set<ObjectIdentifier>()
 
-            for node in tree.allNodes() {
+            // The root is never drawn, so it is no row to match, and a match on it would list the whole table.
+            for node in tree.allNodes() where node !== tree.root {
                 // A node is a direct match only when it satisfies BOTH the
                 // free-text query and the active column filters.
                 let passesQuery = query.isEmpty || nodeMatchesFilter(node: node, query: query)
