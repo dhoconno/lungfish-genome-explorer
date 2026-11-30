@@ -309,4 +309,33 @@ final class RNASeqQuantCommandTests: XCTestCase {
         XCTAssertEqual(files.filter { $0.contains("/uses/") }, [], "no use of the set or the index is written")
         XCTAssertEqual(files.filter { $0.contains(".creating-") }, [], "no stage is left under the storage root")
     }
+
+    // MARK: - The warnings of a written result (W13-6 review, blocker 1)
+
+    /// A set whose `uses/` folder cannot be written still gets its result, as the route returns it with one warning. The
+    /// command exits 0, and the warning is on standard error, which `--quiet` keeps.
+    func testACommandWhoseSetUseCannotBeRecordedExitsZeroWithItsWarningOnStandardError() async throws {
+        let set = try await makeSetAndIndex()
+        let bundle = try pairBundle("A"), project = fixtures.projectURL
+        let setURL = ReferenceSetOwner(storageRoot: root).setsFolder
+            .appendingPathComponent("\(set).\(ReferenceSetManifest.folderExtension)", isDirectory: true)
+        let uses = setURL.appendingPathComponent(ReferenceSetOwner.usesFolderName, isDirectory: true)
+        try FileManager.default.createDirectory(at: uses, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: uses.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: uses.path) }
+        let run = try CLISIGTERMHarness.launchCLI(
+            arguments([bundle], set: set, project: project, name: "Counts"), workingDirectory: base, testClass: Self.self)
+        defer { run.stop() }
+        let ended = await waitUntil(timeout: CLISIGTERMHarness.processWait, pollInterval: .milliseconds(10)) { !run.isRunning }
+        XCTAssertTrue(ended, "the command ended by itself")
+        // The command has ended, so the SIGTERM of `cancel` finds nothing to stop and the call only reads what it wrote.
+        let stop = await CLISIGTERMHarness.cancel(run)
+        XCTAssertEqual(stop.exitStatus, 0, stop.diagnostics)
+        XCTAssertTrue(
+            stop.standardError.contains("Warning: The result was written, but Lungfish could not record its use of the reference set in "),
+            stop.standardError)
+        XCTAssertTrue(stop.standardError.contains("A set cleanup may not see this result"), stop.standardError)
+        let written = try XCTUnwrap(results(in: project).first { $0.lastPathComponent.hasPrefix("Counts") }, "no result Counts")
+        XCTAssertNoThrow(try RNASeqResultBundle.load(from: written), "the result is written")
+    }
 }
