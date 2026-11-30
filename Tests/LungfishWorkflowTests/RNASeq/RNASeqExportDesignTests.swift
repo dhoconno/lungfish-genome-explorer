@@ -258,6 +258,41 @@ final class RNASeqExportDesignTests: XCTestCase {
         XCTAssertNoThrow(try RNASeqExportDesignCheck.check(settings(.none, batch: nil, design: ["group"], levels: ("g2", "g1")), samples: nested))
     }
 
+    /// NEW-20. A reserved word such as NA or TRUE already holds only letters, so its refusal says that R keeps the word and never
+    /// tells the person to use only letters, numbers, dots and underscores. A batch column gets the same words.
+    func testAReservedWordAsAColumnIsRefusedInWordsThatSayRKeepsIt() {
+        for name in ["NA", "TRUE", "if", "Inf", "NA_real_"] {
+            XCTAssertThrowsError(try RNASeqExportDesignCheck.check(RNASeqExportSettings(design: [name]), samples: sheet([name])), name) {
+                let words = $0.localizedDescription
+                XCTAssertTrue(words.contains("because R keeps the word \(name) for itself"), words)
+                XCTAssertFalse(words.contains("only letters, numbers, dots and underscores"), words)
+            }
+        }
+        let crossing = RNASeqExportSampleTable(
+            columns: ["sample_id", "group", "NULL"], rows: [["S1", "x", "p"], ["S2", "y", "p"], ["S3", "x", "q"], ["S4", "y", "q"]])
+        let chosen = RNASeqExportSettings(
+            design: ["group"], contrasts: [.init(factor: "group", numerator: "x", denominator: "y")], batch: "NULL", batchCorrection: .sva)
+        XCTAssertThrowsError(try RNASeqExportDesignCheck.check(chosen, samples: crossing)) {
+            let words = $0.localizedDescription
+            XCTAssertTrue(words.contains("The batch column NULL is not a name that R can use") && words.contains("R keeps the word NULL"), words)
+            XCTAssertTrue(words.contains("--batch"), words)
+        }
+    }
+
+    /// NEW-20. `group:TB:TB` compares a level with itself and passed both checks, so the folder was written and the scripts stopped
+    /// in R. The check runs before the export writes anything (`RNASeqExport.run`).
+    func testAContrastOfALevelWithItselfIsRefusedInWords() {
+        let samples = RNASeqExportSampleTable(columns: ["sample_id", "group"], rows: (1...6).map { ["S\($0)", $0 <= 3 ? "TB" : "HIV"] })
+        let chosen = RNASeqExportSettings(design: ["group"], contrasts: [.init(factor: "group", numerator: "TB", denominator: "TB")])
+        XCTAssertThrowsError(try RNASeqExportDesignCheck.check(chosen, samples: samples)) {
+            XCTAssertTrue($0 is RNASeqExportRefusal, "\($0)")
+            let words = $0.localizedDescription
+            for needle in ["The contrast group:TB:TB compares the level TB of group with itself", "Name two different levels of group in --contrast"] {
+                XCTAssertTrue(words.contains(needle), "\(needle) is missing from \(words)")
+            }
+        }
+    }
+
     // MARK: RNASEQ-EXPORT-BATCH-FACTOR-TIES, RNASEQ-EXPORT-FILTER-LAST-TERM and RNASEQ-EXPORT-BATCH-STEP-EDIT (SCR2/rulings/RNASEQ-S1.md)
 
     /// The contrast tests a, which is not the last design term, as in DATA-R's seed-7 export (`work/row1-trial/counts.tsv`,
