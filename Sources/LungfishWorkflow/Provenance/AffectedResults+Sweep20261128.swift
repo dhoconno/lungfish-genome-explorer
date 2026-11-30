@@ -185,7 +185,29 @@ extension AffectedResults {
                 + "from your index sheet.",
             fixCommit: "734e00d5a"
         ),
+        // X1-6 (IMPORT-METADATA-CLI-OVERWRITES-RUN-RECORD, review X1-6 R2). From 2354e122b, older than any build a row
+        // can name, `lungfish-cli import metadata --bundle` wrote its own record over the result's. RECORDS fixed only the
+        // app's import, whose two rows end at 14223, so this row starts at 14224 and no result shows two sentences.
+        // ac27aa9ca joins the CLI's import too, and no tag holds it. The other kinds' folders cannot show that a run record
+        // was there, so the words say "may have".
+        AffectedResultRow(
+            backlogID: "IMPORT-METADATA-CLI-OVERWRITES-RUN-RECORD", kinds: [.cliMetadataImportReplacedRunRecord],
+            firstBuild: 14224, lastBuild: 15288,
+            sentence: "A sample metadata import by lungfish-cli may have replaced the record of the run that made this "
+                + "result, so its command, times and tool versions are gone.",
+            whatToDo: "Run the analysis again, or import the original NAO-MGS or NVD results again, then import the "
+                + "metadata with this version.",
+            fixCommit: "ac27aa9ca"
+        ),
     ]
+
+    /// Whether `envelope` is the record `lungfish-cli import metadata` wrote, whose argv starts with the CLI's name and the
+    /// command (`MetadataSubcommand.swift:146-159`). The app's import names the app and `import-sample-metadata`
+    /// (`SampleMetadataBundleImportService.swift:76-82`), so its record is never one.
+    static func isTheRecordOfACLIMetadataImport(_ envelope: ProvenanceEnvelope) -> Bool {
+        isTheRecordOfAMetadataImport(envelope)
+            && Array(envelope.argv.prefix(3)) == [CLICommandIdentity.executableName, "import", "metadata"]
+    }
 
     /// Whether `envelope`, a `Geneious Import` record, is that of a reference bundle decoded from a Geneious document. That
     /// route names the document, a `.geneious` or `.xml` file (`GeneiousPackedSequenceExtractor.swift:110-112`), in

@@ -215,6 +215,10 @@ extension AffectedResults {
         if kindsWhoseRunRecordAnImportReplaced.contains(kind), isTheRecordOfAMetadataImport(envelope) {
             kinds.insert(.resultRunRecordReplaced)
         }
+        if kindsWhoseRunRecordAnImportReplaced.contains(kind) || kind == .twelveSRunRecordReplaced,
+           isTheRecordOfACLIMetadataImport(envelope) {
+            kinds.insert(.cliMetadataImportReplacedRunRecord)
+        }
         if root == RecordName.fastqDemultiplex, aDemuxPlanStartedTheRun(envelope) { kinds.insert(.fastqDemultiplexPlanRun) }
         if root == RecordName.fastqDemultiplex, demuxOutputNamesCouldClash(envelope) {
             kinds.insert(.fastqDemultiplexOutputNamesCouldClash)

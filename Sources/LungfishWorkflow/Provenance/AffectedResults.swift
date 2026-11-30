@@ -90,6 +90,8 @@ public enum AffectedResultKind: String, CaseIterable, Sendable {
     /// A TaxTriage, EsViritu, Kraken 2 or NAO-MGS result whose record is a sample metadata import's, which replaced the run's
     /// (RECORDS-AFFECTED-OTHER-RESULT-TYPES). Such a result shows its rows beside those of its own kind.
     case resultRunRecordReplaced
+    /// A result whose record `lungfish-cli import metadata` wrote over the run's (IMPORT-METADATA-CLI-OVERWRITES-RUN-RECORD).
+    case cliMetadataImportReplacedRunRecord
     /// A taxa-collection folder whose in-place ingest removed an original and kept no step of its extraction record
     /// (PAIRING-RECORD-LOST). A pair ingested in place is ``fastqIngestLoosePair`` and shows these rows beside its own.
     case fastqIngestDroppedExtractionRecord
