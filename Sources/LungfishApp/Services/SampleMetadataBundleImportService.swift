@@ -190,7 +190,7 @@ struct SampleMetadataBundleImportService {
     /// argv, options, exit status and earlier steps, and its files and outputs gain the import's. The import's own options
     /// are the step's resolved options. A record that holds no date of its own was dated by the reader, with the date of
     /// its file or with 1970, and that date is not written as a fact, so the joined record takes the date of the import.
-    private func appending(
+    package func appending(
         _ run: ProvenanceEnvelope,
         to reading: ProvenanceEnvelopeReader.Reading,
         startedAt: Date,
@@ -228,7 +228,7 @@ struct SampleMetadataBundleImportService {
         }
     }
 
-    private func deduplicatedPreferringLast(
+    package func deduplicatedPreferringLast(
         _ descriptors: [ProvenanceFileDescriptor]
     ) -> [ProvenanceFileDescriptor] {
         var seen = Set<String>()
