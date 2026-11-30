@@ -319,6 +319,17 @@ final class GenBankLocationModelTests: XCTestCase {
         XCTAssertEqual(read.warnings.map(\.featureType), ["CDS"])
     }
 
+    /// Review SF2: a position below 1 is refused with words. Before the guard, `0..5` and `0` built a part that starts
+    /// at -1, which trips the precondition in `AnnotationInterval` and ends the process.
+    func testAPositionBelowOneIsRefusedWithWordsNotATrap() throws {
+        XCTAssertThrowsError(try GenBankReader.parseLocation("0..5", lineNumber: 1)) {
+            XCTAssertEqual($0.localizedDescription, "Invalid GenBank location: 0..5")
+        }
+        XCTAssertThrowsError(try GenBankReader.parseLocation("0", lineNumber: 1)) {
+            XCTAssertEqual($0.localizedDescription, "Invalid GenBank location: 0")
+        }
+    }
+
     // MARK: - X1-5: the GFF3 writer and the annotation database
 
     /// STR-LANDING 7: the GFF3 rows of the minus CDS `complement(join(16..20,1..6))` with `/codon_start=2`, in stored

@@ -1067,6 +1067,7 @@ public final class GenBankReader: Sendable {
         // Single position
         if let pos = parsePosition(expression) {
             // Single position becomes a 1-bp interval
+            guard pos >= 1 else { throw GenBankError.invalidLocation(expression) }
             return [AnnotationInterval(start: pos - 1, end: pos, strand: strand)]
         }
 
@@ -1079,6 +1080,7 @@ public final class GenBankReader: Sendable {
     private static func spanParts(
         _ start: Int, _ end: Int, of expression: String, strand: Strand, circularLength: Int?
     ) throws -> [AnnotationInterval] {
+        guard start >= 1, end >= 1 else { throw GenBankError.invalidLocation(expression) }
         if start <= end {
             return [AnnotationInterval(start: start - 1, end: end, strand: strand)]
         }
