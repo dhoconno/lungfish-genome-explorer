@@ -312,6 +312,13 @@ final class RNASeqQuantCommandTests: XCTestCase {
 
     // MARK: - The warnings of a written result (W13-6 review, blocker 1)
 
+    func testEachWarningOfAWrittenResultIsOneWarningLine() {
+        let words = "The result was written, but Lungfish could not record its use of the reference set in /r/s.lungfishrefset (denied). "
+            + "A set cleanup may not see this result, so keep that set while the result needs it."
+        XCTAssertEqual(RNASeqCommand.QuantSubcommand.warningLines(of: [words]), ["Warning: \(words)\n"])
+        XCTAssertEqual(RNASeqCommand.QuantSubcommand.warningLines(of: []), [])
+    }
+
     /// A set whose `uses/` folder cannot be written still gets its result, as the route returns it with one warning. The
     /// command exits 0, and the warning is on standard error, which `--quiet` keeps.
     func testACommandWhoseSetUseCannotBeRecordedExitsZeroWithItsWarningOnStandardError() async throws {
