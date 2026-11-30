@@ -353,9 +353,18 @@ def normalize_varvamp_outputs(
         # the penalty column if the table is ever reordered upstream.
         design_penalties = _read_qpcr_penalties(native_dir)
         table_order = {name: index for index, name in enumerate(dict.fromkeys(row[group_field] for row in rows))}
+        # varVAMP means to put an assay with an off-target amplicon last, but its qpcr.py sorts on
+        # offset_targets, a key its BLAST step never sets (blast.py sets off_targets), so its table
+        # does not. Rank every flagged assay below the clean ones, by penalty within each group, so
+        # rank 1 is a clean assay whenever one exists. off_target_amplicons is Yes, No or n.d.
+        flagged = {
+            name for name, members in groups.items()
+            if any(row.get("off_target_amplicons", "").strip().lower() == "yes" for row in members)
+        }
         ordered_names = sorted(
             groups,
             key=lambda name: (
+                name in flagged,
                 design_penalties.get(name, (float("inf"), table_order.get(name, 0))),
                 table_order.get(name, 0),
                 name,
