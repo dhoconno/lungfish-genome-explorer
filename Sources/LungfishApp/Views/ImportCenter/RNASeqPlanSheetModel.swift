@@ -60,10 +60,11 @@ enum RNASeqPlanWords {
     static let adoptNameHelp = "The name of the result."
     static let adoptStorageRootHelp = "Optional. The storage root that holds the plan's reference set (default: the configured location)."
 
-    /// The CLI's sentence after the plan of the introns preset (`RNASeqSoloPlanSubcommand+Write.swift`).
-    static let introsAdopt = "import rnaseq --adopt reads Solo.out/Gene only, so it refuses the folder this plan returns. Read its "
-        + "Solo.out/GeneFull_Ex50pAS files from the folder, or keep the exon matrix Solo.out/Gene with lungfish-cli import "
-        + "rnaseq <result folder>/solo."
+    /// The CLI's sentence after the plan of the introns preset (`RNASeqSoloPlanSubcommand+Write.swift`), in the app's terms. It
+    /// names the Import Center's single-cell card, which takes the same `<result folder>/solo`, and no command to run.
+    static let introsAdopt = "Adopting a Linux run reads Solo.out/Gene only, so it refuses the folder this plan returns. Read its "
+        + "Solo.out/GeneFull_Ex50pAS files from the folder, or keep the exon matrix Solo.out/Gene by choosing "
+        + "<result folder>/solo in the Import Center's Existing Single-cell Counts card."
 
     /// What a preset counts, in the words of its plan record. The introns preset approximates Cell Ranger 7's counting and
     /// is never called a match for it (prog:158, CR7-4).
