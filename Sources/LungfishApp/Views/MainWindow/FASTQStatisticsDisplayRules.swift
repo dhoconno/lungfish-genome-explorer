@@ -67,12 +67,10 @@ enum FASTQStatisticsDisplayRules {
         return neverScored || holdsOnlyAPlaceholderScore(statistics)
     }
 
-    /// One score of Q2 or below on every counted base. Reads that never had scores carry a placeholder, and the storage
-    /// pass writes a called Q0 or Q1 as Q2 (`BBToolsQualityArguments.keepEveryScore`), so they read Q0 on the parent and
-    /// Q2 on every bundle made from them (walk 2026.11.6 rows 7 and 9, WALK-BIO 2.4, QUALITY-BIO B1).
+    /// One score of Q2 or below on every counted base, the rule LungfishIO holds for the app, the search index and the
+    /// workflow (`FASTQDatasetStatistics.holdsOnlyAPlaceholderScore`).
     static func holdsOnlyAPlaceholderScore(_ statistics: FASTQDatasetStatistics) -> Bool {
-        let scores = statistics.qualityScoreHistogram.filter { $0.value > 0 }.map(\.key)
-        return scores.count == 1 && scores[0] <= 2
+        statistics.holdsOnlyAPlaceholderScore
     }
 
     /// Whether the cached score histogram and per-position summaries describe scores the reads carry. Both chart
