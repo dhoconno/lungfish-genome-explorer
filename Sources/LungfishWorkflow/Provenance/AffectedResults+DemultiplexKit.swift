@@ -79,7 +79,7 @@ extension AffectedResults {
     /// floor that measured no null. The error rate and the overlap do not matter. The copy of the definition the run kept
     /// (`customBarcodeKit`) is read before the file `kit` names, so a definition moved or replaced since the run still names
     /// the kind. The CLI has no sample sheet. It reads a file, so the Inspector's lookup runs it off the main actor.
-    static func searchedCustomDualPairsAnywhere(_ envelope: ProvenanceEnvelope) -> Bool {
+    static func searchedCustomDualPairsAnywhere(_ envelope: ProvenanceEnvelope, recordFolder: URL? = nil) -> Bool {
         let options = envelope.options.explicit
         if case .string(let engine)? = options["engine"], engine != "cutadapt" { return false }
         if case .dictionary(let floor)? = options["chanceFloor"],
@@ -87,7 +87,7 @@ extension AffectedResults {
         var location = "bothends"
         if case .string(let named)? = options["resolvedLocation"] ?? options["location"] { location = named.lowercased() }
         guard ["bothends", "both", "both-ends", "both_ends"].contains(location),
-              let kit = recordedCustomKit(options) else { return false }
+              let kit = recordedCustomKit(options, recordFolder: recordFolder) else { return false }
         return kit.isDualIndexed && kit.pairingMode == .fixedDual && kit.kitType == .custom && kit.platform == .unknown
             && kit.sourceKitID == nil
     }
@@ -101,13 +101,14 @@ extension AffectedResults {
     /// ``searchedCustomDualPairsAnywhere(_:)``, with no floor test. A record that names `secondaryForm` is a run that chose
     /// its form, so it is not such a run. The kept copy is read first. It reads a file, so the Inspector runs it off the main
     /// actor.
-    static func searchedCustomDualPairsThatCouldSwap(_ envelope: ProvenanceEnvelope) -> Bool {
+    static func searchedCustomDualPairsThatCouldSwap(_ envelope: ProvenanceEnvelope, recordFolder: URL? = nil) -> Bool {
         let options = envelope.options.explicit
         if case .string(let engine)? = options["engine"], engine != "cutadapt" { return false }
         guard options["secondaryForm"] == nil else { return false }
         var location = "bothends"
         if case .string(let named)? = options["resolvedLocation"] ?? options["location"] { location = named.lowercased() }
-        guard ["bothends", "both", "both-ends", "both_ends"].contains(location), let kit = recordedCustomKit(options),
+        guard ["bothends", "both", "both-ends", "both_ends"].contains(location),
+              let kit = recordedCustomKit(options, recordFolder: recordFolder),
               kit.isDualIndexed, kit.pairingMode == .fixedDual, kit.kitType == .custom, kit.platform == .unknown,
               kit.sourceKitID == nil else { return false }
         var errorRate = 0.15
@@ -140,12 +141,12 @@ extension AffectedResults {
     /// End or 3' End, and a definition that loads as the one of ``searchedCustomDualPairsAnywhere(_:)``, the kept copy
     /// first. The floor does not matter, since no null finds the reads of the reverse strand. The CLI has no sample sheet.
     /// It reads a file, so the Inspector's lookup runs it off the main actor.
-    static func searchedCustomDualPairsAtOneEnd(_ envelope: ProvenanceEnvelope) -> Bool {
+    static func searchedCustomDualPairsAtOneEnd(_ envelope: ProvenanceEnvelope, recordFolder: URL? = nil) -> Bool {
         let options = envelope.options.explicit
         if case .string(let engine)? = options["engine"], engine != "cutadapt" { return false }
         guard case .string(let named)? = options["resolvedLocation"] ?? options["location"],
               ["5prime", "five-prime", "fiveprime", "3prime", "three-prime", "threeprime"].contains(named.lowercased()),
-              let kit = recordedCustomKit(options) else { return false }
+              let kit = recordedCustomKit(options, recordFolder: recordFolder) else { return false }
         return kit.isDualIndexed && kit.pairingMode == .fixedDual && kit.kitType == .custom && kit.platform == .unknown
             && kit.sourceKitID == nil
     }
@@ -158,7 +159,7 @@ extension AffectedResults {
     /// into another sample (DEMUX-SINGLE-OFFSET-SHIFT, BIO-SINGLE-OFFSET item 3). The engine is `cutadapt` or none, and the
     /// error rate and the floor do not matter. The CLI has no sample sheet. It reads a file, so the Inspector's lookup runs it
     /// off the main actor.
-    static func searchedSingleBarcodesAtAnOffset(_ envelope: ProvenanceEnvelope) -> Bool {
+    static func searchedSingleBarcodesAtAnOffset(_ envelope: ProvenanceEnvelope, recordFolder: URL? = nil) -> Bool {
         let options = envelope.options.explicit
         if case .string(let engine)? = options["engine"], engine != "cutadapt" { return false }
         var location = "bothends"
@@ -176,7 +177,7 @@ extension AffectedResults {
         }
         let builtIn = [BarcodeKitRegistry.truseqSingleA.id, BarcodeKitRegistry.truseqSingleB.id].map(ParameterValue.string)
         if ["kit", "resolvedKit"].contains(where: { name in options[name].map { builtIn.contains($0) } == true }) { return true }
-        guard let kit = recordedCustomKit(options) else { return false }
+        guard let kit = recordedCustomKit(options, recordFolder: recordFolder) else { return false }
         return kit.pairingMode == .singleEnd && !kit.platform.readsCanBeReverseComplemented
     }
 
@@ -189,7 +190,7 @@ extension AffectedResults {
     /// DEMUX-DUAL-OFFSET-SHIFT and is not such a run, and the built-in IDT UD kit is refused before any line. The engine is
     /// `cutadapt` or none, and the error rate and the floor do not matter. The CLI has no sample sheet. It reads a file, so
     /// the Inspector's lookup runs it off the main actor.
-    static func searchedBuiltInDualPairsAtAnOffset(_ envelope: ProvenanceEnvelope) -> Bool {
+    static func searchedBuiltInDualPairsAtAnOffset(_ envelope: ProvenanceEnvelope, recordFolder: URL? = nil) -> Bool {
         let options = envelope.options.explicit
         let searched = ["maxDistanceFrom5Prime", "maxDistanceFrom3Prime"].contains { key in
             switch options[key] {
@@ -198,7 +199,7 @@ extension AffectedResults {
             default: return false
             }
         }
-        return searched && searchedBuiltInDualPairsAtBothEnds(options)
+        return searched && searchedBuiltInDualPairsAtBothEnds(options, recordFolder: recordFolder)
     }
 
     /// Whether a `lungfish fastq demultiplex` record is a Cutadapt run of built-in dual pairs whose Cutadapt wrote gzip
@@ -212,11 +213,12 @@ extension AffectedResults {
     /// ``searchedBuiltInDualPairsAtAnOffset(_:)``, which `kind(of:)` asks first. No record names a sample sheet, since the
     /// command has none. A single-index definition whose rows share a name is such a run too (``repeatsASingleIndexName(_:)``).
     /// It reads a file, so the Inspector's lookup runs it off the main actor.
-    static func wroteBuiltInDualRowsToSharedGzipOutputs(_ envelope: ProvenanceEnvelope) -> Bool {
+    static func wroteBuiltInDualRowsToSharedGzipOutputs(_ envelope: ProvenanceEnvelope, recordFolder: URL? = nil) -> Bool {
         let wroteGzip = envelope.steps.contains { step in
             zip(step.argv, step.argv.dropFirst()).contains { $0 == "-o" && $1.hasSuffix("{name}.fastq.gz") }
         }
-        return wroteGzip && (searchedBuiltInDualPairsAtBothEnds(envelope.options.explicit) || repeatsASingleIndexName(envelope))
+        return wroteGzip && (searchedBuiltInDualPairsAtBothEnds(envelope.options.explicit, recordFolder: recordFolder)
+            || repeatsASingleIndexName(envelope, recordFolder: recordFolder))
     }
 
     /// Whether a `lungfish fastq demultiplex` record is a Cutadapt run of a definition of one sequence a row on a platform
@@ -224,11 +226,12 @@ extension AffectedResults {
     /// by its row's id, as Cutadapt reads the header's first word, so the two rows shared one output, as each row of a
     /// built-in dual kit does (DEMUX-SHARED-NAME-ROUTES-NOT-NAMED, BIO-a). A run at an offset or of a kit the floor cannot
     /// judge names the kind `kind(of:)` asks after this one, whose row says a sample can lose its reads or hold chance ones.
-    private static func repeatsASingleIndexName(_ envelope: ProvenanceEnvelope) -> Bool {
+    private static func repeatsASingleIndexName(_ envelope: ProvenanceEnvelope, recordFolder: URL?) -> Bool {
         let options = envelope.options.explicit
         if case .string(let engine)? = options["engine"], engine != "cutadapt" { return false }
-        guard let kit = recordedCustomKit(options), kit.pairingMode == .singleEnd, !kit.platform.readsCanBeReverseComplemented,
-              !searchedSingleBarcodesAtAnOffset(envelope), !searchedWithAKitTheFloorCannotJudge(envelope) else { return false }
+        guard let kit = recordedCustomKit(options, recordFolder: recordFolder), kit.pairingMode == .singleEnd,
+              !kit.platform.readsCanBeReverseComplemented, !searchedSingleBarcodesAtAnOffset(envelope, recordFolder: recordFolder),
+              !searchedWithAKitTheFloorCannotJudge(envelope, recordFolder: recordFolder) else { return false }
         let names = kit.barcodes.map { $0.id.prefix { !$0.isWhitespace } }
         return Set(names).count < names.count
     }
@@ -236,14 +239,14 @@ extension AffectedResults {
     /// Whether a record's options name a Cutadapt search of the built-in TruSeq HT Dual Index or Nextera XT Index Kit v2,
     /// by `kit` or `resolvedKit`, or of a definition whose `# kit:` line names one of them or IDT for Illumina UD Indexes,
     /// the kept copy first, at Both Ends, the default. The engine is `cutadapt` or none.
-    private static func searchedBuiltInDualPairsAtBothEnds(_ options: [String: ParameterValue]) -> Bool {
+    private static func searchedBuiltInDualPairsAtBothEnds(_ options: [String: ParameterValue], recordFolder: URL?) -> Bool {
         if case .string(let engine)? = options["engine"], engine != "cutadapt" { return false }
         var location = "bothends"
         if case .string(let named)? = options["resolvedLocation"] ?? options["location"] { location = named.lowercased() }
         guard ["bothends", "both", "both-ends", "both_ends"].contains(location) else { return false }
         let builtIn = [BarcodeKitRegistry.truseqHTDual.id, BarcodeKitRegistry.nexteraXTv2.id]
         if ["kit", "resolvedKit"].contains(where: { name in builtIn.contains { options[name] == .string($0) } }) { return true }
-        guard let source = recordedCustomKit(options)?.sourceKitID else { return false }
+        guard let source = recordedCustomKit(options, recordFolder: recordFolder)?.sourceKitID else { return false }
         return (builtIn + [BarcodeKitRegistry.idtUDIndexes.id]).contains(source)
     }
 
@@ -265,14 +268,20 @@ extension AffectedResults {
     }
 
     /// The kind `envelope` names, read with `recordFolder`, the folder that holds the record now. A plain demultiplexing
-    /// kind is asked again for a kit the floor cannot judge, whose definition path, gone in a project moved since the run,
-    /// is read as the copy beside the record (DEMUX-SATURATED-KIT-ROW-NEEDS-DEFINITION-FILE, ARCH ruling). It reads a
-    /// file, so the Inspector's lookup runs it off the main actor.
+    /// kind is asked again, in the order of `kind(of:)`, for each kind that reads the definition, whose path, gone in a
+    /// project moved since the run, is read as the copy beside the record (DEMUX-SATURATED-KIT-ROW-NEEDS-DEFINITION-FILE,
+    /// ARCH ruling, AFFECTED-DEMUX-KIT-BY-ABSOLUTE-PATH). It reads a file, so the Inspector's lookup runs it off the main
+    /// actor.
     public static func kind(of envelope: ProvenanceEnvelope, recordFolder: URL?) -> AffectedResultKind? {
         let plain = kind(of: envelope)
-        guard plain == .fastqDemultiplex, let recordFolder,
-              searchedWithAKitTheFloorCannotJudge(envelope, recordFolder: recordFolder) else { return plain }
-        return .fastqDemultiplexSaturatedKit
+        guard plain == .fastqDemultiplex, let folder = recordFolder else { return plain }
+        if searchedCustomDualPairsThatCouldSwap(envelope, recordFolder: folder) { return .fastqDemultiplexDualFormSwap }
+        if searchedCustomDualPairsAnywhere(envelope, recordFolder: folder) { return .fastqDemultiplexDualSearchedAnywhere }
+        if searchedCustomDualPairsAtOneEnd(envelope, recordFolder: folder) { return .fastqDemultiplexDualOneEnd }
+        if searchedBuiltInDualPairsAtAnOffset(envelope, recordFolder: folder) { return .fastqDemultiplexBuiltInDualOffset }
+        if wroteBuiltInDualRowsToSharedGzipOutputs(envelope, recordFolder: folder) { return .fastqDemultiplexSharedNameGzip }
+        if searchedWithAKitTheFloorCannotJudge(envelope, recordFolder: folder) { return .fastqDemultiplexSaturatedKit }
+        return searchedSingleBarcodesAtAnOffset(envelope, recordFolder: folder) ? .fastqDemultiplexSingleOffset : plain
     }
 
     /// The bytes of the file named as `url` in `recordFolder`, when the record names the copy a run kept. Since a2dcd689f
@@ -306,8 +315,10 @@ extension AffectedResults {
     }
 
     /// The custom definition a demultiplexing record names: the copy the run kept in its result folder, else the file `kit`
-    /// names when it is no built-in kit id, or nil when neither can be read.
-    static func recordedCustomKit(_ options: [String: ParameterValue]) -> BarcodeKitDefinition? {
+    /// names when it is no built-in kit id, or nil when neither can be read. With `recordFolder`, the folder that holds the
+    /// record now, a path in the run's result folder is read first as the copy of that name beside the record, so a project
+    /// moved since the run still names its definition (AFFECTED-DEMUX-KIT-BY-ABSOLUTE-PATH).
+    static func recordedCustomKit(_ options: [String: ParameterValue], recordFolder: URL? = nil) -> BarcodeKitDefinition? {
         var urls: [URL] = []
         switch options["customBarcodeKit"] {
         case .file(let url)?: urls.append(url)
@@ -318,7 +329,7 @@ extension AffectedResults {
             urls.append(URL(fileURLWithPath: named))
         }
         for url in urls {
-            if let data = try? Data(contentsOf: url),
+            if let data = keptCopy(of: url, options, in: recordFolder) ?? (try? Data(contentsOf: url)),
                let kit = try? BarcodeKitRegistry.loadCustomKit(data: data, name: url.deletingPathExtension().lastPathComponent) {
                 return kit
             }
