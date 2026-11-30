@@ -47,11 +47,12 @@ public enum RNASeqExportTemplates {
            ", so one would overwrite the other. Rename one of the levels in samples.tsv and in the contrasts above.", call. = FALSE)
     }
     # The gene id is read as written, so ids such as 007 match genes.tsv. R guesses the type of the count columns as before.
-    # The export writes names raw, so no character quotes a field, and a " in a name is part of it.
+    # The export writes names raw, so no character quotes a field, and a " in a name is part of it. A cell NA is the name NA, as
+    # the export's checks count it, and only an empty cell is a missing value.
     counts_header <- strsplit(readLines("counts.tsv", n = 1), "\t", fixed = TRUE)[[1]]
-    counts  <- as.matrix(read.delim("counts.tsv", row.names = 1, check.names = FALSE, quote = "", colClasses = c("character", rep(NA, length(counts_header) - 1))))
-    genes   <- read.delim("genes.tsv", row.names = 1, check.names = FALSE, quote = "", colClasses = "character")
-    coldata <- read.delim("samples.tsv", check.names = FALSE, quote = "", colClasses = "character")
+    counts  <- as.matrix(read.delim("counts.tsv", row.names = 1, check.names = FALSE, quote = "", na.strings = "", colClasses = c("character", rep(NA, length(counts_header) - 1))))
+    genes   <- read.delim("genes.tsv", row.names = 1, check.names = FALSE, quote = "", na.strings = "", colClasses = "character")
+    coldata <- read.delim("samples.tsv", check.names = FALSE, quote = "", na.strings = "", colClasses = "character")
     rownames(coldata) <- coldata$sample_id
     stopifnot(setequal(colnames(counts), rownames(coldata)))
     coldata <- coldata[colnames(counts), , drop = FALSE]
