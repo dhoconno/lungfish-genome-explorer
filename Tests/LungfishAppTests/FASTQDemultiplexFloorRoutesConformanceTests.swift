@@ -197,6 +197,13 @@ final class FASTQDemultiplexFloorRoutesConformanceTests: XCTestCase {
             if argvInputs.count != inputs.count {
                 missed.append("\(route.label): the commands name \(argvInputs.count) of \(inputs.count) inputs")
             }
+            // The paired routes read their file as pairs (W6-5 review SF1). The command's argv names no layout, since the CLI reads
+            // the mates by name, so the check is the run's own record: its manifest counts the pairs the mate rule placed, 3,000
+            // for a file of 3,000 interleaved pairs, and counts none (nil) when the file ran as single reads.
+            if route.paired {
+                let pairs = FASTQDemultiplexChanceNotice.runFolders(for: result).compactMap { DemultiplexManifest.load(from: $0)?.mateCalls?.pairs }
+                if pairs != [3_000] { missed.append("\(route.label): the command did not read the file as pairs (the record counts \(pairs))") }
+            }
             // A run of several commands names the input of each line, and a run of one command names none
             // (BIO review of FIX-FLOOR, fold 2): the line is a fact about the run, not a guess at the words.
             if let floorLine {
