@@ -348,8 +348,10 @@ public enum SalmonQuantFolderReader {
         }
     }
 
-    /// The one route of `folders`. Folders of two salmon versions or two indexes are refused, since their counts
-    /// would join two routes in one table (`docs/formats/rnaseq-bundle.md`, One table, one route).
+    /// The one route of `folders`. Folders of two salmon versions, two indexes or two strands of salmon's `-l` are refused,
+    /// since their counts would join two routes in one table (`docs/formats/rnaseq-bundle.md`, One table, one route). The
+    /// type salmon detected is no key: it stays each sample's `library_type` column, and `libraryType` lists the types
+    /// stated, which LGE's own runs record as `detectedLibraryType`.
     public static func route(_ folders: [SalmonQuantFolder], tx2geneName: String?) throws -> RNASeqResultManifest.Route {
         func one(_ label: String, _ value: (SalmonQuantFolder.Quality) -> String?) throws -> String {
             let values = Set(folders.map { value($0.quality) ?? RNASeqImportFacts.notRecorded })
@@ -357,15 +359,39 @@ public enum SalmonQuantFolderReader {
             return values.first ?? RNASeqImportFacts.notRecorded
         }
         let version = try one("salmon version") { $0.salmonVersion }
+        let strand = try one("library strand set by salmon's -l") { $0.libTypeOption.map(Self.strand) }
+        let detected = Set(folders.map { $0.quality.libraryType ?? RNASeqImportFacts.notRecorded }).sorted()
         var settings = [
             "indexSeqHash": try one("index (index_seq_hash)") { $0.indexHashes["index_seq_hash"] },
-            "libraryType": try one("library type") { $0.libraryType },
+            "libraryStrand": strand,
+            "libraryType": detected.isEmpty ? RNASeqImportFacts.notRecorded : detected.joined(separator: " and "),
             "seqBiasCorrect": try one("sequence bias correction") { $0.seqBiasCorrect.map { "\($0)" } },
             "gcBiasCorrect": try one("GC bias correction") { $0.gcBiasCorrect.map { "\($0)" } },
             "posBiasCorrect": try one("position bias correction") { $0.posBiasCorrect.map { "\($0)" } },
             "counts": "NumReads",
         ]
         if let tx2geneName { settings["geneSums"] = "NumReads summed by gene through \(tx2geneName)" }
+        if strand == "A", let warning = strandWarning(folders) { settings["libraryStrandWarning"] = warning }
         return .init(id: "imported-salmon", tool: tool, toolVersion: version, settings: settings)
+    }
+
+    /// The strand part of a salmon library type: `A`, `U`, `SF` or `SR`. The orientation letter of paired reads (`I`, `O`
+    /// or `M`) is left off, since it follows each sample's layout, so `ISR` and `SR` are one strand.
+    static func strand(_ libType: String) -> String {
+        guard libType.count > 1, let first = libType.first, "IOM".contains(first) else { return libType }
+        return String(libType.dropFirst())
+    }
+
+    /// Under `-l A`, the words that name the samples of each strand salmon detected, or nil when every sample that states a
+    /// type has one strand.
+    static func strandWarning(_ folders: [SalmonQuantFolder]) -> String? {
+        var samples: [String: [String]] = [:]
+        for folder in folders {
+            if let type = folder.quality.libraryType { samples[strand(type), default: []].append(folder.sample) }
+        }
+        guard samples.count > 1 else { return nil }
+        let groups = samples.keys.sorted().map { "\($0) in \(samples[$0, default: []].joined(separator: ", "))" }
+        return "salmon ran with -l A and detected more than one strand: \(groups.joined(separator: "; ")). "
+            + "Check that these libraries were made the same way before you compare them."
     }
 }
