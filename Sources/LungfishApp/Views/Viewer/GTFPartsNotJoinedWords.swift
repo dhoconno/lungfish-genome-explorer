@@ -20,10 +20,10 @@ import SQLite3
 /// matches: its mRNA holds blocks and its CDS is merged by `ID`. A GFF3 row of one part with no `transcript_id` gets
 /// `gff3Words` when another row of its type shares its `ID`, as an older import stored each part. A true one-exon
 /// transcript is quiet, because its one exon row has the transcript's own span and so is no other part.
-enum GTFPartsNotJoined {
+package enum GTFPartsNotJoined {
     /// Where the words show. The last words of each sentence name what the person did, so a copy of the nucleotides is
     /// not told to copy the translation again.
-    enum Route {
+    package enum Route {
         /// Copy translation, and Extract as protein.
         case translation
         /// Copy as FASTA, and Extract with the nucleotides copied.
@@ -44,7 +44,7 @@ enum GTFPartsNotJoined {
     /// The words for a transcript or mRNA row. The ruling's sentence ends "then extract it again.", and a copy of the
     /// nucleotides ends "then copy it again." A translation cannot reach a transcript, since only a CDS has a protein, so
     /// it takes the extraction ending.
-    static func transcriptWords(for route: Route) -> String {
+    package static func transcriptWords(for route: Route) -> String {
         switch route {
         case .copy:
             return "This transcript came from a GTF track that an older version stored as one part, so this sequence includes its introns. Attach the GTF file again to join its exons, remove the old track, then copy it again."
@@ -57,7 +57,7 @@ enum GTFPartsNotJoined {
     /// copy or an extraction of the nucleotides says sequence, and to copy it or extract it again. Each says to remove the
     /// old track before the last step, since its rows give the same words again, as row ANNOT-IMPORT says "then remove the
     /// old track" (GTF-WORDS-DO-NOT-SAY-REMOVE-OLD-TRACK).
-    static func cdsWords(for route: Route) -> String {
+    package static func cdsWords(for route: Route) -> String {
         switch route {
         case .translation:
             return "This CDS is one of several parts in a GTF track that an older version stored separately, so this protein is only part of it. Attach the GTF file again to join the parts, remove the old track, then copy the translation again."
@@ -71,7 +71,7 @@ enum GTFPartsNotJoined {
     /// The words for a row of a GFF3 track that an older version stored one row a part, each with the feature's shared
     /// `ID` and no blocks, so the track needs its GFF3 imported again (GFF3-SHARED-ID-TRACK-WORDS-BEFORE-USE,
     /// BIO-EXPORT-REOPEN-MULTIPART-17R section 5). The endings follow the GTF words, route by route.
-    static func gff3Words(isCDS: Bool, for route: Route) -> String {
+    package static func gff3Words(isCDS: Bool, for route: Route) -> String {
         let protein = isCDS && route == .translation
         let ending = protein ? "copy the translation again" : route == .copy ? "copy it again" : "extract it again"
         return "This \(isCDS ? "CDS" : "transcript") is stored as several parts in a GFF3 track that an older version made, so this \(protein ? "protein" : "sequence") is only part of it. Import the GFF3 again to join the parts, remove the old track, then \(ending)."
@@ -109,7 +109,7 @@ enum GTFPartsNotJoined {
     ///     counting a row of the same span. It runs only when the row can get the words. A transcript or mRNA row of one
     ///     part with sibling exon rows is what the old import wrote, so its sequence is the span with its introns whether
     ///     or not exons are to be joined.
-    static func words(
+    package static func words(
         type: AnnotationType,
         partCount: Int,
         attributes: [String: String],
@@ -142,7 +142,7 @@ enum GTFPartsNotJoined {
 
     /// The databases of the bundle's annotation tracks that a row can come from: the track the row names when it names
     /// one, and every track with a database otherwise. A path that leaves the bundle or names no file is left out.
-    static func databaseURLs(
+    package static func databaseURLs(
         inBundleAt bundleURL: URL,
         tracks: [(id: String, databasePath: String?)],
         trackID: String?
@@ -184,7 +184,7 @@ enum GTFPartsNotJoined {
     /// and `,` in a value written as `%25`, `%3B`, `%3D`, `%26` and `%2C` (`AnnotationDatabase` build). Matching the whole
     /// pair between two `;` finds `transcript_id` exactly, and not an id that only starts or ends the same or a key that
     /// only ends in `transcript_id`. The database opens read only, and a database that cannot be read counts nothing.
-    static func siblingRowCount(
+    package static func siblingRowCount(
         in databaseURL: URL,
         partType: String,
         chromosome: String,
@@ -233,7 +233,7 @@ enum GTFPartsNotJoined {
 extension GTFPartsNotJoined {
     /// The words for `annotation` as a row of a track of `bundle` on `route`, or nil when it gets none. The viewer's routes
     /// and the Inspector's Compute from Sequence ask the track this one way.
-    static func words(for annotation: SequenceAnnotation, in bundle: LungfishIO.ReferenceBundle, route: Route) -> String? {
+    package static func words(for annotation: SequenceAnnotation, in bundle: LungfishIO.ReferenceBundle, route: Route) -> String? {
         var attributes: [String: String] = [:]
         for (key, qualifier) in annotation.qualifiers {
             if let value = qualifier.values.first { attributes[key] = value }
@@ -285,7 +285,7 @@ extension SequenceViewerView {
 extension GTFPartsNotJoined {
     /// The distinct sentences a selection earns, at most one for exons and one for CDS lines. `wordsFor` runs the track
     /// query for the annotation at an index, and a part type whose sentence is found is not asked again.
-    static func sentences(forTypes types: [AnnotationType], wordsFor: (Int) -> String?) -> [String] {
+    package static func sentences(forTypes types: [AnnotationType], wordsFor: (Int) -> String?) -> [String] {
         var shown: [String] = []
         var done: Set<String> = []
         for (index, type) in types.enumerated() {
