@@ -215,6 +215,20 @@ final class OperationsDialogReadinessLineTests: XCTestCase {
         }
     }
 
+    /// MISEQ-GENOTYPE-SHEET-OVERVIEW-SAYS-ONT: the sheet titled MiSeq Amplicon MHC Genotyping names no instrument in its card help tag or its input prompt.
+    func testTheMiSeqGenotypeSheetNamesNoInstrumentInItsOverviewOrPrompt() {
+        let overview = FASTQOperationDialogState.toolSummary(for: .ontGenotyping)
+        XCTAssertEqual(overview, "Keep full-amplicon matches allowing only indels, from one barcoded FASTQ or prepared samples, and report genotypes in Excel.")
+        XCTAssertFalse(overview.contains("ONT"), overview)
+        let state = FASTQOperationDialogState(
+            initialCategory: FASTQOperationToolID.ontGenotyping.categoryID,
+            selectedInputURLs: [URL(fileURLWithPath: "/tmp/a.fastq"), URL(fileURLWithPath: "/tmp/b.fastq")],
+            workflowLibrary: EnabledFASTQLibrary())
+        state.selectTool(.ontGenotyping)
+        XCTAssertEqual(state.readinessText, "Select one barcoded FASTQ dataset, or prepared sample datasets.")
+        XCTAssertFalse(String(describing: state.readinessText).contains("ONT"))
+    }
+
     /// The twelve help tags of `TV-SHELL-decided.md` (H1 to H6, M1 to M6), each the card's help tag and one sentence of at most 20 words by
     /// whitespace (`LungfishHelpContent+Placement.summaryWordLimit`). M1 to M6 keep the fact of a removed Advanced settings line, and the
     /// card of pbAA shows the same sentence as its subtitle.
