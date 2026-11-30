@@ -190,11 +190,11 @@ struct FastqDemultiplexSubcommand: AsyncParsableCommand {
     var location: String = "bothends"
 
     @Option(name: .customLong("max-distance-5prime"),
-            help: "Cutadapt max bases from 5' terminus where barcodes may start, counted on the strand that reads i7 first")
+            help: "Cutadapt max bases from 5' terminus where barcodes may start")
     var maxDistanceFrom5Prime: Int = 0
 
     @Option(name: .customLong("max-distance-3prime"),
-            help: "Cutadapt max bases from 3' terminus where barcodes may end, counted on the strand that reads i7 first")
+            help: "Cutadapt max bases from 3' terminus where barcodes may end")
     var maxDistanceFrom3Prime: Int = 0
 
     @Option(name: .customLong("error-rate"),
