@@ -140,8 +140,8 @@ extension AffectedResults {
             lastBuild: 14223,
             sentence: "A sample metadata import may have replaced the run's record of this result, so Lungfish cannot tell "
                 + "which faults of older versions touched it.",
-            whatToDo: "To get a full record, run the analysis again with this version, or import the original results file "
-                + "again for a NAO-MGS result.",
+            whatToDo: "To get a full record, run the analysis again with this version, or import the original results "
+                + "again for a NAO-MGS or NVD result.",
             fixCommit: "cc18a4e12"
         ),
         // RECORDS (2e44adecd) adds the steps of an input's own record to an in-place ingest. Before it, an ingest that
