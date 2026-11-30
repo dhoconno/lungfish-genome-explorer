@@ -10,6 +10,12 @@ extension ReferenceSetOwner {
     /// Copies and checks the inputs, derives the tables and the transcript FASTA, removes the work folder and publishes
     /// the manifest. The root record and the rename follow in `build`.
     func fill(_ stage: URL, id: String, request: ReferenceSetRequest, hashed: Hashed, version: String) async throws -> ReferenceSetManifest {
+        // An extra's own annotation needs the deposit layout, so a request that has one under LGE's layout is refused before
+        // anything is copied or derived, which takes minutes on a real genome (REFSET-EXTRA-GTF-LATE-REFUSAL).
+        if request.layout == .lge, let extra = request.extras.first(where: { $0.annotation != nil }) {
+            throw ReferenceSetError.invalidRequest("LGE's layout counts each record of the extra \(extra.name) as one "
+                + "feature, so the extra takes no annotation. A deposit's own features need the deposit layout.")
+        }
         let work = stage.appendingPathComponent(".work", isDirectory: true)
         let derived = stage.appendingPathComponent("derived", isDirectory: true)
         for folder in [work, derived] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
@@ -52,10 +58,6 @@ extension ReferenceSetOwner {
             var annotationPath: String?
             let extraRead: ReferenceSetAnnotationRead
             if let given = extra.annotation, let annotation = source.annotation, let annotationSHA = sha.annotation {
-                guard request.layout != .lge else {
-                    throw ReferenceSetError.invalidRequest("LGE's layout counts each record of the extra \(extra.name) as one "
-                        + "feature, so the extra takes no annotation. A deposit's own features need the deposit layout.")
-                }
                 let gtfSuffix = given.isGzipCompressed ? "gtf.gz" : "gtf"
                 annotationPath = "extras/\(extra.name).\(gtfSuffix)"
                 let copied = try copyChecked(annotation, to: annotationPath!, in: stage, sha: annotationSHA)
