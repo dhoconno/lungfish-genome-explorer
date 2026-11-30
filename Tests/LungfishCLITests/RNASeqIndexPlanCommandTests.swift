@@ -323,6 +323,23 @@ final class RNASeqIndexPlanCommandTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: storage.appendingPathComponent(STARIndexRecordStore.folderName).path))
     }
 
+    /// W9-4 review SF2: the folder the job returned its files to holds `run-record.json` and no `plan.json`, and the old help
+    /// and manual named that folder. It is refused in words that say which folder to name, and writes no record.
+    func testAReturnedFolderWithNoPlanJSONIsRefusedInWordsThatNameTheSampleFolder() async throws {
+        let (storage, set) = try await Self.builtSet(in: root)
+        let result = root.appendingPathComponent("result", isDirectory: true)
+        try writeIndexRunRecord(for: set, in: result)
+        try FileManager.default.removeItem(at: result.appendingPathComponent("plan.json"))
+        let parts = try adoptParts(storage, set, result)
+        XCTAssertThrowsError(try RNASeqIndexAdoptSubcommand.parse(parts.arguments).adopt()) { error in
+            let words = (error as? STARIndexError)?.message ?? "\(error)"
+            XCTAssertTrue(words.contains("holds no plan.json"), words)
+            XCTAssertTrue(words.contains("name the sample's folder of the plan, with the files the job returned copied beside its plan.json"), words)
+            XCTAssertTrue(words.hasSuffix("No index record was written."), words)
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: storage.appendingPathComponent(STARIndexRecordStore.folderName).path))
+    }
+
     /// The route a person takes once the job came home. `--set` names the set by its id, so the leaf finds the set folder under
     /// `--storage-root`, and the record lands under that same root. The record holds the run record's digests and the staging
     /// path of each file, and the summary of the leaf names the record file.

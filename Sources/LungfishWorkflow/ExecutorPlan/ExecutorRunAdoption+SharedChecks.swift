@@ -24,6 +24,11 @@ extension ExecutorRunAdoption {
     /// STAR index and makes no bundle (INDEX-ADOPT-RUNS-NO-SHARED-CHECKS). It returns the run record's bytes, which the
     /// index adopt then reads, or refuses in the shared words with no record written.
     package static func checkIndexRun(_ folder: URL) throws -> Data {
+        // The help once named the folder the job returned, which holds no plan.json, so a folder with none is told what to name.
+        guard FileManager.default.fileExists(atPath: folder.path + "/" + planFileName) else {
+            throw STARIndexError("\(folder.path) holds no \(planFileName), so name the sample's folder of the plan, with the files "
+                + "the job returned copied beside its \(planFileName). No index record was written.")
+        }
         do {
             return try checkShared(folder, policy: .release).recordBytes
         } catch {
