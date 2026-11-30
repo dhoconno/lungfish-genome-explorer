@@ -59,7 +59,7 @@ enum AnnotationDrawerIndexHandoff {
     /// One line for a track whose annotations are not in the table.
     static func trackNotInTableLine(_ track: AnnotationTrackInfo) -> String {
         guard track.databasePath == nil else {
-            return "\(track.name): its annotation database is missing or cannot be read, so its annotations are not in this table."
+            return AnnotationDatabase.LeftOutTrack(id: track.id, name: track.name).line(notIn: "table")
         }
         let count = track.featureCount ?? 0
         return "\(track.name): this bundle has no annotation database for its \(count.formatted()) "
