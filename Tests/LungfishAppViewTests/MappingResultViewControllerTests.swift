@@ -939,8 +939,8 @@ final class MappingResultViewControllerTests: XCTestCase {
             guard bamURL.lastPathComponent == "filtered.bam" else { return [] }
             XCTAssertEqual(
                 readGroups,
-                Set(["missing-sample", "blank-sample"]),
-                "unmatched metadata rows must remain restricted to their persisted RGs"
+                [],
+                "a track no sample claims filters by no read group, so its one row keeps the records with no RG tag (RGU)"
             )
             return [
                 MappingContigSummary(
@@ -963,12 +963,12 @@ final class MappingResultViewControllerTests: XCTestCase {
         let row = try XCTUnwrap(vc.testContigTableView.displayedRows.first {
             $0.alignmentTrackID == "filtered-track" && $0.sampleID == nil && $0.contigName == "gamma"
         })
-        XCTAssertEqual(row.readGroupIDs, Set(["missing-sample", "blank-sample"]))
+        XCTAssertEqual(row.readGroupIDs, [])
         XCTAssertEqual(vc.testContigTableView.columnValue(for: "track", row: row), "Exact matches")
 
         vc.testSelectContig(sampleID: nil, alignmentTrackID: "filtered-track", named: "gamma")
         XCTAssertEqual(vc.testVisibleAlignmentTrackID, "filtered-track")
-        XCTAssertEqual(vc.testSelectedReadGroups, Set(["missing-sample", "blank-sample"]))
+        XCTAssertEqual(vc.testSelectedReadGroups, [])
     }
 
     func testAllAlignmentsMissingMetadataLeavesAnExplicitUnmatchedRowInsteadOfFocusedRows() async throws {
@@ -1021,8 +1021,8 @@ final class MappingResultViewControllerTests: XCTestCase {
             if bamURL.lastPathComponent == "filtered.bam" {
                 XCTAssertEqual(
                     readGroups,
-                    Set(["unresolved-rg"]),
-                    "an unmatched row must retain its persisted RG filter"
+                    [],
+                    "a track no sample claims filters by no read group, so its one row keeps the records with no RG tag (RGU)"
                 )
                 filteredCallCount += 1
                 return [
