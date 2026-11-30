@@ -172,4 +172,62 @@ final class FullLengthONTMHCCheckpointIntactTests: XCTestCase {
 
         XCTAssertNil(try fixture.loadCheckpoint(), "a checkpoint of the earlier version is not reused")
     }
+
+    // MARK: - An output that was not there at save (CKPT-ABSENT-OUTPUT-NEVER-REUSED)
+
+    /// A zero-cluster sample whose clusters FASTA was not written. The result names the file, no step lists it, and the
+    /// file does not exist when the checkpoint is saved.
+    private func makeSampleWithNoClustersFASTA() throws -> Fixture {
+        let written = try makeFixture()
+        try FileManager.default.removeItem(at: written.clusters)
+        let now = Date()
+        let step = FullLengthONTMHCProvenanceStep(
+            toolName: "savont", toolVersion: "test", argv: ["savont"], inputs: [written.preparedFASTQ],
+            outputs: [written.alignment], exitStatus: 0, stderr: nil, startedAt: now, completedAt: now
+        )
+        let result = FullLengthONTMHCSampleResult(
+            originalIndex: 0,
+            processingRank: 0,
+            sample: "S1",
+            readCount: 1,
+            clustersFASTAURL: written.clusters,
+            clusterRecords: [],
+            genotypeRows: [],
+            sampleSummary: FullLengthONTMHCSampleSummary(
+                sample: "S1", totalInputReads: 1, clusterCount: 0, clusteredReads: 0, assignedReads: 0,
+                unmatchedClusters: 0, cdnaClusters: 0, savontPreset: "test", savontStatus: .noCall,
+                savontFallbackReason: nil
+            ),
+            unmatchedClusters: [],
+            cdnaMatchedClusters: [],
+            closestMatches: [],
+            steps: [step]
+        )
+        return Fixture(
+            pipeline: written.pipeline, request: written.request, scheduled: written.scheduled,
+            preparedFASTQ: written.preparedFASTQ, referenceFASTA: written.referenceFASTA,
+            execution: written.execution, result: result, clusters: written.clusters, alignment: written.alignment
+        )
+    }
+
+    /// The output was absent when the checkpoint was saved and is absent now, which is what the checkpoint recorded, so
+    /// the sample is reused. Before the intact check the base reused it.
+    func testASampleWhoseClustersFASTAWasAbsentAtSaveIsReusedWhileItStaysAbsent() throws {
+        let fixture = try makeSampleWithNoClustersFASTA()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.clusters.path), "the fixture writes no clusters FASTA")
+        try fixture.saveCheckpoint()
+
+        let reused = try XCTUnwrap(try fixture.loadCheckpoint(), "an output absent at save and still absent is as recorded")
+        XCTAssertEqual(reused.result.sample, "S1")
+    }
+
+    /// The same checkpoint is not reused once a stopped rerun has written the file the checkpoint recorded as absent.
+    func testAnOutputAbsentAtSaveThatExistsNowIsNotReused() throws {
+        let fixture = try makeSampleWithNoClustersFASTA()
+        try fixture.saveCheckpoint()
+
+        try ">cluster1\nACGTACGT\n".write(to: fixture.clusters, atomically: true, encoding: .utf8)
+
+        XCTAssertNil(try fixture.loadCheckpoint(), "the output exists now, so the sample holds another run's file")
+    }
 }
