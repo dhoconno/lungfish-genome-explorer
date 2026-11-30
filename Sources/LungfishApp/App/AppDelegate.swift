@@ -678,7 +678,7 @@ public class AppDelegate: NSObject, NSApplicationDelegate,
                 // changed. Say why, rather than leaving a bare "Read Only" title.
                 let alert = NSAlert()
                 alert.messageText = "Opened Read Only"
-                alert.informativeText = "\(fallback.name) has no project store, the hidden .project.db file, so you can browse its files but not change them. A project built only with lungfish-cli has no store until it is created in the app. A project folder copied without its hidden files has lost its store, so copy the whole folder again or download the demo project again."
+                alert.informativeText = "\(fallback.name) has no project store, the hidden .project.db file, so you can browse its files but not change them. Lungfish cannot yet add a store to a project built only with lungfish-cli, so to change its files, make a project in Lungfish and import them. A project folder copied without its hidden files has lost its store, so copy the whole folder again or download the demo project again."
                 alert.addButton(withTitle: "OK")
                 alert.beginSheetModal(for: window)
             }
