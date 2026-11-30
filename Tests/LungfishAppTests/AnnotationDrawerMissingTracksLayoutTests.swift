@@ -112,7 +112,7 @@ final class AnnotationDrawerMissingTracksLayoutTests: XCTestCase {
     }
 
     /// The walk's foot line was 431 pt wide, narrower than the 520 pt the label wraps its intrinsic height at
-    /// (`preferredMaxLayoutWidth`, `AnnotationDrawerIndexHandoff.swift:94`). A track name that needs one more line at
+    /// (`preferredMaxLayoutWidth` in `setMissingTracksNotice` of `AnnotationDrawerIndexHandoff.swift`). A track name that needs one more line at
     /// 431 pt than at 520 pt shows whether the label's height follows the width it really has.
     func testTheFootLineHasItsTextHeightInAPaneAsNarrowAsTheWalks() async throws {
         let (viewer, drawer) = try await showDrawer(of: try longNamedMissingTrackBundle(), width: 455)
@@ -156,7 +156,8 @@ final class AnnotationDrawerMissingTracksLayoutTests: XCTestCase {
     // MARK: - Collapsed drawer
 
     /// A drawer a person made as short as it goes (the host's height constraint at `AnnotationDrawerSizing.dividerHeight`)
-    /// keeps the frame of a drawer with no foot line, and its foot line does not draw above the drawer's top over the
+    /// keeps the frame of a drawer with no foot line, and its foot line, with its accessibility frame, stays inside the
+    /// drawer. A frame above the drawer's top is clipped from the screen, but a screen reader still finds it over the
     /// viewer. The drawer's position follows the host's open animation, so the frames are compared by size.
     func testACollapsedDrawerKeepsItsFrameAndTheFootLineStaysInsideIt() async throws {
         let collapsed = AnnotationDrawerSizing.dividerHeight

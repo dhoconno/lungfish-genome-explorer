@@ -160,8 +160,10 @@ enum AnnotationDrawerIndexHandoff {
         let holdsItsHeight = NSLayoutConstraint.Priority(tableGivesRoom.priority.rawValue + 1)
         label.setContentCompressionResistancePriority(holdsItsHeight, for: .vertical)
         // A drawer made as short as it goes leaves the label less room than its words need, and with nothing above it
-        // the label would draw over the viewer. This floor outranks the height, so the label gives height up there, and
-        // it stays below the host's own 999 height, so a collapsed drawer keeps its frame.
+        // the label's frame, and its accessibility frame, would stand above the drawer's top. The drawer clips what it
+        // draws (`masksToBounds` in `AnnotationTableDrawerView`), so the words would not print over the viewer. This floor
+        // outranks the height, so the label gives height up there, and it stays below the host's own 999 height, so a
+        // collapsed drawer keeps its frame.
         let staysInDrawer = label.topAnchor.constraint(greaterThanOrEqualTo: drawer.topAnchor)
         staysInDrawer.priority = NSLayoutConstraint.Priority(holdsItsHeight.rawValue + 1)
         NSLayoutConstraint.activate([
