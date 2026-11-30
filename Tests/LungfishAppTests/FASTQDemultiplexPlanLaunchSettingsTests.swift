@@ -225,4 +225,44 @@ final class FASTQDemultiplexPlanLaunchSettingsTests: XCTestCase {
         }
         XCTAssertFalse(FileManager.default.fileExists(atPath: project.appendingPathComponent("Barcode Definitions").path))
     }
+
+    // MARK: - K5, a barcode with no second index
+
+    /// A custom definition of dual indexes whose rows do not all carry a second index: barcode A has one and B has none.
+    private func mixedDualKit() -> BarcodeKitDefinition {
+        BarcodeKitDefinition(
+            id: "mixed-dual", displayName: "Mixed dual", isDualIndexed: true,
+            barcodes: [
+                BarcodeEntry(id: "A", i7Sequence: "ACGTACGTAC", i5Sequence: "GTCAGTCAGT"),
+                BarcodeEntry(id: "B", i7Sequence: "TTTTGGGGCC"),
+            ]
+        )
+    }
+
+    /// The drawer fills the 3' cell with `i5Sequence ?? i7Sequence`, so the row of a barcode with no second index holds its
+    /// first index there. That is no second index the person typed, so the plan refuses as it does for a row with no 3'
+    /// sequence. At the base the cell ran as the second index, and the definition searched the first index twice
+    /// (DEMUX-PLAN-TYPED-CELL-NO-I5).
+    func testAThreePrimeCellFilledWithTheFirstIndexOfABarcodeWithNoSecondIndexRefuses() throws {
+        let kit = mixedDualKit()
+        let row = FASTQSampleBarcodeAssignment(
+            sampleID: "B", sampleName: "S1", forwardBarcodeID: "B", forwardSequence: "TTTTGGGGCC",
+            reverseBarcodeID: "B", reverseSequence: "TTTTGGGGCC"
+        )
+        XCTAssertThrowsError(try DemultiplexPlanDefinition(step: step(kit, rows: [row]), kit: kit)) { error in
+            let words = (error as? DemultiplexPlanRefusal)?.words ?? "\(error)"
+            XCTAssertTrue(words.contains("has no second index"), words)
+        }
+    }
+
+    /// A sequence typed in that cell is not the barcode's first index, so it is the definition's second index.
+    func testATypedThreePrimeSequenceOfABarcodeWithNoSecondIndexIsTheDefinitionsSecondIndex() throws {
+        let kit = mixedDualKit()
+        let row = FASTQSampleBarcodeAssignment(
+            sampleID: "B", sampleName: "S1", forwardBarcodeID: "B", forwardSequence: "TTTTGGGGCC",
+            reverseBarcodeID: "B", reverseSequence: "ccaaccaacc"
+        )
+        let definition = try DemultiplexPlanDefinition(step: step(kit, rows: [row]), kit: kit)
+        XCTAssertEqual(definition.csvText, "id,sequence,secondary_sequence,sample_name\nS1,TTTTGGGGCC,CCAACCAACC,S1\n")
+    }
 }
