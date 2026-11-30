@@ -85,6 +85,18 @@ extension ClassifierReadResolver {
         guard !sampleJobs.isEmpty else {
             throw ClassifierExtractionError.zeroReadsExtracted
         }
+        // A batch refuses a sample that is too large for this Mac's memory before it extracts the first sample, so no sample
+        // is extracted for a batch that ends in the refusal (READID-MEM-BATCH-LATE-REFUSAL). A sample that does not load is
+        // skipped by the loop below, with its own words, and a lone sample or result is refused by the loop.
+        if sampleJobs.count > 1 {
+            for job in sampleJobs {
+                guard let classResult = try? ClassificationResult.load(from: job.sampleResultPath) else { continue }
+                try Self.refuseSelectionTooLargeForMemory(
+                    tree: classResult.tree, taxIds: job.taxIds, scope: options.taxonScope, share: memoryShare,
+                    sample: job.sampleId
+                )
+            }
+        }
 
         var provenanceSourceURLs = existingUniqueURLs([resultPath])
         // Samples whose sidecar or source FASTQ could not be resolved. These
@@ -133,7 +145,8 @@ extension ClassifierReadResolver {
             // A selection too large for this Mac's memory is refused from the kreport's counts, before any source is resolved
             // or any per-read output is opened (READ-IDENTITY-EXTRACT-MEMORY).
             try Self.refuseSelectionTooLargeForMemory(
-                tree: classResult.tree, taxIds: job.taxIds, scope: options.taxonScope, share: memoryShare
+                tree: classResult.tree, taxIds: job.taxIds, scope: options.taxonScope, share: memoryShare,
+                sample: job.sampleId
             )
             provenanceSourceURLs.append(job.sampleResultPath)
             provenanceSourceURLs.append(classResult.outputURL)
@@ -321,9 +334,9 @@ extension ClassifierReadResolver {
 
     /// Throws ``ClassifierExtractionError/extractionTooLargeForMemory(reads:taxon:neededBytes:physicalMemoryBytes:)`` when
     /// the reads of `taxIds`, as the tree of the kreport counts them, would hold more than the share of this Mac's memory
-    /// that `share` allows.
+    /// that `share` allows. A sample of a batch is named in the words by `sample`.
     static func refuseSelectionTooLargeForMemory(
-        tree: TaxonTree, taxIds: Set<Int>, scope: TaxonScope, share: ProcessMemoryShare
+        tree: TaxonTree, taxIds: Set<Int>, scope: TaxonScope, share: ProcessMemoryShare, sample: String? = nil
     ) throws {
         let reads = kraken2SelectionReadCount(tree: tree, taxIds: taxIds, scope: scope)
         let needed = UInt64(max(0, reads)) * extractionBytesPerFragment
@@ -332,8 +345,9 @@ extension ClassifierReadResolver {
         // as long as the list (READID-MEM-REFUSAL-MANY-NAMES).
         let names = taxIds.sorted().map { tree.node(taxId: $0)?.name ?? "taxon \($0)" }
         let shown = names.prefix(3).joined(separator: ", ")
+        let taxa = names.count > 3 ? "\(shown) and \(names.count - 3) more" : shown
         throw ClassifierExtractionError.extractionTooLargeForMemory(
-            reads: reads, taxon: names.count > 3 ? "\(shown) and \(names.count - 3) more" : shown, neededBytes: needed,
+            reads: reads, taxon: sample.map { "\(taxa) in sample '\($0)'" } ?? taxa, neededBytes: needed,
             physicalMemoryBytes: share.physicalMemoryBytes
         )
     }
