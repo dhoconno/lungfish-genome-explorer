@@ -182,7 +182,9 @@ final class DemultiplexSaturatedKitTests: XCTestCase {
         }
         let saturated = shares.filter { $0.value.fragments >= DemultiplexChanceFloor.saturatedKitShare }.keys.sorted()
         print("SATKIT refusal pass: \(shares.count) bare kit settings, refused \(refused.sorted()), at the share \(saturated), unbuilt \(Set(unbuilt).sorted())")
-        XCTAssertGreaterThan(shares.count, 30)
+        // The IDT UD kit's 6 bare settings (3 rates at 2 locations) left with the kit (rulings BIO-a.md:35), so the bar
+        // moves from 30 to 24.
+        XCTAssertGreaterThan(shares.count, 24)
         let fluidigm = ["bothEnds", "fivePrime"].flatMap { location in
             ["0.0", "0.1", "0.15"].map { "fluidigm-access-array \(location) e\($0)" }
         }.sorted()

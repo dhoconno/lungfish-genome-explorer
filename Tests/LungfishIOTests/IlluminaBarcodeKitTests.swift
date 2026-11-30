@@ -14,7 +14,8 @@ final class IlluminaBarcodeKitTests: XCTestCase {
 
     func testBuiltinKitCount() {
         let kits = BarcodeKitRegistry.builtinKits()
-        XCTAssertEqual(kits.count, 20)
+        // 19 since the unchecked IDT UD kit left the list (IDT-UD-TABLE-UNVERIFIED, rulings BIO-a.md:35).
+        XCTAssertEqual(kits.count, 19)
     }
 
     func testTruSeqSingleA() {
