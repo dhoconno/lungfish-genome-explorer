@@ -279,6 +279,16 @@ final class GenBankLocationModelTests: XCTestCase {
         XCTAssertEqual(translate(cds, from: Self.circular), "VM")
     }
 
+    /// The database row of `join(complement(15..18),complement(2..5))` reloads with ascending blocks and still reads
+    /// RC(15..18) then RC(2..5), as the base did (X1-2 review B1).
+    @MainActor
+    func testPinAReloadedJoinOfComplementedPartsReadsInItsWrittenOrder() async throws {
+        let url = try writeRecord("join(complement(15..18),complement(2..5))", circular: true)
+        let reloaded = record(from: try await bedFields(of: url)).toAnnotation()
+        XCTAssertEqual(reloaded.intervals.map(\.start), [1, 14])
+        XCTAssertEqual(extract(reloaded, from: Self.circular, reverseComplement: true, concatenate: true), "GTAATGAA")
+    }
+
     /// Lane STR's landed result, read from GenBank: `complement(join(16..20,1..5))` unturned reads the plus strand
     /// across the origin, 16..20 then 1..5.
     func testPinAnUnturnedMinusJoinAcrossTheOriginReadsThePlusStrand() throws {
