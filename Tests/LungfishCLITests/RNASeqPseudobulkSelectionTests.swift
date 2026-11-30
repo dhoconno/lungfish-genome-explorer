@@ -264,7 +264,7 @@ final class RNASeqPseudobulkSelectionTests: XCTestCase {
         ]
         for (cellMap, words) in cases {
             XCTAssertThrowsError(try RNASeqPseudobulkSubcommand.parse([other.path, "--labels", table.path, "--cell-map", cellMap.path, "--output", out.path])
-                .write { _ in }) { error in
+                .write { _, _ in }) { error in
                 XCTAssertEqual((error as? LocalizedError)?.errorDescription, words)
             }
             do {
@@ -291,7 +291,7 @@ final class RNASeqPseudobulkSelectionTests: XCTestCase {
         XCTAssertNotEqual(shaA, shaB, "two imports into two folders give two manifests")
         let out = analyses.appendingPathComponent("refused.lungfishrnaseq", isDirectory: true)
         let argv = [result.path, "--labels", table.path, "--cell-map", mapB.path, "--output", out.path]
-        XCTAssertThrowsError(try RNASeqPseudobulkSubcommand.parse(argv).write { _ in }) { error in
+        XCTAssertThrowsError(try RNASeqPseudobulkSubcommand.parse(argv).write { _, _ in }) { error in
             XCTAssertEqual(CLIFailureWords.describe(error),
                            "selection.tsv was selected from the cell map whose manifest has sha256 \(shaA), and tsne-b.lungfishrnaseq has \(shaB). "
                            + "Give the cell map the table was selected from, \(mapA.path).")
