@@ -95,8 +95,13 @@ extension ReferenceBundleViewportController: ReferenceViewportMemoryOwner {
     }
 
     @objc func viewMemoryRowClicked(_ sender: NSTableView) {
-        if sender.clickedRow >= 0 { notePersonsPick() }
-        pickRestoredRow(at: sender.clickedRow)
+        noteRowClick(at: sender.clickedRow, in: sender)
+    }
+
+    /// A click on `row` of `table`.
+    func noteRowClick(at row: Int, in table: NSTableView) {
+        if row >= 0 { notePersonsPick() }
+        pickRestoredRow(at: row)
     }
 
     /// Runs the list's own selection or row fill, so a selection change it sends notes no person's pick (VS-MAP-RACE).
