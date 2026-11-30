@@ -104,7 +104,7 @@ final class TaxonomySummaryBar: GenomicSummaryCardBar {
 
     /// Updates the summary bar to show batch aggregation statistics.
     ///
-    /// Displays: "Batch: N samples · M taxa · DatabaseName"
+    /// Displays: "Batch: N samples · M taxon rows · DatabaseName"
     ///
     /// - Parameters:
     ///   - sampleCount: Number of samples in the batch.
@@ -125,7 +125,7 @@ final class TaxonomySummaryBar: GenomicSummaryCardBar {
             return [
                 Card(label: "Batch", value: "Kraken2"),
                 Card(label: "Samples", value: "\(batchSampleCount)"),
-                Card(label: "Taxa", value: GenomicSummaryCardBar.formatCount(batchTotalRows)),
+                Card(label: "Taxon rows", value: GenomicSummaryCardBar.formatCount(batchTotalRows)),
                 Card(label: "Database", value: batchDatabaseName.isEmpty ? "\u{2014}" : batchDatabaseName),
             ]
         }

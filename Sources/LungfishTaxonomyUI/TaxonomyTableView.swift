@@ -435,14 +435,14 @@ public class TaxonomyTableView: NSView, NSOutlineViewDataSource, NSOutlineViewDe
             return
         }
         // A pick of several samples merges them under a root of its own. The table never draws that root and no sample's
-        // rows hold it, so it is no taxon. The count then agrees with the strip's "Taxa", the rows of the database.
+        // rows hold it, so it is no taxon. The count then agrees with the strip's "Taxon rows", the rows of the database.
         let standIn = tree.readBase(for: tree.root).spansSamples
         let filtered = filteredNodeIDs.map { $0.count - (standIn && $0.contains(ObjectIdentifier(tree.root)) ? 1 : 0) }
         countLabel.stringValue = Self.countLabelText(filtered: filtered, total: tree.allNodes().count - (standIn ? 1 : 0))
     }
 
-    /// The count label's words: "N of M taxa" while a filter narrows the table, "M taxa" otherwise.
-    static func countLabelText(filtered: Int?, total: Int) -> String { filtered.map { "\($0) of \(total) taxa" } ?? "\(total) taxa" }
+    /// The count label's words: "N of M taxon rows" while a filter narrows the table, "M taxon rows" otherwise.
+    static func countLabelText(filtered: Int?, total: Int) -> String { filtered.map { "\($0) of \(total) taxon rows" } ?? "\(total) taxon rows" }
 
     private func applyFilter() {
         let query = filterText.trimmingCharacters(in: .whitespaces).lowercased()
