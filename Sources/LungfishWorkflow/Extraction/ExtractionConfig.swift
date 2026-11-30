@@ -728,8 +728,11 @@ public enum ExtractionError: Error, LocalizedError, Sendable {
     public var errorDescription: String? {
         switch self {
         case .placeholderScores(let bundleName, let measuredInputs, let ofAlignment):
-            let start = ofAlignment ? "No read of the alignment was extracted, because it mixes" : "No read was extracted, because the reads mix"
-            return "\(start) reads built from sequence counts in \(bundleName), whose quality scores were written, not measured, with measured reads from \(measuredInputs.joined(separator: ", ")). Extracted reads of both kinds could not show which quality scores were measured, so Lungfish does not extract them together."
+            let start = ofAlignment ? "No read of the alignment was extracted, because it mixes" : "No read was extracted, because the sources mix"
+            let next = ofAlignment
+                ? "Map the counted reads and the measured reads in separate runs, then extract from each alignment."
+                : "Extract from the counted sources and the measured sources in separate runs."
+            return "\(start) reads built from sequence counts in \(bundleName), whose quality scores were written, not measured, with measured reads from \(measuredInputs.joined(separator: ", ")). Extracted reads of both kinds could not show which quality scores were measured, so Lungfish does not extract them together. \(next)"
         case .noSourceFASTQ:
             return "No source FASTQ files are available for extraction"
         case .emptyReadIDSet:
