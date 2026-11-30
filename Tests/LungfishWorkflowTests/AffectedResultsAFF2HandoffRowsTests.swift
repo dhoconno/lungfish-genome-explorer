@@ -55,7 +55,7 @@ final class AffectedResultsAFF2HandoffRowsTests: XCTestCase {
         let split = try kind("ontFluidigmSampleSplit")
         let row = try row("FLUIDIGM-CHIMERA-INSERT")
         XCTAssertEqual(row.kinds, [split])
-        XCTAssertNil(row.firstBuild, "the build that brought the cut in was not measured")
+        XCTAssertEqual(row.firstBuild, 2428, "b2be7b9dd added the ONT Fluidigm materializer and its forward-then-reverse cut (AFF2 review SF1)")
         XCTAssertEqual(row.lastBuild, 15288)
         XCTAssertEqual(row.fixCommit, "c5a8bd057", "the last commit of FLD round 4 as it landed")
         XCTAssertEqual(
@@ -128,7 +128,7 @@ final class AffectedResultsAFF2HandoffRowsTests: XCTestCase {
         let groups = try kind("alignmentReadGroupExtraction")
         let row = try row("RG-FILTER-UNTAGGED-RECORDS")
         XCTAssertEqual(row.kinds, [groups])
-        XCTAssertNil(row.firstBuild)
+        XCTAssertEqual(row.firstBuild, 8535, "d0c533838 first names readGroups in the record (AFF2 review SF1)")
         XCTAssertEqual(row.lastBuild, 15288)
         XCTAssertEqual(row.fixCommit, "7a8fe57bb")
         XCTAssertEqual(
@@ -160,7 +160,7 @@ final class AffectedResultsAFF2HandoffRowsTests: XCTestCase {
         let strand = try kind("sequenceExtractionStrandOrder")
         let row = try row("EXTRACT-STRAND-HELP")
         XCTAssertEqual(row.kinds, [strand])
-        XCTAssertNil(row.firstBuild)
+        XCTAssertEqual(row.firstBuild, 5097, "8260be365 added the join order of an extraction (AFF2 review SF1)")
         XCTAssertEqual(row.lastBuild, 15288)
         XCTAssertEqual(row.fixCommit, "bbed7e7ea", "f15ef75d8 of lane STR as landing 22 picked it")
         XCTAssertEqual(

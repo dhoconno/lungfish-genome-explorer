@@ -44,7 +44,7 @@ final class AffectedResultsAFF2Tests: XCTestCase {
     func testThePlaceholderIDRowNamesItsKindBuildsFixAndWords() throws {
         let row = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == Self.placeholderID })
         XCTAssertEqual(row.kinds, [.annotationTrackImport], "an annotation import and a bundle built with a GFF3 file")
-        XCTAssertNil(row.firstBuild, "the build that brought the join in was not measured (W8-5 review R6)")
+        XCTAssertEqual(row.firstBuild, 116, "f65e155b1 merged same-ID CDS lines, so the placeholder ID joined from build 116 (AFF2 review SF1)")
         XCTAssertEqual(row.lastBuild, 15288, "Preview 2026.11.23 is the newest build without the fix")
         XCTAssertEqual(row.fixCommit, "30a49128d", "10b45d3d2 of lane W8-5 as it landed")
         XCTAssertEqual(
@@ -76,7 +76,8 @@ final class AffectedResultsAFF2Tests: XCTestCase {
                 .contains { $0.backlogID == Self.placeholderID }
         }
         XCTAssertTrue(held(15288))
-        XCTAssertTrue(held(54), "the first GFF3 import, since the join is older than any measured build")
+        XCTAssertTrue(held(116), "f65e155b1, the first build that joined CDS lines by ID")
+        XCTAssertFalse(held(115), "the build before it")
         XCTAssertFalse(held(15289), "the first build after Preview 2026.11.23")
         let bed = record(
             AffectedResults.RecordName.annotationTrackImport, app: "Lungfish 2026.11.23 (15288)", inputs: ["/data/p.bed"]
