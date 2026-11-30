@@ -209,6 +209,23 @@ final class AnnotationDrawerFootLineBoundsTests: XCTestCase {
         }
     }
 
+    // MARK: - DRAWER-MATCH-MISC-RNA-AGAINST-MISC-FEATURE
+
+    /// The viewer types a stored `misc_RNA` row `.misc_feature` (`AnnotationDatabaseRecord.annotationType(forStoredType:)`),
+    /// so a click on that feature must find its row in the drawer. At the base the drawer looked `misc_RNA` up in the
+    /// list of types, found nothing and matched no row.
+    func testAStoredMiscRNARowMatchesTheViewersMiscFeature() {
+        XCTAssertTrue(
+            AnnotationTableDrawerView.annotationTypeMatches(.misc_feature, "misc_RNA"),
+            "a click on a misc_RNA feature, which the viewer types misc_feature, selects no row of the drawer"
+        )
+        XCTAssertTrue(AnnotationTableDrawerView.annotationTypeMatches(.misc_feature, "misc_feature"))
+        XCTAssertTrue(AnnotationTableDrawerView.annotationTypeMatches(.gene, "gene"))
+        XCTAssertFalse(
+            AnnotationTableDrawerView.annotationTypeMatches(.gene, "misc_RNA"), "a gene feature matches a misc_RNA row"
+        )
+    }
+
     // MARK: - Reads
 
     private static func footLabel(of drawer: AnnotationTableDrawerView) -> NSTextField? {
