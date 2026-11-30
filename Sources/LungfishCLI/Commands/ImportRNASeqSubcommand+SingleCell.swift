@@ -54,7 +54,9 @@ extension ImportCommand.RNASeqSubcommand {
 extension ImportCommand.RNASeqSubcommand.Plan {
     /// The single-cell request, with the not-host pass when a reference set is named. The pass runs before the writer,
     /// so the result and its `cells.sqlite` are written once (`docs/formats/rnaseq-bundle.md`, Not-host RNA).
-    func fullRequest() async throws -> (RNASeqResultWriter.Request, [String: ParameterValue], String) {
+    func fullRequest(
+        runner: NativeToolRunner = .shared, warn: (String) -> Void = { _ in }
+    ) async throws -> (RNASeqResultWriter.Request, [String: ParameterValue], String) {
         guard isSingleCell, let referenceSet else { return try request() }
         let sheet = try self.sheet.map(RNASeqSampleSheet.read)
         let read = try singleCellFolders(sheet: sheet)
@@ -68,9 +70,11 @@ extension ImportCommand.RNASeqSubcommand.Plan {
         facts["notHostReferenceSet"] = .string(set.manifest.id)
         guard !set.extras.isEmpty else { return (request, facts, summary) }
         let (result, notHostFacts) = try await SingleCellNotHostPass.run(
-            ordered, set: set, bams: Dictionary(notHostBAMs.map { ($0.sample, $0.url) }, uniquingKeysWith: { first, _ in first }))
+            ordered, set: set, bams: Dictionary(notHostBAMs.map { ($0.sample, $0.url) }, uniquingKeysWith: { first, _ in first }),
+            runner: runner)
         request.notHostCells = result
         facts.merge(notHostFacts) { _, new in new }
+        for sample in result.samples { Self.notHostWarnings(sample).forEach(warn) }
         let flagged = result.samples.flatMap(\.calls).filter { SingleCellNotHostFlag.words(for: result.extras[$0.extra].kind) == $0.flag }.count
         // A cell counts once, though a virus and a bacterium can each have no flag computed for it.
         let notComputed = result.samples.reduce(0) { total, sample in
@@ -88,11 +92,33 @@ extension ImportCommand.RNASeqSubcommand.Plan {
     /// The import line's words for each library whose BAM held alignments and counted none, or holds barcodes that the raw
     /// list lacks, so that a library read as no not-host RNA for want of a count says so (BIO-NOTHOST-BARCODE item 4).
     static func notHostLeftOutNote(_ samples: [SingleCellNotHostSample]) -> String {
-        samples.filter(\.needsACheck).map { sample -> String in
-            let left = "left out \(sample.alignmentsMultimapped) not at NH 1, \(sample.alignmentsWithoutBarcode) without a CB or UB "
-                + "and \(sample.barcodesNotInRawList) barcodes not in the raw list"
-            return "; \(sample.sample) counted \(sample.alignmentsCounted) alignments, \(left), so check the BAM's tags and barcodes"
-        }.joined()
+        samples.filter(\.needsACheck).map { "; " + notHostLeftOutWords($0) }.joined()
+    }
+
+    /// One library's sentence on the alignments and barcodes its BAM left out, which names the library.
+    static func notHostLeftOutWords(_ sample: SingleCellNotHostSample) -> String {
+        let left = "left out \(sample.alignmentsMultimapped) not at NH 1, \(sample.alignmentsWithoutBarcode) without a CB or UB "
+            + "and \(sample.barcodesNotInRawList) barcodes not in the raw list"
+        return "\(sample.sample) counted \(sample.alignmentsCounted) alignments, \(left), so check the BAM's tags and barcodes"
+    }
+
+    /// The warnings of one library, each a sentence that names it: the cells with no flag computed and why, then the
+    /// alignments and barcodes its BAM left out (RNASEQ-IMPORT-SC-WARNINGS-NOT-SHOWN). The import line holds the same facts
+    /// as totals, and a warning event is what the Operations row logs.
+    static func notHostWarnings(_ sample: SingleCellNotHostSample) -> [String] {
+        var warnings: [String] = []
+        let notComputed = sample.calls.filter { $0.flag.hasPrefix("not computed") }
+        if !notComputed.isEmpty {
+            let cells = Set(notComputed.map(\.column)).count
+            var causes: [String] = []
+            for flag in notComputed.map(\.flag) {
+                let cause = flag.hasPrefix("not computed: ") ? String(flag.dropFirst("not computed: ".count)) : flag
+                if !causes.contains(cause) { causes.append(cause) }
+            }
+            warnings.append("\(sample.sample): \(cells) \(cells == 1 ? "cell" : "cells") not computed (\(causes.joined(separator: "; ")))")
+        }
+        if sample.needsACheck { warnings.append(notHostLeftOutWords(sample)) }
+        return warnings
     }
 
     /// Reads the single-cell folders in the order of the sample sheet.

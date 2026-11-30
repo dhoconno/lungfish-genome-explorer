@@ -118,7 +118,7 @@ extension ImportCommand {
                 destination.set(resultURL)
                 let many = isSingleCell ? "\(inputs.count) single-cell folders" : "\(inputs.count) salmon folders"
                 emitter.emitProgress(0.1, message: "Reading \(inputs.count == 1 ? inputs[0].lastPathComponent : many)...")
-                let (request, facts, summary) = try await plan.fullRequest()
+                let (request, facts, summary) = try await plan.fullRequest(warn: { emitter.emitWarning($0) })
                 emitter.emitProgress(0.6, message: "Writing \(resultURL.lastPathComponent)...")
                 let envelope = plan.envelope(facts: facts, startedAt: startedAt)
                 try RNASeqResultWriter().write(request, to: resultURL, envelope: envelope)
