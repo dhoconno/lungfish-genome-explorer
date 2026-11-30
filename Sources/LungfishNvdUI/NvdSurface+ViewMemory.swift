@@ -62,8 +62,16 @@ extension NvdSurface: ViewMemoryAdopting {
         ViewState(view: controller?.captureNvdViewMemory() ?? NvdViewMemory())
     }
 
-    /// Applies a kept view, each field by its rule, and returns what it could not bring back.
+    /// Applies a kept view, each field by its rule, and returns what it could not bring back. A row a person opened
+    /// stays open through the viewer's reload, and the viewer's restore only opens rows, so every open row closes first,
+    /// innermost first, and the view's own rows open again. Reset View then shows the start, which opens none
+    /// (VS-RESET-NVD).
     public func restoreViewMemory(_ state: ViewState, dataChanged: Bool) -> ViewMemoryLoss {
-        controller?.applyNvdViewMemory(state.view, dataChanged: dataChanged) ?? []
+        guard let controller else { return [] }
+        let outline = controller.outlineView
+        for row in (0..<outline.numberOfRows).reversed() {
+            if let item = outline.item(atRow: row), outline.isItemExpanded(item) { outline.collapseItem(item) }
+        }
+        return controller.applyNvdViewMemory(state.view, dataChanged: dataChanged)
     }
 }
