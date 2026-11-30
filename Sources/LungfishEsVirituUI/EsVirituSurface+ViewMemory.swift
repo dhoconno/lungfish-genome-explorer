@@ -37,6 +37,10 @@ extension EsVirituSurface: ViewMemoryAdopting {
         viewMemoryItem = viewer.viewMemoryFolderURL.map { ViewMemoryItem.read(at: $0) }
         viewMemoryDataKey = viewer.viewMemoryDataKey()
         viewer.keepCollapsedAssembliesThroughRefilters()
+        // The route hands the batch table its metadata after the show, and that refresh records the table's layout,
+        // which the capture reads. Refreshing it now with what the viewer holds records the same layout before the
+        // host takes the starting view, so a first visit reads as its start (VS-RESET-ESVIRITU). It starts nothing.
+        viewer.batchTableView.metadataColumns.update(store: viewer.sampleMetadataStore, sampleId: nil)
     }
 
     /// The view as the viewer's controls hold it now. It reads no file and no store.
