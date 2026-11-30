@@ -134,8 +134,7 @@ struct FastqDemultiplexSubcommand: AsyncParsableCommand {
             terminally anchored barcode location (5', 3', or both ends) for
             cutadapt demultiplexing. Cutadapt runs 4 threads unless --threads sets another count.
 
-            Useful for internal Illumina barcodes within ONT reads, re-demultiplexing,
-            or demultiplexing with custom barcode sets.
+            Useful for re-demultiplexing or for demultiplexing with custom barcode sets.
 
             Built-in kits: \(barcodeKitIDsHelpText).
 
