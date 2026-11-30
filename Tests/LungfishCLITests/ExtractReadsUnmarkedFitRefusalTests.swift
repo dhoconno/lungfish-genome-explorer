@@ -50,6 +50,8 @@ final class ExtractReadsUnmarkedFitRefusalTests: XCTestCase {
     private static func words(folder: String) -> String {
         "This result's database was built by a version of Lungfish before 2026.11.6, so the BAM it records for sample "
             + "'S1', S1_2.bam, may be another sample's. No reads were extracted. "
+            + "If sample 'S1' has its own BAM in the minimap2 folder under a name that holds 'S1' in another "
+            + "case or in the middle, first rename that file to begin with 'S1' and then a dot, underscore or hyphen. "
             + "Run `lungfish-cli build-db taxtriage \"\(folder)\" --force --no-cleanup`, then extract again."
     }
 

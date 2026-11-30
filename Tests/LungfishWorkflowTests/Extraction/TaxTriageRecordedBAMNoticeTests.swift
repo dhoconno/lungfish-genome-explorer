@@ -30,6 +30,8 @@ final class TaxTriageRecordedBAMNoticeTests: XCTestCase {
     /// nothing is extracted, so the view keeps the sentence and ends with the command that builds the database anew.
     private static func olderBuildNotice(sample: String, file: String, folder: String) -> String {
         olderBuildSentence(sample: sample, file: file)
+            + " If sample '\(sample)' has its own BAM in the minimap2 folder under a name that holds '\(sample)' in another "
+            + "case or in the middle, first rename that file to begin with '\(sample)' and then a dot, underscore or hyphen."
             + " Run `lungfish-cli build-db taxtriage \"\(folder)\" --force --no-cleanup`, then open the result again."
     }
 

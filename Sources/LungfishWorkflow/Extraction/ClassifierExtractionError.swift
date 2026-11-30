@@ -132,7 +132,16 @@ public enum ClassifierExtractionError: Error, LocalizedError, Sendable, Equatabl
     /// not with the refusal's sentence about extracted reads. Nothing is refused and no number changes.
     public static func taxTriageBAMBeforeFitMarkNotice(sampleId: String, fileName: String, resultFolder: URL) -> String {
         taxTriageBAMBeforeFitMarkSentence(sampleId: sampleId, fileName: fileName)
+            + " \(taxTriageRenameSentence(sampleId: sampleId))"
             + " Run \(taxTriageBuildDbCommand(resultFolder: resultFolder)), then open the result again."
+    }
+
+    /// The sentence before the command. The rebuild gives a BAM only to the sample whose name the file starts with, then a
+    /// dot, underscore or hyphen, so a sample whose own file holds its name in another case or in the middle has no BAM
+    /// after it, and Extract meets ``bamNotFound(sampleId:)`` (TAXTRIAGE-REBUILD-SECOND-REFUSAL).
+    private static func taxTriageRenameSentence(sampleId: String) -> String {
+        "If sample '\(sampleId)' has its own BAM in the minimap2 folder under a name that holds '\(sampleId)' in another "
+            + "case or in the middle, first rename that file to begin with '\(sampleId)' and then a dot, underscore or hyphen."
     }
 
     /// The command that builds the database of `resultFolder` anew, in the quoting that the words above use. It runs with
@@ -157,7 +166,8 @@ public enum ClassifierExtractionError: Error, LocalizedError, Sendable, Equatabl
                 + "LGE takes a sample's reads from one BAM. Keep only that sample's file in minimap2 and try again."
         case .taxTriageBAMBeforeFitMark(let sampleId, let fileName, let resultFolder):
             return Self.taxTriageBAMBeforeFitMarkSentence(sampleId: sampleId, fileName: fileName)
-                + " No reads were extracted. Run \(Self.taxTriageBuildDbCommand(resultFolder: resultFolder)), then extract again."
+                + " No reads were extracted. \(Self.taxTriageRenameSentence(sampleId: sampleId))"
+                + " Run \(Self.taxTriageBuildDbCommand(resultFolder: resultFolder)), then extract again."
         case .naoMgsBAMBeforeStrandFix(let sampleId):
             return "The alignment file of sample '\(sampleId)' comes from an earlier NAO-MGS import, which stored reads that map to the reverse strand the wrong way round, so Lungfish does not extract reads from it. "
                 + "Import the same NAO-MGS results file again in the Import Center (NAO-MGS Results), then extract from the new result. "

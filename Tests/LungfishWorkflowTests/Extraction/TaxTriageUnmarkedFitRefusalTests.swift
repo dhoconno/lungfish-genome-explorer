@@ -164,6 +164,8 @@ final class TaxTriageUnmarkedFitRefusalTests: XCTestCase {
     private static func words(sample: String, file: String, folder: String) -> String {
         "This result's database was built by a version of Lungfish before 2026.11.6, so the BAM it records for sample "
             + "'\(sample)', \(file), may be another sample's. No reads were extracted. "
+            + "If sample '\(sample)' has its own BAM in the minimap2 folder under a name that holds '\(sample)' in another "
+            + "case or in the middle, first rename that file to begin with '\(sample)' and then a dot, underscore or hyphen. "
             + "Run `lungfish-cli build-db taxtriage \"\(folder)\" --force --no-cleanup`, then extract again."
     }
 
