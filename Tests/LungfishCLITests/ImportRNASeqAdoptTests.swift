@@ -200,14 +200,16 @@ final class ImportRNASeqAdoptTests: XCTestCase {
 
     // MARK: - M5 item 3 and M6 item 3, the help
 
-    /// The help of --adopt names each count it takes, salmon's on the reads or by LGE's default route, STAR GeneCounts'
-    /// column, featureCounts' table, STARsolo's matrix and the UMI branch's UMIs, the refusal of a UMI sample whose check
-    /// failed, and the refusal of a table counted on another GTF.
+    /// The help of --adopt names each count it takes, salmon's on the reads or salmon -a's on STAR's alignments, STAR
+    /// GeneCounts' column, featureCounts' table, STARsolo's matrix and the UMI branch's UMIs, the refusal of a UMI sample
+    /// whose check failed, and the refusal of a table counted on another GTF. "Default" then means only `--chain`'s default
+    /// (NOTES-DEFAULT-TWO-MEANINGS).
     func testAdoptHelpNamesEachRouteItTakes() {
         let help = ImportCommand.RNASeqSubcommand.helpMessage(columns: 1000)
+        XCTAssertFalse(help.contains("LGE's default route"), "the help names no default route")
         for words in [
-            "The counts are those the plan's route names, salmon's on the reads or by LGE's default route (STAR, then salmon "
-                + "-a on STAR's transcriptome alignments), STAR GeneCounts' column 2 (unstranded), featureCounts' table, or the "
+            "The counts are those the plan's route names, salmon's on the reads or salmon -a's on STAR's transcriptome alignments "
+                + "when the plan maps with STAR first, STAR GeneCounts' column 2 (unstranded), featureCounts' table, or the "
                 + "UMI branch's count of UMIs per gene from umi_tools.",
             "A UMI sample whose layout check failed has no counts and is refused in the check's words.",
             "A STARsolo plan of rnaseq solo-plan gives the filtered matrix of Solo.out/Gene as one single-cell result.",
