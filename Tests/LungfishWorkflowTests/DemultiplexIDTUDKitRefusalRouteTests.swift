@@ -42,6 +42,8 @@ final class DemultiplexIDTUDKitRefusalRouteTests: XCTestCase {
         XCTAssertTrue(words.contains("IDT for Illumina UD Indexes (96 pairs)"), "\(stage) names the kit in its words, got: \(words)")
         XCTAssertTrue(words.contains("Custom Definition"), "\(stage) gives the way out, got: \(words)")
         XCTAssertTrue(words.contains("--kit"), "\(stage) gives the way out on the command line too, got: \(words)")
+        XCTAssertTrue(words.contains("no longer offers"), "\(stage) says the kit left the lists, got: \(words)")
+        XCTAssertFalse(words.contains("being checked"), "\(stage) promises no check, got: \(words)")
     }
 
     /// The words for a definition that holds the table's own pairs (BIO-PROBES-A Q1 fix item c).
@@ -50,13 +52,17 @@ final class DemultiplexIDTUDKitRefusalRouteTests: XCTestCase {
         XCTAssertTrue(words.contains("This definition holds"), "\(stage) says what the file holds, got: \(words)")
         XCTAssertTrue(words.contains("IDT for Illumina UD Indexes (96 pairs)"), "\(stage) names the kit, got: \(words)")
         XCTAssertTrue(words.contains("nothing was run"), "\(stage) says nothing was run, got: \(words)")
-        XCTAssertTrue(words.contains("Custom Definition") && words.contains("--kit"), "\(stage) gives the way out, got: \(words)")
+        // The way out names the line to delete and the sequences to type (IDT-UD-TABLE-UNVERIFIED, ruling BIO-a L3).
+        XCTAssertTrue(words.contains("Delete its \"# kit:\" line"), "\(stage) names the line to delete, got: \(words)")
+        XCTAssertTrue(words.contains("from your index sheet"), "\(stage) says where the sequences come from, got: \(words)")
+        XCTAssertFalse(words.contains("being checked"), "\(stage) promises no check, got: \(words)")
     }
 
     func testTheCLIKitIdIsRefusedWithWordsBeforeCutadaptStartsAndBeforeAnythingIsWritten() async throws {
         let kitID = "idt-ud-indexes"
-        // The CLI lists every built-in id in --kit and resolves the argument with BarcodeKitRegistry.kit(byID:).
-        XCTAssertTrue(BarcodeKitRegistry.builtinKits().map(\.id).contains(kitID), "--kit offers the id")
+        // No list offers the kit, the CLI's --kit and the pickers read `builtinKits()`, and the CLI still resolves the id
+        // with BarcodeKitRegistry.kit(byID:), so an old plan or command is refused in words (IDT-UD-TABLE-UNVERIFIED).
+        XCTAssertFalse(BarcodeKitRegistry.builtinKits().map(\.id).contains(kitID), "no list offers the id")
         let kit = try XCTUnwrap(BarcodeKitRegistry.kit(byID: kitID), "--kit resolves the id to the kit")
 
         let runnerRoot = root.appendingPathComponent("managed-tools", isDirectory: true)
