@@ -188,9 +188,14 @@ extension ViewerViewController: FASTQMetadataDrawerViewDelegate {
         }
     }
 
-    /// The sheet for a drawer edit that could not be saved on leaving. Tests replace it, so no test opens a real sheet.
+    /// The sheet for a drawer edit that could not be saved on leaving, and for a Detect that cannot start. With no
+    /// window it runs app-modal, as `FailurePresenter` does, so the words are never dropped
+    /// (FASTQ-DRAWER-KEEP-NO-WINDOW-NO-SHEET). Tests replace it, so no test opens a real sheet.
     static var presentUnkeptFASTQDrawerEdit: @MainActor (NSAlert, NSWindow?) -> Void = { alert, window in
-        guard let window else { return }
+        guard let window else {
+            _ = alert.runModal()
+            return
+        }
         alert.beginSheetModal(for: window)
     }
 
