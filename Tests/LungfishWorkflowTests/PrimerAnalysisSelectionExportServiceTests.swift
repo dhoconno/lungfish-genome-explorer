@@ -209,6 +209,30 @@ final class PrimerAnalysisSelectionExportServiceTests: XCTestCase {
     }
   }
 
+  /// PRIMER-SCHEME-CSV-NO-CALLER. An Olivar or varVAMP order holds the generic scheme sheet beside the workbook, one
+  /// row for each oligo with the probe included, and the order's provenance lists it as a checksummed output.
+  func testNormalizedOrderHoldsThePrimerSchemeOrderingSheetWithOneRowAnOligoProbeIncluded() async throws {
+    let fixture = try makeNormalizedFixture()
+    defer { try? FileManager.default.removeItem(at: fixture.root) }
+    let snapshot = try PrimerAnalysisViewerSnapshot.load(from: fixture.bundle)
+    let selection = try PrimerOrderExportService.captureSelection(snapshot: snapshot, scope: .selectedAssays)
+    let output = try await PrimerOrderExportService().export(
+      selection: selection, metadata: .init(name: "qPCR order"),
+      destinationURL: fixture.root.appendingPathComponent("order"),
+      invocationArgv: ["lungfish-app", "primer-order", "export"])
+    let sheet = output.appendingPathComponent(PrimerSchemeOrderSheet.filename)
+    XCTAssertTrue(FileManager.default.fileExists(atPath: sheet.path),
+      "\(PrimerSchemeOrderSheet.filename) is not beside the workbook")
+    let rows = ((try? String(contentsOf: sheet, encoding: .utf8)) ?? "")
+      .components(separatedBy: "\r\n").filter { !$0.isEmpty }
+    XCTAssertEqual(rows.count, 4, "a header and one row each for the forward primer, the probe and the reverse primer")
+    XCTAssertEqual(rows.dropFirst().map { $0.components(separatedBy: ",")[3] },
+      ["\"forward\"", "\"probe\"", "\"reverse\""])
+    let provenance = try XCTUnwrap(ProvenanceEnvelopeReader.load(from: output))
+    XCTAssertTrue(provenance.outputs.contains { $0.path == sheet.path })
+    XCTAssertNoThrow(try PrimerOrderExportService.load(from: output))
+  }
+
   func testNormalizedNativePoolExportPreservesSavedStringRatherThanDisplayGroup() throws {
     let fixture = try makeNormalizedFixture(nativePool: "native-A")
     defer { try? FileManager.default.removeItem(at: fixture.root) }
