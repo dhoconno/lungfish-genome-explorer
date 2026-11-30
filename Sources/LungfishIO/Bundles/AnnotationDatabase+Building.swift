@@ -287,7 +287,8 @@ extension AnnotationDatabase {
             let strand: String
             let id: String?
             let parentID: String?
-            /// GTF only: the sequence and `transcript_id` that join a line with no ID or Parent to its transcript.
+            /// The sequence and `transcript_id` that join a line to its transcript when it has no ID or Parent. A GTF line has
+            /// them, and so does a GFF3 line that carries a `transcript_id`, as NCBI and GENCODE GFF3 exons do.
             let transcriptKey: String?
             let name: String
             let attributes: [String: String]
