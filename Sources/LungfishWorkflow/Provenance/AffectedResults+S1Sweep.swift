@@ -331,8 +331,13 @@ extension AffectedResults {
         let database = recordFolder.appendingPathComponent("taxtriage.sqlite")
         let marks = TaxTriageDatabase.metadata(ofDatabaseAt: database)
         var repaired: Set<String> = []
-        if marks[TaxTriageDatabase.fittedBAMSamplesMetadataKey] != nil { repaired.insert("BUILDDB-BAM-FIT") }
-        if marks[TaxTriageDatabase.readCountMetadataKey]?.hasPrefix("odr_reads_aligned") == true { repaired.insert("TTREADS") }
+        // A rebuild that kept an earlier database's rows of a sample no report holds names them under
+        // `not_recounted_samples` (`BuildDbCommand+TaxTriageCarried.swift:19`) and neither recounted nor refitted them,
+        // so both rows stay (W10-2 review).
+        if marks["not_recounted_samples"] == nil {
+            if marks[TaxTriageDatabase.fittedBAMSamplesMetadataKey] != nil { repaired.insert("BUILDDB-BAM-FIT") }
+            if marks[TaxTriageDatabase.readCountMetadataKey]?.hasPrefix("odr_reads_aligned") == true { repaired.insert("TTREADS") }
+        }
         let cleanup = rowsOfTheLegacyCleanup(underSerialBatch: envelope, database: database)
         return rows.filter { (shown.contains($0) || cleanup.contains($0)) && !repaired.contains($0.backlogID) }
     }
