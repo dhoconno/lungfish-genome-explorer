@@ -89,6 +89,17 @@ struct BundleExtractAnnotationsSubcommand: AsyncParsableCommand {
             }
         }
 
+        // An older GTF import stores a CDS or a transcript as one row a part, which the window says when one is extracted.
+        // The same words go out once as a Note on standard error, and the records are written as before
+        // (EXTRACT-ANNOTATIONS-CLI-GTF-PARTS-NO-WORD).
+        let annotations = records.map { $0.toAnnotation(trackID: track.id) }
+        let partsWords = GTFPartsNotJoined.sentences(forTypes: annotations.map(\.type)) { index in
+            GTFPartsNotJoined.words(for: annotations[index], in: referenceBundle, route: .extraction)
+        }
+        for words in partsWords {
+            FileHandle.standardError.write(Data("Note: \(words)\n".utf8))
+        }
+
         let tempDirectory = try ProjectTempDirectory.createFromContext(
             prefix: "lungfish-cli-annotation-sequences-",
             contextURL: outputDirectory
