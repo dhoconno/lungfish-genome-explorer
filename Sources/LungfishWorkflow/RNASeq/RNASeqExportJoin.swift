@@ -121,11 +121,16 @@ public struct RNASeqExportJoin: Sendable {
                 "These samples were counted by different routes: \(RNASeqExportWords.list(groups)). Counts from different routes differ gene by gene, "
                     + "so comparing them finds differences the samples do not have. Export samples counted by one route, or count them all again by one route.")
         }
-        let unrecorded = results.filter { $0.manifest.referenceSet == nil }.map(\.label)
+        let unrecorded = results.filter { $0.manifest.referenceSet == nil }
         if !unrecorded.isEmpty {
+            // LGE did not count the reads of an import, so counting them again is no advice for it. One import of their files
+            // checks them as one route (RNASEQ-IMPORTS-NEVER-JOIN).
+            let advice = unrecorded.allSatisfy { $0.manifest.origin.kind == .imported }
+                ? "import their files together in one import, which checks them as one route"
+                : "count the reads again with LGE against a reference set"
             throw RNASeqExportRefusal(
-                "The reference set of \(RNASeqExportWords.list(unrecorded)) is Not recorded, so LGE cannot show that these results were counted against one set. "
-                    + "A table joins results only when each names its reference set and all name the same one. Export each result by itself, or count the reads again with LGE against a reference set.")
+                "The reference set of \(RNASeqExportWords.list(unrecorded.map(\.label))) is Not recorded, so LGE cannot show that these results were counted against one set. "
+                    + "A table joins results only when each names its reference set and all name the same one. Export each result by itself, or \(advice).")
         }
         if sets.count > 1 {
             let groups = sets.map { "\(RNASeqExportWords.referenceSet($0.set)) (\(RNASeqExportWords.samples($0.samples)))" }
