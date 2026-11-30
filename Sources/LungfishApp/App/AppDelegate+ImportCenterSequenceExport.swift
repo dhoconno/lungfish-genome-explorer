@@ -177,17 +177,20 @@ extension AppDelegate {
     }
 
     /// The sentence that names each annotation track the batch left out, with the file it is missing from, or nil when
-    /// no file lacks one. Several bundles can share a track name, so each name carries its file.
+    /// no file lacks one. Several bundles can share a track name, so the tracks of each file are named together and
+    /// followed by the file once, "a, b (one.fa); a, b (two.fa)".
     nonisolated static func batchSequenceExportLeftOutWords(
         _ left: [(file: String, tracks: [AnnotationDatabase.LeftOutTrack])]
     ) -> String? {
-        let named = left.flatMap { entry in entry.tracks.map { "\($0.name) (\(entry.file))" } }
-        guard !named.isEmpty else { return nil }
-        let lead = named.count == 1
+        let lost = left.filter { !$0.tracks.isEmpty }
+        let count = lost.reduce(0) { $0 + $1.tracks.count }
+        guard count > 0 else { return nil }
+        let named = lost.map { "\(AnnotationDatabase.LeftOutWords.names($0.tracks)) (\($0.file))" }
+        let lead = count == 1
             ? "1 annotation track is not in its file, because its annotation database is missing or cannot be read"
-            : "\(named.count) annotation tracks are not in their files, because their annotation databases are missing or cannot be read"
+            : "\(count) annotation tracks are not in their files, because their annotation databases are missing or cannot be read"
         let again = AnnotationDatabase.LeftOutWords.again(notIn: "file")
-        return "\(lead): \(named.joined(separator: ", ")). \(AnnotationDatabase.LeftOutWords.remedy) \(again)"
+        return "\(lead): \(named.joined(separator: "; ")). \(AnnotationDatabase.LeftOutWords.remedy) \(again)"
     }
 
     /// Runs `export` for each bundle in order and keeps each file's left-out tracks with its file name. A bundle with
