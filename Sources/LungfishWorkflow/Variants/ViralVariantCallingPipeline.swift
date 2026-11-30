@@ -1441,10 +1441,12 @@ public struct ViralVariantCallingPipeline: Sendable {
         )
     }
 
+    /// The GFF the plan line names. The run passes `-g` for the first annotation track alone, and only when its database
+    /// opens (`exportBundleGFFIfAvailable`), so the plan applies the same test (IVAR-PLAN-LINE-SAYS-GFF).
     private func plannedIVarGFFURL(workingDirectory: URL) -> URL? {
-        guard preflight.manifest.annotations.contains(where: { annotation in
-            annotation.databasePath?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
-        }) else {
+        guard let first = preflight.manifest.annotations.first,
+              first.databasePath?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false,
+              ivarCodonMergingLeftOutTrack() == nil else {
             return nil
         }
         return workingDirectory.appendingPathComponent("ivar-annotations.gff3")

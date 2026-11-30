@@ -124,6 +124,8 @@ final class ViralVariantCallingPipelineTests: XCTestCase {
             ]
         )
 
+        try writeOpenableGenesDatabase()
+
         let plan = try await pipeline.buildExecutionPlan()
 
         XCTAssertTrue(plan.commandLine.contains("-g \(plan.workingDirectory.appendingPathComponent("ivar-annotations.gff3").path)"))
