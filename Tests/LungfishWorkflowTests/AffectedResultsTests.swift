@@ -416,6 +416,22 @@ final class AffectedResultsTests: XCTestCase {
         XCTAssertEqual(AffectedResults.kind(of: trim(Name.fastqTrim, ["interleaved": .boolean(false)])), .fastqTrim)
     }
 
+    /// AFFECTED-TRIM-STATUS-WORDS. Neither trim command writes a record for a run that did not complete (PR-13), so a trim
+    /// record that is not completed is no result the trim rows speak about and gets no trim kind. The trim pins above read
+    /// a completed record, the `named` fixture, and a completed trim keeps its kind.
+    func testATrimRecordThatDidNotCompleteIsNoKind() {
+        typealias Name = AffectedResults.RecordName
+        for workflow in [Name.fastqTrim, Name.fastqAdapterTrim] {
+            var record = named(workflow)
+            XCTAssertEqual(record.status, .completed, "the fixture of the trim pins is a completed run")
+            XCTAssertEqual(AffectedResults.kind(of: record), .fastqTrim, "\(workflow) completed")
+            for status in [RunStatus.running, .failed, .cancelled] {
+                record.status = status
+                XCTAssertNil(AffectedResults.kind(of: record), "\(workflow) \(status.rawValue)")
+            }
+        }
+    }
+
     func testTheRootNamesAreTheNamesTheirWritersRecord() throws {
         // `lungfish fastq trim` wrote the compat fixture's cancelled trim, and the CHTC adoption of 2026.10.25 build 11392
         // wrote the import whose recipe fastp trim passed --detect_adapter_for_pe (fixture README).
