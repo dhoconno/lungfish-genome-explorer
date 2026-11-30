@@ -93,8 +93,19 @@ extension ViewerViewController: FASTQMetadataDrawerViewDelegate {
     func refreshFASTQMetadataDrawerContent() {
         guard let drawer = fastqMetadataDrawerView else { return }
         keepWaitingFASTQDrawerEdit()
-        let metadata = currentFASTQDatasetURL.flatMap { FASTQMetadataStore.load(for: $0)?.demultiplexMetadata }
+        // Settings that exist and do not decode open an empty drawer that says so (FASTQ-DRAWER-UNREADABLE-SIDECAR-LOOP).
+        var metadata: FASTQDemultiplexMetadata?
+        var unreadable: UnkeptFASTQDrawerEdit?
+        if let datasetURL = currentFASTQDatasetURL {
+            do {
+                metadata = try FASTQMetadataStore.loadIfPresent(for: datasetURL)?.demultiplexMetadata
+            } catch {
+                fastqDrawerLogger.warning("Cannot read the drawer settings of \(datasetURL.lastPathComponent, privacy: .public): \(error)")
+                unreadable = UnkeptFASTQDrawerEdit(datasetURL: datasetURL, reason: error.localizedDescription, window: view.window)
+            }
+        }
         drawer.configure(fastqURL: currentFASTQDatasetURL, metadata: metadata)
+        if let unreadable { drawer.updateScoutStatus(Self.unreadableFASTQDrawerSettingsLine(unreadable)) }
         syncDemuxConfigToController()
     }
 
@@ -108,6 +119,26 @@ extension ViewerViewController: FASTQMetadataDrawerViewDelegate {
             try writeFASTQDrawerMetadata(metadata, to: targetURL)
             drawer.markSettingsKept()
             fastqDrawerLogger.info("Saved FASTQ demultiplex metadata for \(targetURL.lastPathComponent, privacy: .public)")
+        } catch let error as DecodingError {
+            // Settings that do not decode are set aside, never deleted, and only when the person says so (UX-a item (b)).
+            let unreadable = UnkeptFASTQDrawerEdit(datasetURL: targetURL, reason: error.localizedDescription, window: view.window)
+            Self.presentUnreadableFASTQDrawerSettings(Self.unreadableFASTQDrawerSettingsAlert(unreadable), view.window) {
+                [weak self, weak drawer] response in
+                guard let self, let drawer else { return }
+                guard response == .alertFirstButtonReturn else {
+                    drawer.updateScoutStatus(Self.unreadableFASTQDrawerSettingsLine(unreadable))
+                    return
+                }
+                do {
+                    _ = try FASTQMetadataStore.loadSettingAsideUnreadable(for: targetURL)
+                    try self.writeFASTQDrawerMetadata(metadata, to: targetURL)
+                    drawer.markSettingsKept()
+                } catch {
+                    let unkept = UnkeptFASTQDrawerEdit(datasetURL: targetURL, reason: error.localizedDescription, window: self.view.window)
+                    Self.presentUnkeptFASTQDrawerEdit(Self.unkeptFASTQDrawerEditAlert(unkept), self.view.window)
+                }
+                drawer.showSaveResult()
+            }
         } catch {
             fastqDrawerLogger.warning("Failed to save FASTQ demultiplex metadata for \(targetURL.lastPathComponent, privacy: .public): \(error)")
             // The leave route's sheet, so a Save that was refused says why and does not only log.
@@ -167,6 +198,36 @@ extension ViewerViewController: FASTQMetadataDrawerViewDelegate {
         alert.beginSheetModal(for: window) { _ in
             Task { @MainActor in close() }
         }
+    }
+
+    /// The sheet for a Save on settings that do not decode, and the person's answer. Tests replace it, so no test opens a
+    /// real sheet.
+    static var presentUnreadableFASTQDrawerSettings: @MainActor (
+        NSAlert, NSWindow?, @escaping @MainActor (NSApplication.ModalResponse) -> Void
+    ) -> Void = { alert, window, answer in
+        guard let window else { return }
+        alert.beginSheetModal(for: window) { response in
+            Task { @MainActor in answer(response) }
+        }
+    }
+
+    /// The drawer's status line for saved settings it cannot read, with the reason in brackets.
+    static func unreadableFASTQDrawerSettingsLine(_ unreadable: UnkeptFASTQDrawerEdit) -> String {
+        let reason = unreadable.reason.hasSuffix(".") ? String(unreadable.reason.dropLast()) : unreadable.reason
+        return "LGE cannot read the saved drawer settings of \(unreadable.name) (\(reason))."
+    }
+
+    static func unreadableFASTQDrawerSettingsAlert(_ unreadable: UnkeptFASTQDrawerEdit) -> NSAlert {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "LGE cannot read the saved drawer settings of \(unreadable.name)."
+        let file = FASTQMetadataStore.metadataURL(for: unreadable.datasetURL).lastPathComponent
+        alert.informativeText = "\(unreadable.reason) Set Aside and Save keeps that file, \(file), with the dataset, renamed to "
+            + "end in .unreadable- and the date and time, and then saves these settings. Cancel saves nothing, and your edits "
+            + "stay in the drawer."
+        alert.addButton(withTitle: "Set Aside and Save")
+        alert.addButton(withTitle: "Cancel")
+        return alert
     }
 
     static func unkeptFASTQDrawerEditAlert(_ unkept: UnkeptFASTQDrawerEdit, closingWindow: Bool = false) -> NSAlert {

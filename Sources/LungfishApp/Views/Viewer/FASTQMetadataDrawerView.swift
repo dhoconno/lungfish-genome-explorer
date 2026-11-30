@@ -2104,6 +2104,11 @@ public final class FASTQMetadataDrawerView: NSView, NSTableViewDataSource, NSTab
     @objc private func saveClicked(_ sender: NSButton) {
         endCellEditing()
         delegate?.fastqMetadataDrawerViewDidSave(self, fastqURL: fastqURL, metadata: currentMetadata())
+        showSaveResult()
+    }
+
+    /// Save's status line, also after a Save the person confirmed in a sheet.
+    func showSaveResult() {
         statusLabel.stringValue = hasWaitingEdit
             ? "Not saved. Check that the dataset is still in the project and its folder can be written."
             : "Saved with this dataset. Demultiplex\u{2026} runs it."

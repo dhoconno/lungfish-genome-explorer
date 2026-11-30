@@ -165,23 +165,24 @@ final class FASTQDrawerKeepsEditOnSelectTests: XCTestCase {
                        "leaving the drawer replaced a sidecar it could not read")
     }
 
-    /// A Save the person presses on a sidecar that does not decode gives the same sheet and leaves the file, where it
-    /// only logged and so turned a silent overwrite into a silent refusal.
+    /// A Save the person presses on a sidecar that does not decode gives a sheet and leaves the file, where it only
+    /// logged and so turned a silent overwrite into a silent refusal. The sheet asks whether to set the file aside
+    /// (backlog-zero W5-8, ruling UX-a item (b)), and the file stays until the person says so.
     func testAHandPressedSaveOnASidecarItCannotReadIsSaidInASheetAndTheFileStays() async throws {
         let harness = try ViewSwitchWindowHarness()
         defer { harness.close() }
         let viewer = harness.split.viewerController!
         var asked: [NSAlert] = []
-        let present = ViewerViewController.presentUnkeptFASTQDrawerEdit
-        ViewerViewController.presentUnkeptFASTQDrawerEdit = { alert, _ in asked.append(alert) }
-        defer { ViewerViewController.presentUnkeptFASTQDrawerEdit = present }
+        let present = ViewerViewController.presentUnreadableFASTQDrawerSettings
+        ViewerViewController.presentUnreadableFASTQDrawerSettings = { alert, _, _ in asked.append(alert) }
+        defer { ViewerViewController.presentUnreadableFASTQDrawerSettings = present }
         let (first, drawer) = try await openDrawerWithAnEditOnAnUnreadableSidecar(in: viewer)
         let save = try XCTUnwrap(Self.buttons(in: drawer).first { $0.action == Selector(("saveClicked:")) }, "the drawer has no Save")
 
         save.performClick(nil)
 
         XCTAssertEqual(asked.count, 1, "a Save that could not write gave no sheet")
-        XCTAssertEqual(asked.first?.messageText, "The FASTQ drawer\u{2019}s edits for illumina-reads were not saved.")
+        XCTAssertEqual(asked.first?.messageText, "LGE cannot read the saved drawer settings of illumina-reads.")
         XCTAssertEqual(try Data(contentsOf: FASTQMetadataStore.metadataURL(for: first)), Self.unreadableSidecar,
                        "Save replaced a sidecar it could not read")
     }
