@@ -1301,7 +1301,8 @@ final class MultipleSequenceAlignmentViewController: NSViewController, Sendable 
 
     private func rowContextMenu(row: Int) -> NSMenu {
         contextReferenceRowIndex = row
-        if !selectedRowIndices.contains(row) { selectWholeRows(at: row, modifiers: []) }
+        // The cell a fresh open selects is where the cursor starts, not a choice, so only a whole-row selection that holds this row is kept.
+        if !isWholeRowSelection || !selectedRowIndices.contains(row) { selectWholeRows(at: row, modifiers: []) }
         return selectionContextMenu()
     }
 
