@@ -14,6 +14,7 @@ import XCTest
 @testable import LungfishApp
 import LungfishCore
 import LungfishIO
+import LungfishTestSupport
 @testable import LungfishOperations
 
 @MainActor
@@ -96,6 +97,26 @@ final class AnnotationLeftOutTrackAppRouteTests: XCTestCase {
             "Bare has no annotations.",
             "a bundle with no annotation track has none"
         )
+    }
+
+    /// SIDEBAR-GFF3-ALERT-CALL-UNPINNED. The words above are only used if the export's alert asks for them. The alert
+    /// of a bundle whose load gave no annotation takes its detail from `noAnnotationsToExportWords`, and not from a
+    /// plain `<name> has no annotations.` that says nothing of a missing database. The alert has no seam, so this reads
+    /// the source of that one call, as `OperationRoutingTests` does for the calls it guards.
+    func testTheSidebarGFF3ExportAlertTakesItsDetailFromTheNoAnnotationsWords() throws {
+        let source = combinedAppDelegateSource()
+        let start = try XCTUnwrap(source.range(of: "private func exportAnnotationSource("))
+        let end = try XCTUnwrap(source[start.lowerBound...].range(of: "func canExportGFF3()"))
+        let body = String(source[start.lowerBound..<end.lowerBound])
+        let guardStart = try XCTUnwrap(body.range(of: "guard !annotations.isEmpty else {"))
+        let guardEnd = try XCTUnwrap(body[guardStart.upperBound...].range(of: "return"))
+        let emptyBranch = String(body[guardStart.upperBound..<guardEnd.lowerBound])
+
+        XCTAssertTrue(
+            emptyBranch.contains("detail: AppDelegate.noAnnotationsToExportWords(sourceName: source.name, bundleURL: bundleURL)"),
+            "the empty-load alert must take its detail from noAnnotationsToExportWords. \(emptyBranch)"
+        )
+        XCTAssertFalse(emptyBranch.contains("has no annotations"), "no plain words in the alert's call. \(emptyBranch)")
     }
 
     // MARK: - Fixture
