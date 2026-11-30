@@ -471,6 +471,9 @@ public struct ViralVariantCallingPipeline: Sendable {
             throw ViralVariantCallingPipelineError.referenceStagingFailed("Failed to compute staged FASTA checksum.")
         }
 
+        // Read once, so the run's note and its caller settings cannot disagree.
+        let codonLeftOut = ivarCodonMergingLeftOutTrack()
+
         return ViralVariantCallingPipelineResult(
             normalizedVCFURL: plan.normalizedVCFURL,
             stagedVCFGZURL: plan.stagedVCFGZURL,
@@ -481,11 +484,12 @@ public struct ViralVariantCallingPipeline: Sendable {
             callerParametersJSON: callerParametersJSON(
                 appliedMinimumAlleleFrequency: effectiveMinimumAlleleFrequency,
                 appliedMinimumDepth: effectiveMinimumDepth,
-                plan: plan
+                plan: plan,
+                codonLeftOut: codonLeftOut
             ),
             commandLine: executedCommandLine,
             provenanceSteps: provenanceSteps,
-            notes: ivarCodonMergingLeftOutTrack().map { [Self.codonMergingOffNote($0)] } ?? []
+            notes: codonLeftOut.map { [Self.codonMergingOffNote($0)] } ?? []
         )
     }
 
@@ -1664,12 +1668,12 @@ public struct ViralVariantCallingPipeline: Sendable {
     private func callerParametersJSON(
         appliedMinimumAlleleFrequency: Double?,
         appliedMinimumDepth: Int?,
-        plan: ViralVariantCallingExecutionPlan
+        plan: ViralVariantCallingExecutionPlan,
+        codonLeftOut: AnnotationDatabase.LeftOutTrack?
     ) -> String {
         let isIvar = request.caller == .ivar
         let isBcftools = request.caller == .bcftools
         let isLongReadCaller = request.caller == .medaka || request.caller == .clair3
-        let codonLeftOut = isIvar ? ivarCodonMergingLeftOutTrack() : nil
         let payload = CallerParametersPayload(
             caller: request.caller.rawValue,
             threads: request.threads,
