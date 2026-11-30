@@ -82,6 +82,12 @@ struct BundleExtractAnnotationsSubcommand: AsyncParsableCommand {
             print(formatter.error("No \(featureType) features matched the requested filters."))
             throw CLIExitCode.inputError.exitCode
         }
+        for record in records {
+            if let refusal = Self.refusalForStoredBlocks(of: record) {
+                print(formatter.error(refusal))
+                throw CLIExitCode.inputError.exitCode
+            }
+        }
 
         let tempDirectory = try ProjectTempDirectory.createFromContext(
             prefix: "lungfish-cli-annotation-sequences-",
@@ -145,6 +151,20 @@ struct BundleExtractAnnotationsSubcommand: AsyncParsableCommand {
             ("Extracted features", String(records.count)),
             ("Output bundle", createdURL.path),
         ]))
+    }
+
+    /// The words that refuse a feature with a stored block of a negative start or size, or nil when its blocks are sound.
+    /// A hand-made BED12 row can hold such a block, and `toAnnotation()` stops the process on one (`AnnotationInterval.init`),
+    /// so the stored text is read here the way `toAnnotation()` reads it, before it runs (EXTRACT-ANNOTATIONS-NEGATIVE-BLOCK-TRAP).
+    private static func refusalForStoredBlocks(of record: AnnotationDatabaseRecord) -> String? {
+        guard let count = record.blockCount, count > 1,
+              let sizes = record.blockSizes?.split(separator: ",").compactMap({ Int($0) }),
+              let starts = record.blockStarts?.split(separator: ",").compactMap({ Int($0) }),
+              sizes.count >= count, starts.count >= count else { return nil }
+        for index in 0..<count where record.start + starts[index] < 0 || sizes[index] < 0 {
+            return "Cannot extract \(record.geneName ?? record.name) on \(record.chromosome). Its block \(index + 1) has a negative start or size (start \(starts[index]) and size \(sizes[index]), counted from the feature's start). Correct that feature's block starts and sizes in the annotation track, then run this again."
+        }
+        return nil
     }
 
     private func provenanceCommand() -> [String] {
