@@ -596,11 +596,7 @@ final class TaxTriageSampleRecordFreezeTests: XCTestCase {
         let engine = try makeEngine()
         let reads = try writeFASTQ("NTC.fastq", records: 3)
         let c = config(TaxTriageSample(sampleId: "NTC", fastq1: reads), output: "control", database: try makeDatabase())
-        try seed([
-            "map/NTC.merged.taxid.tsv": "Acc\tAssembly\tOrganism_Name\tDescription\tMapped_Value\n",
-            "combine/NTC.combined.gcfmap.tsv": "",
-            "download/NTC.dwnld.references.fasta": "",
-        ], in: c.outputDirectory)
+        try seed(["download/NTC.dwnld.references.fasta": ""], in: c.outputDirectory)
 
         _ = try await engine.makePipeline().run(config: c)
 
@@ -608,6 +604,12 @@ final class TaxTriageSampleRecordFreezeTests: XCTestCase {
             FileManager.default.fileExists(atPath: c.outputDirectory.appendingPathComponent("download").path),
             "the run's cleanup deletes the empty FASTA and its folder before the ignored list is made"
         )
+        // The cleanup leaves map/ and combine/ alone, and the stand-in writes files of its own there, so the control's two
+        // files are written after the run, as TaxTriage left them.
+        try seed([
+            "map/NTC.merged.taxid.tsv": "Acc\tAssembly\tOrganism_Name\tDescription\tMapped_Value\n",
+            "combine/NTC.combined.gcfmap.tsv": "",
+        ], in: c.outputDirectory)
         let note = "NOTE: Process `NFCORE_TAXTRIAGE:TAXTRIAGE:REPORT:ALIGNMENT_PER_SAMPLE (NTC)` terminated with an error exit status (1) -- Error is ignored"
         let ignored = TaxTriageResult.detectErroredProcesses(
             nextflowLogText: note, traceText: nil, outputDirectory: c.outputDirectory
