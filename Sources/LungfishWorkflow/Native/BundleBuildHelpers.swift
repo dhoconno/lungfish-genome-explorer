@@ -162,6 +162,23 @@ package enum BundleBuildHelpers {
             if let start = Int64(fields[1]), start >= chromSize { continue }
             if let end = Int64(fields[2]), end > chromSize {
                 fields[2] = "\(chromSize)"
+                // The blocks are cut with the end, as `NativeBundleBuilder.clipBEDCoordinates` cuts them, since the import
+                // refuses a block past the end and with it the download (X2-4B finding 1).
+                if fields.count >= 12, let start = Int64(fields[1]) {
+                    let length = chromSize - start
+                    let sizes = fields[10].split(separator: ",").compactMap { Int64($0) }
+                    let offsets = fields[11].split(separator: ",").compactMap { Int64($0) }
+                    var kept: [(offset: Int64, size: Int64)] = []
+                    for (offset, size) in zip(offsets, sizes) {
+                        let blockStart = max(0, min(offset, length)), blockEnd = max(blockStart, min(offset + size, length))
+                        if blockEnd > blockStart { kept.append((blockStart, blockEnd - blockStart)) }
+                    }
+                    if sizes.count == offsets.count, !kept.isEmpty {
+                        fields[9] = "\(kept.count)"
+                        fields[10] = kept.map { "\($0.size)," }.joined()
+                        fields[11] = kept.map { "\($0.offset)," }.joined()
+                    }
+                }
             }
             // Also clip thickEnd (BED12 column 7) to chromosome boundary
             if fields.count >= 7 {
