@@ -40,6 +40,7 @@ final class AffectedResultsCLIMetadataImportGuardTests: XCTestCase {
     /// fix, and a dev build names no build, so neither shows a row of a replaced record. The later build names a later
     /// version too, since `builds(of:)` reads a build outside its version's range as the whole range
     /// (`AffectedResults.swift:205,209`), and 2026.11.23 with 15289 would read as 15277...15288.
+    /// Neither fixture reaches `lastBuild`, which `testTheRowNamesTheCLIKindBuildsFixAndWords` pins with `holds(build:)`.
     func testACLIImportOutsideTheRangeShowsNoCLIRow() {
         let older = Row.cliRecord("Lungfish 2026.11.16 (14223)")
         XCTAssertEqual(ids(older, .twelveSRunRecordReplaced).filter { ([Row.id] + Row.olderReplacedIDs).contains($0) },

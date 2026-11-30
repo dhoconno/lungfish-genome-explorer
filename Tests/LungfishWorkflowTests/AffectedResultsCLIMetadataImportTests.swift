@@ -47,6 +47,10 @@ final class AffectedResultsCLIMetadataImportTests: XCTestCase {
         XCTAssertEqual(row.firstBuild, 14224, "the rows of the app's import end at 14223 (AffectedResults+S1Sweep.swift:127,140)")
         XCTAssertEqual(row.lastBuild, 15288, "Preview 2026.11.23 is the newest published build, and no tag holds ac27aa9ca")
         XCTAssertEqual(row.fixCommit, "ac27aa9ca", "X1-6's fix")
+        XCTAssertFalse(row.holds(build: 14223), "the two older rows hold 14223 and before")
+        XCTAssertTrue(row.holds(build: 14224))
+        XCTAssertTrue(row.holds(build: 15288), "Preview 2026.11.23, the newest published build")
+        XCTAssertFalse(row.holds(build: 15289), "a build after it holds X1-6's fix")
         XCTAssertEqual(
             row.sentence,
             "A sample metadata import by lungfish-cli may have replaced the record of the run that made this result, so "
