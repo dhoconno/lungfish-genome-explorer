@@ -8,8 +8,9 @@
 // The TaxTriage name is held against the name the CLI writes. The other three are held against the literals their
 // writers' own tests hold, namely `ImportCommandMetadataTests` and `SampleMetadataImportKeepsRunRecordTests` for the
 // sample metadata import, `FullLengthONTMHCGenotypingPipelineTests` for the genotyping run and
-// `FastqIngestKeepsExtractionRecordTests` for the extraction a merged ingest keeps. No test runs the writer of
-// `lungfish extract taxa-collection`, which needs the extraction tools, so its literal is held on this side only.
+// `FastqIngestKeepsExtractionRecordTests` for the extraction a merged ingest keeps (a record it builds by hand).
+// Tests do run `lungfish extract taxa-collection`, for example `TaxaCollectionPairingTests`, but none reads the root
+// record's name back, so the writer's literal at `ExtractTaxaCollectionCommand.swift:202,232` is held here only.
 
 import XCTest
 @testable import LungfishCLI
