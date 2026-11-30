@@ -98,9 +98,17 @@ extension ReferenceBundleViewportController: ReferenceViewportMemoryOwner {
         noteRowClick(at: sender.clickedRow, in: sender)
     }
 
-    /// A click on `row` of `table`.
+    /// A click on `row` of `table`. A contig click is a pick only when that contig is the row on show, so a click whose
+    /// display ended in the placeholder is no pick (VS-MAP-RACE-NOTE-PICK-AFTER-PLACEHOLDER), whichever comes first of
+    /// the table's selection change and its action.
     func noteRowClick(at row: Int, in table: NSTableView) {
-        if row >= 0 { notePersonsPick() }
+        var showsClickedRow = true
+        if table === contigTableView.tableView {
+            let rows = contigTableView.displayedRows
+            showsClickedRow = row >= 0 && row < rows.count && displayedContigRowIdentity != nil
+                && contigTableView.rowIdentity(for: rows[row]) == displayedContigRowIdentity
+        }
+        if row >= 0, showsClickedRow { notePersonsPick() }
         pickRestoredRow(at: row)
     }
 

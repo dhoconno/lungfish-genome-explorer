@@ -69,7 +69,7 @@ public class ReferenceBundleViewportController: NSViewController, SampleMetadata
     var selectsOwnRow = false // the list selects a row by itself, so its selection change is no person's pick (VS-MAP-RACE)
     /// The mapping list row the embedded viewer shows now, by the list's own row identity. A sort or a filter
     /// emits the selected row again, and a row already shown keeps its zoom and its reads (RM-LIST-VIEWPORT).
-    private var displayedContigRowIdentity: String?
+    private(set) var displayedContigRowIdentity: String?
     private var metadataPresentationContext: SampleMetadataPresentationContext?
     private var metadataPresentationObserverToken: SampleMetadataPresentationContext.ObserverToken?
     private var alignmentActionContextGeneration = 0
