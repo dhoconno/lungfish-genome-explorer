@@ -366,9 +366,16 @@ public enum SequenceExtractor {
             // plus strand reads them, genomic order or the stored order across the origin, so a minus feature
             // written as stored reads as the plus strand end to end (STR review B1, Codex item 1).
             let plusStrandOrderIntervals = annotation.isOriginSpanning ? annotation.intervals : genomicOrderIntervals
-            let joinOrderIntervals = (annotation.strand == .reverse && !reverseComplement)
-                ? plusStrandOrderIntervals
-                : transcriptionOrderIntervals
+            // A turned feature of another strand joins in the reverse of plus-strand order, so its bases are
+            // the reverse complement of the join, RC(B) then RC(A) (Codex item 2).
+            let joinOrderIntervals: [AnnotationInterval]
+            if !reverseComplement {
+                joinOrderIntervals = plusStrandOrderIntervals
+            } else if annotation.strand == .reverse {
+                joinOrderIntervals = transcriptionOrderIntervals
+            } else {
+                joinOrderIntervals = Array(plusStrandOrderIntervals.reversed())
+            }
             for interval in joinOrderIntervals {
                 guard let exonSeq = sequenceProvider(chromosome, interval.start, interval.end) else {
                     throw ExtractionError.sequenceNotAvailable(
@@ -440,7 +447,8 @@ public enum SequenceExtractor {
             concatenated: isConcatenated,
             strand: annotation.strand,
             annotationType: annotation.type,
-            featureOrientation: reverseComplement || (isConcatenated && annotation.strand != .reverse)
+            // The bases read 5' to 3' on the feature's strand: a minus feature turned, or another joined and not.
+            featureOrientation: annotation.strand == .reverse ? reverseComplement : (isConcatenated && !reverseComplement)
         )
 
         return ExtractionResult(
@@ -485,9 +493,11 @@ public enum SequenceExtractor {
 
         if let strand = strand, strand != .unknown {
             parts.append("[strand: \(strand.rawValue)]")
-            // A minus feature not turned keeps its plus-strand bases, and the header says so (PROBE-S1 item 2).
+            // Bases that read on the other strand than the feature's say so (PROBE-S1 item 2, Codex item 2).
             if strand == .reverse && !reverseComplement {
                 parts.append("[plus-strand bases]")
+            } else if strand == .forward && reverseComplement {
+                parts.append("[minus-strand bases]")
             }
         }
 
