@@ -136,7 +136,8 @@ extension ViewSwitchViewStateTests {
             (harness.split.viewerController.installedSurface as? ReferenceBundleSurface)?.controller, "the reference shows")
         if !viewport.isEmbeddedAnnotationDrawerOpen { viewport.toggleEmbeddedAnnotationDrawer() }
         let drawer = try XCTUnwrap(viewport.testEmbeddedViewerController.annotationDrawerView, "the drawer opens")
-        _ = await waitUntil(budget: .lookup, pollInterval: .milliseconds(25)) {
+        // The rows below stand in when the bundle's do not load, so this wait stays short.
+        _ = await waitUntil(budget: .standard, pollInterval: .milliseconds(25)) {
             !drawer.isLoading && !drawer.displayedAnnotations.isEmpty
         }
         if drawer.displayedAnnotations.isEmpty {
