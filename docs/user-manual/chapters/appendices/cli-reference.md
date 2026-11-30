@@ -4986,7 +4986,7 @@ It reads `run-record.json` in the result folder, which must read succeeded and n
 
 | Argument or flag | What it does |
 |---|---|
-| `<result-path>` | The folder the job returned its files to, which holds `run-record.json`. |
+| `<result-path>` | The sample's folder of the plan, which holds `plan.json`, with the files the job returned copied beside it. |
 | `--set <set>` | The id of the reference set the index was built from, or the path of its folder. |
 | `--staging-folder <staging-folder>` | The absolute path of the staging folder on the Linux machine, as the plan was written with. |
 | `--batch <batch>` | The name of the plan folder, which names the batch in the staging folder. |

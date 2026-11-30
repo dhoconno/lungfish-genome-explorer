@@ -348,15 +348,15 @@ Each STAR chain maps on a STAR index that an earlier Linux run built and left in
 
 1. Run `rnaseq index-plan` with the set, a new plan folder, and the staging folder. Add `--star 2.7.3a` only for the `star-2.7.3a-genecounts` chain, since the default is 2.7.11b.
 2. For a genome other than Macaca_fascicularis_6.0, add `--request-memory-mib`, `--request-cpus`, and `--request-disk-gib`. For that genome LGE asks for 40,960 MiB of memory, 8 CPUs, and 120 GiB of disk. For GRCh38, start with those figures, since the STAR authors' protocol gives at least 30 GB of memory for a human genome and recommends 32 GB ([Dobin and Gingeras 2015](https://pmc.ncbi.nlm.nih.gov/articles/PMC4631051)).
-3. Run the plan on Linux and copy the job's returned folder back into a new folder such as `star-index-result`, as [Copy the returned run back to the Mac](../08-workflows/04-running-on-a-linux-machine.md#copy-the-returned-run-back-to-the-mac) shows.
-4. Run `rnaseq index-adopt` on the returned folder, which holds `run-record.json`, the [run record](../../GLOSSARY.md#run-record). Give it the set, the staging folder, and `--batch` with the plan folder's name.
+3. Run the plan on Linux and copy the files inside the job's `result/` folder back into the sample's folder of the plan on the Mac, next to its `plan.json`, as [Copy the returned run back to the Mac](../08-workflows/04-running-on-a-linux-machine.md#copy-the-returned-run-back-to-the-mac) shows.
+4. Run `rnaseq index-adopt` on that sample's folder, which now holds `plan.json` and `run-record.json`, the [run record](../../GLOSSARY.md#run-record). It checks the run record against `plan.json`, as every adopt does, and refuses a run of another plan. Give it the set, the staging folder, and `--batch` with the plan folder's name.
 
 ```bash
 SET="<the id that rnaseq reference-set printed>"
 STAGING="/path/on/the/linux/machine"
 lungfish-cli rnaseq index-plan --set "$SET" --output "$HOME/Documents/star-index" \
   --staging-folder "$STAGING"
-lungfish-cli rnaseq index-adopt "$HOME/Documents/star-index-result" --set "$SET" \
+lungfish-cli rnaseq index-adopt "$HOME/Documents/star-index/index" --set "$SET" \
   --staging-folder "$STAGING" --batch star-index
 ```
 
