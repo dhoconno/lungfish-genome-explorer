@@ -109,13 +109,12 @@ extension AffectedResults {
             fixCommit: "c9e13ce99"
         ),
         // MERGE-UNCOUNTED (be15a4fdc) stops the app's merge from passing --count-duplicates. Every app merge before it
-        // recorded the counted step (BIO-MERGE Q3, whose words these are).
+        // recorded the counted step (BIO-MERGE Q3, whose words these are, cut to one sentence of at most 35 words by
+        // STRIP-WORDS-LENGTH).
         AffectedResultRow(
             backlogID: "MERGE-COUNTED-INVENTED-Q", kinds: [.fastqCountedMerge], firstBuild: nil, lastBuild: 14223,
-            sentence: "The version that made these merged reads kept one copy of each read sequence and wrote a quality "
-                + "score of 40 on every base in place of the scores bbmerge and the sequencer gave, so the quality shown "
-                + "for them, and any trimming or filtering by quality, used scores no instrument measured, and reads that did "
-                + "not merge lost their mate pairing, and each copy stands for several reads that later steps count once.",
+            sentence: "The version that made these reads wrote a quality score of 40 on every base, kept one copy of "
+                + "each read sequence, which later steps count once, and dropped the mate pairing of unmerged reads.",
             whatToDo: "Merge the original read pairs again with this version, and redo any trimming, filtering, assembly, "
                 + "mapping or variant calling that used these merged reads.",
             fixCommit: "e7a35023c"
