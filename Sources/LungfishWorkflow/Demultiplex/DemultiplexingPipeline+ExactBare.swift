@@ -155,17 +155,24 @@ extension DemultiplexingPipeline {
         try fm.createDirectory(at: idRoot, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: idRoot) }
 
-        /// Adds a shard's read IDs of `name` to the `read-ids.txt` of its bundle. The first shard's file moves there, so a
-        /// run of one file copies nothing, and the files of later shards are appended in shard order.
+        /// The names whose read IDs this run has joined into their bundle.
+        var namesWithReadIDs: Set<String> = []
+        /// Adds a shard's read IDs of `name` to the `read-ids.txt` of its bundle. The first shard's file moves there, in
+        /// place of a file an older run left (DEMUXSPLIT-READIDS-STALE-APPEND), so a run of one file copies nothing, and
+        /// the files of later shards are appended in shard order.
         func addReadIDs(shard shardIndex: Int, of name: String) throws {
             let source = ExactBareReadIDWriter.fileURL(in: shardDirectory(for: shardIndex, root: idRoot), sample: name)
             guard fm.fileExists(atPath: source.path) else { return }
             let destination = try bundleURL(for: name).appendingPathComponent("read-ids.txt")
-            if fm.fileExists(atPath: destination.path) {
+            if namesWithReadIDs.contains(name) {
                 try appendFile(source, to: destination)
                 try fm.removeItem(at: source)
             } else {
+                if fm.fileExists(atPath: destination.path) {
+                    try fm.removeItem(at: destination)
+                }
                 try fm.moveItem(at: source, to: destination)
+                namesWithReadIDs.insert(name)
             }
         }
 
