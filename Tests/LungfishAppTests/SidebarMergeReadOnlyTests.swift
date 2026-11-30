@@ -114,6 +114,20 @@ final class SidebarMergeReadOnlyTests: XCTestCase {
         )
     }
 
+    /// The decision the other sidebar write commands share: the item stays enabled in a project another writer holds,
+    /// and the action answers with the read-only sheet. A grayed item would give no words.
+    func testMergeIntoNewBundleItemStaysEnabledInAProjectAnotherWriterHolds() throws {
+        let (sidebar, _) = try makeSidebarWithTheTwoBundlesSelected()
+        try holdTheProjectAsAnotherWriter()
+
+        let command = try XCTUnwrap(
+            SidebarItemAction.command(for: #selector(SidebarViewController.mergeSelectedSidebarItemsIntoNewBundle(_:))),
+            "the merge selector maps to a sidebar command")
+        XCTAssertTrue(
+            sidebar.canPerformSidebarItemAction(command),
+            "Merge into New Bundle stays enabled in a project another writer holds, as Rename, Move, New Folder, Delete Variant Tracks and Import Sample Metadata do; its action shows the read-only sheet")
+    }
+
     // MARK: - Fixtures
 
     private func makeFASTQBundle(named name: String) throws -> URL {
