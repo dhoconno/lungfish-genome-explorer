@@ -758,9 +758,9 @@ public final class GenBankReader: Sendable {
             // so translation honors a partial CDS instead of always assuming
             // phase 0. `/codon_start` is 1-based (1, 2, or 3); GFF3/internal
             // phase is 0-based bases-to-skip, so subtract 1. The 5'-most
-            // segment is the one with the lowest genomic start on '+' and the
-            // highest on '-' (`intervals` here is in the location string's
-            // parse order, which GenBank always writes genomic-ascending).
+            // part is the first in reading order: the last stored part under
+            // an outermost `complement(...)` and the first stored part
+            // otherwise (docs/formats/genbank-locations.md).
             let intervalsWithPhase: [AnnotationInterval]
             if annotationType == .cds,
                let codonStartRaw = qualifierDict["codon_start"]?.firstValue,
@@ -768,9 +768,9 @@ public final class GenBankReader: Sendable {
                (1...3).contains(codonStart),
                !intervals.isEmpty {
                 let phase = codonStart - 1
-                let fivePrimeIndex = strand == .reverse
-                    ? intervals.indices.max(by: { intervals[$0].start < intervals[$1].start })!
-                    : intervals.indices.min(by: { intervals[$0].start < intervals[$1].start })!
+                let fivePrimeIndex = locationStr.trimmingCharacters(in: .whitespaces).hasPrefix("complement(")
+                    ? intervals.count - 1
+                    : 0
                 var updated = intervals
                 updated[fivePrimeIndex].phase = phase
                 intervalsWithPhase = updated
