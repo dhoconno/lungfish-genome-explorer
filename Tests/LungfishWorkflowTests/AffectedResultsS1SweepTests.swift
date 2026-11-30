@@ -354,9 +354,10 @@ final class AffectedResultsS1SweepTests: XCTestCase {
                     + "versions are gone.",
                 "Run the 12S matching again for a full record."),
             // IMPORT-BUILD-HIDES-OLDER-ROWS (BIO-a): the run's build went with its record, so no row can be judged by it.
+            // RECORDS-OTHER-TYPES-FIRST-RECORD (UX-b): the folder cannot show whether the import's record was its first.
             "RECORDS-AFFECTED-OTHER-RESULT-TYPES": (
-                "A sample metadata import replaced the run's record of this result, so Lungfish cannot tell which faults "
-                    + "of older versions touched it.",
+                "A sample metadata import may have replaced the run's record of this result, so Lungfish cannot tell which "
+                    + "faults of older versions touched it.",
                 "To get a full record, run the analysis again with this version, or import the original results file "
                     + "again for a NAO-MGS result."),
             // PAIRING-WORDS-INGEST-TERM (UX-b): the app's own word for this step is the Inspector section "Ingestion".
