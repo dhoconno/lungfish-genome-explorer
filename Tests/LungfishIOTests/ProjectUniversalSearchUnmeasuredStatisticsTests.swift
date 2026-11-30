@@ -120,7 +120,7 @@ final class ProjectUniversalSearchUnmeasuredStatisticsTests: XCTestCase {
     /// A Fluidigm bundle made before the mark existed (2026-11-23) stores the written Mean Q 40, Q20 100% and Q30 100% of
     /// reads built from sequence counts, which no instrument measured. Its reads carry the counted-read names and an
     /// all-`I` quality line, the app shows "No quality scores" for it (`FASTQQualityScoreOrigin`), so a search on quality
-    /// leaves it out too, and its counts stay indexed (NEW-19, review W3-7 finding 1). Measured Q40 reads stay.
+    /// leaves it out too, and its counts stay indexed. Measured Q40 reads stay.
     func testSearchOnQualityLeavesOutReadsBuiltFromSequenceCounts() throws {
         let written = FASTQDatasetStatistics(
             readCount: 2, baseCount: 8,
