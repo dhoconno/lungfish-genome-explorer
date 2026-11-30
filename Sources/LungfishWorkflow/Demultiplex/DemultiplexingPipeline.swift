@@ -1312,7 +1312,10 @@ extension DemultiplexingPipeline {
             return AdapterConfiguration(adapterFASTA: adapterFASTA, adapterFlag: "-g")
         } else if !config.sampleAssignments.isEmpty
             && (config.barcodeKit.pairingMode == .combinatorialDual
-                || config.barcodeKit.pairingMode == .fixedDual) {
+                || config.barcodeKit.pairingMode == .fixedDual)
+            && config.barcodeKit.platform.readsCanBeReverseComplemented {
+            // A kit read on one strand takes the anchored linked writer below at the run's location
+            // (DEMUX-SHEET-UNANCHORED, ruling BIO-a L3).
             // Asymmetric/combinatorial kits with sample assignments from scout:
             // Generate linked adapter pairs (5'...3') directly. For long-read platforms,
             // reads can arrive in either orientation, so we generate BOTH orientations
