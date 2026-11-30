@@ -173,12 +173,16 @@ public struct PrimerAnalysisViewerSnapshot: Sendable {
         guard result.artifactPaths.contains(referencePath),
           let bed = bundle.manifest.artifacts.first(where: { $0.relativePath == path }),
           let reference = bundle.manifest.artifacts.first(where: { $0.relativePath == referencePath }) else { continue }
-        let orderPath = String(path.dropLast("primer.bed".count)) + PrimalSchemeOrderSheet.filename
+        // A sheet stored by 2026.11.22 or earlier is `ordering-v1.csv`. It is compared with the v1 form and never rewritten.
+        let folder = String(path.dropLast("primer.bed".count))
+        let orderSchema = result.artifactPaths.contains(folder + PrimalSchemeOrderSheet.filename)
+          ? PrimalSchemeOrderSheet.schemaVersion : 1
+        let orderPath = folder + (orderSchema == 1 ? PrimalSchemeOrderSheet.schemaOneFilename : PrimalSchemeOrderSheet.filename)
         var orderSheetURL: URL?
         if result.artifactPaths.contains(orderPath),
           let orderArtifact = bundle.manifest.artifacts.first(where: { $0.relativePath == orderPath }) {
           let storedOrder = try verifiedBytes(orderArtifact, in: bundle)
-          guard storedOrder == (try PrimalSchemeOrderSheet.csv(fromBED: verifiedBytes(bed, in: bundle))) else {
+          guard storedOrder == (try PrimalSchemeOrderSheet.csv(fromBED: verifiedBytes(bed, in: bundle), schema: orderSchema)) else {
             throw PrimerAnalysisBundleError.invalidArtifact("Ordering worksheet does not agree with the stored primer records")
           }
           orderSheetURL = try bundle.artifactURL(forRelativePath: orderPath)

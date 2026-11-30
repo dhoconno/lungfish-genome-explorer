@@ -67,10 +67,13 @@ PrimalScheme3 keeps every native output under `native/<resultID>/`, including BE
 
 New PrimalScheme3-LGE custom-fork runs record their distinct tool name/version, explicit terminal-gap policy and native discovery backend. Their managed runtime receipt includes exact fork/upstream source revisions and a pinned release wheel. Stock PrimalScheme3 analyses retain their original provenance and remain readable.
 
-### PrimalScheme ordering worksheet, version 1
+### PrimalScheme ordering worksheet, versions 1 and 2
 
-New PrimalScheme analyses include `ordering-v1.csv` beside each stored
-`primer.bed`. This is an LGE-derived artifact, not a file emitted by PrimalScheme.
+New PrimalScheme analyses include `ordering-v2.csv` beside each stored
+`primer.bed`. Analyses stored by 2026.11.22 and earlier hold `ordering-v1.csv`
+instead, which differs only by an apostrophe before the strand sign. The viewer
+compares each stored sheet with its own form and never rewrites it.
+This is an LGE-derived artifact, not a file emitted by PrimalScheme.
 It belongs to that scheme's result membership and is included in the bundle's
 checksummed artifact inventory and publication provenance. The bundle format
 remains version 1: older bundles without this optional artifact remain readable.
@@ -83,7 +86,8 @@ reference identifier, 1-based inclusive binding coordinates, strand, and ambiguo
 base count. Synthesis scale, purification, modifications, and order notes are
 intentionally blank for the researcher to complete in a working copy. No vendor,
 quantity, mixing ratio, completeness, or assay performance is inferred. CSV cells
-are quoted and spreadsheet formula triggers are escaped with a leading apostrophe.
+are quoted and spreadsheet formula triggers are escaped with a leading apostrophe,
+except a strand cell that is exactly `+` or `-`, which `ordering-v2.csv` writes plain.
 
 The result viewer groups oligos by pool, exposes sequences and ambiguity, and
 reveals the stored worksheet. Its loader verifies the worksheet checksum and

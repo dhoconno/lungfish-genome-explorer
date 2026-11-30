@@ -638,7 +638,7 @@ public struct PrimalScheme3DesignPipeline: Sendable {
                     resolved: ["ordering": .string("numeric-pool-then-native-row"),
                                "sequenceOrientation": .string("native-5-prime-to-3-prime"),
                                "spreadsheetFormulaEscaping": .boolean(true),
-                               "transform": .string("PrimalSchemeOrderSheet.csv(fromBED:), schema 1, applied to the checksummed stored primer.bed"),
+                               "transform": .string("PrimalSchemeOrderSheet.csv(fromBED:), schema \(PrimalSchemeOrderSheet.schemaVersion), applied to the checksummed stored primer.bed"),
                                "argvMeaning": .string("Exact host-process invocation; GUI launch argv alone does not replay the transformation.")])
                 .runtime(request.invocation.runtimeIdentity)
             orderBuilder = try orderBuilder.consumedInputSnapshot(Self.descriptor(bedURL,
