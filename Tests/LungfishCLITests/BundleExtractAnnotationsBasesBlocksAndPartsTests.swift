@@ -53,6 +53,45 @@ final class BundleExtractAnnotationsBasesBlocksAndPartsTests: XCTestCase {
         XCTAssertEqual(minus, "nacgtNBDHVKMRYACGT")
     }
 
+    // MARK: - EXTRACT-ANNOTATIONS-NEGATIVE-BLOCK-TRAP
+
+    /// A hand-made BED12 row can store a block with a negative size. The command stopped the process on a precondition.
+    /// It now refuses the feature in words that name it and its block, exits non-zero and writes no bundle.
+    func testABlockWithANegativeSizeIsRefusedByName() async throws {
+        try await assertTheBadBlockIsRefused(sizes: "100,-50", starts: "0,200", blockWords: "start 200 and size -50")
+    }
+
+    /// The same for a negative start, a block that would begin before the chromosome.
+    func testABlockWithANegativeStartIsRefusedByName() async throws {
+        try await assertTheBadBlockIsRefused(sizes: "100,100", starts: "0,-200", blockWords: "start -200 and size 100")
+    }
+
+    private func assertTheBadBlockIsRefused(
+        sizes: String, starts: String, blockWords: String, file: StaticString = #filePath, line: UInt = #line
+    ) async throws {
+        let source = try makeBundle(sequence: String(repeating: "A", count: 500), rows: [
+            ["chr1", "100", "400", "goodGene", "0", "+", "100", "400", "0", "1", "300,", "0,", "gene", "ID=goodGene"],
+            ["chr1", "100", "400", "badGene", "0", "+", "100", "400", "0", "2", sizes, starts, "gene", "ID=badGene"],
+        ])
+        let output = root.appendingPathComponent("genes.lungfishref", isDirectory: true)
+        let command = try BundleExtractAnnotationsSubcommand.parse([
+            "--bundle", source.path, "--track", "genes", "--feature-type", "gene",
+            "--output-bundle", output.path, "--quiet",
+        ])
+
+        var thrown: Error?
+        let printed = try await captureStandardOutput {
+            do { try await command.run() } catch { thrown = error }
+        }
+
+        let exit = try XCTUnwrap(thrown as? ExitCode, "the command exits with a code and does not stop", file: file, line: line)
+        XCTAssertNotEqual(exit.rawValue, 0, file: file, line: line)
+        XCTAssertTrue(printed.contains("Cannot extract badGene on chr1."), printed, file: file, line: line)
+        XCTAssertTrue(printed.contains("Its block 2 has a negative start or size (\(blockWords), counted from the feature's start)."), printed, file: file, line: line)
+        XCTAssertFalse(printed.contains("goodGene"), "only the feature with the bad block is named", file: file, line: line)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: output.path), "no bundle is written", file: file, line: line)
+    }
+
     // MARK: - Fixtures
 
     /// `source.lungfishref`: one chromosome `chr1` of `sequence` and a track `genes` built from the BED12 `rows`
