@@ -74,6 +74,11 @@ public struct RNASeqSampleSheet: Sendable, Equatable {
     /// folders share a name each of those is the sample of its parent folder's name, so `S1/quant` and `S2/quant` are S1 and
     /// S2 (RNASEQ-IMPORT-SAME-FOLDER-NAMES). Two folders that still give one id are refused in words that name both paths.
     public static func folderSampleIDs(_ folders: [URL]) throws -> [String] {
+        // One folder given twice is a repeated sample in the base's words, and not two folders to rename.
+        var paths = Set<String>()
+        if let twice = folders.first(where: { !paths.insert($0.standardizedFileURL.path).inserted }) {
+            throw RNASeqImportError.duplicateSample(twice.lastPathComponent)
+        }
         let names = folders.map(\.lastPathComponent)
         let counts = Dictionary(names.map { ($0, 1) }, uniquingKeysWith: +)
         let ids = zip(folders, names).map { counts[$1, default: 0] > 1 ? $0.deletingLastPathComponent().lastPathComponent : $1 }
