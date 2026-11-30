@@ -240,7 +240,9 @@ extension ViewerViewController: FASTQMetadataDrawerViewDelegate {
         alert.messageText = "The FASTQ drawer's edits for \(name) were not saved."
         let closes = closingWindow ? " The window closes when you press OK." : ""
         let next = closingWindow ? "then open the project, select it and make the edits again." : "then select it and make the edits again."
-        alert.informativeText = "\(unkept.reason) The settings saved earlier are unchanged.\(closes) Check that \(name) "
+        // The reason ends with a full stop before the next sentence, as in the Quit sheet (FASTQDrawerEditQuitConfirmation.advice).
+        let reason = unkept.reason.hasSuffix(".") ? unkept.reason : unkept.reason + "."
+        alert.informativeText = "\(reason) The settings saved earlier are unchanged.\(closes) Check that \(name) "
             + "is still in the project and that its folder can be written, \(next)"
         alert.addButton(withTitle: "OK")
         return alert
