@@ -161,10 +161,11 @@ public struct NumericSliderField: View {
                 .accessibilityIdentifier(sliderIdentifier ?? "")
         }
         .onAppear { text = format(value) }
-        // The binding is also written by the slider and by evidence reloads;
-        // mirror those into the field except while it is being typed in.
+        // The binding is also written by the slider, by Reset to Defaults and by
+        // evidence reloads. Typing writes only the text, so a value that changes
+        // while the field has focus never came from the typing. Mirror it at once,
+        // or the focus loss would commit the old text over it.
         .onChange(of: value) { _, newValue in
-            guard !isFocused else { return }
             text = format(newValue)
         }
         .onChange(of: isFocused) { _, focused in
