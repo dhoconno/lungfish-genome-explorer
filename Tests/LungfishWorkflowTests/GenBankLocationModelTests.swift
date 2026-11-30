@@ -226,8 +226,19 @@ final class GenBankLocationModelTests: XCTestCase {
             "complement(join(15..20,1..6))", key: "CDS", qualifiers: ["/codon_start=2"], circular: true
         )
         XCTAssertEqual(cds.intervals.map(\.start), [14, 0])
-        XCTExpectFailure("X1-4: the base puts the phase on the part with the highest start, 15..20")
         XCTAssertEqual(cds.intervals.map(\.phase), [nil, 1])
+    }
+
+    /// A mixed-strand join keeps each part's strand, and `/codon_start` goes on its first part in reading order,
+    /// `complement(12..14)` of `join(complement(12..14),2..4)`, not on the part with the lowest start.
+    func testAMixedStrandCDSKeepsEachPartsStrandAndPutsCodonStartOnItsFirstPart() throws {
+        let cds = try readFeature(
+            "join(complement(12..14),2..4)", key: "CDS", qualifiers: ["/codon_start=2"], circular: false
+        )
+        XCTAssertEqual(cds.strand, .unknown)
+        XCTAssertEqual(cds.intervals.map(\.strand), [.reverse, .forward])
+        XCTAssertEqual(cds.intervals.map(\.start), [11, 1])
+        XCTAssertEqual(cds.intervals.map(\.phase), [1, nil])
     }
 
     /// STR-LANDING 4: `join(complement(join(2..4,7..9)),12..14)` reads RC(7..9), RC(2..4), then 12..14, and the
