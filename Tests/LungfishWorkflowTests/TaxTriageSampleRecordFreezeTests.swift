@@ -573,4 +573,46 @@ final class TaxTriageSampleRecordFreezeTests: XCTestCase {
         XCTAssertTrue((first.inputs + first.outputs).allSatisfy { $0.checksumSHA256 != nil && $0.fileSize != nil })
         XCTAssertEqual(first.wallTimeSeconds, 1.5)
     }
+
+    // MARK: - W9-1, what the run's cleanup leaves for the result
+
+    /// Writes each of `files` below `directory`, with the folders above it, as a run of TaxTriage leaves them.
+    private func seed(_ files: [String: String], in directory: URL) throws {
+        for (path, text) in files {
+            let url = directory.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try text.write(to: url, atomically: true, encoding: .utf8)
+        }
+    }
+
+    /// TT-CLEAN-CONTROL-ALIGN-FAILURE-IGNORED. A clean control finds nothing, so TaxTriage writes a taxid map with only its
+    /// header, an empty gcfmap and an empty reference FASTA, and the one task that has nothing to align fails with its
+    /// error ignored. The step that makes the ignored list drops that routine entry when those three files say so. On the
+    /// pipeline route the run's cleanup has already deleted the empty FASTA, so the check found none, kept the entry and
+    /// the control read as failed. The stand-in engine writes its own trace and log, so the test runs the cleanup on the
+    /// seeded folder and then makes the list as the collector does, from the log's note and the folder the run left.
+    func testACleanControlsRoutineAlignmentFailureIsNotLeftInTheIgnoredList() async throws {
+        let engine = try makeEngine()
+        let reads = try writeFASTQ("NTC.fastq", records: 3)
+        let c = config(TaxTriageSample(sampleId: "NTC", fastq1: reads), output: "control", database: try makeDatabase())
+        try seed([
+            "map/NTC.merged.taxid.tsv": "Acc\tAssembly\tOrganism_Name\tDescription\tMapped_Value\n",
+            "combine/NTC.combined.gcfmap.tsv": "",
+            "download/NTC.dwnld.references.fasta": "",
+        ], in: c.outputDirectory)
+
+        _ = try await engine.makePipeline().run(config: c)
+
+        XCTAssertFalse(
+            FileManager.default.fileExists(atPath: c.outputDirectory.appendingPathComponent("download").path),
+            "the run's cleanup deletes the empty FASTA and its folder before the ignored list is made"
+        )
+        let note = "NOTE: Process `NFCORE_TAXTRIAGE:TAXTRIAGE:REPORT:ALIGNMENT_PER_SAMPLE (NTC)` terminated with an error exit status (1) -- Error is ignored"
+        let ignored = TaxTriageResult.detectErroredProcesses(
+            nextflowLogText: note, traceText: nil, outputDirectory: c.outputDirectory
+        )
+        XCTAssertEqual(
+            ignored.map(\.taskLabel), [], "the routine failure of a clean control stayed in the ignored list: \(ignored)"
+        )
+    }
 }
