@@ -149,8 +149,11 @@ extension EsVirituResultViewController {
             table.applyFilterImmediately()
         }
 
+        // The header draws its arrow from the outline's descriptors. The table holds its default order as state from the
+        // start and the header menu's sort leaves the descriptors, so these are compared and not the table's key.
         let sort = memory.sort ?? BatchTableMemory.Sort(key: "reads", ascending: false)
-        if table.exportSortKey != sort.key || table.exportSortAscending != sort.ascending {
+        let shown = outline.sortDescriptors.first
+        if shown?.key != sort.key || shown?.ascending != sort.ascending {
             outline.sortDescriptors = [NSSortDescriptor(key: sort.key, ascending: sort.ascending)]
             // The delegate sets the key from the descriptor. When it did not run, the menu's path sets it.
             if table.exportSortKey != sort.key || table.exportSortAscending != sort.ascending {
