@@ -164,6 +164,13 @@ struct RNASeqPlanSheet: View {
         } else {
             stagedRows(sampleSheetHelp: RNASeqPlanWords.bulkSampleSheetHelp)
         }
+        // The first two sentences of the help of `rnaseq quant` (lane W3-2). The sheet has no trim control, so no --trim clause.
+        Text("This step does not trim the reads. An import may have trimmed them.")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.leading, RNASeqImportLayout.labelWidth + 8)
+            .accessibilityIdentifier("rnaseq-plan-trim-words")
         HStack(alignment: .firstTextBaseline) {
             Text("Chain:").frame(width: RNASeqImportLayout.labelWidth, alignment: .trailing)
             Picker("Chain", selection: $model.chain) {
