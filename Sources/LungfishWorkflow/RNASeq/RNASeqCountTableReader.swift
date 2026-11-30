@@ -86,7 +86,13 @@ public enum RNASeqCountTableReader {
     /// `source/tables/` still holds them.
     public static func read(_ url: URL) throws -> RNASeqCountTable {
         let name = url.lastPathComponent
-        var table = try RNASeqCountTable(tsv: Data(contentsOf: url), path: name)
+        var table: RNASeqCountTable
+        do {
+            table = try RNASeqCountTable(tsv: Data(contentsOf: url), path: name)
+        } catch RNASeqResultError.invalidTable(let path, let reason) {
+            // The table is the person's input file, and no result exists yet for the result error's words to name.
+            throw RNASeqImportError.invalidFile(path: path, reason: reason)
+        }
         table.sampleIDs = table.sampleIDs.map(unquoted)
         for index in table.rows.indices { table.rows[index].id = unquoted(table.rows[index].id) }
         guard !table.sampleIDs.isEmpty else { throw RNASeqImportError.noSamples(name) }

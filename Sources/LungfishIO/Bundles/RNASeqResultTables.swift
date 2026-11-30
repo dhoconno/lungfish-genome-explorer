@@ -27,12 +27,16 @@ public struct RNASeqCountTable: Equatable, Sendable {
         self.rows = rows
     }
 
-    /// Tab-separated text, the header `feature_id` then the sample ids. A whole count prints as an integer.
-    public func tsvData() throws -> Data {
+    /// Tab-separated text, the header `feature_id` then the sample ids. A whole count prints as an integer. `path` is the
+    /// file the text goes to, which a refusal names.
+    public func tsvData(path: String = "counts") throws -> Data {
         var lines = [try (["feature_id"] + sampleIDs).map(RNASeqTSV.cell).joined(separator: "\t")]
         for row in rows {
             guard row.counts.count == sampleIDs.count else {
-                throw RNASeqResultError.invalidTable(path: row.id, reason: "its row holds \(row.counts.count) counts for \(sampleIDs.count) samples")
+                let counts = row.counts.count, samples = sampleIDs.count
+                throw RNASeqResultError.invalidTable(
+                    path: path,
+                    reason: "the row of \(row.id) holds \(counts) \(counts == 1 ? "count" : "counts") for \(samples) \(samples == 1 ? "sample" : "samples")")
             }
             lines.append(try ([RNASeqTSV.cell(row.id)] + row.counts.map(RNASeqTSV.number)).joined(separator: "\t"))
         }
@@ -150,9 +154,14 @@ public struct RNASeqGeneRecord: Equatable, Sendable {
             guard flag == nil || flag == "true" || flag == "false" else {
                 throw RNASeqResultError.invalidTable(path: path, reason: "line \(index + 2) holds \"\(flag ?? "")\" in not_host, which is neither true nor false")
             }
+            let lengthText = table.value(row, "length")
+            let length = lengthText.flatMap { Int($0) }
+            if let lengthText, length == nil {
+                throw RNASeqResultError.invalidTable(path: path, reason: "line \(index + 2) holds \"\(lengthText)\" in length, which is not a whole number")
+            }
             return RNASeqGeneRecord(
                 id: table.value(row, "gene_id") ?? "", name: table.value(row, "name"), biotype: table.value(row, "biotype"),
-                contig: table.value(row, "contig"), length: table.value(row, "length").flatMap { Int($0) },
+                contig: table.value(row, "contig"), length: length,
                 notHost: flag.map { $0 == "true" }, mask: table.value(row, "mask"), unreliable: table.value(row, "unreliable"))
         }
     }
