@@ -23,12 +23,15 @@ import LungfishTestSupport
 
 final class ExtractReadsPlaceholderAlignmentRefusalTests: XCTestCase {
 
-    /// Red when the helper names no bundle, since the command then goes on to samtools with a BAM of two bytes.
-    func testTheExtractReadsCommandRefusesAnAlignmentOfPlaceholderReads() async throws {
+    /// W4-8 (ruling BIO-a L1). An alignment mapped from reads built from counts together with reads whose scores were
+    /// measured is refused whole, since the mark of what is extracted is read from its first 64 reads only. Red when the
+    /// helper names no bundle, since the command then goes on to samtools with a BAM of two bytes.
+    func testTheExtractReadsCommandRefusesAnAlignmentMappedFromCountedAndMeasuredReads() async throws {
         let root = try TestTempDirectory.make(prefix: "ExtractPlaceholderBAM")
         defer { TestTempDirectory.cleanup(root) }
         let counted = try makeBundle(in: root, named: "counted")
-        let bam = try makeAlignment(in: root, mappedFrom: counted)
+        let measured = try makeBundle(in: root, named: "measured", marked: false)
+        let bam = try makeAlignment(in: root, mappedFrom: counted, also: measured)
         let ids = root.appendingPathComponent("ids.txt")
         try "r1\n".write(to: ids, atomically: true, encoding: .utf8)
 
@@ -65,11 +68,12 @@ final class ExtractReadsPlaceholderAlignmentRefusalTests: XCTestCase {
     /// with `--index`. Both selections over the alignment of placeholder reads end in the refusal of the read-ID extraction,
     /// before the evidence is hashed or a tool runs, and no bundle is written. Red when the evidence route has no check: the
     /// run goes on to hash and to samtools and ends in other words.
-    func testTheEvidenceRouteRefusesTheAlignmentOfPlaceholderReadsThatTheAppExtracts() async throws {
+    func testTheEvidenceRouteRefusesTheAlignmentMappedFromCountedAndMeasuredReadsThatTheAppExtracts() async throws {
         let root = try TestTempDirectory.make(prefix: "ExtractEvidencePlaceholderBAM")
         defer { TestTempDirectory.cleanup(root) }
         let counted = try makeBundle(in: root, named: "counted")
-        let bam = try makeAlignment(in: root, mappedFrom: counted)
+        let measured = try makeBundle(in: root, named: "measured", marked: false)
+        let bam = try makeAlignment(in: root, mappedFrom: counted, also: measured)
         let index = try makeIndex(for: bam)
         let ids = try makeReadNames(in: root)
 
@@ -89,15 +93,17 @@ final class ExtractReadsPlaceholderAlignmentRefusalTests: XCTestCase {
 
     /// Reads named from the original FASTQs of the run (`--source`): a FASTQ of placeholder reads is refused whatever record the
     /// alignment holds, and this BAM has none.
-    func testTheEvidenceRouteRefusesSourceFASTQsOfPlaceholderReads() async throws {
+    func testTheEvidenceRouteRefusesSourceFASTQsOfCountedAndMeasuredReads() async throws {
         let root = try TestTempDirectory.make(prefix: "ExtractEvidencePlaceholderSource")
         defer { TestTempDirectory.cleanup(root) }
         let counted = try makeBundle(in: root, named: "counted")
+        let measured = try makeBundle(in: root, named: "measured", marked: false)
         let bam = try makeAlignmentWithoutRecord(in: root)
         let index = try makeIndex(for: bam)
         let ids = try makeReadNames(in: root)
         let selection = AlignmentReadExtractionInvocation.Selection.readNames(.init(
-            file: ids, sourceFASTQs: [counted.appendingPathComponent("reads.fastq")], keepReadPairs: true, recordsWithoutSequence: 0
+            file: ids, sourceFASTQs: [counted, measured].map { $0.appendingPathComponent("reads.fastq") },
+            keepReadPairs: true, recordsWithoutSequence: 0
         ))
 
         let failure = try await runTheAppsArgv(selection, bam: bam, index: index, root: root)
@@ -134,11 +140,12 @@ final class ExtractReadsPlaceholderAlignmentRefusalTests: XCTestCase {
     /// written for its run (a subsample, a trim, a chunk or a concatenation of counted reads) names that file, which sits in no
     /// bundle and so reads as measured. The record of the run beside the alignment names the bundle of placeholder reads, so the
     /// refusal stands. Red when the evidence route reads the source files only: the run goes on to samtools and ends in other words.
-    func testTheEvidenceRouteRefusesALooseSourceFileWhenTheRunRecordNamesPlaceholderReads() async throws {
+    func testTheEvidenceRouteRefusesALooseSourceFileWhenTheRunRecordNamesCountedAndMeasuredReads() async throws {
         let root = try TestTempDirectory.make(prefix: "ExtractEvidencePlaceholderLooseSource")
         defer { TestTempDirectory.cleanup(root) }
         let counted = try makeBundle(in: root, named: "counted")
-        let bam = try makeAlignment(in: root, mappedFrom: counted)
+        let measured = try makeBundle(in: root, named: "measured", marked: false)
+        let bam = try makeAlignment(in: root, mappedFrom: counted, also: measured)
         let index = try makeIndex(for: bam)
         let ids = try makeReadNames(in: root)
         let staged = try makeStagedFile(in: root)
@@ -173,6 +180,89 @@ final class ExtractReadsPlaceholderAlignmentRefusalTests: XCTestCase {
         if let error = failure {
             let words = ExtractReadsSubcommand.message(for: error)
             XCTAssertFalse(words.contains("built from sequence counts"), "reads with measured scores are not refused: \(words)")
+        }
+    }
+
+    // MARK: - Reads built from counts only (W4-8, rulings FLUIDIGM-EXTRACT-REFUSED and FLUIDIGM-EXTRACT-REFUSAL-SCOPE)
+
+    /// An alignment mapped only from reads built from sequence counts holds their `u000001;size=N` names and written `I`
+    /// lines, so what is extracted from it is marked by its reads and reads "No quality scores". Both BAM routes run, and
+    /// the BAM of two bytes ends each in the tool's own words, never in the refusal's. Red when the helper names the bundle.
+    func testTheExtractReadsCommandDoesNotRefuseAnAlignmentOfCountedReadsOnly() async throws {
+        let root = try TestTempDirectory.make(prefix: "ExtractCountedOnlyBAM")
+        defer { TestTempDirectory.cleanup(root) }
+        let counted = try makeBundle(in: root, named: "counted")
+        let bam = try makeAlignment(in: root, mappedFrom: counted)
+        let ids = try makeReadNames(in: root)
+
+        let routes: [(name: String, output: String, arguments: [String])] = [
+            ("by region", "region-out.fastq", ["--by-region", "--bam", bam.path, "--region", "chr1:1-100"]),
+            ("by read ID", "ids-out.fastq", ["--by-id", "--ids", ids.path, "--bam", bam.path]),
+        ]
+        for route in routes {
+            let argv = route.arguments + ["-o", root.appendingPathComponent(route.output).standardizedFileURL.path]
+            var cmd = try ExtractReadsSubcommand.parse(argv)
+            cmd.testingRawArgs = argv
+            try cmd.validate()
+            do {
+                try await cmd.run()
+            } catch {
+                let words = ExtractReadsSubcommand.message(for: error)
+                XCTAssertFalse(words.contains("built from sequence counts"), "\(route.name): counted reads alone are not refused: \(words)")
+            }
+        }
+    }
+
+    /// The same alignment through the app's own argv, for both selections the mapping viewer makes.
+    func testTheEvidenceRouteDoesNotRefuseTheAlignmentOfCountedReadsOnly() async throws {
+        let root = try TestTempDirectory.make(prefix: "ExtractEvidenceCountedOnlyBAM")
+        defer { TestTempDirectory.cleanup(root) }
+        let counted = try makeBundle(in: root, named: "counted")
+        let bam = try makeAlignment(in: root, mappedFrom: counted)
+        let index = try makeIndex(for: bam)
+        let ids = try makeReadNames(in: root)
+
+        for (name, selection) in appSelections(ids: ids) {
+            if let error = try await runTheAppsArgv(selection, bam: bam, index: index, root: root) {
+                let words = ExtractReadsSubcommand.message(for: error)
+                XCTAssertFalse(words.contains("built from sequence counts"), "\(name): counted reads alone are not refused: \(words)")
+            }
+        }
+    }
+
+    /// The original FASTQs of the run (`--source`), when every one is reads built from counts, are extracted from.
+    func testTheEvidenceRouteDoesNotRefuseSourceFASTQsOfCountedReadsOnly() async throws {
+        let root = try TestTempDirectory.make(prefix: "ExtractEvidenceCountedOnlySource")
+        defer { TestTempDirectory.cleanup(root) }
+        let counted = try makeBundle(in: root, named: "counted")
+        let bam = try makeAlignmentWithoutRecord(in: root)
+        let index = try makeIndex(for: bam)
+        let ids = try makeReadNames(in: root)
+        let selection = AlignmentReadExtractionInvocation.Selection.readNames(.init(
+            file: ids, sourceFASTQs: [counted.appendingPathComponent("reads.fastq")], keepReadPairs: true, recordsWithoutSequence: 0
+        ))
+
+        if let error = try await runTheAppsArgv(selection, bam: bam, index: index, root: root) {
+            let words = ExtractReadsSubcommand.message(for: error)
+            XCTAssertFalse(words.contains("built from sequence counts"), "counted reads alone are not refused: \(words)")
+        }
+    }
+
+    /// A source file written for the run, whose run record names reads built from counts only, is not refused either.
+    func testTheEvidenceRouteDoesNotRefuseALooseSourceFileWhenTheRunRecordNamesCountedReadsOnly() async throws {
+        let root = try TestTempDirectory.make(prefix: "ExtractEvidenceCountedOnlyLooseSource")
+        defer { TestTempDirectory.cleanup(root) }
+        let counted = try makeBundle(in: root, named: "counted")
+        let bam = try makeAlignment(in: root, mappedFrom: counted)
+        let index = try makeIndex(for: bam)
+        let ids = try makeReadNames(in: root)
+        let selection = AlignmentReadExtractionInvocation.Selection.readNames(.init(
+            file: ids, sourceFASTQs: [try makeStagedFile(in: root)], keepReadPairs: true, recordsWithoutSequence: 0
+        ))
+
+        if let error = try await runTheAppsArgv(selection, bam: bam, index: index, root: root) {
+            let words = ExtractReadsSubcommand.message(for: error)
+            XCTAssertFalse(words.contains("built from sequence counts"), "counted reads alone are not refused: \(words)")
         }
     }
 
@@ -266,7 +356,7 @@ final class ExtractReadsPlaceholderAlignmentRefusalTests: XCTestCase {
 
     /// A folder as a mapping run leaves it: `mapped.bam` of two bytes beside a `mapping-provenance.json` whose mapper ran on
     /// the payload of `bundle`.
-    private func makeAlignment(in root: URL, mappedFrom bundle: URL) throws -> URL {
+    private func makeAlignment(in root: URL, mappedFrom bundle: URL, also other: URL? = nil) throws -> URL {
         let folder = root.appendingPathComponent("mapping", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let bam = folder.appendingPathComponent("mapped.bam")
@@ -281,7 +371,7 @@ final class ExtractReadsPlaceholderAlignmentRefusalTests: XCTestCase {
             includeSecondary: true,
             includeSupplementary: true,
             advancedArguments: [],
-            inputFASTQURLs: [bundle.appendingPathComponent("reads.fastq")],
+            inputFASTQURLs: ([bundle] + (other.map { [$0] } ?? [])).map { $0.appendingPathComponent("reads.fastq") },
             referenceFASTAURL: root.appendingPathComponent("reference.fa"),
             mapperInvocation: MappingCommandInvocation(label: "minimap2", argv: ["minimap2", "-a"]),
             normalizationInvocations: [],

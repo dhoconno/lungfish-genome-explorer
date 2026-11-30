@@ -38,12 +38,13 @@ final class ReadIDMatchingArgvTests: XCTestCase {
         ])
     }
 
-    /// FLUIDIGM-CHILDREN F7 (ruling BIO-FLUIDIGM-CHILDREN item 7). A read-ID extraction (`lungfish extract reads` by ID or
-    /// classifier, and the taxonomy extraction) from the reads of a bundle that holds placeholder scores wrote a FASTQ
-    /// child of written `I` characters into a plain bundle with no mark, which the dashboard measures as Mean Q 40.0. The
-    /// extraction refuses those sources with words before any tool runs.
-    func testExtractionFromPlaceholderReadsIsRefusedBeforeAnyToolRuns() async throws {
-        let (service, _, output, log) = try fakeSeqkitService()
+    /// FLUIDIGM-CHILDREN F7 (ruling BIO-FLUIDIGM-CHILDREN item 7), narrowed by W4-8 (ruling BIO-a L1). A read-ID extraction
+    /// (`lungfish extract reads` by ID or classifier, and the taxonomy extraction) whose sources mix the reads of a bundle
+    /// that holds placeholder scores with reads whose scores were measured writes a child that no mark describes, since the
+    /// reader marks a child by its first 64 reads only. The extraction refuses such a mix with words before any tool runs.
+    /// Counted reads alone run (`ReadExtractionCountedReadsTests`).
+    func testExtractionFromCountedAndMeasuredReadsTogetherIsRefusedBeforeAnyToolRuns() async throws {
+        let (service, measured, output, log) = try fakeSeqkitService()
         let bundle = root.appendingPathComponent("counted.lungfishfastq", isDirectory: true)
         try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
         let reads = bundle.appendingPathComponent("reads.fastq")
@@ -59,7 +60,7 @@ final class ReadIDMatchingArgvTests: XCTestCase {
             in: bundle
         )
         let config = ReadIDExtractionConfig(
-            sourceFASTQs: [reads], readIDs: ["r1"], outputDirectory: output, outputBaseName: "picked"
+            sourceFASTQs: [reads, measured], readIDs: ["r1"], outputDirectory: output, outputBaseName: "picked"
         )
 
         var refusal: Error?
