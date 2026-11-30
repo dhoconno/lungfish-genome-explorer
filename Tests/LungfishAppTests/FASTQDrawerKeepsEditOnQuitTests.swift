@@ -103,7 +103,7 @@ final class FASTQDrawerKeepsEditOnQuitTests: XCTestCase {
         XCTAssertTrue(answered, "the Quit sheet never answered AppKit")
         XCTAssertEqual(replies, [false], "Don't Quit did not keep the app")
         let alert = try XCTUnwrap(asked.first?.alert)
-        XCTAssertEqual(alert.messageText, "The FASTQ drawer\u{2019}s edits for illumina-reads were not saved.")
+        XCTAssertEqual(alert.messageText, "The FASTQ drawer's edits for illumina-reads were not saved.")
         XCTAssertTrue(alert.informativeText.hasSuffix(
             "Quit Anyway discards the edits. If you choose Don't Quit, they stay in the drawer: check that illumina-reads "
                 + "is still in the project and that its folder can be written, then press Save."), alert.informativeText)
@@ -138,7 +138,7 @@ final class FASTQDrawerKeepsEditOnQuitTests: XCTestCase {
         XCTAssertFalse(harness.controller.windowShouldClose(harness.window), "the window closed over words nobody saw")
         XCTAssertEqual(asked.count, 1, "the edit that could not be saved was dropped with no sheet")
         XCTAssertTrue(asked.first?.window === harness.window, "the sheet was not put on the closing window")
-        XCTAssertEqual(asked.first?.alert.messageText, "The FASTQ drawer\u{2019}s edits for illumina-reads were not saved.")
+        XCTAssertEqual(asked.first?.alert.messageText, "The FASTQ drawer's edits for illumina-reads were not saved.")
         XCTAssertEqual(asked.first?.alert.buttons.map(\.title), ["OK"])
         XCTAssertTrue(asked.first?.alert.informativeText.contains("The window closes when you press OK.") == true, asked.first?.alert.informativeText ?? "")
 

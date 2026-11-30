@@ -92,7 +92,7 @@ final class FASTQDrawerKeepsEditOnSelectTests: XCTestCase {
         XCTAssertEqual(asked.count, 1, "the edit that could not be saved was dropped with no sheet")
         let alert = try XCTUnwrap(asked.first?.alert)
         XCTAssertTrue(asked.first?.window === harness.window, "the sheet was not put on the dataset's window")
-        XCTAssertEqual(alert.messageText, "The FASTQ drawer\u{2019}s edits for illumina-reads were not saved.")
+        XCTAssertEqual(alert.messageText, "The FASTQ drawer's edits for illumina-reads were not saved.")
         XCTAssertTrue(alert.informativeText.contains("The settings saved earlier are unchanged."), alert.informativeText)
         XCTAssertTrue(alert.informativeText.hasSuffix("then select it and make the edits again."), alert.informativeText)
         XCTAssertEqual(alert.buttons.map(\.title), ["OK"])
@@ -160,7 +160,7 @@ final class FASTQDrawerKeepsEditOnSelectTests: XCTestCase {
         try show(second, in: viewer)
 
         XCTAssertEqual(asked.count, 1, "an edit that could not be kept was dropped with no sheet")
-        XCTAssertEqual(asked.first?.messageText, "The FASTQ drawer\u{2019}s edits for illumina-reads were not saved.")
+        XCTAssertEqual(asked.first?.messageText, "The FASTQ drawer's edits for illumina-reads were not saved.")
         XCTAssertEqual(try Data(contentsOf: FASTQMetadataStore.metadataURL(for: first)), Self.unreadableSidecar,
                        "leaving the drawer replaced a sidecar it could not read")
     }

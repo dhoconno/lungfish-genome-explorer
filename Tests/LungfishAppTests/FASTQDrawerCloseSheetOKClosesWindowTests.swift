@@ -38,7 +38,7 @@ final class FASTQDrawerCloseSheetOKClosesWindowTests: XCTestCase {
     /// The folders and sidecars the test made read-only, made writable again before the test folder goes.
     private var unwritable: [(folder: URL, sidecar: URL)] = []
 
-    private static let title = "The FASTQ drawer\u{2019}s edits for illumina-reads were not saved."
+    private static let title = "The FASTQ drawer's edits for illumina-reads were not saved."
 
     private enum Typing {
         /// The name is still in the cell's field editor, as when a person types and then presses the close button.

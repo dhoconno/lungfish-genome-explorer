@@ -237,7 +237,7 @@ extension ViewerViewController: FASTQMetadataDrawerViewDelegate {
         let name = unkept.name
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = "The FASTQ drawer\u{2019}s edits for \(name) were not saved."
+        alert.messageText = "The FASTQ drawer's edits for \(name) were not saved."
         let closes = closingWindow ? " The window closes when you press OK." : ""
         let next = closingWindow ? "then open the project, select it and make the edits again." : "then select it and make the edits again."
         alert.informativeText = "\(unkept.reason) The settings saved earlier are unchanged.\(closes) Check that \(name) "

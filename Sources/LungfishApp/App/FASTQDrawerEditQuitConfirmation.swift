@@ -72,7 +72,7 @@ enum FASTQDrawerEditQuitConfirmation {
     static func message(for unkept: [UnkeptFASTQDrawerEdit]) -> String {
         let names = unkept.map(\.name)
         let listed = names.count < 2 ? names.joined() : names.dropLast().joined(separator: ", ") + " and " + names[names.count - 1]
-        return "The FASTQ drawer\u{2019}s edits for \(listed) were not saved."
+        return "The FASTQ drawer's edits for \(listed) were not saved."
     }
 
     /// Why, what each button does, and what to try. Each reason is said once and ends with a full stop.
