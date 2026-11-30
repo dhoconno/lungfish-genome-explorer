@@ -106,6 +106,18 @@ final class RNASeqExportRouteTests: RNASeqExportTestCase {
         }
     }
 
+    /// RNASEQ-IMPORTS-NEVER-JOIN. "Their files" is clear only when every result of the join is an import. An import joined with
+    /// a result LGE counted against a set keeps the advice to count the reads again.
+    func testAnImportJoinedWithAResultCountedAgainstASetKeepsTheAdviceToCountTheReadsAgain() throws {
+        let imported = try make(.init(name: "imported1", set: nil, samples: ["S1", "S2"], origin: RNASeqResultManifest.Origin(kind: .imported)))
+        let counted = try make(.init(name: "counted1", samples: ["T1", "T2"]))
+        XCTAssertThrowsError(try Fix.join([imported, counted])) {
+            let words = $0.localizedDescription
+            XCTAssertTrue(words.hasPrefix("The reference set of imported1.lungfishrnaseq is Not recorded"), words)
+            XCTAssertTrue(words.hasSuffix("Export each result by itself, or count the reads again with LGE against a reference set."), words)
+        }
+    }
+
     func testPairedAndSingleEndSamplesOfOneRoutePassAsOneRoute() throws {
         let paired = RNASeqQualityTable(columns: ["library_type"], rows: [.init(sample: "P1", values: ["IU"]), .init(sample: "P2", values: ["IU"])])
         let single = RNASeqQualityTable(columns: ["library_type"], rows: [.init(sample: "U1", values: ["SF"]), .init(sample: "U2", values: ["SF"])])
