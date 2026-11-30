@@ -124,11 +124,25 @@ extension SalmonIndexCache {
         ]
     }
 
-    /// Writes the gentrome and the decoy names in `.work`, checks a large gentrome again, runs salmon, checks its
-    /// `info.json` against the key, removes `.work` and writes `index-key.json`.
+    /// The files the build reads, which are the transcripts and for genome decoys the genome, must be the bytes the set's
+    /// manifest names. The size check of `settled` cannot tell a base changed in place, so each file is hashed once.
+    func checkSetBytes(_ set: ReferenceSetOutcome, decoys: SalmonIndexDecoys) throws {
+        var read = [(path: set.manifest.derived.transcripts.path, sha256: set.manifest.derived.transcripts.sha256)]
+        if decoys == .genome { read.append((path: set.manifest.genome.path, sha256: set.manifest.genome.sha256)) }
+        for file in read {
+            let found = try ProvenanceFileHasher.sha256(of: set.url.appendingPathComponent(file.path)) { try Task.checkCancellation() }
+            guard found == file.sha256 else {
+                throw ReferenceSetError.publishedSetDiffers(id: set.manifest.id, file: file.path, folder: set.url.path)
+            }
+        }
+    }
+
+    /// Checks the files it reads against the set's manifest, writes the gentrome and the decoy names in `.work`, checks a
+    /// large gentrome again, runs salmon, checks its `info.json` against the key, removes `.work` and writes `index-key.json`.
     func build(
         in stage: URL, key: SalmonIndexKey, set: ReferenceSetOutcome, salmonBuild: String, linuxRoute: String
     ) async throws -> SalmonIndexKeyFile {
+        try checkSetBytes(set, decoys: key.decoys)
         let work = stage.appendingPathComponent(Self.workFolderName, isDirectory: true)
         try FileManager.default.createDirectory(at: work, withIntermediateDirectories: false)
         let decoyNames = try writeGentrome(set, decoys: key.decoys, into: work)
