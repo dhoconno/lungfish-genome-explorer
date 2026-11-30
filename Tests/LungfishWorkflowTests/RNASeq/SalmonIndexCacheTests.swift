@@ -53,7 +53,8 @@ final class SalmonIndexCacheTests: XCTestCase {
         /bin/cp "$t" "\(c)/gentrome.fa"
         /bin/mkdir -p "$i"
         n=0
-        decoy=""
+        # With no decoy list salmon still writes the decoy pair, as the sha256 of empty input.
+        decoy=', "decoy_seq_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "decoy_name_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"'
         if [ -n "$d" ]; then
           /bin/cp "$d" "\(c)/decoys.txt"
           n=$(/usr/bin/grep -c . "$d")
@@ -327,6 +328,31 @@ final class SalmonIndexCacheTests: XCTestCase {
         // A build with no decoys reads no genome, so a genome that is not the set's does not stop it.
         let plain = try await ensure(SalmonIndexRequest(setID: genomeSet.manifest.id, decoys: .none))
         XCTAssertFalse(plain.reused)
+    }
+
+    // MARK: - The hashes of a no-decoys index (RNASEQ-INDEX-NO-DECOYS-HASHES)
+
+    /// The sha256 of empty input, which salmon writes as the decoy pair of an index built with no decoys.
+    static let emptyHash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+
+    func testANoDecoysIndexKeepsAllFourHashesAndAResultOfTheDecoyAwareIndexIsNotAUseOfIt() async throws {
+        let set = try await makeSet()
+        let plain = try await ensure(SalmonIndexRequest(setID: set.manifest.id, decoys: .none))
+        let aware = try await ensure(SalmonIndexRequest(setID: set.manifest.id))
+        let four = ["seq1", "name1", Self.emptyHash, Self.emptyHash]
+        let key = try XCTUnwrap(JSONSerialization.jsonObject(
+            with: Data(contentsOf: plain.url.appendingPathComponent("index-key.json"))) as? [String: Any])
+        XCTAssertEqual([key["index_seq_hash"], key["index_name_hash"], key["index_decoy_seq_hash"], key["index_decoy_name_hash"]]
+            .compactMap { $0 as? String }, four, "the key file of a no-decoys index holds the four hashes salmon wrote")
+        XCTAssertEqual(plain.hashes.all, four)
+        XCTAssertEqual(try cache().published(plain.key)?.hashes.all, four, "a reuse reads the same four")
+
+        let decoyAwareResult = try result("quant-aware", naming: aware.hashes.all)
+        let noDecoysResult = try result("quant-plain", naming: plain.hashes.all)
+        try cache().recordUse(of: plain, resultFolder: decoyAwareResult)
+        try cache().recordUse(of: plain, resultFolder: noDecoysResult)
+        XCTAssertEqual(cache().liveUses(of: plain.url, hashes: plain.hashes), [noDecoysResult.standardizedFileURL.path],
+                       "a result of the decoy-aware index is not a use of the no-decoys index")
     }
 
     // MARK: - Row 2, cleanup
