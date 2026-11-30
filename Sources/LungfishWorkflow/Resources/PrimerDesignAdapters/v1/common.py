@@ -120,11 +120,13 @@ def accept_pair_length(length: int, *, minimum: int, maximum: int) -> bool:
 def span_bound_warnings(
     amplicons: list[tuple[str, int]], *, minimum: int, maximum: int, engine: str,
 ) -> list[str]:
-    """Return one warning that names each amplicon outside the requested size range.
+    """Return one warning that names the amplicons outside the requested size range.
 
     Both engines treat the range as a target for their own search and neither enforces it on
     the amplicons it writes, so an amplicon a few bp outside it is a result to report and not a
     reason to discard the scheme. An invalid range is unusable input and still refuses.
+    The warning names the first five and counts the rest, so a range wrong for a whole
+    alignment gives one short line that offers a wider range (PRIMER-OUT-OF-BAND-LINE-UNCAPPED).
     """
     outside = [
         (name, length) for name, length in amplicons
@@ -133,7 +135,10 @@ def span_bound_warnings(
     if not outside:
         return []
     noun = "amplicon" if len(amplicons) == 1 else "amplicons"
-    lengths = " ".join(f"{name} is {length} bp." for name, length in outside)
+    named = 5
+    lengths = " ".join(f"{name} is {length} bp." for name, length in outside[:named])
+    if len(outside) > named:
+        lengths += f" {len(outside) - named} more are outside the range too."
     if len(outside) == 1:
         head = f"1 of {len(amplicons)} {noun} is outside"
         tail = (
@@ -144,7 +149,8 @@ def span_bound_warnings(
         head = f"{len(outside)} of {len(amplicons)} {noun} are outside"
         tail = (
             f"{engine} wrote them, so the scheme keeps them. "
-            "Check their lengths against your protocol before you order primers."
+            "Check their lengths against your protocol before you order primers"
+            + (", or widen the range and design the scheme again." if len(outside) > named else ".")
         )
     return [f"{head} the requested size range of {minimum} to {maximum} bp. {lengths} {tail}"]
 
