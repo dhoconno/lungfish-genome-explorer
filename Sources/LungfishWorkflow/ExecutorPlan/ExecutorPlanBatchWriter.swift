@@ -650,7 +650,7 @@ package enum ExecutorPlanBatchWriter {
                                                   stagedReads: batchJobs.contains { $0.stagedPaths != nil })
         case .outputs(let home, let staged):
             readme = ExecutorPlanBatchReadme.schemaTwoText(layout: layout, image: image.sif, maxJobs: concurrentJobs, home: home,
-                                                           staged: staged, placements: placementWords)
+                                                           staged: staged, placements: placementWords, indexFiles: !indexWords.isEmpty)
         }
         if !indexWords.isEmpty {
             readme += "\n\nIndex files read where an earlier run left them\n\n" + indexWords.joined(separator: "\n\n") + "\n\n"

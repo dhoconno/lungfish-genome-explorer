@@ -252,8 +252,11 @@ package enum ExecutorPlanBatchReadme {
     /// The `README.txt` of a batch of schema 2 plans (lane EX-SUBMIT): the same two launchers and held-job steps, the
     /// words of ``ExecutorPlanFolderWriter/placements(of:shared:)`` for each barcode list the person supplied, the files
     /// that come home and the `staged` outputs that stay in the staging folder. No read import adopts such a batch.
+    /// `indexFiles` says that the jobs read index files where an earlier run left them, which have no source on the Mac, so
+    /// the sentence on sources names them too (STAR-PLAN-README-INDEX-OPENING).
     package static func schemaTwoText(layout: ExecutorPlanStagingLayout, image: ExecutorPlanImageFile, maxJobs: Int,
-                                      home: [String], staged: [String], placements: [String]) -> String {
+                                      home: [String], staged: [String], placements: [String], indexFiles: Bool = false) -> String {
+        let (apart, andIndex) = indexFiles ? (",", " and an index file an earlier run left") : (" and", "")
         let batch = layout.batch
         let staging = layout.folder
         let returned = "\(layout.batchFolder)/<sample>/\(HTCondorSubmitTemplate.resultFolderName)/"
@@ -273,8 +276,8 @@ package enum ExecutorPlanBatchReadme {
         This folder holds one plan for each job, in a folder named by the job. Each plan runs a chain of pinned
         tools in the image \(image.fileName). Use \(dag) on an HTCondor pool, or \(script) on one machine with
         Apptainer or Docker. \(LinuxRunScript.jobsFileName) lists the jobs, one row each. staging-files.json lists
-        the files the jobs read, each with its size and its SHA-256. Each file other than the image and a barcode
-        list you supplied also has a source, the file on the Mac to copy or link.\(supplied)
+        the files the jobs read, each with its size and its SHA-256. Each file other than the image\(apart) a barcode
+        list you supplied\(andIndex) also has a source, the file on the Mac to copy or link.\(supplied)
 
 
         What a job returns
@@ -323,7 +326,7 @@ package enum ExecutorPlanBatchReadme {
         """
     }
 
-    /// The local run and the way home of ``schemaTwoText(layout:image:maxJobs:home:staged:placements:)``.
+    /// The local run and the way home of ``schemaTwoText(layout:image:maxJobs:home:staged:placements:indexFiles:)``.
     private static func schemaTwoLocal(staging: String, script: String, maxJobs: Int, result: String, logs: String,
                                        batch: String) -> String {
         let staged = HTCondorSubmitTemplate.stagedFolderName
