@@ -60,7 +60,7 @@ extension RNASeqExportTemplates {
         # Needs edgeR and limma, sva for a batch step, and variancePartition for the dream part.
         suppressPackageStartupMessages({ library(edgeR); library(limma) })
         \(settingsBlock(s, minimumAnimals: minimumAnimals))
-        random_terms <- character()   # columns of samples.tsv fitted as random intercepts by dream, such as the animal
+        random_terms <- character()   # columns of samples.tsv that dream fits as random intercepts. It does not let two columns of one animal in one compared level count as one animal
         \(readBlock)
         \(animalsCheck(minimumAnimals))model_terms <- design_terms
         \(batch)\(internalBlock)dir.create("edger-limma-dream-results", showWarnings = FALSE)

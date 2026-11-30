@@ -333,4 +333,16 @@ final class RNASeqExportAnimalsTests: RNASeqExportTestCase {
             XCTAssertTrue(rule.lowerBound < fitted.lowerBound, "\(name) holds the rule before the fit")
         }
     }
+
+    /// Ruling W2-X1-7-F1 Scope 3: the random_terms comment no longer offers the animal. dream with (1|animal) still credits about
+    /// 22 df to a contrast between 6 animals (FDR 50.7% on X1-7's E3r), and a bulk export has no animals rule.
+    func testTheRandomTermsCommentNoLongerOffersTheAnimal() {
+        let line = "random_terms <- character()   # columns of samples.tsv that dream fits as random intercepts. "
+            + "It does not let two columns of one animal in one compared level count as one animal"
+        for minimum in [nil, RNASeqExportDesignCheck.minimumAnimals] as [Int?] {
+            let text = RNASeqExportTemplates.edgerLimmaDream(RNASeqExportSettings(), minimumAnimals: minimum)
+            XCTAssertTrue(text.contains(line), "edger-limma-dream.R holds the ruling's comment, minimumAnimals \(String(describing: minimum))")
+            XCTAssertFalse(text.contains("such as the animal"), "edger-limma-dream.R no longer offers the animal, minimumAnimals \(String(describing: minimum))")
+        }
+    }
 }
