@@ -74,14 +74,16 @@ package struct ToolProcessMemoryStop: Sendable, Equatable {
         )
     }
 
-    /// What happened, in two sentences that name the tool, its peak when known and this Mac's memory.
+    /// What happened, in two sentences that name the tool, its peak when known and this Mac's memory. The peak is the
+    /// resident peak `wait4` reads, which leaves out memory macOS compressed, so the words say what it counts.
     package var reason: String {
         let what = "\(tool) stopped before it finished, most likely because the Mac ran out of memory."
         let ram = MemoryWords.bytes(physicalMemoryBytes)
         guard let peakMemoryBytes else {
             return "\(what) It ran on a Mac with \(ram)."
         }
-        return "\(what) It reached \(MemoryWords.bytes(peakMemoryBytes)) at its peak on a Mac with \(ram)."
+        return "\(what) It reached \(MemoryWords.bytes(peakMemoryBytes)) of resident memory at its peak "
+            + "(memory macOS compressed is not counted) on a Mac with \(ram)."
     }
 
     /// The reason followed by what to try next.
