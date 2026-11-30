@@ -60,3 +60,47 @@ final class FastqMergePassthroughRecordConformanceTests: XCTestCase {
         XCTAssertEqual(sources.count, 3, "the cat line lists the merged, unmerged and pass-through files: \(shell)")
     }
 }
+
+/// The stand-in of the suite above. It needs no tool. It hands the recorder the three files a mixed merge joins, the
+/// way the command now does, and reads the step back.
+final class FastqMergeConcatenateStepStandInTests: XCTestCase {
+    private var root: URL!
+
+    override func setUpWithError() throws {
+        root = try TestTempDirectory.make(prefix: "merge-concatenate-step")
+    }
+
+    override func tearDown() {
+        TestTempDirectory.cleanup(root)
+    }
+
+    func testTheCatLineListsEveryFileItIsGiven() async throws {
+        let input = root.appendingPathComponent("mixed.fastq")
+        let merged = root.appendingPathComponent("merged.fastq")
+        let unmerged = root.appendingPathComponent("unmerged.fastq")
+        let passthrough = root.appendingPathComponent("input-unpaired.fastq")
+        let output = root.appendingPathComponent("out.fastq")
+        for url in [input, merged, unmerged, passthrough, output] {
+            try "@r1\nACGT\n+\nIIII\n".write(to: url, atomically: true, encoding: .utf8)
+        }
+        let arguments = ["in=\(input.path)", "out=\(merged.path)", "outu=\(unmerged.path)", "minoverlap=12"]
+
+        let envelope = try await recordFASTQMergeProvenance(
+            cliArguments: ["merge", input.path, "--output", output.path],
+            nativeArguments: arguments,
+            bbmergeResult: NativeToolResult(exitCode: 0, stdout: "", stderr: "", arguments: ["/tools/bbmerge.sh"] + arguments),
+            gzipResult: nil,
+            inputURL: input,
+            bbmergeOutputURLs: [merged, unmerged, passthrough],
+            finalOutputURL: output,
+            parameters: ["input": .file(input), "output": .file(output)],
+            runClock: ProvenanceRunClock()
+        )
+
+        let step = try XCTUnwrap(envelope.steps.first { $0.toolName == "lungfish fastq merge concatenate" })
+        let shell = try XCTUnwrap(step.argv.last)
+        for url in [merged, unmerged, passthrough] {
+            XCTAssertTrue(shell.contains(url.path), "the cat line names \(url.lastPathComponent): \(shell)")
+        }
+    }
+}

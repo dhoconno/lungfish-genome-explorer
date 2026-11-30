@@ -215,7 +215,7 @@ struct FastqMergeSubcommand: AsyncParsableCommand {
                 bbmergeResult: result,
                 gzipResult: gzipResult,
                 inputURL: resolvedInput.originalURL,
-                bbmergeOutputURLs: [mergedURL, unmergedURL],
+                bbmergeOutputURLs: outputSources,
                 finalOutputURL: outputURL,
                 parameters: provenanceParameters,
                 defaults: provenanceDefaults,
