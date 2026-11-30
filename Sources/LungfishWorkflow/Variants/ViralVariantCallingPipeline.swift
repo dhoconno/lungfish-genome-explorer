@@ -541,8 +541,8 @@ public struct ViralVariantCallingPipeline: Sendable {
     /// The run's words when codon merging was off for a left-out track: the cause, then the effect, then the remedy and
     /// the step to repeat, since the calls of this run stay without codon or amino-acid changes until they are made again.
     static func codonMergingOffNote(_ track: AnnotationDatabase.LeftOutTrack) -> String {
-        "Codon merging was off for this run, because the annotation database of \(track.name), the bundle's first "
-            + "annotation track, is missing or cannot be read. So its calls carry no codon or amino-acid change. "
+        "Codon merging was off for this run, because the annotation database of \(track.name) is missing or cannot be "
+            + "read. So the calls of this run carry no codon or amino-acid change. "
             + AnnotationDatabase.LeftOutWords.remedy + " Then call variants again."
     }
 
