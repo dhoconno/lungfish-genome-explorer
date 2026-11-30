@@ -30,8 +30,9 @@ final class VariantSmartFilterBracketEdgeTests: XCTestCase {
                     return
                 }
                 XCTAssertTrue(text.contains("Sample["), "\(clause): the words name the clause, found \(text)")
-                XCTAssertEqual(
-                    refused.errorDescription, "Unsupported smart-filter clause: \(text)", "\(clause): the words of the refusal")
+                XCTAssertTrue(
+                    refused.errorDescription?.hasPrefix("Unsupported smart-filter clause: \(text). ") == true,
+                    "\(clause): the words of the refusal, found \(refused.errorDescription ?? "none")")
             }
         }
     }

@@ -16,9 +16,10 @@ public enum VariantSmartFilterError: Error, LocalizedError, Sendable {
         case .emptyFilter:
             return "Filter is empty."
         case .unsupportedClause(let clause):
-            return "Unsupported smart-filter clause: \(clause)"
+            return "Unsupported smart-filter clause: \(clause). "
+                + "Write it as Sample[name].GT=1/1, with a capital S, a dot after the bracket, and GT, AF or DP as the field."
         case .unsupportedField(let field):
-            return "Unsupported sample field: \(field)"
+            return "Unsupported sample field: \(field). Use GT, AF or DP, as in Sample[name].GT=1/1."
         case .invalidNumericValue(let value):
             return "Expected a numeric smart-filter value, found: \(value)"
         case .invalidCount(let value):
