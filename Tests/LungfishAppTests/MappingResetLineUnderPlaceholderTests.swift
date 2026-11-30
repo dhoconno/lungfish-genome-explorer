@@ -165,6 +165,22 @@ final class MappingResetLineUnderPlaceholderTests: XCTestCase {
         XCTAssertFalse(meets(line, viewer.viewerView, in: viewport.view), "the reset line covers the canvas")
     }
 
+    /// VoiceOver reads a view's children in subview order, so each line the viewport hosts comes before the placeholder
+    /// and the viewer it sits above (HOSTED-LINES-LAST-SUBVIEWS-VOICEOVER-ORDER).
+    func testTheHostedLinesComeBeforeThePlaceholderInSubviewOrder() async throws {
+        let (viewport, window) = try await reopenWithKeptFilters()
+        let viewer = viewport.testEmbeddedViewerController
+        viewer.showViewMemoryLine(try XCTUnwrap(ViewMemoryWords.dataChanged(.selection)), in: try XCTUnwrap(viewer.viewMemory))
+        layOut(window)
+        XCTAssertNotNil(viewport.readFilterLine, "the filter line is hosted")
+        XCTAssertEqual(resetLines(in: viewport.view).count, 1, "the reset line is hosted")
+        let subviews = viewport.detailContentContainer.subviews
+        let isLine: (NSView) -> Bool = { $0 is ViewMemoryFilterLineView || $0 is ViewMemoryResetLineView }
+        let lastLine = try XCTUnwrap(subviews.lastIndex(where: isLine))
+        let firstOther = try XCTUnwrap(subviews.firstIndex { !isLine($0) })
+        XCTAssertLessThan(lastLine, firstOther, "a line is read after the placeholder or the viewer")
+    }
+
     // MARK: - The reference viewer's line (pin)
 
     /// Test 4, a pin. A reference keeps the viewer's own placement: the line hangs in the viewer's view, starts where
