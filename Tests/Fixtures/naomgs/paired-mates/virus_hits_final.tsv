@@ -1,0 +1,5 @@
+sample	seq_id	aligner_taxid_lca	prim_align_best_alignment_score	prim_align_cigar	prim_align_ref_start	query_seq	query_qual	prim_align_genome_id_all	query_len	prim_align_query_rc	prim_align_edit_distance	prim_align_fragment_length	prim_align_pair_status	prim_align_ref_start_rev	query_seq_rev	query_qual_rev	prim_align_best_alignment_score_rev	query_len_rev	prim_align_query_rc_rev	prim_align_edit_distance_rev
+S1	read1	10001	20	10M	100	ACGTACGTAC	IIIIIIIIII	NC_000001.1	10	False	0	210	CP	300	GTACGTACGT	IIIIIIIIII	20	10	True	0
+S1	read2	10001	20	10M	500	ACGTACGTAC	IIIIIIIIII	NC_000001.1	10	False	0	210	CP	700	GTACGTACGT	IIIIIIIIII	20	10	True	0
+S1	read3	10001	20	10M	900	ACGTACGTAC	IIIIIIIIII	NC_000001.1	10	False	0	NA	UP	NA	NA	NA	NA	NA	NA	NA
+S1	read4	10001	NA	NA	NA	NA	NA	NC_000001.1	NA	NA	NA	NA	UP	1200	GTACGTACGT	IIIIIIIIII	20	10	True	0
