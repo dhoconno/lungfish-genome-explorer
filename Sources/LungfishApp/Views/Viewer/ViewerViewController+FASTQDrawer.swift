@@ -153,6 +153,7 @@ extension ViewerViewController: FASTQMetadataDrawerViewDelegate {
                     drawer.updateScoutStatus(Self.unreadableFASTQDrawerSettingsLine(unreadable))
                     return
                 }
+                let earlier = Self.setAsideFASTQDrawerSettings(of: targetURL)
                 do {
                     _ = try FASTQMetadataStore.loadSettingAsideUnreadable(for: targetURL)
                     try self.writeFASTQDrawerMetadata(metadata, to: targetURL)
@@ -160,7 +161,9 @@ extension ViewerViewController: FASTQMetadataDrawerViewDelegate {
                 } catch {
                     drawer.saveFailed = true
                     let unkept = UnkeptFASTQDrawerEdit(datasetURL: targetURL, reason: error.localizedDescription, window: self.view.window)
-                    Self.presentUnkeptFASTQDrawerEdit(Self.unkeptFASTQDrawerEditAlert(unkept), self.view.window)
+                    // A newer copy than before means the move went through and the write then failed (FASTQ-DRAWER-SAVE-MOVE-THEN-WRITE-FAIL-WORDS).
+                    let moved = Self.setAsideFASTQDrawerSettings(of: targetURL).flatMap { $0 == earlier ? nil : $0 }
+                    Self.presentUnkeptFASTQDrawerEdit(Self.unkeptFASTQDrawerEditAlert(unkept, setAside: moved), self.view.window)
                 }
                 drawer.showSaveResult()
             }
@@ -261,7 +264,8 @@ extension ViewerViewController: FASTQMetadataDrawerViewDelegate {
         return alert
     }
 
-    static func unkeptFASTQDrawerEditAlert(_ unkept: UnkeptFASTQDrawerEdit, closingWindow: Bool = false) -> NSAlert {
+    /// `setAside` is the copy a Save moved the earlier settings to before its write failed, which the words then name.
+    static func unkeptFASTQDrawerEditAlert(_ unkept: UnkeptFASTQDrawerEdit, closingWindow: Bool = false, setAside: URL? = nil) -> NSAlert {
         let name = unkept.name
         let alert = NSAlert()
         alert.alertStyle = .warning
@@ -270,7 +274,11 @@ extension ViewerViewController: FASTQMetadataDrawerViewDelegate {
         let next = closingWindow ? "then open the project, select it and make the edits again." : "then select it and make the edits again."
         // The reason ends with a full stop before the next sentence, as in the Quit sheet (FASTQDrawerEditQuitConfirmation.advice).
         let reason = unkept.reason.hasSuffix(".") ? unkept.reason : unkept.reason + "."
-        alert.informativeText = "\(reason) The settings saved earlier are unchanged.\(closes) Check that \(name) "
+        let earlier = setAside.map {
+            "The settings saved earlier were set aside as \($0.lastPathComponent) before the write, so that file holds them now "
+                + "and the dataset has no settings file."
+        } ?? "The settings saved earlier are unchanged."
+        alert.informativeText = "\(reason) \(earlier)\(closes) Check that \(name) "
             + "is still in the project and that its folder can be written, \(next)"
         alert.addButton(withTitle: "OK")
         alert.applyLungfishBranding()
