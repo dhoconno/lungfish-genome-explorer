@@ -328,6 +328,15 @@ final class GTFPartsNotJoinedWordsTests: XCTestCase {
         )
     }
 
+    /// A new bundle that the write gate refused is no extraction, and the gate's sheet is the one the person answers, so
+    /// the extraction ends there and shows no words after it (GTF-WORDS-NEW-BUNDLE-ROUTE-SHOWS-TWO-SHEETS). The gate
+    /// needs a window controller and a read-only project, so this holds the route by what its body does.
+    func testANewBundleTheGateRefusedShowsNoWords() throws {
+        let text = try body(from: "case .newBundle:", upTo: "presentGTFPartsNotJoinedWords(for: request, route: GTFPartsNotJoined.route(")
+        XCTAssertTrue(text.contains("guard createExtractionBundle("), "the new-bundle case goes on to the words after a refusal")
+        XCTAssertTrue(text.contains(") else { return }"), "the new-bundle case ends the extraction when the gate refuses")
+    }
+
     // MARK: - The routes, driven for real (review of AFFECTED-ANNOT: B1, SF-1, SF-2, SF-3, AA-3)
 
     /// Records the words a route shows, so no alert opens and the test reads them.
