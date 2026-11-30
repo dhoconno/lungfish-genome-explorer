@@ -62,6 +62,24 @@ class FakeAccount:
         return 0, ""
 
 
+class EndableAccount(FakeAccount):
+    """A FakeAccount whose Lungfish copy was left running by a red smoke. It quits when the guard asks for it by the
+    copy's path with `pkill -TERM -f`, unless `stubborn` keeps it up. `ended` holds the patterns the guard asked with."""
+
+    def __init__(self, *arguments, stubborn=False, **keywords):
+        super().__init__(*arguments, **keywords)
+        self.stubborn, self.ended = stubborn, []
+
+    def __call__(self, argv):
+        if argv[:2] == ["pkill", "-TERM"]:
+            self.calls.append(list(argv))
+            self.ended.append(argv[-1])
+            if not self.stubborn:
+                self.running = []
+            return 0, ""
+        return super().__call__(argv)
+
+
 OWNER_DOMAINS = {"com.lungfish.browser": {"NSNavLastRootDirectory": "~/Documents", "LaunchCount": 3},
                  "com.lungfish.browser.preview": {"SUEnableAutomaticChecks": True, "Frame": b"\x00\x01"}}
 GUARDED = ["com.lungfish.browser.preview", "com.lungfish.browser"]
@@ -693,6 +711,53 @@ class AppSmokeGateTests(unittest.TestCase):
             self.assertIn(str(journal), words, "The failure says where the owner's preferences are")
             self.assertIn("defaults import com.lungfish.browser " + str(journal / "com.lungfish.browser.plist"), words)
             self.assertTrue((journal / "com.lungfish.browser.plist").is_file(), "The journal stays")
+
+    # SMOKE-GATE-LEAVES-PREFS-IN-JOURNAL. A red smoke can leave the gate's own copy of the candidate up. The guard ends
+    # that copy by its path, waits once more and restores, and it raises only when the copy still runs.
+
+    def test_guard_ends_its_own_candidate_copy_then_restores(self):
+        import app_smoke_gate
+        with tempfile.TemporaryDirectory() as temporary:
+            home = make_account_home(temporary)
+            copy = Path(temporary) / "cache/lungfish-app-smoke-ab12/app/Lungfish.app"
+            account = EndableAccount(OWNER_DOMAINS)
+            guard = app_smoke_gate.AccountPreferencesGuard(home, GUARDED, runner=account, exit_wait=0)
+            guard.candidate_app = copy
+            with guard:
+                account.running = ["com.lungfish.browser.preview"]
+            self.assertEqual(account.domains, OWNER_DOMAINS, "The owner's preferences came back")
+            self.assertEqual((home / SAVED_STATE).read_bytes(), b"owner saved state")
+            self.assertFalse((home / ".lungfish-smoke-journal").exists(), "A verified restore removes the journal")
+            self.assertEqual(account.ended, [str(copy).replace(".", "\\.") + "/Contents/"],
+                             "The guard asks only the processes of its own copy, by the copy's path")
+
+    def test_guard_keeps_the_journal_when_its_ended_copy_still_runs(self):
+        import app_smoke_gate
+        with tempfile.TemporaryDirectory() as temporary:
+            home = make_account_home(temporary)
+            copy = Path(temporary) / "cache/lungfish-app-smoke-ab12/app/Lungfish.app"
+            account = EndableAccount(OWNER_DOMAINS, stubborn=True)
+            guard = app_smoke_gate.AccountPreferencesGuard(home, GUARDED, runner=account, exit_wait=0)
+            guard.candidate_app = copy
+            with self.assertRaises(EvidenceError) as raised:
+                with guard:
+                    account.running = ["com.lungfish.browser.preview"]
+            self.assertIn("still running", str(raised.exception))
+            self.assertIn(str(home / ".lungfish-smoke-journal"), str(raised.exception))
+            self.assertTrue((home / ".lungfish-smoke-journal/manifest.json").is_file(), "The journal stays")
+            self.assertEqual(len(account.ended), 1, "The copy is asked once, not in a loop")
+
+    def test_guard_without_a_copy_ends_nothing_and_raises_as_before(self):
+        import app_smoke_gate
+        with tempfile.TemporaryDirectory() as temporary:
+            home = make_account_home(temporary)
+            account = EndableAccount(OWNER_DOMAINS)
+            guard = app_smoke_gate.AccountPreferencesGuard(home, GUARDED, runner=account, exit_wait=0)
+            with self.assertRaises(EvidenceError) as raised:
+                with guard:
+                    account.running = ["com.lungfish.browser.preview"]
+            self.assertIn("still running", str(raised.exception))
+            self.assertEqual(account.ended, [], "No path names a copy of the gate's own, so no app is asked to quit")
 
     def test_termination_signal_unwinds_the_guard(self):
         import os
