@@ -182,4 +182,46 @@ final class EsVirituStagingNamesProbeTests: XCTestCase {
         XCTAssertFalse(stagedName.contains(" "), "a staged name holds no space: \(stagedName)")
         XCTAssertTrue(stagedName.hasSuffix("it's_#1_&_co.fastq.gz"), "the symbols and the ending of the name stay: \(stagedName)")
     }
+
+    /// ESV-INPUT-LINKS-LEFTOVERS (S3). The links are the run's own scratch, so a run that ends any way removes them and
+    /// leaves no `_input_links` in the output folder. The failed run before the fix left them behind.
+    func testARunThatFailsRemovesItsLinks() async throws {
+        let standIn = try StagingStandIn()
+        defer { standIn.remove() }
+        let mate1 = try standIn.input(folder: "Run A", name: "reads.fastq.gz", line: "mate-1-from-run-A")
+        let mate2 = try standIn.input(folder: "Run B", name: "reads.fastq.gz", line: "mate-2-from-run-B")
+        let config = standIn.config(inputs: [mate1, mate2], paired: true)
+        XCTAssertTrue(FileManager.default.createFile(atPath: standIn.failFlag.path, contents: Data()))
+        do {
+            try await detect(config, with: standIn)
+            XCTFail("the stand-in EsViritu was set to fail")
+        } catch is EsVirituPipelineError {
+            // The failed run.
+        }
+        let links = config.outputDirectory.appendingPathComponent("_input_links", isDirectory: true)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: links.path), "a failed run left its links in \(links.path)")
+    }
+
+    /// A folder of links that an earlier run left and that cannot be cleared stops the run before it starts, in words that
+    /// name the folder. The bare system message names only the last part of the path.
+    func testAFolderOfLinksThatCannotBeClearedStopsTheRunInWordsThatNameTheFolder() async throws {
+        try XCTSkipIf(getuid() == 0, "root clears a read-only folder")
+        let standIn = try StagingStandIn()
+        defer { standIn.remove() }
+        let mate1 = try standIn.input(folder: "Run A", name: "reads.fastq.gz", line: "mate-1-from-run-A")
+        let config = standIn.config(inputs: [mate1], paired: false)
+        let links = config.outputDirectory.appendingPathComponent("_input_links", isDirectory: true)
+        try FileManager.default.createDirectory(at: links, withIntermediateDirectories: true)
+        try "left by an earlier run\n".write(to: links.appendingPathComponent("0_reads.fastq.gz"), atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: links.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: links.path) }
+        do {
+            try await detect(config, with: standIn)
+            XCTFail("a folder that cannot be cleared must stop the run")
+        } catch {
+            let words = error.localizedDescription
+            XCTAssertTrue(words.contains(links.path), words)
+            XCTAssertTrue(words.contains("earlier run"), words)
+        }
+    }
 }
