@@ -303,7 +303,8 @@ public enum SequenceExtractor {
 
         let genomicOrderIntervals = annotation.intervals.sorted { $0.start < $1.start }
         let boundingStart = genomicOrderIntervals.first!.start
-        let boundingEnd = genomicOrderIntervals.last!.end
+        // The farthest end, since a part that starts earlier can reach past the part that starts last.
+        let boundingEnd = genomicOrderIntervals.map(\.end).max()!
 
         // Transcription order: ascending genomic order on '+', descending on
         // '-' for an ordinary linear feature — matching `TranslationEngine.
