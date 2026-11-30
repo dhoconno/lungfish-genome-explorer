@@ -16,7 +16,7 @@ Use the help text in each dialog to check the selected inputs, defaults, and out
 
 ## Interpretation
 
-Per Input output keeps one derived result per source. Grouped Result combines compatible inputs into one result. That choice changes bundle topology and output checksums.
+Per Input output keeps one derived result per source. Grouped Result runs the operation on each input and keeps every input's output together in one result. That choice changes bundle topology and output checksums.
 
 Advanced arguments are passed directly to the underlying command. Use them when you need a specific CLI option, and check provenance afterward to confirm the final argv.
 

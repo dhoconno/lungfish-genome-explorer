@@ -572,13 +572,21 @@ struct FASTQOperationExecutionService {
     /// The commands `request` runs, one for each plan the planner makes, so the Operations row can begin with all of
     /// them before any output exists (docs/contracts/CLI-EQUIVALENCE.md, a command script). A Demultiplex Barcodes
     /// request of several inputs is one plan for each input, and `outputTargetPath` is the run folder the plans write
-    /// under (`<run>/<input stem>`). Any other request, one input, or the `<derived>` placeholder is the one
-    /// command `buildInvocation` gives. DEMUX-GROUPED-DROPS-INPUTS: the row named the first input only.
+    /// under (`<run>/<input stem>`). Any other grouped request of several inputs is one command for each input, as the
+    /// planner splits it, since a grouped row keeps this command (GROUPED-RESULT-WORDS). Any other request, one input, or
+    /// the `<derived>` placeholder is the one command `buildInvocation` gives. DEMUX-GROUPED-DROPS-INPUTS: the row named
+    /// the first input only.
     func buildInvocations(
         for request: FASTQOperationLaunchRequest,
         outputTargetPath: String = "<derived>"
     ) throws -> [FASTQCLIInvocation] {
         guard case .derivative(.demultiplex, _, _) = request, outputTargetPath != "<derived>" else {
+            if case .derivative(let derivative, let inputURLs, .groupedResult) = request, inputURLs.count > 1 {
+                let single = inputURLs.map {
+                    FASTQOperationLaunchRequest.derivative(request: derivative, inputURLs: [$0], outputMode: .groupedResult)
+                }
+                return try single.map { try buildInvocation(for: $0, outputTargetPath: outputTargetPath) }
+            }
             return [try buildInvocation(for: request, outputTargetPath: outputTargetPath)]
         }
         let plans = planner.makeExecutionPlans(

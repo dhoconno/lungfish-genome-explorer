@@ -72,7 +72,7 @@ public enum LungfishHelpContent {
 
     public static let fastqOutputStrategy = HelpItem(
         id: "workflow.fastq.outputStrategy",
-        summary: "Choose whether outputs stay per input or combine compatible inputs.",
+        summary: "Choose whether each input's output is its own result or all of them sit together in one result.",
         detail: "Output strategy changes bundle topology and checksums in provenance.",
         audience: .analyst,
         provenanceRelevant: true

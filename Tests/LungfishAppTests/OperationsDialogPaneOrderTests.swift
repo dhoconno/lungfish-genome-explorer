@@ -389,9 +389,9 @@ final class OperationsDialogPaneOrderTests: XCTestCase {
             "Per Input",
             "Grouped Result",
             "Output Strategy",
-            "Choose whether outputs stay per input or combine compatible inputs.",
-            "Choose whether outputs stay per input or combine compatible inputs.",
-            "Choose whether outputs stay per input or combine compatible inputs.",
+            "Choose whether each input's output is its own result or all of them sit together in one result.",
+            "Choose whether each input's output is its own result or all of them sit together in one result.",
+            "Choose whether each input's output is its own result or all of them sit together in one result.",
         ],
         "fastq.rnaSeqQuant": [
             "Inputs",
