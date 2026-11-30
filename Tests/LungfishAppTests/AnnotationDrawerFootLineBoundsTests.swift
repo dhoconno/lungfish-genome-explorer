@@ -110,6 +110,62 @@ final class AnnotationDrawerFootLineBoundsTests: XCTestCase {
         )
     }
 
+    // MARK: - ANNOTATION-DRAWER-FOOT-NOTICE-UNBOUNDED
+
+    /// The end of the track line for a track whose database is missing, after the track's name.
+    private static let trackLineEnd = ": its annotation database is missing or cannot be read, so its annotations are not in this table."
+
+    /// The last line of the foot line when the databases are named in the manifest and could not be read.
+    private static let remedy = "Reopen the bundle, and if this repeats, import those annotations again."
+
+    /// One track opened and six did not. The foot line names the first three, counts the rest and ends with the
+    /// remedy, so it stays as tall as a foot line for three tracks. At the base it had a line for each of the six.
+    func testSixMissingTracksShowThreeTrackLinesAndTheCountOfTheRest() async throws {
+        let names = ["Genes", "Repeat Regions", "Conserved Elements", "Assembly Gaps", "CpG Islands", "Enhancers", "Promoters"]
+        let bundle = try makeBundle(named: "Six Missing Fixture", trackNames: names, openedCount: 1)
+        let (viewer, drawer) = try await showDrawer(of: bundle)
+        defer { viewer.clearBundleDisplay() }
+        let label = try XCTUnwrap(Self.footLabel(of: drawer), "the drawer shows no foot line")
+        XCTAssertEqual(
+            label.stringValue.components(separatedBy: "\n"),
+            names[1...3].map { $0 + Self.trackLineEnd } + ["And 3 more tracks are not in this table either.", Self.remedy],
+            "the foot line for six missing tracks"
+        )
+    }
+
+    /// One track more than the cap says "1 more track", in the singular.
+    func testFourMissingTracksCountOneMoreTrack() async throws {
+        let names = ["Genes", "Repeat Regions", "Conserved Elements", "Assembly Gaps", "CpG Islands"]
+        let bundle = try makeBundle(named: "Four Missing Fixture", trackNames: names, openedCount: 1)
+        let (viewer, drawer) = try await showDrawer(of: bundle)
+        defer { viewer.clearBundleDisplay() }
+        let label = try XCTUnwrap(Self.footLabel(of: drawer), "the drawer shows no foot line")
+        XCTAssertEqual(
+            label.stringValue.components(separatedBy: "\n"),
+            names[1...3].map { $0 + Self.trackLineEnd } + ["And 1 more track is not in this table either.", Self.remedy],
+            "the foot line for four missing tracks"
+        )
+    }
+
+    /// A drawer with no table shows the no-index words with one line for each track under them, and the same cap.
+    func testSixMissingTracksAndNoOpenDatabaseShowThreeTrackLinesUnderTheNoIndexWords() async throws {
+        let names = ["Genes", "Repeat Regions", "Conserved Elements", "Assembly Gaps", "CpG Islands", "Enhancers"]
+        let bundleName = "Six Lost Fixture"
+        let bundle = try makeBundle(named: bundleName, trackNames: names, openedCount: 0)
+        let (viewer, drawer) = try await showDrawer(of: bundle)
+        defer { viewer.clearBundleDisplay() }
+        let notice = try XCTUnwrap(
+            drawer.subviews.first { $0.identifier == AnnotationDrawerIndexHandoff.noticeIdentifier } as? NSTextField,
+            "the drawer shows no no-index words"
+        )
+        XCTAssertEqual(
+            notice.stringValue.components(separatedBy: "\n"),
+            [AnnotationDrawerIndexHandoff.noIndexWords(bundleName: bundleName)]
+                + names[0...2].map { $0 + Self.trackLineEnd } + ["And 3 more tracks are not in this table either."],
+            "the no-index words for six missing tracks"
+        )
+    }
+
     // MARK: - Reads
 
     private static func footLabel(of drawer: AnnotationTableDrawerView) -> NSTextField? {
