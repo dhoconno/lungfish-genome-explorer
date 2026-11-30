@@ -812,14 +812,28 @@ extension VariantsCommand {
         @Option(name: .customLong("platform"), help: "Sequencing platform for Medaka and Clair3: ont, hifi or ilmn. Defaults to the platform recorded in the alignment's read groups (@RG PL).")
         var platform: String?
 
-        @Option(name: .customLong("ivar-consensus-af"), help: "Allele frequency threshold above which an iVar haplotype counts as consensus")
-        var ivarConsensusAF: Double = 0.75
+        // The three iVar values are optional so that a value typed for a caller that never reads it is told from the default.
+        // The defaults are in the help text and in the computed properties below.
+        @Option(
+            name: .customLong("ivar-consensus-af"),
+            help: ArgumentHelp("Allele frequency threshold above which an iVar haplotype counts as consensus (default: 0.75)", valueName: "ivar-consensus-af")
+        )
+        var ivarConsensusAFOption: Double?
+        var ivarConsensusAF: Double { ivarConsensusAFOption ?? 0.75 }
 
-        @Option(name: .customLong("ivar-merge-af-threshold"), help: "Not used since the codon merge rule changed. Kept so older scripts still run.")
-        var ivarMergeAFThreshold: Double = 0.25
+        @Option(
+            name: .customLong("ivar-merge-af-threshold"),
+            help: ArgumentHelp("Not used since the codon merge rule changed. Kept so older scripts still run. (default: 0.25)", valueName: "ivar-merge-af-threshold")
+        )
+        var ivarMergeAFThresholdOption: Double?
+        var ivarMergeAFThreshold: Double { ivarMergeAFThresholdOption ?? 0.25 }
 
-        @Option(name: .customLong("ivar-bad-quality-threshold"), help: "iVar ALT_QUAL below this fails the bq filter")
-        var ivarBadQualityThreshold: Int = 20
+        @Option(
+            name: .customLong("ivar-bad-quality-threshold"),
+            help: ArgumentHelp("iVar ALT_QUAL below this fails the bq filter (default: 20)", valueName: "ivar-bad-quality-threshold")
+        )
+        var ivarBadQualityThresholdOption: Int?
+        var ivarBadQualityThreshold: Int { ivarBadQualityThresholdOption ?? 20 }
 
         @Flag(name: .customLong("ivar-no-ignore-strand-bias"), help: "Apply iVar strand-bias filter (off by default for amplicon data)")
         var ivarApplyStrandBias: Bool = false
@@ -930,6 +944,7 @@ extension VariantsCommand {
             let advancedArguments = try parseAdvancedOptions()
             let resolvedPloidy = try parsePloidy(caller: resolvedCaller, advancedArguments: advancedArguments)
             let resolvedPlatform = try parsePlatform(caller: resolvedCaller)
+            try refuseIvarOptions(caller: resolvedCaller)
             let resolvedAlignmentTrackID = try Self.resolveAlignmentTrackID(alignmentTrackID, bundleURL: bundleURL)
             let initialTrackName = normalizedOutputTrackName(fallback: resolvedCaller.displayName)
             let primerTrimAttestation = Self.resolveIvarPrimerTrimAttestation(
@@ -1195,6 +1210,22 @@ extension VariantsCommand {
                 throw ValidationError("--platform must be one of ont, hifi, ilmn (or nanopore, pacbio, illumina), not '\(platform)'.")
             }
             return resolved
+        }
+
+        /// The four iVar options belong to `--caller ivar`. LoFreq, bcftools, Medaka and Clair3 never read them, so a value
+        /// typed for one of them did nothing and said nothing. Each is refused there, as `--ploidy` and `--platform` are.
+        private func refuseIvarOptions(caller: ViralVariantCaller) throws {
+            guard caller != .ivar else { return }
+            let typed: [String] = [
+                (ivarConsensusAFOption != nil, "--ivar-consensus-af"),
+                (ivarMergeAFThresholdOption != nil, "--ivar-merge-af-threshold"),
+                (ivarBadQualityThresholdOption != nil, "--ivar-bad-quality-threshold"),
+                (ivarApplyStrandBias, "--ivar-no-ignore-strand-bias"),
+            ].filter { $0.0 }.map { $0.1 }
+            guard !typed.isEmpty else { return }
+            throw ValidationError(
+                "Only --caller ivar reads \(typed.joined(separator: ", ")). "
+                    + "\(caller.displayName) does not, so remove \(typed.count == 1 ? "it" : "them") or choose --caller ivar.")
         }
 
         /// `--ploidy` applies to bcftools alone and must not also arrive

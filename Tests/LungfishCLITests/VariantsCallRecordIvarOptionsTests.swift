@@ -53,24 +53,8 @@ final class VariantsCallRecordIvarOptionsTests: XCTestCase {
         }
     }
 
-    func testTheRecordOfACallThatIsNotIvarDropsTheIvarOptionsTheUserTyped() async throws {
-        let record = try await recordOfCall(
-            caller: "lofreq",
-            extra: [
-                "--ivar-consensus-af", "0.9",
-                "--ivar-merge-af-threshold", "0.1",
-                "--ivar-bad-quality-threshold", "30",
-                "--ivar-no-ignore-strand-bias",
-            ]
-        )
-
-        for option in Self.ivarOptions {
-            XCTAssertFalse(record.command.contains(option), "LoFreq ignored \(option). \(record.command)")
-        }
-        for key in Self.ivarParameters {
-            XCTAssertEqual(record.parameters[key], "not-applicable", "LoFreq has no \(key)")
-        }
-    }
+    // A call that is not iVar no longer takes an iVar option the user typed, so its record never holds one. The refusal tests
+    // below hold that (VARIANTS-IVAR-OPTIONS-ACCEPTED-SILENTLY), in place of the test that checked the typed options were dropped.
 
     func testTheRecordOfAnIvarCallKeepsItsDefaultIvarOptions() async throws {
         let record = try await recordOfCall(caller: "ivar")
