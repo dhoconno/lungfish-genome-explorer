@@ -335,11 +335,11 @@ final class STARPlanTests: XCTestCase {
         var pair = stagedSample(pairs: 1)
         pair.stagedPaths = Array((pair.stagedPaths ?? []).prefix(1))
         let fewer = await refusal(pair)
-        XCTAssertEqual(fewer, "The sample SRR1 names 1 read in the staging folder for its 2 read files.")
+        XCTAssertEqual(fewer, "The sample SRR1 names 1 read file in the staging folder for its 2 read files, so name each read file by its path in the staging folder.")
         var single = stagedSample(pairs: 0, singles: 1)
         single.stagedPaths = (single.stagedPaths ?? []) + ["\(Self.staging)/reads/extra.fastq.gz"]
         let more = await refusal(single)
-        XCTAssertEqual(more, "The sample SRR1 names 2 reads in the staging folder for its 1 read file.")
+        XCTAssertEqual(more, "The sample SRR1 names 2 read files in the staging folder for its 1 read file, so name each read file by its path in the staging folder.")
     }
 
     // MARK: - The request rule and the batch (M2 item 3)

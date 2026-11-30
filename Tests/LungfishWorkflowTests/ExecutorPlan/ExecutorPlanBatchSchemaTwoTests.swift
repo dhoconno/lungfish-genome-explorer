@@ -264,8 +264,8 @@ final class ExecutorPlanBatchSchemaTwoTests: XCTestCase {
         var more = try job()
         more.stagedPaths = [r1, r2]
         let cases: [(job: ExecutorPlanBatchJob, words: String)] = [
-            (fewer, "The sample S names 1 read in the staging folder for its 2 input files."),
-            (more, "The sample S names 2 reads in the staging folder for its 1 input file."),
+            (fewer, "The sample S names 1 read file in the staging folder for its 2 input files, so name each input file by its path in the staging folder."),
+            (more, "The sample S names 2 read files in the staging folder for its 1 input file, so name each input file by its path in the staging folder."),
         ]
         for (index, item) in cases.enumerated() {
             let folder = root.appendingPathComponent("staged-count-\(index)", isDirectory: true)

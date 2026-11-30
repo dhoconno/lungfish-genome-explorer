@@ -123,7 +123,7 @@ final class SoloPlanTests: XCTestCase {
         var sample = try Self.sample(.threePrimeV3)
         sample.stagedPaths = Array((sample.stagedPaths ?? []).prefix(1))
         let words = refusal { _ = try made(.threePrimeV3, set: set, sample: sample) }
-        XCTAssertEqual(words, "The sample S1 names 1 read in the staging folder for its 2 read files.")
+        XCTAssertEqual(words, "The sample S1 names 1 read file in the staging folder for its 2 read files, so name each read file by its path in the staging folder.")
     }
 
     // MARK: - Item 1, the plan

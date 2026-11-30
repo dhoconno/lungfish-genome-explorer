@@ -164,10 +164,10 @@ final class SalmonPlanTests: XCTestCase {
         }
         var pair = SalmonPlan.stagedSample(name: "S1", pairs: [(read("S1_1.fastq.gz"), read("S1_2.fastq.gz"))])
         pair.stagedPaths = Array((pair.stagedPaths ?? []).prefix(1))
-        XCTAssertEqual(refusal(pair), "The sample S1 names 1 read in the staging folder for its 2 read files.")
+        XCTAssertEqual(refusal(pair), "The sample S1 names 1 read file in the staging folder for its 2 read files, so name each read file by its path in the staging folder.")
         var single = SalmonPlan.stagedSample(name: "S2", pairs: [], singles: [read("S2.fastq.gz")])
         single.stagedPaths = (single.stagedPaths ?? []) + ["/staging/reads/extra.fastq.gz"]
-        XCTAssertEqual(refusal(single), "The sample S2 names 2 reads in the staging folder for its 1 read file.")
+        XCTAssertEqual(refusal(single), "The sample S2 names 2 read files in the staging folder for its 1 read file, so name each read file by its path in the staging folder.")
     }
 
     // MARK: - The chain (item 2)

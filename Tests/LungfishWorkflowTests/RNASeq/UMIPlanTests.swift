@@ -95,7 +95,7 @@ final class UMIPlanTests: XCTestCase {
             XCTFail("a sample whose staged paths and read files differ in number was accepted")
         } catch {
             XCTAssertEqual((error as? LocalizedError)?.errorDescription ?? "\(error)",
-                           "The sample SRR28155077 names 1 read in the staging folder for its 2 read files.")
+                           "The sample SRR28155077 names 1 read file in the staging folder for its 2 read files, so name each read file by its path in the staging folder.")
         }
     }
 
