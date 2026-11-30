@@ -189,6 +189,6 @@ final class ExecutorRunAdoptionDefaultRouteTests: XCTestCase {
             refused?.cause,
             "The samples S1 and S2 were planned with two alignment scorings, none and errorModel, so salmon weighed the "
                 + "alignments of S2 with its error model and those of S1 without it. One result holds one route, so adopt them "
-                + "as two batches.")
+                + "as two batches, and each batch exports by itself. To get one table, plan the samples again with one route.")
     }
 }

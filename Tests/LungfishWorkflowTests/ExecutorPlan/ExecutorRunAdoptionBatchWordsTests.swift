@@ -70,4 +70,125 @@ final class ExecutorRunAdoptionBatchWordsTests: XCTestCase {
             XCTAssertEqual(refused?.cause, "--genome names the genomes of a single-cell reference, and this plan counts bulk reads.")
         }
     }
+
+    /// The command the record names repeats each genome, so the recorded command reproduces the adopt (CLI equivalence).
+    func testTheRecordedCommandRepeatsEachGenome() {
+        XCTAssertEqual(
+            ExecutorRunAdoption.countsCLIArguments(
+                resultFolder: URL(fileURLWithPath: "/returned"), projectDirectory: URL(fileURLWithPath: "/project"), name: "hgmm",
+                storageRoot: nil, eventsOn: false, genomes: ["hg19", "mm10"]),
+            ["import", "rnaseq", "/returned", "--adopt", "--project", "/project", "--name", "hgmm", "--genome", "hg19", "--genome", "mm10"])
+    }
+
+    // MARK: - ADOPT-MIXED-STATE-WORDS-NO-ONE-TABLE
+    //
+    // The scoring and duplicates refusals are pinned in ExecutorRunAdoptionDefaultRouteTests and ExecutorRunAdoptionRNASeqTests.
+    // `rnaseq export` joins no two routes and no two sets, so each refusal says that each batch exports by itself and names
+    // the step that gives one table.
+
+    private static let bulkPlanURL = ExecutorRunAdoptionRNASeqTests.pinnedPlan
+    private static let soloPlanURL = RNASeqFixtures.root.appendingPathComponent("solo-plan/plan-tenx-3p-v3.json")
+
+    /// A pinned plan named for `sample`. With `other`, the id of its reference set is replaced throughout the plan's text, so
+    /// the plan stays whole and names a second set.
+    private func plan(_ url: URL, sample: String, renamingSetTo other: String? = nil) throws -> ExecutionPlan {
+        var text = try String(contentsOf: url, encoding: .utf8)
+        if let other {
+            let id = try XCTUnwrap(try ExecutionPlan.decode(Data(text.utf8)).pipeline?.referenceSet.id)
+            text = text.replacingOccurrences(of: id, with: other)
+        }
+        var plan = try ExecutionPlan.decode(Data(text.utf8))
+        plan.sampleValues?.sampleName = sample
+        return plan
+    }
+
+    /// A batch folder of the two samples, each folder named for its plan's sample.
+    private func batch(_ one: ExecutionPlan, _ two: ExecutionPlan, files: [String: Data]) throws -> URL {
+        let batch = root.appendingPathComponent("batch", isDirectory: true)
+        for plan in [one, two] {
+            _ = try Fixture.make(root: batch, name: try XCTUnwrap(plan.sampleValues?.sampleName), plan: plan, contents: files)
+        }
+        return batch
+    }
+
+    private func refusal(_ folder: URL, line: UInt = #line) -> ExecutorAdoptRefusal? {
+        do {
+            _ = try prepare(folder)
+            XCTFail("The adopt took the batch", line: line)
+            return nil
+        } catch {
+            XCTAssertTrue(error is ExecutorAdoptRefusal, "\(error)", line: line)
+            return error as? ExecutorAdoptRefusal
+        }
+    }
+
+    /// Two salmon samples planned against two sets: the batches adopt apart, and one reference set gives one table.
+    func testABatchOfTwoReferenceSetsIsRefusedInWordsThatNameTheStepThatGivesOneTable() async throws {
+        let set = try await buildSet()
+        let one = try plan(Self.bulkPlanURL, sample: "sample1")
+        let two = try plan(Self.bulkPlanURL, sample: "sample2", renamingSetTo: "other-set")
+        let setID = try XCTUnwrap(one.pipeline?.referenceSet.id)
+        let refused = refusal(try batch(one, two, files: try ExecutorRunAdoptionRNASeqTests.returnedFiles(set)))
+        XCTAssertEqual(refused?.field, "pipeline.referenceSet")
+        XCTAssertEqual(
+            refused?.cause,
+            "The samples sample1 and sample2 name two reference sets, \(setID) and other-set. One result holds one set, "
+                + "so adopt them as two batches, and each batch exports by itself. To get one table, plan the samples again "
+                + "against one reference set.")
+    }
+
+    /// Two salmon samples whose plans differ in one setting of the route, here poly-G trimming: one route gives one table.
+    func testABatchOfTwoRoutesIsRefusedInWordsThatNameTheStepThatGivesOneTable() async throws {
+        let set = try await buildSet()
+        let one = try plan(Self.bulkPlanURL, sample: "sample1")
+        var two = try plan(Self.bulkPlanURL, sample: "sample2")
+        let on = "Poly-G trimming: on (chosen), Trim Galore 2.3.0 --poly_g"
+        let at = try XCTUnwrap(two.pipeline?.settings.firstIndex { $0.id == "trimming" })
+        two.pipeline?.settings[at].value = on
+        two.pipeline?.settings[at].source = .option
+        two.pipeline?.route?.settings["trimming"] = on
+        for index in two.steps.indices where two.steps[index].tool?.id == "trim_galore" {
+            two.steps[index].arguments = two.steps[index].arguments.map { $0 == "--no_poly_g" ? "--poly_g" : $0 }
+        }
+        let refused = refusal(try batch(one, two, files: try ExecutorRunAdoptionRNASeqTests.returnedFiles(set)))
+        XCTAssertEqual(refused?.field, "pipeline.route")
+        XCTAssertEqual(
+            refused?.cause,
+            "The samples sample1 and sample2 were planned with two routes, which differ in trimming. One result holds one route, "
+                + "so adopt them as two batches, and each batch exports by itself. To get one table, plan the samples again "
+                + "with one route.")
+    }
+
+    /// The single-cell adopt's refusal of two sets says the same.
+    func testASoloBatchOfTwoReferenceSetsIsRefusedInWordsThatNameTheStepThatGivesOneTable() async throws {
+        _ = try await buildSet()
+        let one = try plan(Self.soloPlanURL, sample: "S1")
+        let two = try plan(Self.soloPlanURL, sample: "S2", renamingSetTo: "other-set")
+        let setID = try XCTUnwrap(one.pipeline?.referenceSet.id)
+        let refused = refusal(try batch(one, two, files: Solo.soloFiles()))
+        XCTAssertEqual(refused?.field, "pipeline.referenceSet")
+        XCTAssertEqual(
+            refused?.cause,
+            "The samples S1 and S2 name two reference sets, \(setID) and other-set. One result holds one set, "
+                + "so adopt them as two batches, and each batch exports by itself. To get one table, plan the samples again "
+                + "against one reference set.")
+    }
+
+    /// The single-cell adopt's refusal of two routes, here two cell filters, says the same.
+    func testASoloBatchOfTwoRoutesIsRefusedInWordsThatNameTheStepThatGivesOneTable() async throws {
+        _ = try await buildSet()
+        let one = try plan(Self.soloPlanURL, sample: "S1")
+        var two = try plan(Self.soloPlanURL, sample: "S2")
+        let filter = "CellRanger2.2 3000 0.99 10"
+        let at = try XCTUnwrap(two.pipeline?.settings.firstIndex { $0.id == "cellFilter" })
+        two.pipeline?.settings[at].value = filter
+        two.pipeline?.route?.settings["cellFilter"] = filter
+        let refused = refusal(try batch(one, two, files: Solo.soloFiles()))
+        XCTAssertEqual(refused?.field, "pipeline.route")
+        XCTAssertEqual(
+            refused?.cause,
+            "The samples S1 and S2 were planned with two routes, which differ in cellFilter. One result holds one route, "
+                + "so adopt them as two batches, and each batch exports by itself. To get one table, plan the samples again "
+                + "with one route.")
+    }
 }

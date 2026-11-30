@@ -339,6 +339,12 @@ final class ExecutorRunAdoptionRNASeqTests: XCTestCase {
         XCTAssertEqual(refused?.field, "pipeline.route")
         let cause = refused?.cause ?? ""
         XCTAssertTrue(cause.contains("duplicates") && cause.contains("sample1") && cause.contains("two batches"), cause)
+        // ADOPT-MIXED-STATE-WORDS-NO-ONE-TABLE: each batch exports by itself, and the import of the reads gives one table.
+        XCTAssertTrue(
+            cause.hasSuffix(
+                "One result holds samples of one duplicates state, so adopt them as two batches, and each batch exports by "
+                    + "itself. To get one table, import the reads again with one recipe."),
+            cause)
         XCTAssertFalse(FileManager.default.fileExists(atPath: project.path))
     }
 
