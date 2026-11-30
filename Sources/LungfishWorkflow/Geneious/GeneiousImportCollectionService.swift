@@ -858,11 +858,15 @@ public struct GeneiousImportCollectionService: Sendable {
         let names = records.map { Self.fastaEscapedHeader($0.name) }
         var taken = Set(names)
         var seen = Set<String>()
+        // GENEIOUS-REPEAT-NUMBERING-QUADRATIC. A repeat goes on from the number its name was last given, since every
+        // number below that is taken, so n repeats of a name cost n probes and not n squared over two.
+        var nextNumber: [String: Int] = [:]
         return names.map { name in
             if seen.insert(name).inserted { return name }
-            var number = 2
+            var number = nextNumber[name] ?? 2
             while taken.contains("\(name)_\(number)") { number += 1 }
             taken.insert("\(name)_\(number)")
+            nextNumber[name] = number + 1
             return "\(name)_\(number)"
         }
     }
