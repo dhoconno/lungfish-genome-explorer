@@ -223,7 +223,7 @@ extension ImportCommand.RNASeqSubcommand {
                 try Task.checkCancellation()
                 folders.append(try SalmonQuantFolderReader.read(folder: url))
             }
-            let match = try RNASeqSampleSheet.match(sheet, fileIDs: folders.map(\.sample), byRun: true)
+            let match = try RNASeqSampleSheet.match(sheet, fileIDs: try RNASeqSampleSheet.folderSampleIDs(inputs), byRun: true)
             for index in folders.indices { folders[index].sample = match.sampleIDs[index] }
             let ordered = match.records.compactMap { record in folders.first { $0.sample == record.id } }
             let leftOut = ordered.flatMap { folder in folder.leftOut.map { ParameterValue.string("\(folder.sample)/\($0)") } }

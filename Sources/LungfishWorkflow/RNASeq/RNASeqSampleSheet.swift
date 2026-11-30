@@ -70,6 +70,28 @@ public struct RNASeqSampleSheet: Sendable, Equatable {
         return RNASeqSampleSheet(rows: rows)
     }
 
+    /// The sample id of each salmon folder, in the order given. A folder is the sample of its own name, and when two or more
+    /// folders share a name each of those is the sample of its parent folder's name, so `S1/quant` and `S2/quant` are S1 and
+    /// S2 (RNASEQ-IMPORT-SAME-FOLDER-NAMES). Two folders that still give one id are refused in words that name both paths.
+    public static func folderSampleIDs(_ folders: [URL]) throws -> [String] {
+        let names = folders.map(\.lastPathComponent)
+        let counts = Dictionary(names.map { ($0, 1) }, uniquingKeysWith: +)
+        let ids = zip(folders, names).map { counts[$1, default: 0] > 1 ? $0.deletingLastPathComponent().lastPathComponent : $1 }
+        var firstWithID: [String: URL] = [:]
+        for (folder, id) in zip(folders, ids) {
+            guard let first = firstWithID[id] else {
+                firstWithID[id] = folder
+                continue
+            }
+            throw RNASeqImportError.invalidFile(
+                path: first.path,
+                reason: "it and \(folder.path) would both be the sample \(id). A salmon folder is the sample of its own name, "
+                    + "or of its parent folder's name when two or more folders share a name. "
+                    + "Rename one of the two folders, so that each gives its own sample id")
+        }
+        return ids
+    }
+
     /// Matches `fileIDs`, the folder names or the table's columns, to `sheet`. With `byRun` a row's `run` names its
     /// folder when the row has one. With no sheet each file id is a sample whose other fields read Not recorded.
     public static func match(_ sheet: RNASeqSampleSheet?, fileIDs: [String], byRun: Bool) throws -> Match {
