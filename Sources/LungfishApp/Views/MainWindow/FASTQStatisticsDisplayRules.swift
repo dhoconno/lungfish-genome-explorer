@@ -11,6 +11,10 @@ enum FASTQStatisticsDisplayRules {
     /// The words shown in place of mean Q, Q20 and Q30 for reads that carry no quality scores.
     static let noQualityScores = "No quality scores"
 
+    /// The tooltip of the read table's blank Mean Q cell for reads built from sequence counts, whose written Q40 no
+    /// instrument measured (READ-TABLE-BLANK-MEANQ, ruling BIO-QUALITY Q2).
+    static let noMeasuredQuality = "No measured quality: these reads were built from sequence counts."
+
     /// The label of the dataset mean quality on every surface that shows it (Phase 3.3 lane MEANQ, BIO-MEANQ).
     /// The figure is the Phred value of the mean error probability over all bases, which seqkit calls AvgQual, and
     /// not the mean of the Phred scores that FastQC shows, so the words say so.

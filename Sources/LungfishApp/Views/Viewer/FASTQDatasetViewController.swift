@@ -17,6 +17,8 @@ struct FASTQReadPreviewRecord {
     let length: Int
     /// The mean quality of the read's scores, or nil for a read that carries none, whose cell then shows no number.
     let meanQuality: Double?
+    /// True for reads built from sequence counts, whose blank Mean Q cell says so (READ-TABLE-BLANK-MEANQ).
+    let scoresArePlaceholders: Bool
 }
 
 /// Turns the first records of a FASTQ file into preview rows, numbered from 1 in file order.
@@ -37,7 +39,8 @@ private func makeFASTQReadPreviewRecords(
             // Per-read Mean Q uses the same error-probability definition as the
             // dataset Mean Q card and seqkit, not an arithmetic Phred average.
             meanQuality: scoresArePlaceholders || record.quality.isEmpty
-                ? nil : record.quality.errorProbabilityMeanQuality
+                ? nil : record.quality.errorProbabilityMeanQuality,
+            scoresArePlaceholders: scoresArePlaceholders
         )
     }
 }
@@ -1848,10 +1851,12 @@ extension FASTQDatasetViewController: NSTableViewDataSource, NSTableViewDelegate
             return cell
 
         case "rp_meanQ":
-            // A read with no scores has no mean quality, so its cell shows no number.
+            // A read with no scores has no mean quality, so its cell shows no number and its tooltip says why.
             guard let meanQuality = record.meanQuality else {
                 let empty = NSTextField(labelWithString: "")
                 empty.alignment = .right
+                empty.toolTip = record.scoresArePlaceholders
+                    ? FASTQStatisticsDisplayRules.noMeasuredQuality : FASTQStatisticsDisplayRules.noQualityScores
                 return empty
             }
             let cell = NSTextField(labelWithString: String(format: "%.1f", meanQuality))
