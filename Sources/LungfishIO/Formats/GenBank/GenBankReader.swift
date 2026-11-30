@@ -1024,6 +1024,12 @@ public final class GenBankReader: Sendable {
             expression = String(expression.dropFirst(11).dropLast(1))
         }
 
+        // A part in another record, such as `AB123456.1:1..50`, is refused, never read as local bases
+        if let colon = expression.firstIndex(of: ":") {
+            let accession = String(expression[..<colon]).trimmingCharacters(in: .whitespaces)
+            throw GenBankError.remoteLocation(expression, accession: accession)
+        }
+
         // Remove position modifiers like < and >
         expression = expression.replacingOccurrences(of: "<", with: "")
         expression = expression.replacingOccurrences(of: ">", with: "")
@@ -1078,14 +1084,8 @@ public final class GenBankReader: Sendable {
     }
 
     private static func parsePosition(_ str: String) -> Int? {
-        // Handle positions that might have accession prefix like "NC_000001.11:1000"
-        let cleanStr: String
-        if let colonIndex = str.lastIndex(of: ":") {
-            cleanStr = String(str[str.index(after: colonIndex)...])
-        } else {
-            cleanStr = str
-        }
-        return Int(cleanStr.trimmingCharacters(in: .whitespaces))
+        // A position with an accession prefix, such as "NC_000001.11:1000", was refused above
+        Int(str.trimmingCharacters(in: .whitespaces))
     }
 
     // MARK: - Origin Parsing
@@ -1279,6 +1279,8 @@ public enum GenBankError: Error, LocalizedError {
     case invalidLocation(String)
     /// A span or site that ends before it starts, such as `16..5`, on a record that is not circular.
     case reversedLocation(String)
+    /// A location part in another record, such as `AB123456.1:1..50`, which LGE does not read.
+    case remoteLocation(String, accession: String)
     case invalidSequence(name: String, underlying: SequenceError)
 
     public var errorDescription: String? {
@@ -1293,6 +1295,8 @@ public enum GenBankError: Error, LocalizedError {
             return "Invalid GenBank location: \(location)"
         case .reversedLocation(let location):
             return "The location \(location) ends before it starts, which only a circular record allows."
+        case .remoteLocation(let location, let accession):
+            return "The location \(location) names bases in another record (\(accession)), which LGE does not read."
         case .invalidSequence(let name, let underlying):
             return "Invalid sequence '\(name)': \(underlying.localizedDescription)"
         }
