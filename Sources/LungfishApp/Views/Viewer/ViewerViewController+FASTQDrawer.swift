@@ -249,16 +249,36 @@ extension ViewerViewController: FASTQMetadataDrawerViewDelegate {
         return alert
     }
 
+    /// The sheet for a Detect that cannot start, with OK only.
+    static func detectRefusedAlert(_ message: String, _ advice: String) -> NSAlert {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = message
+        alert.informativeText = advice
+        alert.addButton(withTitle: "OK")
+        alert.applyLungfishBranding()
+        return alert
+    }
+
     public func fastqMetadataDrawerViewDidRequestScout(
         _ drawer: FASTQMetadataDrawerView,
         step: DemultiplexStep
     ) {
+        // Both refusals say so in a sheet, so a Detect that cannot start never ends in a log line alone (DEMUX-DETECT-NO-DATASET-URL-NO-WORDS).
         guard let fastqURL = currentFASTQDatasetURL else {
             fastqDrawerLogger.warning("Scout requested but no FASTQ URL is set")
+            Self.presentUnkeptFASTQDrawerEdit(Self.detectRefusedAlert(
+                "Detect needs a FASTQ dataset.",
+                "No FASTQ dataset is open in this drawer, so there are no reads to search for barcodes. Open a FASTQ dataset, then press Detect again."
+            ), view.window)
             return
         }
         guard let kit = BarcodeKitRegistry.kit(byID: step.barcodeKitID) else {
             fastqDrawerLogger.warning("Scout requested but barcode kit '\(step.barcodeKitID)' not found")
+            Self.presentUnkeptFASTQDrawerEdit(Self.detectRefusedAlert(
+                "Detect cannot find the barcode kit.",
+                "LGE has no installed barcode kit with the id \"\(step.barcodeKitID)\", so Detect has nothing to search for. Choose an installed kit in the Kit list, then press Detect again."
+            ), view.window)
             return
         }
 
