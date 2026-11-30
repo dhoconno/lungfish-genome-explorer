@@ -74,7 +74,8 @@ public final class ViewportHost {
 
     /// The installed adopter's capture and reset, nil when the installed surface keeps no view.
     var viewMemorySession: ViewMemorySession?
-    /// The top constraint of the installed surface and the anchor it pins to, which the reset line moves down.
+    /// The top constraint the host gave the installed surface and the anchor it pins to. The reset line turns the
+    /// constraint off while it shows, and nothing reads the anchor.
     var installedTop: (constraint: NSLayoutConstraint, anchor: NSLayoutYAxisAnchor)?
     var windowCloseObserver: ViewMemoryWindowCloseObserver?
 
