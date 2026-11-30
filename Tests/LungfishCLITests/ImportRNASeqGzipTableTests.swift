@@ -102,4 +102,19 @@ final class ImportRNASeqGzipTableTests: XCTestCase {
         }
         XCTAssertEqual(results(in: project), [], "no result and no stage")
     }
+
+    /// A bad cell of the person's table exits with the input error status, 3, as every other refusal of the person's
+    /// files does, and publishes nothing. At the base a bad cell was an `RNASeqResultError`, which exited 5 (W11-1 review SF1).
+    func testABadCellExitsWithTheInputErrorStatusAndPublishesNothing() async throws {
+        let bad = root.appendingPathComponent("bad.tsv")
+        try Data("gene_id\tB1\nG1\tx\n".utf8).write(to: bad)
+        let project = try project("Bad")
+        do {
+            try await run([bad.path, "--project", project.path, "--name", "bad", "--unit", "reads"])
+            XCTFail("a bad cell imports nothing")
+        } catch {
+            XCTAssertEqual((error as? ExitCode)?.rawValue, CLIExitCode.inputError.exitCode.rawValue)
+        }
+        XCTAssertEqual(results(in: project), [], "no result and no stage")
+    }
 }
