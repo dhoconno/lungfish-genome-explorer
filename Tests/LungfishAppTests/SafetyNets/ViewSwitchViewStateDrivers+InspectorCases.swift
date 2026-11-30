@@ -274,6 +274,7 @@ extension ViewSwitchViewStateTests {
         model.windowStateTab = .analysis // a relaunch's window tab
         model.beginViewMemoryVisit(for: nil, store: store)
         XCTAssertNil(model.windowStateTab, "a visit with no item still drops the window's tab")
+        model.samplesExpanded = false // a click after the window's tab visit
         model.beginViewMemoryVisit(for: url, store: store)
         XCTAssertTrue(model.samplesExpanded, "the next item opens the disclosure at its default")
     }
