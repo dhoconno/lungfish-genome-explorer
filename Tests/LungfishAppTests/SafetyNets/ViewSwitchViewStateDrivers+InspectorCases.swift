@@ -12,6 +12,7 @@ import XCTest
 @testable import LungfishApp
 import LungfishCore
 @testable import LungfishKit
+import LungfishPhylogeneticsUI
 import LungfishTestSupport
 
 /// A tab a person picks on a kind, after the picks that come first, such as a row for the 12S Detail tab.
@@ -226,5 +227,33 @@ extension ViewSwitchViewStateTests {
         XCTAssertFalse(model.samplesExpanded, "the disclosure shows as the item kept it")
         XCTAssertEqual(model.selectedReadStyleViewSubsection, subsection, "the subsection shows as the item kept it")
         XCTAssertEqual(model.selectedTab, .provenance, "the pick shows")
+    }
+
+    /// A kept Selected Item tab shows while only a tree node, a sequence region or an alignment selection is on show
+    /// (INSP-SELECTED-ITEM-TAB-IGNORES-TREE-REGION-MSA-SELECTION).
+    func testKeptSelectedItemTabShowsWithATreeRegionOrAlignmentSelection() {
+        let selections: [(String, (SelectionSectionViewModel) -> Void)] = [
+            ("a tree node", {
+                $0.select(phylogeneticTreeSelection: PhylogeneticTreeSelectionState(
+                    title: "MN908947", subtitle: nil, detailRows: []))
+            }),
+            ("a sequence region", {
+                $0.select(sequenceRegionSelection: SequenceRegionSelectionState(
+                    title: "chr1:10-90", subtitle: nil, detailRows: []))
+            }),
+            ("an alignment selection", {
+                $0.select(multipleSequenceAlignmentSelection: MultipleSequenceAlignmentSelectionState(
+                    title: "MN908947", subtitle: nil, detailRows: []))
+            }),
+        ]
+        for (name, select) in selections {
+            let model = InspectorViewModel()
+            model.contentMode = .genomics
+            XCTAssertTrue(model.availableTabs.contains(.selectedItem), "the content offers Selected Item")
+            select(model.selectionSectionViewModel)
+            model.personTab = .selectedItem
+            model.applyPersonTab()
+            XCTAssertEqual(model.shownTab, .selectedItem, "the kept Selected Item tab shows \(name)")
+        }
     }
 }
