@@ -364,7 +364,7 @@ extension BuildDbCommand.TaxTriageSubcommand {
                     let gcfmap = loadGCFMap(at: gcfmapDir.appendingPathComponent("\(sample).combined.gcfmap.tsv"))
                     gcfmapCache[sample] = gcfmap
                     groupsCache[sample] = Self.taxTriageTaxIDGroups(
-                        Self.taxTriageStrainGroups(organisms: organismsOf[sample] ?? [], gcfmap: gcfmap),
+                        Self.taxTriageStrainGroups(organisms: organismsOf[sample] ?? [], gcfmap: gcfmap, sharesLooseMatches: false),
                         rows: taxIDRowsOf[sample] ?? [],
                         gcfmap: gcfmap,
                         referenceTaxIDs: loadReferenceTaxIDs(at: mapDir.appendingPathComponent("\(sample).merged.taxid.tsv"))
@@ -685,11 +685,14 @@ extension BuildDbCommand.TaxTriageSubcommand {
     /// (`combine_mapfiles.nf:28`), so that order is not known to be the match-file order whose first tax ID TaxTriage
     /// keeps (`match_paths.py:1559-1560`). A row that takes no organism this way falls back to the first organism whose
     /// name begins its own or begins with it, as the earlier match did. It takes that organism when no row holds it,
-    /// and otherwise shares the list of the row that does, as a genus row of the Kraken top report shares its species'
-    /// (the top report counts nested clades).
+    /// and otherwise, when `sharesLooseMatches`, shares the list of the row that does, as a genus row of the Kraken top
+    /// report shares its species' (the top report counts nested clades). A row of an organism report sums one organism
+    /// that TaxTriage kept apart from the rest, so it shares nothing and a read counts in one row only
+    /// (TT-LOOSE-MATCH-SHARED-LIST).
     static func taxTriageStrainGroups(
         organisms: [String],
-        gcfmap: [(accession: String, organism: String)]
+        gcfmap: [(accession: String, organism: String)],
+        sharesLooseMatches: Bool = true
     ) -> [String: [String]] {
         func ownRow(_ name: String) -> String? {
             let lowered = name.lowercased()
@@ -718,7 +721,9 @@ extension BuildDbCommand.TaxTriageSubcommand {
             let lowered = organism.lowercased()
             guard let name = names.first(where: { lowered.hasPrefix($0.lowercased()) })
                 ?? names.first(where: { $0.lowercased().hasPrefix(lowered) }) else { continue }
-            if let owner = rowOf[name] { sharers[organism] = owner } else { rowOf[name] = organism }
+            if let owner = rowOf[name] {
+                if sharesLooseMatches { sharers[organism] = owner }
+            } else { rowOf[name] = organism }
         }
         var groups: [String: [String]] = [:]
         for entry in gcfmap where organismOf[entry.accession] == entry.organism {
