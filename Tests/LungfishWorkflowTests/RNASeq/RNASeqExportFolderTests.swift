@@ -118,6 +118,17 @@ final class RNASeqExportFolderTests: RNASeqExportTestCase {
         }
     }
 
+    /// RNASEQ-EXPORT-RECORD-NO-UNIT. The record names the unit of the counts, which the join holds one of, so a reader of the
+    /// record can tell salmon's estimated counts, which deseq2.R rounds, from whole counts of reads.
+    func testTheRecordNamesTheUnitOfTheCounts() throws {
+        for unit in [RNASeqResultManifest.CountEntry.Unit.estimated, .reads, .pairs] {
+            let a = try make(.init(name: "a-\(unit.rawValue)", samples: ["S1", "S2"], groups: ["S1": "TB", "S2": "HIV"], unit: unit))
+            let out = try export([a], name: "out-\(unit.rawValue)")
+            let record = try XCTUnwrap(try ProvenanceEnvelopeReader.loadCanonical(from: out))
+            XCTAssertEqual(record.options.resolvedDefaults["unit"], .string(unit.rawValue), unit.rawValue)
+        }
+    }
+
     func testAnExistingFolderIsNeverOverwrittenAndAMixWritesNothing() throws {
         let a = try make(.init(name: "a", samples: ["S1", "S2"], groups: ["S1": "TB", "S2": "HIV"]))
         let c = try make(.init(name: "c", route: Fix.starSalmon, samples: ["U1", "U2"]))

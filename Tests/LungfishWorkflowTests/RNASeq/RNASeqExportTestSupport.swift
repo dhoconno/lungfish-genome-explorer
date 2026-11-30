@@ -35,6 +35,8 @@ enum RNASeqExportFixture {
         var noise = 0.0
         /// The biotype of a gene by id in the gene table. A gene not listed here is `protein_coding`.
         var biotypes: [String: String] = [:]
+        /// The unit of every count table of the result.
+        var unit: RNASeqResultManifest.CountEntry.Unit = .estimated
     }
 
     /// Writes one result into `analyses` with the one writer and returns its folder. The gene table is the set's own
@@ -63,12 +65,12 @@ enum RNASeqExportFixture {
         // A mask moves the last gene out of the default count and into the masked column.
         let rows = spec.masked ? Array(all.dropLast()) : all
         let maskedCounts: [RNASeqResultWriter.CountInput] = spec.masked
-            ? [.init(rows: .gene, column: .masked, unit: .estimated, table: RNASeqCountTable(sampleIDs: spec.samples, rows: [all[all.count - 1]]))] : []
+            ? [.init(rows: .gene, column: .masked, unit: spec.unit, table: RNASeqCountTable(sampleIDs: spec.samples, rows: [all[all.count - 1]]))] : []
         let request = RNASeqResultWriter.Request(
             name: spec.name, modality: .bulk, origin: .init(kind: .quantified), route: spec.route, referenceSet: spec.set,
             samples: spec.samples.map { RNASeqSampleRecord(id: $0, group: spec.groups[$0], runs: [$0]) },
             genes: spec.set == nil ? .ids(spec.genes) : .referenceSetTable(url: genesURL, keeping: spec.genes),
-            counts: [.init(rows: .gene, column: .default, unit: .estimated, table: RNASeqCountTable(sampleIDs: spec.samples, rows: rows))] + maskedCounts,
+            counts: [.init(rows: .gene, column: .default, unit: spec.unit, table: RNASeqCountTable(sampleIDs: spec.samples, rows: rows))] + maskedCounts,
             sourceFiles: sources, notHost: spec.notHost, quality: spec.quality)
         let url = analyses.appendingPathComponent("\(spec.name).lungfishrnaseq", isDirectory: true)
         let envelope = ProvenanceEnvelope(workflowName: "RNA-seq quantification", toolName: "lungfish-cli", toolVersion: "test")
