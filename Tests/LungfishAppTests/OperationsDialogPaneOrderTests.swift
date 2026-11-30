@@ -729,7 +729,7 @@ final class OperationsDialogPaneOrderTests: XCTestCase {
             "No labels table selected",
             "Choose…",
             "A tab-separated table with barcode and label columns, and sample for a result of two or more samples.",
-            "Groups under 10 cells and cells with no label are left out. The Operations row says which.",
+            "Groups under 10 cells and cells with no label are left out. The Operations row names the groups left out.",
             "Primary settings",
             "Result name",
             "Result name",

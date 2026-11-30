@@ -25,7 +25,7 @@ import ViewInspector
 final class RNASeqPseudobulkPaneTests: XCTestCase {
     // Ledger E0, E1, E2 and F, as they read now. E0, F and the second sentence of E2 are help tags, E1 and the first sentence of E2 are in view.
     private let e0 = "Choose a .lungfishrnaseq folder."
-    private let e1 = "Groups under 10 cells and cells with no label are left out. The Operations row says which."
+    private let e1 = "Groups under 10 cells and cells with no label are left out. The Operations row names the groups left out."
     private let e2 = "Per sample, one column for selected cells, one for other drawn cells."
     private let labelsTableFact = "LGE writes the selection's labels table before the run, outside the single-cell result, and the record names it."
     private let folder = "Names a folder that must not exist in the output directory, adding .lungfishrnaseq only if missing from the end."
@@ -134,7 +134,7 @@ final class RNASeqPseudobulkPaneTests: XCTestCase {
         XCTAssertEqual(RNASeqPaneWords.smallGroupCaption, e1)
         XCTAssertEqual(
             RNASeqPaneWords.smallGroupCaption,
-            "Groups under \(RNASeqPseudobulk.minimumCells) cells and cells with no label are left out. The Operations row says which.")
+            "Groups under \(RNASeqPseudobulk.minimumCells) cells and cells with no label are left out. The Operations row names the groups left out.")
     }
 
     // MARK: The Library panel's rows
@@ -320,7 +320,7 @@ final class RNASeqPseudobulkPaneTests: XCTestCase {
         }
         let labels = try counts(try pseudobulkState(selection: false), base: baseLabelsTablePane, changed: [e1])
         XCTAssertEqual(labels.base, 80, "labels table, base")
-        XCTAssertEqual(labels.head, 53, "labels table, head: E0 and F are help tags now, and E1 has 17 words")
+        XCTAssertEqual(labels.head, 56, "labels table, head: E0 and F are help tags now, and E1 has 20 words")
         let importPane = try counts(try importState(), base: baseImportPane)
         XCTAssertEqual(importPane.head, importPane.base, "Import Embedding, no word moved")
         let export = try counts(try exportState(), base: baseExportPane)
