@@ -190,8 +190,8 @@ extension ExecutorRunAdoption {
                 "pipeline.route",
                 "The samples \(first.plan.sample.sampleName) and \(other.plan.sample.sampleName) were planned with two alignment "
                     + "scorings, \(one) and \(two), so salmon weighed the alignments of \(withModel.plan.sample.sampleName) with its "
-                    + "error model and those of \(without.plan.sample.sampleName) without it. One result holds one route, so adopt "
-                    + "them as two batches."
+                    + "error model and those of \(without.plan.sample.sampleName) without it. One result holds one route, "
+                    + twoBatches("plan the samples again with one route")
             )
         }
         for (run, state) in zip(runs, duplicates).dropFirst() {
@@ -200,24 +200,33 @@ extension ExecutorRunAdoption {
                 throw refusal(
                     "pipeline.route",
                     "The samples \(one) and \(other) differ in duplicates: \(first.route.settings["duplicates"] ?? "none") and "
-                        + "\(run.route.settings["duplicates"] ?? "none"). One result holds samples of one duplicates state, so adopt them as two batches."
+                        + "\(run.route.settings["duplicates"] ?? "none"). One result holds samples of one duplicates state, "
+                        + twoBatches("import the reads again with one recipe")
                 )
             }
             if run.pipeline.referenceSet != first.pipeline.referenceSet {
                 throw refusal(
                     "pipeline.referenceSet",
                     "The samples \(one) and \(other) name two reference sets, \(first.pipeline.referenceSet.id) and "
-                        + "\(run.pipeline.referenceSet.id). One result holds one set, so adopt them as two batches."
+                        + "\(run.pipeline.referenceSet.id). One result holds one set, "
+                        + twoBatches("plan the samples again against one reference set")
                 )
             }
             if let key = differingKey(first.route, run.route) {
                 throw refusal(
                     "pipeline.route",
                     "The samples \(one) and \(other) were planned with two routes, which differ in \(key). One result "
-                        + "holds one route, so adopt them as two batches."
+                        + "holds one route, "
+                        + twoBatches("plan the samples again with one route")
                 )
             }
         }
+    }
+
+    /// What a refusal of a batch of mixed state ends with: the two batches adopt apart, each exports by itself, and `step`
+    /// gives one table, since the export joins no two routes and no two sets (ADOPT-MIXED-STATE-WORDS-NO-ONE-TABLE).
+    static func twoBatches(_ step: String) -> String {
+        "so adopt them as two batches, and each batch exports by itself. To get one table, \(step)."
     }
 
     /// The first key in which two routes differ, or nil for one route.

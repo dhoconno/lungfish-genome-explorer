@@ -79,7 +79,8 @@ extension ExecutorRunAdoption {
                 throw refusal(
                     "pipeline.referenceSet",
                     "The samples \(one) and \(other) name two reference sets, \(first.pipeline.referenceSet.id) and "
-                        + "\(run.pipeline.referenceSet.id). One result holds one set, so adopt them as two batches."
+                        + "\(run.pipeline.referenceSet.id). One result holds one set, "
+                        + twoBatches("plan the samples again against one reference set")
                 )
             }
             let keys = Set(first.route.settings.keys).union(run.route.settings.keys).sorted()
@@ -89,7 +90,8 @@ extension ExecutorRunAdoption {
                 throw refusal(
                     "pipeline.route",
                     "The samples \(one) and \(other) were planned with two routes, which differ in \(differs). One result "
-                        + "holds one route, so adopt them as two batches."
+                        + "holds one route, "
+                        + twoBatches("plan the samples again with one route")
                 )
             }
         }
