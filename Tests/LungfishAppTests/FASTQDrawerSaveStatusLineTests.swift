@@ -50,6 +50,36 @@ final class FASTQDrawerSaveStatusLineTests: XCTestCase {
         XCTAssertTrue(status.hasPrefix("Not saved."), "a Save with no edit that could not write did not say so: \(status)")
     }
 
+    /// FASTQ-DRAWER-SAVE-LABEL-NO-SUCCESS-PIN. The common path: the person types, presses Save on a dataset that can be
+    /// written, and the line says it saved. Only the failing press was pinned, so a write that left the edit waiting
+    /// would have said "Not saved" here with no test red.
+    func testASaveThatWritesSaysItSaved() async throws {
+        let harness = try ViewSwitchWindowHarness()
+        defer { harness.close() }
+        let viewer = harness.split.viewerController!
+        let dataset = try await fastq(savedSampleName: "Saved name")
+        var refused: [NSAlert] = []
+        let present = ViewerViewController.presentUnkeptFASTQDrawerEdit
+        ViewerViewController.presentUnkeptFASTQDrawerEdit = { alert, _ in refused.append(alert) }
+        defer { ViewerViewController.presentUnkeptFASTQDrawerEdit = present }
+
+        try show(dataset, in: viewer)
+        viewer.toggleFASTQMetadataDrawer()
+        let drawer = try XCTUnwrap(viewer.fastqMetadataDrawerView, "the drawer did not open")
+        let table = try XCTUnwrap(
+            Self.views(in: drawer).compactMap { $0 as? NSTableView }.first { $0.tableColumn(withIdentifier: .init("sampleName")) != nil },
+            "the drawer has no sample table"
+        )
+        drawer.tableView(table, setObjectValue: "Typed name", for: table.tableColumn(withIdentifier: .init("sampleName")), row: 0)
+        try XCTUnwrap(Self.button(sending: "saveClicked:", in: drawer), "the drawer has no Save").performClick(nil)
+
+        XCTAssertEqual(FASTQMetadataStore.load(for: dataset)?.demultiplexMetadata?.sampleAssignments.first?.sampleName, "Typed name",
+                       "Precondition: Save wrote the typed name")
+        XCTAssertEqual(refused.map(\.messageText), [], "a Save that wrote gave a refusal sheet")
+        XCTAssertEqual(Self.statusLine(of: drawer), "Saved with this dataset. Demultiplex\u{2026} runs it.",
+                       "a Save that wrote did not say it saved")
+    }
+
     // MARK: - Fixture
 
     /// A FASTQ bundle with cached statistics and one saved sample row.
