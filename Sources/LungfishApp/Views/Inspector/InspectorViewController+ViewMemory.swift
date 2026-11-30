@@ -139,8 +139,20 @@ extension InspectorViewModel {
         visit.item = item
         visit.key = visit.store.key(for: InspectorViewMemoryVisit.inspectorItem(of: item))
         visit.read = true
-        // A pick made first stays, and is kept now (LESSONS 1).
-        guard !visit.changedBeforeRead else { return keepViewMemory() }
+        // A pick made first stays, and is kept now (LESSONS 1). The disclosure and the subsection the person left at
+        // the visit's defaults take the item's kept ones first, so the pick is the only change
+        // (INSP-TAB-PICK-BEFORE-READ-WIPES-DISCLOSURE).
+        guard !visit.changedBeforeRead else {
+            if let key = visit.key,
+               case .view(let kept, _, _) = visit.store.restorable(InspectorViewMemory.self, for: key, folder: item.folder) {
+                let start = InspectorViewMemory.start
+                if shownSamplesExpanded == start.samplesExpanded { shownSamplesExpanded = kept.samplesExpanded }
+                if shownReadStyleSubsection.rawValue == start.readStyleSubsection {
+                    shownReadStyleSubsection = ReadStyleViewSubsection(rawValue: kept.readStyleSubsection) ?? .alignment
+                }
+            }
+            return keepViewMemory()
+        }
         // The view kept under the key read last already shows (INSP-KEPT-TAB-LANDS-AFTER-READ-FLICKER).
         guard visit.key != visit.earlierKey else { return }
         applyKeptView(under: visit.key, of: item, in: visit.store)
