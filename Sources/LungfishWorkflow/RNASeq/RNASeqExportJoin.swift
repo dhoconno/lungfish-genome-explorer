@@ -123,9 +123,10 @@ public struct RNASeqExportJoin: Sendable {
         }
         let unrecorded = results.filter { $0.manifest.referenceSet == nil }
         if !unrecorded.isEmpty {
-            // LGE did not count the reads of an import, so counting them again is no advice for it. One import of their files
-            // checks them as one route (RNASEQ-IMPORTS-NEVER-JOIN).
-            let advice = unrecorded.allSatisfy { $0.manifest.origin.kind == .imported }
+            // LGE did not count the reads of an import, so counting them again is no advice for it. When every result of the
+            // join is an import, one import of all their files checks them as one route. A join that holds a result LGE
+            // counted keeps the advice to count the reads again (RNASEQ-IMPORTS-NEVER-JOIN).
+            let advice = results.allSatisfy { $0.manifest.origin.kind == .imported }
                 ? "import their files together in one import, which checks them as one route"
                 : "count the reads again with LGE against a reference set"
             throw RNASeqExportRefusal(
