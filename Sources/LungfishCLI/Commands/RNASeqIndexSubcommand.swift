@@ -88,6 +88,7 @@ extension RNASeqCommand {
                     words = "\(tool) is not installed. Install the RNA-Seq Analysis pack on the Packs tab of Plugin Manager."
                 }
                 FileHandle.standardError.write(Data("Error: \(words)\n".utf8))
+                if case .toolNotFound = error { throw CLIExitCode.dependency.exitCode }
                 throw CLIExitCode.inputError.exitCode
             }
         }

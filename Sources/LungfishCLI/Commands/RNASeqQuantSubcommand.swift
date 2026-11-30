@@ -121,8 +121,11 @@ extension RNASeqCommand {
             case .failure(let error):
                 FileHandle.standardError.write(Data("Error: \(error.localizedDescription)\n".utf8))
                 switch error {
-                case is SalmonQuantError, is SalmonIndexError, is RunFitError: throw CLIExitCode.inputError.exitCode
-                default: throw CLIExitCode.failure.exitCode
+                case is SalmonQuantError, is SalmonIndexError, is RunFitError, is ReferenceSetError:
+                    throw CLIExitCode.inputError.exitCode
+                default:
+                    if case .toolNotFound? = error as? NativeToolError { throw CLIExitCode.dependency.exitCode }
+                    throw CLIExitCode.failure.exitCode
                 }
             }
         }
