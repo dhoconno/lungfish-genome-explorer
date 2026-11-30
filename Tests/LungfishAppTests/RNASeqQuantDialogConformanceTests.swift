@@ -16,7 +16,7 @@
 //    starts `lungfish-cli rnaseq quant `, and side C' replays it as one line.
 // 2. `source/A_1/quant.sf` and the two count tables are byte for byte the same on the three sides.
 // 3. The result is a bundle, so the harness compares every file under root A against root C, and under root C against root C', as
-//    a `.bundle` through `OutputEquivalence`. The masks are the standard policy and the four of `MaskPolicy.rnaSeqQuant`
+//    a `.bundle` through `OutputEquivalence`. The masks are the standard policy, which holds the four masks of Mask M-7
 //    (RNASeqQuantParityMasks.swift, each held by RNASeqQuantParityMaskTests), and no difference is declared. A difference that no
 //    mask of the Masks row of docs/contracts/CLI-EQUIVALENCE.md covers fails the case and is a finding in the lane report.
 //
@@ -83,7 +83,7 @@ final class RNASeqQuantDialogConformanceTests: XCTestCase {
             ["LUNGFISH_STORAGE_ROOT": seed.storage.path, "LUNGFISH_CONDA_ROOT": conda.path]
         }
         let harness = RouteParityHarness(
-            cliBinary: cli, kind: .bundle, masks: .rnaSeqQuant, replayTimeout: .seconds(300), environment: environment)
+            cliBinary: cli, kind: .bundle, masks: .standard, replayTimeout: .seconds(300), environment: environment)
         // Each case root sits five folders below the temporary folder, since a record's sidecar search lists each input's folder and
         // four above it.
         let caseRoot = scratch.appendingPathComponent("cases/of/the/rnaseq-quant-dialog", isDirectory: true)

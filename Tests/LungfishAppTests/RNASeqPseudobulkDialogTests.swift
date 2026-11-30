@@ -364,8 +364,7 @@ final class RNASeqPseudobulkDialogParityReplayTests: XCTestCase {
     func testTheRowsRunEqualsTheRunOfAScriptAndTheCommandItShowsReplaysToTheSame() async throws {
         // The new result's manifest holds the date the command ran, which the Masks row of `docs/contracts/CLI-EQUIVALENCE.md`
         // masks, and the quant case's mask of that one key serves here.
-        var masks = OutputEquivalence.MaskPolicy.standard
-        masks.payloads.append(OutputEquivalence.Masks.quantResultCreatedAt)
+        let masks = OutputEquivalence.MaskPolicy.standard
         let harness = RouteParityHarness(cliBinary: cli, kind: .bundle, masks: masks, replayTimeout: .seconds(120))
         let caseRoot = scratch.appendingPathComponent("cases/of/the/rnaseq-pseudobulk-dialog", isDirectory: true)
         let result = try await harness.assertParity(
@@ -488,8 +487,7 @@ final class RNASeqPseudobulkDialogParityReplayTests: XCTestCase {
     }
 
     func testTheImportRowsRunEqualsTheRunOfAScriptAndTheCommandItShowsReplaysToTheSame() async throws {
-        var masks = OutputEquivalence.MaskPolicy.standard
-        masks.payloads.append(OutputEquivalence.Masks.quantResultCreatedAt)
+        let masks = OutputEquivalence.MaskPolicy.standard
         let harness = RouteParityHarness(cliBinary: cli, kind: .bundle, masks: masks, replayTimeout: .seconds(120))
         let caseRoot = scratch.appendingPathComponent("cases/of/the/rnaseq-cell-map-import", isDirectory: true)
         let result = try await harness.assertParity(

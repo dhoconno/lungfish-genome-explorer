@@ -410,8 +410,8 @@ final class CLIImportRunnerTests: XCTestCase {
     }
 
     /// The parity cases compare whole folders, so this runs the comparison itself on two folders that differ in the clock
-    /// alone. The standard masks leave it, the policy of the parity cases hides it, and a changed name still differs.
-    func testTheRNASeqParityPolicyHidesTheClockAndNoOtherDifference() throws {
+    /// alone. The standard masks hide it (Mask M-7 of the contract), and a changed name still differs.
+    func testTheStandardPolicyHidesTheRNASeqClockAndNoOtherDifference() throws {
         let root = try makeTemporaryDirectory()
         func side(_ folder: String, _ text: String) throws -> URL {
             let side = root.appendingPathComponent(folder, isDirectory: true)
@@ -424,18 +424,11 @@ final class CLIImportRunnerTests: XCTestCase {
         let b = try side("b", Self.rnaSeqResultText(createdAt: "2026-11-18T18:49:01Z"))
         let renamed = try side("c", Self.rnaSeqResultText(name: "another", createdAt: "2026-11-18T18:49:01Z"))
 
-        XCTAssertFalse(try OutputEquivalence.differences(a, b, kind: .bundle).isEmpty, "the standard masks leave the second as it is")
-        XCTAssertEqual(try OutputEquivalence.differences(a, b, kind: .bundle, masks: .rnaSeqImport), [])
+        XCTAssertEqual(try OutputEquivalence.differences(a, b, kind: .bundle), [], "the standard masks hide the second")
         XCTAssertFalse(
-            try OutputEquivalence.differences(a, renamed, kind: .bundle, masks: .rnaSeqImport).isEmpty,
-            "a changed name still differs under the parity policy"
+            try OutputEquivalence.differences(a, renamed, kind: .bundle).isEmpty,
+            "a changed name still differs on the standard policy"
         )
-        let standard = OutputEquivalence.MaskPolicy.standard
-        let policy = OutputEquivalence.MaskPolicy.rnaSeqImport
-        XCTAssertEqual(policy.payloads.map(\.name), standard.payloads.map(\.name) + ["rnaSeqResultCreatedAt"])
-        XCTAssertEqual(policy.provenance.map(\.name), standard.provenance.map(\.name))
-        XCTAssertEqual(policy.records.map(\.name), standard.records.map(\.name))
-        XCTAssertEqual(policy.names.map(\.name), standard.names.map(\.name))
     }
 
     /// A refusal of the command reaches the Operations row and the outcome in the command's own words (X5). The
