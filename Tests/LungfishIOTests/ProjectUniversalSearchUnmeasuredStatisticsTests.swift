@@ -117,6 +117,38 @@ final class ProjectUniversalSearchUnmeasuredStatisticsTests: XCTestCase {
         XCTAssertEqual(try datasets(matching: "read_count>=1"), ["FlatQ0", "FlatQ2", "FlatQ3"], "the counts are measured")
     }
 
+    /// A Fluidigm bundle made before the mark existed (2026-11-23) stores the written Mean Q 40, Q20 100% and Q30 100% of
+    /// reads built from sequence counts, which no instrument measured. Its reads carry the counted-read names and an
+    /// all-`I` quality line, the app shows "No quality scores" for it (`FASTQQualityScoreOrigin`), so a search on quality
+    /// leaves it out too, and its counts stay indexed (NEW-19, review W3-7 finding 1). Measured Q40 reads stay.
+    func testSearchOnQualityLeavesOutReadsBuiltFromSequenceCounts() throws {
+        let written = FASTQDatasetStatistics(
+            readCount: 2, baseCount: 8,
+            meanReadLength: 4, minReadLength: 4, maxReadLength: 4,
+            medianReadLength: 4, n50ReadLength: 4,
+            meanQuality: 40, q20Percentage: 100, q30Percentage: 100, gcContent: 0.5,
+            readLengthHistogram: [4: 2], qualityScoreHistogram: [40: 8],
+            perPositionQuality: []
+        )
+        try makeFASTQBundle(
+            name: "Counted", statistics: written,
+            reads: "@u000001;size=3\nACGT\n+\nIIII\n@u000002;size=2\nACGA\n+\nIIII\n"
+        )
+        try makeFASTQBundle(name: "Measured", statistics: Self.oneScore(40))
+
+        let index = try ProjectUniversalSearchIndex(projectURL: projectURL)
+        try index.rebuild()
+        func datasets(matching query: String) throws -> [String] {
+            try index.search(rawQuery: "type:fastq_dataset \(query)", limit: 50)
+                .map { $0.url.deletingPathExtension().lastPathComponent }
+        }
+
+        XCTAssertEqual(try datasets(matching: "mean_quality>=30"), ["Measured"], "the written Q40 is left out")
+        XCTAssertEqual(try datasets(matching: "q20_percentage>=90"), [], "the written Q20 100% is left out")
+        XCTAssertEqual(try datasets(matching: "q30_percentage>=90"), [], "the written Q30 100% is left out")
+        XCTAssertEqual(try datasets(matching: "read_count>=1"), ["Counted", "Measured"], "the counts are measured")
+    }
+
     /// Two reads of 8 bases, every base scored `score`.
     private static func oneScore(_ score: UInt8) -> FASTQDatasetStatistics {
         FASTQDatasetStatistics(
@@ -129,11 +161,13 @@ final class ProjectUniversalSearchUnmeasuredStatisticsTests: XCTestCase {
         )
     }
 
-    private func makeFASTQBundle(name: String, statistics: FASTQDatasetStatistics) throws {
+    private func makeFASTQBundle(
+        name: String, statistics: FASTQDatasetStatistics, reads: String = "@read1\nACGTACGT\n+\nIIIIIIII\n"
+    ) throws {
         let bundleURL = projectURL.appendingPathComponent("\(name).lungfishfastq", isDirectory: true)
         try FileManager.default.createDirectory(at: bundleURL, withIntermediateDirectories: true)
         let fastqURL = bundleURL.appendingPathComponent("reads.fastq")
-        try "@read1\nACGTACGT\n+\nIIIIIIII\n".write(to: fastqURL, atomically: true, encoding: .utf8)
+        try reads.write(to: fastqURL, atomically: true, encoding: .utf8)
         var metadata = PersistedFASTQMetadata()
         metadata.computedStatistics = statistics
         FASTQMetadataStore.save(metadata, for: fastqURL)
