@@ -179,7 +179,8 @@ extension DemultiplexingPipeline {
 
     /// ``requireBarcodesAboveChance(config:adapterFASTA:counts:readsSearched:unassigned:paired:unassignedReadsURL:)`` for a
     /// run that chose `secondaryForm`, whose refusal says the way the column is written is not the cause, since the run
-    /// looked for it both ways (UX-WORDS-2 section 3 (b)). The floor itself is unchanged.
+    /// looked for it both ways (UX-WORDS-2 section 3 (b)). A choice that no row carried, too few reads to tell the form,
+    /// gives the plain refusal (DEMUX-FORM-NOT-THE-CAUSE-NO-VOTES, BIO-a L2). The floor itself is unchanged.
     func requireBarcodesAboveChance(
         config: DemultiplexConfig, adapterFASTA: URL, counts: [String: Int], readsSearched: Int, unassigned: Int,
         paired: Bool, unassignedReadsURL: URL?, secondaryForm: SecondaryFormChoice?
@@ -189,7 +190,7 @@ extension DemultiplexingPipeline {
                 config: config, adapterFASTA: adapterFASTA, counts: counts, readsSearched: readsSearched,
                 unassigned: unassigned, paired: paired, unassignedReadsURL: unassignedReadsURL
             )
-        } catch DemultiplexError.noBarcodeAboveChance(let kitName, _) where secondaryForm != nil {
+        } catch DemultiplexError.noBarcodeAboveChance(let kitName, _) where (secondaryForm?.rowsCarrying ?? 0) > 0 {
             throw DemultiplexError.noBarcodeAboveChance(kitName: kitName, readsSecondaryBothWays: true)
         }
     }

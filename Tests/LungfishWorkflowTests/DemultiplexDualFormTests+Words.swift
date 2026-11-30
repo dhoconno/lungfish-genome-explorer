@@ -22,10 +22,16 @@ extension DemultiplexDualFormTests {
         var bases = Bases()
         let reads: [Read] = (0..<40).map { ("none|\($0)", bases.next(76)) }
         let (words, published) = try await refusal(Self.threePairs, reads)
-        XCTAssertEqual(words, causes + " The run looked for the secondary sequence of each row both as written and reverse "
-                       + "complemented, so the way the secondary sequences are written is not the cause. If your barcodes "
-                       + "sit some bases in from the read ends, set 5' Distance and 3' Distance to that many bases (on the "
-                       + "command line, --max-distance-5prime and --max-distance-3prime)." + steps)
+        // The 40 random reads carry no pair, so no row carried a form (rowsCarrying 0) and the run gives the plain refusal
+        // (DEMUX-FORM-NOT-THE-CAUSE-NO-VOTES, BIO-a L2). A choice that a row carried adds the sentence pinned below.
+        XCTAssertEqual(words, causes + steps)
+        XCTAssertEqual(
+            DemultiplexError.noBarcodeAboveChance(kitName: "K", readsSecondaryBothWays: true).errorDescription,
+            causes + " The run looked for the secondary sequence of each row both as written and reverse "
+                + "complemented, so the way the secondary sequences are written is not the cause. If your barcodes "
+                + "sit some bases in from the read ends, set 5' Distance and 3' Distance to that many bases (on the "
+                + "command line, --max-distance-5prime and --max-distance-3prime)." + steps
+        )
         XCTAssertFalse(published)
         assertProse(words, "noBarcodeAboveChance on this route")
         XCTAssertEqual(DemultiplexError.noBarcodeAboveChance(kitName: "K").errorDescription, causes + steps,
