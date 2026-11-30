@@ -543,9 +543,13 @@ public enum FASTQIngestionService {
         bundleURL: URL,
         metadataURL: URL
     ) throws {
-        guard let existingEnvelope = try ProvenanceEnvelopeReader.load(from: bundleURL) else {
+        // The reading says whether the reader dated an older record that holds no date. That date is not written back.
+        guard let existingReading = try ProvenanceEnvelopeReader.read(
+            fromSidecar: bundleURL.appendingPathComponent(ProvenanceRecorder.provenanceFilename)
+        ) else {
             throw FASTQSampleSheetMetadataProvenanceError.missingBundleProvenance(bundleURL.path)
         }
+        let existingEnvelope = existingReading.envelope
 
         let metadataClock = ProvenanceRunClock()
         let metadataDescriptor = try ProvenanceFileDescriptor.file(url: metadataURL, format: .text, role: .output)
@@ -588,6 +592,9 @@ public enum FASTQIngestionService {
         } ?? metadataDescriptor
 
         let mergedEnvelope = existingEnvelope.with {
+            if existingReading.createdAtWasInvented {
+                $0.createdAt = metadataClock.startedAt
+            }
             $0.options = options
             $0.files = files
             $0.output = output

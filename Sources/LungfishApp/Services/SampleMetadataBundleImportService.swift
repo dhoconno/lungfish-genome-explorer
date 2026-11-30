@@ -286,9 +286,13 @@ struct SampleMetadataEditPersistenceService {
         bundleURL: URL
     ) throws {
         let editClock = ProvenanceRunClock()
-        guard let existingEnvelope = try ProvenanceEnvelopeReader.load(from: bundleURL) else {
+        // The reading says whether the reader dated an older record that holds no date. That date is not written back.
+        guard let existingReading = try ProvenanceEnvelopeReader.read(
+            fromSidecar: bundleURL.appendingPathComponent(ProvenanceRecorder.provenanceFilename)
+        ) else {
             throw SampleMetadataEditPersistenceError.missingCanonicalProvenance(bundleURL.path)
         }
+        let existingEnvelope = existingReading.envelope
         let metadataURL = bundleURL.appendingPathComponent("metadata/sample_metadata.tsv")
         guard fileManager.fileExists(atPath: metadataURL.path) else {
             throw SampleMetadataEditPersistenceError.missingImportedMetadata(metadataURL.path)
@@ -381,6 +385,9 @@ struct SampleMetadataEditPersistenceService {
                 ]) { _, rhs in rhs }
             )
             let updatedEnvelope = existingEnvelope.with { copy in
+                if existingReading.createdAtWasInvented {
+                    copy.createdAt = editClock.startedAt
+                }
                 copy.options = updatedOptions
                 copy.files = deduplicatedPreferringLast(existingEnvelope.files + inputs + [output])
                 copy.output = existingEnvelope.output.map {
