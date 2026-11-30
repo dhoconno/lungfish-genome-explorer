@@ -28,12 +28,18 @@ private final class SliderFocusModel: ObservableObject {
 /// The slider field beside a second text field that can take its focus.
 private struct HostedSliderField: View {
     @ObservedObject var model: SliderFocusModel
+    var inline = false
     @FocusState private var otherFocused: Bool
     @State private var otherText = ""
 
     var body: some View {
         VStack(spacing: 8) {
-            NumericSliderField("Track Height", value: $model.value, in: 5...100, step: 1, suffix: "pt")
+            if inline {
+                InlineNumericSliderField(
+                    accessibilityTitle: "Track Height", value: $model.value, in: 5...100, step: 1, suffix: "pt")
+            } else {
+                NumericSliderField("Track Height", value: $model.value, in: 5...100, step: 1, suffix: "pt")
+            }
             TextField("Other", text: $otherText)
                 .focused($otherFocused)
         }
@@ -66,8 +72,8 @@ final class NumericSliderFieldFocusTests: XCTestCase {
     }
 
     /// Hosts the field in a window and returns its text field once SwiftUI has drawn it, the one that shows `text`.
-    private func host(_ model: SliderFocusModel, fieldShowing text: String) throws -> NSTextField {
-        let hosting = NSHostingView(rootView: HostedSliderField(model: model))
+    private func host(_ model: SliderFocusModel, fieldShowing text: String, inline: Bool = false) throws -> NSTextField {
+        let hosting = NSHostingView(rootView: HostedSliderField(model: model, inline: inline))
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 344, height: 120), styleMask: [.titled], backing: .buffered,
             defer: false)
@@ -138,6 +144,37 @@ final class NumericSliderFieldFocusTests: XCTestCase {
                       "focus moved to the second field, so the slider field lost it")
 
         XCTAssertEqual(model.value, 20, "the focus loss does not write the field's old text back over the reset")
+        XCTAssertEqual(shownText(field), "20")
+    }
+
+    // The single-row variant has the same two paths (W5-3 review SF1), so the same two tests run on it.
+
+    func testAValueWrittenWhileTheInlineFieldHasFocusShowsAtOnce() throws {
+        let model = SliderFocusModel(value: 35)
+        let field = try host(model, fieldShowing: "35", inline: true)
+        enter(field, model: model)
+
+        // Reset to Defaults writes the default into the binding while the field keeps focus.
+        model.value = 20
+
+        XCTAssertTrue(waitUntilOnRunLoop(budget: .standard) { self.shownText(field) == "20" },
+                      "the inline field shows the reset value 20, found \"\(shownText(field))\"")
+    }
+
+    func testAResetWhileTheInlineFieldHasFocusIsNotWrittenBackWhenFocusLeaves() throws {
+        let model = SliderFocusModel(value: 35)
+        let field = try host(model, fieldShowing: "35", inline: true)
+        enter(field, model: model)
+
+        model.value = 20
+        XCTAssertTrue(waitUntilOnRunLoop(budget: .standard) { model.drawnValue == 20 },
+                      "the host drew the reset value")
+
+        model.moveFocusAway = true
+        XCTAssertTrue(waitUntilOnRunLoop(budget: .standard) { model.otherFieldHasFocus },
+                      "focus moved to the second field, so the inline field lost it")
+
+        XCTAssertEqual(model.value, 20, "the focus loss does not write the inline field's old text back over the reset")
         XCTAssertEqual(shownText(field), "20")
     }
 }
