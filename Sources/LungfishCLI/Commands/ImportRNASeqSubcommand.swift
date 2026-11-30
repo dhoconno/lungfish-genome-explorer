@@ -231,12 +231,14 @@ extension ImportCommand.RNASeqSubcommand {
             let transcripts = try SalmonQuantFolderReader.transcriptCounts(ordered)
             var counts = [RNASeqResultWriter.CountInput(rows: .transcript, column: .default, unit: .estimated, table: transcripts)]
             var features = transcripts.rows.map(\.id)
-            if let tx2gene {
-                let genes = try SalmonQuantFolderReader.geneCounts(ordered, tx2gene: try SalmonTx2Gene.read(tx2gene))
+            let table = try tx2gene.map(SalmonTx2Gene.read)
+            if let table {
+                let genes = try SalmonQuantFolderReader.geneCounts(ordered, tx2gene: table)
                 counts.insert(.init(rows: .gene, column: .default, unit: .estimated, table: genes), at: 0)
                 features = genes.rows.map(\.id)
             }
-            let route = try SalmonQuantFolderReader.route(ordered, tx2geneName: tx2gene?.lastPathComponent)
+            let route = try SalmonQuantFolderReader.route(
+                ordered, tx2geneName: tx2gene?.lastPathComponent, versionFree: table?.versionFreeMatches(transcripts.rows.map(\.id)) ?? [])
             let request = RNASeqResultWriter.Request(
                 name: name, modality: .bulk,
                 origin: .init(kind: .imported, tool: SalmonQuantFolderReader.tool, toolVersion: route.toolVersion),

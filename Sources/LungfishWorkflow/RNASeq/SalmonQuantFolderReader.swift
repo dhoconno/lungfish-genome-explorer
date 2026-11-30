@@ -79,6 +79,11 @@ public struct SalmonTx2Gene: Sendable, Equatable {
         geneByTranscript[transcript] ?? geneByUnversioned[Self.unversioned(transcript)]
     }
 
+    /// The ids of `ids` that take their gene only through the match without the version, in the order given.
+    public func versionFreeMatches(_ ids: [String]) -> [String] {
+        ids.filter { geneByTranscript[$0] == nil && geneByUnversioned[Self.unversioned($0)] != nil }
+    }
+
     static func unversioned(_ id: String) -> String {
         guard let dot = id.lastIndex(of: "."), dot != id.startIndex else { return id }
         let version = id[id.index(after: dot)...]
@@ -364,7 +369,10 @@ public enum SalmonQuantFolderReader {
     /// route). `num_bootstraps` changes no NumReads and stays out. The
     /// type salmon detected is no key: it stays each sample's `library_type` column, and `libraryType` lists the types
     /// stated, which LGE's own runs record as `detectedLibraryType`.
-    public static func route(_ folders: [SalmonQuantFolder], tx2geneName: String?) throws -> RNASeqResultManifest.Route {
+    /// `versionFree` lists the transcripts that took their gene without the version, which the gene-sum line counts.
+    public static func route(
+        _ folders: [SalmonQuantFolder], tx2geneName: String?, versionFree: [String] = []
+    ) throws -> RNASeqResultManifest.Route {
         func one(_ label: String, _ value: (SalmonQuantFolder.Quality) -> String?) throws -> String {
             let values = Set(folders.map { value($0.quality) ?? RNASeqImportFacts.notRecorded })
             guard values.count <= 1 else { throw RNASeqImportError.routesDiffer(label) }
@@ -388,7 +396,16 @@ public enum SalmonQuantFolderReader {
             "posBiasCorrect": try one("position bias correction") { $0.posBiasCorrect.map { "\($0)" } },
             "counts": "NumReads",
         ]
-        if let tx2geneName { settings["geneSums"] = "NumReads summed by gene through \(tx2geneName)" }
+        if let tx2geneName {
+            let names = versionFree.prefix(5).joined(separator: ", ")
+            let matched = switch versionFree.count {
+            case 0: ""
+            case 1: "; 1 transcript matched without its version: \(names)"
+            case 2...5: "; \(versionFree.count) transcripts matched without their versions: \(names)"
+            default: "; \(versionFree.count) transcripts matched without their versions, such as \(names)"
+            }
+            settings["geneSums"] = "NumReads summed by gene through \(tx2geneName)" + matched
+        }
         if strand == "A", let warning = strandWarning(folders) { settings["libraryStrandWarning"] = warning }
         return .init(id: "imported-salmon", tool: tool, toolVersion: version, settings: settings)
     }
