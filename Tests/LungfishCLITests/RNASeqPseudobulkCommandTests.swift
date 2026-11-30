@@ -114,6 +114,24 @@ final class RNASeqPseudobulkCommandTests: XCTestCase {
         XCTAssertEqual(try RNASeqResultBundle.loadManifest(from: result).modality, .singleCell)
     }
 
+    /// W10-7 review SF-1: an `--output` name that the sample sanitizer would change is refused by the writer with
+    /// `RNASeqResultWriterError`, which `rnaseq cell-map` and adopt exit as an input error. This command left that error out
+    /// of its input list, so the same refusal exited as a workflow error. Nothing new stays in the folder, not even a stage.
+    func testARefusedOutputNameExitsAsAnInputError() async throws {
+        let result = try Self.makeSingleCellResult(in: root)
+        let analyses = root.appendingPathComponent("Analyses", isDirectory: true)
+        let before = try FileManager.default.contentsOfDirectory(atPath: analyses.path).sorted()
+        let out = output("a:b")
+        do {
+            try await RNASeqPseudobulkSubcommand.parse(arguments(result, output: out)).run()
+            XCTFail("a name the sample rule would change was written")
+        } catch let code as ExitCode {
+            XCTAssertEqual(code, CLIExitCode.inputError.exitCode)
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: out.path))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: analyses.path).sorted(), before)
+    }
+
     /// `rnaseq export` of the new result writes its table as `counts.tsv`, with no export file changed by this lane.
     func testTheExportOfThePseudobulkResultWritesItsTableAsCounts() async throws {
         let out = output("pb1")

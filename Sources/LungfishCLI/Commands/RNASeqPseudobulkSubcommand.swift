@@ -72,7 +72,7 @@ struct RNASeqPseudobulkSubcommand: AsyncParsableCommand {
             printHumanLine(words, eventsOn: eventsOn)
             if isCancel { throw CLIExitCode.cancelled.exitCode }
             let isInput = error is RNASeqPseudobulkRefusal || error is RNASeqResultError || error is RNASeqCellMapError
-                || error is RNASeqCellMapSelectRefusal || error is ValidationError
+                || error is RNASeqCellMapSelectRefusal || error is ValidationError || error is RNASeqResultWriterError
             throw (isInput ? CLIExitCode.inputError : CLIExitCode.workflowError).exitCode
         }
     }
