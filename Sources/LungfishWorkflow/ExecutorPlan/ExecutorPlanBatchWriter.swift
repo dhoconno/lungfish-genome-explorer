@@ -375,7 +375,7 @@ package enum ExecutorPlanBatchWriter {
         _ jobs: [ExecutorPlanBatchJob], image: ExecutorPlanImageRecord, layout: ExecutorPlanStagingLayout,
         requirements: String? = nil, into folder: URL
     ) throws -> ExecutorPlanBatch {
-        let names = try checkJobs(jobs, image: image, layout: layout, requirements: requirements)
+        let names = try checkJobs(jobs, image: image, layout: layout, requirements: requirements, planFolder: folder)
         let fileManager = FileManager.default
         guard !fileManager.fileExists(atPath: folder.path) else {
             throw ExecutorPlanError(field: "folder", reason: "The plan folder \(folder.lastPathComponent) already exists, so name a new folder or remove this one.")
@@ -412,7 +412,7 @@ package enum ExecutorPlanBatchWriter {
 
     /// The refusals of a schema 2 batch before anything is written, and each job's folder name.
     private static func checkJobs(
-        _ jobs: [ExecutorPlanBatchJob], image: ExecutorPlanImageRecord, layout: ExecutorPlanStagingLayout, requirements: String?
+        _ jobs: [ExecutorPlanBatchJob], image: ExecutorPlanImageRecord, layout: ExecutorPlanStagingLayout, requirements: String?, planFolder: URL? = nil
     ) throws -> [String] {
         try checkLayout(layout)
         try checkRequirements(requirements)
@@ -457,18 +457,22 @@ package enum ExecutorPlanBatchWriter {
                 }
             }
         }
-        try checkReferenceSources(of: jobs[0])
+        try checkReferenceSources(of: jobs[0], planFolder: planFolder)
         return try folderNames(forSamples: jobs.map(\.submit.sampleName))
     }
 
     /// Refuses a reference file on the Mac that is not the file its entry pins. A plan takes the digest of a set's file from the
     /// set's manifest, so a file changed since the set was built would reach the node as a file its job refuses at the
     /// transfer (STAR-PLAN-GENES-GTF-NOT-HASHED-AT-WRITE). Only the first job's files are read, since the jobs of a batch pin the
-    /// same ones. An index file has no Mac file here, and its digest was read when the earlier run was adopted.
-    private static func checkReferenceSources(of job: ExecutorPlanBatchJob) throws {
+    /// same ones. An index file has no Mac file here, and its digest was read when the earlier run was adopted. A file inside
+    /// `planFolder`, which the write makes new, is one the command writes after the batch, as `rnaseq index-plan --tenx-filter`
+    /// writes its filtered GTF from the bytes the plan pinned, so it is not read. A dry run has no folder and reads every file.
+    private static func checkReferenceSources(of job: ExecutorPlanBatchJob, planFolder: URL?) throws {
         let emission = job.emission
+        let inside = planFolder.map { $0.standardizedFileURL.path + "/" }
         for entry in emission.plan.entries where entry.role == .reference && entry.reference?.index == nil {
             guard let url = emission.sources[entry.relativePath] else { continue }
+            if let inside, url.standardizedFileURL.path.hasPrefix(inside) { continue }
             let found = try ExecutorPlanSourceFile.measuring(url)
             guard found.sha256 == entry.sha256, found.size == entry.size else {
                 throw ExecutorPlanError(field: "entries", reason: "The file \(url.path) is not the file the plan of \(job.submit.sampleName) pins as \(entry.relativePath). It has the SHA-256 \(found.sha256), and the plan pins \(entry.sha256), so it changed after its set was built. Put the original file back, or move the set's folder to the Trash, build the set again and write the plan again.")
