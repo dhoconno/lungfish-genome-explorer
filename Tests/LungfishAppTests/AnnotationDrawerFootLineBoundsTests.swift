@@ -166,6 +166,22 @@ final class AnnotationDrawerFootLineBoundsTests: XCTestCase {
         )
     }
 
+    // MARK: - DRAWER-SENTENCE-DUPLICATES-LINE-NOTIN
+
+    /// The drawer's line for a track whose database is missing says the words of `LeftOutTrack.line(notIn:)`, the
+    /// words every route that leaves a track out says, and never a copy of them that can drift. This is a pin and
+    /// passes at the base, since the copy is word for word the same.
+    func testTheTrackLineOfAnUnreadableDatabaseIsTheSentenceOfLeftOutTrack() {
+        let track = AnnotationTrackInfo(
+            id: "genes", name: "Genes", path: "annotations/genes.bb", databasePath: "annotations/genes.db"
+        )
+        let shared = AnnotationDatabase.LeftOutTrack(id: "genes", name: "Genes").line(notIn: "table")
+        XCTAssertEqual(AnnotationDrawerIndexHandoff.trackNotInTableLine(track), shared)
+        XCTAssertEqual(
+            shared, "Genes: its annotation database is missing or cannot be read, so its annotations are not in this table."
+        )
+    }
+
     // MARK: - Reads
 
     private static func footLabel(of drawer: AnnotationTableDrawerView) -> NSTextField? {
