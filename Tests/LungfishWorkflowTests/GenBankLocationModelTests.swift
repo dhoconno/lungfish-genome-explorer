@@ -330,6 +330,19 @@ final class GenBankLocationModelTests: XCTestCase {
         }
     }
 
+    /// The strict read that convert, download and open use stops with the refusal's words, never a trap.
+    func testAStrictReadStopsWithTheRefusalsWordsNotATrap() throws {
+        let reversed = try writeRecord("16..5", key: "gene", circular: false)
+        XCTAssertThrowsError(try GenBankReader(url: reversed).readAllSync()) {
+            XCTAssertEqual($0.localizedDescription, Self.reversedWords("16..5"))
+        }
+        let remote = try writeRecord("join(AB123456.1:1..5,7..9)", key: "CDS", circular: false)
+        XCTAssertThrowsError(try GenBankReader(url: remote).readAllSync()) {
+            XCTAssertEqual($0.localizedDescription,
+                "The location AB123456.1:1..5 names bases in another record (AB123456.1), which LGE does not read.")
+        }
+    }
+
     // MARK: - X1-5: the GFF3 writer and the annotation database
 
     /// STR-LANDING 7: the GFF3 rows of the minus CDS `complement(join(16..20,1..6))` with `/codon_start=2`, in stored
