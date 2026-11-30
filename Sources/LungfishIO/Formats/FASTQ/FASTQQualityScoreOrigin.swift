@@ -72,13 +72,14 @@ package enum FASTQQualityScoreOrigin {
     }
 
     /// True when at least one record is read and each of the first 64 records has a first name token that begins
-    /// `u`, six or more digits, `;size=` and a digit, and a quality line of one or more `I` and nothing else. Plain or
-    /// gzip, the same line reader the FASTQ reader uses. A file that cannot be read, an empty file and a file that is not
-    /// FASTQ give false.
+    /// `u`, six or more digits, `;size=` and a digit, and a quality line of one or more `I` and nothing else (a read of no
+    /// bases has an empty line and counts). Plain or gzip, the same line reader the FASTQ reader uses. A file that cannot
+    /// be read, an empty file and a file that is not FASTQ give false.
     package static func fileHoldsCountedReads(_ file: URL) -> Bool {
         var lineIndex = 0
         var records = 0
         var counted = true
+        var sequenceIsEmpty = false
         do {
             try file.forEachLineAutoDecompressing { line in
                 defer { lineIndex += 1 }
@@ -92,8 +93,10 @@ package enum FASTQQualityScoreOrigin {
                         counted = false
                         throw StopReading()
                     }
+                case 1:
+                    sequenceIsEmpty = line.isEmpty
                 case 3:
-                    guard !line.isEmpty, line.utf8.allSatisfy({ $0 == UInt8(ascii: "I") }) else {
+                    guard line.utf8.allSatisfy({ $0 == UInt8(ascii: "I") }), !line.isEmpty || sequenceIsEmpty else {
                         counted = false
                         throw StopReading()
                     }
