@@ -8,6 +8,7 @@
 // CDS are not joined", by route.
 
 import XCTest
+import LungfishIO
 import LungfishKit
 @testable import LungfishApp
 
