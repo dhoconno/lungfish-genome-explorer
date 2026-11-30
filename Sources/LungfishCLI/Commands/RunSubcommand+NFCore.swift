@@ -398,7 +398,7 @@ extension RunSubcommand {
         let fastpConfig: ViralReconFastpConfig.Written?
         do {
             fastpConfig = try ViralReconFastpConfig.writeIfNeeded(
-                readPairing: pairingDecisions, params: plannedRequest.params,
+                readPairing: pairingDecisions, params: plannedRequest.params, version: plannedRequest.version,
                 launchFolder: launchScratch, stagingRoot: stagingRoot.root
             )
         } catch {
@@ -694,6 +694,11 @@ extension RunSubcommand {
         // the key the single-read trims use. A run whose samples all ran paired has no key.
         if let fastpAdapters {
             parameters["singleReadAdapters"] = fastpAdapters.provenanceValue
+        } else if let line = ViralReconFastpConfig.otherRevisionLine(
+            readPairing: readPairing, params: request.params, version: request.version) {
+            // A run of another revision got no config, and its record holds the line the run printed
+            // (VIRALRECON-SE-ADAPTER-CONFIG-ANY-VERSION).
+            parameters["singleReadAdapters"] = .string(line)
         }
 
         // The run's real window, as the manifest written just before holds it, in place of the moment of writing.

@@ -14,16 +14,50 @@ import LungfishIO
 
 /// The `-c` config that names the adapters of viralrecon's FASTP step for a single-end sample.
 package enum ViralReconFastpConfig {
-    /// The config of a run, written into `launchFolder`, when a row of `readPairing` runs single-end and the run does
-    /// not skip fastp. Nil for a run whose rows all run paired, which launches as it did before, and for Nanopore,
-    /// which has no rows here. `adapters` refuses in words when LGE's list of known adapters is missing.
+    /// Whether `version` resolves to the pinned release 3.0.0, whose FASTP words the config holds. It resolves as
+    /// ``NFCoreSupportedWorkflow/launchEnvironment(forVersion:)`` does. An empty version is the pin's revision, and the
+    /// revision the lock pins is the release the lock records beside it.
+    package static func isPinnedRelease(version: String) -> Bool {
+        let pin = try? NextflowWorkflowDescriptor.viralRecon.resolveBundledPin()
+        let revision = version.isEmpty ? (pin?.revision ?? "") : version
+        let release = pin.map { revision == $0.revision && !$0.releaseVersion.isEmpty ? $0.releaseVersion : revision }
+            ?? revision
+        return release == "3.0.0"
+    }
+
+    /// The one line a run prints and records when a row runs single-end, the run does not skip fastp and `version` is
+    /// not the pinned release. That revision trims with its own FASTP words, which the config would replace, so the
+    /// config is not written. Nil when the run gets the config or needs none.
+    package static func otherRevisionLine(
+        readPairing: [ViralReconReadPairingDecision], params: [String: String], version: String
+    ) -> String? {
+        guard readPairing.contains(where: { !$0.runsPaired }),
+              params["skip_fastp"]?.trimmingCharacters(in: .whitespaces).lowercased() != "true",
+              !isPinnedRelease(version: version) else {
+            return nil
+        }
+        return "Viral Recon \(version) trims its single-end samples with its own FASTP words, "
+            + "and fastp picks the adapter from the reads."
+    }
+
+    /// The config of a run, written into `launchFolder`, when a row of `readPairing` runs single-end, the run does
+    /// not skip fastp and `version` is the pinned release (an empty version is the pin). Nil for a run whose rows all
+    /// run paired, which launches as it did before, and for Nanopore, which has no rows here. For another revision it
+    /// is nil too, and `note` gets ``otherRevisionLine(readPairing:params:version:)``, by default on standard error.
+    /// `adapters` refuses in words when LGE's list of known adapters is missing.
     package static func writeIfNeeded(
         readPairing: [ViralReconReadPairingDecision],
         params: [String: String],
+        version: String = "",
         launchFolder: URL,
         stagingRoot: URL,
-        adapters: () throws -> FastpPairedRunner.SingleReadAdapters = { try .bundled() }
+        adapters: () throws -> FastpPairedRunner.SingleReadAdapters = { try .bundled() },
+        note: (String) -> Void = { FileHandle.standardError.write(Data(($0 + "\n").utf8)) }
     ) throws -> Written? {
+        if let line = otherRevisionLine(readPairing: readPairing, params: params, version: version) {
+            note(line)
+            return nil
+        }
         guard readPairing.contains(where: { !$0.runsPaired }),
               params["skip_fastp"]?.trimmingCharacters(in: .whitespaces).lowercased() != "true" else {
             return nil
