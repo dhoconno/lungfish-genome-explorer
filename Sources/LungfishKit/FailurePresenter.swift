@@ -114,12 +114,13 @@ public enum FailurePresenter {
         show(alert(for: report), in: window, completion: completion)
     }
 
-    /// The one presentation path both presenters share.
+    /// The one presentation path both presenters share. It is public for an App site that builds its own alert, such
+    /// as the FASTQ drawer's unkept-edit sheet, so the App has no `runModal` of its own (X1-9F).
     ///
     /// A completion that opens a sheet of its own, such as the extraction dialog after the left-out alert, runs with
     /// the alert's sheet gone. AppKit calls the end handler while the alert is still the window's attached sheet, and
     /// a dialog opened then is refused (W-32). So the alert is ordered out before the completion runs.
-    static func show(_ alert: NSAlert, in window: NSWindow?, completion: (() -> Void)?) {
+    public static func show(_ alert: NSAlert, in window: NSWindow?, completion: (() -> Void)?) {
         if let window = window ?? NSApp.keyWindow {
             alert.beginSheetModal(for: window) { [weak alert] _ in
                 guard let completion else { return }
