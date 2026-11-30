@@ -165,6 +165,82 @@ final class ViewportHostLineOnOtherSurfacesTests: XCTestCase {
         try assertTheLineShowsBelowTheToolbar(viewer, surface: controller.view, firstRow: nil, name: "NVD")
     }
 
+    /// Lets the run loop take one turn, as the display cycle does between a layout and the next frame. The wait helper
+    /// spins the loop once for a condition that holds on its second check, and sleeps nowhere.
+    private func letTheRunLoopTakeATurn() {
+        var checks = 0
+        waitUntilOnRunLoop { checks += 1; return checks > 1 }
+    }
+
+    /// NVD's summary bar and the line in the window, with the numbers that place the bar, for a failure to quote.
+    private func nvdFirstRow(
+        _ controller: NvdResultViewController, _ viewer: ViewerViewController
+    ) -> (bar: NSRect, line: NSRect?, words: String) {
+        let bar = inWindow(controller.summaryBar)
+        let line = viewer.surfaceHost.resetLine.map(inWindow)
+        let guide = controller.view.convert(controller.view.safeAreaLayoutGuide.frame, to: nil)
+        let words = "the bar spans \(bar.minY) to \(bar.maxY) pt and the line \(line.map { "\($0.minY) to \($0.maxY)" } ?? "is gone")"
+            + ", the controller's view tops out at \(inWindow(controller.view).maxY), its safe-area inset is "
+            + "\(controller.view.safeAreaInsets.top), its guide tops out at \(guide.maxY) and it needs layout: "
+            + "\(controller.view.needsLayout)"
+        return (bar, line, words)
+    }
+
+    /// NVD-LINE-FIRST-ROW-SAFE-AREA-LAG (probe). The summary bar pins its top to the controller's safe-area guide, so it
+    /// must start at the line's bottom on the first layout with the line and on the run-loop turn after it, with no blank
+    /// band under the line and no overlap with it, and below the toolbar again once the line goes (Reset View). The
+    /// window is on screen, as the app's is. A folder that changed draws the line with the install. A kept view draws it
+    /// when the database is in (`NvdSurface.viewMemoryLoadIsPending`), after the surface's first layouts.
+    private func assertNvdsSummaryBarFollowsTheLine(
+        lineAfterTheFirstLayouts: Bool, file: StaticString = #filePath, line: UInt = #line
+    ) throws {
+        let viewer = makeViewer()
+        window.orderFrontRegardless()
+        layOut(viewer)
+        let controller = NvdResultViewController()
+        _ = try viewer.showSurface(.analysis(.nvd), input: controller, as: NvdSurface.self)
+        if lineAfterTheFirstLayouts { layOut(viewer) }
+        viewer.surfaceHost.showResetLine(ViewMemoryWords.viewReset)
+
+        window.layoutIfNeeded()
+        let first = nvdFirstRow(controller, viewer)
+        letTheRunLoopTakeATurn()
+        let next = nvdFirstRow(controller, viewer)
+        window.layoutIfNeeded()
+        let later = nvdFirstRow(controller, viewer)
+        let firstLine = try XCTUnwrap(first.line, "the line shows", file: file, line: line)
+        XCTAssertEqual(first.bar.maxY, firstLine.minY, accuracy: 0.5,
+                       "on its first layout with the line, NVD's summary bar starts at the line's bottom, but \(first.words)",
+                       file: file, line: line)
+        let nextLine = try XCTUnwrap(next.line, "the line still shows", file: file, line: line)
+        XCTAssertEqual(next.bar.maxY, nextLine.minY, accuracy: 0.5,
+                       "after the next run-loop turn, it starts at the line's bottom, but \(next.words), and one layout "
+                       + "later \(later.words)", file: file, line: line)
+
+        viewer.surfaceHost.removeResetLine()
+        window.layoutIfNeeded()
+        let gone = nvdFirstRow(controller, viewer)
+        letTheRunLoopTakeATurn()
+        let goneNext = nvdFirstRow(controller, viewer)
+        window.layoutIfNeeded()
+        let goneLater = nvdFirstRow(controller, viewer)
+        let visible = window.contentLayoutRect
+        XCTAssertEqual(gone.bar.maxY, visible.maxY, accuracy: 0.5,
+                       "once the line goes, the summary bar starts below the toolbar on the first layout, but \(gone.words)",
+                       file: file, line: line)
+        XCTAssertEqual(goneNext.bar.maxY, visible.maxY, accuracy: 0.5,
+                       "and after the next run-loop turn, but \(goneNext.words), and one layout later \(goneLater.words)",
+                       file: file, line: line)
+    }
+
+    func testNvdsSummaryBarFollowsTheLineThatShowsWithTheInstall() throws {
+        try assertNvdsSummaryBarFollowsTheLine(lineAfterTheFirstLayouts: false)
+    }
+
+    func testNvdsSummaryBarFollowsTheLineThatShowsAfterTheFirstLayouts() throws {
+        try assertNvdsSummaryBarFollowsTheLine(lineAfterTheFirstLayouts: true)
+    }
+
     func testTheLineShowsBelowTheToolbarAndCzIdsSummaryBarStartsAtItsBottom() throws {
         let viewer = makeViewer()
         let directory = newFolder("ViewportHostLineCzId")
