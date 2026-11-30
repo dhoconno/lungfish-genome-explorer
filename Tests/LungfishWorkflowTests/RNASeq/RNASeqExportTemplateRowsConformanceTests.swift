@@ -23,6 +23,12 @@ final class RNASeqExportTemplateRowsTests: XCTestCase {
         XCTAssertEqual(reads.count, 3, RNASeqExportTemplates.readBlock)
         for line in reads { XCTAssertTrue(line.contains(#"quote = """#), line) }
     }
+
+    /// RNASEQ-EXPORT-NA-ANIMAL: the three tables keep a cell NA as written, so an animal NA is the animal the Swift check counted.
+    func testTheThreeTablesKeepACellNAAsWritten() {
+        XCTAssertEqual(reads.count, 3, RNASeqExportTemplates.readBlock)
+        for line in reads { XCTAssertTrue(line.contains(#"na.strings = """#), line) }
+    }
 }
 
 final class RNASeqExportTemplateRowsConformanceTests: RNASeqExportTestCase {
@@ -87,5 +93,35 @@ final class RNASeqExportTemplateRowsConformanceTests: RNASeqExportTestCase {
         for line in ["counts 2 4\n", "samples ctrl\"1 ctrl2 treat1 treat2\n", "genes g\"1 g2\n", "not host g2\n"] {
             XCTAssertTrue(run.output.contains(line), "\(line)\(run.output)")
         }
+    }
+
+    /// The R lines that write counts.tsv for the given samples: 200 genes, the first 20 four times higher in the `raised` samples.
+    private func countsLines(_ ids: [String], raised: [Int]) -> String {
+        """
+        set.seed(3)
+        ids <- c(\(ids.map { "\"\($0)\"" }.joined(separator: ", ")))
+        mu <- matrix(100, 200, length(ids))
+        mu[1:20, c(\(raised.map(String.init).joined(separator: ", ")))] <- 400
+        counts <- matrix(rnbinom(length(mu), mu = mu, size = 10), 200, length(ids), dimnames = list(sprintf("g%03d", 1:200), ids))
+        write.table(data.frame(gene_id = rownames(counts), counts, check.names = FALSE), "counts.tsv", sep = "\\t", quote = FALSE, row.names = FALSE)
+
+        """
+    }
+
+    private var genesFile: String { "gene_id\tnot_host\n" + (1...200).map { String(format: "g%03d\tfalse\n", $0) }.joined() }
+
+    /// RNASEQ-EXPORT-NA-ANIMAL (`W3-4.md:162`): R read the animal NA as a missing value, so a pseudobulk export that the Swift check
+    /// passed stopped in R as having no animal. The generated deseq2.R must count NA as an animal, as Swift does, and fit.
+    func testAPseudobulkExportWithAnAnimalNamedNAFitsInR() throws {
+        let settings = RNASeqExportSettings(design: ["group"], contrasts: [.init(factor: "group", numerator: "T", denominator: "B")])
+        let rows = ["B", "T"].flatMap { group in ["NA", "A2", "A3"].map { ["\($0)_\(group)", $0, group] } }
+        XCTAssertNoThrow(try RNASeqExportDesignCheck.checkAnimals(settings, samples: RNASeqExportSampleTable(columns: ["sample_id", "animal", "group"], rows: rows)))
+        let files = ["genes.tsv": genesFile, "samples.tsv": (["sample_id\tanimal\tgroup"] + rows.map { $0.joined(separator: "\t") }).joined(separator: "\n") + "\n"]
+        let script = countsLines(rows.map { $0[0] }, raised: [4, 5, 6]) + RNASeqExportTemplates.deseq2(settings, minimumAnimals: RNASeqExportDesignCheck.minimumAnimals)
+        let run = try runR(script, files: files, name: "na-animal")
+        print("R NA animal run:\n\(run.output)")
+        XCTAssertEqual(run.status, 0, run.output)
+        XCTAssertTrue(run.output.contains("group_T_B: "), run.output)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: run.folder.appendingPathComponent("deseq2-results/group_T_B.tsv").path), run.output)
     }
 }
