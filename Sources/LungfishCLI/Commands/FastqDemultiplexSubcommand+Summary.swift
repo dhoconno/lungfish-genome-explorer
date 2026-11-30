@@ -37,11 +37,14 @@ extension FastqDemultiplexSubcommand {
         return [
             withinChanceSummary(within, null: chanceFloor?.null ?? .randomBases),
             exactBareChanceSummary(engine, barcodesWithReads: readCounts.filter { $0 > 0 }.count),
-            // A kit the floor could not judge says so in place of the limit (DEMUX-FLOOR-SATURATED-KIT).
-            chanceFloor.flatMap {
-                DemultiplexChanceWords.floorLimit(publishedBarcodes: $0.barcodes.filter(\.beatsTheFloor).count, null: $0.null)
-            },
+            chanceFloor.flatMap(floorLine),
         ].compactMap { $0 }
+    }
+
+    /// The floor's line of a run, which the summary prints and the record keeps. A kit the floor could not judge says so in
+    /// place of the limit (DEMUX-FLOOR-SATURATED-KIT).
+    static func floorLine(_ floor: DemultiplexChanceFloor.Outcome) -> String? {
+        DemultiplexChanceWords.floorLimit(publishedBarcodes: floor.barcodes.filter(\.beatsTheFloor).count, null: floor.null)
     }
 
     /// The help of `--keep-unchecked-samples` (DEMUX-FLOOR-SATURATED-KIT, BIO-DEMUX-THREE item 3). It gives its three causes
@@ -57,10 +60,11 @@ extension FastqDemultiplexSubcommand {
         + "is in their names, use --engine header-index"
 
     /// The record's `chanceFloor` block: what the chance count was measured on, the margin over it and the windows it was
-    /// tallied from (BIO-DEMUX-NULL item 9), the barcodes within chance, and whether the person chose to keep the samples
-    /// of a kit the floor cannot judge (`optIn`, BIO-DEMUX-THREE item 4). It sits here so that `FastqCommand.swift` does not grow.
+    /// tallied from (BIO-DEMUX-NULL item 9), the barcodes within chance, whether the person chose to keep the samples
+    /// of a kit the floor cannot judge (`optIn`, BIO-DEMUX-THREE item 4), and the floor's line the summary printed, which
+    /// the Inspector shows after a reopen (DEMUX-FLOOR-DECOY-MAX). It sits here so that `FastqCommand.swift` does not grow.
     static func chanceFloorParameter(_ floor: DemultiplexChanceFloor.Outcome, optIn: Bool) -> ParameterValue {
-        .dictionary([
+        var block: [String: ParameterValue] = [
             "kitTail": .number(DemultiplexChanceFloor.kitTail),
             "chanceTrials": .integer(floor.chanceTrials),
             "null": .string(floor.null.rawValue),
@@ -71,7 +75,9 @@ extension FastqDemultiplexSubcommand {
                 uniquingKeysWith: { first, _ in first }
             )),
             "optIn": .boolean(optIn),
-        ])
+        ]
+        if let line = floorLine(floor) { block[DemultiplexChanceWords.recordedLineKey] = .string(line) }
+        return .dictionary(block)
     }
 
     /// The summary line for barcodes at or below BIO's chance floor, or nil when there are none (DEMUXFLOOR-UX SF1).

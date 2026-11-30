@@ -511,6 +511,12 @@ final class ProvenanceInspectorViewModel {
                 self.clear(speaksForViewer: speaksForViewer)
             } else {
                 self.apply(outcome, item: item)
+                // The floor's line a demultiplexing run printed, which its record keeps, so a reopen, move or copy still
+                // shows it under Warnings and Copy carries it (DEMUX-FLOOR-DECOY-MAX).
+                if let line = outcome.resolvedEnvelope.flatMap({ DemultiplexChanceWords.recordedLine(in: $0.options.explicit) }) {
+                    self.warnings.append(ProvenanceWarningRow(title: DemultiplexChanceWords.recordedLineTitle, message: line))
+                    self.copyableText = self.buildCopyableText()
+                }
                 self.callLineageReady(for: item, found: outcome.resolvedEnvelope != nil)
             }
             self.applyAffectedResults(kind: outcome.affectedResultKind, rows: outcome.affectedRows)

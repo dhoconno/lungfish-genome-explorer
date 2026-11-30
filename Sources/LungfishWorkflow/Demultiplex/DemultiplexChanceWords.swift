@@ -58,4 +58,19 @@ public enum DemultiplexChanceWords {
         guard publishedBarcodes > 0 else { return nil }
         return null == .saturatedKit ? uncheckedKitLine : notInPoolLimit(publishedBarcodes: publishedBarcodes)
     }
+
+    /// The key of the record's `chanceFloor` block that keeps the floor's line the run printed, so a result reopened, moved,
+    /// copied or exported still says it (DEMUX-FLOOR-DECOY-MAX, folds DECOYWORDS-NO-MARK-AFTER-RUN, ruling BIO-a:41).
+    public static let recordedLineKey = "summaryLine"
+
+    /// The title of the Inspector's Warnings row that shows the recorded line.
+    public static let recordedLineTitle = "Check for chance matches"
+
+    /// The floor's line a record's `chanceFloor` block keeps, or nil for a record that keeps none, such as one of a route
+    /// with no floor or of a run before the block kept it.
+    public static func recordedLine(in options: [String: ParameterValue]) -> String? {
+        guard case .dictionary(let floor)? = options["chanceFloor"], case .string(let line)? = floor[recordedLineKey],
+              !line.isEmpty else { return nil }
+        return line
+    }
 }
