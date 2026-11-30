@@ -58,12 +58,13 @@ final class RNASeqIndexErrorsTests: XCTestCase {
         XCTAssertEqual(words.split(separator: "\n").count, 1, "one line, so a script can read it: \(words)")
     }
 
-    func testAMacWithNoSalmonEndsInWordsThatNameTheRNASeqPackAndAnInputError() async throws {
+    /// A missing tool exits 126, as every other missing-tool route does (ruling ARCH binds 4, RNASEQ-EXIT-CODES-DAMAGED-SET).
+    func testAMacWithNoSalmonEndsInWordsThatNameTheRNASeqPackAndAMissingToolExit() async throws {
         let (storage, set) = try await RNASeqIndexPlanCommandTests.builtSet(in: root)
         let id = try ReferenceSetManifest.load(from: set).id
 
         let (words, thrown) = try await runIndex(set: id, storage: storage)
-        XCTAssertEqual(thrown as? ExitCode, CLIExitCode.inputError.exitCode, "ended with \(String(describing: thrown))")
+        XCTAssertEqual(thrown as? ExitCode, CLIExitCode.dependency.exitCode, "ended with \(String(describing: thrown))")
         XCTAssertEqual(words, "Error: salmon is not installed. Install the RNA-Seq Analysis pack on the Packs tab of Plugin Manager.\n")
     }
 }
