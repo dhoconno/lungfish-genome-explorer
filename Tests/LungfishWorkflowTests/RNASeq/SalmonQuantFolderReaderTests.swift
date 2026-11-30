@@ -172,6 +172,21 @@ final class SalmonQuantFolderReaderTests: XCTestCase {
         XCTAssertEqual(tx2gene.gene(for: "T1.2"), "G1")
     }
 
+    /// R's write.table also writes row names by default, under no cell of the first line, so each row holds one cell more. The
+    /// reader took the row name for the transcript, so numbered rows refused every transcript, and rows named by their transcript
+    /// mapped each transcript to itself and wrote transcript counts as gene counts with no word. A trailing tab reads as before.
+    func testATx2GeneThatRWroteWithItsDefaultRowNamesReadsAsThePlainTable() throws {
+        let numbered = root.appendingPathComponent("tx2gene-numbered.tsv")
+        try "\"transcript_id\"\t\"gene_id\"\n\"1\"\t\"T1.1\"\t\"G1\"\n\"2\"\t\"T2\"\t\"G2\"\n".write(to: numbered, atomically: true, encoding: .utf8)
+        XCTAssertEqual(try SalmonTx2Gene.read(numbered).geneByTranscript, ["T1.1": "G1", "T2": "G2"])
+        let named = root.appendingPathComponent("tx2gene-named.tsv")
+        try "\"transcript_id\"\t\"gene_id\"\n\"T1.1\"\t\"T1.1\"\t\"G1\"\n\"T2\"\t\"T2\"\t\"G2\"\n".write(to: named, atomically: true, encoding: .utf8)
+        XCTAssertEqual(try SalmonTx2Gene.read(named).geneByTranscript, ["T1.1": "G1", "T2": "G2"])
+        let trailing = root.appendingPathComponent("tx2gene-trailing.tsv")
+        try "transcript_id\tgene_id\nT1.1\tG1\t\nT2\tG2\t\n".write(to: trailing, atomically: true, encoding: .utf8)
+        XCTAssertEqual(try SalmonTx2Gene.read(trailing).geneByTranscript, ["T1.1": "G1", "T2": "G2"])
+    }
+
     func testATranscriptWithoutAGeneIsRefusedInWords() throws {
         let folder = try SalmonQuantFolderReader.read(folder: RNASeqFixtures.salmonRun("SRR896663"))
         let ids = try numReads("SRR896663").map(\.0)
