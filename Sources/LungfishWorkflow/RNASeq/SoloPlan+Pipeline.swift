@@ -54,6 +54,6 @@ extension SoloPlan {
         let made = "made/\(filter.rule)\(filter.ruleVersion)-\(filter.list)/genes.gtf"
         return "\(made), which the 10x filter rule \(filter.rule) version \(filter.ruleVersion) made with the list \(filter.list) "
             + "from derived/genes.gtf (SHA-256 \(gtfSHA256)) of the set \(setID): SHA-256 \(filter.sha256), \(filter.size) bytes, "
-            + "\(filter.genesLeftOut) genes left out. STARsolo reads its genes through the index \(key)."
+            + "\(filter.genesLeftOut) gene\(filter.genesLeftOut == 1 ? "" : "s") left out. STARsolo reads its genes through the index \(key)."
     }
 }
