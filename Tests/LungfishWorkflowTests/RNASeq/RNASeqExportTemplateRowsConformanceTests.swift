@@ -29,6 +29,20 @@ final class RNASeqExportTemplateRowsTests: XCTestCase {
         XCTAssertEqual(reads.count, 3, RNASeqExportTemplates.readBlock)
         for line in reads { XCTAssertTrue(line.contains(#"na.strings = """#), line) }
     }
+
+    /// RNASEQ-EXPORT-BATCH-STEP-NONE-SILENT: after the branch of a batch that design_terms holds, both scripts stop on a
+    /// batch_column that no step and no design term uses.
+    func testBothScriptsStopOnABatchColumnThatNoStepOrTermUses() throws {
+        let settings = RNASeqExportSettings(
+            design: ["condition"], contrasts: [.init(factor: "condition", numerator: "T", denominator: "B")], batch: "batch", batchCorrection: .combatSeq)
+        for text in [RNASeqExportTemplates.deseq2(settings), RNASeqExportTemplates.edgerLimmaDream(settings)] {
+            let all = lines(text)
+            let held = try XCTUnwrap(all.firstIndex(of: "} else if (!is.null(batch_column) && batch_column %in% design_terms) {"), text)
+            let unused = try XCTUnwrap(all.firstIndex(of: "} else if (!is.null(batch_column)) {"), text)
+            XCTAssertLessThan(held, unused, text)
+            XCTAssertTrue(all[unused...].contains { $0.hasPrefix(#"stop("batch_column names ", batch_column, ", the column a batch step corrects"#) }, text)
+        }
+    }
 }
 
 final class RNASeqExportTemplateRowsConformanceTests: RNASeqExportTestCase {
@@ -123,5 +137,28 @@ final class RNASeqExportTemplateRowsConformanceTests: RNASeqExportTestCase {
         XCTAssertEqual(run.status, 0, run.output)
         XCTAssertTrue(run.output.contains("group_T_B: "), run.output)
         XCTAssertTrue(FileManager.default.fileExists(atPath: run.folder.appendingPathComponent("deseq2-results/group_T_B.tsv").path), run.output)
+    }
+
+    /// RNASEQ-EXPORT-BATCH-STEP-NONE-SILENT (`R1-BIO.md:72`): a combat-seq export edited to batch_step "none", with batch_column
+    /// still set and the batch not in design_terms, fitted with no batch and said nothing. Both generated scripts must stop
+    /// before any fit, in words that name both settings and the edits that fix it.
+    func testAnExportEditedToNoBatchStepWithItsBatchColumnSetStopsInWords() throws {
+        let settings = RNASeqExportSettings(
+            design: ["condition"], contrasts: [.init(factor: "condition", numerator: "T", denominator: "B")], batch: "batch", batchCorrection: .combatSeq)
+        let ids = (1...8).map { "S\($0)" }
+        let rows = ids.indices.map { [ids[$0], $0 % 2 == 0 ? "b1" : "b2", $0 < 4 ? "B" : "T"] }
+        let files = ["genes.tsv": genesFile, "samples.tsv": (["sample_id\tbatch\tcondition"] + rows.map { $0.joined(separator: "\t") }).joined(separator: "\n") + "\n"]
+        let words = #"batch_column names batch, the column a batch step corrects, and batch_step is "none", so no step runs and the model leaves batch out. "#
+            + #"Set batch_step to "combat-seq" or "sva", add batch to design_terms to model it, or set batch_column to NULL to fit with no batch. Then run this script again."#
+        let scripts = [("deseq2", RNASeqExportTemplates.deseq2(settings), "deseq2-results"), ("edger", RNASeqExportTemplates.edgerLimmaDream(settings), "edger-limma-dream-results")]
+        for (name, text, results) in scripts {
+            let edited = text.replacingOccurrences(of: #"batch_step <- "combat-seq""#, with: #"batch_step <- "none""#)
+            XCTAssertNotEqual(edited, text, name)
+            let run = try runR(countsLines(ids, raised: [5, 6, 7, 8]) + edited, files: files, name: "batch-none-\(name)")
+            print("R batch none \(name) run:\n\(run.output)")
+            XCTAssertEqual(run.status, 1, "\(name): \(run.output)")
+            XCTAssertTrue(run.output.contains(words), "\(name): \(run.output)")
+            XCTAssertFalse(FileManager.default.fileExists(atPath: run.folder.appendingPathComponent(results).path), "\(name): \(run.output)")
+        }
     }
 }
