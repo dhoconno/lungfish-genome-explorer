@@ -200,6 +200,8 @@ public enum RNASeqExportTemplates {
         let none = rString(Words.rFormat(Words.none, order: ["columns", "ids", "hold", "sheet"]))
         let level = rString(Words.rFormat(Words.level, order: ["level", "factor", "count", "animals", "names"]))
         let tooFew = rString(Words.rFormat(Words.tooFew, order: ["min", "levels"]))
+        let twice = rString(Words.rFormat(Words.twice, order: ["found"]))
+        let gives = rString(Words.rFormat(Words.gives, order: ["animal", "count", "columns", "level", "factor"]))
         return #"""
         check_animals <- function(coldata, design_terms, contrasts, min_animals) {
           if (length(design_terms) == 0) return(invisible(NULL))
@@ -224,14 +226,25 @@ public enum RNASeqExportTemplates {
             pair_factor <- rep(term, length(pair_level))
           }
           found <- character()
+          twice <- character()
           for (i in which(!duplicated(cbind(pair_factor, pair_level)))) {
             held <- as.character(coldata[[pair_factor[i]]])
             kept <- sort(unique(animal[which(held == pair_level[i])]), method = "radix")
             if (length(kept) < min_animals) {
               found <- c(found, sprintf(\#(level), pair_level[i], pair_factor[i], length(kept), if (length(kept) == 1) "animal" else "animals", paste(kept, collapse = ", ")))
             }
+            # No fit holds the animal, so two columns of one animal in a compared level would count as two animals.
+            for (a in kept) {
+              cols <- rownames(coldata)[which(held == pair_level[i] & animal == a)]
+              if (length(cols) > 1) twice <- c(twice, sprintf(\#(gives), a, length(cols), paste(cols, collapse = ", "), pair_level[i], pair_factor[i]))
+            }
           }
           if (length(found) > 0) stop(sprintf(\#(tooFew), min_animals, paste(found, collapse = ", and ")), call. = FALSE)
+          n <- length(twice)
+          if (n > 0) {
+            options(warning.length = 8170)   # R cuts an error at 1000 characters, and ten of these run past that
+            stop(sprintf(\#(twice), paste0(paste(twice[seq_len(min(n, 10))], collapse = ", and "), if (n > 10) paste0(", and ", n - 10, " more") else "")), call. = FALSE)
+          }
         }
         """#
     }

@@ -152,7 +152,8 @@ public enum RNASeqExportDesignCheck {
     /// in contrast order, the two of one contrast in code-point order, each once. A level no contrast names is not counted, since
     /// DESeq2's contrast of two levels does not move with a third. With no contrast every level of the last `--design` term is
     /// counted. A column with no animal is refused first, then each counted level with columns of fewer than `minimumAnimals`
-    /// animals, and a named level that no column holds counts 0. With no design nothing is counted. `deseq2.R` and
+    /// animals, and a named level that no column holds counts 0. Last, a counted level in which one animal gives two or more
+    /// columns is refused, since two columns of one animal are not two animals. With no design nothing is counted. `deseq2.R` and
     /// `edger-limma-dream.R` run the same rule in the same words before the fit.
     public static func checkAnimals(_ settings: RNASeqExportSettings, samples: RNASeqExportSampleTable) throws {
         guard let tested = settings.design.last else { return }
@@ -166,9 +167,19 @@ public enum RNASeqExportDesignCheck {
             ]))
         }
         var found: [String] = []
+        var twice: [String] = []
         for (factor, level) in comparedLevels(settings, tested: tested, samples: samples) {
             let levels = samples.values(of: factor) ?? []
             let names = Array(Set(zip(levels, animals).filter { $0.0 == level }.map(\.1))).sorted()
+            // No script fits the animal, so two columns of one animal in a compared level would count as two animals.
+            let inside = levels.indices.filter { levels[$0] == level }
+            for name in names {
+                let columns = inside.filter { animals[$0] == name }.map { ids[$0] }
+                guard columns.count > 1 else { continue }
+                twice.append(AnimalWords.fill(AnimalWords.gives, [
+                    "animal": name, "count": "\(columns.count)", "columns": columns.joined(separator: ", "), "level": level, "factor": factor,
+                ]))
+            }
             guard names.count < minimumAnimals else { continue }
             found.append(AnimalWords.fill(AnimalWords.level, [
                 "level": level, "factor": factor, "count": "\(names.count)", "animals": names.count == 1 ? "animal" : "animals",
@@ -177,6 +188,10 @@ public enum RNASeqExportDesignCheck {
         }
         if !found.isEmpty {
             throw RNASeqExportRefusal(AnimalWords.fill(AnimalWords.tooFew, ["min": "\(minimumAnimals)", "levels": found.joined(separator: ", and ")]))
+        }
+        if !twice.isEmpty {
+            let shown = twice.prefix(10).joined(separator: ", and ") + (twice.count > 10 ? ", and \(twice.count - 10) more" : "")
+            throw RNASeqExportRefusal(AnimalWords.fill(AnimalWords.twice, ["found": shown]))
         }
     }
 
@@ -207,6 +222,10 @@ public enum RNASeqExportDesignCheck {
         static let none = "The pseudobulk {columns} {ids} {hold} no animal. LGE counts animals and not cells in a pseudobulk comparison, "
             + "because tests on single cells give false discoveries, so each column needs its animal. "
             + "Give the animal of each column in the animal column of {sheet}."
+        static let twice = "A pseudobulk comparison takes one column from each animal in each level it compares, "
+            + "because two columns of one animal are not two animals and the scripts would report false genes. "
+            + "Here {found}. Make a pseudobulk of one label at a time and export each, or compare levels that each animal gives one column, such as two labels."
+        static let gives = "the animal {animal} gives {count} columns ({columns}) to the level {level} of {factor}"
 
         /// Each `{field}` filled in one pass, so a value that holds braces is never read as a field.
         static func fill(_ text: String, _ fields: [String: String]) -> String {
