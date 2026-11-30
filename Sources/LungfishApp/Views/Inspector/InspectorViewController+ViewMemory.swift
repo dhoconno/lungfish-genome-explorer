@@ -102,6 +102,9 @@ extension InspectorViewModel {
     func beginViewMemoryVisit(for url: URL?, store: ViewMemoryStore) {
         let url = url?.standardizedFileURL
         if let visit = viewMemoryVisit, visit.url == url { return }
+        // A visit with no item after another, such as each refresh of a multi-selection, leaves what shows. A window's
+        // tab a relaunch set since then still goes below (INSP-MULTISELECTION-REFRESH-RESETS-DISCLOSURE).
+        if url == nil, viewMemoryVisit == nil, windowStateTab == nil { return }
         viewMemoryVisit = nil
         applyingViewMemory = true
         personTab = nil
