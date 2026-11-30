@@ -57,6 +57,26 @@ final class FastpFastaOnlyTrimOptionsTests: XCTestCase {
         XCTAssertEqual(values(after: "--adapter_fasta", in: fallback), [none])
     }
 
+    /// On pairs, a read 2-only trim detects the read 1 adapter beside the named read 2 adapter, and a FASTA-only trim names
+    /// the FASTA's first record with -a and detects nothing (review W9-5, F1).
+    func testThePairedArgvOfAFastaOnlyAndARead2OnlyTrim() throws {
+        func paired(_ operation: FastpTrimOperation) -> [String] {
+            FastpPairedRunner.fastpArguments(
+                inputPath: "r1.fq", mateInputPath: "r2.fq", outputPath: "o1.fq", mateOutputPath: "o2.fq",
+                options: FastpTrimOptions.options(for: operation, threads: 1),
+                detectPairedAdapters: operation.detectsPairedAdapters)
+        }
+        let read2Only = paired(.adapter(sequence: nil, sequenceR2: "GATCGTCGGACT", adapterFastaPath: nil))
+        XCTAssertTrue(read2Only.contains("--detect_adapter_for_pe"), "\(read2Only)")
+        XCTAssertEqual(values(after: "--adapter_sequence_r2", in: read2Only), ["GATCGTCGGACT"])
+        XCTAssertEqual(values(after: "--adapter_sequence", in: read2Only), [])
+        let path = try fasta(">first\nAGATCGGAAGAGCACACG\n")
+        let fastaOnly = paired(.adapter(sequence: nil, sequenceR2: nil, adapterFastaPath: path))
+        XCTAssertFalse(fastaOnly.contains("--detect_adapter_for_pe"), "\(fastaOnly)")
+        XCTAssertEqual(values(after: "--adapter_sequence", in: fastaOnly), ["AGATCGGAAGAGCACACG"])
+        XCTAssertEqual(values(after: "--adapter_fasta", in: fastaOnly), [path])
+    }
+
     /// A read 1 adapter that the trim names is the one fastp is told, and the FASTA adds its own sequences beside it.
     func testAnAdapterThatTheTrimNamesIsNeverReplacedByTheFastasFirstSequence() throws {
         let path = try fasta(">first\nAGATCGGAAGAGC\n")

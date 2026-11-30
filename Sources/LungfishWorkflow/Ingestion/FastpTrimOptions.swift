@@ -33,8 +33,9 @@ public enum FastpTrimOperation: Equatable, Sendable {
         case .combined(_, _, _, let adapterTrimming, let adapterSequence):
             return adapterTrimming && adapterSequence == nil
         case .adapter(let sequence, _, let adapterFastaPath):
-            // A trim that names only a read 2 adapter runs as the unnamed trim, since single reads have no read 2 and
-            // fastp would guess their read 1 adapter from the reads it sees first (ruling BIO-a, FASTP-FASTA-ONLY-TRIM-GUESSES).
+            // A trim that names only a read 2 adapter runs as the unnamed trim (ruling BIO-a, FASTP-FASTA-ONLY-TRIM-GUESSES):
+            // single reads get TruSeq Read 1 and the bundled list, since they have no read 2, and pairs get fastp's
+            // detection of the read 1 adapter in the seeded pair order beside the named read 2 adapter (review W9-5, F1).
             return sequence == nil && adapterFastaPath == nil
         case .quality, .fixed:
             return false
