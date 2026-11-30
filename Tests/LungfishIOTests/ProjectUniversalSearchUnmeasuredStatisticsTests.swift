@@ -103,6 +103,40 @@ final class ProjectUniversalSearchUnmeasuredStatisticsTests: XCTestCase {
         XCTAssertEqual(try datasets(matching: "mean_quality<20"), [], "the FASTA holds no score and the other holds Q35")
     }
 
+    /// Reads that never had scores carry one placeholder score on every base: Q0 on the parent, and Q2 on every bundle
+    /// made from it, since the storage pass writes a called Q0 or Q1 as Q2. The app shows "No quality scores" for them
+    /// (`FASTQStatisticsDisplayRules.holdsOnlyAPlaceholderScore`), so a search on quality leaves them out as it leaves
+    /// out a FASTA, and their measured counts stay indexed (SEARCH-INDEX-FLAT-Q2-AS-REAL). Q3 is a called score.
+    func testSearchOnQualityLeavesOutDatasetsThatHoldOnePlaceholderScore() throws {
+        try makeFASTQBundle(name: "FlatQ0", statistics: Self.oneScore(0))
+        try makeFASTQBundle(name: "FlatQ2", statistics: Self.oneScore(2))
+        try makeFASTQBundle(name: "FlatQ3", statistics: Self.oneScore(3))
+
+        let index = try ProjectUniversalSearchIndex(projectURL: projectURL)
+        try index.rebuild()
+        func datasets(matching query: String) throws -> [String] {
+            try index.search(rawQuery: "type:fastq_dataset \(query)", limit: 50)
+                .map { $0.url.deletingPathExtension().lastPathComponent }
+        }
+
+        for query in ["mean_quality<20", "q20_percentage<50", "q30_percentage<50"] {
+            XCTAssertEqual(try datasets(matching: query), ["FlatQ3"], "\(query) leaves out the placeholder scores")
+        }
+        XCTAssertEqual(try datasets(matching: "read_count>=1"), ["FlatQ0", "FlatQ2", "FlatQ3"], "the counts are measured")
+    }
+
+    /// Two reads of 8 bases, every base scored `score`.
+    private static func oneScore(_ score: UInt8) -> FASTQDatasetStatistics {
+        FASTQDatasetStatistics(
+            readCount: 2, baseCount: 16,
+            meanReadLength: 8, minReadLength: 8, maxReadLength: 8,
+            medianReadLength: 8, n50ReadLength: 8,
+            meanQuality: Double(score), q20Percentage: 0, q30Percentage: 0, gcContent: 0.5,
+            readLengthHistogram: [8: 2], qualityScoreHistogram: [score: 16],
+            perPositionQuality: []
+        )
+    }
+
     private func makeFASTQBundle(name: String, statistics: FASTQDatasetStatistics) throws {
         let bundleURL = projectURL.appendingPathComponent("\(name).lungfishfastq", isDirectory: true)
         try FileManager.default.createDirectory(at: bundleURL, withIntermediateDirectories: true)
