@@ -145,4 +145,43 @@ final class NaoMgsDetailLoadWriteConformanceTests: XCTestCase {
         }
         try await checkATaxonClickWritesNothing(prefix: "NaoMgsDetailLoadWriteConformance")
     }
+
+    /// The clicked sample has no BAM and another sample has one that no markdup has run on. At the base the click ran
+    /// the materializer over every sample of the result, which marks duplicates in such a BAM in place and writes its
+    /// index (ruling W2-ARCH R-2, the replaced-file route). Now the other sample's BAM keeps its bytes and gets no index.
+    func testAClickOnAMissingBamLeavesAnotherSamplesBamAlone() async throws {
+        guard NaoMgsResultViewController.naomgsLocateSamtools() != nil else {
+            if ProcessInfo.processInfo.environment["LUNGFISH_REQUIRE_TOOLS"] == "1" {
+                XCTFail("LUNGFISH_REQUIRE_TOOLS=1 and the managed samtools is not installed")
+                return
+            }
+            throw XCTSkip("needs the managed samtools; NaoMgsDetailLoadWriteTests is the stand-in")
+        }
+        let root = try TestTempDirectory.make(prefix: "NaoMgsOtherSampleBam")
+        defer { TestTempDirectory.cleanup(root) }
+        let project = try SafetyNetFiles.makeDirectory(root.appendingPathComponent("Views.lungfish", isDirectory: true))
+        let harness = try ViewSwitchWindowHarness()
+        defer { harness.close() }
+        let (viewer, result) = try await showNaoMgsResult(in: harness, project: project)
+        let samples = viewer.testDisplayedTaxonOrder.compactMap { $0.split(separator: ":").first.map(String.init) }
+        let clicked = try XCTUnwrap(samples.first, "the result shows a taxon row")
+        let other = try XCTUnwrap(samples.first { $0 != clicked }, "the fixture result holds a second sample")
+        let bams = result.appendingPathComponent("bams", isDirectory: true)
+        try FileManager.default.createDirectory(at: bams, withIntermediateDirectories: true)
+        let otherBAM = bams.appendingPathComponent("\(other).bam")
+        try FileManager.default.copyItem(at: SafetyNetPaths.fixture("platform-headers/illumina-paired.bam"), to: otherBAM)
+        let bytes = try Data(contentsOf: otherBAM)
+
+        viewer.testSelectTaxonomyRow(0)
+        let noted = await waitUntil(budget: .lookup, pollInterval: .milliseconds(50)) {
+            viewer.miniBAMNoteLabel?.stringValue.contains("is missing from this result") == true
+        }
+        XCTAssertTrue(noted, "the click shows the missing-file note for \(clicked)")
+        XCTAssertEqual(try Data(contentsOf: otherBAM), bytes, "the other sample's BAM keeps its bytes")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: otherBAM.path + ".bai"), "no index is written beside it")
+        XCTAssertFalse(
+            FileManager.default.fileExists(atPath: bams.appendingPathComponent("\(clicked).bam").path),
+            "no BAM is written for the clicked sample"
+        )
+    }
 }
