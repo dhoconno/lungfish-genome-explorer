@@ -251,4 +251,21 @@ struct IVarCodonMergerTests {
         #expect(result.allHaplotypes.map(\.positions) == [[100], [200]])
         #expect(result.allHaplotypes.map(\.kind) == [.single, .single])
     }
+
+    @Test("at the default Consensus AF, three changes of one codon merge only when most reads carry all three")
+    func threeChangesOfOneCodonMergeOnlyWhenMostReadsCarryAll() throws {
+        func codon(_ freq: Double) -> [IVarTSVRow] {
+            [
+                snp(pos: 100, ref: "G", alt: "A", freq: freq, refCodon: "GCT", altCodon: "ACT", posAA: 34),
+                snp(pos: 101, ref: "C", alt: "T", freq: freq, refCodon: "GCT", altCodon: "GTT", posAA: 34),
+                snp(pos: 102, ref: "T", alt: "A", freq: freq, refCodon: "GCT", altCodon: "GCA", posAA: 34),
+            ]
+        }
+        // 0.8 * 3 - 2 = 0.4, so as few as 40% of reads need carry all three. The base merged them (W8-6 review SF2).
+        let apart = IVarCodonMerger.merge(rows: codon(0.8), consensusAF: 0.75, mergeAFThreshold: 0.25)
+        #expect(apart.consensus.map(\.positions) == [[100], [101], [102]])
+        // 0.9 * 3 - 2 = 0.7, so most reads carry all three.
+        let together = IVarCodonMerger.merge(rows: codon(0.9), consensusAF: 0.75, mergeAFThreshold: 0.25)
+        #expect(together.consensus.map(\.positions) == [[100, 101, 102]])
+    }
 }
