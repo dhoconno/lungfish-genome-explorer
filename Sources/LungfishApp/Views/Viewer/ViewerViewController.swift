@@ -134,7 +134,7 @@ public class ViewerViewController: NSViewController {
     /// off the bar while it shows, and `removeViewMemoryLine` puts them back, so neither has two tops or none.
     var contentTopPins: [NSLayoutConstraint] = []
     /// The empty canvas's whole, selectable copy of a message the status bar cuts (`showEmptyViewerMessage`).
-    private var emptyViewerMessageLabel: NSTextField?
+    var emptyViewerMessageLabel: NSTextField?
     
     /// The preview of a file, while the surface host shows it.
     var quickLookPreviewController: QuickLookPreviewController? { installedSurface?.viewController as? QuickLookPreviewController }
@@ -2094,7 +2094,7 @@ public class ViewerViewController: NSViewController {
     /// Shows a message other than the two defaults, such as a refusal, whole in the empty canvas under its placeholder,
     /// wrapped and selectable. The status bar gives the message a third of its width and cuts its middle, and keeps
     /// that line and its tooltip (STATUS-BAR-CUTS-WORDS).
-    private func showEmptyViewerMessage(_ message: String) {
+    func showEmptyViewerMessage(_ message: String) {
         let shows = !message.isEmpty && message != "No sequence loaded" && message != "No sequence selected"
         guard shows || emptyViewerMessageLabel != nil else { return }
         let label = emptyViewerMessageLabel ?? NSTextField(wrappingLabelWithString: "")
