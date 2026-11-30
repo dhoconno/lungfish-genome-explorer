@@ -126,6 +126,47 @@ final class FASTQDrawerRefusalWordsTests: XCTestCase {
         )
     }
 
+    // MARK: - Row 4, FASTQ-DRAWER-SAVE-MOVE-THEN-WRITE-FAIL-WORDS
+
+    /// Set Aside and Save moves the file and then the write fails, since the reads are gone. The sheet said the settings
+    /// saved earlier were unchanged, though that file had moved. It now says where the earlier file is.
+    func testASaveThatSetsTheFileAsideAndThenCannotWriteSaysWhereTheEarlierFileIs() async throws {
+        let harness = try ViewSwitchWindowHarness()
+        defer { harness.close() }
+        let viewer = harness.split.viewerController!
+        let dataset = try await unreadableOrReadableDataset(sidecar: Self.unreadableSidecar)
+        let sidecar = FASTQMetadataStore.metadataURL(for: dataset)
+        var asked: [(alert: NSAlert, answer: @MainActor (NSApplication.ModalResponse) -> Void)] = []
+        let present = ViewerViewController.presentUnreadableFASTQDrawerSettings
+        ViewerViewController.presentUnreadableFASTQDrawerSettings = { alert, _, answer in asked.append((alert, answer)) }
+        defer { ViewerViewController.presentUnreadableFASTQDrawerSettings = present }
+        var refused: [NSAlert] = []
+        let presentRefusal = ViewerViewController.presentUnkeptFASTQDrawerEdit
+        ViewerViewController.presentUnkeptFASTQDrawerEdit = { alert, _ in refused.append(alert) }
+        defer { ViewerViewController.presentUnkeptFASTQDrawerEdit = presentRefusal }
+
+        try show(dataset, in: viewer)
+        viewer.toggleFASTQMetadataDrawer()
+        let drawer = try XCTUnwrap(viewer.fastqMetadataDrawerView, "the drawer did not open")
+        try XCTUnwrap(Self.button(sending: "addClicked:", in: drawer), "the drawer has no Add").performClick(nil)
+        try XCTUnwrap(Self.button(sending: "saveClicked:", in: drawer), "the drawer has no Save").performClick(nil)
+        XCTAssertEqual(asked.count, 1, "Precondition: Save on settings it cannot read asked what to do")
+        try FileManager.default.removeItem(at: dataset)
+
+        asked[0].answer(.alertFirstButtonReturn)
+
+        let copies = try setAside(beside: sidecar)
+        XCTAssertEqual(copies.count, 1, "Precondition: the earlier file was set aside. Files: \(copies.map(\.lastPathComponent))")
+        XCTAssertEqual(refused.count, 1, "the write that failed after the set-aside gave no sheet")
+        let text = try XCTUnwrap(refused.first?.informativeText)
+        XCTAssertFalse(text.contains("The settings saved earlier are unchanged"), "the sheet says the earlier file is unchanged, and it moved: \(text)")
+        let reason = CocoaError(.fileNoSuchFile, userInfo: [NSFilePathErrorKey: dataset.path]).localizedDescription
+        XCTAssertEqual(
+            text,
+            "\(reason) The settings saved earlier were set aside as \(copies[0].lastPathComponent) before the write, so that file holds them now and the dataset has no settings file. Check that illumina-reads is still in the project and that its folder can be written, then select it and make the edits again."
+        )
+    }
+
     // MARK: - Fixture
 
     /// The files beside the sidecar that a set-aside made.
