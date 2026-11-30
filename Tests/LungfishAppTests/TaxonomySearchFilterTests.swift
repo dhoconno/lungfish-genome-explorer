@@ -168,7 +168,7 @@ struct TaxonomySearchFieldTests {
         table.testingApplyColumnFilter(.init(columnId: "reads", op: .greaterOrEqual, value: "500"))
         #expect(table.sortedChildren(of: first.root).map(\.name) == ["Bacteria"])
         let narrowed = table.testingCountLabelText
-        #expect(narrowed == TaxonomyTableView.countLabelText(filtered: 3, total: 6))
+        #expect(narrowed == TaxonomyTableView.countLabelText(filtered: 2, total: 5))
 
         // Another sample pick hands the table a new tree. The header keeps its filter mark, so the table keeps the filter.
         let next = makeSearchFixtureTree()

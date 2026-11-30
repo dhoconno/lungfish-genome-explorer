@@ -55,7 +55,7 @@ final class ClassifierFilterReloadTests: XCTestCase {
         table.tree = Self.tree(named: names)
         table.testingSetFilterText("Ribo")
         let narrowed = table.testingCountLabelText
-        XCTAssertNotEqual(narrowed, TaxonomyTableView.countLabelText(filtered: nil, total: names.count + 1), "the filter narrowed nothing")
+        XCTAssertNotEqual(narrowed, TaxonomyTableView.countLabelText(filtered: nil, total: names.count), "the filter narrowed nothing")
 
         table.tree = Self.tree(named: names)
 
@@ -142,12 +142,13 @@ final class ClassifierFilterReloadTests: XCTestCase {
         postTheSamplesGroupsSelectionChange()
 
         XCTAssertFalse(table.tree?.root === shown.root, "a pick of other samples must draw")
-        let all = try XCTUnwrap(table.tree).allNodes().count
+        // The table draws the root's children and not the root, so the label counts one row fewer than the tree holds.
+        let all = try XCTUnwrap(table.tree).allNodes().count - 1
         XCTAssertNotEqual(
             table.testingCountLabelText, TaxonomyTableView.countLabelText(filtered: nil, total: all),
             "the typed filter narrowed nothing on the new samples"
         )
-        XCTAssertEqual(table.testingCountLabelText, TaxonomyTableView.countLabelText(filtered: 2, total: all))
+        XCTAssertEqual(table.testingCountLabelText, TaxonomyTableView.countLabelText(filtered: 1, total: all))
     }
 
     // MARK: - Fixtures

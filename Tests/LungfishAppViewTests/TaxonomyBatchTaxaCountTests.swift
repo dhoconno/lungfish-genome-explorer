@@ -97,14 +97,20 @@ final class TaxonomyBatchTaxaCountTests: XCTestCase {
         )
     }
 
-    /// One sample picked is that sample's own tree, which counts its four rows as it always has.
+    /// KRAKEN2-ONE-SAMPLE-TABLE-COUNTS-ROOT (S4). One sample picked is that sample's own tree. The table draws the root's
+    /// children and not the root row, so the label counts the three rows it draws and not the four nodes of the tree.
     func testOneSampleCountsItsOwnRows() throws {
         let vc = try openBatch()
 
         vc.samplePickerState?.selectedSamples = [Self.first]
         vc.applyBatchSampleFilter()
 
-        XCTAssertEqual(vc.testTableView.testingCountLabelText, TaxonomyTableView.countLabelText(filtered: nil, total: 4))
+        XCTAssertEqual(vc.testTableView.testingCountLabelText, "3 taxon rows", "the label counted the root row, which is not drawn")
+
+        vc.testTableView.testingSetFilterText("Influenza")
+
+        // The match and the domain row above it.
+        XCTAssertEqual(vc.testTableView.testingCountLabelText, "2 of 3 taxon rows")
     }
 
     /// KRAKEN2-STRIP-TAXA-COUNTS-ROWS (S3). The strip's card said `Taxa`, and it counts a taxon once for each sample it
