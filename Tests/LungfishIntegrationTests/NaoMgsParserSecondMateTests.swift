@@ -64,8 +64,8 @@ final class NaoMgsParserSecondMateTests: XCTestCase {
 
     /// X4-2 review SF3, red at the base (the parser gave 34 hits and the import gave 3 unique reads for the taxon below). The
     /// four-row file proves that the parser and the import agree on a made-up file. The shipped file is real NAO-MGS output
-    /// and holds all three lone shapes. In sample S27_L001, taxon 1187973, the lone second mate of data row 34 (start 1360,
-    /// forward, length 145) sits where the second mate of data row 35's pair sits, so it counts as a duplicate.
+    /// and holds all three lone shapes. In taxon 1187973 of the sample NY_PLC_009_20260318, the lone second mate of data row
+    /// 34 (start 1360, forward, length 145) sits where the second mate of data row 35's pair sits, so it counts as a duplicate.
     func testParserAndImportCountTheSameHitsOnTheShippedPairedFixture() async throws {
         let url = TestFixtures.naomgs.virusHitsTsvGz
         let parser = NaoMgsResultParser()
@@ -82,13 +82,16 @@ final class NaoMgsParserSecondMateTests: XCTestCase {
             let imported = rows.filter { $0.taxId == summary.taxId }.map(\.hitCount).reduce(0, +)
             XCTAssertEqual(summary.hitCount, imported, "taxon \(summary.taxId): the parser's hits are the import's")
         }
+        // The import names a sample without its lane, so the file's ...NY_PLC_009_20260318_S27_L001 and ..._S27_L002 are one row.
+        // It holds four placed mates: the lone R1 of data row 33 (lane 2, start 1393), the lone R2 of row 34 and the pair of
+        // row 35 (lane 1, both mates at 1360). Only the lone R2 shares a place, with the R2 of the pair.
         let taxon = try XCTUnwrap(
-            rows.first { $0.sample.contains("S27_L001") && $0.taxId == 1187973 },
-            "Precondition: the shipped file has taxon 1187973 in sample S27_L001. Samples: \(Set(rows.map(\.sample)).sorted())"
+            rows.first { $0.sample.hasSuffix("NY_PLC_009_20260318") && $0.taxId == 1187973 },
+            "Precondition: the shipped file has taxon 1187973 in the sample NY_PLC_009_20260318. Samples: \(Set(rows.map(\.sample)).sorted())"
         )
-        let place = "the lone R2 of row 34 sits where row 35's pair's R2 sits"
-        XCTAssertEqual(taxon.hitCount, 3, place)
-        XCTAssertEqual(taxon.uniqueReadCount, 2, place)
+        let place = "the lone R2 of row 34 sits where row 35's pair's R2 sits, and no other mate shares a place"
+        XCTAssertEqual(taxon.hitCount, 4, place)
+        XCTAssertEqual(taxon.uniqueReadCount, 3, place)
         XCTAssertEqual(taxon.pcrDuplicateCount, 1, place)
     }
 }
