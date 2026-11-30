@@ -48,8 +48,8 @@ public struct SalmonIndexRequest: Sendable, Equatable {
     }
 }
 
-/// The four hashes salmon writes in `info.json`, under the names `meta_info.json` gives them. The decoy pair is nil for an
-/// index with no decoys.
+/// The four hashes salmon writes in `info.json`, under the names `meta_info.json` gives them. The decoy pair of an index with
+/// no decoys is the sha256 of empty input, as salmon writes it, and is nil only for an index made before LGE kept it.
 public struct SalmonIndexHashes: Codable, Sendable, Equatable {
     public var seqHash: String
     public var nameHash: String

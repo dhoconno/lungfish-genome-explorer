@@ -237,10 +237,11 @@ extension SalmonIndexCache {
         for field in ["seq_hash", "name_hash"] + decoyFields where text(field) == nil {
             throw SalmonIndexError.indexDisagrees(field: field, expected: "a hash", found: "none")
         }
+        // An index with no decoys has the decoy pair too, the sha256 of empty input, so its result record names four hashes and
+        // a result of the decoy-aware index, which shares the first two, is not a use of it.
         return SalmonIndexHashes(
             seqHash: text("seq_hash") ?? "", nameHash: text("name_hash") ?? "",
-            decoySeqHash: key.decoys == .genome ? text("decoy_seq_hash") : nil,
-            decoyNameHash: key.decoys == .genome ? text("decoy_name_hash") : nil)
+            decoySeqHash: text("decoy_seq_hash"), decoyNameHash: text("decoy_name_hash"))
     }
 
     /// The root record: the set's manifest as the input, one salmon step, each file of `index/` and `index-key.json` with
