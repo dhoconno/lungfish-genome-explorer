@@ -109,8 +109,6 @@ public enum AffectedResultKind: String, CaseIterable, Sendable {
     /// A region bundle that `lungfish extract sequence --bundle` or the window wrote from a source bundle
     /// (ANNOT-EXPORT-MISSING-TRACK, EXTRACT-SAME-SITE-DEDUP).
     case sequenceExtractionBundle
-    /// A narrower ``sequenceExtractionBundle`` that asked for exons joined and names no second part (GTF-SPLICE).
-    case sequenceExtractionJoinedExons
     /// A track that a GFF3 or GTF import wrote, or the bundle that import ended in (ANNOT-IMPORT-SAME-SITE-DEDUP).
     case annotationTrackImport
     /// A narrower ``variantCalls`` whose iVar step got no annotation file, so codon merging was off (ANNOT-EXPORT-MISSING-TRACK).

@@ -71,7 +71,7 @@ final class ProvenanceInspectorAnnotationRouteAffectedTests: XCTestCase {
         XCTAssertEqual(shown(item(.referenceBundle), extraction()), ["ANNOT-EXPORT-MISSING-TRACK", "EXTRACT-SAME-SITE-DEDUP"])
         XCTAssertEqual(
             shown(item(.referenceBundle), extraction(joined: true)),
-            ["ANNOT-EXPORT-MISSING-TRACK", "EXTRACT-SAME-SITE-DEDUP", "GTF-SPLICE"]
+            ["ANNOT-EXPORT-MISSING-TRACK", "EXTRACT-SAME-SITE-DEDUP"], "GTF-SPLICE is retired"
         )
         XCTAssertEqual(shown(item(.referenceBundle), extraction(app: "Lungfish 2026.11.17 (14643)")), [], "a later build")
     }

@@ -63,8 +63,8 @@ final class AffectedResultsAnnotationRoutesRecordTests: XCTestCase {
         )
         XCTAssertEqual(AffectedResults.kind(of: onePart), .sequenceExtractionBundle)
         XCTAssertEqual(
-            AffectedResults.narrowerKinds(of: onePart, beside: .sequenceExtractionBundle), [.sequenceExtractionJoinedExons],
-            "exons joined and one part"
+            AffectedResults.narrowerKinds(of: onePart, beside: .sequenceExtractionBundle), [],
+            "exons joined and one part name no narrower kind, since GTF-SPLICE is retired"
         )
 
         let twoParts = try await extract(

@@ -7,10 +7,9 @@ import LungfishCore
 import LungfishIO
 @testable import LungfishWorkflow
 
-/// Lane AFFECTED-ANNOT (AFFECTED-WORDS-17). Four rows, each of the annotation S1 fixes before Preview 2026.11.17, and the four
-/// kinds that name them: a region bundle (`sequenceExtractionBundle`) and its narrower kind with exons joined
-/// (`sequenceExtractionJoinedExons`), a track a GFF3 or GTF import wrote (`annotationTrackImport`), and iVar calls with codon
-/// merging off (`variantCallsWithoutCodonMerging`, a narrower `variantCalls`). The records here have the keys the writers give
+/// Lane AFFECTED-ANNOT (AFFECTED-WORDS-17). Three rows, each of the annotation S1 fixes before Preview 2026.11.17, and the
+/// three kinds that name them: a region bundle (`sequenceExtractionBundle`), a track a GFF3 or GTF import wrote
+/// (`annotationTrackImport`), and iVar calls with codon merging off (`variantCallsWithoutCodonMerging`, a narrower `variantCalls`). The records here have the keys the writers give
 /// them (`SequenceExtractionPipeline.extractionExplicitOptions`, `ReferenceBundleAnnotationImportService`), and the CLI
 /// tests hold the kinds against records the writers made (`AffectedResultsAnnotationRoutesRecordTests`).
 final class AffectedResultsAnnotationRoutesTests: XCTestCase {
@@ -18,7 +17,6 @@ final class AffectedResultsAnnotationRoutesTests: XCTestCase {
     private let missingTrack = "ANNOT-EXPORT-MISSING-TRACK"
     private let extractDedup = "EXTRACT-SAME-SITE-DEDUP"
     private let importDedup = "ANNOT-IMPORT-SAME-SITE-DEDUP"
-    private let gtfSplice = "GTF-SPLICE"
 
     private func rowNamed(_ id: String) throws -> AffectedResultRow {
         try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == id }, id)
@@ -74,12 +72,11 @@ final class AffectedResultsAnnotationRoutesTests: XCTestCase {
         )
     }
 
-    func testTheFourRowsNameTheirKindsAndBuilds() throws {
+    func testTheThreeRowsNameTheirKindsAndBuilds() throws {
         let expected: [(String, [AffectedResultKind], Int?)] = [
             (missingTrack, [.sequenceExtractionBundle, .variantCallsWithoutCodonMerging], nil),
             (extractDedup, [.sequenceExtractionBundle], 256),
             (importDedup, [.annotationTrackImport], 54),
-            (gtfSplice, [.sequenceExtractionJoinedExons], nil),
         ]
         for (id, kinds, first) in expected {
             let row = try rowNamed(id)
@@ -114,24 +111,20 @@ final class AffectedResultsAnnotationRoutesTests: XCTestCase {
         XCTAssertEqual(Name.guiSequenceExtraction, "lungfish gui sequence extraction")
     }
 
-    func testARegionBundleShowsTheTwoRowsAndTheSpliceRowOnlyForExonsJoinedWithNoSecondPart() {
+    /// GTF-SPLICE is retired (AFFECTED-GTF-SPLICE-ROW-SHOWS-ON-NO-APP-BUNDLE), so joined exons change no row.
+    func testARegionBundleShowsTheTwoRowsWhetherOrNotItsExonsWereJoined() {
         XCTAssertEqual(ids(extraction(), .sequenceExtractionBundle), [missingTrack, extractDedup])
-        XCTAssertEqual(
-            ids(extraction(joined: true), .sequenceExtractionBundle), [missingTrack, extractDedup, gtfSplice],
-            "exons joined and one part"
-        )
+        XCTAssertEqual(ids(extraction(joined: true), .sequenceExtractionBundle), [missingTrack, extractDedup], "one part")
         XCTAssertEqual(
             ids(extraction(joined: true, region: "chr1:3-6,11-14"), .sequenceExtractionBundle), [missingTrack, extractDedup],
-            "the command lists two parts, so no GTF row reads it as one"
+            "two parts"
         )
-        // The window's own route names a span and no parts, so a joined run keeps the row and its words say "If".
         let window = record(
             Name.guiSequenceExtraction, explicit: extractionOptions(sourceBundle: true, joined: true),
             argv: ["lungfish-cli", "sequence", "extract-bundle", "--source-bundle", "/p/S", "--chromosome", "chr1", "--start",
                    "2", "--end", "14", "--concatenate-exons"]
         )
-        XCTAssertEqual(ids(window, .sequenceExtractionBundle), [missingTrack, extractDedup, gtfSplice])
-        XCTAssertEqual(ids(extraction(), .sequenceExtractionJoinedExons), [gtfSplice], "the narrower kind alone names its row")
+        XCTAssertEqual(ids(window, .sequenceExtractionBundle), [missingTrack, extractDedup], "the window's own route")
     }
 
     func testTheRowsHoldPreview20261116AndStable20261114ButNotPreview20261117() {

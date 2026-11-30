@@ -55,17 +55,10 @@ extension AffectedResults {
                 + "old track.",
             fixCommit: "476f8fa47"
         ),
-        // A GTF transcript had no blocks and each GTF CDS line was its own row (BIO-GTF-SPLICE-17). The stored rows keep every
-        // line, so the row names only the bundles an extraction wrote. Old tracks get words at the point of use.
-        AffectedResultRow(
-            backlogID: "GTF-SPLICE", kinds: [.sequenceExtractionJoinedExons], firstBuild: nil, lastBuild: 14223,
-            sentence: "If this bundle holds a transcript or CDS taken from a GTF track with exons joined, the old "
-                + "version read it as one part, so the sequence keeps its introns or holds only one exon's piece of "
-                + "the CDS.",
-            whatToDo: "Attach the GTF file again with this version, which joins each transcript's exons, then extract "
-                + "the feature again.",
-            fixCommit: "0c7f35452"
-        ),
+        // GTF-SPLICE has no row (AFFECTED-GTF-SPLICE-ROW-SHOWS-ON-NO-APP-BUNDLE, BIO-a). The fault touched a one-part
+        // extraction of a GTF transcript or CDS, but no field of an extraction record names the track or its source format
+        // (`SequenceExtractionPipeline.extractionExplicitOptions`, `extractionResolvedOptions`), so the notes carry it, and old
+        // tracks get words at the point of use.
     ]
 
     // MARK: - The kinds the records of these routes name
@@ -89,36 +82,6 @@ extension AffectedResults {
             }
         }
         return envelope.argv.contains("--source-bundle") || envelope.argv.contains("--bundle")
-    }
-
-    /// Whether the extraction `envelope` records asked for the exons of a feature to be joined (`concatenate_exons`).
-    static func askedForJoinedExons(_ envelope: ProvenanceEnvelope) -> Bool {
-        if case .boolean(let asked)? = extractionOption("concatenate_exons", in: envelope) { return asked }
-        return envelope.argv.contains("--concatenate-exons")
-    }
-
-    /// Whether a word of the command lists more than one interval of a sequence, `chr1:3-6,11-14`, as the app's command lists
-    /// the parts of a feature (`SequenceExtractionPipeline.regionAndFeatureArguments`). The window's own route names a span
-    /// only, so its record cannot tell the number of parts.
-    static func namesSeveralParts(_ envelope: ProvenanceEnvelope) -> Bool {
-        envelope.argv.contains { word in
-            guard let colon = word.lastIndex(of: ":") else { return false }
-            let intervals = word[word.index(after: colon)...].split(separator: ",", omittingEmptySubsequences: false)
-            guard intervals.count > 1 else { return false }
-            return intervals.allSatisfy { interval in
-                let ends = interval.split(separator: "-", omittingEmptySubsequences: false)
-                return ends.count == 2 && ends.allSatisfy { end in !end.isEmpty && end.allSatisfy { $0.isASCII && $0.isNumber } }
-            }
-        }
-    }
-
-    /// Whether `envelope` is the record of an extraction that asked for exons joined and names no second part, which is how
-    /// the old build read a GTF transcript or CDS (GTF-SPLICE). A record that cannot tell the parts keeps the kind, and the
-    /// words of the row start with "If".
-    static func askedForJoinedExonsOfOnePart(_ envelope: ProvenanceEnvelope) -> Bool {
-        let root = envelope.workflowName.trimmingCharacters(in: .whitespacesAndNewlines)
-        return [RecordName.extractSequence, RecordName.guiSequenceExtraction].contains(root)
-            && askedForJoinedExons(envelope) && !namesSeveralParts(envelope)
     }
 
     /// Whether `envelope`, a record of `lungfish variants call`, holds an iVar step that was given no annotation file, so codon
