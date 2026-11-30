@@ -124,6 +124,7 @@ extension ExecutorRunAdoption {
             "detectedLibraryType": salmon.settings["libraryType"] ?? RNASeqImportFacts.notRecorded,
             "seqBias": onOff("seqBiasCorrect"), "gcBias": onOff("gcBiasCorrect"), "posBias": onOff("posBiasCorrect"),
         ]
+        if let warning = salmon.settings["libraryStrandWarning"] { facts["libraryStrandWarning"] = warning }
         let hashes = [
             ("index_seq_hash", "indexSeqHash", true), ("index_name_hash", "indexNameHash", true),
             ("index_decoy_seq_hash", "indexDecoySeqHash", false), ("index_decoy_name_hash", "indexDecoyNameHash", false),
