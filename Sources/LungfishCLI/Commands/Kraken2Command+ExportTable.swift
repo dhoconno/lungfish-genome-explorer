@@ -155,7 +155,7 @@ extension Kraken2Command {
             let noun = nodeCount == 1 ? "taxon" : "taxa"
             return ViewerExportLeafOutcome(
                 outputURL: outputURL,
-                message: "Exported \(nodeCount) \(noun) to \(outputURL.lastPathComponent)"
+                message: "Exported \(nodeCount) \(noun) (the Root row included) to \(outputURL.lastPathComponent)"
             )
         }
 
