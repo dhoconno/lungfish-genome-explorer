@@ -74,6 +74,26 @@ enum AnnotationDrawerIndexHandoff {
             : "Import those annotations again."
     }
 
+    /// The most tracks a foot line or the no-index words name. A bundle that lists more names the first three and counts
+    /// the rest, so the words cannot grow until they squeeze the table (ANNOTATION-DRAWER-FOOT-NOTICE-UNBOUNDED).
+    private static let maximumTrackLines = 3
+
+    /// One line for each track that is not in the table, up to three, and one line that counts the rest.
+    static func trackLines(for missing: [AnnotationTrackInfo]) -> [String] {
+        var lines = missing.prefix(maximumTrackLines).map(trackNotInTableLine)
+        let rest = missing.count - maximumTrackLines
+        if rest > 0 {
+            lines.append(rest == 1 ? "And 1 more track is not in this table either." : "And \(rest) more tracks are not in this table either.")
+        }
+        return lines
+    }
+
+    /// The words at the foot of a drawer that shows the tracks that did open, or nil when every listed track opened.
+    static func missingTracksWords(for missing: [AnnotationTrackInfo]) -> String? {
+        guard !missing.isEmpty else { return nil }
+        return (trackLines(for: missing) + [tracksNotInTableRemedy(for: missing)]).joined(separator: "\n")
+    }
+
     /// Marks the track lines of a drawer whose table shows the tracks that did open, at the foot of the drawer.
     static let missingTracksIdentifier = NSUserInterfaceItemIdentifier("annotationDrawerMissingTracksNotice")
 
@@ -218,18 +238,15 @@ extension ViewerViewController {
     private func refreshAnnotationIndexNotice(for index: AnnotationSearchIndex, bundle: ReferenceBundle?) {
         guard let drawer = annotationDrawerView else { return }
         let missing = bundle.map { AnnotationDrawerIndexHandoff.tracksNotInTable(index, bundle: $0) } ?? []
-        let lines = missing.map(AnnotationDrawerIndexHandoff.trackNotInTableLine)
         guard let bundle, AnnotationDrawerIndexHandoff.endedWithNoIndex(index, bundle: bundle) else {
             AnnotationDrawerIndexHandoff.setNotice(nil, in: drawer)
-            AnnotationDrawerIndexHandoff.setMissingTracksNotice(
-                lines.isEmpty ? nil : (lines + [AnnotationDrawerIndexHandoff.tracksNotInTableRemedy(for: missing)]).joined(separator: "\n"),
-                in: drawer
-            )
+            AnnotationDrawerIndexHandoff.setMissingTracksNotice(AnnotationDrawerIndexHandoff.missingTracksWords(for: missing), in: drawer)
             return
         }
         AnnotationDrawerIndexHandoff.setMissingTracksNotice(nil, in: drawer)
         AnnotationDrawerIndexHandoff.setNotice(
-            ([AnnotationDrawerIndexHandoff.noIndexWords(bundleName: bundle.manifest.name)] + lines).joined(separator: "\n"),
+            ([AnnotationDrawerIndexHandoff.noIndexWords(bundleName: bundle.manifest.name)]
+                + AnnotationDrawerIndexHandoff.trackLines(for: missing)).joined(separator: "\n"),
             in: drawer
         )
     }
