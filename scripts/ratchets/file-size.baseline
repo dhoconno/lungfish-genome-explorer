@@ -50,7 +50,7 @@ Sources/LungfishApp/Views/Viewer/AnnotationTableDrawerView+TableView.swift 1090
 Sources/LungfishApp/Views/Viewer/AnnotationTableDrawerView.swift 2394
 Sources/LungfishApp/Views/Viewer/EnhancedCoordinateRulerView.swift 1159
 Sources/LungfishApp/Views/Viewer/FASTACollectionViewController.swift 1157
-Sources/LungfishApp/Views/Viewer/FASTQDatasetViewController.swift 2025
+Sources/LungfishApp/Views/Viewer/FASTQDatasetViewController.swift 2030
 Sources/LungfishApp/Views/Viewer/FASTQMetadataDrawerView.swift 2305
 Sources/LungfishApp/Views/Viewer/MultipleSequenceAlignmentViewController.swift 4220
 Sources/LungfishApp/Views/Viewer/OperationPreviewView.swift 1766
@@ -120,7 +120,7 @@ Sources/LungfishIO/Formats/Kraken/Kraken2Database.swift 951
 Sources/LungfishIO/Formats/NaoMgs/NaoMgsDatabase+Create.swift 1013
 Sources/LungfishIO/Formats/Nvd/NvdDatabase.swift 906
 Sources/LungfishIO/Formats/TaxTriage/TaxTriageDatabase.swift 840
-Sources/LungfishIO/Search/ProjectUniversalSearchIndex+Indexers.swift 1245
+Sources/LungfishIO/Search/ProjectUniversalSearchIndex+Indexers.swift 1246
 Sources/LungfishKit/BatchTableView.swift 1406
 Sources/LungfishKit/BlastResultsDrawerTab.swift 1963
 Sources/LungfishKit/LungfishHelpContent.swift 1052
