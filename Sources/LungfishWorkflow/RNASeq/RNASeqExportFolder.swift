@@ -95,6 +95,8 @@ public enum RNASeqExport {
             "contrasts": .array(settings.contrasts.map { .string("\($0.factor):\($0.numerator):\($0.denominator)") }),
             "batch": .string(settings.batch ?? "none"), "batchCorrection": .string(settings.batchCorrection.rawValue),
             "route": .string(RNASeqExportWords.route(join.route)), "referenceSet": .string(RNASeqExportWords.referenceSet(join.referenceSet)),
+            // The one unit the join allows, so a reader can tell whether deseq2.R rounded the counts.
+            "unit": .string(join.unit.rawValue),
             "results": .array(join.results.map { item in
                 .dictionary(["name": .string(item.manifest.name), "folder": .string(item.label), "route": .string(RNASeqExportWords.route(item.manifest.route)),
                              "referenceSet": .string(RNASeqExportWords.referenceSet(item.manifest.referenceSet)), "samples": .integer(item.result.samples.count)])
