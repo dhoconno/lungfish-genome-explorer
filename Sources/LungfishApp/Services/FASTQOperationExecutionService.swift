@@ -499,7 +499,7 @@ struct FASTQOperationExecutionService {
                 )
                 stagingCleanup.cleanup(
                     directories: [materializationDirectory].compactMap { $0 },
-                    preserving: [outputDirectory] + outputURLs
+                    preserving: outputURLs
                 )
                 return FASTQOperationExecutionResult(
                     resolvedRequest: resolvedRequest,
