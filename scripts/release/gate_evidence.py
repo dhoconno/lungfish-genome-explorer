@@ -201,9 +201,14 @@ def command_record(argv, root, directory, name, *, split=False, timeout_seconds=
     between the walk and the kill could be missed (see ProcessTreeTerminator for
     the app-side process-tree cancellation contract this does not attempt
     to replace).
+
+    While it waits with a bound, it reads what the log gains (`note_case_starts`), so a killed record also holds
+    `runningCases`, each XCTest case that had started and not ended with the seconds it had run at the kill, measured
+    from the moment this runner first read its start line (GATE-TIMEOUT-NAMES-CASE).
     """
     started, tick = now(), time.monotonic()
     intervention, survivors = None, []
+    running, read, pending, killed_at = {}, 0, "", None
     log = directory / (name + ".log")
     stderr = directory / (name + ".stderr.log") if split else None
     with log.open("xb") as output:
@@ -215,8 +220,11 @@ def command_record(argv, root, directory, name, *, split=False, timeout_seconds=
             next_watchdog = time.monotonic()
             intervention = None
             while process.poll() is None:
+                if timeout_seconds is not None:
+                    read, pending = note_case_starts(log, read, pending, running, time.monotonic() - tick)
                 if timeout_seconds is not None and time.monotonic() - tick >= timeout_seconds:
                     intervention = "timeout"
+                    killed_at = time.monotonic() - tick
                     # Snapshot descendants before signaling anything: once the
                     # direct child exits, `ps`'s ppid chain to any
                     # already-reparented-to-PID-1 grandchild is still intact
@@ -301,6 +309,7 @@ def command_record(argv, root, directory, name, *, split=False, timeout_seconds=
               "files": [file_record(p, directory) for p in (log, stderr) if p is not None]}
     if intervention == "timeout":
         record["survivors"] = survivors
+        record["runningCases"] = {case: round(killed_at - start, 3) for case, start in running.items()}
     return record
 
 
@@ -770,6 +779,41 @@ def unfinished_tests(log):
     return [suite + "/" + test for suite, test in started if suite + "/" + test not in terminal]
 
 
+CASE_LINE = re.compile(r"Test Case '-\[([^ ]+) (.*?)\]' (started\.|passed|failed|skipped)")
+
+
+def note_case_starts(log, offset, pending, running, elapsed):
+    """Keeps in `running` each XCTest case of `log` that has started and not ended, with `elapsed`, the seconds on the
+    runner's own clock when the runner first read its start line. It reads what the log gained after byte `offset` and
+    returns the new offset and the last line, which has no end yet. A log that cannot be read adds nothing."""
+    try:
+        with log.open("rb") as stream:
+            stream.seek(offset)
+            chunk = stream.read()
+    except OSError:
+        return offset, pending
+    *lines, pending = (pending + chunk.decode(errors="replace")).split("\n")
+    for line in lines:
+        found = CASE_LINE.search(line)
+        if found is None:
+            continue
+        case = found.group(1) + "/" + found.group(2)
+        if found.group(3) == "started.":
+            running.setdefault(case, elapsed)
+        else:
+            running.pop(case, None)
+    return offset + len(chunk), pending
+
+
+def unfinished_where(result):
+    """The words for the cases a killed run left unfinished. A case the runner timed carries the seconds it had run at the
+    kill, so a bound that ran out in a case that had just started does not read as a hang. A case it did not time keeps
+    its bare name, and a log that names none says so."""
+    seconds = result.get("runningCases") or {}
+    return ", ".join(f"{case} (running for {seconds[case]:.1f} s)" if case in seconds else case
+                     for case in result.get("unfinishedTests") or []) or "a case the log does not name"
+
+
 def preferences_leaks(root, directory, command, *arguments):
     """Run scripts/testing/preferences-leaks.py around the tests of a Swift gate (Phase 2.9
     decision H1). A failure is an error of this run, so its gate.result.json can never authorize
@@ -815,7 +859,7 @@ def run_class_attempts(attempt, bound, selection, discovered, args, directory):
             result["unfinishedTests"] = unfinished_tests(
                 (directory / result["files"][0]["path"]).read_text(errors="replace"))
             bound["timedOut"].append(suite)
-            where = ", ".join(result["unfinishedTests"]) or "a case the log does not name"
+            where = unfinished_where(result)
             if timeout >= bound["classTimeoutSeconds"]:
                 limit = f"its {timeout:.0f} s bound"
             else:
@@ -937,7 +981,7 @@ def run_bundle_attempts(attempt, bound, selection, directory):
             result["unfinishedTests"] = unfinished_tests(
                 (directory / result["files"][0]["path"]).read_text(errors="replace"))
             bound["timedOut"].append(bundle)
-            where = ", ".join(result["unfinishedTests"]) or "a case the log does not name"
+            where = unfinished_where(result)
             if timeout >= limit_seconds:
                 limit = f"its {timeout:.0f} s bound"
             else:
@@ -993,8 +1037,7 @@ def run_bundle_attempts(attempt, bound, selection, directory):
                     if again.get("intervention") == "timeout":
                         again["unfinishedTests"] = unfinished_tests(
                             (directory / again["files"][0]["path"]).read_text(errors="replace"))
-                        why = ("it ran out of its bound in "
-                               + (", ".join(again["unfinishedTests"]) or "a case the log does not name"))
+                        why = "it ran out of its bound in " + unfinished_where(again)
                     else:
                         why = ("these tests did not pass: " + ", ".join(failed[:5])) if failed else (
                             "it ended with " + "; ".join(again.get("errors", []) or ["no result"]))
