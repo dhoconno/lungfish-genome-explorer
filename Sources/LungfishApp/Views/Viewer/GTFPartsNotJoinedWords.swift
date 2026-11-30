@@ -125,13 +125,17 @@ enum GTFPartsNotJoined {
     }
 
     /// The report that carries `words`: the first sentence says what is so, and the rest says what to do. The copy or the
-    /// extraction itself worked, so the sheet's title names the join that did not happen and never says "Could not copy".
+    /// extraction itself worked, so the sheet's title says so first, "Copied." or "Extracted." by the sentence's last
+    /// words, and then names the join that did not happen, never "Could not" (GTF-WORDS-TITLE-DOES-NOT-SAY-COPY-WORKED).
     static func report(words: String) -> FailureReport {
-        let step = words.hasPrefix("This CDS") ? "Join the parts of this CDS" : "Join the exons of this transcript"
+        let isCDS = words.hasPrefix("This CDS")
+        let step = isCDS ? "Join the parts of this CDS" : "Join the exons of this transcript"
+        let done = words.hasSuffix("extract it again.") ? "Extracted" : "Copied"
+        let title = "\(done). \(isCDS ? "The parts of this CDS are not joined" : "The exons are not joined")"
         let split = words.range(of: ". ")
         let whatHappened = split.map { String(words[..<$0.lowerBound]) + "." } ?? words
         let nextStep = split.map { String(words[$0.upperBound...]) } ?? ""
-        return FailureReport(failedStep: step, whatHappened: whatHappened, nextStep: nextStep, underlying: nil)
+        return FailureReport(failedStep: step, whatHappened: whatHappened, nextStep: nextStep, underlying: nil, title: title)
     }
 
     // MARK: - The sibling rows

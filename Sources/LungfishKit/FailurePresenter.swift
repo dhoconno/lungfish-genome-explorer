@@ -19,6 +19,7 @@ public struct FailureReport: Sendable, Equatable {
                                       // (ALERT review R1, SF1)
     public let nextStep: String       // the next thing to try
     public let details: String?       // the underlying error, kept for the details area
+    public let customTitle: String?   // a title in place of "Could not <step>", for a step that worked in part
 
     /// - Parameters:
     ///   - failedStep: The step that failed, starting with a verb, such as
@@ -28,11 +29,18 @@ public struct FailureReport: Sendable, Equatable {
     ///   - nextStep: The next thing the person can try.
     ///   - underlying: The caught error. Its description, domain and code go
     ///     only into the collapsed details area.
-    public init(failedStep: String, whatHappened: String, nextStep: String, underlying: (any Error)?) {
+    ///   - title: A title in place of "Could not" and the step, for a step
+    ///     that worked while a part of it did not, such as a copy whose exons
+    ///     are not joined (GTF-WORDS-TITLE-DOES-NOT-SAY-COPY-WORKED). Nil keeps
+    ///     the default.
+    public init(
+        failedStep: String, whatHappened: String, nextStep: String, underlying: (any Error)?, title: String? = nil
+    ) {
         self.failedStep = failedStep
         self.whatHappened = whatHappened
         self.nextStep = nextStep
         self.details = underlying.map(FailureReport.detailsText(for:))
+        self.customTitle = title
     }
 
     /// A report for a step that failed on several items, one error each. The
@@ -44,6 +52,7 @@ public struct FailureReport: Sendable, Equatable {
         self.details = itemErrors.isEmpty
             ? nil
             : itemErrors.map { "\($0.name)\n\(FailureReport.detailsText(for: $0.error))" }.joined(separator: "\n\n")
+        self.customTitle = nil
     }
 
     /// The details area text for an error, its description and then its
@@ -57,9 +66,11 @@ public struct FailureReport: Sendable, Equatable {
         return "\(error.localizedDescription)\n\nError domain \(bridged.domain), code \(bridged.code)"
     }
 
-    /// The alert title, "Could not" and the step. The first letter of the step
-    /// is lowered unless its first word is an all-capitals name such as BLAST.
+    /// The alert title, "Could not" and the step, unless the report was given
+    /// its own title. The first letter of the step is lowered unless its first
+    /// word is an all-capitals name such as BLAST.
     public var title: String {
+        if let customTitle { return customTitle }
         guard let first = failedStep.first else { return "Could not finish the step" }
         let firstWord = failedStep.prefix { $0 != " " }
         let keepsCase = firstWord.count > 1 && firstWord.dropFirst().allSatisfy { !$0.isLowercase }
