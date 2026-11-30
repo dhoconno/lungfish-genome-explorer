@@ -245,6 +245,7 @@ extension ViewerViewController: FASTQMetadataDrawerViewDelegate {
         alert.informativeText = "\(reason) The settings saved earlier are unchanged.\(closes) Check that \(name) "
             + "is still in the project and that its folder can be written, \(next)"
         alert.addButton(withTitle: "OK")
+        alert.applyLungfishBranding()
         return alert
     }
 
