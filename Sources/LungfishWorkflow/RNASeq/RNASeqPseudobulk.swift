@@ -44,6 +44,14 @@ public enum RNASeqPseudobulk {
         public var unlabelled: [Unlabelled]
         /// The dropped and unlabelled lines that standard output and the record give.
         public var notes: [String]
+        /// The notes that log at warning, in the order of `notes`. A group left out always does. The cells with no label of a sample do
+        /// when they are half or more of its cells, which a table made for other barcodes leaves, and inform otherwise.
+        public var warnings: [String] {
+            dropped.map(RNASeqPseudobulk.droppedWords) + unlabelled.filter { cells in
+                let held = (kept + dropped).filter { $0.sample == cells.sample }.reduce(0) { $0 + $1.cells }
+                return cells.cells * 2 >= held + cells.cells
+            }.map(RNASeqPseudobulk.unlabelledWords)
+        }
         public var facts: [String: ParameterValue]
         public var resultManifestSHA256: String
         public var labelTableSHA256: String

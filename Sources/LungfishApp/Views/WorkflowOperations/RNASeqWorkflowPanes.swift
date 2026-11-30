@@ -19,7 +19,7 @@ enum RNASeqPaneWords {
     static let batchCaption = "The column of samples.tsv that names each sample's batch, used for batch correction."
     static let singleCellCaption = "Choose a .lungfishrnaseq folder."
     static let labelsCaption = "A tab-separated table with barcode and label columns, and sample for a result of two or more samples."
-    static let smallGroupCaption = "Groups under 10 cells and cells with no label are left out. The Operations row says which."
+    static let smallGroupCaption = "Groups under 10 cells and cells with no label are left out. The Operations row names the groups left out."
     static let selectionCaption = "Per sample, one column for selected cells, one for other drawn cells."
     static let selectionLabelsTableFact = "LGE writes the selection's labels table before the run, outside the single-cell result, and the record names it."
     static let pseudobulkFolderCaption = "Names a folder that must not exist in the output directory, adding .lungfishrnaseq only if missing from the end."

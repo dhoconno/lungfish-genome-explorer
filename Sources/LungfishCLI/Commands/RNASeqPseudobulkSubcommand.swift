@@ -56,8 +56,8 @@ struct RNASeqPseudobulkSubcommand: AsyncParsableCommand {
         let events = CLIEventEmitter(enabled: eventsOn, emit: printEventLine)
         events.emitStart(message: "Summing single-cell UMIs by sample and label.")
         let outcome = await runCancellingOnSIGTERM { () throws -> String in
-            try command.write { note in
-                events.emitLog(.warning, note)
+            try command.write { level, note in
+                events.emitLog(level, note)
                 if !quiet { printHumanLine(note, eventsOn: eventsOn) }
             }
         }
@@ -78,8 +78,8 @@ struct RNASeqPseudobulkSubcommand: AsyncParsableCommand {
     }
 
     /// Refuses, sums and writes. Each note is a group left out or the cells with no label, and with `--cell-map` the
-    /// words W7 follow them.
-    func write(notes: (String) -> Void) throws -> String {
+    /// words W7 follow them. A note logs at warning when `RNASeqPseudobulk.Outcome.warnings` holds it, as W7 does, and at info otherwise.
+    func write(notes: (CLIEventLogLevel, String) -> Void) throws -> String {
         let startedAt = Date()
         try RNASeqPseudobulk.checkOutput(outputURL)
         // The cell map is checked against a single-cell result only, so a bulk result or a cell map given as the result
@@ -92,13 +92,13 @@ struct RNASeqPseudobulkSubcommand: AsyncParsableCommand {
         }
         let name = outputURL.deletingPathExtension().lastPathComponent
         let summed = try RNASeqPseudobulk.sum(result: resultURL, labels: labelsURL, name: name, createdAt: startedAt)
-        summed.notes.forEach(notes)
+        summed.notes.forEach { notes(summed.warnings.contains($0) ? .warning : .info, $0) }
         let writer = RNASeqResultWriter(provenanceWriter: ProvenanceWriter(), stageObserver: { stage, _ in
             if stage == .tablesWritten { try ViewerExportLeaf.checkpointAfterStaging() }
         })
         try writer.write(summed.request, to: outputURL, envelope: envelope(summed, cellMap: cellMap, startedAt: startedAt))
         try Task.checkCancellation()
-        if cellMap != nil { notes(RNASeqPseudobulk.selectionWords) }
+        if cellMap != nil { notes(.warning, RNASeqPseudobulk.selectionWords) }
         let cells = summed.kept.reduce(0) { $0 + $1.cells }
         return "Summed \(cells) cells into \(summed.kept.count) groups of \(name)"
     }

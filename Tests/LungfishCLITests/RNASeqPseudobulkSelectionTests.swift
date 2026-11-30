@@ -317,12 +317,12 @@ final class RNASeqPseudobulkSelectionTests: XCTestCase {
         let table = try await select(map, Self.clusterOne)
         var notes: [String] = []
         _ = try RNASeqPseudobulkSubcommand.parse([result.path, "--labels", table.path, "--cell-map", map.path,
-                                                  "--output", analyses.appendingPathComponent("w7.lungfishrnaseq").path]).write { notes.append($0) }
+                                                  "--output", analyses.appendingPathComponent("w7.lungfishrnaseq").path]).write { notes.append($1) }
         XCTAssertEqual(notes.last, "Cells picked from this picture differ in the genes that drew it, so testing a selection against the rest "
                        + "finds those genes by construction. Compare samples or animals within one selection.")
         notes = []
         _ = try RNASeqPseudobulkSubcommand.parse([result.path, "--labels", table.path,
-                                                  "--output", analyses.appendingPathComponent("no-w7.lungfishrnaseq").path]).write { notes.append($0) }
+                                                  "--output", analyses.appendingPathComponent("no-w7.lungfishrnaseq").path]).write { notes.append($1) }
         XCTAssertFalse(notes.contains(RNASeqPseudobulk.selectionWords))
     }
 
@@ -521,7 +521,7 @@ final class RNASeqPseudobulkSelectionTests: XCTestCase {
 
         let out = analyses.appendingPathComponent("under-ten.lungfishrnaseq", isDirectory: true)
         var notes: [String] = []
-        _ = try RNASeqPseudobulkSubcommand.parse([result.path, "--labels", table.path, "--cell-map", map.path, "--output", out.path]).write { notes.append($0) }
+        _ = try RNASeqPseudobulkSubcommand.parse([result.path, "--labels", table.path, "--cell-map", map.path, "--output", out.path]).write { notes.append($1) }
         let sample = CellMapImportFixture.starsolo
         XCTAssertEqual(notes.filter { $0.hasPrefix("Group ") }, ["Group \(sample) selected holds 5 cells, under 10, and is left out."])
         XCTAssertEqual(notes.last, RNASeqPseudobulk.selectionWords, "W7 comes last")
