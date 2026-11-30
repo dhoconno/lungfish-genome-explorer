@@ -104,7 +104,7 @@ Every command hands back an [exit status](../../GLOSSARY.md#exit-status), the nu
 | 0 | Success. |
 | 1 | The operation failed. |
 | 2 | A usage error the command itself catches, such as `tools update --apply` without `--yes`. |
-| 3 | Input error, such as a missing file or an unknown pack id. |
+| 3 | Input error, such as a missing file, an unknown pack id, or a count table, sample sheet or salmon folder that `import rnaseq` cannot read. |
 | 4 | Output error, such as an output path that cannot be written, one that already exists, or one that names the input file. `workflow run` and `run-headless` also return 4 when an output named with `--expected-output` was not created, with the message "Expected workflow output was not created". |
 | 5 | Format error in an input file. |
 | 10 | Work is pending (`tools update --plan` only). |
