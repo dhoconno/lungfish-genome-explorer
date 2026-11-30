@@ -5964,8 +5964,8 @@ operations:
         cli_flag: --output-format
       - label: Scope
         control: radio
-        default: Selected subalignment (N rows) when rows are selected, otherwise Entire alignment (N)
-        allowed: "Entire alignment (N), Selected subalignment (N rows)"
+        default: Entire alignment (N) until part of the alignment is selected, then Selected subalignment (N rows)
+        allowed: "Entire alignment (N), Selected subalignment (N rows, or 1 row)"
         effect: Chooses whether the export covers the whole alignment or only the rows and columns you selected. The row counts appear in the labels.
         when_to_change: Keep the selected scope when you highlighted a clade or a gene region and want only that piece in the output file.
         cli_flag: "--rows and --columns"
