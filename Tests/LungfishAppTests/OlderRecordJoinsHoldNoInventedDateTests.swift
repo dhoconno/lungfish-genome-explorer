@@ -93,6 +93,61 @@ final class OlderRecordJoinsHoldNoInventedDateTests: XCTestCase {
         XCTAssertTrue(facts.outputs.contains { $0.path.hasSuffix("metadata.csv") })
     }
 
+    // MARK: - RECORDS-IMPORT-OLD-STEP-TIMES-DERIVED
+
+    /// The defect. An older step with no time of its own took the date the reader made up as `startedAt`, and the date plus
+    /// its wall time as `completedAt`. The import kept both, so the joined record holds times nobody measured.
+    func testAnImportIntoAnOlderRecordWhoseStepHoldsNoTimeWritesNoTimeTheReaderMadeUp() throws {
+        try writeTwelveSBundle()
+        try writeOlderRecord(to: recordURL)
+        try assertTheFixtureIsAnOlderRecordWithNoDate(at: recordURL)
+
+        _ = try importMetadata()
+
+        let after = try XCTUnwrap(ProvenanceEnvelopeReader.read(fromSidecar: recordURL))
+        assertNoStepHoldsAMadeUpTime(after.envelope, joinedStepName: "Sample metadata import")
+    }
+
+    /// The same for an older record that names only its command, whose one step the reader builds from that command.
+    func testAnImportIntoAnOlderRecordThatNamesOnlyItsCommandWritesNoTimeTheReaderMadeUp() throws {
+        try writeTwelveSBundle()
+        try writeOlderRecord(to: recordURL, shape: .commandOnly)
+        try assertTheFixtureIsAnOlderRecordWithNoDate(at: recordURL)
+
+        _ = try importMetadata()
+
+        let after = try XCTUnwrap(ProvenanceEnvelopeReader.read(fromSidecar: recordURL))
+        assertNoStepHoldsAMadeUpTime(after.envelope, joinedStepName: "Sample metadata import")
+    }
+
+    /// The reader gives the step no time when it dated the record with 1970, which no file on disk can make it do.
+    func testTheReaderGivesTheStepsOfARecordItDatedWith1970NoTime() throws {
+        let reading = try ProvenanceEnvelopeReader.read(try olderRecordData())
+
+        XCTAssertTrue(reading.createdAtWasInvented, "the record holds no date, so the reader dates it")
+        XCTAssertEqual(reading.envelope.createdAt.timeIntervalSince1970, 0, accuracy: 1)
+        let step = try XCTUnwrap(reading.envelope.steps.first)
+        XCTAssertNil(step.startedAt, "the step holds no time of its own, and 1970 is not one")
+        XCTAssertNil(step.completedAt, "1970 plus the wall time is not a time the step holds")
+        XCTAssertEqual(step.wallTimeSeconds, 42, "the wall time is the step's own, so it stays")
+    }
+
+    /// Guard. A record that holds a date of its own gives a step with no time that date, as before. The date is a fact there.
+    func testAnImportIntoAnOlderRecordThatHoldsADateKeepsTheTimeItGaveAStepWithNoTime() throws {
+        try writeTwelveSBundle()
+        let recorded = Date(timeIntervalSince1970: 1_700_000_000)
+        try writeOlderRecord(to: recordURL, rootStartedAt: recorded)
+        let before = try XCTUnwrap(ProvenanceEnvelopeReader.read(fromSidecar: recordURL))
+        XCTAssertFalse(before.createdAtWasInvented, "the record holds a date, so the reader dates nothing")
+
+        _ = try importMetadata()
+
+        let after = try XCTUnwrap(ProvenanceEnvelopeReader.read(fromSidecar: recordURL)).envelope
+        let older = try XCTUnwrap(after.steps.first)
+        XCTAssertEqual(try XCTUnwrap(older.startedAt).timeIntervalSince1970, recorded.timeIntervalSince1970, accuracy: 1)
+        XCTAssertEqual(after.createdAt.timeIntervalSince1970, recorded.timeIntervalSince1970, accuracy: 1)
+    }
+
     // MARK: - Assertions
 
     private func assertTheFixtureIsAnOlderRecordWithNoDate(at url: URL) throws {
