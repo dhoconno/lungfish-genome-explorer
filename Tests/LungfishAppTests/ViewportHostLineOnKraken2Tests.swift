@@ -114,7 +114,7 @@ final class ViewportHostLineOnKraken2Tests: XCTestCase {
 
     /// A line and an affected-results strip on one result (UX-F1-R17 item 5). The install draws the line and the viewer
     /// places the strip after it, as `ViewportHost.commit` calls `activeViewportDidChange` after `showResetLine`. Both
-    /// show below the toolbar, neither covers the other, and Kraken2 starts below both. The frames go to the log.
+    /// show below the toolbar, neither covers the other, and Kraken2 starts below both.
     func testALineAndAnAffectedResultsStripStackBelowTheToolbar() throws {
         let (viewer, surfaceView, summaryBar) = try showKraken2()
         let visible = window.contentLayoutRect
@@ -127,7 +127,6 @@ final class ViewportHostLineOnKraken2Tests: XCTestCase {
 
         let line = inWindow(try XCTUnwrap(viewer.surfaceHost.resetLine))
         let strip = inWindow(try XCTUnwrap(AffectedResultsStrip.strip(in: viewer.view)))
-        print("VS-HOST-LINE frames: line \(line) strip \(strip) content layout \(visible) surface \(inWindow(surfaceView))")
         for (name, frame) in [("line", line), ("strip", strip)] {
             XCTAssertFalse(frame.isEmpty, "the \(name) has a frame")
             XCTAssertLessThanOrEqual(frame.maxY, visible.maxY + 0.5,
