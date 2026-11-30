@@ -24,6 +24,11 @@ extension DemultiplexingPipeline {
         /// Each read the check moved or sent to Unassigned, by `readID` and `mate` as the info file names them, kept only
         /// for a run that keeps trim positions, which reads its rows from the info file.
         var corrections: [String: TrimCorrection] = [:]
+        /// Cutadapt's own unassigned reads, kept beside the output folder when the check set reads aside, or nil when it
+        /// set none. The chance floor measures its null on them, since each set-aside read starts with a real barcode,
+        /// and Unassigned still holds every read (DEMUX-FLOOR-NULL-HOLDS-SET-ASIDE-READS, BIO-a L2). A paired run reads
+        /// Unassigned as before, since the mate pass moves mates after this pass.
+        var cutadaptUnassigned: URL?
     }
 
     /// The ends of a read that a run's anchored lines search for barcodes: both (dual and linked lines), the start only
@@ -721,7 +726,16 @@ struct DemultiplexOffsetShiftPass {
             } else {
                 try sinks[name]!.flush()
             }
-            if fm.fileExists(atPath: original.path) { try fm.removeItem(at: original) }
+            if name == unassignedName, counts.ambiguous > 0 {
+                let exists = fm.fileExists(atPath: original.path)
+                let kept = outputDirectory.deletingLastPathComponent()
+                    .appendingPathComponent("cutadapt-" + (exists ? original.lastPathComponent : "unassigned.fastq"))
+                try? fm.removeItem(at: kept)
+                if exists { try fm.moveItem(at: original, to: kept) } else { fm.createFile(atPath: kept.path, contents: nil) }
+                counts.cutadaptUnassigned = kept
+            } else if fm.fileExists(atPath: original.path) {
+                try fm.removeItem(at: original)
+            }
             if fm.fileExists(atPath: rewritten.path) { try fm.moveItem(at: rewritten, to: original) }
         }
         return counts

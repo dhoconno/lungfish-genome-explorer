@@ -900,7 +900,8 @@ public final class DemultiplexingPipeline: @unchecked Sendable {
             config: config, adapterFASTA: adapterConfig.adapterFASTA,
             counts: Dictionary(barcodeResults.map { ($0.barcodeID, $0.readCount) }, uniquingKeysWith: +),
             readsSearched: assignedReadCount + unassignedReadCount, unassigned: unassignedReadCount, paired: placesMates,
-            unassignedReadsURL: unassignedReadsURL, secondaryForm: adapterConfig.secondaryForm
+            unassignedReadsURL: placesMates ? unassignedReadsURL : offsetShift?.cutadaptUnassigned ?? unassignedReadsURL,
+            secondaryForm: adapterConfig.secondaryForm
         )
         if config.unassignedDisposition != .keep { bundleResults.filter(\.isUnassigned).forEach { try? fm.removeItem(at: $0.bundleURL) } }
         let manifest = DemultiplexManifest(
