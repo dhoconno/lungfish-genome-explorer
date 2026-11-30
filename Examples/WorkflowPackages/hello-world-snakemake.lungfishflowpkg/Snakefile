@@ -1,6 +1,6 @@
 from pathlib import Path
 
-BUNDLE = "results/hello-world-snakemake.lungfishref"
+BUNDLE = "hello-world-snakemake.lungfishref"
 
 rule all:
     input:
