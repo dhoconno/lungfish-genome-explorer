@@ -330,9 +330,10 @@ struct IVarTSVToVCFConverterTests {
             "NC_002017.1\t469\t.\tC\tA\t.\tPASS\tTYPE=SNP\tGT:DP:REF_DP:REF_RV:REF_QUAL:ALT_DP:ALT_RV:ALT_QUAL:ALT_FREQ\t1:8898:6179:2538:43:2630:1313:39:0.295572",
             "NC_002017.1\t470\t.\tC\tA\t.\tPASS\tTYPE=SNP\tGT:DP:REF_DP:REF_RV:REF_QUAL:ALT_DP:ALT_RV:ALT_QUAL:ALT_FREQ\t1:7432:6696:2853:44:705:505:31:0.0948601",
         ])
-        // The all-haplotypes VCF is not part of the fix. It lists each change and the pair.
-        #expect(result.allHaplotypes.count == 3)
-        #expect(result.allHaplotypes.contains { $0.hasPrefix("NC_002017.1\t469\t.\tCC\tAA\t") })
+        // IVAR-CODON-MERGE-EDGES (BIO-c): 469 and 470 sit in codons 148 and 149, and a shared ALT_CODON alone never
+        // groups, so the all-haplotypes VCF lists each change alone. Until then it also held the pair `469 CC>AA`.
+        #expect(result.allHaplotypes.count == 2)
+        #expect(!result.allHaplotypes.contains { $0.hasPrefix("NC_002017.1\t469\t.\tCC\tAA\t") })
     }
 
     @Test("two minor changes of one codon both reach the primary VCF")
