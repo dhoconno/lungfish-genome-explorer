@@ -347,9 +347,10 @@ final class AffectedResultsS1SweepTests: XCTestCase {
                     + "of older versions touched it.",
                 "To get a full record, run the analysis again with this version, or import the original results file "
                     + "again for a NAO-MGS result."),
+            // PAIRING-WORDS-INGEST-TERM (UX-b): the app's own word for this step is the Inspector section "Ingestion".
             "PAIRING-RECORD-LOST": (
-                "Ingesting this file in place may have dropped the record of the extraction it came from, which held the source "
-                    + "file, its digest and the per-taxon counts.",
+                "Lungfish's ingestion of this file, which replaced the original file, may have dropped the record of the "
+                    + "extraction it came from, which held the source file, its digest and the per-taxon counts.",
                 "Extract the reads again if you need that record."),
             "TTL-ONT-CHECKPOINT-REUSE": (
                 "A sample reused from saved results could hold files that a later run with other settings, stopped part "
