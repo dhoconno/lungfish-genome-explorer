@@ -84,4 +84,27 @@ extension ViewSwitchViewStateTests {
         XCTAssertEqual(shownTab(in: harness), .provenance, "the churn shows no Bundle frame")
         XCTAssertEqual(model.selectedReadStyleViewSubsection, .reads, "the subsection keeps its state through the churn")
     }
+
+    /// A return to an item whose kept tab the Inspector read before shows that tab at once, before this visit's read
+    /// lands (INSP-KEPT-TAB-LANDS-AFTER-READ-FLICKER). The check runs in the turn of the select, which the read cannot
+    /// land in, coming from a mapping result that offers Provenance too.
+    func testReturnShowsTheKeptTabBeforeTheReadLands() async throws {
+        let driver = ReferenceViewStateDriver(route: .reference)
+        let (fixture, _) = try await fixtures(for: driver)
+        let harness = try ViewSwitchWindowHarness()
+        defer { harness.close() }
+        harness.keepViews(in: loadedStore())
+        try await settledShow(fixture, in: harness, driver: driver)
+        pick(.provenance, in: harness)
+        try await showBuilt("Mapping result", in: harness, driver: ReferenceViewStateDriver(route: .mapping))
+        await waitForInspectorRead(in: harness)
+        XCTAssertTrue(
+            harness.split.inspectorController.viewModel.availableTabs.contains(.provenance),
+            "the mapping result offers Provenance")
+
+        harness.select(fixture.item)
+        XCTAssertFalse(harness.split.inspectorController.viewMemoryIsSettled, "the return's read has not landed")
+        XCTAssertEqual(shownTab(in: harness), .provenance, "the kept tab shows at once on the return")
+        await assertShownTab(.provenance, in: harness, "the kept tab stays once the reference and the read land")
+    }
 }
