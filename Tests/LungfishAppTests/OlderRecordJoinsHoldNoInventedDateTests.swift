@@ -148,6 +148,42 @@ final class OlderRecordJoinsHoldNoInventedDateTests: XCTestCase {
         XCTAssertEqual(after.createdAt.timeIntervalSince1970, recorded.timeIntervalSince1970, accuracy: 1)
     }
 
+    // MARK: - RECORDS-EDIT-AND-INGEST-JOIN-CARRY-INVENTED-DATE
+
+    /// The defect, edit. An edit into an older record that no import joined read it with `load(from:)` and wrote the date the
+    /// reader made up as the record's `createdAt`. The joined record takes the edit's own time.
+    func testAMetadataEditIntoAnOlderRecordWithNoDateWritesTheEditsTimeAndNoTimeTheReaderMadeUp() throws {
+        try writeTwelveSBundle()
+        let result = try importMetadataResult()
+        try writeOlderRecord(to: recordURL)
+        try assertTheFixtureIsAnOlderRecordWithNoDate(at: recordURL)
+
+        let began = Date()
+        try result.store.applyEdit(sampleId: "SampleA", column: "site", newValue: "Kona")
+        let ended = Date()
+
+        let after = try XCTUnwrap(ProvenanceEnvelopeReader.read(fromSidecar: recordURL))
+        assertCreatedAt(of: after.envelope, between: began, and: ended)
+        assertNoStepHoldsAMadeUpTime(after.envelope, joinedStepName: "Sample metadata edit")
+    }
+
+    /// The defect, ingest. A sample-sheet metadata step joined into an older record that holds no date wrote the date the
+    /// reader made up as the record's `createdAt`. The joined record takes the step's own time.
+    func testASampleSheetStepJoinedIntoAnOlderRecordWithNoDateWritesItsTimeAndNoTimeTheReaderMadeUp() throws {
+        let fastqBundle = try makeFASTQBundle()
+        let record = fastqBundle.appendingPathComponent(ProvenanceRecorder.provenanceFilename)
+        try writeOlderRecord(to: record)
+        try assertTheFixtureIsAnOlderRecordWithNoDate(at: record)
+
+        let began = Date()
+        try FASTQIngestionService.testingSaveSampleSheetMetadata(pair: try samplePair(in: fastqBundle), bundleURL: fastqBundle)
+        let ended = Date()
+
+        let after = try XCTUnwrap(ProvenanceEnvelopeReader.read(fromSidecar: record))
+        assertCreatedAt(of: after.envelope, between: began, and: ended)
+        assertNoStepHoldsAMadeUpTime(after.envelope, joinedStepName: LungfishAppIdentity.recordedToolName)
+    }
+
     // MARK: - Assertions
 
     private func assertTheFixtureIsAnOlderRecordWithNoDate(at url: URL) throws {
