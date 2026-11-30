@@ -31,7 +31,7 @@ final class ViralReconSingleEndAdapterRevisionRunTests: XCTestCase {
 
     /// The one line a run of `version` prints and records when it has a single-end sample.
     private func line(_ version: String) -> String {
-        "Viral Recon \(version) trims its single-end samples with its own FASTP words, and fastp picks the adapter from the reads."
+        "Viral Recon \(version) trims its single-end samples with its own fastp settings, and fastp picks the adapter from the reads."
     }
 
     /// Runs `operation` with standard error read into a string, as the other CLI tests do.
@@ -104,7 +104,7 @@ final class ViralReconSingleEndAdapterRevisionRunTests: XCTestCase {
         let runner = ViralReconSingleEndAdapterRunTests.ConfigKeepingRunner()
         let run = try await runSingleEnd(version: nil, using: runner)
         XCTAssertNotNil(runner.configs["lungfish-fastp-adapters.config"], "the pinned revision gets the config as before")
-        XCTAssertFalse(run.stderr.contains("trims its single-end samples with its own FASTP words"), run.stderr)
+        XCTAssertFalse(run.stderr.contains("trims its single-end samples with its own fastp settings"), run.stderr)
         let envelope = try XCTUnwrap(ProvenanceEnvelopeReader.loadCanonical(from: run.bundle))
         let recorded = try XCTUnwrap(try envelope.legacyWorkflowRun().parameters["singleReadAdapters"])
         guard case .dictionary = recorded else {

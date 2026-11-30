@@ -50,7 +50,7 @@ final class ViralReconFastpConfigRevisionTests: XCTestCase {
         XCTAssertNil(result.written)
         XCTAssertEqual(
             result.notes,
-            ["Viral Recon 2.6.0 trims its single-end samples with its own FASTP words, and fastp picks the adapter from the reads."])
+            ["Viral Recon 2.6.0 trims its single-end samples with its own fastp settings, and fastp picks the adapter from the reads."])
         XCTAssertFalse(
             FileManager.default.fileExists(atPath: root.appendingPathComponent("launch/lungfish-fastp-adapters.config").path),
             "no config file for another revision")

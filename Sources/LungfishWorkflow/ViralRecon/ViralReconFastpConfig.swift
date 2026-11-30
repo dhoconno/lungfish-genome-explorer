@@ -36,7 +36,7 @@ package enum ViralReconFastpConfig {
               !isPinnedRelease(version: version) else {
             return nil
         }
-        return "Viral Recon \(version) trims its single-end samples with its own FASTP words, "
+        return "Viral Recon \(version) trims its single-end samples with its own fastp settings, "
             + "and fastp picks the adapter from the reads."
     }
 
