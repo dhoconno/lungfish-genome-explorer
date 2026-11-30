@@ -2,9 +2,10 @@ OVERVIEW: Count bulk RNA-seq reads in a project with salmon
 
 Each FASTQ bundle is one sample. Lungfish runs salmon quant with selective
 alignment and library type A on the set's own index, which lungfish-cli rnaseq
-index builds, and never builds one itself. Reads are not trimmed unless you
-pass --trim, which runs Trim Galore with poly-G trimming off unless you pass
---poly-g-trimming on. Duplicates are kept.
+index builds, and never builds one itself. This step does not trim the reads
+unless you pass --trim, which runs Trim Galore with poly-G trimming off unless
+you pass --poly-g-trimming on. An import may have trimmed them, and the
+record's line Poly-G trimming at import says what it did. Duplicates are kept.
 
 The result holds transcript counts and gene sums through the set's transcript
 table, in unit estimated, and its record names the set, the index's hashes,
