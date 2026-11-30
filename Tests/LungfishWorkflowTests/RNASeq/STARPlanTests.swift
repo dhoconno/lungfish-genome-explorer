@@ -365,6 +365,45 @@ final class STARPlanTests: XCTestCase {
         XCTAssertTrue(words { _ = try STARPlanSubmit.figures(for: macaque, made: made, cpus: 4) }.contains("--runThreadN 8"))
     }
 
+    /// A bundle of `pairs` plain 2x150 bp pairs of 736 bytes each: 63 character headers make 368 bytes a record.
+    func plainPairBundle(pairs: Int) throws -> URL {
+        let bundle = root.appendingPathComponent("imports/plain.lungfishfastq", isDirectory: true)
+        try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
+        for mate in [1, 2] {
+            let text = (1...pairs).map { i in
+                "@SIM\(String(format: "%06d", i))/\(mate)" + String(repeating: "x", count: 51) + "\n" + String(repeating: "A", count: 150)
+                    + "\n+\n" + String(repeating: "I", count: 150) + "\n"
+            }.joined()
+            try Data(text.utf8).write(to: bundle.appendingPathComponent("plain_R\(mate).fastq"))
+        }
+        FASTQMetadataStore.save(
+            PersistedFASTQMetadata(ingestion: IngestionMetadata(pairingMode: .pairedEnd, pairingSource: .detected, recipeApplied: nil)),
+            for: bundle.appendingPathComponent("plain_R1.fastq"))
+        return bundle
+    }
+
+    /// STAR-PLAN-DISK-ESTIMATE-GZIP-RATE. Gzip reads keep 140 bytes a pair. Plain reads take their bytes a pair from their first
+    /// 1,000 records, and the disk adds the plain bytes beyond the gzip rate, so a plain 2x150 bp sample of 50 M pairs (36.8 GB)
+    /// asks for 100 GiB, where 36.8 GB at 140 bytes a pair (263 M pairs) asked for 220 GiB.
+    func testPlainReadsTakeTheirBytesAPairFromTheirFirstRecordsAndTheDiskAddsTheBytesBeyondTheGzipRate() async throws {
+        var sample = try await SalmonPlan.sample(bundle: try plainPairBundle(pairs: 1_200), scratch: root.appendingPathComponent("scratch"))
+        // The files claim 18.4 GB a mate, 36.8 GB in all, which is 50 M pairs at 736 bytes a pair.
+        func claimed(_ read: SalmonPlanRead) -> SalmonPlanRead {
+            SalmonPlanRead(name: read.name, sha256: read.sha256, size: 18_400_000_000, source: read.source)
+        }
+        sample.pairs = sample.pairs.map { SalmonPlanSample.Pair(r1: claimed($0.r1), r2: claimed($0.r2)) }
+        let (set, plain) = try await made(.featureCounts, star: "2.7.11b", sample: sample)
+        var macaque = set.manifest
+        macaque.assembly.name = "Macaca_fascicularis_6.0"
+        XCTAssertEqual(try STARPlanSubmit.figures(for: macaque, made: plain),
+                       SalmonPlanSubmit.Figures(memoryMiB: 29_696, cpus: 8, diskGiB: 100))
+        // A person's million pairs still wins, and the plain bytes beyond 140 a pair of those 100 M are the disk's added term.
+        XCTAssertEqual(try STARPlanSubmit.figures(for: macaque, made: plain, millionPairs: 100).diskGiB, 130)
+        // Gzip reads keep the rate: 7 GB of them are 50 M pairs, as they were.
+        let gzip = try await made(.featureCounts, star: "2.7.11b", sample: stagedSample(pairs: 1, size: 3_500_000_000)).made
+        XCTAssertEqual(try STARPlanSubmit.figures(for: macaque, made: gzip), SalmonPlanSubmit.Figures(memoryMiB: 29_696, cpus: 8, diskGiB: 60))
+    }
+
     /// The batch reads each index file where the index run left it and copies the GTF from the Mac, and no plan byte
     /// holds a request figure or a staging path.
     func testTheBatchReadsTheIndexWhereItWasStagedAndNoPlanByteHoldsAFigure() async throws {
