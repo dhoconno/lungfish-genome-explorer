@@ -64,10 +64,13 @@ package enum SalmonPlanSubmit {
         let memory = peak.map { (($0 + memoryMarginBytes + gib - 1) / gib) * 1024 }
         // A request under the peak is taken, since an index with no decoys may need less (SALMON-PLAN-REQUEST-MEMORY-UNDER-PEAK).
         var warning: String?
-        if let peak, let asked = memoryMiB, asked * 1_048_576 < peak {
-            let peakMiB = ((peak + 1_048_575) / 1_048_576).formatted(.number.locale(Locale(identifier: "en_US")))
-            warning = "The job asks for \(asked) MiB of memory, and salmon peaked at \(peakMiB) MiB on \(manifest.assembly.name), so a "
-                + "node may hold the job. LGE took your figure, since an index with no decoys may need less."
+        if let peak, let asked = memoryMiB {
+            let peakMiB = (peak + 1_048_575) / 1_048_576
+            if asked < peakMiB {
+                warning = "The job asks for \(asked) MiB of memory, and salmon peaked at "
+                    + "\(peakMiB.formatted(.number.locale(Locale(identifier: "en_US")))) MiB on \(manifest.assembly.name), so a "
+                    + "node may hold the job. LGE took your figure, since an index with no decoys may need less."
+            }
         }
         return Figures(memoryMiB: memoryMiB ?? memory ?? 0, cpus: made.threads, diskGiB: diskGiB ?? disk, warning: warning)
     }
