@@ -374,7 +374,7 @@ final class BlastTaxIdMatchingTests: XCTestCase {
         let words = BlastTaxonomyContext.Basis.names.judgedAtWords(taxId: 0) ?? ""
         XCTAssertEqual(
             words,
-            "Not judged: this row has no tax ID, so LGE cannot tell its species from another species whose name holds this row's name. "
+            "Not judged: this search has no tax ID for NCBI Taxonomy to look up, so its hits are listed without a verdict. "
                 + "Each read's best match is listed below."
         )
         XCTAssertFalse(words.contains("happens to share"), "the sentence that said a shared name counts either way")

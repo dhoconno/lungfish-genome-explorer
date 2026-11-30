@@ -806,7 +806,7 @@ final class BlastResultsDrawerTests: XCTestCase {
         XCTAssertEqual(tab.confidenceLabel.stringValue, "Not judged")
         XCTAssertEqual(
             tab.judgedAtLabel.stringValue,
-            "Not judged: this row has no tax ID, so LGE cannot tell its species from another species whose name holds this row's name. "
+            "Not judged: this search has no tax ID for NCBI Taxonomy to look up, so its hits are listed without a verdict. "
                 + "Each read's best match is listed below."
         )
 

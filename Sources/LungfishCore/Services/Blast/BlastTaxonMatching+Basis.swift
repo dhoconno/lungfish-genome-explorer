@@ -31,7 +31,9 @@ extension BlastTaxonomyContext {
                     + "Install NCBI Taxonomy in the Databases tab of the Plugin Manager, or update it if it does not list tax ID \(taxId), "
                     + "then run Verify with BLAST… again. Each read's best match is listed below."
             case .names:
-                return "Not judged: this row has no tax ID, so LGE cannot tell its species from another species whose name holds this row's name. "
+                // A contig, a FASTA selection and a 12S search have no row and no species named, and an EsViritu row whose name
+                // NCBI Taxonomy files under no one ID has no tax ID, so the line names the search (BLAST-NOT-JUDGED-THIS-ROW-WORDS).
+                return "Not judged: this search has no tax ID for NCBI Taxonomy to look up, so its hits are listed without a verdict. "
                     + "Each read's best match is listed below."
             }
         }

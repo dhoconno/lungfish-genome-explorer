@@ -94,7 +94,7 @@ final class BlastResultsDrawerTabExportTests: XCTestCase {
     func testRowJudgedByNamesSaysSoBesideItsCounts() {
         // UX-BLAST-NOTAX item 5 moved these words: a row with no species lookup is not judged.
         let words = tab(judgedAt: .names).judgedAtLabel.stringValue
-        XCTAssertTrue(words.hasPrefix("Not judged: this row has no tax ID"), words)
+        XCTAssertTrue(words.hasPrefix("Not judged: this search has no tax ID"), words)
         XCTAssertTrue(words.hasSuffix("Each read's best match is listed below."), words)
     }
 
