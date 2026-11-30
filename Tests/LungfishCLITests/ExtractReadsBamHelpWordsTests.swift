@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Lungfish Contributors
 // SPDX-License-Identifier: MIT
 //
-// Backlog zero, lane W12-8, row EXTRACT-READS-BAM-HELP-WORDS (NEW-25). The help of `--bam` read "BAM file path (for
+// Backlog zero, lane W12-8, row EXTRACT-READS-BAM-HELP-WORDS. The help of `--bam` read "BAM file path (for
 // --by-region)" although `--by-id --bam` takes it, and the refusal of `--source` with `--bam` never said that `--index`
 // lets a run take both, and held an em dash. Both are words, so these cases read the words and compare no bytes. The
 // behaviours they describe are pinned in ExtractReadsByIdBAMCLITests (the refusal) and ExtractReadsEvidenceCLITests
