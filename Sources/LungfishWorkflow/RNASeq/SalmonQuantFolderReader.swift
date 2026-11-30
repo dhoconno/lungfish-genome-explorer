@@ -95,8 +95,13 @@ public struct SalmonTx2Gene: Sendable, Equatable {
                 path: name,
                 reason: "its first line names no transcript_id and gene_id columns. Add a first line with those two names, separated by a tab")
         }
+        // R's write.table writes row names by default, under no cell of the first line, so each row holds one cell more than
+        // the first line. R's read.table takes that first cell for the row name, and so does this reader, or the row name
+        // would be read as the transcript and the transcript as its gene. A row that ends in an empty cell is a trailing tab.
+        let body = rows.dropFirst()
+        let rowNamed = !body.isEmpty && body.allSatisfy { $0.count == header.count + 1 && $0.last?.isEmpty == false }
         var map: [String: String] = [:]
-        for (index, row) in rows.dropFirst().enumerated() {
+        for (index, row) in body.map({ rowNamed ? Array($0.dropFirst()) : $0 }).enumerated() {
             guard max(transcriptColumn, geneColumn) < row.count, !row[transcriptColumn].isEmpty, !row[geneColumn].isEmpty else {
                 throw RNASeqImportError.invalidFile(path: name, reason: "line \(index + 2) names no transcript and gene")
             }
