@@ -224,6 +224,16 @@ final class SoloPlanTests: XCTestCase {
         XCTAssertEqual(plan.pipeline?.route?.settings["trimming"], "Reads not trimmed")
     }
 
+    /// COUNT-OF-ONE-SOLO-PLAN. One gene left out reads `1 gene left out`, as two read `2 genes left out` in the test above.
+    func testThePlanSaysOneGeneLeftOutInTheSingular() async throws {
+        let set = try await builtSet()
+        let facts = STARIndexKey.GTFFilter(rule: "tenx", ruleVersion: 1, list: "mkgtf-3.0.0", sha256: String(repeating: "e", count: 64),
+                                           size: 999, genesLeftOut: 1)
+        let plan = try made(.threePrimeV3, set: set, record: try record(set, filter: facts)).plan
+        let words = try XCTUnwrap(plan.pipeline?.route?.settings["countingGTF"])
+        XCTAssertTrue(words.contains(": SHA-256 \(facts.sha256), 999 bytes, 1 gene left out. STARsolo reads its genes through the index "), words)
+    }
+
     /// The introns preset's name and every word of its plan avoid the words the plan forbids (reproduction plan, :86).
     func testTheIntronsPresetsWordsNameNoAgreement() async throws {
         let set = try await builtSet()
