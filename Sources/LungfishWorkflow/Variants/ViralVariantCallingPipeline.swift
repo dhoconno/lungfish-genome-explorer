@@ -33,7 +33,17 @@ public struct ViralVariantCallingPipeline: Sendable {
         /// missing or cannot be read (ANNOT-EXPORT-MISSING-TRACK): `"off"`, the reason, and the track by name.
         let ivarCodonMerging: String?
         let ivarCodonMergingOffReason: String?
-        let left_out_tracks: [String]?
+        let leftOutTracks: [String]?
+
+        /// Each property is its own key, except the left-out tracks, which keep the key of the record
+        /// (`AnnotationDatabase.LeftOutWords.provenanceKey`).
+        private enum CodingKeys: String, CodingKey {
+            case caller, threads, minimumAlleleFrequency, minimumDepth, ivarPrimerTrimConfirmed, ivarConsensusAF
+            case ivarMergeAFThreshold, ivarBadQualityThreshold, ivarIgnoreStrandBias, medakaModel, platform
+            case clair3ModelPath, advancedOptions, advancedArguments, extraArgs, ploidy, ploidyBasis
+            case ivarCodonMerging, ivarCodonMergingOffReason
+            case leftOutTracks = "left_out_tracks"
+        }
     }
 
     public typealias ProgressHandler = @Sendable (Double, String) -> Void
@@ -1694,7 +1704,7 @@ public struct ViralVariantCallingPipeline: Sendable {
             ploidyBasis: isBcftools ? resolvedPloidyBasis : nil,
             ivarCodonMerging: codonLeftOut == nil ? nil : "off",
             ivarCodonMergingOffReason: codonLeftOut.map(Self.codonMergingOffNote),
-            left_out_tracks: codonLeftOut.map { [$0.name] }
+            leftOutTracks: codonLeftOut.map { [$0.name] }
         )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
