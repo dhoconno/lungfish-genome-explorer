@@ -50,4 +50,17 @@ final class ToolRouteMemoryWordsTests: XCTestCase {
             )
         }
     }
+
+    /// W4-5 review SF1. The micromamba version probe throws `executionFailed(tool: "micromamba", ...)` with the process's
+    /// status, which is the signal number for a process the system ended. A micromamba that macOS ends at launch (a signature
+    /// or quarantine refusal prints "Killed: 9") is not a memory stop, since a version probe reads no data, so the probe keeps
+    /// its own words and the person is not told to close other apps.
+    func testTheMicromambaProbeEndedBySignal9KeepsItsOwnWords() {
+        for code in Self.killedCodes {
+            XCTAssertEqual(
+                CondaError.executionFailed(tool: "micromamba", exitCode: code, stderr: "Killed: 9").errorDescription,
+                "Tool 'micromamba' failed with exit code \(code): Killed: 9"
+            )
+        }
+    }
 }
