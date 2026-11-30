@@ -238,16 +238,31 @@ final class RunFitPreflightTests: XCTestCase {
         }
     }
 
-    /// A figure that reads the same as the need reads "just under", so no sentence says "needs 16 GB and has 16 GB".
-    func testAFigureThatReadsLikeTheNeedReadsJustUnder() throws {
+    /// RUNFIT-MEMORY-JUST-UNDER-WORDS (S3). A Mac's memory is fixed hardware that its About window names as it is, so a need
+    /// that reads the same is the figure that is over, and the Mac keeps its own size. No sentence says "needs 16 GB and
+    /// has 16 GB", and none says a 16 GB Mac "has just under 16 GB".
+    func testANeedThatReadsLikeTheMacsMemoryReadsJustOverAndTheMacKeepsItsSize() throws {
         let memory = need(memory: 16 * Self.gib + 1, disk: 0)
         XCTAssertThrowsError(
             try RunFitPreflight.require(need: memory, host: Self.mac16, linuxRoute: Self.route, freeSpace: free(nil))
         ) { error in
             let words = (error as? RunFitError)?.errorDescription ?? ""
             let text = ByteCountFormatter.string(fromByteCount: 16 * Self.gib, countStyle: .memory)
-            XCTAssertTrue(words.contains("this Mac has just under \(text)"), words)
+            XCTAssertEqual(text, "16 GB")
+            XCTAssertTrue(words.contains("This run needs just over \(text) of memory"), words)
+            XCTAssertTrue(words.contains("and this Mac has \(text), so it was not started."), words)
+            XCTAssertFalse(words.contains("just under"), words)
         }
+        // The Mac of 17,179,869,184 bytes reads 16 GB, and a need that reads another figure stays "about".
+        let far = RunFitError.insufficientMemory(
+            needBytes: 24 * Self.gib, haveBytes: 17_179_869_184, basis: "", linuxRoute: Self.route
+        ).errorDescription ?? ""
+        XCTAssertTrue(far.contains("This run needs about 24 GB of memory, and this Mac has 16 GB, so it was not started."), far)
+    }
+
+    /// A disk figure that reads the same as the need reads "just under", so no sentence says "needs 3 GB and has 3 GB".
+    /// Free space moves, so this one keeps its words.
+    func testAFreeDiskFigureThatReadsLikeTheNeedReadsJustUnder() throws {
         let disk = need(memory: 0, disk: 3_000_000_000)
         XCTAssertThrowsError(
             try RunFitPreflight.require(need: disk, host: Self.mac16, linuxRoute: Self.route, freeSpace: free(2_999_999_999))
