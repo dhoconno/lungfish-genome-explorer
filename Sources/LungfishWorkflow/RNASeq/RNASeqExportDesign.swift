@@ -71,6 +71,12 @@ public enum RNASeqExportDesignCheck {
                 throw RNASeqExportRefusal("The design column \(term) has no value for the sample \(samples.rows[at].first ?? ""). Fill it in the sample sheet or leave the column out of the design.")
             }
             try requireRName(term, role: "design column", flag: "--design")
+            // R reads a cell NA of samples.tsv as a missing value (read.delim's default na.strings), so the scripts would stop on it.
+            if let at = values.firstIndex(of: "NA") {
+                throw RNASeqExportRefusal(
+                    "The design column \(term) holds NA for the sample \(samples.rows[at].first ?? ""), and R reads NA in samples.tsv as a missing value, "
+                        + "so deseq2.R and edger-limma-dream.R would stop on it. Rename the level in the sample sheet, or leave the column out of the design.")
+            }
         }
         try checkContrasts(settings, samples: samples)
         let step = settings.batchCorrection
@@ -88,6 +94,11 @@ public enum RNASeqExportDesignCheck {
         }
         // Both steps keep the batch in the model formula (RNASEQ-S1 fix B), so its name must be one R can read.
         try requireRName(batch, role: "batch column", flag: "--batch")
+        if batches.contains("NA") {
+            throw RNASeqExportRefusal(
+                "The batch column \(batch) holds NA, and R reads NA in samples.tsv as a missing value, so the batch step would stop on it. "
+                    + "Rename the batch in the sample sheet, then run the export again.")
+        }
         guard !settings.design.isEmpty else {
             throw RNASeqExportRefusal("--batch-correction \(step.rawValue) needs --design, so the correction can leave the tested difference alone.")
         }
