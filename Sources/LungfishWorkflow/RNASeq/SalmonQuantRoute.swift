@@ -111,8 +111,12 @@ public struct SalmonQuantRoute: Sendable {
 
     /// Quantifies each bundle as one sample and publishes one result. Every refusal comes before any process starts.
     ///
+    /// `progress` is called before each sample's salmon with the sample's number from 0, the count and its id.
+    ///
     /// - Throws: ``SalmonQuantError``, ``RunFitError``, ``SalmonIndexError``, a reader's or the writer's error.
-    package func run(_ request: SalmonQuantRequest, linuxRoute: String) async throws -> SalmonQuantOutcome {
+    package func run(
+        _ request: SalmonQuantRequest, linuxRoute: String, progress: @Sendable (Int, Int, String) -> Void = { _, _, _ in }
+    ) async throws -> SalmonQuantOutcome {
         let started = Date()
         let name = request.name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { throw SalmonQuantError.invalidRequest("The result needs a name.") }
@@ -150,6 +154,7 @@ public struct SalmonQuantRoute: Sendable {
         var folders: [SalmonQuantFolder] = []
         var steps: [ProvenanceStep] = []
         for (number, sample) in samples.enumerated() {
+            progress(number, samples.count, sample.id)
             let run = try await quantify(
                 sample, number: number, request: request, index: index, salmonVersion: salmon.version,
                 trimVersion: trimVersion, work: work)

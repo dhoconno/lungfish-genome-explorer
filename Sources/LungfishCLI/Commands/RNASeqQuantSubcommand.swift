@@ -101,7 +101,14 @@ extension RNASeqCommand {
             let request = makeRequest(argv: argv)
             let route = SalmonQuantRoute(
                 storageRoot: root, host: RunFitHostFacts(physicalMemoryBytes: Int64(clamping: ProcessInfo.processInfo.physicalMemory)))
-            let ran = await runCancellingOnSIGTERM { try await route.run(request, linuxRoute: Self.linuxRoute) }
+            // One progress event before each sample, which the app's row reads; the summary stays the last line.
+            let events = CLIEventEmitter(enabled: globalOptions.outputFormat == .json) { print($0) }
+            let ran = await runCancellingOnSIGTERM {
+                try await route.run(request, linuxRoute: Self.linuxRoute) { number, count, sample in
+                    events.emitProgress(
+                        Double(number) / Double(count), message: "Counting sample \(number + 1) of \(count): \(sample)")
+                }
+            }
             switch ran {
             case .success(let outcome):
                 if globalOptions.outputFormat == .json {

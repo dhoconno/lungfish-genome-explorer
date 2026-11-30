@@ -5,6 +5,7 @@
 import Foundation
 import LungfishCore
 import LungfishKit
+import LungfishWorkflow
 import os
 
 /// What the quantify pane asks for, in the words of `lungfish-cli rnaseq quant`.
@@ -118,7 +119,11 @@ struct CLIRNASeqQuantRunner: RNASeqQuantCommandRunning {
         let outcome = await CLIProcessLauncher.run(
             spec,
             cancellation: cancellation,
-            onStdoutLine: { line in summary.withLock { $0.append(line) } },
+            onStdoutLine: { line in
+                summary.withLock { $0.append(line) }
+                // A progress event goes to the row's line stream, which shows it as the row's progress.
+                if case .progress? = try? CLIEventLineDecoder().decode(line: line) { log(line) }
+            },
             onStderrLine: { log($0) }
         )
         switch outcome {
@@ -183,7 +188,13 @@ enum RNASeqQuantRoute {
         // stream, and the row settles only after the stream has drained.
         let (lines, lineSink) = AsyncStream<String>.makeStream()
         let logger = Task { @MainActor in
-            for await line in lines { operations.log(id: id, level: .info, message: line) }
+            for await line in lines {
+                if case .progress(let fraction, let message)? = try? CLIEventLineDecoder().decode(line: line) {
+                    _ = operations.update(id: id, progress: fraction, detail: message)
+                } else {
+                    operations.log(id: id, level: .info, message: line)
+                }
+            }
         }
         return Task { @MainActor in
             do {
