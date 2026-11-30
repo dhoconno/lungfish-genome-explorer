@@ -27,12 +27,15 @@ struct RNASeqQuantRunRequest: Sendable, Equatable {
     var decoys: Decoys
     var trim: Bool
     var polyGTrimming: Bool
+    /// The result's name, which `--name` gives it. A request that is given none names the command's own default.
+    var name: String = "RNA-seq counts"
 
     /// The argv after the binary name. This one array runs, shows in the Operations row and parses back through the
     /// real subcommand. Every setting is named, so the recorded command keeps its meaning if a default changes.
     var argv: [String] {
         var arguments = ["rnaseq", "quant"] + bundleURLs.map(\.path)
-        arguments += ["--project", projectURL.path, "--set", setID, "--k", String(k), "--decoys", decoys.rawValue]
+        arguments += ["--project", projectURL.path, "--name", name]
+        arguments += ["--set", setID, "--k", String(k), "--decoys", decoys.rawValue]
         if trim {
             arguments += ["--trim", "--poly-g-trimming", polyGTrimming ? "on" : "off"]
         }
