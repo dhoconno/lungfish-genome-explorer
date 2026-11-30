@@ -47,6 +47,8 @@ extension SalmonIndexCache {
                 at: hold.url.appendingPathComponent(Self.usesFolderName, isDirectory: true), withIntermediateDirectories: false)
             // The index and the stage reach the disk before the rename publishes them, so a later run never reuses a cut file.
             try ReferenceSetOwner.syncTree(hold.url)
+            // salmon's files were flushed by `fsync` alone, so the volume is flushed once more before the rename (W9-3 review, SF2).
+            try DurableReplace.noteSynchronizedFolder(at: hold.url)
             renaming = true
             try PortableRename.exclusive(hold.url, to: finalURL)
             return SalmonIndexOutcome(url: finalURL, key: key, hashes: file.hashes, reused: false)
