@@ -35,9 +35,25 @@ final class ToolProcessMemoryStopTests: XCTestCase {
         XCTAssertEqual(
             stop.reason,
             "python3 stopped before it finished, most likely because the Mac ran out of memory. "
-                + "It reached \(MemoryWords.bytes(peak)) at its peak on a Mac with 16 GB."
+                + "It reached \(MemoryWords.bytes(peak)) of resident memory at its peak "
+                + "(memory macOS compressed is not counted) on a Mac with 16 GB."
         )
         XCTAssertEqual(stop.message(), stop.reason + " " + ToolProcessMemoryStop.defaultNextStep)
+    }
+
+    /// MEM-STOP-WORDS (b). The peak is the resident peak `wait4` reads, which leaves out memory macOS compressed, so
+    /// the words say what the number counts. A tool can need more than its peak shows.
+    func testThePeakSaysItIsResidentMemoryAndLeavesOutCompressedMemory() throws {
+        let stop = try XCTUnwrap(ToolProcessMemoryStop(
+            tool: "EsViritu", termination: .signaled(signal: SIGKILL), stop: nil,
+            peakMemoryBytes: 3 << 30, physicalMemoryBytes: sixteenGB
+        ))
+        XCTAssertEqual(
+            stop.reason,
+            "EsViritu stopped before it finished, most likely because the Mac ran out of memory. "
+                + "It reached 3 GB of resident memory at its peak (memory macOS compressed is not counted) "
+                + "on a Mac with 16 GB."
+        )
     }
 
     /// `kill -KILL $$` in a `/bin/sh` child is the same stop, read from the result and from the capture alike.

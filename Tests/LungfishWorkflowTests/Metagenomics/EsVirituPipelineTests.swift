@@ -701,7 +701,8 @@ final class EsVirituPipelineErrorTests: XCTestCase {
         XCTAssertEqual(
             error.localizedDescription,
             "EsViritu stopped before it finished, most likely because the Mac ran out of memory. "
-                + "It reached 3 GB at its peak on a Mac with \(ram). "
+                + "It reached 3 GB of resident memory at its peak (memory macOS compressed is not counted) "
+                + "on a Mac with \(ram). "
                 + "Deduplicate or subsample the reads, or run the sample on a Mac with more memory."
         )
     }
