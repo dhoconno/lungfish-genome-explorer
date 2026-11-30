@@ -196,4 +196,35 @@ extension ViewSwitchViewStateTests {
         try await settledShow(fixture, in: harness, driver: driver)
         XCTAssertEqual(try ProjectDigest(of: project).differences(from: before).map(\.summary), [])
     }
+
+    /// A tab picked before the item's read lands is the only new pick: the disclosure and the subsection the item kept
+    /// stay, in the store and on show (INSP-TAB-PICK-BEFORE-READ-WIPES-DISCLOSURE).
+    func testATabPickedBeforeTheReadLandsKeepsTheItemsDisclosureAndSubsection() async throws {
+        let (fixture, _) = try await fixtures(for: ReferenceViewStateDriver(route: .reference))
+        let url = try XCTUnwrap(fixture.item.url).standardizedFileURL
+        let store = loadedStore()
+        let item = InspectorViewMemoryVisit.inspectorItem(of: ViewMemoryItem.read(at: url))
+        let key = try XCTUnwrap(store.key(for: item))
+        let subsection = try XCTUnwrap(ReadStyleViewSubsection.allCases.first { $0 != .alignment })
+        store.keep(
+            InspectorViewMemory(tab: nil, samplesExpanded: false, readStyleSubsection: subsection.rawValue),
+            startingView: .start, for: key, dataKey: nil, folder: item.folder)
+        let model = InspectorViewModel()
+        model.contentMode = .genomics
+        model.beginViewMemoryVisit(for: url, store: store)
+        let visit = try XCTUnwrap(model.viewMemoryVisit)
+        model.selectedTab = .provenance // a click on the tab control in the turn the visit began
+        XCTAssertFalse(visit.read, "the pick came before the read landed")
+        let read = await waitUntil(budget: .lookup, pollInterval: .milliseconds(25)) { visit.read }
+        XCTAssertTrue(read, "the Inspector read the item's entry")
+
+        guard case .view(let kept, _, _) = store.restorable(InspectorViewMemory.self, for: key, folder: item.folder)
+        else { return XCTFail("the pick kept the item's entry") }
+        XCTAssertEqual(kept.tab, InspectorTab.provenance.rawValue, "the pick is kept")
+        XCTAssertFalse(kept.samplesExpanded, "the kept disclosure stays closed, not the visit's default")
+        XCTAssertEqual(kept.readStyleSubsection, subsection.rawValue, "the kept subsection stays, not the default")
+        XCTAssertFalse(model.samplesExpanded, "the disclosure shows as the item kept it")
+        XCTAssertEqual(model.selectedReadStyleViewSubsection, subsection, "the subsection shows as the item kept it")
+        XCTAssertEqual(model.selectedTab, .provenance, "the pick shows")
+    }
 }
