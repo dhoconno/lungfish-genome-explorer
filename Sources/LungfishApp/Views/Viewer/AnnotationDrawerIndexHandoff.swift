@@ -119,11 +119,22 @@ enum AnnotationDrawerIndexHandoff {
         override func setFrameSize(_ newSize: NSSize) {
             super.setFrameSize(newSize)
             followWidth()
+            hideWhileCollapsed()
         }
 
         override func layout() {
             super.layout()
             followWidth()
+            hideWhileCollapsed()
+        }
+
+        /// A drawer made as short as it goes is its handle, and the first line of the foot line would print on it
+        /// (FOOTLINE-COLLAPSED-SLIVER). The foot line hides there and shows again when the drawer grows. The no-index
+        /// words of the same class stay as they were.
+        private func hideWhileCollapsed() {
+            guard identifier == AnnotationDrawerIndexHandoff.missingTracksIdentifier,
+                  let height = superview?.frame.height, height > 0 else { return }
+            isHidden = height <= AnnotationDrawerSizing.dividerHeight
         }
 
         private func followWidth() {
