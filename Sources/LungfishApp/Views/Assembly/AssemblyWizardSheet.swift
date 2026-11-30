@@ -114,6 +114,8 @@ struct AssemblyWizardSheet: View {
     var onRunnerAvailabilityChange: ((Bool) -> Void)?
     /// The footer line for the Operations dialog, sent on appear and on every change (UX-SHELL-WIZARDS Q1 Table 1).
     var onReadinessDetailChange: ((String?) -> Void)?
+    /// The assembler this sheet's own picker just chose, so the Operations dialog's list can follow it.
+    var onToolChange: ((AssemblyTool) -> Void)?
 
     init(
         inputFiles: [URL],
@@ -124,9 +126,11 @@ struct AssemblyWizardSheet: View {
         onRun: ((AssemblyRunRequest, MultiBundleRunMode) -> Void)? = nil,
         onCancel: (() -> Void)? = nil,
         onRunnerAvailabilityChange: ((Bool) -> Void)? = nil,
-        onReadinessDetailChange: ((String?) -> Void)? = nil
+        onReadinessDetailChange: ((String?) -> Void)? = nil,
+        onToolChange: ((AssemblyTool) -> Void)? = nil
     ) {
         self.onReadinessDetailChange = onReadinessDetailChange
+        self.onToolChange = onToolChange
         self.inputFiles = inputFiles
         self.outputDirectory = outputDirectory
         self.initialTool = initialTool
@@ -407,6 +411,12 @@ struct AssemblyWizardSheet: View {
                 && !AssemblyCompatibility.isSupported(tool: newValue, for: selectedReadType) {
                 selectedReadType = Self.defaultReadType(for: newValue)
             }
+            onToolChange?(newValue)
+        }
+        // The dialog moved its list to this sheet's pick and reset its readiness line, so say it again to the new closures.
+        .onChange(of: initialTool) { _, _ in
+            onRunnerAvailabilityChange?(canRun)
+            onReadinessDetailChange?(embeddedReadinessDetail)
         }
         .onChange(of: selectedProfileID) { _, newValue in
             // SPAdes exits 67 on --careful with --isolate or --meta; the tick

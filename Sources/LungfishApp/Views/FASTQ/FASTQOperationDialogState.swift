@@ -21,6 +21,7 @@ final class FASTQOperationDialogState {
 
     var selectedToolID: FASTQOperationToolID {
         didSet {
+            if !assemblyPickIsChangingTool { assemblySheetGeneration += 1 }
             if selectedToolID == .savont {
                 savontRuntimeReadiness = .checking
             }
@@ -32,6 +33,11 @@ final class FASTQOperationDialogState {
             normalizeSelectionState()
         }
     }
+
+    /// Counts the changes of tool that did not come from the Assembly sheet's own picker. The pane keys the embedded
+    /// sheet on it, so a click in the left list rebuilds the sheet and a pick in the sheet does not (`assemblyToolPicked`).
+    private(set) var assemblySheetGeneration = 0
+    @ObservationIgnored private var assemblyPickIsChangingTool = false
 
     var selectedInputURLs: [URL]
     var auxiliaryInputs: [FASTQOperationInputKind: URL]
@@ -351,6 +357,14 @@ final class FASTQOperationDialogState {
         selectedCategory = toolID.categoryID
         selectedToolID = toolID
         normalizeSelectionState()
+    }
+
+    /// The Assembly sheet's own picker chose `tool`. The list follows it, and the sheet keeps what was typed in it.
+    func assemblyToolPicked(_ tool: AssemblyTool) {
+        guard let toolID = FASTQOperationToolID(rawValue: tool.rawValue), toolID != selectedToolID else { return }
+        assemblyPickIsChangingTool = true
+        selectTool(toolID)
+        assemblyPickIsChangingTool = false
     }
 
     func setAuxiliaryInput(_ url: URL, for kind: FASTQOperationInputKind) {

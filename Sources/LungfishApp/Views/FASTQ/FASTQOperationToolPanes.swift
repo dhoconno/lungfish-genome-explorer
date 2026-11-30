@@ -41,9 +41,10 @@ struct FASTQOperationToolPanes: View {
                 embeddedRunTrigger: state.embeddedRunTrigger,
                 onRun: state.captureAssemblyRequest(_:runMode:),
                 onRunnerAvailabilityChange: readinessHandler(for: state.selectedToolID),
-                onReadinessDetailChange: { [toolID = state.selectedToolID] in state.updateEmbeddedReadinessDetail($0, for: toolID) }
+                onReadinessDetailChange: { [toolID = state.selectedToolID] in state.updateEmbeddedReadinessDetail($0, for: toolID) },
+                onToolChange: state.assemblyToolPicked(_:)
             )
-            .id(state.selectedToolID.rawValue)
+            .id(state.assemblySheetGeneration)
         case .kraken2:
             ClassificationWizardSheet(
                 inputFiles: state.selectedInputURLs,
