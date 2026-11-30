@@ -14,9 +14,9 @@ private let logger = Logger(subsystem: "com.lungfish.workflow", category: "EsVir
 /// Errors produced during EsViritu pipeline execution.
 public enum EsVirituPipelineError: Error, LocalizedError, Sendable {
 
-    /// EsViritu exited with a non-zero status. `peakMemoryBytes` is the peak `wait4` read for the
-    /// launch when the Mac stopped it for memory, and nil otherwise.
-    case esVirituFailed(exitCode: Int32, stderr: String, peakMemoryBytes: UInt64? = nil)
+    /// EsViritu exited with a non-zero status. `peakMemoryBytes` is the peak `wait4` read when the Mac stopped it for
+    /// memory, else nil. `termination` is how it ended, since a `micromamba run` that SIGKILL ended has 9 as `exitCode`.
+    case esVirituFailed(exitCode: Int32, stderr: String, peakMemoryBytes: UInt64? = nil, termination: ToolProcessTermination? = nil)
 
     /// The EsViritu tool is not installed in the conda environment.
     case esVirituNotInstalled
@@ -39,7 +39,7 @@ public enum EsVirituPipelineError: Error, LocalizedError, Sendable {
 
     public var errorDescription: String? {
         switch self {
-        case .esVirituFailed(let code, let stderr, _):
+        case .esVirituFailed(let code, let stderr, _, _):
             return killedReason ?? "EsViritu failed with exit code \(code): \(stderr)"
         case .esVirituNotInstalled:
             return "EsViritu is not installed. Run: lungfish-cli conda install --pack metagenomics"
@@ -535,7 +535,8 @@ public actor EsVirituPipeline {
             throw EsVirituPipelineError.esVirituFailed(
                 exitCode: esVirituResult.exitCode,
                 stderr: esVirituResult.stderr,
-                peakMemoryBytes: esVirituEnd.memoryStop()?.peakMemoryBytes
+                peakMemoryBytes: esVirituEnd.memoryStop()?.peakMemoryBytes,
+                termination: esVirituEnd.termination
             )
         }
 

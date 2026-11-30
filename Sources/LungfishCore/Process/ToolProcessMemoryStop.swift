@@ -143,6 +143,12 @@ package final class ToolProcessEndCapture: Sendable {
         }
     }
 
+    /// How the captured launch ended, or nil when it never ran. A caller that keeps only the status, which is the
+    /// signal's number for a launch a signal ended, passes this on so a SIGKILL still reads as a memory stop.
+    package var termination: ToolProcessTermination? {
+        end.withLock { $0?.termination }
+    }
+
     /// The memory stop of the captured launch, or nil when it ended any other way or never ran.
     package func memoryStop(
         tool: String? = nil,

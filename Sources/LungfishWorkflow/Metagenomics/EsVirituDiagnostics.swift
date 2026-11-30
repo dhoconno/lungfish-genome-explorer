@@ -251,17 +251,20 @@ extension EsVirituPipelineError {
     static let killedNextStep = "Deduplicate or subsample the reads, or run the sample on a Mac with more memory."
 
     /// The reason shown for a killed run in place of EsViritu's whole stderr, through the shared route
-    /// ``ToolProcessMemoryStop`` with the peak `wait4` read, or `nil` for any other error.
+    /// ``ToolProcessMemoryStop`` with how the launch ended, or its exit code when that is unknown, and the peak
+    /// `wait4` read, or `nil` for any other error. A stop of LGE's own (Cancel, a time limit) throws before the error.
     var killedReason: String? {
-        guard case .esVirituFailed(let code, _, let peak) = self,
-              let stop = ToolProcessMemoryStop(tool: "EsViritu", exitCode: code, peakMemoryBytes: peak) else { return nil }
+        guard case .esVirituFailed(let code, _, let peak, let termination) = self,
+              let stop = ToolProcessMemoryStop(
+                  tool: "EsViritu", termination: termination ?? .exited(code: code), stop: nil, peakMemoryBytes: peak
+              ) else { return nil }
         return stop.message(nextStep: Self.killedNextStep)
     }
 
     /// The last lines of a killed run's stderr, which name the step it stopped in, or `nil` for
     /// any other error.
     var killedStderrTail: String? {
-        guard case .esVirituFailed(let code, let stderr, _) = self, code == Self.killedExitCode else { return nil }
+        guard case .esVirituFailed(_, let stderr, _, _) = self, killedReason != nil else { return nil }
         return EsVirituFailureDiagnosis.tail(ofLog: stderr)
     }
 }
