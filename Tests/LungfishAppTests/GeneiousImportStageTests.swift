@@ -90,6 +90,20 @@ final class GeneiousImportStageTests: XCTestCase {
             recorded.contains("@/Geneious Imports/Source Geneious Import"),
             "The collection record must name the folder at its final place: \(recorded)"
         )
+
+        // The bundle's own record is written while the stage still stands, and it must name the bundle where it lies.
+        let bundleURL = try XCTUnwrap(result.nativeBundleURLs.first)
+        let nested = try XCTUnwrap(ProvenanceEnvelopeReader.load(from: bundleURL))
+        XCTAssertEqual(
+            nested.options.resolvedDefaults["bundle_path"]?.fileValue?.path,
+            bundleURL.path,
+            "The bundle's record must name the bundle where it lies, not in the stage."
+        )
+        XCTAssertFalse(nested.outputs.isEmpty)
+        for output in nested.outputs {
+            XCTAssertFalse(output.path.contains(".building-"), "The bundle's record names the stage: \(output.path)")
+            XCTAssertTrue(fileManager.fileExists(atPath: output.path), "The bundle's record names \(output.path), which is not there.")
+        }
     }
 
     private func entries(of folder: URL) -> [String] {

@@ -28,11 +28,14 @@ struct ReferenceBundleImportProvenanceContext: Sendable {
 }
 
 enum ReferenceBundleImportProvenanceRehydrator {
+    /// `stage` is given when the bundle lies in a folder that is moved after this call. The sidecar then names each
+    /// path under `stage.from` as the same path under `stage.to`, where it lies once the move is done.
     static func rehydrateSidecar(
         bundleURL: URL,
         durableSourceURL: URL,
         sourceRelativePath: String?,
-        context: ReferenceBundleImportProvenanceContext
+        context: ReferenceBundleImportProvenanceContext,
+        movingStage stage: (from: URL, to: URL)? = nil
     ) throws {
         guard let envelope = try ProvenanceEnvelopeReader.load(from: bundleURL) else {
             throw ReferenceBundleImportProvenanceError.missingSidecar(bundleURL)
@@ -41,7 +44,7 @@ enum ReferenceBundleImportProvenanceRehydrator {
         let original = envelope.legacyWorkflowRun()
         let durableInput = ProvenanceRecorder.fileRecord(url: durableSourceURL, format: .unknown, role: .input)
         let updatedSteps = original.steps.enumerated().map { index, step in
-            let refreshedOutputs = step.outputs.map(refreshOutputRecord)
+            let refreshedOutputs = step.outputs.map { refreshOutputRecord($0, movingStage: stage) }
             return StepExecution(
                 id: step.id,
                 toolName: step.toolName,
@@ -65,10 +68,13 @@ enum ReferenceBundleImportProvenanceRehydrator {
             )
         }
 
-        var parameters = original.parameters
+        var parameters = original.parameters.mapValues { value -> ParameterValue in
+            guard case .file(let url) = value else { return value }
+            return .file(URL(fileURLWithPath: published(url.path, stage), isDirectory: url.hasDirectoryPath))
+        }
         let updatedOptions = options(
             context.options,
-            bundleURL: bundleURL,
+            bundleURL: URL(fileURLWithPath: published(bundleURL.path, stage), isDirectory: true),
             durableSourceURL: durableSourceURL,
             sourceRelativePath: sourceRelativePath
         )
@@ -145,23 +151,26 @@ enum ReferenceBundleImportProvenanceRehydrator {
         )
     }
 
-    private static func refreshOutputRecord(_ record: FileRecord) -> FileRecord {
+    private static func refreshOutputRecord(_ record: FileRecord, movingStage stage: (from: URL, to: URL)?) -> FileRecord {
         let url = URL(fileURLWithPath: record.path)
-        guard FileManager.default.fileExists(atPath: url.path) else {
-            return record
-        }
-
-        let refreshed = ProvenanceRecorder.fileRecord(
-            url: url,
-            format: record.format,
-            role: record.role
-        )
+        let refreshed = FileManager.default.fileExists(atPath: url.path)
+            ? ProvenanceRecorder.fileRecord(url: url, format: record.format, role: record.role)
+            : record
         return FileRecord(
-            path: record.path,
+            path: published(record.path, stage),
             sha256: refreshed.sha256,
             sizeBytes: refreshed.sizeBytes,
             format: record.format ?? refreshed.format,
             role: record.role
         )
+    }
+
+    /// `path` as it is named once the stage moves, or `path` itself when it lies elsewhere or no stage is given.
+    private static func published(_ path: String, _ stage: (from: URL, to: URL)?) -> String {
+        guard let stage else { return path }
+        for root in [stage.from.path, stage.from.standardizedFileURL.path] where path == root || path.hasPrefix(root + "/") {
+            return stage.to.path + String(path.dropFirst(root.count))
+        }
+        return path
     }
 }

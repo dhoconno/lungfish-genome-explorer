@@ -180,7 +180,8 @@ public struct GeneiousImportCollectionService: Sendable {
                     bundleURL: result.bundleURL,
                     durableSourceURL: sourceURL,
                     sourceRelativePath: sequenceSet.documentRelativePath,
-                    context: referenceImportProvenanceContext
+                    context: referenceImportProvenanceContext,
+                    movingStage: (from: collectionURL, to: finalURL)
                 )
                 nativeBundleURLs.append(result.bundleURL)
                 let destination = relativePath(from: collectionURL, to: result.bundleURL)
@@ -224,7 +225,8 @@ public struct GeneiousImportCollectionService: Sendable {
                     bundleURL: result.bundleURL,
                     durableSourceURL: sourceURL,
                     sourceRelativePath: item.sourceRelativePath,
-                    context: referenceImportProvenanceContext
+                    context: referenceImportProvenanceContext,
+                    movingStage: (from: collectionURL, to: finalURL)
                 )
                 nativeBundleURLs.append(result.bundleURL)
                 destination = relativePath(from: collectionURL, to: result.bundleURL)
