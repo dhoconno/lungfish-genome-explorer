@@ -162,6 +162,16 @@ final class SalmonQuantFolderReaderTests: XCTestCase {
         }
     }
 
+    /// NEW-18. R's write.table quotes each text cell by default, the header too, so such a table was refused as naming no
+    /// transcript_id and gene_id columns. It reads as the plain table, as a quoted count table does since L7.
+    func testATx2GeneThatRWroteWithItsDefaultQuotesReadsAsThePlainTable() throws {
+        let url = root.appendingPathComponent("tx2gene.tsv")
+        try "\"transcript_id\"\t\"gene_id\"\n\"T1.1\"\t\"G1\"\n\"T2\"\t\"G2\"\n".write(to: url, atomically: true, encoding: .utf8)
+        let tx2gene = try SalmonTx2Gene.read(url)
+        XCTAssertEqual(tx2gene.geneByTranscript, ["T1.1": "G1", "T2": "G2"])
+        XCTAssertEqual(tx2gene.gene(for: "T1.2"), "G1")
+    }
+
     func testATranscriptWithoutAGeneIsRefusedInWords() throws {
         let folder = try SalmonQuantFolderReader.read(folder: RNASeqFixtures.salmonRun("SRR896663"))
         let ids = try numReads("SRR896663").map(\.0)
