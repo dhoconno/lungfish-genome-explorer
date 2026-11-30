@@ -264,6 +264,17 @@ extension ViewerViewController: FASTQMetadataDrawerViewDelegate {
         return alert
     }
 
+    /// Whether the dataset's saved settings exist and do not decode. That tells a keep refused for the settings file
+    /// from one refused for the folder, and it is the case Save answers with Set Aside and Save.
+    static func fastqDrawerSettingsDoNotDecode(_ datasetURL: URL) -> Bool {
+        do {
+            _ = try FASTQMetadataStore.loadIfPresent(for: datasetURL)
+            return false
+        } catch {
+            return error is DecodingError
+        }
+    }
+
     /// `setAside` is the copy a Save moved the earlier settings to before its write failed, which the words then name.
     static func unkeptFASTQDrawerEditAlert(_ unkept: UnkeptFASTQDrawerEdit, closingWindow: Bool = false, setAside: URL? = nil) -> NSAlert {
         let name = unkept.name
@@ -278,8 +289,15 @@ extension ViewerViewController: FASTQMetadataDrawerViewDelegate {
             "The settings saved earlier were set aside as \($0.lastPathComponent) before the write, so that file holds them now "
                 + "and the dataset has no settings file."
         } ?? "The settings saved earlier are unchanged."
-        alert.informativeText = "\(reason) \(earlier)\(closes) Check that \(name) "
-            + "is still in the project and that its folder can be written, \(next)"
+        if Self.fastqDrawerSettingsDoNotDecode(unkept.datasetURL) {
+            // The file is the reason and the folder is not, and Save is the way on (FASTQ-DRAWER-UNDECODABLE-LEAVE-SHEET).
+            let then = closingWindow ? "Then open the project, select it, make the edits again" : "Select it again, make the edits again"
+            alert.informativeText = "\(Self.unreadableFASTQDrawerSettingsLine(unkept)) Nothing was saved, and that file is as it was.\(closes) "
+                + "\(then) and press Save, which offers to set that file aside."
+        } else {
+            alert.informativeText = "\(reason) \(earlier)\(closes) Check that \(name) "
+                + "is still in the project and that its folder can be written, \(next)"
+        }
         alert.addButton(withTitle: "OK")
         alert.applyLungfishBranding()
         return alert
