@@ -17,8 +17,13 @@ public enum SalmonQuantRecordLines {
         switch trim {
         case .none: return notTrimmed
         case .trimGalore(polyG: false): return "Poly-G trimming: off (LGE default)"
-        case .trimGalore(polyG: true): return "Poly-G trimming: on (chosen), Trim Galore \(version ?? "2.3.0") --poly_g"
+        case .trimGalore(polyG: true): return "Poly-G trimming: on (chosen), \(trimGalore(version)) --poly_g"
         }
+    }
+
+    /// Trim Galore and the version a caller read, and no version when it read none.
+    static func trimGalore(_ version: String?) -> String {
+        "Trim Galore \(version ?? "(version not recorded)")"
     }
 
     /// The adapter setting of the route's own trim calls, nil when no trimmer runs. No call passes an adapter flag, so
@@ -26,7 +31,7 @@ public enum SalmonQuantRecordLines {
     /// and 3). The Mac record and a Linux plan's `route.settings.adapter` both read it here.
     public static func adapter(_ trim: SalmonQuantTrim, version: String?) -> String? {
         guard case .trimGalore = trim else { return nil }
-        return "Adapter: chosen by Trim Galore \(version ?? "2.3.0") from read 1 (auto-detection)"
+        return "Adapter: chosen by \(trimGalore(version)) from read 1 (auto-detection)"
     }
 
     public static let noTrimmerAtImport = "Poly-G trimming at import: not enabled (no trimmer ran at import)"
