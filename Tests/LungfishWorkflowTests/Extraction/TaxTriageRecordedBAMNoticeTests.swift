@@ -30,7 +30,7 @@ final class TaxTriageRecordedBAMNoticeTests: XCTestCase {
     /// nothing is extracted, so the view keeps the sentence and ends with the command that builds the database anew.
     private static func olderBuildNotice(sample: String, file: String, folder: String) -> String {
         olderBuildSentence(sample: sample, file: file)
-            + " Run `lungfish-cli build-db taxtriage \"\(folder)\" --force`, then open the result again."
+            + " Run `lungfish-cli build-db taxtriage \"\(folder)\" --force --no-cleanup`, then open the result again."
     }
 
     /// The words of `taxTriageScanNotice` for sample S1 and the file `S1_2.bam` of a marked fit.

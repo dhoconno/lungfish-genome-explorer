@@ -164,7 +164,7 @@ final class TaxTriageUnmarkedFitRefusalTests: XCTestCase {
     private static func words(sample: String, file: String, folder: String) -> String {
         "This result's database was built by a version of Lungfish before 2026.11.6, so the BAM it records for sample "
             + "'\(sample)', \(file), may be another sample's. No reads were extracted. "
-            + "Run `lungfish-cli build-db taxtriage \"\(folder)\" --force`, then extract again."
+            + "Run `lungfish-cli build-db taxtriage \"\(folder)\" --force --no-cleanup`, then extract again."
     }
 
     /// Writes a placeholder BAM at `relative` under `root`, with the BGZF magic the other layout tests write.

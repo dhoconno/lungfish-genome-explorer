@@ -135,9 +135,11 @@ public enum ClassifierExtractionError: Error, LocalizedError, Sendable, Equatabl
             + " Run \(taxTriageBuildDbCommand(resultFolder: resultFolder)), then open the result again."
     }
 
-    /// The command that builds the database of `resultFolder` anew, in the quoting that the words above use.
+    /// The command that builds the database of `resultFolder` anew, in the quoting that the words above use. It runs with
+    /// `--no-cleanup`, since the default run removes intermediate files and records no step for them
+    /// (TAXTRIAGE-REBUILD-CLEANUP-UNRECORDED).
     private static func taxTriageBuildDbCommand(resultFolder: URL) -> String {
-        "`lungfish-cli build-db taxtriage \"\(doubleQuoted(resultFolder.path))\" --force`"
+        "`lungfish-cli build-db taxtriage \"\(doubleQuoted(resultFolder.path))\" --force --no-cleanup`"
     }
 
     // MARK: - LocalizedError
