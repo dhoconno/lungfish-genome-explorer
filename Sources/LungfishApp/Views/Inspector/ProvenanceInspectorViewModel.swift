@@ -543,8 +543,14 @@ final class ProvenanceInspectorViewModel {
         await loadFetchGate?()
         #endif
         guard !Task.isCancelled else { return nil }
-        // One walk finds the record with the shape it decoded as, and the audit and the lookup share it.
-        let resolved = item.url.flatMap { ProvenanceRecorder.findProvenanceReading(for: $0) }
+        // One walk finds the record with the shape it decoded as, and the audit and the lookup share it. A genotyping result
+        // reads its run's record first, which names the build that made the calls, before the record a sample metadata
+        // import wrote beside it (GENOTYPE-IMPORT-HIDES-TTL-ROW, `FullLengthONTMHCGenotypingRunRequest.provenanceURL`).
+        let runRecord = item.sidebarType == .genotypeResultBundle
+            ? item.url?.appendingPathComponent("full-length-ont-mhc-genotyping-provenance.json") : nil
+        let resolved = runRecord.flatMap { url in
+            ((try? ProvenanceEnvelopeReader.read(fromSidecar: url)) ?? nil).map { (sidecarURL: url, reading: $0) }
+        } ?? item.url.flatMap { ProvenanceRecorder.findProvenanceReading(for: $0) }
         let audit = monitor.audit(item, resolved: resolved)
         guard let url = item.url, let resolved else {
             return LookupOutcome(audit: audit, resolvedEnvelope: nil, resolvedSidecarURL: nil, upstreamRuns: [])
