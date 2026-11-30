@@ -37,7 +37,9 @@ final class AffectedResultsCLIMetadataImportGuardTests: XCTestCase {
     }
 
     /// A CLI import up to 14223 shows the older row of its result type and not the CLI row. A build after 15288 holds the
-    /// fix, and a dev build names no build, so neither shows a row of a replaced record.
+    /// fix, and a dev build names no build, so neither shows a row of a replaced record. The later build names a later
+    /// version too, since `builds(of:)` reads a build outside its version's range as the whole range
+    /// (`AffectedResults.swift:205,209`), and 2026.11.23 with 15289 would read as 15277...15288.
     func testACLIImportOutsideTheRangeShowsNoCLIRow() {
         let older = Row.cliRecord("Lungfish 2026.11.16 (14223)")
         XCTAssertEqual(ids(older, .twelveSRunRecordReplaced).filter { ([Row.id] + Row.olderReplacedIDs).contains($0) },
@@ -46,7 +48,7 @@ final class AffectedResultsCLIMetadataImportGuardTests: XCTestCase {
             XCTAssertEqual(ids(older, kind).filter { ([Row.id] + Row.olderReplacedIDs).contains($0) },
                            ["RECORDS-AFFECTED-OTHER-RESULT-TYPES"], "\(kind)")
         }
-        for version in ["Lungfish 2026.11.23 (15289)", "Lungfish 2026.11.23 (dev)"] {
+        for version in ["Lungfish 2026.11.24 (15300)", "Lungfish 2026.11.23 (dev)"] {
             for kind in Row.resultKinds {
                 let shown = ids(Row.cliRecord(version), kind)
                 for id in [Row.id] + Row.olderReplacedIDs {
