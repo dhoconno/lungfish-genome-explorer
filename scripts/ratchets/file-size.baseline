@@ -20,7 +20,7 @@ Sources/LungfishApp/Views/ImportCenter/ImportCenterViewModel.swift 993
 Sources/LungfishApp/Views/Inspector/InspectorView.swift 888
 Sources/LungfishApp/Views/Inspector/InspectorViewController+MetadataImport.swift 1053
 Sources/LungfishApp/Views/Inspector/InspectorViewController+PublicAPI.swift 996
-Sources/LungfishApp/Views/Inspector/ProvenanceInspectorViewModel.swift 1335
+Sources/LungfishApp/Views/Inspector/ProvenanceInspectorViewModel.swift 1338
 Sources/LungfishApp/Views/Inspector/Sections/DocumentSection.swift 1805
 Sources/LungfishApp/Views/Inspector/Sections/ReadStyleSection.swift 2774
 Sources/LungfishApp/Views/Inspector/Sections/SelectionSection.swift 1582
