@@ -9,7 +9,8 @@ import LungfishIO
 
 extension SalmonIndexCache {
     /// The published index of the request's key, or a new one. A reuse starts no process and runs no check. A build checks
-    /// the Mac first and refuses with `linuxRoute` at the end of its words (ADJ-SPIKE-ARCH items 4 and 7).
+    /// the Mac first and refuses with `linuxRoute` at the end of its words (ADJ-SPIKE-ARCH items 4 and 7). Two builds of one
+    /// key never run together, since the second waits for the first and takes the index it publishes.
     ///
     /// - Throws: ``SalmonIndexError``, ``RunFitError`` or the error of a write.
     package func ensure(_ request: SalmonIndexRequest, linuxRoute: String, argv: [String] = []) async throws -> SalmonIndexOutcome {
@@ -26,6 +27,11 @@ extension SalmonIndexCache {
         let set = try owner.settled(setURL, id: request.setID)
         let salmon = try await salmonVersion()
         let key = SalmonIndexKey(setID: request.setID, salmonVersion: salmon.version, k: request.k, decoys: request.decoys)
+        if let found = try published(key) { return found }
+
+        // One build of a key at a time. A build that finds the key held waits, then takes the index the holder published.
+        let unlock = try await lockKey(key)
+        defer { unlock() }
         if let found = try published(key) { return found }
 
         removeAbandonedStages()
@@ -57,6 +63,46 @@ extension SalmonIndexCache {
             // Another build of the same key won the rename, so its index is used after its key file is checked.
             if renaming, FileManager.default.fileExists(atPath: finalURL.path) { return try settled(finalURL, key: key) }
             throw error
+        }
+    }
+
+    /// Takes the exclusive flock of `.<key folder>.lock` in the key's set folder and returns what gives it up. While another
+    /// build of the key holds it, this says so once on standard error and tries again. The file goes before the flock does, so
+    /// a build that opened the old file finds another file at the path and starts again.
+    func lockKey(_ key: SalmonIndexKey) async throws -> () -> Void {
+        let folder = cacheFolder.appendingPathComponent(key.setID, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let path = folder.appendingPathComponent(".\(key.folderName).lock").path
+        var said = false
+        while true {
+            let descriptor = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0o644)
+            guard descriptor >= 0 else {
+                throw SalmonIndexError.invalidRequest("Lungfish could not open the lock of the salmon index \(key.folderName) in \(folder.path).")
+            }
+            while flock(descriptor, LOCK_EX | LOCK_NB) != 0 {
+                guard errno == EWOULDBLOCK || errno == EINTR else {
+                    close(descriptor)
+                    throw SalmonIndexError.invalidRequest("Lungfish could not take the lock of the salmon index \(key.folderName) in \(folder.path).")
+                }
+                if !said {
+                    said = true
+                    CondaRootMutationLock.writeWaitMessageToStderr(
+                        "Another Lungfish run is building the salmon index \(key.folderName) of set \(key.setID). "
+                            + "Waiting for it to finish, then using its index.")
+                }
+                do { try await Task.sleep(for: .milliseconds(100)) } catch {
+                    close(descriptor)
+                    throw error
+                }
+            }
+            var held = stat(), named = stat()
+            if fstat(descriptor, &held) == 0, stat(path, &named) == 0, held.st_ino == named.st_ino {
+                return {
+                    unlink(path)
+                    close(descriptor)
+                }
+            }
+            close(descriptor)
         }
     }
 
