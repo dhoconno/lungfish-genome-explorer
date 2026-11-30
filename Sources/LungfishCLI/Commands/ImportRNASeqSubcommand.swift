@@ -119,6 +119,9 @@ extension ImportCommand {
                 let many = isSingleCell ? "\(inputs.count) single-cell folders" : "\(inputs.count) salmon folders"
                 emitter.emitProgress(0.1, message: "Reading \(inputs.count == 1 ? inputs[0].lastPathComponent : many)...")
                 let (request, facts, summary) = try await plan.fullRequest(warn: { emitter.emitWarning($0) })
+                // The record of a folder import run with -l A names the samples of each strand salmon detected, and the person
+                // who runs the command is told as well (SALMON-STRAND-WARNING-RECORD-ONLY).
+                if let warning = request.route.settings["libraryStrandWarning"] { emitter.emitWarning(warning) }
                 emitter.emitProgress(0.6, message: "Writing \(resultURL.lastPathComponent)...")
                 let envelope = plan.envelope(facts: facts, startedAt: startedAt)
                 try RNASeqResultWriter().write(request, to: resultURL, envelope: envelope)
