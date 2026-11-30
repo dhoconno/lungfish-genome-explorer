@@ -288,6 +288,23 @@ final class GenBankLocationModelTests: XCTestCase {
         XCTAssertEqual(read.warnings.map(\.featureType), ["gene"])
     }
 
+    /// GENBANK-SITE-ACROSS-ORIGIN-TRAPS: the site `20^1` between the last and the first base of the 20-base circle is
+    /// read across the origin. The reader stores a site `x^y` as the span x..y, so here 20..20 then 1..1. A linear
+    /// record refuses it with words. The parser calls come first, as above, so the base fails to compile, not trap.
+    func testASiteAcrossTheOriginIsReadOnACircularRecordAndRefusedOnALinearOne() throws {
+        let (parts, _) = try GenBankReader.parseLocation("20^1", lineNumber: 1, circularLength: 20)
+        XCTAssertEqual(parts.map(Self.describe), ["19..20 phase -", "0..1 phase -"])
+        XCTAssertThrowsError(try GenBankReader.parseLocation("20^1", lineNumber: 1, circularLength: nil)) {
+            XCTAssertEqual($0.localizedDescription, Self.reversedWords("20^1"))
+        }
+
+        let feature = try readFeature("20^1", key: "misc_feature", circular: true)
+        XCTAssertEqual(feature.intervals.map(Self.describe), ["19..20 phase -", "0..1 phase -"])
+        let read = try readRecovering("20^1", key: "misc_feature", circular: false)
+        XCTAssertEqual(read.features.count, 0)
+        XCTAssertEqual(read.warnings.map(\.message), [Self.reversedWords("20^1")])
+    }
+
     // MARK: - X1-5: the GFF3 writer and the annotation database
 
     /// STR-LANDING 7: the GFF3 rows of the minus CDS `complement(join(16..20,1..6))` with `/codon_start=2`, in stored
