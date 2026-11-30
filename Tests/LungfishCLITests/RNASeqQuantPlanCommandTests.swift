@@ -207,6 +207,34 @@ final class RNASeqQuantPlanCommandTests: XCTestCase {
         XCTAssertTrue(try tree(out).keys.filter { $0.contains(".fastq") }.isEmpty, "a staged read is never copied")
     }
 
+    // MARK: - Words of the request figures (backlog-zero lane W9-7)
+
+    /// The set's assembly renamed on disk, so the plan finds the peak salmon measured on that genome.
+    func renameAssembly(of set: (storage: URL, id: String), to name: String) throws {
+        let folder = try RNASeqIndexPlanSubcommand.setFolder(for: set.id, storageRoot: set.storage.path)
+        let url = folder.appendingPathComponent(ReferenceSetManifest.filename)
+        var manifest = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        var assembly = try XCTUnwrap(manifest["assembly"] as? [String: Any])
+        assembly["name"] = name
+        manifest["assembly"] = assembly
+        try JSONSerialization.data(withJSONObject: manifest, options: [.sortedKeys]).write(to: url)
+    }
+
+    /// SALMON-PLAN-REQUEST-MEMORY-UNDER-PEAK. A `--request-memory-mib` under the peak salmon measured on the genome (5,685 MiB on
+    /// Macaca_fascicularis_6.0) is taken, and the summary says that salmon peaked at that figure and that a node may hold the job.
+    func testAMemoryRequestUnderTheMeasuredPeakIsTakenAndTheSummaryWarnsOfIt() async throws {
+        let set = try await setWithIndex(), files = try Self.writeImageFiles(in: root)
+        try renameAssembly(of: set, to: "Macaca_fascicularis_6.0")
+        let out = root.appendingPathComponent("out/quant")
+        try FileManager.default.createDirectory(at: out.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let lines = try await RNASeqCommand.QuantSubcommand.parse(try stagedArguments(set: set, out: out, files: files))
+            .writePlanFolder().lines
+        let warning = try XCTUnwrap(lines.first { $0.hasPrefix("Warning:") && $0.contains("5,685 MiB") }, lines.joined(separator: "\n"))
+        XCTAssertTrue(warning.contains("4096 MiB") && warning.contains("Macaca_fascicularis_6.0") && warning.contains("may hold the job"), warning)
+        XCTAssertEqual(lines.filter { $0.hasPrefix("Warning:") }.count, 1, "one line for the two samples, which ask alike")
+        XCTAssertTrue(lines.contains("The job of S1 asks for 4096 MiB of memory, 2 CPUs and 20 GiB of disk."), "the person's figure stands")
+    }
+
     // MARK: - Refusals and the dry run
 
     /// Runs the leaf on `arguments`, which it refuses with the input code, and returns the words. No plan folder is made.
