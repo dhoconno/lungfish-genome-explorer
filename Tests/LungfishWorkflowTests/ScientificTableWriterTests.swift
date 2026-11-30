@@ -69,6 +69,30 @@ final class ScientificTableWriterTests: XCTestCase {
         XCTAssertTrue(text.contains("\"a,\"\"b\"\"\r\nc\",-7,-0.25,true"))
     }
 
+    /// SCIENTIFIC-TABLE-STRAND-APOSTROPHE. A cell that is exactly a sign starts no formula, so a Strand column reads
+    /// + and -. Any other text that begins with a formula character keeps its apostrophe.
+    func testAStrandSignIsWrittenPlainAndOtherFormulaStartsKeepTheirApostrophe() throws {
+        let table = ScientificTableData(
+            name: "Genes",
+            columns: [.init(id: "name", title: "Name"), .init(id: "strand", title: "Strand")],
+            rows: [
+                [.text("a"), .text("+")],
+                [.text("b"), .text("-")],
+                [.text("c"), .text("-1+2")],
+                [.text("d"), .text("=A1")],
+                [.text("e"), .text("+1")],
+            ]
+        )
+        let csv = directory.appendingPathComponent("genes.csv")
+        try ScientificTableWriter.write(table, format: .csv, to: csv)
+        XCTAssertEqual(try String(contentsOf: csv, encoding: .utf8),
+                       "Name,Strand\na,+\nb,-\nc,'-1+2\nd,'=A1\ne,'+1\n")
+        let tsv = directory.appendingPathComponent("genes.tsv")
+        try ScientificTableWriter.write(table, format: .tsv, to: tsv)
+        XCTAssertEqual(try String(contentsOf: tsv, encoding: .utf8),
+                       "Name\tStrand\na\t+\nb\t-\nc\t'-1+2\nd\t'=A1\ne\t'+1\n")
+    }
+
     func testJSONPreservesColumnIDsOrderAndTypedCells() throws {
         let output = directory.appendingPathComponent("variants.json")
         try ScientificTableWriter.write(fixture, format: .json, to: output)
