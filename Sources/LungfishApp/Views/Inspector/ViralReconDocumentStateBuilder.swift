@@ -273,7 +273,8 @@ enum ViralReconDocumentStateBuilder {
         case "Variant Calls":
             return "Every position where this sample differs from the reference genome."
         case "Run Quality Summary":
-            return "One row per sample summarising read counts, coverage and variant totals."
+            return "One row per sample summarising read counts, coverage and variant totals. "
+                + "\"# Mapped reads\" is viralrecon's own MultiQC figure, shown as viralrecon wrote it."
         case "Coverage Depth by Amplicon":
             return "Read depth for each amplicon. Low values mark dropout, where absent variants mean no data rather than no change."
         case "Coverage Depth Across Genome":

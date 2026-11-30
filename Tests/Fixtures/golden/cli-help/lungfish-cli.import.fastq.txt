@@ -49,7 +49,7 @@ OPTIONS:
         saves space and is lossy. The original scores cannot be recovered once
         the original files are removed. Pass --quality-binning none to keep
         every score as the sequencer gave it (with clumping on, a called Q0 or
-        Q1 is stored as Q2).
+        Q1 is stored as Q2, and N bases are stored at Q0).
   --compression <compression>
                           Compression level: fast, balanced, maximum (default:
                           balanced)

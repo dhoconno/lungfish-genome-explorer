@@ -24,6 +24,6 @@ package enum BBToolsQualityArguments {
 
     /// `qin=33 qout=33 maxcalledquality=93`, for a step that passes reads through. A filter, a trim, a dedup, a
     /// subsample, an interleave, a split and a repair are such steps. Without `maxcalledquality=93` each lowers every
-    /// score above Q50 to Q50. Whatever the flags, a called Q0 or Q1 comes out as Q2.
+    /// score above Q50 to Q50. Whatever the flags, a called Q0 or Q1 comes out as Q2, and N bases come out at Q0.
     package static let keepEveryScore = ["qin=33", "qout=33", "maxcalledquality=93"]
 }
