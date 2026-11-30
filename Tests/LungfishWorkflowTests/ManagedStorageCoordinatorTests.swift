@@ -463,6 +463,75 @@ final class ManagedStorageCoordinatorTests: XCTestCase {
         )
     }
 
+    /// STORAGE-CLEANUP-DELETES-CONDA. A move installs no tools (the app builds its coordinator with the default tool
+    /// installer, which does nothing), so the new root's `conda` is empty and the old one may hold the only copy. The
+    /// cleanup keeps it until the new root holds each environment it holds, as it keeps a database the new root lacks.
+    private func makeMovedRoots(
+        oldEnvironments: [String],
+        newEnvironments: [String]
+    ) async throws -> (coordinator: ManagedStorageCoordinator, oldConda: URL, newConda: URL) {
+        let home = tempDir.appendingPathComponent("home", isDirectory: true)
+        let oldRoot = tempDir.appendingPathComponent("old-root", isDirectory: true)
+        let newRoot = tempDir.appendingPathComponent("new-root", isDirectory: true)
+        let configStore = ManagedStorageConfigStore(homeDirectory: home, environmentProvider: { [:] })
+        try configStore.setActiveRoot(oldRoot)
+        let oldConda = ManagedStorageLocation(rootURL: oldRoot).condaRootURL
+        let newConda = ManagedStorageLocation(rootURL: newRoot).condaRootURL
+        for (conda, names) in [(oldConda, oldEnvironments), (newConda, newEnvironments)] {
+            for name in names {
+                let tool = conda.appendingPathComponent("envs/\(name)/bin/\(name)")
+                try FileManager.default.createDirectory(at: tool.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try Data("tool".utf8).write(to: tool)
+            }
+        }
+        let coordinator = ManagedStorageCoordinator(
+            configStore: configStore,
+            validator: { ManagedStorageLocation(rootURL: $0) },
+            databaseMigrator: { _, _ in },
+            toolInstaller: { _ in },
+            verifier: { _ in }
+        )
+        try requireContainedStorage(configStore, destination: newRoot)
+        try await coordinator.changeLocation(to: newRoot)
+        try requireContainedStorage(configStore)
+        return (coordinator, oldConda, newConda)
+    }
+
+    func testRemoveOldLocalCopiesKeepsToolsTheNewRootDoesNotHold() async throws {
+        let moved = try await makeMovedRoots(oldEnvironments: ["samtools"], newEnvironments: [])
+        try FileManager.default.createDirectory(at: moved.newConda, withIntermediateDirectories: true)
+
+        try await moved.coordinator.removeOldLocalCopies()
+
+        XCTAssertEqual(
+            try? Data(contentsOf: moved.oldConda.appendingPathComponent("envs/samtools/bin/samtools")),
+            Data("tool".utf8),
+            "the old samtools stayed, since the new root holds no tool"
+        )
+    }
+
+    func testRemoveOldLocalCopiesKeepsEveryOldToolWhileTheNewRootLacksOne() async throws {
+        let moved = try await makeMovedRoots(oldEnvironments: ["samtools", "bcftools"], newEnvironments: ["samtools"])
+
+        try await moved.coordinator.removeOldLocalCopies()
+
+        for name in ["samtools", "bcftools"] {
+            XCTAssertTrue(
+                FileManager.default.fileExists(atPath: moved.oldConda.appendingPathComponent("envs/\(name)/bin/\(name)").path),
+                "the old \(name) stayed while the new root lacks bcftools"
+            )
+        }
+    }
+
+    func testRemoveOldLocalCopiesTakesTheOldToolsOnceTheNewRootHoldsEachOne() async throws {
+        let moved = try await makeMovedRoots(oldEnvironments: ["samtools", "bcftools"], newEnvironments: ["bcftools", "samtools", "bwa"])
+
+        try await moved.coordinator.removeOldLocalCopies()
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: moved.oldConda.path), "each old tool is at the new root, so the old folder went")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: moved.newConda.appendingPathComponent("envs/samtools/bin/samtools").path))
+    }
+
     func testRemoveOldLocalCopiesRejectsNestedRootRelationships() async throws {
         let home = tempDir.appendingPathComponent("home", isDirectory: true)
         let oldRoot = tempDir.appendingPathComponent("old-root", isDirectory: true)
