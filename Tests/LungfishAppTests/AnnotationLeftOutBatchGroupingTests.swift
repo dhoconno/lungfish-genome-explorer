@@ -36,4 +36,25 @@ final class AnnotationLeftOutBatchGroupingTests: XCTestCase {
                 + "a (one.fa). Reopen the bundle, and if this repeats, import those annotations again. Then export again."
         )
     }
+
+    /// W5-5 review SF-1 (ANNOTATION-DB-OPEN-REASON-DROPPED). The tracks of the batch come from convert's JSON and carry
+    /// `madeByNewerVersion`, so a database a newer version of Lungfish made says to update Lungfish, in a batch of its own
+    /// and in a batch that also lost a track to a missing file, and the other kind keeps the import-again words.
+    func testANewerDatabaseSaysToUpdateLungfishAndNotToImportAgain() throws {
+        let newer = AnnotationDatabase.LeftOutTrack(id: "n", name: "n", madeByNewerVersion: true)
+        let only = try XCTUnwrap(AppDelegate.batchSequenceExportLeftOutWords([("one.fa", [newer])]))
+        XCTAssertEqual(
+            only,
+            "1 annotation track is not in its file, because its annotation database was made by a newer version of "
+                + "Lungfish: n (one.fa). Update Lungfish and open the bundle again. Then export again."
+        )
+        let mixed = try XCTUnwrap(AppDelegate.batchSequenceExportLeftOutWords([("one.fa", [a, newer]), ("two.fa", [b])]))
+        XCTAssertEqual(
+            mixed,
+            "2 annotation tracks are not in their files, because their annotation databases are missing or cannot be read: "
+                + "a (one.fa); b (two.fa). Reopen the bundle, and if this repeats, import those annotations again. "
+                + "1 annotation track is not in its file, because its annotation database was made by a newer version of "
+                + "Lungfish: n (one.fa). Update Lungfish and open the bundle again. Then export again."
+        )
+    }
 }
