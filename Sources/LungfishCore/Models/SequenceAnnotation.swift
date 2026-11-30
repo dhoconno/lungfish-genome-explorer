@@ -181,13 +181,14 @@ public struct SequenceAnnotation: Identifiable, Codable, Sendable {
 
     /// The parts from the 5' end of the feature to its 3' end (`docs/formats/genbank-locations.md`).
     ///
-    /// When the GenBank location text names the stored parts, they are stored in reading order, reversed under an
-    /// outermost `complement(`. Otherwise a stored order that is not ascending is the reading order, and an
-    /// ascending one reads ascending on plus and descending on minus.
+    /// When the stored parts are the GenBank location text's parts in its written order, they are in reading order,
+    /// reversed under an outermost `complement(`. Otherwise a stored order that is not ascending is the reading order,
+    /// and an ascending one reads ascending on plus and descending on minus.
     public var readingOrderIntervals: [AnnotationInterval] {
-        let pairs = { (spans: [[Int]]) in spans.sorted { $0.lexicographicallyPrecedes($1) } }
+        // The text sets the order only while the parts are in its written order, as the reader stores them. A
+        // database reload gives ascending blocks, which keep the rule below until X1-5 restores the stored order.
         if let text = qualifier(Self.rawGenBankLocationQualifierKey)?.filter({ !$0.isWhitespace }),
-           let spans = Self.genBankSpans(text), pairs(spans) == pairs(intervals.map { [$0.start, $0.end] }) {
+           let spans = Self.genBankSpans(text), spans == intervals.map({ [$0.start, $0.end] }) {
             return text.hasPrefix("complement(") ? intervals.reversed() : intervals
         }
         if isOriginSpanning { return intervals }

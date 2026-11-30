@@ -20,7 +20,7 @@ This page calls that list of parts the **reading order**. The bases of a feature
 - **Stored order.** The parts are stored in reading order, except under an outermost `complement(...)`. There LGE stores them in the reverse of reading order, the order in which the plus strand meets them. For every form that LGE reads right today this is the order the reader already stores, so GFF3 rows, BED12 blocks and GenBank output do not change for those forms. The one change is a complemented group inside a `join` or an `order`, which the reader now stores in reading order (X1-4).
 - The location text as read stays in the hidden qualifier `_lf_raw_genbank_location`, as it does today. The annotation database keeps it among a row's attributes.
 - **The reading order is derived, never stored.** One accessor in LungfishCore gives it, proposed as `SequenceAnnotation.readingOrderIntervals` (X1-2 adds it).
-  - When the location text names the stored parts (the same spans as a set), the accessor returns the stored order reversed if the text begins with `complement(`, and the stored order if it does not.
+  - When the location text names the stored parts (the same spans in its written order, as the reader stores them; a database reload's ascending blocks keep the rule below until X1-5), the accessor returns the stored order reversed if the text begins with `complement(`, and the stored order if it does not.
   - Otherwise (a GFF3 or BED feature, a feature built in code, a feature edited after the read) it keeps the rule of today's `TranslationEngine.transcriptionOrder`. A stored order that is not ascending is the reading order. An ascending one reads ascending on plus and descending on minus.
 
 In the table, `c` marks a part on the minus strand, so `c2..5` is 2..5 on the minus strand. Coordinates are 1-based as written in the file.
@@ -119,6 +119,7 @@ Proposed words for the reader's refusals, which X1-4 settles with its review.
 | `testPinGFF3PhasesOfAnUnwrappedCDS` | pin, phase of an unwrapped CDS | none |
 | `testPinTiedBlocksKeepTheirDatabaseGeometry` | pin, tied blocks | none |
 | `testPinAJoinOfComplementedPartsReadsInItsWrittenOrder` | pin, `join(complement(a),complement(b))` | none |
+| `testPinAReloadedJoinOfComplementedPartsReadsInItsWrittenOrder` | pin, the database route of the row above | none |
 | `testPinAnUnturnedMinusJoinAcrossTheOriginReadsThePlusStrand` | pin, lane STR's landed result | none |
 
 ## Order of the lanes
