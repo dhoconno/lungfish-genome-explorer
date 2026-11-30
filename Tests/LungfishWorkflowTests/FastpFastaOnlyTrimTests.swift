@@ -155,5 +155,7 @@ final class FastpFastaOnlyTrimConformanceTests: XCTestCase {
             try FileManager.default.removeItem(at: input)
         }
         XCTAssertEqual(results.count, 1, "one read count and one base count in all 8 orders, got \(results)")
+        XCTAssertEqual(Array(results.keys), ["15941 reads and 1360663 bases"],
+                       "the bundled FASTA's first record is TruSeq Read 1, so this is the unnamed single-read trim's result (README)")
     }
 }
