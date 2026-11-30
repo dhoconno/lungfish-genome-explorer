@@ -17,23 +17,29 @@ extension AnnotationDatabase {
         public let id: String
         /// The track's name as the sidebar and the drawer show it.
         public let name: String
+        /// True when the database was refused for a schema newer than this version reads, which only a newer version of
+        /// Lungfish writes, so the fix is to update Lungfish and not to import again. Nil for every other reason, and
+        /// absent from the JSON of runs that never wrote it.
+        public let madeByNewerVersion: Bool?
 
-        public init(id: String, name: String) {
+        public init(id: String, name: String, madeByNewerVersion: Bool? = nil) {
             self.id = id
             self.name = name
+            self.madeByNewerVersion = madeByNewerVersion
         }
 
         /// One line for this track, in the drawer's words (`AnnotationDrawerIndexHandoff.trackNotInTableLine`).
         /// `place` names what the route wrote, such as "file", "bundle" or "table".
         public func line(notIn place: String) -> String {
-            "\(name): its annotation database is missing or cannot be read, so its annotations are not in this \(place)."
+            let matter = madeByNewerVersion == true ? "was made by a newer version of Lungfish" : "is missing or cannot be read"
+            return "\(name): its annotation database \(matter), so its annotations are not in this \(place)."
         }
 
         /// This track as `convert` words it when it read several bundles, followed by the bundle it is missing from,
         /// so two bundles that each lack a track of one name stay two names. It is the form the app's batch export
         /// uses for a file, "name (file)".
         public func named(inBundle bundle: String) -> LeftOutTrack {
-            LeftOutTrack(id: id, name: "\(name) (\(bundle))")
+            LeftOutTrack(id: id, name: "\(name) (\(bundle))", madeByNewerVersion: madeByNewerVersion)
         }
     }
 
@@ -91,14 +97,27 @@ extension AnnotationDatabase {
         var opened: [OpenedTrack] = []
         var leftOut: [LeftOutTrack] = []
         for track in listed {
-            guard let url = track.url, FileManager.default.fileExists(atPath: url.path),
-                  let database = try? AnnotationDatabase(url: url) else {
+            guard let url = track.url, FileManager.default.fileExists(atPath: url.path) else {
                 leftOut.append(LeftOutTrack(id: track.id, name: track.name))
                 continue
             }
-            opened.append(OpenedTrack(id: track.id, name: track.name, url: url, database: database))
+            do {
+                let database = try AnnotationDatabase(url: url)
+                opened.append(OpenedTrack(id: track.id, name: track.name, url: url, database: database))
+            } catch {
+                leftOut.append(LeftOutTrack(id: track.id, name: track.name, madeByNewerVersion: isNewerSchema(error) ? true : nil))
+            }
         }
         return BundleTracks(opened: opened, leftOut: leftOut)
+    }
+
+    /// Whether `error` is the reader's refusal of a database whose `schema_version` is newer than the one it reads
+    /// ("Unsupported schema_version 99; expected 4"). An older schema and every other reason are not.
+    private static func isNewerSchema(_ error: Error) -> Bool {
+        guard case AnnotationDatabaseError.invalidSchema(let message) = error,
+              message.hasPrefix("Unsupported schema_version") else { return false }
+        let numbers = message.split { !$0.isNumber }.compactMap { Int($0) }
+        return numbers.count == 2 && numbers[0] > numbers[1]
     }
 }
 
@@ -132,10 +151,40 @@ extension AnnotationDatabase {
             _ tracks: [AnnotationDatabase.LeftOutTrack], notIn place: String, step: String? = nil
         ) -> String? {
             guard !tracks.isEmpty else { return nil }
-            let lead = tracks.count == 1
-                ? "1 annotation track is not in this \(place), because its annotation database is missing or cannot be read"
-                : "\(tracks.count) annotation tracks are not in this \(place), because their annotation databases are missing or cannot be read"
-            return "\(lead): \(names(tracks)). \(remedy) \(again(notIn: place, step: step))"
+            let parts = kinds(tracks).map { kind -> String in
+                let one = kind.tracks.count == 1
+                let lead = one
+                    ? "1 annotation track is not in this \(place), because its annotation database \(matter(kind.newer, one))"
+                    : "\(kind.tracks.count) annotation tracks are not in this \(place), because their annotation databases \(matter(kind.newer, one))"
+                return "\(lead): \(names(kind.tracks)). \(fix(kind.newer))"
+            }
+            return parts.joined(separator: " ") + " \(again(notIn: place, step: step))"
+        }
+
+        /// The remedy for a database a newer version of Lungfish made, which only an update fixes.
+        public static let updateRemedy = "Update Lungfish and open the bundle again."
+
+        /// The tracks in the two kinds that need a different remedy, the databases a newer version of Lungfish made and
+        /// the rest, the rest first. A kind with no track is left out.
+        private static func kinds(
+            _ tracks: [AnnotationDatabase.LeftOutTrack]
+        ) -> [(tracks: [AnnotationDatabase.LeftOutTrack], newer: Bool)] {
+            [
+                (tracks: tracks.filter { $0.madeByNewerVersion != true }, newer: false),
+                (tracks: tracks.filter { $0.madeByNewerVersion == true }, newer: true),
+            ].filter { !$0.tracks.isEmpty }
+        }
+
+        /// What is the matter with the database of one track or of several.
+        private static func matter(_ newer: Bool, _ one: Bool) -> String {
+            newer
+                ? (one ? "was" : "were") + " made by a newer version of Lungfish"
+                : (one ? "is" : "are") + " missing or cannot be read"
+        }
+
+        /// What the person does about a kind of left-out track.
+        private static func fix(_ newer: Bool) -> String {
+            newer ? updateRemedy : remedy
         }
 
         /// `message`, then the summary when a track was left out.
@@ -163,20 +212,25 @@ extension AnnotationDatabase {
         /// It names the left-out tracks and claims no total, since a track whose database opened and holds no feature is
         /// not left out and is not in the count. It keeps the remedy alone, since nothing was written.
         public static func noneCouldBeRead(sourceName: String, _ tracks: [AnnotationDatabase.LeftOutTrack]) -> String {
-            let databases = tracks.count == 1
-                ? "The annotation database of 1 track is" : "The annotation databases of \(tracks.count) tracks are"
-            return "No annotations could be read from \(sourceName). Nothing was written. "
-                + "\(databases) missing or cannot be read: \(names(tracks)). \(remedy)"
+            let parts = kinds(tracks).map { kind -> String in
+                let one = kind.tracks.count == 1
+                let subject = one ? "The annotation database of 1 track" : "The annotation databases of \(kind.tracks.count) tracks"
+                return "\(subject) \(matter(kind.newer, one)): \(names(kind.tracks)). \(fix(kind.newer))"
+            }
+            return "No annotations could be read from \(sourceName). Nothing was written. " + parts.joined(separator: " ")
         }
 
         /// The not-found words of Go to Gene when some tracks were not searched. They keep the remedy alone, since
         /// nothing was written.
         public static func notSearched(_ tracks: [AnnotationDatabase.LeftOutTrack]) -> String? {
             guard !tracks.isEmpty else { return nil }
-            let lead = tracks.count == 1
-                ? "1 annotation track was not searched, because its annotation database is missing or cannot be read"
-                : "\(tracks.count) annotation tracks were not searched, because their annotation databases are missing or cannot be read"
-            return "\(lead): \(names(tracks)). \(remedy)"
+            return kinds(tracks).map { kind -> String in
+                let one = kind.tracks.count == 1
+                let lead = one
+                    ? "1 annotation track was not searched, because its annotation database \(matter(kind.newer, one))"
+                    : "\(kind.tracks.count) annotation tracks were not searched, because their annotation databases \(matter(kind.newer, one))"
+                return "\(lead): \(names(kind.tracks)). \(fix(kind.newer))"
+            }.joined(separator: " ")
         }
     }
 }
