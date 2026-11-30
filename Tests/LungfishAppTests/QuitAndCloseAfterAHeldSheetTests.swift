@@ -242,6 +242,52 @@ final class QuitAndCloseAfterAHeldSheetTests: XCTestCase {
         XCTAssertEqual(operationsAsked, 1, "the later Quit did not ask about the running run")
     }
 
+    /// QUIT-NO-WINDOW-CANCELS-OPERATIONS (lane W11-6, ruling UX-a). No run is cancelled until every Quit sheet has
+    /// answered. The person chooses Cancel Operations and Quit, then Don't Quit on the drawer's Quit sheet, so the app
+    /// stays, and the run must still be going.
+    func testDontQuitAfterCancelOperationsAndQuitLeavesTheRunGoing() async throws {
+        let scene = try await sceneWithAnEditThatCannotBeSaved()
+        let run = OperationCenter.shared.begin(
+            title: "W11-6 run", detail: "running", operationType: .download, cliCommand: nil, onCancel: {}
+        ).rowID
+        defer { OperationCenter.shared.fail(id: run, detail: "test cleanup", errorMessage: "test cleanup") }
+        scene.delegate.testingQuitWithRunningOperationsAnswer = { _ in true }  // Cancel Operations and Quit
+        var drawerAsked = 0
+        FASTQDrawerEditQuitConfirmation.testingSheetAnswer = { _, _ in drawerAsked += 1; return false }  // Don't Quit
+        defer { FASTQDrawerEditQuitConfirmation.testingSheetAnswer = nil }
+
+        var replies: [Bool] = []
+        XCTAssertEqual(scene.delegate.testingApplicationShouldTerminate { replies.append($0) }, .terminateLater)
+        _ = await waitUntil(budget: WaitBudget.standard) { !replies.isEmpty }
+        XCTAssertEqual(drawerAsked, 1, "Precondition: the Quit did not show the drawer's Quit sheet")
+        XCTAssertEqual(replies, [false], "Precondition: Don't Quit on the drawer's Quit sheet did not keep the app")
+        let state = OperationCenter.shared.items.first { $0.id == run }?.state
+        XCTAssertEqual(state, .running, "Don't Quit kept the app, but the run was already cancelled (state \(String(describing: state)))")
+    }
+
+    /// The control for the test above: Quit Anyway on the drawer's Quit sheet lets the Quit go on, and the run is
+    /// cancelled before the reply that ends the app.
+    func testQuitAnywayAfterCancelOperationsAndQuitCancelsTheRunBeforeTheReply() async throws {
+        let scene = try await sceneWithAnEditThatCannotBeSaved()
+        let run = OperationCenter.shared.begin(
+            title: "W11-6 run", detail: "running", operationType: .download, cliCommand: nil, onCancel: {}
+        ).rowID
+        defer { OperationCenter.shared.fail(id: run, detail: "test cleanup", errorMessage: "test cleanup") }
+        scene.delegate.testingQuitWithRunningOperationsAnswer = { _ in true }  // Cancel Operations and Quit
+        FASTQDrawerEditQuitConfirmation.testingSheetAnswer = { _, _ in true }  // Quit Anyway
+        defer { FASTQDrawerEditQuitConfirmation.testingSheetAnswer = nil }
+
+        var replies: [Bool] = []
+        var stateAtReply: OperationCenter.Item.State?
+        XCTAssertEqual(scene.delegate.testingApplicationShouldTerminate { allowed in
+            replies.append(allowed)
+            stateAtReply = OperationCenter.shared.items.first { $0.id == run }?.state
+        }, .terminateLater)
+        _ = await waitUntil(budget: WaitBudget.standard) { !replies.isEmpty }
+        XCTAssertEqual(replies, [true], "Quit Anyway did not let the Quit go on")
+        XCTAssertNotEqual(stateAtReply, .running, "the Quit went on with the run not cancelled")
+    }
+
     // MARK: - Fixture
 
     /// A project window with the FASTQ drawer open, a sample name typed and ended in its table, and a dataset folder that

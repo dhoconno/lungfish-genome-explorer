@@ -133,6 +133,8 @@ public class AppDelegate: NSObject, NSApplicationDelegate,
     #if DEBUG
     /// Test seam: answers the quit-with-running-operations alert without UI.
     var testingQuitWithRunningOperationsAnswer: (@MainActor ([OperationCenter.Item]) async -> Bool)?
+    /// Test seam: stands in for that sheet on the window chosen to hold it, and is handed that window.
+    var testingQuitWithRunningOperationsSheet: (@MainActor (NSWindow) async -> Bool)?
     #endif
     private var quitOperationsWarningTask: Task<Void, Never>?
 
@@ -1016,6 +1018,9 @@ public class AppDelegate: NSObject, NSApplicationDelegate,
         guard let window else {
             return true
         }
+        #if DEBUG
+        if let answer = testingQuitWithRunningOperationsSheet { return await answer(window) }
+        #endif
         let response = await alert.beginSheetModal(for: window)
         return response == .alertFirstButtonReturn
     }
