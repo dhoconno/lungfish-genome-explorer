@@ -1,0 +1,224 @@
+// FASTQDrawerRefusalWordsTests.swift - Every refusal of the FASTQ drawer's Detect, Save and leave routes shows true words
+// Copyright (c) 2026 Lungfish Contributors
+// SPDX-License-Identifier: MIT
+//
+// backlog-zero wave 2 lane X1-9. Detect with no dataset or an unknown kit only logged (DEMUX-DETECT-NO-DATASET-URL-NO-WORDS),
+// a keep sheet with no window was dropped (FASTQ-DRAWER-KEEP-NO-WINDOW-NO-SHEET), Refresh QC set a settings file aside with
+// no word to the person (FASTQ-DRAWER-UNREADABLE-SIDECAR-LOOP), Save's sheet said the earlier settings were unchanged after
+// it had set them aside (FASTQ-DRAWER-SAVE-MOVE-THEN-WRITE-FAIL-WORDS), and the leave sheet gave folder advice for settings
+// that do not decode (FASTQ-DRAWER-UNDECODABLE-LEAVE-SHEET). The seams stand in for the sheets, so no test opens a real one.
+
+import AppKit
+import XCTest
+@testable import LungfishApp
+import LungfishCore
+@testable import LungfishIO
+@testable import LungfishWorkflow
+import LungfishTestSupport
+
+@MainActor
+final class FASTQDrawerRefusalWordsTests: XCTestCase {
+    private var root: URL!
+
+    override func setUp() async throws {
+        try await super.setUp()
+        root = try TestTempDirectory.make(prefix: "fastq-drawer-refusal-words")
+    }
+
+    override func tearDown() async throws {
+        if let root { TestTempDirectory.cleanup(root) }
+        root = nil
+        try await super.tearDown()
+    }
+
+    /// Bytes the store cannot decode, as the other drawer tests write them.
+    private static let unreadableSidecar = Data("{ \"recordedReadCount\": ".utf8)
+
+    // MARK: - Row 1, DEMUX-DETECT-NO-DATASET-URL-NO-WORDS
+
+    /// Detect with no FASTQ dataset in the viewer gave a log line and no words. It gives a sheet that says what is
+    /// missing and what to do.
+    func testDetectWithNoDatasetSaysSoInASheet() throws {
+        let harness = try ViewSwitchWindowHarness()
+        defer { harness.close() }
+        let viewer = harness.split.viewerController!
+        var asked: [(alert: NSAlert, window: NSWindow?)] = []
+        let present = ViewerViewController.presentUnkeptFASTQDrawerEdit
+        ViewerViewController.presentUnkeptFASTQDrawerEdit = { asked.append(($0, $1)) }
+        defer { ViewerViewController.presentUnkeptFASTQDrawerEdit = present }
+        XCTAssertNil(viewer.currentFASTQDatasetURL, "Precondition: the viewer shows no FASTQ dataset")
+
+        viewer.fastqMetadataDrawerViewDidRequestScout(
+            FASTQMetadataDrawerView(delegate: viewer), step: DemultiplexStep(label: "Barcodes", barcodeKitID: "no-such-kit")
+        )
+
+        XCTAssertEqual(asked.count, 1, "Detect with no FASTQ dataset showed no words")
+        let alert = try XCTUnwrap(asked.first?.alert)
+        XCTAssertEqual(alert.messageText, "Detect needs a FASTQ dataset.")
+        XCTAssertEqual(
+            alert.informativeText,
+            "No FASTQ dataset is open in this drawer, so there are no reads to search for barcodes. Open a FASTQ dataset, then press Detect again."
+        )
+        XCTAssertEqual(alert.buttons.map(\.title), ["OK"])
+    }
+
+    /// Detect on a kit id the registry lacks gave a log line and no words. It gives a sheet that names the id.
+    func testDetectOnAKitTheRegistryLacksSaysSoInASheet() async throws {
+        let harness = try ViewSwitchWindowHarness()
+        defer { harness.close() }
+        let viewer = harness.split.viewerController!
+        var asked: [(alert: NSAlert, window: NSWindow?)] = []
+        let present = ViewerViewController.presentUnkeptFASTQDrawerEdit
+        ViewerViewController.presentUnkeptFASTQDrawerEdit = { asked.append(($0, $1)) }
+        defer { ViewerViewController.presentUnkeptFASTQDrawerEdit = present }
+        let dataset = try await unreadableOrReadableDataset(sidecar: nil)
+        try show(dataset, in: viewer)
+
+        viewer.fastqMetadataDrawerViewDidRequestScout(
+            FASTQMetadataDrawerView(delegate: viewer), step: DemultiplexStep(label: "Barcodes", barcodeKitID: "no-such-kit")
+        )
+
+        XCTAssertEqual(asked.count, 1, "Detect on a kit the registry lacks showed no words")
+        let alert = try XCTUnwrap(asked.first?.alert)
+        XCTAssertEqual(alert.messageText, "Detect cannot find the barcode kit.")
+        XCTAssertEqual(
+            alert.informativeText,
+            "LGE has no installed barcode kit with the id \"no-such-kit\", so Detect has nothing to search for. Choose an installed kit in the Kit list, then press Detect again."
+        )
+        XCTAssertEqual(alert.buttons.map(\.title), ["OK"])
+    }
+
+    // MARK: - Fixture
+
+    /// The files beside the sidecar that a set-aside made.
+    private func setAside(beside sidecar: URL) throws -> [URL] {
+        try FileManager.default.contentsOfDirectory(at: sidecar.deletingLastPathComponent(), includingPropertiesForKeys: nil)
+            .filter { $0.lastPathComponent.hasPrefix(sidecar.lastPathComponent + ".unreadable-") }
+    }
+
+    /// A FASTQ bundle, with the sidecar bytes given when there are any and a saved sample row when a name is given.
+    private func unreadableOrReadableDataset(
+        sidecar: Data?, named name: String = "First", savedSampleName: String? = nil
+    ) async throws -> URL {
+        let (_, fastq) = try await RoutingSafetyNetFixtures.fastqBundle(in: root.appendingPathComponent(name, isDirectory: true))
+        if let savedSampleName {
+            var persisted = FASTQMetadataStore.load(for: fastq) ?? PersistedFASTQMetadata()
+            persisted.demultiplexMetadata = FASTQDemultiplexMetadata(sampleAssignments: [
+                FASTQSampleBarcodeAssignment(sampleID: "bc01", sampleName: savedSampleName, forwardBarcodeID: "bc01"),
+            ])
+            try FASTQMetadataStore.write(persisted, for: fastq)
+        }
+        if let sidecar { try sidecar.write(to: FASTQMetadataStore.metadataURL(for: fastq)) }
+        return fastq
+    }
+
+    private func unreadableBundle() async throws -> (bundle: URL, fastq: URL) {
+        let (bundle, fastq) = try await RoutingSafetyNetFixtures.fastqBundle(in: root.appendingPathComponent("First", isDirectory: true))
+        try Self.unreadableSidecar.write(to: FASTQMetadataStore.metadataURL(for: fastq))
+        return (bundle, fastq)
+    }
+
+    /// The store's own reason for the sidecar it cannot decode, as it reads.
+    private static func rawReason(for dataset: URL) throws -> String {
+        do {
+            _ = try FASTQMetadataStore.loadIfPresent(for: dataset)
+        } catch {
+            return error.localizedDescription
+        }
+        XCTFail("Precondition: the sidecar does not decode")
+        return ""
+    }
+
+    /// Refresh QC Summary on the bundle, by the importer's own route and a report the CLI would have written.
+    private func refreshQCSummary(of bundle: URL, fastq: URL) async throws {
+        let statistics = FASTQDatasetStatistics(
+            readCount: 4, baseCount: 120, meanReadLength: 30, minReadLength: 30, maxReadLength: 30,
+            medianReadLength: 30, n50ReadLength: 30, meanQuality: 40, q20Percentage: 100,
+            q30Percentage: 100, gcContent: 0.5, readLengthHistogram: [30: 4],
+            qualityScoreHistogram: [40: 120], perPositionQuality: []
+        )
+        let reportURL = root.appendingPathComponent("qc-summary.json")
+        try JSONEncoder().encode(QCSummaryReportFixture(inputs: [.init(input: bundle.path, statistics: statistics)]))
+            .write(to: reportURL, options: .atomic)
+        try writeQCSummaryProvenance(reportURL: reportURL, sourceURL: fastq)
+        let request = FASTQOperationLaunchRequest.refreshQCSummary(inputURLs: [bundle])
+        _ = try await BundleFASTQOperationImporter(destinationDirectory: root).importOutputs(
+            at: [reportURL], forResolvedRequest: request, originalRequest: request, outputDirectory: root
+        )
+    }
+
+    private func show(_ fastq: URL, in viewer: ViewerViewController, file: StaticString = #filePath, line: UInt = #line) throws {
+        let opened = viewer.displayFASTQDataset(
+            statistics: .countsOnlyFixture(readCount: 4, baseCount: 400), records: [], fastqURL: fastq
+        )
+        XCTAssertTrue(opened, "the dashboard of \(fastq.lastPathComponent) did not open", file: file, line: line)
+    }
+
+    private static func views(in view: NSView) -> [NSView] {
+        view.subviews.flatMap { [$0] + views(in: $0) }
+    }
+
+    private static func statusLine(of drawer: NSView) -> String? {
+        views(in: drawer).compactMap { $0 as? FASTQDrawerStatusLabel }.first?.stringValue
+    }
+
+    private static func button(sending action: String, in drawer: NSView) -> NSButton? {
+        views(in: drawer).compactMap { $0 as? NSButton }.first { $0.action == Selector((action)) }
+    }
+}
+
+/// An alert that counts an app-modal run instead of opening one.
+private final class RecordingAlert: NSAlert {
+    private(set) var modalRuns = 0
+
+    override func runModal() -> NSApplication.ModalResponse {
+        modalRuns += 1
+        return .alertFirstButtonReturn
+    }
+}
+
+private struct QCSummaryReportFixture: Codable {
+    let inputs: [Entry]
+
+    struct Entry: Codable {
+        let input: String
+        let statistics: FASTQDatasetStatistics
+    }
+}
+
+private func writeQCSummaryProvenance(reportURL: URL, sourceURL: URL) throws {
+    let startedAt = Date()
+    let completedAt = startedAt.addingTimeInterval(0.1)
+    let argv = ["lungfish-cli", "fastq", "qc-summary", sourceURL.path, "--output", reportURL.path]
+    let step = try ProvenanceStep(
+        toolName: "lungfish fastq qc-summary",
+        toolVersion: WorkflowRun.currentAppVersion,
+        argv: argv,
+        inputs: [ProvenanceFileDescriptor.file(url: sourceURL, format: .fastq, role: .input)],
+        outputs: [ProvenanceFileDescriptor.file(url: reportURL, format: .json, role: .output)],
+        exitStatus: 0,
+        wallTimeSeconds: 0.1,
+        startedAt: startedAt,
+        completedAt: completedAt
+    )
+    let envelope = try ProvenanceRunBuilder(
+        workflowName: "lungfish fastq qc-summary",
+        workflowVersion: WorkflowRun.currentAppVersion,
+        toolName: "lungfish fastq qc-summary",
+        toolVersion: WorkflowRun.currentAppVersion
+    )
+    .argv(argv)
+    .options(
+        explicit: ["output": .string(reportURL.path)],
+        defaults: [:],
+        resolved: ["output": .string(reportURL.path)]
+    )
+    .runtime(ProvenanceRuntimeIdentity())
+    .step(step)
+    .complete(exitStatus: 0, startedAt: startedAt, endedAt: completedAt)
+
+    try ProvenanceWriter(signingProvider: nil).write(
+        envelope,
+        toSidecar: ProvenanceRecorder.fileSidecarURL(for: reportURL)
+    )
+}
