@@ -381,22 +381,38 @@ final class SalmonIndexCacheTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: outcome.indexURL.appendingPathComponent("info.json").path))
     }
 
-    func testAUseWhoseResultIsGoneOrWhoseRecordNamesOtherHashesHoldsNothing() async throws {
+    func testAUseWhoseRecordNamesOtherHashesHoldsNothing() async throws {
         let set = try await makeSet()
-        let gone = try await ensure(SalmonIndexRequest(setID: set.manifest.id))
         let renamed = try await ensure(SalmonIndexRequest(setID: set.manifest.id, k: 25))
-        let goneFolder = try result("quant-gone", naming: Self.builtHashes)
-        try cache().recordUse(of: gone, resultFolder: goneFolder)
-        try FileManager.default.removeItem(at: goneFolder)
         let otherFolder = try result("quant-other", naming: Self.builtHashes)
         try cache().recordUse(of: renamed, resultFolder: otherFolder)
         try result("quant-other", naming: ["seq9", "name9", "dseq9", "dname9"])
 
-        try cache().remove(gone.key)
         try cache().remove(renamed.key)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: gone.url.path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: renamed.url.path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: setFolder(set.manifest.id).path), "an empty set folder goes too")
+    }
+
+    // MARK: - RNASEQ-USES-KEYED-BY-PATH
+
+    /// A use is keyed by the path of its result, so a result that is not at that path is not found, which is not dead:
+    /// it may be in a moved project. The removal is refused in words that name each such path.
+    func testRemovingAnIndexWhoseUsesResultIsNotAtItsPathIsRefusedInWordsThatNameThePath() async throws {
+        let set = try await makeSet()
+        let outcome = try await ensure(SalmonIndexRequest(setID: set.manifest.id))
+        let folder = try result("quant-moved", naming: Self.builtHashes)
+        try cache().recordUse(of: outcome, resultFolder: folder)
+        let elsewhere = base.appendingPathComponent("moved-project", isDirectory: true)
+        try FileManager.default.createDirectory(at: elsewhere, withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: folder, to: elsewhere.appendingPathComponent("quant-moved", isDirectory: true))
+
+        XCTAssertThrowsError(try cache().remove(outcome.key)) { error in
+            let words = error.localizedDescription
+            XCTAssertTrue(words.contains(folder.standardizedFileURL.path), words)
+            XCTAssertTrue(words.contains("moved, renamed or deleted"), words)
+            XCTAssertTrue(words.contains("a moved project is not seen"), words)
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: outcome.indexURL.appendingPathComponent("info.json").path), "the index stays")
     }
 
     func testLaunchCleanupLeavesBothFoldersWhole() async throws {
