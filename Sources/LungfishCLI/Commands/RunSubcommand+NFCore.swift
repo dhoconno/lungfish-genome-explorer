@@ -44,17 +44,21 @@ extension RunSubcommand {
         // read pairing decisions below are made from the same data.
         var params = workflowParams
         let resolvedInputs: ViralReconCLIInputs.Resolved
+        var pairingDecisions: [ViralReconReadPairingDecision] = []
         do {
             resolvedInputs = try ViralReconCLIInputs.resolve(
                 inputURLs: inputURLs,
                 runBundleURL: runBundleURL,
                 params: &params
             )
-            // A samplesheet the caller wrote by hand is not read for names above, and the writer of the paired
-            // samplesheet refused a spaced name only after the run bundle was written, so the name is refused here,
-            // before anything is written (VIRALRECON-SPACED-NAME-LATE-REFUSALS).
-            try ViralReconSamplesheetBuilder.refuseSampleNamesWithSpace(
-                (resolvedInputs.illuminaSamples ?? []).map(\.sampleName)
+            pairingDecisions = resolvedInputs.illuminaSamples.map(ViralReconReadPairing.decisions(for:)) ?? []
+            // A samplesheet the caller wrote by hand is not read above, and the writer of the paired samplesheet
+            // refused a spaced name, a spaced read file name or a file that is not gzip only after the run bundle was
+            // written, so the rows are refused here, before anything is written
+            // (VIRALRECON-SPACED-NAME-LATE-REFUSALS).
+            try ViralReconSamplesheetBuilder.refuseRowsViralReconRefuses(
+                in: resolvedInputs.illuminaSamples ?? [],
+                decisions: pairingDecisions
             )
         } catch let error as ViralReconCLIInputs.InputError {
             throw CLIError.workflowFailed(reason: error.localizedDescription)
@@ -75,7 +79,6 @@ extension RunSubcommand {
         // Read pairing (Illumina): a strictly interleaved bundle file is split
         // into R1/R2 inside the run so viralrecon sees fastq_1 AND fastq_2;
         // the decision for every row is recorded before anything else runs.
-        var pairingDecisions = resolvedInputs.illuminaSamples.map(ViralReconReadPairing.decisions(for:)) ?? []
         let decisionsURL = runBundleURL
             .appendingPathComponent("inputs", isDirectory: true)
             .appendingPathComponent(ViralReconReadPairing.decisionsFilename)

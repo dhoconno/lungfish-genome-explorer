@@ -131,8 +131,8 @@ public enum ViralReconSamplesheetBuilder {
     /// ``ViralReconInputResolver/makeSamples(from:)``, so the run stops
     /// before any read is split or staged, and both samplesheet writers call
     /// it again (trust session FIX-VR, F1). A samplesheet that a caller wrote
-    /// by hand is not read for names. The run checks it only when it writes
-    /// the samplesheet again for a split read.
+    /// by hand is read by `workflow run` before it writes the run bundle
+    /// (``refuseRowsViralReconRefuses(in:decisions:)``).
     ///
     /// The name is refused, not mapped. A mapped name would stay inside the
     /// files the ingest copies byte for byte (the consensus header, Pangolin's
@@ -156,6 +156,29 @@ public enum ViralReconSamplesheetBuilder {
                 for url in sample.fastqURLs[index...(index + 1)] where holdsWhitespace(url.lastPathComponent) {
                     throw ValidationError.readFileNameHoldsSpace(sampleName: sample.sampleName, url)
                 }
+            }
+        }
+    }
+
+    /// Refuses what viralrecon refuses of a samplesheet row that the run sends as written, before the run bundle is
+    /// written (VIRALRECON-SPACED-NAME-LATE-REFUSALS). It refuses a sample name with whitespace, then in each row the
+    /// run neither splits nor stages (`decisions` holds one decision a sample) a read file whose name holds whitespace.
+    /// A row of one file is checked too, because a row the run does not split goes to viralrecon as named. A row the
+    /// run splits or stages is left alone, because the run names what it writes. When any row needs a split, the
+    /// writer runs after the bundle is written and refuses a file that is not gzip in every row, so that is refused
+    /// here too. The writer does not run when nothing is split, and then a file that is not gzip is left to viralrecon.
+    public static func refuseRowsViralReconRefuses(
+        in samples: [ViralReconSample],
+        decisions: [ViralReconReadPairingDecision]
+    ) throws {
+        try refuseSampleNamesWithSpace(samples.map(\.sampleName))
+        let writerRuns = decisions.contains(where: \.needsSplit)
+        for (sample, decision) in zip(samples, decisions) where !decision.needsSplit {
+            for url in sample.fastqURLs where holdsWhitespace(url.lastPathComponent) {
+                throw ValidationError.readFileNameHoldsSpace(sampleName: sample.sampleName, url)
+            }
+            if writerRuns, let uncompressed = sample.fastqURLs.first(where: { !isCompressedFASTQ($0) }) {
+                throw ValidationError.unsupportedIlluminaFASTQ(uncompressed)
             }
         }
     }
