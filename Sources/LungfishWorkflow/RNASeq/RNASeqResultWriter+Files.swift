@@ -138,7 +138,7 @@ extension RNASeqResultWriter {
             }
             let path = "counts/\(name)"
             guard !entries.contains(where: { $0.path == path }) else { throw RNASeqResultWriterError.duplicateCountTable(path) }
-            let data = try input.table.tsvData()
+            let data = try input.table.tsvData(path: path)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try DurableReplace.replace(data, named: name, in: folder)
             entries.append(.init(path: path, sha256: RNASeqResultBundle.sha256Hex(data), rows: input.rows, unit: input.unit, column: input.column))
