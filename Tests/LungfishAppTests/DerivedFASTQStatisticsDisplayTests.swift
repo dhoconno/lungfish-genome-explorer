@@ -256,6 +256,18 @@ final class DerivedFASTQStatisticsDisplayTests: XCTestCase {
         XCTAssertEqual(FASTQStatisticsDisplayRules.meanQualityText(mixed), "5.0")
     }
 
+    /// Every base at Q2 or below is a placeholder whichever low score each base holds, so a merge of a Q0 parent and a
+    /// Q2 child reads "No quality scores" as each of them does (PLACEHOLDER-RULE-MIXED-LOW-SCORES). One called score
+    /// above Q2 keeps the numbers, and no histogram is no placeholder.
+    func testMixedPlaceholderScoresReadNoQualityScores() {
+        let merged = Self.counted([0: 50, 2: 50], mean: 1)
+        XCTAssertTrue(FASTQStatisticsDisplayRules.holdsOnlyAPlaceholderScore(merged), "Q0 and Q2 are both placeholders")
+        XCTAssertEqual(FASTQStatisticsDisplayRules.meanQualityText(merged), "No quality scores")
+        let withACalledScore = Self.counted([0: 50, 2: 50, 3: 1], mean: 1)
+        XCTAssertFalse(FASTQStatisticsDisplayRules.holdsOnlyAPlaceholderScore(withACalledScore), "Q3 is a called score")
+        XCTAssertFalse(FASTQStatisticsDisplayRules.holdsOnlyAPlaceholderScore(Self.counted([:], mean: 0)), "no histogram")
+    }
+
     /// The score histogram and the per-position boxplot of a flat Q2 describe no scores the reads carry, so the
     /// charts are not drawn for them (QUALITY-BIO SF1).
     func testPlaceholderScoresHaveNoQualityReport() {
