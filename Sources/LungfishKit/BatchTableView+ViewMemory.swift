@@ -109,6 +109,8 @@ extension BatchTableView {
                     break
                 }
                 identities.append(identity)
+                // A selection past the cap is dropped whole (VS A9), so the rows after it need no identity.
+                if identities.count > ViewMemoryRules.selectionIdentityLimit { break }
             }
             if everyRowHasAnIdentity {
                 switch ViewMemoryRules.capSelection(identities) {
