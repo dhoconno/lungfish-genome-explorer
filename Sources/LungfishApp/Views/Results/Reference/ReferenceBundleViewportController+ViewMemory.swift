@@ -29,8 +29,9 @@ extension ReferenceBundleViewportController: ReferenceViewportMemoryOwner {
     }
 
     /// Applies the kept list, then the kept mode, through the paths a person's picks take. A restored row is shown as a
-    /// pick shows it, but its alignment action context, which hashes whole alignment files, waits until the person
-    /// picks or clicks the row (SWIFT-EVIDENCE-HASH, VS S4). It starts nothing else.
+    /// pick shows it, but a row the restore picks anew has its alignment action context, which hashes whole alignment
+    /// files, wait until the person picks or clicks it (SWIFT-EVIDENCE-HASH, VS S4). A row the restore keeps, the same
+    /// row under the same filters, keeps the context the open built. It starts nothing else.
     func restoreViewportMemory(_ memory: ReferenceViewportMemory, dataChanged: Bool) -> ViewMemoryLoss {
         let report: BatchTableRestoreReport
         let table: NSTableView
