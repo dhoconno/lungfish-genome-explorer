@@ -82,6 +82,39 @@ public enum AnnotationGFF3Export {
             leftOutTracks: tracks.leftOut
         )
     }
+
+    /// The line a file carries when annotation tracks were left out of it (GFF3-GENBANK-FILE-HAS-NO-LOSS-MARK), or nil
+    /// when none was. It is the sentence the route's completion message ends on, kept to one line, so the file says what
+    /// the message said. `step` is the step a route names to repeat, as `AnnotationDatabase.LeftOutWords.again` takes it.
+    public static func lossMarkText(_ leftOut: [AnnotationDatabase.LeftOutTrack], step: String? = nil) -> String? {
+        AnnotationDatabase.LeftOutWords.summary(leftOut, notIn: "file", step: step)
+            .map { $0.components(separatedBy: .newlines).joined(separator: " ") }
+    }
+
+    /// Writes `mark` as a `#` comment line right after the `##gff-version 3` line of the GFF3 file at `url`. A line that
+    /// starts with `##` is kept for directives, so the mark is a plain comment. A nil mark leaves the file untouched.
+    public static func addLossMark(_ mark: String?, toGFF3 url: URL) throws {
+        guard let mark else { return }
+        let directive = Data("##gff-version 3\n".utf8)
+        let reader = try FileHandle(forReadingFrom: url)
+        defer { try? reader.close() }
+        guard try reader.read(upToCount: directive.count) == directive else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let marked = url.appendingPathExtension("marked")
+        defer { try? FileManager.default.removeItem(at: marked) }
+        try (directive + Data("# \(mark)\n".utf8)).write(to: marked)
+        do {
+            let writer = try FileHandle(forWritingTo: marked)
+            defer { try? writer.close() }
+            try writer.seekToEnd()
+            while let chunk = try reader.read(upToCount: 1 << 20), !chunk.isEmpty {
+                try writer.write(contentsOf: chunk)
+            }
+        }
+        try FileManager.default.removeItem(at: url)
+        try FileManager.default.moveItem(at: marked, to: url)
+    }
 }
 
 /// An open document's annotations in the selection file (ARCH ruling on 12.39 R2 item 2). The leaf names the

@@ -79,6 +79,8 @@ struct BundleExportGFF3Subcommand: AsyncParsableCommand {
             .appendingPathComponent("lungfish-export-gff3-\(UUID().uuidString).gff3")
         defer { try? FileManager.default.removeItem(at: scratch) }
         try await GFF3Writer.write(source.annotations, to: scratch, source: AnnotationGFF3Export.featureSource)
+        // GFF3-GENBANK-FILE-HAS-NO-LOSS-MARK. A file that leaves a track out says so in a `#` line after the version line.
+        try AnnotationGFF3Export.addLossMark(AnnotationGFF3Export.lossMarkText(source.leftOut), toGFF3: scratch)
 
         var explicitOptions: [String: ParameterValue] = ["outputPath": .file(outputURL)]
         if invocation.force {

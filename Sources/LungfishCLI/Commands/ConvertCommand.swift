@@ -235,7 +235,10 @@ struct ConvertCommand: AsyncParsableCommand {
                     ),
                     definition: seq.description,
                     accession: nil,
-                    version: nil
+                    version: nil,
+                    // GFF3-GENBANK-FILE-HAS-NO-LOSS-MARK. A file that leaves a track out says so in a COMMENT line of each record.
+                    recordFields: AnnotationGFF3Export.lossMarkText(leftOut, step: "convert")
+                        .map { [GenBankRecordField(key: "COMMENT", value: $0, ordinal: 0)] } ?? []
                 )
             }
             try writer.write(records)
@@ -255,6 +258,7 @@ struct ConvertCommand: AsyncParsableCommand {
 
         case "gff3", "gff":
             try await GFF3Writer.write(annotations, to: stagedOutputURL)
+            try AnnotationGFF3Export.addLossMark(AnnotationGFF3Export.lossMarkText(leftOut, step: "convert"), toGFF3: stagedOutputURL)
 
         default:
             // Unreachable: normalizedToFormat was already validated above.
