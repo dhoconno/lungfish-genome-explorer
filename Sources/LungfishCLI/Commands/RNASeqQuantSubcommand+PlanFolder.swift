@@ -166,6 +166,8 @@ extension RNASeqCommand.QuantSubcommand {
             let listed = Set(try ImportFastqStagedReads.read(list).reads.keys)
             lines.insert(contentsOf: Self.layoutLines(staged.map(\.sample), listed: listed), at: 1)
         }
+        // The jobs of a batch ask alike on one genome, so the first job's warning speaks for all of them.
+        if let warning = planned.samples.lazy.compactMap({ $0.figures.warning }).first { lines.append("Warning: " + warning) }
         if let rule { lines.append(rule) }
         let facts: [String: Any] = [
             "setID": manifest.id, "index": key, "output": output.path, "dryRun": options.dryRun, "samples": planned.samples.map(\.name),

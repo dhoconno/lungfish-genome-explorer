@@ -324,6 +324,24 @@ final class SalmonPlanTests: XCTestCase {
         XCTAssertEqual(figures.diskGiB, 10)
     }
 
+    /// SALMON-PLAN-REQUEST-MEMORY-UNDER-PEAK. A request under the 5,685 MiB peak is taken with words that name the peak, one at
+    /// the peak or over it carries none, and the rule's own figure carries none.
+    func testAMemoryRequestUnderTheMeasuredPeakIsTakenWithWordsThatNameThePeak() async throws {
+        let (set, made) = try await stagedMade(threads: 8)
+        var manifest = set.manifest
+        manifest.assembly.name = "Macaca_fascicularis_6.0"
+        let under = try SalmonPlanSubmit.figures(for: manifest, made: made, memoryMiB: 4096)
+        XCTAssertEqual(under.memoryMiB, 4096)
+        let warning = try XCTUnwrap(under.warning)
+        XCTAssertEqual(warning, "The job asks for 4096 MiB of memory, and salmon peaked at 5,685 MiB on Macaca_fascicularis_6.0, so a "
+            + "node may hold the job. LGE took your figure, since an index with no decoys may need less.")
+        XCTAssertNotNil(try SalmonPlanSubmit.figures(for: manifest, made: made, memoryMiB: 5_684).warning)
+        XCTAssertNil(try SalmonPlanSubmit.figures(for: manifest, made: made, memoryMiB: 5_685).warning, "5,685 MiB holds the peak")
+        XCTAssertNil(try SalmonPlanSubmit.figures(for: manifest, made: made).warning, "the rule asks 8,192 MiB")
+        XCTAssertNil(try SalmonPlanSubmit.figures(for: set.manifest, made: made, memoryMiB: 1, cpus: 8, diskGiB: 1).warning,
+                     "a genome with no measured peak has nothing to warn of")
+    }
+
     // MARK: - The frame a later chain builds on (FIX-SALMON-1 item 1, red first)
 
     /// A chain that counts with another tool, as EX-PLAN-STAR, EX-UMI and SOLO-PLAN add, takes the inputs, their Mac

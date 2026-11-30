@@ -11,11 +11,14 @@ package enum SalmonPlanSubmit {
         package var memoryMiB: Int64
         package var cpus: Int
         package var diskGiB: Int
+        /// Words for a figure the person gave that the measured peak says may not fit. The figure stands, so this is no refusal.
+        package var warning: String?
 
-        package init(memoryMiB: Int64, cpus: Int, diskGiB: Int) {
+        package init(memoryMiB: Int64, cpus: Int, diskGiB: Int, warning: String? = nil) {
             self.memoryMiB = memoryMiB
             self.cpus = cpus
             self.diskGiB = diskGiB
+            self.warning = warning
         }
     }
 
@@ -34,7 +37,8 @@ package enum SalmonPlanSubmit {
     /// The person's value for each figure, else the rule's. CPUs are salmon's `-p` in the argv. Memory is the measured
     /// peak plus ``memoryMarginBytes``, rounded up to a whole GiB. Disk is 1.25 times the reads, the trimmed reads, the
     /// index and salmon's temporary files, rounded up to a whole GiB, plus 8 GiB for the plan and the work files, as C4's
-    /// rule adds. A set with no measured peak takes all three from the person, or is refused in words.
+    /// rule adds. A set with no measured peak takes all three from the person, or is refused in words. A memory request under
+    /// the measured peak is taken and carries ``Figures/warning``.
     package static func figures(
         for manifest: ReferenceSetManifest, made: SalmonPlanOutcome, memoryMiB: Int64? = nil, cpus: Int? = nil, diskGiB: Int? = nil
     ) throws -> Figures {
@@ -58,7 +62,14 @@ package enum SalmonPlanSubmit {
         let bytes = Double(reads + trimmed + index + salmonTemporaryBytes) * 1.25
         let disk = Int((bytes / Double(gib)).rounded(.up)) + 8
         let memory = peak.map { (($0 + memoryMarginBytes + gib - 1) / gib) * 1024 }
-        return Figures(memoryMiB: memoryMiB ?? memory ?? 0, cpus: made.threads, diskGiB: diskGiB ?? disk)
+        // A request under the peak is taken, since an index with no decoys may need less (SALMON-PLAN-REQUEST-MEMORY-UNDER-PEAK).
+        var warning: String?
+        if let peak, let asked = memoryMiB, asked * 1_048_576 < peak {
+            let peakMiB = ((peak + 1_048_575) / 1_048_576).formatted(.number.locale(Locale(identifier: "en_US")))
+            warning = "The job asks for \(asked) MiB of memory, and salmon peaked at \(peakMiB) MiB on \(manifest.assembly.name), so a "
+                + "node may hold the job. LGE took your figure, since an index with no decoys may need less."
+        }
+        return Figures(memoryMiB: memoryMiB ?? memory ?? 0, cpus: made.threads, diskGiB: diskGiB ?? disk, warning: warning)
     }
 
     /// The job of `made`, any chain's plan of one sample, with `figures`, its sample's staged reads read where they sit.
