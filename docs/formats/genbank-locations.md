@@ -55,6 +55,7 @@ Flanks, the header and the topology follow the same reading order.
 - **Flanks.** The 5' flank is the bases before the 5' end of the first part, on that part's strand. The 3' flank is the bases after the 3' end of the last part, on its strand. On a linear record a flank stops at the record's end, as today. On a circular record a flank runs across the origin and stops where it would reach the feature's own span. A flank shortened either way is named in the header.
 - The header of a span across the origin names its two pieces. X1-2 settles the header words with its UX review.
 - The extraction call learns the record's topology from the CLI and app callers (the LOCUS line, or the bundle's sequence record). A record of unknown topology, such as a FASTA file, is linear.
+- Not built in X1-2, each its own row: the refusal of a feature with no single span (it gives today's box), the header naming a shortened flank, a mixed-strand feature's flanks on each part's strand, and the topology on routes other than Copy as FASTA.
 
 One test of lane STR moves as predicted. `SequenceExtractorStrandLabelTests.testAJoinedMinusFeatureAcrossTheOriginNotTurnedKeepsItsStoredOrder` builds c16..20, c1..5 in code with no location text, which the rule above reads as reading order. X1-2 gives that fixture the text `complement(join(16..20,1..5))`, and its expected bases stay.
 
