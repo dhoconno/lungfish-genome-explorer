@@ -56,11 +56,11 @@ Sources/LungfishApp/Views/Viewer/MultipleSequenceAlignmentViewController.swift 4
 Sources/LungfishApp/Views/Viewer/OperationPreviewView.swift 1766
 Sources/LungfishApp/Views/Viewer/SequenceViewerView+Alignment.swift 1409
 Sources/LungfishApp/Views/Viewer/SequenceViewerView+AnnotationRendering.swift 1703
-Sources/LungfishApp/Views/Viewer/SequenceViewerView+Interaction.swift 2101
+Sources/LungfishApp/Views/Viewer/SequenceViewerView+Interaction.swift 2102
 Sources/LungfishApp/Views/Viewer/SequenceViewerView+MultiSequence.swift 1066
-Sources/LungfishApp/Views/Viewer/SequenceViewerView+Rendering.swift 1229
+Sources/LungfishApp/Views/Viewer/SequenceViewerView+Rendering.swift 1252
 Sources/LungfishApp/Views/Viewer/SequenceViewerView+Tooltips.swift 939
-Sources/LungfishApp/Views/Viewer/SequenceViewerView.swift 2842
+Sources/LungfishApp/Views/Viewer/SequenceViewerView.swift 2847
 Sources/LungfishApp/Views/Viewer/ViewerViewController+AnnotationDrawer.swift 872
 Sources/LungfishApp/Views/Viewer/ViewerViewController+BundleDisplay.swift 823
 Sources/LungfishApp/Views/Viewer/ViewerViewController.swift 2929
