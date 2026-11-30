@@ -374,6 +374,8 @@ extension DemultiplexingPipeline {
                     )
                 }
             }
+            // A cancelled shard ends its stream quietly too, so the shards' pass throws once the last shard is in.
+            try Task.checkCancellation()
         } else {
             progress(0.0, "Starting \(runWords)...")
             let idWriter = ExactBareReadIDWriter(directory: shardDirectory(for: 0, root: idRoot))
@@ -449,6 +451,9 @@ extension DemultiplexingPipeline {
             for fragment in pairer.finish() {
                 try place(fragment)
             }
+            // A cancel ends the line stream quietly, so a cancelled pass throws here, before any read ID joins a bundle,
+            // and no bundle of the reads it saw is published (DEMUXSPLIT-CANCEL-PARTIAL-RESULT).
+            try Task.checkCancellation()
             mateCalls.add(pairer.calls)
             try idWriter.closeAll()
             for index in barcodeAccumulators.indices where barcodeAccumulators[index].readCount > 0 {
