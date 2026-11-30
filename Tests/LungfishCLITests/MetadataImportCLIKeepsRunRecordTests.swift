@@ -1,0 +1,148 @@
+// MetadataImportCLIKeepsRunRecordTests.swift - `lungfish import metadata --bundle` and the run record of the result
+// Copyright (c) 2026 Lungfish Contributors
+// SPDX-License-Identifier: MIT
+//
+// Backlog zero lane X1-6, IMPORT-METADATA-CLI-OVERWRITES-RUN-RECORD (S2). The CLI import wrote its own `Sample metadata
+// import` record over `.lungfish-provenance.json`, so the run that made the result was no longer in its record. The app's
+// import joins the record that stands as a later step (TWELVES-IMPORT-REPLACES-RUN-RECORD). The freeze pins hold the facts
+// of the run record before the import and of the import's own record in a result that has none, captured on unchanged code
+// with `ProvenanceCompatFacts` (RECORDING-PROVENANCE.md, Freeze, then change). No tool runs, so no number changes.
+
+import XCTest
+import ArgumentParser
+import LungfishTestSupport
+@testable import LungfishCLI
+@testable import LungfishCore
+@testable import LungfishIO
+@testable import LungfishWorkflow
+
+final class MetadataImportCLIKeepsRunRecordTests: XCTestCase {
+    private var projectRoot: URL!
+    private var bundleURL: URL!
+
+    private let started = Date(timeIntervalSince1970: 1_800_000_000)
+    private let runArgv = [
+        "lungfish-cli", "fastq", "12s-match", "reads.fastq", "--reference", "ref.fa", "--output", "Run.lungfish12s",
+    ]
+
+    override func setUpWithError() throws {
+        projectRoot = try TestTempDirectory.make(prefix: "metadata-cli-keeps-record")
+        bundleURL = projectRoot.appendingPathComponent("Run.lungfish12s", isDirectory: true)
+        try FileManager.default.createDirectory(at: bundleURL, withIntermediateDirectories: true)
+        try writeTwelveSBundle()
+    }
+
+    override func tearDownWithError() throws {
+        TestTempDirectory.cleanup(projectRoot)
+    }
+
+    private var recordURL: URL { bundleURL.appendingPathComponent(ProvenanceWriter.provenanceFilename) }
+
+    // MARK: - Freeze
+
+    /// Freeze. The facts of the run record the result holds before any import.
+    func testFreezeTheRunRecordFactsBeforeTheImport() throws {
+        try writeRunRecord()
+
+        let facts = try ProvenanceCompatFacts.project(sidecar: recordURL, projectRoot: projectRoot)
+
+        XCTAssertEqual(facts.workflowName, "lungfish fastq 12s-match")
+        XCTAssertEqual(facts.argv, runArgv)
+        XCTAssertEqual(facts.exitStatus, 0)
+        XCTAssertEqual(facts.steps.map(\.toolName), ["lungfish-cli", "vsearch"])
+        XCTAssertEqual(facts.steps.map(\.toolVersion), ["2026.11.16", "2.30.0"])
+        XCTAssertEqual(facts.steps.map(\.argv), [runArgv, ["vsearch", "--uchime_denovo", "unresolved.fasta"]])
+        XCTAssertEqual(facts.outputs.count, 1)
+        XCTAssertTrue(try XCTUnwrap(facts.outputs.first).path.hasSuffix("Run.lungfish12s/samples.tsv"))
+    }
+
+    /// Freeze. A result with no record gets the import's own record, and the fix must leave it as it is.
+    func testFreezeTheImportsOwnRecordInAResultThatHasNone() throws {
+        try runImport()
+
+        let facts = try ProvenanceCompatFacts.project(sidecar: recordURL, projectRoot: projectRoot)
+
+        XCTAssertEqual(facts.workflowName, "Sample metadata import")
+        XCTAssertEqual(facts.toolName, CLICommandIdentity.executableName)
+        XCTAssertEqual(facts.argv.count, 7)
+        XCTAssertEqual(Array(facts.argv.prefix(4)), [CLICommandIdentity.executableName, "import", "metadata", "--quiet"])
+        XCTAssertTrue(facts.argv[4].hasSuffix("twelve-s-metadata.csv"))
+        XCTAssertEqual(facts.argv[5], "--bundle")
+        XCTAssertTrue(facts.argv[6].hasSuffix("Run.lungfish12s"))
+        XCTAssertEqual(facts.exitStatus, 0)
+        XCTAssertTrue(facts.steps.isEmpty, "the import's own record holds no step")
+        XCTAssertEqual(facts.outputs.count, 1)
+        XCTAssertTrue(try XCTUnwrap(facts.outputs.first).path.hasSuffix("Run.lungfish12s/metadata/sample_metadata.tsv"))
+        XCTAssertTrue(facts.files.contains { $0.role == "input" && $0.path.hasSuffix("twelve-s-metadata.csv") })
+    }
+
+    // MARK: - Fixtures
+
+    /// A 12S result with its manifest and sample table, and no run record yet.
+    private func writeTwelveSBundle() throws {
+        let manifest = TwelveSAmpliconResultBundleManifest(
+            outputName: "Run",
+            analysisName: "Run",
+            referencePath: "reference.fa",
+            targetTablePath: "targets.tsv",
+            countMatrixPath: "sample-target-counts.tsv",
+            sampleTablePath: "samples.tsv",
+            readFatePath: "read-fate.json",
+            provenancePath: ProvenanceWriter.provenanceFilename
+        )
+        try TwelveSAmpliconResultBundle.writeManifest(manifest, to: bundleURL)
+        try """
+        sample\tsample_name\tinput_reads\texact_match_reads\tunresolved_reads\tambiguous_exact_reads\tchimera_candidate_reads\texact_match_percent\tunresolved_percent
+        SampleA\tSample A\t10\t8\t2\t0\t0\t80.0\t20.0
+        """.write(to: bundleURL.appendingPathComponent("samples.tsv"), atomically: true, encoding: .utf8)
+    }
+
+    /// The record the 12S run writes: its argv, its times and a matching step and a vsearch step with their versions.
+    private func writeRunRecord() throws {
+        let matching = ProvenanceStep(
+            toolName: "lungfish-cli",
+            toolVersion: "2026.11.16",
+            argv: runArgv,
+            durableReplayArgv: runArgv,
+            exitStatus: 0,
+            wallTimeSeconds: 42,
+            startedAt: started,
+            completedAt: started.addingTimeInterval(42)
+        )
+        let vsearch = ProvenanceStep(
+            toolName: "vsearch",
+            toolVersion: "2.30.0",
+            argv: ["vsearch", "--uchime_denovo", "unresolved.fasta"],
+            exitStatus: 0,
+            wallTimeSeconds: 5,
+            dependsOn: [matching.id],
+            startedAt: started.addingTimeInterval(37),
+            completedAt: started.addingTimeInterval(42)
+        )
+        let record = try ProvenanceRunBuilder(
+            workflowName: "lungfish fastq 12s-match",
+            workflowVersion: "2026.11.16",
+            toolName: "lungfish-cli",
+            toolVersion: "2026.11.16"
+        )
+        .argv(runArgv)
+        .durableReplayArgv(runArgv)
+        .options(explicit: ["reference": .string("ref.fa")], defaults: [:], resolved: ["threads": .integer(4)])
+        .runtime(ProvenanceRuntimeIdentity())
+        .step(matching)
+        .step(vsearch)
+        .output(bundleURL.appendingPathComponent("samples.tsv"), format: .text, role: .output)
+        .complete(exitStatus: 0, startedAt: started, endedAt: started.addingTimeInterval(42))
+        try ProvenanceWriter(signingProvider: nil).write(record, to: bundleURL)
+    }
+
+    /// `lungfish import metadata <sheet> --bundle <result> --quiet` with a one-row sheet. Returns the sheet.
+    @discardableResult
+    private func runImport() throws -> URL {
+        let metadataURL = projectRoot.appendingPathComponent("twelve-s-metadata.csv")
+        try "sample,site,cohort\nSampleA,Hilo,batch-1\n".write(to: metadataURL, atomically: true, encoding: .utf8)
+        let command = try MetadataSubcommand.parse([metadataURL.path, "--bundle", bundleURL.path, "--quiet"])
+        try command.run()
+        return metadataURL
+    }
+}
