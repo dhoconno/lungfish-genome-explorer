@@ -766,6 +766,8 @@ extension ViewerViewController: AnnotationTableDrawerDelegate {
                 - enhancedRulerView.bounds.height
                 - geneTabBarView.bounds.height
                 - statusBar.bounds.height
+                // Every reset line in flow above the canvas (`showViewMemoryLine`) takes its height too.
+                - view.subviews.reduce(0) { $1 is ViewMemoryResetLineView && !$1.isHidden ? $0 + $1.frame.height : $0 }
         )
     }
 
