@@ -234,7 +234,8 @@ extension DemultiplexingPipeline {
 /// by its N's (BIO-OFFSET-SHIFT Q1). This ranks the rows by errors alone.
 ///
 /// A read whose barcodes sit just past the distances is out of reach of its own row's lines, so another row whose
-/// barcodes its end bases spell can take it. So each row is also fitted out to `lookAhead` bases past each distance, and
+/// barcodes its end bases spell can take it. So each row is also fitted out to `lookAhead` bases past each distance above
+/// 0 (an end at 0 gets none, DEMUX-OFFSET-AHEAD-AT-A-ZERO-END), and
 /// a read stays in the one row with the fewest errors within the distances only when that row is still the one row with
 /// the fewest errors there (BIO-OFFSET-PAST-DISTANCE item 1). A row that fits only past the distances never takes a read.
 struct AnchoredOffsetFit {
@@ -503,7 +504,8 @@ extension AnchoredOffsetFit {
 
         private mutating func frontFit(_ index: Int, _ read: [UInt8], reach: Int) -> Fit? {
             if !frontKnown[reach][index] {
-                frontFits[reach][index] = fit(lines.fronts[index], in: read, length: read.count, past: past(reach))
+                let probe = lines.fronts[index]
+                frontFits[reach][index] = fit(probe, in: read, length: read.count, past: past(reach, probe))
                 frontKnown[reach][index] = true
             }
             return frontFits[reach][index]
@@ -512,13 +514,16 @@ extension AnchoredOffsetFit {
         /// A back is searched in the read after the front's match, as Cutadapt searches the back of a linked line.
         private mutating func backFit(_ index: Int, from start: Int, reach: Int) -> Fit? {
             if backFrom[reach][index] != start {
-                backFits[reach][index] = fit(lines.backs[index], in: reversed, length: reversed.count - start, past: past(reach))
+                let probe = lines.backs[index]
+                backFits[reach][index] = fit(probe, in: reversed, length: reversed.count - start, past: past(reach, probe))
                 backFrom[reach][index] = start
             }
             return backFits[reach][index]
         }
 
-        private func past(_ reach: Int) -> Int { reach == 0 ? 0 : lines.lookAhead }
+        /// No look-ahead within the distances, and none at an end whose Distance is 0, whose lines hold no N there, as at
+        /// 0/0 (DEMUX-OFFSET-AHEAD-AT-A-ZERO-END, BIO-a L2).
+        private func past(_ reach: Int, _ probe: Probe) -> Int { reach == 0 || probe.maxOffset == 0 ? 0 : lines.lookAhead }
 
         /// The fewest errors of `probe` at the start of the first `length` bases of `text`, at an offset from 0 to its
         /// largest plus `past`, and the position after its match. Of the matches at those errors it takes the one with
