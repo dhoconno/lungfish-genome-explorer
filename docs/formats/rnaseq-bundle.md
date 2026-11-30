@@ -227,10 +227,12 @@ The object names the sample of each cell itself, since Seurat's own reading of a
 
 One component in `Sources/LungfishWorkflow/RNASeq/` creates, settles and discards every result, for an import and for a quantification alike, and writes its root record last (`docs/contracts/EXPERT-PANEL.md:49`, `docs/plans/2026-10-02-architecture-program.md:188`). `RNASeqResultWriter` is that component, `RNASeqResultBundle` is its reader and `RNASeqResultManifest` holds the manifest (lane RS-KIND). It works in this order.
 
-1. It makes a staging folder `.<name>.lungfishrnaseq.creating-<UUID>` in `Analyses/`, as `AnalysesFolder` stages a result folder (`Sources/LungfishIO/Bundles/AnalysesFolder.swift:136`).
+1. It makes a staging folder `.<name>.lungfishrnaseq.creating-<UUID>` beside the result's final name, as `AnalysesFolder` stages a result folder (`Sources/LungfishIO/Bundles/AnalysesFolder.swift:136`). That is the project's `Analyses/` for a run in a project and the folder the person chose for a run outside a project. A hidden sibling keeps the rename on one volume, so a write outside a project leaves the result and no stage.
 2. It copies the tool's files into `source/`, writes the tables and `cells.sqlite`, and publishes the manifest through `DurableReplace` (`docs/formats/analyses-layout.md:42`).
 3. It writes the root record last through `ProvenanceWriter` (`Sources/LungfishWorkflow/Provenance/ProvenanceWriter.swift:113`).
 4. It renames the folder into place with `RENAME_EXCL` through `PortableRename` (`Sources/LungfishIO/Bundles/AnalysesFolder.swift:159`, `AGENTS.md:76`), so no listing sees a result without its record.
+
+Before step 1 the writer refuses, in words, a folder name whose stem the one sample sanitizer (`SampleFolderNaming.sanitizedDirectoryName`) would change, such as `a:b`, `what?`, `my run` or `.hidden`. Nothing is staged, so an ExFAT drive never meets a name it fails on with a system message. The words are `A result folder name holds letters, digits, dots, hyphens and underscores, and starts and ends with a letter or digit. a:b.lungfishrnaseq would be a_b.lungfishrnaseq, so the RNA-seq result was not written. Use a_b.lungfishrnaseq or choose another name.` Import, quant and adopt name their folders through `AnalysesFolder.batchSampleFileURL`, whose names the rule leaves as they are, so only a caller that takes the name from the person's own path, such as `rnaseq pseudobulk --output`, can meet the refusal.
 
 A failed or cancelled run removes its staging folder. Planning writes nothing (`docs/contracts/EXPERT-PANEL.md:49`), no other component writes inside a published result, and reading never writes into the project (`AGENTS.md:72`). A changed count makes a new result through the writer and never edits an old one.
 

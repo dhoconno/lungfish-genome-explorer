@@ -47,6 +47,16 @@ extension RNASeqResultWriterTests {
         }
     }
 
+    func testTheWordsOfTheRefusalNameTheRuleAndWhatToDo() {
+        let words = RNASeqResultWriterError.folderNameWouldChange(name: "a:b.lungfishrnaseq", suggested: "a_b.lungfishrnaseq")
+            .localizedDescription
+        XCTAssertEqual(
+            words,
+            "A result folder name holds letters, digits, dots, hyphens and underscores, and starts and ends with a letter or digit. "
+                + "a:b.lungfishrnaseq would be a_b.lungfishrnaseq, so the RNA-seq result was not written. "
+                + "Use a_b.lungfishrnaseq or choose another name.")
+    }
+
     /// Import, quant and adopt call `AnalysesFolder.batchSampleFileURL`. Its names are fixed points of the rule, so the
     /// refusal never reaches a person who typed an awkward `--name`, and a drift between the two policies shows here.
     func testEveryFolderNameTheCallersBuildFromAnAwkwardNamePassesTheRule() throws {

@@ -20,11 +20,15 @@ public enum RNASeqResultWriterError: Error, Equatable, LocalizedError, Sendable 
     case invalidGeneTable(String)
     case geneNotInReferenceSet(String)
     case matrixFileNotKept(String)
+    case folderNameWouldChange(name: String, suggested: String)
 
     public var errorDescription: String? {
         switch self {
         case .notAResultFolder(let name):
             return "\(name) cannot hold an RNA-seq result, because the name of a result folder ends in .lungfishrnaseq."
+        case .folderNameWouldChange(let name, let suggested):
+            return "A result folder name holds letters, digits, dots, hyphens and underscores, and starts and ends with a letter or digit. "
+                + "\(name) would be \(suggested), so the RNA-seq result was not written. Use \(suggested) or choose another name."
         case .alreadyExists(let name):
             return "\(name) already exists, so the RNA-seq result was not written. Choose another name."
         case .appleDoubleFile(let name):

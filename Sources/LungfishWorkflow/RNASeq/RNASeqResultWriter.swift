@@ -136,11 +136,19 @@ public struct RNASeqResultWriter: Sendable {
     }
 
     /// Publishes `request` as the folder `resultURL`, whose name ends in `.lungfishrnaseq` and which does not exist yet.
-    /// The caller names it, so the envelope can name it too.
+    /// The caller names it, so the envelope can name it too. The stem of that name must be one the sample sanitizer leaves
+    /// as it is (`SampleFolderNaming`, ARCH 4), and the stage is a hidden sibling in the same folder, which is a project's
+    /// `Analyses/` or any folder the person chose outside a project.
     @discardableResult
     public func write(_ request: Request, to resultURL: URL, envelope: ProvenanceEnvelope) throws -> URL {
         guard RNASeqResultBundle.isBundleURL(resultURL) else {
             throw RNASeqResultWriterError.notAResultFolder(resultURL.lastPathComponent)
+        }
+        let stem = resultURL.deletingPathExtension().lastPathComponent
+        let clean = SampleFolderNaming.sanitizedDirectoryName(for: stem)
+        guard clean == stem else {
+            throw RNASeqResultWriterError.folderNameWouldChange(
+                name: resultURL.lastPathComponent, suggested: "\(clean).\(RNASeqResultBundle.directoryExtension)")
         }
         let fileManager = FileManager.default
         guard !fileManager.fileExists(atPath: resultURL.path) else {

@@ -23,7 +23,7 @@ A folder that holds the run record is incomplete and is never listed, by the sid
 
 A failed or cancelled run removes its folder with `discardFailedAnalysisDirectory`, which touches only a folder inside a project's `Analyses/` tree and removes an empty batch folder after its last sample folder. An interrupted run keeps its record and stays hidden, and the Operations panel lists it for review and removal through `InterruptedAnalysisRunDiscovery` in `Sources/LungfishApp/Services/InterruptedAnalysisRunDiscovery.swift`. A created folder that no run ever tracks stays hidden too, and `Sources/LungfishIO/AGENTS.md` lists the creation sites that ignore a failure with `try?` as a known trap.
 
-A run that writes into a folder the user chose, such as a `lungfish-cli` output folder, claims it with `beginRunInOutputDirectory`. The claim applies only inside a project, never to the project or its `Analyses/` folder, and only to a folder that is empty or already carries a record.
+A run that writes into a folder the user chose, such as a `lungfish-cli` output folder, claims it with `beginRunInOutputDirectory`. The claim applies only inside a project, never to the project or its `Analyses/` folder, and only to a folder that is empty or already carries a record. The RNA-seq result writer claims nothing. Outside a project it stages in a hidden sibling of the result and renames at the end (`docs/formats/rnaseq-bundle.md`, The one writer).
 
 A batch run puts each sample in a subfolder from `batchSampleDirectory(named:in:)`, which cleans the sample name and appends `-2`, `-3` and so on when names collide. `removeBatchDirectoryIfEffectivelyEmpty` removes the whole batch once every sample has finished and none left content.
 
