@@ -302,21 +302,6 @@ struct FASTQImportRun {
             )
         }
 
-        // MARK: Refuse mates out of step
-
-        // The importer checks each pair's names before the sample's first step and fails the sample, which ends the run
-        // in exit 64. No sample is made by then, so the pair is refused here, before any sample starts, as the plan
-        // route refuses it, and the run exits 3 (IMPORT-LOOSE-PAIR-EXIT-64). A sample with a complete bundle is skipped
-        // by the import, so its files are not read again.
-        for pair in effectivePairs {
-            guard let r2 = pair.r2, force || !FASTQBatchImporter.bundleExists(for: pair, in: URL(fileURLWithPath: project)) else { continue }
-            do {
-                try ImportCommand.FastqSubcommand.refuseOutOfStepMates(r1: pair.r1, r2: r2)
-            } catch let refusal as ImportFastqPlanRefusal {
-                throw reporter.fail(refusal.message, detail: nil, exitCode: .inputError)
-            }
-        }
-
         // MARK: Build config
 
         let projectURL = URL(fileURLWithPath: project)
