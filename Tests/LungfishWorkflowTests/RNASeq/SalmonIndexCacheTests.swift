@@ -13,6 +13,9 @@ final class SalmonIndexCacheTests: XCTestCase {
     var root: URL!
     var capture: URL!
     var stand: ManagedTestStandIn!
+    /// Standard error as it was before `startCapturingStandardError`, and the file that holds what it was sent since.
+    var savedStandardError: Int32 = -1
+    var standardErrorFile: URL?
 
     static let route = "LGE does not build this index on Linux yet: run salmon there, or nf-core/rnaseq, and bring its "
         + "salmon folders into a project with lungfish-cli import rnaseq"
@@ -45,6 +48,8 @@ final class SalmonIndexCacheTests: XCTestCase {
         done
         [ -f "\(c)/die" ] && kill -9 $$
         [ -f "\(c)/noisy" ] && { for n in $(/usr/bin/seq 1 30); do echo "line $n" >&2; done; exit 1; }
+        # `gate` is a FIFO the test holds open. A run has logged its line by now, and it waits here for the test to write one.
+        [ -p "\(c)/gate" ] && { read -r _ < "\(c)/gate"; }
         /bin/cp "$t" "\(c)/gentrome.fa"
         /bin/mkdir -p "$i"
         n=0
@@ -82,6 +87,7 @@ final class SalmonIndexCacheTests: XCTestCase {
     }
 
     override func tearDownWithError() throws {
+        stopCapturingStandardError()
         stand?.remove()
         try? FileManager.default.removeItem(at: base)
     }
@@ -199,6 +205,77 @@ final class SalmonIndexCacheTests: XCTestCase {
         XCTAssertEqual(second.hashes, first.hashes)
         XCTAssertEqual(indexRuns(), 2)
         XCTAssertEqual(try entries(setFolder(set.manifest.id)), [first.url.lastPathComponent], "no stage is left")
+    }
+
+    // MARK: - Two builds of one key (RNASEQ-INDEX-TWO-BUILDS-ONE-KEY)
+
+    /// Points standard error at a file until `stopCapturingStandardError`, so a test reads the line a waiting build says.
+    func startCapturingStandardError() throws {
+        let file = base.appendingPathComponent("stderr.txt")
+        FileManager.default.createFile(atPath: file.path, contents: nil)
+        let handle = try FileHandle(forWritingTo: file)
+        fflush(stderr)
+        savedStandardError = dup(STDERR_FILENO)
+        dup2(handle.fileDescriptor, STDERR_FILENO)
+        try handle.close()
+        standardErrorFile = file
+    }
+
+    func capturedStandardError() -> String {
+        standardErrorFile.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+    }
+
+    func stopCapturingStandardError() {
+        guard savedStandardError >= 0 else { return }
+        fflush(stderr)
+        dup2(savedStandardError, STDERR_FILENO)
+        close(savedStandardError)
+        savedStandardError = -1
+    }
+
+    /// The first build is held inside salmon at a gate while the second starts, so the second meets a build of its own key
+    /// that has not published. The test holds the gate's write end, so the stand-in reads a line and never an end of file.
+    func testTwoBuildsOfOneKeyBuildOnceAndTheSecondSaysThatItWaits() async throws {
+        let set = try await makeSet()
+        let request = SalmonIndexRequest(setID: set.manifest.id)
+        let gate = capture.appendingPathComponent("gate")
+        XCTAssertEqual(mkfifo(gate.path, 0o600), 0)
+        let writer = open(gate.path, O_RDWR)
+        XCTAssertGreaterThanOrEqual(writer, 0)
+        let lines = Array("go\ngo\n".utf8)
+        defer {
+            _ = write(writer, lines, lines.count)
+            close(writer)
+        }
+        try startCapturingStandardError()
+        defer { stopCapturingStandardError() }
+
+        // Each build has its own runner, as two runs of `lungfish-cli rnaseq index` have, since one runner would hold the second
+        // build behind the first before it reached the key.
+        let firstCache = cache()
+        let secondCache = cache()
+        let route = Self.route
+        let first = Task { try await firstCache.ensure(request, linuxRoute: route, argv: ["lungfish-cli", "rnaseq", "index"]) }
+        let inside = await waitUntil(budget: .lookup) { self.indexRuns() == 1 }
+        let second = Task { try await secondCache.ensure(request, linuxRoute: route, argv: ["lungfish-cli", "rnaseq", "index"]) }
+        let line = "Another Lungfish run is building the salmon index salmon-2.11.0-k31-genome-decoys of set \(set.manifest.id). "
+            + "Waiting for it to finish, then using its index."
+        let said = await waitUntil(budget: .standard) { self.capturedStandardError().contains(line) }
+        let heard = capturedStandardError()
+        let ran = log()
+        // Both builds are let go and joined before any assertion, so a failed assertion leaves no stand-in at the gate.
+        _ = write(writer, lines, lines.count)
+        let built = try await first.value
+        let waited = try await second.value
+
+        XCTAssertTrue(inside, "the first build starts salmon index")
+        XCTAssertFalse(built.reused)
+        XCTAssertEqual(indexRuns(), 1, "salmon builds the index once. The stand-in ran \(log())")
+        XCTAssertTrue(waited.reused, "the second build uses the index the first published")
+        XCTAssertEqual(waited.url, built.url)
+        XCTAssertEqual(waited.hashes, built.hashes)
+        XCTAssertEqual(try entries(setFolder(set.manifest.id)), [built.url.lastPathComponent], "no stage and no lock file is left")
+        XCTAssertTrue(said, "the second build says that it waits. Standard error held \(heard), and salmon had run \(ran)")
     }
 
     // MARK: - Row 2, cleanup
