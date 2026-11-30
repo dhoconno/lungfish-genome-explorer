@@ -39,6 +39,55 @@ extension ViralVariantCallingPipelineTests {
         XCTAssertTrue(said.contains("Genes"), "the run's result names the track. \(said)")
     }
 
+    // MARK: - The plan line (IVAR-PLAN-LINE-SAYS-GFF)
+
+    // The plan's command line is what the app shows before the run. It named `-g ivar-annotations.gff3` for a bundle
+    // whose first track's database is missing or cannot be read, and the run then passed no GFF and said codon merging
+    // was off. The plan line now follows the run's test, so it shows `-g` only when the first track's database opens.
+
+    private static let genesTrack = AnnotationTrackInfo(
+        id: "genes", name: "Genes", path: "annotations/genes.db", databasePath: "annotations/genes.db"
+    )
+
+    /// `annotations/genes.db` of the bundle `makePipeline` made, a real database that opens.
+    func writeOpenableGenesDatabase() throws {
+        let folder = tempDir.appendingPathComponent("test.lungfishref/annotations", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let bed = tempDir.appendingPathComponent("genes.bed")
+        try "chr1\t0\t9\tgeneA\t0\t+\n".write(to: bed, atomically: true, encoding: .utf8)
+        _ = try AnnotationDatabase.createFromBED(bedURL: bed, outputURL: folder.appendingPathComponent("genes.db"))
+    }
+
+    func testIVarPlanLineHasNoGFFWhenTheFirstTracksDatabaseIsMissing() async throws {
+        let pipeline = try makePipeline(caller: .ivar, annotations: [Self.genesTrack])
+
+        let plan = try await pipeline.buildExecutionPlan()
+
+        XCTAssertFalse(plan.commandLine.contains("ivar-annotations.gff3"), "the run passes no GFF. \(plan.commandLine)")
+        XCTAssertFalse(plan.commandLine.contains(" -g "), plan.commandLine)
+    }
+
+    func testIVarPlanLineHasNoGFFWhenTheFirstTracksDatabaseCannotBeRead() async throws {
+        let pipeline = try makePipeline(caller: .ivar, annotations: [Self.genesTrack])
+        let folder = tempDir.appendingPathComponent("test.lungfishref/annotations", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("not a database".utf8).write(to: folder.appendingPathComponent("genes.db"))
+
+        let plan = try await pipeline.buildExecutionPlan()
+
+        XCTAssertFalse(plan.commandLine.contains("ivar-annotations.gff3"), "the run passes no GFF. \(plan.commandLine)")
+    }
+
+    func testIVarPlanLineKeepsTheGFFWhenTheFirstTracksDatabaseOpens() async throws {
+        let pipeline = try makePipeline(caller: .ivar, annotations: [Self.genesTrack])
+        try writeOpenableGenesDatabase()
+
+        let plan = try await pipeline.buildExecutionPlan()
+
+        let gff = plan.workingDirectory.appendingPathComponent("ivar-annotations.gff3").path
+        XCTAssertTrue(plan.commandLine.contains("-g \(gff)"), plan.commandLine)
+    }
+
     func testIVarRunOfABundleWithNoAnnotationTrackRecordsNoLeftOutTrack() async throws {
         let toolRunner = try makeFakeVariantToolRunner()
         let pipeline = try makePipeline(caller: .ivar, toolRunner: toolRunner)

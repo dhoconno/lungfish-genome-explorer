@@ -4,7 +4,7 @@ import XCTest
 @testable import LungfishIO
 
 final class ViralVariantCallingPipelineTests: XCTestCase {
-    private var tempDir: URL!
+    var tempDir: URL!
 
     override func setUpWithError() throws {
         tempDir = FileManager.default.temporaryDirectory
