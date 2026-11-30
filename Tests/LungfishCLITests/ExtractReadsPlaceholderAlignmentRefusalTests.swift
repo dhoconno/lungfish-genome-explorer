@@ -115,6 +115,35 @@ final class ExtractReadsPlaceholderAlignmentRefusalTests: XCTestCase {
         XCTAssertEqual(try outputs(in: root), [], "a refusal writes no bundle")
     }
 
+    /// W14-2 (FLUIDIGM-SOURCE-NAME-NESTED-FILE). Source FASTQs nested below the folder of their bundle are named in the refusal
+    /// by their bundles, as the alignment's inputs are, and not by `reads.fastq`, the file that every bundle holds.
+    func testTheEvidenceRouteNamesTheBundlesOfNestedSourceFASTQsInItsRefusal() async throws {
+        let root = try TestTempDirectory.make(prefix: "ExtractEvidenceNestedSource")
+        defer { TestTempDirectory.cleanup(root) }
+        func nested(_ bundle: URL, under path: String) throws -> URL {
+            let folder = bundle.appendingPathComponent(path, isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let file = folder.appendingPathComponent("reads.fastq")
+            try FileManager.default.copyItem(at: bundle.appendingPathComponent("reads.fastq"), to: file)
+            return file
+        }
+        let counted = try nested(try makeBundle(in: root, named: "counted"), under: "payload")
+        let measured = try nested(try makeBundle(in: root, named: "measured", marked: false), under: "a/b")
+        let bam = try makeAlignmentWithoutRecord(in: root)
+        let index = try makeIndex(for: bam)
+        let ids = try makeReadNames(in: root)
+        let selection = AlignmentReadExtractionInvocation.Selection.readNames(.init(
+            file: ids, sourceFASTQs: [counted, measured], keepReadPairs: true, recordsWithoutSequence: 0
+        ))
+
+        let failure = try await runTheAppsArgv(selection, bam: bam, index: index, root: root)
+        guard let error = failure else { return XCTFail("the extraction of nested source FASTQs of counted and measured reads ran") }
+        let words = ExtractReadsSubcommand.message(for: error)
+        XCTAssertTrue(words.contains("counted.lungfishfastq"), "the words name the counted bundle: \(words)")
+        XCTAssertTrue(words.contains("measured.lungfishfastq"), "the words name the measured bundle: \(words)")
+        XCTAssertFalse(words.contains("reads.fastq"), "the words name no file that every bundle holds: \(words)")
+    }
+
     /// Control (BIO 3): the same two selections over the alignment of reads whose scores were measured are not refused. The BAM
     /// has two bytes, so each run ends in the tool's own words, never in the refusal's.
     func testTheEvidenceRouteDoesNotRefuseTheAlignmentOfMeasuredReads() async throws {
