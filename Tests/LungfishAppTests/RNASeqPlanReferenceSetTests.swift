@@ -39,6 +39,10 @@ final class RNASeqPlanReferenceSetTests: XCTestCase {
         XCTAssertEqual(model.availableSets.map(\.id), ["set-a", "set-b"])
         XCTAssertEqual(model.setID, "", "a set the root does not hold is not kept")
         XCTAssertEqual(model.missingChoice, "Choose a reference set.")
+        XCTAssertEqual(model.referenceSetHelp, "A reference set under the storage root.")
+        model.setID = "set-b"
+        model.refreshSets(storageRoot: try storageRoot(sets: ["set-b", "set-a"]))
+        XCTAssertEqual(model.setID, "set-b", "a set the root holds stays chosen")
         model.refreshSets(storageRoot: try storageRoot(sets: ["only-set"]))
         XCTAssertEqual(model.setID, "only-set", "the one set is chosen, as the Quantify dialog does")
         let none = RNASeqPlanSheetModel(kind: .bulk, appHasFiles: true)
