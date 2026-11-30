@@ -34,7 +34,8 @@ final class ImportAdoptOptionWordsTests: XCTestCase {
     /// Each setting of `import fastq --adopt` that the phrase names is one the adopt takes from the plan, so the phrase
     /// stays. This pins the words, so that a change to them is a change that is checked against the adopt again.
     func testTheFastqAdoptKeepsThePlanFixedReasonForEachSettingThePlanFixes() throws {
-        let base = ["import", "fastq", "/data/returned/S", "--adopt", "--project", "/data/Project.lungfish"]
+        // The leaf is parsed alone, since parsing the whole command tree for each option takes seconds in a debug build.
+        let base = ["/data/returned/S", "--adopt", "--project", "/data/Project.lungfish"]
         let options: [(arguments: [String], option: String)] = [
             (["--platform", "illumina"], "--platform"), (["--pairing", "paired"], "--pairing"),
             (["--quality-binning", "none"], "--quality-binning"), (["--compression", "fast"], "--compression"),
@@ -44,7 +45,7 @@ final class ImportAdoptOptionWordsTests: XCTestCase {
             (["--threads", "4"], "--threads"),
         ]
         for (arguments, option) in options {
-            let command = try XCTUnwrap(LungfishCLI.parseAsRoot(base + arguments) as? ImportCommand.FastqSubcommand, option)
+            let command = try ImportCommand.FastqSubcommand.parse(base + arguments)
             XCTAssertEqual(command.adoptRefusal, "\(option) cannot be used with --adopt, because the plan the run followed fixed it.")
         }
     }
