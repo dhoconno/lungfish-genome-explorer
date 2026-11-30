@@ -24,7 +24,9 @@ public enum ViewMemoryRestorable<State: ViewMemoryState>: Sendable {
 /// ``DurableReplace``, after it has copied the changed items under the lock and released it. A project's entries are
 /// read once, off the main actor, inside the project open, or on the writer queue at the first key request of a
 /// project no open read, and until then a capture for the project changes nothing, so "not read" is never taken for
-/// "no entry". A restore reads only memory, and the time it marks is written with
+/// "no entry". The store reads the items outside any project itself, with the first project read of a launch or on
+/// the writer queue at the first key request of such an item. A restore reads only memory, and the time it marks is
+/// written with
 /// the item's next write or at the quit. ``flushSynchronously()`` is the quit's one write on the main thread.
 ///
 /// The layout under ``root`` is one folder a project, named by the SHA-256 of `v1|<root identity>`, holding one file
@@ -76,6 +78,8 @@ public final class ViewMemoryStore: Sendable {
         var roots: [String: Root] = [:]
         /// The roots a key request found not read and sent to the writer queue, each once a run.
         var requestedRoots: Set<String> = []
+        /// Whether a key request found the loose folder not read and sent it to the writer queue, once a run.
+        var looseRequested = false
         /// The folders whose files are read.
         var loaded: Set<String> = []
         var entries: [ViewMemoryKey: Entry] = [:]
@@ -138,9 +142,11 @@ public final class ViewMemoryStore: Sendable {
 
     /// Reads the entries of the project at `projectURL` once, so a restore reads only memory (VS S1, A9). It reads
     /// the disk, so the project open calls it off the main actor and awaits it before the window's first content
-    /// show. The first read of a launch also runs ``sweep()``.
+    /// show. The first read of a launch also runs ``sweep()`` and reads the items outside any project, so a loose
+    /// file's first visit has its key (VS-LOOSE-READ).
     public func loadProject(at projectURL: URL) {
         runLaunchWorkOnce()
+        load(folder: ViewMemoryKey.looseFolder)
         let canonical = ViewMemoryItem.canonical(projectURL)
         guard let identity = try? ProjectRoot.rootIdentity(at: canonical) else { return }
         let rootText = ViewMemoryKey.rootText(identity: identity, canonicalRoot: canonical)
@@ -149,7 +155,8 @@ public final class ViewMemoryStore: Sendable {
         load(folder: root.folder)
     }
 
-    /// Reads the entries of the items outside any project once. It reads the disk, so it runs off the main actor.
+    /// Reads the entries of the items outside any project once. It reads the disk, so it runs off the main actor. The
+    /// store calls it itself on the writer queue at the first key request of such an item (``key(for:)``).
     public func loadLoose() {
         runLaunchWorkOnce()
         load(folder: ViewMemoryKey.looseFolder)
@@ -170,12 +177,19 @@ public final class ViewMemoryStore: Sendable {
     // MARK: - Keys and restores, which read only memory
 
     /// The key of `item`, or nil while the entries of its project, or of the items outside any project, are not
-    /// read, so nothing is restored or kept for it. The first request for a project that no open read starts its
-    /// read on the writer queue (``readInBackground(_:)``), so a later visit has a key.
+    /// read, so nothing is restored or kept for it. The first request for a project that no open read, or for an item
+    /// outside any project while those are not read, starts that read on the writer queue (``readInBackground(_:)``),
+    /// so a later visit has a key.
     public func key(for item: ViewMemoryItem) -> ViewMemoryKey? {
         guard let projectRoot = item.projectRoot else {
-            let loaded = contents.withLock { $0.loaded.contains(ViewMemoryKey.looseFolder) }
-            return loaded ? .loose(path: item.path) : nil
+            let found: (loaded: Bool, readNow: Bool) = contents.withLock { contents in
+                let loaded = contents.loaded.contains(ViewMemoryKey.looseFolder)
+                let readNow = !loaded && !contents.looseRequested
+                if readNow { contents.looseRequested = true }
+                return (loaded, readNow)
+            }
+            if found.readNow { writer.async { [self] in loadLoose() } }
+            return found.loaded ? .loose(path: item.path) : nil
         }
         let found: (rootText: String?, readNow: Bool) = contents.withLock { contents in
             guard let root = contents.roots[projectRoot.path] else {
