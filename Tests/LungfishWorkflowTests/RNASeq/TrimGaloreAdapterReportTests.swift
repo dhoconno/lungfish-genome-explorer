@@ -54,7 +54,7 @@ final class TrimGaloreAdapterReportTests: XCTestCase {
         XCTAssertEqual(lines["adapter"], .string("Trim Galore 2.3.0 auto-detected the Illumina adapter AGATCGGAAGAGC in read 1."))
         XCTAssertEqual(lines["adapterName"], .string("Illumina"))
         XCTAssertEqual(lines["adapterSequence"], .string("AGATCGGAAGAGC"))
-        XCTAssertEqual(lines["adapterRead2"], .string("none"))
+        XCTAssertEqual(lines["adapterRead2"], .string("none set (read 2 uses the read 1 adapter)"), "the saved report is a paired call's")
         XCTAssertEqual(lines["lengthCutoff"], .integer(20))
         XCTAssertEqual(lines["adapterDetection"], .string(Self.illuminaLine))
     }

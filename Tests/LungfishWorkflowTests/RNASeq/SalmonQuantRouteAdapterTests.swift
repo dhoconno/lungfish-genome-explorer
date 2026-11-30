@@ -64,7 +64,7 @@ extension SalmonQuantRouteTests {
         XCTAssertEqual(text(trim, "adapter"), "Trim Galore 2.3.0 auto-detected the Illumina adapter AGATCGGAAGAGC in read 1.")
         XCTAssertEqual(text(trim, "adapterName"), "Illumina")
         XCTAssertEqual(text(trim, "adapterSequence"), "AGATCGGAAGAGC")
-        XCTAssertEqual(text(trim, "adapterRead2"), "none")
+        XCTAssertEqual(text(trim, "adapterRead2"), "none set (read 2 uses the read 1 adapter)", "the sample is a pair")
         XCTAssertEqual(trim.resolvedOptions["lengthCutoff"], .integer(20))
         XCTAssertEqual(text(trim, "adapterDetection"), Self.illuminaDetection)
         XCTAssertEqual(text(trim, "polyG"), "Poly-G trimming: off (LGE default)")

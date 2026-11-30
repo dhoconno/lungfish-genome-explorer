@@ -331,7 +331,7 @@ final class ExecutorRunAdoptionRNASeqTests: XCTestCase {
         XCTAssertEqual(trim.resolvedOptions["adapter"], .string(Self.illuminaWords))
         XCTAssertEqual(trim.resolvedOptions["adapterName"], .string("Illumina"))
         XCTAssertEqual(trim.resolvedOptions["adapterSequence"], .string("AGATCGGAAGAGC"))
-        XCTAssertEqual(trim.resolvedOptions["adapterRead2"], .string("none"))
+        XCTAssertEqual(trim.resolvedOptions["adapterRead2"], .string("none set (read 2 uses the read 1 adapter)"), "the returned report is a pair's")
         XCTAssertEqual(trim.resolvedOptions["lengthCutoff"], .integer(20))
         XCTAssertEqual(
             trim.resolvedOptions["adapterDetection"],
