@@ -1,4 +1,5 @@
 import XCTest
+import ArgumentParser
 @testable import LungfishCLI
 @testable import LungfishWorkflow
 @testable import LungfishCore
@@ -103,6 +104,82 @@ final class VariantsCallRecordIvarOptionsTests: XCTestCase {
         XCTAssertEqual(record.parameters["ivarMergeAFThreshold"], "0.2")
         XCTAssertEqual(record.parameters["ivarBadQualityThreshold"], "25")
         XCTAssertEqual(record.parameters["ivarIgnoreStrandBias"], "false")
+    }
+
+    // MARK: - An iVar option with a caller that never reads it is refused
+
+    /// VARIANTS-IVAR-OPTIONS-ACCEPTED-SILENTLY (lane X4-7). `--ploidy` and `--platform` are refused for a caller that does not
+    /// read them. The four iVar options were not, so a script that set one for LoFreq, bcftools, Medaka or Clair3 got no sign
+    /// that the value did nothing. Each is now refused, in words that name the option and the caller, with the usage exit.
+    private static let ivarOptionCases: [(option: String, arguments: [String])] = [
+        ("--ivar-consensus-af", ["--ivar-consensus-af", "0.9"]),
+        ("--ivar-merge-af-threshold", ["--ivar-merge-af-threshold", "0.1"]),
+        ("--ivar-bad-quality-threshold", ["--ivar-bad-quality-threshold", "30"]),
+        ("--ivar-no-ignore-strand-bias", ["--ivar-no-ignore-strand-bias"]),
+    ]
+
+    func testEachIvarOptionIsRefusedForEachCallerThatNeverReadsIt() async throws {
+        for caller in Self.notIvar {
+            for entry in Self.ivarOptionCases {
+                await assertRefused(caller: caller, options: [entry.option], arguments: entry.arguments)
+            }
+        }
+    }
+
+    /// The value need not differ from the default. A script that sets `--ivar-consensus-af 0.75` for LoFreq is told too.
+    func testAnIvarOptionTypedAtItsDefaultIsRefusedForACallerThatNeverReadsIt() async throws {
+        await assertRefused(caller: "lofreq", options: ["--ivar-consensus-af"], arguments: ["--ivar-consensus-af", "0.75"])
+        await assertRefused(caller: "bcftools", options: ["--ivar-merge-af-threshold"], arguments: ["--ivar-merge-af-threshold", "0.25"])
+        await assertRefused(caller: "medaka", options: ["--ivar-bad-quality-threshold"], arguments: ["--ivar-bad-quality-threshold", "20"])
+    }
+
+    /// One refusal names every option typed, so a script is fixed in one run.
+    func testTheRefusalNamesEveryIvarOptionTyped() async throws {
+        await assertRefused(
+            caller: "lofreq",
+            options: ["--ivar-consensus-af", "--ivar-bad-quality-threshold", "--ivar-no-ignore-strand-bias"],
+            arguments: ["--ivar-consensus-af", "0.9", "--ivar-bad-quality-threshold", "30", "--ivar-no-ignore-strand-bias"]
+        )
+    }
+
+    /// The words of the refusal, quoted.
+    func testTheRefusalSaysWhichCallerReadsTheOptionAndWhatToDo() async throws {
+        do {
+            _ = try await recordOfCall(caller: "lofreq", extra: ["--ivar-consensus-af", "0.9"])
+            XCTFail("lofreq never reads --ivar-consensus-af, so it must be refused")
+        } catch let error as ValidationError {
+            XCTAssertEqual(
+                error.message,
+                "Only --caller ivar reads --ivar-consensus-af. LoFreq does not, so remove it or choose --caller ivar.")
+        }
+    }
+
+    /// Guard. An iVar call still takes every one of its options, and a call that is not iVar still runs with none.
+    func testAnIvarCallTakesTheIvarOptionsAndOtherCallersRunWithNone() async throws {
+        for entry in Self.ivarOptionCases {
+            _ = try await recordOfCall(caller: "ivar", extra: entry.arguments)
+        }
+        for caller in Self.notIvar {
+            _ = try await recordOfCall(caller: caller)
+        }
+    }
+
+    /// Checks that `variants call` with `--caller <caller>` and `arguments` is refused with the usage exit, and that the words
+    /// name each of `options` and the caller.
+    private func assertRefused(caller: String, options: [String], arguments: [String], line: UInt = #line) async {
+        do {
+            _ = try await recordOfCall(caller: caller, extra: arguments)
+            XCTFail("\(caller) never reads \(options.joined(separator: ", ")), so it must be refused", line: line)
+        } catch let error as ValidationError {
+            XCTAssertEqual(VariantsCommand.CallSubcommand.exitCode(for: error), .validationFailure, "exit 64", line: line)
+            for option in options {
+                XCTAssertTrue(error.message.contains(option), "the words name \(option): \(error.message)", line: line)
+            }
+            let name = ViralVariantCaller(rawValue: caller)?.displayName ?? caller
+            XCTAssertTrue(error.message.contains(name), "the words name \(name): \(error.message)", line: line)
+        } catch {
+            XCTFail("\(caller) with \(arguments): \(error)", line: line)
+        }
     }
 
     // MARK: - Helpers
