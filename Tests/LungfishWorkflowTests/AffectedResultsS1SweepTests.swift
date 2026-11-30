@@ -341,10 +341,12 @@ final class AffectedResultsS1SweepTests: XCTestCase {
                 "A sample metadata import replaced this bundle's record of its 12S run, so its command, times and tool "
                     + "versions are gone.",
                 "Run the 12S matching again for a full record."),
+            // IMPORT-BUILD-HIDES-OLDER-ROWS (BIO-a): the run's build went with its record, so no row can be judged by it.
             "RECORDS-AFFECTED-OTHER-RESULT-TYPES": (
-                "A sample metadata import replaced the run's record of this result.",
-                "To get a full record, run the analysis again, or import the original results file again for a "
-                    + "NAO-MGS result."),
+                "A sample metadata import replaced the run's record of this result, so Lungfish cannot tell which faults "
+                    + "of older versions touched it.",
+                "To get a full record, run the analysis again with this version, or import the original results file "
+                    + "again for a NAO-MGS result."),
             "PAIRING-RECORD-LOST": (
                 "Ingesting this file in place may have dropped the record of the extraction it came from, which held the source "
                     + "file, its digest and the per-taxon counts.",
