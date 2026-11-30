@@ -222,8 +222,21 @@ final class RNASeqIndexPlanCommandTests: XCTestCase {
                       "staticLinuxSDKSHA256": String(repeating: "47d2fd89", count: 8)]]
     }
 
-    /// Writes the `run-record.json` of an index run that succeeded into `result`, in the shape the executor writes it and the
-    /// adopt reads it. It names the set's counting GTF by its SHA-256, holds one STAR step with its argv, and gives each of the
+    /// The `plan.json` that `index-plan` writes for the set under `root/store`, from a plan folder of its own.
+    private func indexPlanBytes(for set: URL) throws -> Data {
+        let out = root.appendingPathComponent("returned-plans/\(UUID().uuidString)/idx")
+        try FileManager.default.createDirectory(at: out.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let storage = root.appendingPathComponent("store", isDirectory: true)
+        _ = try RNASeqIndexPlanSubcommand.parse(
+            Self.planArguments(set: set, storage: storage, output: out, files: try Self.writeImageFiles(in: root))).writePlan()
+        let walk = try XCTUnwrap(FileManager.default.enumerator(at: out, includingPropertiesForKeys: nil))
+        return try Data(contentsOf: try XCTUnwrap(walk.compactMap { $0 as? URL }.first { $0.lastPathComponent == "plan.json" }))
+    }
+
+    /// Writes the folder an index run that succeeded returns into `result`, the Mac's `plan.json` beside the job's
+    /// `run-record.json`, in the shape the executor writes the record and every adopt reads it: the record names the plan
+    /// by SHA-256 and size and the plan's tool manifest from the image (INDEX-ADOPT-RUNS-NO-SHARED-CHECKS). It names the
+    /// set's counting GTF by its SHA-256, holds one STAR step with its argv, and gives each of the
     /// 15 index files as a staged output and the log as a home output. `edited` gives that one staged output another digest.
     /// It states the executor as the executor does (`docs/formats/executor-run-record.md`, the `executor` key), with `lgeVersion`
     /// for the build pin, and leaves out the executor's key `missing` names, or the whole object for `executor`.
@@ -240,31 +253,74 @@ final class RNASeqIndexPlanCommandTests: XCTestCase {
             let path = "star-index/\(name)"
             staged[path] = (UInt64(1_000 + index), path == edited ? String(repeating: "e", count: 64) : String(format: "%064llx", index + 1))
         }
-        var outputs: [[String: Any]] = staged.sorted { $0.key < $1.key }.map {
-            ["path": $0.key, "bytes": $0.value.bytes, "sha256": $0.value.sha256, "policy": "staged"]
+        var outputs: [ExecutorStepRecord.Output] = staged.sorted { $0.key < $1.key }.map {
+            .init(path: $0.key, bytes: $0.value.bytes, sha256: $0.value.sha256, policy: .staged)
         }
-        outputs.append(["path": "star-index/Log.out", "bytes": 5_000, "sha256": String(repeating: "f", count: 64), "policy": "home"])
+        outputs.append(.init(path: "star-index/Log.out", bytes: 5_000, sha256: String(repeating: "f", count: 64), policy: .home))
         // The recorded argv names the GTF the run read after --sjdbGTFfile (SOLO-ADOPT-IGNORES-SJDB-GTF-ARGV) and --sjdbOverhang 100,
         // STAR's default, as the plan's STAR step does (FIX-IDX-1).
         let read = made ?? (gtf.path, gtf.sha256)
         let argv = ["--runMode", "genomeGenerate", "--genomeDir", "star-index", "--runThreadN", "8",
                     "--sjdbGTFfile", "references/\(manifest.id)/\(read.path)", "--sjdbOverhang", "100",
                     "--genomeSAindexNbases", "2", "--genomeSAsparseD", "\(sparse)"]
-        let step: [String: Any] = [
-            "id": "star-index", "outcome": "succeeded", "argv": argv, "outputs": outputs,
-            "tool": ["id": "STAR", "version": "2.7.11b", "build": "h5814d7d_9", "path": "/opt/conda/envs/2.7.11b/bin/STAR"]]
-        let input: [String: Any] = [
-            "role": "reference", "relativePath": "references/\(manifest.id)/\(read.path)", "size": 10, "sha256": read.sha256,
-            "reference": ["setID": manifest.id, "path": read.path]]
-        var record: [String: Any] = [
-            "schemaVersion": ExecutorRunRecord.currentSchemaVersion, "outcome": "succeeded", "inputs": [input], "steps": [step]]
+        // The plan is the bulk plan of the set. The shared checks read it by its digest and pins, and the index adopt's own
+        // checks read the record's STAR step, so a record of the 10x variant or another sparsity beside it still adopts.
+        let planBytes = try indexPlanBytes(for: set)
+        let plan = try ExecutionPlan.decode(planBytes)
+        let time = "2026-11-15T12:00:00.000Z"
+        let tool = ExecutorToolRecord(id: "STAR", version: "2.7.11b", build: "h5814d7d_9", path: "/opt/conda/envs/2.7.11b/bin/STAR")
+        let step = ExecutorStepRecord(
+            id: "star-index", kind: .tool, tool: tool, outcome: .succeeded, argv: argv, environmentNames: ["HOME", "PATH", "TMPDIR"],
+            graceSeconds: 30, deadlineSeconds: plan.steps.last?.deadlineSeconds, toolExitCode: 0, startedAt: time, endedAt: time,
+            wallSeconds: 1, outputs: outputs)
+        let input = PlanEntry(role: .reference, relativePath: "references/\(manifest.id)/\(read.path)", sha256: read.sha256, size: 10,
+                              reference: PlanReferenceIdentity(setID: manifest.id, path: read.path))
+        let typed = ExecutorRunRecord(
+            outcome: .succeeded, executorArguments: ["run", "--plan", "plan.json"],
+            executor: ExecutorBinaryIdentity(sha256: nil, size: nil, buildPin: nil),
+            plan: ExecutorFileDigest(relativePath: "plan.json", sha256: PortableDigest.sha256Hex(of: planBytes), size: Int64(planBytes.count)),
+            imageManifest: ExecutorImageManifestRecord(sha256: plan.imageManifest.sha256, size: plan.imageManifest.size, source: .image),
+            runtimeIdentity: ExecutorRuntimeIdentity(
+                kernelRelease: "5.14.0-503.el9.x86_64", machine: "x86_64", pidNamespaceDepth: 2, cgroupVersion: 2, observedLimits: [],
+                subreaper: ExecutorStepRecord.Subreaper(state: "set", setterResult: 0, setterResultName: "0", getterResult: 0, getterValue: 1),
+                orphanSweep: .subreaper),
+            inputs: [input], steps: [step], startedAt: time, endedAt: time, wallSeconds: 3)
+        var record = try XCTUnwrap(JSONSerialization.jsonObject(with: try typed.encoded()) as? [String: Any])
         var executor = Self.executorObject(lgeVersion: lgeVersion)
         if let missing { executor[missing] = nil }
-        if missing != "executor" { record["executor"] = executor }
+        record["executor"] = missing == "executor" ? nil : executor
         try FileManager.default.createDirectory(at: result, withIntermediateDirectories: true)
+        try planBytes.write(to: result.appendingPathComponent("plan.json"))
         try JSONSerialization.data(withJSONObject: record, options: [.sortedKeys])
             .write(to: result.appendingPathComponent(ExecutorRunRecord.fileName))
         return staged
+    }
+
+    /// INDEX-ADOPT-RUNS-NO-SHARED-CHECKS: the index run is a plan run like any other, so the adopt takes every check that the
+    /// other adopts take first. A returned folder whose run record names a plan of another SHA-256 than its `plan.json` is
+    /// refused in words that name both digests, exits 3 and writes no record.
+    func testAReturnedIndexFolderWhoseRecordNamesAnotherPlanIsRefusedAndWritesNoRecord() async throws {
+        let (storage, set) = try await Self.builtSet(in: root)
+        let result = root.appendingPathComponent("result", isDirectory: true)
+        try writeIndexRunRecord(for: set, in: result)
+        let planURL = result.appendingPathComponent("plan.json")
+        let ran = PortableDigest.sha256Hex(of: try Data(contentsOf: planURL))
+        // A plan.json edited after the run, still a plan that decodes, is not the plan the run read.
+        let edited = try Data(contentsOf: planURL) + Data("\n".utf8)
+        try edited.write(to: planURL)
+        let parts = try adoptParts(storage, set, result)
+        XCTAssertThrowsError(try RNASeqIndexAdoptSubcommand.parse(parts.arguments).adopt()) { error in
+            XCTAssertEqual((error as? STARIndexError)?.message ?? "\(error)",
+                           "The run record names a plan with SHA-256 \(ran), and this folder's plan.json has SHA-256 "
+                               + "\(PortableDigest.sha256Hex(of: edited)). No index record was written.")
+        }
+        do {
+            try await RNASeqIndexAdoptSubcommand.parse(parts.arguments).run()
+            XCTFail("a run of another plan was adopted")
+        } catch let code as ExitCode {
+            XCTAssertEqual(code, CLIExitCode.inputError.exitCode)
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: storage.appendingPathComponent(STARIndexRecordStore.folderName).path))
     }
 
     /// The route a person takes once the job came home. `--set` names the set by its id, so the leaf finds the set folder under
