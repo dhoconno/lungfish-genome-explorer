@@ -44,10 +44,45 @@ final class GenBankLocationModelTests: XCTestCase {
     // MARK: - X1-2: extraction
 
     /// STR-LANDING 1 (the app's Copy as FASTA): `complement(join(16..20,1..5))` turned reads RC(1..5) then RC(16..20).
+    /// The request is the one Copy as FASTA builds, which turns a minus mRNA and joins its parts.
     func testCase1ATurnedMinusJoinAcrossTheOriginReadsFivePrimeToThreePrime() throws {
         let feature = try readFeature("complement(join(16..20,1..5))", circular: true)
-        XCTExpectFailure("X1-2: the base turns the parts in stored order, RC(16..20) then RC(1..5)")
-        XCTAssertEqual(extract(feature, from: Self.circular, reverseComplement: true, concatenate: true), "TGAAATGGTA")
+        XCTAssertEqual(copyAsFASTA(feature, from: Self.circular), "TGAAATGGTA")
+    }
+
+    /// GENBANK-ASCENDING-COMPLEMENT-JOIN-READ-AS-COMPLEMENT-JOIN (X1-1 report, line 68): the ascending
+    /// `join(complement(2..5),complement(15..18))` reads RC(2..5) then RC(15..18), the form of a trans-spliced minus
+    /// gene. The base read it as `complement(join(2..5,15..18))`, RC(15..18) then RC(2..5).
+    func testAnAscendingJoinOfComplementedPartsReadsInItsWrittenOrder() throws {
+        let feature = try readFeature("join(complement(2..5),complement(15..18))", circular: true)
+        XCTAssertEqual(copyAsFASTA(feature, from: Self.circular), "TGAAGTAA")
+        XCTAssertEqual(extract(feature, from: Self.circular, reverseComplement: false, concatenate: true), "TTACTTCA")
+    }
+
+    /// CIRCULAR-SPAN-AND-FLANKS-LINEAR-BOX as the row gives it: a feature from 4,990 to 10 on a 5,000 bp circular
+    /// record, with 5 bases of flank each side and Concatenate Exons off, is the 31 bases 4985..5000 then 1..15.
+    func testTheSpanAndFlanksOfAFeatureFrom4990To10AreItsThirtyOneBasesAcrossTheOrigin() {
+        let feature = Self.wrapFeature("join(4990..5000,1..10)", strand: .forward)
+        XCTAssertEqual(
+            extract(feature, from: Self.longCircle, reverseComplement: false, concatenate: false, flanks: 5, circular: true),
+            "CCCCC" + "TTGCATTGCAT" + "ACGTACGTAC" + "GGGGG"
+        )
+    }
+
+    /// The same span on the minus strand, turned, with a 5' flank of 5 and a 3' flank of 2: the 5' flank is 11..15,
+    /// beside the 5' end at 10, and the 3' flank is 4988..4989. The bases are the reverse complement of
+    /// CC, 4990..5000, 1..10, GGGGG.
+    func testATurnedMinusSpanAcrossTheOriginTakesEachFlankOnItsOwnSide() throws {
+        let feature = Self.wrapFeature("complement(join(4990..5000,1..10))", strand: .reverse)
+        let request = ExtractionRequest(
+            source: .annotation(feature), flank5Prime: 5, flank3Prime: 2, reverseComplement: true, concatenateExons: false
+        )
+        let result = try SequenceExtractor.extract(
+            request: Self.circularRequest(request),
+            sequenceProvider: { _, start, end in Self.bases(Self.longCircle, start, end) },
+            chromosomeLength: Self.longCircle.count
+        )
+        XCTAssertEqual(result.nucleotideSequence, "CCCCC" + "GTACGTACGT" + "ATGCAATGCAA" + "GG")
     }
 
     /// STR-LANDING 1, the other output: `join(complement(15..18),complement(2..5))` is the feature
@@ -56,24 +91,24 @@ final class GenBankLocationModelTests: XCTestCase {
     func testCase1TheUnturnedBasesOfAJoinOfComplementedPartsAreTheReverseComplementOfTheTurned() throws {
         let feature = try readFeature("join(complement(15..18),complement(2..5))", circular: true)
         XCTAssertEqual(extract(feature, from: Self.circular, reverseComplement: true, concatenate: true), "GTAATGAA")
-        XCTExpectFailure("X1-2: the base writes the parts unturned in stored order, 15..18 then 2..5")
         XCTAssertEqual(extract(feature, from: Self.circular, reverseComplement: false, concatenate: true), "TTCATTAC")
     }
 
     /// STR-LANDING 3, the span: with Concatenate Exons off, `join(16..20,1..5)` on a circle is the ten bases 16..20
-    /// then 1..5, not the box 1..20. X1-2 passes the record's circular topology into this call.
+    /// then 1..5, not the box 1..20.
     func testCase3TheSpanAcrossTheOriginIsItsTenBasesNotTheLinearBox() throws {
         let feature = try readFeature("join(16..20,1..5)", circular: true)
-        XCTExpectFailure("X1-2: the base takes the linear box 1..20, all 20 bases")
-        XCTAssertEqual(extract(feature, from: Self.circular, reverseComplement: false, concatenate: false), "TACCATTTCA")
+        XCTAssertEqual(
+            extract(feature, from: Self.circular, reverseComplement: false, concatenate: false, circular: true),
+            "TACCATTTCA"
+        )
     }
 
     /// STR-LANDING 3, the flanks: two bases each side of `join(16..20,1..5)` on a circle are 14..15 and 6..7.
     func testCase3TheFlanksAcrossTheOriginAreTheBasesBesideTheParts() throws {
         let feature = try readFeature("join(16..20,1..5)", circular: true)
-        XCTExpectFailure("X1-2: the base's box 1..20 reaches both ends, so it drops the flanks with no word")
         XCTAssertEqual(
-            extract(feature, from: Self.circular, reverseComplement: false, concatenate: true, flanks: 2),
+            extract(feature, from: Self.circular, reverseComplement: false, concatenate: true, flanks: 2, circular: true),
             "GT" + "TACCATTTCA" + "TG"
         )
     }
@@ -82,7 +117,6 @@ final class GenBankLocationModelTests: XCTestCase {
     func testCase5AMixedStrandJoinTurnsEachMinusPart() throws {
         let feature = try readFeature("join(complement(2..4),7..9)", circular: false)
         XCTAssertEqual(feature.intervals.map(\.strand), [.reverse, .forward])
-        XCTExpectFailure("X1-2: the base reads both parts on the plus strand, CGG then CCT")
         XCTAssertEqual(extract(feature, from: Self.linear, reverseComplement: false, concatenate: true), "CCGCCT")
     }
 
@@ -245,15 +279,46 @@ final class GenBankLocationModelTests: XCTestCase {
         "\(interval.start)..\(interval.end) phase \(interval.phase.map(String.init) ?? "-")"
     }
 
+    /// A 5,000 bp circular record: 1..10 is ACGTACGTAC, 11..15 GGGGG, 4985..4989 CCCCC and 4990..5000 TTGCATTGCAT.
+    private static let longCircle = "ACGTACGTAC" + "GGGGG" + String(repeating: "A", count: 4969) + "CCCCC" + "TTGCATTGCAT"
+
+    /// A feature of `longCircle` from 4,990 to 10, built as the reader stores `location`.
+    private static func wrapFeature(_ location: String, strand: Strand) -> SequenceAnnotation {
+        SequenceAnnotation(
+            type: .gene, name: "wrapGene", chromosome: "CIRC",
+            intervals: [
+                AnnotationInterval(start: 4989, end: 5000, strand: strand),
+                AnnotationInterval(start: 0, end: 10, strand: strand),
+            ],
+            strand: strand,
+            qualifiers: [GenBankReader.rawLocationQualifierKey: AnnotationQualifier(location)]
+        )
+    }
+
+    /// `request` on a circular record, as the app's Copy as FASTA builds it for a circular bundle.
+    private static func circularRequest(_ request: ExtractionRequest) -> ExtractionRequest {
+        request
+    }
+
+    /// The bases of the request the app's Copy as FASTA builds (`ViewerViewController.copyAnnotationAsFASTAImpl`).
+    private func copyAsFASTA(_ feature: SequenceAnnotation, from sequence: String) -> String? {
+        try? SequenceExtractor.extract(
+            request: Self.circularRequest(ExtractionRequest.defaultAnnotationRequest(for: feature)),
+            sequenceProvider: { _, start, end in Self.bases(sequence, start, end) },
+            chromosomeLength: sequence.count
+        ).nucleotideSequence
+    }
+
     private func extract(
-        _ feature: SequenceAnnotation, from sequence: String, reverseComplement: Bool, concatenate: Bool, flanks: Int = 0
+        _ feature: SequenceAnnotation, from sequence: String, reverseComplement: Bool, concatenate: Bool, flanks: Int = 0,
+        circular: Bool = false
     ) -> String? {
         let request = ExtractionRequest(
             source: .annotation(feature), flank5Prime: flanks, flank3Prime: flanks,
             reverseComplement: reverseComplement, concatenateExons: concatenate
         )
         return try? SequenceExtractor.extract(
-            request: request,
+            request: circular ? Self.circularRequest(request) : request,
             sequenceProvider: { _, start, end in Self.bases(sequence, start, end) },
             chromosomeLength: sequence.count
         ).nucleotideSequence

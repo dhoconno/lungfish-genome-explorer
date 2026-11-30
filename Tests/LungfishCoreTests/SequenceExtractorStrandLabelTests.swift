@@ -68,7 +68,9 @@ final class SequenceExtractorStrandLabelTests: XCTestCase {
         let sequence = "ATAATCCCCCCCCCCATGGC"
         let annotation = SequenceAnnotation(
             type: .mRNA, name: "wrapM", chromosome: "chr1",
-            intervals: [AnnotationInterval(start: 15, end: 20), AnnotationInterval(start: 0, end: 5)], strand: .reverse
+            intervals: [AnnotationInterval(start: 15, end: 20), AnnotationInterval(start: 0, end: 5)], strand: .reverse,
+            // The location text the GenBank reader keeps, which sets the reading order (docs/formats/genbank-locations.md).
+            qualifiers: ["_lf_raw_genbank_location": AnnotationQualifier("complement(join(16..20,1..5))")]
         )
         XCTAssertTrue(annotation.isOriginSpanning)
         let result = try SequenceExtractor.extract(
