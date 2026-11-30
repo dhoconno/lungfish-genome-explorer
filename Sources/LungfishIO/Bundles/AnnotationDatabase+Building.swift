@@ -403,6 +403,8 @@ extension AnnotationDatabase {
         let chromSizeMap = try chromosomeSizes.map {
             try AnnotationDatabase.uniqueChromosomeSizeMap($0, seqids: Set(allFeatures.map(\.seqid)))
         }
+        // The output's folder is made only once that check has passed (REPEATED-NAME-REFUSAL-WORDS e).
+        try FileManager.default.createDirectory(at: outputURL.deletingLastPathComponent(), withIntermediateDirectories: true)
 
         let stagingURL = SQLiteDatabasePublication.stagingURL(for: outputURL)
         defer { SQLiteDatabasePublication.removeDatabase(at: stagingURL) }

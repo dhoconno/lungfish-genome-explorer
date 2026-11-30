@@ -249,7 +249,6 @@ public final class ReferenceBundleAnnotationImportService {
         }
 
         let annotationsDir = standardizedBundleURL.appendingPathComponent("annotations", isDirectory: true)
-        try FileManager.default.createDirectory(at: annotationsDir, withIntermediateDirectories: true)
 
         let existingIDs = Set(manifest.annotations.map(\.id))
         let trackID = try resolvedTrackID(
@@ -275,6 +274,7 @@ public final class ReferenceBundleAnnotationImportService {
             )
         } else if ext == "bed" {
             importerName = "AnnotationDatabase.createFromBED"
+            try FileManager.default.createDirectory(at: annotationsDir, withIntermediateDirectories: true)
             featureCount = try AnnotationDatabase.createFromBED(bedURL: sourceURL, outputURL: databaseURL)
         } else {
             throw ReferenceBundleAnnotationImportError.unsupportedFormat(sourceURL)
