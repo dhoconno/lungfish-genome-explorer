@@ -63,4 +63,18 @@ final class SalmonTx2GeneNAGeneTests: XCTestCase {
         let url = try write("transcript_id\tgene_id\nT1\tNAT1\nT2\tNA2\n")
         XCTAssertEqual(try SalmonTx2Gene.read(url).geneByTranscript, ["T1": "NAT1", "T2": "NA2"])
     }
+
+    /// A reference set's own table, read after `rnaseq quant` or on `import rnaseq --adopt`, may name a real gene NA, such as
+    /// influenza's neuraminidase, since LGE wrote it and R's missing value is no risk there. An empty gene is still refused.
+    func testATableLGEWroteMayNameAGeneNA() throws {
+        let url = try write("transcript_id\tgene_id\nT1\tPB2\nT6\tNA\n")
+        XCTAssertEqual(try SalmonTx2Gene.read(url).geneByTranscript, ["T1": "PB2", "T6": "NA"])
+
+        let empty = try write("transcript_id\tgene_id\nT1\tPB2\nT7\t\n")
+        XCTAssertThrowsError(try SalmonTx2Gene.read(empty)) { error in
+            XCTAssertTrue(
+                error.localizedDescription.hasPrefix("tx2gene.tsv could not be read, because line 3 has NA or no gene_id."),
+                error.localizedDescription)
+        }
+    }
 }
