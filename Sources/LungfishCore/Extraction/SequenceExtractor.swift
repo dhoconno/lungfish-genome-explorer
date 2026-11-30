@@ -222,7 +222,11 @@ public enum SequenceExtractor {
     /// a CDS read whole is byte for byte what it was.
     public static func formatProteinFASTA(_ result: ExtractionResult, lineWidth: Int = 70) -> String? {
         guard let protein = result.proteinSequence else { return nil }
-        var fasta = ">\(result.fastaHeader) [protein]"
+        // The protein follows the CDS strand whatever the bases do, so it drops their strand tag (Codex item 3).
+        let header = result.fastaHeader
+            .replacingOccurrences(of: " [plus-strand bases]", with: "")
+            .replacingOccurrences(of: " [minus-strand bases]", with: "")
+        var fasta = ">\(header) [protein]"
         if let read = result.proteinBasesRead, let annotated = result.proteinBasesAnnotated, read < annotated {
             fasta += " [partial: translated from \(read) of \(annotated) coding bases, the sequence ends inside this annotation]"
         }
