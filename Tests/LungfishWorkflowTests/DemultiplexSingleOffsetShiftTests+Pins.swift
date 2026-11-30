@@ -147,10 +147,12 @@ extension DemultiplexSingleOffsetShiftTests {
 
     // MARK: - A sample sheet
 
-    /// A single-index kit with a sample sheet is searched by the sheet's own lines, one for each sample with no offsets, so the
-    /// run stays out of the check at a distance above 0 at every end, and the outputs stay as Cutadapt left them. The check
-    /// would find no anchored lines to read in that file (`placeReadsByFewestErrors` refuses such lines in words).
-    func testASampleSheetRunAtADistanceAboveZeroWritesOneLineForTheSampleAndIsNotChecked() async throws {
+    /// A single-index kit read on one strand with a sample sheet is searched as its kit run is: for each sample a line for each
+    /// offset from 0 to the Distance of the run's end, anchored there (W10-1 row 1, DEMUX-ASSIGNMENTS-LINKED-LATENT, ruling
+    /// BIO-a L3). The run still stays out of the check at a distance above 0 at every end, since every gate of the check
+    /// needs an empty sheet, and the outputs stay as Cutadapt left them. Before W10-1 the sheet's own line, one for each
+    /// sample with no offsets, was all the file held, which this test used to pin.
+    func testASampleSheetRunAtADistanceAboveZeroWritesTheKitRunsLinesForTheSampleAndIsNotChecked() async throws {
         let kit = BarcodeKitRegistry.truseqSingleA
         let sheet = [FASTQSampleBarcodeAssignment(sampleID: "S1", forwardBarcodeID: try XCTUnwrap(kit.barcodes.first?.id))]
         let read: Read = ("S1|read", kit.barcodes[0].i7Sequence + Self.truseqAfter)
@@ -159,7 +161,7 @@ extension DemultiplexSingleOffsetShiftTests {
             let config = seamConfig(kit, location, fivePrime: fivePrime, threePrime: threePrime, errorRate: 0.15, sheet: sheet)
             let result = try await checkedAsTheRunChecks(config, left)
             XCTAssertNil(result.counts, "\(location) at \(fivePrime)/\(threePrime) with a sample sheet is not checked")
-            XCTAssertEqual(adapterRecordCount(result.adapters), 1, "\(location): one line for the one sample\n\(result.adapters)")
+            XCTAssertEqual(adapterRecordCount(result.adapters), 4, "\(location): a line for each offset 0 to 3 of the one sample\n\(result.adapters)")
             XCTAssertEqual(try plainRecords(left.outputs.appendingPathComponent("S1.fastq")).map(\.name), [read.name], "\(location)")
         }
     }
