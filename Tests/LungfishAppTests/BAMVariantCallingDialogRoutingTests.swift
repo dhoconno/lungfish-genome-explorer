@@ -110,10 +110,12 @@ final class BAMVariantCallingDialogRoutingTests: XCTestCase {
         })
         XCTAssertEqual(try consensusAFField.help().string(), LungfishHelpContent.bamVariantIvarConsensusAF.summary)
 
-        let mergeAFField = try ivarInspected.find(ViewType.TextField.self, where: { tf in
+        // IVAR-MERGE-AF-CONTROL-WORDS. Merge AF distance changes nothing since the codon merge rule changed, so the
+        // pane draws no Merge AF control. The CLI keeps `--ivar-merge-af-threshold` for older scripts.
+        XCTAssertThrowsError(try ivarInspected.find(text: "Merge AF distance"), "the pane draws no Merge AF row")
+        XCTAssertThrowsError(try ivarInspected.find(ViewType.TextField.self, where: { tf in
             (try? tf.labelView().text().string()) == "0.25"
-        })
-        XCTAssertEqual(try mergeAFField.help().string(), LungfishHelpContent.bamVariantIvarMergeAF.summary)
+        }), "the pane draws no Merge AF field")
 
         let badQualityField = try ivarInspected.find(ViewType.TextField.self, where: { tf in
             (try? tf.labelView().text().string()) == "20"
