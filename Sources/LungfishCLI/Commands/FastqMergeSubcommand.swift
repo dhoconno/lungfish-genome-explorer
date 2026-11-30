@@ -86,6 +86,11 @@ struct FastqMergeSubcommand: AsyncParsableCommand {
         var countedResult: CountedFASTQMaterializationResult?
         var gzipResult: FASTQGzipProvenanceResult?
         var concatenateWallTime: TimeInterval = 0
+        // Counting writes one `u<number>;size=<reads>` record with Q40 on every base for each sequence it is given, so
+        // a pair bbmerge left unmerged would lose its mate and its measured scores (MERGE-COUNTED-FLAG-PAIRS).
+        if countDuplicates, let refusal = try await Self.unmergedPairsRefusal(unmerged: unmergedURL) {
+            throw ValidationError(refusal)
+        }
         if countDuplicates {
             let countedInputs = outputSources.filter {
                 FileManager.default.fileExists(atPath: $0.path)
@@ -222,6 +227,20 @@ struct FastqMergeSubcommand: AsyncParsableCommand {
         }
 
         FileHandle.standardError.write(Data("Merged reads written to \(output.output)\n".utf8))
+    }
+
+    /// The words that refuse `--count-duplicates` when `unmerged` holds pairs bbmerge could not merge, and nil when it
+    /// holds none. Nothing has been written when the command throws them.
+    static func unmergedPairsRefusal(unmerged: URL) async throws -> String? {
+        guard FileManager.default.fileExists(atPath: unmerged.path) else { return nil }
+        var records = 0
+        for try await _ in FASTQReader(validateSequence: false).records(from: unmerged) { records += 1 }
+        guard records > 0 else { return nil }
+        let pairs = (records + 1) / 2
+        let count = pairs == 1 ? "1 pair did not merge" : "\(pairs) pairs did not merge"
+        return "\(count), and --count-duplicates would collapse their reads into counted records, which breaks each "
+            + "pair and writes Q40 scores that no instrument measured. Nothing was written. Run the merge again "
+            + "without --count-duplicates to keep each unmerged pair whole with its own scores."
     }
 
     private func gzipCompress(sourceURL: URL, outputURL: URL) throws -> FASTQGzipProvenanceResult {

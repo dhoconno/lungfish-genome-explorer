@@ -100,3 +100,43 @@ final class FastqMergeCountedPairsConformanceTests: XCTestCase {
         XCTAssertTrue(FASTQQualityScoreOrigin.fileHoldsCountedReads(output), "a reimport marks these scores as written, not measured")
     }
 }
+
+/// The stand-in of the suite above. It needs no tool, since it gives the refusal a file of the shape bbmerge writes for
+/// the pairs it could not merge, one interleaved pair to a record pair.
+final class FastqMergeCountedRefusalTests: XCTestCase {
+    private var root: URL!
+
+    override func setUpWithError() throws {
+        root = try TestTempDirectory.make(prefix: "merge-counted-refusal")
+    }
+
+    override func tearDown() {
+        TestTempDirectory.cleanup(root)
+    }
+
+    private func unmergedFile(pairs: Int) throws -> URL {
+        let url = root.appendingPathComponent("unmerged-\(pairs).fastq")
+        var text = ""
+        for index in 0..<pairs {
+            text += "@p\(index) 1:N:0:1\nACGTACGTAC\n+\nIIIIIIIIII\n@p\(index) 2:N:0:1\nTTGGCCAATT\n+\nIIIIIIIIII\n"
+        }
+        try text.write(to: url, atomically: true, encoding: .utf8)
+        return url
+    }
+
+    func testNoPairLeftUnmergedIsNoRefusal() async throws {
+        let missing = root.appendingPathComponent("absent.fastq")
+        let missingWords = try await FastqMergeSubcommand.unmergedPairsRefusal(unmerged: missing)
+        XCTAssertNil(missingWords, "bbmerge wrote no unmerged file")
+        let emptyWords = try await FastqMergeSubcommand.unmergedPairsRefusal(unmerged: try unmergedFile(pairs: 0))
+        XCTAssertNil(emptyWords, "bbmerge wrote an empty unmerged file")
+    }
+
+    func testTheRefusalNamesHowManyPairsDidNotMerge() async throws {
+        let two = try await FastqMergeSubcommand.unmergedPairsRefusal(unmerged: try unmergedFile(pairs: 2))
+        XCTAssertTrue(try XCTUnwrap(two).hasPrefix("2 pairs did not merge, and --count-duplicates would collapse"), "\(String(describing: two))")
+        let one = try await FastqMergeSubcommand.unmergedPairsRefusal(unmerged: try unmergedFile(pairs: 1))
+        XCTAssertTrue(try XCTUnwrap(one).hasPrefix("1 pair did not merge, and --count-duplicates"), "\(String(describing: one))")
+        XCTAssertTrue(try XCTUnwrap(one).contains("Nothing was written."), "\(String(describing: one))")
+    }
+}
