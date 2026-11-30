@@ -192,13 +192,27 @@ extension InspectorViewController {
 
     /// View > Reset View (VS U3, word 1). It resets the view on show only: the surface host's reset and the genotype
     /// viewer's each remove the item's kept view and leave its retire mark, the reference viewer returns its colours,
-    /// visibility, list and read filters to the open's, and the annotation block's count filters return to their
-    /// defaults. Nothing in a bundle is written or deleted, and the app-wide look stays (the Appearance Reset).
+    /// visibility, list and read filters to the open's, its drawer's tab and row return to the drawer's default, and the
+    /// annotation block's count filters return to their defaults. Nothing in a bundle is written or deleted, and the
+    /// app-wide look stays (the Appearance Reset).
     func resetOpenView() {
         guard let viewer = enclosingSplit?.viewerController else { return }
         if viewModel.contentMode == .genomics || viewModel.contentMode == .mapping {
             viewModel.annotationSectionViewModel.resetToDefaults()
             postAnnotationSettings()
+        }
+        // The drawer before the viewer's reset, which takes the new start: no kept drawer view waits for its rows, and
+        // the drawer shows its default tab with no row, so the view kept after it holds no drawer entry. As a restore,
+        // it calls no delegate and starts nothing (VS-RESET-DRAWER, VS S4).
+        if let reference = referenceViewerOnShow {
+            reference.viewMemory?.pendingDrawer = nil
+            if let drawer = reference.annotationDrawerView {
+                let wasSuppressing = drawer.isSuppressingDelegateCallbacks
+                drawer.isSuppressingDelegateCallbacks = true
+                drawer.switchToTab(.annotations)
+                drawer.tableView.deselectAll(nil)
+                drawer.isSuppressingDelegateCallbacks = wasSuppressing
+            }
         }
         NotificationCenter.default.post(
             name: .bundleViewStateResetRequested, object: self, userInfo: windowScopedUserInfo())
