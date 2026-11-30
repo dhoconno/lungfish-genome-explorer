@@ -1,0 +1,62 @@
+// ViewSwitchViewStateDrivers+InspectorFallback.swift - The window's tab as a fallback, the empty-selection churn, the
+// kept tab at once and the reconcile after Selected Item (lane W5-2)
+// Copyright (c) 2026 Lungfish Contributors
+// SPDX-License-Identifier: MIT
+//
+// INSP-WINDOW-TAB-BECOMES-PICK, INSP-NIL-VISIT-AFTER-EMPTY-SELECTION-CHURN, INSP-KEPT-TAB-LANDS-AFTER-READ-FLICKER and
+// INSP-RECONCILE-SELECTED-TAB-REAPPLIES-KEPT-TAB (`SCR2/rulings/SWIFT.md`, `SCR2/rulings/UX-b.md`). Each window keeps
+// its views in a store under the test's own folder (QA 6).
+
+import AppKit
+import XCTest
+@testable import LungfishApp
+import LungfishCore
+@testable import LungfishKit
+import LungfishTestSupport
+
+extension ViewSwitchViewStateTests {
+    /// The window state a relaunch applies, with `content` on show and `tab` as the window's Inspector tab.
+    private func relaunchSnapshot(_ content: RestorableContentState, tab: InspectorTab, projectURL: URL)
+        -> ProjectWindowSnapshot {
+        ProjectWindowSnapshot(
+            id: UUID(), projectURL: projectURL, windowOrdinal: 1, windowOrder: 0, windowTitleSuffix: nil, frame: nil,
+            isFullScreen: false, selectedSidebarURL: nil, expandedSidebarURLs: [], sidebarSearchText: nil,
+            activeContent: content, inspectorTab: tab.rawValue, sidebarCollapsed: false, inspectorCollapsed: false,
+            sidebarWidth: nil, inspectorWidth: nil, operationsPanelFilter: nil, operationsPanelVisible: false)
+    }
+
+    /// A relaunch shows the window's tab as a fallback that is never the item's pick: a subsection change keeps the
+    /// item's entry with no tab, so the window's tab is not kept for it (INSP-WINDOW-TAB-BECOMES-PICK).
+    func testWindowTabAtARelaunchIsNotKeptAsTheItemsPick() async throws {
+        // Applying a snapshot can save the panels' state to the runner's defaults, so those keys go back as they were.
+        let panelDefaults = HostDefaultsRestorer(keys: [
+            MainSplitViewController.sidebarCollapsedDefaultsKey, MainSplitViewController.inspectorCollapsedDefaultsKey,
+            MainSplitViewController.sidebarWidthDefaultsKey, MainSplitViewController.inspectorWidthDefaultsKey,
+        ])
+        defer { panelDefaults.restore() }
+        let driver = ReferenceViewStateDriver(route: .reference)
+        let (fixture, _) = try await fixtures(for: driver)
+        let url = try XCTUnwrap(fixture.item.url, "the reference fixture has a URL")
+        let harness = try ViewSwitchWindowHarness()
+        defer { harness.close() }
+        let store = loadedStore()
+        harness.keepViews(in: store)
+        harness.split.applyProjectWindowSnapshot(
+            relaunchSnapshot(RestorableContentState(kind: "referenceBundle", url: url), tab: .analysis, projectURL: project))
+        let shown = await waitUntil(budget: .lookup, pollInterval: .milliseconds(25)) {
+            driver.isShown(in: harness) && harness.split.inspectorController.viewMemoryIsSettled
+        }
+        XCTAssertTrue(shown, "the relaunch showed the reference and the Inspector read its entry")
+        await driver.settle(in: harness)
+        await assertShownTab(.analysis, in: harness, "the relaunch opens on the window's tab")
+        let model = harness.split.inspectorController.viewModel
+        model.selectedReadStyleViewSubsection = .reads
+
+        let visit = try XCTUnwrap(model.viewMemoryVisit, "the relaunch began the reference's visit")
+        let key = try XCTUnwrap(visit.key, "the Inspector read the reference's key")
+        guard case .view(let kept, _, _) = store.restorable(InspectorViewMemory.self, for: key, folder: visit.item?.folder)
+        else { return XCTFail("the subsection change kept the reference's entry") }
+        XCTAssertEqual(kept.readStyleSubsection, ReadStyleViewSubsection.reads.rawValue, "the subsection is kept")
+        XCTAssertNil(kept.tab, "the window's tab is not kept as the reference's pick: \(kept.tab ?? "nil")")
+    }
+}
