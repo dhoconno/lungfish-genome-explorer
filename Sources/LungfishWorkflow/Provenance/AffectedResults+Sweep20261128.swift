@@ -4,6 +4,7 @@
 
 import Foundation
 import LungfishCore
+import LungfishIO
 
 extension AffectedResults.RecordName {
     /// A Geneious import, the record of its collection folder (`GeneiousImportCollectionService.swift:696`) and of each
@@ -143,6 +144,46 @@ extension AffectedResults {
                 + "order.",
             fixCommit: "bbed7e7ea"
         ),
+        // Lane AFF3, review W8-1 rows 1 to 4 (ruling 4.2) in one row: DEMUX-FIT-IUPAC-LETTERS (54d367b49),
+        // DEMUX-FLOOR-NULL-HOLDS-SET-ASIDE-READS (5cfb2f6f4), DEMUX-PAIRED-AMBIGUOUS-COUNT (8d77b4792) and
+        // DEMUX-OFFSET-AHEAD-AT-A-ZERO-END (c579cd0a9). The check (3cc65e2c4) first shipped in Preview 2026.11.13 (13924).
+        // Stable 2026.11.14 (13927), a patch of 2026.11.7, lacks it, and ``patchBuilds`` reads it so.
+        AffectedResultRow(
+            backlogID: "DEMUX-CHECK-PLACED-READS", kinds: [.fastqDemultiplexPlacedReadsCheck], firstBuild: 13924,
+            lastBuild: 15288,
+            sentence: "If this run's Custom Definition has barcodes with letters such as R or Y, or the run searched dual "
+                + "indexes with one Distance at 0, or it set aside reads that fit two barcodes equally, the version that ran "
+                + "it could put reads in the wrong sample or in Unassigned, take a real sample for chance matches, or "
+                + "overcount the reads of paired input it sent to Unassigned.",
+            whatToDo: "If so, run Demultiplex Barcodes again with this version, then redo what was made from its sample "
+                + "files, such as mappings, assemblies and counts.",
+            fixCommit: "c579cd0a9"
+        ),
+        // Lane AFF3, review W8-6 ruling 4.1 (a). 6a39102ac (13070) merged a codon's changes when each was above Consensus AF,
+        // which shows that most reads carry them all only for two changes at 0.75 or more. 6b8c0e689 landed as 2029aff50.
+        // Calls with no annotation file merged nothing. Stable 2026.11.14 runs the older merge, which IVAR-CODON-MERGE holds.
+        AffectedResultRow(
+            backlogID: "IVAR-CODON-MERGE-EDGES", kinds: [.variantCallsWithCodonMerging], firstBuild: 13070, lastBuild: 15288,
+            sentence: "If this run's Consensus allele frequency was below 0.75, or a codon held three changes, the version "
+                + "that made these iVar calls could join the changes of one codon into one record even when their "
+                + "frequencies did not show that most reads carry them all.",
+            whatToDo: "If so, call variants again with this version.",
+            fixCommit: "2029aff50"
+        ),
+        // Lane AFF3, review W10-1 R3 (a). From 643048da5, first in Preview 2026.11.3 (12803), the Demux tab's Demultiplex
+        // button wrote a definition whose `# kit:` line names IDT for Illumina UD Indexes with the pairs of its built-in table.
+        // FIX-IDT (734e00d5a) refused it from Preview 2026.11.8, and Stable 2026.11.14, a patch of 2026.11.7, lacks the
+        // refusal. Only a record whose definition can be read names the kit.
+        AffectedResultRow(
+            backlogID: "AFFECTED-IDT-UD-PLANS-12803-12972", kinds: [.fastqDemultiplexIDTTablePairs], firstBuild: 12803,
+            lastBuild: 12972,
+            sentence: "This run's definition holds index pairs from the table Lungfish built in for IDT for Illumina UD "
+                + "Indexes, which was never checked against Illumina's index sheet and repeats each i5 index every eight "
+                + "rows, so the version that ran it could put reads under the wrong sample.",
+            whatToDo: "Run Demultiplex Barcodes again with this version, with a Custom Definition of the i7 and i5 sequences "
+                + "from your index sheet.",
+            fixCommit: "734e00d5a"
+        ),
     ]
 
     /// Whether `envelope`, a `Geneious Import` record, is that of a reference bundle decoded from a Geneious document. That
@@ -189,5 +230,46 @@ extension AffectedResults {
         var turned = argv.contains("--reverse-complement")
         if case .boolean(let value)? = named { turned = value }
         return minus ? !turned : turned && askedForJoinedExons(envelope)
+    }
+
+    /// Whether a `lungfish fastq demultiplex` record is a Cutadapt run that the check of placed reads read, which alone
+    /// records `ambiguousReads` (`FastqCommand.swift:512`), in a case review W8-1 found wrong (ruling 4.2): a definition
+    /// whose barcodes hold an IUPAC letter other than N, or that cannot be read; dual lines (no `ambiguousReadsEnds`) with
+    /// one Distance at 0 and the other above; or reads set aside from paired input (`mateCalls`) or from 5' lines, whose
+    /// floor measured them. Exact Bare Barcode, Read Names and the Fluidigm kit never reach the check.
+    static func reachedAFaultOfTheCheckOfPlacedReads(_ envelope: ProvenanceEnvelope) -> Bool {
+        let options = envelope.options.explicit
+        if case .string(let engine)? = options["engine"], engine != "cutadapt" { return false }
+        func number(_ value: ParameterValue?) -> Double? {
+            switch value {
+            case .integer(let value)?: return Double(value)
+            case .number(let value)?: return value
+            default: return nil
+            }
+        }
+        guard let setAside = number(options["ambiguousReads"]) else { return false }
+        let ends = options["ambiguousReadsEnds"]
+        let zeroEnds = ["maxDistanceFrom5Prime", "maxDistanceFrom3Prime"].filter { (number(options[$0]) ?? 0) == 0 }
+        if ends == nil, zeroEnds.count == 1 { return true }
+        var paired = false
+        if case .dictionary(let mates)? = options["mateCalls"] { paired = (number(mates["pairs"]) ?? 0) > 0 }
+        if setAside > 0, paired || ends == .string(DemultiplexingPipeline.SearchedEnds.fivePrime.rawValue) { return true }
+        guard let kit = recordedCustomKit(options) else {
+            return !["kit", "resolvedKit"].contains { key in
+                if case .string(let id)? = options[key] { return BarcodeKitRegistry.kit(byID: id) != nil }
+                return false
+            }
+        }
+        let iupac = Set("RYSWKMBDHV")
+        return kit.barcodes.contains { ($0.i7Sequence + ($0.i5Sequence ?? "")).uppercased().contains(where: iupac.contains) }
+    }
+
+    /// Whether a `lungfish fastq demultiplex` record names a definition whose `# kit:` line names IDT for Illumina UD Indexes
+    /// and whose rows hold a pair of that kit's built-in table, the file FIX-IDT refuses
+    /// (``DemultiplexingPipeline/requireVerifiedKitSequences(of:)``). A definition that cannot be read names no kit.
+    static func heldTheIDTUDTablePairs(_ envelope: ProvenanceEnvelope) -> Bool {
+        guard let kit = recordedCustomKit(envelope.options.explicit),
+              kit.sourceKitID == BarcodeKitRegistry.idtUDIndexes.id else { return false }
+        return (try? DemultiplexingPipeline.requireVerifiedKitSequences(of: kit)) == nil
     }
 }

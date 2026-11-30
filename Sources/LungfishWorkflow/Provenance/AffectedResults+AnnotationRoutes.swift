@@ -98,6 +98,11 @@ extension AffectedResults {
         return !ivarSteps.isEmpty && !ivarSteps.contains { $0.argv.contains("-g") }
     }
 
+    /// Whether `envelope` holds an iVar step that was given an annotation file, so codon merging was on (IVAR-CODON-MERGE-EDGES).
+    static func ranIVarWithAnAnnotationFile(_ envelope: ProvenanceEnvelope) -> Bool {
+        envelope.steps.contains { ranTool("ivar", $0) && $0.argv.contains("-g") }
+    }
+
     /// Whether `step` ran `tool`, by the tool name a caller records or the executable of its argv.
     private static func ranTool(_ tool: String, _ step: ProvenanceStep) -> Bool {
         step.toolName.lowercased() == tool

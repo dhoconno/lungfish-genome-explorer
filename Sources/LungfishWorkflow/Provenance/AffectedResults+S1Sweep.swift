@@ -204,7 +204,8 @@ extension AffectedResults {
     /// import replaced, a demultiplexing run a plan started, a demultiplexing run whose kit could give two samples one output
     /// (``demuxOutputNamesCouldClash(_:)``, which reads a file), an Exact Bare run whose kit holds FLD0018
     /// (``searchedFluidigmTagsWithExactBare(_:)``, which reads it too), an in-place ingest that dropped an extraction record,
-    /// and an extraction whose strand the old build got wrong.
+    /// an extraction whose strand the old build got wrong, iVar calls with codon merging off or on, a run the check of placed
+    /// reads reached in a case it got wrong, and a definition that holds the IDT UD table's pairs (both read the definition).
     static func narrowerKinds(of envelope: ProvenanceEnvelope, beside kind: AffectedResultKind) -> Set<AffectedResultKind> {
         let root = envelope.workflowName.trimmingCharacters(in: .whitespacesAndNewlines)
         var kinds: Set<AffectedResultKind> = []
@@ -229,6 +230,12 @@ extension AffectedResults {
             kinds.insert(.sequenceExtractionStrandOrder)
         }
         if kind == .variantCalls, ranIVarWithoutAnAnnotationFile(envelope) { kinds.insert(.variantCallsWithoutCodonMerging) }
+        if kind == .variantCalls, ranIVarWithAnAnnotationFile(envelope) { kinds.insert(.variantCallsWithCodonMerging) }
+        // The narrower kinds of lane AFF3 (``sweep20261128Rows``).
+        if root == RecordName.fastqDemultiplex, reachedAFaultOfTheCheckOfPlacedReads(envelope) {
+            kinds.insert(.fastqDemultiplexPlacedReadsCheck)
+        }
+        if root == RecordName.fastqDemultiplex, heldTheIDTUDTablePairs(envelope) { kinds.insert(.fastqDemultiplexIDTTablePairs) }
         return kinds
     }
 

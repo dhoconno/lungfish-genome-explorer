@@ -307,7 +307,7 @@ extension AffectedResults {
 
     /// The custom definition a demultiplexing record names: the copy the run kept in its result folder, else the file `kit`
     /// names when it is no built-in kit id, or nil when neither can be read.
-    private static func recordedCustomKit(_ options: [String: ParameterValue]) -> BarcodeKitDefinition? {
+    static func recordedCustomKit(_ options: [String: ParameterValue]) -> BarcodeKitDefinition? {
         var urls: [URL] = []
         switch options["customBarcodeKit"] {
         case .file(let url)?: urls.append(url)
