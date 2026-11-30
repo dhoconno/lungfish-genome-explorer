@@ -19,6 +19,9 @@ extension AffectedResults.RecordName {
     public static let extractTaxaCollection = "lungfish extract taxa-collection"
     /// The record of a full-length ONT MHC genotyping run (`FullLengthONTMHCGenotypingPipeline+Provenance.swift:227`).
     public static let fullLengthONTMHCGenotype = "lungfish fastq full-length-ont-mhc-genotype"
+    /// The root record the old serial runner wrote in a TaxTriage batch, which no route has written since 2.12 K1
+    /// (`BuildDbTaxTriageCleanupFreezeTests.swift:240-260`).
+    public static let taxTriageSerialBatch = "TaxTriage Serial Batch"
 }
 
 extension AffectedResults {
@@ -318,15 +321,31 @@ extension AffectedResults {
     /// build that ran the analysis (AFFECTED-REPAIRED-RESULT-KEEPS-NOTICE). So BUILDDB-BAM-FIT goes once the database holds
     /// the `fitted_bam_samples` mark, and TTREADS once it holds a read-count mark that a build with the TTREADS fix wrote,
     /// each of which starts with `odr_reads_aligned` (``TaxTriageDatabase/currentReadCount``). A database with no mark keeps both.
+    /// A batch of the old serial runner adds the rows of its database record's cleanup
+    /// (``rowsOfTheLegacyCleanup(underSerialBatch:database:)``), and all keep table order.
     public static func rows(
         for envelope: ProvenanceEnvelope, kind: AffectedResultKind, recordFolder: URL
     ) -> [AffectedResultRow] {
         let shown = rows(for: envelope, kind: kind)
         guard kind == .taxTriage else { return shown }
-        let marks = TaxTriageDatabase.metadata(ofDatabaseAt: recordFolder.appendingPathComponent("taxtriage.sqlite"))
+        let database = recordFolder.appendingPathComponent("taxtriage.sqlite")
+        let marks = TaxTriageDatabase.metadata(ofDatabaseAt: database)
         var repaired: Set<String> = []
         if marks[TaxTriageDatabase.fittedBAMSamplesMetadataKey] != nil { repaired.insert("BUILDDB-BAM-FIT") }
         if marks[TaxTriageDatabase.readCountMetadataKey]?.hasPrefix("odr_reads_aligned") == true { repaired.insert("TTREADS") }
-        return shown.filter { !repaired.contains($0.backlogID) }
+        let cleanup = rowsOfTheLegacyCleanup(underSerialBatch: envelope, database: database)
+        return rows.filter { (shown.contains($0) || cleanup.contains($0)) && !repaired.contains($0.backlogID) }
+    }
+
+    /// The rows of ``AffectedResultKind/taxTriageLegacyCleanup`` that a batch of the old serial runner shows. Such a batch
+    /// keeps the root `TaxTriage Serial Batch`, which build-db leaves alone, so only the record beside its database names a
+    /// rebuild. When that record is a build-db run that ran the command's own cleanup, its rows hold that record's build,
+    /// since a rebuild since TT-m1 keeps `top/` (TT-LEGACY-SERIAL-ROOT-NO-ROW). Any other root reads nothing here.
+    static func rowsOfTheLegacyCleanup(underSerialBatch envelope: ProvenanceEnvelope, database: URL) -> [AffectedResultRow] {
+        guard envelope.workflowName.trimmingCharacters(in: .whitespacesAndNewlines) == RecordName.taxTriageSerialBatch,
+              let record = ProvenanceRecorder.loadEnvelope(fromSidecar: ProvenanceRecorder.fileSidecarURL(for: database)),
+              record.workflowName.trimmingCharacters(in: .whitespacesAndNewlines) == RecordName.buildDbTaxTriage,
+              ranTheLegacyTaxTriageCleanup(record) else { return [] }
+        return rows(for: record, kind: .taxTriageLegacyCleanup)
     }
 }
