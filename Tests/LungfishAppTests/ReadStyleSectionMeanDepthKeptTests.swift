@@ -83,6 +83,37 @@ final class ReadStyleSectionMeanDepthKeptTests: XCTestCase {
         XCTAssertEqual(viewModel.chromosomeStats.first?.estimatedCoverage, 10)
     }
 
+    /// A BAM replaced by another file of the same size and the same modification date, to the nanosecond, is a new file
+    /// at the same path, so the figure of the old one is not shown for it (W12-6 review SF2). Only the inode tells them
+    /// apart, so a key that dropped the inode would show the old figure here.
+    func testAReplacedBAMOfTheSameSizeAndDateIsMeasuredAgain() async throws {
+        let fixture = try makeBundle()
+        let runs = OSAllocatedUnfairLock(initialState: 0)
+        let saved = ReadStyleSectionViewModel.meanDepthMeasure
+        defer { ReadStyleSectionViewModel.meanDepthMeasure = saved }
+        ReadStyleSectionViewModel.meanDepthMeasure = { _, _ in
+            Double(runs.withLock { count -> Int in count += 1; return count })
+        }
+        let viewModel = ReadStyleSectionViewModel()
+        viewModel.loadStatistics(from: fixture.bundle)
+        await viewModel.meanDepthTask?.value
+        XCTAssertEqual(viewModel.chromosomeStats.first?.estimatedCoverage, 1)
+
+        var info = stat()
+        XCTAssertEqual(stat(fixture.bam.path, &info), 0)
+        let replacement = fixture.bam.deletingLastPathComponent().appendingPathComponent("replacement.bam")
+        try Data("BAM\u{2}".utf8).write(to: replacement) // four bytes, as the original
+        var times = [info.st_atimespec, info.st_mtimespec]
+        XCTAssertEqual(utimensat(AT_FDCWD, replacement.path, &times, 0), 0) // the original's date, to the nanosecond
+        try FileManager.default.removeItem(at: fixture.bam)
+        try FileManager.default.moveItem(at: replacement, to: fixture.bam) // a new inode, both files having existed together
+
+        viewModel.loadStatistics(from: fixture.bundle)
+        await viewModel.meanDepthTask?.value
+        XCTAssertEqual(runs.withLock { $0 }, 2, "a replaced BAM is measured again")
+        XCTAssertEqual(viewModel.chromosomeStats.first?.estimatedCoverage, 2, "and shows the new figure")
+    }
+
     /// A measurement that fails keeps nothing, so the next load tries again and no figure shows.
     func testAFailedMeasurementIsNotKept() async throws {
         let fixture = try makeBundle()
