@@ -115,7 +115,10 @@ struct DemultiplexPlanDefinition {
         kitSequences: [(id: String, sequence: String)]
     ) throws -> String? {
         guard let cell = cell?.uppercased(), !cell.isEmpty else { return nil }
-        guard let barcode, let kitSequence else { return cell }
+        guard let barcode else { return cell }
+        // A barcode with no second index has no kit sequence for the 3' cell, and the drawer fills that cell with its first
+        // index, so a cell equal to the first index is no sequence the person typed (DEMUX-PLAN-TYPED-CELL-NO-I5).
+        guard let kitSequence else { return cell == barcode.i7Sequence.uppercased() ? nil : cell }
         if cell == kitSequence.uppercased() { return nil }
         if let other = kitSequences.first(where: { $0.id != barcode.id && $0.sequence.uppercased() == cell }) {
             throw DemultiplexPlanRefusal(words: "\(label) has the barcode \(barcode.id), and its \(end) Sequence cell holds \(cell), the sequence of \(other.id). Choose \(other.id) as its barcode, or clear the cell to use \(barcode.id)'s sequence.")
