@@ -85,13 +85,11 @@ public enum AffectedResultKind: String, CaseIterable, Sendable {
     case fastqDemultiplexPlanRun
     /// Merged reads whose record holds the step `lungfish fastq merge count-duplicates` (MERGE-COUNTED-INVENTED-Q).
     case fastqCountedMerge
-    /// A 12S result whose record is a sample metadata import's, which replaced the run's (TWELVES-IMPORT-REPLACES-RUN-RECORD).
-    case twelveSRunRecordReplaced
-    /// A TaxTriage, EsViritu, Kraken 2 or NAO-MGS result whose record is a sample metadata import's, which replaced the run's
-    /// (RECORDS-AFFECTED-OTHER-RESULT-TYPES). Such a result shows its rows beside those of its own kind.
-    case resultRunRecordReplaced
-    /// A result whose record `lungfish-cli import metadata` wrote over the run's (IMPORT-METADATA-CLI-OVERWRITES-RUN-RECORD).
-    case cliMetadataImportReplacedRunRecord
+    /// A result whose record is a sample metadata import's, which replaced the run's. The first case is a 12S result
+    /// (TWELVES-IMPORT-REPLACES-RUN-RECORD), the second a TaxTriage, EsViritu, Kraken 2 or NAO-MGS result
+    /// (RECORDS-AFFECTED-OTHER-RESULT-TYPES), which shows its rows beside those of its own kind, and the third a result whose
+    /// record `lungfish-cli import metadata` wrote over the run's (IMPORT-METADATA-CLI-OVERWRITES-RUN-RECORD).
+    case twelveSRunRecordReplaced, resultRunRecordReplaced, cliMetadataImportReplacedRunRecord
     /// A taxa-collection folder whose in-place ingest removed an original and kept no step of its extraction record
     /// (PAIRING-RECORD-LOST). A pair ingested in place is ``fastqIngestLoosePair`` and shows these rows beside its own.
     case fastqIngestDroppedExtractionRecord
