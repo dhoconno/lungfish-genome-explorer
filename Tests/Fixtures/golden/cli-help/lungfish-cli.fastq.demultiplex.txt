@@ -7,8 +7,7 @@ terminally anchored barcode location (5', 3', or both ends) for
 cutadapt demultiplexing. Cutadapt runs 4 threads unless --threads sets another
 count.
 
-Useful for internal Illumina barcodes within ONT reads, re-demultiplexing,
-or demultiplexing with custom barcode sets.
+Useful for re-demultiplexing or for demultiplexing with custom barcode sets.
 
 Built-in kits: truseq-single-a, truseq-single-b, truseq-ht-dual, nextera-xt-v2,
 fluidigm-access-array, pacbio-sequel-16-v3, pacbio-sequel-96-v2,
