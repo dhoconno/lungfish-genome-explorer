@@ -28,6 +28,18 @@ public enum RNASeqResultError: Error, Equatable, LocalizedError, Sendable {
             return "The RNA-seq result's table \(path) is not valid: \(reason)"
         }
     }
+
+    /// The step after a file error. A newer schema names its own step, and a missing manifest has none to give.
+    public var recoverySuggestion: String? {
+        switch self {
+        case .unreadableFile:
+            return "Check that the file is in the result's folder and can be read, or import or run the result again."
+        case .invalidTable:
+            return "The file may have changed after LGE wrote it. Import or run the result again."
+        case .newerSchema, .noReadableManifest:
+            return nil
+        }
+    }
 }
 
 /// A result as the reader returns it. The files under `source/` are listed in the manifest and never loaded.
