@@ -87,9 +87,13 @@ final class AffectedResultsMovedDemuxKitTests: XCTestCase {
     }
 
     func testADualDefinitionSearchedAnywhereKeepsItsKindAfterAMove() throws {
-        let found = try kinds(of: record(["location": .string("bothends")]), definition: [dualHeader] + customDualRows)
+        let envelope = record(["location": .string("bothends")])
+        let found = try kinds(of: envelope, definition: [dualHeader] + customDualRows)
         XCTAssertEqual(found.inPlace, try kind("fastqDemultiplexDualSearchedAnywhere"), "the definition in place")
         XCTAssertEqual(found.moved, found.inPlace, "the kept copy beside the moved record")
+        let moved = try XCTUnwrap(found.moved)
+        let shown = AffectedResults.rows(for: envelope, kind: moved, recordFolder: movedTo).map(\.backlogID)
+        XCTAssertTrue(shown.contains("DEMUX-DUAL-UNANCHORED"), "found \(shown)")
     }
 
     func testADualDefinitionAtOneEndKeepsItsKindAfterAMove() throws {
