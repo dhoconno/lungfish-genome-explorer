@@ -358,8 +358,8 @@ final class AffectedResultsS1SweepTests: XCTestCase {
             "RECORDS-AFFECTED-OTHER-RESULT-TYPES": (
                 "A sample metadata import may have replaced the run's record of this result, so Lungfish cannot tell which "
                     + "faults of older versions touched it.",
-                "To get a full record, run the analysis again with this version, or import the original results file "
-                    + "again for a NAO-MGS result."),
+                "To get a full record, run the analysis again with this version, or import the original results "
+                    + "again for a NAO-MGS or NVD result."),
             // PAIRING-WORDS-INGEST-TERM (UX-b): the app's own word for this step is the Inspector section "Ingestion".
             "PAIRING-RECORD-LOST": (
                 "Lungfish's ingestion of this file, which replaced the original file, may have dropped the record of the "
