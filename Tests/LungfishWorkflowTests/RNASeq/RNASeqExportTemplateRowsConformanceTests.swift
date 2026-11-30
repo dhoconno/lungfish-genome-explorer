@@ -161,4 +161,28 @@ final class RNASeqExportTemplateRowsConformanceTests: RNASeqExportTestCase {
             XCTAssertFalse(FileManager.default.fileExists(atPath: run.folder.appendingPathComponent(results).path), "\(name): \(run.output)")
         }
     }
+
+    /// RNASEQ-EXPORT-DREAM-CLASH-WORDS (`R3.md:91`), a probe: on ~ a + ab with a at bc and ab at c two model columns were named abc,
+    /// and dream stopped in variancePartition's words "Contrast names must be unique". The whole generated edger-limma-dream.R
+    /// must fit dream on that design, with and without a random term. It needs variancePartition, which
+    /// /Volumes/lge_scratch/lge/rnaseq/env-r-dream holds.
+    func testTheWholeScriptFitsDreamOnADesignWhoseColumnNamesClash() throws {
+        let settings = RNASeqExportSettings(design: ["a", "ab"], contrasts: [.init(factor: "ab", numerator: "c", denominator: "b0")])
+        let ids = (1...12).map { "s\($0)" }
+        let rows = ids.indices.map { [ids[$0], "m\($0 / 2 + 1)", $0 < 6 ? "a0" : "bc", $0 % 2 == 0 ? "b0" : "c"] }
+        let files = ["genes.tsv": genesFile, "samples.tsv": (["sample_id\tanimal\ta\tab"] + rows.map { $0.joined(separator: "\t") }).joined(separator: "\n") + "\n"]
+        for random in [false, true] {
+            var script = countsLines(ids, raised: [2, 4, 6, 8, 10, 12]) + RNASeqExportTemplates.edgerLimmaDream(settings)
+            if random { script = script.replacingOccurrences(of: "random_terms <- character()", with: #"random_terms <- "animal""#) }
+            XCTAssertEqual(script.contains(#"random_terms <- "animal""#), random)
+            let run = try runR(script, files: files, name: "dream-clash-\(random)")
+            print("R dream clash run, random term \(random):\n\(run.output)")
+            if run.output.contains("variancePartition is not installed") {
+                try ToolAvailability.skipOrFail("variancePartition is missing at \(rscript.path). Set LGE_RNASEQ_ENV to /Volumes/lge_scratch/lge/rnaseq/env-r-dream.")
+            }
+            XCTAssertEqual(run.status, 0, run.output)
+            XCTAssertFalse(run.output.contains("Contrast names must be unique"), run.output)
+            XCTAssertTrue(run.output.contains("dream_ab_c_b0: "), run.output)
+        }
+    }
 }
