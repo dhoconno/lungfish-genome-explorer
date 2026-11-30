@@ -142,4 +142,26 @@ final class AppMemoryGuardTests: XCTestCase {
         XCTAssertTrue(titles.contains("MEMTEST stoppable"), "\(titles)")
         XCTAssertFalse(titles.contains("MEMTEST fixed"), "\(titles)")
     }
+
+    /// MEM-STOP-WORDS (a). The guard cancels the load in flight, and the `CancellationError` the surface's load throws
+    /// reaches the viewer's failure words. They say LGE stopped the load because memory ran low and what to do, and
+    /// never show the raw `CancellationError` text. Any other error keeps its own words.
+    func testALoadTheGuardCancelledSaysMemoryRanLow() {
+        let viewer = ViewerViewController()
+        XCTAssertEqual(
+            viewer.surfaceFailureWords("Unable to open the cell map.", CancellationError()),
+            "LGE stopped opening the cell map because memory ran low. Close other windows or apps, then select it again."
+        )
+        XCTAssertEqual(
+            viewer.surfaceFailureWords(
+                "Unable to open the mapping result.", CancellationError(),
+                orElse: "Select the item again. If it still does not open, run the mapping again."
+            ),
+            "LGE stopped opening the mapping result because memory ran low. "
+                + "Close other windows or apps, then select it again."
+        )
+        let other = viewer.surfaceFailureWords("Unable to open the cell map.", CocoaError(.fileReadNoSuchFile))
+        XCTAssertTrue(other.hasPrefix("Unable to open the cell map. "), other)
+        XCTAssertTrue(other.hasSuffix(" Select the item again."), other)
+    }
 }
