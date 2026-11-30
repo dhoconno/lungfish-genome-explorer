@@ -156,8 +156,9 @@ extension DemultiplexingPipeline {
     /// and search the 5' Distance, and 3' End writes `XN{b}$` and searches the 3' Distance (BIO-SINGLE-OFFSET items 1 and 2).
     func searchesSingleBarcodesAtAnOffset(_ config: DemultiplexConfig) -> Bool {
         let kit = config.barcodeKit
+        // With `--revcomp` Cutadapt places a read by either strand, and the check fits the forward one only.
         guard config.sampleAssignments.isEmpty, kit.pairingMode == .singleEnd || kit.pairingMode == .symmetric,
-              !kit.platform.readsCanBeReverseComplemented else { return false }
+              !kit.platform.readsCanBeReverseComplemented, !config.searchReverseComplement else { return false }
         return config.barcodeLocation == .threePrime ? config.maxDistanceFrom3Prime > 0 : config.maxDistanceFrom5Prime > 0
     }
 
