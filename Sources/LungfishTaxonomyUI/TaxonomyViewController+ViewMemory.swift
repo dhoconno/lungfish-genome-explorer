@@ -161,10 +161,12 @@ extension TaxonomyViewController {
         }
 
         // The header draws its arrow from the outline's descriptors. The table holds its default order as state from the
-        // start and the header menu's sort leaves the descriptors, so these are compared and not the table's key.
+        // start, and the header menu's sort moves the table's own key and leaves the descriptors, so the restore
+        // compares both (W12-3b review R1).
         let sort = memory.sort ?? BatchTableMemory.Sort(key: "reads", ascending: false)
         let shown = table.outlineView.sortDescriptors.first
-        if shown?.key != sort.key || shown?.ascending != sort.ascending {
+        if shown?.key != sort.key || shown?.ascending != sort.ascending
+            || table.currentSortKey != sort.key || table.currentSortAscending != sort.ascending {
             table.outlineView.sortDescriptors = [NSSortDescriptor(key: sort.key, ascending: sort.ascending)]
             // The delegate sets the key from the descriptor. When it did not run, the menu's path sets it.
             if table.currentSortKey != sort.key || table.currentSortAscending != sort.ascending {

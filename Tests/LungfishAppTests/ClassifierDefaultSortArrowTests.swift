@@ -83,6 +83,58 @@ final class ClassifierDefaultSortArrowTests: XCTestCase {
         XCTAssertEqual(outline.sortDescriptors.first?.ascending, false, "the arrow points the wrong way")
     }
 
+    /// W12-3b review R1 (S3). The header menu's sort moves the table's own key and leaves the outline's descriptors. A
+    /// restore of the kept default (a come-back, or Reset View) that compared only the descriptors found them equal to the
+    /// kept order and skipped the whole block, so a sort chosen from the header menu survived Reset View.
+    func testARestoreOfTheKeptDefaultPutsBackAHeaderMenuSortOnAKraken2Table() throws {
+        let root = try makeResultDirectory()
+        let database = try Kraken2Database.create(
+            at: root.appendingPathComponent("kraken2.sqlite"),
+            rows: [
+                Self.krakenRow("sample-a", "root", taxId: 1, parent: nil),
+                Self.krakenRow("sample-a", "Ribo virus", taxId: 100, parent: 1),
+            ],
+            metadata: [:]
+        )
+        let viewport = TaxonomyViewController()
+        isolateLayouts(viewport)
+        window.host(viewport.view)
+        viewport.configureFromDatabase(database)
+        let table = viewport.testTableView
+        let kept = viewport.captureTaxonomyViewMemory()
+        _ = viewport.applyTaxonomyViewMemory(kept, dataChanged: false)
+        table.columnHeaderFilterMenu(sortByKey: "name", ascending: true)
+        XCTAssertEqual(table.currentSortKey, "name", "the header menu's sort took")
+
+        _ = viewport.applyTaxonomyViewMemory(kept, dataChanged: false)
+
+        XCTAssertEqual(table.currentSortKey, "reads", "Reset View puts the order back")
+        XCTAssertFalse(table.currentSortAscending, "largest first again")
+    }
+
+    func testARestoreOfTheKeptDefaultPutsBackAHeaderMenuSortOnAnEsVirituTable() throws {
+        let root = try makeResultDirectory()
+        let database = try EsVirituDatabase.create(
+            at: root.appendingPathComponent("esviritu.sqlite"),
+            rows: [Self.esVirituRow(sample: "sample-a", virusName: "Ribo virus", accession: "NC_000001.1", assembly: "ASM_1")],
+            metadata: [:]
+        )
+        let viewport = EsVirituResultViewController()
+        isolateLayouts(viewport)
+        window.host(viewport.view)
+        viewport.configureFromDatabase(database, resultURL: root)
+        let table = viewport.testDetectionTableView
+        let kept = viewport.captureEsVirituViewMemory()
+        _ = viewport.applyEsVirituViewMemory(kept, dataChanged: false)
+        table.columnHeaderFilterMenu(sortByKey: "name", ascending: true)
+        XCTAssertEqual(table.exportSortKey, "name", "the header menu's sort took")
+
+        _ = viewport.applyEsVirituViewMemory(kept, dataChanged: false)
+
+        XCTAssertEqual(table.exportSortKey, "reads", "Reset View puts the order back")
+        XCTAssertFalse(table.exportSortAscending, "largest first again")
+    }
+
     // MARK: - Fixtures
 
     private static func krakenRow(_ sample: String, _ name: String, taxId: Int, parent: Int?) -> Kraken2ClassificationRow {
