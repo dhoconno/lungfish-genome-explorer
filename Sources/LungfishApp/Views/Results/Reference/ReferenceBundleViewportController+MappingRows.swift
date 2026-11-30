@@ -83,7 +83,10 @@ struct AlignmentTrackStatsSnapshot: Sendable {
             samples = resolution.identityIndex.canonicalSampleIDs.sorted().map {
                 ($0, resolution.identityIndex.readGroupIDs(forCanonicalSampleID: $0))
             }
-            if !resolution.unmatchedReadGroupIDs.isEmpty {
+            // The one declared sample of read groups that name no sample has no group of its own, so it filters by
+            // none and holds the whole BAM. A row for the unmatched groups would count their records a second time.
+            let declaredSampleHoldsWholeBAM = samples.count == 1 && samples[0].readGroupIDs.isEmpty
+            if !resolution.unmatchedReadGroupIDs.isEmpty, !declaredSampleHoldsWholeBAM {
                 samples.append((nil, resolution.unmatchedReadGroupIDs))
             }
         } else {
