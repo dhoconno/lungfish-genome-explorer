@@ -293,6 +293,24 @@ final class RNASeqExportDesignTests: XCTestCase {
         }
     }
 
+    /// A level spelled NA passed the check, and R reads NA in samples.tsv as a missing value, so DESeq2 refused the design and
+    /// edgeR and limma stopped on a design of fewer rows than samples, after the folder was written. A batch NA is refused too.
+    func testALevelSpelledNAIsRefusedInWordsSinceRReadsItAsMissing() {
+        let samples = RNASeqExportSampleTable(columns: ["sample_id", "group"], rows: [["S1", "TB"], ["S2", "NA"], ["S3", "TB"], ["S4", "HIV"], ["S5", "HIV"]])
+        let chosen = RNASeqExportSettings(design: ["group"], contrasts: [.init(factor: "group", numerator: "TB", denominator: "HIV")])
+        XCTAssertThrowsError(try RNASeqExportDesignCheck.check(chosen, samples: samples)) {
+            XCTAssertTrue($0 is RNASeqExportRefusal, "\($0)")
+            XCTAssertTrue($0.localizedDescription.contains("The design column group holds NA for the sample S2"), $0.localizedDescription)
+        }
+        let batched = RNASeqExportSampleTable(
+            columns: ["sample_id", "group", "run"], rows: [["S1", "TB", "p"], ["S2", "HIV", "p"], ["S3", "TB", "q"], ["S4", "HIV", "NA"]])
+        let step = RNASeqExportSettings(
+            design: ["group"], contrasts: [.init(factor: "group", numerator: "TB", denominator: "HIV")], batch: "run", batchCorrection: .sva)
+        XCTAssertThrowsError(try RNASeqExportDesignCheck.check(step, samples: batched)) {
+            XCTAssertTrue($0.localizedDescription.contains("The batch column run holds NA"), $0.localizedDescription)
+        }
+    }
+
     // MARK: RNASEQ-EXPORT-BATCH-FACTOR-TIES, RNASEQ-EXPORT-FILTER-LAST-TERM and RNASEQ-EXPORT-BATCH-STEP-EDIT (SCR2/rulings/RNASEQ-S1.md)
 
     /// The contrast tests a, which is not the last design term, as in DATA-R's seed-7 export (`work/row1-trial/counts.tsv`,
