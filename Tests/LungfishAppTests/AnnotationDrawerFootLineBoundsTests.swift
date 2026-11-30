@@ -1,0 +1,204 @@
+// AnnotationDrawerFootLineBoundsTests.swift - The words at the foot of the annotation drawer keep to their bounds
+// Copyright (c) 2026 Lungfish Contributors
+// SPDX-License-Identifier: MIT
+//
+// Backlog-zero lane W5-4. View > Make Drawer Shorter stopped nowhere, so a bundle with a missing annotation database
+// showed only the top half of its foot line at the shortest drawer (DRAWER-SHORTEST-FOOTLINE-CUT, walk W17O attempt 2
+// W2-b, build 14772). The foot line named every missing track with no cap (ANNOTATION-DRAWER-FOOT-NOTICE-UNBOUNDED).
+// The no-index words were a plain text field that kept the height of its words at 520 pt in a narrower pane and cut
+// their last line (NOTICE-LABEL-NARROW-CUT). The track line repeated the words of `LeftOutTrack`
+// (DRAWER-SENTENCE-DUPLICATES-LINE-NOTIN). The tests read the frames after a layout pass and the words a person reads.
+
+import AppKit
+import XCTest
+@testable import LungfishApp
+@testable import LungfishCore
+@testable import LungfishIO
+@testable import LungfishOperations
+import LungfishTestSupport
+
+@MainActor
+final class AnnotationDrawerFootLineBoundsTests: XCTestCase {
+    private static let drawerBudget = WaitBudget.standard.raised(to: .seconds(30))
+
+    private var scratch: URL!
+
+    override func setUp() async throws {
+        try await super.setUp()
+        scratch = try TestTempDirectory.make(prefix: "drawer-foot-line-bounds")
+    }
+
+    override func tearDown() async throws {
+        if let scratch { TestTempDirectory.cleanup(scratch) }
+        scratch = nil
+        try await super.tearDown()
+    }
+
+    // MARK: - DRAWER-SHORTEST-FOOTLINE-CUT
+
+    /// A reference bundle opens in the viewport, whose embedded viewer owns the drawer. View > Make Drawer Shorter,
+    /// pressed until the drawer stops changing, leaves the foot line whole, clear of the table and of the handle, and
+    /// the item reads off. At the base the drawer went down to its 8 pt handle with 4 pt of the foot line on it, and
+    /// the item stayed on.
+    func testMakeDrawerShorterStopsWhereTheFootLineShowsWholeAndThenReadsOff() throws {
+        let bundle = try makeBundle(
+            named: "Shortest Fixture",
+            trackNames: ["Genes", "Repeat Regions", "Conserved Elements", "Assembly Gaps"], openedCount: 1
+        )
+        let windowController = MainWindowController()
+        _ = windowController.window
+        let host = try XCTUnwrap(windowController.mainSplitViewController.viewerController)
+        _ = host.view
+        try host.displayReferenceBundleViewport(
+            .directBundle(bundleURL: bundle, manifest: try BundleManifest.load(from: bundle))
+        )
+        host.view.layoutSubtreeIfNeeded()
+        let viewport = try XCTUnwrap(host.referenceBundleViewportController, "the host installs the reference viewport")
+        let embedded = viewport.testEmbeddedViewerController
+        // A resize saves the drawer's height, so both viewers write to a suite of this test and not to the app's defaults.
+        let defaults = makeTestDefaultsSuite(prefix: "AnnotationDrawerFootLineBoundsTests").defaults
+        host.annotationDrawerDefaults = defaults
+        embedded.annotationDrawerDefaults = defaults
+        let drawer = try XCTUnwrap(embedded.annotationDrawerView, "the embedded viewer makes its drawer")
+        let heightConstraint = try XCTUnwrap(embedded.annotationDrawerHeightConstraint, "the drawer has no height constraint")
+        heightConstraint.constant = AnnotationDrawerSizing.defaultHeight
+        embedded.view.layoutSubtreeIfNeeded()
+        XCTAssertNotNil(Self.footLabel(of: drawer), "Precondition: the drawer shows a foot line.")
+
+        let item = NSMenuItem(
+            title: "Make Drawer Shorter", action: #selector(MainWindowController.makeDrawerShorter(_:)), keyEquivalent: ""
+        )
+        XCTAssertTrue(windowController.validateMenuItem(item), "Precondition: at the default height the item is on.")
+        windowController.makeDrawerShorter(nil)
+        XCTAssertEqual(
+            heightConstraint.constant, AnnotationDrawerSizing.defaultHeight - DrawerDividerView.keyboardStep,
+            "Precondition: one press makes the drawer one step shorter."
+        )
+
+        // More presses than the walk needed to reach the end (9 from the default).
+        var heights: [CGFloat] = []
+        for _ in 0..<12 {
+            windowController.makeDrawerShorter(nil)
+            heights.append(heightConstraint.constant)
+        }
+        embedded.view.layoutSubtreeIfNeeded()
+        let label = try XCTUnwrap(Self.footLabel(of: drawer), "the drawer shows no foot line")
+        let needed = Self.neededHeight(of: label)
+        let reach = Self.reach(of: label, aboveTopOf: drawer)
+        let table = drawer.scrollView.frame
+        let overlap = min(label.frame.maxY, table.maxY) - max(label.frame.minY, table.minY)
+        print("W5-4 shorter: heights after each press \(heights), label \(label.frame), its words need \(needed) pt, "
+            + "table \(table), drawer \(drawer.frame), item enabled \(windowController.validateMenuItem(item))")
+
+        XCTAssertGreaterThan(
+            heights.last ?? 0, AnnotationDrawerSizing.dividerHeight,
+            "the presses took the drawer down to its \(AnnotationDrawerSizing.dividerHeight) pt handle: \(heights)"
+        )
+        XCTAssertFalse(label.isHidden, "the foot line is hidden at the shortest height of View > Make Drawer Shorter")
+        XCTAssertGreaterThanOrEqual(
+            label.frame.height, needed - 1,
+            "at the shortest height the foot line is \(label.frame.height) pt tall and its words need \(needed) pt, "
+                + "so a person reads part of its first line: label \(label.frame), drawer \(drawer.frame)"
+        )
+        XCTAssertLessThanOrEqual(reach, 0.5, "the foot line reaches \(reach) pt above the top of the drawer")
+        XCTAssertLessThanOrEqual(
+            overlap, 0.5, "the foot line \(label.frame) and the table \(table) overlap by \(overlap) pt at the shortest height"
+        )
+        XCTAssertFalse(
+            windowController.validateMenuItem(item),
+            "View > Make Drawer Shorter reads on at the shortest height, where a press changes nothing"
+        )
+    }
+
+    // MARK: - Reads
+
+    private static func footLabel(of drawer: AnnotationTableDrawerView) -> NSTextField? {
+        drawer.subviews.first { $0.identifier == AnnotationDrawerIndexHandoff.missingTracksIdentifier } as? NSTextField
+    }
+
+    /// The height the label's words need at the label's own frame width, rounded up, by the cell that sizes the label.
+    private static func neededHeight(of label: NSTextField) -> CGFloat {
+        guard let cell = label.cell else { return 0 }
+        let room = NSRect(x: 0, y: 0, width: label.frame.width, height: CGFloat.greatestFiniteMagnitude)
+        return cell.cellSize(forBounds: room).height.rounded(.up)
+    }
+
+    /// How far the label reaches above the drawer's top edge, in points. Zero or less when it stays inside.
+    private static func reach(of label: NSView, aboveTopOf drawer: NSView) -> CGFloat {
+        drawer.isFlipped ? drawer.bounds.minY - label.frame.minY : label.frame.maxY - drawer.bounds.maxY
+    }
+
+    // MARK: - Fixture
+
+    /// Shows the bundle in a viewer `width` points wide, opens its drawer at the default height and hands it an index
+    /// built the way the routes build one.
+    private func showDrawer(
+        of bundle: URL, width: CGFloat = 1_000
+    ) async throws -> (ViewerViewController, AnnotationTableDrawerView) {
+        let viewer = ViewerViewController()
+        _ = viewer.view
+        viewer.view.frame = NSRect(x: 0, y: 0, width: width, height: 700)
+        try viewer.displayBundle(at: bundle, mode: .sequence(name: "chr1", restoreViewState: false))
+        viewer.view.layoutSubtreeIfNeeded()
+        viewer.openAnnotationDrawerIfBundleHasData()
+        let drawer = try XCTUnwrap(viewer.annotationDrawerView, "the drawer did not open")
+        let reference = try XCTUnwrap(viewer.viewerView.currentReferenceBundle)
+        let index = AnnotationSearchIndex()
+        index.buildIndex(bundle: reference, chromosomes: [])
+        viewer.annotationSearchIndex = index
+        let settled = await waitUntil(budget: Self.drawerBudget) { !index.isBuilding && !drawer.isLoading }
+        XCTAssertTrue(settled, "the drawer stayed in its loading state")
+        let heightConstraint = try XCTUnwrap(viewer.annotationDrawerHeightConstraint, "the drawer has no height constraint")
+        heightConstraint.constant = AnnotationDrawerSizing.defaultHeight
+        viewer.view.layoutSubtreeIfNeeded()
+        return (viewer, drawer)
+    }
+
+    /// A one-chromosome bundle that lists one track for each name. The first `openedCount` tracks have an annotation
+    /// database with two rows, and the rest name a database file that is not there.
+    private func makeBundle(named name: String, trackNames: [String], openedCount: Int) throws -> URL {
+        let fileManager = FileManager.default
+        let bundle = scratch.appendingPathComponent("\(name).lungfishref", isDirectory: true)
+        for member in ["genome", "annotations"] {
+            try fileManager.createDirectory(at: bundle.appendingPathComponent(member, isDirectory: true), withIntermediateDirectories: true)
+        }
+        let bases = String(repeating: "ACGTTGCAAC", count: 300)
+        let lines = stride(from: 0, to: bases.count, by: 60).map { start -> String in
+            let from = bases.index(bases.startIndex, offsetBy: start)
+            return String(bases[from..<bases.index(from, offsetBy: min(60, bases.count - start))])
+        }
+        try (">chr1\n" + lines.joined(separator: "\n") + "\n")
+            .write(to: bundle.appendingPathComponent("genome/sequence.fa"), atomically: true, encoding: .utf8)
+        try "chr1\t3000\t6\t60\t61\n"
+            .write(to: bundle.appendingPathComponent("genome/sequence.fa.fai"), atomically: true, encoding: .utf8)
+        for number in 0..<openedCount {
+            let bed = scratch.appendingPathComponent("track-\(number)-\(UUID().uuidString).bed")
+            let records = (0..<2).map { "chr1\t\(1_000 + $0 * 300)\t\(1_200 + $0 * 300)\tgene-\($0)\t0\t+\n" }
+            try records.joined().write(to: bed, atomically: true, encoding: .utf8)
+            _ = try AnnotationDatabase.createFromBED(
+                bedURL: bed, outputURL: bundle.appendingPathComponent("annotations/track-\(number).db")
+            )
+            try fileManager.removeItem(at: bed)
+        }
+        let tracks = trackNames.enumerated().map { number, trackName in
+            AnnotationTrackInfo(
+                id: "track-\(number)", name: trackName,
+                path: "annotations/track-\(number).bb", databasePath: "annotations/track-\(number).db"
+            )
+        }
+        try BundleManifest(
+            name: name,
+            identifier: "org.lungfish.test.drawer-foot-line-bounds.\(UUID().uuidString)",
+            source: SourceInfo(organism: "Test organism", assembly: "fixture"),
+            genome: GenomeInfo(
+                path: "genome/sequence.fa", indexPath: "genome/sequence.fa.fai", totalLength: 3000,
+                chromosomes: [ChromosomeInfo(name: "chr1", length: 3000, offset: 6, lineBases: 60, lineWidth: 61)]
+            ),
+            annotations: tracks,
+            variants: [],
+            tracks: [],
+            recordStore: nil
+        ).save(to: bundle)
+        return bundle
+    }
+}
