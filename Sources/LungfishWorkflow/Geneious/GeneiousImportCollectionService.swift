@@ -79,16 +79,11 @@ public struct GeneiousImportCollectionService: Sendable {
             throw GeneiousImportScannerError.onlyInlineSequences(count: inlineSequenceTotal)
         }
 
-        // GENEIOUS-HALF-BUILT-FOLDER. The collection is built in a hidden stage beside its final folder and moved there
-        // as the last step, so a throw, a cancel or a kill leaves no folder that looks like an import. The records
-        // name the final place, and each file is read where it is staged.
-        let finalURL = try chooseCollectionFolder(sourceURL: sourceURL, projectURL: projectURL, options: options)
-        let collectionURL = finalURL.deletingLastPathComponent()
-            .appendingPathComponent(".\(finalURL.lastPathComponent).building-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: collectionURL, withIntermediateDirectories: false)
-        var isPublished = false
-        defer { if !isPublished { try? FileManager.default.removeItem(at: collectionURL) } }
-        func published(_ url: URL) -> URL { moved(url, from: collectionURL, to: finalURL) }
+        let collectionURL = try createCollectionFolder(
+            sourceURL: sourceURL,
+            projectURL: projectURL,
+            options: options
+        )
         let bundlesURL = collectionURL.appendingPathComponent("LGE Bundles", isDirectory: true)
         try FileManager.default.createDirectory(at: bundlesURL, withIntermediateDirectories: true)
 
@@ -120,7 +115,7 @@ public struct GeneiousImportCollectionService: Sendable {
             options: Self.provenanceOptions(
                 sourceURL: sourceURL,
                 projectURL: projectURL,
-                collectionURL: finalURL,
+                collectionURL: collectionURL,
                 options: options,
                 sourceKind: scannedInventory.sourceKind
             )
@@ -262,8 +257,8 @@ public struct GeneiousImportCollectionService: Sendable {
         let reportURL = collectionURL.appendingPathComponent("import-report.md")
         try writeReport(
             inventory: inventory,
-            nativeBundleURLs: nativeBundleURLs.map(published),
-            preservedArtifactURLs: preservedArtifactURLs.map(published),
+            nativeBundleURLs: nativeBundleURLs,
+            preservedArtifactURLs: preservedArtifactURLs,
             warnings: inventory.warnings,
             to: reportURL
         )
@@ -274,7 +269,6 @@ public struct GeneiousImportCollectionService: Sendable {
             sourceURL: sourceURL,
             projectURL: projectURL,
             collectionURL: collectionURL,
-            finalURL: finalURL,
             inventoryURL: inventoryURL,
             reportURL: reportURL,
             rawSourceOutputs: sourceCopyOutputs,
@@ -288,18 +282,14 @@ public struct GeneiousImportCollectionService: Sendable {
         )
         try writeProvenance(provenance, to: provenanceURL)
 
-        try Task.checkCancellation()
-        _ = try PortableRename.exclusive(collectionURL, to: finalURL)
-        isPublished = true
-
         progress?(1.0, "Geneious import complete.")
         return GeneiousImportResult(
-            collectionURL: finalURL,
-            inventoryURL: published(inventoryURL),
-            reportURL: published(reportURL),
-            provenanceURL: published(provenanceURL),
-            nativeBundleURLs: nativeBundleURLs.map(published),
-            preservedArtifactURLs: preservedArtifactURLs.map(published),
+            collectionURL: collectionURL,
+            inventoryURL: inventoryURL,
+            reportURL: reportURL,
+            provenanceURL: provenanceURL,
+            nativeBundleURLs: nativeBundleURLs,
+            preservedArtifactURLs: preservedArtifactURLs,
             warnings: inventory.warnings
         )
     }
@@ -340,8 +330,7 @@ public struct GeneiousImportCollectionService: Sendable {
         return sourceURL
     }
 
-    /// The folder the finished collection takes, which no other folder holds yet. It makes only `Geneious Imports`.
-    private func chooseCollectionFolder(
+    private func createCollectionFolder(
         sourceURL: URL,
         projectURL: URL,
         options: GeneiousImportOptions
@@ -358,15 +347,8 @@ public struct GeneiousImportCollectionService: Sendable {
             candidate = importsRoot.appendingPathComponent("\(collectionBase) \(index)", isDirectory: true)
             index += 1
         }
+        try FileManager.default.createDirectory(at: candidate, withIntermediateDirectories: false)
         return candidate
-    }
-
-    /// Where a file staged under `stageURL` lies once the stage is moved to `finalURL`.
-    private func moved(_ url: URL, from stageURL: URL, to finalURL: URL) -> URL {
-        let path = url.standardizedFileURL.path
-        let root = stageURL.standardizedFileURL.path
-        guard path.hasPrefix(root) else { return url }
-        return URL(fileURLWithPath: finalURL.path + String(path.dropFirst(root.count)), isDirectory: url.hasDirectoryPath)
     }
 
     private func preserveRawSource(sourceURL: URL, destinationDirectory: URL) throws -> URL {
@@ -647,7 +629,6 @@ public struct GeneiousImportCollectionService: Sendable {
         sourceURL: URL,
         projectURL: URL,
         collectionURL: URL,
-        finalURL: URL,
         inventoryURL: URL,
         reportURL: URL,
         rawSourceOutputs: [URL],
@@ -664,24 +645,21 @@ public struct GeneiousImportCollectionService: Sendable {
         let referenceStarted = runClock.now
         let completedAt = runClock.now
         let sourceRecord = ProvenanceRecorder.fileOrDirectoryRecord(url: sourceURL, format: .unknown, role: .input)
-        // An output is hashed where it is staged (`collectionURL`) and named where the stage is moved to (`finalURL`).
-        func staged(_ url: URL, _ format: FileFormat, _ role: FileRole) -> FileRecord {
-            let record = ProvenanceRecorder.fileOrDirectoryRecord(url: url, format: format, role: role)
-            return FileRecord(
-                path: moved(url, from: collectionURL, to: finalURL).standardizedFileURL.path,
-                sha256: record.sha256,
-                sizeBytes: record.sizeBytes,
-                format: record.format,
-                role: record.role
-            )
+        let inventoryRecord = ProvenanceRecorder.fileOrDirectoryRecord(url: inventoryURL, format: .json, role: .output)
+        let reportRecord = ProvenanceRecorder.fileOrDirectoryRecord(url: reportURL, format: .text, role: .report)
+        let collectionRecord = ProvenanceRecorder.fileOrDirectoryRecord(url: collectionURL, format: .unknown, role: .output)
+        let rawSourceRecords = rawSourceOutputs.map {
+            ProvenanceRecorder.fileOrDirectoryRecord(url: $0, format: .unknown, role: .output)
         }
-        let inventoryRecord = staged(inventoryURL, .json, .output)
-        let reportRecord = staged(reportURL, .text, .report)
-        let collectionRecord = staged(collectionURL, .unknown, .output)
-        let rawSourceRecords = rawSourceOutputs.map { staged($0, .unknown, .output) }
-        let artifactRecords = preservedArtifactURLs.map { staged($0, .unknown, .output) }
-        let decodedFASTARecords = decodedFASTAURLs.map { staged($0, .fasta, .output) }
-        let bundleRecords = nativeBundleURLs.map { staged($0, .unknown, .output) }
+        let artifactRecords = preservedArtifactURLs.map {
+            ProvenanceRecorder.fileOrDirectoryRecord(url: $0, format: .unknown, role: .output)
+        }
+        let decodedFASTARecords = decodedFASTAURLs.map {
+            ProvenanceRecorder.fileOrDirectoryRecord(url: $0, format: .fasta, role: .output)
+        }
+        let bundleRecords = nativeBundleURLs.map {
+            ProvenanceRecorder.fileOrDirectoryRecord(url: $0, format: .unknown, role: .output)
+        }
         let replayCommand = Self.replayCommand(sourceURL: sourceURL, projectURL: projectURL, options: options)
 
         let scanStep = StepExecution(
@@ -746,7 +724,7 @@ public struct GeneiousImportCollectionService: Sendable {
             parameters: Self.provenanceOptions(
                 sourceURL: sourceURL,
                 projectURL: projectURL,
-                collectionURL: finalURL,
+                collectionURL: collectionURL,
                 options: options,
                 sourceKind: sourceKind
             ).explicit
