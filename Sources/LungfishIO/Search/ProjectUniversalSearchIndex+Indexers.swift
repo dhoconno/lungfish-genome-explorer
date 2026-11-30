@@ -50,7 +50,8 @@ extension ProjectUniversalSearchIndex {
                 attributes["mean_read_length"] = stats.meanReadLength
                 attributes["median_read_length"] = stats.medianReadLength
                 attributes["n50_read_length"] = stats.n50ReadLength
-                if (!stats.qualityScoreHistogram.isEmpty || stats.meanQuality > 0 || stats.q20Percentage > 0 || stats.q30Percentage > 0) && !stats.holdsOnlyAPlaceholderScore {  // no score when the histogram is empty and mean Q, Q20 and Q30 are 0, or when every base holds a placeholder (FASTQStatisticsDisplayRules.hasNoQualityScores)
+                if (!stats.qualityScoreHistogram.isEmpty || stats.meanQuality > 0 || stats.q20Percentage > 0 || stats.q30Percentage > 0) && !stats.holdsOnlyAPlaceholderScore
+                    && !FASTQQualityScoreOrigin.readsCarryPlaceholderScores(fastqURL: fastqURL) {  // no score, as the app shows it: an empty histogram with mean Q, Q20 and Q30 at 0, a placeholder on every base, or reads built from sequence counts (FASTQStatisticsDisplayRules)
                     attributes["mean_quality"] = stats.meanQuality
                     attributes["q20_percentage"] = stats.q20Percentage
                     attributes["q30_percentage"] = stats.q30Percentage
