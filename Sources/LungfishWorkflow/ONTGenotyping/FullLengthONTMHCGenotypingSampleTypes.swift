@@ -159,10 +159,13 @@ internal struct FullLengthONTMHCSampleCheckpoint: Sendable, Codable {
 }
 
 /// A sample output at save time, named by its path under `samples/<sample>/` so the record holds when the bundle moves.
+/// An output the sample names that did not exist at save carries `absentAtSave` and no digest, and the next run holds it
+/// to staying absent.
 internal struct FullLengthONTMHCSampleOutputFingerprint: Sendable, Codable, Equatable {
     let relativePath: String
     let sha256: String
     let fileSizeBytes: UInt64
+    var absentAtSave: Bool? = nil
 }
 
 internal struct FullLengthONTMHCSampleCheckpointSignature: Sendable, Codable, Equatable {

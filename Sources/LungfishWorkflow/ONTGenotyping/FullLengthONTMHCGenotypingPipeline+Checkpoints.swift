@@ -354,8 +354,14 @@ extension FullLengthONTMHCGenotypingPipeline {
         for result: FullLengthONTMHCSampleResult
     ) throws -> [FullLengthONTMHCSampleOutputFingerprint] {
         try sampleCheckpointOutputURLs(for: result).compactMap { url in
-            guard FileManager.default.fileExists(atPath: url.path),
-                  let relativePath = sampleCheckpointRelativePath(of: url, sample: result.sample) else { return nil }
+            guard let relativePath = sampleCheckpointRelativePath(of: url, sample: result.sample) else { return nil }
+            // An output that is not there at save is recorded as absent, so the sample is reused while the file stays absent
+            // and refused once another run has written it (CKPT-ABSENT-OUTPUT-NEVER-REUSED).
+            guard FileManager.default.fileExists(atPath: url.path) else {
+                return FullLengthONTMHCSampleOutputFingerprint(
+                    relativePath: relativePath, sha256: "", fileSizeBytes: 0, absentAtSave: true
+                )
+            }
             let fingerprint = try FullLengthONTMHCFileFingerprint.fingerprint(url: url)
             return FullLengthONTMHCSampleOutputFingerprint(
                 relativePath: relativePath, sha256: fingerprint.sha256, fileSizeBytes: fingerprint.fileSizeBytes
@@ -373,6 +379,10 @@ extension FullLengthONTMHCGenotypingPipeline {
         for url in sampleCheckpointOutputURLs(for: checkpoint.result) {
             guard let relativePath = sampleCheckpointRelativePath(of: url, sample: checkpoint.result.sample),
                   let expected = recorded[relativePath] else { return false }
+            if expected.absentAtSave == true {
+                guard !FileManager.default.fileExists(atPath: url.path) else { return false }
+                continue
+            }
             let current: FullLengthONTMHCFileFingerprint
             do {
                 current = try FullLengthONTMHCFileFingerprint.fingerprint(url: url)
