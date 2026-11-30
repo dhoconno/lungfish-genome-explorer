@@ -86,7 +86,8 @@ extension ImportCommand.RNASeqSubcommand.Plan {
     /// The import line's clause on the flags: the cells flagged, and the cells with no flag computed for want of an ambient
     /// pool or an rRNA mask, since `0 flagged above ambient` alone reads as a clean zero (BIO-NOTHOST-BARCODE item 6).
     static func notHostSummary(flagged: Int, notComputed: Int) -> String {
-        ", \(flagged) flagged above ambient" + (notComputed > 0 ? ", \(notComputed) cells not computed (no ambient pool or no rRNA mask)" : "")
+        ", \(flagged) flagged above ambient"
+            + (notComputed > 0 ? ", \(notComputed) \(notComputed == 1 ? "cell" : "cells") not computed (no ambient pool or no rRNA mask)" : "")
     }
 
     /// The import line's words for each library whose BAM held alignments and counted none, or holds barcodes that the raw
@@ -98,8 +99,9 @@ extension ImportCommand.RNASeqSubcommand.Plan {
     /// One library's sentence on the alignments and barcodes its BAM left out, which names the library.
     static func notHostLeftOutWords(_ sample: SingleCellNotHostSample) -> String {
         let left = "left out \(sample.alignmentsMultimapped) not at NH 1, \(sample.alignmentsWithoutBarcode) without a CB or UB "
-            + "and \(sample.barcodesNotInRawList) barcodes not in the raw list"
-        return "\(sample.sample) counted \(sample.alignmentsCounted) alignments, \(left), so check the BAM's tags and barcodes"
+            + "and \(sample.barcodesNotInRawList) \(sample.barcodesNotInRawList == 1 ? "barcode" : "barcodes") not in the raw list"
+        let counted = "\(sample.alignmentsCounted) \(sample.alignmentsCounted == 1 ? "alignment" : "alignments")"
+        return "\(sample.sample) counted \(counted), \(left), so check the BAM's tags and barcodes"
     }
 
     /// The warnings of one library, each a sentence that names it: the cells with no flag computed and why, then the
@@ -141,7 +143,7 @@ extension ImportCommand.RNASeqSubcommand.Plan {
         let request = try SingleCellFolderReader.request(ordered, name: name, samples: records, genomes: genomes)
         let cells = ordered.reduce(0) { $0 + $1.size.columns }
         let tool = ordered.first?.tool.rawValue ?? ""
-        let summary = "\(ordered.count) \(tool) \(ordered.count == 1 ? "folder" : "folders") and \(cells) cells"
+        let summary = "\(ordered.count) \(tool) \(ordered.count == 1 ? "folder" : "folders") and \(cells) \(cells == 1 ? "cell" : "cells")"
         return (request, SingleCellFolderReader.facts(ordered, genomes: genomes), summary)
     }
 }
