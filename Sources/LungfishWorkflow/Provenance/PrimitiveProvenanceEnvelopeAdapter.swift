@@ -76,7 +76,9 @@ enum PrimitiveProvenanceEnvelopeAdapter {
             reproducibleCommand: reproducibleCommand,
             inputs: inputs,
             outputs: outputs,
-            createdAt: createdAt
+            // A step with no time of its own takes the record's date only when the record holds one. The date the
+            // reader makes up for a record that holds none is not a time any step measured.
+            createdAt: recordedCreatedAt
         )
 
         let envelope = ProvenanceEnvelope(
@@ -388,7 +390,7 @@ enum PrimitiveProvenanceEnvelopeAdapter {
         reproducibleCommand: String,
         inputs: [ProvenanceFileDescriptor],
         outputs: [ProvenanceFileDescriptor],
-        createdAt: Date
+        createdAt: Date?
     ) -> [ProvenanceStep] {
         let decodedSteps = array(json["steps"]).compactMap {
             step(
@@ -430,7 +432,7 @@ enum PrimitiveProvenanceEnvelopeAdapter {
                 stderr: string(json, keys: ["stderr"]),
                 startedAt: createdAt,
                 completedAt: double(json, keys: ["wallTimeSeconds", "wall_time_seconds", "wallTime"])
-                    .map { createdAt.addingTimeInterval($0) }
+                    .flatMap { createdAt?.addingTimeInterval($0) }
             )
         ]
     }
@@ -457,7 +459,7 @@ enum PrimitiveProvenanceEnvelopeAdapter {
 
     private static func descriptorsForExternalTool(
         _ value: Any?,
-        createdAt: Date,
+        createdAt: Date?,
         defaultToolVersion: String
     ) -> [ProvenanceStep] {
         guard let value,
@@ -476,7 +478,7 @@ enum PrimitiveProvenanceEnvelopeAdapter {
         _ value: Any,
         fallbackToolName: String,
         fallbackToolVersion: String,
-        createdAt: Date
+        createdAt: Date?
     ) -> ProvenanceStep? {
         guard let json = dictionary(value) else { return nil }
         let toolName = string(json, keys: ["toolName", "tool_name", "name", "stepName", "workflowName"])
@@ -490,7 +492,7 @@ enum PrimitiveProvenanceEnvelopeAdapter {
         let startedAt = date(json, keys: ["startedAt", "startTime", "timestamp"]) ?? createdAt
         let completedAt = date(json, keys: ["completedAt", "endTime"])
             ?? double(json, keys: ["wallTimeSeconds", "wall_time_seconds", "wallTime"])
-                .map { startedAt.addingTimeInterval($0) }
+                .flatMap { startedAt?.addingTimeInterval($0) }
         return ProvenanceStep(
             toolName: toolName,
             toolVersion: toolVersion,
