@@ -90,6 +90,7 @@ public final class InspectorViewModel {
             shownTab = newValue
             guard !appSetsTab, newValue != old else { return }
             personTab = newValue
+            windowFallbackTab = nil
             keepViewMemory()
         }
     }
@@ -102,6 +103,10 @@ public final class InspectorViewModel {
     @ObservationIgnored var appSetsTab = false
     /// The window's tab from `window-state.json`, the starting tab of the next item shown when that item has no entry.
     @ObservationIgnored var windowStateTab: InspectorTab?
+    /// The window's tab while it stands for the item on show, which ``applyPersonTab()`` shows while the item has no
+    /// tab of its own and which is never kept as its pick (INSP-WINDOW-TAB-BECOMES-PICK). A person's pick, the item's
+    /// kept entry or the next visit ends it.
+    @ObservationIgnored var windowFallbackTab: InspectorTab?
     /// The item on show and its read of the store (`InspectorViewController+ViewMemory.swift`).
     @ObservationIgnored var viewMemoryVisit: InspectorViewMemoryVisit?
     @ObservationIgnored var applyingViewMemory = false

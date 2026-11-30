@@ -68,10 +68,10 @@ extension InspectorViewModel {
             || readStyleSectionViewModel.selectedRead != nil
     }
 
-    /// Shows the tab the person picked or kept for the item once the content offers it. A kept Selected Item tab whose
-    /// selection was not kept leaves the content's tab, with no line (VS U7).
+    /// Shows the tab the person picked or kept for the item, or else the window's fallback, once the content offers it.
+    /// A kept Selected Item tab whose selection was not kept leaves the content's tab, with no line (VS U7).
     func applyPersonTab() {
-        guard let tab = personTab, tab != shownTab, availableTabs.contains(tab) else { return }
+        guard let tab = personTab ?? windowFallbackTab, tab != shownTab, availableTabs.contains(tab) else { return }
         if tab == .selectedItem, !selectedItemShowsASelection { return }
         setAppTab(tab)
     }
@@ -98,6 +98,7 @@ extension InspectorViewModel {
         viewMemoryVisit = nil
         applyingViewMemory = true
         personTab = nil
+        windowFallbackTab = nil
         shownSamplesExpanded = true
         shownReadStyleSubsection = .alignment
         guard let url else {
@@ -107,8 +108,9 @@ extension InspectorViewModel {
             applyingViewMemory = false
             return
         }
-        // The window's tab stands for the item until its entry is read, so the content's own tab does not replace it.
-        personTab = windowStateTab
+        // The window's tab stands for the item until a pick or its entry, so the content's own tab does not replace it,
+        // and it is never kept as the item's pick (INSP-WINDOW-TAB-BECOMES-PICK).
+        windowFallbackTab = windowStateTab
         setAppTab(windowStateTab ?? .bundle)
         windowStateTab = nil
         reconcileSelectedTab()
@@ -135,6 +137,7 @@ extension InspectorViewModel {
         shownSamplesExpanded = kept.samplesExpanded
         shownReadStyleSubsection = ReadStyleViewSubsection(rawValue: kept.readStyleSubsection) ?? .alignment
         personTab = kept.tab.flatMap(InspectorTab.init(rawValue:))
+        windowFallbackTab = nil // the item's kept view wins over the window's tab
         applyPersonTab()
         applyingViewMemory = false
     }
