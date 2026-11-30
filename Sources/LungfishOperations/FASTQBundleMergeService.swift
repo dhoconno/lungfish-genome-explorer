@@ -16,7 +16,7 @@ enum FASTQBundleMergeServiceError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .placeholderScores(let bundleName):
-            return "\(bundleName) holds reads built from sequence counts. Their quality scores were written, not measured, and a merged dataset would show them as measured, so Lungfish does not merge it."
+            return "\(bundleName) holds reads built from sequence counts. Their quality scores were written, not measured. Each such dataset names its reads from u000001, so merged reads would share names, and a dataset that mixed them with measured reads could not show which scores were measured. Lungfish does not merge it."
         case .requiresAtLeastTwoBundles:
             return "Select at least two FASTQ bundles to merge."
         case .noFASTQPayload(let bundleName):
