@@ -449,6 +449,12 @@ package enum ExecutorPlanBatchWriter {
                 }
                 for path in paths { try checkStagedRead(path, sample: sample, layout: layout) }
                 try checkStagedReadNames(paths, sample: sample)
+                // A job takes each file by its name, so a staged read named like an index file that the job reads from the
+                // staging folder would land on it (STAR-STAGED-READ-NAMED-LIKE-INDEX-FILE).
+                let indexNames = Set(job.stagedReferencePaths.values.map { ($0 as NSString).lastPathComponent })
+                if let path = paths.first(where: { indexNames.contains(($0 as NSString).lastPathComponent) }) {
+                    throw ExecutorPlanError(field: "stagedPaths", reason: "The read \(path) of sample \(sample) has the name \((path as NSString).lastPathComponent) of an index file the job reads, and a job takes each file by its name, so rename the read file.")
+                }
             }
         }
         return try folderNames(forSamples: jobs.map(\.submit.sampleName))
