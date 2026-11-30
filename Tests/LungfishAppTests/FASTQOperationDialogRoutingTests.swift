@@ -32,6 +32,42 @@ final class FASTQOperationDialogRoutingTests: XCTestCase {
         XCTAssertEqual(state.selectedToolID, .fastpTrim)
     }
 
+    // ASSEMBLY-TOOL-LIST-KEEPS-SPADES (ruling UX-b, probe PR-12): a pick in the Assembly sheet's own assembler picker moves
+    // the left list to that assembler. The sheet is not rebuilt, so what was typed in it stays, and a click in the left
+    // list still rebuilds the sheet for the new assembler as before.
+    func testTheAssemblyPickerMovesTheLeftListWithoutRebuildingTheSheet() {
+        let state = FASTQOperationDialogState(
+            initialCategory: .assembly,
+            selectedInputURLs: [URL(fileURLWithPath: "/tmp/sample.lungfishfastq")]
+        )
+        state.selectTool(.spades)
+        let generation = state.assemblySheetGeneration
+
+        state.assemblyToolPicked(.flye)
+
+        XCTAssertEqual(state.selectedToolID, .flye)
+        XCTAssertEqual(state.assemblySheetGeneration, generation, "the sheet keeps what was typed")
+        for tool in AssemblyTool.allCases {
+            state.assemblyToolPicked(tool)
+            XCTAssertEqual(state.selectedToolID.assemblyTool, tool)
+        }
+        XCTAssertEqual(state.assemblySheetGeneration, generation)
+    }
+
+    func testAClickInTheLeftListStillRebuildsTheAssemblySheet() {
+        let state = FASTQOperationDialogState(
+            initialCategory: .assembly,
+            selectedInputURLs: [URL(fileURLWithPath: "/tmp/sample.lungfishfastq")]
+        )
+        state.selectTool(.spades)
+        let generation = state.assemblySheetGeneration
+
+        state.selectTool(.flye)
+
+        XCTAssertEqual(state.selectedToolID, .flye)
+        XCTAssertNotEqual(state.assemblySheetGeneration, generation, "a left-list click rebuilds the sheet for the new assembler")
+    }
+
     func testTrimFilterDefaultBuildsCombinedFastpAdapterAndQualityRequest() {
         let inputURL = URL(fileURLWithPath: "/tmp/sample.lungfishfastq")
         let state = FASTQOperationDialogState(
