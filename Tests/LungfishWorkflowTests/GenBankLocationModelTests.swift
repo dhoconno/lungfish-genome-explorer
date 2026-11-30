@@ -173,6 +173,17 @@ final class GenBankLocationModelTests: XCTestCase {
         XCTAssertFalse(header.contains("[reverse complement]"), header)
     }
 
+    /// STR-LANDING 5, the translation (TRANSLATE-MIXED-STRAND-CDS): the CDS `join(complement(2..4),7..9)` reads
+    /// RC(2..4) then 7..9, CCG CCT, the bases case 5 extracts, so its protein is `PP`. The base read 2..4 unturned,
+    /// CGG CCT, `RP`.
+    func testCase5AMixedStrandCDSTranslatesEachPartOnItsOwnStrand() throws {
+        let cds = try readFeature(
+            "join(complement(2..4),7..9)", key: "CDS", qualifiers: ["/codon_start=1"], circular: false
+        )
+        XCTAssertEqual(cds.intervals.map(\.strand), [.reverse, .forward])
+        XCTAssertEqual(translate(cds, from: Self.linear), "PP")
+    }
+
     // MARK: - X1-4: the reader
 
     /// STR-LANDING 2, the reader: `/codon_start` goes on 1..6, the 5' part of `complement(join(15..20,1..6))`.
