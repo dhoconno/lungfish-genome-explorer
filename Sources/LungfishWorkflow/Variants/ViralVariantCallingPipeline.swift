@@ -540,10 +540,13 @@ public struct ViralVariantCallingPipeline: Sendable {
 
     /// The run's words when codon merging was off for a left-out track: the cause, then the effect, then the remedy and
     /// the step to repeat, since the calls of this run stay without codon or amino-acid changes until they are made again.
+    /// A database a newer Lungfish made says to update and not to import again (IVAR-NOTE-NEWER-DB-WORDS).
     static func codonMergingOffNote(_ track: AnnotationDatabase.LeftOutTrack) -> String {
-        "Codon merging was off for this run, because the annotation database of \(track.name) is missing or cannot be "
-            + "read. So the calls of this run carry no codon or amino-acid change. "
-            + AnnotationDatabase.LeftOutWords.remedy + " Then call variants again."
+        let newer = track.madeByNewerVersion == true
+        return "Codon merging was off for this run, because the annotation database of \(track.name) "
+            + AnnotationDatabase.LeftOutWords.matter(newer, true) + ". "
+            + "So the calls of this run carry no codon or amino-acid change. "
+            + AnnotationDatabase.LeftOutWords.fix(newer) + " Then call variants again."
     }
 
     /// A post-call `bcftools view -i` filter applied to the raw caller VCF,
