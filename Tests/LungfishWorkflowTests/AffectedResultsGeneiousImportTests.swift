@@ -71,8 +71,10 @@ final class AffectedResultsGeneiousImportTests: XCTestCase {
     func testARecordOfPreview20261123ShowsTheRowAndALaterBuildDoesNot() throws {
         XCTAssertEqual(shown(importRecord("Lungfish 2026.11.23 (15288)")), [Self.geneiousID], "Preview 2026.11.23")
         XCTAssertEqual(shown(importRecord("Lungfish 2026.11.22 (15276)")), [Self.geneiousID], "Preview 2026.11.22")
-        XCTAssertEqual(shown(importRecord("Lungfish 2026.11.21 (15190)")), [Self.geneiousID], "Stable 2026.11.21")
-        XCTAssertEqual(shown(importRecord("Lungfish 2026.8.1 (4192)")), [Self.geneiousID], "the oldest release a row names")
+        // GENEIOUS-NAME-SPACE-ANNOTATIONS-UNSHOWN (lane X5-3) holds the same records up to Stable 2026.11.21, in table order.
+        let both = ["GENEIOUS-NAME-SPACE-ANNOTATIONS-UNSHOWN", Self.geneiousID]
+        XCTAssertEqual(shown(importRecord("Lungfish 2026.11.21 (15190)")), both, "Stable 2026.11.21")
+        XCTAssertEqual(shown(importRecord("Lungfish 2026.8.1 (4192)")), both, "the oldest release a row names")
         XCTAssertEqual(shown(importRecord("Lungfish 2026.11.23 (dev)")), [], "a dev build")
         XCTAssertEqual(shown(importRecord(sourceRelativePath: "refs/reference.fa")), [], "a standalone reference")
         let kind = try geneiousKind()
