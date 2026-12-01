@@ -131,7 +131,12 @@ extension RNASeqCommand {
                 FileHandle.standardError.write(Data("The quant was cancelled. No result was written.\n".utf8))
                 throw CLIExitCode.cancelled.exitCode
             case .failure(let error):
-                FileHandle.standardError.write(Data("Error: \(error.localizedDescription)\n".utf8))
+                var words = error.localizedDescription
+                // salmon is the pack's tool, so a Mac without it is told what to install, as `rnaseq index` says.
+                if case .toolNotFound(let tool)? = error as? NativeToolError, tool == NativeTool.salmon.rawValue {
+                    words = RNASeqCommand.IndexSubcommand.missingToolWords(tool)
+                }
+                FileHandle.standardError.write(Data("Error: \(words)\n".utf8))
                 switch error {
                 case is SalmonQuantError, is SalmonIndexError, is RunFitError, is ReferenceSetError:
                     throw CLIExitCode.inputError.exitCode

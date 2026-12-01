@@ -14,6 +14,11 @@ extension RNASeqCommand {
         static let linuxRoute = "LGE does not build this index on Linux yet: run salmon there, or nf-core/rnaseq, and bring "
             + "its salmon folders into a project with lungfish-cli import rnaseq"
 
+        /// What a Mac with no `tool` of the RNA-Seq Analysis pack is told, which `rnaseq quant` says too for salmon.
+        static func missingToolWords(_ tool: String) -> String {
+            "\(tool) is not installed. Install the RNA-Seq Analysis pack on the Packs tab of Plugin Manager."
+        }
+
         static let configuration = CommandConfiguration(
             commandName: "index",
             abstract: "Build or reuse the salmon index of a reference set",
@@ -84,9 +89,7 @@ extension RNASeqCommand {
             } catch let error as NativeToolError {
                 // salmon is looked up before any build starts, so a Mac without the RNA-seq pack ends here.
                 var words = error.localizedDescription
-                if case .toolNotFound(let tool) = error {
-                    words = "\(tool) is not installed. Install the RNA-Seq Analysis pack on the Packs tab of Plugin Manager."
-                }
+                if case .toolNotFound(let tool) = error { words = Self.missingToolWords(tool) }
                 FileHandle.standardError.write(Data("Error: \(words)\n".utf8))
                 if case .toolNotFound = error { throw CLIExitCode.dependency.exitCode }
                 throw CLIExitCode.inputError.exitCode
