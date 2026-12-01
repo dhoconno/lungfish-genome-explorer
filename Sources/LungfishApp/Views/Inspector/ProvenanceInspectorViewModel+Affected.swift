@@ -53,6 +53,11 @@ extension ProvenanceInspectorViewModel {
         case .fastqBundle, .folder, nil:
             // A demultiplexed sample reads its run folder's record, and a track source the record of its track.
             return envelope.flatMap(AffectedResults.kind(of:))
+        case .sequence:
+            // A loose file, such as the FASTQ of `lungfish extract reads -o`, reads only the extraction kind of its sidecar
+            // record, so no other record shows a row on a loose file it did not show (EXTRACT-LOOSE-FASTQ-NO-AFFECTED-SENTENCE).
+            let kind = envelope.flatMap(AffectedResults.kind(of:))
+            return kind == .taxTriageReadExtraction ? kind : nil
         case .registeredBundle:
             // A kind registered by data has no sidebar type of its own (`SidebarItem.swift:69-72`), so its record names the kind.
             // Only the adopt of an RNA-seq plan's counts and an RNA-seq import of one count table are read here, so no other
