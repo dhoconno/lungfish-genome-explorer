@@ -322,8 +322,16 @@ package enum ExecutorPlanBatchWriter {
         try folderNames(forSamples: rows.map(\.sampleName))
     }
 
-    /// ``folderNames(for:)`` of each job's sample name, which a schema 2 job takes from its submit values.
+    /// ``folderNames(for:)`` of each job's sample name, which a schema 2 job takes from its submit values. A sample name that
+    /// two rows share is refused, in words that name each row. A suffix would keep their folders apart, but both plans keep the
+    /// one name, and the adopt makes one bundle for each name, so it refuses the pair once both jobs have run.
     package static func folderNames(forSamples samples: [String]) throws -> [String] {
+        let repeated = Dictionary(grouping: samples.indices) { samples[$0] }.values.filter { $0.count > 1 }.min { $0[0] < $1[0] }
+        if let rows = repeated {
+            let numbers = rows.map { String($0 + 1) }
+            let named = numbers.dropLast().joined(separator: ", ") + " and " + (numbers.last ?? "")
+            throw ExecutorPlanError(field: "sample.sampleName", reason: "Rows \(named) \(rows.count == 2 ? "both" : "all") name the sample \(samples[rows[0]]). Each sample needs a name of its own, since its result becomes a bundle with that name, so rename all but one of them.")
+        }
         var used = Set<String>()
         var names: [String] = []
         for sample in samples {
