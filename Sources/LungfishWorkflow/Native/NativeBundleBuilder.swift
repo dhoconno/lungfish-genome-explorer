@@ -1453,6 +1453,18 @@ public final class NativeBundleBuilder: ObservableObject {
             .count
     }
 
+    /// The BED12 blocks of a feature's parts, ascending and with no overlap, as BED12 requires. GenBank ribosomal
+    /// frameshift joins and `order()` give overlapping parts, so a part that starts inside the blocks before it starts
+    /// where they end, and a part that adds no base, such as one inside an earlier part, leaves no block and no interval
+    /// that ends before it starts (BED12-OVERLAP-NUDGE-TRAPS). Both GenBank importers take their blocks from here.
+    static func bed12Blocks(of intervals: [AnnotationInterval]) -> [AnnotationInterval] {
+        var blocks = intervals.sorted { $0.start < $1.start }
+        for i in blocks.indices.dropFirst() where blocks[i].start < blocks[i - 1].end {
+            blocks[i] = AnnotationInterval(start: blocks[i - 1].end, end: max(blocks[i - 1].end, blocks[i].end))
+        }
+        return blocks.filter { $0.start < $0.end }
+    }
+
     /// Converts a GenBank file to BED12+ format using the full ``GenBankReader`` pipeline.
     ///
     /// Each ``SequenceAnnotation`` is converted to a BED12 line with two extra columns:
@@ -1521,16 +1533,7 @@ public final class NativeBundleBuilder: ObservableObject {
                 // BED columns 10-12: blockCount, blockSizes, blockStarts
                 // Keep blocks in ascending order without overlap for BED12 validity.
                 // GenBank ribosomal frameshift joins can produce overlapping intervals.
-                var resolvedIntervals = intervals
-                for i in 1..<resolvedIntervals.count {
-                    if resolvedIntervals[i].start < resolvedIntervals[i - 1].end {
-                        resolvedIntervals[i] = AnnotationInterval(
-                            start: resolvedIntervals[i - 1].end,
-                            end: resolvedIntervals[i].end
-                        )
-                    }
-                }
-                resolvedIntervals = resolvedIntervals.filter { $0.start < $0.end }
+                let resolvedIntervals = Self.bed12Blocks(of: intervals)
                 guard let featureStart = resolvedIntervals.first?.start,
                       let featureEnd = resolvedIntervals.last?.end else {
                     continue

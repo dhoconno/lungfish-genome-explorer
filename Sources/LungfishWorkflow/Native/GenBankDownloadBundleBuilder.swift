@@ -727,18 +727,9 @@ private func writeGenBankAnnotationsToBED(
         // BED12 block structure for multi-interval (join) features.
         // Blocks must be in ascending order without overlap.
         // GenBank ribosomal frameshift joins (e.g. join(336..1637,1637..4642))
-        // produce overlapping intervals — resolve by nudging the later block forward.
-        var resolvedIntervals = intervals
-        for i in 1..<resolvedIntervals.count {
-            if resolvedIntervals[i].start < resolvedIntervals[i - 1].end {
-                resolvedIntervals[i] = AnnotationInterval(
-                    start: resolvedIntervals[i - 1].end,
-                    end: resolvedIntervals[i].end
-                )
-            }
-        }
-        // Filter out degenerate zero-length blocks that may result from resolution
-        resolvedIntervals = resolvedIntervals.filter { $0.start < $0.end }
+        // produce overlapping intervals — resolve by nudging the later block forward, and a part inside an earlier
+        // part leaves no block (NativeBundleBuilder.bed12Blocks, BED12-OVERLAP-NUDGE-TRAPS).
+        let resolvedIntervals = NativeBundleBuilder.bed12Blocks(of: intervals)
         guard let featureStart = resolvedIntervals.first?.start,
               let featureEnd = resolvedIntervals.last?.end else {
             continue
