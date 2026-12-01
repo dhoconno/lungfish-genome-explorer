@@ -392,8 +392,13 @@ public final class ReadStyleSectionViewModel {
         return "Reads with no read group are hidden while any group is unchecked."
     }
 
+    /// Why a one-sequence bundle shows no Mean Depth figure, "measuring" while the run goes and "not measured (reason)"
+    /// after it. Nil where a figure shows and for a bundle of more than one sequence (DEPTH-ABSENT-NO-WORDS).
+    var meanDepthStatus: String?
+
     /// Clears all statistics (called when bundle is unloaded).
     public func clear() {
+        meanDepthStatus = nil
         hasMultipleSequenceAlignmentBundle = false
         msaNumberingMode = .both
         msaConsensusLowSupportThresholdPercent = 50
@@ -1278,8 +1283,12 @@ public struct AlignmentBundleSection: View {
 
             statRow("Chromosomes", value: "\(viewModel.chromosomeStats.count)")
 
-            if viewModel.chromosomeStats.count == 1, let depth = viewModel.chromosomeStats.first?.estimatedCoverage {
-                statRow("Mean Depth", value: String(format: "%.1fx", depth))
+            if viewModel.chromosomeStats.count == 1 {
+                if let depth = viewModel.chromosomeStats.first?.estimatedCoverage {
+                    statRow("Mean Depth", value: String(format: "%.1fx", depth))
+                } else if let status = viewModel.meanDepthStatus {
+                    statRow("Mean Depth", value: status)
+                }
             }
         }
     }

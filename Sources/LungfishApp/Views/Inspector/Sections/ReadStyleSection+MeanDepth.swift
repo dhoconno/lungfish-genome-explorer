@@ -62,8 +62,9 @@ extension ReadStyleSectionViewModel {
         return [alignmentURL.path, chromosome, "\(info.st_size)", modified, "\(info.st_ino)"].joined(separator: "\u{0}")
     }
 
-    /// A one-sequence bundle shows its mean depth. It is measured off the main thread, so none shows until it returns,
-    /// and none where it cannot be measured. `stats` gains the alignment file the figure is measured from, which the
+    /// A one-sequence bundle shows its mean depth. It is measured off the main thread, so the row reads "measuring" until
+    /// it returns, and "not measured (reason)" where it cannot be measured, for a CRAM, a BAM that is not found or a
+    /// samtools run that failed (DEPTH-ABSENT-NO-WORDS). `stats` gains the alignment file the figure is measured from, which the
     /// bundle's own resolver gives, so a BAM linked by an absolute path or found by its bookmark is the file measured
     /// (DEPTH-LINKED-BAM-NO-ROW). The run is kept in `meanDepthTask`: a new run cancels the earlier one, and a run that
     /// was cancelled shows nothing. A figure is measured once per unchanged file in a session: a load of a file measured
@@ -74,10 +75,14 @@ extension ReadStyleSectionViewModel {
         countedTrackIDs: Set<String>,
         in bundle: ReferenceBundle
     ) {
+        meanDepthStatus = nil
         guard stats.count == 1, let only = stats.first,
               let source = databases.first(where: { countedTrackIDs.contains($0.trackID) && !$0.db.chromosomeStats().isEmpty }),
-              let track = bundle.alignmentTrack(id: source.trackID),
-              let path = try? bundle.resolveAlignmentPath(track) else { return }
+              let track = bundle.alignmentTrack(id: source.trackID) else { return }
+        guard let path = try? bundle.resolveAlignmentPath(track), FileManager.default.fileExists(atPath: path) else {
+            meanDepthStatus = "not measured (BAM not found)"
+            return
+        }
         let alignmentURL = URL(fileURLWithPath: path)
         let chromosome = only.chromosome
         let key = Self.meanDepthKey(alignmentURL: alignmentURL, chromosome: chromosome)
@@ -89,13 +94,23 @@ extension ReadStyleSectionViewModel {
         meanDepthTask?.cancel()
         meanDepthTask = nil
         guard kept == nil else { return }
+        let fileType = alignmentURL.pathExtension.lowercased()
+        guard fileType == "bam" else {
+            meanDepthStatus = fileType == "cram" ? "not measured (CRAM)" : "not measured (not a BAM)"
+            return
+        }
+        meanDepthStatus = "measuring"
         let measure = Self.meanDepthMeasure
         meanDepthTask = Task { [weak self] in
-            guard let depth = await measure(alignmentURL, chromosome) else { return }
+            let measured = await measure(alignmentURL, chromosome)
             // A figure measured in full is kept even when its run was cancelled, so it is not measured again.
-            if let key { Self.keptMeanDepths[key] = depth }
-            guard !Task.isCancelled else { return }
-            guard let self else { return }
+            if let measured, let key { Self.keptMeanDepths[key] = measured }
+            guard !Task.isCancelled, let self else { return }
+            guard let depth = measured else {
+                self.meanDepthStatus = "not measured (samtools failed)"
+                return
+            }
+            self.meanDepthStatus = nil
             self.chromosomeStats = self.chromosomeStats.map {
                 $0.alignmentURL == alignmentURL && $0.chromosome == chromosome ? $0.withMeasuredMeanDepth(depth) : $0
             }
