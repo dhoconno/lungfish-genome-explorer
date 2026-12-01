@@ -92,6 +92,48 @@ extension ViewSwitchViewStateTests {
         XCTAssertFalse(inspector.openViewDiffersFromItsStart, "Reset View disables the item")
     }
 
+    /// The variant filters turn the item on while they differ from their defaults, as the annotation filters do, since
+    /// Reset View returns them too (VS-RESET-VARIANT-FILTERS-NO-ENABLE, the rule at the top of this file).
+    func testResetViewIsEnabledWhileAVariantFilterDiffersFromItsDefault() async throws {
+        let driver = ReferenceViewStateDriver(route: .reference)
+        let (fixture, _) = try await fixtures(for: driver)
+        let harness = try ViewSwitchWindowHarness()
+        defer { harness.close() }
+        harness.keepViews(in: loadedStore())
+        try await show(fixture, in: harness, driver: driver)
+        let inspector = harness.split.inspectorController!
+        let variants = inspector.viewModel.annotationSectionViewModel
+        variants.setAvailableVariantTypes(["INS", "SNP"]) // what a bundle with variants loads
+        XCTAssertFalse(inspector.openViewDiffersFromItsStart, "a first visit shows its starting view")
+
+        variants.variantFilterText = "rs1"
+        variants.notifyVariantFilterChanged()
+        XCTAssertTrue(inspector.openViewDiffersFromItsStart, "the variant filter text enables the item")
+        chooseResetView(in: harness)
+        XCTAssertEqual(variants.variantFilterText, "", "Reset View clears the variant filter text")
+        XCTAssertFalse(inspector.openViewDiffersFromItsStart, "Reset View disables the item")
+
+        variants.toggleVariantType("SNP") // hides one type
+        XCTAssertTrue(inspector.openViewDiffersFromItsStart, "a hidden variant type enables the item")
+        chooseResetView(in: harness)
+        XCTAssertEqual(variants.visibleVariantTypes, ["INS", "SNP"], "Reset View shows every variant type")
+        XCTAssertFalse(inspector.openViewDiffersFromItsStart, "Reset View disables the item")
+
+        variants.showVariants = false
+        variants.notifyVariantFilterChanged()
+        XCTAssertTrue(inspector.openViewDiffersFromItsStart, "hidden variants enable the item")
+        chooseResetView(in: harness)
+        XCTAssertTrue(variants.showVariants, "Reset View shows the variants")
+        XCTAssertFalse(inspector.openViewDiffersFromItsStart, "Reset View disables the item")
+
+        variants.hiddenVariantTrackIDs = ["track-1"]
+        variants.notifyVariantFilterChanged()
+        XCTAssertTrue(inspector.openViewDiffersFromItsStart, "a hidden variant track enables the item")
+        chooseResetView(in: harness)
+        XCTAssertTrue(variants.hiddenVariantTrackIDs.isEmpty, "Reset View shows every variant track")
+        XCTAssertFalse(inspector.openViewDiffersFromItsStart, "Reset View disables the item")
+    }
+
     /// Reset View returns the drawer's row and tab to the drawer's default, and the view kept after it holds no drawer
     /// entry, so the next visit's drawer is at the default too (VS-RESET-DRAWER).
     func testResetViewReturnsTheDrawerToItsDefaultNowAndAtTheNextVisit() async throws {
