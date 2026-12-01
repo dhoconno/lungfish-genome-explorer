@@ -92,7 +92,8 @@ extension ExecutorRunAdoption {
             try Task.checkCancellation()
             let counts: ExecutorCountsAdoptedSample.Counts
             if star {
-                counts = .star(try starSample(run, setID: set.manifest.id, setGenes: setGenes))
+                counts = .star(try starSample(
+                    run, setID: set.manifest.id, setGenes: setGenes, indexRecord: try indexRecordLine(run, storageRoot: storageRoot)))
             } else if umi {
                 counts = .umi(try umiSample(run, setID: set.manifest.id, setGenes: setGenes))
             } else {

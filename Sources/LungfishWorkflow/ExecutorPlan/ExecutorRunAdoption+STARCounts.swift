@@ -15,7 +15,7 @@ struct ExecutorSTARCountsSample: Sendable {
     let counts: [String: Int]
     /// Whether the plan maps read pairs, which makes the unit `pairs`, or single reads, which makes it `reads`.
     let paired: Bool
-    /// The counting step's lines in the record: the totals, the strand share and each `home` file left out.
+    /// The counting step's lines in the record: the totals, the strand share, each `home` file left out and the index record.
     let lines: [String: ParameterValue]
     /// The warning the import prints and the record keeps when the reads do not look unstranded.
     let warning: String?
@@ -115,7 +115,9 @@ extension ExecutorRunAdoption {
     /// One sample's table from its counting step's `home` outputs, read where the run returned them: `star-align`'s
     /// `ReadsPerGene.out.tab` for GeneCounts, or `featurecounts`' table and `.summary`. Each is refused in words when its
     /// shape is not the tool's or its genes are not the set's (BIO-COUNTING-GTF item 5).
-    static func starSample(_ run: ExecutorAdoptedCountsRun, setID: String, setGenes: [String]) throws -> ExecutorSTARCountsSample {
+    static func starSample(
+        _ run: ExecutorAdoptedCountsRun, setID: String, setGenes: [String], indexRecord: String
+    ) throws -> ExecutorSTARCountsSample {
         let sample = run.plan.sample.sampleName
         let stepID = starCountingStepIDs[run.route.tool] ?? run.route.tool
         guard !sample.isEmpty else {
@@ -163,7 +165,17 @@ extension ExecutorRunAdoption {
         let leftOut = run.homeOutputs.map(\.path).filter { !keptPaths.contains($0) }
         if !leftOut.isEmpty { lines[RNASeqImportFacts.filesLeftOutKey] = .array(leftOut.map { .string($0) }) }
         if let warning { lines["strandWarning"] = .string(warning) }
+        // The index record the route's key finds on this Mac, beside `index` (BULK-STAR-ADOPT-NAMES-NO-INDEX-RECORD).
+        lines["indexRecord"] = .string(indexRecord)
         return ExecutorSTARCountsSample(kept: kept, counts: counts, paired: paired, lines: lines, warning: warning)
+    }
+
+    /// The record line of the index that the run's route names by its `index` key, found in the storage root as the STARsolo
+    /// adopt records it, or `Not recorded on this Mac` when the route names no key or the Mac holds no record of it.
+    static func indexRecordLine(_ run: ExecutorAdoptedCountsRun, storageRoot: URL) throws -> String {
+        try run.route.settings["index"].map {
+            try STARIndexRecordStore(storageRoot: storageRoot).recordLine(setID: run.pipeline.referenceSet.id, key: $0)
+        } ?? "Not recorded on this Mac"
     }
 
     /// The record's lines of one GeneCounts table: the four `N_` totals of column 2, the column kept, and the strand share
