@@ -56,9 +56,7 @@ enum PrimerDesignManagedRuntime {
               let requirement = pack.toolRequirements.first(where: { $0.id == toolID }) else {
             throw Unavailable(message: "The selected primer design tool is unavailable.")
         }
-        let lock = try await CondaEnvironmentMutationLock.acquireCancellable(root: root, environment: requirement.environment) { message in
-            progress?(0.04, message)
-        }
+        let lock = try await acquireRunLease(root: root, leaseFallback: root, environment: requirement.environment, progress: progress)
         do {
             try Task.checkCancellation()
             await provider.invalidateVisibleStatusesCache()
@@ -70,6 +68,15 @@ enum PrimerDesignManagedRuntime {
         } catch {
             lock.release()
             throw error
+        }
+    }
+
+    /// The lease a run holds while it uses the environment. It sits in the conda root, beside the installers' lock.
+    static func acquireRunLease(
+        root: URL, leaseFallback: URL, environment: String, progress: Progress?
+    ) async throws -> CondaEnvironmentMutationLock {
+        try await CondaEnvironmentMutationLock.acquireCancellable(root: root, environment: environment) { message in
+            progress?(0.04, message)
         }
     }
 
