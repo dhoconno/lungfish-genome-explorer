@@ -130,6 +130,8 @@ public class AppDelegate: NSObject, NSApplicationDelegate,
     /// Set once the user has confirmed "Cancel Operations and Quit", for the re-run of that one Quit only: each pass
     /// of the gate sets it back, so after a Quit that did not go on the next Quit asks (QUIT-CONFIRM-FLAG-NEVER-RESET).
     private var hasConfirmedQuitWithRunningOperations = false
+    /// What the Quit sheets add while a Quit that is a log out, a restart or a shutdown waits on them (QUIT-LOGOUT-SENTENCE-ON-FOUR-SHEETS).
+    private var quitStoppedSentence: String?
     #if DEBUG
     /// Test seam: answers the quit-with-running-operations alert without UI.
     var testingQuitWithRunningOperationsAnswer: (@MainActor ([OperationCenter.Item]) async -> Bool)?
@@ -867,10 +869,26 @@ public class AppDelegate: NSObject, NSApplicationDelegate,
     public func applicationShouldTerminate(
         _ sender: NSApplication
     ) -> NSApplication.TerminateReply {
-        applicationShouldTerminate(freshQuit: { [weak sender] in sender?.terminate(nil) })
+        applicationShouldTerminate(
+            freshQuit: { [weak sender] in sender?.terminate(nil) }, quitEvent: NSAppleEventManager.shared().currentAppleEvent)
     }
 
-    static func quitStoppedSentence(for event: NSAppleEventDescriptor?) -> String? { nil }
+    /// The sentence a Quit sheet adds when its Quit is a log out, a restart or a shutdown, since the Quit answers the
+    /// system with a cancel and asks after (QUIT-LOGOUT-SENTENCE-ON-FOUR-SHEETS). The quit event holds the reason as
+    /// `kAEQuitReason`, a parameter by AERegistry.h and an attribute with some senders, so both are read.
+    static func quitStoppedSentence(for event: NSAppleEventDescriptor?) -> String? {
+        let key = AEKeyword(kAEQuitReason)
+        guard let event, let reason = (event.paramDescriptor(forKeyword: key) ?? event.attributeDescriptor(forKeyword: key))?.enumCodeValue
+        else { return nil }
+        let words: (noun: String, verb: String)
+        switch reason {
+        case kAEReallyLogOut: words = ("log out", "log out")
+        case kAERestart: words = ("restart", "restart")
+        case kAEShutDown: words = ("shutdown", "shut down")
+        default: return nil
+        }
+        return "Lungfish stopped the \(words.noun) to ask this, so \(words.verb) again after you answer."
+    }
 
     /// While a `.terminateLater` reply waits, AppKit ends the app on a second Quit and never asks the delegate (lane F2
     /// finding 5). So a Quit that must ask is cancelled with AppKit and asked about after this returns, every Quit is
@@ -879,8 +897,10 @@ public class AppDelegate: NSObject, NSApplicationDelegate,
         freshQuit: @escaping @MainActor () -> Void, quitEvent: NSAppleEventDescriptor? = nil
     ) -> NSApplication.TerminateReply {
         guard !isAskingBeforeQuit else { return .terminateCancel }
+        quitStoppedSentence = Self.quitStoppedSentence(for: quitEvent)
         let decision = applicationShouldTerminate(reply: { [weak self] shouldTerminate in
             self?.isAskingBeforeQuit = false
+            self?.quitStoppedSentence = nil
             guard shouldTerminate else { return }
             self?.isReenteringManualHaplotypeTermination = true
             defer { self?.isReenteringManualHaplotypeTermination = false }  // Only for this fresh Quit.
@@ -977,7 +997,8 @@ public class AppDelegate: NSObject, NSApplicationDelegate,
             Task { [weak self] in
                 guard let self else { return }
                 var allowed = await FASTQDrawerEditQuitConfirmation.mayQuit(
-                    unkept: unkeptDrawerEdits, hostProvider: { self.windowForFASTQDrawerQuitSheet(unkeptDrawerEdits) })
+                    unkept: unkeptDrawerEdits, stoppedSentence: self.quitStoppedSentence,
+                    hostProvider: { self.windowForFASTQDrawerQuitSheet(unkeptDrawerEdits) })
                 if allowed, !dirtyControllers.isEmpty {
                     allowed = await self.prepareForManualHaplotypeTermination(
                         controllers: { [weak self] in
@@ -1012,7 +1033,7 @@ public class AppDelegate: NSObject, NSApplicationDelegate,
         dontQuitButton.keyEquivalent = "\r"
         // The list follows OperationCenter while the sheet is open, so a run
         // that finishes meanwhile is no longer shown as running.
-        let live = LiveRunningOperationsAlert(alert: alert, kind: .quit) {
+        let live = LiveRunningOperationsAlert(alert: alert, kind: .quit, stoppedSentence: quitStoppedSentence) {
             BlastInFlightMonitor.shared.quitList()
         }
         defer { live.stop() }
@@ -1041,7 +1062,8 @@ public class AppDelegate: NSObject, NSApplicationDelegate,
             controller.mainSplitViewController?.invalidateDisplayRequest()
         }
         await ProjectTaskTerminationRegistry.cancelAndWait()
-        return await GenotypeEditQuitConfirmation.mayQuit(hostProvider: { self.windowForGenotypeQuitSheet() })
+        return await GenotypeEditQuitConfirmation.mayQuit(
+            stoppedSentence: quitStoppedSentence, hostProvider: { self.windowForGenotypeQuitSheet() })
     }
 
     private func prepareForManualHaplotypeTermination(
@@ -1180,7 +1202,7 @@ public class AppDelegate: NSObject, NSApplicationDelegate,
                 }
                 let resolution =
                     await controller.resolveManualHaplotypeTransition(
-                        .appQuit
+                        .appQuit, stoppedSentence: quitStoppedSentence
                     )
                 if resolution.isCancelled {
                     controller.cancelManualHaplotypeTransitionCommit(

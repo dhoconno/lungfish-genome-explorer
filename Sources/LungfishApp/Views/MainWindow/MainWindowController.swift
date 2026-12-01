@@ -643,7 +643,8 @@ public class MainWindowController: NSWindowController, NSMenuItemValidation {
 
     func resolveManualHaplotypeTransition(
         _ transition:
-            GenotypeManualHaplotypeDraftCoordinator.Transition
+            GenotypeManualHaplotypeDraftCoordinator.Transition,
+        stoppedSentence: String? = nil
     ) async -> ManualHaplotypeTransitionResolution {
         if let manualHaplotypeTransitionDecisionOverride {
             let revisionToken =
@@ -672,7 +673,7 @@ public class MainWindowController: NSWindowController, NSMenuItemValidation {
         }
         return .controller(
             await controller.resolveManualHaplotypeTransition(
-                transition
+                transition, stoppedSentence: stoppedSentence
             )
         )
     }

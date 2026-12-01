@@ -66,6 +66,8 @@ final class LiveRunningOperationsAlert {
     let alert: NSAlert
     private let kind: RunningOperationsWarning.Kind
     private let source: () -> [OperationCenter.Item]
+    /// Said last on the sheet of a Quit that stopped a log out, a restart or a shutdown.
+    private let stoppedSentence: String?
     private var subscription: AnyCancellable?
 
     /// The operations still running, as last shown.
@@ -75,11 +77,13 @@ final class LiveRunningOperationsAlert {
         alert: NSAlert,
         kind: RunningOperationsWarning.Kind,
         center: OperationCenter = .shared,
+        stoppedSentence: String? = nil,
         operations: @escaping () -> [OperationCenter.Item]
     ) {
         self.alert = alert
         self.kind = kind
         self.source = operations
+        self.stoppedSentence = stoppedSentence
         refresh()
         subscription = center.changes.sink { [weak self] _ in
             MainActor.assumeIsolated { self?.refresh() }
@@ -119,6 +123,7 @@ final class LiveRunningOperationsAlert {
             }
             confirmButton?.hasDestructiveAction = true
         }
+        if let stoppedSentence { alert.informativeText += "\n\n" + stoppedSentence }
         alert.layout()
     }
 }

@@ -35,23 +35,23 @@ enum GenotypeEditQuitConfirmation {
     /// Whether Quit may go on. It is `true` at once when no annotation edit is unsaved, and otherwise it is the person's
     /// answer to the sheet. `hostProvider` brings a window into view to hold the sheet, and is called once, only when
     /// an edit waits.
-    static func mayQuit(hostProvider: @MainActor () -> NSWindow?) async -> Bool {
+    static func mayQuit(stoppedSentence: String? = nil, hostProvider: @MainActor () -> NSWindow?) async -> Bool {
         guard GenotypeResultViewController.isSavingAnnotationEdits else { return true }
         #if DEBUG
         if let answer = testingAnswer {
             return await answer()
         }
         #endif
-        return await presentSheet(hostProvider: hostProvider)
+        return await presentSheet(stoppedSentence: stoppedSentence, hostProvider: hostProvider)
     }
 
     /// The sheet, built and not shown. Only `Don't Quit` answers Return. `NSAlert` gives Return to the first button it
     /// is given, so `Quit Anyway` lets go of it, and a stray Return cannot discard a person's edit.
-    static func makeAlert() -> NSAlert {
+    static func makeAlert(stoppedSentence: String? = nil) -> NSAlert {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = message
-        alert.informativeText = advice
+        alert.informativeText = advice + (stoppedSentence.map { "\n\n" + $0 } ?? "")
         let quitButton = alert.addButton(withTitle: quitButtonTitle)
         quitButton.hasDestructiveAction = true
         quitButton.keyEquivalent = ""
@@ -61,7 +61,7 @@ enum GenotypeEditQuitConfirmation {
         return alert
     }
 
-    private static func presentSheet(hostProvider: @MainActor () -> NSWindow?) async -> Bool {
+    private static func presentSheet(stoppedSentence: String?, hostProvider: @MainActor () -> NSWindow?) async -> Bool {
         // The provider runs first, and even when a project window exists, so a hidden or miniaturized host is in view
         // before the sheet goes on it (QUIT-SHEET-UNSEEN). The project rules forbid app-modal runModal, so with no
         // window at all the person cannot be asked: Quit does not go on, the edit stays, and the Dock icon marks it.
@@ -74,7 +74,7 @@ enum GenotypeEditQuitConfirmation {
             return await answer(window)
         }
         #endif
-        return await makeAlert().beginSheetModal(for: window) == .alertFirstButtonReturn
+        return await makeAlert(stoppedSentence: stoppedSentence).beginSheetModal(for: window) == .alertFirstButtonReturn
     }
 }
 

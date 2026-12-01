@@ -8476,7 +8476,7 @@ public final class GenotypeResultViewController: NSViewController, NSMenuItemVal
                 return await manualHaplotypeDraftDecisionProvider(transition)
             }
             return await presentManualHaplotypeDraftDecision(
-                for: transition
+                for: transition, stoppedSentence: stoppedSentence
             )
         }
     }
@@ -8548,7 +8548,8 @@ public final class GenotypeResultViewController: NSViewController, NSMenuItemVal
     }
 
     private func presentManualHaplotypeDraftDecision(
-        for transition: GenotypeManualHaplotypeDraftCoordinator.Transition
+        for transition: GenotypeManualHaplotypeDraftCoordinator.Transition,
+        stoppedSentence: String? = nil
     ) async -> GenotypeManualHaplotypeDraftDecision {
         // Reached only when no `manualHaplotypeDraftDecisionProvider` is
         // installed. The sheet goes through `manualHaplotypeDraftAlertPresenter`,
@@ -8561,6 +8562,7 @@ public final class GenotypeResultViewController: NSViewController, NSMenuItemVal
         alert.messageText = "Save Haplotype Assignment Changes?"
         alert.informativeText =
             "The requested \(transition.rawValue) change will close the current sample editor."
+            + (stoppedSentence.map { "\n\n" + $0 } ?? "")
         alert.alertStyle = .warning
         alert.addButton(withTitle: "Save")
         alert.addButton(withTitle: "Discard Changes")

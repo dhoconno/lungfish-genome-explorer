@@ -38,9 +38,11 @@ enum FASTQDrawerEditQuitConfirmation {
     /// Whether Quit may go on. It is `true` at once when every waiting edit was saved, and otherwise it is the person's
     /// answer to the sheet. `hostProvider` brings a window into view to hold the sheet, and is called once, only when
     /// an edit was not saved. With no window at all Quit does not go on, the edit stays, and the Dock icon marks it.
-    static func mayQuit(unkept: [UnkeptFASTQDrawerEdit], hostProvider: @MainActor () -> NSWindow?) async -> Bool {
+    static func mayQuit(
+        unkept: [UnkeptFASTQDrawerEdit], stoppedSentence: String? = nil, hostProvider: @MainActor () -> NSWindow?
+    ) async -> Bool {
         guard !unkept.isEmpty else { return true }
-        let alert = makeAlert(unkept: unkept)
+        let alert = makeAlert(unkept: unkept, stoppedSentence: stoppedSentence)
         #if DEBUG
         if let answer = testingSheetAnswer {
             return await answer(alert, unkept)
@@ -55,11 +57,11 @@ enum FASTQDrawerEditQuitConfirmation {
 
     /// The sheet, built and not shown. Only Don't Quit answers Return, as in the genotype Quit sheet, so a stray Return
     /// cannot discard the edit.
-    static func makeAlert(unkept: [UnkeptFASTQDrawerEdit]) -> NSAlert {
+    static func makeAlert(unkept: [UnkeptFASTQDrawerEdit], stoppedSentence: String? = nil) -> NSAlert {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = message(for: unkept)
-        alert.informativeText = advice(for: unkept)
+        alert.informativeText = advice(for: unkept) + (stoppedSentence.map { "\n\n" + $0 } ?? "")
         let quitButton = alert.addButton(withTitle: GenotypeEditQuitConfirmation.quitButtonTitle)
         quitButton.hasDestructiveAction = true
         quitButton.keyEquivalent = ""
