@@ -186,10 +186,10 @@ extension BuildDbCommand {
                 try writer.write(focused, to: outputURL)
             } else {
                 let sidecarURL = ProvenanceRecorder.fileSidecarURL(for: outputURL)
-                guard mayReplaceProvenance(ProvenanceRecorder.loadEnvelope(fromSidecar: sidecarURL), tool: tool) else {
-                    continue
-                }
-                try writer.write(focused, toSidecar: sidecarURL)
+                let existing = ProvenanceRecorder.loadEnvelope(fromSidecar: sidecarURL)
+                guard mayReplaceProvenance(existing, tool: tool) else { continue }
+                // A database record that names the earlier cleanup which deleted `top/` keeps it (X5-3).
+                try writer.write(AffectedResults.carryingTheLegacyCleanup(of: existing, into: focused), toSidecar: sidecarURL)
             }
         }
         return envelope

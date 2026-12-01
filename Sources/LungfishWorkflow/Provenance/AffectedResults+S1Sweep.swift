@@ -369,12 +369,51 @@ extension AffectedResults {
     /// The rows of ``AffectedResultKind/taxTriageLegacyCleanup`` that a batch of the old serial runner shows. Such a batch
     /// keeps the root `TaxTriage Serial Batch`, which build-db leaves alone, so only the record beside its database names a
     /// rebuild. When that record is a build-db run that ran the command's own cleanup, its rows hold that record's build,
-    /// since a rebuild since TT-m1 keeps `top/` (TT-LEGACY-SERIAL-ROOT-NO-ROW). Any other root reads nothing here.
+    /// since a rebuild since TT-m1 keeps `top/` (TT-LEGACY-SERIAL-ROOT-NO-ROW). A later rebuild carries that run as a step
+    /// (``carryingTheLegacyCleanup(of:into:)``), whose build the rows hold instead. Any other root reads nothing here.
     static func rowsOfTheLegacyCleanup(underSerialBatch envelope: ProvenanceEnvelope, database: URL) -> [AffectedResultRow] {
         guard envelope.workflowName.trimmingCharacters(in: .whitespacesAndNewlines) == RecordName.taxTriageSerialBatch,
               let record = ProvenanceRecorder.loadEnvelope(fromSidecar: ProvenanceRecorder.fileSidecarURL(for: database)),
-              record.workflowName.trimmingCharacters(in: .whitespacesAndNewlines) == RecordName.buildDbTaxTriage,
-              ranTheLegacyTaxTriageCleanup(record) else { return [] }
-        return rows(for: record, kind: .taxTriageLegacyCleanup)
+              let earlier = legacyCleanupRun(in: record) else { return [] }
+        return rows(for: earlier, kind: .taxTriageLegacyCleanup)
+    }
+
+    /// The step with which a rebuild keeps the earlier build-db run whose own cleanup deleted `top/` (lane X5-3).
+    static let legacyCleanupCarriedStep = "lungfish build-db taxtriage earlier cleanup"
+
+    /// The build-db run whose cleanup deleted `top/`, as a record of its own build: `record` when it is a build-db record
+    /// that ran that cleanup, or the run a later rebuild carried in it as ``legacyCleanupCarriedStep``.
+    static func legacyCleanupRun(in record: ProvenanceEnvelope) -> ProvenanceEnvelope? {
+        guard record.workflowName.trimmingCharacters(in: .whitespacesAndNewlines) == RecordName.buildDbTaxTriage else {
+            return nil
+        }
+        guard let carried = record.steps.first(where: { $0.toolName == legacyCleanupCarriedStep }) else {
+            return ranTheLegacyTaxTriageCleanup(record) ? record : nil
+        }
+        guard let identity = carried.runtimeIdentity else { return nil }
+        var earlier = record
+        earlier.runtimeIdentity = identity
+        earlier.legacyRun = nil
+        earlier.steps = []
+        return earlier
+    }
+
+    /// `envelope`, the record build-db writes over `existing`, with the earlier run whose cleanup deleted `top/` as its
+    /// first step, when `existing` ran it at a build TT-LEGACY-CLEANUP-REMOVES-TOP holds or carries it. Build-db writes over
+    /// its own earlier record (`BuildDbCommand+Provenance.swift:203-206`), so without the step the row went at the first
+    /// rebuild, though `top/` stays gone (AFFECTED-SERIAL-CLEANUP-ROW-LOST-ON-REBUILD). Any other record is left as it is.
+    public static func carryingTheLegacyCleanup(
+        of existing: ProvenanceEnvelope?, into envelope: ProvenanceEnvelope
+    ) -> ProvenanceEnvelope {
+        guard let existing, envelope.workflowName == existing.workflowName,
+              let earlier = legacyCleanupRun(in: existing),
+              !rows(for: earlier, kind: .taxTriageLegacyCleanup).isEmpty else { return envelope }
+        let step = existing.steps.first { $0.toolName == legacyCleanupCarriedStep } ?? ProvenanceStep(
+            toolName: legacyCleanupCarriedStep, toolVersion: existing.runtimeIdentity.appVersion ?? "unknown",
+            argv: existing.argv, runtimeIdentity: existing.runtimeIdentity
+        )
+        var carried = envelope
+        carried.steps = [step] + envelope.steps.filter { $0.toolName != legacyCleanupCarriedStep }
+        return carried
     }
 }
