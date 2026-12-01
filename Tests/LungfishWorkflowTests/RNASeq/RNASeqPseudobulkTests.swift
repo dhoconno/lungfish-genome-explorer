@@ -181,9 +181,9 @@ extension RNASeqPseudobulkTests {
         let most = try sum(result, try labels(labellingOfDonorB: 60, "labels-b60.tsv"))
         let mostCells = RNASeqPseudobulk.Unlabelled(sample: "donorB", cells: 140, umis: try umis(after: 60))
         XCTAssertEqual(most.unlabelled, [mostCells])
-        XCTAssertEqual(most.warnings, [RNASeqPseudobulk.unlabelledWords(mostCells)],
+        XCTAssertEqual(most.warnings, [RNASeqPseudobulk.unlabelledMostlyWords(mostCells)],
                        "140 of donorB's 200 cells is half or more of the sample, though 140 of the result's 400 is under half")
-        XCTAssertTrue(most.notes.contains(RNASeqPseudobulk.unlabelledWords(mostCells)), "\(most.notes)")
+        XCTAssertTrue(most.notes.contains(RNASeqPseudobulk.unlabelledMostlyWords(mostCells)), "\(most.notes)")
         let few = try sum(result, try labels(labellingOfDonorB: 150, "labels-b150.tsv"))
         let fewCells = RNASeqPseudobulk.Unlabelled(sample: "donorB", cells: 50, umis: try umis(after: 150))
         XCTAssertEqual(few.unlabelled, [fewCells])

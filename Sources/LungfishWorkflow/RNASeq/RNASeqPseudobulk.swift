@@ -47,10 +47,9 @@ public enum RNASeqPseudobulk {
         /// The notes that log at warning, in the order of `notes`. A group left out always does. The cells with no label of a sample do
         /// when they are half or more of its cells, which a table made for other barcodes leaves, and inform otherwise.
         public var warnings: [String] {
-            dropped.map(RNASeqPseudobulk.droppedWords) + unlabelled.filter { cells in
-                let held = (kept + dropped).filter { $0.sample == cells.sample }.reduce(0) { $0 + $1.cells }
-                return cells.cells * 2 >= held + cells.cells
-            }.map(RNASeqPseudobulk.unlabelledWords)
+            dropped.map(RNASeqPseudobulk.droppedWords) + unlabelled.filter {
+                RNASeqPseudobulk.isMostlyUnlabelled($0, kept: kept, dropped: dropped)
+            }.map(RNASeqPseudobulk.unlabelledMostlyWords)
         }
         public var facts: [String: ParameterValue]
         public var resultManifestSHA256: String
@@ -64,6 +63,25 @@ public enum RNASeqPseudobulk {
     public static func unlabelledWords(_ cells: Unlabelled) -> String {
         cells.cells == 1 ? "1 cell of sample \(cells.sample) has no label and is left out."
             : "\(cells.cells) cells of sample \(cells.sample) have no label and are left out."
+    }
+
+    /// Whether the cells with no label are half or more of their sample's cells, which a table made for other barcodes leaves.
+    static func isMostlyUnlabelled(_ cells: Unlabelled, kept: [Group], dropped: [Group]) -> Bool {
+        let held = (kept + dropped).filter { $0.sample == cells.sample }.reduce(0) { $0 + $1.cells }
+        return cells.cells * 2 >= held + cells.cells
+    }
+
+    /// The note of cells with no label that are half or more of their sample's cells. It adds the likely reason and a step
+    /// to ``unlabelledWords(_:)`` (PSEUDOBULK-UNLABELLED-NOTE-NO-STEP).
+    public static func unlabelledMostlyWords(_ cells: Unlabelled) -> String {
+        unlabelledWords(cells) + " That is half or more of its cells, so the table may have been made for other barcodes. "
+            + "Check that it was made for this result and that its barcodes are written as the result's are, "
+            + "a STARsolo barcode bare and a 10x barcode ending in -1."
+    }
+
+    /// The note of `cells`, with the reason and the step when they are half or more of their sample's cells.
+    static func unlabelledNote(_ cells: Unlabelled, kept: [Group], dropped: [Group]) -> String {
+        isMostlyUnlabelled(cells, kept: kept, dropped: dropped) ? unlabelledMostlyWords(cells) : unlabelledWords(cells)
     }
 
     /// The column id of a group.

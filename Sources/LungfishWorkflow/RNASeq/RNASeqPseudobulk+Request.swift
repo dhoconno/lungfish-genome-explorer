@@ -60,14 +60,16 @@ extension RNASeqPseudobulk {
             "groupsKept": .array(summed.kept.map { fact($0) }),
             "groupsLeftOut": .array(summed.dropped.map { fact($0, words: droppedWords($0)) }),
             "cellsWithNoLabel": .array(summed.unlabelled.map {
-                .dictionary(["sample": .string($0.sample), "cells": .integer($0.cells), "umis": .integer(Int($0.umis)), "words": .string(unlabelledWords($0))])
+                .dictionary(["sample": .string($0.sample), "cells": .integer($0.cells), "umis": .integer(Int($0.umis)),
+                             "words": .string(unlabelledNote($0, kept: summed.kept, dropped: summed.dropped))])
             }),
             "geneExpressionFeatures": .integer(summed.geneIDs.count),
             "featureTypesLeftOut": .dictionary(summed.otherTypes.mapValues { .integer($0) }),
         ]
         return Outcome(
             request: request, kept: summed.kept, dropped: summed.dropped, unlabelled: summed.unlabelled,
-            notes: summed.dropped.map(droppedWords) + summed.unlabelled.map(unlabelledWords), facts: facts,
+            notes: summed.dropped.map(droppedWords) + summed.unlabelled.map { unlabelledNote($0, kept: summed.kept, dropped: summed.dropped) },
+            facts: facts,
             resultManifestSHA256: manifestSHA, labelTableSHA256: labelSHA)
     }
 }
