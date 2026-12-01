@@ -42,12 +42,20 @@ struct PlanRunner {
         searchFolders = folders
     }
 
-    /// The manifest's first `java` as a tool record when the plan pins a BBTools wrapper, else none (SWIFT Q-K4-3).
+    /// The programs the run starts that no step names as its tool. The manifest's first `java` as a tool record when the plan
+    /// pins a BBTools wrapper (SWIFT Q-K4-3), and the decompressor each UMI layout check reads through, once for each path
+    /// (UMI-CHECK-DECOMPRESSOR-BY-NAME).
     static func runtimes(of prepared: PreparedRun) -> [ExecutorToolRecord] {
+        var runtimes: [ExecutorToolRecord] = []
         let pinned = Array(prepared.tools.values) + Array(prepared.storageTools.values)
-        guard pinned.contains(where: { $0.id.hasSuffix(".sh") }),
-              let java = prepared.manifest.tools.first(where: { $0.id == "java" }) else { return [] }
-        return [ExecutorToolRecord(id: java.id, version: java.version, build: java.build, path: java.path)]
+        if pinned.contains(where: { $0.id.hasSuffix(".sh") }), let java = prepared.manifest.tools.first(where: { $0.id == "java" }) {
+            runtimes.append(ExecutorToolRecord(id: java.id, version: java.version, build: java.build, path: java.path))
+        }
+        for step in prepared.plan.steps {
+            guard let tool = checkDecompressor(of: step, in: prepared), !runtimes.contains(where: { $0.path == tool.path }) else { continue }
+            runtimes.append(ExecutorToolRecord(id: tool.id, version: tool.version, build: tool.build, path: tool.path))
+        }
+        return runtimes
     }
 
     /// Whether the executor runs `step` by the plan's argv. An `interleave` step with an argv (paired to interleaved)
@@ -172,6 +180,10 @@ struct PlanRunner {
         var environment = ["PATH": searchPath, "TMPDIR": workRoot + "/tmp", "HOME": workRoot + "/home"]
         for variable in step.environment {
             environment[variable.name] = variable.value
+        }
+        // A UMI layout check reads through the pinned path of its decompressor, never the first file of that name on the PATH.
+        if let decompressor = Self.checkDecompressor(of: step, in: prepared) {
+            environment[Self.decompressorVariable] = decompressor.path
         }
         var record = ExecutorStepRecord(
             id: step.id, kind: step.kind,

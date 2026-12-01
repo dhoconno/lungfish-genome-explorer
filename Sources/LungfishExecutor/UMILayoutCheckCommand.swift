@@ -16,7 +16,8 @@ import Darwin
 #endif
 
 /// `lungfish-executor umi-layout-check`, run by a `tool` step the plan pins to its own executor build. It parses the argv
-/// into ``UMILayoutCheck/Arguments``, finds the decompressor the argv names by its pinned id on the step's `PATH`, reads
+/// into ``UMILayoutCheck/Arguments``, takes the decompressor the argv names by its pinned id from the absolute path that
+/// `run --plan` gives it in ``PlanRunner/decompressorVariable`` (a check started by hand finds the id on its `PATH`), reads
 /// the pairs through ``ExecutorChildLauncher`` on a reader thread, as `read-fastq` does, and writes
 /// ``UMILayoutCheck/Report`` as the step's `home` file. The rule lives in `UMILayoutCheck` alone. Its words go to standard
 /// error, so a failed step's record carries them. A pass or a warning exits 0, a failure `failed`, a signal
@@ -53,7 +54,10 @@ enum UMILayoutCheckCommand {
             RunCommand.say("lungfish-executor: \(message)\n\(UMILayoutCheck.usage)")
             return ExecutorExitCode.usage
         }
-        guard let decompressor = program(named: check.decompressor, path: ProcessInfo.processInfo.environment["PATH"]) else {
+        let environment = ProcessInfo.processInfo.environment
+        // `run --plan` gives the pinned absolute path. A check started by hand has none and finds the id on its PATH.
+        let pinned = environment[PlanRunner.decompressorVariable].flatMap { $0.hasPrefix("/") ? $0 : nil }
+        guard let decompressor = pinned ?? program(named: check.decompressor, path: environment["PATH"]) else {
             RunCommand.say("UMI layout check failed: the decompressor \(check.decompressor), which the plan pins, is not on the "
                 + "step's PATH. This sample gets no UMI counts.\n")
             return ExecutorExitCode.failed

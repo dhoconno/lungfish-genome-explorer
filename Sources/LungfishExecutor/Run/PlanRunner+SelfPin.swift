@@ -25,6 +25,17 @@ extension PlanRunner {
         step.kind == .tool && step.tool?.id == executorToolID
     }
 
+    /// The variable that gives a self-pinned UMI layout check the absolute path of its decompressor, the manifest's tool that
+    /// the plan pins under the id the check's argv names (UMI-CHECK-DECOMPRESSOR-BY-NAME). The check never looks the id up on
+    /// the `PATH`, where another program of that name may come first.
+    static let decompressorVariable = "LUNGFISH_UMI_DECOMPRESSOR"
+
+    /// The manifest's tool that the self-pinned `step` reads gzip through, or nil for any other step.
+    static func checkDecompressor(of step: PlanStep, in prepared: PreparedRun) -> ImageTool? {
+        guard runsExecutor(step), let check = try? UMILayoutCheck.Arguments(argv: step.arguments) else { return nil }
+        return prepared.plan.tools.first { $0.id == check.decompressor }.flatMap { prepared.manifest.tool(matching: $0) }
+    }
+
     /// The program the executor runs itself by, or nil when `argv[0]` holds no path.
     static func runningExecutorProgram() -> String? {
         #if os(Linux)
