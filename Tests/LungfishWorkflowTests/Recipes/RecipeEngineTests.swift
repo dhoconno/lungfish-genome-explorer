@@ -141,7 +141,7 @@ final class RecipeEngineTests: XCTestCase {
                 [
                     RecipeLogicalComponent(
                         typeID: "fastp-dedup",
-                        displayName: "PCR Duplicate Removal"
+                        displayName: "PCR Duplicate Removal (\(FastpDedupKeeperRecordTests.keeperWords))"
                     ),
                     RecipeLogicalComponent(
                         typeID: "fastp-trim",
@@ -168,7 +168,10 @@ final class RecipeEngineTests: XCTestCase {
         XCTAssertEqual(
             components,
             [
-                RecipeLogicalComponent(typeID: "fastp-dedup", displayName: "VSP2 duplicate removal"),
+                RecipeLogicalComponent(
+                    typeID: "fastp-dedup",
+                    displayName: "VSP2 duplicate removal (\(FastpDedupKeeperRecordTests.keeperWords))"
+                ),
                 RecipeLogicalComponent(typeID: "fastp-trim", displayName: "VSP2 adapter trimming"),
             ]
         )

@@ -341,7 +341,7 @@ final class FASTQBatchImporterRecipeIntegrationTests: XCTestCase {
             .array([
                 .dictionary([
                     "typeID": .string("fastp-dedup"),
-                    "displayName": .string("Remove duplicate reads"),
+                    "displayName": .string("Remove duplicate reads (\(FastpDedupKeeperRecordTests.keeperWords))"),
                 ]),
                 .dictionary([
                     "typeID": .string("fastp-trim"),
