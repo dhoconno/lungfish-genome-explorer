@@ -34,6 +34,13 @@ public struct FastpDedupStep: FastpFusible {
     /// What a dedup step run alone adds, so that it removes duplicates and nothing else.
     public static let dedupOnlyArgs = ["-A", "-G", "-Q", "-L"]
 
+    /// What a recorded fused step says of the copy `--dedup` keeps. fastp keeps the first copy of each duplicate in the
+    /// order it reads the pairs, so which copy survives moves with that order. The engine reads the pairs in the order
+    /// they were stored in, since the staging of lane FASTQ-TRIM-RECIPE was not taken (row FASTP-DEDUP-KEEPER, ruling
+    /// ARCH-BIO-RECIPE-TRIM item 11).
+    public static let keeperWords = "keeps the first copy of each duplicate in the order fastp reads the pairs, "
+        + "which is the order the reads were stored in"
+
     // MARK: - Execute
 
     public func execute(input: StepInput, context: StepContext) async throws -> StepOutput {

@@ -148,7 +148,7 @@ public final class RecipeEngine: Sendable {
                 var fusionLabels = [step.label ?? type(of: executor).displayName]
                 var fusionComponents = [RecipeLogicalComponent(
                     typeID: type(of: executor).typeID,
-                    displayName: step.label ?? type(of: executor).displayName
+                    displayName: Self.componentName(of: executor, step: step)
                 )]
                 var j = i + 1
 
@@ -163,7 +163,7 @@ public final class RecipeEngine: Sendable {
                     fusionLabels.append(nextStep.label ?? type(of: nextExecutor).displayName)
                     fusionComponents.append(RecipeLogicalComponent(
                         typeID: type(of: nextExecutor).typeID,
-                        displayName: nextStep.label ?? type(of: nextExecutor).displayName
+                        displayName: Self.componentName(of: nextExecutor, step: nextStep)
                     ))
                     j += 1
                 }
@@ -199,6 +199,14 @@ public final class RecipeEngine: Sendable {
         }
 
         return plan
+    }
+
+    /// The name a fused step's record gives one component: its label, and for the dedup the copy fastp keeps, since the
+    /// reads that survive move with the order fastp reads the pairs (row FASTP-DEDUP-KEEPER). The step's own name stays
+    /// the labels joined.
+    private static func componentName(of executor: any RecipeStepExecutor, step: RecipeStep) -> String {
+        let name = step.label ?? type(of: executor).displayName
+        return executor is FastpDedupStep ? "\(name) (\(FastpDedupStep.keeperWords))" : name
     }
 
     /// Number of physical tool steps exposed through recipe progress reporting.
