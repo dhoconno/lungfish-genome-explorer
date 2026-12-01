@@ -6,6 +6,7 @@
 // EXTRACT-ANNOTATIONS-CLI-GTF-PARTS-NO-WORD (backlog-zero 2026-11-29, lane X2-4).
 
 import ArgumentParser
+import SQLite3
 import XCTest
 @testable import LungfishCLI
 @testable import LungfishCore
@@ -69,10 +70,13 @@ final class BundleExtractAnnotationsBasesBlocksAndPartsTests: XCTestCase {
     private func assertTheBadBlockIsRefused(
         sizes: String, starts: String, blockWords: String, file: StaticString = #filePath, line: UInt = #line
     ) async throws {
+        // The import refuses a block that starts below 0 or has a size below 0 (ANNOTATION-RECORD-NEGATIVE-SPAN-TRAP), so the row is
+        // imported with good blocks and its block lists are rewritten in the database, the way a track attached before that fix holds it.
         let source = try makeBundle(sequence: String(repeating: "A", count: 500), rows: [
             ["chr1", "100", "400", "goodGene", "0", "+", "100", "400", "0", "1", "300,", "0,", "gene", "ID=goodGene"],
-            ["chr1", "100", "400", "badGene", "0", "+", "100", "400", "0", "2", sizes, starts, "gene", "ID=badGene"],
+            ["chr1", "100", "400", "badGene", "0", "+", "100", "400", "0", "2", "100,100", "0,200", "gene", "ID=badGene"],
         ])
+        try storeBlocks(sizes: sizes, starts: starts, ofFeature: "badGene", in: source.appendingPathComponent("annotations/genes.db"))
         let output = root.appendingPathComponent("genes.lungfishref", isDirectory: true)
         let command = try BundleExtractAnnotationsSubcommand.parse([
             "--bundle", source.path, "--track", "genes", "--feature-type", "gene",
@@ -90,6 +94,18 @@ final class BundleExtractAnnotationsBasesBlocksAndPartsTests: XCTestCase {
         XCTAssertTrue(printed.contains("Its block 2 has a negative start or size (\(blockWords), counted from the feature's start)."), printed, file: file, line: line)
         XCTAssertFalse(printed.contains("goodGene"), "only the feature with the bad block is named", file: file, line: line)
         XCTAssertFalse(FileManager.default.fileExists(atPath: output.path), "no bundle is written", file: file, line: line)
+    }
+
+    /// Rewrites the block lists of one stored row, so the database holds a row that an import from before the refusal stored.
+    private func storeBlocks(
+        sizes: String, starts: String, ofFeature name: String, in database: URL, file: StaticString = #filePath, line: UInt = #line
+    ) throws {
+        var connection: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(database.path, &connection), SQLITE_OK, file: file, line: line)
+        defer { sqlite3_close(connection) }
+        let update = "UPDATE annotations SET block_sizes = '\(sizes)', block_starts = '\(starts)' WHERE name = '\(name)'"
+        XCTAssertEqual(sqlite3_exec(connection, update, nil, nil, nil), SQLITE_OK, file: file, line: line)
+        XCTAssertEqual(sqlite3_changes(connection), 1, "one row holds the bad blocks", file: file, line: line)
     }
 
     // MARK: - EXTRACT-ANNOTATIONS-CLI-GTF-PARTS-NO-WORD
