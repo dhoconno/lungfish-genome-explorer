@@ -59,6 +59,9 @@ extension RNASeqCommand {
         @OptionGroup var globalOptions: GlobalOptions
 
         func validate() throws {
+            guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                throw ValidationError("--name cannot be empty or only spaces. Give the result a name, or leave --name out to use \"RNA-seq counts\".")
+            }
             try planOptions.check(project: project, bundles: bundles, threads: globalOptions.threads)
             guard decoys == "genome" || decoys == "none" else { throw ValidationError("--decoys is genome or none, not \(decoys).") }
             if let chain = planOptions.chain, chain.star != nil, k != 31 || decoys != "genome" {
