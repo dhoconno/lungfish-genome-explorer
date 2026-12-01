@@ -28,6 +28,16 @@ package enum UMIPlanSubmit {
             throw STARPlanError("The job asks for \(cpus ?? 0) CPUs and its plan runs STAR with --runThreadN \(made.threads). "
                 + "Write the plan with the CPUs the job asks for.")
         }
+        // The fit was measured on an index of STARIndexPlan's --genomeSAsparseD, and an index of another sparseness holds a
+        // suffix array of another size, so the person's figures stand in for the fit's, as in a STAR plan (UMI-PLAN-SPARSENESS-FIT).
+        let sparse = made.index.genomeSAsparseD
+        if sparse != STARIndexPlan.genomeSAsparseD, STARPlanSubmit.measured[manifest.assembly.name] != nil, memoryMiB == nil || diskGiB == nil {
+            let missing = [("--request-memory-mib", memoryMiB == nil), ("--request-disk-gib", diskGiB == nil)].filter(\.1).map(\.0)
+            throw STARPlanError("LGE has no measured figures for STAR on an index built with --genomeSAsparseD \(sparse), since its "
+                + "measured jobs read an index built with --genomeSAsparseD \(STARIndexPlan.genomeSAsparseD) and an index of another "
+                + "sparseness holds a suffix array of another size, so it cannot size a UMI job. A UMI job's memory must hold STAR's "
+                + "peak on the index, \(bufferWords(threads: made.threads)). Give \(missing.joined(separator: ", ")).")
+        }
         let fit = STARPlanSubmit.measured[manifest.assembly.name]
         guard fit != nil || (memoryMiB != nil && cpus != nil && diskGiB != nil) else {
             let missing = [("--request-memory-mib", memoryMiB == nil), ("--request-cpus", cpus == nil), ("--request-disk-gib", diskGiB == nil)]
