@@ -95,8 +95,9 @@ extension AnnotationDatabaseRecord {
 
         // Build intervals from BED12 block data if available. A row an import stored before it refused negative spans
         // reads clamped, since `AnnotationInterval.init` stops the process on a start below 0 or an end before the start:
-        // the span starts at 0 or later and ends at its start or later, and a block list with a block that starts below 0
-        // or has a size below 0 reads as the span, as a short list does (ANNOTATION-RECORD-NEGATIVE-SPAN-TRAP).
+        // the span starts at 0 or later and ends at its start or later, and in a block list with a block that starts
+        // below 0 or has a size below 0 each block reads cut at 0 and a block left empty is dropped, so no base the row
+        // does not name reads as part of the feature (ANNOTATION-RECORD-NEGATIVE-SPAN-TRAP).
         let spanStart = max(0, start), spanEnd = max(max(0, start), end)
         var intervals: [AnnotationInterval]
         if let bc = blockCount, bc > 1,
@@ -111,6 +112,12 @@ extension AnnotationDatabaseRecord {
                         end: start + startArr[i] + sizeArr[i]
                     )
                 }
+            } else if sizeArr.count >= bc && startArr.count >= bc {
+                let cut = (0..<bc).compactMap { i -> AnnotationInterval? in
+                    let blockStart = max(0, start + startArr[i]), blockEnd = start + startArr[i] + sizeArr[i]
+                    return blockEnd > blockStart ? AnnotationInterval(start: blockStart, end: blockEnd) : nil
+                }
+                intervals = cut.isEmpty ? [AnnotationInterval(start: spanStart, end: spanEnd)] : cut
             } else {
                 intervals = [AnnotationInterval(start: spanStart, end: spanEnd)]
             }
