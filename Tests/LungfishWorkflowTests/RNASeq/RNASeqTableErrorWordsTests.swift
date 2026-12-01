@@ -44,6 +44,20 @@ final class RNASeqTableErrorWordsTests: XCTestCase {
         XCTAssertEqual(none.map(\.length), [nil])
     }
 
+    /// RNASEQ-GENES-LENGTH-WHOLE-NUMBER-WORDS (backlog zero lane X5-7). A table that a script or a spreadsheet wrote gives a
+    /// whole length as 12.0 or 1e3, and the words "which is not a whole number" were false for those. A value that is whole
+    /// however it is written reads as that number, and any other text is refused in the same words as before.
+    func testAGeneLengthThatIsWholeHoweverItIsWrittenIsRead() throws {
+        let tsv = Data("gene_id\tlength\nG1\t12.0\nG2\t1e3\nG3\t1.5E3\nG4\t+7\nG5\t0.0\nG6\t100\n".utf8)
+        XCTAssertEqual(try RNASeqGeneRecord.records(tsv: tsv, path: "genes.tsv").map(\.length), [12, 1000, 1500, 7, 0, 100])
+        for text in ["12.5", "1e-1", "1e400", "nan", "inf", "0x10", "12 kb"] {
+            XCTAssertThrowsError(try RNASeqGeneRecord.records(tsv: Data("gene_id\tlength\nG1\t\(text)\n".utf8), path: "genes.tsv"), text) { error in
+                XCTAssertEqual(error as? RNASeqResultError,
+                               .invalidTable(path: "genes.tsv", reason: "line 2 holds \"\(text)\" in length, which is not a whole number"), text)
+            }
+        }
+    }
+
     /// (c) A bad cell of the table the person gave read as "The RNA-seq result's table counts.tsv is not valid", though no
     /// result exists yet. It now reads as an input file that could not be read, as a sample sheet's bad line does.
     func testABadCellOfAnImportedTableNamesTheFileThePersonGave() throws {
