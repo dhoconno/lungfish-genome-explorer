@@ -162,6 +162,15 @@ enum AppFailureReports {
                 underlying: error
             )
         }
+        // An export with nothing the import reads fails the same way again (GENEIOUS-EMPTY-IMPORT-EXITS-0).
+        if error.localizedDescription.contains("Nothing was imported.") {
+            return FailureReport(
+                failedStep: "Import the Geneious export",
+                whatHappened: "Lungfish could not read any document in this Geneious export, so nothing was added to the project.",
+                nextStep: "Export the sequences from Geneious as GenBank or FASTA and import that file.",
+                underlying: error
+            )
+        }
         return FailureReport(
             failedStep: "Import the Geneious export",
             whatHappened: "The Geneious export was not added to the project.",

@@ -70,13 +70,17 @@ public struct GeneiousImportCollectionService: Sendable {
             .extractSequenceSets(rootURL: materialized.rootURL, inlineSequenceCounts: &inlineSequenceCounts)
 
         // GENEIOUS-INLINE-SEQUENCE-IMPORTS-NOTHING. The import refuses before it makes any output folder when it would
-        // make nothing: no packed sequence, no standalone reference it imports and no artifact it keeps.
+        // make nothing: no packed sequence, no standalone reference it imports and no artifact it keeps. It says why,
+        // by the inline sequences it found, or else by the kinds of document it could not read
+        // (GENEIOUS-EMPTY-IMPORT-EXITS-0).
         let inlineSequenceTotal = inlineSequenceCounts.values.reduce(0, +)
         let importsAReference = options.importStandaloneReferences
             && scannedInventory.items.contains { $0.kind == .standaloneReferenceSequence }
         let keepsAnArtifact = options.preserveUnsupportedArtifacts && !scannedInventory.items.isEmpty
-        if inlineSequenceTotal > 0, decodedSequenceSets.isEmpty, !importsAReference, !keepsAnArtifact {
-            throw GeneiousImportScannerError.onlyInlineSequences(count: inlineSequenceTotal)
+        if decodedSequenceSets.isEmpty, !importsAReference, !keepsAnArtifact {
+            throw inlineSequenceTotal > 0
+                ? GeneiousImportScannerError.onlyInlineSequences(count: inlineSequenceTotal)
+                : GeneiousImportScannerError.nothingReadable(documentKinds: scannedInventory.documentClasses)
         }
 
         // GENEIOUS-HALF-BUILT-FOLDER. The collection is built in a hidden stage beside its final folder and moved there
