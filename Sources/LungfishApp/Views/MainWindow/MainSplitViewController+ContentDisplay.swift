@@ -783,6 +783,9 @@ extension MainSplitViewController {
                 }
             )
         }
+        controller.onFocusedRowTrackChanged = { [weak self] trackID in
+            self?.inspectorController.viewModel.readStyleSectionViewModel.focusedRowTrackID = trackID
+        }
         controller.notifyEmbeddedReferenceBundleLoadedIfAvailable()
     }
 

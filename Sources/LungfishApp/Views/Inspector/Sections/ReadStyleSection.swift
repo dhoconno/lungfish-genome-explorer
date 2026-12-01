@@ -396,9 +396,30 @@ public final class ReadStyleSectionViewModel {
     /// after it. Nil where a figure shows and for a bundle of more than one sequence (DEPTH-ABSENT-NO-WORDS).
     var meanDepthStatus: String?
 
+    /// The alignment track of the row the person focused in the mapping table. The viewer shows that row's track while the
+    /// picker still reads All Alignments, so the viewport tells the model (MAPPING-INSPECTOR-SAYS-ALL-WHILE-ROW-FOCUSED).
+    /// Nil where no row is focused and once the person names a track in the Inspector.
+    var focusedRowTrackID: String?
+
+    /// The line under the Visible Alignment picker. A track the person picked comes first, then the track of the focused
+    /// row, then every track.
+    var visibleAlignmentSummary: String {
+        func name(of trackID: String) -> String {
+            visibleAlignmentTrackOptions.first(where: { $0.id == trackID })?.name ?? trackID
+        }
+        if let trackID = selectedVisibleAlignmentTrackID {
+            return "Showing only \(name(of: trackID)). Choose All Alignments to return to the aggregate view."
+        }
+        if let trackID = focusedRowTrackID {
+            return "Showing only \(name(of: trackID)), the track of the selected row."
+        }
+        return "Showing reads from every alignment track in this bundle."
+    }
+
     /// Clears all statistics (called when bundle is unloaded).
     public func clear() {
         meanDepthStatus = nil
+        focusedRowTrackID = nil
         hasMultipleSequenceAlignmentBundle = false
         msaNumberingMode = .both
         msaConsensusLowSupportThresholdPercent = 50
@@ -1771,7 +1792,7 @@ public struct AlignmentViewSection: View {
                 .labelsHidden()
                 .disabled(viewModel.visibleAlignmentTrackOptions.isEmpty)
 
-                Text(visibleAlignmentSummary)
+                Text(viewModel.visibleAlignmentSummary)
                     .font(LungfishInspectorStyle.controlFont)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1987,19 +2008,11 @@ public struct AlignmentViewSection: View {
             get: { viewModel.selectedVisibleAlignmentTrackID ?? allAlignmentsSelectionID },
             set: { newValue in
                 viewModel.selectedVisibleAlignmentTrackID = newValue == allAlignmentsSelectionID ? nil : newValue
+                // The person's pick stands for the viewer now, so no focused row does.
+                viewModel.focusedRowTrackID = nil
                 viewModel.onSettingsChanged?()
             }
         )
-    }
-
-    private var visibleAlignmentSummary: String {
-        guard let selectedVisibleAlignmentTrackID = viewModel.selectedVisibleAlignmentTrackID else {
-            return "Showing reads from every alignment track in this bundle."
-        }
-
-        let trackName = viewModel.visibleAlignmentTrackOptions
-            .first(where: { $0.id == selectedVisibleAlignmentTrackID })?.name ?? selectedVisibleAlignmentTrackID
-        return "Showing only \(trackName). Choose All Alignments to return to the aggregate view."
     }
 }
 

@@ -94,6 +94,9 @@ public class ReferenceBundleViewportController: NSViewController, SampleMetadata
     }
 
     var onEmbeddedReferenceBundleLoaded: ((ReferenceBundle) -> Void)?
+    /// Tells the Inspector the track of the row the viewer shows after a click on a row, and nil once the Inspector names a
+    /// track itself (MAPPING-INSPECTOR-SAYS-ALL-WHILE-ROW-FOCUSED).
+    var onFocusedRowTrackChanged: ((String?) -> Void)?
     var onSequenceSelectionStateChanged: ((SequenceRegionSelectionState?) -> Void)?
     var onConsensusActionStateChanged: (() -> Void)?
 
@@ -851,6 +854,8 @@ public class ReferenceBundleViewportController: NSViewController, SampleMetadata
     }
 
     func applyEmbeddedReadDisplaySettings(_ userInfo: [AnyHashable: Any]) {
+        // A payload that names the track is the Inspector's own choice, which its model holds, so no focused row stands for it.
+        if userInfo.keys.contains(NotificationUserInfoKey.visibleAlignmentTrackID as AnyHashable) { onFocusedRowTrackChanged?(nil) }
         // The context is an immutable scientific snapshot. Never leave it
         // installed while any display/scientific filter is being replaced.
         if applyReadDisplaySettingsToViewer(userInfo) { return } // clears it, unless no filter it holds changed
@@ -1105,6 +1110,7 @@ public class ReferenceBundleViewportController: NSViewController, SampleMetadata
                     NotificationUserInfoKey.visibleAlignmentTrackID: selectedContig.alignmentTrackID ?? "",
                     NotificationUserInfoKey.selectedReadGroups: selectedContig.readGroupIDs,
                 ])
+                onFocusedRowTrackChanged?(selectedContig.alignmentTrackID.flatMap { $0.isEmpty ? nil : $0 })
             }
             try loadViewerBundleIfNeeded(
                 from: viewerBundleURL,
@@ -1143,6 +1149,7 @@ public class ReferenceBundleViewportController: NSViewController, SampleMetadata
                 NotificationUserInfoKey.selectedReadGroups: row.readGroupIDs,
             ]
             embeddedViewerController.applyReadDisplaySettings(settings)
+            onFocusedRowTrackChanged?(alignmentTrackID)
         }
         guard displaySelectedSequence(row.summary) else { return }
         installAlignmentActionContext(for: row)
