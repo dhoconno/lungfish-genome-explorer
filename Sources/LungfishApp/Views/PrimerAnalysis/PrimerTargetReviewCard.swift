@@ -45,6 +45,9 @@ struct PrimerTargetReviewCard: View {
         // alternatives were meant to tile it together.
         Text("\(target.referenceLength.formatted()) bp reference · spans of individual assays overlap and are not additive")
           .font(.caption).foregroundStyle(.secondary)
+      } else if let covered = target.coveredBases, let span = target.spanBases {
+        Text("\(covered.formatted()) of \(target.referenceLength.formatted()) bp between primers · amplicons span \(span.formatted()) bp with primers (\(String(format: "%.1f%%", Double(span) * 100 / Double(target.referenceLength))))")
+          .font(.caption).foregroundStyle(.secondary)
       } else if let covered = target.coveredBases {
         Text("\(covered.formatted()) of \(target.referenceLength.formatted()) bp · \((target.referenceLength - covered).formatted()) bp outside saved amplicon spans")
           .font(.caption).foregroundStyle(.secondary)

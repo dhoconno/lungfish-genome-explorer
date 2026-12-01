@@ -115,6 +115,9 @@ public struct PrimerTargetDesignReview: Identifiable, Sendable {
   public var sourceResultID: String = ""
   public var referenceID: String = ""
   public var presentation: Presentation = .schemeReference
+  /// Set when `coveredBases` counts only the bases between the primers of each amplicon. It holds the bases the
+  /// amplicon spans cover with their primers included, which the card shows beside the headline.
+  public var spanBases: Int?
 
   public init(
     id: String,
@@ -199,14 +202,47 @@ public enum PrimerDesignReview {
           pool: $0.pool, nativePool: String($0.pool), sequence: $0.sequence)
       }
       associateNativeAmplicons(intervals: &intervals, primers: &targetPrimers)
-      return PrimerTargetDesignReview(id: "\(id)-\(name)", label: "\(label) · \(labels[name] ?? name)",
-        referenceLength: lengths[name]!, coverageLabel: "Reference spanned by amplicons",
-        coveredBases: amplicons == nil ? nil : coveredBases(intervals), intervals: intervals,
-        primers: targetPrimers, notes: ["Denominator: the full saved mapping reference. Overlapping amplicon spans count once; primer sequences are included.",
+      let span = amplicons == nil ? nil : coveredBases(intervals)
+      let trimmed = span == nil ? nil : primerTrimmedBases(intervals, primers: targetPrimers)
+      let length = lengths[name]!
+      var review = PrimerTargetDesignReview(id: "\(id)-\(name)", label: "\(label) · \(labels[name] ?? name)",
+        referenceLength: length,
+        coverageLabel: trimmed == nil ? "Reference spanned by amplicons" : "Reference covered between primers",
+        coveredBases: trimmed ?? span, intervals: intervals,
+        primers: targetPrimers, notes: [spanNote(span: span, trimmed: trimmed, referenceLength: length),
           amplicons == nil ? "No saved amplicon BED is available; coverage is unknown." : "Positional reference coverage does not establish coverage of every alignment row or successful amplification."],
         sourceResultID: id, referenceID: name)
+      review.spanBases = trimmed == nil ? nil : span
+      return review
     }
     return sharedPoolCoverageAdvisories(reviews)
+  }
+
+  /// The first note of a scheme card. With primer-trimmed coverage it also gives the span with primers, which is no
+  /// longer the headline.
+  private static func spanNote(span: Int?, trimmed: Int?, referenceLength: Int) -> String {
+    guard let span, trimmed != nil else {
+      return "Denominator: the full saved mapping reference. Overlapping amplicon spans count once; primer sequences are included."
+    }
+    let percent = String(format: "%.1f%%", Double(span) * 100 / Double(referenceLength))
+    return "Amplicons span \(span.formatted()) of \(referenceLength.formatted()) bp (\(percent)) with their primers included. "
+      + "The headline counts only the bases between the primers of each amplicon, as the tool's own QC does, and overlaps count once. "
+      + "Denominator: the full saved mapping reference."
+  }
+
+  /// The bases between the primers of each amplicon, overlaps once. It is nil unless every amplicon of the reference
+  /// has its forward and reverse primers linked, so a scheme that cannot be trimmed keeps its span figure.
+  private static func primerTrimmedBases(_ intervals: [PrimerReviewInterval], primers: [PrimerReviewPrimer]) -> Int? {
+    guard !intervals.isEmpty else { return nil }
+    let byID = Dictionary(primers.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    var inserts: [PrimerReviewInterval] = []
+    for interval in intervals {
+      let members = interval.primerIDs.compactMap { byID[$0] }
+      guard let start = members.filter({ $0.name.contains("_LEFT_") }).map(\.end).max(),
+        let end = members.filter({ $0.name.contains("_RIGHT_") }).map(\.start).min(), end > start else { return nil }
+      inserts.append(.init(id: interval.id, start: start, end: end, pool: interval.pool))
+    }
+    return coveredBases(inserts)
   }
 
   /// Coverage below this fraction in a combined panel gets a shared-pool warning.
@@ -226,7 +262,8 @@ public enum PrimerDesignReview {
       guard lowIDs.contains(review.id), let percent = review.coveragePercent else { return review }
       var review = review
       review.advisories.append(.init(severity: .warning, message:
-        "Amplicons span \(Int(percent.rounded(.down)))% of this reference. "
+        (review.spanBases == nil ? "Amplicons span \(Int(percent.rounded(.down)))% of this reference. "
+          : "Between their primers, amplicons cover \(Int(percent.rounded(.down)))% of this reference. ")
         + "\(low.count) of \(reviews.count) references in this combined panel are under \(Int(threshold * 100))%. "
         + "PrimalScheme skips any amplicon whose primers would form a dimer with primers already in the pool, "
         + "so coverage falls as more alignments share the pools. "
