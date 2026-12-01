@@ -203,7 +203,7 @@ public struct PrimerAnalysisViewerSnapshot: Sendable {
     let legacySchemes = schemes
     var normalizedBindingContexts: [PrimerBindingInspectionContext] = []
     if let schemeDocument {
-      let presentation = try PrimerSchemeViewerAdapter.adapt(document: schemeDocument)
+      let presentation = try PrimerSchemeViewerAdapter.adapt(document: schemeDocument, analysisURL: bundle.url)
       schemes += presentation.results
       reviews += presentation.reviews
       normalizedBindingContexts = try PrimerBindingInspectionContext.loadNormalized(

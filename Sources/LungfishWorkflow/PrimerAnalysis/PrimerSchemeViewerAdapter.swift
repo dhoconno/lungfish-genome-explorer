@@ -19,7 +19,7 @@ public enum PrimerSchemeViewerAdapter {
     case unavailable(String)
   }
 
-  public static func adapt(document: PrimerSchemeResultsDocument) throws -> PrimerSchemeViewerPresentation {
+  public static func adapt(document: PrimerSchemeResultsDocument, analysisURL: URL? = nil) throws -> PrimerSchemeViewerPresentation {
     var displayResults: [PrimalSchemeDisplayResult] = []
     var reviews: [PrimerTargetDesignReview] = []
     for result in document.results {
@@ -115,7 +115,7 @@ public enum PrimerSchemeViewerAdapter {
               ? "Overlapping tiled assay spans count once."
               : "Reported alternatives are separate candidates; their displayed span union is not one compatible panel.",
             "Unpooled assays remain unpooled. Display grouping does not create scientific pool membership.",
-          ].compactMap { $0 }, advisories: document.schemeAdvisories(for: target),
+          ].compactMap { $0 }, advisories: document.schemeAdvisories(for: target, savedIn: analysisURL),
           sourceResultID: resultID, referenceID: target.referenceID))
       }
       let engine = document.engine == .olivar ? "Olivar" : "varVAMP"

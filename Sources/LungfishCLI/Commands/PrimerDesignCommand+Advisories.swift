@@ -11,7 +11,7 @@ extension PrimerDesignCommand {
         guard let data = try? Data(contentsOf: url),
               let document = try? JSONDecoder().decode(PrimerSchemeResultsDocument.self, from: data) else { return [] }
         return document.results.flatMap(\.targets).flatMap { target in
-            document.schemeAdvisories(for: target).map { advisory in
+            document.schemeAdvisories(for: target, savedIn: analysisURL).map { advisory in
                 "[\(advisory.severity.rawValue)] \(target.label): \(advisory.message)"
             }
         }

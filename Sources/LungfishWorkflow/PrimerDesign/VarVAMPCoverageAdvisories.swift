@@ -17,10 +17,10 @@ extension PrimerSchemeResultsDocument {
     /// What a person should read beside a saved target of either engine. varVAMP gets its coverage
     /// explanations. Olivar records only the warnings its adapter wrote (an amplicon outside the
     /// requested size range, for one), so those are all it shows.
-    public func schemeAdvisories(for target: PrimerSchemeTarget) -> [PrimerSchemeCoverageAdvisory] {
+    public func schemeAdvisories(for target: PrimerSchemeTarget, savedIn analysisURL: URL? = nil) -> [PrimerSchemeCoverageAdvisory] {
         switch engine {
         case .varvamp:
-            return varVAMPCoverageAdvisories(for: target)
+            return varVAMPCoverageAdvisories(for: target, savedIn: analysisURL)
         case .olivar:
             return Self.nativeWarningAdvisories(recordedDiagnostics(for: target), engineName: "Olivar")
         }
@@ -45,7 +45,7 @@ extension PrimerSchemeResultsDocument {
     /// actually used (in "k of N sequences" terms when the adapter recorded N), the
     /// warnings varVAMP wrote to its own log, and its single-chain tiling model.
     /// Older bundles without adapter diagnostics still report the stored threshold.
-    public func varVAMPCoverageAdvisories(for target: PrimerSchemeTarget) -> [PrimerSchemeCoverageAdvisory] {
+    public func varVAMPCoverageAdvisories(for target: PrimerSchemeTarget, savedIn analysisURL: URL? = nil) -> [PrimerSchemeCoverageAdvisory] {
         guard engine == .varvamp else { return [] }
         let inputKey = target.sourceInputID.uuidString.lowercased()
         let resolution = resolvedOptions["adapterResolution"]?.advisoryObject ?? [:]
@@ -75,6 +75,7 @@ extension PrimerSchemeResultsDocument {
         }
 
         advisories += Self.nativeWarningAdvisories(diagnostics, engineName: "varVAMP")
+        advisories += Self.savedLogDimerAdvisories(recorded: diagnostics, inputKey: inputKey, analysisURL: analysisURL)
 
         if mode == .tiled, target.referenceLength > 0,
            Double(Self.coveredBases(target.assays)) / Double(target.referenceLength) < Self.varVAMPChainAdvisoryCoverage {
@@ -84,6 +85,26 @@ extension PrimerSchemeResultsDocument {
                 + "Wider amplicon size bounds, a lower consensus threshold or more allowed ambiguous bases usually close these gaps."))
         }
         return advisories
+    }
+
+    /// Schemes saved before 2026.11.23 recorded no dimer warning, though the input's saved varvamp_log.txt holds the
+    /// line. The words are the adapter's (`parse_native_warnings` in varvamp_adapter.py), which writes them today.
+    private static func savedLogDimerAdvisories(
+        recorded diagnostics: [String: PrimerSchemeJSONValue]?, inputKey: String, analysisURL: URL?
+    ) -> [PrimerSchemeCoverageAdvisory] {
+        guard let analysisURL,
+              !(diagnostics?["nativeWarnings"]?.advisoryStrings ?? []).contains(where: { $0.contains("primer dimers could not be resolved") }),
+              let log = try? String(contentsOf: analysisURL.appendingPathComponent(
+                  "native/adapter-output/native/\(inputKey)/varvamp_log.txt"), encoding: .utf8),
+              let match = log.range(of: #"\d+/\d+ dimers could not be resolved"#, options: .regularExpression) else { return [] }
+        let counts = log[match].prefix { $0.isNumber || $0 == "/" }.split(separator: "/").compactMap { Int($0) }
+        guard counts.count == 2, counts[0] > 0 else { return [] }
+        return [.init(severity: .warning, message: "varVAMP warning: \(counts[0]) of \(counts[1]) primer dimers could not be resolved. "
+            + "The two primers of each listed pair may bind each other in their pool, "
+            + "which can lower the yield of their amplicons. "
+            + "varVAMP lists the pairs in unsolvable_primer_dimers.txt, "
+            + "in this input's folder under native/adapter-output/native in the saved scheme. "
+            + "Check those pairs before you order primers.")]
     }
 
     static func coveredBases(_ assays: [PrimerSchemeAssay]) -> Int {
