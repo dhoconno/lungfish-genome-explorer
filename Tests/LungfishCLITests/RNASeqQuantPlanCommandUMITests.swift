@@ -176,4 +176,28 @@ final class RNASeqQuantPlanCommandUMITests: XCTestCase {
             XCTAssertFalse(FileManager.default.fileExists(atPath: out.path), what)
         }
     }
+
+    // MARK: - A single-end row before the index (RNASEQ-PLAN-SE-REFUSAL-AFTER-INDEX, backlog-zero lane X6-3)
+
+    /// Red first: a kit sheet with a single-end row, in a set with no adopted STAR 2.7.11b index, is refused for its reads in the
+    /// kit's words, and the person is not sent to plan and run an index on the Linux machine first.
+    func testASingleEndKitRowIsRefusedBeforeTheIndexIsRead() async throws {
+        let (storage, setFolder) = try await RNASeqIndexPlanCommandTests.builtSet(in: root)
+        let set = (storage: storage, id: try ReferenceSetManifest.load(from: setFolder).id)
+        let files = try writeImageFiles()
+        let staged = try writeStaged("single", cells: ["quartz-seq2-x910", "quartz-seq2-x910"])
+        try "sample,r1,r2,kit\nS1,\(Self.reads[0].path),,quartz-seq2-x910\n".write(to: staged.sheet, atomically: true, encoding: .utf8)
+        let out = root.appendingPathComponent("refused-single")
+        let command = try RNASeqCommand.QuantSubcommand.parse(arguments(staged, set: set, out: out, files: files))
+        var words = ""
+        do {
+            _ = try await command.writePlanFolder()
+            XCTFail("the plan was written")
+        } catch {
+            words = CLIFailureWords.describe(error)
+        }
+        XCTAssertTrue(words.hasPrefix("The sample S1 needs read pairs, since the quartz-seq2-x910 kit holds its UMI on Read "), words)
+        XCTAssertFalse(words.contains("adopted STAR"), "the person is not sent to fetch an index first: \(words)")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: out.path))
+    }
 }

@@ -527,6 +527,23 @@ final class RNASeqQuantPlanCommandTests: XCTestCase {
         }
     }
 
+    /// RNASEQ-PLAN-SE-REFUSAL-AFTER-INDEX, red first: a single-end bundle on either STAR then salmon chain, in a set with no adopted
+    /// STAR 2.7.11b index, is refused for its reads in the route's words, as a single-end sheet is, and the person is not sent to
+    /// plan and run an index on the Linux machine first.
+    func testASingleEndBundleOnTheStarSalmonChainsIsRefusedBeforeTheIndexIsRead() async throws {
+        let set = try await setWithIndex(), files = try writeSTARImageFiles()
+        let reads = [try singleBundle("S1").path]
+        for chain in ["star-salmon", "star-salmon-errormodel"] {
+            let out = root.appendingPathComponent("refused-bundle-\(chain)")
+            let extra = Self.figures + ["--chain", chain]
+            let words = try await refusal(arguments(reads: reads, set: set, out: out, files: files, extra: extra), out: out)
+            XCTAssertEqual(words, "The STAR then salmon route, --chain star-salmon and star-salmon-errormodel, was measured on read "
+                           + "pairs only (its gate GT), so Lungfish does not plan it for single-end reads, and the sample S1 holds "
+                           + "single-end reads. For single-end reads choose salmon, star-2.7.3a-genecounts, star-2.7.11b-genecounts "
+                           + "or star-2.7.11b-featurecounts.", chain)
+        }
+    }
+
     /// QUANT-PLAN-SUMMARY-NAMES-NO-LAYOUT, red first: the summary of a staged sheet names its layout, in the dry run and the write,
     /// and warns of each single-end sample whose one read file is named as an R1 while the staged-reads list holds its R2 by name,
     /// since a sheet whose r2 cells are empty by mistake plans every sample single-end. A sheet of pairs gets no warning.
