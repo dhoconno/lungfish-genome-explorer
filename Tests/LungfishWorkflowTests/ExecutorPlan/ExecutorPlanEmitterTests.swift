@@ -140,7 +140,7 @@ final class ExecutorPlanEmitterTests: XCTestCase {
         XCTAssertEqual(plan.clumping.reason, "explicit clumping tool selection")
         XCTAssertEqual(plan.clumping.heapBytes, 4_294_967_296)
         XCTAssertEqual(plan.clumping.operationNotice, ClumpingTool.trimGalore.operationNotice)
-        XCTAssertEqual(plan.clumping.operationNotice, "Trim Galore --clumpify also performs adapter/quality filtering and may remove short reads.")
+        XCTAssertEqual(plan.clumping.operationNotice, "Trim Galore --clumpify also performs adapter/quality filtering and may remove short reads and poly-G tails when its own check finds them.")
         let storage = try XCTUnwrap(plan.steps.first { $0.kind == .storage })
         XCTAssertEqual(storage.tool?.id, "trim_galore")
         XCTAssertEqual(storage.arguments, [])

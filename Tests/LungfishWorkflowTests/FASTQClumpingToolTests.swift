@@ -35,7 +35,7 @@ final class FASTQClumpingToolTests: XCTestCase {
         )
         XCTAssertEqual(
             ClumpingTool.trimGalore.operationNotice,
-            "Trim Galore --clumpify also performs adapter/quality filtering and may remove short reads."
+            "Trim Galore --clumpify also performs adapter/quality filtering and may remove short reads and poly-G tails when its own check finds them."
         )
         XCTAssertNil(ClumpingTool.auto.importSheetDisclosure)
         XCTAssertNil(ClumpingTool.bbtools.importSheetDisclosure)
@@ -51,6 +51,13 @@ final class FASTQClumpingToolTests: XCTestCase {
         let disclosure = try XCTUnwrap(ClumpingTool.trimGalore.importSheetDisclosure)
         XCTAssertTrue(disclosure.contains("poly-G"), disclosure)
         XCTAssertTrue(disclosure.contains("and trims poly-G tails when it finds them in the reads"), disclosure)
+    }
+
+    /// IMPORT-POLYG-AUTO (BIO-POLYG item 5, ruling R1-BIO of 2026-11-16). The notice logged before a Trim Galore storage
+    /// run says what the sheet says, that Trim Galore may also cut the poly-G tails its own check finds.
+    func testTrimGaloreNoticeSaysItMayCutPolyGTails() throws {
+        let notice = try XCTUnwrap(ClumpingTool.trimGalore.operationNotice)
+        XCTAssertTrue(notice.contains("poly-G tails when its own check finds them"), notice)
     }
 
     /// C5 O49, D5: `auto` is one rule. It names BBTools clumpify at the clumpify heap, reads no estimate and compares no

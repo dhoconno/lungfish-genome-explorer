@@ -397,7 +397,7 @@ final class FASTQBatchImporterTests: XCTestCase {
             inputFiles: [URL(fileURLWithPath: "/data/Sample.fastq.gz")],
             outputDirectory: URL(fileURLWithPath: "/tmp/import-workspace")
         )
-        let expectedMessage = "Trim Galore --clumpify also performs adapter/quality filtering and may remove short reads."
+        let expectedMessage = "Trim Galore --clumpify also performs adapter/quality filtering and may remove short reads and poly-G tails when its own check finds them."
         let cases: [(requested: ClumpingTool, inputBytes: Int64, memoryBytes: Int64, resolved: ClumpingTool)] = [
             (.trimGalore, 1 * Self.gib, 64 * Self.gib, .trimGalore),
             // C5 O49: the Mac's auto follows the plan's rule, so an input over half the heap clumps as well.
