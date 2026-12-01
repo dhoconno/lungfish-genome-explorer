@@ -82,18 +82,24 @@ extension MainSplitViewController {
     }
 
     /// Shows the bundle at `bundleURL` in the viewer again, on the main queue, once a reference is
-    /// merged into it. The site's detached task calls it after a merge that completed and after a
-    /// cancel that came too late to stop one.
+    /// merged into it, and only while it is still the bundle on show, since a merge or a late cancel can
+    /// end after the person moved on and the viewer must keep matching the sidebar. The site's detached
+    /// task calls it after a merge that completed and after a cancel that came too late to stop one.
     nonisolated func reloadMergedReferenceBundle(at bundleURL: URL) {
         DispatchQueue.main.async { [weak self] in
             MainActor.assumeIsolated {
-                self?.displayReferenceBundleViewportFromSidebar(at: bundleURL)
+                guard let self,
+                      self.activeContentSelectionIdentity?.standardizedURLPath == bundleURL.standardizedFileURL.path
+                else { return }
+                self.displayReferenceBundleViewportFromSidebar(at: bundleURL)
             }
         }
     }
 
-    /// Shows the bundle a VCF import made, once the import ends.
+    /// Shows the bundle a VCF import made, once the import ends, and begins the Inspector's visit to it as every
+    /// route that shows a bundle does, so a pick on it is kept for it and not for the item shown before.
     func showImportedVCFBundle(at bundleURL: URL) {
+        inspectorController.beginViewMemoryVisit(for: bundleURL)
         displayReferenceBundleViewportFromSidebar(at: bundleURL)
     }
 
