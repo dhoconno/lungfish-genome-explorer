@@ -116,7 +116,9 @@ extension RNASeqCommand.QuantSubcommand {
         var samples: [SalmonPlanSample] = []
         for bundle in bundles {
             try Task.checkCancellation()
-            samples.append(try await SalmonPlan.sample(bundle: URL(fileURLWithPath: bundle, isDirectory: true), scratch: scratch))
+            samples.append(try await SalmonPlan.sample(
+                bundle: URL(fileURLWithPath: bundle, isDirectory: true), scratch: scratch,
+                chain: planOptions.chain.flatMap { $0.star == nil ? nil : $0.rawValue }))
         }
         try Self.checkOneLayout(samples) { "The bundles give \($0) single-end reads and \($1) read pairs." }
         return samples

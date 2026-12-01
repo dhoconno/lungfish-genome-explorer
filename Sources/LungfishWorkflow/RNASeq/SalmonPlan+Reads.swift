@@ -12,7 +12,7 @@ extension SalmonPlan {
     /// size and SHA-256 with the Mac file as its source. A file the resolver had to write, for a virtual bundle, is no
     /// file of the bundle and is refused, and so is a pair held interleaved in one file, since the Mac route splits it in
     /// its own process and no tool of the image does that. `scratch` is a folder the resolver may write into.
-    package static func sample(bundle: URL, scratch: URL) async throws -> SalmonPlanSample {
+    package static func sample(bundle: URL, scratch: URL, chain: String? = nil) async throws -> SalmonPlanSample {
         let bundle = bundle.standardizedFileURL
         let route = SalmonQuantRoute(storageRoot: scratch, host: RunFitHostFacts(physicalMemoryBytes: 0))
         let reads = try await route.reads(of: bundle, resolver: ReadSetResolver(materializationDirectory: scratch))
@@ -28,10 +28,13 @@ extension SalmonPlan {
         var pairs: [SalmonPlanSample.Pair] = []
         for pair in reads.pairs {
             guard case .separate(let r1, let r2) = pair.files else {
+                // The Mac route counts with salmon, so its step is the salmon chain's only. `chain` names a STAR chain of the plan
+                // (SALMON-PLAN-INTERLEAVED-WORDS-STAR-CHAIN).
+                let mac = chain.map { ", and that route counts with salmon, not with the chain \($0). Write" }
+                    ?? ". Quantify it on this Mac with lungfish-cli rnaseq quant, or write"
                 throw SalmonPlanError("\(name) holds its read pairs interleaved in one file, which a plan does not split, since "
-                    + "only the Mac route splits such a file. Quantify it on this Mac with lungfish-cli rnaseq quant, or write "
-                    + "its R1 and R2 files with lungfish-cli fastq deinterleave, copy them to the staging folder, and plan them as "
-                    + "reads in the staging folder with --staged-reads and --samplesheet.")
+                    + "only the Mac route splits such a file\(mac) its R1 and R2 files with lungfish-cli fastq deinterleave, copy "
+                    + "them to the staging folder, and plan them as reads in the staging folder with --staged-reads and --samplesheet.")
             }
             pairs.append(SalmonPlanSample.Pair(r1: try pinned(r1), r2: try pinned(r2)))
         }
