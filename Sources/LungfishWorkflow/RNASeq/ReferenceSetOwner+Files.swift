@@ -26,7 +26,8 @@ extension ReferenceSetOwner {
         func hash(_ given: URL, expected: String?) throws -> (source: URL, sha: String) {
             let source = given.resolvingSymlinksInPath()
             guard FileManager.default.isReadableFile(atPath: source.path) else { throw ReferenceSetError.unreadable(given.path) }
-            let sha = try ProvenanceFileHasher.sha256(of: source)
+            // The hasher checks before each chunk it reads, so a cancelled build stops within one chunk of a large file.
+            let sha = try ProvenanceFileHasher.sha256(of: source, cancellationCheck: { try Task.checkCancellation() })
             if let expected, expected != sha {
                 throw ReferenceSetError.checksumMismatch(file: given.lastPathComponent, expected: expected, found: sha)
             }
@@ -96,12 +97,14 @@ extension ReferenceSetOwner {
     /// Copies `source` to `relativePath` in the stage, syncs the copy and its folder, and checks the copy's sha256 against the
     /// first read.
     func copyChecked(_ source: URL, to relativePath: String, in stage: URL, sha: String) throws -> URL {
+        // The copy is one FileManager call, which clones on APFS, so a cancelled task starts none and the read-back checks each chunk.
+        try Task.checkCancellation()
         let target = stage.appendingPathComponent(relativePath)
         try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
         try FileManager.default.copyItem(at: source, to: target)
         try Self.syncFile(target)
         Self.syncFolder(target.deletingLastPathComponent())
-        let found = try ProvenanceFileHasher.sha256(of: target)
+        let found = try ProvenanceFileHasher.sha256(of: target, cancellationCheck: { try Task.checkCancellation() })
         guard found == sha else { throw ReferenceSetError.checksumMismatch(file: source.lastPathComponent, expected: sha, found: found) }
         return target
     }
