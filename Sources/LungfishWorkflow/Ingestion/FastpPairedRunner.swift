@@ -289,10 +289,12 @@ public enum FastpPairedRunner {
 
         // A trim that stops after it began to write the person's output leaves nothing there that looks like a result
         // (FASTP-FAILED-TRIM-PARTIAL-OUTPUT). A run that fails before it writes the output removes nothing of it.
+        // A file the person already had at this path (the CLI's --force) is not this run's to remove.
+        let outputExistedBefore = FileManager.default.fileExists(atPath: outputPath)
         var outputBegun = false
         var finished = false
         defer {
-            if outputBegun && !finished { try? FileManager.default.removeItem(atPath: outputPath) }
+            if outputBegun && !finished && !outputExistedBefore { try? FileManager.default.removeItem(atPath: outputPath) }
         }
 
         guard let expectedCounts = plan.expectedCounts else {
