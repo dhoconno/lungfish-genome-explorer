@@ -313,8 +313,8 @@ final class RNASeqCellMapImportRefusalTests: XCTestCase {
         let rows = (1...12).map { String(format: "AAAAAAAAAAAA%04d-1,0.5,0.5\n", $0) }
         let given = try file("projection.csv", "Barcode,TSNE-1,TSNE-2\n" + rows.joined())
         refuse(options([given], suffix: .drop, skip: true, other: true),
-               "projection.csv lists 12 barcodes and the result holds none of them, so --skip-barcodes-not-held would leave out every cell "
-               + "and the embedding would draw none. Barcodes match as given unless --barcode-suffix changed them, so a STARsolo barcode is bare "
+               "projection.csv lists 12 barcodes and the result holds none of them, so leaving them out would leave no cell for the embedding to draw. "
+               + "Barcodes match as given unless --barcode-suffix changed them, so a STARsolo barcode is bare "
                + "and a 10x barcode ends in -1. Check that the file was made from this result and run again.")
     }
 
@@ -329,7 +329,8 @@ final class RNASeqCellMapImportRefusalTests: XCTestCase {
         let table = try file("lge-cell-map.tsv", "barcode\tleiden\tumap_1\tumap_2\n" + rows.joined())
         refuse(options([table], labels: ["leiden"]),
                "The label set leiden of lge-cell-map.tsv labels no cell, because its column holds no label for a cell that the result holds. "
-               + "Check that --label-column names the column that holds the labels, or leave the label set out.")
+               + "Check that the file was made from this result and, for LGE's table, that the label column you named holds the labels. "
+               + "Or leave the label set out.")
     }
 
     private func sampleName(_ result: URL) throws -> String {
