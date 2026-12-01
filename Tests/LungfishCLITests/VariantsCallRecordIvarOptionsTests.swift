@@ -166,7 +166,72 @@ final class VariantsCallRecordIvarOptionsTests: XCTestCase {
         }
     }
 
+    // MARK: - LOFREQ-SINGLE-THREAD (X5-4 row 5)
+
+    // `lofreq call` has no thread option, so a LoFreq call runs on one core whatever `--threads` says. The record names
+    // the one thread that ran and not the thread count the person typed, which stays in the command line, and standard
+    // error says so once. The calls do not change.
+
+    func testTheRecordOfALoFreqCallNamesTheOneThreadItRanOn() async throws {
+        let record = try await recordOfCall(caller: "lofreq", extra: ["--threads", "8"])
+
+        XCTAssertEqual(record.parameters["threads"], "1", "lofreq call has no thread option")
+        XCTAssertEqual(value(after: "--threads", in: record.command), "8", "the command line stays as the person typed it")
+    }
+
+    func testTheRecordOfABcftoolsCallNamesTheThreadsItWasGiven() async throws {
+        let record = try await recordOfCall(caller: "bcftools", extra: ["--threads", "8"])
+
+        XCTAssertEqual(record.parameters["threads"], "8")
+    }
+
+    func testALoFreqCallSaysOnStandardErrorThatItRunsOnOneThread() async throws {
+        let stderr = try await captureStandardError {
+            _ = try await self.recordOfCall(caller: "lofreq", extra: ["--threads", "8"])
+        }
+
+        XCTAssertTrue(
+            stderr.contains(
+                "Note: LoFreq calls variants on one thread, whatever --threads says, because lofreq call has no thread "
+                    + "option. The record names one thread.\n"
+            ),
+            stderr
+        )
+    }
+
+    func testALoFreqCallThatAskedForOneThreadSaysNothingOfThreads() async throws {
+        let stderr = try await captureStandardError {
+            _ = try await self.recordOfCall(caller: "lofreq", extra: ["--threads", "1"])
+        }
+
+        XCTAssertFalse(stderr.contains("thread"), stderr)
+    }
+
+    func testACallThatIsNotLoFreqSaysNothingOfOneThread() async throws {
+        let stderr = try await captureStandardError {
+            _ = try await self.recordOfCall(caller: "bcftools", extra: ["--threads", "8"])
+        }
+
+        XCTAssertFalse(stderr.contains("one thread"), stderr)
+    }
+
     // MARK: - Helpers
+
+    /// Runs `operation` and returns what it wrote to standard error.
+    private func captureStandardError(_ operation: () async throws -> Void) async throws -> String {
+        let file = tempDir.appendingPathComponent("stderr-\(UUID().uuidString).txt")
+        FileManager.default.createFile(atPath: file.path, contents: nil)
+        let handle = try FileHandle(forWritingTo: file)
+        let saved = dup(STDERR_FILENO)
+        dup2(handle.fileDescriptor, STDERR_FILENO)
+        var failure: Error?
+        do { try await operation() } catch { failure = error }
+        dup2(saved, STDERR_FILENO)
+        close(saved)
+        try handle.close()
+        if let failure { throw failure }
+        return try String(contentsOf: file, encoding: .utf8)
+    }
 
     /// Runs `variants call` against stand-in steps and returns the record the run hands to its attachment.
     private func recordOfCall(caller: String, extra: [String] = []) async throws -> VariantCallingWorkflowProvenance {
