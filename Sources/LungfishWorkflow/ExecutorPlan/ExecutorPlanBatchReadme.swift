@@ -253,10 +253,14 @@ package enum ExecutorPlanBatchReadme {
     /// words of ``ExecutorPlanFolderWriter/placements(of:shared:)`` for each barcode list the person supplied, the files
     /// that come home and the `staged` outputs that stay in the staging folder. No read import adopts such a batch.
     /// `indexFiles` says that the jobs read index files where an earlier run left them, which have no source on the Mac, so
-    /// the sentence on sources names them too (STAR-PLAN-README-INDEX-OPENING).
+    /// the sentence on sources names them too (STAR-PLAN-README-INDEX-OPENING). `stagedReads` says that the reads are in the
+    /// staging folder already and have no source either, so the sentence names them and says where they are
+    /// (EXECUTOR-README-STAGED-READS-WORDS).
     package static func schemaTwoText(layout: ExecutorPlanStagingLayout, image: ExecutorPlanImageFile, maxJobs: Int,
-                                      home: [String], staged: [String], placements: [String], indexFiles: Bool = false) -> String {
+                                      home: [String], staged: [String], placements: [String], indexFiles: Bool = false,
+                                      stagedReads: Bool = false) -> String {
         let (apart, andIndex) = indexFiles ? (",", " and an index file an earlier run left") : (" and", "")
+        let (reads, inStaging) = stagedReads ? (", the reads", "\nThe reads are in the staging folder already.") : ("", "")
         let batch = layout.batch
         let staging = layout.folder
         let returned = "\(layout.batchFolder)/<sample>/\(HTCondorSubmitTemplate.resultFolderName)/"
@@ -276,8 +280,8 @@ package enum ExecutorPlanBatchReadme {
         This folder holds one plan for each job, in a folder named by the job. Each plan runs a chain of pinned
         tools in the image \(image.fileName). Use \(dag) on an HTCondor pool, or \(script) on one machine with
         Apptainer or Docker. \(LinuxRunScript.jobsFileName) lists the jobs, one row each. staging-files.json lists
-        the files the jobs read, each with its size and its SHA-256. Each file other than the image\(apart) a barcode
-        list you supplied\(andIndex) also has a source, the file on the Mac to copy or link.\(supplied)
+        the files the jobs read, each with its size and its SHA-256. Each file other than the image\(reads)\(apart) a barcode
+        list you supplied\(andIndex) also has a source, the file on the Mac to copy or link.\(inStaging)\(supplied)
 
 
         What a job returns
@@ -326,7 +330,7 @@ package enum ExecutorPlanBatchReadme {
         """
     }
 
-    /// The local run and the way home of ``schemaTwoText(layout:image:maxJobs:home:staged:placements:indexFiles:)``.
+    /// The local run and the way home of ``schemaTwoText(layout:image:maxJobs:home:staged:placements:indexFiles:stagedReads:)``.
     private static func schemaTwoLocal(staging: String, script: String, maxJobs: Int, result: String, logs: String,
                                        batch: String) -> String {
         let staged = HTCondorSubmitTemplate.stagedFolderName
