@@ -98,10 +98,21 @@ extension ViralVariantCallingPipelineTests {
         let result = try await pipeline.run()
 
         XCTAssertFalse(result.commandLine.contains(" -g "), "iVar ran with no GFF. \(result.commandLine)")
+        // IVAR-EXPORT-FAIL-WORDS (X5-4 row 2). The database opened, so the note says the write failed and not that the
+        // database is missing, and its remedy is not to import the annotations again.
         XCTAssertEqual(
             result.notes,
-            [ViralVariantCallingPipeline.codonMergingOffNote(AnnotationDatabase.LeftOutTrack(id: "genes", name: "Genes"))]
+            [
+                "Codon merging was off for this run, because the annotations of Genes could not be written for iVar. "
+                    + "So the calls of this run carry no codon or amino-acid change. "
+                    + "Check that the disk has free space. Then call variants again.",
+            ]
         )
+        XCTAssertTrue(
+            result.callerParametersJSON.contains("could not be written for iVar"),
+            "the caller settings carry the same cause. \(result.callerParametersJSON)"
+        )
+        XCTAssertFalse(result.callerParametersJSON.contains("missing or cannot be read"), result.callerParametersJSON)
         XCTAssertTrue(result.callerParametersJSON.contains("\"ivarCodonMerging\":\"off\""), result.callerParametersJSON)
         XCTAssertTrue(result.callerParametersJSON.contains("\"left_out_tracks\":[\"Genes\"]"), result.callerParametersJSON)
         XCTAssertFalse(result.callerParametersJSON.contains("ivarCodonTrack"), result.callerParametersJSON)
