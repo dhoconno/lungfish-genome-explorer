@@ -361,6 +361,11 @@ extension AffectedResults {
         if marks["not_recounted_samples"] == nil {
             if marks[TaxTriageDatabase.fittedBAMSamplesMetadataKey] != nil { repaired.insert("BUILDDB-BAM-FIT") }
             if marks[TaxTriageDatabase.readCountMetadataKey]?.hasPrefix("odr_reads_aligned") == true { repaired.insert("TTREADS") }
+            // TT-m2 BIO B1 added `strain_groups` to the mark with the fix, and the recount never rewrites the record of a
+            // Run TaxTriage result, which still names the older build (AFFECTED-EXECUTOR-RECOUNT-KEEPS-ROW).
+            if marks[TaxTriageDatabase.readCountMetadataKey]?.split(separator: "+").contains("strain_groups") == true {
+                repaired.insert("TT-STRAIN-GROUP")
+            }
         }
         let cleanup = rowsOfTheLegacyCleanup(underSerialBatch: envelope, database: database)
         return rows.filter { (shown.contains($0) || cleanup.contains($0)) && !repaired.contains($0.backlogID) }

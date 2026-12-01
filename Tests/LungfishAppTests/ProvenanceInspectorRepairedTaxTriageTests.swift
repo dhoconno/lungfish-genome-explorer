@@ -25,8 +25,8 @@ final class ProvenanceInspectorRepairedTaxTriageTests: XCTestCase {
         ])
         let loaded = try await loadTaxTriageResult(folder)
         let expected = AffectedResults.rows(forAppVersion: stable, kind: .taxTriage).map(\.backlogID)
-            .filter { $0 != "BUILDDB-BAM-FIT" && $0 != "TTREADS" }
-        XCTAssertEqual(loaded.posted, expected, "the marks show the rebuild fixed both, and every other row stays")
+            .filter { !["BUILDDB-BAM-FIT", "TTREADS", "TT-STRAIN-GROUP"].contains($0) }
+        XCTAssertEqual(loaded.posted, expected, "the marks show the rebuild fixed all three, and every other row stays")
         XCTAssertEqual(loaded.warnings, try affectedWords(expected), "the Warnings hold the rows the strip is told")
     }
 
