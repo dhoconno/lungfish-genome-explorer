@@ -31,7 +31,8 @@ public enum ProjectTempError: Error, LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .projectContextRequired(let url):
-            return "Project context required but no .lungfish root found above \(url?.path ?? "<nil>")"
+            let place = url.map { "No project folder holds \($0.path)" } ?? "No project folder was named"
+            return place + ", and this step keeps its work files in a project, so nothing was run. A project is a folder whose name ends in .lungfish. Make one (File > New Project in the app, or mkdir MyProject.lungfish on the command line), put the input file or the output folder inside it, and run again."
         }
     }
 }
