@@ -113,6 +113,45 @@ final class STARIndexPlanTests: XCTestCase {
         XCTAssertNoThrow(try ExecutionPlan.decode(try plan.encoded()), "the plan passes its own checks")
     }
 
+    // MARK: - The genome folder is one name (STAR-INDEX-PLAN-GENOME-FOLDER-LITERALS)
+
+    /// `--genomeDir`, the log's output path and the prefix of `--outFileNamePrefix` all name `genomeDirectory`, so a rename of
+    /// it alone cannot declare a log that STAR never writes. The prefix is the genome folder and a slash because STAR 2.7.3a
+    /// writes `<prefix>Log.out` and STAR 2.7.11b writes `Log.out` into the genome folder whatever the prefix.
+    func testTheGenomeFolderTheLogAndThePrefixAreOneNameInTheStep() async throws {
+        let set = try await builtSet()
+        let step = try STARIndexPlan.make(request(set.url)).plan.steps[0]
+        let folder = STARIndexPlan.genomeDirectory
+        func value(after flag: String) -> String? {
+            step.arguments.firstIndex(of: flag).flatMap { step.arguments.indices.contains($0 + 1) ? step.arguments[$0 + 1] : nil }
+        }
+        XCTAssertEqual(STARIndexPlan.logOutput, "\(folder)/Log.out")
+        XCTAssertEqual(value(after: "--genomeDir"), folder)
+        XCTAssertEqual(value(after: "--outFileNamePrefix"), "\(folder)/")
+        XCTAssertEqual(step.outputs.last, STARIndexPlan.logOutput)
+        XCTAssertTrue(step.outputs.allSatisfy { $0.hasPrefix("\(folder)/") }, "every output sits in the genome folder")
+    }
+
+    /// The change moves no byte of the plan. The step still holds the three literals it held when each was written out.
+    func testThePlanStepKeepsTheLiteralBytesOfTheGenomeFolderLogAndPrefix() async throws {
+        let set = try await builtSet()
+        let step = try STARIndexPlan.make(request(set.url)).plan.steps[0]
+        XCTAssertEqual(STARIndexPlan.genomeDirectory, "star-index")
+        XCTAssertEqual(STARIndexPlan.logOutput, "star-index/Log.out")
+        XCTAssertEqual(Array(step.arguments.prefix(4)), ["--runMode", "genomeGenerate", "--genomeDir", "star-index"])
+        XCTAssertEqual(Array(step.arguments.suffix(2)), ["--outFileNamePrefix", "star-index/"])
+        XCTAssertEqual(step.outputs, [
+            "star-index/Genome", "star-index/SA", "star-index/SAindex", "star-index/chrLength.txt", "star-index/chrName.txt",
+            "star-index/chrNameLength.txt", "star-index/chrStart.txt", "star-index/exonGeTrInfo.tab", "star-index/exonInfo.tab",
+            "star-index/geneInfo.tab", "star-index/genomeParameters.txt", "star-index/sjdbInfo.txt",
+            "star-index/sjdbList.fromGTF.out.tab", "star-index/sjdbList.out.tab", "star-index/transcriptInfo.tab",
+            "star-index/Log.out",
+        ])
+        var policy = Dictionary(uniqueKeysWithValues: step.outputs.dropLast().map { ($0, PlanOutputPolicy.staged) })
+        policy["star-index/Log.out"] = .home
+        XCTAssertEqual(step.outputPolicy, policy)
+    }
+
     func testTheKeyNamesTheVersionTheArgumentsAndTheSHA256OfReferenceSetJSON() async throws {
         let set = try await builtSet()
         let key = try STARIndexPlan.make(request(set.url)).key
