@@ -58,6 +58,41 @@ final class PrimerDesignAdvisoryLinesTests: XCTestCase {
                        ["[warning] Mamu-A1: Olivar warning: \(olivarSpanWarning)"])
     }
 
+    /// VARVAMP-OLD-SCHEMES-NO-DIMER-WARNING. Schemes saved before 2026.11.23 recorded no dimer warning,
+    /// though the saved varvamp_log.txt holds the line the adapter now turns into one.
+    private let dimerWarning = "5 of 37 primer dimers could not be resolved. "
+        + "The two primers of each listed pair may bind each other in their pool, "
+        + "which can lower the yield of their amplicons. "
+        + "varVAMP lists the pairs in unsolvable_primer_dimers.txt, "
+        + "in this input's folder under native/adapter-output/native in the saved scheme. "
+        + "Check those pairs before you order primers."
+
+    private func addSavedLog(to folder: URL, _ log: String) throws {
+        let native = folder.appendingPathComponent("native/adapter-output/native/\(inputID.uuidString.lowercased())")
+        try FileManager.default.createDirectory(at: native, withIntermediateDirectories: true)
+        try log.write(to: native.appendingPathComponent("varvamp_log.txt"), atomically: true, encoding: .utf8)
+    }
+
+    func testAnOldVarVAMPSchemeReadsItsDimerWarningFromTheSavedLog() throws {
+        let folder = try savedAnalysis(engine: .varvamp, warnings: [])
+        try addSavedLog(to: folder, "Job:\t Trying to solve primer dimers. \nResult:\t 5/37 dimers could not be resolved\n")
+        XCTAssertEqual(PrimerDesignCommand.advisoryLines(analysisURL: folder),
+                       ["[warning] Mamu-A1: varVAMP warning: \(dimerWarning)"])
+    }
+
+    func testASchemeThatRecordedTheDimerWarningIsNotToldTwice() throws {
+        let folder = try savedAnalysis(engine: .varvamp, warnings: [dimerWarning])
+        try addSavedLog(to: folder, "Result:\t 5/37 dimers could not be resolved\n")
+        XCTAssertEqual(PrimerDesignCommand.advisoryLines(analysisURL: folder),
+                       ["[warning] Mamu-A1: varVAMP warning: \(dimerWarning)"])
+    }
+
+    func testASavedLogWithNoUnresolvedDimersAddsNothing() throws {
+        let folder = try savedAnalysis(engine: .varvamp, warnings: [])
+        try addSavedLog(to: folder, "Job:\t Trying to solve primer dimers. \nResult:\t 0/37 dimers could not be resolved\n")
+        XCTAssertEqual(PrimerDesignCommand.advisoryLines(analysisURL: folder), [])
+    }
+
     func testOlivarAnalysisWithoutWarningsPrintsNothing() throws {
         let folder = try savedAnalysis(engine: .olivar, warnings: [])
         XCTAssertEqual(PrimerDesignCommand.advisoryLines(analysisURL: folder), [])
