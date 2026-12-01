@@ -34,6 +34,9 @@ final class InspectorViewMemoryVisit {
     var read = false
     /// A person's pick made before the read landed, kept as soon as it lands (LESSONS 1).
     var changedBeforeRead = false
+    /// The view as that pick left it, kept when the read lands even if the person has left the item since, whose visit
+    /// then ends before its read does (INSP-12S-PROVENANCE-TAB-NOT-KEPT).
+    var viewChangedBeforeRead: InspectorViewMemory?
     /// The key of the item this URL read last, whose kept view applied as the visit began, nil when none was read.
     var earlierKey: ViewMemoryKey?
 
@@ -89,6 +92,7 @@ extension InspectorViewModel {
         guard !applyingViewMemory, let visit = viewMemoryVisit else { return }
         guard visit.read else {
             visit.changedBeforeRead = true
+            visit.viewChangedBeforeRead = currentViewMemory
             return
         }
         guard let key = visit.key else { return }
@@ -141,7 +145,14 @@ extension InspectorViewModel {
     }
 
     private func viewMemoryDidRead(_ item: ViewMemoryItem, for visit: InspectorViewMemoryVisit) {
-        guard viewMemoryVisit === visit else { return }
+        guard viewMemoryVisit === visit else {
+            // The person picked before this read landed and left the item before it did, so the pick is kept here.
+            if let view = visit.viewChangedBeforeRead,
+               let key = visit.store.key(for: InspectorViewMemoryVisit.inspectorItem(of: item)) {
+                visit.store.keep(view, startingView: .start, for: key, dataKey: nil, folder: item.folder)
+            }
+            return
+        }
         lastReadViewMemoryItems[visit.url] = item
         visit.item = item
         visit.key = visit.store.key(for: InspectorViewMemoryVisit.inspectorItem(of: item))
