@@ -13,7 +13,11 @@ public struct RNASeqSampleCorrelation: Equatable, Sendable {
     public static let transform = "log2(CPM + 1)"
     /// The genes and the CPM the measure runs on. A gene of 0 in every sample adds only a point at the origin.
     public static let genesRule = "features of the default count table that the manifest does not list under notHost and that have "
-        + "a count above 0 in at least one sample, with CPM on each sample's sum over those features"
+        + "a count above 0 in at least one sample of the result, with CPM on each sample's sum over those features"
+    /// What the gene filter does to each r (RNASEQ-QUALITY-CORRELATION-GENE-FILTER): the genes kept come from every
+    /// sample of the result, so the r of two samples moves with the other samples.
+    public static let filterRule = "The genes kept depend on every sample of the result, "
+        + "so the r of two samples changes when the result holds other samples"
 
     public var name: String
     public var countTable: String
@@ -81,10 +85,12 @@ public struct RNASeqSampleCorrelation: Equatable, Sendable {
         return sxy / (sxx * syy).squareRoot()
     }
 
-    /// The line the text form prints before the table, which names the measure and the transform.
+    /// The line the text form prints before the table, which names the measure, the transform and that the genes come
+    /// from every sample of the result.
     public var caption: String {
         "Sample correlation of \(name): \(Self.measure) of \(Self.transform) over \(geneCount) features of \(countTable) "
-            + "that the manifest does not list under notHost, with a count above 0 in a sample."
+            + "that the manifest does not list under notHost, with a count above 0 in at least one sample of the result, "
+            + "so each r depends on the other samples."
     }
 
     public func document() -> RNASeqQualityDocument {
@@ -95,7 +101,7 @@ public struct RNASeqSampleCorrelation: Equatable, Sendable {
             result: name, table: "correlation",
             facts: [
                 "countTable": countTable, "measure": Self.measure, "transform": Self.transform, "genes": Self.genesRule,
-                "geneCount": String(geneCount),
+                "filter": Self.filterRule, "geneCount": String(geneCount),
             ],
             columns: ["sample_id"] + samples, rows: rows)
     }
