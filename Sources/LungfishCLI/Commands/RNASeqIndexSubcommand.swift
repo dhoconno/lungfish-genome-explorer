@@ -14,6 +14,9 @@ extension RNASeqCommand {
         static let linuxRoute = "LGE does not build this index on Linux yet: run salmon there, or nf-core/rnaseq, and bring "
             + "its salmon folders into a project with lungfish-cli import rnaseq"
 
+        /// What a cancelled build says. One SIGTERM cancels it, the stage goes and the command exits 125.
+        static let cancelledMessage = "The index build was cancelled. No index was written."
+
         /// What a Mac with no `tool` of the RNA-Seq Analysis pack is told, which `rnaseq quant` says too for salmon.
         static func missingToolWords(_ tool: String) -> String {
             "\(tool) is not installed. Install the RNA-Seq Analysis pack on the Packs tab of Plugin Manager."
@@ -62,8 +65,11 @@ extension RNASeqCommand {
             let cache = SalmonIndexCache(
                 storageRoot: root, host: RunFitHostFacts(physicalMemoryBytes: Int64(clamping: ProcessInfo.processInfo.physicalMemory)))
             let request = SalmonIndexRequest(setID: setID, k: k, decoys: decoys == "none" ? .none : .genome)
+            // A SIGTERM cancels the build, so the cache removes its stage and the command exits 125 (ADDING-AN-OPERATION.md).
+            let argv = CommandLine.arguments
+            let ran = await runCancellingOnSIGTERM { try await cache.ensure(request, linuxRoute: Self.linuxRoute, argv: argv) }
             do {
-                let outcome = try await cache.ensure(request, linuxRoute: Self.linuxRoute, argv: CommandLine.arguments)
+                let outcome = try ran.get()
                 if globalOptions.outputFormat == .json {
                     var summary: [String: Any] = [
                         "setID": setID, "key": outcome.key.folderName, "path": outcome.indexURL.path, "reused": outcome.reused,
@@ -77,6 +83,9 @@ extension RNASeqCommand {
                     print("\(outcome.reused ? "Reused" : "Built") salmon index \(outcome.key.folderName) of set \(setID)")
                     print(outcome.indexURL.path)
                 }
+            } catch is CancellationError {
+                FileHandle.standardError.write(Data("\(Self.cancelledMessage)\n".utf8))
+                throw CLIExitCode.cancelled.exitCode
             } catch let error as SalmonIndexError {
                 FileHandle.standardError.write(Data("Error: \(error.localizedDescription)\n".utf8))
                 // salmon ran and failed, or wrote an index that is not the one asked for, so the build failed. The rest refuse the request.
