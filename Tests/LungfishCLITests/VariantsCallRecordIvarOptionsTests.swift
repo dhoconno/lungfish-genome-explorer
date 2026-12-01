@@ -130,11 +130,21 @@ final class VariantsCallRecordIvarOptionsTests: XCTestCase {
     func testTheRefusalSaysWhichCallerReadsTheOptionAndWhatToDo() async throws {
         do {
             _ = try await recordOfCall(caller: "lofreq", extra: ["--ivar-consensus-af", "0.9"])
-            XCTFail("lofreq never reads --ivar-consensus-af, so it must be refused")
+            XCTFail("lofreq never takes --ivar-consensus-af, so it must be refused")
         } catch let error as ValidationError {
             XCTAssertEqual(
                 error.message,
-                "Only --caller ivar reads --ivar-consensus-af. LoFreq does not, so remove it or choose --caller ivar.")
+                "Only --caller ivar takes --ivar-consensus-af. LoFreq does not, so remove it or choose --caller ivar.")
+        }
+        // X4-7 review SF1. Nothing reads --ivar-merge-af-threshold (its help says so), and "reads" would disagree with
+        // that help. "takes" is true for all four options: iVar accepts and records each of them.
+        do {
+            _ = try await recordOfCall(caller: "lofreq", extra: ["--ivar-merge-af-threshold", "0.1"])
+            XCTFail("lofreq never takes --ivar-merge-af-threshold, so it must be refused")
+        } catch let error as ValidationError {
+            XCTAssertEqual(
+                error.message,
+                "Only --caller ivar takes --ivar-merge-af-threshold. LoFreq does not, so remove it or choose --caller ivar.")
         }
     }
 
