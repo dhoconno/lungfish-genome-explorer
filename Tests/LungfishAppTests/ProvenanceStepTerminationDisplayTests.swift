@@ -136,15 +136,22 @@ final class ProvenanceStepTerminationDisplayTests: XCTestCase {
         XCTAssertTrue(copy.contains("\nExit Status: 9\nTermination: Ended by signal 9 (SIGKILL)\nWall Time: 92.40 s\nOutput: Incomplete\n"), copy)
     }
 
-    /// A record with no observation, or one that adds no line, copies as it always did.
+    /// A record with no observation, or one that adds no line, copies as it always did. The failed trim record is
+    /// read as a step of another tool, since a fastp step that holds an argv adds the Poly-G trimming line
+    /// (FASTP-POLYG-AUTO).
     func testTheCopyTextOfAStepThatAddsNoLineIsUnchanged() async throws {
         let usual = ["Command", "Inputs", "Outputs", "Exit Status", "Wall Time", "stderr"]
-        for (folder, header) in [
-            ("observed-older-record", "1. kraken2 v2.1.3"),
-            ("observed-environment-none", "1. kraken2 v2.1.3"),
-            ("fastq-trim-failed", "1. fastp v0.24.0"),
-        ] {
-            let (model, _) = try await loadedModel(folder: folder)
+        let url = ProvenanceDisplayFixtures.directory
+            .appendingPathComponent("Analyses/fastq-trim-failed/.lungfish-provenance.json")
+        let text = try String(contentsOf: url, encoding: .utf8)
+            .replacingOccurrences(of: "\"toolName\" : \"fastp\"", with: "\"toolName\" : \"seqkit\"")
+        let trim = Data(text.utf8)
+        for (folder, header, record) in [
+            ("observed-older-record", "1. kraken2 v2.1.3", nil),
+            ("observed-environment-none", "1. kraken2 v2.1.3", nil),
+            ("fastq-trim-failed", "1. seqkit v0.24.0", trim),
+        ] as [(String, String, Data?)] {
+            let (model, _) = try await loadedModel(folder: folder, record: record)
             XCTAssertEqual(Self.stepLabels(of: model.copyableText), [header] + usual, folder)
         }
     }

@@ -14,8 +14,9 @@ import LungfishWorkflow
 /// - Compression level gives the level that took effect and, on a `clumpify.sh` or compress step, what became of the
 ///   level the import chose (N3-4a to N3-4c).
 /// - Clumpify groups gives clumpify's group count, on `clumpify.sh` steps only (N3-5a to N3-5c).
-/// - Poly-G trimming gives Trim Galore's effective `poly_g` from its report, on `trim_galore` steps only
-///   (IMPORT-POLYG-AUTO, ruling R1-BIO of 2026-11-16).
+/// - Poly-G trimming gives Trim Galore's effective `poly_g` from its report, on `trim_galore` steps
+///   (IMPORT-POLYG-AUTO, ruling R1-BIO of 2026-11-16), and who decided it on `fastp` steps, read from the step's
+///   recorded argv since fastp's report holds no poly-G setting (FASTP-POLYG-AUTO, X6-8 ruling).
 ///
 /// A line shows only when the step's record holds its field, so a record written before C4 shows as it did, and none
 /// is a warning. Clumpify's memory lines stay in the record and add no line.
@@ -56,13 +57,17 @@ struct ProvenanceStepStorageDisplay: Equatable, Sendable {
     /// The lines `step` of `envelope` adds, or nil when its record holds none of their fields.
     init?(_ step: ProvenanceStep, in envelope: ProvenanceEnvelope) {
         self.init(
-            toolName: step.toolName, toolVersion: step.toolVersion, options: step.resolvedOptions,
+            toolName: step.toolName, toolVersion: step.toolVersion, options: step.resolvedOptions, argv: step.argv,
             chosenLevel: Self.chosenLevel(of: envelope)
         )
     }
 
-    /// The lines of a step that ran `toolName` and recorded `options`, in an import that chose `chosenLevel`.
-    init?(toolName: String, toolVersion: String, options: [String: ParameterValue], chosenLevel: CompressionLevel?) {
+    /// The lines of a step that ran `toolName` with `argv` and recorded `options`, in an import that chose
+    /// `chosenLevel`. A fastp step whose record holds no argv adds no poly-G line.
+    init?(
+        toolName: String, toolVersion: String, options: [String: ParameterValue], argv: [String] = [],
+        chosenLevel: CompressionLevel?
+    ) {
         let writer = Self.dictionary(options["writer"])
         let level = Self.integer(options["effectiveCompressionLevel"])
         let groups = Self.integer(options["clumpifyGroups"])
@@ -71,7 +76,7 @@ struct ProvenanceStepStorageDisplay: Equatable, Sendable {
         let compressedBy = writer.map { Self.writerText($0, toolName: toolName, toolVersion: toolVersion) }
         let compressionLevel = Self.levelText(level, writer: writer, toolName: toolName, chosen: chosenLevel)
         let clumpifyGroups = toolName == "clumpify.sh" && holdsStorageFields ? Self.groupsText(groups) : nil
-        let polyGTrimming = Self.polyGText(toolName: toolName, options: options)
+        let polyGTrimming = Self.polyGText(toolName: toolName, toolVersion: toolVersion, options: options, argv: argv)
         guard compressedBy != nil || compressionLevel != nil || clumpifyGroups != nil || polyGTrimming != nil else {
             return nil
         }
@@ -93,12 +98,32 @@ struct ProvenanceStepStorageDisplay: Equatable, Sendable {
 
     /// On or Off from a Trim Galore step's `poly_g`, the effective state its report names, and Not recorded for a step
     /// that records the report's fields (`storageReadRemoval`) without it. A step that records neither adds no line.
-    private static func polyGText(toolName: String, options: [String: ParameterValue]) -> String? {
+    /// A `fastp` step reads its argv instead, since fastp's report holds no poly-G setting.
+    private static func polyGText(
+        toolName: String, toolVersion: String, options: [String: ParameterValue], argv: [String]
+    ) -> String? {
+        if toolName == "fastp" { return fastpPolyGText(toolVersion: toolVersion, argv: argv) }
         guard toolName == "trim_galore", options["poly_g"] != nil || options["storageReadRemoval"] != nil else {
             return nil
         }
         guard case .boolean(let trimmed)? = options["poly_g"] else { return "Not recorded" }
         return trimmed ? "On" : "Off"
+    }
+
+    /// Who decided a fastp step's poly-G trimming, read from its recorded argv (FASTP-POLYG-AUTO, X6-8 ruling).
+    /// A recipe that leaves `trimPolyG` out or names false passes no flag, and fastp's own check of the read names
+    /// decides, which its report does not say. A step with no argv adds no line, nor does one with both flags, since
+    /// nothing in that record says which flag fastp took.
+    private static func fastpPolyGText(toolVersion: String, argv: [String]) -> String? {
+        let on = argv.contains("-g") || argv.contains("--trim_poly_g")
+        let off = argv.contains("-G") || argv.contains("--disable_trim_poly_g")
+        guard !argv.isEmpty, !(on && off) else { return nil }
+        if on { return "On (set by the recipe)" }
+        if off { return "Off" }
+        let version = toolVersion.trimmingCharacters(in: .whitespacesAndNewlines)
+        let fastp = version.isEmpty || version.lowercased() == "unknown" ? "fastp" : "fastp \(version)"
+        return "Not set by LGE, so \(fastp) decided from the read names (on for names it reads as NextSeq or NovaSeq). "
+            + "Its report does not say which."
     }
 
     /// The level the import chose, as its record states it (fast, balanced or maximum).

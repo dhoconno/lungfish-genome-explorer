@@ -64,8 +64,9 @@ public struct FastpTrimStep: FastpFusible {
 
     // MARK: - Init
 
-    /// Every value a recipe names reaches the argv, and one it leaves out is left to fastp, so an older recipe's
-    /// argv does not move (ruling BIO-PRESET P1).
+    /// Every value a recipe names reaches the argv except trimPolyG false, which passes no flag, as leaving it out
+    /// does, so fastp's own check of the read names decides (row FASTP-POLYG-AUTO). A value a recipe leaves out is
+    /// left to fastp, so an older recipe's argv does not move (ruling BIO-PRESET P1).
     public init(params: [String: AnyCodableValue]?) throws {
         detectAdapter      = params?["detectAdapter"]?.boolValue ?? true
         if let kit = params?["adapterKit"] {
