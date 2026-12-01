@@ -287,6 +287,54 @@ final class RNASeqQuantPlanCommandTests: XCTestCase {
         XCTAssertTrue(help.contains(sentence), "the --samplesheet help says the same")
     }
 
+    /// The facts of a summary, the line `--format json` prints and the app's sheet runs.
+    private func facts(_ summary: RNASeqIndexPlanSubcommand.PlanSummary) throws -> [String: Any] {
+        try XCTUnwrap(JSONSerialization.jsonObject(with: Data(summary.json.utf8)) as? [String: Any])
+    }
+
+    /// RNASEQ-QUANT-PLAN-JSON-LACKS-WARNINGS, red first: the facts of `--format json` hold a `warnings` array of the summary's own
+    /// sentences, in its order, and an empty array for a plan with none. The single-end sample whose R2 the list holds and the
+    /// sheet's request_disk column are the two the text prints beside the memory warning.
+    func testTheJSONFactsHoldTheLayoutAndRequestDiskWarningsOfTheSummary() async throws {
+        let set = try await setWithIndex(), files = try Self.writeImageFiles(in: root)
+        let staged = try writeStagedFiles()
+        let reads = Self.stagedReads.map(\.path)
+        func summary(_ name: String, sheet rows: [String]) async throws -> RNASeqIndexPlanSubcommand.PlanSummary {
+            try (rows.joined(separator: "\n") + "\n").write(to: staged.sheet, atomically: true, encoding: .utf8)
+            let out = root.appendingPathComponent("out/\(name)")
+            try FileManager.default.createDirectory(at: out.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let extra = Self.figures + ["--staged-reads", staged.list.path, "--samplesheet", staged.sheet.path, "--dry-run"]
+            return try await RNASeqCommand.QuantSubcommand.parse(arguments(reads: [], set: set, out: out, files: files, extra: extra))
+                .writePlanFolder()
+        }
+        let plain = try await summary("plain", sheet: ["sample,r1,r2", "S1,\(reads[0]),\(reads[1])"])
+        XCTAssertEqual(try facts(plain)["warnings"] as? [String], [], "the key is there with no entry")
+        let warned = try await summary("warned", sheet: ["sample,r1,r2,request_disk", "S1,\(reads[0]),,40"])
+        let layout = "the single-end sample S1 reads S1_1.fastq.gz, and the staged-reads list also holds S1_2.fastq.gz. If the two are a "
+            + "read pair, name S1_2.fastq.gz in the r2 cell of S1."
+        XCTAssertEqual(warned.lines.filter { $0.hasPrefix("Warning:") }, ["Warning: " + layout], "the text says it too")
+        XCTAssertEqual(try facts(warned)["warnings"] as? [String], [layout, RNASeqQuantPlanOptions.requestDiskUnread])
+    }
+
+    /// The same for the memory warning of a STAR chain, which the app's Memory field can draw, as the summary's text does.
+    func testTheJSONFactsHoldTheMemoryWarningOfTheSummary() async throws {
+        let set = try await setWithSTARIndex(star: "2.7.3a"), files = try writeSTARImageFiles()
+        try renameAssembly(of: set, to: "Macaca_fascicularis_6.0")
+        let reads = Self.stagedReads.map(\.path)
+        let sheet = root.appendingPathComponent("memory.csv")
+        try "sample,r1,r2\nS1,\(reads[0]),\(reads[1])\n".write(to: sheet, atomically: true, encoding: .utf8)
+        let out = root.appendingPathComponent("out/memory")
+        try FileManager.default.createDirectory(at: out.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let extra = Self.figures + ["--staged-reads", try writeStagedFiles().list.path, "--samplesheet", sheet.path,
+                                    "--chain", "star-2.7.3a-genecounts"]
+        let summary = try await RNASeqCommand.QuantSubcommand.parse(arguments(reads: [], set: set, out: out, files: files, extra: extra))
+            .writePlanFolder()
+        let text = try XCTUnwrap(summary.lines.first { $0.hasPrefix("Warning:") }, summary.lines.joined(separator: "\n"))
+        let warnings = try XCTUnwrap(try facts(summary)["warnings"] as? [String], summary.json)
+        XCTAssertEqual(warnings, [String(text.dropFirst("Warning: ".count))])
+        XCTAssertTrue(warnings.first?.contains("STAR peaked at ") == true && warnings.first?.contains("so a node may hold the job") == true, "\(warnings)")
+    }
+
     // MARK: - Refusals and the dry run
 
     /// Runs the leaf on `arguments`, which it refuses with the input code, and returns the words. No plan folder is made.
