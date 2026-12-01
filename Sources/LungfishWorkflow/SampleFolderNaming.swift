@@ -41,11 +41,19 @@ public enum SampleFolderNaming {
         let base = sanitizedDirectoryName(for: sampleID)
         var candidate = base
         var suffix = 2
-        while usedNames.contains(candidate.lowercased()) {
+        while usedNames.contains(volumeFoldKey(candidate)) {
             candidate = "\(base)-\(suffix)"
             suffix += 1
         }
-        usedNames.insert(candidate.lowercased())
+        usedNames.insert(volumeFoldKey(candidate))
         return candidate
+    }
+
+    /// The key a taken folder name is held under: the name as a case-insensitive volume compares it, which is its
+    /// canonical mapping and then its case folding (FOLDER-NAME-FOLD-IS-LOWERCASED). `lowercased()` kept "σ" and "ς",
+    /// two spellings of one letter, as two names. An ASCII name folds to its lowercase form, so its folder name is the
+    /// one it had.
+    static func volumeFoldKey(_ name: String) -> String {
+        name.decomposedStringWithCanonicalMapping.folding(options: .caseInsensitive, locale: nil)
     }
 }

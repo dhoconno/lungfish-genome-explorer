@@ -477,12 +477,13 @@ public enum ViralReconReadPairing {
         var candidate = base
         var suffix = 2
         // Held under the case-folded key, because a project's volume ignores letter case and "Sample_1" and
-        // "sample_1" would be one folder (trust session VR-SAME-NAME).
-        while usedNames.contains(candidate.lowercased()) {
+        // "sample_1" would be one folder (trust session VR-SAME-NAME). The key is the volume's fold, as in
+        // `SampleFolderNaming.uniqueDirectoryName`.
+        while usedNames.contains(SampleFolderNaming.volumeFoldKey(candidate)) {
             candidate = "\(base)-\(suffix)"
             suffix += 1
         }
-        usedNames.insert(candidate.lowercased())
+        usedNames.insert(SampleFolderNaming.volumeFoldKey(candidate))
         return candidate
     }
 
