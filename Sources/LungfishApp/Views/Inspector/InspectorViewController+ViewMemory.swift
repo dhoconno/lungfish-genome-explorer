@@ -258,6 +258,10 @@ extension InspectorViewController {
         if viewModel.contentMode == .genomics || viewModel.contentMode == .mapping {
             let annotations = viewModel.annotationSectionViewModel
             if !annotations.filterText.isEmpty || annotations.visibleTypes != Set(AnnotationType.allCases) { return true }
+            // The variant filters, which Reset View returns too (VS-RESET-VARIANT-FILTERS-NO-ENABLE). A hidden type is one
+            // the bundle has that is not visible, so a type kept from another bundle does not count.
+            if !annotations.showVariants || !annotations.variantFilterText.isEmpty || !annotations.hiddenVariantTrackIDs.isEmpty
+                || !Set(annotations.availableVariantTypes).isSubset(of: annotations.visibleVariantTypes) { return true }
         }
         return referenceViewerOnShow?.viewMemoryDiffersFromStart ?? false
     }
