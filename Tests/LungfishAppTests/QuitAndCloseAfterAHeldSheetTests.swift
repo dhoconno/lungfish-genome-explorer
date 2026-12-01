@@ -290,6 +290,74 @@ final class QuitAndCloseAfterAHeldSheetTests: XCTestCase {
         XCTAssertNotEqual(stateAtReply, .running, "the Quit went on with the run not cancelled")
     }
 
+    // MARK: - A run that starts while a Quit's edit sheet waits (lane X7-5, QUIT-EDIT-SHEET-RUN-CANCELLED-UNASKED)
+
+    /// No run is going when the person quits, so no sheet asks about one. A run starts while the drawer's Quit sheet
+    /// waits, and the person chooses Quit Anyway. The fresh Quit that follows must ask about that run, and Don't Quit
+    /// there keeps the app and the run. At the base the fresh Quit went on at once, and Quit ended the run unasked.
+    func testARunThatStartsWhileTheDrawerQuitSheetWaitsIsAskedAboutBeforeQuitEndsIt() async throws {
+        let scene = try await sceneWithAnEditThatCannotBeSaved()
+        var late: UUID?
+        defer { if let late { OperationCenter.shared.fail(id: late, detail: "test cleanup", errorMessage: "test cleanup") } }
+        FASTQDrawerEditQuitConfirmation.testingSheetAnswer = { _, _ in
+            late = OperationCenter.shared.begin(
+                title: "X7-5 late run", detail: "running", operationType: .download, cliCommand: nil, onCancel: {}
+            ).rowID
+            return true  // Quit Anyway
+        }
+        defer { FASTQDrawerEditQuitConfirmation.testingSheetAnswer = nil }
+        var asked: [[String]] = []
+        scene.delegate.testingQuitWithRunningOperationsAnswer = { operations in
+            asked.append(operations.map(\.title))
+            return false  // Don't Quit
+        }
+        let delegate = scene.delegate
+        var freshQuits: [NSApplication.TerminateReply] = []
+        func quit() -> NSApplication.TerminateReply { delegate.applicationShouldTerminate(freshQuit: { freshQuits.append(quit()) }) }
+
+        XCTAssertEqual(quit(), .terminateCancel, "Precondition: the Quit that must ask left AppKit waiting")
+        _ = await waitUntil(budget: WaitBudget.standard) { !freshQuits.isEmpty }
+        XCTAssertEqual(freshQuits, [.terminateCancel],
+                       "the fresh Quit went on with a run going and asked nothing (raw replies \(freshQuits.map(\.rawValue)), 0 is cancel, 1 is go on)")
+        if freshQuits == [.terminateCancel] { _ = await waitUntil(budget: WaitBudget.standard) { !asked.isEmpty } }
+        XCTAssertEqual(asked.count, 1, "the run that started while the sheet waited was not asked about")
+        XCTAssertTrue(asked.first?.contains("X7-5 late run") == true, "\(asked)")
+        let state = OperationCenter.shared.items.first { $0.id == late }?.state
+        XCTAssertEqual(state, .running, "Don't Quit kept the app, but the run was ended (state \(String(describing: state)))")
+    }
+
+    /// The same, for the Quit that began with a run going. The person chooses Cancel Operations and Quit for it, a
+    /// second run starts while the drawer's Quit sheet waits, and the person chooses Quit Anyway. The reply ends only
+    /// the runs the person was asked about, so the second run stays going for the fresh Quit to ask about.
+    func testARunThatStartsAfterCancelOperationsAndQuitIsNotEndedByTheReply() async throws {
+        let scene = try await sceneWithAnEditThatCannotBeSaved()
+        let first = OperationCenter.shared.begin(
+            title: "X7-5 first run", detail: "running", operationType: .download, cliCommand: nil, onCancel: {}
+        ).rowID
+        defer { OperationCenter.shared.fail(id: first, detail: "test cleanup", errorMessage: "test cleanup") }
+        var late: UUID?
+        defer { if let late { OperationCenter.shared.fail(id: late, detail: "test cleanup", errorMessage: "test cleanup") } }
+        scene.delegate.testingQuitWithRunningOperationsAnswer = { _ in true }  // Cancel Operations and Quit
+        FASTQDrawerEditQuitConfirmation.testingSheetAnswer = { _, _ in
+            late = OperationCenter.shared.begin(
+                title: "X7-5 late run", detail: "running", operationType: .download, cliCommand: nil, onCancel: {}
+            ).rowID
+            return true  // Quit Anyway
+        }
+        defer { FASTQDrawerEditQuitConfirmation.testingSheetAnswer = nil }
+
+        var replies: [Bool] = []
+        var lateAtReply: OperationCenter.Item.State?
+        XCTAssertEqual(scene.delegate.testingApplicationShouldTerminate { allowed in
+            replies.append(allowed)
+            lateAtReply = OperationCenter.shared.items.first { $0.id == late }?.state
+        }, .terminateLater)
+        _ = await waitUntil(budget: WaitBudget.standard) { !replies.isEmpty }
+        XCTAssertEqual(replies, [true], "Precondition: Quit Anyway did not let the Quit go on")
+        XCTAssertEqual(lateAtReply, .running,
+                       "the reply ended a run that started after the person's answer and was never asked about (state \(String(describing: lateAtReply)))")
+    }
+
     // MARK: - A Quit that stopped a log out (lane X7-5, QUIT-LOGOUT-SENTENCE-ON-FOUR-SHEETS)
 
     private static let logOutSentence = "Lungfish stopped the log out to ask this, so log out again after you answer."
