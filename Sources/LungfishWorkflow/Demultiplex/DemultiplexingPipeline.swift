@@ -812,7 +812,10 @@ public final class DemultiplexingPipeline: @unchecked Sendable {
                     barcodeID: result.baseName,
                     sampleName: sequenceInfo.sampleName,
                     forwardSequence: sequenceInfo.forward,
-                    reverseSequence: sequenceInfo.reverse,
+                    // The secondary sequence as the run searched it (DEMUX-MANIFEST-FORM-NOT-RECORDED).
+                    reverseSequence: adapterConfig.secondaryForm?.form == .reverseComplemented
+                        ? sequenceInfo.reverse.map { PlatformAdapters.reverseComplement($0.uppercased()) }
+                        : sequenceInfo.reverse,
                     readCount: stats.readCount,
                     baseCount: stats.baseCount,
                     bundleRelativePath: result.bundleName
