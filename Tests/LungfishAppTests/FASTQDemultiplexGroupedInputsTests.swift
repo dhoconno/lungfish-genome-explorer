@@ -149,6 +149,16 @@ final class FASTQDemultiplexGroupedInputsTests: XCTestCase {
 
         let result = try await service.execute(request: request, workingDirectory: runFolder)
 
+        // The Operations row begins with the script of the commands the service runs, one line for each with the argv it ran
+        // (docs/contracts/CLI-EQUIVALENCE.md, a command script), so a difference is a fault in the row and not in this check
+        // (DEMUX-GROUPED-FLOOR-TEST-GAPS).
+        let row = try commandAtBegin(of: request, outputTargetPath: runFolder.path)
+        XCTAssertEqual(
+            row.components(separatedBy: "\n"),
+            result.executedInvocations.map { FASTQOperationCLIInvocationBuilder.commandLine(for: $0) },
+            "the row begins with the commands that run"
+        )
+
         XCTAssertEqual(result.executedInvocations.count, 2, "one command for each pool")
         for pool in [poolA, poolB] {
             let naming = result.executedInvocations.filter { $0.arguments.contains(pool.path) }
