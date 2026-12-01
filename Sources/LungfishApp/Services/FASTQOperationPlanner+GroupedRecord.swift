@@ -56,8 +56,22 @@ extension FASTQOperationPlanner {
             )
         }
 
+        // One command writes one record into the folder. It names the run's manifest and no file of a virtual child,
+        // whose reads are a list of read IDs, so those files stay out of this comparison and nowhere else
+        // (`outputPayloadURLs` is whole for the guard above and the record below). A child is virtual by its manifest.
+        // With several commands the comparison is as it was, so a group gets this record unless a record names every
+        // file (DEMUX-GROUPED-FLOOR-TEST-GAPS, X7-2 review R3).
+        let virtualPayloadPaths: Set<String> = invocations.count == 1
+            ? Set(uniqueExistingRegularPayloadURLs(from: outputURLs.filter {
+                if case .demuxedVirtual? = FASTQBundle.loadDerivedManifest(in: $0)?.payload { return true }
+                return false
+            }).map { $0.standardizedFileURL.path })
+            : []
         if let existingEnvelope,
-           groupedEnvelope(existingEnvelope, matches: outputPayloadURLs) {
+           groupedEnvelope(
+               existingEnvelope,
+               matches: outputPayloadURLs.filter { !virtualPayloadPaths.contains($0.standardizedFileURL.path) }
+           ) {
             return
         }
 
