@@ -37,7 +37,8 @@ final class ReferenceSetGTFTranscriptIDTests: XCTestCase {
         return ""
     }
 
-    /// Line 5 of `ReferenceSetOwnerTests.annotation` is the second exon of T1.
+    /// Line 5 of `ReferenceSetOwnerTests.annotation` is the second exon of T1. The refusal names the file, `genes.gtf`, since a
+    /// set with an extra annotation holds two (REFSET-GTF-REFUSAL-NO-FILE).
     func testAnExonLineWithAnEmptyTranscriptIDIsRefusedAtItsLineBeforeGffreadRuns() async throws {
         let line = "chr1\tt\texon\t21\t30\t.\t+\t.\tgene_id \"G1\"; transcript_id \"T1\";"
         let broken = ReferenceSetOwnerTests.annotation.replacingOccurrences(
@@ -45,9 +46,36 @@ final class ReferenceSetGTFTranscriptIDTests: XCTestCase {
         XCTAssertNotEqual(broken, ReferenceSetOwnerTests.annotation)
         let deriver = StandInTranscriptDeriver()
         let words = try await refusal(of: broken, deriver: deriver)
-        XCTAssertEqual(words, "Line 5 of the annotation (feature type exon) has an empty or missing transcript_id, so the set was not "
+        XCTAssertEqual(words, "Line 5 of genes.gtf (feature type exon) has an empty or missing transcript_id, so the set was not "
             + "built. Give that line the id of its transcript or remove it, then build the set again.")
         XCTAssertEqual(deriver.runCount, 0, "gffread never ran")
+        XCTAssertEqual(try entries(), [], "the refused build leaves no stage and no set")
+    }
+
+    /// An extra's own annotation is the second GTF of the set. Its copy in the set is `extras/<name>.gtf`, so the refusal
+    /// names the extra's file and not the host's (REFSET-GTF-REFUSAL-NO-FILE).
+    func testALineOfAnExtrasAnnotationIsRefusedWithTheExtrasFileName() async throws {
+        let bad = ReferenceSetOwnerTests.virusAnnotation.replacingOccurrences(of: "transcript_id \"vt1\"", with: "transcript_id \"\"")
+        XCTAssertNotEqual(bad, ReferenceSetOwnerTests.virusAnnotation)
+        for (name, text) in ["genome.fa": ReferenceSetOwnerTests.genome, "genes.gtf": ReferenceSetOwnerTests.annotation,
+                             "virus.fa": ReferenceSetOwnerTests.virus, "virus.gtf": bad] {
+            try Data(text.utf8).write(to: inputs.appendingPathComponent(name))
+        }
+        let request = ReferenceSetRequest(
+            name: "Test set", species: "Testus examplus", assemblyName: "T1", annotationSource: "TestDB", annotationRelease: "7",
+            genome: inputs.appendingPathComponent("genome.fa"), annotation: inputs.appendingPathComponent("genes.gtf"),
+            extras: [ReferenceSetExtraInput(name: "virus", kind: .virus, fasta: inputs.appendingPathComponent("virus.fa"),
+                                            annotation: inputs.appendingPathComponent("virus.gtf"))],
+            layout: .deposit(study: "GSE1"))
+        let owner = ReferenceSetOwner(
+            storageRoot: root, deriver: StandInTranscriptDeriver(), provenanceWriter: ProvenanceWriter(signingProvider: nil))
+        do {
+            _ = try await owner.build(request)
+            XCTFail("a line of an extra's annotation with no transcript id must be refused")
+        } catch let error as ReferenceSetError {
+            XCTAssertEqual(error.localizedDescription, "Line 1 of virus.gtf (feature type exon) has an empty or missing "
+                + "transcript_id, so the set was not built. Give that line the id of its transcript or remove it, then build the set again.")
+        }
         XCTAssertEqual(try entries(), [], "the refused build leaves no stage and no set")
     }
 
@@ -57,7 +85,7 @@ final class ReferenceSetGTFTranscriptIDTests: XCTestCase {
             of: "gene_id \"ND1\"; transcript_id \"ND1-T\";\nMT\tt\tstop_codon", with: "gene_id \"ND1\";\nMT\tt\tstop_codon")
         XCTAssertNotEqual(broken, ReferenceSetOwnerTests.annotation)
         let words = try await refusal(of: broken, deriver: StandInTranscriptDeriver())
-        XCTAssertTrue(words.hasPrefix("Line 7 of the annotation (feature type CDS) has an empty or missing transcript_id"), words)
+        XCTAssertTrue(words.hasPrefix("Line 7 of genes.gtf (feature type CDS) has an empty or missing transcript_id"), words)
     }
 
     /// Each type of the list is refused at its line, and the list holds no gene-level type (W9-3 review, SF1).
@@ -71,7 +99,7 @@ final class ReferenceSetGTFTranscriptIDTests: XCTestCase {
                 of: line, with: "chr1\tt\t\(type)\t21\t30\t.\t+\t.\tgene_id \"G1\"; transcript_id \"\";")
             XCTAssertNotEqual(broken, ReferenceSetOwnerTests.annotation)
             let words = try await refusal(of: broken, deriver: StandInTranscriptDeriver())
-            XCTAssertTrue(words.hasPrefix("Line 5 of the annotation (feature type \(type)) has an empty or missing transcript_id"), "\(type): \(words)")
+            XCTAssertTrue(words.hasPrefix("Line 5 of genes.gtf (feature type \(type)) has an empty or missing transcript_id"), "\(type): \(words)")
         }
     }
 
