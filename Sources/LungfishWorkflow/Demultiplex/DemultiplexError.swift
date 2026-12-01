@@ -94,9 +94,14 @@ public enum DemultiplexError: Error, LocalizedError, Sendable {
     case sampleNamesShareOutputName(first: String, second: String, outputName: String?)
     /// A barcode or a sample whose output is `unassigned` in some case, the output of the reads with no barcode.
     case sampleNameIsTheUnassignedOutput(name: String)
+    /// Two rows of a custom dual-index definition with no sample sheet that hold one pair of barcodes, in any letter case,
+    /// so no read can be told to belong to one and not the other (DEMUX-DUPLICATE-PAIR-ROWS). `i7` and `i5` are the pair.
+    case repeatedBarcodePair(kitName: String, first: String, second: String, i7: String, i5: String)
 
     public var errorDescription: String? {
         switch self {
+        case .repeatedBarcodePair(let kitName, let first, let second, let i7, let i5):
+            return "The rows \"\(first)\" and \"\(second)\" of \"\(kitName)\" hold the same pair of barcodes, \(i7) and \(i5), so no read can be told to belong to one of them and not the other, and nothing was run. Correct the barcodes of one of the two rows, or delete the repeated row from the definition, and run again."
         case .sampleNamesDifferOnlyInCase(let first, let second):
             return "The sample names \"\(first)\" and \"\(second)\" differ only in capital letters. A Mac disk cannot tell such names apart, so the two samples would share one file and one sample's reads would be lost. Nothing was run. Rename one of the two samples and run again."
         case .sampleNamesShareOutputName(let first, let second, let outputName):

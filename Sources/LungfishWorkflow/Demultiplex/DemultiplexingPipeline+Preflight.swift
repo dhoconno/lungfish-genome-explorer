@@ -39,6 +39,21 @@ extension DemultiplexingPipeline {
             (sample: $0.sampleID, name: $0.sampleID, output: ONTPacBioBarcodeSampleNameResolver.sanitizedSampleIdentifier($0.sampleID))
         })
         try Self.requireVerifiedKitSequences(of: config.barcodeKit)
+        // No read can be told to belong to one of two rows that hold one pair, at any distance or route. A sample sheet names
+        // the rows it uses, so only a run with no sheet, where every row is a sample, refuses a repeat (DEMUX-DUPLICATE-PAIR-ROWS).
+        if config.barcodeKit.kitType == .custom, config.barcodeKit.isDualIndexed, config.sampleAssignments.isEmpty {
+            var rowOfPair: [String: String] = [:]
+            for barcode in config.barcodeKit.barcodes {
+                guard let i5 = barcode.i5Sequence else { continue }
+                let (i7, second) = (barcode.i7Sequence.uppercased(), i5.uppercased())
+                if let first = rowOfPair["\(i7)+\(second)"] {
+                    throw DemultiplexError.repeatedBarcodePair(
+                        kitName: config.barcodeKit.displayName, first: first, second: barcode.id, i7: i7, i5: second
+                    )
+                }
+                rowOfPair["\(i7)+\(second)"] = barcode.id
+            }
+        }
         let inputFASTQ = resolveInputFASTQ(config.inputURL)
         guard FileManager.default.fileExists(atPath: inputFASTQ.path) else {
             throw DemultiplexError.inputFileNotFound(inputFASTQ)
