@@ -21,7 +21,7 @@ import XCTest
 @testable import LungfishWorkflow
 
 final class SequenceExtractionTrackCopyFailureTests: XCTestCase {
-    private var root: URL!
+    var root: URL!
 
     override func setUpWithError() throws {
         root = try TestTempDirectory.make(prefix: "extraction-track-copy-failure")
@@ -32,17 +32,17 @@ final class SequenceExtractionTrackCopyFailureTests: XCTestCase {
     }
 
     /// 60 bases of `chr1`.
-    private static let sequence = "ACGTTGCAACGGATCCATGCAAGCTTGACCTAGGTACCGAATTCGGCCATGGCATGCAAT"
-    private static let chromosome = ChromosomeInfo(name: "chr1", length: 60, offset: 6, lineBases: 60, lineWidth: 61)
+    static let sequence = "ACGTTGCAACGGATCCATGCAAGCTTGACCTAGGTACCGAATTCGGCCATGGCATGCAAT"
+    static let chromosome = ChromosomeInfo(name: "chr1", length: 60, offset: 6, lineBases: 60, lineWidth: 61)
 
     /// A track id longer than a file name can be. The copy names its files after the track's id, so the copy of a track
     /// with this id throws, as a full disk or a folder that cannot be written would make any copy throw, while the track's
     /// own database still opens.
-    private static let unwritableTrackID = String(repeating: "b", count: 300)
+    static let unwritableTrackID = String(repeating: "b", count: 300)
 
     /// A runner whose managed bgzip gzips its last argument and whose samtools writes a `.fai` for `faidx` and answers
     /// every other call with a version, the stand-ins `AnnotationLeftOutTrackCLITests` runs the CLI against.
-    private func makeStandInRunner() throws -> NativeToolRunner {
+    func makeStandInRunner() throws -> NativeToolRunner {
         let home = root.appendingPathComponent("home", isDirectory: true)
         let bgzip = """
         #!/bin/sh
@@ -74,7 +74,7 @@ final class SequenceExtractionTrackCopyFailureTests: XCTestCase {
     }
 
     /// A source annotation database of one gene at `start` to `end` on `chromosome`.
-    private func makeSourceDatabase(
+    func makeSourceDatabase(
         name: String, gene: String, chromosome: String = "chr1", start: Int, end: Int
     ) throws -> URL {
         let bedURL = root.appendingPathComponent("\(name).bed")
@@ -90,7 +90,7 @@ final class SequenceExtractionTrackCopyFailureTests: XCTestCase {
     /// A source variant database of two calls on `contig`, at 1-based 10 and 30, for one sample. The reference bases
     /// are those of `sequence`, and the two calls are far enough from the end of the 60 bases that a contig named
     /// otherwise is not taken for `chr1` by its length.
-    private func makeSourceVariantDatabase(name: String, contig: String = "chr1") throws -> URL {
+    func makeSourceVariantDatabase(name: String, contig: String = "chr1") throws -> URL {
         let vcfURL = root.appendingPathComponent("\(name).vcf")
         try [
             "##fileformat=VCFv4.2",
@@ -107,9 +107,10 @@ final class SequenceExtractionTrackCopyFailureTests: XCTestCase {
 
     /// Builds the region bundle of the whole contig with the source `tracks` and `variants`, on the builder's own track
     /// path.
-    private func extractWholeContig(
+    func extractWholeContig(
         keeping tracks: [SequenceExtractionSourceAnnotationTrack] = [],
-        keepingVariants variants: [SequenceExtractionSourceVariantTrack] = []
+        keepingVariants variants: [SequenceExtractionSourceVariantTrack] = [],
+        joined: Bool = false
     ) async throws -> (url: URL, leftOut: [AnnotationDatabase.LeftOutTrack]) {
         let output = root.appendingPathComponent("out", isDirectory: true)
         try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
@@ -124,6 +125,7 @@ final class SequenceExtractionTrackCopyFailureTests: XCTestCase {
             sourceBundleChromosomes: [Self.chromosome],
             sourceAnnotationTracks: tracks,
             sourceVariantTracks: variants,
+            isConcatenated: joined,
             commandContext: SequenceExtractionBundleCommandContext(
                 workflowName: "fixture", toolName: "fixture", argv: ["fixture"],
                 explicitOptions: [:], defaultOptions: [:], resolvedOptions: [:], inputURLs: []))
@@ -133,7 +135,7 @@ final class SequenceExtractionTrackCopyFailureTests: XCTestCase {
     }
 
     /// The `left_out_tracks` the new bundle's record holds, or nil when the record writes no such key.
-    private func recordedLeftOutTracks(in bundleURL: URL) throws -> ParameterValue? {
+    func recordedLeftOutTracks(in bundleURL: URL) throws -> ParameterValue? {
         let envelope = try ProvenanceJSON.decoder.decode(
             ProvenanceEnvelope.self,
             from: Data(contentsOf: bundleURL.appendingPathComponent(ProvenanceWriter.provenanceFilename)))
@@ -271,7 +273,7 @@ final class SequenceExtractionTrackCopyFailureTests: XCTestCase {
     // MARK: - The kind of a track and a database a newer version made (backlog-zero NEWERDB, rows 2 and 3)
 
     /// The words the run ends on, as `extract sequence --bundle` says them.
-    private func closingWords(of run: (url: URL, leftOut: [AnnotationDatabase.LeftOutTrack])) -> String {
+    func closingWords(of run: (url: URL, leftOut: [AnnotationDatabase.LeftOutTrack])) -> String {
         SequenceExtractionPipeline.BuildOutcome(bundleURL: run.url, leftOutTracks: run.leftOut).completionMessage
     }
 
@@ -335,7 +337,7 @@ final class SequenceExtractionTrackCopyFailureTests: XCTestCase {
     }
 
     /// Gives the database at `url` the `schema_version` of a newer version of Lungfish, which the reader refuses.
-    private func setSchemaVersion(_ version: Int, of url: URL) throws {
+    func setSchemaVersion(_ version: Int, of url: URL) throws {
         var db: OpaquePointer?
         XCTAssertEqual(sqlite3_open_v2(url.path, &db, SQLITE_OPEN_READWRITE, nil), SQLITE_OK)
         defer { sqlite3_close(db) }
