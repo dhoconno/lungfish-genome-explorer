@@ -30,6 +30,10 @@ struct FASTQDemultiplexChanceCheck: Equatable {
     var keepsUncheckedSamples = false
     var answered: Settings?
     var canRefuse = false
+    /// With Exact Bare Barcode, whether the box shows only because the dialog read no read name of a chosen input, such as a
+    /// virtual bundle whose reads are made at run time, so its caption does not say the names carry the kit's barcodes
+    /// (DEMUX-EXACTBARE-CAPTION-UNREADABLE-INPUT).
+    var namesUnread = false
 
     /// Whether preflight can refuse a run with these settings, with Cutadapt as one the chance check cannot judge, and with
     /// Exact Bare Barcode as one whose read names carry two or more of the kit's barcodes in some chosen input
@@ -64,6 +68,18 @@ struct FASTQDemultiplexChanceCheck: Equatable {
             useNoIndels: !settings.allowIndels
         )
         return (try? await DemultiplexingPipeline().chanceCheckCanRefuseKit(config: config)) ?? false
+    }
+
+    /// Whether, with Exact Bare Barcode, no chosen input's first read names carry two or more of the kit's barcodes, so the box
+    /// shows only because the dialog read none (`exactBareCanRefuseReadNames` answers yes for an input it cannot read). A
+    /// bundle is read through its FASTQ, as preflight reads it, and a virtual bundle holds none.
+    static func exactBareNamesUnread(_ settings: Settings, inputs: [URL]) async -> Bool {
+        guard settings.engine == .exactBareBarcode, let kit = kit(settings) else { return false }
+        for input in inputs {
+            let reads = FASTQBundle.isBundleURL(input) ? FASTQBundle.resolvePrimaryFASTQURL(for: input) ?? input : input
+            if await DemultiplexSearchRouteOwner.presentBarcodes(of: kit, inReadNamesOf: reads) >= 2 { return false }
+        }
+        return true
     }
 
     /// The built-in kit or the definition the settings name, loaded as the command loads it, or nil when it does not load.
@@ -119,9 +135,17 @@ extension FASTQOperationDialogState {
     static let demultiplexExactBareKeepUncheckedSamplesCaption =
         "The read names carry this kit's barcodes, so Exact Bare Barcode would find them in read sequences only by chance and the run is refused. To split reads by name, choose the engine Read Names. Choose Keep Unchecked Samples only if the read sequences carry these barcodes too, then check each sample against your sample sheet."
 
+    /// The caption under Keep Unchecked Samples with Exact Bare Barcode, when the dialog read no read name of a chosen input
+    /// (DEMUX-EXACTBARE-CAPTION-UNREADABLE-INPUT, words for the UX review).
+    static let demultiplexExactBareUnreadKeepUncheckedSamplesCaption =
+        "Lungfish could not read this input's read names before the run. If they carry this kit's barcodes, Exact Bare Barcode would find them in read sequences only by chance and the run is refused. To split reads by name, choose the engine Read Names. Choose Keep Unchecked Samples only if the read sequences carry these barcodes too, then check each sample against your sample sheet."
+
     /// The caption under Keep Unchecked Samples for the chosen engine.
     var demultiplexKeepUncheckedSamplesCaptionForEngine: String {
-        if demultiplexEngine == .exactBareBarcode { return Self.demultiplexExactBareKeepUncheckedSamplesCaption }
+        if demultiplexEngine == .exactBareBarcode {
+            return demultiplexChanceCheck.namesUnread
+                ? Self.demultiplexExactBareUnreadKeepUncheckedSamplesCaption : Self.demultiplexExactBareKeepUncheckedSamplesCaption
+        }
         let isFluidigm = demultiplexBarcodeSource == .builtinKit
             && demultiplexKitID == BarcodeKitRegistry.fluidigmAccessArray.id
         return isFluidigm
@@ -164,11 +188,14 @@ extension FASTQOperationDialogState {
     func refreshDemultiplexChanceCheck() async {
         let settings = demultiplexChanceCheckSettings
         let inputs = selectedInputURLs
-        let canRefuse = await Task.detached(priority: .userInitiated) {
-            await FASTQDemultiplexChanceCheck.canRefuse(settings, inputs: inputs)
+        let (canRefuse, namesUnread) = await Task.detached(priority: .userInitiated) { () -> (Bool, Bool) in
+            let refuses = await FASTQDemultiplexChanceCheck.canRefuse(settings, inputs: inputs)
+            let unread = refuses ? await FASTQDemultiplexChanceCheck.exactBareNamesUnread(settings, inputs: inputs) : false
+            return (refuses, unread)
         }.value
         guard !Task.isCancelled, settings == demultiplexChanceCheckSettings else { return }
         demultiplexChanceCheck.answered = settings
         demultiplexChanceCheck.canRefuse = canRefuse
+        demultiplexChanceCheck.namesUnread = namesUnread
     }
 }
