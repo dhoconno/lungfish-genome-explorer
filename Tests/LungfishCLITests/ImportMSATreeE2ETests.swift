@@ -359,10 +359,14 @@ enum ImportStreamCapture {
         let thrown: Error?
     }
 
-    /// One run of one leaf that ends one way. `name` is `complete`, `complete-with-warning` or `failed`.
+    /// One run of one leaf that ends one way. `name` is `complete`, `complete-with-warning` or `failed`, or starts
+    /// with `failed` when a leaf has a second run that fails.
     struct Case {
         let leaf: String
         let name: String
+        /// Whether an older CLI printed this run, so that a file in `legacy` holds its stream. A failure that only the
+        /// current CLI words has none, and its version 2 stream is read against its file in `commands` alone.
+        var hasOlderStream = true
         let run: (Scratch) async throws -> Output
     }
 
@@ -468,7 +472,7 @@ enum ImportStreamCapture {
             defer { scratch.remove() }
             let output = try await testCase.run(scratch)
             let label = "\(testCase.leaf) (\(testCase.name))"
-            if testCase.name == "failed" {
+            if testCase.name.hasPrefix("failed") {
                 XCTAssertTrue(output.thrown is ExitCode, "\(label) ends with an exit code", file: file, line: line)
             } else {
                 XCTAssertNil(output.thrown, "\(label) threw \(String(describing: output.thrown))", file: file, line: line)
@@ -482,6 +486,7 @@ enum ImportStreamCapture {
                 return envelope
             }
 
+            guard testCase.hasOlderStream else { continue }
             let legacyURL = legacyTranscriptURL(leaf: testCase.leaf, name: testCase.name)
             let old = try String(contentsOf: legacyURL, encoding: .utf8)
                 .split(separator: "\n", omittingEmptySubsequences: true)
@@ -704,7 +709,10 @@ enum ImportStreamCapture {
             return try await capture(in: scratch) { try await command.run() }
         }
         return [
-            Case(leaf: "import geneious", name: "complete") { scratch in
+            // The folder holds a document the import does not decode and, at these flags, nothing it keeps, so the
+            // import makes nothing and fails with the words of the refusal (GENEIOUS-EMPTY-IMPORT-EXITS-0, manager
+            // ruling on X7-8 option c). No older CLI printed that failure, so no file in `legacy` holds its stream.
+            Case(leaf: "import geneious", name: "failed-nothing-readable", hasOlderStream: false) { scratch in
                 try await run(scratch, source: try geneiousSource(scratch))
             },
             // Preserving the unsupported items is what makes the collection service warn about each.

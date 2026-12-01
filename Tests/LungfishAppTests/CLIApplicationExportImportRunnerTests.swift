@@ -471,7 +471,8 @@ final class CLIApplicationExportImportRunnerTests: XCTestCase {
     /// CLI printed for the same runs.
     func testTheCheckedInVersion2TranscriptsGiveWhatTheOlderStreamsGave() async throws {
         let runs: [(leaf: String, name: String, older: String, exitCode: Int32)] = [
-            ("import-geneious", "complete", "import-geneious", 0),
+            // `import geneious` has no `complete` run here. Its folder makes nothing at the flags of the capture, so the
+            // CLI fails it (`failed-nothing-readable`), and the test above plays the older complete stream as version 2.
             ("import-geneious", "complete-with-warning", "import-geneious-with-warning", 0),
             ("import-geneious", "failed", "import-geneious-failed", 3),
             ("import-application-export", "complete", "import-application-export", 0),
