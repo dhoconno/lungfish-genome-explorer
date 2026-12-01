@@ -99,4 +99,28 @@ final class DemultiplexDetectDualFormConformanceTests: XCTestCase {
         XCTAssertEqual(hits, ["D01": 10, "N701-S502": 10, "T01": 10], label)
         XCTAssertEqual(result.unassignedCount, 0, label)
     }
+
+    /// Row DEMUX-DETECT-OFFSET-PAIRS-ZERO (W1-6 review, backlog item 1, lane X5-2). Detect on a file whose read ends show the
+    /// column as written, its pairs 2 bases in from each end, 10 reads a row. The choice sees offset 0 at distances 0 and 0,
+    /// so no row carries a form, and Detect kept the primer lines, which count 0 reads for each row of this file. It writes
+    /// the lines of both forms when no row carries one, so it counts the 10 reads of each row in either form.
+    func testDetectCountsEachRowOfAFileWrittenAsTheReadEndsShowItWhenItsPairsSitPastOffsetZero() async throws {
+        guard await NativeToolRunner.shared.isToolAvailable(.cutadapt),
+              await NativeToolRunner.shared.isToolAvailable(.seqkit) else {
+            try ToolAvailability.skipOrFail("managed cutadapt or seqkit is not installed")
+            return
+        }
+        let rows = DemultiplexDualFormTests.threePairs
+        let label = "as the read ends show it, pairs past offset 0"
+        let reads = DemultiplexDualFormTests.reads(rows, primer: false, offsets: [2])
+        let result = try await DemultiplexingPipeline().scout(
+            inputURL: try writeFASTQ(reads, "written-offset.fastq"), kit: try kit(rows), errorRate: 0.15, progress: { _, _ in }
+        )
+        let hits = Dictionary(result.detections.map { ($0.barcodeID, $0.hitCount) }, uniquingKeysWith: +)
+        print("DETECTFORM \(label): scanned \(result.readsScanned), hits \(hits.sorted { $0.key < $1.key }), "
+              + "unassigned \(result.unassignedCount)")
+        XCTAssertEqual(result.readsScanned, 30, label)
+        XCTAssertEqual(hits, ["D01": 10, "N701-S502": 10, "T01": 10], label)
+        XCTAssertEqual(result.unassignedCount, 0, label)
+    }
 }
