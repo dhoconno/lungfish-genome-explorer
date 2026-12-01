@@ -126,6 +126,21 @@ final class AnnotationDatabaseSplitTranscriptTests: XCTestCase {
         XCTAssertEqual(mRNA.blockStarts, "0,200")
     }
 
+    /// A transcript on several lines with one exon child keeps its lines as blocks. One exon cannot describe parts that
+    /// differ, and taking it would store the row with no blocks, so an extract would hold the gap between its lines.
+    func testASplitMRNAWithOneExonChildKeepsItsLinesAsBlocks() async throws {
+        let rows = try await importRows([
+            "chr1\ttest\tmRNA\t1\t100\t.\t+\t.\tID=rna1;Name=T1",
+            "chr1\ttest\tmRNA\t201\t300\t.\t+\t.\tID=rna1;Name=T1",
+            "chr1\ttest\texon\t1\t100\t.\t+\t.\tID=exon1;Parent=rna1",
+        ], file: "one-exon.gff3")
+
+        let mRNA = try XCTUnwrap(rows.first { $0.type == "mRNA" })
+        XCTAssertEqual(mRNA.blockCount, 2, "one block for each line of the mRNA")
+        XCTAssertEqual(mRNA.blockSizes, "100,100")
+        XCTAssertEqual(mRNA.blockStarts, "0,200")
+    }
+
     // MARK: - GTF-PARTS-COMMENT-WRONG-FOR-GFF3-TRANSCRIPTS
 
     /// A GFF3 transcript with no ID and a transcript_id, whose exons carry the same transcript_id and name the gene as their
