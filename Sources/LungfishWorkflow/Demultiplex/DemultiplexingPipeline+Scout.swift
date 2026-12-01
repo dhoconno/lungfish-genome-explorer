@@ -135,24 +135,29 @@ extension DemultiplexingPipeline {
         if kit.pairingMode == .fixedDual {
             // fixedDual: use explicit i7/i5 pairs from each barcode entry.
             // Generate both orientations for long-read platforms.
-            let readsAsWritten = await scoutReadsSecondaryAsWritten(
+            let readings = await scoutSecondaryReadings(
                 kit: kit, adapterContext: adapterContext, subsetFile: subsetFile, workDir: workDir,
                 errorRate: scoutParams.errorRate
             )
             for barcode in kit.barcodes {
                 guard let column = barcode.i5Sequence else { continue }
-                // A column the read ends show as written is the reverse complement of the i5 primer's barcode.
-                let i5 = readsAsWritten ? PlatformAdapters.reverseComplement(column) : column
-                let fwdSpec = ctx.fivePrimeSpec(barcodeSequence: barcode.i7Sequence)
-                let revSpec = ctx.threePrimeSpec(barcodeSequence: i5)
-                lines.append(">\(barcode.id)")
-                lines.append("\(fwdSpec)...\(revSpec)")
-                // Reverse orientation for long-read platforms
-                if barcode.i7Sequence != i5 {
-                    let revFwdSpec = ctx.fivePrimeSpec(barcodeSequence: i5)
-                    let revRevSpec = ctx.threePrimeSpec(barcodeSequence: barcode.i7Sequence)
+                var written = Set<String>()
+                for readsAsWritten in readings {
+                    // A column the read ends show as written is the reverse complement of the i5 primer's barcode.
+                    let i5 = readsAsWritten ? PlatformAdapters.reverseComplement(column) : column
+                    let fwdSpec = ctx.fivePrimeSpec(barcodeSequence: barcode.i7Sequence)
+                    let revSpec = ctx.threePrimeSpec(barcodeSequence: i5)
+                    // A column that is its own reverse complement reads the same in both forms, so its lines are written once.
+                    guard written.insert("\(fwdSpec)...\(revSpec)").inserted else { continue }
                     lines.append(">\(barcode.id)")
-                    lines.append("\(revFwdSpec)...\(revRevSpec)")
+                    lines.append("\(fwdSpec)...\(revSpec)")
+                    // Reverse orientation for long-read platforms
+                    if barcode.i7Sequence != i5 {
+                        let revFwdSpec = ctx.fivePrimeSpec(barcodeSequence: i5)
+                        let revRevSpec = ctx.threePrimeSpec(barcodeSequence: barcode.i7Sequence)
+                        lines.append(">\(barcode.id)")
+                        lines.append("\(revFwdSpec)...\(revRevSpec)")
+                    }
                 }
             }
         } else {
@@ -472,24 +477,27 @@ extension DemultiplexingPipeline {
         return members
     }
 
-    /// Whether the run reads the secondary sequence of `kit` as written on the scanned reads, so Detect counts the reads the
-    /// run places (DEMUX-DETECT-DUAL-FORM, BIO-DUAL-FORM item 8). It runs the run's choice of form (`chooseSecondaryForm`) on
-    /// a Custom Definition of dual indexes at Both Ends, the distances 0 and 0. Any other kit, a choice that no row carries
-    /// and a choice that refuses keep the lines of the i5 primer's barcode, as at the base, and the run gives its own refusal.
-    private func scoutReadsSecondaryAsWritten(
+    /// The readings of the secondary sequence of `kit` that Detect writes lines for, each `true` when the lines take the
+    /// column as the read ends show it and `false` when they take it as the i5 primer's barcode, so Detect counts the reads
+    /// the run places (DEMUX-DETECT-DUAL-FORM, BIO-DUAL-FORM item 8). It runs the run's choice of form (`chooseSecondaryForm`)
+    /// on a Custom Definition of dual indexes at Both Ends, the distances 0 and 0. A choice that no row carries, as for a file
+    /// whose pairs sit past offset 0, which Detect has no distance to look at, gives both readings, so Detect counts the
+    /// reads of either form (DEMUX-DETECT-OFFSET-PAIRS-ZERO). Any other kit and a choice that refuses keep the lines of the
+    /// i5 primer's barcode, as at the base, and the run gives its own refusal.
+    private func scoutSecondaryReadings(
         kit: BarcodeKitDefinition, adapterContext: (any PlatformAdapterContext)?, subsetFile: URL, workDir: URL,
         errorRate: Double
-    ) async -> Bool {
+    ) async -> [Bool] {
         let config = DemultiplexConfig(
             inputURL: subsetFile, barcodeKit: kit, outputDirectory: workDir, errorRate: errorRate,
             adapterContext: adapterContext
         )
-        guard usesObservedCustomBarcodePairs(config) else { return false }
+        guard usesObservedCustomBarcodePairs(config) else { return [false] }
         let entries = kit.barcodes.compactMap { barcode in
             barcode.i5Sequence.map { (name: barcode.id, first: barcode.i7Sequence, second: $0) }
         }
-        guard let choice = try? await chooseSecondaryForm(of: entries, config: config) else { return false }
-        return choice.form == .asWritten && choice.rowsCarrying > 0
+        guard let choice = try? await chooseSecondaryForm(of: entries, config: config) else { return [false] }
+        return choice.rowsCarrying > 0 ? [choice.form == .asWritten] : [false, true]
     }
 
     /// Writes the first `limit` records of `members`, read in order, to `url`.

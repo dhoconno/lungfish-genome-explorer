@@ -78,7 +78,7 @@ final class DemultiplexDetectDualFormConformanceTests: XCTestCase {
 
     /// Detect on a file of the i5 primer's barcodes whose pairs sit 2 bases in from each end, 10 reads a row. The run's choice
     /// sees offset 0 at distances 0 and 0, so no row carries a form and the choice is only the default. Detect keeps the
-    /// primer-form lines it wrote before and counts the 10 reads of each row. A stricter reading, one that took the default
+    /// primer-form lines it wrote before, now beside the lines of the other form, and counts the 10 reads of each row. A stricter reading, one that took the default
     /// as a decision, would count 0 here (W1-6 review SF-2, ruling 1).
     func testDetectKeepsThePrimerLinesWhenNoRowCarriesAForm() async throws {
         guard await NativeToolRunner.shared.isToolAvailable(.cutadapt),
