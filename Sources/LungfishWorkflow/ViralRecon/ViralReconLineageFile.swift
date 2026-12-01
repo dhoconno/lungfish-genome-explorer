@@ -34,12 +34,18 @@ public enum ViralReconLineageTool: String, Sendable, Equatable, CaseIterable {
         }
     }
 
+    /// The tool whose token sits just before the extension, as in `S1.nextclade.csv` (the copy LGE writes) or
+    /// `S1.pangolin.csv` (viralrecon's own Pangolin name). Only that token is read. The sample's part of the name says
+    /// nothing about the tool, since a sample may be called `freyja1` or `S1.pangolin`.
     public static func fromFileName(_ url: URL) -> ViralReconLineageTool? {
-        let name = url.lastPathComponent.lowercased()
-        if name.contains("pangolin") { return .pangolin }
-        if name.contains("nextclade") { return .nextclade }
-        if name.contains("demix") || name.contains("freyja") { return .freyja }
-        return nil
+        let parts = url.lastPathComponent.lowercased().split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count >= 3 else { return nil }
+        switch parts[parts.count - 2] {
+        case "pangolin": return .pangolin
+        case "nextclade": return .nextclade
+        case "demix", "freyja": return .freyja
+        default: return nil
+        }
     }
 
     /// Sniffs the header row: Pangolin's CSV starts `taxon,lineage,...`,
@@ -79,9 +85,11 @@ public enum ViralReconLineageTool: String, Sendable, Equatable, CaseIterable {
     public var fileNameToken: String { rawValue }
 
     /// `url`'s file name with this tool's token inserted before the extension
-    /// when the name does not already say which tool wrote it.
+    /// when the name does not already carry this tool's token there. A token
+    /// of another tool is the sample's part of the name, so it is kept and
+    /// this tool's token goes after it.
     public func qualifiedFileName(for url: URL) -> String {
-        if Self.fromFileName(url) != nil { return url.lastPathComponent }
+        if Self.fromFileName(url) == self { return url.lastPathComponent }
         let stem = url.deletingPathExtension().lastPathComponent
         let ext = url.pathExtension
         return ext.isEmpty ? "\(stem).\(fileNameToken)" : "\(stem).\(fileNameToken).\(ext)"
