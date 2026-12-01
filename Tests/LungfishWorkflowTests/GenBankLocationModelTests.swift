@@ -453,13 +453,13 @@ final class GenBankLocationModelTests: XCTestCase {
         XCTAssertEqual(translate(cds, from: Self.circular), "VM")
     }
 
-    /// The database row of `join(complement(15..18),complement(2..5))` reloads with ascending blocks and still reads
-    /// RC(15..18) then RC(2..5), as the base did (X1-2 review B1).
+    /// The database row of `join(complement(15..18),complement(2..5))` still reads RC(15..18) then RC(2..5), as the base
+    /// did (X1-2 review B1). Since X1-5 it reloads in the reader's stored order, 15..18 then 2..5, not ascending.
     @MainActor
     func testPinAReloadedJoinOfComplementedPartsReadsInItsWrittenOrder() async throws {
         let url = try writeRecord("join(complement(15..18),complement(2..5))", circular: true)
         let reloaded = record(from: try await bedFields(of: url)).toAnnotation()
-        XCTAssertEqual(reloaded.intervals.map(\.start), [1, 14])
+        XCTAssertEqual(reloaded.intervals.map(\.start), [14, 1])
         XCTAssertEqual(extract(reloaded, from: Self.circular, reverseComplement: true, concatenate: true), "GTAATGAA")
     }
 

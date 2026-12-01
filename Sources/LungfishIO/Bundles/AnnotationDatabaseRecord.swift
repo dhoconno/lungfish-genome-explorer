@@ -125,15 +125,6 @@ extension AnnotationDatabaseRecord {
             intervals = [AnnotationInterval(start: spanStart, end: spanEnd)]
         }
 
-        // The 5' phase goes on the interval first in transcription order, where `GenBankReader` puts `/codon_start`
-        // and `TranslationEngine` reads it, and every other interval keeps none (BIO ruling on lane 13.65 R3).
-        if let phase = fivePrimePhase,
-           let first = strandValue == .reverse
-               ? intervals.indices.max(by: { intervals[$0].start < intervals[$1].start })
-               : intervals.indices.min(by: { intervals[$0].start < intervals[$1].start }) {
-            intervals[first] = AnnotationInterval(start: intervals[first].start, end: intervals[first].end, phase: phase)
-        }
-
         // Parse qualifiers from GFF3-style attributes
         var qualifiers: [String: AnnotationQualifier] = [:]
         if let attrs = attributes {
@@ -145,6 +136,29 @@ extension AnnotationDatabaseRecord {
                     qualifiers[key] = AnnotationQualifier(value)
                 }
             }
+        }
+
+        // A GenBank row whose location text names the same spans as its blocks reloads its parts in the order the reader
+        // stored them, so it reads as the record did (docs/formats/genbank-locations.md, "The annotation database"). A
+        // row whose blocks were clipped, or whose text the reader refuses alone, keeps ascending blocks.
+        var fivePrimeIndex: Int?
+        if intervals.count > 1,
+           let text = qualifiers[GenBankReader.rawLocationQualifierKey]?.firstValue?.filter({ !$0.isWhitespace }),
+           let stored = try? GenBankReader.parseLocation(text, lineNumber: 0).0,
+           stored.sorted(by: { ($0.start, $0.end) < ($1.start, $1.end) }).map({ [$0.start, $0.end] })
+               == intervals.map({ [$0.start, $0.end] }) {
+            intervals = stored.map { AnnotationInterval(start: $0.start, end: $0.end) }
+            fivePrimeIndex = text.hasPrefix("complement(") ? intervals.count - 1 : 0
+        }
+
+        // The 5' phase goes on the interval first in reading order, where `GenBankReader` puts `/codon_start` and
+        // `TranslationEngine` reads it, and every other interval keeps none (BIO ruling on lane 13.65 R3). On ascending
+        // blocks that is the lowest on plus and the highest on minus.
+        if let phase = fivePrimePhase,
+           let first = fivePrimeIndex ?? (strandValue == .reverse
+               ? intervals.indices.max(by: { intervals[$0].start < intervals[$1].start })
+               : intervals.indices.min(by: { intervals[$0].start < intervals[$1].start })) {
+            intervals[first].phase = phase
         }
         // A type the enum does not list keeps its stored string, unless the stored attributes hold a raw type already.
         if let rawType, qualifiers[GenBankReader.rawFeatureTypeQualifierKey] == nil {
