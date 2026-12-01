@@ -40,12 +40,13 @@ public enum RNASeqCellMapImportRefusal: Error, Equatable, LocalizedError, Sendab
             guard notHeld > 0 else {
                 return "\(file) holds a header and no cell, so its embedding draws none. Give the file as the tool wrote it, with one line for each cell."
             }
-            return "\(file) lists \(Self.count(notHeld, "barcode")) and the result holds none of them, so --skip-barcodes-not-held would leave out every cell "
-                + "and the embedding would draw none. Barcodes match as given unless --barcode-suffix changed them, so a STARsolo barcode is bare "
+            return "\(file) lists \(Self.count(notHeld, "barcode")) and the result holds none of them, so leaving them out would leave no cell for the embedding to draw. "
+                + "Barcodes match as given unless --barcode-suffix changed them, so a STARsolo barcode is bare "
                 + "and a 10x barcode ends in -1. Check that the file was made from this result and run again."
         case .labelsNoCell(let file, let name):
             return "The label set \(name) of \(file) labels no cell, because its column holds no label for a cell that the result holds. "
-                + "Check that --label-column names the column that holds the labels, or leave the label set out."
+                + "Check that the file was made from this result and, for LGE's table, that the label column you named holds the labels. "
+                + "Or leave the label set out."
         case .unknownFormWithCommas(let file):
             // The unknown-form words, then the cause of a table saved with commas, such as pandas to_csv writes by default.
             return (Self.unknownForm(file: file).errorDescription ?? "")
