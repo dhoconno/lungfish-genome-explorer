@@ -39,6 +39,9 @@ extension ExtractReadsSubcommand {
             || recordsWithoutSequence != 0
     }
 
+    /// The refusal of `--source` with `--by-region`, which takes its reads from `--bam`, in the plain run and the run given `--index`.
+    static let byRegionSourceRefusal = "--source applies to --by-id. With --by-region the reads come from --bam."
+
     /// Checks a run given `--index`, which publishes reads of alignment evidence (Phase 2.10 lane A51).
     func validateEvidenceRun() throws {
         func refusal(_ message: String) -> CLIError { .validationFailed(errors: [message]) }
@@ -60,6 +63,7 @@ extension ExtractReadsSubcommand {
         if byRegion {
             guard !regions.isEmpty else { throw refusal("At least one --region is required with --by-region") }
             guard recordsWithoutSequence == 0 else { throw refusal("--records-without-sequence applies to --by-id") }
+            guard sourceFiles.isEmpty else { throw refusal(Self.byRegionSourceRefusal) }
             return
         }
         guard idsFile != nil else { throw refusal("--ids is required with --by-id") }

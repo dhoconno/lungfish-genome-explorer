@@ -309,6 +309,9 @@ struct ExtractReadsSubcommand: AsyncParsableCommand {
             guard !regions.isEmpty else {
                 throw CLIError.validationFailed(errors: ["At least one --region is required with --by-region"])
             }
+            guard sourceFiles.isEmpty else {
+                throw CLIError.validationFailed(errors: [Self.byRegionSourceRefusal])
+            }
         }
 
         if byDb {
