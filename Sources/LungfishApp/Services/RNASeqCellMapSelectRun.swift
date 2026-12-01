@@ -14,6 +14,7 @@ import LungfishCore
 import LungfishIO
 import LungfishKit
 import LungfishRNASeqUI
+import LungfishWorkflow
 import UniformTypeIdentifiers
 
 /// The words of the two actions. UX reads them at the notes step.
@@ -122,12 +123,13 @@ enum RNASeqCellMapSelectRun {
     }
 
     /// Fills the pseudobulk pane with a selection: the parent result, the selection by count and cell map, a folder beside the
-    /// parent and a name, and no labels file.
+    /// parent and a name, and no labels file. The name is the cell map's name and `-selected` through the sample sanitizer, because the
+    /// pseudobulk writer refuses a name whose stem the sanitizer would change (`RNASeqResultWriter.checkFolderName`).
     static func fill(_ state: WorkflowOperationDialogState, with request: RNASeqEmbeddingSelectionRequest) {
         state.rnaSeqPseudobulk.resultURL = request.parentURL
         state.rnaSeqPseudobulk.labelsURL = nil
         state.rnaSeqPseudobulk.selection = RNASeqPseudobulkSelection(request)
         if let parent = request.parentURL { state.outputDirectoryURL = parent.deletingLastPathComponent() }
-        state.outputName = "\(request.cellMapName) selected"
+        state.outputName = SampleFolderNaming.sanitizedDirectoryName(for: "\(request.cellMapName)-selected")
     }
 }
