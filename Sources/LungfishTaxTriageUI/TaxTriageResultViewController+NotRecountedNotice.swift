@@ -16,11 +16,17 @@ extension TaxTriageResultViewController {
     /// a JSON array of the samples whose rows a rebuild kept from the earlier database without recounting them.
     static let notRecountedSamplesMetadataKey = "not_recounted_samples"
 
-    /// The samples `db` names under ``notRecountedSamplesMetadataKey``, empty when it names none.
-    static func notRecountedSamples(in db: TaxTriageDatabase) -> [String] {
-        guard let value = (try? db.fetchMetadata())?[notRecountedSamplesMetadataKey],
-              let samples = try? JSONDecoder().decode([String].self, from: Data(value.utf8)) else { return [] }
-        return samples
+    /// The line for the samples `db` names under ``notRecountedSamplesMetadataKey``, nil when it names none. A value that is
+    /// not a JSON array of names, which `build-db` never writes, still says that some samples were not recounted, with no
+    /// names, since the rows it carried show as current (TT-NOT-RECOUNTED-NOT-ARRAY).
+    static func notRecountedWords(in db: TaxTriageDatabase) -> String? {
+        guard let value = (try? db.fetchMetadata())?[notRecountedSamplesMetadataKey] else { return nil }
+        guard let samples = try? JSONDecoder().decode([String].self, from: Data(value.utf8)) else {
+            return "Lungfish could not recount some samples because their reports are missing from this result. "
+                + "Their counts are from an earlier build of this result, whose counting rules this version has changed. "
+                + "To recount them, import the original TaxTriage run folder again, if you still have it."
+        }
+        return notRecountedWords(samples: samples)
     }
 
     /// The line that names `samples`, which a rebuild did not recount, nil when there are none. The key does not record
@@ -38,16 +44,16 @@ extension TaxTriageResultViewController {
             + "To recount them, import the original TaxTriage run folder again, if you still have it."
     }
 
-    /// ``notRecountedWords(samples:)`` for the open database, nil when none is open or it names no sample. Copy Summary
+    /// ``notRecountedWords(in:)`` for the open database, nil when none is open or it names no sample. Copy Summary
     /// and the Inspector's Operation Details carry the older counts too, so they say it as the strip does.
     public var notRecountedNoticeWords: String? {
-        taxTriageDatabase.flatMap { Self.notRecountedWords(samples: Self.notRecountedSamples(in: $0)) }
+        taxTriageDatabase.flatMap { Self.notRecountedWords(in: $0) }
     }
 
     /// The words of the strip above the table: the samples not recounted first, since their numbers may be wrong, then
     /// ``controlNoticeWords()``, one to a line. Nil when neither has words, which shuts the strip.
     func noticeStripWords(for db: TaxTriageDatabase) -> String? {
-        let lines = [Self.notRecountedWords(samples: Self.notRecountedSamples(in: db)), controlNoticeWords()].compactMap { $0 }
+        let lines = [Self.notRecountedWords(in: db), controlNoticeWords()].compactMap { $0 }
         return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }
 }
