@@ -1499,8 +1499,12 @@ public final class FASTQMetadataDrawerView: NSView, NSTableViewDataSource, NSTab
         stepMinInsertLabel.isHidden = !isDemuxAdvancedEnabled || !isAsymmetric
         stepMinInsertField.isHidden = !isDemuxAdvancedEnabled || !isAsymmetric
 
-        // Detect (scout) button: hidden in asymmetric mode (not applicable)
-        stepScoutButton.isHidden = isAsymmetric
+        // Detect (scout) button: hidden in asymmetric mode, whose run is the exact demultiplexer that Detect does not
+        // mirror. An Illumina or Element kit is counted from the index in the read names, whatever the symmetry, so its
+        // dual-index kits keep Detect (DEMUX-DETECT-HIDDEN-DUAL-INDEX).
+        let countedFromNames = allKits.first { $0.id == step.barcodeKitID }
+            .map { $0.platform == .illumina || $0.platform == .element } ?? false
+        stepScoutButton.isHidden = isAsymmetric && !countedFromNames
 
         // Switch demuxPatternLabel anchor based on mode
         patternLabelTopToCutadapt.isActive = !isAsymmetric
