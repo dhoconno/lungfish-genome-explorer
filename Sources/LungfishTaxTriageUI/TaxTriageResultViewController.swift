@@ -1084,8 +1084,17 @@ public final class TaxTriageResultViewController: NSViewController, NSSplitViewD
         ])
     }
 
+    /// The safe-area top the last layout pass met. The host moves this view back to the container's edge when Reset View
+    /// takes its line away, and the summary bar's constraint on the safe-area guide is not solved against the new inset,
+    /// which left the bar under the toolbar until the result was shown again (TAXTRIAGE-SUMMARY-BAR-HIDDEN-AFTER-RESET-VIEW).
+    private var laidOutSafeAreaTop: CGFloat = 0
+
     public override func viewDidLayout() {
         super.viewDidLayout()
+        if view.safeAreaInsets.top != laidOutSafeAreaTop {
+            laidOutSafeAreaTop = view.safeAreaInsets.top
+            view.needsLayout = true
+        }
         guard needsInitialSplitValidation else { return }
         resetInitialSplitPositionIfNeeded()
         scheduleInitialSplitValidationIfNeeded()
