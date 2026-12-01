@@ -17,10 +17,14 @@ private let logger = Logger(subsystem: "com.lungfish.workflow", category: "Class
 public struct ClassifierExtractionLayout: Sendable, Equatable {
     public let pairingMode: IngestionMetadata.PairingMode
     public let roles: ReadClassification?
+    /// The words of each TaxTriage BAM the extraction found by scanning its `minimap2/` folder, which `lungfish-cli
+    /// extract reads` records as the app's records hold them. Empty when no scan took a file.
+    public let scanNotes: [String]
 
-    public init(pairingMode: IngestionMetadata.PairingMode, roles: ReadClassification?) {
+    public init(pairingMode: IngestionMetadata.PairingMode, roles: ReadClassification?, scanNotes: [String] = []) {
         self.pairingMode = pairingMode
         self.roles = roles
+        self.scanNotes = scanNotes
     }
 
     /// Single-end with no roles, the layout of every output that holds no

@@ -19,7 +19,7 @@ extension ExtractReadsSubcommand {
     func runByClassifier(
         formatter: TerminalFormatter,
         outputURL: URL
-    ) async throws -> (result: ReadExtractionResult, roles: ReadClassification?) {
+    ) async throws -> (result: ReadExtractionResult, roles: ReadClassification?, scanNotes: [String]) {
         let fm = FileManager.default
 
         guard let toolRaw = classifierTool, let tool = ClassifierTool(rawValue: toolRaw) else {
@@ -110,8 +110,20 @@ extension ExtractReadsSubcommand {
                 pairedEnd: false,
                 pairingMode: layout.pairingMode
             ),
-            layout.roles(namedFor: fastqURL)
+            layout.roles(namedFor: fastqURL),
+            layout.scanNotes
         )
+    }
+
+    /// `parameters` with the scan notes of a TaxTriage extraction under `key`, joined as the app's records join them,
+    /// or `parameters` as they are when there are none. The command's record keeps the note among its resolved
+    /// options (``ClassifierReadResolver/bamScanNoteResolvedKey``) and a wrapped bundle among its parameters
+    /// (``ClassifierReadResolver/bamScanNoteBundleKey``), the keys the app's records of the same extraction use.
+    static func recordingScanNotes<Value>(
+        _ notes: [String], in parameters: [String: Value], key: String, as value: (String) -> Value
+    ) -> [String: Value] {
+        guard let note = ClassifierReadResolver.joinedScanNote(notes) else { return parameters }
+        return parameters.merging([key: value(note)]) { _, new in new }
     }
 
     // MARK: - Classifier option construction

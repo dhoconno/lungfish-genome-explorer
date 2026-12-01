@@ -396,6 +396,8 @@ struct ExtractReadsSubcommand: AsyncParsableCommand {
         // The read roles of a classifier extraction that mixes pairs with
         // single reads, which the wrapped bundle records as the app's does.
         var outputRoles: ReadClassification?
+        // The words of a TaxTriage scan, which the record keeps as the app's does (EXTRACT-CLI-RECORD-NO-SCAN-NOTE).
+        var scanNotes: [String] = []
 
         if byId {
             result = try await runByReadID(
@@ -427,6 +429,7 @@ struct ExtractReadsSubcommand: AsyncParsableCommand {
             )
             result = extraction.result
             outputRoles = extraction.roles
+            scanNotes = extraction.scanNotes
         }
 
         // Bundle wrapping
@@ -435,7 +438,9 @@ struct ExtractReadsSubcommand: AsyncParsableCommand {
             let metadata = ExtractionMetadata(
                 sourceDescription: bundleName ?? outputBase,
                 toolName: strategyLabel,
-                parameters: strategyParameters
+                parameters: Self.recordingScanNotes(
+                    scanNotes, in: strategyParameters, key: ClassifierReadResolver.bamScanNoteBundleKey, as: { $0 }
+                )
             )
 
             let createdBundleURL = try await service.createBundle(
@@ -459,7 +464,8 @@ struct ExtractReadsSubcommand: AsyncParsableCommand {
             outputURL: outputURL,
             bundleURL: bundleURL,
             runClock: runClock,
-            alignmentIndexURL: alignmentIndexURL
+            alignmentIndexURL: alignmentIndexURL,
+            scanNotes: scanNotes
         )
 
         // Print summary
@@ -488,7 +494,8 @@ struct ExtractReadsSubcommand: AsyncParsableCommand {
         outputURL: URL,
         bundleURL: URL?,
         runClock: ProvenanceRunClock,
-        alignmentIndexURL: URL?
+        alignmentIndexURL: URL?,
+        scanNotes: [String]
     ) async throws {
         var parameters = AnalysisTimeLimit.recording(strategyParameterValues(alignmentIndexURL: alignmentIndexURL))
         parameters["output"] = .file(outputURL)
@@ -517,7 +524,9 @@ struct ExtractReadsSubcommand: AsyncParsableCommand {
             name: "lungfish extract reads",
             parameters: parameters,
             defaults: defaults,
-            resolved: parameters,
+            resolved: Self.recordingScanNotes(
+                scanNotes, in: parameters, key: ClassifierReadResolver.bamScanNoteResolvedKey, as: ParameterValue.string
+            ),
             toolName: "lungfish extract reads",
             toolVersion: WorkflowRun.currentAppVersion,
             command: provenanceCommand(outputURL: outputURL),

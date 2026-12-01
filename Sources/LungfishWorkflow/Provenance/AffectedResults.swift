@@ -721,8 +721,8 @@ extension AffectedResults {
     /// IVAR-CODON-MERGE speaks of. A read extraction counts only when it took its reads from a TaxTriage result, which
     /// EXTRACT-SCAN-EXTENDED-ID speaks of. The `tool` option names the classifier in every `lungfish extract reads` record
     /// and in the record of the File destination of the app, and the Bundle destination of the app names it as the tool
-    /// of the record instead. The `bamScanNote` is not in every such record, since builds before 03d2d8c3b and every
-    /// `lungfish extract reads` record lack it.
+    /// of the record instead. The `bamScanNote` is not in every such record, since builds before 03d2d8c3b lack it and
+    /// `lungfish extract reads` records it only from the build that fixed EXTRACT-CLI-RECORD-NO-SCAN-NOTE.
     public static func kind(of envelope: ProvenanceEnvelope) -> AffectedResultKind? {
         switch envelope.workflowName.trimmingCharacters(in: .whitespacesAndNewlines) {
         case RecordName.fastqTrim, RecordName.fastqAdapterTrim:

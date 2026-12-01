@@ -224,19 +224,28 @@ extension ClassifierReadResolver {
     static func recordingBAMScanNotes(
         _ notes: [String], in destination: ExtractionDestination, options: ExtractionOptions
     ) -> (destination: ExtractionDestination, options: ExtractionOptions) {
-        guard !notes.isEmpty else { return (destination, options) }
-        let note = notes.joined(separator: " ")
+        guard let note = joinedScanNote(notes) else { return (destination, options) }
         var recorded = destination
         if case .bundle(let projectRoot, let displayName, let metadata) = destination {
             recorded = .bundle(
                 projectRoot: projectRoot, displayName: displayName,
-                metadata: metadata.mergingParameters(["classifierExtractionBAMScanNote": note])
+                metadata: metadata.mergingParameters([bamScanNoteBundleKey: note])
             )
         }
         let recordedOptions = options.fileProvenance.map {
-            options.recordingFileProvenance($0.mergingResolved(["bamScanNote": .string(note)]))
+            options.recordingFileProvenance($0.mergingResolved([bamScanNoteResolvedKey: .string(note)]))
         } ?? options
         return (recorded, recordedOptions)
+    }
+
+    /// The key of the scan note in a bundle's extraction parameters.
+    package static let bamScanNoteBundleKey = "classifierExtractionBAMScanNote"
+    /// The key of the scan note in the resolved options of a file's record.
+    package static let bamScanNoteResolvedKey = "bamScanNote"
+
+    /// The one note a record holds for `notes`: the notes joined by a space, or nil when there are none.
+    package static func joinedScanNote(_ notes: [String]) -> String? {
+        notes.isEmpty ? nil : notes.joined(separator: " ")
     }
 
     /// Whether the file name `name` fits `sampleId`. It ends in `.bam` and is the sample id followed by `.`, `_` or `-`.

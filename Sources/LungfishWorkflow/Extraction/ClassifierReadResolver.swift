@@ -184,7 +184,7 @@ public actor ClassifierReadResolver {
         progress?(0.0, "Preparing \(tool.displayName) extraction…")
 
         if tool.usesBAMDispatch {
-            let outcome = try await extractViaBAM(
+            let bam = try await extractViaBAM(
                 tool: tool,
                 selections: nonEmpty,
                 resultPath: resultPath,
@@ -193,7 +193,7 @@ public actor ClassifierReadResolver {
                 runClock: runClock,
                 progress: progress
             )
-            return (outcome, .singleEnd)
+            return (bam.outcome, ClassifierExtractionLayout(pairingMode: .singleEnd, roles: nil, scanNotes: bam.scanNotes))
         } else {
             let kraken2 = try await extractViaKraken2(
                 selections: nonEmpty, resultPath: resultPath, options: options,
@@ -467,7 +467,7 @@ public actor ClassifierReadResolver {
         destination: ExtractionDestination,
         runClock: ProvenanceRunClock,
         progress: (@Sendable (Double, String) -> Void)?
-    ) async throws -> ExtractionOutcome {
+    ) async throws -> (outcome: ExtractionOutcome, scanNotes: [String]) {
         let fm = FileManager.default
         let projectRoot = Self.resolveProjectRoot(from: resultPath)
         var provenanceSourceURLs = existingUniqueURLs([resultPath])
@@ -597,7 +597,7 @@ public actor ClassifierReadResolver {
             provenanceSourceURLs: existingUniqueURLs(provenanceSourceURLs), extractionClock: runClock, progress: progress
         )
         scanNotes.forEach { progress?(1.0, $0) }
-        return outcome
+        return (outcome, scanNotes)
     }
 
     // MARK: - File helpers
