@@ -406,6 +406,28 @@ final class GenBankLocationModelTests: XCTestCase {
         XCTAssertEqual(translate(reloaded, from: Self.linear), "PP")
     }
 
+    /// BED12-OVERLAP-NUDGE-TRAPS: a part inside an earlier sorted part nudged to the earlier part's end ended before it
+    /// started, and `AnnotationInterval` stopped the import. Such a part adds no base, so it leaves no block, and a
+    /// later part starts where the blocks before it end. Both GenBank importers take their blocks from this function.
+    func testAPartInsideAnEarlierPartLeavesNoBlockAndNoTrap() {
+        func blocks(_ parts: [(Int, Int)]) -> [[Int]] {
+            NativeBundleBuilder.bed12Blocks(of: parts.map { AnnotationInterval(start: $0.0, end: $0.1) })
+                .map { [$0.start, $0.end] }
+        }
+        XCTAssertEqual(blocks([(1, 7), (1, 5)]), [[1, 7]], "join(2..7,2..5)")
+        XCTAssertEqual(blocks([(0, 100), (49, 60)]), [[0, 100]], "order(1..100,50..60)")
+        XCTAssertEqual(blocks([(0, 10), (4, 8), (5, 20)]), [[0, 10], [10, 20]], "join(1..10,5..8,6..20)")
+        XCTAssertEqual(blocks([(1, 5), (1, 7)]), [[1, 5], [5, 7]], "tied blocks keep their geometry")
+    }
+
+    /// The bundle import of `join(2..7,2..5)` writes the one block 2..7 and does not stop.
+    @MainActor
+    func testTheImportOfAPartInsideAnEarlierPartWritesOneBlock() async throws {
+        let fields = try await bedFields(of: try writeRecord("join(2..7,2..5)", circular: false))
+        XCTAssertEqual(fields[1...2], ["1", "7"])
+        XCTAssertEqual(fields[9...11], ["1", "6,", "0,"])
+    }
+
     // MARK: - Pins: plain passes at the base, moved by no lane
 
     /// Rounds 3 and 4 of lane STR swapped the first pair. The GFF3 writer keeps the stored order.
