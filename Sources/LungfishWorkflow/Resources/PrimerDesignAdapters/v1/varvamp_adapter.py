@@ -327,6 +327,7 @@ def normalize_varvamp_outputs(
     oligo_bed = _read_bed(native_dir / "primers.bed")
     amplicon_bed = _read_bed(native_dir / "amplicons.bed")
     assays: list[dict[str, Any]] = []
+    rank_notes: list[str] = []
     oligos: list[dict[str, Any]] = []
     spans: list[tuple[str, int]] = []
     if mode == "qpcr":
@@ -370,6 +371,7 @@ def normalize_varvamp_outputs(
                 name,
             ),
         )
+        rank_notes = qpcr_rank_reasons(ordered_names, flagged, design_penalties)
     else:
         # A tiled scheme is one panel, so reading order along the reference is the
         # useful order and every assay is selected.
@@ -440,7 +442,37 @@ def normalize_varvamp_outputs(
         "oligos": oligos,
     }
     validate_target_contract(target)
-    return target, span_bound_warnings(spans, minimum=minimum, maximum=maximum, engine="varVAMP")
+    return target, span_bound_warnings(spans, minimum=minimum, maximum=maximum, engine="varVAMP") + rank_notes
+
+
+def qpcr_rank_reasons(ordered_names: list[str], flagged: set[str], penalties: dict[str, tuple[float, int]]) -> list[str]:
+    """Say why the first qPCR assay ranks over assays with a lower penalty, when their off-target flag is the reason.
+
+    varVAMP puts the lowest penalty first. LGE ranks every flagged assay below the clean ones, so the first assay can
+    have a higher penalty than a flagged one, and nothing else in the saved scheme or the viewer shows the penalty.
+    """
+    first = ordered_names[0] if ordered_names else None
+    if first is None or first in flagged or first not in penalties:
+        return []
+    first_penalty = penalties[first][0]
+    lower = [name for name in ordered_names if name in flagged and name in penalties and penalties[name][0] < first_penalty]
+    if not lower:
+        return []
+
+    def shown(value: float) -> str:
+        return f"{value:g}"
+
+    if len(lower) == 1:
+        names, figures, verb, cause = lower[0], shown(penalties[lower[0]][0]), "has a lower penalty", f"{lower[0]} is flagged"
+    else:
+        names = f"{', '.join(lower[:-1])} and {lower[-1]}"
+        figures = f"{', '.join(shown(penalties[name][0]) for name in lower[:-1])} and {shown(penalties[lower[-1]][0])}"
+        verb, cause = "have lower penalties", "they are flagged"
+    return [
+        f"{first} is ranked first although {names} {verb} ({figures} against {shown(first_penalty)}), "
+        f"because {cause} with an off-target amplicon. "
+        "LGE ranks flagged assays below clean ones and orders each group by penalty."
+    ]
 
 
 def _read_alignment_length(path: Path) -> int:
