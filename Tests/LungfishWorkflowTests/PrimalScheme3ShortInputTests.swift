@@ -1,4 +1,5 @@
 import Foundation
+import LungfishIO
 import os
 import XCTest
 @testable import LungfishWorkflow
