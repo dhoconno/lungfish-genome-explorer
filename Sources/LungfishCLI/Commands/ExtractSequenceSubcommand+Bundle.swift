@@ -151,6 +151,7 @@ extension ExtractSequenceSubcommand {
                 sourceBundleChromosomes: source.manifest.genome?.chromosomes ?? [],
                 sourceAnnotationTracks: tracks.annotations,
                 sourceVariantTracks: tracks.variants,
+                outsideSourceTracks: tracks.outside,
                 sampleFilter: sampleFilter,
                 isConcatenated: concatenateExons,
                 publishesUnderNextFreeName: nextFreeName,
@@ -158,10 +159,9 @@ extension ExtractSequenceSubcommand {
             ),
             progressHandler: { fraction, message in events.emitProgress(fraction, message: message) }
         )
-        // A track whose database path leaves the bundle is named with the tracks left out. A joined extract keeps no
-        // source track and names none (EXTRACT-ESCAPING-DB-PATH-UNNAMED).
-        let outside = concatenateExons ? [] : tracks.outside
-        return (built.url, result.nucleotideSequence.count, built.leftOutAnnotationTracks + outside)
+        // A track whose database path leaves the bundle comes back with the tracks left out, which the builder names in the
+        // record too. A joined extract keeps no source track and names none (EXTRACT-ESCAPING-DB-PATH-NOT-IN-RECORD).
+        return (built.url, result.nucleotideSequence.count, built.leftOutAnnotationTracks)
     }
 
     /// The words a record of a GenBank document's region keeps, since the bundle keeps no annotation

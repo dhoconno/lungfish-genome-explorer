@@ -36,10 +36,17 @@ extension AnnotationDatabase {
         /// One line for this track, in the drawer's words (`AnnotationDrawerIndexHandoff.trackNotInTableLine`).
         /// `place` names what the route wrote, such as "file", "bundle" or "table".
         public func line(notIn place: String) -> String {
-            let matter = madeByNewerVersion == true ? "was made by a newer version of Lungfish" : "is missing or cannot be read"
-            let variant = isVariantTrack == true
-            return "\(name): its \(variant ? "variant" : "annotation") database \(matter), "
-                + "so its \(variant ? "variants" : "annotations") are not in this \(place)."
+            "\(name): \(reason(notIn: place)), so its \(isVariantTrack == true ? "variants" : "annotations") are not in this \(place)."
+        }
+
+        /// Why this track's database is not in what the route wrote, without the track's name, such as "its annotation
+        /// database is missing or cannot be read". The record keeps it beside the name (`LeftOutWords.reasonsProvenanceKey`).
+        /// `outsideBundle` is true for a track whose database path leaves the source bundle, which no route reads.
+        public func reason(notIn place: String, outsideBundle: Bool = false) -> String {
+            let matter = madeByNewerVersion == true
+                ? "was made by a newer version of Lungfish"
+                : (outsideBundle ? "is outside the source bundle and was not read" : "is missing or cannot be read")
+            return "its \(isVariantTrack == true ? "variant" : "annotation") database \(matter)"
         }
 
         /// This track as `convert` words it when it read several bundles, followed by the bundle it is missing from,
@@ -148,6 +155,10 @@ extension AnnotationDatabase {
 
         /// The record's key, an array of the left-out tracks' names in the manifest's order.
         public static let provenanceKey = "left_out_tracks"
+
+        /// The record's second key, one reason for each name under ``provenanceKey``, in the same order, for a route that
+        /// can say why (the extraction to a new bundle).
+        public static let reasonsProvenanceKey = "left_out_track_reasons"
 
         /// The step to repeat once the remedy is done. A file, a bundle or a table that left a track out is already
         /// written and stays incomplete until the person makes it again, which the remedy alone does not say. It is

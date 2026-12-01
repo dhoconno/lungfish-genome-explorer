@@ -63,6 +63,10 @@ package struct SequenceExtractionBundleBuildRequest: Sendable {
     /// bundle replaces the one there, as a typed `-o` asks.
     package let publishesUnderNextFreeName: Bool
     package let commandContext: SequenceExtractionBundleCommandContext
+    /// Each source track whose database path leaves the source bundle, which no run reads. The run names it with the tracks
+    /// it left out, in its words and its record, unless the extract joins exons and keeps no source track
+    /// (EXTRACT-ESCAPING-DB-PATH-NOT-IN-RECORD).
+    package let outsideSourceTracks: [AnnotationDatabase.LeftOutTrack]
 
     package init(
         result: LungfishCore.ExtractionResult,
@@ -74,6 +78,7 @@ package struct SequenceExtractionBundleBuildRequest: Sendable {
         sourceBundleChromosomes: [ChromosomeInfo] = [],
         sourceAnnotationTracks: [SequenceExtractionSourceAnnotationTrack] = [],
         sourceVariantTracks: [SequenceExtractionSourceVariantTrack] = [],
+        outsideSourceTracks: [AnnotationDatabase.LeftOutTrack] = [],
         sampleFilter: Set<String>? = nil,
         isConcatenated: Bool = false,
         publishesUnderNextFreeName: Bool = false,
@@ -88,6 +93,7 @@ package struct SequenceExtractionBundleBuildRequest: Sendable {
         self.sourceBundleChromosomes = sourceBundleChromosomes
         self.sourceAnnotationTracks = sourceAnnotationTracks
         self.sourceVariantTracks = sourceVariantTracks
+        self.outsideSourceTracks = outsideSourceTracks
         self.sampleFilter = sampleFilter
         self.isConcatenated = isConcatenated
         self.publishesUnderNextFreeName = publishesUnderNextFreeName
@@ -198,6 +204,9 @@ package final class SequenceExtractionBundleBuilder: Sendable {
                 progressHandler?(0.20 + (progress * 0.65), message)
             }
         }
+        // A track whose database path leaves the source bundle was never read, so it is named with the others. A joined
+        // extract keeps and names no source track.
+        if !request.isConcatenated { leftOut += request.outsideSourceTracks }
         // A cancel that came while the bundle was built publishes nothing, and the stage goes.
         try Task.checkCancellation()
         let bundleURL = try moveToRequestedOutputIfNeeded(
@@ -435,6 +444,9 @@ package final class SequenceExtractionBundleBuilder: Sendable {
             completedAt: completedAt
         )
 
+        let leftOutReasons = leftOutTracks.map {
+            ParameterValue.string($0.reason(notIn: "bundle", outsideBundle: request.outsideSourceTracks.contains($0)))
+        }
         let runBuilder = try ProvenanceRunBuilder(
             workflowName: request.commandContext.workflowName,
             workflowVersion: WorkflowRun.currentAppVersion,
@@ -449,6 +461,7 @@ package final class SequenceExtractionBundleBuilder: Sendable {
             resolved: request.commandContext.resolvedOptions
                 .merging(leftOutTracks.isEmpty ? [:] : [
                     AnnotationDatabase.LeftOutWords.provenanceKey: .array(leftOutTracks.map { .string($0.name) }),
+                    AnnotationDatabase.LeftOutWords.reasonsProvenanceKey: .array(leftOutReasons),
                 ]) { _, new in new }
                 .merging(["output_bundle": .file(bundleURL)]) { current, published in tookAnotherName ? published : current }
         )
