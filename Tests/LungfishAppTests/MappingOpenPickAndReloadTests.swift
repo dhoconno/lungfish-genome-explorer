@@ -150,6 +150,28 @@ final class MappingOpenPickAndReloadTests: XCTestCase {
             "a failed build says the evidence is unavailable")
     }
 
+    // MARK: - Row 4: a display change after a hash that failed (EVIDENCE-NO-RETRY)
+
+    /// A hash that failed leaves the row with no evidence. A display change that touches no filter, as the Inspector's
+    /// block sends for a toggle, builds it again, so the evidence returns with no second pick.
+    func testADisplayOnlyChangeBuildsAFailedEvidenceHashAgain() async throws {
+        let first = try bundle("Retry", Self.two, tracks: 0)
+        let viewport = try await open(mapping: first, store: makeStore())
+        let viewer = viewport.testEmbeddedViewerController
+        try writeAlignmentFiles(forMapping: first)
+        let alignment = try resultFolder(of: first).appendingPathComponent("sample.sorted.bam")
+        try FileManager.default.removeItem(at: alignment)
+        pick("chr2", in: viewport)
+        await viewport.testAwaitAlignmentActionContext()
+        XCTAssertNil(viewer.alignmentActionContext, "a build with no BAM fails")
+
+        try Data("BAM stand-in".utf8).write(to: alignment)
+        let display = try XCTUnwrap(viewport.shownReadFilters, "the viewer shows its filters").payload
+        viewport.applyEmbeddedReadDisplaySettings(display)
+        await viewport.testAwaitAlignmentActionContext()
+        XCTAssertNotNil(viewer.alignmentActionContext, "a display change that touches no filter builds the hash again")
+    }
+
     // MARK: - Support
 
     /// The message of the Extract Selected Region alert as the viewer shows it now.
