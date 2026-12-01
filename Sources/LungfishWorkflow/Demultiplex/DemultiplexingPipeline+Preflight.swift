@@ -149,7 +149,7 @@ extension DemultiplexingPipeline {
     /// Only a kit that holds FLD0018 or its reverse complement is checked: of the 864 barcodes of the built-in table it is the one
     /// that sits in a Fluidigm tag or adapter (review FLD-2nd).
     func requireNoFluidigmTags(kit: BarcodeKitDefinition, inputFASTQ: URL) async throws {
-        guard kit.barcodes.contains(where: { ["CATGTCGTCA", "TGACGACATG"].contains($0.i7Sequence.uppercased()) }) else { return }
+        guard let held = kit.barcodes.first(where: { ["CATGTCGTCA", "TGACGACATG"].contains($0.i7Sequence.uppercased()) }) else { return }
         let cores = [ONTFluidigmAmpliconMaterializer.defaultForwardPrimer, ONTFluidigmAmpliconMaterializer.defaultReversePrimer]
             .map { String($0.dropFirst(4).prefix(14)) }
         let patterns = cores + cores.map { PlatformAdapters.reverseComplement($0) }
@@ -166,6 +166,12 @@ extension DemultiplexingPipeline {
             return
         }
         guard read > 0, tagged * 20 >= read else { return }
+        // The words of a kit that holds FLD0018 explain that Fluidigm barcodes sit in the tags and the insert by chance. A kit of
+        // the person's own, whose barcode only has the same ten bases, gets words that name that barcode instead
+        // (EXACT-BARE-FLUIDIGM-CLAUSE-OTHER-KIT).
+        guard held.id.uppercased() == "FLD0018" else {
+            throw DemultiplexError.exactBareFluidigmTagsOtherKit(tagged: tagged, read: read, barcodeID: held.id)
+        }
         throw DemultiplexError.exactBareFluidigmTags(tagged: tagged, read: read)
     }
 

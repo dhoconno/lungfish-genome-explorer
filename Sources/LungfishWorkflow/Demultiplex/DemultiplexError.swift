@@ -97,9 +97,16 @@ public enum DemultiplexError: Error, LocalizedError, Sendable {
     /// Two rows of a custom dual-index definition with no sample sheet that hold one pair of barcodes, in any letter case,
     /// so no read can be told to belong to one and not the other (DEMUX-DUPLICATE-PAIR-ROWS). `i7` and `i5` are the pair.
     case repeatedBarcodePair(kitName: String, first: String, second: String, i7: String, i5: String)
+    /// ``exactBareFluidigmTags(tagged:read:)`` for a kit whose barcode `barcodeID`, which is not named FLD0018, has the ten bases of
+    /// FLD0018 or their reverse complement, which sit in CS1 itself on one strand. The words name that barcode and make no
+    /// claim about Fluidigm barcodes in the tags and the insert, which do not fit the person's kit
+    /// (EXACT-BARE-FLUIDIGM-CLAUSE-OTHER-KIT).
+    case exactBareFluidigmTagsOtherKit(tagged: Int, read: Int, barcodeID: String)
 
     public var errorDescription: String? {
         switch self {
+        case .exactBareFluidigmTagsOtherKit(let tagged, let read, let barcodeID):
+            return "\(Self.grouped(tagged)) of the first \(Self.grouped(read)) reads carry the Fluidigm CS1 or CS2 tag, so nothing was run. Exact Bare Barcode searches the whole read, and the sequence of your barcode \(barcodeID) sits in the CS1 tag itself, on one strand, so every read that starts with CS1 would go to \(barcodeID)'s sample. For Fluidigm barcodes in ONT reads, use ONT Fluidigm Sample Split (on the command line, lungfish-cli fastq ont-fluidigm-samples). For MiSeq reads whose index is in the read names, choose the engine Read Names (on the command line, --engine header-index)."
         case .repeatedBarcodePair(let kitName, let first, let second, let i7, let i5):
             return "The rows \"\(first)\" and \"\(second)\" of \"\(kitName)\" hold the same pair of barcodes, \(i7) and \(i5), so no read can be told to belong to one of them and not the other, and nothing was run. Correct the barcodes of one of the two rows, or delete the repeated row from the definition, and run again."
         case .sampleNamesDifferOnlyInCase(let first, let second):
