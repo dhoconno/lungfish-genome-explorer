@@ -494,8 +494,11 @@ public struct ViralVariantCallingPipeline: Sendable {
         // A track the run read that ends left out is a write that failed, and one the reader named is a database it could not read.
         let codonOffNote = codonLeftOut.map { Self.codonMergingOffNote($0, exportFailed: codonChoice.leftOut == nil) }
         var notes = codonOffNote.map { [$0] } ?? []
-        if let codonTrack, !codonChoice.notRead.isEmpty {
-            notes.append(Self.codonTrackNote(read: codonTrack, notRead: codonChoice.notRead))
+        if let codonTrack {
+            if !codonChoice.notRead.isEmpty {
+                notes.append(Self.codonTrackNote(read: codonTrack, notRead: codonChoice.notRead))
+            }
+            notes += Self.codonTracksSkippedNotes(read: codonTrack, skipped: codonChoice.skipped)
         }
 
         return ViralVariantCallingPipelineResult(
@@ -523,22 +526,46 @@ public struct ViralVariantCallingPipeline: Sendable {
     /// database opens and holds a CDS, with the names of the later tracks that hold one too. When no track that opens
     /// holds a CDS, the first track that could not be read is left out, since it may be the one that does. Empty for
     /// another caller and for a bundle with no annotation database, which are normal. The plan line, the run and its
-    /// result all read this one choice, through the shared reader.
+    /// result all read this one choice, through the shared reader. The tracks listed before the one read that could not
+    /// be read come back too (`skipped`), so the run can name them (IVAR-UNREADABLE-TRACK-SKIPPED-SILENT).
     private func ivarCodonTrackChoice() -> (
-        read: AnnotationDatabase.OpenedTrack?, notRead: [String], leftOut: AnnotationDatabase.LeftOutTrack?
+        read: AnnotationDatabase.OpenedTrack?, notRead: [String], leftOut: AnnotationDatabase.LeftOutTrack?,
+        skipped: [AnnotationDatabase.LeftOutTrack]
     ) {
         guard request.caller == .ivar, let manifest = try? BundleManifest.load(from: request.bundleURL) else {
-            return (nil, [], nil)
+            return (nil, [], nil, [])
         }
         let tracks = AnnotationDatabase.openBundleTracks(bundleURL: request.bundleURL, manifest: manifest)
         let withCDS = tracks.opened.filter { $0.database.allTypes().contains("CDS") }
-        return (withCDS.first, withCDS.dropFirst().map(\.name), withCDS.isEmpty ? tracks.leftOut.first : nil)
+        let order = manifest.annotations.map(\.id)
+        let readPosition = withCDS.first.flatMap { order.firstIndex(of: $0.id) }
+        let skipped = tracks.leftOut.filter { track in
+            guard let readPosition, let position = order.firstIndex(of: track.id) else { return false }
+            return position < readPosition
+        }
+        return (withCDS.first, withCDS.dropFirst().map(\.name), withCDS.isEmpty ? tracks.leftOut.first : nil, skipped)
     }
 
     /// The run's words when more than one track holds a CDS, since iVar reads one GFF.
     static func codonTrackNote(read track: String, notRead others: [String]) -> String {
         "Codon and amino-acid changes come from \(track), the bundle's first annotation track with CDS features. "
             + "iVar reads one track, so it did not read \(others.joined(separator: ", "))."
+    }
+
+    /// The run's words for the tracks listed before the one iVar read whose databases could not be read, one note for
+    /// those that cannot be read and one for those a newer Lungfish made, since each has its own remedy
+    /// (IVAR-UNREADABLE-TRACK-SKIPPED-SILENT).
+    static func codonTracksSkippedNotes(read track: String, skipped: [AnnotationDatabase.LeftOutTrack]) -> [String] {
+        let words = AnnotationDatabase.LeftOutWords.self
+        return [false, true].compactMap { newer -> String? in
+            let group = skipped.filter { ($0.madeByNewerVersion == true) == newer }
+            guard !group.isEmpty else { return nil }
+            let one = group.count == 1
+            return "\(words.names(group)) \(one ? "is" : "are") listed before \(track), the track the codon and "
+                + "amino-acid changes come from, but \(one ? "its annotation database" : "their annotation databases") "
+                + "\(words.matter(newer, one)), so iVar could not check \(one ? "it" : "them") for CDS features. "
+                + "\(words.fix(newer)) Then call variants again."
+        }
     }
 
     /// The run's words when codon merging was off for a left-out track: the cause, then the effect, then the remedy and
