@@ -9,6 +9,7 @@
 import AppKit
 import XCTest
 import LungfishIO
+import LungfishKit
 @testable import LungfishApp
 
 @MainActor
@@ -89,5 +90,28 @@ final class DemultiplexDrawerWordsTests: XCTestCase {
         XCTAssertTrue(words.contains("5' Distance:"), "\(words)")
         XCTAssertTrue(words.contains("3' Distance:"), "\(words)")
         XCTAssertFalse(words.contains { $0.contains("Window") }, "a field still reads Window in \(words)")
+    }
+
+    /// Row DEMUX-REVERSE-UNEQUAL-FLANKS, option 1 (lane X5-2). The tab's two Distance labels and fields say what the dialog
+    /// says about them, that each read is measured from its own ends and that reads of both strands with different flanks
+    /// need each Distance at the larger. They carried no help before.
+    func testDemuxTabDistanceLabelsAndFieldsCarryTheDialogsHelp() {
+        let drawer = FASTQMetadataDrawerView()
+        drawer.selectDemuxTab()
+        let item = LungfishHelpContent.fastqDemultiplexDistance
+        let help = "\(item.summary) \(item.detail ?? "")"
+        let labels = ["5' Distance:", "3' Distance:"]
+        let accessibility = ["Maximum search distance from 5-prime end", "Maximum search distance from 3-prime end"]
+        func fields(in view: NSView) -> [NSTextField] {
+            let own = (view as? NSTextField).map { field in
+                labels.contains(field.stringValue) || accessibility.contains(field.accessibilityLabel() ?? "") ? [field] : []
+            } ?? []
+            return own + view.subviews.flatMap { fields(in: $0) }
+        }
+        let found = fields(in: drawer)
+        XCTAssertEqual(found.count, 4, "two labels and two fields, found \(found.map(\.stringValue))")
+        for field in found {
+            XCTAssertEqual(field.toolTip, help, "\(field.stringValue) \(field.accessibilityLabel() ?? "")")
+        }
     }
 }
