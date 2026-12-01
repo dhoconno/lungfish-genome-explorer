@@ -566,7 +566,8 @@ final class RNASeqIndexPlanCommandTests: XCTestCase {
         let listed = try XCTUnwrap(JSONSerialization.jsonObject(
             with: Data(contentsOf: out.appendingPathComponent("staging-files.json"))) as? [String: Any])
         let entries = try XCTUnwrap(listed["files"] as? [[String: Any]])
-        let entry = try XCTUnwrap(entries.first { $0["source"] as? String == made.path }, "\(entries)")
+        // The list names the made file by its path from the plan folder, so a moved folder still holds it (SOLO-MADE-GTF-SOURCE-ABSOLUTE-PATH).
+        let entry = try XCTUnwrap(entries.first { $0["source"] as? String == "made/tenx1-mkgtf-3.0.0/genes.gtf" }, "\(entries)")
         XCTAssertEqual(entry["sha256"] as? String, PortableDigest.sha256Hex(of: madeBytes))
         // A shared entry is kept once in the staging folder by its SHA-256, so the made file sits there as any reference does.
         XCTAssertEqual(entry["stagingPath"] as? String, "\(Self.staging)/shared/\(PortableDigest.sha256Hex(of: madeBytes))-genes.gtf")

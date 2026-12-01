@@ -582,4 +582,31 @@ final class ExecutorPlanBatchSchemaTwoTests: XCTestCase {
         XCTAssertNotNil(plain.files.first { $0.role == "input" }?.source, "a read on this Mac has its source")
         XCTAssertTrue(flat(try text(plain.folder, "README.txt")).contains(every), "reads on the Mac keep the sentence")
     }
+
+    /// SOLO-MADE-GTF-SOURCE-ABSOLUTE-PATH. A file the command writes into the plan folder after the batch, as `rnaseq index-plan
+    /// --tenx-filter` writes its made GTF, is listed in `staging-files.json` by its path from the plan folder, so a folder that is
+    /// moved or renamed before the upload still names it. A source outside the folder keeps its full path.
+    func testAMadeFileInsideThePlanFolderIsListedByItsPathFromTheFolder() throws {
+        let folder = root.appendingPathComponent("batch", isDirectory: true)
+        let path = "references/\(Self.set)/derived/transcripts.fa"
+        let built = try emission()
+        var sources = built.sources
+        sources[path] = folder.appendingPathComponent("made/transcripts.fa")
+        let made = ExecutorPlanBatchJob(
+            emission: ExecutorPlanEmission(plan: built.plan, sources: sources),
+            submit: ExecutorPlanSubmitValues(sampleName: "S", requestDiskGiB: 30, requestMemoryMiB: 40_960, requestCpus: 8))
+        let batch = try ExecutorPlanBatchWriter.write([made], image: image, layout: layout, into: folder)
+        let listed = try JSONDecoder().decode(ExecutorPlanBatchFiles.self, from: Data(contentsOf: folder.appendingPathComponent("staging-files.json")))
+        XCTAssertEqual(batch.files, listed.files)
+        XCTAssertEqual(listed.files.first { $0.role == "reference" }?.source, "made/transcripts.fa")
+        XCTAssertEqual(listed.files.first { $0.role == "executor" }?.source, built.sources["bin/lungfish-executor"]?.path,
+                       "a source outside the folder keeps its full path")
+        // The command writes the file after the batch. The folder then moves, and the list still names the file in its new place.
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("made"), withIntermediateDirectories: true)
+        try Data(">t\nA\n".utf8).write(to: folder.appendingPathComponent("made/transcripts.fa"))
+        let moved = root.appendingPathComponent("moved", isDirectory: true)
+        try FileManager.default.moveItem(at: folder, to: moved)
+        let source = try XCTUnwrap(listed.files.first { $0.role == "reference" }?.source)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: moved.appendingPathComponent(source).path), "the moved folder holds \(source)")
+    }
 }
