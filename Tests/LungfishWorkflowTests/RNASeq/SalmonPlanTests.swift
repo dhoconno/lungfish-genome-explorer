@@ -317,6 +317,7 @@ final class SalmonPlanTests: XCTestCase {
         let (set, made) = try await stagedMade(threads: 8)
         var manifest = set.manifest
         manifest.assembly.name = "Macaca_fascicularis_6.0"
+        manifest.id = Self.measuredSetID
         let figures = try SalmonPlanSubmit.figures(for: manifest, made: made)
         XCTAssertEqual(figures.memoryMiB, 8192)
         XCTAssertEqual(figures.cpus, 8)
@@ -330,6 +331,7 @@ final class SalmonPlanTests: XCTestCase {
         let (set, made) = try await stagedMade(threads: 8)
         var manifest = set.manifest
         manifest.assembly.name = "Macaca_fascicularis_6.0"
+        manifest.id = Self.measuredSetID
         let under = try SalmonPlanSubmit.figures(for: manifest, made: made, memoryMiB: 4096)
         XCTAssertEqual(under.memoryMiB, 4096)
         let warning = try XCTUnwrap(under.warning)

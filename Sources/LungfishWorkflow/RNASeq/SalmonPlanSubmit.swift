@@ -24,9 +24,18 @@ package enum SalmonPlanSubmit {
 
     private static let gib: Int64 = 1_073_741_824
 
-    /// salmon's peak resident memory at 8 threads by genome, galah's until a node measures it: 5,960,744,960 bytes for
-    /// SRR23580170 (71.9 M pairs) on the Macaca_fascicularis_6.0 set (`SCR/lanes/SPIKE-SALMON.md:124`).
-    package static let measuredPeakBytes: [String: Int64] = ["Macaca_fascicularis_6.0": 5_960_744_960]
+    /// salmon's peak resident memory at 8 threads by set id and decoys, galah's until a node measures it: 5,960,744,960 bytes
+    /// for SRR23580170 (71.9 M pairs) on the Ensembl 107 set of Macaca_fascicularis_6.0 with a genome-decoy index
+    /// (`SCR/lanes/SPIKE-SALMON.md:124`). A set's id names its genome, annotation and extras, so another set on the same assembly
+    /// holds no peak. The two ids are the same genome and GTF bytes under derive rule 1 (a schema 1 set) and rule 2.
+    package static let measuredPeakBytes: [String: [SalmonIndexDecoys: Int64]] = [
+        "macaca_fascicularis-Macaca_fascicularis_6.0-ensembl107-lge-a76ad74c82e6": [.genome: 5_960_744_960],
+        "macaca_fascicularis-Macaca_fascicularis_6.0-ensembl107-lge-cc438ebc517e": [.genome: 5_960_744_960],
+    ]
+
+    private static func decoyWords(_ decoys: SalmonIndexDecoys) -> String {
+        decoys == .genome ? "genome decoys" : "no decoys"
+    }
     /// Added to the peak for the executor and Trim Galore, which runs before salmon on one core in about 5 MB.
     package static let memoryMarginBytes: Int64 = 2 * 1_073_741_824
     /// The temporary files salmon wrote in its folder on the macaque quant, 1.08 GB (`SPIKE-SALMON.md:112,124`).
@@ -46,13 +55,18 @@ package enum SalmonPlanSubmit {
             throw SalmonPlanError("The job asks for \(cpus ?? 0) CPUs and its plan runs salmon with -p \(made.threads). Write the "
                 + "plan with the CPUs the job asks for.")
         }
-        let peak = measuredPeakBytes[manifest.assembly.name]
+        // The peak belongs to one set and one kind of index, so another set on the same assembly holds none
+        // (SALMON-PLAN-PEAK-KEYED-BY-ASSEMBLY-NAME).
+        let peak = measuredPeakBytes[manifest.id]?[made.index.decoys]
         guard peak != nil || (memoryMiB != nil && cpus != nil && diskGiB != nil) else {
             let missing = [("--request-memory-mib", memoryMiB == nil), ("--request-cpus", cpus == nil), ("--request-disk-gib", diskGiB == nil)]
                 .filter(\.1).map(\.0)
-            throw SalmonPlanError("LGE has no measured figures for salmon on \(manifest.assembly.name), which is the genome of the "
-                + "set \(manifest.id). It has them for \(measuredPeakBytes.keys.sorted().joined(separator: ", ")) only, and another "
-                + "genome needs its own: run one sample on a small job and read salmon's own peak memory and the job's disk. "
+            let measured = measuredPeakBytes.keys.sorted().flatMap { id in
+                measuredPeakBytes[id, default: [:]].keys.sorted { $0.rawValue < $1.rawValue }.map { "\(id) with \(decoyWords($0))" }
+            }
+            throw SalmonPlanError("LGE has no measured figures for salmon on the set \(manifest.id) with \(decoyWords(made.index.decoys)). "
+                + "It has them for \(measured.joined(separator: ", ")) only, and another set or an index with other decoys needs its "
+                + "own: run one sample on a small job and read salmon's own peak memory and the job's disk. "
                 + "Give \(missing.joined(separator: ", ")).")
         }
         let plan = made.plan

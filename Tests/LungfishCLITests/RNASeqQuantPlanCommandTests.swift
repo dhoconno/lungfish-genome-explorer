@@ -209,14 +209,19 @@ final class RNASeqQuantPlanCommandTests: XCTestCase {
 
     // MARK: - Words of the request figures (backlog-zero lane W9-7)
 
-    /// The set's assembly renamed on disk, so the plan finds the peak salmon measured on that genome.
-    func renameAssembly(of set: (storage: URL, id: String), to name: String) throws {
+    /// The set's assembly renamed on disk, so the plan finds the peak measured on that genome. With `newID` the set also takes
+    /// that id, which names the measured set, and a stand-in index is published under it (SALMON-PLAN-PEAK-KEYED-BY-ASSEMBLY-NAME).
+    func renameAssembly(of set: (storage: URL, id: String), to name: String, id newID: String? = nil) throws {
         let folder = try RNASeqIndexPlanSubcommand.setFolder(for: set.id, storageRoot: set.storage.path)
         let url = folder.appendingPathComponent(ReferenceSetManifest.filename)
         var manifest = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
         var assembly = try XCTUnwrap(manifest["assembly"] as? [String: Any])
         assembly["name"] = name
         manifest["assembly"] = assembly
+        if let newID {
+            manifest["id"] = newID
+            try publish(storage: set.storage, id: newID)
+        }
         try JSONSerialization.data(withJSONObject: manifest, options: [.sortedKeys]).write(to: url)
     }
 
@@ -224,7 +229,8 @@ final class RNASeqQuantPlanCommandTests: XCTestCase {
     /// Macaca_fascicularis_6.0) is taken, and the summary says that salmon peaked at that figure and that a node may hold the job.
     func testAMemoryRequestUnderTheMeasuredPeakIsTakenAndTheSummaryWarnsOfIt() async throws {
         let set = try await setWithIndex(), files = try Self.writeImageFiles(in: root)
-        try renameAssembly(of: set, to: "Macaca_fascicularis_6.0")
+        try renameAssembly(of: set, to: "Macaca_fascicularis_6.0",
+                           id: "macaca_fascicularis-Macaca_fascicularis_6.0-ensembl107-lge-cc438ebc517e")
         let out = root.appendingPathComponent("out/quant")
         try FileManager.default.createDirectory(at: out.deletingLastPathComponent(), withIntermediateDirectories: true)
         let lines = try await RNASeqCommand.QuantSubcommand.parse(try stagedArguments(set: set, out: out, files: files))

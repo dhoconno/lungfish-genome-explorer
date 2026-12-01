@@ -31,7 +31,7 @@ extension SalmonPlanTests {
         other.id = "macaca_fascicularis-Macaca_fascicularis_6.0-ensembl110-lge-0123456789ab"
         let another = refusal { _ = try SalmonPlanSubmit.figures(for: other, made: made) }
         XCTAssertTrue(another.hasPrefix("LGE has no measured figures for salmon on the set \(other.id) with genome decoys."), another)
-        XCTAssertTrue(another.contains("It has them for \(Self.measuredSetID) with genome decoys"), another)
+        XCTAssertTrue(another.contains("\(Self.measuredSetID) with genome decoys only,"), another)
         XCTAssertTrue(another.hasSuffix("Give --request-memory-mib, --request-cpus, --request-disk-gib."), another)
 
         var bare = made
