@@ -292,6 +292,26 @@ final class FASTQDemultiplexPlanLaunchSettingsTests: XCTestCase {
         XCTAssertEqual(definition.csvText, "id,sequence,secondary_sequence,sample_name\nS1,TTTTGGGGCC,CCAACCAACC,S1\n")
     }
 
+    /// A 3' cell that holds another barcode's second index is no sequence the person typed for a barcode with no second
+    /// index. The drawer once kept a cell when the person changed the row's barcode, so barcode A's second index could sit
+    /// beside barcode B, and the definition paired B's first index with A's second index and searched it with no word
+    /// (DEMUX-NO-I5-STALE-3PRIME-CELL-TYPED, ruling 6 of the W3-3 review).
+    func testAThreePrimeCellHoldingAnotherBarcodesSecondIndexOfABarcodeWithNoSecondIndexRefuses() throws {
+        let kit = mixedDualKit()
+        let row = FASTQSampleBarcodeAssignment(
+            sampleID: "B", sampleName: "S1", forwardBarcodeID: "B", forwardSequence: "TTTTGGGGCC",
+            reverseBarcodeID: "B", reverseSequence: "gtcagtcagt"
+        )
+        XCTAssertThrowsError(try DemultiplexPlanDefinition(step: step(kit, rows: [row]), kit: kit)) { error in
+            XCTAssertEqual(
+                (error as? DemultiplexPlanRefusal)?.words,
+                "The sample name S1 has the barcode B, which has no second index in the kit, and its 3' Sequence cell holds "
+                    + "GTCAGTCAGT, the second index of another barcode. Clear the cell and choose a barcode with a second "
+                    + "index in the table."
+            )
+        }
+    }
+
     // MARK: - K5, an index that several barcodes share
 
     /// On TruSeq HT Dual a first index is shared by 8 barcodes, so naming one of them gives advice that is one of 8, and a
