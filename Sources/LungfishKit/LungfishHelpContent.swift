@@ -520,8 +520,10 @@ public enum LungfishHelpContent {
 
     public static let fastqDemultiplexDistance = HelpItem(
         id: "workflow.fastq.field.demultiplexDistance",
-        summary: "Maximum bases from the read end to search for barcodes.",
-        detail: "Distance limits change barcode matching and are written with command provenance.",
+        summary: "Maximum bases from each read's own end to search for barcodes.",
+        detail: "Each read is measured from its own ends, on either strand. When reads come from both strands and the bases "
+            + "before the first barcode and after the last differ in number, set each Distance to the larger of the two. "
+            + "Distance limits change barcode matching and are written with command provenance.",
         audience: .powerUser,
         provenanceRelevant: true
     )

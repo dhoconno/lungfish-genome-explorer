@@ -79,11 +79,17 @@ OPTIONS:
   --location <location>   Cutadapt barcode location: 5prime, 3prime, bothends
                           (default: bothends)
   --max-distance-5prime <max-distance-5prime>
-                          Cutadapt max bases from 5' terminus where barcodes
-                          may start (default: 0)
+                          Cutadapt max bases from the read's own 5' end where
+                          barcodes may start, on either strand. When reads come
+                          from both strands and the bases before the first
+                          barcode and after the last differ in number, set both
+                          distances to the larger (default: 0)
   --max-distance-3prime <max-distance-3prime>
-                          Cutadapt max bases from 3' terminus where barcodes
-                          may end (default: 0)
+                          Cutadapt max bases from the read's own 3' end where
+                          barcodes may end, on either strand. When reads come
+                          from both strands and the bases before the first
+                          barcode and after the last differ in number, set both
+                          distances to the larger (default: 0)
   --error-rate <error-rate>
                           Cutadapt maximum error rate for barcode matching
                           (default: 0.15)

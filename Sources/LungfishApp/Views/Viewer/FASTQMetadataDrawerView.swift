@@ -737,6 +737,11 @@ public final class FASTQMetadataDrawerView: NSView, NSTableViewDataSource, NSTab
         stepTrimCheckbox.setAccessibilityLabel("Trim barcodes from reads during demux (off = classify only)")
         stepDistance5Field.setAccessibilityLabel("Maximum search distance from 5-prime end")
         stepDistance3Field.setAccessibilityLabel("Maximum search distance from 3-prime end")
+        // The dialog's help for the two Distances, which says what they count from (DEMUX-REVERSE-UNEQUAL-FLANKS).
+        let distanceHelp = LungfishHelpContent.fastqDemultiplexDistance
+        for field in [stepDistance5Label, stepDistance5Field, stepDistance3Label, stepDistance3Field] {
+            field.toolTip = "\(distanceHelp.summary) \(distanceHelp.detail ?? "")"
+        }
         stepScoutButton.setAccessibilityLabel("Detect barcode matches")
         stepDemultiplexButton.setAccessibilityLabel("Demultiplex with this plan")
         stepImportKitButton.setAccessibilityLabel("Import custom barcode kit CSV")
