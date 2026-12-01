@@ -20,6 +20,11 @@ struct FASTQDemultiplexChanceCheck: Equatable {
         var maxDistanceFrom3Prime: Int
         /// The chosen inputs, whose read names the Exact Bare Barcode check reads.
         var inputPaths: [String] = []
+        /// The plan's Min Overlap and Allow indels, which the command writes as `--overlap` and `--no-indels` and the run's
+        /// config carries, so the check reads what the run reads (DEMUX-CAPTION-IGNORES-PLAN-SETTINGS). With no plan the
+        /// dialog sets neither, and the check keeps the kit's overlap and allows indels, as the command does.
+        var minimumOverlap: Int? = nil
+        var allowIndels = true
     }
 
     var keepsUncheckedSamples = false
@@ -54,8 +59,9 @@ struct FASTQDemultiplexChanceCheck: Equatable {
         let config = DemultiplexConfig(
             inputURL: inputs.first ?? FileManager.default.temporaryDirectory, barcodeKit: kit,
             outputDirectory: FileManager.default.temporaryDirectory,
-            barcodeLocation: location, errorRate: Double(settings.errorRate),
-            maxDistanceFrom5Prime: settings.maxDistanceFrom5Prime, maxDistanceFrom3Prime: settings.maxDistanceFrom3Prime
+            barcodeLocation: location, errorRate: Double(settings.errorRate), minimumOverlap: settings.minimumOverlap,
+            maxDistanceFrom5Prime: settings.maxDistanceFrom5Prime, maxDistanceFrom3Prime: settings.maxDistanceFrom3Prime,
+            useNoIndels: !settings.allowIndels
         )
         return (try? await DemultiplexingPipeline().chanceCheckCanRefuseKit(config: config)) ?? false
     }
@@ -133,7 +139,9 @@ extension FASTQOperationDialogState {
             errorRate: String(format: "%.2f", demultiplexErrorRate),
             maxDistanceFrom5Prime: demultiplexMaxDistanceFrom5Prime,
             maxDistanceFrom3Prime: demultiplexMaxDistanceFrom3Prime,
-            inputPaths: selectedInputURLs.map(\.path)
+            inputPaths: selectedInputURLs.map(\.path),
+            minimumOverlap: demultiplexMinimumOverlap,
+            allowIndels: demultiplexAllowIndels
         )
     }
 
