@@ -43,6 +43,12 @@ extension DemultiplexingPipeline {
         // Detect counts reads against the kit's sequences, so it refuses what a run refuses, before it reads a name
         // (IDT-UD-SEQUENCES). The drawer's Detect and `fastq scout` both come through here.
         try Self.requireVerifiedKitSequences(of: kit)
+        // Detect names each barcode's output after its id and counts the reads of each file, so ids that a Mac disk takes for
+        // one name made one file, one row and a scanned total below the reads read. A run refuses them in the same words
+        // (DEMUX-DETECT-CASE-IDS-UNDERCOUNT, DEMUX-SHARED-NAME-CASE-FOLD).
+        try Self.requireOutputNamesApart(kit.barcodes.enumerated().map {
+            (sample: String($0.offset), name: $0.element.id, output: $0.element.id)
+        })
         let runClock = ProvenanceRunClock()
 
         var inputFASTQ = resolveInputFASTQ(inputURL)
