@@ -188,6 +188,27 @@ final class RNASeqQualitySummaryTests: RNASeqExportTestCase {
         XCTAssertEqual(document.rows[1][2], "1")
     }
 
+    /// The genes the correlation runs on are those that any sample of the result counts above 0, so the r of two samples
+    /// depends on the other samples of the result, and the caption and the facts say so
+    /// (RNASEQ-QUALITY-CORRELATION-GENE-FILTER).
+    func testTheCorrelationWordsSayTheGenesKeptDependOnEverySampleOfTheResult() throws {
+        let url = try make(.init(name: "corr", samples: ["S1", "S2", "S3"], genes: ["G1", "G2", "G3", "G4", "G5"], notHost: ["G5"], noise: 0.4))
+        let correlation = try RNASeqSampleCorrelation.read(resultAt: url)
+        XCTAssertEqual(
+            correlation.caption,
+            "Sample correlation of \(correlation.name): Pearson r of log2(CPM + 1) over \(correlation.geneCount) features of "
+                + "counts/genes.counts.tsv that the manifest does not list under notHost, with a count above 0 in at least one "
+                + "sample of the result, so each r depends on the other samples.")
+        let facts = correlation.document().facts
+        XCTAssertEqual(
+            facts["genes"],
+            "features of the default count table that the manifest does not list under notHost and that have a count above 0 in "
+                + "at least one sample of the result, with CPM on each sample's sum over those features")
+        XCTAssertEqual(
+            facts["filter"],
+            "The genes kept depend on every sample of the result, so the r of two samples changes when the result holds other samples")
+    }
+
     /// A gene of 0 in every sample adds only a point at the origin, so it leaves the correlation. G1 counts 0 in the one
     /// sample of a shift of -10, and the plain digits of a share hold no exponent.
     func testAGeneWithNoCountInAnySampleIsLeftOutAndAShareIsPlainDigits() throws {

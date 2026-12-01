@@ -143,7 +143,8 @@ final class RNASeqBulkQualityTests: XCTestCase {
         XCTAssertEqual(quality.correlationTable.facts["measure"], "Pearson r")
         XCTAssertEqual(quality.correlationTable.facts["transform"], "log2(CPM + 1)")
         XCTAssertEqual(caption, "Sample correlation of salmon-c1: Pearson r of log2(CPM + 1) over \(quality.correlation.geneCount) "
-            + "features of counts/genes.counts.tsv that the manifest does not list under notHost, with a count above 0 in a sample.")
+            + "features of counts/genes.counts.tsv that the manifest does not list under notHost, with a count above 0 in at least "
+            + "one sample of the result, so each r depends on the other samples.")
         let texts = RNASeqBulkFixtures.allSubviews(of: controller.tabView.tabViewItems[3].view ?? NSView())
             .compactMap { $0 as? NSTextField }.map(\.stringValue)
         XCTAssertTrue(texts.contains(caption), "the caption sits over the plot")
