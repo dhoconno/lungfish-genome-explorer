@@ -695,6 +695,10 @@ public final class FASTQMetadataDrawerView: NSView, NSTableViewDataSource, NSTab
         insertFormatter.maximum = 50000
         insertFormatter.allowsFloats = false
         stepMinInsertField.formatter = insertFormatter
+        // A field whose formatter refuses what was typed says so (control(_:didFailToFormatString:errorDescription:)).
+        for field in [stepErrorRateField, stepOverlapField, stepDistance5Field, stepDistance3Field, stepMinInsertField] {
+            field.delegate = self
+        }
         stepMinInsertField.setAccessibilityLabel("Minimum insert length between barcode hits")
         stepDetailContainer.addSubview(stepMinInsertField)
 
@@ -2339,5 +2343,34 @@ private extension String {
     var nilIfEmpty: String? {
         let trimmed = trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
+    }
+}
+
+// MARK: - Step fields whose formatter refuses the text
+
+extension FASTQMetadataDrawerView: NSTextFieldDelegate {
+    /// A Demux step field whose formatter refuses what was typed keeps the text in the field, and the plan keeps its value.
+    /// The status line says which field it is, the range the field takes and that the text was not used, so the person
+    /// who closes the window, saves or runs the plan does not lose the text with only a beep
+    /// (FASTQ-DRAWER-REFUSED-FIELD-TEXT-DROPPED).
+    public func control(_ control: NSControl, didFailToFormatString string: String, errorDescription error: String?) -> Bool {
+        guard let field = control as? NSTextField, let formatter = field.formatter as? NumberFormatter,
+              let low = formatter.minimum?.doubleValue, let high = formatter.maximum?.doubleValue else { return false }
+        let label: NSTextField
+        switch field {
+        case stepErrorRateField: label = stepErrorLabel
+        case stepOverlapField: label = stepOverlapLabel
+        case stepDistance5Field: label = stepDistance5Label
+        case stepDistance3Field: label = stepDistance3Label
+        case stepMinInsertField: label = stepMinInsertLabel
+        default: return false
+        }
+        let name = label.stringValue.hasSuffix(":") ? String(label.stringValue.dropLast()) : label.stringValue
+        let range = formatter.allowsFloats
+            ? "a number from \(String(format: "%.2f", low)) to \(String(format: "%.2f", high))"
+            : "a whole number from \(Int(low)) to \(Int(high))"
+        let typed = string.trimmingCharacters(in: .whitespacesAndNewlines)
+        statusLabel.stringValue = "\(name) takes \(range)." + (typed.isEmpty ? "" : " '\(typed)' was not used.")
+        return false
     }
 }
