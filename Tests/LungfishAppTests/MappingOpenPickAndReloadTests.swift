@@ -123,6 +123,32 @@ final class MappingOpenPickAndReloadTests: XCTestCase {
         XCTAssertEqual(selectedContig(in: viewport), "chr1", "the person's click on the first row, not the kept chr3")
     }
 
+    // MARK: - REF-RELOAD-OPENING: a return after an Inspector reload
+
+    /// An Inspector change that reloads the viewer shows the bundle again and configures the viewport with the picked
+    /// row as the preferred one. The reload continues the visit, so the row the person picked is still kept for the
+    /// item. A return finds it, and a second return after the leave finds it again.
+    func testAReturnAfterAnInspectorReloadFindsThePickedRow() async throws {
+        let store = makeStore()
+        let first = try bundle("First", Self.three, tracks: 0)
+        var viewport = try await open(mapping: first, store: store)
+        pick("chr3", in: viewport)
+        var viewer = viewport.testEmbeddedViewerController
+        let visit = viewer.viewMemory
+        try viewport.reloadViewerBundleForInspectorChanges()
+        let reloaded = await waitUntil(budget: .lookup) { viewer.viewMemory !== visit && viewer.viewMemoryIsSettled }
+        XCTAssertTrue(reloaded, "the reload's display settled")
+        XCTAssertEqual(selectedContig(in: viewport), "chr3", "the reload carries the pick")
+        viewer.clearBundleDisplay()
+
+        for turn in ["first", "second"] {
+            viewport = try await open(mapping: first, store: store)
+            XCTAssertEqual(selectedContig(in: viewport), "chr3", "the return after the reload, \(turn) turn")
+            viewer = viewport.testEmbeddedViewerController
+            viewer.clearBundleDisplay()
+        }
+    }
+
     // MARK: - Row 3: the words while the evidence hash runs
 
     /// A pick starts the row's context task. While it runs, Extract Selected Region and the Inspector's consensus line say
