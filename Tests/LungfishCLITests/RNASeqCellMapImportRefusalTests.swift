@@ -305,6 +305,33 @@ final class RNASeqCellMapImportRefusalTests: XCTestCase {
         refuse(options([projection]), output: starsolo, "\(starsolo.path) already exists. Choose a new name for the result.")
     }
 
+    // MARK: - CELLMAP-IMPORT-EMPTY (backlog zero lane X5-7)
+
+    /// A file of barcodes that the result does not hold, run with --skip-barcodes-not-held, left no cell for the embedding to draw
+    /// and was written as a cell map with no coordinates. A total loss is now refused in words that say why and what to try.
+    func testAnEmbeddingOfOtherBarcodesDrawsNoCellAndIsRefusedEvenWithSkipBarcodesNotHeld() throws {
+        let rows = (1...12).map { String(format: "AAAAAAAAAAAA%04d-1,0.5,0.5\n", $0) }
+        let given = try file("projection.csv", "Barcode,TSNE-1,TSNE-2\n" + rows.joined())
+        refuse(options([given], suffix: .drop, skip: true, other: true),
+               "projection.csv lists 12 barcodes and the result holds none of them, so --skip-barcodes-not-held would leave out every cell "
+               + "and the embedding would draw none. Barcodes match as given unless --barcode-suffix changed them, so a STARsolo barcode is bare "
+               + "and a 10x barcode ends in -1. Check that the file was made from this result and run again.")
+    }
+
+    func testAnEmbeddingFileThatHoldsOnlyItsHeaderDrawsNoCellAndIsRefused() throws {
+        let given = try file("projection.csv", "Barcode,TSNE-1,TSNE-2\n")
+        refuse(options([given], suffix: .drop, other: true),
+               "projection.csv holds a header and no cell, so its embedding draws none. Give the file as the tool wrote it, with one line for each cell.")
+    }
+
+    func testALabelSetThatLabelsNoCellIsRefused() throws {
+        let rows = try barcodes().prefix(5).map { "\($0)\t\t1.5\t-2\n" }
+        let table = try file("lge-cell-map.tsv", "barcode\tleiden\tumap_1\tumap_2\n" + rows.joined())
+        refuse(options([table], labels: ["leiden"]),
+               "The label set leiden of lge-cell-map.tsv labels no cell, because its column holds no label for a cell that the result holds. "
+               + "Check that --label-column names the column that holds the labels, or leave the label set out.")
+    }
+
     private func sampleName(_ result: URL) throws -> String {
         try RNASeqCellsDatabase(url: result.appendingPathComponent(RNASeqCellsDatabase.filename)).samples()[0].name
     }
