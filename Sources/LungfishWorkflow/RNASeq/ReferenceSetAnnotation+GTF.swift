@@ -94,7 +94,7 @@ extension ReferenceSetAnnotationReader {
             }
             if feature.transcript.isEmpty, transcriptLineTypes.contains(feature.type) {
                 throw ReferenceSetError.invalidRequest(
-                    "Line \(lineNumber) of the annotation (feature type \(feature.type)) has an empty or missing transcript_id, "
+                    "Line \(lineNumber) of \(url.lastPathComponent) (feature type \(feature.type)) has an empty or missing transcript_id, "
                     + "so the set was not built. Give that line the id of its transcript or remove it, then build the set again.")
             }
             let gene = scan.genes[geneID] ?? Gene(contig: feature.contig, firstLine: lineNumber)
