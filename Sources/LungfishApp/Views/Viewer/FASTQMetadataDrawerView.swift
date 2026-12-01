@@ -2066,6 +2066,8 @@ public final class FASTQMetadataDrawerView: NSView, NSTableViewDataSource, NSTab
             statusLabel.stringValue = "Export is not available for this tab."
             return
         }
+        // A name still being typed in a cell is in the rows frozen here, as it is for Save, Demultiplex and Detect.
+        endCellEditing()
         ensureSingleDemuxStep()
         let selection = FASTQSampleBarcodeExport.selection(
             assignments: sampleAssignments,
