@@ -97,8 +97,8 @@ final class AnnotationDatabaseNegativeSpanTests: XCTestCase {
     }
 
     /// Item 2 and item 3. A track attached before the import refused these lines holds them, and reading it must not stop
-    /// the process: the good rows read as stored, and each bad row reads clamped (a block list with a bad block reads as
-    /// its row's span). The conversion runs in a child test process, so the base stops the child and not this test.
+    /// the process: the good rows read as stored, and each bad row reads clamped (a bad block reads cut at 0, and a block
+    /// left empty is dropped). The conversion runs in a child test process, so the base stops the child and not this test.
     func testAStoredNegativeSpanReadsWithoutStoppingTheProcess() async throws {
         let bed = root.appendingPathComponent("good.bed")
         try (Self.goodLines.joined(separator: "\n") + "\n").write(to: bed, atomically: true, encoding: .utf8)
@@ -132,7 +132,7 @@ final class AnnotationDatabaseNegativeSpanTests: XCTestCase {
         guard result.isSuccess else { return }
         XCTAssertEqual(
             try String(contentsOfFile: database.path + ".read", encoding: .utf8),
-            "belowZero\t0-50\nblockBeforeZero\t10-300\ngeneA\t10-30,40-60\ngeneC\t200-260\nnegativeBlock\t100-300\nswapped\t500-500\n"
+            "belowZero\t0-50\nblockBeforeZero\t0-30,160-260\ngeneA\t10-30,40-60\ngeneC\t200-260\nnegativeBlock\t100-150\nswapped\t500-500\n"
         )
     }
 }
