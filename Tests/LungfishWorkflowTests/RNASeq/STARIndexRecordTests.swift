@@ -404,6 +404,23 @@ extension STARIndexPlanTests {
         }
     }
 
+    /// STAR-INDEX-DAMAGED-RECORD-WORDS: a STARsolo counts adopt reads the record for its `indexRecord` line and goes on
+    /// without one, so removing the file is its next step, and the line then reads Not recorded on this Mac. "Adopt the index
+    /// again" is the step of `index-adopt` and of a plan writer, and those words stay as the test above pins them.
+    func testADamagedRecordInACountsAdoptIsRefusedInWordsThatSayToRemoveTheFileAndRunTheAdoptAgain() throws {
+        let noRun = Self.bulkRecordBytes.replacingOccurrences(of: "\"schemaVersion\" : 1", with: "\"schemaVersion\" : 2")
+        for damaged in ["{", "{}", "{\"schemaVersion\": 3}", noRun] {
+            let (store, target) = try plant(damaged)
+            let words = refusal { _ = try store.recordLine(setID: "set-0001", key: "star-2.7.11b-sa7-sparse2") }
+            XCTAssertTrue(words.contains(target.path), "\(target.path) is missing from: \(words)")
+            XCTAssertTrue(
+                words.lowercased().contains("remove that file and run this adopt again. its index record line then reads not recorded on this mac."),
+                "the counts adopt's next step is missing from: \(words) (the record held \(damaged))")
+            XCTAssertFalse(words.contains("adopt the index again"), "index-adopt's step is not a counts adopt's: \(words)")
+            XCTAssertEqual(try String(contentsOf: target, encoding: .utf8), damaged, "a refusal leaves the damaged file as it was")
+        }
+    }
+
     // MARK: - The run: the adopt's record, the copy beside it, and what the store refuses (INDEX-PIN)
 
     /// The adopt names the run by the bytes it read and the executor as the run record states it, and writes schema 2.
