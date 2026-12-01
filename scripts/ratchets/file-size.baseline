@@ -75,7 +75,7 @@ Sources/LungfishCLI/Commands/GenotypeExportSubcommand.swift 999
 Sources/LungfishCLI/Commands/ImportCommand.swift 1020
 Sources/LungfishCLI/Commands/MSACommand.swift 2761
 Sources/LungfishCLI/Commands/MarkdupCommand.swift 1101
-Sources/LungfishCLI/Commands/VariantsCommand.swift 1418
+Sources/LungfishCLI/Commands/VariantsCommand.swift 1449
 Sources/LungfishCore/Bundles/BundleManifest.swift 814
 Sources/LungfishCore/Bundles/Converters/AnnotationConverter.swift 866
 Sources/LungfishCore/Bundles/ReferenceBundleBuilder.swift 1393
