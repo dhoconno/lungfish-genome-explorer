@@ -55,8 +55,17 @@ public struct SequencerInstrument: Codable, Sendable, Equatable {
         guard nameForm != .notRecorded else { return "Not recorded" }
         guard !instrumentIDs.isEmpty else { return Self.unknownModel }
         return zip(instrumentIDs, models).map { id, model in
-            model == Self.unknownModel ? "Unknown (instrument id \(id))" : "\(model) (inferred from instrument id \(id))"
+            if Self.isFlowCellField(id) { return "Unknown (the read name's first field \(id), likely a flow cell)" }
+            return model == Self.unknownModel ? "Unknown (instrument id \(id))" : "\(model) (inferred from instrument id \(id))"
         }.joined(separator: ", ")
+    }
+
+    /// A first field of the form before CASAVA 1.8 that is `FC` and a flow cell id, as SEQC's BGI runs give (`FCC0AYTACXX`),
+    /// names a flow cell and no instrument, so the words never call it an instrument id (RS-INSTRUMENT-FC-ID). No instrument
+    /// id of ``SequencerInstrumentModels`` starts with `FC`.
+    static func isFlowCellField(_ id: String) -> Bool {
+        id.utf8.count >= 7 && id.hasPrefix("FC")
+            && id.utf8.dropFirst(2).allSatisfy { ($0 >= 0x30 && $0 <= 0x39) || ($0 >= 0x41 && $0 <= 0x5A) }
     }
 }
 
