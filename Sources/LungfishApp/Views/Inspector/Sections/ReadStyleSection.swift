@@ -384,6 +384,14 @@ public final class ReadStyleSectionViewModel {
         onSettingsChanged?()
     }
 
+    /// The words under the read group list while a group is unchecked. The viewer, and the consensus with it, keep only
+    /// the reads of the checked groups, so the reads that carry no read group are hidden as well and cannot be shown
+    /// alone (READGROUP-UNCHECK-HIDES-UNTAGGED). Nil while every group is checked, and for a file with no read groups.
+    var untaggedReadsNote: String? {
+        guard !readGroups.isEmpty, !selectedReadGroups.isEmpty else { return nil }
+        return "Reads with no read group are hidden while any group is unchecked."
+    }
+
     /// Clears all statistics (called when bundle is unloaded).
     public func clear() {
         hasMultipleSequenceAlignmentBundle = false
@@ -1954,6 +1962,13 @@ public struct AlignmentViewSection: View {
                         }
                     }
                 }
+            }
+
+            if let note = viewModel.untaggedReadsNote {
+                Text(note)
+                    .font(LungfishInspectorStyle.controlFont)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
