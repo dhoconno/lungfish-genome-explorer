@@ -109,7 +109,7 @@ public final class BlastJudgedAtLabel: NSTextField {
         label.font = .systemFont(ofSize: 11)
         label.textColor = .secondaryLabelColor
         label.maximumNumberOfLines = 0
-        label.setAccessibilityLabel("How this row was judged")
+        label.setAccessibilityLabel("How this result was judged")
         label.isHidden = true
         container.addSubview(label)
         let collapsed = label.heightAnchor.constraint(equalToConstant: 0)
