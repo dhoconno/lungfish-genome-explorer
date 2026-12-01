@@ -354,7 +354,6 @@ final class GenBankLocationModelTests: XCTestCase {
         )
         let rows = try await gff3Rows(cds)
         XCTAssertEqual(rows.map(\.span), ["16..20", "1..6"])
-        XCTExpectFailure("X1-5: the base takes 16..20 as the 5' part and writes 1..6 with phase 2")
         XCTAssertEqual(rows.map(\.phase), ["1", "1"])
     }
 
