@@ -621,6 +621,23 @@ final class RNASeqQuantPlanCommandTests: XCTestCase {
         XCTAssertFalse(paired.contains { $0.hasPrefix("Warning:") }, "\(paired)")
     }
 
+    /// SALMON-PLAN-INTERLEAVED-WORDS-STAR-CHAIN, red first: a bundle that holds its pairs in one interleaved file is refused on a STAR
+    /// chain in words that do not send the person to count it with salmon on this Mac, which is not the chain they chose, and that
+    /// still name the split and the staged plan. The salmon chain keeps its words (`SalmonPlanTests`).
+    func testAnInterleavedBundleOnASTARChainIsNotSentToCountWithSalmon() async throws {
+        let fixtures = try ReadSetFixtures(in: root)
+        let set = try await setWithSTARIndex(star: "2.7.3a"), files = try writeSTARImageFiles()
+        let out = root.appendingPathComponent("refused-interleaved")
+        let extra = Self.figures + ["--chain", "star-2.7.3a-genecounts"]
+        let words = try await refusal(arguments(reads: [fixtures.interleavedRoot.path], set: set, out: out, files: files, extra: extra), out: out)
+        XCTAssertTrue(words.contains("interleaved in one file"), words)
+        XCTAssertFalse(words.contains("Quantify it on this Mac"), "the Mac route counts with salmon, not the chain the person chose: \(words)")
+        XCTAssertTrue(words.contains("not with the chain star-2.7.3a-genecounts"), words)
+        for step in ["lungfish-cli fastq deinterleave", "--staged-reads", "--samplesheet"] {
+            XCTAssertTrue(words.contains(step), "\(step): \(words)")
+        }
+    }
+
     // MARK: - Cancel
 
     func testSIGTERMCancelsThePlanAndLeavesNoFolder() async throws {
