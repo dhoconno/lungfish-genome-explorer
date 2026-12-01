@@ -358,6 +358,35 @@ final class QuitAndCloseAfterAHeldSheetTests: XCTestCase {
                        "the reply ended a run that started after the person's answer and was never asked about (state \(String(describing: lateAtReply)))")
     }
 
+    // MARK: - A Quit while the close sheet is up (lane X7-5, FASTQ-DRAWER-QUIT-DURING-CLOSE-SHEET, a probe)
+
+    /// Cmd-Q comes while the close route's sheet is up on the project window, so the drawer's Quit sheet queues behind
+    /// it. OK on the close sheet closes the window. The Quit must still answer, since a Quit that never answers leaves
+    /// `isAskingBeforeQuit` set and every later Quit cancelled with no words. The sheets are real, and the test presses
+    /// the Quit sheet's Don't Quit if it comes up before the window goes.
+    func testAQuitWhileTheCloseSheetIsUpStillAnswersWhenOKClosesTheWindow() async throws {
+        let scene = try await sceneWithAnEditThatCannotBeSaved()
+        scene.window.performClose(nil)  // the default presenter, a real sheet
+        let closeSheetUp = await waitUntil(budget: WaitBudget.standard) { scene.window.attachedSheet != nil }
+        let closeSheet = try XCTUnwrap(closeSheetUp ? scene.window.attachedSheet : nil, "Precondition: the close showed no sheet")
+
+        var replies: [Bool] = []
+        XCTAssertEqual(scene.delegate.testingApplicationShouldTerminate { replies.append($0) }, .terminateLater,
+                       "Precondition: the Quit did not ask about the drawer's edit")
+        for _ in 0..<5 { await Task.yield() }  // the Quit's sheet goes on the window, behind the close sheet
+        XCTAssertTrue(replies.isEmpty, "Precondition: the Quit answered before the close sheet ended")
+        scene.window.endSheet(closeSheet, returnCode: .alertFirstButtonReturn)  // OK, which closes the window
+
+        // PROBE: not reproduced. At 40c1aa6db the Quit's own sheet (Don't Quit and Quit Anyway) came up once the close
+        // sheet ended, and Don't Quit answered it, so the reply came and no Quit is left asking.
+        let answered = await waitUntil(budget: WaitBudget.standard) {
+            if let sheet = scene.window.attachedSheet { scene.window.endSheet(sheet, returnCode: .alertSecondButtonReturn) }  // Don't Quit
+            return !replies.isEmpty
+        }
+        XCTAssertTrue(answered, "the Quit never answered after OK on the close sheet (window visible \(scene.window.isVisible))")
+        XCTAssertEqual(replies, [false], "the Quit's answer was not Don't Quit")
+    }
+
     // MARK: - A Quit that stopped a log out (lane X7-5, QUIT-LOGOUT-SENTENCE-ON-FOUR-SHEETS)
 
     private static let logOutSentence = "Lungfish stopped the log out to ask this, so log out again after you answer."
