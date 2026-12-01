@@ -69,10 +69,20 @@ public struct GeneiousImportScanner: Sendable {
         if isDirectory.boolValue {
             return .folder
         }
+        // A Geneious archive is a zip file. A file with that name that is not one is a plain export
+        // (GENEIOUS-PLAIN-XML-UNZIP-WORDS).
         if sourceURL.pathExtension.lowercased() == "geneious" {
-            return .geneiousArchive
+            return Self.isZipFile(sourceURL) ? .geneiousArchive : .file
         }
         return .file
+    }
+
+    /// Whether `url` starts with the two bytes `PK` that every zip file starts with. A file that cannot be opened
+    /// counts as one, so the archive tool says why it cannot read it.
+    private static func isZipFile(_ url: URL) -> Bool {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return true }
+        defer { try? handle.close() }
+        return (try? handle.read(upToCount: 2)) == Data("PK".utf8)
     }
 
     private func scanItems(rootURL: URL, sourceKind: GeneiousImportSourceKind) throws -> [ScannedItem] {
