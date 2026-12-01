@@ -70,23 +70,30 @@ final class FastpTrimSidecarInputsTests: XCTestCase {
         URL(fileURLWithPath: path).resolvingSymlinksInPath().path
     }
 
-    func testThePairedTrimSidecarNamesThePersonsInputForPlainAndGzipOutput() async throws {
+    private func assertTheSidecarNamesThePersonsInput(forOutputNamed name: String) async throws {
         let input = root.appendingPathComponent("reads.fastq")
         try InterleavedFASTQFixture.write(pairCount: 6, naming: .casava, to: input)
 
-        for name in ["trimmed.fastq", "trimmed.fastq.gz"] {
-            let output = root.appendingPathComponent(name)
-            let envelope = try await sidecar(of: input, output: output)
+        let output = root.appendingPathComponent(name)
+        let envelope = try await sidecar(of: input, output: output)
 
-            let inputs = envelope.files.filter { $0.role == .input }.map { canonical($0.path) }
-            XCTAssertTrue(
-                inputs.contains(canonical(input.path)),
-                "the sidecar of \(name) names the person's input \(input.path), it names \(inputs)"
-            )
-            XCTAssertEqual(
-                envelope.files.filter { $0.role == .output }.map { canonical($0.path) }, [canonical(output.path)],
-                "the sidecar of \(name) names the person's output"
-            )
-        }
+        let inputs = envelope.files.filter { $0.role == .input }.map { canonical($0.path) }
+        XCTAssertTrue(
+            inputs.contains(canonical(input.path)),
+            "the sidecar of \(name) names the person's input \(input.path), it names \(inputs)"
+        )
+        XCTAssertEqual(
+            envelope.files.filter { $0.role == .output }.map { canonical($0.path) }, [canonical(output.path)],
+            "the sidecar of \(name) names the person's output"
+        )
+    }
+
+    /// One method for each output, so a red or green line names the output it is for (X3-4 review SF-3).
+    func testThePairedTrimSidecarOfAPlainOutputNamesThePersonsInput() async throws {
+        try await assertTheSidecarNamesThePersonsInput(forOutputNamed: "trimmed.fastq")
+    }
+
+    func testThePairedTrimSidecarOfAGzipOutputNamesThePersonsInput() async throws {
+        try await assertTheSidecarNamesThePersonsInput(forOutputNamed: "trimmed.fastq.gz")
     }
 }
