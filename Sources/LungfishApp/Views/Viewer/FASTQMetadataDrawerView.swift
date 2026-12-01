@@ -2074,13 +2074,20 @@ public final class FASTQMetadataDrawerView: NSView, NSTableViewDataSource, NSTab
         let sourceURL = fastqURL
         let panel = ViewerFilePanelFactory.fastqMetadataExportPanel(suggestedName: suggestedName)
 
-        panel.beginSheetModal(for: window) { [weak self] response in
-            MainActor.assumeIsolated {
-                guard let self, response == .OK, let outputURL = panel.url else { return }
-                self.runSampleBarcodeExport(
-                    sourceURL: sourceURL, tab: tab, selection: selection, outputURL: outputURL
-                ) { [weak self] message in self?.statusLabel.stringValue = message }
-            }
+        Self.presentExportPanel(panel, window) { [weak self] outputURL in
+            guard let self, let outputURL else { return }
+            self.runSampleBarcodeExport(
+                sourceURL: sourceURL, tab: tab, selection: selection, outputURL: outputURL
+            ) { [weak self] message in self?.statusLabel.stringValue = message }
+        }
+    }
+
+    /// Shows the Export panel as a sheet on the drawer's window and answers with the file the person chose, or nil on
+    /// Cancel. Tests replace it, so no test opens a real panel, which leaks a defaults key into the run.
+    static var presentExportPanel: @MainActor (NSSavePanel, NSWindow, @escaping @MainActor (URL?) -> Void) -> Void = {
+        panel, window, answer in
+        panel.beginSheetModal(for: window) { response in
+            MainActor.assumeIsolated { answer(response == .OK ? panel.url : nil) }
         }
     }
 
