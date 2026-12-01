@@ -138,7 +138,8 @@ public struct RNASeqQualitySummary: Equatable, Sendable {
 
     /// The line the text form prints before the table.
     public var caption: String {
-        "Quality of \(name), with each share on the column sum of \(countTable) in \(Self.unitWords(unit))."
+        "Quality of \(name), with each share on the column sum of \(countTable) in \(Self.unitWords(unit)). "
+            + "The rRNA share is the share on annotated rRNA genes only."
     }
 
     public func document() -> RNASeqQualityDocument {

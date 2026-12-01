@@ -70,7 +70,7 @@ public struct RNASeqBulkQuality: Equatable, Sendable {
     public static let columnTitles: [String: String] = [
         "sample_id": "Sample", "library_size": "Library size", "library_size_source": "Library size from",
         "mapping_rate_percent": "Mapping rate (%)", "library_type": "Library type", "counted": "Counted",
-        "rrna_percent": "On rRNA genes (%)", "not_host_percent": "On extra sequences (%)", "globin_percent": "On globin genes (%)",
+        "rrna_percent": "On annotated rRNA genes (%)", "not_host_percent": "On extra sequences (%)", "globin_percent": "On globin genes (%)",
     ]
 
     /// The lines under the quality table, the rule of each share as the CLI's record states it. A result that names no
