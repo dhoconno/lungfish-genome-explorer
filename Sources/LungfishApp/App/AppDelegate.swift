@@ -915,9 +915,14 @@ public class AppDelegate: NSObject, NSApplicationDelegate,
         reply: @escaping @MainActor (Bool) -> Void
     ) -> NSApplication.TerminateReply {
         defer { hasConfirmedQuitWithRunningOperations = false }  // The confirmation holds for this one pass.
+        let isAfterTheEditSheets = isReenteringManualHaplotypeTermination
         if isReenteringManualHaplotypeTermination {
             isReenteringManualHaplotypeTermination = false
-            return .terminateNow
+            // The person answered every sheet of this Quit. A run that started meanwhile was not asked about, so it is
+            // asked now, unless this pass is the re-run of that question (QUIT-EDIT-SHEET-RUN-CANCELLED-UNASKED).
+            if hasConfirmedQuitWithRunningOperations || !BlastInFlightMonitor.shared.quitList().contains(where: { $0.state == .running }) {
+                return .terminateNow
+            }
         }
         if manualHaplotypeTerminationTask != nil {
             return .terminateLater
@@ -957,11 +962,16 @@ public class AppDelegate: NSObject, NSApplicationDelegate,
                     }
                     self.hasConfirmedQuitWithRunningOperations = true
                     // No run is cancelled until every sheet of the chain has answered, so Don't Quit on a later sheet
-                    // keeps the runs (QUIT-NO-WINDOW-CANCELS-OPERATIONS).
+                    // keeps the runs (QUIT-NO-WINDOW-CANCELS-OPERATIONS). A run that started after this question is not
+                    // ended by the reply either, so the fresh Quit asks about it (QUIT-EDIT-SHEET-RUN-CANCELLED-UNASKED).
+                    let asked = Set(BlastInFlightMonitor.shared.quitList().map(\.id))
                     let replyCancellingOperations: @MainActor (Bool) -> Void = { allowed in
-                        if allowed { OperationCenter.shared.cancelAll() }
+                        let startedLater = BlastInFlightMonitor.shared.quitList().contains { $0.state == .running && !asked.contains($0.id) }
+                        if allowed, !startedLater { OperationCenter.shared.cancelAll() }
                         reply(allowed)
                     }
+                    // The edit sheets of a fresh Quit were answered already, so only the run is asked about.
+                    if isAfterTheEditSheets { self.isReenteringManualHaplotypeTermination = true }
                     // Re-run the full gate chain (manual-haplotype transitions,
                     // pending project tasks) rather than replying true
                     // directly — cancelling operations does not by itself
