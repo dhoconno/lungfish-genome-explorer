@@ -142,6 +142,17 @@ public enum RNASeqExportDesignCheck {
                         + "The batch and \(factor) overlap so that no model can separate them. Use a batch that crosses the levels of \(factor).")
             }
         }
+        // The per-term check above cannot see a batch that the design terms take up together. Both scripts run this test too
+        // (`check_batch_overlap`, the joint rank): the design alone has a fit, and the batch with every design term loses rank.
+        var seen = Set<String>()
+        let others = settings.design.filter { $0 != batch && seen.insert($0).inserted }
+        let design = others.map { samples.values(of: $0) ?? [] }
+        if !others.isEmpty, rank(columns: design) == dummyCount(design), rank(columns: [batches] + design) < dummyCount([batches] + design) {
+            throw RNASeqExportRefusal(
+                "\(step.rawValue) cannot run on the batch column \(batch) with the design ~ \(([batch] + others).joined(separator: " + ")). "
+                    + "Together the design terms take up a difference between the batches, so the contrasts cannot be separated from the batch. "
+                    + "Use a batch that crosses the levels of the design.")
+        }
     }
 
     /// The fewest animals each compared level may hold in a pseudobulk comparison. A test on single cells takes each cell for a
