@@ -47,6 +47,10 @@ final class VariantFilterSpaceSplitTests: XCTestCase {
         assertReadsAs("Sample[A].DP >= 5", ["Sample[A].DP>=5"])
         assertReadsAs("Sample[A].GT = 1/1", ["Sample[A].GT=1/1"])
         assertReadsAs("Sample[A].GT != 0/1", ["Sample[A].GT!=0/1"])
+        // X4-7 review SF3. A GT operator glued to the field with a space before the value reads as typed. At the base
+        // `Sample[A].GT= 1/1` was an empty-genotype clause plus a name search `1/1`.
+        assertReadsAs("Sample[A].GT= 1/1", ["Sample[A].GT=1/1"])
+        assertReadsAs("Sample[A].GT!= 0/1", ["Sample[A].GT!=0/1"])
     }
 
     func testASpaceNextToTheOperatorOfACountClauseOrASampleComparisonIsKept() {
