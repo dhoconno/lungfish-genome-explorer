@@ -25,12 +25,19 @@ extension AnnotationDatabase {
         /// the words call it a variant track with variants and not an annotation track with annotations. Nil for an
         /// annotation track, and absent from the JSON of runs that never wrote it.
         public let isVariantTrack: Bool?
+        /// Why the copy of this track into the new bundle failed, when its database opened and the copy then failed for a
+        /// reason other than a newer schema, so the words say it could not be copied and the fix is to extract again and
+        /// not to import again. Nil for every other reason, and absent from the JSON of runs that never wrote it.
+        public let copyFailure: String?
 
-        public init(id: String, name: String, madeByNewerVersion: Bool? = nil, isVariantTrack: Bool? = nil) {
+        public init(
+            id: String, name: String, madeByNewerVersion: Bool? = nil, isVariantTrack: Bool? = nil, copyFailure: String? = nil
+        ) {
             self.id = id
             self.name = name
             self.madeByNewerVersion = madeByNewerVersion
             self.isVariantTrack = isVariantTrack
+            self.copyFailure = copyFailure
         }
 
         /// One line for this track, in the drawer's words (`AnnotationDrawerIndexHandoff.trackNotInTableLine`).
@@ -45,7 +52,8 @@ extension AnnotationDatabase {
         public func reason(notIn place: String, outsideBundle: Bool = false) -> String {
             let matter = madeByNewerVersion == true
                 ? "was made by a newer version of Lungfish"
-                : (outsideBundle ? "is outside the source bundle and was not read" : "is missing or cannot be read")
+                : (copyFailure.map { "could not be copied into this \(place) (\($0))" }
+                    ?? (outsideBundle ? "is outside the source bundle and was not read" : "is missing or cannot be read"))
             return "its \(isVariantTrack == true ? "variant" : "annotation") database \(matter)"
         }
 
@@ -54,7 +62,8 @@ extension AnnotationDatabase {
         /// uses for a file, "name (file)".
         public func named(inBundle bundle: String) -> LeftOutTrack {
             LeftOutTrack(
-                id: id, name: "\(name) (\(bundle))", madeByNewerVersion: madeByNewerVersion, isVariantTrack: isVariantTrack
+                id: id, name: "\(name) (\(bundle))", madeByNewerVersion: madeByNewerVersion, isVariantTrack: isVariantTrack,
+                copyFailure: copyFailure
             )
         }
     }
@@ -179,7 +188,9 @@ extension AnnotationDatabase {
             _ tracks: [AnnotationDatabase.LeftOutTrack], notIn place: String, step: String? = nil
         ) -> String? {
             guard !tracks.isEmpty else { return nil }
-            let parts = kinds(tracks).map { kind -> String in
+            // A track whose database opened and whose copy failed needs another extraction and no import, so it has its own sentence.
+            let notCopied = tracks.filter { $0.copyFailure != nil }
+            var parts = kinds(tracks.filter { $0.copyFailure == nil }).map { kind -> String in
                 let one = kind.tracks.count == 1
                 let noun = kind.variant ? "variant" : "annotation"
                 let lead = one
@@ -187,7 +198,17 @@ extension AnnotationDatabase {
                     : "\(kind.tracks.count) \(noun) tracks are not in this \(place), because their \(noun) databases \(matter(kind.newer, one))"
                 return "\(lead): \(names(kind.tracks)). \(kind.variant && !kind.newer ? variantRemedy : fix(kind.newer))"
             }
-            return parts.joined(separator: " ") + " \(again(notIn: place, step: step))"
+            parts += [false, true].compactMap { variant -> String? in
+                let failed = notCopied.filter { ($0.isVariantTrack == true) == variant }
+                guard !failed.isEmpty else { return nil }
+                let noun = variant ? "variant" : "annotation"
+                let lead = failed.count == 1
+                    ? "1 \(noun) track is not in this \(place), because its \(noun) database could not be copied into this \(place)"
+                    : "\(failed.count) \(noun) tracks are not in this \(place), because their \(noun) databases could not be copied into this \(place)"
+                return "\(lead): \(failed.map { "\($0.name) (\($0.copyFailure ?? ""))" }.joined(separator: ", "))."
+            }
+            // A remedy comes first and the step to repeat follows it. A copy that failed needs the step alone.
+            return parts.joined(separator: " ") + " " + (notCopied.count == tracks.count ? "Extract again." : again(notIn: place, step: step))
         }
 
         /// The remedy for a database a newer version of Lungfish made, which only an update fixes.

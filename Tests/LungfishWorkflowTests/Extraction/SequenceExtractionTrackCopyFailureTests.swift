@@ -153,9 +153,8 @@ final class SequenceExtractionTrackCopyFailureTests: XCTestCase {
             .init(id: Self.unwritableTrackID, name: "genes b", databaseURL: failing, annotationType: .gene),
         ])
 
-        XCTAssertEqual(
-            run.leftOut, [AnnotationDatabase.LeftOutTrack(id: Self.unwritableTrackID, name: "genes b")],
-            "the track that failed to copy is named")
+        XCTAssertEqual(run.leftOut.map(\.id), [Self.unwritableTrackID], "the track that failed to copy is named")
+        XCTAssertNotNil(run.leftOut.first?.copyFailure, "with the reason the copy failed with")
         XCTAssertEqual(
             try BundleManifest.load(from: run.url).annotations.map(\.name), ["genes a"],
             "the healthy track is still copied and the failed one is not in the bundle")
@@ -163,7 +162,7 @@ final class SequenceExtractionTrackCopyFailureTests: XCTestCase {
             try recordedLeftOutTracks(in: run.url), .array([.string("genes b")]), "the record names the missing track")
         let words = SequenceExtractionPipeline.BuildOutcome(bundleURL: run.url, leftOutTracks: run.leftOut).completionMessage
         XCTAssertTrue(words.contains("genes b"), "the run's closing words name the track. \(words)")
-        XCTAssertTrue(words.hasSuffix("Then extract again."), "the words say to extract again. \(words)")
+        XCTAssertTrue(words.hasSuffix("). Extract again."), "the words give the reason and say to extract again. \(words)")
     }
 
     /// A track the build could not open and a track whose copy failed are both named, each once, and the record keeps
@@ -212,9 +211,9 @@ final class SequenceExtractionTrackCopyFailureTests: XCTestCase {
             .init(id: Self.unwritableTrackID, name: "calls b", databaseURL: failing, variantType: .snp),
         ])
 
-        XCTAssertEqual(
-            run.leftOut, [AnnotationDatabase.LeftOutTrack(id: Self.unwritableTrackID, name: "calls b", isVariantTrack: true)],
-            "the variant track that failed to copy is named, as a variant track")
+        XCTAssertEqual(run.leftOut.map(\.id), [Self.unwritableTrackID], "the variant track that failed to copy is named")
+        XCTAssertEqual(run.leftOut.first?.isVariantTrack, true, "as a variant track")
+        XCTAssertNotNil(run.leftOut.first?.copyFailure, "with the reason the copy failed with")
         XCTAssertEqual(
             try BundleManifest.load(from: run.url).variants.map(\.name), ["calls a"],
             "the healthy variant track is still copied and the failed one is not in the bundle")
@@ -222,7 +221,7 @@ final class SequenceExtractionTrackCopyFailureTests: XCTestCase {
             try recordedLeftOutTracks(in: run.url), .array([.string("calls b")]), "the record names the missing track")
         let words = SequenceExtractionPipeline.BuildOutcome(bundleURL: run.url, leftOutTracks: run.leftOut).completionMessage
         XCTAssertTrue(words.contains("calls b"), "the run's closing words name the track. \(words)")
-        XCTAssertTrue(words.hasSuffix("Then extract again."), "the words say to extract again. \(words)")
+        XCTAssertTrue(words.hasSuffix("). Extract again."), "the words give the reason and say to extract again. \(words)")
     }
 
     /// An annotation track the build could not open, an annotation track whose copy failed, a variant database that
@@ -289,11 +288,13 @@ final class SequenceExtractionTrackCopyFailureTests: XCTestCase {
             .init(id: Self.unwritableTrackID, name: "calls b", databaseURL: failing, variantType: .snp),
         ])
 
-        XCTAssertEqual(
-            closingWords(of: run),
-            "Bundle ready. 1 variant track is not in this bundle, because its variant database is missing or cannot be read: "
-                + "calls b. Reopen the bundle, and if this repeats, import those variants again. Then extract again."
-        )
+        let words = closingWords(of: run)
+        XCTAssertTrue(
+            words.hasPrefix(
+                "Bundle ready. 1 variant track is not in this bundle, because its variant database could not be copied into "
+                    + "this bundle: calls b ("),
+            words)
+        XCTAssertFalse(words.contains("annotation"), "a variant track is called a variant track. \(words)")
     }
 
     /// EXTRACT-COPY-FAIL-WORDS-SAY-UNREADABLE. The copy opens a variant database through the reader, which refuses one a

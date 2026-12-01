@@ -223,7 +223,9 @@ extension SequenceExtractionBundleBuilder {
                 trackLogger.info("buildBundle: Extracted \(dbRecordCount) annotations for track \(sourceTrack.id)")
             } catch {
                 trackLogger.warning("buildBundle: Annotation extraction failed for track \(sourceTrack.id, privacy: .public) (non-fatal): \(error.localizedDescription)")
-                copyFailed.append(AnnotationDatabase.LeftOutTrack(id: sourceTrack.id, name: sourceTrack.name))
+                copyFailed.append(AnnotationDatabase.LeftOutTrack(
+                    id: sourceTrack.id, name: sourceTrack.name, copyFailure: error.localizedDescription
+                ))
             }
         }
         return (annotationTracks, copyFailed)
@@ -251,8 +253,10 @@ extension SequenceExtractionBundleBuilder {
             let dbFilename = "variants_\(trackIndex)_\(trackID).db"
             // The copy creates this file before it fills it, so a copy that fails leaves it partial (EXTRACT-VARIANT-PARTIAL-DB-LISTED).
             let dbURL = variantsDir.appendingPathComponent(dbFilename)
+            var opened = false
             do {
                 let sourceDB = try VariantDatabase(url: sourceTrack.databaseURL)
+                opened = true
                 let chromosomeAliases = Self.variantChromosomeAliases(
                     sourceChromosome: result.chromosome,
                     sourceBundleChromosomes: request.sourceBundleChromosomes,
@@ -290,10 +294,12 @@ extension SequenceExtractionBundleBuilder {
             } catch {
                 trackLogger.warning("buildBundle: Variant extraction failed for track \(sourceTrack.id, privacy: .public) (non-fatal): \(error.localizedDescription)")
                 try? fileManager.removeItem(at: dbURL)
-                // A variant database a newer version of Lungfish made is refused by the reader, so the words say to update.
+                // A variant database a newer version of Lungfish made is refused by the reader, so the words say to update. A
+                // database that opened and whose copy failed says it could not be copied, with the reason.
                 copyFailed.append(AnnotationDatabase.LeftOutTrack(
                     id: sourceTrack.id, name: sourceTrack.name,
-                    madeByNewerVersion: AnnotationDatabase.isNewerSchema(error) ? true : nil, isVariantTrack: true
+                    madeByNewerVersion: AnnotationDatabase.isNewerSchema(error) ? true : nil, isVariantTrack: true,
+                    copyFailure: opened ? error.localizedDescription : nil
                 ))
             }
         }
