@@ -139,9 +139,7 @@ final class FASTQDemultiplexFloorRoutesConformanceTests: XCTestCase {
         Route(label: "paired FASTQ per input", inputs: [("pool", .fastq)], mode: .perInput, paired: true),
         Route(label: "paired FASTQ grouped", inputs: [("pool", .fastq)], mode: .groupedResult, paired: true),
         Route(label: "derived bundle per input", inputs: [("pool", .fastq)], mode: .perInput, derived: true),
-        // "derived bundle grouped" (the same input, `.groupedResult`, `derived: true`) is not here. At f128b32ee it gives
-        // neither floor line, where the same input per input and a plain bundle grouped give both
-        // (DEMUX-GROUPED-DERIVED-NO-FLOOR, W6-5 report). Add it with the fix.
+        Route(label: "derived bundle grouped", inputs: [("pool", .fastq)], mode: .groupedResult, derived: true),
     ]
 
     func testEveryRouteOfARealCutadaptDemultiplexGivesTheFloorsWords() async throws {

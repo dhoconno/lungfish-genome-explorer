@@ -172,6 +172,85 @@ final class FASTQDemultiplexGroupedInputsTests: XCTestCase {
         XCTAssertEqual(result.groupedContainerURL, runFolder, "the result is still the one grouped run folder")
     }
 
+    /// DEMUX-GROUPED-VIRTUAL-ONE-BUNDLE-NO-FLOOR-WORDS. One dataset grouped is one command into the run folder itself. When its
+    /// children are virtual bundles, which hold no FASTQ for the command's record to name, the dispatcher took that record for
+    /// one that does not name every output and wrote its own over it, and the `chanceFloor` block went with the record.
+    func testAGroupedDemultiplexOfOneVirtualBundleKeepsTheCommandsFloorWords() async throws {
+        let pool = try makePool("poolA")
+        let request = demultiplexRequest([pool], mode: .groupedResult)
+        let runner = GroupedSpyCommandRunner { invocation, _ in
+            let output = try XCTUnwrap(argumentValue(after: "-o", in: invocation))
+            let folder = URL(fileURLWithPath: output, isDirectory: true)
+            let child = folder.appendingPathComponent("S2.\(FASTQBundle.directoryExtension)", isDirectory: true)
+            try FileManager.default.createDirectory(at: child, withIntermediateDirectories: true)
+            try "poolA-0\n".write(to: child.appendingPathComponent("read-ids.txt"), atomically: true, encoding: .utf8)
+            let preview = child.appendingPathComponent("preview.fastq")
+            try FASTQOperationTestHelper.writeSyntheticFASTQ(to: preview, readCount: 1, readLength: 60)
+            let operation = FASTQDerivativeOperation(kind: .demultiplex, toolUsed: "cutadapt", toolVersion: nil)
+            try FASTQBundle.saveDerivedManifest(
+                FASTQDerivedBundleManifest(
+                    name: "S2", parentBundleRelativePath: "../poolA.lungfishfastq",
+                    rootBundleRelativePath: "../poolA.lungfishfastq", rootFASTQFilename: "reads.fastq",
+                    payload: .demuxedVirtual(
+                        barcodeID: "S2", readIDListFilename: "read-ids.txt", previewFilename: "preview.fastq",
+                        trimPositionsFilename: nil, orientMapFilename: nil
+                    ),
+                    lineage: [operation], operation: operation,
+                    cachedStatistics: .countsOnlyFixture(readCount: 1, baseCount: 60), pairingMode: nil
+                ),
+                in: child
+            )
+            let reads = pool.appendingPathComponent("reads.fastq")
+            try writeGroupedSpyProvenance(
+                to: child, name: "lungfish fastq demultiplex", toolName: "cutadapt", invocation: invocation,
+                inputURL: reads, outputURL: preview
+            )
+            // The command's record in the run folder, as `fastq demultiplex` writes it: the run's manifest as its output, no
+            // file of a virtual child, and the floor's block.
+            let manifestURL = folder.appendingPathComponent("demultiplex-manifest.json")
+            try "{}\n".write(to: manifestURL, atomically: true, encoding: .utf8)
+            let argv = [CLICommandIdentity.executableName, invocation.subcommand] + invocation.arguments
+            let floor: [String: ParameterValue] = [
+                "null": .string(DemultiplexChanceFloor.Null.randomBases.rawValue),
+                "barcodesWithinChance": .dictionary(["S2": .integer(2)]),
+            ]
+            let parameters: [String: ParameterValue] = ["engine": .string("cutadapt"), "chanceFloor": .dictionary(floor)]
+            let startedAt = Date(timeIntervalSince1970: 1_800)
+            let endedAt = Date(timeIntervalSince1970: 1_801.25)
+            let envelope = try ProvenanceRunBuilder(
+                workflowName: "lungfish fastq demultiplex", workflowVersion: WorkflowRun.currentAppVersion,
+                toolName: "cutadapt", toolVersion: "1.0"
+            )
+            .argv(argv)
+            .options(explicit: parameters, defaults: [:], resolved: parameters)
+            .input(reads, format: .fastq, role: .input)
+            .output(manifestURL, format: .json, role: .output)
+            .step(
+                ProvenanceStep(
+                    toolName: "cutadapt", toolVersion: "1.0", argv: argv,
+                    inputs: [try ProvenanceFileDescriptor.file(url: reads, format: .fastq, role: .input)],
+                    outputs: [try ProvenanceFileDescriptor.file(url: manifestURL, format: .json, role: .output)],
+                    exitStatus: 0, wallTimeSeconds: 1.25, startedAt: startedAt, completedAt: endedAt
+                )
+            )
+            .runtime(ProvenanceRuntimeIdentity.fixture())
+            .complete(exitStatus: 0, startedAt: startedAt, endedAt: endedAt)
+            try ProvenanceWriter(signingProvider: nil).write(envelope, to: folder)
+            return FASTQCLIExecutionResult(outputURLs: [child])
+        }
+        let service = FASTQOperationExecutionService(
+            inputResolver: GroupedSpyInputResolver(resolvedRequest: request),
+            commandRunner: runner,
+            directImporter: GroupedSpyDirectImporter()
+        )
+
+        let result = try await service.execute(request: request, workingDirectory: runFolder)
+
+        XCTAssertEqual(result.executedInvocations.count, 1, "one dataset is one command")
+        XCTAssertNotNil(FASTQDemultiplexChanceNotice.floorNotice(for: result), "the floor's within-chance line is missing")
+        XCTAssertNotNil(FASTQDemultiplexChanceNotice.floorLimitLine(for: result), "the floor's limit line is missing")
+    }
+
     /// One tool other than a demultiplex, measured: a grouped length filter of two datasets of one format read the
     /// first only for the same reason (`FASTQOperationCLIInvocationBuilder` names `inputURLs.first`).
     func testAGroupedLengthFilterOfTwoDatasetsRunsOneCommandForEach() async throws {
