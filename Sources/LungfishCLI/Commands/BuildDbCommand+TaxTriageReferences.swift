@@ -64,11 +64,12 @@ extension BuildDbCommand.TaxTriageSubcommand {
             let claimed = Set(groups.values.joined())
             for row in sampleRows {
                 guard let primary = row.primaryAccession else { continue }
-                if let list = groups[row.organism] {
+                if let list = groups[row.organism], list.first == primary {
                     listOf["\(sample)\t\(primary)"] = list
                 } else if let organism = gcfmap.first(where: { $0.accession == primary })?.organism {
-                    // A row linked by its tax ID (TT-TAXID-SYNONYM) counts every unclaimed reference of the gcfmap
-                    // organism its primary accession belongs to.
+                    // A row linked by its tax ID (TT-TAXID-SYNONYM), and an organism report's loose-match row that the
+                    // tax-ID route gave a reference of its own (TT-LOOSE-MATCH-SHARED-LIST), count every unclaimed
+                    // reference of the gcfmap organism their primary accession belongs to.
                     var seen: Set<String> = []
                     listOf["\(sample)\t\(primary)"] = gcfmap
                         .filter { $0.organism == organism && !claimed.contains($0.accession) }
