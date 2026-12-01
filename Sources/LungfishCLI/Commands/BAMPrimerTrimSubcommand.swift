@@ -230,8 +230,18 @@ extension BAMCommand {
                 throw err
             }
             // The bundle's resolver finds a BAM linked by an absolute path or by its bookmark (ALIGNMENT-SOURCEPATH-JOIN-SITES).
-            guard let sourceBAMPath = try? ReferenceBundle(url: bundleURL, manifest: manifest).resolveAlignmentPath(sourceTrack) else {
+            // A file that is not there keeps its words. Any other refusal, such as a path that leaves the bundle, gives the resolver's own.
+            let sourceBAMPath: String
+            do {
+                sourceBAMPath = try ReferenceBundle(url: bundleURL, manifest: manifest).resolveAlignmentPath(sourceTrack)
+            } catch ReferenceBundleError.missingFile {
                 let err = BAMCommand.PrimerTrimRuntimeError(message: "Source BAM missing on disk at \(sourceTrack.sourcePath).")
+                emitFailure(error: err, emitEvent: emitEvent, bundleURL: bundleURL)
+                throw err
+            } catch {
+                let err = BAMCommand.PrimerTrimRuntimeError(
+                    message: "The source BAM of alignment track '\(sourceTrack.id)' cannot be used. \(error.localizedDescription)"
+                )
                 emitFailure(error: err, emitEvent: emitEvent, bundleURL: bundleURL)
                 throw err
             }
