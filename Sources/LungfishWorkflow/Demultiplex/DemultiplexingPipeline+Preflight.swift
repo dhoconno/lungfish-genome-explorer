@@ -100,9 +100,15 @@ extension DemultiplexingPipeline {
             .appendingPathComponent("lungfish-demux-preflight-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: scratch) }
-        let adapters = try await createAdapterConfiguration(for: config, workDirectory: scratch)
-        try requireAdapterSequences(in: adapters.adapterFASTA, kitName: config.barcodeKit.displayName)
-        try requireChanceCheckableKit(config: config, adapterFASTA: adapters.adapterFASTA, inputFASTQ: inputFASTQ)
+        // The kit is judged on its lines as written, which read no read, so a kit the check for chance matches cannot judge
+        // is refused as the kit. Only then do the first reads choose the form of a custom dual definition's secondary
+        // sequences, which refuses a mixed or undecided form (DEMUX-FORM-BEFORE-SATURATED-KIT).
+        let written = try await createAdapterConfiguration(for: config, workDirectory: scratch, readsSecondaryForm: false)
+        try requireAdapterSequences(in: written.adapterFASTA, kitName: config.barcodeKit.displayName)
+        try requireChanceCheckableKit(config: config, adapterFASTA: written.adapterFASTA, inputFASTQ: inputFASTQ)
+        if usesObservedCustomBarcodePairs(config) {
+            _ = try await createAdapterConfiguration(for: config, workDirectory: scratch)
+        }
         return route
     }
 
