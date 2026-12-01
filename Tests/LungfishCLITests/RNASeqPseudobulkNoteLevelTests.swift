@@ -79,13 +79,32 @@ final class RNASeqPseudobulkNoteLevelTests: XCTestCase {
         ])
     }
 
+    /// The step and the likely reason that a note which warns gives (PSEUDOBULK-UNLABELLED-NOTE-NO-STEP, backlog zero lane X5-7).
+    static let barcodeStep = " That is half or more of its cells, so the table may have been made for other barcodes. "
+        + "Check that it was made for this result and that its barcodes are written as the result's are, "
+        + "a STARsolo barcode bare and a 10x barcode ending in -1."
+
     /// Cells with no label warn when they are half or more of their sample's cells, which a table made for other barcodes leaves,
-    /// and inform below that.
+    /// and inform below that. The note that warns gives the likely reason and a step, and the one that informs does not.
     func testCellsWithNoLabelWarnOnlyWhenTheyAreHalfOrMoreOfTheSamplesCells() async throws {
         let (result, barcodes) = try makeResult()
         let half = try await runPseudobulk(result, labels: try table(barcodes, [("T", 100)], file: "half.tsv"), output: "half")
-        XCTAssertEqual(half.logs, ["warning: 100 cells of sample \(Self.sample) have no label and are left out."], "100 of 200 is half")
+        XCTAssertEqual(half.logs, ["warning: 100 cells of sample \(Self.sample) have no label and are left out." + Self.barcodeStep], "100 of 200 is half")
         let under = try await runPseudobulk(result, labels: try table(barcodes, [("T", 101)], file: "under.tsv"), output: "under")
         XCTAssertEqual(under.logs, ["info: 99 cells of sample \(Self.sample) have no label and are left out."], "99 of 200 is under half")
+    }
+
+    /// The notes, the warnings and the record's `cellsWithNoLabel` give one text, so the person who opens the record reads the step too,
+    /// and the command logs the note at warning because its words equal the warning's.
+    func testTheRecordAndTheNotesGiveTheWordsOfTheNoteThatWarns() throws {
+        let (result, barcodes) = try makeResult()
+        let outcome = try RNASeqPseudobulk.sum(result: result, labels: try table(barcodes, [("T", 100)], file: "half.tsv"), name: "half")
+        let words = "100 cells of sample \(Self.sample) have no label and are left out." + Self.barcodeStep
+        XCTAssertEqual(outcome.notes, [words])
+        XCTAssertEqual(outcome.warnings, [words])
+        guard case .array(let rows)? = outcome.facts["cellsWithNoLabel"], case .dictionary(let row)? = rows.first else {
+            return XCTFail("the record holds no cellsWithNoLabel fact")
+        }
+        XCTAssertEqual(row["words"], .string(words))
     }
 }
