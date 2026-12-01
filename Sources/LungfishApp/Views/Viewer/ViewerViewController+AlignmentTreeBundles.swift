@@ -122,6 +122,9 @@ extension ViewerViewController {
             guard let inspector else { return }
             let document = inspector.viewModel.documentSectionViewModel
             document.multipleSequenceAlignmentDocument = nil
+            let settings = inspector.viewModel.readStyleSectionViewModel
+            settings.hasMultipleSequenceAlignmentBundle = false
+            settings.msaReferenceRowOptions = []
             document.msaPairwiseDistance?.onShowDistanceMatrix = nil
             if inspector.viewModel.selectionSectionViewModel.multipleSequenceAlignmentSelection != nil {
                 inspector.updateMultipleSequenceAlignmentSelection(nil)
