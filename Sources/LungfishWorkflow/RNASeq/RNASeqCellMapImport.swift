@@ -143,6 +143,15 @@ public enum RNASeqCellMapImport {
                 throw RNASeqCellMapImportRefusal.notHeld(file: table.file, count: counts.notHeld.reduce(0, +), first: counts.firstNotHeldAll)
             }
         }
+        // A total loss is refused, since a cell map whose embedding draws no cell or whose label set labels none shows nothing (CELLMAP-IMPORT-EMPTY).
+        for (table, counts) in zip(tables, parsed) {
+            if !table.embeddings.isEmpty, counts.cells.isEmpty {
+                throw RNASeqCellMapImportRefusal.drawsNoCell(file: table.file, notHeld: counts.notHeld.reduce(0, +))
+            }
+            for (index, set) in table.labelSets.enumerated() where counts.labels[index].allSatisfy(\.isEmpty) {
+                throw RNASeqCellMapImportRefusal.labelsNoCell(file: table.file, name: set.name)
+            }
+        }
         let tenX = tables.filter(\.form.isTenX)
         if !options.otherCounts, let first = tenX.first, manifest.route.tool != SingleCellTool.cellRanger.rawValue {
             throw RNASeqCellMapImportRefusal.otherCounts(file: first.file, name: manifest.name, tool: manifest.route.tool)
