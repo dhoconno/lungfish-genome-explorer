@@ -30,7 +30,7 @@ final class ViralReconRunQualityWordsTests: XCTestCase {
 
         let row = try XCTUnwrap(state.sections.flatMap { $0.rows }.first { $0.label == "Run Quality Summary" })
         XCTAssertTrue(
-            row.detail.contains("It reads one of two flagstat files, the bowtie2 one or the iVar one, and the table does not say which, so it can differ from the reads bowtie2 mapped."),
+            row.detail.contains("On an Illumina run it reads one of two flagstat files, the bowtie2 one or the iVar one, and the table does not say which, so it can differ from the reads bowtie2 mapped."),
             row.detail)
     }
 }
