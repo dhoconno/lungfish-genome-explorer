@@ -182,6 +182,17 @@ struct AppearanceSettingsTab: View {
         }
         .formStyle(.grouped)
         .onAppear { loadColorsFromSettings() }
+        .onReceive(NotificationCenter.default.publisher(for: .appearanceChanged)) { _ in
+            // The Inspector's Sequence Style Reset to Defaults saves other base colours under an open tab, and the swatches
+            // follow them (VS-NUC-SWATCH-STALE). A swatch that already stores as its own hex, as the one a person is
+            // picking does, keeps its exact colour.
+            let swatches = ["A": colorA, "T": colorT, "G": colorG, "C": colorC, "N": colorN, "U": colorU]
+            let differs = swatches.contains { base, color in
+                guard let stored = settings.sequenceAppearance.baseColors[base] else { return false }
+                return stored.caseInsensitiveCompare(AppSettings.hexString(from: NSColor(color))) != .orderedSame
+            }
+            if differs { loadColorsFromSettings() }
+        }
     }
 
     // MARK: - Subviews
