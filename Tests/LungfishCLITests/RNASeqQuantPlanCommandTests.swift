@@ -241,6 +241,26 @@ final class RNASeqQuantPlanCommandTests: XCTestCase {
         XCTAssertTrue(lines.contains("The job of S1 asks for 4096 MiB of memory, 2 CPUs and 20 GiB of disk."), "the person's figure stands")
     }
 
+    /// STAR-PLAN-REQUEST-MEMORY-UNDER-FIT. On a STAR chain a `--request-memory-mib` under STAR's own peak on the genome is taken, and
+    /// the summary prints the same warning line as the salmon route's, naming STAR's peak and that a node may hold the job.
+    func testAMemoryRequestUnderSTARsPeakIsTakenAndTheSummaryWarnsOfIt() async throws {
+        let set = try await setWithSTARIndex(star: "2.7.3a"), files = try writeSTARImageFiles()
+        try renameAssembly(of: set, to: "Macaca_fascicularis_6.0")
+        let list = try writeStagedFiles().list
+        let reads = Self.stagedReads.map(\.path)
+        let sheet = root.appendingPathComponent("under-fit.csv")
+        try "sample,r1,r2\nS1,\(reads[0]),\(reads[1])\n".write(to: sheet, atomically: true, encoding: .utf8)
+        let out = root.appendingPathComponent("out/star-under-fit")
+        try FileManager.default.createDirectory(at: out.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let extra = Self.figures + ["--staged-reads", list.path, "--samplesheet", sheet.path, "--chain", "star-2.7.3a-genecounts"]
+        let lines = try await RNASeqCommand.QuantSubcommand.parse(arguments(reads: [], set: set, out: out, files: files, extra: extra))
+            .writePlanFolder().lines
+        let warning = try XCTUnwrap(lines.first { $0.hasPrefix("Warning:") }, lines.joined(separator: "\n"))
+        XCTAssertTrue(warning.contains("The job asks for 4096 MiB of memory, and STAR peaked at ") && warning.contains("MiB on Macaca_fascicularis_6.0")
+                      && warning.hasSuffix("so a node may hold the job. LGE took your figure."), warning)
+        XCTAssertTrue(lines.contains("The job of S1 asks for 4096 MiB of memory, 2 CPUs and 20 GiB of disk."), "the person's figure stands")
+    }
+
     /// SALMON-PLAN-SHEET-REQUEST-DISK-UNREAD. A sheet's `request_disk` column is in whole GB for `import fastq` and the plan asks
     /// in GiB, so the plan reads none of it and says so, in its summary and in the `--samplesheet` help. No figure moves.
     func testASheetWithARequestDiskColumnIsToldThePlanDoesNotReadIt() async throws {
