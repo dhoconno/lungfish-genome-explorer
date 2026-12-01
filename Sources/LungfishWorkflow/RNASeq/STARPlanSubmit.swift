@@ -25,22 +25,32 @@ package enum STARPlanSubmit {
     package static let diskFactor = 1.5
     /// gzip FASTQ bytes a pair: LINUX-HOST's jobs read 10.40 GB for 71.85 M pairs, 144.7 bytes, taken down to 140 so an
     /// estimate errs toward more pairs. Plain reads take more bytes a pair, so a plain file that this Mac holds gives its pairs
-    /// from its first 1,000 records (``plainMillionPairs(_:)``), and the disk adds the plain bytes beyond this rate.
+    /// from its first 1,000 records (``plainMillionPairs(_:)``), a plain file in a staging folder from its listed bytes over
+    /// ``stagedBytesPerRecord``, and the disk adds the plain bytes beyond this rate.
     package static let bytesPerPair = 140.0
+    /// The bytes of a plain FASTQ record that LGE cannot open, a file of a `--staged-reads` list: a 2x150 bp record with a 63
+    /// character header, 368 bytes, as the plain fixture of the tests gives. A listed plain file counts at its listed bytes over
+    /// this, where the gzip rate would count about five times the pairs (STAR-PLAN-STAGED-PLAIN-READS-GZIP-RATE).
+    package static let stagedBytesPerRecord = 368.0
 
     /// Millions of pairs, or of reads for single reads, from the bytes of the plan's reads.
     package static func estimatedMillionPairs(_ plan: ExecutionPlan) -> Double {
         Double(plan.entries.filter { $0.role == .input }.reduce(Int64(0)) { $0 + $1.size }) / bytesPerPair / 1e6
     }
 
-    /// Millions of pairs, or of reads for single reads, of plain reads on this Mac: each file's bytes over the bytes a record takes
-    /// in its first 1,000. Nil for gzip reads, which keep ``bytesPerPair``, and for reads in a staging folder, which LGE opens none of.
+    /// Millions of pairs, or of reads for single reads, of plain reads: each file's bytes over the bytes a record takes in its
+    /// first 1,000 when this Mac holds the file, else over ``stagedBytesPerRecord`` for a file in a staging folder, which LGE
+    /// opens none of. Nil for gzip reads, which keep ``bytesPerPair``.
     static func plainMillionPairs(_ made: STARPlanOutcome) -> Double? {
         let inputs = made.plan.entries.filter { $0.role == .input }
         guard !inputs.isEmpty, inputs.allSatisfy({ !$0.relativePath.hasSuffix(".gz") }) else { return nil }
         var records = 0.0
         for entry in inputs {
-            guard let file = made.sources[entry.relativePath], let bytes = bytesPerRecord(of: file) else { return nil }
+            var bytes = stagedBytesPerRecord
+            if let file = made.sources[entry.relativePath] {
+                guard let measured = bytesPerRecord(of: file) else { return nil }
+                bytes = measured
+            }
             records += Double(entry.size) / bytes
         }
         return records / (made.sample.pairs.isEmpty ? 1 : 2) / 1e6
