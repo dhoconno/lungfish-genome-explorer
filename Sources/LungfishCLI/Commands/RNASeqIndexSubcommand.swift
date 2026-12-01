@@ -79,7 +79,11 @@ extension RNASeqCommand {
                 }
             } catch let error as SalmonIndexError {
                 FileHandle.standardError.write(Data("Error: \(error.localizedDescription)\n".utf8))
-                throw CLIExitCode.inputError.exitCode
+                // salmon ran and failed, or wrote an index that is not the one asked for, so the build failed. The rest refuse the request.
+                switch error {
+                case .salmonFailed, .indexDisagrees: throw CLIExitCode.failure.exitCode
+                default: throw CLIExitCode.inputError.exitCode
+                }
             } catch let error as RunFitError {
                 FileHandle.standardError.write(Data("Error: \(error.localizedDescription)\n".utf8))
                 throw CLIExitCode.inputError.exitCode
@@ -92,7 +96,7 @@ extension RNASeqCommand {
                 if case .toolNotFound(let tool) = error { words = Self.missingToolWords(tool) }
                 FileHandle.standardError.write(Data("Error: \(words)\n".utf8))
                 if case .toolNotFound = error { throw CLIExitCode.dependency.exitCode }
-                throw CLIExitCode.inputError.exitCode
+                throw CLIExitCode.failure.exitCode
             }
         }
 
