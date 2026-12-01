@@ -16,7 +16,7 @@ import LungfishTestSupport
 import LungfishWorkflow
 
 final class ExtractEscapingDatabasePathCLITests: XCTestCase {
-    private var root: URL!
+    var root: URL!
 
     override func setUpWithError() throws {
         root = try TestTempDirectory.make(prefix: "extract-escaping-db-path")
@@ -30,7 +30,7 @@ final class ExtractEscapingDatabasePathCLITests: XCTestCase {
     /// a real annotation database beside the bundle. A manifest that names it `../outside.db` is refused whole when the
     /// bundle opens (`BundleManifest+Validation.swift:91`), so the path that reaches the extraction is one inside the
     /// bundle that a symbolic link carries to `../outside.db`. The bundle reader refuses it, and only the path is wrong.
-    private func makeBundleWithAnEscapingTrack() throws -> URL {
+    func makeBundleWithAnEscapingTrack() throws -> URL {
         let bundle = try AnnotationLeftOutTrackCLITests.makeBundle(in: root, removing: [])
         let bed = root.appendingPathComponent("outside.bed")
         try ["chr1", "48", "60", "geneOut", "0", "+", "48", "60", "0", "1", "12", "0", "gene", "ID=geneOut;Name=geneOut"]
@@ -50,7 +50,7 @@ final class ExtractEscapingDatabasePathCLITests: XCTestCase {
     /// The four annotation tracks of `AnnotationLeftOutTrackCLITests`, all readable, and one variant track, "outside calls",
     /// whose database path is a symbolic link to `../outside.db`, the way the annotation case above is made. The extraction
     /// refuses the path before it opens the file, so any file stands for the database.
-    private func makeBundleWithAnEscapingVariantTrack() throws -> URL {
+    func makeBundleWithAnEscapingVariantTrack() throws -> URL {
         let bundle = try AnnotationLeftOutTrackCLITests.makeBundle(in: root, removing: [])
         try Data("stand-in".utf8).write(to: root.appendingPathComponent("outside.db"))
         let variants = bundle.appendingPathComponent("variants", isDirectory: true)
@@ -136,7 +136,7 @@ final class ExtractEscapingDatabasePathCLITests: XCTestCase {
 
     /// A conda root whose bgzip gzips its last argument and whose samtools writes a `.fai` for `faidx` and answers
     /// every other call with a version. The CLI reads the root from `LUNGFISH_CONDA_ROOT`, so the stand-ins win.
-    private func stubCondaRoot() throws -> URL {
+    func stubCondaRoot() throws -> URL {
         let condaRoot = root.appendingPathComponent("conda", isDirectory: true)
         let bgzip = """
         #!/bin/sh
@@ -167,7 +167,7 @@ final class ExtractEscapingDatabasePathCLITests: XCTestCase {
     }
 
     /// Runs the built lungfish-cli and returns its exit status, standard output and standard error.
-    private func runCLI(
+    func runCLI(
         _ arguments: [String],
         environment: [String: String] = [:]
     ) throws -> (status: Int32, stdout: String, stderr: String) {
