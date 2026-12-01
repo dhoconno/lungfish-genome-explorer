@@ -68,20 +68,31 @@ struct FASTQCLIProgressEvent: Sendable, Equatable {
 
 /// Reads the lines of one dialog run of `lungfish-cli`. It decodes `CLIEvent` lines on the stream
 /// the leaf's row names and on no other, and keeps the CLI's `failed` event for the failure summary.
+/// Any other line that is not blank is the CLI's own words, such as the summary of a demultiplex, and goes to
+/// `deliverPlain` as it stands (DEMUX-LOG-DROPS-CLI-PLAIN-LINES).
 private final class FASTQCLIRunReader: Sendable {
     private let eventChannel: CLIEventContract.Channel?
     private let deliver: @Sendable (CLIEvent) -> Void
+    private let deliverPlain: @Sendable (String) -> Void
     private let decoder = CLIEventLineDecoder()
     private let failure = Mutex<String?>(nil)
 
-    init(eventChannel: CLIEventContract.Channel?, deliver: @escaping @Sendable (CLIEvent) -> Void) {
+    init(
+        eventChannel: CLIEventContract.Channel?,
+        deliver: @escaping @Sendable (CLIEvent) -> Void,
+        deliverPlain: @escaping @Sendable (String) -> Void
+    ) {
         self.eventChannel = eventChannel
         self.deliver = deliver
+        self.deliverPlain = deliverPlain
     }
 
     /// Reads one line the CLI wrote on `channel`.
     func read(_ line: String, on channel: CLIEventContract.Channel) {
-        guard channel == eventChannel, let event = try? decoder.decode(line: line) else { return }
+        guard channel == eventChannel, let event = try? decoder.decode(line: line) else {
+            if !line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { deliverPlain(line) }
+            return
+        }
         if case let .failed(message, detail) = event {
             failure.withLock { $0 = detail.map { $0.isEmpty ? message : "\(message): \($0)" } ?? message }
         }
@@ -833,7 +844,13 @@ struct LungfishCLIProcessRunner: FASTQOperationCommandRunning {
         }
         // Every line arrives here, one at a time and in order, before the launcher returns, so no
         // callback reaches the dialog after the run ends.
-        let reader = FASTQCLIRunReader(eventChannel: invocation.eventChannel, deliver: deliver)
+        // A plain line is told to the Log only. A caller with no log handler gets none, as before, so no plain line
+        // becomes its progress text.
+        let reader = FASTQCLIRunReader(
+            eventChannel: invocation.eventChannel,
+            deliver: deliver,
+            deliverPlain: { line in logHandler?(.info, line) }
+        )
         let outcome = await CLIProcessLauncher.run(
             spec,
             cancellation: CLIRunCancellation(),
