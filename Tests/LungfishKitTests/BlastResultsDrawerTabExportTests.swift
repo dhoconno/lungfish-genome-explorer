@@ -96,6 +96,7 @@ final class BlastResultsDrawerTabExportTests: XCTestCase {
         let words = tab(judgedAt: .names).judgedAtLabel.stringValue
         XCTAssertTrue(words.hasPrefix("Not judged: this search has no tax ID"), words)
         XCTAssertTrue(words.hasSuffix("Each read's best match is listed below."), words)
+        XCTAssertEqual(tab(judgedAt: .names).judgedAtLabel.accessibilityLabel(), "How this result was judged")
     }
 
     func testRowJudgedByItsOwnTaxIdSaysSoBesideItsCounts() {
