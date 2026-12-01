@@ -43,24 +43,29 @@ package struct STARIndexRecordStore: Sendable {
     }
 
     /// The record of the set and key. A record of schema 1 reads with no `run`. A record of a schema above this build's is
-    /// refused in words that name its file before the rest is read, as a set's is (`docs/formats/reference-set.md`).
-    package func find(setID: String, key: String) throws -> STARIndexRecord? {
+    /// refused in words that name its file before the rest is read, as a set's is (`docs/formats/reference-set.md`). A record
+    /// that cannot be used is refused in words that say the next step. A counts adopt (`forCounts`, from `recordLine`) goes
+    /// on without a record, so its step is to remove the file and run the adopt again. Every other caller needs the index
+    /// adopted again.
+    package func find(setID: String, key: String, forCounts: Bool = false) throws -> STARIndexRecord? {
         let url = try url(setID: setID, key: key)
         guard FileManager.default.fileExists(atPath: url.path) else { return nil }
         let data = try Data(contentsOf: url)
+        let next = forCounts ? "run this adopt again. Its index record line then reads Not recorded on this Mac." : nil
         struct Version: Decodable { var schemaVersion: Int }
         if let found = try? JSONDecoder().decode(Version.self, from: data).schemaVersion, found > STARIndexRecord.currentSchemaVersion {
             throw STARIndexError("The index record \(url.path) has schema version \(found), and this build reads 1 and "
-                + "\(STARIndexRecord.currentSchemaVersion). Read the record with the LGE that wrote it, or remove that file and adopt the index again with this build.")
+                + "\(STARIndexRecord.currentSchemaVersion). Read the record with the LGE that wrote it, or remove that file and "
+                + (next ?? "adopt the index again with this build."))
         }
         let record: STARIndexRecord
         do { record = try JSONDecoder().decode(STARIndexRecord.self, from: data) } catch {
             throw STARIndexError("The index record \(url.path) cannot be read as an index record (\(error.localizedDescription)). "
-                + "Remove that file and adopt the index again.")
+                + "Remove that file and " + (next ?? "adopt the index again."))
         }
         if record.schemaVersion >= 2, record.run == nil {
             throw STARIndexError("The index record \(url.path) has schema version \(record.schemaVersion) and names no run, so this "
-                + "build did not write it. Remove that file and adopt the index again.")
+                + "build did not write it. Remove that file and " + (next ?? "adopt the index again."))
         }
         return record
     }
@@ -116,7 +121,7 @@ package struct STARIndexRecordStore: Sendable {
     /// SHA-256 of the record's file and, for schema 2, the run record's SHA-256 and the executor build, or
     /// `Not recorded on this Mac` when no record of that key is here. A record that cannot be read is refused in its words.
     package func recordLine(setID: String, key: String) throws -> String {
-        guard let record = try find(setID: setID, key: key) else { return "Not recorded on this Mac" }
+        guard let record = try find(setID: setID, key: key, forCounts: true) else { return "Not recorded on this Mac" }
         let digest = PortableDigest.sha256Hex(of: try Data(contentsOf: try url(setID: setID, key: key)))
         guard let run = record.run else {
             return "Index record SHA-256 \(digest), adopted before LGE kept the run that built the index"
