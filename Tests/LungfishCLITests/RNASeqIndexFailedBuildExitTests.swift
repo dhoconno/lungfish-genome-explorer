@@ -3,9 +3,11 @@
 // Copyright (c) 2026 Lungfish Contributors
 // SPDX-License-Identifier: MIT
 //
-// One exit rule (ruling ARCH binds 4): a refused input exits 3, a missing tool 126 and a run that started and failed 1. A
-// salmon that exits 1 ended `rnaseq index` as a refused input. The command reads this Mac before it starts salmon, 16.6 GB of
-// memory and 64 GB of free disk, and no test can lend it a roomier one, so a Mac that would refuse the build skips the test.
+// One exit rule (ruling ARCH binds 4, and the manager's ruling at landing 40 on ADDING-AN-OPERATION.md:186, "a failure exits
+// 64"): a refused input exits 3, a missing tool 126 and a run that started and failed 64. A salmon that exits 1 ended
+// `rnaseq index` as a refused input (exit 3), and the lane first made it exit 1. The command reads this Mac before it starts
+// salmon, 16.6 GB of memory and 64 GB of free disk, and no test can lend it a roomier one, so a Mac that would refuse the
+// build skips the test.
 
 import ArgumentParser
 import Foundation
@@ -74,7 +76,7 @@ final class RNASeqIndexFailedBuildExitTests: XCTestCase {
         try Self.installSalmon(under: storage, script: "#!/bin/sh\necho 'salmon stand-in: the index build failed' >&2\nexit 1\n")
 
         let (words, thrown) = try await runIndex(set: id, storage: storage)
-        XCTAssertEqual(thrown as? ExitCode, CLIExitCode.failure.exitCode, "ended with \(String(describing: thrown))\n\(words)")
+        XCTAssertEqual(thrown as? ExitCode, CLIExitCode.workflowError.exitCode, "ended with \(String(describing: thrown))\n\(words)")
         XCTAssertTrue(words.hasPrefix("Error: salmon index stopped with exit status 1 and Lungfish published nothing."), words)
         XCTAssertTrue(words.contains("salmon stand-in: the index build failed"), "the last lines of salmon are in the words: \(words)")
         let cache = storage.appendingPathComponent(SalmonIndexCache.folderName, isDirectory: true)
