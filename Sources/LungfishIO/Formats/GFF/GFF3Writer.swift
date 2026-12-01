@@ -361,20 +361,20 @@ public final class GFF3Writer {
         let isCDS = annotation.type == .cds
         let phaseBySegmentStart: [Int: Int]
         if isCDS {
-            let intervals = annotation.intervals.map {
-                CDSSegmentPhases.Interval(start: $0.start, end: $0.end)
+            // The phases follow the reading order (`SequenceAnnotation.readingOrderIntervals`,
+            // docs/formats/genbank-locations.md), so a CDS across the origin is phased from its 5' part. The 5' part keeps
+            // the phase the record was read with (BIO ruling on lane 13.65 R5), and each later part gets that phase less
+            // the coding bases before it, mod 3, as `CDSSegmentPhases.compute` gives a CDS that does not cross the origin.
+            // A repeated segment takes the phase of its last copy in reading order, as there.
+            let readingOrder = annotation.readingOrderIntervals
+            let fivePrimePhase = readingOrder.first?.phase.flatMap { (0...2).contains($0) ? $0 : nil } ?? 0
+            var phases: [Int: Int] = [:]
+            var cumulative = 0
+            for part in readingOrder {
+                phases[part.start] = ((fivePrimePhase - cumulative) % 3 + 3) % 3
+                cumulative += part.end - part.start
             }
-            // The 5' segment keeps the phase the record was read with, on the interval first in transcription order
-            // (BIO ruling on lane 13.65 R5). A repeated segment keeps its first phase (F-B65-DUP, MD66).
-            let fivePrime = annotation.strand == .reverse
-                ? annotation.intervals.max { $0.start < $1.start }
-                : annotation.intervals.min { $0.start < $1.start }
-            let computed = CDSSegmentPhases.compute(
-                intervals: intervals, strand: annotation.strand.rawValue, fivePrimePhase: fivePrime?.phase ?? 0
-            )
-            phaseBySegmentStart = Dictionary(
-                computed.map { ($0.interval.start, $0.phase) }, uniquingKeysWith: { first, _ in first }
-            )
+            phaseBySegmentStart = phases
         } else {
             phaseBySegmentStart = [:]
         }
