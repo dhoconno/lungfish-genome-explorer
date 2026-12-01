@@ -8465,7 +8465,8 @@ public final class GenotypeResultViewController: NSViewController, NSMenuItemVal
     }
 
     public func resolveManualHaplotypeTransition(
-        _ transition: GenotypeManualHaplotypeDraftCoordinator.Transition
+        _ transition: GenotypeManualHaplotypeDraftCoordinator.Transition,
+        stoppedSentence: String? = nil
     ) async -> GenotypeManualHaplotypeDraftCoordinator.Resolution {
         await manualHaplotypeDraftCoordinator.resolve(
             for: transition

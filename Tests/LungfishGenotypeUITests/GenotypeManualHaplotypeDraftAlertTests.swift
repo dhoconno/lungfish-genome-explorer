@@ -49,6 +49,27 @@ final class GenotypeManualHaplotypeDraftAlertTests: GenotypeResultViewportTestCa
         XCTAssertEqual(controller.testingManualHaplotypeAssignments, [])
     }
 
+    /// QUIT-LOGOUT-SENTENCE-ON-FOUR-SHEETS (lane X7-5). A Quit that stopped a log out says so on this sheet too, as the
+    /// other three Quit sheets do, and a plain Quit's sheet says nothing of it.
+    func testTheQuitSheetSaysWhenTheQuitStoppedALogOut() async throws {
+        let sentence = "Lungfish stopped the log out to ask this, so log out again after you answer."
+        // One controller after the other, since the fixture keeps only the last controller's window alive.
+        let logOut = try makeControllerWithUnsavedDraft(hostedInWindow: true)
+        let logOutPresenter = RecordingDraftAlertPresenter(answering: .alertThirdButtonReturn)
+        logOutPresenter.install(on: logOut)
+        _ = await logOut.resolveManualHaplotypeTransition(.appQuit, stoppedSentence: sentence)
+        let plain = try makeControllerWithUnsavedDraft(hostedInWindow: true)
+        let plainPresenter = RecordingDraftAlertPresenter(answering: .alertThirdButtonReturn)
+        plainPresenter.install(on: plain)
+        _ = await plain.resolveManualHaplotypeTransition(.appQuit)
+
+        let stopped = logOutPresenter.presentations.first?.informativeText ?? ""
+        let ordinary = plainPresenter.presentations.first?.informativeText ?? ""
+        XCTAssertFalse(ordinary.isEmpty, "Precondition: a plain Quit raised no sheet")
+        XCTAssertFalse(ordinary.contains("log out"), "a plain Quit's sheet speaks of a log out: \(ordinary)")
+        XCTAssertTrue(stopped.hasSuffix(sentence), "the sheet of a Quit that stopped a log out does not say so: \(stopped)")
+    }
+
     func testDiscardButtonDropsTheDraftAndAllowsTheTransition() async throws {
         let controller = try makeControllerWithUnsavedDraft(hostedInWindow: true)
         let presenter = RecordingDraftAlertPresenter(answering: .alertSecondButtonReturn)

@@ -870,10 +870,14 @@ public class AppDelegate: NSObject, NSApplicationDelegate,
         applicationShouldTerminate(freshQuit: { [weak sender] in sender?.terminate(nil) })
     }
 
+    static func quitStoppedSentence(for event: NSAppleEventDescriptor?) -> String? { nil }
+
     /// While a `.terminateLater` reply waits, AppKit ends the app on a second Quit and never asks the delegate (lane F2
     /// finding 5). So a Quit that must ask is cancelled with AppKit and asked about after this returns, every Quit is
     /// cancelled while it asks, and its Quit answer sends one fresh Quit, which goes on at once.
-    func applicationShouldTerminate(freshQuit: @escaping @MainActor () -> Void) -> NSApplication.TerminateReply {
+    func applicationShouldTerminate(
+        freshQuit: @escaping @MainActor () -> Void, quitEvent: NSAppleEventDescriptor? = nil
+    ) -> NSApplication.TerminateReply {
         guard !isAskingBeforeQuit else { return .terminateCancel }
         let decision = applicationShouldTerminate(reply: { [weak self] shouldTerminate in
             self?.isAskingBeforeQuit = false

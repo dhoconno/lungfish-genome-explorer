@@ -8,8 +8,10 @@
 // (QUIT-CONFIRM-FLAG-NEVER-RESET).
 
 import AppKit
+import CoreServices
 import XCTest
 @testable import LungfishApp
+@testable import LungfishGenotypeUI
 @testable import LungfishIO
 import LungfishKit
 import LungfishKitTestSupport
@@ -286,6 +288,102 @@ final class QuitAndCloseAfterAHeldSheetTests: XCTestCase {
         _ = await waitUntil(budget: WaitBudget.standard) { !replies.isEmpty }
         XCTAssertEqual(replies, [true], "Quit Anyway did not let the Quit go on")
         XCTAssertNotEqual(stateAtReply, .running, "the Quit went on with the run not cancelled")
+    }
+
+    // MARK: - A Quit that stopped a log out (lane X7-5, QUIT-LOGOUT-SENTENCE-ON-FOUR-SHEETS)
+
+    private static let logOutSentence = "Lungfish stopped the log out to ask this, so log out again after you answer."
+
+    /// A quit event as loginwindow sends it, with the reason as AERegistry.h names it (`kAEQuitReason`), as a parameter
+    /// or as an attribute.
+    private static func quitEvent(_ reason: OSType, asAttribute: Bool = false) -> NSAppleEventDescriptor {
+        let event = NSAppleEventDescriptor(
+            eventClass: AEEventClass(kCoreEventClass), eventID: AEEventID(kAEQuitApplication), targetDescriptor: nil,
+            returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID)
+        )
+        let code = NSAppleEventDescriptor(enumCode: reason)
+        if asAttribute {
+            event.setAttribute(code, forKeyword: AEKeyword(kAEQuitReason))
+        } else {
+            event.setParam(code, forKeyword: AEKeyword(kAEQuitReason))
+        }
+        return event
+    }
+
+    func testTheStoppedSentenceNamesTheLogOutTheRestartAndTheShutdownAndNothingElse() {
+        XCTAssertEqual(AppDelegate.quitStoppedSentence(for: Self.quitEvent(kAEReallyLogOut)), Self.logOutSentence)
+        XCTAssertEqual(AppDelegate.quitStoppedSentence(for: Self.quitEvent(kAERestart, asAttribute: true)),
+                       "Lungfish stopped the restart to ask this, so restart again after you answer.")
+        XCTAssertEqual(AppDelegate.quitStoppedSentence(for: Self.quitEvent(kAEShutDown)),
+                       "Lungfish stopped the shutdown to ask this, so shut down again after you answer.")
+        XCTAssertNil(AppDelegate.quitStoppedSentence(for: Self.quitEvent(kAEQuitAll)), "a quit of every app is no log out")
+        XCTAssertNil(AppDelegate.quitStoppedSentence(for: nil), "a Quit from the keyboard is no log out")
+    }
+
+    func testTheRunningOperationsSheetSaysWhenTheQuitStoppedALogOut() async throws {
+        let run = OperationCenter.shared.begin(
+            title: "X7-5 run", detail: "running", operationType: .download, cliCommand: nil, onCancel: {}
+        ).rowID
+        defer { OperationCenter.shared.fail(id: run, detail: "test cleanup", errorMessage: "test cleanup") }
+        let plain = try await wordsOfTheFirstQuitSheet(on: plainScene(), event: nil)
+        let logOut = try await wordsOfTheFirstQuitSheet(on: plainScene(), event: Self.quitEvent(kAEReallyLogOut))
+        XCTAssertTrue(plain.contains("Running?"), "Precondition: not the running-operations sheet: \(plain)")
+        XCTAssertFalse(plain.contains("log out"), "a plain Quit's sheet speaks of a log out: \(plain)")
+        XCTAssertTrue(logOut.contains(Self.logOutSentence), "the running-operations sheet of a log out does not say it stopped it: \(logOut)")
+    }
+
+    func testTheDrawerQuitSheetSaysWhenTheQuitStoppedALogOut() async throws {
+        // One scene only: its folder is fixed. The plain Quit's control is the two tests around this one.
+        let logOut = try await wordsOfTheFirstQuitSheet(on: sceneWithAnEditThatCannotBeSaved(), event: Self.quitEvent(kAEReallyLogOut))
+        XCTAssertTrue(logOut.contains("were not saved"), "Precondition: not the drawer's Quit sheet: \(logOut)")
+        XCTAssertTrue(logOut.contains(Self.logOutSentence), "the drawer's Quit sheet of a log out does not say it stopped it: \(logOut)")
+    }
+
+    func testTheGenotypeQuitSheetSaysWhenTheQuitStoppedALogOut() async throws {
+        let hold = GenotypeWaitingRetryHold()  // a waiting retry counts as saving, so Quit asks
+        defer { hold.release() }
+        let savedTimeout = ProjectTaskTerminationRegistry.annotationSaveTimeout
+        ProjectTaskTerminationRegistry.annotationSaveTimeout = .milliseconds(50)
+        defer { ProjectTaskTerminationRegistry.annotationSaveTimeout = savedTimeout }
+        let plain = try await wordsOfTheFirstQuitSheet(on: plainScene(), event: nil)
+        let logOut = try await wordsOfTheFirstQuitSheet(on: plainScene(), event: Self.quitEvent(kAEReallyLogOut))
+        XCTAssertTrue(plain.contains("has not been saved"), "Precondition: not the genotype Quit sheet: \(plain)")
+        XCTAssertFalse(plain.contains("log out"), "a plain Quit's sheet speaks of a log out: \(plain)")
+        XCTAssertTrue(logOut.contains(Self.logOutSentence), "the genotype Quit sheet of a log out does not say it stopped it: \(logOut)")
+    }
+
+    /// Quits as `event` says and returns what the first Quit sheet on the project window says. The answer is Don't Quit.
+    private func wordsOfTheFirstQuitSheet(on scene: Scene, event: NSAppleEventDescriptor?) async throws -> String {
+        XCTAssertEqual(scene.delegate.applicationShouldTerminate(freshQuit: {}, quitEvent: event), .terminateCancel)
+        let up = await waitUntil(budget: WaitBudget.standard) { scene.window.attachedSheet != nil }
+        let sheet = try XCTUnwrap(up ? scene.window.attachedSheet : nil, "no Quit sheet went up on the project window")
+        let words = sheet.contentView.map { Self.texts(in: $0).joined(separator: "\n") } ?? ""
+        scene.window.endSheet(sheet, returnCode: .alertSecondButtonReturn)  // Don't Quit
+        _ = await waitUntil(budget: WaitBudget.standard) { scene.window.attachedSheet == nil }
+        return words
+    }
+
+    /// A project window with nothing waiting in it.
+    private func plainScene() throws -> Scene {
+        let delegate = AppDelegate()
+        delegate.projectWindowStateStore = ProjectWindowStateStore(stateURL: root.appendingPathComponent("windows-\(UUID().uuidString).json"))
+        let controller = delegate.createAndShowMainWindow()
+        delegate.mainWindowController = controller
+        let window = try XCTUnwrap(controller.window, "the project window is gone")
+        window.setFrameAutosaveName("")
+        window.toolbar?.autosavesConfiguration = false
+        window.animationBehavior = .none
+        window.isReleasedWhenClosed = false
+        addTeardownBlock { @MainActor in
+            while let sheet = window.attachedSheet { window.endSheet(sheet) }
+            controller.close()
+        }
+        window.makeKeyAndOrderFront(nil)
+        return Scene(delegate: delegate, window: window, viewer: try XCTUnwrap(controller.mainSplitViewController?.viewerController))
+    }
+
+    private static func texts(in view: NSView) -> [String] {
+        (view as? NSTextField).map { [$0.stringValue] } ?? view.subviews.flatMap { texts(in: $0) }
     }
 
     // MARK: - Fixture
