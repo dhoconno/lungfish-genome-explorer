@@ -150,7 +150,121 @@ final class FASTQDrawerCloseSheetOKClosesWindowTests: XCTestCase {
         try await assertOneOKClosesTheWindow(typing: .ended, removal: .refreshWhileTheSheetShows)
     }
 
-    private enum Removal { case none, whileTheSheetShows, beforeTheOKHookRuns, refreshWhileTheSheetShows }
+    /// CSA-CLOSE-TEST-REFRESH-ROUTE-NO-CASE (backlog-zero lane X7-6, tsv:223). The selected dataset is shown again through
+    /// `displayFASTQDataset` while the close sheet shows. The show clears the old dashboard first and so reaches the
+    /// drawer's keep step by the teardown, and the case above reaches it by the refresh the show ends with. One OK still
+    /// closes the window, with no second sheet.
+    func testOneOKClosesTheWindowWhenTheDatasetWasShownAgainWhileTheCloseSheetShowed() async throws {
+        try await assertOneOKClosesTheWindow(typing: .ended, removal: .shownAgainWhileTheSheetShows)
+    }
+
+    // MARK: - FASTQ-DRAWER-CLOSE-VETO-MARKS-KEPT (backlog-zero lane X7-6, tsv:145)
+
+    /// OK on the close sheet retries the close, and the retry can still be refused after the drawer's keep step let it
+    /// through, as when a run of this project holds the close. The person answers Don't Close. The window stays and the
+    /// edit stays with it, still waiting and still unsaved, so a later way out of the drawer is asked about it
+    /// again. The edit is marked kept only by the close that goes on (`windowWillClose`).
+    func testARunningOperationThatHoldsTheRetriedCloseLeavesTheEditWaiting() async throws {
+        let scene = try await sceneWithAnEditThatCannotBeSaved(typing: .ended)
+        let timeline = CloseTimeline()
+        let stopWatching = watch(scene, into: timeline)
+        defer { stopWatching() }
+        let operationID = OperationCenter.shared.begin(
+            title: "X7-6 running op", detail: "running", operationType: .download, cliCommand: nil
+        ).rowID
+        defer { OperationCenter.shared.fail(id: operationID, detail: "test cleanup", errorMessage: "test cleanup") }
+
+        scene.window.performClose(nil)
+        let sheet = try XCTUnwrap(timeline.closeSheets.first, "the close dropped the edit with no sheet")
+        sheet.buttons[0].performClick(nil)
+        let held = await waitUntil(budget: WaitBudget.standard) {
+            timeline.hookEnded && scene.window.attachedSheet != nil && scene.window.attachedSheet !== sheet.window
+        }
+        XCTAssertTrue(held, "Precondition: the running operation did not hold the retried close. Timeline: \(timeline.reading)")
+        let operationsSheet = try XCTUnwrap(scene.window.attachedSheet)
+        scene.window.endSheet(operationsSheet, returnCode: .alertSecondButtonReturn)  // Don't Close
+        _ = await waitUntil(budget: WaitBudget.standard) { scene.window.attachedSheet == nil }
+
+        XCTAssertFalse(timeline.windowClosed, "the window closed over a close the person refused. Timeline: \(timeline.reading)")
+        XCTAssertTrue(scene.window.isVisible, "Precondition: the window is gone after Don't Close")
+        let drawer = try XCTUnwrap(scene.viewer.fastqMetadataDrawerView, "the drawer went with a close that did not go on")
+        XCTAssertTrue(drawer.hasWaitingEdit,
+                      "the vetoed close marked the edit kept, so nothing will ask about it. Timeline: \(timeline.reading)")
+        XCTAssertFalse(scene.viewer.fastqDrawerEditReportedByCloseSheet, "a close that did not go on left the mark up")
+        XCTAssertEqual(try Data(contentsOf: scene.sidecar), scene.sidecarBefore, "the settings saved earlier changed")
+        // The edit is still the person's to hear of when they leave the dataset, so the select route's sheet shows once.
+        scene.viewer.clearSurface(ifShowing: .bundle(.fastq))
+        XCTAssertEqual(timeline.selectSheets.count, 1, "the edit that was never saved was dropped with no sheet")
+    }
+
+    // MARK: - CSA-CLOSE-MARK-CLEARED-AFTER-PERFORMCLOSE (backlog-zero lane X7-6, tsv:222, not rated)
+
+    /// UX-CSA-R17 section 1, cause A. The window's own close marks the edit kept, and the drawer's live settings can
+    /// differ from that snapshot again (`currentSettings()` carries the live demux plan). A removal of the dashboard
+    /// that runs after the close, as the closing window's sidebar can cause, then finds a waiting edit. The close
+    /// sheet has already told the person, so that removal shows no second sheet. The mark is therefore not cleared
+    /// before the retried `performClose`, and it is not cleared when the window went.
+    func testAnEditThatWaitsAgainAfterTheOKCloseShowsNoSecondSheetFromALateRemoval() async throws {
+        let scene = try await sceneWithAnEditThatCannotBeSaved(typing: .ended)
+        let timeline = CloseTimeline()
+        let stopWatching = watch(scene, into: timeline)
+        defer { stopWatching() }
+
+        scene.window.performClose(nil)
+        let sheet = try XCTUnwrap(timeline.closeSheets.first, "the close dropped the edit with no sheet")
+        sheet.buttons[0].performClick(nil)
+        _ = await waitUntil(budget: WaitBudget.standard) { timeline.hookEnded && timeline.windowClosed && !scene.window.isVisible }
+        XCTAssertTrue(timeline.windowClosed, "Precondition: OK did not close the window. Timeline: \(timeline.reading)")
+        let drawer = try XCTUnwrap(scene.viewer.fastqMetadataDrawerView, "Precondition: no route clears the viewer as the window closes")
+        XCTAssertFalse(drawer.hasWaitingEdit, "Precondition: the window's close did not mark the edit kept")
+
+        let table = try XCTUnwrap(Self.tables(in: drawer).first { $0.tableColumn(withIdentifier: .init("sampleName")) != nil })
+        let column = try XCTUnwrap(table.tableColumn(withIdentifier: .init("sampleName")))
+        drawer.tableView(table, setObjectValue: "CS-drifted-name", for: column, row: 0)
+        XCTAssertTrue(drawer.hasWaitingEdit, "Precondition: the live settings do not differ from the snapshot")
+        scene.viewer.clearSurface(ifShowing: .bundle(.fastq))
+
+        XCTAssertEqual(timeline.selectSheets.count, 0,
+                       "a removal after the close showed a second sheet for an edit the close sheet had reported. Timeline: \(timeline.reading)")
+        XCTAssertEqual(timeline.closeSheets.count, 1, "one OK showed the close sheet again. Timeline: \(timeline.reading)")
+    }
+
+    // MARK: - CSA-CLOSE-MARK-ONE-BOOL-NOT-DRAWER-KEYED (backlog-zero lane X7-6, tsv:225, not rated)
+
+    /// The close sheet spoke of one drawer's edit. When the viewer then shows another dataset, the mark goes with the
+    /// first drawer, and an edit made in the next one that cannot be saved is reported by the select route's sheet.
+    func testTheCloseSheetsMarkDoesNotCarryToTheDatasetShownNext() async throws {
+        let scene = try await sceneWithAnEditThatCannotBeSaved(typing: .ended)
+        let timeline = CloseTimeline()
+        let stopWatching = watch(scene, into: timeline)
+        defer { stopWatching() }
+        scene.window.performClose(nil)
+        XCTAssertEqual(timeline.closeSheets.count, 1, "Precondition: the close showed the close sheet")
+        XCTAssertTrue(scene.viewer.fastqDrawerEditReportedByCloseSheet, "Precondition: the close sheet's mark is up")
+
+        // Another dataset is shown while the sheet waits for OK, as a finished load does. Its drawer holds an edit that cannot be saved.
+        let second = try await makeFASTQ(named: "Second")
+        let opened = scene.viewer.displayFASTQDataset(
+            statistics: .countsOnlyFixture(readCount: 4, baseCount: 400), records: [], fastqURL: second
+        )
+        XCTAssertTrue(opened, "Precondition: the dashboard of the second dataset did not open")
+        XCTAssertEqual(timeline.selectSheets.count, 0, "Precondition: leaving the first dataset showed a sheet for the edit the close sheet reported")
+        XCTAssertFalse(scene.viewer.fastqDrawerEditReportedByCloseSheet,
+                       "the first drawer's mark was still up after the viewer showed another dataset")
+        scene.viewer.toggleFASTQMetadataDrawer()
+        let drawer = try XCTUnwrap(scene.viewer.fastqMetadataDrawerView, "the second dataset's drawer did not open")
+        let table = try XCTUnwrap(Self.tables(in: drawer).first { $0.tableColumn(withIdentifier: .init("sampleName")) != nil })
+        let column = try XCTUnwrap(table.tableColumn(withIdentifier: .init("sampleName")))
+        drawer.tableView(table, setObjectValue: "CS-second-edit", for: column, row: 0)
+        try makeUnwritable(second)
+        XCTAssertTrue(drawer.hasWaitingEdit, "Precondition: the second dataset's edit is not waiting")
+
+        scene.viewer.clearSurface(ifShowing: .bundle(.fastq))
+        XCTAssertEqual(timeline.selectSheets.count, 1,
+                       "the second dataset's edit was dropped with no sheet. Timeline: \(timeline.reading)")
+    }
+
+    private enum Removal { case none, whileTheSheetShows, beforeTheOKHookRuns, refreshWhileTheSheetShows, shownAgainWhileTheSheetShows }
 
     private func assertOneOKClosesTheWindow(
         typing: Typing, removal: Removal, file: StaticString = #filePath, line: UInt = #line
@@ -179,6 +293,14 @@ final class FASTQDrawerCloseSheetOKClosesWindowTests: XCTestCase {
         if removal == .refreshWhileTheSheetShows {
             timeline.note("drawer refreshed")
             scene.viewer.refreshFASTQMetadataDrawerContent()
+        }
+        if removal == .shownAgainWhileTheSheetShows {
+            timeline.note("dataset shown again")
+            let shown = try XCTUnwrap(scene.viewer.currentFASTQDatasetURL, "Precondition: no dataset is shown", file: file, line: line)
+            let opened = scene.viewer.displayFASTQDataset(
+                statistics: .countsOnlyFixture(readCount: 4, baseCount: 400), records: [], fastqURL: shown
+            )
+            XCTAssertTrue(opened, "the dashboard did not open again", file: file, line: line)
         }
         timeline.note("OK pressed")
         sheet.buttons[0].performClick(nil)
@@ -324,6 +446,15 @@ final class FASTQDrawerCloseSheetOKClosesWindowTests: XCTestCase {
         ])
         try FASTQMetadataStore.write(persisted, for: fastq)
         return fastq
+    }
+
+    /// Makes the dataset's sidecar and folder read-only, so an edit made in its drawer cannot be saved.
+    private func makeUnwritable(_ fastq: URL) throws {
+        let sidecar = FASTQMetadataStore.metadataURL(for: fastq)
+        let folder = fastq.deletingLastPathComponent()
+        try FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: sidecar.path)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+        unwritable.append((folder: folder, sidecar: sidecar))
     }
 
     private static func buttons(in view: NSView) -> [NSButton] {
