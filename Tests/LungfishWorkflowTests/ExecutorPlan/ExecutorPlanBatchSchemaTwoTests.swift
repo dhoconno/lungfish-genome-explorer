@@ -526,4 +526,37 @@ final class ExecutorPlanBatchSchemaTwoTests: XCTestCase {
         }
         XCTAssertEqual(try ExecutorPlanBatchWriter.folderNames(forSamples: ["A B", "A_B"]), ["A_B", "A_B-2"], "two names, two samples")
     }
+
+    /// EXECUTOR-BATCH-MISSING-REFERENCE-WORDS. A reference file that is gone, or that the person cannot read, gave Foundation's own
+    /// words, which hold the file's name and no path and say nothing to do. The write and the dry run name the path, the sample
+    /// and the entry, and the step to take, and no folder is written.
+    func testAMissingOrUnreadableReferenceFileIsRefusedWithItsPathAndTheStepToTake() throws {
+        let path = "references/\(Self.set)/derived/transcripts.fa"
+        let built = try emission()
+        let bytes = try Data(contentsOf: try XCTUnwrap(built.sources[path]))
+        func job(reading source: URL) -> ExecutorPlanBatchJob {
+            var sources = built.sources
+            sources[path] = source
+            return ExecutorPlanBatchJob(
+                emission: ExecutorPlanEmission(plan: built.plan, sources: sources),
+                submit: ExecutorPlanSubmitValues(sampleName: "S", requestDiskGiB: 30, requestMemoryMiB: 40_960, requestCpus: 8))
+        }
+        let missing = root.appendingPathComponent("gone/transcripts.fa")
+        let locked = root.appendingPathComponent("locked/transcripts.fa")
+        try FileManager.default.createDirectory(at: locked.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try bytes.write(to: locked)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: locked.path)
+        // The super-user reads any file, so the unreadable one is a case for any other user.
+        for source in getuid() == 0 ? [missing] : [missing, locked] {
+            let folder = root.appendingPathComponent("refused-\(source.deletingLastPathComponent().lastPathComponent)", isDirectory: true)
+            let refusal = ExecutorPlanError(field: "entries", reason: "The file \(source.path), which the plan of S pins as \(path), is missing or cannot be read. Put the file back or make it readable. If it is gone for good, move the set's folder to the Trash, build the set again and write the plan again.")
+            XCTAssertThrowsError(try ExecutorPlanBatchWriter.write([job(reading: source)], image: image, layout: layout, into: folder), source.path) {
+                XCTAssertEqual($0 as? ExecutorPlanError, refusal, source.path)
+            }
+            XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path), "no folder is left")
+            XCTAssertThrowsError(try ExecutorPlanBatchWriter.dryRun([job(reading: source)], image: image, layout: layout), source.path) {
+                XCTAssertEqual($0 as? ExecutorPlanError, refusal, source.path)
+            }
+        }
+    }
 }
