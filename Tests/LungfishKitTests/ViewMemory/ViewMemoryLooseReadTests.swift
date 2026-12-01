@@ -2,8 +2,8 @@
 // Copyright (c) 2026 Lungfish Contributors
 // SPDX-License-Identifier: MIT
 //
-// No caller reads the loose folder for the store: the first key request of a loose item reads it on the writer queue,
-// as for a project no open read, and the first project read of a launch reads it with the project.
+// No caller reads the loose folder for the store: the store reads it itself on its writer queue when it is made,
+// and the first project read of a launch reads it with the project.
 
 import Foundation
 import LungfishTestSupport
@@ -28,16 +28,15 @@ final class ViewMemoryLooseReadTests: XCTestCase {
         return (item, key)
     }
 
-    func testALooseItemIsReadInTheBackgroundOnTheFirstKeyRequest() throws {
+    func testALooseItemIsReadInTheBackgroundWhenTheStoreIsMade() throws {
         let fixture = try ViewMemoryFixture()
         defer { fixture.cleanup() }
         let (item, key) = try keptLooseItem(in: fixture)
 
-        // A fresh store, as at a launch, that no caller asks to read the loose folder.
+        // A fresh store, as at a launch, that no caller asks to read the loose folder. It reads it itself when it is made.
         let fresh = fixture.store()
-        XCTAssertNil(fresh.key(for: item), "the first request finds the loose folder not read")
         fresh.flushSynchronously()
-        XCTAssertEqual(fresh.key(for: item), key, "the first request read the loose folder on the writer queue")
+        XCTAssertEqual(fresh.key(for: item), key, "the store read the loose folder on its writer queue when it was made")
         guard case .view(let view, _, _) = fresh.restorable(ViewMemoryTestView.self, for: key, folder: item.folder) else {
             return XCTFail("the loose item's kept view was not read")
         }

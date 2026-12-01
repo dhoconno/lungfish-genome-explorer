@@ -80,8 +80,7 @@ final class ViewMemoryKeyTests: XCTestCase {
         XCTAssertNil(item.projectRoot)
         XCTAssertNotNil(item.folder)
         let store = ViewMemoryStore(root: fixture.storeRoot)
-        XCTAssertNil(store.key(for: item))
-        store.loadLoose()
+        store.flushSynchronously() // the store reads the loose folder itself on its writer queue (VS-LOOSE-FIRST-VISIT)
         XCTAssertEqual(store.key(for: item)?.folder, ViewMemoryKey.looseFolder)
     }
 

@@ -101,13 +101,17 @@ public final class ViewMemoryStore: Sendable {
     let contents = Mutex(Contents())
     let writer = DispatchQueue(label: "com.lungfish.view-memory.writer", qos: .utility)
 
-    /// A store under `root`. The app uses ``shared``, and a test injects its own root, caps, debounce and clock.
+    /// A store under `root`. The app uses ``shared``, and a test injects its own root, caps, debounce and clock. The
+    /// store reads the items outside any project on its writer queue at once, so a loose file's first visit of a run
+    /// with no project read finds its key (VS-LOOSE-FIRST-VISIT). A key request that comes before that read ends still
+    /// starts one.
     public init(root: URL, caps: Caps = .standard, debounce: TimeInterval = 1,
                 clock: @escaping @Sendable () -> Date = { Date() }) {
         self.root = root
         self.caps = caps
         self.debounce = debounce
         self.clock = clock
+        writer.async { [self] in load(folder: ViewMemoryKey.looseFolder) }
     }
 
     // MARK: - The process default
