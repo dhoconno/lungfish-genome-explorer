@@ -367,8 +367,16 @@ final class GenBankLocationModelTests: XCTestCase {
         let fields = try await bedFields(of: url)
         XCTAssertEqual(fields[10...11], ["6,6,", "0,14,"])
         let reloaded = record(from: fields).toAnnotation()
-        XCTExpectFailure("X1-5: the base reloads the blocks ascending, 1..6 then 15..20, and puts the phase on 15..20")
         XCTAssertEqual(reloaded.intervals.map(Self.describe), ["14..20 phase -", "0..6 phase 1"])
+    }
+
+    /// STR-LANDING 1 on a bundle (X1-2 review R1): the database row of `complement(join(16..20,1..5))` reloads in
+    /// stored order, so Copy as FASTA reads RC(1..5) then RC(16..20), as on the record read from GenBank.
+    @MainActor
+    func testCase1OnABundleTheReloadedMinusJoinAcrossTheOriginReadsFivePrimeToThreePrime() async throws {
+        let url = try writeRecord("complement(join(16..20,1..5))", circular: true)
+        let reloaded = record(from: try await bedFields(of: url)).toAnnotation()
+        XCTAssertEqual(copyAsFASTA(reloaded, from: Self.circular), "TGAAATGGTA")
     }
 
     // MARK: - Pins: plain passes at the base, moved by no lane
