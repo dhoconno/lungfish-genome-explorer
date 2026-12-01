@@ -379,6 +379,22 @@ final class GenBankLocationModelTests: XCTestCase {
         XCTAssertEqual(copyAsFASTA(reloaded, from: Self.circular), "TGAAATGGTA")
     }
 
+    /// GFF3-WRITER-LF-RAW-ATTRIBUTES: a GenBank record with a CDS converts to GFF3, as `lungfish-cli convert` writes it,
+    /// with none of Lungfish's own `_lf_` keys in column 9. The GenBank writer already leaves them out.
+    @MainActor
+    func testAGFF3ConvertOfAGenBankCDSWritesNoInternalKey() async throws {
+        let url = try writeRecord("join(2..5,8..14)", key: "CDS", qualifiers: ["/codon_start=1"], circular: false)
+        let record = try XCTUnwrap(try GenBankReader(url: url).readAllSync().first)
+        XCTAssertNotNil(record.annotations.first { $0.type == .cds }?.qualifiers[GenBankReader.rawLocationQualifierKey])
+        let gff3 = folder.appendingPathComponent("convert.gff3")
+        try await GFF3Writer.write(record.annotations, to: gff3)
+        let attributeColumns = try String(contentsOf: gff3, encoding: .utf8).split(separator: "\n")
+            .filter { !$0.hasPrefix("#") }
+            .compactMap { $0.split(separator: "\t", omittingEmptySubsequences: false).dropFirst(8).first.map(String.init) }
+        XCTAssertFalse(attributeColumns.isEmpty)
+        XCTAssertEqual(attributeColumns.filter { $0.contains("_lf_") }, [])
+    }
+
     // MARK: - Pins: plain passes at the base, moved by no lane
 
     /// Rounds 3 and 4 of lane STR swapped the first pair. The GFF3 writer keeps the stored order.
