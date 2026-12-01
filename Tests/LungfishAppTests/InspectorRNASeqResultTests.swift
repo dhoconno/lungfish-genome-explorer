@@ -95,7 +95,8 @@ final class InspectorRNASeqResultTests: XCTestCase {
             labelSets: [.init(name: "clusters", source: .imported, sourceFile: "source/3/clusters.tsv", cells: labelled,
                               labels: labelled.map { String($0 % 3 + 1) })],
             createdAt: Date(timeIntervalSince1970: 1_800_000_000))
-        let map = root.appendingPathComponent("Two embeddings.lungfishrnaseq", isDirectory: true)
+        // The folder name is one the writer accepts, as import and compute give it (RNASEQ-CELLMAP-OUTPUT-NAME-UNCHECKED). The cell map's name stays Two embeddings.
+        let map = root.appendingPathComponent("Two-embeddings.lungfishrnaseq", isDirectory: true)
         let writer = RNASeqResultWriter(provenanceWriter: ProvenanceWriter(signingProvider: nil))
         _ = try writer.writeCellMap(request, to: map, availableBytes: { _ in Int64.max }, observe: nil) { summary in
             var envelope = ProvenanceEnvelope(workflowName: "RNA-seq cell map import", toolName: "lungfish-cli", toolVersion: "test")

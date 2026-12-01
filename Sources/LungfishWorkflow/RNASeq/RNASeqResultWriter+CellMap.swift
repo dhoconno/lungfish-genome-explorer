@@ -151,6 +151,8 @@ extension RNASeqResultWriter {
         makeEnvelope: (CellMapSummary) throws -> ProvenanceEnvelope
     ) throws -> CellMapSummary {
         guard RNASeqResultBundle.isBundleURL(resultURL) else { throw RNASeqResultWriterError.notAResultFolder(resultURL.lastPathComponent) }
+        // The stem is one the sample sanitizer leaves as it is, as `write` requires (RNASEQ-CELLMAP-OUTPUT-NAME-UNCHECKED).
+        try Self.checkFolderName(resultURL)
         let fileManager = FileManager.default
         guard !fileManager.fileExists(atPath: resultURL.path) else { throw RNASeqResultWriterError.alreadyExists(resultURL.lastPathComponent) }
         let parent = try CellMapParent(request.parent)
