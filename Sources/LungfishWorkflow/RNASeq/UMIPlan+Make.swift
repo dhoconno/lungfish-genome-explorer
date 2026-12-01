@@ -104,6 +104,20 @@ package struct UMIPlanOutcome: ReadsPlanOutcome {
 }
 
 extension UMIPlan {
+    /// Refuses a sample that holds single-end reads, in the words of `kit`'s preset, since the kit holds its UMI on one read and
+    /// its transcript on the other. The CLI asks before it reads the adopted index, so a person is not sent to fetch one first
+    /// (RNASEQ-PLAN-SE-REFUSAL-AFTER-INDEX).
+    package static func requirePairs(_ sample: SalmonPlanSample, kit: String) throws {
+        try requirePairs(sample, preset: preset(kit: kit))
+    }
+
+    private static func requirePairs(_ sample: SalmonPlanSample, preset: UMIKitPreset) throws {
+        guard !sample.pairs.isEmpty, sample.singles.isEmpty else {
+            throw SalmonPlanError("The sample \(sample.name) needs read pairs, since the \(preset.id) kit holds its UMI on "
+                + "Read \(preset.umiRead) and its transcript on Read \(preset.keptRead), so no plan was written.")
+        }
+    }
+
     /// The plan of one sample whose sheet names a UMI kit: the reads frame untrimmed, one layout check a pair, the first
     /// steps of the branch, then the chain (``chainSteps(_:r1s:r2s:genomeDir:gtfPath:indexPaths:pins:threads:deadline:)``)
     /// on STAR's staged index of the set and the set's `derived/genes.gtf` by SHA-256.
@@ -113,10 +127,7 @@ extension UMIPlan {
         let (sample, pins, index) = (request.sample, request.pins, request.index)
         let preset = try preset(kit: request.kit)
         guard request.threads > 0 else { throw SalmonPlanError("Threads is a number from 1 up.") }
-        guard !sample.pairs.isEmpty, sample.singles.isEmpty else {
-            throw SalmonPlanError("The sample \(sample.name) needs read pairs, since the \(preset.id) kit holds its UMI on "
-                + "Read \(preset.umiRead) and its transcript on Read \(preset.keptRead), so no plan was written.")
-        }
+        try requirePairs(sample, preset: preset)
         if let staged = sample.stagedPaths, staged.count != sample.reads.count {
             throw SalmonPlanError("The sample \(sample.name) names \(staged.count) \(staged.count == 1 ? "read file" : "read files") in the staging folder for its \(sample.reads.count) read \(sample.reads.count == 1 ? "file" : "files"), so name each read file by its path in the staging folder.")
         }

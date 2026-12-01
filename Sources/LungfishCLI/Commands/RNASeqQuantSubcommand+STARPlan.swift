@@ -75,10 +75,18 @@ extension RNASeqCommand.QuantSubcommand {
         let pins = try STARPlanPins(
             executor: image.executor, executorBuild: image.executorBuild, imageManifest: image.pin, toolManifest: image.tools,
             star: star.version)
-        // A staged sheet's layout is known before its index is read, and no index makes the STAR then salmon route take
-        // single-end reads, so they are refused first (QUANT-INDEX-MESSAGE-BEFORE-SINGLE-END-REFUSAL).
-        if star.chain == .starSalmon, let single = staged.first(where: { !$0.singles.isEmpty }) {
-            throw STARPlanError(STARPlan.defaultRouteSingleEndRefusal(sample: single.name))
+        // No index makes the STAR then salmon route take single-end reads, so they are refused before the index is read. A staged
+        // sheet's layout is known already, and a bundle's is read by listing its files, which measures none of them
+        // (QUANT-INDEX-MESSAGE-BEFORE-SINGLE-END-REFUSAL, RNASEQ-PLAN-SE-REFUSAL-AFTER-INDEX).
+        if star.chain == .starSalmon {
+            var single = staged.first(where: { !$0.singles.isEmpty })?.name
+            if staged.isEmpty {
+                let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("rnaseq-quant-plan-\(UUID().uuidString)", isDirectory: true)
+                defer { try? FileManager.default.removeItem(at: scratch) }
+                single = try await SalmonPlan.firstSingleEndSample(
+                    bundles: bundles.map { URL(fileURLWithPath: $0, isDirectory: true) }, scratch: scratch)
+            }
+            if let single { throw STARPlanError(STARPlan.defaultRouteSingleEndRefusal(sample: single)) }
         }
         // The index is pinned once for every sample, so a missing one is refused before any read is hashed.
         let index = try Self.adoptedIndex(setID: manifest.id, version: star.version, storageRoot: root, star: pins.star, layout: layout)

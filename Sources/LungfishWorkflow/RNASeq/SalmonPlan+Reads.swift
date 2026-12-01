@@ -41,6 +41,18 @@ extension SalmonPlan {
             duplicates: duplicates.words, duplicatesSource: duplicates.source)
     }
 
+    /// The id of the first sample among `bundles` that holds single-end reads, read as the Mac route reads them and with no file
+    /// measured, or nil when each bundle holds pairs only. A chain that takes pairs only asks this before it reads an index, so
+    /// the person is not sent to fetch one first (RNASEQ-PLAN-SE-REFUSAL-AFTER-INDEX).
+    package static func firstSingleEndSample(bundles: [URL], scratch: URL) async throws -> String? {
+        for bundle in bundles {
+            let route = SalmonQuantRoute(storageRoot: scratch, host: RunFitHostFacts(physicalMemoryBytes: 0))
+            let reads = try await route.reads(of: bundle.standardizedFileURL, resolver: ReadSetResolver(materializationDirectory: scratch))
+            if !reads.singles.isEmpty { return reads.id }
+        }
+        return nil
+    }
+
     /// One sample of reads that are in the staging folder already, each named by its absolute path there with the size and
     /// SHA-256 the person's list gives (C6 ruling STAGED). LGE reads none of them, so `duplicates` reads Not recorded and the
     /// instrument is the sample sheet's, never inferred.

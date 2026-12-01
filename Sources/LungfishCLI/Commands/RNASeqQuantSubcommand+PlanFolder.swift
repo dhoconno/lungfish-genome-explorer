@@ -103,6 +103,9 @@ extension RNASeqCommand.QuantSubcommand {
         let pins = try UMIPlanPins(
             executor: image.executor, executorBuild: image.executorBuild, imageManifest: image.pin, toolManifest: image.tools,
             star: .v2_7_11b)
+        // A single-end sample is refused before the index is read, since no index makes the kit's plan take it, and the person is
+        // not sent to fetch an index first (RNASEQ-PLAN-SE-REFUSAL-AFTER-INDEX).
+        for (sample, kit) in samples { try UMIPlan.requirePairs(sample, kit: kit ?? "") }
         // The index is pinned once for every sample, so a missing one is refused before any plan is made.
         let index = try Self.adoptedIndex(setID: manifest.id, version: .v2_7_11b, storageRoot: root, star: pins.star, layout: layout)
         var result = RNASeqQuantPlanJobs(key: index.record.key.folderName, jobs: [], samples: [])
