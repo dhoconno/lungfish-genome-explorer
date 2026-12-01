@@ -130,7 +130,7 @@ The executor of schema 1 refuses every schema 2 plan before any tool starts, tho
 
 ### Reference entries
 
-A `reference` entry pins one file of a reference set ([reference-set.md](reference-set.md)), or one file of an index built from a set, by `sha256` and `size` as every entry does. It also holds `reference`. A `reference` entry may also pin a file that the plan writer made from one file of the set by a named rule, under `made/`, such as the `made/tenx1-mkgtf-3.0.0/genes.gtf` of a STARsolo index (reference-set.md, STAR indexes on Linux). The plan folder holds that file, and the set never does.
+A `reference` entry pins one file of a reference set ([reference-set.md](reference-set.md)), or one file of an index built from a set, by `sha256` and `size` as every entry does. It also holds `reference`. A `reference` entry may also pin a file that the plan writer made from one file of the set by a named rule, under `made/`, such as the `made/tenx1-mkgtf-3.0.0/genes.gtf` of a STARsolo index (reference-set.md, STAR indexes on Linux). The plan folder holds that file, and the set never does. `staging-files.json` names it by its path from the plan folder, such as `made/tenx1-mkgtf-3.0.0/genes.gtf`, so a plan folder that is moved or renamed before the upload still names the file. A Mac file outside the plan folder keeps its full path.
 
 | Key | Meaning |
 | --- | --- |

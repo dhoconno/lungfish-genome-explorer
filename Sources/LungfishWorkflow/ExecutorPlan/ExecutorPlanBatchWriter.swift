@@ -543,7 +543,8 @@ package enum ExecutorPlanBatchWriter {
         for (entry, path) in zip(shared, sharedPaths) {
             // A list the person supplied has no source: LGE never copies its bytes (BIO-NOTHOST-BARCODE Q2). Nor has an
             // index file an earlier run left, which is in the staging folder already.
-            let source = stagedReferences[entry.relativePath] == nil ? first.sources[entry.relativePath]?.path : nil
+            let source = stagedReferences[entry.relativePath] == nil
+                ? first.sources[entry.relativePath].map { sourcePath($0, below: folder) } : nil
             files.append(ExecutorPlanBatchFile(role: entry.role.rawValue, sample: nil, stagingPath: path,
                                                size: entry.size, sha256: entry.sha256, source: source))
         }
@@ -684,6 +685,15 @@ package enum ExecutorPlanBatchWriter {
         try DurableReplace.replace(Data(readme.utf8), named: ExecutorPlanBatchReadme.fileName, in: folder)
         return ExecutorPlanBatch(folder: folder, samples: names, files: files, folders: folders, planTars: tars,
                                  placements: placementWords + indexWords)
+    }
+
+    /// The `source` that `staging-files.json` gives a Mac file. A file inside the submit folder, such as the made GTF that
+    /// `rnaseq index-plan --tenx-filter` writes there after the batch, is named by its path from that folder, so the list still
+    /// names it when the folder is moved or renamed before the upload. Any other file keeps its full path.
+    private static func sourcePath(_ url: URL, below folder: URL) -> String {
+        let inside = folder.standardizedFileURL.path + "/"
+        let path = url.standardizedFileURL.path
+        return path.hasPrefix(inside) ? String(path.dropFirst(inside.count)) : url.path
     }
 
     /// The entries every job of a batch reads from the staging folder's `shared/`, in the order the job wrapper places
