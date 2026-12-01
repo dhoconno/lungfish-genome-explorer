@@ -134,6 +134,8 @@ final class ReferenceSetStageHold: Sendable {
                 return ReferenceSetStageHold(url: url, descriptor: descriptor)
             }
             if descriptor >= 0 { close(descriptor) }
+            // A lock that fails for any reason leaves a stage that nothing sweeps, since the sweep takes the same lock.
+            try? FileManager.default.removeItem(at: url)
         }
         throw ReferenceSetError.invalidRequest("Lungfish could not hold a staging folder in \(folder.path).")
     }
