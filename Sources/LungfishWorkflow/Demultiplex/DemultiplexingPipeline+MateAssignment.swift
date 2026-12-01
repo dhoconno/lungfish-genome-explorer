@@ -147,7 +147,8 @@ struct DemultiplexMatePass {
             let key = Self.matchKey(input)
             guard let index = Self.cursorIndex(for: input, key: key, heads: heads, cursors: cursors) else {
                 throw DemultiplexError.outputParsingFailed(
-                    "cutadapt's outputs do not hold input record \(inputRecords) (\(key)) in input order, so its mate could not be placed"
+                    "cutadapt's outputs do not hold input record \(inputRecords) (\(key)) in input order, so its mate could not be placed. "
+                        + "Repeated read names in the input can cause this. Give each read a unique name and run again."
                 )
             }
             let cursor = cursors[index]
@@ -172,7 +173,8 @@ struct DemultiplexMatePass {
         try Task.checkCancellation()
         if let leftover = cursors.first(where: { $0.head != nil }) {
             throw DemultiplexError.outputParsingFailed(
-                "cutadapt's \(leftover.name) output holds records that the input does not, after \(inputRecords) input records"
+                "cutadapt's \(leftover.name) output holds records that the input does not, after \(inputRecords) input records. "
+                    + "Run it again, and if it stops the same way, check that the input file is complete and that no other program is writing it."
             )
         }
         guard written == inputRecords else {
