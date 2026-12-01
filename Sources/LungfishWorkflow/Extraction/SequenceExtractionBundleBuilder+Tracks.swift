@@ -246,6 +246,11 @@ extension SequenceExtractionBundleBuilder {
         var variantTracks: [VariantTrackInfo] = []
         var copyFailed: [AnnotationDatabase.LeftOutTrack] = []
         for (trackIndex, sourceTrack) in request.sourceVariantTracks.enumerated() {
+            let sanitizedTrackID = BundleBuildHelpers.sanitizedFilename(sourceTrack.id)
+            let trackID = sanitizedTrackID.isEmpty ? UUID().uuidString : sanitizedTrackID
+            let dbFilename = "variants_\(trackIndex)_\(trackID).db"
+            // The copy creates this file before it fills it, so a copy that fails leaves it partial (EXTRACT-VARIANT-PARTIAL-DB-LISTED).
+            let dbURL = variantsDir.appendingPathComponent(dbFilename)
             do {
                 let sourceDB = try VariantDatabase(url: sourceTrack.databaseURL)
                 let chromosomeAliases = Self.variantChromosomeAliases(
@@ -254,11 +259,6 @@ extension SequenceExtractionBundleBuilder {
                     variantChromosomes: sourceDB.allChromosomes(),
                     variantChromosomeMaxPositions: sourceDB.chromosomeMaxPositions()
                 )
-                let sanitizedTrackID = BundleBuildHelpers.sanitizedFilename(sourceTrack.id)
-                let trackID = sanitizedTrackID.isEmpty ? UUID().uuidString : sanitizedTrackID
-                let dbFilename = "variants_\(trackIndex)_\(trackID).db"
-                let dbURL = variantsDir.appendingPathComponent(dbFilename)
-
                 let variantCount = try sourceDB.extractRegion(
                     chromosome: result.chromosome,
                     chromosomeAliases: chromosomeAliases,
@@ -289,6 +289,7 @@ extension SequenceExtractionBundleBuilder {
                 trackLogger.info("buildBundle: Extracted \(variantCount) variants for track \(sourceTrack.id)")
             } catch {
                 trackLogger.warning("buildBundle: Variant extraction failed for track \(sourceTrack.id, privacy: .public) (non-fatal): \(error.localizedDescription)")
+                try? fileManager.removeItem(at: dbURL)
                 // A variant database a newer version of Lungfish made is refused by the reader, so the words say to update.
                 copyFailed.append(AnnotationDatabase.LeftOutTrack(
                     id: sourceTrack.id, name: sourceTrack.name,
