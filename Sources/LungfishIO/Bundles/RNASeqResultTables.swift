@@ -146,6 +146,15 @@ public struct RNASeqGeneRecord: Equatable, Sendable {
         return Data((lines.joined(separator: "\n") + "\n").utf8)
     }
 
+    /// The whole number that a length cell holds however it is written, such as `12`, `12.0` or `1e3`, and nil for any other text,
+    /// `12.5`, `nan`, `0x10` and a word among it (RNASEQ-GENES-LENGTH-WHOLE-NUMBER-WORDS).
+    static func wholeNumber(_ text: String) -> Int? {
+        if let whole = Int(text) { return whole }
+        guard text.range(of: #"^[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?$"#, options: .regularExpression) != nil,
+              let value = Double(text), value.isFinite, value == value.rounded(.towardZero) else { return nil }
+        return Int(exactly: value)
+    }
+
     public static func records(tsv data: Data, path: String) throws -> [RNASeqGeneRecord] {
         let table = try RNASeqTSV.parse(data, path: path)
         guard table.header.contains("gene_id") else { throw RNASeqResultError.invalidTable(path: path, reason: "it has no gene_id column") }
@@ -155,7 +164,7 @@ public struct RNASeqGeneRecord: Equatable, Sendable {
                 throw RNASeqResultError.invalidTable(path: path, reason: "line \(index + 2) holds \"\(flag ?? "")\" in not_host, which is neither true nor false")
             }
             let lengthText = table.value(row, "length")
-            let length = lengthText.flatMap { Int($0) }
+            let length = lengthText.flatMap(Self.wholeNumber)
             if let lengthText, length == nil {
                 throw RNASeqResultError.invalidTable(path: path, reason: "line \(index + 2) holds \"\(lengthText)\" in length, which is not a whole number")
             }
