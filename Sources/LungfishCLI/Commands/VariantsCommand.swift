@@ -1230,7 +1230,7 @@ extension VariantsCommand {
             ].filter { $0.0 }.map { $0.1 }
             guard !typed.isEmpty else { return }
             throw ValidationError(
-                "Only --caller ivar reads \(typed.joined(separator: ", ")). "
+                "Only --caller ivar takes \(typed.joined(separator: ", ")). "
                     + "\(caller.displayName) does not, so remove \(typed.count == 1 ? "it" : "them") or choose --caller ivar.")
         }
 
