@@ -375,8 +375,11 @@ extension ViewerViewController {
             if session.changedBeforeApply { keepViewMemory() }
             return
         }
-        // The view the visit starts from, with the list's rows as its own refresh left them (VS S3).
+        // The view the visit starts from, with the list's rows as its own refresh left them (VS S3). A reload of the
+        // bundle on show carries the picked row into this open, so the start holds the row the list opens on by itself
+        // and that pick is still a person's pick when the visit ends (REF-RELOAD-OPENING).
         session.start = settledView
+        session.start.viewport?.table.selectedIdentities = viewMemoryViewport?.viewMemoryOwnSelection ?? []
         var words: String?
         if case .view(let kept, let keptDataKey, let selectionDropped) = read.kept {
             var loss: ViewMemoryLoss = []
