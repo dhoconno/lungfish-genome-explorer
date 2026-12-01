@@ -230,4 +230,18 @@ final class FullLengthONTMHCCheckpointIntactTests: XCTestCase {
 
         XCTAssertNil(try fixture.loadCheckpoint(), "the output exists now, so the sample holds another run's file")
     }
+
+    /// A fingerprint saved before `absentAtSave` existed decodes with no absence, and a present output writes no such key,
+    /// so a checkpoint whose outputs all exist keeps the bytes it had before (CKPT-ABSENT-OUTPUT-NEVER-REUSED).
+    func testAFingerprintSavedBeforeTheAbsenceFieldDecodesAndAPresentOutputWritesNoNewKey() throws {
+        let older = Data(#"{"fileSizeBytes":3,"relativePath":"S1/clusters.fasta","sha256":"ab"}"#.utf8)
+        let decoded = try JSONDecoder().decode(FullLengthONTMHCSampleOutputFingerprint.self, from: older)
+        XCTAssertNil(decoded.absentAtSave)
+        XCTAssertEqual(decoded.sha256, "ab")
+
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let present = FullLengthONTMHCSampleOutputFingerprint(relativePath: "S1/clusters.fasta", sha256: "ab", fileSizeBytes: 3)
+        XCTAssertEqual(try encoder.encode(present), older, "a present output encodes with the base's keys and bytes")
+    }
 }
