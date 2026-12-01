@@ -481,7 +481,12 @@ package enum ExecutorPlanBatchWriter {
         for entry in emission.plan.entries where entry.role == .reference && entry.reference?.index == nil {
             guard let url = emission.sources[entry.relativePath] else { continue }
             if let inside, url.standardizedFileURL.path.hasPrefix(inside) { continue }
-            let found = try ExecutorPlanSourceFile.measuring(url)
+            let found: ExecutorPlanSourceFile
+            do {
+                found = try ExecutorPlanSourceFile.measuring(url)
+            } catch {
+                throw ExecutorPlanError(field: "entries", reason: "The file \(url.path), which the plan of \(job.submit.sampleName) pins as \(entry.relativePath), is missing or cannot be read. Put the file back or make it readable. If it is gone for good, move the set's folder to the Trash, build the set again and write the plan again.")
+            }
             guard found.sha256 == entry.sha256, found.size == entry.size else {
                 throw ExecutorPlanError(field: "entries", reason: "The file \(url.path) is not the file the plan of \(job.submit.sampleName) pins as \(entry.relativePath). It has the SHA-256 \(found.sha256), and the plan pins \(entry.sha256), so it changed after its set was built. Put the original file back, or move the set's folder to the Trash, build the set again and write the plan again.")
             }
