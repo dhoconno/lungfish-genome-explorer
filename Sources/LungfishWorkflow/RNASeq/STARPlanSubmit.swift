@@ -117,7 +117,19 @@ package enum STARPlanSubmit {
         let disk = fit.map { fit -> Int in
             Int((diskFactor * (fit.diskGiB + fit.diskGiBPerMillionPairs * pairs + plainGiB) / 10).rounded(.up)) * 10
         }
-        return SalmonPlanSubmit.Figures(memoryMiB: memoryMiB ?? memory ?? 0, cpus: made.threads, diskGiB: diskGiB ?? disk ?? 0)
+        // A request under STAR's own peak at the job's pairs, as the fit gives it, is taken with words, as salmon's plan does
+        // (STAR-PLAN-REQUEST-MEMORY-UNDER-FIT). An index of another sparseness has no fit to hold a figure against.
+        var warning: String?
+        if let fit, let asked = memoryMiB, sparse == STARIndexPlan.genomeSAsparseD {
+            let peakMiB = Int64(((fit.peakBytes + fit.peakBytesPerMillionPairs * pairs) / 1_048_576).rounded(.up))
+            if asked < peakMiB {
+                warning = "The job asks for \(asked) MiB of memory, and STAR peaked at "
+                    + "\(peakMiB.formatted(.number.locale(Locale(identifier: "en_US")))) MiB on \(manifest.assembly.name) for reads of "
+                    + "this size, so a node may hold the job. LGE took your figure."
+            }
+        }
+        return SalmonPlanSubmit.Figures(
+            memoryMiB: memoryMiB ?? memory ?? 0, cpus: made.threads, diskGiB: diskGiB ?? disk ?? 0, warning: warning)
     }
 
     /// The job of `made` with `figures`: the frame's job (``SalmonPlanSubmit/job(_:figures:)``), whose staged reads are
