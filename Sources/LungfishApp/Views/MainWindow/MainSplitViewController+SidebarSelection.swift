@@ -8,6 +8,7 @@ import LungfishCore
 import LungfishEsVirituUI
 import LungfishGenotypeUI
 import LungfishIO
+import LungfishNaoMgsUI
 import LungfishWorkflow
 import os.log
 
@@ -162,6 +163,8 @@ extension MainSplitViewController: SidebarSelectionDelegate {
             || viewerController.fastqDatasetController != nil
             || viewerController.assemblyResultController != nil
             || viewerController.activeMappingViewportController != nil
+            || viewerController.installedSurface is NaoMgsSurface
+            || viewerController.phylogeneticTreeViewController != nil
     }
 
     /// Heuristic for whether the current sidebar selection callback was user-initiated.
