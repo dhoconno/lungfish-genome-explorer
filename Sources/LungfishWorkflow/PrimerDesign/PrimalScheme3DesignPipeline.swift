@@ -240,8 +240,8 @@ public struct PrimalScheme3DesignPipeline: Sendable {
         guard !FileManager.default.fileExists(atPath: destination.path) else {
             throw PrimalScheme3DesignError.invalidRequest("The destination already exists.")
         }
-        _ = try Self.arguments(inputs: [request.inputURLs[0]], output: destination,
-                               grouping: request.grouping, options: request.options)
+        _ = try Self.arguments(inputs: [request.inputURLs[0]], output: destination, grouping: request.grouping, options: request.options)
+        try PrimalScheme3DesignError.refuseShortInputs(request.inputURLs, options: request.options)
         if request.options.selectionAlgorithm != .legacy, request.executableURL == nil {
             throw PrimalScheme3DesignError.invalidRequest(
                 "Coverage selection requires an explicit verified native executable: --primalscheme3-path /path/to/primalscheme3")
