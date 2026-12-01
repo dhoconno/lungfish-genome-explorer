@@ -1,4 +1,5 @@
 import Foundation
+import LungfishCore
 
 /// Uses the same pinned installer and readiness checks as Plugin Manager.
 /// Optional tool preparation happens before capturing scientific input snapshots.
@@ -56,7 +57,7 @@ enum PrimerDesignManagedRuntime {
               let requirement = pack.toolRequirements.first(where: { $0.id == toolID }) else {
             throw Unavailable(message: "The selected primer design tool is unavailable.")
         }
-        let lock = try await acquireRunLease(root: root, leaseFallback: root, environment: requirement.environment, progress: progress)
+        let lock = try await acquireRunLease(root: root, leaseFallback: ManagedStorageConfigStore().currentLocation().rootURL, environment: requirement.environment, progress: progress)
         do {
             try Task.checkCancellation()
             await provider.invalidateVisibleStatusesCache()
@@ -71,12 +72,20 @@ enum PrimerDesignManagedRuntime {
         }
     }
 
-    /// The lease a run holds while it uses the environment. It sits in the conda root, beside the installers' lock.
+    /// The lease a run holds while it uses the environment. It sits in the conda root, beside the installers' lock. A read-only root cannot hold it, so it sits in `leaseFallback` then.
     static func acquireRunLease(
         root: URL, leaseFallback: URL, environment: String, progress: Progress?
     ) async throws -> CondaEnvironmentMutationLock {
-        try await CondaEnvironmentMutationLock.acquireCancellable(root: root, environment: environment) { message in
-            progress?(0.04, message)
+        do {
+            return try await CondaEnvironmentMutationLock.acquireCancellable(root: root, environment: environment) { message in
+                progress?(0.04, message)
+            }
+        } catch CondaRootMutationLockError.readOnlyRoot {
+            // Nothing this account runs can change a read-only root, so the lease only has to hold this account's own
+            // runs apart, and it sits in the account's own storage root.
+            return try await CondaEnvironmentMutationLock.acquireCancellable(root: leaseFallback, environment: environment) { message in
+                progress?(0.04, message)
+            }
         }
     }
 
