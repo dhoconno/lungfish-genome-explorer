@@ -1058,12 +1058,18 @@ public class AppDelegate: NSObject, NSApplicationDelegate,
     /// before allowing AppKit to run the synchronous writer-lease cleanup hook.
     /// It returns `false` when a genotype edit is still unsaved and the person chose not to quit.
     private func cancelAndAwaitProjectTasksForTermination() async -> Bool {
+        // The annotation edits get their wait first, so the sheet asks only about an edit that did not save. Nothing is
+        // cancelled until the person has agreed to quit, so Don't Quit leaves the opens and loads going
+        // (QUIT-GENOTYPE-SHEET-CANCELS-OPENS-FIRST).
+        await ProjectTaskTerminationRegistry.waitForAnnotationEdits()
+        guard await GenotypeEditQuitConfirmation.mayQuit(
+            stoppedSentence: quitStoppedSentence, hostProvider: { self.windowForGenotypeQuitSheet() })
+        else { return false }
         for controller in mainWindowControllers {
             controller.mainSplitViewController?.invalidateDisplayRequest()
         }
-        await ProjectTaskTerminationRegistry.cancelAndWait()
-        return await GenotypeEditQuitConfirmation.mayQuit(
-            stoppedSentence: quitStoppedSentence, hostProvider: { self.windowForGenotypeQuitSheet() })
+        await ProjectTaskTerminationRegistry.cancelTasksAndWait()
+        return true
     }
 
     private func prepareForManualHaplotypeTermination(

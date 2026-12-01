@@ -25,7 +25,9 @@ enum ProjectTaskTerminationRegistry {
         return task
     }
 
-    static func cancelAndWait() async {
+    /// Quit calls this only after the person has agreed to quit, so Don't Quit leaves the opens and loads going
+    /// (QUIT-GENOTYPE-SHEET-CANCELS-OPENS-FIRST).
+    static func cancelTasksAndWait() async {
         // Work may enqueue another project operation before observing its
         // cancellation. Drain that work too before allowing process teardown.
         while !tasks.isEmpty {
@@ -33,8 +35,16 @@ enum ProjectTaskTerminationRegistry {
             pending.forEach { $0.cancel() }
             for task in pending { await task.value }
         }
+    }
+
+    static func waitForAnnotationEdits() async {
         // An annotation edit renames its pair of files away from the main thread, so Quit
         // waits for the edits that are saving, up to a deadline (2.11 S35).
         await GenotypeResultViewController.waitForAnnotationEditsToSave(timeout: annotationSaveTimeout)
+    }
+
+    static func cancelAndWait() async {
+        await cancelTasksAndWait()
+        await waitForAnnotationEdits()
     }
 }
