@@ -18,9 +18,10 @@ extension PrimalScheme3DesignError {
     /// Refuses, before the managed tool is prepared or run, a design with an input shorter than the minimum amplicon
     /// span. No amplicon fits in such an input, so the tool stopped on it with its whole stderr and no input named.
     /// The check needs explicit bounds, which the CLI and the app always send, since only then the minimum is a span
-    /// on the reference. An input that cannot be read here is left to the run, which reports it.
+    /// on the reference. It covers the default selection, where the stop was seen, and leaves coverage and allele
+    /// selection to their own checks. An input that cannot be read here is left to the run, which reports it.
     static func refuseShortInputs(_ inputs: [URL], options: PrimalScheme3DesignOptions) throws {
-        guard options.ampliconSizeMetric == "reference-span" else { return }
+        guard options.ampliconSizeMetric == "reference-span", options.selectionAlgorithm == .legacy else { return }
         let minimum = options.ampliconSizeMinimum
         var short: [String] = []
         for url in inputs {
