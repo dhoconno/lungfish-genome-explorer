@@ -59,6 +59,7 @@ final class RNASeqQualitySubcommandTests: XCTestCase {
         let discussion = RNASeqQualitySubcommand.configuration.discussion
         XCTAssertTrue(discussion.contains("The globin share reads Not recorded, since LGE names no globin genes yet."), discussion)
         XCTAssertTrue(discussion.contains("on the features that the manifest does not list under notHost"), discussion)
+        XCTAssertTrue(discussion.contains("and the shares on annotated rRNA genes and not-host features."), discussion)
         XCTAssertFalse(discussion.contains("host genes only"), discussion)
         XCTAssertFalse(discussion.contains("not-host features and globin genes"), discussion)
     }

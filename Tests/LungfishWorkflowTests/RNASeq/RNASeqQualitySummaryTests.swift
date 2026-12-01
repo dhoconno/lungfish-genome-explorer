@@ -133,6 +133,16 @@ final class RNASeqQualitySummaryTests: RNASeqExportTestCase {
         XCTAssertEqual(try RNASeqQualitySummary.read(resultAt: url).samples[0].notHostPercent, "no extra sequences")
     }
 
+    /// The rRNA share counts reads on annotated rRNA genes only, and the line the text form prints over the table says so
+    /// (RNASEQ-QUALITY-RRNA-SHARE-LABEL).
+    func testTheCaptionSaysTheRRNAShareIsTheShareOnAnnotatedRRNAGenesOnly() throws {
+        let summary = try RNASeqQualitySummary.read(resultAt: try make(.init(name: "plain", samples: ["S1"])))
+        XCTAssertEqual(
+            summary.caption,
+            "Quality of \(summary.name), with each share on the column sum of \(summary.countTable) in "
+                + "\(RNASeqQualitySummary.unitWords(summary.unit)). The rRNA share is the share on annotated rRNA genes only.")
+    }
+
     /// The writer sums the transcripts of a gene in doubles, so a printed cell can carry the noise of that sum
     /// (5.7379999999999995 for the 5.738 that salmon measured). `counted` is the sum of the printed cells rounded to
     /// 6 decimals, without trailing zeros, and it is the library size when the result has no quality table.

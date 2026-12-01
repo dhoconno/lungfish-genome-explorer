@@ -84,7 +84,7 @@ final class RNASeqBulkQualityTests: XCTestCase {
         }
         XCTAssertEqual(quality.samples.columns.map { RNASeqBulkQuality.columnTitles[$0] ?? "<none>" }, [
             "Sample", "Library size", "Library size from", "Mapping rate (%)", "Library type", "Counted",
-            "On rRNA genes (%)", "On extra sequences (%)", "On globin genes (%)",
+            "On annotated rRNA genes (%)", "On extra sequences (%)", "On globin genes (%)",
         ])
         XCTAssertEqual(quality.notes.count, 3, "the rule of each share, as the CLI's record states it")
         XCTAssertEqual(
