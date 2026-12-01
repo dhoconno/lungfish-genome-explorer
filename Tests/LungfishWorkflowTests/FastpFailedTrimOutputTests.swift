@@ -107,4 +107,22 @@ final class FastpFailedTrimOutputTests: XCTestCase {
         let leftovers = try FileManager.default.contentsOfDirectory(atPath: root.path).filter { $0.hasPrefix(".fastp-pairs-") }
         XCTAssertEqual(leftovers, [], "the scratch folder goes too")
     }
+
+    /// A file the person already had at the output path (the CLI's --force) is not this run's to remove. A single-end fastp
+    /// that fails before it opens its output left it at the base, and the lane's cleanup must leave it too.
+    func testAFailedSingleEndTrimKeepsAnOutputThePersonAlreadyHad() async throws {
+        let input = try writeReads("reads.fastq")
+        let output = root.appendingPathComponent("trimmed.fastq")
+        try "an earlier result\n".write(to: output, atomically: true, encoding: .utf8)
+        let failing: FastpPairedRunner.Executor = { _, _ in
+            NativeToolResult(exitCode: 1, stdout: "", stderr: "fastp: invalid option", arguments: ["fastp"])
+        }
+
+        do {
+            _ = try await run(input, output: output, plan: .singleEnd, execute: failing)
+            XCTFail("a fastp that exits 1 must fail the trim")
+        } catch is FastpPairedRunError {
+        }
+        XCTAssertEqual(try String(contentsOf: output, encoding: .utf8), "an earlier result\n")
+    }
 }
