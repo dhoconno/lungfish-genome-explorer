@@ -151,9 +151,9 @@ final class FASTQDrawerCloseSheetOKClosesWindowTests: XCTestCase {
     }
 
     /// CSA-CLOSE-TEST-REFRESH-ROUTE-NO-CASE (backlog-zero lane X7-6, tsv:223). The selected dataset is shown again through
-    /// `displayFASTQDataset` while the close sheet shows. The show clears the old dashboard first and so reaches the
-    /// drawer's keep step by the teardown, and the case above reaches it by the refresh the show ends with. One OK still
-    /// closes the window, with no second sheet.
+    /// `displayFASTQDataset` while the close sheet shows. The show clears the old dashboard first, so the drawer's keep
+    /// step runs from the teardown, where the case above calls the refresh by hand. One OK still closes the window, with
+    /// no second sheet.
     func testOneOKClosesTheWindowWhenTheDatasetWasShownAgainWhileTheCloseSheetShowed() async throws {
         try await assertOneOKClosesTheWindow(typing: .ended, removal: .shownAgainWhileTheSheetShows)
     }
