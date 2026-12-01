@@ -58,6 +58,40 @@ final class BuildDbTaxTriageLooseMatchTests: XCTestCase {
         XCTAssertNil(other.primaryAccession, "the other row has no reference of its own, so it takes none from the species row")
     }
 
+    /// Red before the X2-2 fold-in. The count pass recomputed the groups with sharing on, so a row that the tax-ID
+    /// route linked to its own reference ACC3 still counted the species row's ACC1 and ACC2, 10 reads in all.
+    func testTaxIDLinkedRowCountsItsOwnReferenceAndNotTheLooseMatchList() throws {
+        let result = try stage(gcfmap: [
+            ("ACC1", "Human mastadenovirus C"), ("ACC2", "Human mastadenovirus C"), ("ACC3", "Mastadenovirus hominis"),
+        ])
+        try FileManager.default.createDirectory(at: result.appendingPathComponent("map"), withIntermediateDirectories: true)
+        try Self.write([
+            ["Acc", "Assembly", "Organism_Name", "Description", "Mapped_Value"],
+            ["ACC1", "GCF_000000000.1", "Human mastadenovirus C", "segment", "129951"],
+            ["ACC2", "GCF_000000000.1", "Human mastadenovirus C", "segment", "129951"],
+            ["ACC3", "GCF_000000000.1", "Mastadenovirus hominis", "segment", "10508"],
+        ], to: result.appendingPathComponent("map/\(Self.sample).merged.taxid.tsv"))
+        let report = result.appendingPathComponent("report/\(Self.sample).odr.txt")
+        try Self.write([
+            ["Detected Organism", "Specimen ID", "# Reads Aligned", "Taxonomic ID #", "Status", "Breadth %", "TASS Score", "TASS Threshold"],
+            ["Human mastadenovirus C", Self.sample, "5", "129951", "established", "1.0", "90", "70"],
+            ["Human mastadenovirus", Self.sample, "5", "10508", "established", "1.0", "90", "70"],
+        ], to: report)
+
+        let parsed = try Subcommand.parse([result.path]).parseOrganismReports(at: [report], resultURL: result)
+        let lists = Subcommand.organismAccessions(rows: parsed.rows, accessionMap: parsed.accessionMap)
+        let other = try XCTUnwrap(parsed.rows.first { $0.organism == "Human mastadenovirus" })
+        XCTAssertEqual(other.primaryAccession, "ACC3", "the tax-ID route links the row to its own reference")
+        XCTAssertEqual(lists(Self.sample, "ACC3"), ["ACC3"], "the row counts its own reference, not the species row's list")
+        let reads = ["ACC1": 4, "ACC2": 1, "ACC3": 2]
+        var counted = 0
+        for row in parsed.rows {
+            guard let primary = row.primaryAccession else { continue }
+            counted += lists(Self.sample, primary).reduce(0) { $0 + (reads[$1] ?? 0) }
+        }
+        XCTAssertEqual(counted, 7, "the 5 reads of the species row and the 2 on ACC3 count once each")
+    }
+
     /// Green at the base too. A genus row of a Kraken top report counts its clade, which holds its species' reads, so
     /// it keeps the species' list (TT-m2 BIO review, check 2).
     func testTopReportGenusRowKeepsItsSpeciesList() throws {
