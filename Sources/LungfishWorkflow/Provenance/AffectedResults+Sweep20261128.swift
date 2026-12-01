@@ -22,20 +22,32 @@ extension AffectedResults.RecordName {
 extension AffectedResults {
     /// The rows of the S1 fixes from the sweep of 2026-11-28 on (lanes L11, AFF and AFF2), and the TaxTriage control row that
     /// Preview 2026.11.1 lacked. Stable 2026.11.21 (15190) lacks the nf-core fix, which Preview 2026.11.22 (15276) holds, and
-    /// Preview 2026.11.23 (15288) lacks the fix of every other row here.
-    /// GENEIOUS-NAME-SPACE-ANNOTATIONS-UNSHOWN has no row (L11 row 1, MOVE TO LEAVE), and TRANSLATION-FRAME-WINDOW-START
-    /// moved a label and wrote no result, so it has none either.
+    /// Preview 2026.11.23 (15288) lacks the fix of every other row here. The Geneious name-space row ends at 15190 too
+    /// (lane X5-3). TRANSLATION-FRAME-WINDOW-START moved a label and wrote no result, so it has no row.
     static let sweep20261128Rows: [AffectedResultRow] = [
         // 8ce9b923e (4367) staged a Viral Recon run's inputs under names that kept their case, so two names that differ only
-        // in capital letters were one copy on a Mac volume (L8-BIO). A Viral Recon result takes its kind from its folder's
-        // tool, so the row holds every such result, and its words start with "If" (L11 finding 1).
+        // in capital letters were one copy on a Mac volume (L8-BIO). Only an input whose path held a space was staged
+        // (`NFCoreLaunchStaging.swift:116-133`), so the words name both, as the 2026.11.22 notes do. A Viral Recon result
+        // takes its kind from its folder's tool, so the row holds every such result, and its words start with "If".
         AffectedResultRow(
             backlogID: "NFCORE-STAGED-COPY-CASE-ONLY-CLASH", kinds: [.viralRecon], firstBuild: 4367, lastBuild: 15190,
-            sentence: "If two input files of this run had names that differ only in capital letters, such as ref.fasta "
-                + "and REF.fasta, the version that ran it could give Viral Recon the contents of one file for both, "
-                + "with no warning.",
+            sentence: "If two input files of this run had names that differ only in capital letters and paths that held "
+                + "a space, such as ref seq.fasta and REF seq.fasta, the version that ran it could give Viral Recon the "
+                + "contents of one file for both, with no warning.",
             whatToDo: "If so, run Viral Recon again with this version, which keeps each file apart.",
             fixCommit: "d8f74d7f6"
+        ),
+        // 60f757373 (1695) wrote a sequence name whole into the GFF3 seqid of a decoded Geneious document, while the bundle
+        // names a sequence by the first word of its FASTA header, so a name with a space lost its features to no view.
+        // 93666a80c (15198) writes one name with underscores into both. The record cannot show the names, so "If".
+        AffectedResultRow(
+            backlogID: "GENEIOUS-NAME-SPACE-ANNOTATIONS-UNSHOWN", kinds: [.geneiousReferenceImport], firstBuild: 1695,
+            lastBuild: 15190,
+            sentence: "If a sequence of this Geneious import had a space in its name, such as HBB region, the version "
+                + "that imported it named the sequence HBB and kept its annotations under the whole name, so no view "
+                + "shows them.",
+            whatToDo: "If so, import the Geneious file again with this version, which names the sequence HBB_region.",
+            fixCommit: "93666a80c"
         ),
         // 60f757373 (1695), the first build of v0.4.0-alpha.6, stored each feature read from a Geneious XML document one base
         // to the right (G1-BIO should-fix 1). Features of a binary sidecar were right, so the words say "can".
