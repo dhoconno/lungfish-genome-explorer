@@ -194,7 +194,7 @@ extension MainSplitViewController {
                     DispatchQueue.main.async { [weak self, weak viewerController] in
                         MainActor.assumeIsolated {
                             viewerController?.hideProgress()
-                            self?.displayReferenceBundleViewportFromSidebar(at: bundleURL)
+                            self?.showImportedVCFBundle(at: bundleURL)
                         }
                     }
 
