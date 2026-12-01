@@ -395,6 +395,17 @@ final class GenBankLocationModelTests: XCTestCase {
         XCTAssertEqual(attributeColumns.filter { $0.contains("_lf_") }, [])
     }
 
+    /// BUNDLE-RELOAD-MIXED-STRAND-PARTS-ONE-STRAND (X1-3 review R5): the database row of the mixed-strand CDS
+    /// `join(complement(2..4),7..9)` reloads each part on its own strand, so it translates RC(2..4) CCG then 7..9 CCT,
+    /// PP, as the record read from GenBank does.
+    @MainActor
+    func testAReloadedMixedStrandCDSKeepsEachPartsStrand() async throws {
+        let url = try writeRecord("join(complement(2..4),7..9)", key: "CDS", qualifiers: ["/codon_start=1"], circular: false)
+        let reloaded = record(from: try await bedFields(of: url)).toAnnotation()
+        XCTAssertEqual(reloaded.intervals.map(\.strand), [.reverse, .forward])
+        XCTAssertEqual(translate(reloaded, from: Self.linear), "PP")
+    }
+
     // MARK: - Pins: plain passes at the base, moved by no lane
 
     /// Rounds 3 and 4 of lane STR swapped the first pair. The GFF3 writer keeps the stored order.
