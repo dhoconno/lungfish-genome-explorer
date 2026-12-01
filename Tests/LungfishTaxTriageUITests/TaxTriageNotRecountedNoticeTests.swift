@@ -77,6 +77,38 @@ final class TaxTriageNotRecountedNoticeTests: XCTestCase {
         XCTAssertFalse(plainSummary.contains("could not recount"), plainSummary)
     }
 
+    /// TT-NOT-RECOUNTED-NOT-ARRAY. A value that is not a JSON array of names, such as a comma list, a lone name, an object
+    /// or an array of numbers, still says that some samples were not recounted, with no names. The strip stayed shut and
+    /// the rows showed as current. An empty array names no sample, so it adds no line.
+    func testViewerSaysSomeSamplesWereNotRecountedWhenTheValueIsNotAnArrayOfNames() throws {
+        for value in ["SRR1,SRR2", "SRR1", "\"SRR1\"", "{\"sample\":\"SRR1\"}", "[1,2]", "null"] {
+            let fixture = try Fixture(notRecounted: value)
+            defer { fixture.cleanUp() }
+            let vc = fixture.makeController()
+
+            XCTAssertEqual(vc.testControlsNotRecordedNoticeWords, Self.someSamplesWords, "the value \(value)")
+        }
+        let none = try Fixture(notRecounted: "[]")
+        defer { none.cleanUp() }
+        XCTAssertNil(none.makeController().testControlsNotRecordedNoticeWords, "an empty array names no sample")
+    }
+
+    /// The same line reaches Copy Summary and the Inspector's Operation Details, which read ``notRecountedNoticeWords``.
+    func testCopySummaryAndTheInspectorSaySomeSamplesWereNotRecountedForAnOddValue() throws {
+        let fixture = try Fixture(notRecounted: "SRR1,SRR2")
+        defer { fixture.cleanUp() }
+        let vc = fixture.makeController()
+
+        XCTAssertEqual(vc.notRecountedNoticeWords, Self.someSamplesWords)
+        let summary = try XCTUnwrap(vc.summaryTextForCopy())
+        XCTAssertTrue(summary.contains(Self.someSamplesWords), summary)
+    }
+
+    private static let someSamplesWords =
+        "Lungfish could not recount some samples because their reports are missing from this result. "
+        + "Their counts are from an earlier build of this result, whose counting rules this version has changed. "
+        + "To recount them, import the original TaxTriage run folder again, if you still have it."
+
     // MARK: - Helpers
 
     private struct Fixture {
