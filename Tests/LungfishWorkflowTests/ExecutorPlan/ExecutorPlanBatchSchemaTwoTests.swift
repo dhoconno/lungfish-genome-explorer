@@ -559,4 +559,27 @@ final class ExecutorPlanBatchSchemaTwoTests: XCTestCase {
             }
         }
     }
+
+    /// EXECUTOR-README-STAGED-READS-WORDS. A schema 2 job whose reads are in the staging folder already has no Mac file for them,
+    /// and `staging-files.json` lists them with no source, so the README no longer says that every file other than the image and
+    /// a supplied list has one. It names the reads with the image and says they are in the staging folder. A batch with its reads
+    /// on this Mac keeps its sentence.
+    func testTheReadmeOfASchemaTwoBatchWithStagedReadsSaysTheReadsHaveNoSource() throws {
+        func flat(_ text: String) -> String { text.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+        let every = "Each file other than the image and a barcode list you supplied also has a source, the file on the Mac to copy or link."
+        let staged = ExecutorPlanBatchJob(
+            emission: try emission(), submit: ExecutorPlanSubmitValues(sampleName: "S", requestDiskGiB: 30, requestMemoryMiB: 40_960, requestCpus: 8),
+            stagedPaths: ["\(Self.staging)/input/S_R1.fastq"])
+        let folder = root.appendingPathComponent("staged-reads", isDirectory: true)
+        let batch = try ExecutorPlanBatchWriter.write([staged], image: image, layout: layout, into: folder)
+        XCTAssertNil(batch.files.first { $0.role == "input" }?.source, "a staged read has no Mac file")
+        let readme = flat(try text(folder, "README.txt"))
+        XCTAssertFalse(readme.contains(every), readme)
+        XCTAssertTrue(readme.contains("Each file other than the image, the reads and a barcode list you supplied also has a source, "
+            + "the file on the Mac to copy or link. The reads are in the staging folder already."), readme)
+
+        let plain = try ExecutorPlanBatchWriter.write([try job()], image: image, layout: layout, into: root.appendingPathComponent("plain", isDirectory: true))
+        XCTAssertNotNil(plain.files.first { $0.role == "input" }?.source, "a read on this Mac has its source")
+        XCTAssertTrue(flat(try text(plain.folder, "README.txt")).contains(every), "reads on the Mac keep the sentence")
+    }
 }

@@ -519,8 +519,9 @@ final class STARPlanTests: XCTestCase {
         let readme = flat(try String(contentsOf: folder.appendingPathComponent("README.txt"), encoding: .utf8))
         let every = "Each file other than the image and a barcode list you supplied also has a source"
         XCTAssertFalse(readme.contains(every), readme)
-        XCTAssertTrue(readme.contains("Each file other than the image, a barcode list you supplied and an index file an earlier "
-            + "run left also has a source, the file on the Mac to copy or link."), readme)
+        // The sample's reads are staged too (EXECUTOR-README-STAGED-READS-WORDS), so the sentence names them with the image.
+        XCTAssertTrue(readme.contains("Each file other than the image, the reads, a barcode list you supplied and an index file an "
+            + "earlier run left also has a source, the file on the Mac to copy or link. The reads are in the staging folder already."), readme)
         let plain = ExecutorPlanBatchReadme.schemaTwoText(
             layout: Self.layout, image: imageRecord(of: made).sif, maxJobs: 10, home: [], staged: [], placements: [])
         XCTAssertTrue(flat(plain).contains(every + ", the file on the Mac to copy or link."), plain)
