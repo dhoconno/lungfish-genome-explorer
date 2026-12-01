@@ -1720,7 +1720,8 @@ public struct ViralVariantCallingPipeline: Sendable {
         let isLongReadCaller = request.caller == .medaka || request.caller == .clair3
         let payload = CallerParametersPayload(
             caller: request.caller.rawValue,
-            threads: request.threads,
+            // `lofreq call` has no thread option, so a LoFreq run names the one thread it ran on (LOFREQ-SINGLE-THREAD).
+            threads: request.caller == .lofreq ? 1 : request.threads,
             minimumAlleleFrequency: appliedMinimumAlleleFrequency,
             minimumDepth: appliedMinimumDepth,
             ivarPrimerTrimConfirmed: isIvar ? request.ivarPrimerTrimConfirmed : nil,

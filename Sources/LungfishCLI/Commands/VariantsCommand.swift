@@ -1034,6 +1034,12 @@ extension VariantsCommand {
                     shouldCancel: { Task.isCancelled }
                 )
 
+                if resolvedCaller == .lofreq, globalOptions.effectiveThreads > 1 {
+                    FileHandle.standardError.write(Data(
+                        ("Note: LoFreq calls variants on one thread, whatever --threads says, because lofreq call has no "
+                            + "thread option. The record names one thread.\n").utf8
+                    ))
+                }
                 emitSimpleEvent(event: "stageStart", progress: 0.10, message: "Running caller workflow", caller: resolvedCaller.rawValue, emit: emitEvent)
                 let pipelineResult = try await runtime.runPipeline(request, preflight, context).writingNotesToStandardError()
                 emitSimpleEvent(event: "stageComplete", progress: 0.70, message: "Caller workflow completed", caller: resolvedCaller.rawValue, emit: emitEvent)
@@ -1350,7 +1356,7 @@ extension VariantsCommand {
                 "alignmentTrackID": alignmentTrackID,
                 "caller": caller.rawValue,
                 "outputTrackName": finalTrackName,
-                "threads": String(globalOptions.effectiveThreads),
+                "threads": caller == .lofreq ? "1" : String(globalOptions.effectiveThreads),
                 "minimumAlleleFrequency": minimumAlleleFrequency.map { String($0) } ?? "caller-default",
                 "minimumDepth": minimumDepth.map { String($0) } ?? "caller-default",
                 "ivarPrimerTrimConfirmed": String(ivarPrimerTrimConfirmed),
