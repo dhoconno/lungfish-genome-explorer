@@ -12,7 +12,11 @@ import LungfishPortable
 package enum STARIndexPlan {
     package static let sampleName = "index"
     package static let genomeDirectory = "star-index"
-    package static let logOutput = "star-index/Log.out"
+    /// The log STAR leaves in the genome folder. The prefix of `--outFileNamePrefix` is the genome folder and a slash, so STAR
+    /// 2.7.3a, which writes `<prefix>Log.out`, and STAR 2.7.11b, which writes `Log.out` into the genome folder whatever the
+    /// prefix, both leave the file here. The log and the prefix derive from `genomeDirectory`, so a rename of it alone never
+    /// declares a log that STAR does not write.
+    package static let logOutput = "\(genomeDirectory)/Log.out"
     /// LGE's default `--genomeSAsparseD`, the value of `scripts/repro/rnaseq/gse225770/star.sh`. A request names another
     /// whole number from 1 with `rnaseq index-plan --genomeSAsparseD`, and the key and its folder name hold the value.
     package static let genomeSAsparseD = 2
@@ -92,7 +96,7 @@ package enum STARIndexPlan {
                 "--sjdbGTFfile", gtfPath, "--sjdbOverhang", "\(sjdbOverhang)", "--runThreadN", "\(threads)",
                 "--genomeSAindexNbases", "\(nbases)",
                 "--limitGenomeGenerateRAM", "32000000000", "--genomeSAsparseD", "\(sparse)",
-                "--outFileNamePrefix", "star-index/"],
+                "--outFileNamePrefix", "\(genomeDirectory)/"],
             deadlineSeconds: deadline, inputs: fasta + [gtfPath], outputs: staged + [logOutput], outputPolicy: policy))
         let used = [pins.star] + (steps.count > 1 ? [pins.decompressor] : [])
         let plan = ExecutionPlan(
