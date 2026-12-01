@@ -66,11 +66,15 @@ public enum DemultiplexChanceWords {
     /// The title of the Inspector's Warnings row that shows the recorded line.
     public static let recordedLineTitle = "Check for chance matches"
 
-    /// The floor's line a record's `chanceFloor` block keeps, or nil for a record that keeps none, such as one of a route
-    /// with no floor or of a run before the block kept it.
+    /// The floor's line a record's `chanceFloor` block keeps, or nil for a record with no block, such as one of a route with
+    /// no floor. A block of builds 2026.11.7 to 2026.11.24 kept the floor's measures and not the line. A block is written
+    /// only for a run that published a sample the floor passed, so such a record gives the limit its run printed, in the
+    /// words of its null, as the Operations row does for a run that has just finished (DEMUX-DECOY-LINE-OLDER-RECORDS).
     public static func recordedLine(in options: [String: ParameterValue]) -> String? {
-        guard case .dictionary(let floor)? = options["chanceFloor"], case .string(let line)? = floor[recordedLineKey],
-              !line.isEmpty else { return nil }
-        return line
+        guard case .dictionary(let floor)? = options["chanceFloor"] else { return nil }
+        if case .string(let line)? = floor[recordedLineKey], !line.isEmpty { return line }
+        var null = DemultiplexChanceFloor.Null.randomBases
+        if case .string(let raw)? = floor["null"], let named = DemultiplexChanceFloor.Null(rawValue: raw) { null = named }
+        return floorLimit(publishedBarcodes: 1, null: null)
     }
 }
