@@ -559,11 +559,13 @@ extension AnnotationDatabase {
                             }
                             // Build BED12 blocks from sorted intervals. A line that repeats an interval gives one block. A transcript
                             // whose exons name its ID as their Parent has its blocks from them, as on one line, whatever its own
-                            // lines cover (GFF3-MRNA-SPLIT-ID-NO-BLOCKS), and one with no exon children has its lines as its blocks.
+                            // lines cover (GFF3-MRNA-SPLIT-ID-NO-BLOCKS). One with fewer than two distinct exons keeps its lines as
+                            // its blocks, so an exon list that does not cover its parts cannot take its blocks away.
                             let exonChildren = transcriptTypes.contains(feature.featureType) ? (feature.id.flatMap { childrenByParent[$0] } ?? []) : []
                             let exonIntervals: [(start: Int, end: Int)] = exonChildren.map { allFeatures[$0] }
                                 .filter { exonTypes.contains($0.featureType) }.map { (start: $0.start - 1, end: $0.end) }
-                            let sortedIntervals = (exonIntervals.isEmpty ? zip(allStarts, allEnds).map { (start: $0, end: $1) } : exonIntervals)
+                            let exonsGiveBlocks = Set(exonIntervals.map { "\($0.start)-\($0.end)" }).count > 1
+                            let sortedIntervals = (exonsGiveBlocks ? exonIntervals : zip(allStarts, allEnds).map { (start: $0, end: $1) })
                                 .sorted { ($0.start, $0.end) < ($1.start, $1.end) }
                                 .reduce(into: [(start: Int, end: Int)]()) { kept, next in
                                     if kept.last?.start != next.start || kept.last?.end != next.end { kept.append(next) }
