@@ -232,9 +232,10 @@ final class FullLengthONTMHCCheckpointIntactTests: XCTestCase {
     }
 
     /// A fingerprint saved before `absentAtSave` existed decodes with no absence, and a present output writes no such key,
-    /// so a checkpoint whose outputs all exist keeps the bytes it had before (CKPT-ABSENT-OUTPUT-NEVER-REUSED).
+    /// so a checkpoint whose outputs all exist keeps the bytes it had before (CKPT-ABSENT-OUTPUT-NEVER-REUSED). The older bytes
+    /// write the slash as `\/`, as `JSONEncoder` does by default and the checkpoint writer's encoder (`+Checkpoints.swift`) does.
     func testAFingerprintSavedBeforeTheAbsenceFieldDecodesAndAPresentOutputWritesNoNewKey() throws {
-        let older = Data(#"{"fileSizeBytes":3,"relativePath":"S1/clusters.fasta","sha256":"ab"}"#.utf8)
+        let older = Data(#"{"fileSizeBytes":3,"relativePath":"S1\/clusters.fasta","sha256":"ab"}"#.utf8)
         let decoded = try JSONDecoder().decode(FullLengthONTMHCSampleOutputFingerprint.self, from: older)
         XCTAssertNil(decoded.absentAtSave)
         XCTAssertEqual(decoded.sha256, "ab")
