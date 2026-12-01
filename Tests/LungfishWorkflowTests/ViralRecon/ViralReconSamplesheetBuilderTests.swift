@@ -1,4 +1,5 @@
 import XCTest
+import LungfishIO
 @testable import LungfishWorkflow
 
 final class ViralReconSamplesheetBuilderTests: XCTestCase {
@@ -197,6 +198,35 @@ final class ViralReconSamplesheetBuilderTests: XCTestCase {
             sequencingSummaryURL: nil
         )
         XCTAssertNoThrow(try ViralReconSamplesheetBuilder.writeIlluminaSamplesheet(samples: [single], in: temp))
+    }
+
+    // X4-3 review SF-1. A row the run splits is left alone by the early check, and the same file as written is refused
+    // (a pure rule, no I/O). Take the `where !decision.needsSplit` guard out and a bundle row whose name holds a space
+    // would be refused before the run.
+    func testEarlyRowCheckLeavesARowTheRunSplitsAlone() throws {
+        let file = URL(fileURLWithPath: "/reads/patient reads.fastq")
+        let sample = ViralReconSample(
+            sampleName: "patient", sourceBundleURL: file, fastqURLs: [file], barcode: nil, sequencingSummaryURL: nil
+        )
+        func decision(_ handling: FASTQReadLayoutHandling, _ layout: FASTQInputLayout) -> ViralReconReadPairingDecision {
+            ViralReconReadPairingDecision(
+                sampleName: "patient", sourceFASTQURLs: [file], layout: layout, handling: handling, reason: "test"
+            )
+        }
+
+        // The run splits it and names the halves, so neither the space nor the missing .gz is refused.
+        XCTAssertNoThrow(try ViralReconSamplesheetBuilder.refuseRowsViralReconRefuses(
+            in: [sample], decisions: [decision(.splitToR1R2, .strictlyInterleaved)]
+        ))
+        // Sent as written, the same file is refused for its space.
+        XCTAssertThrowsError(try ViralReconSamplesheetBuilder.refuseRowsViralReconRefuses(
+            in: [sample], decisions: [decision(.asSingle, .singleEnd)]
+        )) { error in
+            XCTAssertEqual(
+                error as? ViralReconSamplesheetBuilder.ValidationError,
+                .readFileNameHoldsSpace(sampleName: "patient", file)
+            )
+        }
     }
 
     func testNanoporeSamplesheetStagesFastqPassAndBarcodes() throws {
