@@ -87,6 +87,21 @@ final class SequencerInstrumentTests: XCTestCase {
         XCTAssertEqual(found.summary, "Unknown (instrument id ZZ99999)")
     }
 
+    /// RS-INSTRUMENT-FC-ID (backlog zero lane X5-7). SEQC's BGI runs name a read `FC` and a flow cell id first
+    /// (`FCC0AYTACXX:1:1101:1460:1869`, behind an SRA accession). That first field is no instrument id, so the words name it
+    /// the read name's first field and say it is likely a flow cell.
+    func testAFlowCellIdInTheFirstFieldIsNamedAFlowCellAndNeverAnInstrumentId() throws {
+        let root = try TestTempDirectory.make(prefix: "instrument-fc")
+        defer { TestTempDirectory.cleanup(root) }
+        let url = root.appendingPathComponent("flow-cell.fastq")
+        try Data("@SRR896663.1 FCC0AYTACXX:1:1101:1460:1869 length=100\nACGT\n+\nIIII\n".utf8).write(to: url)
+        let found = try FASTQReadLayoutClassifier.scanMates(in: url).instrument
+        XCTAssertEqual(found.nameForm, .illuminaBeforeCasava18)
+        XCTAssertEqual(found.models, ["Unknown"])
+        XCTAssertFalse(found.summary.contains("instrument id"), found.summary)
+        XCTAssertEqual(found.summary, "Unknown (the read name's first field FCC0AYTACXX, likely a flow cell)")
+    }
+
     /// Review RS-INSTRUMENT, fix SF-3. A lab name such as A1 or D22 states no serial number. The Illumina pattern the
     /// repo already trusts (PlatformInference+Rules.swift) needs three digits, so a short name reads Unknown.
     func testAShortLabNameIsNotTakenForAnInstrumentModel() {
