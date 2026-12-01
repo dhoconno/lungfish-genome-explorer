@@ -89,7 +89,10 @@ OPTIONS:
   --no-optimize-storage   Skip read reordering for storage optimization
   --clumping-tool <clumping-tool>
                           Storage optimization tool: auto, bbtools,
-                          trim-galore, none (default: platform-specific)
+                          trim-galore, none (default: platform-specific).
+                          trim-galore also performs adapter/quality filtering
+                          and may remove short reads and poly-G tails when its
+                          own check finds them
   --format <format>       Output format (values: text, json, tsv; default: text)
   -v, --verbose           Increase output verbosity (can be repeated: -v, -vv,
                           -vvv)

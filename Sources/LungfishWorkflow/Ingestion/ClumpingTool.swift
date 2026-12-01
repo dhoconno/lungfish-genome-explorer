@@ -38,7 +38,7 @@ public enum ClumpingTool: String, Codable, Sendable, CaseIterable {
     /// Notice recorded immediately before a resolved storage-tool invocation.
     public var operationNotice: String? {
         self == .trimGalore
-            ? "Trim Galore --clumpify also performs adapter/quality filtering and may remove short reads."
+            ? "Trim Galore --clumpify also performs adapter/quality filtering and may remove short reads and poly-G tails when its own check finds them."
             : nil
     }
 

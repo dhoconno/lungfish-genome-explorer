@@ -79,7 +79,10 @@ OPTIONS:
   --no-optimize-storage   Skip read reordering for storage optimization
   --clumping-tool <clumping-tool>
                           Storage optimization tool: auto, bbtools,
-                          trim-galore, none (default: platform-specific)
+                          trim-galore, none (default: platform-specific).
+                          trim-galore also performs adapter/quality filtering
+                          and may remove short reads and poly-G tails when its
+                          own check finds them
   --write-plan <folder>   Write a plan folder for a run on a Linux machine to
                           this new folder in place of importing
         The folder holds run.dag, sample.sub, lge-job.sh, logs/, one plan

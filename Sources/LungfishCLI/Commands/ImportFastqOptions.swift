@@ -142,7 +142,7 @@ struct ImportFastqOptions: ParsableArguments {
 
     @Option(
         name: .customLong("clumping-tool"),
-        help: "Storage optimization tool: auto, bbtools, trim-galore, none (default: platform-specific)"
+        help: "Storage optimization tool: auto, bbtools, trim-galore, none (default: platform-specific). trim-galore also performs adapter/quality filtering and may remove short reads and poly-G tails when its own check finds them"
     )
     var clumpingTool: String?
 }
