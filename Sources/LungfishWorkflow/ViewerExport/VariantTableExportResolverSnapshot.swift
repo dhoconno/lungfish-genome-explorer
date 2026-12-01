@@ -339,7 +339,11 @@ package struct VariantTableExportResolverSnapshot: Sendable {
             for (offset, position) in codonPositions.enumerated() {
                 let altIndex = position - siteStart
                 guard altIndex >= 0, altIndex < altChars.count else { continue }
-                altCodonChars[offset] = feature.isReverse
+                // The alternate base turns by the strand of the part that holds it, which in a mixed-strand CDS is not
+                // the feature's (X1-3B review SF3).
+                let partIsReverse = feature.intervals.first(where: { $0.start <= position && position < $0.end })
+                    .map { ($0.strand ?? (feature.isReverse ? .reverse : .forward)) == .reverse } ?? feature.isReverse
+                altCodonChars[offset] = partIsReverse
                     ? Self.complement(altChars[altIndex]) : altChars[altIndex]
             }
 

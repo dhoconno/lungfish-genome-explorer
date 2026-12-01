@@ -454,12 +454,9 @@ extension SequenceViewerView {
                 }) else { continue }
                 guard codonVariant.ref.count == 1,
                       let firstAltBase = codonVariant.alt.split(separator: ",").first?.first else { continue }
-                let orientedBase: Character
-                if context.annotation.strand == .reverse {
-                    orientedBase = complementDNA(firstAltBase)
-                } else {
-                    orientedBase = Character(String(firstAltBase).uppercased())
-                }
+                let partStrand = context.annotation.intervals.first { $0.start <= genomicPos && genomicPos < $0.end }?.strand
+                let orientedBase = (partStrand ?? context.annotation.strand) == .reverse
+                    ? complementDNA(firstAltBase) : Character(String(firstAltBase).uppercased())
                 altCodonChars[codonOffset] = orientedBase
             }
 
@@ -550,7 +547,8 @@ extension SequenceViewerView {
                 let altIndex = genomicPos - siteStart
                 guard altIndex >= 0, altIndex < altChars.count else { continue }
                 var replacement = altChars[altIndex]
-                if context.annotation.strand == .reverse {
+                if (context.annotation.intervals.first(where: { $0.start <= genomicPos && genomicPos < $0.end })?.strand
+                    ?? context.annotation.strand) == .reverse {
                     replacement = complementDNA(replacement)
                 }
                 altCodonChars[codonOffset] = replacement
