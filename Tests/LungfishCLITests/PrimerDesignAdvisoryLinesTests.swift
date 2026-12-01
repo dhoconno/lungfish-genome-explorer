@@ -93,6 +93,20 @@ final class PrimerDesignAdvisoryLinesTests: XCTestCase {
         XCTAssertEqual(PrimerDesignCommand.advisoryLines(analysisURL: folder), [])
     }
 
+    /// X4-8 review SF2. The viewer route of the same row: opening an old scheme shows the dimer warning too, because
+    /// the adapter passes the analysis folder through to the saved log (`PrimerSchemeViewerAdapter.adapt`).
+    func testTheViewerReadsTheDimerWarningOfAnOldSchemeFromItsSavedLog() throws {
+        let folder = try savedAnalysis(engine: .varvamp, warnings: [])
+        try addSavedLog(to: folder, "Result:\t 5/37 dimers could not be resolved\n")
+        let url = folder.appendingPathComponent(PrimerSchemeResultsDocument.storedRelativePath)
+        let document = try JSONDecoder().decode(PrimerSchemeResultsDocument.self, from: Data(contentsOf: url))
+
+        let presentation = try PrimerSchemeViewerAdapter.adapt(document: document, analysisURL: folder)
+
+        let messages = presentation.reviews.flatMap(\.advisories).map(\.message)
+        XCTAssertTrue(messages.contains("varVAMP warning: \(dimerWarning)"), "\(messages)")
+    }
+
     func testOlivarAnalysisWithoutWarningsPrintsNothing() throws {
         let folder = try savedAnalysis(engine: .olivar, warnings: [])
         XCTAssertEqual(PrimerDesignCommand.advisoryLines(analysisURL: folder), [])
