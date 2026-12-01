@@ -107,7 +107,9 @@ extension InspectorViewController {
     func handleAppearanceChanged() {
         inspectorLogger.info("handleAppearanceChanged: Appearance change detected")
 
-        var appearance = viewModel.appearance
+        // Only the height is written here. The rest of the appearance is the stored one, which Settings may have changed
+        // since this Inspector was made (VS-INSP-APPEARANCE-STALE).
+        var appearance = AppSettings.shared.sequenceAppearance
         appearance.trackHeight = CGFloat(viewModel.appearanceSectionViewModel.trackHeight)
         inspectorLogger.info("handleAppearanceChanged: Track height = \(appearance.trackHeight, privacy: .public)")
 
@@ -122,7 +124,7 @@ extension InspectorViewController {
     ///
     /// Updates appearance settings and posts notification.
     func handleQualityOverlayToggled(_ enabled: Bool) {
-        var appearance = viewModel.appearance
+        var appearance = AppSettings.shared.sequenceAppearance // only the overlay is written (VS-INSP-APPEARANCE-STALE)
         appearance.showQualityOverlay = enabled
         AppSettings.shared.sequenceAppearance = appearance
         AppSettings.shared.save()
