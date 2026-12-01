@@ -92,6 +92,14 @@ public struct RNASeqExportJoin: Sendable {
         guard held.count == tables.count, held.allSatisfy({ Set($0.table.rows.map(\.id)) == Set(ids) }) else {
             throw RNASeqExportRefusal("The results do not move the same features into the masked column, so their masked counts cannot share one table.")
         }
+        // The masked rows are labelled with the default table's sample ids, so a masked table that lists its samples in another order
+        // would put each sample's counts under another sample's name (RNASEQ-EXPORT-MASKED-SAMPLE-ORDER).
+        for (index, table) in tables.enumerated() where held[index].table.sampleIDs != table.gene.table.sampleIDs {
+            throw RNASeqExportRefusal(
+                "The masked counts of \(results[index].label) list their samples in another order than its gene counts "
+                    + "(\(held[index].table.sampleIDs.joined(separator: ", ")) against \(table.gene.table.sampleIDs.joined(separator: ", "))), "
+                    + "so a column of counts.masked.tsv could hold another sample's counts. Import the counts again, then export the new result.")
+        }
         let positions = held.map { rowPositions($0.table.rows) }
         let rows = ids.map { id in
             RNASeqCountTable.Row(id: id, counts: held.indices.flatMap { index in positions[index][id].map { held[index].table.rows[$0].counts } ?? [] })
