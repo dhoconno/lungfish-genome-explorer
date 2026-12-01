@@ -13,7 +13,8 @@ final class PrimalScheme3ShortInputTests: XCTestCase {
     ]
 
     private func makeRequest(
-        _ segments: [(name: String, length: Int)], size: Int = 1200, minimum: Int = 1080, maximum: Int = 1320
+        _ segments: [(name: String, length: Int)], size: Int = 1200, minimum: Int = 1080, maximum: Int = 1320,
+        grouping: PrimerAnalysisGrouping = .independent
     ) throws -> PrimalScheme3DesignRequest {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("short-input-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -30,7 +31,7 @@ final class PrimalScheme3ShortInputTests: XCTestCase {
         return PrimalScheme3DesignRequest(
             inputURLs: inputs, destinationURL: root.appendingPathComponent("result.lungfishprimeranalysis"),
             options: .init(ampliconSize: size, poolCount: 2, ampliconSizeMinimum: minimum, ampliconSizeMaximum: maximum),
-            grouping: .independent,
+            grouping: grouping,
             invocation: .init(argv: ["lungfish", "primer", "design"], callerVersion: "test", explicitOptions: [:],
                               runtimeIdentity: .init()),
             expectedInputChecksums: checksums)
@@ -80,5 +81,25 @@ final class PrimalScheme3ShortInputTests: XCTestCase {
             XCTAssertTrue(words.contains("one_short"), words)
         }
         XCTAssertEqual(calls.withLock { $0 }, 1)
+    }
+
+    /// X4-8 review SF3 (ruling Q1). A combined panel with one short input is refused too, and only that input is named.
+    /// Without the refusal the short segment would come out at 0% under a reason (a primer dimer in the shared pool)
+    /// that is false for it, and the person should choose before the run between a panel without that segment and a
+    /// smaller amplicon. This pins the ruling, so a later narrowing to "every input is short" is a red test.
+    func testACombinedPanelWithOneShortInputIsRefusedBeforeTheToolRuns() async throws {
+        let calls = OSAllocatedUnfairLock(initialState: 0)
+        do {
+            _ = try await pipeline(calls: calls).run(
+                request: try makeRequest([("NC_002023.1", 2341), ("NC_002020.1", 890)], grouping: .combined))
+            XCTFail("One of the two segments is shorter than 1,080, so the combined panel must be refused")
+        } catch PrimalScheme3DesignError.invalidRequest(let words) {
+            XCTAssertTrue(words.contains("NC_002020.1"), words)
+            XCTAssertTrue(words.contains(890.formatted()), words)
+            XCTAssertFalse(words.contains("NC_002023.1"), "an input that is long enough is not named: \(words)")
+        } catch {
+            XCTFail("Expected a refusal that names the short input before the run, got \(error)")
+        }
+        XCTAssertEqual(calls.withLock { $0 }, 0, "the tool must not run on a panel that cannot succeed")
     }
 }
