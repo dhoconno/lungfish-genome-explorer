@@ -347,6 +347,8 @@ public enum GeneiousImportScannerError: LocalizedError, Sendable, Equatable {
     /// The export holds nothing the import reads, so it would make no bundle and keep no artifact
     /// (GENEIOUS-EMPTY-IMPORT-EXITS-0). `documentKinds` are the Geneious document classes the scan found.
     case nothingReadable(documentKinds: [String])
+    /// The project folder the import was told to write into is not there (GENEIOUS-MISSING-PROJECT-WORDS).
+    case projectFolderMissing(path: String)
 
     public var errorDescription: String? {
         switch self {
@@ -362,6 +364,8 @@ public enum GeneiousImportScannerError: LocalizedError, Sendable, Equatable {
                 ? "Lungfish found no Geneious documents it can read in this export."
                 : "Lungfish could not read these kinds of Geneious documents: \(kinds.joined(separator: ", "))."
             return "Nothing was imported. \(found) Export the sequences from Geneious as GenBank or FASTA and import that file."
+        case .projectFolderMissing(let path):
+            return "The project folder \(path) does not exist. Create the project first, or give the path of an existing project."
         }
     }
 }

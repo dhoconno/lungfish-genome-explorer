@@ -328,7 +328,11 @@ public struct GeneiousImportCollectionService: Sendable {
     }
 
     private func createProjectTempRunDirectory(projectURL: URL) throws -> URL {
-        try ProjectTempDirectory.create(
+        // GENEIOUS-MISSING-PROJECT-WORDS. A project folder that is not there is missing, not unsafe.
+        guard FileManager.default.fileExists(atPath: projectURL.path) else {
+            throw GeneiousImportScannerError.projectFolderMissing(path: projectURL.path)
+        }
+        return try ProjectTempDirectory.create(
             prefix: "geneious-import-",
             contextURL: projectURL,
             policy: .requireProjectContext
