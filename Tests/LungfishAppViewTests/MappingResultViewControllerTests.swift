@@ -931,6 +931,42 @@ final class MappingResultViewControllerTests: XCTestCase {
         XCTAssertEqual(vc.testSelectedReadGroups, [])
     }
 
+    /// MAPPING-INSPECTOR-SAYS-ALL-WHILE-ROW-FOCUSED. A click on a row of All Alignments shows that row's track in the
+    /// viewer, so the viewport tells the Inspector which track it is, and forgets it when the Inspector names a track.
+    func testSelectingARowTellsTheInspectorItsTrackAndAnInspectorPickForgetsIt() async throws {
+        let vc = MappingResultViewController()
+        _ = vc.view
+        let bundleURL = try makeReferenceBundleWithAlignmentTracks()
+        vc.setAlignmentTrackSummaryBuilderForTesting { bamURL, totalReads in
+            [
+                MappingContigSummary(
+                    contigName: "gamma", contigLength: 100, mappedReads: totalReads,
+                    mappedReadPercent: 100, meanDepth: 1, coverageBreadth: 1,
+                    medianMAPQ: 60, meanIdentity: 1
+                )
+            ]
+        }
+        vc.configureForTesting(result: makeMappingResult(viewerBundleURL: bundleURL))
+        vc.applyEmbeddedReadDisplaySettings([
+            NotificationUserInfoKey.visibleAlignmentTrackID: ""
+        ])
+        try await waitUntil {
+            vc.testContigTableView.displayedRows.filter { $0.contigName == "gamma" }.count == 2
+        }
+
+        var told: [String?] = []
+        vc.onFocusedRowTrackChanged = { told.append($0) }
+        vc.testSelectContig(sampleID: nil, alignmentTrackID: "original-track", named: "gamma")
+        XCTAssertEqual(vc.testVisibleAlignmentTrackID, "original-track")
+        XCTAssertEqual(told, ["original-track"], "the Inspector is told the track of the row the viewer shows")
+
+        vc.applyEmbeddedReadDisplaySettings([
+            NotificationUserInfoKey.visibleAlignmentTrackID: "filtered-track"
+        ])
+        XCTAssertEqual(told.count, 2)
+        XCTAssertNil(told[1], "a track the Inspector names is no focused row")
+    }
+
     func testAllAlignmentsKeepsTrackWhenMetadataHasNoCanonicalSamples() async throws {
         let vc = MappingResultViewController()
         _ = vc.view
