@@ -86,10 +86,7 @@ public struct GeneiousImportCollectionService: Sendable {
         // GENEIOUS-HALF-BUILT-FOLDER. The collection is built in a hidden stage beside its final folder and moved there
         // as the last step, so a throw, a cancel or a kill leaves no folder that looks like an import. The records
         // name the final place, and each file is read where it is staged.
-        let finalURL = try chooseCollectionFolder(sourceURL: sourceURL, projectURL: projectURL, options: options)
-        let collectionURL = finalURL.deletingLastPathComponent()
-            .appendingPathComponent(".\(finalURL.lastPathComponent).building-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: collectionURL, withIntermediateDirectories: false)
+        let (finalURL, collectionURL) = try claimCollectionFolder(sourceURL: sourceURL, projectURL: projectURL, options: options)
         var isPublished = false
         defer { if !isPublished { try? FileManager.default.removeItem(at: collectionURL) } }
         func published(_ url: URL) -> URL { moved(url, from: collectionURL, to: finalURL) }
@@ -350,25 +347,42 @@ public struct GeneiousImportCollectionService: Sendable {
         return sourceURL
     }
 
-    /// The folder the finished collection takes, which no other folder holds yet. It makes only `Geneious Imports`.
-    private func chooseCollectionFolder(
+    /// The folder the finished collection takes, which no other folder holds yet, and the hidden stage it is built in
+    /// until then. The stage has one name for each final name and is made exclusively, so it also claims the name. Of
+    /// two imports that choose one name at once, the one whose stage exists first keeps it, and the other takes the
+    /// next free name (GENEIOUS-CONCURRENT-SAME-NAME). It makes only `Geneious Imports`.
+    private func claimCollectionFolder(
         sourceURL: URL,
         projectURL: URL,
         options: GeneiousImportOptions
-    ) throws -> URL {
+    ) throws -> (finalURL: URL, stageURL: URL) {
         let importsRoot = projectURL.appendingPathComponent("Geneious Imports", isDirectory: true)
         try FileManager.default.createDirectory(at: importsRoot, withIntermediateDirectories: true)
 
         let baseSourceName = options.collectionName ?? Self.defaultCollectionBaseName(for: sourceURL)
         let sanitizedBase = Self.sanitizedBaseName(baseSourceName)
         let collectionBase = "\(sanitizedBase.isEmpty ? "Geneious Export" : sanitizedBase) Geneious Import"
-        var candidate = importsRoot.appendingPathComponent(collectionBase, isDirectory: true)
-        var index = 2
-        while FileManager.default.fileExists(atPath: candidate.path) {
-            candidate = importsRoot.appendingPathComponent("\(collectionBase) \(index)", isDirectory: true)
-            index += 1
+        var number = 1
+        while true {
+            let name = number == 1 ? collectionBase : "\(collectionBase) \(number)"
+            number += 1
+            let finalURL = importsRoot.appendingPathComponent(name, isDirectory: true)
+            guard !FileManager.default.fileExists(atPath: finalURL.path) else { continue }
+            let stageURL = importsRoot.appendingPathComponent(".\(name).building-claim", isDirectory: true)
+            do {
+                try FileManager.default.createDirectory(at: stageURL, withIntermediateDirectories: false)
+            } catch {
+                // The stage is there when another import holds this name. Any other failure stops this import.
+                guard FileManager.default.fileExists(atPath: stageURL.path) else { throw error }
+                continue
+            }
+            // Another import may have moved its stage to this name between the check and the claim.
+            if FileManager.default.fileExists(atPath: finalURL.path) {
+                try? FileManager.default.removeItem(at: stageURL)
+                continue
+            }
+            return (finalURL, stageURL)
         }
-        return candidate
     }
 
     /// Where a file staged under `stageURL` lies once the stage is moved to `finalURL`.
