@@ -858,7 +858,8 @@ public class ReferenceBundleViewportController: NSViewController, SampleMetadata
         if userInfo.keys.contains(NotificationUserInfoKey.visibleAlignmentTrackID as AnyHashable) { onFocusedRowTrackChanged?(nil) }
         // The context is an immutable scientific snapshot. Never leave it
         // installed while any display/scientific filter is being replaced.
-        if applyReadDisplaySettingsToViewer(userInfo) { return } // clears it, unless no filter it holds changed
+        let holdsOrAwaitsContext = embeddedViewerController.alignmentActionContext != nil || embeddedViewerController.alignmentEvidenceCue != nil
+        if applyReadDisplaySettingsToViewer(userInfo), holdsOrAwaitsContext { return } // clears it, unless no filter it holds changed (EVIDENCE-NO-RETRY: a failed hash is built again)
 
         guard currentInput?.kind == .mappingResult else {
             if let row = currentSelectedSequence(),
