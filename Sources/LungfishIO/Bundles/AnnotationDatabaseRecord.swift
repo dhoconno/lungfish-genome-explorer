@@ -140,14 +140,18 @@ extension AnnotationDatabaseRecord {
 
         // A GenBank row whose location text names the same spans as its blocks reloads its parts in the order the reader
         // stored them, so it reads as the record did (docs/formats/genbank-locations.md, "The annotation database"). A
-        // row whose blocks were clipped, or whose text the reader refuses alone, keeps ascending blocks.
+        // row whose blocks were clipped, or whose text the reader refuses alone, keeps ascending blocks. A part on another
+        // strand than the row's, as in a mixed-strand CDS whose row says ".", keeps its own strand
+        // (BUNDLE-RELOAD-MIXED-STRAND-PARTS-ONE-STRAND).
         var fivePrimeIndex: Int?
         if intervals.count > 1,
            let text = qualifiers[GenBankReader.rawLocationQualifierKey]?.firstValue?.filter({ !$0.isWhitespace }),
            let stored = try? GenBankReader.parseLocation(text, lineNumber: 0).0,
            stored.sorted(by: { ($0.start, $0.end) < ($1.start, $1.end) }).map({ [$0.start, $0.end] })
                == intervals.map({ [$0.start, $0.end] }) {
-            intervals = stored.map { AnnotationInterval(start: $0.start, end: $0.end) }
+            intervals = stored.map {
+                AnnotationInterval(start: $0.start, end: $0.end, strand: $0.strand == strandValue ? nil : $0.strand)
+            }
             fivePrimeIndex = text.hasPrefix("complement(") ? intervals.count - 1 : 0
         }
 
