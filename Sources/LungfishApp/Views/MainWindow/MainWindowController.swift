@@ -561,6 +561,11 @@ public class MainWindowController: NSWindowController, NSMenuItemValidation {
             menuItem.title = isInspectorVisible ? "Hide Inspector" : "Show Inspector"
             return true
         }
+        // This controller answers `toggleSidebar:` before AppDelegate, whose tag 1000 arm it stands in for.
+        if action == #selector(toggleSidebar(_:)), let isSidebarVisible = mainSplitViewController?.isSidebarVisible {
+            menuItem.title = isSidebarVisible ? "Hide Sidebar" : "Show Sidebar"
+            return true
+        }
         if action == #selector(makeDrawerTaller(_:)) || action == #selector(makeDrawerShorter(_:)) {
             return mainSplitViewController?.viewerController?.offersDrawerHeightStep(taller: action == #selector(makeDrawerTaller(_:))) == true
         }
