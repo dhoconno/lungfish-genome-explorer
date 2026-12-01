@@ -491,7 +491,9 @@ public struct ViralVariantCallingPipeline: Sendable {
         let codonLeftOut = codonChoice.leftOut
             ?? codonChoice.read.flatMap { exportFailed ? AnnotationDatabase.LeftOutTrack(id: $0.id, name: $0.name) : nil }
         let codonTrack = codonLeftOut == nil ? codonChoice.read?.name : nil
-        var notes = codonLeftOut.map { [Self.codonMergingOffNote($0)] } ?? []
+        // A track the run read that ends left out is a write that failed, and one the reader named is a database it could not read.
+        let codonOffNote = codonLeftOut.map { Self.codonMergingOffNote($0, exportFailed: codonChoice.leftOut == nil) }
+        var notes = codonOffNote.map { [$0] } ?? []
         if let codonTrack, !codonChoice.notRead.isEmpty {
             notes.append(Self.codonTrackNote(read: codonTrack, notRead: codonChoice.notRead))
         }
@@ -508,6 +510,7 @@ public struct ViralVariantCallingPipeline: Sendable {
                 appliedMinimumDepth: effectiveMinimumDepth,
                 plan: plan,
                 codonLeftOut: codonLeftOut,
+                codonOffNote: codonOffNote,
                 codonTrack: codonTrack
             ),
             commandLine: executedCommandLine,
@@ -540,13 +543,16 @@ public struct ViralVariantCallingPipeline: Sendable {
 
     /// The run's words when codon merging was off for a left-out track: the cause, then the effect, then the remedy and
     /// the step to repeat, since the calls of this run stay without codon or amino-acid changes until they are made again.
-    /// A database a newer Lungfish made says to update and not to import again (IVAR-NOTE-NEWER-DB-WORDS).
-    static func codonMergingOffNote(_ track: AnnotationDatabase.LeftOutTrack) -> String {
+    /// A database a newer Lungfish made says to update and not to import again (IVAR-NOTE-NEWER-DB-WORDS). A track whose
+    /// database opened but whose GFF could not be written says so, with a remedy for the disk (IVAR-EXPORT-FAIL-WORDS).
+    static func codonMergingOffNote(_ track: AnnotationDatabase.LeftOutTrack, exportFailed: Bool = false) -> String {
         let newer = track.madeByNewerVersion == true
-        return "Codon merging was off for this run, because the annotation database of \(track.name) "
-            + AnnotationDatabase.LeftOutWords.matter(newer, true) + ". "
-            + "So the calls of this run carry no codon or amino-acid change. "
-            + AnnotationDatabase.LeftOutWords.fix(newer) + " Then call variants again."
+        let cause = exportFailed
+            ? "the annotations of \(track.name) could not be written for iVar"
+            : "the annotation database of \(track.name) " + AnnotationDatabase.LeftOutWords.matter(newer, true)
+        let remedy = exportFailed ? "Check that the disk has free space." : AnnotationDatabase.LeftOutWords.fix(newer)
+        return "Codon merging was off for this run, because \(cause). "
+            + "So the calls of this run carry no codon or amino-acid change. \(remedy) Then call variants again."
     }
 
     /// A post-call `bcftools view -i` filter applied to the raw caller VCF,
@@ -1679,6 +1685,7 @@ public struct ViralVariantCallingPipeline: Sendable {
         appliedMinimumDepth: Int?,
         plan: ViralVariantCallingExecutionPlan,
         codonLeftOut: AnnotationDatabase.LeftOutTrack?,
+        codonOffNote: String?,
         codonTrack: String?
     ) -> String {
         let isIvar = request.caller == .ivar
@@ -1703,7 +1710,7 @@ public struct ViralVariantCallingPipeline: Sendable {
             ploidy: isBcftools ? resolvedPloidy.rawValue : nil,
             ploidyBasis: isBcftools ? resolvedPloidyBasis : nil,
             ivarCodonMerging: codonLeftOut == nil ? nil : "off",
-            ivarCodonMergingOffReason: codonLeftOut.map(Self.codonMergingOffNote),
+            ivarCodonMergingOffReason: codonOffNote,
             leftOutTracks: codonLeftOut.map { [$0.name] },
             ivarCodonTrack: isIvar ? codonTrack : nil
         )
