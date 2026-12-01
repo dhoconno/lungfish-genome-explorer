@@ -66,6 +66,8 @@ package enum STARCountTableReader {
         var genes: [STARGeneCounts.Line] = []
         var seen = Set<String>()
         for (index, text) in lines.enumerated() {
+            // A cancel ends the read at the next chunk of 4096 lines (RNASEQ-ADOPT-CANCEL-BETWEEN-SAMPLES).
+            if index & 0xFFF == 0xFFF { try Task.checkCancellation() }
             let cells = text.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
             guard cells.count == 4 else { throw refuse("line \(index + 1) holds \(cells.count) \(cells.count == 1 ? "column" : "columns"), not 4") }
             let counts = try cells.dropFirst().map { cell -> Int in
@@ -108,6 +110,7 @@ package enum STARCountTableReader {
         var genes: [FeatureCountsTable.Row] = []
         var seen = Set<String>()
         for (index, text) in lines.enumerated().dropFirst(2) {
+            if index & 0xFFF == 0xFFF { try Task.checkCancellation() }
             let cells = text.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
             guard cells.count == header.count else { throw refuse("line \(index + 1) holds \(cells.count) \(cells.count == 1 ? "column" : "columns"), not \(header.count)") }
             guard let count = Int(cells[cells.count - 1]), count >= 0 else {
