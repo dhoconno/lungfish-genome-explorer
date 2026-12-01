@@ -137,6 +137,21 @@ final class RNASeqSoloPlanCommandTests: XCTestCase {
         XCTAssertTrue(staged.contains("\(Self.staging)/batches/solo-index/index/staged/star-index/Genome"), staged)
     }
 
+    /// STAR-INDEX-PLAN-CLI-FILE-LIST-NO-SOURCE-NOTE, red first: the adopted index's file and a staged lane's read have no Mac source,
+    /// so the list says `already in the staging folder` for each, as `import fastq --write-plan` does for an input.
+    func testTheStagedIndexAndReadsAreListedAsAlreadyInTheStagingFolder() async throws {
+        let set = try await setWithAdoptedVariant(), files = try writeImageFiles()
+        let out = root.appendingPathComponent("out/solo-listed")
+        try FileManager.default.createDirectory(at: out.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let lines = try await RNASeqSoloPlanSubcommand.parse(try arguments(set: set, out: out, files: files)).writePlan().lines
+        let (all, note) = (lines.joined(separator: "\n"), "  already in the staging folder")
+        let index = try XCTUnwrap(lines.first { $0.contains("/staged/star-index/Genome") }, all)
+        XCTAssertTrue(index.hasSuffix(note), index)
+        let read = try XCTUnwrap(lines.first { $0.contains("pbmc_L001_R1_001.fastq.gz") }, all)
+        XCTAssertTrue(read.hasSuffix(note), read)
+        XCTAssertFalse(lines.contains { $0.hasPrefix("  ") && $0.contains("  from ") && $0.contains(note) }, all)
+    }
+
     /// `--dry-run` makes every refusal of the run and writes no folder.
     func testTheDryRunWritesNothing() async throws {
         let set = try await setWithAdoptedVariant(), files = try writeImageFiles()

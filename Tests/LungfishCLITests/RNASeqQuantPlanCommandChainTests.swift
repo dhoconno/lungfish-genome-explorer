@@ -297,4 +297,28 @@ final class RNASeqQuantPlanCommandChainTests: XCTestCase {
         XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: out.path).filter { $0.contains(".fastq") }.isEmpty,
                       "a staged read is never copied")
     }
+
+    // MARK: - The file list of a written plan (STAR-INDEX-PLAN-CLI-FILE-LIST-NO-SOURCE-NOTE, backlog-zero lane X6-3)
+
+    /// Red first: a file with no Mac source, the adopted index's file and a staged read, is listed as `already in the staging folder`,
+    /// as `import fastq --write-plan` lists an input, and a file the plan copies from this Mac keeps its `from`.
+    func testAStagedIndexFileAndAStagedReadAreListedAsAlreadyInTheStagingFolder() async throws {
+        let set = try await setWithAdoptedIndex(star: "2.7.3a"), files = try writeImageFiles()
+        let staged = try writeSingleEndFiles()
+        let out = root.appendingPathComponent("out/listed")
+        try FileManager.default.createDirectory(at: out.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let given = ["--set", set.id, "--storage-root", set.storage.path, "--write-plan", out.path, "--staging-folder", Self.staging,
+                     "--executor-manifest", files.executor.path, "--image", files.image.path, "--image-tool-manifest", files.tools.path,
+                     "--quiet", "--chain", "star-2.7.3a-genecounts", "--staged-reads", staged.list.path, "--samplesheet", staged.sheet.path]
+            + Self.figures
+        let lines = try await RNASeqCommand.QuantSubcommand.parse(given).writePlanFolder().lines
+        let (all, note) = (lines.joined(separator: "\n"), "  already in the staging folder")
+        let index = try XCTUnwrap(lines.first { $0.contains("/staged/star-index/Genome") }, all)
+        XCTAssertTrue(index.hasSuffix(note), index)
+        let read = try XCTUnwrap(lines.first { $0.contains("/input/SE1.fastq.gz") }, all)
+        XCTAssertTrue(read.hasSuffix(note), read)
+        let copied = lines.filter { $0.hasPrefix("  ") && $0.contains("  from ") }
+        XCTAssertFalse(copied.isEmpty, "the plan copies the set's own files from this Mac: \(all)")
+        XCTAssertFalse(copied.contains { $0.contains(note) }, "a file with a source says where it comes from: \(copied)")
+    }
 }
