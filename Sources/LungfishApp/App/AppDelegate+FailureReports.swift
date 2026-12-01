@@ -152,7 +152,17 @@ enum AppFailureReports {
     }
 
     static func importGeneiousExport(_ error: any Error) -> FailureReport {
-        FailureReport(
+        // An export that holds only inline sequences is complete, and importing it again fails the same way, so the
+        // step is the one the refusal gives (GENEIOUS-INLINE-REFUSAL-WRONG-NEXT-STEP).
+        if error.localizedDescription.contains("stored inline in this Geneious export") {
+            return FailureReport(
+                failedStep: "Import the Geneious export",
+                whatHappened: "Lungfish found sequences stored inline in this Geneious export, a layout it cannot read yet, so nothing was added to the project.",
+                nextStep: "Export the sequences from Geneious as GenBank and import that file.",
+                underlying: error
+            )
+        }
+        return FailureReport(
             failedStep: "Import the Geneious export",
             whatHappened: "The Geneious export was not added to the project.",
             nextStep: "Open the Operations panel to read the log of this import, check that the file is a complete Geneious export, then import it again.",
