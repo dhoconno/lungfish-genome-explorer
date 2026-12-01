@@ -25,10 +25,13 @@ struct FASTQReadPreviewRecord {
 /// Free function to avoid @MainActor isolation from the enclosing class.
 ///
 /// `scoresArePlaceholders` is true for reads built from sequence counts, which carry a written Q40 that no instrument
-/// measured, so no row shows a Mean Q (`FASTQQualityScoreOrigin`, BIO-QUALITY F3).
+/// measured, so no row shows a Mean Q (`FASTQQualityScoreOrigin`, BIO-QUALITY F3). `datasetHoldsNoScores` is true when the
+/// dataset's statistics say "No quality scores", as for reads made from FASTA with Q2 on every base, so no row shows a Mean Q
+/// there either and its blank cell says so (READ-TABLE-FASTA-MEANQ-RED).
 private func makeFASTQReadPreviewRecords(
     from fastqRecords: [FASTQRecord],
-    scoresArePlaceholders: Bool
+    scoresArePlaceholders: Bool,
+    datasetHoldsNoScores: Bool
 ) -> [FASTQReadPreviewRecord] {
     fastqRecords.enumerated().map { offset, record in
         FASTQReadPreviewRecord(
@@ -38,7 +41,7 @@ private func makeFASTQReadPreviewRecords(
             length: record.length,
             // Per-read Mean Q uses the same error-probability definition as the
             // dataset Mean Q card and seqkit, not an arithmetic Phred average.
-            meanQuality: scoresArePlaceholders || record.quality.isEmpty
+            meanQuality: scoresArePlaceholders || datasetHoldsNoScores || record.quality.isEmpty
                 ? nil : record.quality.errorProbabilityMeanQuality,
             scoresArePlaceholders: scoresArePlaceholders
         )
@@ -1353,6 +1356,7 @@ public final class FASTQDatasetViewController: NSViewController {
         setStatus("Loading read preview...")
 
         let sourceURL = url.standardizedFileURL
+        let datasetHoldsNoScores = statistics.map(FASTQStatisticsDisplayRules.hasNoQualityScores) ?? false
         readPreviewTask = Task.detached(priority: .utility) { [weak self] in
             do {
                 // A file the reader cannot parse yields no reads, as the failed
@@ -1381,7 +1385,8 @@ public final class FASTQDatasetViewController: NSViewController {
 
                 let records = makeFASTQReadPreviewRecords(
                     from: fastqRecords,
-                    scoresArePlaceholders: FASTQQualityScoreOrigin.readsCarryPlaceholderScores(fastqURL: sourceURL)
+                    scoresArePlaceholders: FASTQQualityScoreOrigin.readsCarryPlaceholderScores(fastqURL: sourceURL),
+                    datasetHoldsNoScores: datasetHoldsNoScores
                 )
 
                 DispatchQueue.main.async { [weak self] in
