@@ -15,6 +15,9 @@ extension RNASeqIndexPlanSubcommand {
         var json: String
     }
 
+    /// The file beside the made GTF of a 10x variant that lists the genes the filter rule left out, one id a line.
+    static let genesLeftOutFile = "genes-left-out.txt"
+
     func run() async throws {
         let command = self
         let outcome = await runCancellingOnSIGTERM { () throws -> PlanSummary in try command.writePlan() }
@@ -108,6 +111,9 @@ extension RNASeqIndexPlanSubcommand {
                 let folder = output.appendingPathComponent(file.list.path).deletingLastPathComponent()
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 try DurableReplace.replace(file.bytes, named: "genes.gtf", in: folder)
+                // The ids the rule left out, one a line in the GTF's order, which the summary names (SOLO-TENX-FILTER-SUMMARY-NO-GENE-LIST).
+                try DurableReplace.replace(
+                    Data(file.genesLeftOut.map { $0 + "\n" }.joined().utf8), named: Self.genesLeftOutFile, in: folder)
             }
             try Task.checkCancellation()
         } catch {
@@ -123,11 +129,15 @@ extension RNASeqIndexPlanSubcommand {
             "diskGiB": figures.diskGiB,
         ]
         if let file = made.made {
-            let left = file.genesLeftOut.count
-            lines.append("The 10x filter rule \(file.list.rawValue) left out \(left) gene\(left == 1 ? "" : "s") of derived/genes.gtf, "
-                + "and STAR reads the GTF it made, \(file.list.path) in the plan folder (\(file.size) bytes, SHA-256 \(file.sha256)).")
+            let (left, total) = (file.genesLeftOut.count, file.genesTotal)
+            let listPath = (file.list.path as NSString).deletingLastPathComponent + "/" + Self.genesLeftOutFile
+            lines.append("The 10x filter rule \(file.list.rawValue) left out \(left) of \(total) gene\(total == 1 ? "" : "s") of "
+                + "derived/genes.gtf. Their ids are in \(listPath) in the plan folder, one a line. STAR reads the GTF it made, "
+                + "\(file.list.path) in the plan folder (\(file.size) bytes, SHA-256 \(file.sha256)).")
             facts["tenxFilter"] = file.list.rawValue
             facts["genesLeftOut"] = left
+            facts["genesTotal"] = total
+            facts["genesLeftOutList"] = output.appendingPathComponent(listPath).path
             facts["madeGTF"] = output.appendingPathComponent(file.list.path).path
             facts["madeGTFSHA256"] = file.sha256
         }

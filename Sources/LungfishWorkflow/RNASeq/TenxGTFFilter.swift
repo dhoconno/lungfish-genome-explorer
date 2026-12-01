@@ -74,6 +74,8 @@ package enum TenxGTFFilter {
         package var size: Int64
         /// Each gene id the rule left out, in the order of its first line.
         package var genesLeftOut: [String]
+        /// The count of genes the rule read, each gene id once, the ones it left out and the ones it kept.
+        package var genesTotal: Int = 0
     }
 
     /// Makes the file from the set's `derived/genes.gtf`. A set that keeps none is refused first, through
@@ -161,7 +163,7 @@ package enum TenxGTFFilter {
         let genes = exonsAdded.filter { kept.contains($0) && !exonGenes.contains($0) }
         guard records.isEmpty, genes.isEmpty else { throw refusal(list: list, records: records, genes: genes) }
         return Made(list: list, bytes: output, sha256: PortableDigest.sha256Hex(of: output), size: Int64(output.count),
-                    genesLeftOut: order.filter { !kept.contains($0) })
+                    genesLeftOut: order.filter { !kept.contains($0) }, genesTotal: order.count)
     }
 
     static func refusal(list: List, records: [String], genes: [String]) -> STARIndexError {
