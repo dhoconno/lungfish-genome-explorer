@@ -181,8 +181,15 @@ extension RNASeqCommand.QuantSubcommand {
         // The jobs of a batch ask alike on one genome, so the first job's warning speaks for all of them.
         if let warning = planned.samples.lazy.compactMap({ $0.figures.warning }).first { lines.append("Warning: " + warning) }
         if let rule { lines.append(rule) }
+        // The warnings of the JSON are the summary's own, in its order, so the sheet that runs `--format json` is told what the text
+        // tells (RNASEQ-QUANT-PLAN-JSON-LACKS-WARNINGS).
+        let warnings = lines.compactMap { line -> String? in
+            if line.hasPrefix("Warning: ") { return String(line.dropFirst("Warning: ".count)) }
+            return line == RNASeqQuantPlanOptions.requestDiskUnread ? line : nil
+        }
         let facts: [String: Any] = [
             "setID": manifest.id, "index": key, "output": output.path, "dryRun": options.dryRun, "samples": planned.samples.map(\.name),
+            "warnings": warnings,
             "jobs": planned.samples.map { ["sample": $0.name, "memoryMiB": $0.figures.memoryMiB, "cpus": $0.figures.cpus, "diskGiB": $0.figures.diskGiB] as [String: Any] },
         ]
         let json = try JSONSerialization.data(withJSONObject: facts, options: [.sortedKeys, .withoutEscapingSlashes])
