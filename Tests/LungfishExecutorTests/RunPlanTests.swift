@@ -57,13 +57,16 @@ struct RunPlanFixture {
         ExecutorTestSupport.text(planFolder + "/" + relativePath)
     }
 
-    /// Writes an executable `/bin/sh` script under tools/ and lists it at version 1.0, build t0.
-    mutating func addTool(_ id: String, _ body: String) throws -> PlanToolPin {
-        let path = toolsFolder + "/" + id
+    /// Writes an executable `/bin/sh` script under tools/ and lists it at version 1.0, build t0. A `folder` of its own and
+    /// another `build` list a second program of one id, such as a `pigz` that comes first on the `PATH`.
+    mutating func addTool(_ id: String, _ body: String, build: String = "t0", folder: String? = nil) throws -> PlanToolPin {
+        let home = folder ?? toolsFolder
+        try FileManager.default.createDirectory(atPath: home, withIntermediateDirectories: true)
+        let path = home + "/" + id
         try Self.write("#!/bin/sh\nPATH=/usr/bin:/bin\nexport PATH\n\(body)\n", to: path)
         guard chmod(path, 0o755) == 0 else { throw ExecutorTestSupport.Failure(description: "cannot chmod \(path)") }
-        tools.append(ImageTool(id: id, version: "1.0", build: "t0", path: path, condaPackage: "test-\(id)"))
-        return PlanToolPin(id: id, version: "1.0", build: "t0")
+        tools.append(ImageTool(id: id, version: "1.0", build: build, path: path, condaPackage: "test-\(id)"))
+        return PlanToolPin(id: id, version: "1.0", build: build)
     }
 
     /// Writes the tool manifest and returns its path and the pin a plan names it by. A manifest that lists a BBTools

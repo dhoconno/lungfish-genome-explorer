@@ -21,10 +21,19 @@ final class RunPlanUMICheckTests: XCTestCase {
         var tools: [PlanToolPin]
     }
 
-    /// Read 1 of each pair as given and a Read 2 of the same name. The image's `pigz` is a stand-in that runs gzip.
-    private func folder(read1: [String]) throws -> Folder {
+    /// Read 1 of each pair as given and a Read 2 of the same name. The image's `pigz` is a stand-in that appends `pinned` to
+    /// `logs/pigz.used` and runs gzip. With `gzip` the reads are gzip files, so the check starts its decompressor. With
+    /// `decoy` the manifest lists another `pigz` before it, in a folder of its own, that appends `decoy` and runs gzip too,
+    /// so the first `pigz` on the step's `PATH` is not the pinned one.
+    private func folder(read1: [String], gzip: Bool = false, decoy: Bool = false) throws -> Folder {
         var fixture = try RunPlanFixture()
-        let pigz = try fixture.addTool("pigz", "exec /usr/bin/gzip \"$@\"")
+        let used = "'\(fixture.planFolder)/logs/pigz.used'"
+        let (decoyFolder, pinnedFolder) = (fixture.root + "/decoy", fixture.root + "/pinned")
+        func stand(in name: String) -> String { "printf '%s\\n' \(name) >> \(used)\nexec /usr/bin/gzip \"$@\"" }
+        // The manifest lists its tools by id, so the folder of `count` comes first on the PATH, then the decoy's, then the
+        // pinned pigz's, and the pinned pigz sits in a folder of its own for that reason.
+        if decoy { _ = try fixture.addTool("pigz", stand(in: "decoy"), build: "d0", folder: decoyFolder) }
+        let pigz = try fixture.addTool("pigz", stand(in: "pinned"), folder: decoy ? pinnedFolder : nil)
         let count = try fixture.addTool("count", "mkdir -p out\nprintf 'gene\\t1\\n' > out/counts.tsv")
         var r1 = "", r2 = ""
         for (i, read) in read1.enumerated() {
@@ -33,6 +42,16 @@ final class RunPlanUMICheckTests: XCTestCase {
         }
         try RunPlanFixture.write(r1, to: fixture.planFolder + "/inputs/pair1_R1.fastq")
         try RunPlanFixture.write(r2, to: fixture.planFolder + "/inputs/pair1_R2.fastq")
+        if gzip {
+            // The reader tells a gzip file by its first two bytes, so each file keeps its name.
+            for (index, name) in ["pair1_R1.fastq", "pair1_R2.fastq"].enumerated() {
+                let path = fixture.planFolder + "/inputs/" + name
+                let pid = try ExecutorTestSupport.spawn("/usr/bin/gzip", ["-c", path], folder: fixture.root, name: "gzip\(index)")
+                XCTAssertEqual(ExecutorTestSupport.waitForExit(pid, timeout: 30)?.termination, .exited(code: 0))
+                try FileManager.default.removeItem(atPath: path)
+                try FileManager.default.moveItem(atPath: fixture.root + "/gzip\(index).out", toPath: path)
+            }
+        }
         return Folder(fixture: fixture, tools: [pigz, count])
     }
 
@@ -115,6 +134,26 @@ final class RunPlanUMICheckTests: XCTestCase {
         XCTAssertEqual(report.counts.pairsRead, 1000)
         XCTAssertEqual(report.counts.exact, 950)
         XCTAssertEqual(report.counts.distinctUMIs, 950)
+    }
+
+    /// UMI-CHECK-DECOMPRESSOR-BY-NAME: the check reads gzip through the pinned absolute path of its decompressor. The manifest
+    /// lists another `pigz` first, so a lookup by name on the step's `PATH` starts that one.
+    func testTheCheckReadsThroughThePinnedPigzAndNotThroughTheFirstOneOnThePath() throws {
+        let folder = try folder(read1: Self.reads(exact: 950, near: 0), gzip: true, decoy: true)
+        let run = try run(folder)
+        let record = try XCTUnwrap(run.record, run.stderr)
+        XCTAssertEqual(record.outcome, .succeeded, record.reason ?? run.stderr)
+        let started = folder.fixture.text("logs/pigz.used").split(separator: "\n").map(String.init)
+        XCTAssertFalse(started.isEmpty, "the check started its decompressor")
+        XCTAssertEqual(Set(started), ["pinned"], "the pinned pigz read every file, and the first one on the PATH read none")
+    }
+
+    /// The run record names the decompressor the check read through, by its id, version, build and pinned path.
+    func testTheRunRecordNamesThePinnedDecompressorOfTheCheck() throws {
+        let folder = try folder(read1: Self.reads(exact: 950, near: 0), gzip: true, decoy: true)
+        let record = try XCTUnwrap(try run(folder).record)
+        let pinned = try XCTUnwrap(folder.fixture.tools.last { $0.id == "pigz" })
+        XCTAssertEqual(record.runtimes, [ExecutorToolRecord(id: "pigz", version: "1.0", build: "t0", path: pinned.path)])
     }
 
     /// A warning exits 0, and it shows from the `home` file and not only from standard error.
