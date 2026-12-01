@@ -1712,6 +1712,7 @@ public final class FASTQDatasetViewController: NSViewController {
 
     private func setStatus(_ line: String, isError: Bool = false) {
         statusLabel.stringValue = line
+        statusLabel.toolTip = line  // the one-line label cuts a long line at its tail (DEMUX-CHANCE-LINE-CUT-IN-STATUS)
         statusLabel.textColor = isError ? .lungfishDanger : .tertiaryLabelColor
         if isError {
             // Brief font size emphasis for errors
