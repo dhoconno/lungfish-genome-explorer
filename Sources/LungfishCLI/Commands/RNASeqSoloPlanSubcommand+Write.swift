@@ -61,7 +61,12 @@ extension RNASeqSoloPlanSubcommand {
                 throw error
             }
             lines = ["Wrote the plan folder \(batch.folder.path) for \(batch.samples.count) library(ies) of the set \(manifest.id) on the index \(key)."]
-            for file in batch.files { lines.append("  \(file.size) bytes  \(file.stagingPath)" + (file.source.map { "  from \($0)" } ?? "")) }
+            // A file with no Mac source is already in the staging folder, as `import fastq --write-plan` says of an input
+            // (STAR-INDEX-PLAN-CLI-FILE-LIST-NO-SOURCE-NOTE).
+            for file in batch.files {
+                let where_ = file.source.map { "  from \($0)" } ?? (["input", "reference"].contains(file.role) ? "  already in the staging folder" : "")
+                lines.append("  \(file.size) bytes  \(file.stagingPath)" + where_)
+            }
             for job in samples {
                 lines.append("The job of \(job.name) asks for \(job.figures.memoryMiB) MiB of memory, \(job.figures.cpus) CPUs and \(job.figures.diskGiB) GiB of disk.")
             }
