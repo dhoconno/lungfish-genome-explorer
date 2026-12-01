@@ -496,4 +496,34 @@ final class ExecutorPlanBatchSchemaTwoTests: XCTestCase {
         XCTAssertThrowsError(try ExecutorPlanBatchWriter.write([elsewhere], image: image, layout: layout, into: other))
         XCTAssertFalse(FileManager.default.fileExists(atPath: other.path), "no folder is left")
     }
+
+    /// PLAN-BATCH-SAME-SAMPLE-NAME-TWICE. Two rows with one sample name took the folders `S` and `S-2` while both plans kept the
+    /// sample name `S`, and the adopt then refused the pair after both jobs had run (`ImportFastqBatchAdoptTests` pins that).
+    /// The folder names, the writer and the dry run refuse the repeat first, in words that name every row with the name, and
+    /// no folder is written. Two names that one folder name would hold are two samples, so they still take a suffix.
+    func testTwoRowsWithOneSampleNameAreRefusedBeforeAnythingIsWritten() throws {
+        func refusal(_ rows: String, _ which: String) -> ExecutorPlanError {
+            ExecutorPlanError(field: "sample.sampleName", reason: "Rows \(rows) \(which) name the sample S. Each sample needs a name of its own, since its result becomes a bundle with that name, so rename all but one of them.")
+        }
+        XCTAssertThrowsError(try ExecutorPlanBatchWriter.folderNames(forSamples: ["S", "T", "S"])) {
+            XCTAssertEqual($0 as? ExecutorPlanError, refusal("1 and 3", "both"))
+        }
+        let rows = ["S", "T", "S"].map { ExecutorPlanSampleRow(sampleName: $0, inputs: []) }
+        XCTAssertThrowsError(try ExecutorPlanBatchWriter.folderNames(for: rows)) {
+            XCTAssertEqual($0 as? ExecutorPlanError, refusal("1 and 3", "both"))
+        }
+        XCTAssertThrowsError(try ExecutorPlanBatchWriter.folderNames(forSamples: ["S", "S", "T", "S"])) {
+            XCTAssertEqual($0 as? ExecutorPlanError, refusal("1, 2 and 4", "all"))
+        }
+        let twice = [try job("S"), try job("S")]
+        let folder = root.appendingPathComponent("twice", isDirectory: true)
+        XCTAssertThrowsError(try ExecutorPlanBatchWriter.write(twice, image: image, layout: layout, into: folder)) {
+            XCTAssertEqual($0 as? ExecutorPlanError, refusal("1 and 2", "both"))
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path), "a refused batch writes no folder")
+        XCTAssertThrowsError(try ExecutorPlanBatchWriter.dryRun(twice, image: image, layout: layout)) {
+            XCTAssertEqual($0 as? ExecutorPlanError, refusal("1 and 2", "both"))
+        }
+        XCTAssertEqual(try ExecutorPlanBatchWriter.folderNames(forSamples: ["A B", "A_B"]), ["A_B", "A_B-2"], "two names, two samples")
+    }
 }

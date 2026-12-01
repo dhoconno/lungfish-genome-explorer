@@ -270,6 +270,32 @@ final class ImportFastqBatchAdoptTests: XCTestCase {
         XCTAssertEqual(outputs, order.map { "/work/Project.lungfish/Imports/\($0).lungfishfastq" })
     }
 
+    /// PLAN-BATCH-SAME-SAMPLE-NAME-TWICE, the probe of what the adopt does with two results of one sample name, as a batch of two
+    /// rows with one name wrote them in the folders `S` and `S-2`. The adopt refuses both, each naming the other, and imports
+    /// nothing, so the repeat costs the batch its adopt after both jobs have run. The batch writer now refuses the repeat first.
+    func testBatchAdoptRefusesTwoResultsOfOneSampleName() async throws {
+        let batch = try batch(["S"])
+        let second = try ExecutorReturnedFolder.make(
+            root: scratch.root.appendingPathComponent("made-S-2", isDirectory: true), clumping: .bbtools, platform: "illumina", sample: "S"
+        )
+        for pin in second.plan.entries where pin.role == .input {
+            try FileManager.default.removeItem(at: second.folder.appendingPathComponent(pin.relativePath))
+        }
+        try FileManager.default.moveItem(at: second.folder, to: batch.appendingPathComponent("S-2", isDirectory: true))
+        let before = projectFiles()
+        let output = try await run(batch)
+        XCTAssertEqual(Self.exitCode(output), CLIExitCode.inputError.exitCode)
+        let end = try Self.failed(output)
+        XCTAssertEqual(end.message, "2 of 2 samples were refused. Nothing was imported.")
+        let lines = try XCTUnwrap(end.detail).components(separatedBy: "\n")
+        XCTAssertEqual(Array(lines.prefix(2)), [
+            "S: Another sample of the batch, S-2, makes the same bundle S.lungfishfastq.",
+            "S-2: Another sample of the batch, S, makes the same bundle S.lungfishfastq.",
+        ])
+        XCTAssertEqual(projectFiles(), before)
+        XCTAssertEqual(importedEntries(), [])
+    }
+
     private func payload(of sample: String, in batch: URL) -> URL {
         batch.appendingPathComponent(sample).appendingPathComponent(ExecutorPlanEmitter.payloadPath)
     }
