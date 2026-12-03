@@ -2849,9 +2849,15 @@ features:
       - Tests/LungfishAppViewTests/OperationsLiveInspectorTests.swift
       - Tests/LungfishCLITests/CLIFailedRowWordsTests.swift
     notes: >-
-      Operations > Show Operations Panel (Shift-Command-P) opens a window that
-      lists every operation OperationCenter tracks, whether it is running,
-      finished, failed or interrupted. OperationRowAction is the one list of row
+      Operations > Show Operations Panel (Shift-Command-P) opens the Operations
+      panel of the project window in front. Each project window has its own
+      panel, which closes with that window. It lists that project's operations
+      and those that belong to no project, such as plugin and database installs,
+      whether running, finished, failed or interrupted, and never another
+      project's. With no project window open, one panel lists every operation.
+      Clear Completed clears only the finished rows its panel lists, and LGE
+      keeps each project's 20 newest finished rows while it runs.
+      OperationRowAction is the one list of row
       commands, from Remove Partial Output… and Reveal Output Files to Run
       Again…, Copy CLI Command, View Log, Copy Failure Report, Cancel and
       Clear. The row's context menu, the log drawer's Actions pull-down, the
