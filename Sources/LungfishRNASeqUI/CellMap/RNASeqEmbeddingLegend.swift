@@ -119,6 +119,8 @@ public final class RNASeqEmbeddingLegendView: NSStackView {
             line.orientation = .horizontal
             line.alignment = .centerY
             line.spacing = 6
+            // Room inside the 2 pt focus ring round the row, so it never runs through the swatch or the count (CELLMAP-LAYOUT-CLIPS B2).
+            line.edgeInsets = NSEdgeInsets(top: 2, left: 4, bottom: 2, right: 4)
             Self.truncates(line, name: row.name, width: wrapWidth, field: name)
             line.setAccessibilityIdentifier("rnaseq-cell-map-legend-\(index)")
             line.wantsLayer = true
