@@ -43,6 +43,12 @@ final class ReadExtractionMovedCountedBundleWordsTests: XCTestCase {
             words.contains("with reads from moved.lungfishfastq, which Lungfish cannot find, so their kind is unknown."),
             "the words say the moved bundle's kind is unknown: \(words)"
         )
+        XCTAssertTrue(
+            words.hasSuffix(
+                "Put moved.lungfishfastq back where it was when you mapped, then extract again, or map the counted reads in a run of their own and extract from that alignment."
+            ),
+            words
+        )
     }
 
     /// The same for FASTQ sources: a source inside a bundle that was deleted, beside a counted bundle.
@@ -60,6 +66,10 @@ final class ReadExtractionMovedCountedBundleWordsTests: XCTestCase {
         XCTAssertTrue(
             words.contains("with reads from deleted.lungfishfastq, which Lungfish cannot find, so their kind is unknown."),
             "the words say the deleted bundle's kind is unknown: \(words)"
+        )
+        XCTAssertTrue(
+            words.hasSuffix("Put deleted.lungfishfastq back where it was, then extract again, or extract from the counted sources alone."),
+            words
         )
     }
 
