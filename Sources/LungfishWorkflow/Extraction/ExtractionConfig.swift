@@ -730,14 +730,23 @@ public enum ExtractionError: Error, LocalizedError, Sendable {
         switch self {
         case .placeholderScores(let bundleName, let measuredInputs, let ofAlignment, let unknownInputs):
             let start = ofAlignment ? "No read of the alignment was extracted, because it mixes" : "No read was extracted, because the sources mix"
-            let next = ofAlignment
-                ? "Map the counted reads and the measured reads in separate runs, then extract from each alignment."
-                : "Extract from the counted sources and the measured sources in separate runs."
             var others = measuredInputs.isEmpty ? [] : ["measured reads from \(measuredInputs.joined(separator: ", "))"]
             if !unknownInputs.isEmpty {
                 others.append("reads from \(unknownInputs.joined(separator: ", ")), which Lungfish cannot find, so their kind is unknown")
             }
-            return "\(start) reads built from sequence counts in \(bundleName), whose quality scores were written, not measured, with \(others.joined(separator: ", and with ")). Extracted reads of both kinds could not show which quality scores were measured, so Lungfish does not extract them together. \(next)"
+            let found = "\(start) reads built from sequence counts in \(bundleName), whose quality scores were written, not measured, with \(others.joined(separator: ", and with "))."
+            if measuredInputs.isEmpty {
+                let missing = unknownInputs.joined(separator: ", ")
+                let place = unknownInputs.count == 1 ? "it was" : "they were"
+                let next = ofAlignment
+                    ? "Put \(missing) back where \(place) when you mapped, then extract again, or map the counted reads in a run of their own and extract from that alignment."
+                    : "Put \(missing) back where \(place), then extract again, or extract from the counted sources alone."
+                return "\(found) Lungfish does not extract counted reads together with reads it cannot check. \(next)"
+            }
+            let next = ofAlignment
+                ? "Map the counted reads and the measured reads in separate runs, then extract from each alignment."
+                : "Extract from the counted sources and the measured sources in separate runs."
+            return "\(found) Extracted reads of both kinds could not show which quality scores were measured, so Lungfish does not extract them together. \(next)"
         case .noSourceFASTQ:
             return "No source FASTQ files are available for extraction"
         case .emptyReadIDSet:
