@@ -95,7 +95,30 @@ final class ReadStyleSectionMeanDepthWordsTests: XCTestCase {
         let model = ReadStyleSectionViewModel()
         model.loadStatistics(from: bundle)
         await model.meanDepthTask?.value
-        XCTAssertEqual(model.meanDepthStatus, "not measured (BAM not found)")
+        XCTAssertEqual(model.meanDepthStatus, "not measured (alignment file not found)")
+    }
+
+    /// X8-1 review SF-1. A missing CRAM is not a BAM that was not found, so the words name the file, not its kind.
+    func testMeanDepthSaysFileNotFoundForAMissingCRAM() async throws {
+        let bundle = try makeBundle(fileName: "fixture.cram", writeFile: false)
+
+        let model = ReadStyleSectionViewModel()
+        model.loadStatistics(from: bundle)
+        await model.meanDepthTask?.value
+        XCTAssertEqual(model.meanDepthStatus, "not measured (alignment file not found)")
+    }
+
+    /// X8-1 review SF-1. At the base every file name went to samtools, so a BAM whose name does not end in `.bam` is still
+    /// measured, and a failure reads "samtools failed", which is true, not "not a BAM", which is false for it.
+    func testAFileNotNamedBAMIsStillMeasured() async throws {
+        let bundle = try makeBundle(fileName: "fixture.alignments")
+        ReadStyleSectionViewModel.meanDepthMeasure = { _, _ in 10.0 }
+
+        let model = ReadStyleSectionViewModel()
+        model.loadStatistics(from: bundle)
+        await model.meanDepthTask?.value
+        XCTAssertNil(model.meanDepthStatus)
+        XCTAssertEqual(model.chromosomeStats.first?.estimatedCoverage, 10.0)
     }
 
     func testMeanDepthSaysNotMeasuredWhenSamtoolsFails() async throws {
