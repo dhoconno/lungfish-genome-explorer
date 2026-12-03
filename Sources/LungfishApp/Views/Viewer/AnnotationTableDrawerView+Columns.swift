@@ -880,6 +880,12 @@ extension AnnotationTableDrawerView {
 
         // Load pre-built SmartToken cache state (counts from persistent tables, instant).
         loadSmartTokenCounts(from: index)
+        // The open builds the tables an older database lacks off the main actor, so read the counts again when that warm
+        // ends (X3-3 review B2).
+        index.onVariantCacheWarmComplete = { [weak self, weak index] in
+            guard let self, let index, self.searchIndex === index else { return }
+            self.loadSmartTokenCounts(from: index)
+        }
         enforceMaterializedOnlyRestrictionsIfNeeded()
 
         // Rebuild chip buttons for the active tab

@@ -149,14 +149,17 @@ extension VariantDatabase {
     /// Creates a temp table of variant IDs with IMPACT=HIGH for instant filtering.
     /// Runs once per connection; protected by the progress handler timeout.
     /// Returns true if the cache was created successfully.
+    ///
+    /// With `persistent: false` (the viewer's open, X3-3 review B2) the table is a TEMP table of this connection. It writes
+    /// nothing into the file, builds on a read-only handle too, and shadows a stale table of the same name.
     @discardableResult
-    public func warmHighImpactCache(timeoutSeconds: TimeInterval = 30) -> Bool {
+    public func warmHighImpactCache(timeoutSeconds: TimeInterval = 30, persistent: Bool = true) -> Bool {
         let alreadyReady = cacheLock.withLock { _highImpactCacheReady }
         guard let db, !alreadyReady else { return alreadyReady }
 
         // An earlier release built these tables with `value = 'HIGH'` and wrote no stamp. A writable handle replaces them
         // and a read-only handle never writes, so its filters stay on `variant_info`.
-        if !highImpactTablesAreStamped {
+        if persistent, !highImpactTablesAreStamped {
             guard !isReadOnly, dropHighImpactTables() else { return false }
         }
 
@@ -191,7 +194,7 @@ extension VariantDatabase {
 
         let keyList = Self.impactInfoKeys.map { "'\($0)'" }.joined(separator: ",")
         let sql = """
-        CREATE TABLE IF NOT EXISTS _high_impact AS
+        CREATE \(persistent ? "" : "TEMP ")TABLE IF NOT EXISTS _high_impact AS
         SELECT DISTINCT variant_id FROM variant_info
         WHERE key COLLATE NOCASE IN (\(keyList))
         AND instr(',' || value || ',', ',HIGH,') > 0
@@ -209,8 +212,11 @@ extension VariantDatabase {
             return false
         }
         // Create index on the temp table for fast JOINs.
-        sqlite3_exec(db, "CREATE INDEX IF NOT EXISTS _idx_hi ON _high_impact(variant_id)", nil, nil, nil)
-        stampHighImpactMatch()
+        let indexSQL = persistent
+            ? "CREATE INDEX IF NOT EXISTS _idx_hi ON _high_impact(variant_id)"
+            : "CREATE INDEX IF NOT EXISTS temp._idx_tmp__high_impact ON _high_impact(variant_id)"
+        sqlite3_exec(db, indexSQL, nil, nil, nil)
+        if persistent { stampHighImpactMatch() }
         cacheLock.withLock { _highImpactCacheReady = true }
 
         var countStmt: OpaquePointer?
@@ -354,18 +360,21 @@ extension VariantDatabase {
     /// - Parameters:
     ///   - availableInfoKeys: Set of INFO keys present in this database
     ///   - timeoutPerToken: Maximum seconds allowed per table creation
+    ///   - persistent: False builds TEMP tables of this connection, as the viewer's open does (X3-3 review B2). They
+    ///     write nothing into the file and each shadows a stale table of the same name, so no stale table is dropped.
     /// - Returns: Token cache state dictionary
     @discardableResult
     public func warmSmartTokenCaches(
         availableInfoKeys: Set<String>,
-        timeoutPerToken: TimeInterval = 30
+        timeoutPerToken: TimeInterval = 30,
+        persistent: Bool = true
     ) -> [String: (ready: Bool, count: Int)] {
         guard let db else { return tokenCacheState }
 
         let defs = tokenDefinitions(availableInfoKeys: availableInfoKeys)
         // Tables an earlier release built carry no stamp and hold the strict match. A writable handle replaces both
         // before any is built. A read-only handle or a failed replacement leaves _tok_bio_hi unbuilt and unready.
-        let highImpactTablesAreCurrent = highImpactTablesAreStamped || (!isReadOnly && dropHighImpactTables())
+        let highImpactTablesAreCurrent = !persistent || highImpactTablesAreStamped || (!isReadOnly && dropHighImpactTables())
 
         for def in defs {
             // Skip if already cached (e.g. loaded from persistent table)
@@ -384,7 +393,7 @@ extension VariantDatabase {
             }, rawPtr)
 
             // Persistent table (not TEMP) — survives database close/reopen.
-            let createSQL = "CREATE TABLE IF NOT EXISTS \(def.tableName) AS \(def.sql)"
+            let createSQL = "CREATE \(persistent ? "" : "TEMP ")TABLE IF NOT EXISTS \(def.tableName) AS \(def.sql)"
             var err: UnsafeMutablePointer<CChar>?
             let rc = sqlite3_exec(db, createSQL, nil, nil, &err)
 
@@ -418,7 +427,8 @@ extension VariantDatabase {
 
             // Create index on the persistent table
             let indexSQL = "CREATE INDEX IF NOT EXISTS _idx_\(def.tableName) ON \(def.tableName)(\(def.idColumn))"
-            sqlite3_exec(db, Self.stampedIndexSQL(indexSQL, table: def.tableName), nil, nil, nil)
+            let tempIndexSQL = "CREATE INDEX IF NOT EXISTS temp._idx_tmp_\(def.tableName) ON \(def.tableName)(\(def.idColumn))"
+            sqlite3_exec(db, persistent ? Self.stampedIndexSQL(indexSQL, table: def.tableName) : tempIndexSQL, nil, nil, nil)
 
             // Count rows
             var count = 0
@@ -437,7 +447,7 @@ extension VariantDatabase {
         if !cacheLock.withLock({ _highImpactCacheReady }) && !variantInfoSkipped {
             let hasImpactKey = Self.holdsImpactKey(in: availableInfoKeys)
             if hasImpactKey {
-                warmHighImpactCache(timeoutSeconds: timeoutPerToken)
+                warmHighImpactCache(timeoutSeconds: timeoutPerToken, persistent: persistent)
                 if cacheLock.withLock({ _highImpactCacheReady }) {
                     var countStmt: OpaquePointer?
                     var hiCount = 0
