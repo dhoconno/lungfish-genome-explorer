@@ -296,6 +296,32 @@ final class ImportFastqBatchAdoptTests: XCTestCase {
         XCTAssertEqual(importedEntries(), [])
     }
 
+    /// X6-4 review SF1, the probe: the adopt takes each plan's sample name through `SampleFolderNaming.sanitizedDirectoryName`
+    /// and refuses two samples whose bundle is one, so the plan names `A B` and `A_B` (both make the bundle `A_B`) cost a batch
+    /// its adopt after both jobs have run, as two equal names do. The batch writer refuses such names first.
+    func testBatchAdoptRefusesTwoSampleNamesThatMakeOneBundle() async throws {
+        let batch = try batch(["A B"])
+        let second = try ExecutorReturnedFolder.make(
+            root: scratch.root.appendingPathComponent("made-A_B-2", isDirectory: true), clumping: .bbtools, platform: "illumina", sample: "A_B"
+        )
+        for pin in second.plan.entries where pin.role == .input {
+            try FileManager.default.removeItem(at: second.folder.appendingPathComponent(pin.relativePath))
+        }
+        try FileManager.default.moveItem(at: second.folder, to: batch.appendingPathComponent("A_B-2", isDirectory: true))
+        let before = projectFiles()
+        let output = try await run(batch)
+        XCTAssertEqual(Self.exitCode(output), CLIExitCode.inputError.exitCode)
+        let end = try Self.failed(output)
+        XCTAssertEqual(end.message, "2 of 2 samples were refused. Nothing was imported.")
+        let lines = try XCTUnwrap(end.detail).components(separatedBy: "\n")
+        XCTAssertEqual(Array(lines.prefix(2)), [
+            "A_B: Another sample of the batch, A_B-2, makes the same bundle A_B.lungfishfastq.",
+            "A_B-2: Another sample of the batch, A_B, makes the same bundle A_B.lungfishfastq.",
+        ])
+        XCTAssertEqual(projectFiles(), before)
+        XCTAssertEqual(importedEntries(), [])
+    }
+
     private func payload(of sample: String, in batch: URL) -> URL {
         batch.appendingPathComponent(sample).appendingPathComponent(ExecutorPlanEmitter.payloadPath)
     }
