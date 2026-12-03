@@ -99,7 +99,7 @@ final class ProvenanceInspectorAnnotationRouteAffectedTests: XCTestCase {
         )
         let calls = record(Name.variantsCall, app: "Lungfish 2026.11.7 (12972)", steps: [ivar])
         XCTAssertEqual(kind(item(nil), calls), "variantCalls")
-        XCTAssertEqual(shown(item(nil), calls), ["IVAR-CODON-MERGE", "ANNOT-EXPORT-MISSING-TRACK"])
+        XCTAssertEqual(shown(item(nil), calls), ["ANNOT-EXPORT-MISSING-TRACK"], "no -g, so codon merging was off")
         let imported = record(Name.annotationTrackImport, inputs: ["/data/genes.gtf"])
         XCTAssertEqual(kind(item(nil), imported), "annotationTrackImport", "the nil case reads a track's own record")
         XCTAssertEqual(shown(item(nil), imported), ["ANNOT-IMPORT-SAME-SITE-DEDUP", "MULTIPART-PLACEHOLDER-ID-MERGES-SEPARATE-FEATURES"])

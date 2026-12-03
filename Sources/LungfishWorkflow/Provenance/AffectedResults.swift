@@ -464,7 +464,7 @@ public enum AffectedResults {
             fixCommit: "4bf400438"
         ),
         AffectedResultRow(
-            backlogID: "IVAR-CODON-MERGE", kinds: [.variantCalls], firstBuild: 1728, lastBuild: 12972,
+            backlogID: "IVAR-CODON-MERGE", kinds: [.variantCallsWithCodonMerging], firstBuild: 1728, lastBuild: 12972,
             sentence: "The version that made these iVar calls joined two changes in one codon into one record "
                 + "shown at the lower frequency, and could leave low-frequency changes in a shared codon out, "
                 + "so a variant can be missing or shown too low.",

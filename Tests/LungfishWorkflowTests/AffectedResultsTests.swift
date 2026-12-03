@@ -202,11 +202,11 @@ final class AffectedResultsTests: XCTestCase {
     // that wired the converter in (7bc9c34bf, 1728) to Stable 2026.11.7, and no other kind.
     func testTheIVarCodonMergeRowHoldsItsBuilds() throws {
         let row = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == "IVAR-CODON-MERGE" })
-        XCTAssertEqual(row.kinds, [.variantCalls])
-        XCTAssertEqual(ids(1727, .variantCalls), [])
-        XCTAssertEqual(ids(1728, .variantCalls), ["IVAR-CODON-MERGE"])
-        XCTAssertEqual(ids(12972, .variantCalls), ["IVAR-CODON-MERGE"], "Stable 2026.11.7")
-        XCTAssertEqual(ids(12973, .variantCalls), [])
+        XCTAssertEqual(row.kinds, [.variantCallsWithCodonMerging], "iVar calls whose step got an annotation file")
+        XCTAssertEqual(ids(1727, .variantCallsWithCodonMerging), [])
+        XCTAssertEqual(ids(1728, .variantCallsWithCodonMerging), ["IVAR-CODON-MERGE"])
+        XCTAssertEqual(ids(12972, .variantCallsWithCodonMerging), ["IVAR-CODON-MERGE"], "Stable 2026.11.7")
+        XCTAssertEqual(ids(12973, .variantCallsWithCodonMerging), [])
     }
 
     // Trust session FIX-ESV review BIO, fold 1. ESV-STAGING-SYMBOL-NAMES holds an EsViritu result from the build that

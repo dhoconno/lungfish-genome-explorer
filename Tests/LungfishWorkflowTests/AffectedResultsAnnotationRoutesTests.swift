@@ -141,7 +141,7 @@ final class AffectedResultsAnnotationRoutesTests: XCTestCase {
         let app = "Lungfish 2026.11.7 (12972)"
         let without = record(Name.variantsCall, app: app, steps: [samtools, step("ivar", argv: base)])
         XCTAssertEqual(AffectedResults.kind(of: without), .variantCalls, "the broader kind is unchanged")
-        XCTAssertEqual(ids(without, .variantCalls), ["IVAR-CODON-MERGE", missingTrack])
+        XCTAssertEqual(ids(without, .variantCalls), [missingTrack], "merging was off, so the older merge row stays off")
         let with = record(Name.variantsCall, app: app, steps: [samtools, step("ivar", argv: base + ["-g", "/tmp/genes.gff3"])])
         XCTAssertEqual(ids(with, .variantCalls), ["IVAR-CODON-MERGE"], "codon merging ran")
         let lofreq = record(Name.variantsCall, app: app, steps: [step("lofreq", argv: ["/tools/lofreq", "call"])])
