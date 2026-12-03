@@ -356,8 +356,11 @@ extension AppDelegate {
         return await MainActor.run {
             // The command's warnings reached the row's log at the warning level as the runner showed each event, and this hop
             // comes after every one of them. The row's detail and a Check's sheet carry them (RNASEQ-ADOPT-WARNINGS-LOG-ONLY).
+            // `ExecutorRunAdoption.writeUMIReport` says where the per-sample UMI report is through `warn`.
+            // That is a note, so it is not listed as a warning here.
+            let umiReportNote = "The per-sample UMI report is in "
             let warnings = OperationCenter.shared.items.first { $0.id == operationID }?
-                .logEntries.filter { $0.level == .warning }.map(\.message) ?? []
+                .logEntries.filter { $0.level == .warning && !$0.message.hasPrefix(umiReportNote) }.map(\.message) ?? []
             var end = rnaSeqAdoptEnd(reported, dryRun: request.dryRun)
             switch end {
             case .adopted(let bundle):
