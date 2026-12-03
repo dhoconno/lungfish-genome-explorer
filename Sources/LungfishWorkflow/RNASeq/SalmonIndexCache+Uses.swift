@@ -37,22 +37,30 @@ extension SalmonIndexCache {
         return url
     }
 
-    /// The result paths of the uses that hold the index: the result folder is there and its record names every hash.
+    /// The result paths of the uses that hold the index: the result folder is there and its record names every hash. Each use
+    /// file that cannot be read or decoded follows, by its own path, since the result it names may still need the index.
     public func liveUses(of url: URL, hashes: SalmonIndexHashes) -> [String] {
-        classifiedUses(of: url, hashes: hashes).live
+        let uses = classifiedUses(of: url, hashes: hashes)
+        return uses.live + uses.damaged
     }
 
     /// Each use of the index by what its result path holds. `live` is a use whose record names every hash, and a use whose
     /// record names other hashes is dead and listed in neither. `unseen` is a use whose record is not at its path, since
     /// the result was moved, renamed or deleted: it is not found, which is not the same as dead (RNASEQ-USES-KEYED-BY-PATH).
-    func classifiedUses(of url: URL, hashes: SalmonIndexHashes) -> (live: [String], unseen: [String]) {
+    /// `damaged` is a use file that cannot be read or decoded, listed by its own path: the result it names is not known, so
+    /// it holds the index as a live use does (SALMON-INDEX-DAMAGED-USE-FILE-COUNTS-DEAD).
+    func classifiedUses(of url: URL, hashes: SalmonIndexHashes) -> (live: [String], unseen: [String], damaged: [String]) {
         let uses = url.appendingPathComponent(Self.usesFolderName, isDirectory: true)
         let names = (try? FileManager.default.contentsOfDirectory(atPath: uses.path)) ?? []
         var live: [String] = []
         var unseen: [String] = []
+        var damaged: [String] = []
         for name in names.sorted() where name.hasSuffix(".json") {
-            guard let data = try? Data(contentsOf: uses.appendingPathComponent(name)),
-                  let use = try? JSONDecoder().decode(Use.self, from: data) else { continue }
+            let file = uses.appendingPathComponent(name)
+            guard let data = try? Data(contentsOf: file), let use = try? JSONDecoder().decode(Use.self, from: data) else {
+                damaged.append(file.path)
+                continue
+            }
             let record = URL(fileURLWithPath: use.resultPath).appendingPathComponent(Self.resultRecordName)
             guard let text = try? String(contentsOf: record, encoding: .utf8) else {
                 unseen.append(use.resultPath)
@@ -60,23 +68,32 @@ extension SalmonIndexCache {
             }
             if hashes.all.allSatisfy(text.contains) { live.append(use.resultPath) }
         }
-        return (live, unseen)
+        return (live, unseen, damaged)
     }
 
     /// Removes the index of `key`, then its set's folder when nothing else is in it. A use that holds the index refuses the
-    /// removal in words that name each result, and so does a use whose result is not at its path, in words that name each
-    /// path, unless `unseenUsesConfirmed` says that the person has confirmed that the index may go.
+    /// removal in words that name each result, and so does a use file that cannot be read, in words that name each file, and
+    /// a confirmation does not lift either. A use whose result is not at its path refuses it in words that name each path,
+    /// unless `unseenUsesConfirmed` says that the person has confirmed that the index may go.
     public func remove(_ key: SalmonIndexKey, unseenUsesConfirmed: Bool = false) throws {
         let url = folder(for: key)
         guard FileManager.default.fileExists(atPath: url.path) else { throw SalmonIndexError.notFound(path: url.path) }
         let outcome = try settled(url, key: key)
-        let (live, unseen) = classifiedUses(of: url, hashes: outcome.hashes)
+        let (live, unseen, damaged) = classifiedUses(of: url, hashes: outcome.hashes)
         guard live.isEmpty else { throw SalmonIndexError.inUse(index: url.path, results: live) }
+        guard damaged.isEmpty else { throw SalmonIndexError.invalidRequest(Self.damagedUsesWords(index: url.path, files: damaged)) }
         guard unseen.isEmpty || unseenUsesConfirmed else {
             throw SalmonIndexError.invalidRequest(Self.unseenUsesWords(index: url.path, results: unseen))
         }
         try FileManager.default.removeItem(at: url)
         rmdir(url.deletingLastPathComponent().path)
+    }
+
+    static func damagedUsesWords(index: String, files: [String]) -> String {
+        let count = files.count == 1 ? "a use file in it could not be read" : "\(files.count) use files in it could not be read"
+        return "The index at \(index) stays, because \(count): \(files.joined(separator: ", ")). A result that used the index may "
+            + "still need it, and Lungfish cannot tell which. Delete \(files.count == 1 ? "that file" : "those files") once you "
+            + "know that no result needs the index, then remove it again."
     }
 
     static func unseenUsesWords(index: String, results: [String]) -> String {
