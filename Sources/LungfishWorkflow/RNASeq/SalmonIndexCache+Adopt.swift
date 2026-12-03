@@ -100,6 +100,10 @@ extension SalmonIndexCache {
             try provenanceWriter.writeBundleProvenanceLayout(envelope, toBundleRoot: hold.url, descriptorBundleRoot: finalURL)
             try FileManager.default.createDirectory(
                 at: hold.url.appendingPathComponent(Self.usesFolderName, isDirectory: true), withIntermediateDirectories: false)
+            // The index and the stage reach the disk before the rename publishes them, as a build's do, so a power cut leaves
+            // no torn index for a later request to reuse (RNASEQ-REFSET-STAGE-ROOT-NO-SYNC).
+            try ReferenceSetOwner.syncTree(hold.url)
+            try DurableReplace.noteSynchronizedFolder(at: hold.url)
             renaming = true
             try PortableRename.exclusive(hold.url, to: finalURL)
             return SalmonIndexOutcome(url: finalURL, key: key, hashes: file.hashes, reused: false)
