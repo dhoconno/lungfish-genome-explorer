@@ -8,6 +8,9 @@
 // "Unable to show results". The ancestor tests of OPS-RESULTS-BLAST-ANCESTOR gave the walk a project themselves and stood a
 // closure in for the sidebar. This test runs the chain a click runs, with no stand-in: the producer's row, the
 // navigation's selection step, and the rows the sidebar scanner built from the project's files.
+//
+// GitHub issue 39 (lane GH39): Results of such a row also picks the searched taxon in the Kraken 2 view and opens the
+// drawer on BLAST Results with that search, even when the view that began it is gone or a newer search began since.
 
 import AppKit
 import LungfishCore
@@ -114,12 +117,128 @@ final class OperationResultNavigationKraken2BlastTests: XCTestCase {
         )
     }
 
+    // MARK: - GH39
+
+    /// GitHub issue 39, row GH39-RESULTS-OPENS-SEARCH. Results of a finished Kraken 2 BLAST row opens the Kraken 2 result
+    /// with the searched taxon of the searched sample picked, the drawer open on BLAST Results, and this search's record
+    /// in the tab. The taxon has a newer search, so the tab must show the row's own and not the newest of the taxon.
+    func testResultsOfAKraken2BlastRowPicksItsTaxonAndShowsItsSearch() async throws {
+        let searched = try saveSearch(in: kraken2, rid: "OLDER", taxId: 9606, age: 600)
+        try saveSearch(in: kraken2, rid: "NEWER", taxId: 9606, age: 0)
+        let item = try completedRow(taxonName: "Homo sapiens", record: searched)
+
+        let selected = await OperationResultNavigation.selectResult(of: item, in: controller.sidebarController)
+        XCTAssertTrue(selected, "Results found no row for a search saved inside a Kraken 2 result")
+        await assertShowsSearch(searched, taxId: 9606)
+    }
+
+    // MARK: - GH39 helpers
+
+    private let sample = "SRR12486983"
+
+    /// Waits until the shown taxonomy view has the record's taxon of `sample` picked, its drawer open on BLAST Results
+    /// and `record` in the tab, then says which part is missing.
+    private func assertShowsSearch(
+        _ record: URL, taxId: Int, file: StaticString = #filePath, line: UInt = #line
+    ) async {
+        let expected = record.standardizedFileURL.path
+        let shown = await LungfishTestSupport.waitUntil(budget: .lookup) {
+            guard let view = self.controller.viewerController.taxonomyViewController,
+                  let node = view.selectedTaxonNode else { return false }
+            return node.taxId == taxId && view.owningSampleId(for: node) == self.sample
+                && view.isTaxaCollectionsDrawerOpen && view.taxaCollectionsDrawerView?.selectedTab == .blastResults
+                && view.testBlastResultsTab?.currentRecordURL?.standardizedFileURL.path == expected
+        }
+        let view = controller.viewerController.taxonomyViewController
+        XCTAssertTrue(shown, "Results never showed the search", file: file, line: line)
+        XCTAssertNotNil(view, "the Kraken 2 result is shown", file: file, line: line)
+        XCTAssertEqual(view?.selectedTaxonNode?.taxId, taxId, "the searched taxon is picked", file: file, line: line)
+        XCTAssertEqual(view?.selectedTaxonNode.flatMap { view?.owningSampleId(for: $0) }, sample, file: file, line: line)
+        XCTAssertEqual(view?.isTaxaCollectionsDrawerOpen, true, "the drawer is open", file: file, line: line)
+        XCTAssertEqual(view?.taxaCollectionsDrawerView?.selectedTab, .blastResults, file: file, line: line)
+        XCTAssertEqual(view?.testBlastResultsTab?.currentRecordURL?.standardizedFileURL.path, expected,
+                       "the tab shows this search's record", file: file, line: line)
+    }
+
+    /// A completed BLAST row begun as the producer begins it, with no route, and completed with the search folder.
+    private func completedRow(taxonName: String, record: URL) throws -> OperationCenter.Item {
+        let started = ViewerViewController.beginKraken2BlastVerificationOperation(taxonName: taxonName, cliCommand: nil) { _ in }
+        rows.append(started.rowID)
+        XCTAssertTrue(OperationCenter.shared.complete(
+            id: started.rowID, detail: "0 supporting", outputURLs: [record.deletingLastPathComponent()]
+        ))
+        return try XCTUnwrap(OperationCenter.shared.items.first { $0.id == started.rowID })
+    }
+
+    /// Selects `result` in the sidebar and returns its taxonomy view once it shows.
+    private func showResult(_ result: URL) async throws -> TaxonomyViewController {
+        XCTAssertTrue(controller.sidebarController.selectItem(forURL: result, explicit: true))
+        let shown = await LungfishTestSupport.waitUntil(budget: .lookup) {
+            self.controller.viewerController.taxonomyViewController?.batchURL?.standardizedFileURL.path
+                == result.standardizedFileURL.path
+        }
+        XCTAssertTrue(shown, "\(result.lastPathComponent) never showed")
+        return try XCTUnwrap(controller.viewerController.taxonomyViewController)
+    }
+
+    private func taxonNode(_ taxId: Int, in view: TaxonomyViewController) -> TaxonNode? {
+        guard let root = view.tree?.root else { return nil }
+        var pending = [root]
+        while let node = pending.popLast() {
+            if node.taxId == taxId { return node }
+            pending.append(contentsOf: node.children)
+        }
+        return nil
+    }
+
+    /// Saves a `blast submit` record of `taxId` in `sample` under `<result>/blast-verifications/search-<rid>/`, as the
+    /// leaf writes it. `age` is how many seconds before a fixed date it completed, so a smaller age is newer.
+    @discardableResult
+    private func saveSearch(in result: URL, rid: String, taxId: Int, age: TimeInterval) throws -> URL {
+        let completedAt = Date(timeIntervalSince1970: 1_800_000_000 - age)
+        let verdicts = BlastVerificationResult(
+            taxonName: "Example", taxId: taxId, totalReads: 0, verifiedCount: 0, ambiguousCount: 0,
+            unverifiedCount: 0, errorCount: 0, readResults: [], submittedAt: completedAt.addingTimeInterval(-60),
+            completedAt: completedAt, rid: rid, blastProgram: "blastn", database: "core_nt"
+        )
+        let record = BlastSubmissionRecord(
+            savedAt: completedAt,
+            query: .init(fileName: BlastSubmissionRecord.queryFileName, sha256: "0", sequenceCount: 0),
+            lineage: .init(sourceResult: "@/Analyses/\(result.lastPathComponent)", sample: sample, taxId: taxId, contig: nil),
+            search: .init(BlastVerificationRequest(
+                taxonName: "Example", taxId: taxId, sequences: [(id: "read", sequence: "ACGT")], database: "core_nt"
+            )),
+            result: verdicts
+        )
+        let folder = result.appendingPathComponent("blast-verifications/search-\(rid)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent(BlastSubmissionRecord.recordFileName)
+        try BlastSubmissionRecord.encoder.encode(record).write(to: url)
+        return url
+    }
+
     // MARK: - Fixtures
 
     /// The routing fixture's Kraken 2 database, the analysis metadata and the classification sidecar, the files of a
-    /// Kraken 2 result folder in `Analyses/`.
-    private func makeKraken2Result(named name: String, in analyses: URL) throws -> URL {
+    /// Kraken 2 result folder in `Analyses/`. `taxa` gives the database those top-level taxa of the one sample in place
+    /// of the fixture's.
+    private func makeKraken2Result(named name: String, in analyses: URL, taxa: [(Int, String)]? = nil) throws -> URL {
         let result = try RoutingSafetyNetFixtures.kraken2Result(named: name, in: analyses, samples: ["SRR12486983"])
+        if let taxa {
+            let database = result.appendingPathComponent("kraken2.sqlite")
+            try FileManager.default.removeItem(at: database)
+            _ = try Kraken2Database.create(
+                at: database,
+                rows: taxa.map { taxon in
+                    Kraken2ClassificationRow(
+                        sample: "SRR12486983", taxonName: taxon.1, taxId: taxon.0, rank: "S",
+                        rankDisplayName: "Species", readsDirect: 50, readsClade: 100, percentage: 1.0,
+                        parentTaxId: nil, depth: 0, fractionDirect: 0.0
+                    )
+                },
+                metadata: ["tool": "kraken2"]
+            )
+        }
         try AnalysesFolder.writeAnalysisMetadata(
             AnalysesFolder.AnalysisMetadata(tool: "kraken2", isBatch: false, created: Date()),
             to: result
