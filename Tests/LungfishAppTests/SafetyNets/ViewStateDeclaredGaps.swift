@@ -20,7 +20,7 @@ enum ViewStateDeclaredGaps {
     static let all: [ViewStateDeclaredGap] = [
         gap("Primer analysis", "VS-PRIMER", "section, selection, template and pair are not kept yet"),
         gap("Primer order", "VS-PRIMER", "not read by any seat, VS-PRIMER reads it first"),
-        gap("FASTA document", "VS-DATA", "the locus and zoom of a loose file are not kept yet"),
+        gap("FASTA document", "VS-DATA", "its locus and zoom keep (FASTADocumentViewMemoryTests), but no switch-matrix driver reads them yet"),
         gap("Quick Look", "VS-PRIMER", "its preview draws in another process, unless VS-PRIMER finds the app's own text view (VS U8)"),
         gap("Status only", "none", "a status line holds no view (VS U8)"),
         gap("PDF", "VS-PRIMER", "page and scale are not kept yet (VS U8)"),

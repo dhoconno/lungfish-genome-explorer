@@ -1037,6 +1037,9 @@ public class ViewerViewController: NSViewController {
     /// The visit to the bundle on show that a reference or mapping route opened with view memory.
     var viewMemory: ReferenceViewerMemorySession?
 
+    /// The visit to a loose FASTA document on show, kept apart from `viewMemory` so no bundle route sees it.
+    var documentViewMemory: ReferenceViewerMemorySession?
+
     /// Handles Reset View for the bundle on show (`ViewerViewController+ViewMemory.swift`).
     @objc private func handleBundleViewStateResetRequested(_ notification: Notification) {
         guard ScopedEventFilter.accept(notification, for: windowEventScope) else { return }
@@ -2153,6 +2156,7 @@ public class ViewerViewController: NSViewController {
             // Update ruler
             enhancedRulerView.referenceFrame = referenceFrame
             logger.debug("displayDocument: Updated ruler reference frame")
+            beginDocumentViewMemory(for: document)
         } else {
             logger.warning("displayDocument: No sequences in document!")
         }

@@ -212,6 +212,16 @@ struct ReferenceViewerMemoryRead: Sendable {
         return ReferenceViewerMemoryRead(item: item, key: key, dataKey: dataKey, kept: kept, olderFile: olderFile)
     }
 
+    /// The read of a loose FASTA document, off the main actor: its place, its key and its kept locus, with no data key
+    /// and no older file (VS-DATA-DOC). A kept locus restores on any data key (VS B2).
+    static func readDocument(at url: URL, store: ViewMemoryStore) -> Self {
+        let item = ViewMemoryItem.read(at: url)
+        if item.projectRoot == nil { store.loadLoose() }
+        let key = store.key(for: item)
+        let kept = key.map { store.restorable(ReferenceViewerMemory.self, for: $0, folder: item.folder) } ?? .nothing
+        return ReferenceViewerMemoryRead(item: item, key: key, dataKey: nil, kept: kept, olderFile: nil)
+    }
+
     /// The data key as the store keeps it, nil while a part was not read, so it never compares equal (VS B1).
     private static func text(_ key: ViewMemoryDataKey) -> String? {
         guard key.isComplete else { return nil }
@@ -290,6 +300,58 @@ extension ViewerViewController {
         }
     }
 
+    /// Starts the visit of a single-record FASTA document, which has no bundle: its locus and zoom keep under the file's
+    /// own key, as a bundle's do, and restore after the store's read lands (VS-DATA-DOC). The visit sits in
+    /// `documentViewMemory` and not in `viewMemory`, so no bundle route, Reset View included, takes it for a bundle's.
+    func beginDocumentViewMemory(for document: LoadedDocument) {
+        let session = ReferenceViewerMemorySession(
+            store: viewMemoryStore, bundleURL: document.url, opening: captureDocumentMemory())
+        documentViewMemory = session
+        observeViewMemoryEnds()
+        let (store, url) = (viewMemoryStore, document.url)
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let read = ReferenceViewerMemoryRead.readDocument(at: url, store: store)
+            await self?.documentViewMemoryDidRead(read, for: session)
+        }
+    }
+
+    /// A document's view is its locus alone: no display setting, list or drawer is kept for it.
+    func captureDocumentMemory() -> ReferenceViewerMemory {
+        ReferenceViewerMemory(display: ReferenceViewerDisplay(.default), locus: referenceFrame.map {
+            ViewMemoryLocus(sequenceName: $0.chromosome, sequenceLength: $0.sequenceLength, start: $0.start, end: $0.end)
+        })
+    }
+
+    /// Restores the kept locus once the read lands, only while the view is as the open left it (VS A2) and only to a
+    /// sequence of the kept name and length, clamped (VS B2).
+    private func documentViewMemoryDidRead(_ read: ReferenceViewerMemoryRead, for session: ReferenceViewerMemorySession) {
+        guard documentViewMemory === session, !session.applied else { return }
+        session.read = read
+        session.applied = true
+        let settledView = captureDocumentMemory()
+        guard settledView.sameChoices(as: session.opening) else { return }
+        session.start = settledView
+        guard case .view(let kept, _, _) = read.kept, let locus = kept.locus, let frame = referenceFrame,
+              let sequence = currentDocument?.sequences.first,
+              case .restored(let place, _) = ViewMemoryRules.resolveLocus(
+                  locus, in: [ViewMemorySequence(name: sequence.name, length: sequence.length)]),
+              frame.chromosome == place.sequenceName else { return }
+        frame.start = place.start
+        frame.end = place.end
+        enhancedRulerView.needsDisplay = true
+        viewerView.needsDisplay = true
+        updateStatusBar()
+    }
+
+    /// Keeps the document's locus as it stands. Nothing is kept before the restore has run, and the store keeps nothing
+    /// equal to the starting view (VS S3).
+    private func keepDocumentViewMemory() {
+        guard let session = documentViewMemory, session.bundleURL == currentDocument?.url, session.applied,
+              let read = session.read, let key = read.key else { return }
+        session.store.keep(
+            captureDocumentMemory(), startingView: session.start, for: key, dataKey: nil, folder: read.item.folder)
+    }
+
     /// The store that keeps the reference view of each item on this Mac: the one a test injects, else the store of
     /// the surface host of the viewer that shows this one, so a window keeps every view in one store. In the app
     /// both are `.shared`.
@@ -307,7 +369,7 @@ extension ViewerViewController {
     }
 
     /// Whether the open's restore has run, for a test to wait on.
-    var viewMemoryIsSettled: Bool { viewMemory?.applied ?? true }
+    var viewMemoryIsSettled: Bool { (viewMemory ?? documentViewMemory)?.applied ?? true }
 
     private func viewMemoryDidRead(_ read: ReferenceViewerMemoryRead, for session: ReferenceViewerMemorySession) {
         guard viewMemory === session else { return }
@@ -506,6 +568,7 @@ extension ViewerViewController {
     func keepViewMemoryNow() {
         saveCurrentViewState()
         keepViewMemory()
+        keepDocumentViewMemory()
     }
 
     /// A person's pick of a row of the viewport's list: a click, a keyboard move or a selection change the list did not
@@ -522,6 +585,8 @@ extension ViewerViewController {
     func leaveViewMemory() {
         saveCurrentViewState()
         keepViewMemory()
+        keepDocumentViewMemory()
+        documentViewMemory = nil
         if let session = viewMemory { removeViewMemoryLine(of: session) }
         viewMemory = nil
     }
@@ -582,7 +647,7 @@ extension ViewerViewController {
         if let window = notification.object as? NSWindow, window !== view.window { return }
         keepViewMemoryNow()
         if notification.name == NSApplication.willTerminateNotification {
-            viewMemory?.store.flushSynchronously()
+            (viewMemory ?? documentViewMemory)?.store.flushSynchronously()
         }
     }
 
