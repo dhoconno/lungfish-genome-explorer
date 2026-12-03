@@ -206,4 +206,48 @@ final class NFCoreLaunchStagingTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: staged.inputURLs[0], encoding: .utf8), "FIRST-SAMPLE\n")
         XCTAssertEqual(try String(contentsOf: staged.inputURLs[1], encoding: .utf8), "SECOND-SAMPLE\n")
     }
+
+    private func stagedNames(of paths: [String]) throws -> [String] {
+        let workflow = try XCTUnwrap(NFCoreSupportedWorkflowCatalog.workflow(named: "viralrecon"))
+        let inputs = try paths.enumerated().map { index, path in
+            try write("CONTENT-\(index)\n", to: tempRoot.appendingPathComponent(path))
+        }
+        let request = NFCoreRunRequest(
+            workflow: workflow,
+            version: "3.0.0",
+            executor: .docker,
+            inputURLs: inputs,
+            outputDirectory: tempRoot.appendingPathComponent("My Results", isDirectory: true),
+            expectedOutputURLs: [],
+            params: [:]
+        )
+        let staged = try NFCoreLaunchStaging.stage(request, in: tempRoot.appendingPathComponent("stage", isDirectory: true))
+        for (index, url) in staged.inputURLs.enumerated() {
+            XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "CONTENT-\(index)\n", "each copy keeps its own bytes")
+        }
+        return staged.inputURLs.map(\.lastPathComponent)
+    }
+
+    /// NFCORE-GZ-REPEAT-STAGES-BAD-NAME. A repeated `x.fastq.gz` took its suffix before the last extension only and
+    /// staged as `x.fastq_2.gz`, a name the schema's own path patterns (`^\S+\.fastq(\.gz)?$`) refuse, so the run
+    /// stopped at nf-core's check. A compound extension stays whole.
+    func testRepeatedFastqGzNameKeepsItsCompoundExtension() throws {
+        let names = try stagedNames(of: ["Run A/x.fastq.gz", "Run B/x.fastq.gz", "Run C/x.fastq.gz"])
+
+        XCTAssertEqual(names, ["x.fastq.gz", "x_2.fastq.gz", "x_3.fastq.gz"])
+        for name in names {
+            XCTAssertNotNil(
+                name.range(of: #"^\S+\.fastq(\.gz)?$"#, options: .regularExpression),
+                "\(name) is a name the schema's own path pattern accepts"
+            )
+        }
+    }
+
+    /// The names that carry one extension or none repeat as they did before, and a `.gz` with no inner extension
+    /// repeats before its one extension.
+    func testRepeatedNamesOfOneExtensionOrNoneStageAsBefore() throws {
+        XCTAssertEqual(try stagedNames(of: ["Run A/x.csv", "Run B/x.csv"]), ["x.csv", "x_2.csv"])
+        XCTAssertEqual(try stagedNames(of: ["Run A/reads.gz", "Run B/reads.gz"]), ["reads.gz", "reads_2.gz"])
+        XCTAssertEqual(try stagedNames(of: ["Run A/README", "Run B/README"]), ["README", "README_2"])
+    }
 }
