@@ -302,7 +302,8 @@ public final class AnnotationSearchIndex {
             variantCacheWarmTask = Task.detached(priority: .utility) { [weak self] in
                 for database in opened {
                     if Task.isCancelled || self == nil { return }
-                    database.warmSmartTokenCaches(availableInfoKeys: Set(database.infoKeys().map(\.key)), persistent: false)
+                    database.warmSmartTokenCaches(
+                        availableInfoKeys: Set(database.infoKeys().map(\.key)), timeoutPerToken: 5, persistent: false)
                 }
                 await self?.publishVariantCacheWarm(of: opened)
             }

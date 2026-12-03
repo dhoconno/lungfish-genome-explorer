@@ -431,6 +431,9 @@ extension VariantDatabase {
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return }
         variantDBBindText(stmt, 1, valueToStore)
         variantDBBindText(stmt, 2, name)
+        // In the file's rollback-journal mode any read blocks this commit. The viewer's open-time build reads for at most
+        // 5 s, so wait out such a read instead of losing the edit to SQLITE_BUSY (X3-3 re-review SF2).
+        sqlite3_busy_timeout(db, 10_000)
         sqlite3_step(stmt)
     }
 
