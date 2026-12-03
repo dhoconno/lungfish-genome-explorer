@@ -121,6 +121,28 @@ final class ReadStyleSectionMeanDepthWordsTests: XCTestCase {
         XCTAssertEqual(model.chromosomeStats.first?.estimatedCoverage, 10.0)
     }
 
+    /// X8-1 review SF-2. Bundle A is measuring when bundle B, whose file is missing, loads. B's words are set, A finishes, and
+    /// A's run must not set the status to nil over them, so the cancel of the earlier run comes before the early returns.
+    func testAnEarlierRunCannotRewriteTheWordsOfALaterLoad() async throws {
+        let bundle = try makeBundle(fileName: "fixture.sorted.bam")
+        let (gate, release) = AsyncStream<Void>.makeStream()
+        ReadStyleSectionViewModel.meanDepthMeasure = { _, _ in
+            for await _ in gate { break }
+            return 10.0
+        }
+        let model = ReadStyleSectionViewModel()
+        model.loadStatistics(from: bundle)
+        let earlier = model.meanDepthTask
+        try FileManager.default.removeItem(
+            at: tempDir.appendingPathComponent("Fixture.lungfishref/alignments/fixture.sorted.bam"))
+        model.loadStatistics(from: bundle)
+        XCTAssertEqual(model.meanDepthStatus, "not measured (alignment file not found)")
+        release.yield(())
+        await earlier?.value
+        XCTAssertEqual(model.meanDepthStatus, "not measured (alignment file not found)",
+                       "a run of the earlier load must not rewrite the words of the later one")
+    }
+
     func testMeanDepthSaysNotMeasuredWhenSamtoolsFails() async throws {
         let bundle = try makeBundle(fileName: "fixture.sorted.bam")
         ReadStyleSectionViewModel.meanDepthMeasure = { _, _ in nil }
