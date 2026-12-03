@@ -303,4 +303,85 @@ final class FASTQDemultiplexFloorRoutesConformanceTests: XCTestCase {
             }
         }
     }
+
+    /// X10-8 probe, DEMUX-TRIMBARCODES-PLAIN-CHILD-NO-MARK (tsv:314, review X7-3 R2). The same run on a plain bundle, one with
+    /// no derived manifest, whose children hold no manifest and so no stored mark. Their display rests on the reader's own-reads
+    /// test (`FASTQQualityScoreOrigin`) and `FASTQStatisticsDisplayRules.statisticsToShow(_:readsAt:)`. A third barcode's reads
+    /// are the barcode alone, so trimming leaves them no bases.
+    func testARealCutadaptDemultiplexOfAPlainBundleOfCountedReadsShowsNoQualityFiguresForItsChildren() async throws {
+        guard await NativeToolRunner.shared.isToolAvailable(.cutadapt) else {
+            try ToolAvailability.skipOrFail("managed cutadapt is not installed")
+        }
+        let cli = try XCTUnwrap(cli)
+        let (s3, s3RC) = ("TTGGCCAATG", "CATTGGCCAA")
+        let q40 = FASTQDatasetStatistics(
+            readCount: 3, baseCount: 30, meanReadLength: 10, minReadLength: 10, maxReadLength: 10,
+            medianReadLength: 10, n50ReadLength: 10, meanQuality: 40, q20Percentage: 100, q30Percentage: 100,
+            gcContent: 0.5, readLengthHistogram: [10: 3], qualityScoreHistogram: [40: 30], perPositionQuality: []
+        )
+        for (label, counted) in [("counted reads", true), ("measured reads", false)] {
+            let project = root.appendingPathComponent("plain-\(counted ? "counted" : "measured").lungfish", isDirectory: true)
+            let analyses = project.appendingPathComponent("Analyses", isDirectory: true)
+            try FileManager.default.createDirectory(at: analyses, withIntermediateDirectories: true)
+            let input = try makeInput("pool", .fastq, seed: 7, counted: counted, in: project)
+            let reads = input.appendingPathComponent("reads.fastq")
+            let alone = (0..<20).map { index in
+                let name = counted ? String(format: "u%06d;size=1", 3_001 + index) : "r\(3_000 + index)"
+                return "@\(name)\n\(s3)\(s3RC)\n+\n\(String(repeating: "I", count: 20))\n"
+            }.joined()
+            try (String(contentsOf: reads, encoding: .utf8) + alone).write(to: reads, atomically: true, encoding: .utf8)
+            XCTAssertNil(FASTQBundle.loadDerivedManifest(in: input), "\(label): the input is a plain bundle")
+            let sheet = project.appendingPathComponent("sheet.csv")
+            try "id,sequence\nS1,\(Self.s1)\nS2,\(Self.s2)\nS3,\(s3)\n".write(to: sheet, atomically: true, encoding: .utf8)
+            let request = FASTQOperationLaunchRequest.derivative(
+                request: .demultiplex(
+                    kitID: "sheet", customCSVPath: sheet.path, location: "bothends", symmetryMode: nil,
+                    maxDistanceFrom5Prime: 0, maxDistanceFrom3Prime: 0, errorRate: 0.15, engine: .cutadapt,
+                    trimBarcodes: true, sampleAssignments: nil, kitOverride: nil
+                ),
+                inputURLs: [input], outputMode: .perInput
+            )
+            let service = FASTQOperationExecutionService(
+                commandRunner: LungfishCLIProcessRunner(cliURLProvider: { cli }),
+                directImporter: BundleFASTQOperationImporter(destinationDirectory: analyses)
+            )
+            _ = try await service.execute(
+                request: request,
+                workingDirectory: analyses.appendingPathComponent("demultiplex-run", isDirectory: true),
+                logHandler: { _, _ in }
+            )
+
+            var children: [(barcode: String, bundle: URL)] = []
+            var named: [String] = []
+            let inside = FileManager.default.enumerator(at: project, includingPropertiesForKeys: nil)
+            while let next = inside?.nextObject() as? URL {
+                guard ["S1", "S2", "S3"].contains(where: { next.lastPathComponent.hasPrefix($0) }) else { continue }
+                named.append(String(next.path.dropFirst(project.path.count + 1)))
+                let barcode = next.deletingPathExtension().lastPathComponent
+                if FASTQBundle.isBundleURL(next), ["S1", "S2", "S3"].contains(barcode) { children.append((barcode, next)) }
+            }
+            print("PLAIN-CHILD \(label): " + named.sorted().joined(separator: " "))
+            XCTAssertTrue(children.contains { $0.barcode == "S1" }, "\(label): the run made a child bundle of barcode S1")
+            for (barcode, child) in children {
+                let file = FASTQBundle.resolvePrimaryFASTQURL(for: child)
+                let bytes = file.flatMap { try? $0.resourceValues(forKeys: [.fileSizeKey]).fileSize } ?? 0
+                let placeholder = FASTQQualityScoreOrigin.readsCarryPlaceholderScores(fastqURL: child)
+                let shown = FASTQStatisticsDisplayRules.meanQualityText(
+                    FASTQStatisticsDisplayRules.statisticsToShow(q40, readsAt: child)
+                )
+                print(
+                    "PLAIN-CHILD \(label) \(barcode): manifest=\(FASTQBundle.loadDerivedManifest(in: child) != nil) "
+                        + "file=\(file?.lastPathComponent ?? "none") bytes=\(bytes) placeholder=\(placeholder) meanQ=\(shown)"
+                )
+                guard bytes > 0 else { continue }
+                if counted {
+                    XCTAssertTrue(placeholder, "\(label), \(barcode): the reader does not know the child's counted reads")
+                    XCTAssertEqual(shown, FASTQStatisticsDisplayRules.noQualityScores, "\(label), \(barcode): the cards")
+                } else {
+                    XCTAssertFalse(placeholder, "\(label), \(barcode): a child of other reads reads as counted")
+                    XCTAssertEqual(shown, "40.0", "\(label), \(barcode): the cards keep the figure")
+                }
+            }
+        }
+    }
 }
