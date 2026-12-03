@@ -68,5 +68,10 @@ final class DemultiplexExactBareUnreadCaptionTests: XCTestCase {
         XCTAssertTrue(caption.contains("could not read"), caption)
         XCTAssertTrue(caption.contains("choose the engine Read Names"), caption)
         XCTAssertTrue(caption.contains("Choose Keep Unchecked Samples only if"), caption)
+        XCTAssertEqual(
+            caption,
+            "Lungfish could not read this input's read names before the run. If they carry this kit's barcodes, Exact Bare Barcode would find them in read sequences only by chance and the run is refused. To split reads by name, choose the engine Read Names. Choose Keep Unchecked Samples only if the read sequences carry these barcodes too, then check each sample against your sample sheet.",
+            "the words UX confirmed for an input whose names were not read changed"
+        )
     }
 }
