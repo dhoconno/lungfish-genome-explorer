@@ -91,9 +91,11 @@ final class RNASeqAdoptSheetModel {
     private var lastRunWasCheck = false
 
     /// The line under a refusal. A Check writes nothing, so a refused Check says so. An Adopt that failed may have written
-    /// before it stopped, so it says only what to do next (RNASEQ-ADOPT-NOTHING-WRITTEN-WORDS).
+    /// before it stopped, so it says only what to do next (RNASEQ-ADOPT-NOTHING-WRITTEN-WORDS). A command that only exited with a
+    /// status names nothing to change, so the line also names the log of the run as the step (RNASEQ-ADOPT-SHEET-FAILURE-NO-STEP).
     var afterFailure: String {
-        (lastRunWasCheck ? "Nothing was written. " : "") + "Change what the message names, then choose Check or Adopt again."
+        (lastRunWasCheck ? "Nothing was written. " : "") + "Change what the message names, then choose Check or Adopt again. "
+            + "If the message names nothing to change, the log of this run in the Operations panel shows what the command printed."
     }
 
     /// Says so when the returned folder is outside the project. The adopt writes the folder's own path into the result's
