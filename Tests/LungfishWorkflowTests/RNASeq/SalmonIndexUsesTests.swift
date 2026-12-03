@@ -106,4 +106,17 @@ extension SalmonIndexCacheTests {
         XCTAssertNoThrow(try cache().remove(older.key), "no result of the index is left to hold it")
         XCTAssertFalse(FileManager.default.fileExists(atPath: older.url.path), "the index is removed")
     }
+
+    /// A record that holds a decoy field name only inside a path is still a record of the older index's result.
+    func testAResultWhosePathHoldsADecoyFieldNameStillHoldsAnOlderNoDecoysIndex() async throws {
+        let older = try await olderNoDecoysIndex()
+        let own = try resultRecord("own-result", [
+            ("index_seq_hash", "seq1"), ("index_name_hash", "name1"), ("output", "/p/index_decoy_seq_hash-run/genes.tsv"),
+        ])
+        try cache().recordUse(of: older, resultFolder: own)
+
+        XCTAssertEqual(cache().liveUses(of: older.url, hashes: older.hashes), [own.standardizedFileURL.path], "the result holds the index")
+        XCTAssertThrowsError(try cache().remove(older.key), "an index a result needs must not be removed")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: older.url.path), "the index is still there")
+    }
 }
