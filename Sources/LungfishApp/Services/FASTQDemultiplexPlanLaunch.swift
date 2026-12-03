@@ -123,7 +123,7 @@ struct DemultiplexPlanDefinition {
         guard let kitSequence else {
             if cell == barcode.i7Sequence.uppercased() { return nil }
             if kitSequences.contains(where: { $0.sequence.uppercased() == cell }) {
-                throw DemultiplexPlanRefusal(words: "\(label) has the barcode \(barcode.id), which has no second index in the kit, and its \(end) Sequence cell holds \(cell), the second index of another barcode. Clear the cell and choose a barcode with a second index in the table.")
+                throw DemultiplexPlanRefusal(words: "\(label) has the barcode \(barcode.id), which has no second index in the kit, and its \(end) Sequence cell holds \(cell), the second index of another barcode. Clear the cell to use the barcode's first index alone, or choose a barcode with a second index in the table.")
             }
             return cell
         }
