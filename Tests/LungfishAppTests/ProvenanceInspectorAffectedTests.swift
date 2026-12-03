@@ -4,6 +4,7 @@
 
 import XCTest
 import LungfishIO
+import LungfishTestSupport
 import LungfishWorkflow
 @testable import LungfishApp
 
@@ -267,6 +268,71 @@ final class ProvenanceInspectorAffectedTests: XCTestCase {
             XCTAssertEqual(olderRows(bundle.shown), both, root)
             XCTAssertEqual(bundle.posted.map { olderRows($0.map(\.words)) }, both, root)
         }
+    }
+
+    // MARK: - The two newer demultiplex kinds (AFFECTED-DEMUX-NEW-KINDS-NO-INSPECTOR-TEST)
+
+    /// A record of `lungfish fastq demultiplex` from Preview 2026.11.11 (13672), the last build that DEMUX-FLOOR-SATURATED-KIT
+    /// and DEMUX-EXACT-BARE-NO-FLOOR hold, with the options its writer records (`FastqCommand.swift`).
+    private func previewDemultiplexRecord(_ options: [String: ParameterValue]) -> ProvenanceEnvelope {
+        var envelope = record("lungfish fastq demultiplex", app: "Lungfish 2026.11.11 (13672)")
+        envelope.options = ProvenanceOptions(explicit: options)
+        return envelope
+    }
+
+    /// Cutadapt finds the bare barcodes of the built-in Fluidigm kit anywhere in a read, so a Cutadapt run of that kit is the
+    /// saturated-kit kind. A sample bundle reads its run folder's record, so the bundle and the folder both show the row
+    /// under Warnings and tell the viewer's strip the same row, and no other row.
+    func testASaturatedKitRunShowsItsRowAndTellsTheStripOnASampleBundleAndTheRunFolder() throws {
+        let fluidigm = BarcodeKitRegistry.fluidigmAccessArray.id
+        let run = previewDemultiplexRecord([
+            "kit": .string(fluidigm), "resolvedKit": .string(fluidigm), "engine": .string("cutadapt"),
+            "location": .string("bothends"), "errorRate": .number(0.15),
+        ])
+        let row = try words("DEMUX-FLOOR-SATURATED-KIT")
+        for type in [SidebarItemType.fastqBundle, .folder] {
+            let lookup = shownAndPosted(item(type), run)
+            XCTAssertEqual(lookup.shown, [row], "the Warnings of a \(type)")
+            XCTAssertEqual(lookup.posted?.map(\.backlogID), ["DEMUX-FLOOR-SATURATED-KIT"], "the strip of a \(type)")
+        }
+        // Another built-in kit is not searched anywhere in the read, so its run is no such kind.
+        let other = previewDemultiplexRecord(["kit": .string("ont-nbd114"), "engine": .string("cutadapt"), "errorRate": .number(0.15)])
+        XCTAssertFalse(shownAndPosted(item(.fastqBundle), other).shown.contains(row), "another built-in kit")
+    }
+
+    /// An Exact Bare Barcode run on reads whose names carry two or more of the kit's barcodes is the read-names kind. The
+    /// kind is read from the input and the kit the record names, so the test writes both, as the run kept them.
+    func testAnExactBareRunOnReadNameBarcodesShowsItsRowAndTellsTheStripOnASampleBundleAndTheRunFolder() throws {
+        let folder = try TestTempDirectory.make(prefix: "affected-inspector-exactbare")
+        addTeardownBlock { TestTempDirectory.cleanup(folder) }
+        let barcodes = ["ATTACTCG", "TCCGGAGA", "CGCTCATT", "GAGATTCC", "ATTCAGAA", "GAATTCGT", "CTGAAGCT", "TAATGCGC",
+                        "CGGCTATG", "TCCGCGAA", "TCTCGCGC", "AGCGATAG"]
+        let kit = folder.appendingPathComponent("Twelve.csv")
+        let rows = barcodes.enumerated().map { "BC\(String(format: "%02d", $0.offset + 1)),\($0.element)" }
+        try (["id,sequence"] + rows).joined(separator: "\n").write(to: kit, atomically: true, encoding: .utf8)
+        /// 2,000 reads whose names carry the comment `comment(index)`, or none when it gives nil.
+        func reads(_ name: String, comment: (Int) -> String?) throws -> URL {
+            let url = folder.appendingPathComponent(name)
+            let text = (0..<2_000).map { "@r\($0)" + (comment($0).map { " " + $0 } ?? "") + "\nACGTACGTAC\n+\nIIIIIIIIII\n" }
+            try text.joined().write(to: url, atomically: true, encoding: .utf8)
+            return url
+        }
+        func run(on input: URL) -> ProvenanceEnvelope {
+            previewDemultiplexRecord([
+                "input": .file(input), "kit": .string(kit.path), "engine": .string("exact-bare"),
+                "searchMode": .string("whole-read"), "chanceCheck": .string("none"),
+            ])
+        }
+        let indexed = try reads("indexed.fastq") { "1:N:0:\(barcodes[$0 % 2])" }
+        let plain = try reads("plain.fastq") { _ in nil }
+        let row = try words("DEMUX-EXACT-BARE-NO-FLOOR")
+        for type in [SidebarItemType.fastqBundle, .folder] {
+            let lookup = shownAndPosted(item(type), run(on: indexed))
+            XCTAssertEqual(lookup.shown, [row], "the Warnings of a \(type)")
+            XCTAssertEqual(lookup.posted?.map(\.backlogID), ["DEMUX-EXACT-BARE-NO-FLOOR"], "the strip of a \(type)")
+        }
+        // Names that carry no index are not read-name barcodes, so the same engine and kit make no such kind.
+        XCTAssertFalse(shownAndPosted(item(.fastqBundle), run(on: plain)).shown.contains(row), "names with no index")
     }
 
     // MARK: - Lane AFFECTED-S1 m2 (RECORDS-BIO R4, CKPT-DEPTH-BIO SF1, BIO-MERGE Q3)
