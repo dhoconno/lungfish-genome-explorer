@@ -89,7 +89,8 @@ struct FASTQSubcommandInput: Sendable {
                 // one part of a sample. Read where it is, a demultiplex would count part of the run per barcode with no word,
                 // so the bundle is read whole, as the Tools menu dialog and `assemble` read it (DEMUX-MEMBER-FILE-READ-IN-PLACE).
                 FileHandle.standardError.write(Data(
-                    "Note: \(originalURL.lastPathComponent) is one file of the multi-file bundle \(enclosingBundleURL.lastPathComponent), not all of its reads. Reading the bundle instead.\n".utf8
+                    ("Note: \(originalURL.lastPathComponent) is one file of the multi-file bundle \(enclosingBundleURL.lastPathComponent), not all of its reads. Reading the bundle instead. "
+                        + "To read this file alone, copy it out of the bundle first.\n").utf8
                 ))
             } else {
                 // A file inside any other bundle (R1 of a pair, a root no manifest describes) is read in place, a person's
