@@ -9,6 +9,7 @@
 
 import XCTest
 import LungfishCore
+import LungfishTestSupport
 @testable import LungfishWorkflow
 
 final class AffectedResultsFixRoutes5Tests: XCTestCase {
@@ -74,6 +75,32 @@ final class AffectedResultsFixRoutes5Tests: XCTestCase {
             step.argv = step.argv.filter { $0 != AffectedResults.fastpPairedAdapterGuess }
             return step
         }
+        XCTAssertEqual(AffectedResults.importedTwoLooseFiles(adopted), true)
+        XCTAssertEqual(AffectedResults.kind(of: adopted), .fastqLoosePairImport)
+    }
+
+    /// Item 15, today's adopt (AFFECTED-FIXROUTES5-PIN-STORED-RECORD). The case above edits the stored record of build 11392,
+    /// which the matcher still reads for the results of published builds, so it stays. It never runs the adopt of this build,
+    /// so a change in the form of the adopt's `r1` and `r2` leaves it green. This case runs today's adopt on a plan with no
+    /// recipe, the shared builder's, and reads the record it writes. The two inputs are `r1` and `r2` as files in that order,
+    /// and the import with no fastp guess is the loose pair import kind.
+    func testTheImportRecordOfTodaysAdoptOfAPlanWithNoRecipeIsTheLoosePairImportKind() async throws {
+        let root = try TestTempDirectory.make(prefix: "affected-adopt-no-recipe")
+        defer { TestTempDirectory.cleanup(root) }
+        let returned = try ExecutorReturnedFolder.make(root: root, clumping: .bbtools)
+        XCTAssertNil(returned.plan.recipe, "the shared builder plans no recipe")
+        let project = root.appendingPathComponent("Project.lungfish", isDirectory: true)
+        let bundle = try await ExecutorRunAdoption.adopt(resultFolder: returned.folder, projectDirectory: project)
+        let adopted = try XCTUnwrap(ProvenanceEnvelopeReader.loadCanonical(
+            fromSidecar: bundle.appendingPathComponent(ProvenanceRecorder.provenanceFilename)
+        ))
+        let explicit = adopted.options.explicit
+        guard case .file(let r1)? = explicit["r1"], case .file(let r2)? = explicit["r2"] else {
+            return XCTFail("the adopt records r1 and r2 as files, as the import does: \(explicit)")
+        }
+        let inputs = returned.plan.entries.filter { $0.role == .input }.map { URL(fileURLWithPath: $0.relativePath).lastPathComponent }
+        XCTAssertEqual(inputs.count, 2, "the plan pins a pair")
+        XCTAssertEqual([r1, r2].map(\.lastPathComponent), inputs, "R1 then R2 of the plan")
         XCTAssertEqual(AffectedResults.importedTwoLooseFiles(adopted), true)
         XCTAssertEqual(AffectedResults.kind(of: adopted), .fastqLoosePairImport)
     }
