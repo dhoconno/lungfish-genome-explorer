@@ -306,8 +306,8 @@ final class FASTQDemultiplexPlanLaunchSettingsTests: XCTestCase {
             XCTAssertEqual(
                 (error as? DemultiplexPlanRefusal)?.words,
                 "The sample name S1 has the barcode B, which has no second index in the kit, and its 3' Sequence cell holds "
-                    + "GTCAGTCAGT, the second index of another barcode. Clear the cell and choose a barcode with a second "
-                    + "index in the table."
+                    + "GTCAGTCAGT, the second index of another barcode. Clear the cell to use the barcode's first index alone, "
+                    + "or choose a barcode with a second index in the table."
             )
         }
     }
