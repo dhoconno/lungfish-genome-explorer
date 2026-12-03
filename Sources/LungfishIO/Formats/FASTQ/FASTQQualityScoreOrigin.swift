@@ -35,7 +35,7 @@ package enum FASTQQualityScoreOrigin {
             return false
         }
         let manifest = FASTQBundle.loadDerivedManifest(in: bundleURL)
-        let ownReads = ownReadsFile(in: bundleURL, fastqURL: fastqURL, manifest: manifest)
+        let ownReads = ownReadsFiles(in: bundleURL, fastqURL: fastqURL, manifest: manifest)
         if let manifest, carryPlaceholderScores(manifest) {
             return true
         }
@@ -43,10 +43,12 @@ package enum FASTQQualityScoreOrigin {
         // replaced by a Fluidigm bundle of the same name, or an `@/` path that now resolves to one. Own reads that carry
         // more than one score were measured, so they outweigh it (FLUIDIGM-PARENT-PATH-REUSE).
         if let manifest, manifestChainCarriesPlaceholderScores(manifest, in: bundleURL),
-           ownReads.map(fileHoldsMeasuredScores) != true {
+           !ownReads.contains(where: fileHoldsMeasuredScores) {
             return true
         }
-        return ownReads.map(fileHoldsCountedReads) ?? false
+        // Counted reads in any file mark the dataset, since the dashboard's figures span every file and no figure is
+        // right for such a mix (FLUIDIGM-UNLINKED-MULTIFILE-PRIMARY).
+        return ownReads.contains(where: fileHoldsCountedReads)
     }
 
     /// How many records of a dataset's own reads the counted-read test looks at.
@@ -55,18 +57,22 @@ package enum FASTQQualityScoreOrigin {
     /// Ends the scan of a file early. It is no error.
     private struct StopReading: Error {}
 
-    /// The file that holds the dataset's own reads: a `.full` payload's file, a `.demuxedVirtual` child's
-    /// `preview.fastq`, or the bundle's physical FASTQ.
-    private static func ownReadsFile(
+    /// The files that hold the dataset's own reads: a `.full` payload's file, a `.demuxedVirtual` child's
+    /// `preview.fastq`, or, asked with a bundle, every file the dashboard's figures span
+    /// (`FASTQBundle.resolveAllFASTQURLs`). A file asked about itself is read alone.
+    private static func ownReadsFiles(
         in bundleURL: URL, fastqURL: URL, manifest: FASTQDerivedBundleManifest?
-    ) -> URL? {
+    ) -> [URL] {
         switch manifest?.payload {
         case .full(let filename)?:
-            return bundleMember(filename, in: bundleURL)
+            return bundleMember(filename, in: bundleURL).map { [$0] } ?? []
         case .demuxedVirtual(_, _, let previewFilename, _, _)?:
-            return bundleMember(previewFilename, in: bundleURL)
+            return bundleMember(previewFilename, in: bundleURL).map { [$0] } ?? []
         default:
-            return FASTQBundle.resolvePrimaryFASTQURL(for: fastqURL)
+            if FASTQBundle.isBundleURL(fastqURL) {
+                return FASTQBundle.resolveAllFASTQURLs(for: fastqURL) ?? []
+            }
+            return FASTQBundle.resolvePrimaryFASTQURL(for: fastqURL).map { [$0] } ?? []
         }
     }
 
