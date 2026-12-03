@@ -261,6 +261,13 @@ extension AppDelegate {
         return result
     }
 
+    /// The display request the viewport of `viewer` shows, nil when nothing shows or no split view controller holds
+    /// the viewer. A run's overlay lines show only while this equals what it was as the run started.
+    @MainActor
+    static func displayedIdentity(of viewer: ViewerViewController) -> ContentSelectionIdentity? {
+        (viewer.parent as? MainSplitViewController)?.activeContentSelectionIdentity
+    }
+
     /// Runs `launch` through `lungfish-cli` with today's row, progress, labels and end of run, once
     /// the tool's launch has refused what it must refuse. The TaxTriage launch calls it too.
     func runClassifierThroughCLI(
@@ -276,10 +283,14 @@ extension AppDelegate {
         ) else { return }
         let runner = CLIClassifierRunner(cliURLOverride: cliURLOverride)
         let request = CLIClassifierRunRequest(tool: launch.tool, arguments: launch.arguments, sampleIDs: launch.sampleIDs)
+        // What the viewport shows as the run starts. The overlay says what runs on that item, so a line shows only
+        // while the viewport still shows it, and the row takes every line either way (GitHub issue 38).
+        let shownAtLaunch = Self.displayedIdentity(of: viewerController)
         Self.beginClassifierCLIRouteOperation(launch, routeContext: routeContext) { operationID in
             Task { @MainActor [weak self] in
                 do {
                     let completion = try await runner.run(request, operationID: operationID) { line in
+                        guard Self.displayedIdentity(of: viewerController) == shownAtLaunch else { return }
                         viewerController.showProgress(line)
                     }
                     Self.finishClassifierThroughCLI(
