@@ -285,7 +285,7 @@ public class ViewerViewController: NSViewController {
     public var referenceFrame: ReferenceFrame?
 
     /// Currently displayed document
-    public private(set) var currentDocument: LoadedDocument?
+    public internal(set) var currentDocument: LoadedDocument?
     var fastaCollectionSourceURLs: [URL] = []
 
     /// Track height constant

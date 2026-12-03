@@ -76,6 +76,9 @@ extension MainSplitViewController {
         case .view(let id): .view(SurfaceViewID(rawValue: id))
         }
         let viewer: ViewerViewController = viewerController
+        // A result shows no document, so the document of a FASTA file or a Quick Look file the viewer held before does
+        // not stay beside it (RNASEQ-RESULT-SWITCH-LEAKS).
+        viewer.currentDocument = nil
         viewer.clearSurfaceForNewContent()
         viewer.setGenomicsChrome(hidden: true)
         let show = viewer.surfaceHost.show(kind: surfaceKind, input: url)
