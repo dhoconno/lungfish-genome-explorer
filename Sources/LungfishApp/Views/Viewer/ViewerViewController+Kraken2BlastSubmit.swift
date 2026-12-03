@@ -81,7 +81,7 @@ extension ViewerViewController {
         makeDrawer: (UUID) -> BlastSubmitDrawer
     ) -> Task<Void, Never>? {
         var launched: Task<Void, Never>?
-        beginKraken2BlastVerificationOperation(taxonName: taxonName, cliCommand: nil) { operationID in
+        beginKraken2BlastVerificationOperation(taxonName: taxonName, cliCommand: nil, routeContext: OperationRouteContext(projectURL: projectURL, windowStateScopeID: nil)) { operationID in
             let drawer = makeDrawer(operationID)
             drawer.loading(.submitting)
             let task = Task { @MainActor in

@@ -44,7 +44,7 @@ extension InspectorViewController {
         }
 
         let workflowRequest = request.workflowRequest(bundleURL: bundleURL)
-        Self.beginMappedReadsAnnotationWorkflowOperation(request: workflowRequest) { operationID in
+        Self.beginMappedReadsAnnotationWorkflowOperation(request: workflowRequest, routeContext: operationRouteContext(for: workflowRequest.bundleURL)) { operationID in
             let sourceTrackName = viewModel.readStyleSectionViewModel.alignmentFilterTrackOptions
                 .first(where: { $0.id == request.sourceTrackID })?.name ?? request.sourceTrackID
             viewModel.readStyleSectionViewModel.latestMappedReadsAnnotationMessage = nil
@@ -165,7 +165,8 @@ extension InspectorViewController {
         Self.beginFilteredAlignmentWorkflowOperation(
             bundleURL: bundleURL,
             serviceTarget: launchContext.serviceTarget,
-            request: request
+            request: request,
+            routeContext: operationRouteContext(for: bundleURL)
         ) { operationID in
             let sourceTrackName = viewModel.readStyleSectionViewModel.alignmentFilterTrackOptions
                 .first(where: { $0.id == request.sourceTrackID })?.name ?? request.sourceTrackID

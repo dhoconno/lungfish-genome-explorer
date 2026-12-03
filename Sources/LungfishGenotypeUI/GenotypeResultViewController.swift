@@ -6847,7 +6847,8 @@ public final class GenotypeResultViewController: NSViewController, NSMenuItemVal
             }
             do {
                 try Self.runManualDefinitionsExport(
-                    assignments: assignments, bundleURL: bundleURL, outputURL: url
+                    assignments: assignments, bundleURL: bundleURL, outputURL: url,
+                    routeContext: OperationRouteContext.forWindow(self.view.window)
                 ) { failure in presentFailure(failure) }
             } catch {
                 presentFailure(error)

@@ -27,6 +27,7 @@ extension FASTQMetadataDrawerView {
     static func beginFASTQSampleBarcodeExportOperation(
         invocation: ViewerExportInvocation,
         runner: CLIViewerExportRunner = CLIViewerExportRunner(),
+        routeContext: OperationRouteContext? = nil,
         reporter: any OperationReporting = OperationCenter.shared,
         environmentAdditions: [String: String] = [:],
         onFailure: @escaping @MainActor @Sendable (CLIViewerExportRunner.Failure) -> Void
@@ -44,6 +45,7 @@ extension FASTQMetadataDrawerView {
                 subcommand: invocation.commandPath.joined(separator: " "),
                 args: Array(arguments.dropFirst(invocation.commandPath.count))
             ),
+            routeContext: routeContext,
             onCancel: { runner.cancel() }
         )
         guard case .started(let operationID) = start else { return nil }
@@ -107,6 +109,7 @@ extension FASTQMetadataDrawerView {
         guard let begun = Self.beginFASTQSampleBarcodeExportOperation(
             invocation: invocation,
             runner: runner,
+            routeContext: OperationRouteContext.forWindow(window),
             reporter: reporter,
             environmentAdditions: environmentAdditions,
             onFailure: { failure in report("Export failed: \(failure.message)") }

@@ -3246,7 +3246,7 @@ public final class TaxTriageResultViewController: NSViewController, NSSplitViewD
                 logger.warning("Cannot export the organism matrix: the result has no folder")
                 return
             }
-            Self.beginTaxTriageOrganismMatrixExportOperation(invocation: invocation) { [weak self] failure in
+            Self.beginTaxTriageOrganismMatrixExportOperation(invocation: invocation, routeContext: OperationRouteContext.forWindow(window)) { [weak self] failure in
                 logger.error("Failed to export TaxTriage organism matrix: \(failure.message, privacy: .public)")
                 ResultExportCoordinator.reportFailure(
                     fileName: url.lastPathComponent,
@@ -3298,7 +3298,7 @@ public final class TaxTriageResultViewController: NSViewController, NSSplitViewD
                 logger.warning("Cannot export the batch report: the result has no folder")
                 return
             }
-            Self.beginTaxTriageBatchReportExportOperation(invocation: invocation) { [weak self] failure in
+            Self.beginTaxTriageBatchReportExportOperation(invocation: invocation, routeContext: OperationRouteContext.forWindow(window)) { [weak self] failure in
                 logger.error("Failed to export TaxTriage batch report: \(failure.message, privacy: .public)")
                 ResultExportCoordinator.reportFailure(
                     fileName: url.lastPathComponent,
@@ -3355,7 +3355,7 @@ public final class TaxTriageResultViewController: NSViewController, NSSplitViewD
                 logger.warning("Cannot export the results table: the result has no folder")
                 return
             }
-            Self.beginTaxTriageResultsExportOperation(invocation: invocation) { [weak self] failure in
+            Self.beginTaxTriageResultsExportOperation(invocation: invocation, routeContext: OperationRouteContext.forWindow(window)) { [weak self] failure in
                 logger.error("Failed to export TaxTriage results: \(failure.message, privacy: .public)")
                 ResultExportCoordinator.reportFailure(
                     fileName: url.lastPathComponent,

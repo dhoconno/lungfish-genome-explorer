@@ -41,7 +41,7 @@ Sources/LungfishApp/Views/PluginManager/PluginManagerViewModel.swift 1054
 Sources/LungfishApp/Views/PrimerDesign/PrimerDesignDialogState.swift 1049
 Sources/LungfishApp/Views/Results/Reference/ReferenceBundleViewportController.swift 1887
 Sources/LungfishApp/Views/Sidebar/SidebarProjectScanner.swift 1003
-Sources/LungfishApp/Views/Sidebar/SidebarViewController+MenuDelegate.swift 1134
+Sources/LungfishApp/Views/Sidebar/SidebarViewController+MenuDelegate.swift 1135
 Sources/LungfishApp/Views/Sidebar/SidebarViewController+OutlineDataSource.swift 1119
 Sources/LungfishApp/Views/Sidebar/SidebarViewController.swift 2616
 Sources/LungfishApp/Views/Viewer/AnnotationTableDrawerView+Columns.swift 1248
@@ -61,7 +61,7 @@ Sources/LungfishApp/Views/Viewer/SequenceViewerView+MultiSequence.swift 1066
 Sources/LungfishApp/Views/Viewer/SequenceViewerView+Rendering.swift 1252
 Sources/LungfishApp/Views/Viewer/SequenceViewerView+Tooltips.swift 939
 Sources/LungfishApp/Views/Viewer/SequenceViewerView.swift 2847
-Sources/LungfishApp/Views/Viewer/ViewerViewController+AnnotationDrawer.swift 872
+Sources/LungfishApp/Views/Viewer/ViewerViewController+AnnotationDrawer.swift 874
 Sources/LungfishApp/Views/Viewer/ViewerViewController+BundleDisplay.swift 823
 Sources/LungfishApp/Views/Viewer/ViewerViewController.swift 2929
 Sources/LungfishApp/Views/Welcome/WelcomeWindowController.swift 1822
@@ -95,7 +95,7 @@ Sources/LungfishGenotypeUI/GenotypeManualHaplotypeDraft.swift 814
 Sources/LungfishGenotypeUI/GenotypeOutlineView.swift 814
 Sources/LungfishGenotypeUI/GenotypeResultDisplaySection.swift 838
 Sources/LungfishGenotypeUI/GenotypeResultDisplaySectionViewModel.swift 1277
-Sources/LungfishGenotypeUI/GenotypeResultViewController.swift 11217
+Sources/LungfishGenotypeUI/GenotypeResultViewController.swift 11218
 Sources/LungfishGenotypeUI/GenotypeSampleComparisonModel.swift 843
 Sources/LungfishGenotypeUI/GenotypeSampleComparisonPanel.swift 1372
 Sources/LungfishIO/Bundles/AlignmentDataProvider.swift 1233
@@ -133,7 +133,7 @@ Sources/LungfishNvdUI/NvdResultViewController.swift 3116
 Sources/LungfishOperations/AI/AIAssistantService.swift 893
 Sources/LungfishOperations/AI/AIToolRegistry.swift 951
 Sources/LungfishOperations/AnnotationSearchIndex.swift 1602
-Sources/LungfishPhylogeneticsUI/PhylogeneticTreeViewController.swift 1563
+Sources/LungfishPhylogeneticsUI/PhylogeneticTreeViewController.swift 1565
 Sources/LungfishTaxTriageUI/TaxTriageBatchOverviewView.swift 867
 Sources/LungfishTaxTriageUI/TaxTriageResultViewController.swift 4507
 Sources/LungfishTaxonomyUI/TaxaCollectionsDrawerView.swift 806

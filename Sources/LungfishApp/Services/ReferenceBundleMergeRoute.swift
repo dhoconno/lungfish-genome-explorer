@@ -50,6 +50,7 @@ enum ReferenceBundleMergeRoute {
         sourceBundleURLs: [URL],
         outputDirectory: URL,
         bundleName: String,
+        routeContext: OperationRouteContext? = nil,
         reporter: any OperationReporting = OperationCenter.shared,
         launch: Launch = ReferenceBundleMergeRoute.launchCommand
     ) async throws -> URL {
@@ -59,7 +60,8 @@ enum ReferenceBundleMergeRoute {
             title: "Merge Reference Bundles",
             detail: "Preparing to merge \(sourceBundleURLs.count) reference bundles\u{2026}",
             operationType: .bundleBuild,
-            cliCommand: command
+            cliCommand: command,
+            routeContext: routeContext
         ).requireStarted()
         reporter.log(
             id: operationID,

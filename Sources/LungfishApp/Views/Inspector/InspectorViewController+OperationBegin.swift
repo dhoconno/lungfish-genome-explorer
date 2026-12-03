@@ -55,6 +55,7 @@ extension InspectorViewController {
         bundleURL: URL,
         serviceTarget: AlignmentFilterTarget,
         request: AlignmentFilterInspectorLaunchRequest,
+        routeContext: OperationRouteContext? = nil,
         reporter: any OperationReporting = OperationCenter.shared,
         launch: (UUID) -> Void
     ) -> OperationStartResult {
@@ -63,7 +64,8 @@ extension InspectorViewController {
             detail: "Preparing \(request.outputTrackName)...",
             operationType: .bamImport,
             targetBundleURL: bundleURL,
-            cliCommand: filteredAlignmentCLICommand(serviceTarget: serviceTarget, request: request)
+            cliCommand: filteredAlignmentCLICommand(serviceTarget: serviceTarget, request: request),
+            routeContext: routeContext
         )
         switch result {
         case .started(let operationID):
@@ -113,6 +115,7 @@ extension InspectorViewController {
     @discardableResult
     static func beginMappedReadsAnnotationWorkflowOperation(
         request: MappedReadsAnnotationRequest,
+        routeContext: OperationRouteContext? = nil,
         reporter: any OperationReporting = OperationCenter.shared,
         launch: (UUID) -> Void
     ) -> OperationStartResult {
@@ -121,7 +124,8 @@ extension InspectorViewController {
             detail: "Preparing \(request.outputTrackName)...",
             operationType: .bamImport,
             targetBundleURL: request.bundleURL,
-            cliCommand: mappedReadsAnnotationCLICommand(request: request)
+            cliCommand: mappedReadsAnnotationCLICommand(request: request),
+            routeContext: routeContext
         )
         switch result {
         case .started(let operationID):

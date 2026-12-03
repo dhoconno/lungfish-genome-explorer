@@ -57,6 +57,7 @@ extension AnnotationTableDrawerView {
     static func beginBookmarkedVariantsExportOperation(
         invocation: ViewerExportInvocation,
         runner: CLIViewerExportRunner = CLIViewerExportRunner(),
+        routeContext: OperationRouteContext? = nil,
         reporter: any OperationReporting = OperationCenter.shared,
         environmentAdditions: [String: String] = [:],
         onFailure: @escaping @MainActor @Sendable (CLIViewerExportRunner.Failure) -> Void
@@ -71,6 +72,7 @@ extension AnnotationTableDrawerView {
                 subcommand: invocation.commandPath.joined(separator: " "),
                 args: Array(arguments.dropFirst(invocation.commandPath.count))
             ),
+            routeContext: routeContext,
             onCancel: { runner.cancel() }
         )
         guard case .started(let operationID) = start else { return nil }
@@ -109,6 +111,7 @@ extension AnnotationTableDrawerView {
     static func beginVariantSampleTemplateExportOperation(
         invocation: ViewerExportInvocation,
         runner: CLIViewerExportRunner = CLIViewerExportRunner(),
+        routeContext: OperationRouteContext? = nil,
         reporter: any OperationReporting = OperationCenter.shared,
         environmentAdditions: [String: String] = [:],
         onFailure: @escaping @MainActor @Sendable (CLIViewerExportRunner.Failure) -> Void
@@ -123,6 +126,7 @@ extension AnnotationTableDrawerView {
                 subcommand: invocation.commandPath.joined(separator: " "),
                 args: Array(arguments.dropFirst(invocation.commandPath.count))
             ),
+            routeContext: routeContext,
             onCancel: { runner.cancel() }
         )
         guard case .started(let operationID) = start else { return nil }

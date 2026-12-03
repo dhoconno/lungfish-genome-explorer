@@ -1499,7 +1499,7 @@ public final class TaxonomyViewController: NSViewController, NSSplitViewDelegate
                 logger.warning("Cannot export: no result file to read or no sample picked")
                 return
             }
-            Self.beginTaxonomyTableExportOperation(invocation: invocation) { [weak self] failure in
+            Self.beginTaxonomyTableExportOperation(invocation: invocation, routeContext: OperationRouteContext.forWindow(window)) { [weak self] failure in
                 logger.error("Export failed: \(failure.message, privacy: .public)")
                 NSSound.beep()
                 ResultExportCoordinator.reportFailure(

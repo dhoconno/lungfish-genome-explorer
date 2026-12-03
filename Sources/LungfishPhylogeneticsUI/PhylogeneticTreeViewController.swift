@@ -1091,10 +1091,12 @@ public final class PhylogeneticTreeViewController: NSViewController, NSTableView
             let panel = Self.makeSubtreeExportPanel(
                 suggestedName: Self.subtreeExportSuggestedName(label: export.selectedLabel)
             )
+            // The project is read now, when the person acts, and the row keeps it while the panel is open.
+            let routeContext = OperationRouteContext.forWindow(view.window)
             let completion: (NSApplication.ModalResponse) -> Void = { [weak self] response in
                 guard response == .OK, let url = panel.url else { return }
                 // The leaf writes the file and its record behind an Operations row (lane 12.35, row A15).
-                Self.runSubtreeExport(bundleURL: bundle.url, nodeID: export.selectedNodeID, outputURL: url) {
+                Self.runSubtreeExport(bundleURL: bundle.url, nodeID: export.selectedNodeID, outputURL: url, routeContext: routeContext) {
                     [weak self] failure in self?.presentSubtreeExportFailure(failure)
                 }
             }

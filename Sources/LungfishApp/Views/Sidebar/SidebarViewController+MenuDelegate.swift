@@ -268,7 +268,8 @@ extension SidebarViewController: NSMenuDelegate {
                         )
                     case .reference:
                         mergedURL = try await ReferenceBundleMergeRoute.merge(
-                            sourceBundleURLs: selectedURLs, outputDirectory: destinationDirectory, bundleName: bundleName
+                            sourceBundleURLs: selectedURLs, outputDirectory: destinationDirectory, bundleName: bundleName,
+                            routeContext: OperationRouteContext.forWindow(self.view.window)
                         )
                     }
 

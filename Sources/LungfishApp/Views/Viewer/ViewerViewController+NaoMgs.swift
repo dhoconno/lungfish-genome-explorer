@@ -54,7 +54,8 @@ extension ViewerViewController {
                     window: window, failure: { controller?.showBlastFailure($0) }, { try planned.get() }
                 ) else { return }
                 Self.beginNaoMgsBlastVerificationOperation(
-                    taxonName: taxonName, taxId: taxId, cliCommand: plan.cliCommand
+                    taxonName: taxonName, taxId: taxId, cliCommand: plan.cliCommand,
+                    routeContext: OperationRouteContext.forWindow(window)
                 ) { opID in
                     Self.launchBlastSubmit(
                         plan, operationID: opID, drawer: .classifier { controller?.resultActions }
@@ -151,6 +152,7 @@ extension ViewerViewController {
         taxonName: String,
         taxId: Int,
         cliCommand: String? = nil,
+        routeContext: OperationRouteContext? = nil,
         reporter: any OperationReporting = OperationCenter.shared,
         launch: (UUID) -> Void
     ) -> OperationStartResult {
@@ -158,7 +160,8 @@ extension ViewerViewController {
             title: "BLAST \(taxonName)",
             detail: "Preparing BLAST verification\u{2026}",
             operationType: .blastVerification,
-            cliCommand: cliCommand
+            cliCommand: cliCommand,
+            routeContext: routeContext
         )
         switch result {
         case .started(let operationID):

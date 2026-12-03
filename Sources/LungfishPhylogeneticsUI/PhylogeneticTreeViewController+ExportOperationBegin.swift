@@ -17,6 +17,7 @@ extension PhylogeneticTreeViewController {
         nodeID: String,
         outputURL: URL,
         runner: CLIViewerExportRunner = CLIViewerExportRunner(),
+        routeContext: OperationRouteContext? = nil,
         reporter: any OperationReporting = OperationCenter.shared,
         environmentAdditions: [String: String] = [:],
         onFailure: @escaping @MainActor @Sendable (CLIViewerExportRunner.Failure) -> Void
@@ -29,6 +30,7 @@ extension PhylogeneticTreeViewController {
                 force: FileManager.default.fileExists(atPath: outputURL.path)
             ),
             runner: runner,
+            routeContext: routeContext,
             reporter: reporter,
             environmentAdditions: environmentAdditions,
             onFailure: onFailure
@@ -46,6 +48,7 @@ extension PhylogeneticTreeViewController {
     static func beginSubtreeExportOperation(
         invocation: ViewerExportInvocation,
         runner: CLIViewerExportRunner = CLIViewerExportRunner(),
+        routeContext: OperationRouteContext? = nil,
         reporter: any OperationReporting = OperationCenter.shared,
         environmentAdditions: [String: String] = [:],
         onFailure: @escaping @MainActor @Sendable (CLIViewerExportRunner.Failure) -> Void
@@ -60,6 +63,7 @@ extension PhylogeneticTreeViewController {
                 subcommand: invocation.commandPath.joined(separator: " "),
                 args: Array(arguments.dropFirst(invocation.commandPath.count))
             ),
+            routeContext: routeContext,
             onCancel: { runner.cancel() }
         )
         guard case .started(let operationID) = start else { return nil }

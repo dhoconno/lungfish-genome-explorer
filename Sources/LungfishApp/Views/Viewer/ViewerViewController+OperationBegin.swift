@@ -22,6 +22,7 @@ extension ViewerViewController {
     static func beginGenericBlastVerificationOperation(
         sourceLabel: String,
         cliCommand: String? = nil,
+        routeContext: OperationRouteContext? = nil,
         reporter: any OperationReporting = OperationCenter.shared,
         launch: (UUID) -> Void
     ) -> OperationStartResult {
@@ -29,7 +30,8 @@ extension ViewerViewController {
             title: "BLAST \(sourceLabel)",
             detail: "Preparing BLAST verification\u{2026}",
             operationType: .blastVerification,
-            cliCommand: cliCommand
+            cliCommand: cliCommand,
+            routeContext: routeContext
         )
         switch result {
         case .started(let operationID):

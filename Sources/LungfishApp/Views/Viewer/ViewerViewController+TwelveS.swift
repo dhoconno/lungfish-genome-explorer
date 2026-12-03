@@ -137,7 +137,7 @@ extension ViewerViewController {
         )
         var preparation: Task<Void, Never>?
         // 1. The row begins with no command. 2. The sequences are exported. 3. The row takes the plan's command.
-        Self.beginTwelveSUnresolvedBlastOperation(cliArguments: arguments) { opID in
+        Self.beginTwelveSUnresolvedBlastOperation(cliArguments: arguments, routeContext: OperationRouteContext.forWindow(view.window)) { opID in
             drawer.loading(.submitting)
             controller?.trackBlastRun(operationID: opID)
             controller?.onUnresolvedBlastCancelRequested = { OperationCenter.shared.cancel(id: opID) }
@@ -273,6 +273,7 @@ extension ViewerViewController {
     static func beginTwelveSUnresolvedBlastOperation(
         cliArguments: [String],
         cliCommand: String? = nil,
+        routeContext: OperationRouteContext? = nil,
         reporter: any OperationReporting = OperationCenter.shared,
         launch: (UUID) -> Void
     ) -> OperationStartResult {
@@ -284,7 +285,8 @@ extension ViewerViewController {
             title: "BLAST 12S Unresolved",
             detail: "Preparing unresolved sequence FASTA...",
             operationType: .blastVerification,
-            cliCommand: cliCommand
+            cliCommand: cliCommand,
+            routeContext: routeContext
         )
         switch result {
         case .started(let operationID):

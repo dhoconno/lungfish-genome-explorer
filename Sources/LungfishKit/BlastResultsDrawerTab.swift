@@ -1561,7 +1561,7 @@ public final class BlastResultsDrawerTab: NSView, NSMenuItemValidation, ResultRo
                 outputURL: url,
                 force: FileManager.default.fileExists(atPath: url.path)
             )
-            Self.beginBlastTableExportOperation(invocation: invocation) { failure in
+            Self.beginBlastTableExportOperation(invocation: invocation, routeContext: OperationRouteContext.forWindow(parentWindow)) { failure in
                 blastLogger.error("BLAST table export failed: \(failure.message, privacy: .public)")
                 ResultExportCoordinator.reportFailure(
                     fileName: url.lastPathComponent,

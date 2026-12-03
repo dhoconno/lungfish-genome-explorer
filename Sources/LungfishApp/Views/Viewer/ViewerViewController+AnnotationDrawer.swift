@@ -494,7 +494,8 @@ extension ViewerViewController: AnnotationTableDrawerDelegate {
         Self.beginAnnotationRowDeletionOperation(
             bundleURL: bundleURL,
             cliArguments: arguments,
-            deletedCount: deletedCount
+            deletedCount: deletedCount,
+            routeContext: OperationRouteContext.forWindow(view.window)
         ) { opID in
             let cliCancellation = LungfishCLIRunner.CancellationHandle()
             let task = Task.detached { [weak self] in
@@ -591,7 +592,8 @@ extension ViewerViewController: AnnotationTableDrawerDelegate {
         Self.beginAnnotationTrackDeletionOperation(
             bundleURL: bundleURL,
             cliArguments: arguments,
-            trackName: trackName
+            trackName: trackName,
+            routeContext: OperationRouteContext.forWindow(view.window)
         ) { opID in
             let cliCancellation = LungfishCLIRunner.CancellationHandle()
             let task = Task.detached { [weak self] in

@@ -143,7 +143,7 @@ extension ViewerViewController {
         let drawer = drawer ?? BlastSubmitDrawer.classifier { controller?.resultActions }
         var extraction: Task<Void, Never>?
         // 1. The row begins with no command. 2. The reads are extracted. 3. The row takes the plan's command.
-        Self.beginTaxTriageBlastVerificationOperation(taxonName: organism.name) { opID in
+        Self.beginTaxTriageBlastVerificationOperation(taxonName: organism.name, routeContext: OperationRouteContext.forWindow(view.window)) { opID in
             drawer.began?(opID)
             drawer.loading(.submitting)
             // The reads come from the BAM the view shows. A file that a fit of its name gave the sample can be another
@@ -238,6 +238,7 @@ extension ViewerViewController {
     static func beginTaxTriageBlastVerificationOperation(
         taxonName: String,
         cliCommand: String? = nil,
+        routeContext: OperationRouteContext? = nil,
         reporter: any OperationReporting = OperationCenter.shared,
         launch: (UUID) -> Void
     ) -> OperationStartResult {
@@ -245,7 +246,8 @@ extension ViewerViewController {
             title: "BLAST \(taxonName)",
             detail: "Preparing BLAST verification…",
             operationType: .blastVerification,
-            cliCommand: cliCommand
+            cliCommand: cliCommand,
+            routeContext: routeContext
         )
         switch result {
         case .started(let operationID):

@@ -1,7 +1,9 @@
+import LungfishIO
 // BlastInFlightMonitor.swift - Finds the BLAST searches that outlived a process and keeps them moving
 // Copyright (c) 2026 Lungfish Contributors
 // SPDX-License-Identifier: MIT
 
+import AppKit
 import Foundation
 import LungfishCore
 import LungfishKit
@@ -263,6 +265,21 @@ final class BlastInFlightMonitor {
 
     // MARK: Rows
 
+    /// The project a saved search belongs to, for its row's route context: the open project window whose project
+    /// folder holds the search folder, else the project root found above the folder with no window, else nil
+    /// when the folder sits in no project. A row with no project lists in every project's Operations panel.
+    static func routeContext(forSearchFolder folder: URL) -> OperationRouteContext? {
+        let path = folder.standardizedFileURL.path
+        for window in NSApplication.shared.windows {
+            guard let context = (window.windowController as? OperationRouteContextProviding)?.operationRouteContext,
+                  let project = context.projectURL?.path, path.hasPrefix(project + "/") else { continue }
+            return context
+        }
+        return ProjectTempDirectory.findProjectRoot(folder).map {
+            OperationRouteContext(projectURL: $0, windowStateScopeID: nil)
+        }
+    }
+
     private func take(_ line: BlastInFlightLine) {
         // A line read before its search ended can come after the row has, and it must not begin a second row.
         guard !ended.contains(line.searchID), viewerRuns[line.output] == nil else { return }
@@ -282,12 +299,14 @@ final class BlastInFlightMonitor {
             return
         }
         let output = URL(fileURLWithPath: line.output, isDirectory: true)
+        let routeContext = Self.routeContext(forSearchFolder: output)
         let begun = center.begin(
             title: "BLAST: \(line.label)",
             detail: line.words,
             operationType: .blastVerification,
             startedAt: line.createdAt,
             cliCommand: Self.resumeCommand(output: output),
+            routeContext: routeContext,
             onCancel: { [weak self] in
                 Task { @MainActor in await self?.stopSearch(line.searchID, output: output) }
             }

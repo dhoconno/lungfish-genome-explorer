@@ -73,7 +73,8 @@ extension ViewerViewController {
                     window: window, failure: { controller?.showBlastFailure($0) }, { try planned.get() }
                 ) else { return }
                 Self.beginNvdBlastVerificationOperation(
-                    contigName: contigName, classificationName: classificationName, taxId: taxIdInt, cliCommand: plan.cliCommand
+                    contigName: contigName, classificationName: classificationName, taxId: taxIdInt, cliCommand: plan.cliCommand,
+                    routeContext: OperationRouteContext.forWindow(window)
                 ) { opID in
                     Self.launchBlastSubmit(
                         plan, operationID: opID, drawer: .classifier { controller?.resultActions }
@@ -150,6 +151,7 @@ extension ViewerViewController {
         classificationName: String,
         taxId: Int,
         cliCommand: String,
+        routeContext: OperationRouteContext? = nil,
         reporter: any OperationReporting = OperationCenter.shared,
         launch: (UUID) -> Void
     ) -> OperationStartResult {
@@ -157,7 +159,8 @@ extension ViewerViewController {
             title: "BLAST \(contigName) \u{2014} \(classificationName)",
             detail: "Preparing BLAST verification\u{2026}",
             operationType: .blastVerification,
-            cliCommand: cliCommand
+            cliCommand: cliCommand,
+            routeContext: routeContext
         )
         switch result {
         case .started(let operationID):

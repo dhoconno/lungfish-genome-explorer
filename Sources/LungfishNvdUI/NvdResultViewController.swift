@@ -2366,7 +2366,7 @@ public final class NvdResultViewController: NSViewController, NSSplitViewDelegat
                 logger.warning("Cannot export: the result has no folder")
                 return
             }
-            Self.beginNvdContigsExportOperation(invocation: invocation) { [weak self] failure in
+            Self.beginNvdContigsExportOperation(invocation: invocation, routeContext: OperationRouteContext.forWindow(window)) { [weak self] failure in
                 logger.error("Failed to export NVD contigs: \(failure.message, privacy: .public)")
                 ResultExportCoordinator.reportFailure(
                     fileName: url.lastPathComponent,

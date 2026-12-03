@@ -59,6 +59,7 @@ extension AppDelegate {
     static func beginFASTQBundleExportOperation(
         invocation: ViewerExportInvocation,
         runner: CLIViewerExportRunner = CLIViewerExportRunner(),
+        routeContext: OperationRouteContext? = nil,
         reporter: any OperationReporting = OperationCenter.shared,
         environmentAdditions: [String: String] = [:],
         onFailure: @escaping @MainActor @Sendable (CLIViewerExportRunner.Failure) -> Void
@@ -73,6 +74,7 @@ extension AppDelegate {
                 subcommand: invocation.commandPath.joined(separator: " "),
                 args: Array(arguments.dropFirst(invocation.commandPath.count))
             ),
+            routeContext: routeContext,
             onCancel: { runner.cancel() }
         )
         guard case .started(let operationID) = start else { return nil }
@@ -98,6 +100,7 @@ extension AppDelegate {
     static func runFASTQBundleExports(
         _ exports: [FASTQBundleExport],
         runner makeRunner: @MainActor () -> CLIViewerExportRunner = { CLIViewerExportRunner() },
+        routeContext: OperationRouteContext? = nil,
         reporter: any OperationReporting = OperationCenter.shared,
         environmentAdditions: [String: String] = [:]
     ) async -> [FASTQBundleExportResult] {
@@ -112,6 +115,7 @@ extension AppDelegate {
             guard let begun = beginFASTQBundleExportOperation(
                 invocation: invocation,
                 runner: makeRunner(),
+                routeContext: routeContext,
                 reporter: reporter,
                 environmentAdditions: environmentAdditions,
                 onFailure: { _ in }

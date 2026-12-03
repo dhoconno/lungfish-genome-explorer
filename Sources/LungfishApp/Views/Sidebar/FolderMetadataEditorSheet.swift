@@ -254,7 +254,8 @@ final class FolderMetadataEditorSheet: NSViewController {
                     let orderedSamples = self.sampleNames.compactMap { self.metadata[$0] }
                     let window = self.view.window
                     AppDelegate.runMetadataExport(
-                        folderURL: self.folderURL, samples: orderedSamples, outputURL: url
+                        folderURL: self.folderURL, samples: orderedSamples, outputURL: url,
+                        routeContext: OperationRouteContext.forWindow(window)
                     ) { message in
                         logger.error("Failed to export CSV: \(message)")
                         AppDelegate.presentMetadataExportFailure(message, window: window)

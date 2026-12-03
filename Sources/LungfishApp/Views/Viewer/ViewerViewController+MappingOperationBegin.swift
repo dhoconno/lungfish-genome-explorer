@@ -372,6 +372,7 @@ extension ViewerViewController {
     static func beginOverlappingReadsExtractionOperation(
         annotationName: String,
         config: BAMRegionExtractionConfig,
+        routeContext: OperationRouteContext? = nil,
         reporter: any OperationReporting = OperationCenter.shared,
         launch: (UUID) -> Void
     ) -> OperationStartResult {
@@ -379,7 +380,8 @@ extension ViewerViewController {
             title: "Extract Overlapping Reads",
             detail: "Extracting reads overlapping \(annotationName)…",
             operationType: .taxonomyExtraction,
-            cliCommand: overlappingReadsExtractionCLICommand(config: config)
+            cliCommand: overlappingReadsExtractionCLICommand(config: config),
+            routeContext: routeContext
         )
         switch result {
         case .started(let operationID):

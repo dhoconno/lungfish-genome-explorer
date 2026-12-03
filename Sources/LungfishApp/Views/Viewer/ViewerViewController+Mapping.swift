@@ -235,7 +235,7 @@ extension ViewerViewController {
         guard let config = mappingExtractionConfiguration(for: annotation) else { return }
 
         let annotationName = annotation.name
-        Self.beginOverlappingReadsExtractionOperation(annotationName: annotationName, config: config) { opID in
+        Self.beginOverlappingReadsExtractionOperation(annotationName: annotationName, config: config, routeContext: alignmentOperationRouteContext()) { opID in
             // The row runs the command it records on the L3 runner (Phase 2.10 lane A51, p48).
             activeOverlappingReadsExtractionTask = Self.runReadExtractionThroughCLI(
                 arguments: Self.overlappingReadsExtractionCLIArguments(config: config),

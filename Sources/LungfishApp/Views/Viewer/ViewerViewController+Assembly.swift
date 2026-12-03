@@ -30,7 +30,8 @@ extension ViewerViewController {
                 )
             }) else { return }
             Self.beginAssemblyContigBlastVerificationOperation(
-                sourceLabel: request.sourceLabel, cliCommand: plan.cliCommand
+                sourceLabel: request.sourceLabel, cliCommand: plan.cliCommand,
+                routeContext: OperationRouteContext.forWindow(self.view.window)
             ) { opID in
                 blastController.trackBlastRun(operationID: opID)
                 Self.launchBlastSubmit(plan, operationID: opID, drawer: BlastSubmitDrawer(
@@ -104,6 +105,7 @@ extension ViewerViewController {
     static func beginAssemblyContigBlastVerificationOperation(
         sourceLabel: String,
         cliCommand: String? = nil,
+        routeContext: OperationRouteContext? = nil,
         reporter: any OperationReporting = OperationCenter.shared,
         launch: (UUID) -> Void
     ) -> OperationStartResult {
@@ -111,7 +113,8 @@ extension ViewerViewController {
             title: "BLAST \(sourceLabel)",
             detail: "Preparing contig BLAST…",
             operationType: .blastVerification,
-            cliCommand: cliCommand
+            cliCommand: cliCommand,
+            routeContext: routeContext
         )
         switch result {
         case .started(let operationID):

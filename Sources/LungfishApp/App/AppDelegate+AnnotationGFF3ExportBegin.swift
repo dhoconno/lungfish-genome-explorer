@@ -35,6 +35,7 @@ extension AppDelegate {
         invocation: AnnotationGFF3Export.Invocation,
         sourceName: String,
         runner: CLIViewerExportRunner = CLIViewerExportRunner(),
+        routeContext: OperationRouteContext? = nil,
         reporter: any OperationReporting = OperationCenter.shared,
         environmentAdditions: [String: String] = [:],
         onFailure: @escaping @MainActor @Sendable (CLIViewerExportRunner.Failure) -> Void
@@ -50,6 +51,7 @@ extension AppDelegate {
                 subcommand: commandPath.joined(separator: " "),
                 args: Array(arguments.dropFirst(commandPath.count))
             ),
+            routeContext: routeContext,
             onCancel: { runner.cancel() }
         )
         guard case .started(let operationID) = start else { return nil }
@@ -94,6 +96,7 @@ extension AppDelegate {
         annotations: [SequenceAnnotation],
         source: AnnotationExportService.Source,
         outputURL: URL,
+        routeContext: OperationRouteContext? = nil,
         report: @escaping @MainActor @Sendable (String, String) -> Void,
         reportFailure: @escaping @MainActor @Sendable (FailureReport) -> Void
     ) {
@@ -107,6 +110,7 @@ extension AppDelegate {
         guard let begun = Self.beginAnnotationGFF3ExportOperation(
             invocation: invocation,
             sourceName: source.name,
+            routeContext: routeContext,
             onFailure: { failure in reportFailure(AppFailureReports.exportAnnotations(failure)) }
         ) else { return }
         let count = annotations.count

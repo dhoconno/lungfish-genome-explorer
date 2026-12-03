@@ -22,6 +22,7 @@ extension TaxTriageResultViewController {
     static func beginTaxTriageOrganismMatrixExportOperation(
         invocation: ViewerExportInvocation,
         runner: CLIViewerExportRunner = CLIViewerExportRunner(),
+        routeContext: OperationRouteContext? = nil,
         reporter: any OperationReporting = OperationCenter.shared,
         environmentAdditions: [String: String] = [:],
         onFailure: @escaping @MainActor @Sendable (CLIViewerExportRunner.Failure) -> Void
@@ -30,6 +31,7 @@ extension TaxTriageResultViewController {
             title: "Export TaxTriage Organism Matrix",
             invocation: invocation,
             runner: runner,
+            routeContext: routeContext,
             reporter: reporter,
             environmentAdditions: environmentAdditions,
             onFailure: onFailure
@@ -42,6 +44,7 @@ extension TaxTriageResultViewController {
     static func beginTaxTriageBatchReportExportOperation(
         invocation: ViewerExportInvocation,
         runner: CLIViewerExportRunner = CLIViewerExportRunner(),
+        routeContext: OperationRouteContext? = nil,
         reporter: any OperationReporting = OperationCenter.shared,
         environmentAdditions: [String: String] = [:],
         onFailure: @escaping @MainActor @Sendable (CLIViewerExportRunner.Failure) -> Void
@@ -50,6 +53,7 @@ extension TaxTriageResultViewController {
             title: "Export TaxTriage Batch Report",
             invocation: invocation,
             runner: runner,
+            routeContext: routeContext,
             reporter: reporter,
             environmentAdditions: environmentAdditions,
             onFailure: onFailure
@@ -62,6 +66,7 @@ extension TaxTriageResultViewController {
     static func beginTaxTriageResultsExportOperation(
         invocation: ViewerExportInvocation,
         runner: CLIViewerExportRunner = CLIViewerExportRunner(),
+        routeContext: OperationRouteContext? = nil,
         reporter: any OperationReporting = OperationCenter.shared,
         environmentAdditions: [String: String] = [:],
         onFailure: @escaping @MainActor @Sendable (CLIViewerExportRunner.Failure) -> Void
@@ -70,6 +75,7 @@ extension TaxTriageResultViewController {
             title: "Export TaxTriage Results",
             invocation: invocation,
             runner: runner,
+            routeContext: routeContext,
             reporter: reporter,
             environmentAdditions: environmentAdditions,
             onFailure: onFailure
@@ -85,6 +91,7 @@ extension TaxTriageResultViewController {
         title: String,
         invocation: ViewerExportInvocation,
         runner: CLIViewerExportRunner,
+        routeContext: OperationRouteContext? = nil,
         reporter: any OperationReporting,
         environmentAdditions: [String: String],
         onFailure: @escaping @MainActor @Sendable (CLIViewerExportRunner.Failure) -> Void
@@ -99,6 +106,7 @@ extension TaxTriageResultViewController {
                 subcommand: invocation.commandPath.joined(separator: " "),
                 args: Array(arguments.dropFirst(invocation.commandPath.count))
             ),
+            routeContext: routeContext,
             onCancel: { runner.cancel() }
         )
         guard case .started(let operationID) = start else { return nil }

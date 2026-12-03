@@ -43,6 +43,7 @@ extension HaplotypeDefinitionManagerViewModel {
             arguments: definitionExportArguments(record: record, projectURL: projectURL, outputURL: outputURL),
             outputURL: outputURL.standardizedFileURL,
             runner: runner,
+            routeContext: projectURL.map { OperationRouteContext(projectURL: $0, windowStateScopeID: nil) },
             reporter: reporter,
             environmentAdditions: environmentAdditions,
             onFailure: onFailure
@@ -62,6 +63,7 @@ extension HaplotypeDefinitionManagerViewModel {
         arguments: [String],
         outputURL: URL,
         runner: CLIViewerExportRunner = CLIViewerExportRunner(),
+        routeContext: OperationRouteContext? = nil,
         reporter: any OperationReporting = OperationCenter.shared,
         environmentAdditions: [String: String] = [:],
         onFailure: @escaping @MainActor @Sendable (CLIViewerExportRunner.Failure) -> Void
@@ -75,6 +77,7 @@ extension HaplotypeDefinitionManagerViewModel {
                 subcommand: commandPath.joined(separator: " "),
                 args: Array(arguments.dropFirst(commandPath.count))
             ),
+            routeContext: routeContext,
             onCancel: { runner.cancel() }
         )
         guard case .started(let operationID) = start else { return nil }

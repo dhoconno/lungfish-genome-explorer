@@ -192,6 +192,7 @@ extension AnnotationTableDrawerView {
         let words = Self.tableExportCompletionWords(rowCount: rowCount, fileName: fileName, leftOut: leftOut)
         guard let begun = Self.beginAnnotationTableExportOperation(
             invocation: invocation, rowCount: rowCount, leftOutTracks: leftOut,
+            routeContext: OperationRouteContext.forWindow(window),
             onFailure: { [weak self] failure in
                 self?.presentScientificExportError(AnnotationTableExportLeafFailure(message: failure.message))
             }

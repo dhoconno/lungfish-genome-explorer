@@ -53,7 +53,7 @@ extension AnnotationTableDrawerView {
         panel.beginSheetModal(for: window) { [weak self] response in
             guard let self, response == .OK, let url = panel.url else { return }
             let invocation = self.variantSampleTemplateExportInvocation(bundleURL: bundleURL, outputURL: url)
-            Self.beginVariantSampleTemplateExportOperation(invocation: invocation) { failure in
+            Self.beginVariantSampleTemplateExportOperation(invocation: invocation, routeContext: OperationRouteContext.forWindow(window)) { failure in
                 annotationDrawerLogger.error("downloadSampleTemplateAction: \(failure.message)")
                 Self.presentVariantExportFailure(title: "Template Export Failed", message: failure.message, in: window)
             }

@@ -1,3 +1,4 @@
+import LungfishKit
 // AnnotationTableDrawerView+Bookmarks.swift - Variant bookmarking and flagging
 // Copyright (c) 2024 Lungfish Contributors
 // SPDX-License-Identifier: MIT
@@ -137,7 +138,7 @@ extension AnnotationTableDrawerView {
                 outputURL: url,
                 force: FileManager.default.fileExists(atPath: url.path)
             )
-            Self.beginBookmarkedVariantsExportOperation(invocation: invocation) { failure in
+            Self.beginBookmarkedVariantsExportOperation(invocation: invocation, routeContext: OperationRouteContext.forWindow(window)) { failure in
                 bookmarkLogger.error("Bookmark export failed: \(failure.message)")
                 Self.presentVariantExportFailure(title: "Bookmark Export Failed", message: failure.message, in: window)
             }

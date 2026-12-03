@@ -332,7 +332,7 @@ extension ViewerViewController {
         guard let plan = Self.blastSubmitPlan(window: view.window, failure: { controller.showBlastFailure($0) }, {
             try fastaBlastSubmitPlan(sourceLabel: sourceLabel, sequences: sequences)
         }) else { return }
-        Self.beginGenericBlastVerificationOperation(sourceLabel: sourceLabel, cliCommand: plan?.cliCommand) { opID in
+        Self.beginGenericBlastVerificationOperation(sourceLabel: sourceLabel, cliCommand: plan?.cliCommand, routeContext: OperationRouteContext.forWindow(view.window)) { opID in
             blastRun.lastRequest = (sourceLabel, fastaRecords)
             let runID = UUID()
             blastRun.runID = runID

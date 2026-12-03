@@ -227,6 +227,7 @@ extension AppDelegate {
         invocation: ViewerExportInvocation,
         bundleName: String,
         runner: CLIViewerExportRunner = CLIViewerExportRunner(),
+        routeContext: OperationRouteContext? = nil,
         reporter: any OperationReporting = OperationCenter.shared,
         environmentAdditions: [String: String] = [:],
         onFailure: @escaping @MainActor @Sendable (CLIViewerExportRunner.Failure) -> Void
@@ -242,6 +243,7 @@ extension AppDelegate {
                 subcommand: invocation.commandPath.joined(separator: " "),
                 args: Array(arguments.dropFirst(invocation.commandPath.count))
             ),
+            routeContext: routeContext,
             onCancel: { runner.cancel() }
         )
         guard case .started(let operationID) = start else { return nil }
@@ -293,7 +295,7 @@ extension AppDelegate {
         }
         return Self.startViewerGraphicsExport(
             viewerController: viewerController, bundleURL: bundleURL, scope: scope, format: format,
-            bitmapScale: bitmapScale, outputURL: outputURL, present: present, runner: runner, reporter: reporter
+            bitmapScale: bitmapScale, outputURL: outputURL, present: present, runner: runner, routeContext: OperationRouteContext.forWindow(viewerController.view.window), reporter: reporter
         )
     }
 
@@ -319,6 +321,7 @@ extension AppDelegate {
         outputURL: URL,
         present: @escaping @MainActor @Sendable (ViewerGraphicsExportAlert) -> Void,
         runner: CLIViewerExportRunner,
+        routeContext: OperationRouteContext? = nil,
         reporter: any OperationReporting
     ) -> (operationID: UUID, task: Task<CLIViewerExportRunner.Outcome, Never>)? {
         let drawing = viewerController.drawnReferenceBundle?.viewer ?? viewerController
@@ -363,6 +366,7 @@ extension AppDelegate {
             invocation: invocation,
             bundleName: drawing.currentBundleDisplayName ?? bundleURL.deletingPathExtension().lastPathComponent,
             runner: runner,
+            routeContext: routeContext,
             reporter: reporter,
             onFailure: { failure in
                 if let alert = viewerGraphicsExportEndAlert(.failed(failure)) {

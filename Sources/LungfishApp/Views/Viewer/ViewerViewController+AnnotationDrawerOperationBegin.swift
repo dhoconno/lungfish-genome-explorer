@@ -24,6 +24,7 @@ extension ViewerViewController {
         bundleURL: URL,
         cliArguments: [String],
         deletedCount: Int,
+        routeContext: OperationRouteContext? = nil,
         reporter: any OperationReporting = OperationCenter.shared,
         launch: (UUID) -> Void
     ) -> OperationStartResult {
@@ -35,7 +36,8 @@ extension ViewerViewController {
             cliCommand: OperationCenter.buildCLICommand(
                 subcommand: "sequence delete-annotations",
                 args: Array(cliArguments.dropFirst(2))
-            )
+            ),
+            routeContext: routeContext
         )
         switch result {
         case .started(let operationID):
@@ -56,6 +58,7 @@ extension ViewerViewController {
         bundleURL: URL,
         cliArguments: [String],
         trackName: String,
+        routeContext: OperationRouteContext? = nil,
         reporter: any OperationReporting = OperationCenter.shared,
         launch: (UUID) -> Void
     ) -> OperationStartResult {
@@ -67,7 +70,8 @@ extension ViewerViewController {
             cliCommand: OperationCenter.buildCLICommand(
                 subcommand: "sequence delete-annotation-track",
                 args: Array(cliArguments.dropFirst(2))
-            )
+            ),
+            routeContext: routeContext
         )
         switch result {
         case .started(let operationID):

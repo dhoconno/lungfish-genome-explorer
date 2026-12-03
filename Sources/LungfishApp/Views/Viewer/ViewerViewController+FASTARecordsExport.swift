@@ -45,6 +45,7 @@ extension ViewerViewController {
     static func beginFASTARecordsExportOperation(
         invocation: ViewerExportInvocation,
         runner: CLIViewerExportRunner = CLIViewerExportRunner(),
+        routeContext: OperationRouteContext? = nil,
         reporter: any OperationReporting = OperationCenter.shared,
         environmentAdditions: [String: String] = [:],
         onFailure: @escaping @MainActor @Sendable (CLIViewerExportRunner.Failure) -> Void
@@ -59,6 +60,7 @@ extension ViewerViewController {
                 subcommand: invocation.commandPath.joined(separator: " "),
                 args: Array(arguments.dropFirst(invocation.commandPath.count))
             ),
+            routeContext: routeContext,
             onCancel: { runner.cancel() }
         )
         guard case .started(let operationID) = start else { return nil }
@@ -94,6 +96,7 @@ extension ViewerViewController {
         records: [String],
         outputURL: URL,
         runner: CLIViewerExportRunner = CLIViewerExportRunner(),
+        routeContext: OperationRouteContext? = nil,
         reporter: any OperationReporting = OperationCenter.shared,
         environmentAdditions: [String: String] = [:],
         onFailure: @escaping @MainActor @Sendable (String) -> Void
@@ -130,6 +133,7 @@ extension ViewerViewController {
         guard let begun = beginFASTARecordsExportOperation(
             invocation: invocation,
             runner: runner,
+            routeContext: routeContext,
             reporter: reporter,
             environmentAdditions: environmentAdditions,
             onFailure: { failure in onFailure(failure.message) }

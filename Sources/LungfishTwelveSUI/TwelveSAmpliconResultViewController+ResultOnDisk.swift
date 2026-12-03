@@ -34,7 +34,7 @@ extension TwelveSAmpliconResultViewController {
             return nil
         }
         return Self.runResultExport(
-            snapshot: snapshot, format: format, outputURL: url, runner: runner, reporter: reporter
+            snapshot: snapshot, format: format, outputURL: url, runner: runner, routeContext: OperationRouteContext.forWindow(view.window), reporter: reporter
         ) { [weak self] failure in
             self?.presentExportError(failure, fileName: url.lastPathComponent)
         }

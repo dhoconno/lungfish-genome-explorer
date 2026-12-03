@@ -2671,7 +2671,7 @@ public final class NaoMgsResultViewController: NSViewController, NSSplitViewDele
                 logger.warning("Cannot export: the result has no folder")
                 return
             }
-            Self.beginNaoMgsTableExportOperation(invocation: invocation) { [weak self] failure in
+            Self.beginNaoMgsTableExportOperation(invocation: invocation, routeContext: OperationRouteContext.forWindow(window)) { [weak self] failure in
                 logger.error("Failed to export NAO-MGS summary: \(failure.message, privacy: .public)")
                 ResultExportCoordinator.reportFailure(
                     fileName: url.lastPathComponent,

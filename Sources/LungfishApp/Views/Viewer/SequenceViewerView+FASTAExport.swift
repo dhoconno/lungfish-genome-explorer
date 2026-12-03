@@ -35,6 +35,7 @@ extension SequenceViewerView {
         bases: String,
         outputURL: URL,
         runner: CLIViewerExportRunner = CLIViewerExportRunner(),
+        routeContext: OperationRouteContext? = nil,
         reporter: any OperationReporting = OperationCenter.shared,
         environmentAdditions: [String: String] = [:],
         onFailure: @escaping @MainActor @Sendable (String) -> Void
@@ -67,6 +68,7 @@ extension SequenceViewerView {
         guard let begun = ViewerViewController.beginFASTARecordsExportOperation(
             invocation: invocation,
             runner: runner,
+            routeContext: routeContext,
             reporter: reporter,
             environmentAdditions: environmentAdditions,
             onFailure: { failure in onFailure(failure.message) }

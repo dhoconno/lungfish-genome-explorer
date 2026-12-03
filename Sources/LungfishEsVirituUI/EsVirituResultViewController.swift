@@ -1481,7 +1481,7 @@ public final class EsVirituResultViewController: NSViewController, NSSplitViewDe
                 logger.warning("Cannot export: the result has no folder")
                 return
             }
-            Self.beginEsVirituDetectionsExportOperation(invocation: invocation) { [weak self] failure in
+            Self.beginEsVirituDetectionsExportOperation(invocation: invocation, routeContext: OperationRouteContext.forWindow(window)) { [weak self] failure in
                 logger.error("Export failed: \(failure.message, privacy: .public)")
                 ResultExportCoordinator.reportFailure(
                     fileName: url.lastPathComponent,

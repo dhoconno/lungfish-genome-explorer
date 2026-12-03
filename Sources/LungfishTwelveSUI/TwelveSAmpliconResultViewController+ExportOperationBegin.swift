@@ -66,6 +66,7 @@ extension TwelveSAmpliconResultViewController {
         format: TwelveSAmpliconResultExportFormat,
         outputURL: URL,
         runner: CLIViewerExportRunner = CLIViewerExportRunner(),
+        routeContext: OperationRouteContext? = nil,
         reporter: any OperationReporting = OperationCenter.shared,
         environmentAdditions: [String: String] = [:],
         onFailure: @escaping @MainActor @Sendable (CLIViewerExportRunner.Failure) -> Void
@@ -79,6 +80,7 @@ extension TwelveSAmpliconResultViewController {
             ),
             outputURL: outputURL.standardizedFileURL,
             runner: runner,
+            routeContext: routeContext,
             reporter: reporter,
             environmentAdditions: environmentAdditions,
             onFailure: onFailure
@@ -98,6 +100,7 @@ extension TwelveSAmpliconResultViewController {
         arguments: [String],
         outputURL: URL,
         runner: CLIViewerExportRunner = CLIViewerExportRunner(),
+        routeContext: OperationRouteContext? = nil,
         reporter: any OperationReporting = OperationCenter.shared,
         environmentAdditions: [String: String] = [:],
         onFailure: @escaping @MainActor @Sendable (CLIViewerExportRunner.Failure) -> Void
@@ -110,6 +113,7 @@ extension TwelveSAmpliconResultViewController {
                 subcommand: resultExportCommandPath.joined(separator: " "),
                 args: Array(arguments.dropFirst(resultExportCommandPath.count))
             ),
+            routeContext: routeContext,
             onCancel: { runner.cancel() }
         )
         guard case .started(let operationID) = start else { return nil }

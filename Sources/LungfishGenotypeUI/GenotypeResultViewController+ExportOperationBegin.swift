@@ -18,6 +18,7 @@ extension GenotypeResultViewController {
         bundleURL: URL,
         outputURL: URL,
         runner: CLIViewerExportRunner = CLIViewerExportRunner(),
+        routeContext: OperationRouteContext? = nil,
         reporter: any OperationReporting = OperationCenter.shared,
         environmentAdditions: [String: String] = [:],
         onFailure: @escaping @MainActor @Sendable (CLIViewerExportRunner.Failure) -> Void
@@ -33,6 +34,7 @@ extension GenotypeResultViewController {
                 force: force
             ),
             runner: runner,
+            routeContext: routeContext,
             reporter: reporter,
             environmentAdditions: environmentAdditions,
             onFailure: onFailure
@@ -50,6 +52,7 @@ extension GenotypeResultViewController {
     static func beginManualDefinitionsExportOperation(
         invocation: ViewerExportInvocation,
         runner: CLIViewerExportRunner = CLIViewerExportRunner(),
+        routeContext: OperationRouteContext? = nil,
         reporter: any OperationReporting = OperationCenter.shared,
         environmentAdditions: [String: String] = [:],
         onFailure: @escaping @MainActor @Sendable (CLIViewerExportRunner.Failure) -> Void
@@ -64,6 +67,7 @@ extension GenotypeResultViewController {
                 subcommand: invocation.commandPath.joined(separator: " "),
                 args: Array(arguments.dropFirst(invocation.commandPath.count))
             ),
+            routeContext: routeContext,
             onCancel: { runner.cancel() }
         )
         guard case .started(let operationID) = start else { return nil }
@@ -93,6 +97,7 @@ extension GenotypeResultViewController {
         outputURL: URL,
         pythonURL: URL? = nil,
         runner: CLIViewerExportRunner = CLIViewerExportRunner(),
+        routeContext: OperationRouteContext? = nil,
         reporter: any OperationReporting = OperationCenter.shared,
         environmentAdditions: [String: String] = [:],
         onFailure: @escaping @MainActor @Sendable (CLIViewerExportRunner.Failure) -> Void
@@ -105,7 +110,7 @@ extension GenotypeResultViewController {
             force: FileManager.default.fileExists(atPath: outputURL.path)
         )
         return beginWorkbookExportOperation(
-            invocation: invocation, runner: runner, reporter: reporter,
+            invocation: invocation, runner: runner, routeContext: routeContext, reporter: reporter,
             environmentAdditions: environmentAdditions, onFailure: onFailure
         )
     }
@@ -121,6 +126,7 @@ extension GenotypeResultViewController {
     static func beginWorkbookExportOperation(
         invocation: GenotypeWorkbookExport.Invocation,
         runner: CLIViewerExportRunner = CLIViewerExportRunner(),
+        routeContext: OperationRouteContext? = nil,
         reporter: any OperationReporting = OperationCenter.shared,
         environmentAdditions: [String: String] = [:],
         onFailure: @escaping @MainActor @Sendable (CLIViewerExportRunner.Failure) -> Void
@@ -135,6 +141,7 @@ extension GenotypeResultViewController {
                 subcommand: GenotypeWorkbookExport.commandPath.joined(separator: " "),
                 args: Array(arguments.dropFirst(GenotypeWorkbookExport.commandPath.count))
             ),
+            routeContext: routeContext,
             onCancel: { runner.cancel() }
         )
         guard case .started(let operationID) = start else { return nil }

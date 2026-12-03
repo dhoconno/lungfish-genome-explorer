@@ -1,3 +1,4 @@
+import LungfishKit
 // AppDelegate+ImportExport.swift - App delegate import/export actions
 // Copyright (c) 2024 Lungfish Contributors
 // SPDX-License-Identifier: MIT
@@ -308,7 +309,7 @@ extension AppDelegate {
             FASTQBundleExport(bundleURL: $0.bundleURL, outputURL: $0.outputURL, isDerived: $0.isDerived, title: $0.title)
         }
         Task { @MainActor in
-            let results = await AppDelegate.runFASTQBundleExports(exports)
+            let results = await AppDelegate.runFASTQBundleExports(exports, routeContext: OperationRouteContext.forWindow(window))
             guard let summary = AppDelegate.fastqExportSummary(for: results) else { return }
             let alert = NSAlert()
             alert.messageText = summary.title

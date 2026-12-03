@@ -242,7 +242,7 @@ final class MetadataExportSheet: NSViewController {
         }
 
         let window = view.window
-        let begun = AppDelegate.runMetadataExport(folderURL: folderURL, samples: samples, outputURL: url) { message in
+        let begun = AppDelegate.runMetadataExport(folderURL: folderURL, samples: samples, outputURL: url, routeContext: OperationRouteContext.forWindow(window)) { message in
             logger.error("Failed to export metadata CSV: \(message)")
             AppDelegate.presentMetadataExportFailure(message, window: window)
         }

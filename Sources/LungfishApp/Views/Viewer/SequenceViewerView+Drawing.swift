@@ -1,3 +1,4 @@
+import LungfishKit
 // SequenceViewerView+Drawing.swift - Multi-sequence drawing integration
 // Copyright (c) 2024 Lungfish Contributors
 // SPDX-License-Identifier: MIT
@@ -348,7 +349,7 @@ extension SequenceViewerView {
             let description = seq.description
             let bases = seq.asString()
             Task { @MainActor in
-                await Self.runSequenceFASTAExport(name: name, description: description, bases: bases, outputURL: url) { message in
+                await Self.runSequenceFASTAExport(name: name, description: description, bases: bases, outputURL: url, routeContext: OperationRouteContext.forWindow(self.window)) { message in
                     drawLogger.error("exportSequenceAsFASTA: Failed to export '\(name, privacy: .public)': \(message, privacy: .public)")
                 }
             }
