@@ -302,6 +302,10 @@ final class BlastCopiesChildTests: XCTestCase {
 
         let spent = await server.waitForRequest(count: Self.checksPastEveryCopy, of: .status)
         first.stop()
+        // `stop()` returns at once, and `blast resume` turns away from a search another process still holds
+        // (BlastResumeCommand.swift:101), so the resume starts only once the first process has ended.
+        let ended = await waitUntil(budget: .lookup) { !first.isRunning }
+        XCTAssertTrue(ended, "the first search process ended")
         XCTAssertTrue(spent, "the leaf stopped checking")
         let struck = guardContents()
         XCTAssertEqual(struck?["spentInARow"] as? Int, 1, "the spent search strikes the guard")
