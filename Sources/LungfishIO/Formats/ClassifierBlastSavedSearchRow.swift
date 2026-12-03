@@ -20,11 +20,14 @@ extension NaoMgsTaxonSummaryRow {
 
 extension TaxTriageOrganism {
     /// `accessions` are the row's references, which the plan records as the contig.
+    /// A row with no BAM owner, taxon or accessions names no search by those, so its name keys it
+    /// (BLAST-SAVED-TAXTRIAGE-ROW-NO-OWNER).
     public func blastSavedSearchRow(accessions: [String], sourceResultURL: URL) -> BlastSavedSearchRow {
-        BlastSavedSearchRow(
-            sourceResultURL: sourceResultURL, sample: sample,
-            taxId: BlastSavedSearchRow.lineageTaxId(ofRequestTaxId: taxId ?? 0),
-            contig: BlastSavedSearchRow.lineageContig(of: accessions)
+        let lineageTaxId = BlastSavedSearchRow.lineageTaxId(ofRequestTaxId: taxId ?? 0)
+        let contig = BlastSavedSearchRow.lineageContig(of: accessions)
+        let bare = sample == nil && lineageTaxId == nil && contig == nil && !name.isEmpty
+        return BlastSavedSearchRow(
+            sourceResultURL: sourceResultURL, sample: sample, taxId: lineageTaxId, contig: contig, name: bare ? name : nil
         )
     }
 }

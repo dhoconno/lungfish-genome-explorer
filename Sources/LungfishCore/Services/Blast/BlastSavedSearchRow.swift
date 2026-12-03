@@ -23,6 +23,10 @@ public struct BlastSavedSearchRow: Sendable, Equatable {
     /// across samples and names no sample or contig, so its own query tells one selection's search from another's. Nil
     /// when the lineage alone tells them apart.
     public var querySequences: [QuerySequence]?
+    /// The row's name, for a row that names no sample, taxon, contig or query sequences, as a TaxTriage row with no BAM owner,
+    /// taxon or accessions does. A search is then the row's when it was sent for that name (BLAST-SAVED-TAXTRIAGE-ROW-NO-OWNER).
+    /// Nil for every other row, which its sample, taxon, contig or sequences decide.
+    public var name: String?
 
     /// One sequence of a search's query. A 12S ID is a rank, the n-th most abundant sequence of its run, and a re-run that
     /// replaces a bundle at the same path gives that ID another sequence. So an ID alone does not say what was searched.
@@ -40,12 +44,15 @@ public struct BlastSavedSearchRow: Sendable, Equatable {
         }
     }
 
-    public init(sourceResultURL: URL, sample: String?, taxId: Int?, contig: String?, querySequences: [QuerySequence]? = nil) {
+    public init(
+        sourceResultURL: URL, sample: String?, taxId: Int?, contig: String?, querySequences: [QuerySequence]? = nil, name: String? = nil
+    ) {
         self.sourceResultURL = sourceResultURL
         self.sample = sample
         self.taxId = taxId
         self.contig = contig
         self.querySequences = querySequences
+        self.name = name
     }
 
     /// The key of an Assembly selection, in the fields `assemblyBlastSubmitPlan` records, the result folder and the
@@ -123,14 +130,22 @@ public struct BlastSavedSearchRow: Sendable, Equatable {
               Self.comparablePath(recorded) == Self.comparablePath(sourceResultURL) else {
             return false
         }
+        if let name, Self.taxonName(ofSearchAt: recordURL) != name { return false }
         guard let querySequences else { return true }
         return Self.query(ofRecordAt: recordURL, holds: querySequences)
     }
 
     /// Whether this key tells its search from the other searches of its result: it names a sample, a taxon (a tax ID of 0
-    /// is none), a contig or the query sequences. Only a TaxTriage row with no BAM owner, taxon or accessions names none.
+    /// is none), a contig, the query sequences or, for a TaxTriage row with no BAM owner, taxon or accessions, its name.
     private var namesASearch: Bool {
-        sample != nil || (taxId ?? 0) != 0 || contig != nil || querySequences != nil
+        sample != nil || (taxId ?? 0) != 0 || contig != nil || querySequences != nil || name != nil
+    }
+
+    /// The taxon name the search at `recordURL` was sent for, from its record or else from its search file, which a search still
+    /// at NCBI has no record beside. Nil when neither reads.
+    private static func taxonName(ofSearchAt recordURL: URL) -> String? {
+        if let record = try? BlastSubmissionRecord.load(recordURL) { return record.result.taxonName }
+        return (try? BlastSearchStore(folder: recordURL.deletingLastPathComponent()).load())?.facts.taxonName
     }
 
     /// Whether the query copy beside the record holds exactly `held`, each ID with its sequence, in any order. A copy that
