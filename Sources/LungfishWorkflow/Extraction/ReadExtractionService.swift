@@ -58,12 +58,12 @@ public actor ReadExtractionService {
     /// is found whichever way its reads reached the mapper, and a file in no bundle is listed only as a mapper input whose
     /// own reads were measured. The record is the one beside the BAM, `<bam stem>.mapping-provenance.json`, which `bam adopt-mapping` keeps for each adopted track since
     /// 2.13, and failing that the folder's `mapping-provenance.json` that a mapping run leaves (FLUIDIGM-3 review B2). A
-    /// folder with no record, or one that does not decode, gives two empty lists.
-    package static func scoreOrigins(ofAlignment bamURL: URL) -> (counted: [String], measured: [String]) {
+    /// folder with no record, or one that does not decode, gives empty lists. A recorded bundle not on disk is `unknown`.
+    package static func scoreOrigins(ofAlignment bamURL: URL) -> (counted: [String], measured: [String], unknown: [String]) {
         let folder = bamURL.deletingLastPathComponent()
         let trackRecord = MappingProvenance.trackRecordURL(forAlignmentAt: bamURL)
         guard let provenance = MappingProvenance.load(fromFile: trackRecord) ?? MappingProvenance.load(from: folder) else {
-            return ([], [])
+            return ([], [], [])
         }
         let recordedInputs = provenance.inputFiles.map { record in
             record.path.hasPrefix("/") ? URL(fileURLWithPath: record.path) : folder.appendingPathComponent(record.path)
@@ -79,12 +79,16 @@ public actor ReadExtractionService {
         }.map(\.lastPathComponent)
         var measured = origins.measured
         for name in looseMeasured where !measured.contains(name) { measured.append(name) }
-        return (origins.counted, measured)
+        return (origins.counted, measured, origins.unknown)
     }
 
     /// `inputs` split by bundle, or by file for one in no bundle when `looseFilesAreMeasured`, into the names whose reads
     /// carry placeholder scores (`counted`, a bundle when any of its inputs does) and those whose reads do not (`measured`).
-    package static func scoreOrigins(of inputs: [URL], looseFilesAreMeasured: Bool) -> (counted: [String], measured: [String]) {
+    /// A bundle or file not on disk, moved or deleted, says nothing of its reads, whose kind is `unknown`
+    /// (FLUIDIGM-MOVED-COUNTED-BUNDLE-WORDS).
+    package static func scoreOrigins(
+        of inputs: [URL], looseFilesAreMeasured: Bool
+    ) -> (counted: [String], measured: [String], unknown: [String]) {
         var isCounted: [String: Bool] = [:]
         var keys: [String] = []
         for input in inputs {
@@ -95,17 +99,22 @@ public actor ReadExtractionService {
             isCounted[key] = isCounted[key] == true || FASTQQualityScoreOrigin.readsCarryPlaceholderScores(fastqURL: input)
         }
         let name = { (key: String) in URL(fileURLWithPath: key).lastPathComponent }
-        return (keys.filter { isCounted[$0] == true }.map(name), keys.filter { isCounted[$0] != true }.map(name))
+        let present = keys.filter { FileManager.default.fileExists(atPath: $0) }
+        let missing = keys.filter { !present.contains($0) }
+        return (present.filter { isCounted[$0] == true }.map(name), present.filter { isCounted[$0] != true }.map(name), missing.map(name))
     }
 
     /// The refusal of an extraction from reads built from sequence counts together with reads whose scores were measured, or
     /// nil when every read is of one kind. The child of a mix is marked by its first 64 reads only, so the extraction is
     /// refused whole. Counted reads alone run, since the child keeps their `u000001;size=N` names and written `I` (W4-8).
+    /// Reads of unknown kind beside counted reads are refused as measured ones are, and named apart from them.
     package static func mixedScoreRefusal(
-        _ origins: (counted: [String], measured: [String]), ofAlignment: Bool = false
+        _ origins: (counted: [String], measured: [String], unknown: [String]), ofAlignment: Bool = false
     ) -> ExtractionError? {
-        guard let bundleName = origins.counted.first, !origins.measured.isEmpty else { return nil }
-        return .placeholderScores(bundleName: bundleName, measuredInputs: origins.measured, ofAlignment: ofAlignment)
+        guard let bundleName = origins.counted.first, !(origins.measured + origins.unknown).isEmpty else { return nil }
+        return .placeholderScores(
+            bundleName: bundleName, measuredInputs: origins.measured, ofAlignment: ofAlignment, unknownInputs: origins.unknown
+        )
     }
 
     /// The refusal of an extraction from the alignment `bamURL` whose mapping record mixes the two kinds, or nil.
