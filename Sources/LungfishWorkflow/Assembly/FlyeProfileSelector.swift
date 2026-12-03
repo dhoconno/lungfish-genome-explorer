@@ -289,6 +289,7 @@ public enum FlyeProfileSelector {
     public static func select(forInputURLs inputURLs: [URL], readType: AssemblyReadType?) async -> (profileID: String, basis: String) {
         var measured: [(name: String, quality: Double, selection: FlyeProfileSelection)] = []
         var unmeasured: [String] = []
+        var unscored: (name: String, selection: FlyeProfileSelection)?
         var first: FlyeProfileSelection?
         for url in inputURLs {
             let one = await select(forInputURL: url, readType: readType)
@@ -296,15 +297,22 @@ public enum FlyeProfileSelector {
             first = first ?? one
             if let quality = one.readQuality {
                 measured.append((url.lastPathComponent, quality, one))
+            } else if one.basis == .noQualityScores {
+                unscored = unscored ?? (name: url.lastPathComponent, selection: one)
             } else {
                 unmeasured.append(url.lastPathComponent)
             }
         }
         let lowest = measured.min { $0.quality < $1.quality }
-        let chosen = lowest?.selection ?? first ?? selection(readQuality: nil, basis: .unavailable)
+        // An input with no quality scores gets Nano Raw alone, and nothing shows its reads reach Q10, so it sets the mode for the mix.
+        let chosen = unscored?.selection ?? lowest?.selection ?? first ?? selection(readQuality: nil, basis: .unavailable)
         var basis = chosen.provenanceBasis(appliedProfileID: nil)
         if inputURLs.count > 1 {
-            if let lowest { basis += " in \(lowest.name)" + (measured.count > 1 ? ", the lowest of \(measured.count) inputs" : "") }
+            if let unscored {
+                basis += " in \(unscored.name)"
+            } else if let lowest {
+                basis += " in \(lowest.name)" + (measured.count > 1 ? ", the lowest of \(measured.count) inputs" : "")
+            }
             if !unmeasured.isEmpty { basis += ", and \(unmeasured.joined(separator: ", ")) could not be measured and set nothing" }
         }
         return (chosen.profileID, basis)
