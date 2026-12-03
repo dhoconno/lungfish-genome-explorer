@@ -12,11 +12,15 @@ extension AffectedResults {
         public let build: Int
         public let base: Int
         public let carries: [String]
+        /// The version the patch's build is stamped with, which no other build carries, so a record that names only this
+        /// version names this build (AFFECTED-STAMP-NO-BUILD-NUMBER).
+        public let version: String?
 
-        init(build: Int, base: Int, carries: [String]) {
+        init(build: Int, base: Int, carries: [String], version: String? = nil) {
             self.build = build
             self.base = base
             self.carries = carries
+            self.version = version
         }
     }
 
@@ -25,7 +29,7 @@ extension AffectedResults {
     /// result fix: the port `bbfe6550d` of DEMUX-SHARED-NAME-GZIP, with its red test `83741bccd`. The others are the TOOL
     /// commits of the patch mode and its notes, so no other row's fix is in the patch, and a row of 12972 holds 13927.
     public static let patchBuilds: [PatchBuild] = [
-        .init(build: 13927, base: 12972, carries: ["DEMUX-SHARED-NAME-GZIP"]),
+        .init(build: 13927, base: 12972, carries: ["DEMUX-SHARED-NAME-GZIP"], version: "2026.11.14"),
     ]
 
     /// The build a row of `backlogID` reads `build` as: the base of a patch build the row's fix is not in, else `build`.

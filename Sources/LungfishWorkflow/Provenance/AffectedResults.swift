@@ -210,12 +210,13 @@ public enum AffectedResults {
         return named.version == LungfishAppVersion.developmentBaseline ? nil : builds(ofVersion: named.version)
     }
 
-    /// The builds a release version such as `2026.10.29` names. A published version names the builds after the
-    /// release before it up to its own, since every candidate packaged under it came after that release and no later
-    /// than its own. A version between two published ones names the builds between them. Nil for a version older or
-    /// newer than every published one, which no row can hold, and for any other text.
+    /// The builds a release version such as `2026.10.29` names. A published version names the builds after the release
+    /// before it up to its own, since every candidate packaged under it came after that release and no later than its own,
+    /// and a patch version names its one build (``PatchBuild``). A version between two published ones names the builds
+    /// between them. Nil for a version older or newer than every published one, which no row can hold, and for any other text.
     public static func builds(ofVersion version: String) -> ClosedRange<Int>? {
         guard let key = versionKey(version) else { return nil }
+        if let patch = patchBuilds.first(where: { $0.version == version }) { return patch.build...patch.build }
         var previous: PublishedRelease?
         for release in publishedReleases {
             guard let releaseKey = versionKey(release.version) else { continue }
@@ -621,7 +622,6 @@ public enum AffectedResults {
     public struct PublishedRelease: Equatable, Sendable {
         public let version: String
         public let build: Int
-
         init(_ version: String, _ build: Int) {
             self.version = version
             self.build = build

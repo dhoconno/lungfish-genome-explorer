@@ -89,9 +89,9 @@ final class AffectedResultsLoosePairAndImportTests: XCTestCase {
 
     func testTheVersionsOfThe2026Point11Point13To15ReleasesNameTheirBuilds() {
         // 2026.11.13, 2026.11.15 and 2026.11.16 are the commit counts of their tags. Stable 2026.11.14 was packaged from
-        // a patch branch and stamped 13927, so its version names the builds between the two Previews, which hold 13927.
+        // a patch branch and stamped 13927, and no other build carries its version, so the version names that build only.
         XCTAssertEqual(AffectedResults.builds(ofVersion: "2026.11.13"), 13765...13924)
-        XCTAssertEqual(AffectedResults.builds(ofVersion: "2026.11.14"), 13925...14071)
+        XCTAssertEqual(AffectedResults.builds(ofVersion: "2026.11.14"), 13927...13927)
         XCTAssertEqual(AffectedResults.builds(ofVersion: "2026.11.15"), 13925...14072)
         XCTAssertEqual(AffectedResults.builds(ofVersion: "2026.11.16"), 14073...14223)
         XCTAssertEqual(AffectedResults.builds(ofVersion: "2026.11.24"), nil)
