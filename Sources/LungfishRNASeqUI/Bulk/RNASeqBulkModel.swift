@@ -122,8 +122,12 @@ public final class RNASeqBulkModel {
 
     public nonisolated init() {}
 
+    /// The person left, so a read that still runs stops, since nothing waits for it.
+    deinit { qualityTask?.cancel() }
+
     /// Shows a result the surface read. The count tables are shown at once, and the quality numbers are read off the
-    /// main actor through the checks of `rnaseq quality`, once for each show.
+    /// main actor through the checks of `rnaseq quality`, once for each show. A later show tells the read that still runs
+    /// to stop, and it stops at the end of the step it is in.
     public func show(result: RNASeqResult, bundleURL: URL) {
         generation += 1
         showCount = generation
@@ -147,8 +151,9 @@ public final class RNASeqBulkModel {
         qualityTask?.cancel()
         let read = qualityReader
         qualityTask = Task { [weak self] in
-            let outcome = await Task.detached(priority: .userInitiated) { read(bundleURL) }.value
-            guard let self, self.generation == mine, !Task.isCancelled else { return }
+            // `offMain` passes the cancel of this task on to the read, which a bare detached task does not.
+            let outcome = try? await offMain { read(bundleURL) }
+            guard let outcome, let self, self.generation == mine, !Task.isCancelled else { return }
             self.quality = outcome
         }
     }
@@ -216,13 +221,18 @@ public final class RNASeqBulkModel {
     }
 
     /// Reads the quality numbers as `rnaseq quality` does: the result's checks once, then both tables from that read.
+    /// A read that was told to stop returns at the end of its step, with no numbers, and its caller drops what it returns.
     public nonisolated static func readQuality(_ bundleURL: URL) -> RNASeqBulkQualityState {
         do {
             let result = try RNASeqQualitySummary.loadVerified(bundleURL)
             let label = bundleURL.lastPathComponent
+            try Task.checkCancellation()
+            let summary = try RNASeqQualitySummary(result: result, label: label)
+            try Task.checkCancellation()
             return .loaded(RNASeqBulkQuality(
-                summary: try RNASeqQualitySummary(result: result, label: label),
-                correlation: try RNASeqSampleCorrelation(result: result, label: label)))
+                summary: summary, correlation: try RNASeqSampleCorrelation(result: result, label: label)))
+        } catch is CancellationError {
+            return .loading
         } catch {
             return .failed(error.localizedDescription)
         }
