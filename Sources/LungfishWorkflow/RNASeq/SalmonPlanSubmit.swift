@@ -76,14 +76,14 @@ package enum SalmonPlanSubmit {
         let bytes = Double(reads + trimmed + index + salmonTemporaryBytes) * 1.25
         let disk = Int((bytes / Double(gib)).rounded(.up)) + 8
         let memory = peak.map { (($0 + memoryMarginBytes + gib - 1) / gib) * 1024 }
-        // A request under the peak is taken, since an index with no decoys may need less (SALMON-PLAN-REQUEST-MEMORY-UNDER-PEAK).
+        // A request under the peak is taken with words, since the figure is the person's (SALMON-PLAN-REQUEST-MEMORY-UNDER-PEAK).
         var warning: String?
         if let peak, let asked = memoryMiB {
             let peakMiB = (peak + 1_048_575) / 1_048_576
             if asked < peakMiB {
                 warning = "The job asks for \(asked) MiB of memory, and salmon peaked at "
                     + "\(peakMiB.formatted(.number.locale(Locale(identifier: "en_US")))) MiB on \(manifest.assembly.name), so a "
-                    + "node may hold the job. LGE took your figure, since an index with no decoys may need less."
+                    + "node may hold the job. LGE took your figure."
             }
         }
         return Figures(memoryMiB: memoryMiB ?? memory ?? 0, cpus: made.threads, diskGiB: diskGiB ?? disk, warning: warning)
