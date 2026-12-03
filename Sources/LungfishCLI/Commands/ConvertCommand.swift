@@ -183,6 +183,15 @@ struct ConvertCommand: AsyncParsableCommand {
             break
         case "gff3", "gff":
             guard !annotations.isEmpty else {
+                // CONVERT-GFF3-ALL-MISSING-WORDS. A bundle whose listed databases could none be read has annotations, so
+                // name the tracks and say none could be read, in the words of `bundle export-gff3`.
+                guard leftOut.isEmpty else {
+                    let source = inputURLs.count == 1
+                        ? inputURLs[0].deletingPathExtension().lastPathComponent : "\(inputURLs.count) files"
+                    throw CLIError.conversionFailed(
+                        reason: AnnotationDatabase.LeftOutWords.noneCouldBeRead(sourceName: source, leftOut)
+                    )
+                }
                 throw CLIError.conversionFailed(reason: "No annotations to write to GFF3")
             }
         default:
