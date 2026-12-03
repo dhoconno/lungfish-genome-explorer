@@ -273,6 +273,12 @@ extension InspectorViewController {
             // the bundle has that is not visible, so a type kept from another bundle does not count.
             if !annotations.showVariants || !annotations.variantFilterText.isEmpty || !annotations.hiddenVariantTrackIDs.isEmpty
                 || !Set(annotations.availableVariantTypes).isSubset(of: annotations.visibleVariantTypes) { return true }
+            // The consensus minimum depth and the read group filter, which the viewer does not keep and Reset View returns
+            // too (VS-RESET-LEAVES-FILTERS).
+            let reads = viewModel.readStyleSectionViewModel
+            if reads.consensusMinDepth != ReadStyleSectionViewModel().consensusMinDepth || !reads.selectedReadGroups.isEmpty {
+                return true
+            }
         }
         return referenceViewerOnShow?.viewMemoryDiffersFromStart ?? false
     }

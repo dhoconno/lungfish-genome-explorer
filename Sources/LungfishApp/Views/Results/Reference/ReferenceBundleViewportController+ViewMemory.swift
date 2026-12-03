@@ -275,11 +275,30 @@ extension ReferenceBundleViewportController {
         var start = opening
         start.reads = .defaults
         _ = restoreViewportMemory(start, dataChanged: false)
+        resetConsensusDepthAndReadGroups()
         if let line = filterLineView {
             line.removeFromSuperview()
             restackDetailLines()
         }
         embeddedViewerController.viewMemory?.restoredReads = nil
+    }
+
+    /// The consensus minimum depth and the read group filter, which the store does not keep (the struct above says why
+    /// the read groups are not), return to the values the block declares, in the block and in the viewer, with the
+    /// filters Reset View returns (VS-RESET-LEAVES-FILTERS). Only these two keys go to the viewer, so the row's
+    /// alignment track stays.
+    func resetConsensusDepthAndReadGroups() {
+        let declared = ReadStyleSectionViewModel()
+        var next = parent
+        while let controller = next, !(controller is MainSplitViewController) { next = controller.parent }
+        if let block = (next as? MainSplitViewController)?.inspectorController.readStyleSectionViewModel {
+            block.consensusMinDepth = declared.consensusMinDepth
+            block.selectedReadGroups = declared.selectedReadGroups
+        }
+        applyEmbeddedReadDisplaySettings([
+            NotificationUserInfoKey.consensusMinDepth: Int(declared.consensusMinDepth),
+            NotificationUserInfoKey.selectedReadGroups: declared.selectedReadGroups,
+        ])
     }
 
     /// A mapping result hosts the viewer's reset line in its detail area, under the filter line and above the viewer
