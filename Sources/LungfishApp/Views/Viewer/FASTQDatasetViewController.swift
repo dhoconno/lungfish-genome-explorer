@@ -1357,6 +1357,10 @@ public final class FASTQDatasetViewController: NSViewController {
 
         let sourceURL = url.standardizedFileURL
         let datasetHoldsNoScores = statistics.map(FASTQStatisticsDisplayRules.hasNoQualityScores) ?? false
+        // The cards ask the counted-reads reader with the dataset's source, the bundle, so the table asks with it
+        // too: a previewed file outside the bundle's folders would show 40.0 beside "No quality scores"
+        // (FLUIDIGM-READTABLE-PREVIEW-URL).
+        let datasetURL = (self.sourceURL ?? url).standardizedFileURL
         readPreviewTask = Task.detached(priority: .utility) { [weak self] in
             do {
                 // A file the reader cannot parse yields no reads, as the failed
@@ -1385,7 +1389,7 @@ public final class FASTQDatasetViewController: NSViewController {
 
                 let records = makeFASTQReadPreviewRecords(
                     from: fastqRecords,
-                    scoresArePlaceholders: FASTQQualityScoreOrigin.readsCarryPlaceholderScores(fastqURL: sourceURL),
+                    scoresArePlaceholders: FASTQQualityScoreOrigin.readsCarryPlaceholderScores(fastqURL: datasetURL),
                     datasetHoldsNoScores: datasetHoldsNoScores
                 )
 
