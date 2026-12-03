@@ -232,31 +232,10 @@ public final class AnnotationSearchIndex {
         }
     }
 
-    /// The background warm of the filter tables of the databases the last open started (HIGH-IMPACT-NO-WARM-CALLER).
-    private var variantCacheWarmTask: Task<Void, Never>?
-
-    /// Waits for the warm that the last open of variant databases started. A test that reads the chips waits here.
-    func waitForVariantCacheWarm() async {
-        if let task = variantCacheWarmTask { await task.value }
-    }
-
-    /// Called on the main actor when the warm of the current variant databases ends, so the drawer reads the chip counts
-    /// again (X3-3 review B2).
-    public var onVariantCacheWarmComplete: (() -> Void)?
-
-    /// Publishes the end of a warm only for the databases the index still holds, so a warm that a later open or a clear
-    /// replaced tells no one.
-    private func publishVariantCacheWarm(of databases: [VariantDatabase]) {
-        guard variantDatabases.map({ ObjectIdentifier($0.db) }) == databases.map({ ObjectIdentifier($0) }) else { return }
-        onVariantCacheWarmComplete?()
-    }
-
     /// Opens variant databases from the bundle for unified search.
     private func openVariantDatabases(bundle: ReferenceBundle) {
         variantFormatOverlayLoaderTask?.cancel()
         variantFormatOverlayLoaderTask = nil
-        variantCacheWarmTask?.cancel()
-        variantCacheWarmTask = nil
         variantFormatOverlaySnapshot = VariantFormatOverlaySnapshot()
         variantDatabases.removeAll()
         variantTrackNames.removeAll()
@@ -288,24 +267,6 @@ public final class AnnotationSearchIndex {
                 searchLogger.info("AnnotationSearchIndex: Opened variant database '\(vTrackId, privacy: .public)' with \(vcount) variants")
             } catch {
                 searchLogger.warning("AnnotationSearchIndex: Failed to open variant database '\(vTrackId, privacy: .public)': \(error.localizedDescription)")
-            }
-        }
-        // An older database holds no filter tables, or stale ones (HIGH-IMPACT-NO-WARM-CALLER and
-        // VARIANT-HIGH-IMPACT-CHIP-OLD-DB). A detached utility task builds them on the global executor and never on the
-        // main actor, so a large track opens as fast as before. It builds them as TEMP tables of the viewer's connection
-        // (X3-3 review B2), so the open writes nothing into the bundle, and each shadows a stale table of the same name.
-        // A database that holds every table it needs builds none. `warmSmartTokenCaches` builds `_high_impact` itself
-        // (`warmHighImpactCache`) where the database holds an impact key. The task stops before the next database once a
-        // later open or a clear cancels it or the index is gone, and its end tells the drawer to read the chip counts.
-        let opened = variantDatabases.map(\.db)
-        if !opened.isEmpty {
-            variantCacheWarmTask = Task.detached(priority: .utility) { [weak self] in
-                for database in opened {
-                    if Task.isCancelled || self == nil { return }
-                    database.warmSmartTokenCaches(
-                        availableInfoKeys: Set(database.infoKeys().map(\.key)), timeoutPerToken: 5, persistent: false)
-                }
-                await self?.publishVariantCacheWarm(of: opened)
             }
         }
         startVariantFormatOverlayLoad(bundle: bundle, expectedGeneration: variantDataGeneration)
@@ -1374,8 +1335,6 @@ public final class AnnotationSearchIndex {
     public func clear() {
         variantFormatOverlayLoaderTask?.cancel()
         variantFormatOverlayLoaderTask = nil
-        variantCacheWarmTask?.cancel()
-        variantCacheWarmTask = nil
         variantFormatOverlaySnapshot = VariantFormatOverlaySnapshot()
         entries = []
         database = nil
@@ -1397,8 +1356,6 @@ public final class AnnotationSearchIndex {
     public func clearVariantDatabases() {
         variantFormatOverlayLoaderTask?.cancel()
         variantFormatOverlayLoaderTask = nil
-        variantCacheWarmTask?.cancel()
-        variantCacheWarmTask = nil
         variantFormatOverlaySnapshot = VariantFormatOverlaySnapshot()
         variantDatabases.removeAll()
         variantTrackNames.removeAll()

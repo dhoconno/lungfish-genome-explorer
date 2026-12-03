@@ -8,8 +8,8 @@
 // - HIGH-IMPACT-NO-WARM-CALLER (tsv:134, and tsv:461's chip). `warmHighImpactCache` and `warmSmartTokenCaches` have no
 //   caller in Sources, so a database that an earlier release built keeps its filter tables unready for good. A database
 //   stamped `member`, a database with an `Impact` key and no `_high_impact`, and a called track that lacks `_tok_dp10`
-//   all read `variant_info` and show no chip count. The viewer's open (`AnnotationSearchIndex.openVariantDatabases`)
-//   warms them off the main actor, once a database.
+//   all read `variant_info` and show no chip count. This row stays open (X3-3 fix round 3): a warm at the viewer's
+//   open held a read on the file that made a display-name save fail, so the open builds no table and takes no lock.
 // - VARIANT-CALLED-TRACK-NO-CHIP-COUNTS (tsv:370). A called track is imported with the ultra-low-memory profile and its
 //   INFO is materialized afterwards (`VariantDatabase+Import.swift`, `materializeVariantInfo`). The import ran with
 //   `skipVariantInfo`, so it built no `_tok_dp10`, `_tok_rare`, `_tok_clinvar` or `_high_impact`, and the materialization
@@ -156,7 +156,7 @@ final class VariantFilterChipCountTests: XCTestCase {
         XCTAssertEqual(positions([chip, typed]), [100], "the typed ANN_IMPACT filter still applies")
     }
 
-    // MARK: - X3-3 re-review B1 and SF1
+    // MARK: - X3-3 re-review B1, a typed filter on a second AF or ClinVar key
 
     private static let twoKeyVCF = """
         ##fileformat=VCFv4.2
@@ -174,7 +174,7 @@ final class VariantFilterChipCountTests: XCTestCase {
 
     /// The Rare chip's table holds one AF key, the first the file declares in a fixed order, here `AF`. A typed filter on
     /// a second AF key ("rare in gnomAD too") still applies, and so does one on a second ClinVar key. That holds on a
-    /// current import, on a called track, and on an older database before and after the open's warm.
+    /// current import, on a called track, and on an older database before and after a warm.
     func testTheRareChipWithATypedGnomADFilterKeepsOnlyRowsThatPassBoth() throws {
         typealias Filter = VariantDatabase.InfoFilter
         let keys: Set<String> = ["AF", "gnomAD_AF", "CLNSIG", "CLNDN"]
@@ -208,150 +208,21 @@ final class VariantFilterChipCountTests: XCTestCase {
             check(try VariantDatabase(url: dbURL), ready: true, "called \(called), as imported")
             for table in Self.olderTables { try execute(dbURL, "DROP TABLE IF EXISTS \(table)") }
             check(try VariantDatabase(url: dbURL), ready: false, "called \(called), older, before the warm")
-            let warm = try VariantDatabase(url: dbURL)
-            warm.warmSmartTokenCaches(availableInfoKeys: Set(warm.infoKeys().map(\.key)), persistent: false)
+            let warm = try VariantDatabase(url: dbURL, readWrite: true)
+            warm.warmSmartTokenCaches(availableInfoKeys: Set(warm.infoKeys().map(\.key)))
             check(warm, ready: true, "called \(called), older, after the warm")
         }
     }
 
-    /// A cancelled warm, as after a close or a reopen, stops before its next table and builds none.
-    func testACancelledWarmBuildsNoTable() async throws {
-        let dbURL = try importDatabase(Self.vcf, name: "cancelled", called: false)
-        for table in Self.olderTables { try execute(dbURL, "DROP TABLE IF EXISTS \(table)") }
-        let database = try VariantDatabase(url: dbURL)
-        let task = Task.detached {
-            withUnsafeCurrentTask { $0?.cancel() }
-            _ = database.warmSmartTokenCaches(availableInfoKeys: Set(database.infoKeys().map(\.key)), persistent: false)
-        }
-        await task.value
-        XCTAssertNotEqual(database.tokenCacheState["depthGE10"]?.ready, true, "the cancelled warm built no DP table")
-        XCTAssertFalse(database.highImpactCacheReady, "the cancelled warm built no High Impact table")
-    }
-
-    // MARK: - HIGH-IMPACT-NO-WARM-CALLER and VARIANT-HIGH-IMPACT-CHIP-OLD-DB
-
-    /// An Impact-only database that an earlier release imported holds no `_high_impact`. The viewer's open builds it,
-    /// and the High Impact chip then counts.
-    func testOpeningAnImpactOnlyDatabaseBuiltBeforeTheCaseFixWarmsItsHighImpactTable() async throws {
-        let dbURL = try importDatabase(Self.vcf, name: "impact-only", called: false)
-        try execute(dbURL, "DROP TABLE IF EXISTS _high_impact; DROP TABLE IF EXISTS _tok_bio_hi")
-        try execute(dbURL, "DELETE FROM db_metadata WHERE key = 'high_impact_match'")
-        XCTAssertFalse(try VariantDatabase(url: dbURL).highImpactCacheReady, "the older file opens with no High Impact table")
-        let index = openIndex(databaseURL: dbURL)
-        let database = try XCTUnwrap(index.variantDatabaseHandles.first?.db)
-
-        await index.waitForVariantCacheWarm()
-        XCTAssertTrue(database.highImpactCacheReady, "the viewer's open warmed _high_impact")
-        XCTAssertEqual(database.tokenCacheState["highImpact"]?.count, 2, "_high_impact holds the two HIGH variants")
-        XCTAssertNil(try value(dbURL, "SELECT value FROM db_metadata WHERE key = 'high_impact_match'"), "the open wrote no stamp")
-
-        let drawer = makeDrawer(index: index)
-        XCTAssertEqual(drawer.smartTokenCounts[SmartToken.highImpact.rawValue], 2, "the High Impact chip counts the two variants")
-    }
-
-    /// A database stamped `member` keeps both High Impact tables unready until a writable handle replaces them.
-    func testOpeningADatabaseStampedByTheEarlierMatchReplacesItsHighImpactTables() async throws {
-        let dbURL = try importDatabase(Self.vcf, name: "earlier-stamp", called: false)
-        try execute(dbURL, "DROP TABLE IF EXISTS _high_impact; DROP TABLE IF EXISTS _tok_bio_hi")
-        try execute(
-            dbURL,
-            "CREATE TABLE _high_impact AS SELECT DISTINCT variant_id FROM variant_info "
-                + "WHERE key IN ('IMPACT','impact','ANN_IMPACT','CSQ_IMPACT') AND instr(',' || value || ',', ',HIGH,') > 0")
-        try execute(dbURL, "INSERT OR REPLACE INTO db_metadata VALUES ('high_impact_match', 'member')")
-        XCTAssertFalse(try VariantDatabase(url: dbURL).highImpactCacheReady, "the earlier stamp keeps the table unready at the open")
-        let index = openIndex(databaseURL: dbURL)
-        let database = try XCTUnwrap(index.variantDatabaseHandles.first?.db)
-
-        await index.waitForVariantCacheWarm()
-        XCTAssertTrue(database.highImpactCacheReady, "the viewer's open replaced _high_impact")
-        XCTAssertEqual(database.tokenCacheState["highImpact"]?.count, 2, "the rebuilt table holds the two HIGH variants")
-        XCTAssertEqual(
-            try value(dbURL, "SELECT value FROM db_metadata WHERE key = 'high_impact_match'"), "member", "the open left the earlier stamp")
-        XCTAssertEqual(try value(dbURL, "SELECT COUNT(*) FROM main._high_impact"), "0", "the open left the earlier table in the file")
-    }
-
-    /// A called track that an earlier release made holds none of the four tables. The viewer's open builds them, so its
-    /// chips count from the next display.
-    func testOpeningACalledTrackFromBeforeTheFixWarmsItsSmartTokenTables() async throws {
-        let dbURL = try importDatabase(Self.vcf, name: "older-called", called: true)
-        for table in Self.olderTables { try execute(dbURL, "DROP TABLE IF EXISTS \(table)") }
-        try execute(dbURL, "DELETE FROM db_metadata WHERE key = 'high_impact_match'")
-        XCTAssertNil(try VariantDatabase(url: dbURL).tokenCacheState["depthGE10"], "the older track opens with no DP >= 10 table")
-        let index = openIndex(databaseURL: dbURL)
-        let database = try XCTUnwrap(index.variantDatabaseHandles.first?.db)
-
-        await index.waitForVariantCacheWarm()
-        XCTAssertTrue(
-            Self.chipCounts.allSatisfy { database.tokenCacheState[$0.token.rawValue]?.ready == true },
-            "the viewer's open built the four tables")
-        let drawer = makeDrawer(index: index)
-        for (token, count) in Self.chipCounts {
-            XCTAssertEqual(drawer.smartTokenCounts[token.rawValue], count, "the \(token.label) chip after the warm")
-        }
-    }
-
-    /// Where the warm runs. The open returns at once and the main actor builds no table. This test keeps the main actor
-    /// busy and never yields, so only another thread can build the tables it then finds ready.
-    func testTheWarmRunsOffTheMainActor() throws {
-        let dbURL = try importDatabase(Self.vcf, name: "off-main", called: false)
-        try execute(dbURL, "DROP TABLE IF EXISTS _high_impact; DROP TABLE IF EXISTS _tok_bio_hi")
-        try execute(dbURL, "DELETE FROM db_metadata WHERE key = 'high_impact_match'")
-        let index = openIndex(databaseURL: dbURL)
-        let database = try XCTUnwrap(index.variantDatabaseHandles.first?.db)
-        let deadline = ContinuousClock.now.advanced(by: WaitBudget.standard.duration)
-        while !database.highImpactCacheReady, ContinuousClock.now < deadline {}
-        XCTAssertTrue(database.highImpactCacheReady, "the tables were built while the main actor held its thread")
-    }
-
-    /// The open writes nothing into the bundle (X3-3 review B2). It builds the tables an older database lacks as TEMP
-    /// tables of its own connection, so the chips count while the file's bytes, and the checksum a record keeps of it,
-    /// stay as they were.
-    func testAnOpenWritesNothingIntoAnOlderDatabase() async throws {
-        let dbURL = try importDatabase(Self.vcf, name: "older-unwritten", called: false)
-        for table in Self.olderTables { try execute(dbURL, "DROP TABLE IF EXISTS \(table)") }
-        try execute(dbURL, "DELETE FROM db_metadata WHERE key = 'high_impact_match'")
-        let before = try Data(contentsOf: dbURL)
-        let checksum = try ProvenanceFileDescriptor.file(url: dbURL).checksumSHA256
-        let index = openIndex(databaseURL: dbURL)
-        let database = try XCTUnwrap(index.variantDatabaseHandles.first?.db)
-
-        await index.waitForVariantCacheWarm()
-        for (token, count) in Self.chipCounts {
-            XCTAssertEqual(database.tokenCacheState[token.rawValue]?.ready, true, "the open readied \(token.rawValue)")
-            XCTAssertEqual(database.tokenCacheState[token.rawValue]?.count, count, "the open counted \(token.rawValue)")
-        }
-        XCTAssertEqual(try Data(contentsOf: dbURL), before, "the open wrote nothing into the older database")
-        XCTAssertEqual(try ProvenanceFileDescriptor.file(url: dbURL).checksumSHA256, checksum, "the recorded checksum stays")
-    }
-
-    /// The drawer reads the chip counts again when the open's warm ends, so an older bundle shows them at its first
-    /// display (X3-3 review B2). The drawer is attached before the track's file exists, so it reads its counts before
-    /// any warm, and the track then opens into the same index.
-    func testTheDrawerShowsTheWarmedCountsWithoutAReopen() async throws {
-        let olderURL = try importDatabase(Self.vcf, name: "drawer-refresh-older", called: false)
-        try execute(olderURL, "DROP TABLE IF EXISTS _high_impact; DROP TABLE IF EXISTS _tok_bio_hi")
-        try execute(olderURL, "DELETE FROM db_metadata WHERE key = 'high_impact_match'")
-        let dbURL = directory.appendingPathComponent("drawer-refresh.db")
-        let index = openIndex(databaseURL: dbURL)
-        let drawer = makeDrawer(index: index)
-        XCTAssertNil(drawer.smartTokenCounts[SmartToken.highImpact.rawValue], "the drawer read its counts before any track")
-        try FileManager.default.copyItem(at: olderURL, to: dbURL)
-        _ = openIndex(databaseURL: dbURL, into: index)
-
-        await index.waitForVariantCacheWarm()
-        let deadline = ContinuousClock.now.advanced(by: WaitBudget.standard.duration)
-        while drawer.smartTokenCounts[SmartToken.highImpact.rawValue] == nil, ContinuousClock.now < deadline { await Task.yield() }
-        XCTAssertEqual(drawer.smartTokenCounts[SmartToken.highImpact.rawValue], 2, "the High Impact chip counts without a reopen")
-    }
+    // MARK: - X3-3 review B2, an open writes nothing
 
     /// A database that holds every table it needs is not written. A file with no impact key gets no empty `_high_impact`
     /// and no stamp from the open, so its bytes, and the digest a record keeps of it, stay as they were.
-    func testOpeningACompleteDatabaseLeavesItsFileAsItWas() async throws {
+    func testOpeningACompleteDatabaseLeavesItsFileAsItWas() throws {
         let noImpact = Self.vcf.replacingOccurrences(of: "Impact", with: "Note")
         let dbURL = try importDatabase(noImpact, name: "complete", called: false)
         let before = try Data(contentsOf: dbURL)
-        let index = openIndex(databaseURL: dbURL)
-        await index.waitForVariantCacheWarm()
+        _ = openIndex(databaseURL: dbURL)
         XCTAssertEqual(try Data(contentsOf: dbURL), before, "the open wrote nothing into a database that was complete")
     }
 

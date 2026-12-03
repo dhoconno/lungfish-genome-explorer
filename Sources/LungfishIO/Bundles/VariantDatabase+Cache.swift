@@ -138,28 +138,23 @@ extension VariantDatabase {
         let dropped = Self.highImpactTableNames.sorted().allSatisfy {
             sqlite3_exec(db, "DROP TABLE IF EXISTS \($0)", nil, nil, nil) == SQLITE_OK
         }
-        cacheLock.withLock {
-            _highImpactCacheReady = false
-            _tokenCacheState["highImpact"] = nil
-            _tokenCacheState["highImpactBiological"] = nil
-        }
+        cacheLock.withLock { _highImpactCacheReady = false }
+        _tokenCacheState["highImpact"] = nil
+        _tokenCacheState["highImpactBiological"] = nil
         return dropped
     }
 
     /// Creates a temp table of variant IDs with IMPACT=HIGH for instant filtering.
     /// Runs once per connection; protected by the progress handler timeout.
     /// Returns true if the cache was created successfully.
-    ///
-    /// With `persistent: false` (the viewer's open, X3-3 review B2) the table is a TEMP table of this connection. It writes
-    /// nothing into the file, builds on a read-only handle too, and shadows a stale table of the same name.
     @discardableResult
-    public func warmHighImpactCache(timeoutSeconds: TimeInterval = 30, persistent: Bool = true) -> Bool {
+    public func warmHighImpactCache(timeoutSeconds: TimeInterval = 30) -> Bool {
         let alreadyReady = cacheLock.withLock { _highImpactCacheReady }
         guard let db, !alreadyReady else { return alreadyReady }
 
         // An earlier release built these tables with `value = 'HIGH'` and wrote no stamp. A writable handle replaces them
         // and a read-only handle never writes, so its filters stay on `variant_info`.
-        if persistent, !highImpactTablesAreStamped {
+        if !highImpactTablesAreStamped {
             guard !isReadOnly, dropHighImpactTables() else { return false }
         }
 
@@ -171,7 +166,7 @@ extension VariantDatabase {
         sqlite3_progress_handler(db, 1000, { rawPtr in
             guard let rawPtr else { return 0 }
             let c = Unmanaged<QueryProgressContext>.fromOpaque(rawPtr).takeUnretainedValue()
-            return c.isExpired || Task.isCancelled ? 1 : 0
+            return c.isExpired ? 1 : 0
         }, rawPtr)
 
         defer {
@@ -194,7 +189,7 @@ extension VariantDatabase {
 
         let keyList = Self.impactInfoKeys.map { "'\($0)'" }.joined(separator: ",")
         let sql = """
-        CREATE \(persistent ? "" : "TEMP ")TABLE IF NOT EXISTS _high_impact AS
+        CREATE TABLE IF NOT EXISTS _high_impact AS
         SELECT DISTINCT variant_id FROM variant_info
         WHERE key COLLATE NOCASE IN (\(keyList))
         AND instr(',' || value || ',', ',HIGH,') > 0
@@ -212,11 +207,8 @@ extension VariantDatabase {
             return false
         }
         // Create index on the temp table for fast JOINs.
-        let indexSQL = persistent
-            ? "CREATE INDEX IF NOT EXISTS _idx_hi ON _high_impact(variant_id)"
-            : "CREATE INDEX IF NOT EXISTS temp._idx_tmp__high_impact ON _high_impact(variant_id)"
-        sqlite3_exec(db, indexSQL, nil, nil, nil)
-        if persistent { stampHighImpactMatch() }
+        sqlite3_exec(db, "CREATE INDEX IF NOT EXISTS _idx_hi ON _high_impact(variant_id)", nil, nil, nil)
+        stampHighImpactMatch()
         cacheLock.withLock { _highImpactCacheReady = true }
 
         var countStmt: OpaquePointer?
@@ -229,7 +221,6 @@ extension VariantDatabase {
         return true
     }
 
-    /// Whether the high-impact temp table is ready for fast queries.
     /// The allele-frequency keys in the order the Rare chip and its `_tok_rare` table take one: the first the file
     /// declares. The chip and the table thus hold the same key, and the table stands in only for the chip's own filter
     /// (X3-3 re-review B1). The import's list (`createSmartTokenTables`) is the first six, in this order.
@@ -237,11 +228,11 @@ extension VariantDatabase {
     /// The ClinVar keys in the order the ClinVar chip and its `_tok_clinvar` table take one, as for `rareTokenKeyOrder`.
     public static let clinvarTokenKeyOrder = ["CLNSIG", "ClinVar_SIG", "clinvar_sig", "CLNDN"]
 
+    /// Whether the high-impact temp table is ready for fast queries.
     public var highImpactCacheReady: Bool { cacheLock.withLock { _highImpactCacheReady } }
 
-    /// Returns the current SmartToken cache state (token rawValue → ready status and count). The viewer's open warms the
-    /// tables on another thread (HIGH-IMPACT-NO-WARM-CALLER), so every read and write of the state holds `cacheLock`.
-    public var tokenCacheState: [String: (ready: Bool, count: Int)] { cacheLock.withLock { _tokenCacheState } }
+    /// Returns the current SmartToken cache state (token rawValue → ready status and count).
+    public var tokenCacheState: [String: (ready: Bool, count: Int)] { _tokenCacheState }
 
     // MARK: - SmartToken Pre-Materialization
 
@@ -365,27 +356,22 @@ extension VariantDatabase {
     /// - Parameters:
     ///   - availableInfoKeys: Set of INFO keys present in this database
     ///   - timeoutPerToken: Maximum seconds allowed per table creation
-    ///   - persistent: False builds TEMP tables of this connection, as the viewer's open does (X3-3 review B2). They
-    ///     write nothing into the file and each shadows a stale table of the same name, so no stale table is dropped.
     /// - Returns: Token cache state dictionary
     @discardableResult
     public func warmSmartTokenCaches(
         availableInfoKeys: Set<String>,
-        timeoutPerToken: TimeInterval = 30,
-        persistent: Bool = true
+        timeoutPerToken: TimeInterval = 30
     ) -> [String: (ready: Bool, count: Int)] {
-        guard let db else { return tokenCacheState }
+        guard let db else { return _tokenCacheState }
 
         let defs = tokenDefinitions(availableInfoKeys: availableInfoKeys)
         // Tables an earlier release built carry no stamp and hold the strict match. A writable handle replaces both
         // before any is built. A read-only handle or a failed replacement leaves _tok_bio_hi unbuilt and unready.
-        let highImpactTablesAreCurrent = !persistent || highImpactTablesAreStamped || (!isReadOnly && dropHighImpactTables())
+        let highImpactTablesAreCurrent = highImpactTablesAreStamped || (!isReadOnly && dropHighImpactTables())
 
         for def in defs {
-            // A cancelled warm (a close or a reopen) builds no further table (X3-3 re-review SF1).
-            if Task.isCancelled { return tokenCacheState }
             // Skip if already cached (e.g. loaded from persistent table)
-            if tokenCacheState[def.name]?.ready == true { continue }
+            if _tokenCacheState[def.name]?.ready == true { continue }
             if def.tableName == "_tok_bio_hi", !highImpactTablesAreCurrent { continue }
 
             // Install per-token timeout
@@ -396,11 +382,11 @@ extension VariantDatabase {
             sqlite3_progress_handler(db, 1000, { rawPtr in
                 guard let rawPtr else { return 0 }
                 let c = Unmanaged<QueryProgressContext>.fromOpaque(rawPtr).takeUnretainedValue()
-                return c.isExpired || Task.isCancelled ? 1 : 0
+                return c.isExpired ? 1 : 0
             }, rawPtr)
 
             // Persistent table (not TEMP) — survives database close/reopen.
-            let createSQL = "CREATE \(persistent ? "" : "TEMP ")TABLE IF NOT EXISTS \(def.tableName) AS \(def.sql)"
+            let createSQL = "CREATE TABLE IF NOT EXISTS \(def.tableName) AS \(def.sql)"
             var err: UnsafeMutablePointer<CChar>?
             let rc = sqlite3_exec(db, createSQL, nil, nil, &err)
 
@@ -428,14 +414,13 @@ extension VariantDatabase {
                 } else {
                     variantDBLogger.warning("warmSmartTokenCaches: \(def.name) failed: \(msg)")
                 }
-                cacheLock.withLock { _tokenCacheState[def.name] = (ready: false, count: 0) }
+                _tokenCacheState[def.name] = (ready: false, count: 0)
                 continue
             }
 
             // Create index on the persistent table
             let indexSQL = "CREATE INDEX IF NOT EXISTS _idx_\(def.tableName) ON \(def.tableName)(\(def.idColumn))"
-            let tempIndexSQL = "CREATE INDEX IF NOT EXISTS temp._idx_tmp_\(def.tableName) ON \(def.tableName)(\(def.idColumn))"
-            sqlite3_exec(db, persistent ? Self.stampedIndexSQL(indexSQL, table: def.tableName) : tempIndexSQL, nil, nil, nil)
+            sqlite3_exec(db, Self.stampedIndexSQL(indexSQL, table: def.tableName), nil, nil, nil)
 
             // Count rows
             var count = 0
@@ -446,7 +431,7 @@ extension VariantDatabase {
             }
             sqlite3_finalize(countStmt)
 
-            cacheLock.withLock { _tokenCacheState[def.name] = (ready: true, count: count) }
+            _tokenCacheState[def.name] = (ready: true, count: count)
             variantDBLogger.info("warmSmartTokenCaches: \(def.name) cached \(count) variants in \(def.tableName)")
         }
 
@@ -454,7 +439,7 @@ extension VariantDatabase {
         if !cacheLock.withLock({ _highImpactCacheReady }) && !variantInfoSkipped {
             let hasImpactKey = Self.holdsImpactKey(in: availableInfoKeys)
             if hasImpactKey {
-                warmHighImpactCache(timeoutSeconds: timeoutPerToken, persistent: persistent)
+                warmHighImpactCache(timeoutSeconds: timeoutPerToken)
                 if cacheLock.withLock({ _highImpactCacheReady }) {
                     var countStmt: OpaquePointer?
                     var hiCount = 0
@@ -463,12 +448,12 @@ extension VariantDatabase {
                         hiCount = Int(sqlite3_column_int64(countStmt!, 0))
                     }
                     sqlite3_finalize(countStmt)
-                    cacheLock.withLock { _tokenCacheState["highImpact"] = (ready: true, count: hiCount) }
+                    _tokenCacheState["highImpact"] = (ready: true, count: hiCount)
                 }
             }
         }
 
-        return tokenCacheState
+        return _tokenCacheState
     }
 
     /// Loads token cache state from pre-existing persistent `_tok_*` tables.
@@ -521,14 +506,14 @@ extension VariantDatabase {
             }
             sqlite3_finalize(countStmt)
 
-            cacheLock.withLock {
-                _tokenCacheState[name] = (ready: true, count: count)
-                if name == "highImpact" { _highImpactCacheReady = true }
+            _tokenCacheState[name] = (ready: true, count: count)
+            if name == "highImpact" {
+                cacheLock.withLock { _highImpactCacheReady = true }
             }
         }
 
-        let loadedCount = tokenCacheState.count
-        if loadedCount > 0 {
+        if !_tokenCacheState.isEmpty {
+            let loadedCount = _tokenCacheState.count
             variantDBLogger.info("loadTokenCacheState: loaded \(loadedCount) pre-built token tables")
         }
     }
@@ -538,7 +523,7 @@ extension VariantDatabase {
     /// The JOIN links `variants.id` to the temp table's id/variant_id column.
     /// Used by query methods to replace WHERE/EXISTS clauses with fast JOINs.
     func tokenJoinSQL(for tokenName: String) -> String? {
-        guard tokenCacheState[tokenName]?.ready == true else { return nil }
+        guard _tokenCacheState[tokenName]?.ready == true else { return nil }
         // Map token names to their table definitions
         let tableName: String
         let idColumn: String

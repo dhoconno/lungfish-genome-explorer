@@ -139,8 +139,8 @@ final class VariantFilterProbeVTests: XCTestCase {
     }
 
     /// V2 round 2. A chip shows a count only for a token that every track can count, so a track that holds no DP key keeps
-    /// the DP >= 10 chip blank whatever track A counts. No warm builds a table for a key a track does not hold, so the
-    /// readiness of both tracks is the same at every moment of the open.
+    /// the DP >= 10 chip blank whatever track A counts. The open builds no table, so the readiness of both tracks is the
+    /// same at every moment of the open.
     func testAChipStaysBlankWhileATrackHoldsNoKeyForItsToken() throws {
         let trackA = try importDatabase(Self.depthVCF(depths: [100: 20, 200: 20, 300: 5]), name: "track-a-dp")
         let noDepthVCF = Self.depthVCF(depths: [400: 30])
