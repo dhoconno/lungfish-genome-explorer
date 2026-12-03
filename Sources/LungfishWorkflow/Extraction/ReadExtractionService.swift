@@ -97,7 +97,7 @@ public actor ReadExtractionService {
         return MappingProvenance.load(from: folder)
     }
 
-    /// Whether each of the first 64 records of `file` has a quality line of only `I`, the Q40 that `CountedFASTQMaterializer`
+    /// Whether each of the first 4,096 records (every record of a shorter file) of `file` has a quality line of only `I`, the Q40 that `CountedFASTQMaterializer`
     /// writes on every base, whatever the names. An empty file, a file with no record and a read error give false.
     private static func qualityLinesAreWrittenQ40(_ file: URL) -> Bool {
         var lineIndex = 0
@@ -112,7 +112,7 @@ public actor ReadExtractionService {
                     throw CancellationError()
                 }
                 records += 1
-                if records >= 64 { throw CancellationError() }
+                if records >= 4_096 { throw CancellationError() }
             }
         } catch is CancellationError {
             // A bounded early exit.
