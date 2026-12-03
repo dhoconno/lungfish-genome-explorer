@@ -188,7 +188,8 @@ struct BundleCreateSubcommand: AsyncParsableCommand {
                 bundleURL: bundleURL,
                 bundleIdentifier: bundleIdentifier,
                 runClock: runClock,
-                compress: compress
+                compress: compress,
+                fallbackWarning: fallbackWarning
             )
         } catch {
             try? FileManager.default.removeItem(at: bundleURL)
@@ -211,7 +212,8 @@ struct BundleCreateSubcommand: AsyncParsableCommand {
         bundleURL: URL,
         bundleIdentifier: String,
         runClock: ProvenanceRunClock,
-        compress: Bool
+        compress: Bool,
+        fallbackWarning: String?
     ) async throws {
         let inputs = Self.inputFileRecords(for: configuration)
         let outputs = Self.outputFileRecords(in: bundleURL)
@@ -240,7 +242,9 @@ struct BundleCreateSubcommand: AsyncParsableCommand {
             outputs: outputs,
             exitCode: 0,
             wallTime: runClock.elapsed,
-            stderr: nil,
+            // The warning of a build by the basic builder, so a later reader of the record is told that the bundle has no
+            // annotation database (BUNDLE-CREATE-FALLBACK-RECORD-SILENT).
+            stderr: fallbackWarning.map { "warning: \($0)" },
             status: .completed,
             outputDirectory: bundleURL
         )
