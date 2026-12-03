@@ -179,12 +179,13 @@ extension AffectedResults {
 
 extension AffectedResults {
     /// The rows for `kind` that hold every build that may have made the result `envelope` records (``builds(of:)``), with
-    /// the rows of each narrower kind the record names beside `kind` (``narrowerKinds(of:beside:)``), in table order.
+    /// the rows of each narrower kind the record names beside `kind` (``narrowerKinds(of:beside:)``), in table order. A build
+    /// holds a row as ``AffectedResultRow/mayHold(build:)`` says, which includes a candidate packaged before the row's fix.
     public static func rows(for envelope: ProvenanceEnvelope, kind: AffectedResultKind) -> [AffectedResultRow] {
         guard let builds = builds(of: envelope) else { return [] }
         let kinds = narrowerKinds(of: envelope, beside: kind).union([kind])
         return rows.filter {
-            !kinds.isDisjoint(with: $0.kinds) && $0.holds(build: builds.lowerBound) && $0.holds(build: builds.upperBound)
+            !kinds.isDisjoint(with: $0.kinds) && $0.mayHold(build: builds.lowerBound) && $0.mayHold(build: builds.upperBound)
         }
     }
 

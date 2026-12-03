@@ -220,8 +220,9 @@ final class AffectedResultsAFF3Tests: XCTestCase {
 
     func testIVarCallsWithCodonMergingOnShowTheEdgesRowInItsBuildsOnly() throws {
         XCTAssertEqual(shown(ivarCalls(annotated: true)), [edges])
-        XCTAssertEqual(shown(ivarCalls(app: "Lungfish 2026.11.8 (13070)", annotated: true)), [edges])
-        XCTAssertEqual(shown(ivarCalls(app: "Lungfish 2026.11.8 (13069)", annotated: true)), [])
+        // 13070 and 13069 are candidates packaged before c86b0c2d2 (build 13071), which ended the older merge row.
+        XCTAssertEqual(shown(ivarCalls(app: "Lungfish 2026.11.8 (13070)", annotated: true)), ["IVAR-CODON-MERGE", edges])
+        XCTAssertEqual(shown(ivarCalls(app: "Lungfish 2026.11.8 (13069)", annotated: true)), ["IVAR-CODON-MERGE"])
         XCTAssertFalse(held(edges, try kind("variantCallsWithCodonMerging"), 15289))
         XCTAssertEqual(shown(ivarCalls(annotated: false)), [], "codon merging was off, so nothing was merged")
         let lofreq = record(Name.variantsCall, steps: [step("lofreq", argv: ["/tools/lofreq", "call"])])
