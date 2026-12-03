@@ -325,15 +325,20 @@ extension RNASeqCellMapViewController {
         saveSelectionButton.isEnabled = named
         pseudobulkSelectionButton.isEnabled = named && result?.manifest.parent != nil
         // A disabled button's help tag gives the reason while no one command names the selection (S2h).
-        let reason = selection?.form == nil && selection != nil ? RNASeqEmbeddingSelectionWords.noOneCommandHelp : nil
-        saveSelectionButton.toolTip = reason
-        pseudobulkSelectionButton.toolTip = reason
+        saveSelectionButton.toolTip = noOneCommandReason
+        pseudobulkSelectionButton.toolTip = noOneCommandReason
         legendView.mark(selection.flatMap { $0.rowsColouring == snapshot?.colouring ? $0.rows : nil } ?? [])
         guard words != selectionAnnouncement else { return }
         selectionAnnouncement = words
         NSAccessibility.post(element: plot, notification: .announcementRequested, userInfo: [
             .announcement: words, .priority: NSAccessibilityPriorityLevel.high.rawValue,
         ])
+    }
+
+    /// Why Save and Pseudobulk are off while a selection is joined and no one command names it, nil when nothing is selected or
+    /// one command does. The two buttons and the plot's two menu items give it as their help tag (S2h, CELLMAP-SELECT-JOINED).
+    private var noOneCommandReason: String? {
+        selection?.form == nil && selection != nil ? RNASeqEmbeddingSelectionWords.noOneCommandHelp : nil
     }
 
     /// What the App needs to save or pseudobulk the selection, or nil when nothing is selected or no single command names it.
@@ -373,6 +378,7 @@ extension RNASeqCellMapViewController {
             let item = NSMenuItem(title: entry.0, action: entry.1, keyEquivalent: "")
             item.target = self
             item.isEnabled = entry.2
+            if index < 2 { item.toolTip = noOneCommandReason }
             menu.addItem(item)
         }
         return menu
