@@ -177,7 +177,9 @@ final class AssemblyContigCatalogTests: XCTestCase {
         }
     }
 
-    func testInitBuildsMissingFASTAIndexForManagedAssemblyOutput() async throws {
+    /// A result with no `.fai` opens from an index built in memory and leaves its folder as it was (ASSEMBLY-FAI-WRITE moved this
+    /// pin from "the catalog writes the missing index").
+    func testInitReadsManagedAssemblyOutputWithNoFASTAIndexAndWritesNone() async throws {
         let result = try makeFixtureAssemblyResult(
             contigs: [
                 ("alpha long header", "GGGGAAAA"),
@@ -193,7 +195,7 @@ final class AssemblyContigCatalogTests: XCTestCase {
         let records = try await catalog.records()
 
         XCTAssertEqual(records.map { $0.name }, ["alpha", "beta"])
-        XCTAssertTrue(FileManager.default.fileExists(atPath: indexURL.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: indexURL.path), "opening the result wrote an index into the folder")
     }
 
     private func makeFixtureCatalog() async throws -> AssemblyContigCatalog {

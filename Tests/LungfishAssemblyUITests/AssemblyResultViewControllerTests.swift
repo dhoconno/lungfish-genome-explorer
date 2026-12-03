@@ -442,7 +442,8 @@ final class AssemblyResultViewControllerTests: XCTestCase {
         try await vc.configureForTesting(result: result)
 
         XCTAssertEqual(vc.testContigTableView.record(at: 0)?.name, "contig_7")
-        XCTAssertTrue(FileManager.default.fileExists(atPath: indexURL.path))
+        // ASSEMBLY-FAI-WRITE moved this pin: viewing a result no longer writes the missing index into its folder.
+        XCTAssertFalse(FileManager.default.fileExists(atPath: indexURL.path), "opening the result wrote an index into the folder")
     }
 
     func testConfigureIgnoresCancelledLoadThatFinishesLater() async throws {

@@ -140,22 +140,16 @@ public struct AssemblyContigCatalog: Sendable {
         }
     }
 
-    /// The index of the file as it is now. A `.fai` already beside it may belong to an earlier file of this name, since a
-    /// run into the same folder or a Finder Replace of the file leaves it there, and its offsets would read other bases.
-    /// The `.fai` is written only when it differs, so opening a result does not touch the folder, and a read-only project
-    /// still opens (ruling BIO-ASSEMBLY-REPLACED, Fix C).
+    /// The index of the file as it is now, built in memory. A `.fai` already beside it may belong to an earlier file of this
+    /// name, since a run into the same folder or a Finder Replace of the file leaves it there, and its offsets would read
+    /// other bases. The reader takes this index, so the `.fai` is neither read nor written. Opening a result leaves its
+    /// folder as it was, and a read-only project still opens (ruling BIO-ASSEMBLY-REPLACED, Fix C, and ASSEMBLY-FAI-WRITE).
     private static func currentFASTAIndex(for fastaURL: URL) throws -> FASTAIndex {
-        let index: FASTAIndex
         do {
-            index = try FASTAIndexBuilder.build(for: fastaURL)
+            return try FASTAIndexBuilder.build(for: fastaURL)
         } catch FASTAError.duplicateSequenceName(let name) {
             throw AssemblyContigCatalogError.duplicateContigName(name)
         }
-        let indexURL = fastaURL.appendingPathExtension("fai")
-        if (try? FASTAIndex(url: indexURL)) != index {
-            try? index.write(to: indexURL)
-        }
-        return index
     }
 
     public func records() async throws -> [AssemblyContigRecord] {

@@ -4,7 +4,7 @@
 //
 // Phase 3.1 lane REPLACED (ruling BIO-ASSEMBLY-REPLACED, Fix C). A run into the same folder, or a Finder Replace of the
 // contigs file, leaves the earlier `.fai` beside the new file. Its offsets then read other bases, and a reopen does not cure
-// it. The catalog now builds the index from the file it is given and writes it only when it differs.
+// it. The catalog builds the index from the file it is given, in memory, and writes none (ASSEMBLY-FAI-WRITE).
 
 import XCTest
 @testable import LungfishIO
@@ -67,21 +67,22 @@ final class AssemblyContigCatalogReplacedFileTests: XCTestCase {
         XCTAssertEqual(first.previewSequence, "GGGGAAAATTTT")
     }
 
-    func testACatalogRewritesAnIndexThatDiffersAndLeavesOneThatMatches() async throws {
+    /// The catalog reads the file as it is now from an index it builds itself, so it neither reads nor writes the one beside
+    /// the file (ASSEMBLY-FAI-WRITE moved this pin from a rewrite of a differing index).
+    func testACatalogLeavesAnIndexBesideTheFileAsItWas() async throws {
         let (result, indexURL) = try leaveTheOldIndexBesideTheNewFile()
-
-        _ = try await AssemblyContigCatalog(result: result)
-        XCTAssertEqual(
-            try String(contentsOf: indexURL, encoding: .utf8),
-            "a\t12\t10\t12\t13\nb\t12\t33\t12\t13\n",
-            "the index now describes the file beside it"
-        )
-
         let aLongTimeAgo = Date(timeIntervalSince1970: 1_000_000_000)
         try FileManager.default.setAttributes([.modificationDate: aLongTimeAgo], ofItemAtPath: indexURL.path)
+
         _ = try await AssemblyContigCatalog(result: result)
+
+        XCTAssertEqual(
+            try String(contentsOf: indexURL, encoding: .utf8),
+            "a\t8\t9\t8\t9\nb\t8\t27\t8\t9\n",
+            "the index beside the file stays as it was"
+        )
         let attributes = try FileManager.default.attributesOfItem(atPath: indexURL.path)
-        XCTAssertEqual(attributes[.modificationDate] as? Date, aLongTimeAgo, "an index that matches is not written again")
+        XCTAssertEqual(attributes[.modificationDate] as? Date, aLongTimeAgo, "opening the result did not write the index")
     }
 
     func testAFileWithARepeatedNameThrowsInWordsAndDoesNotCrash() async throws {
