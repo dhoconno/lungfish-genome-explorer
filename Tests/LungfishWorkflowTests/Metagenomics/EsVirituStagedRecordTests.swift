@@ -107,4 +107,44 @@ final class EsVirituStagedRecordTests: XCTestCase {
         XCTAssertEqual(value(after: "-o", in: argv), config.outputDirectory.path, "the recorded command wrote \(argv)")
         XCTAssertFalse(argv.contains { $0.contains("_input_links") || $0.contains(".tmp/esviritu-") }, "the command names staging: \(argv)")
     }
+
+    /// Runs `detect` on the failing stand-in and returns once it has thrown the pipeline's error.
+    private func failedRun(_ standIn: StagedRecordStandIn, _ config: EsVirituConfig) async throws {
+        XCTAssertTrue(FileManager.default.createFile(atPath: standIn.failFlag.path, contents: Data()))
+        do {
+            _ = try await EsVirituPipeline(condaManager: standIn.condaManager).detect(config: config)
+            XCTFail("the stand-in EsViritu was set to fail")
+        } catch is EsVirituPipelineError {
+            // The failed run.
+        }
+    }
+
+    /// ESV-FAILED-RUN-TEMP-FOLDER-LEFT (S3). With a space in the output path the run works in an `esviritu-` folder of the
+    /// project's `.tmp` and removes it once the results are copied back, so a run that failed left the folder behind.
+    func testAFailedRunWithASpaceInTheOutputPathLeavesNoTempFolderInTheProject() async throws {
+        let standIn = try StagedRecordStandIn()
+        defer { standIn.remove() }
+
+        try await failedRun(standIn, standIn.config)
+
+        let temp = standIn.project.appendingPathComponent(".tmp", isDirectory: true)
+        let left = ((try? FileManager.default.contentsOfDirectory(atPath: temp.path)) ?? []).filter { $0.hasPrefix("esviritu-") }
+        XCTAssertEqual(left, [], "a failed run left its output folder in \(temp.path)")
+    }
+
+    /// The cleanup removes the staged output folder only. With a space in an input path and none in the output path the run
+    /// works in the output folder itself, so a failed run must leave that folder, which the person named, where it is.
+    func testAFailedRunWithASpaceOnlyInAnInputPathKeepsItsOwnOutputFolder() async throws {
+        let standIn = try StagedRecordStandIn()
+        defer { standIn.remove() }
+        let config = EsVirituConfig(
+            inputFiles: [standIn.reads], isPairedEnd: false, sampleName: "sample",
+            outputDirectory: standIn.root.appendingPathComponent("out/sample", isDirectory: true),
+            databasePath: standIn.database, threads: 2, readFormat: .unpaired
+        )
+
+        try await failedRun(standIn, config)
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: config.outputDirectory.path), "a failed run removed the output folder it was given")
+    }
 }
