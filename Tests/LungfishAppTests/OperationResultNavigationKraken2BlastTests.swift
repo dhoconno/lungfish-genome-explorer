@@ -132,6 +132,39 @@ final class OperationResultNavigationKraken2BlastTests: XCTestCase {
         await assertShowsSearch(searched, taxId: 9606)
     }
 
+    /// Row GH39-LANDS-AFTER-VIEW-GONE (pin). The view that began the search is gone before the run ends, since the person
+    /// picked another result while NCBI worked. The drawer's callback holds the view weakly, as `beginKraken2BlastSubmit`
+    /// makes it, so it shows nothing, and the row still completes with the search folder, which Results then shows.
+    func testASearchWhoseViewIsGoneCompletesAndResultsShowsIt() async throws {
+        let other = try makeKraken2Result(named: "kraken2-2026-10-22T09-00-00", in: kraken2.deletingLastPathComponent())
+        await controller.sidebarController.reloadFromFilesystemAsync(notifyUnchangedSelectionRefresh: false)?.value
+        weak let launching = try await showResult(kraken2)
+        let node = try XCTUnwrap(launching.flatMap { taxonNode(9606, in: $0) })
+        let started = ViewerViewController.beginKraken2BlastVerificationOperation(taxonName: node.name, cliCommand: nil) { _ in }
+        rows.append(started.rowID)
+        let runID = launching?.beginBlastVerification(for: node)
+        launching?.currentBlastOperationID = started.rowID
+        let results: (BlastVerificationResult, URL) -> Void = { [weak launching] in
+            launching?.showBlastResults($0, recordURL: $1, runID: runID)
+        }
+
+        _ = try await showResult(other)
+        let released = await LungfishTestSupport.waitUntil(budget: .lookup) { launching == nil }
+        XCTAssertTrue(released, "the view that began the search is gone before the run ends")
+
+        let record = try saveSearch(in: kraken2, rid: "GONE", taxId: 9606, age: 0)
+        let folder = record.deletingLastPathComponent()
+        XCTAssertTrue(OperationCenter.shared.complete(id: started.rowID, detail: "0 supporting", outputURLs: [folder]))
+        results(try BlastSubmissionRecord.load(record).result, record)
+        let item = try XCTUnwrap(OperationCenter.shared.items.first { $0.id == started.rowID })
+        XCTAssertEqual(item.state, .completed)
+        XCTAssertEqual(item.outputURLs.map(\.standardizedFileURL.path), [folder.standardizedFileURL.path])
+
+        let selected = await OperationResultNavigation.selectResult(of: item, in: controller.sidebarController)
+        XCTAssertTrue(selected)
+        await assertShowsSearch(record, taxId: 9606)
+    }
+
     // MARK: - GH39 helpers
 
     private let sample = "SRR12486983"
