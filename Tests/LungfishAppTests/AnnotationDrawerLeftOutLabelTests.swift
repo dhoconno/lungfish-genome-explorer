@@ -65,5 +65,15 @@ final class AnnotationDrawerLeftOutLabelTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(label.frame.height, needed - 1, "the label is as tall as its words need at its width")
         XCTAssertLessThanOrEqual(label.frame.width, 455 - 40 + 0.5, "the label stays 20 pt inside each side of the drawer")
         XCTAssertTrue(drawer.bounds.contains(label.frame), "the label \(label.frame) stays inside the drawer \(drawer.bounds)")
+
+        // X8-6 review SF-1. The sentence covers the table's middle rows, so a click on it hides it, unless a variant query is
+        // using the label, which keeps it.
+        XCTAssertTrue(label.gestureRecognizers.contains { $0 is NSClickGestureRecognizer }, "the sentence has a click to hide it")
+        drawer.isVariantQuerying = true
+        drawer.dismissExportCompletionWords()
+        XCTAssertFalse(label.isHidden, "a variant query that uses the label keeps it")
+        drawer.isVariantQuerying = false
+        drawer.dismissExportCompletionWords()
+        XCTAssertTrue(label.isHidden, "a click hides the sentence")
     }
 }
