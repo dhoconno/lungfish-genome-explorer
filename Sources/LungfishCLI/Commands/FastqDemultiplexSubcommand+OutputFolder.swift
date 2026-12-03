@@ -33,12 +33,7 @@ extension FastqDemultiplexSubcommand {
         let contents = (try? fm.contentsOfDirectory(atPath: outputURL.path))?.filter { !$0.hasPrefix(".") } ?? []
         guard !contents.isEmpty else { return false }
         guard replace else {
-            let preview = contents.sorted().prefix(5).joined(separator: ", ")
-            let more = contents.count > 5 ? ", ..." : ""
-            throw ValidationError(
-                "Output directory \(outputURL.path) already holds \(contents.count) item(s) (\(preview)\(more)). "
-                + "Choose a new --output to keep them, or pass --replace to delete them first."
-            )
+            throw ValidationError(OutputOptions.folderHoldsWords(outputURL.path, items: contents, replaceFlag: "--replace"))
         }
         return true
     }

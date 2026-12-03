@@ -90,15 +90,19 @@ struct FastqDeaconRiboSubcommand: AsyncParsableCommand {
         }
         let isInterleaved = pairingDecision?.pairAware ?? false
 
-        let effectiveThreads = max(1, threads ?? ProcessInfo.processInfo.activeProcessorCount)
-        let resolvedDatabaseID = DatabaseRegistry.canonicalDatabaseID(for: databaseID)
-        let databaseURL = try await DatabaseRegistry.shared.requiredDatabasePath(for: resolvedDatabaseID)
+        // A second dataset of one name would replace the first one's file, so it is refused before the database is read
+        // and before a tool starts (STEM-REFUSAL-WORDS).
         let outputs = try Self.plannedOutputs(
             inputURLs: inputURLs,
             namedAfter: originalInputURLs,
             outputDirectory: outputDirectoryURL,
             retention: retention
         )
+        try Self.refuseExistingOutputs(outputs)
+
+        let effectiveThreads = max(1, threads ?? ProcessInfo.processInfo.activeProcessorCount)
+        let resolvedDatabaseID = DatabaseRegistry.canonicalDatabaseID(for: databaseID)
+        let databaseURL = try await DatabaseRegistry.shared.requiredDatabasePath(for: resolvedDatabaseID)
         let toolVersion = await CLIProvenanceSupport.detectCondaToolVersion(
             toolName: "deacon",
             environment: "deacon",
@@ -504,5 +508,19 @@ struct FastqDeaconRiboSubcommand: AsyncParsableCommand {
             : inputURL
         let stem = baseURL.deletingPathExtension().lastPathComponent
         return stem.isEmpty ? "deacon-ribo-output" : stem
+    }
+}
+
+extension FastqDeaconRiboSubcommand {
+    /// Refuses a run that would replace a file an earlier run made in the folder. The outputs are named after the dataset,
+    /// so a second dataset of one name takes the first one's file name, and its run used to replace that file with no
+    /// words (STEM-REFUSAL-WORDS). The words are those of the `fastq demultiplex` refusal without its flag, since this
+    /// command has no flag that deletes a folder.
+    static func refuseExistingOutputs(_ plan: DeaconRiboOutputPlan) throws {
+        let held = plan.retainedOutputURLs.filter { FileManager.default.fileExists(atPath: $0.path) }
+        guard let first = held.first else { return }
+        throw ValidationError(OutputOptions.folderHoldsWords(
+            first.deletingLastPathComponent().path, items: held.map(\.lastPathComponent), replaceFlag: nil
+        ))
     }
 }

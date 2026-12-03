@@ -381,7 +381,10 @@ struct OutputOptions: ParsableArguments {
 
         // Check if file exists
         if FileManager.default.fileExists(atPath: output) && !force {
-            throw ValidationError("Output file already exists: \(output). Use --force to overwrite.")
+            throw ValidationError(
+                "Output file \(output) already exists, so nothing was written. Choose a different output file to keep it. "
+                    + "To replace it, add --force on the command line."
+            )
         }
 
         // Check if parent directory exists
@@ -389,6 +392,18 @@ struct OutputOptions: ParsableArguments {
         if !FileManager.default.fileExists(atPath: parentDir.path) {
             throw ValidationError("Output directory does not exist: \(parentDir.path)")
         }
+    }
+
+    /// The refusal for an output folder that already holds files (STEM-REFUSAL-WORDS). It says what the folder holds and
+    /// that nothing was written, and it leads with a new or empty folder, which a person in the window can act on. The
+    /// flag comes last, for the command line, and `replaceFlag` is nil for a command that has none.
+    static func folderHoldsWords(_ folder: String, items: [String], replaceFlag: String?) -> String {
+        let preview = items.sorted().prefix(5).joined(separator: ", ")
+        let more = items.count > 5 ? ", ..." : ""
+        let lead = "Output folder \(folder) already holds \(items.count) item(s) (\(preview)\(more)), so nothing was written. "
+            + "Choose a new or empty output folder to keep them."
+        guard let replaceFlag else { return lead + " To replace them, delete them first." }
+        return lead + " To delete them and run again, add \(replaceFlag) on the command line."
     }
 
     /// Refuses `--compress` for a subcommand that writes plain output. A subcommand calls it from `validate()`,
