@@ -6840,7 +6840,7 @@ public final class GenotypeResultViewController: NSViewController, NSMenuItemVal
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.json]
         panel.nameFieldStringValue = "manual-haplotype-definitions.json"
-        panel.beginSheetModal(for: view.window ?? NSApp.keyWindow ?? NSWindow()) { response in
+        panel.beginSheetModal(for: view.window ?? NSApp.keyWindow ?? NSWindow()) { [routeContext = OperationRouteContext.forWindow(self.view.window)] response in
             guard response == .OK, let url = panel.url else { return }
             let presentFailure: @MainActor @Sendable (any Error) -> Void = { error in
                 FailurePresenter.present(GenotypeFailureReports.exportManualHaplotypeDefinitions(error), in: self.view.window)
@@ -6848,7 +6848,7 @@ public final class GenotypeResultViewController: NSViewController, NSMenuItemVal
             do {
                 try Self.runManualDefinitionsExport(
                     assignments: assignments, bundleURL: bundleURL, outputURL: url,
-                    routeContext: OperationRouteContext.forWindow(self.view.window)
+                    routeContext: routeContext
                 ) { failure in presentFailure(failure) }
             } catch {
                 presentFailure(error)

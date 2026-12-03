@@ -341,7 +341,7 @@ extension SequenceViewerView {
             suggestedName: "\(seq.name).fasta"
         )
 
-        savePanel.begin { response in
+        savePanel.begin { [routeContext = OperationRouteContext.forWindow(self.window)] response in
             guard response == .OK, let url = savePanel.url else { return }
 
             // `lungfish-cli extract sequence` writes the file and its record behind an Operations row (2.12 lane 12.34, A12).
@@ -349,7 +349,7 @@ extension SequenceViewerView {
             let description = seq.description
             let bases = seq.asString()
             Task { @MainActor in
-                await Self.runSequenceFASTAExport(name: name, description: description, bases: bases, outputURL: url, routeContext: OperationRouteContext.forWindow(self.window)) { message in
+                await Self.runSequenceFASTAExport(name: name, description: description, bases: bases, outputURL: url, routeContext: routeContext) { message in
                     drawLogger.error("exportSequenceAsFASTA: Failed to export '\(name, privacy: .public)': \(message, privacy: .public)")
                 }
             }

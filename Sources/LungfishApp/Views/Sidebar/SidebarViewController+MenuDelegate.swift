@@ -246,7 +246,7 @@ extension SidebarViewController: NSMenuDelegate {
         alert.accessoryView = textField
 
         guard let window = view.window ?? NSApp.keyWindow else { return }
-        alert.beginSheetModal(for: window) { [weak self] response in
+        alert.beginSheetModal(for: window) { [weak self, routeContext = OperationRouteContext.forWindow(window)] response in
             guard response == .alertFirstButtonReturn else { return }
 
             let bundleName = textField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -269,7 +269,7 @@ extension SidebarViewController: NSMenuDelegate {
                     case .reference:
                         mergedURL = try await ReferenceBundleMergeRoute.merge(
                             sourceBundleURLs: selectedURLs, outputDirectory: destinationDirectory, bundleName: bundleName,
-                            routeContext: OperationRouteContext.forWindow(self.view.window)
+                            routeContext: routeContext
                         )
                     }
 

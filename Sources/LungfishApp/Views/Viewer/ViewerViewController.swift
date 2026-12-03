@@ -1306,7 +1306,7 @@ public class ViewerViewController: NSViewController {
     func exportFASTARecords(_ records: [String], suggestedName: String, afterChoice: (() -> Void)? = nil) {
         guard !records.isEmpty, let window = view.window else { return }
         let savePanelPresenter = fastaRecordsSavePanelPresenter
-        Task {
+        Task { [routeContext = OperationRouteContext.forWindow(view.window)] in
             guard let destination = await savePanelPresenter.present(
                 suggestedName: suggestedName,
                 on: window
@@ -1315,7 +1315,7 @@ public class ViewerViewController: NSViewController {
             }
             if let export = self.fastaRecordsExportForTesting { export(records, destination); afterChoice?(); return }
             // `lungfish-cli extract sequence` writes the file and its record behind an Operations row (2.12 lane 12.34, A11).
-            let begun = await Self.runFASTARecordsExport(records: records, outputURL: destination, routeContext: OperationRouteContext.forWindow(view.window)) { message in
+            let begun = await Self.runFASTARecordsExport(records: records, outputURL: destination, routeContext: routeContext) { message in
                 logger.error("FASTA export failed for \(destination.lastPathComponent, privacy: .public): \(message, privacy: .public)")
                 self.presentBlockingAlert(title: "FASTA Export Failed", message: message)
             }

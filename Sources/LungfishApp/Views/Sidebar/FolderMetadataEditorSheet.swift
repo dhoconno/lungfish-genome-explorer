@@ -247,7 +247,7 @@ final class FolderMetadataEditorSheet: NSViewController {
         let panel = FeatureFilePanelFactory.metadataCSVExportPanel(suggestedName: "samples.csv")
 
         guard let window = view.window else { return }
-        panel.beginSheetModal(for: window) { [weak self] response in
+        panel.beginSheetModal(for: window) { [weak self, routeContext = OperationRouteContext.forWindow(window)] response in
             guard response == .OK, let url = panel.url, let self else { return }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
@@ -255,7 +255,7 @@ final class FolderMetadataEditorSheet: NSViewController {
                     let window = self.view.window
                     AppDelegate.runMetadataExport(
                         folderURL: self.folderURL, samples: orderedSamples, outputURL: url,
-                        routeContext: OperationRouteContext.forWindow(window)
+                        routeContext: routeContext
                     ) { message in
                         logger.error("Failed to export CSV: \(message)")
                         AppDelegate.presentMetadataExportFailure(message, window: window)
