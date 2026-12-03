@@ -102,6 +102,59 @@ final class VariantFilterChipCountTests: XCTestCase {
         }
     }
 
+    // MARK: - X3-3 review B1, a typed filter on a chip's key
+
+    /// A chip's table serves only the chip's own filter. A filter typed, or set on a column, on the same key still
+    /// applies, so the query finds the same rows before and after the table exists, on a called track and on an older
+    /// database.
+    func testATypedFilterOnAChipKeyStillAppliesWhenTheTableIsReady() throws {
+        typealias Filter = VariantDatabase.InfoFilter
+        let cases: [(token: String, filters: [Filter])] = [
+            ("depthGE10", [Filter(key: "DP", op: .gte, value: "10"), Filter(key: "DP", op: .gte, value: "25")]),
+            ("rareVariant", [Filter(key: "AF", op: .lt, value: "0.01"), Filter(key: "AF", op: .gte, value: "0.005")]),
+            ("clinvarPathogenic", [Filter(key: "CLNSIG", op: .like, value: "athogenic"), Filter(key: "CLNSIG", op: .like, value: "Likely")]),
+        ]
+        for called in [true, false] {
+            let dbURL = try importDatabase(Self.vcf, name: "typed-\(called)", called: called)
+            for table in Self.olderTables { try execute(dbURL, "DROP TABLE IF EXISTS \(table)") }
+            let cold = try VariantDatabase(url: dbURL)
+            let warm = try VariantDatabase(url: dbURL, readWrite: true)
+            warm.warmSmartTokenCaches(availableInfoKeys: Set(warm.infoKeys().map(\.key)))
+            for (token, filters) in cases {
+                XCTAssertNotEqual(cold.tokenCacheState[token]?.ready, true, "called \(called), \(token): no table before the warm")
+                XCTAssertEqual(warm.tokenCacheState[token]?.ready, true, "called \(called), \(token): the table after the warm")
+                for database in [cold, warm] {
+                    let rows = database.queryForTable(infoFilters: filters, activeTokens: [token])
+                    XCTAssertEqual(rows.map { $0.position + 1 }.sorted(), [300], "called \(called), \(token), the typed filter applies")
+                }
+            }
+        }
+    }
+
+    /// `_high_impact` holds the variants of every impact key the file stores. A typed filter on one of two impact keys is
+    /// narrower than the chip, so it still applies.
+    func testATypedFilterOnOneOfTwoImpactKeysStillAppliesWhenTheHighImpactTableIsReady() throws {
+        let vcf = """
+            ##fileformat=VCFv4.2
+            ##contig=<ID=chr1,length=1000>
+            ##INFO=<ID=ANN_IMPACT,Number=1,Type=String,Description="ANN impact">
+            ##INFO=<ID=CSQ_IMPACT,Number=1,Type=String,Description="CSQ impact">
+            #CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO
+            chr1\t100\trs100\tA\tG\t40\tPASS\tANN_IMPACT=HIGH;CSQ_IMPACT=LOW
+            chr1\t200\trs200\tC\tT\t40\tPASS\tANN_IMPACT=LOW;CSQ_IMPACT=HIGH
+
+            """
+        let database = try VariantDatabase(url: try importDatabase(vcf, name: "two-impact-keys", called: false))
+        XCTAssertEqual(database.tokenCacheState["highImpact"]?.ready, true, "the import built _high_impact")
+        let chip = VariantDatabase.InfoFilter(key: "ANN_IMPACT", op: .eq, value: "HIGH", alsoKeys: ["CSQ_IMPACT"])
+        let typed = VariantDatabase.InfoFilter(key: "ANN_IMPACT", op: .eq, value: "HIGH")
+        let positions = { (filters: [VariantDatabase.InfoFilter]) in
+            database.queryForTable(infoFilters: filters, activeTokens: ["highImpact"]).map { $0.position + 1 }.sorted()
+        }
+        XCTAssertEqual(positions([chip]), [100, 200], "the chip alone finds HIGH in either key")
+        XCTAssertEqual(positions([chip, typed]), [100], "the typed ANN_IMPACT filter still applies")
+    }
+
     // MARK: - HIGH-IMPACT-NO-WARM-CALLER and VARIANT-HIGH-IMPACT-CHIP-OLD-DB
 
     /// An Impact-only database that an earlier release imported holds no `_high_impact`. The viewer's open builds it,
