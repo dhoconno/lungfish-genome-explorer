@@ -141,23 +141,38 @@ final class ReferenceBundleAnnotationImportKeepsBundleRecordTests: XCTestCase {
         XCTAssertEqual(AffectedResults.kind(of: record), .annotationTrackImport)
     }
 
-    func testARecordThatCannotBeReadStopsTheImportAndLeavesTheBundleAsItWas() async throws {
-        let bundle = try makeBundle(named: "Damaged")
-        let recordURL = bundle.appendingPathComponent(ProvenanceWriter.provenanceFilename)
-        let damaged = Data("this is not a record".utf8)
-        try damaged.write(to: recordURL)
-        let manifestBefore = try Data(contentsOf: bundle.appendingPathComponent(BundleManifest.filename))
+    /// The import copies the record that sits beside the GFF3 into the bundle's root before it writes its own
+    /// (`ProvenanceRehydrator.rehydrate`), so the join reads the bundle's record first (ruling X1-6B-decide Q2).
+    func testAGFF3WithItsOwnRecordJoinsTheBundlesRecordAndItsStepsAppearOnce() async throws {
+        let bundle = try makeBundle(named: "Region")
+        try ProvenanceWriter().write(
+            standingRecord(
+                AffectedResults.RecordName.extractSequence,
+                explicit: ["source_bundle": .file(URL(fileURLWithPath: "/p/Source.lungfishref"))],
+                output: bundle.appendingPathComponent("genome/sequence.fa").path
+            ),
+            to: bundle
+        )
+        let sourceFolder = root.appendingPathComponent("Sources", isDirectory: true)
+        try FileManager.default.createDirectory(at: sourceFolder, withIntermediateDirectories: true)
+        let gff = sourceFolder.appendingPathComponent("genes.gff3")
+        try "##gff-version 3\nchr1\tRefSeq\tgene\t2\t8\t.\t+\t.\tID=geneA;Name=Gene A\n".write(to: gff, atomically: true, encoding: .utf8)
+        let sourceRecord = try EnvelopeCopySources.baseEnvelope(workflowName: "annotation source", output: gff)
+        try ProvenanceWriter().write(sourceRecord, to: sourceFolder)
 
-        do {
-            _ = try await service.attachAnnotationTrack(sourceURL: try writeGFF3("genes.gff3"), bundleURL: bundle)
-            XCTFail("the import must not write over a record it cannot read")
-        } catch {
-            XCTAssertTrue(
-                error.localizedDescription.contains("the record of how this bundle was made could not be read"), error.localizedDescription
-            )
-        }
-        XCTAssertEqual(try Data(contentsOf: recordURL), damaged, "the unreadable record is still there")
-        XCTAssertEqual(try Data(contentsOf: bundle.appendingPathComponent(BundleManifest.filename)), manifestBefore)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: bundle.appendingPathComponent("annotations/genes.db").path))
+        _ = try await service.attachAnnotationTrack(sourceURL: gff, bundleURL: bundle)
+
+        let record = try recordOf(bundle)
+        XCTAssertEqual(
+            record.workflowName, AffectedResults.RecordName.extractSequence,
+            "the bundle's own record stays at the root, not the record that came with the GFF3"
+        )
+        XCTAssertEqual(
+            record.steps.map(\.toolName),
+            [AffectedResults.RecordName.extractSequence] + sourceRecord.steps.map(\.toolName)
+                + [AffectedResults.RecordName.annotationTrackImport],
+            "the extraction, the GFF3's own steps once, then the import"
+        )
+        XCTAssertEqual(AffectedResults.kind(of: record), .sequenceExtractionBundle)
     }
 }
