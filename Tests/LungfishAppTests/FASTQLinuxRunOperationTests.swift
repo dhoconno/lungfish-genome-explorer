@@ -249,7 +249,7 @@ final class FASTQLinuxRunOperationTests: XCTestCase {
         let checked = await runRNASeqPlan(try XCTUnwrap(model.request(dryRun: true)), end: nil, reporter: reporter)
 
         XCTAssertEqual(written, .written(RNASeqPlanSheetFixtures.plans))
-        XCTAssertEqual(checked, .checked)
+        XCTAssertEqual(checked, .checked(warnings: []))
         XCTAssertEqual(reporter.items.map(\.state), [.completed, .completed])
 
         // EX-APP-UX SF-1. A passed Check says that every check passed and that no folder was written, and never that the

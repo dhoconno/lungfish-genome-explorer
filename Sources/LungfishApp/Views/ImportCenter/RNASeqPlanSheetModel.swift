@@ -34,8 +34,9 @@ struct RNASeqPlanRequest: Sendable, Equatable {
 enum RNASeqPlanOutcome: Sendable, Equatable {
     /// The command wrote this plan folder.
     case written(URL)
-    /// A `--dry-run` passed every check of the command and wrote nothing.
-    case checked
+    /// A `--dry-run` passed every check of the command and wrote nothing. `warnings` are the sentences of the `warnings` array of
+    /// the command's summary, none when it holds none or cannot be read.
+    case checked(warnings: [String])
     /// The command refused or failed, in its own words.
     case refused(String)
     /// The run was cancelled and no plan folder was written.
@@ -389,9 +390,12 @@ final class RNASeqPlanSheetModel {
             note = nil
             onWritten?(folder)
             onDismiss?()
-        case .checked:
+        case .checked(let warnings):
             failure = nil
-            note = "Checked. Every check passed and no folder was written. Choose Write Plan to write the plan."
+            note = RNASeqPlanWords.line(
+                "Checked. Every check passed and no folder was written. Choose Write Plan to write the plan.",
+                withWarnings: warnings, separator: "\n"
+            )
         case .refused(let words):
             failure = RNASeqPlanWords.sheetWords(forCLIWords: words)
             note = nil

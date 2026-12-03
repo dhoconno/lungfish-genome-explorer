@@ -217,35 +217,60 @@ extension AppDelegate {
         cancellation: CLIRunCancellation
     ) async -> RNASeqPlanOutcome {
         let (lines, lineSink) = AsyncStream<String>.makeStream()
-        let logger = Task { @MainActor in
-            for await line in lines { reporter.log(id: operationID, level: .info, message: line) }
+        // The summary is the last line that starts with `{`, which `--format json` prints once. Its `warnings` array holds the
+        // sentences the sheet and the row show (RNASEQ-QUANT-PLAN-JSON-LACKS-WARNINGS).
+        let logger = Task { @MainActor () -> String? in
+            var summary: String?
+            for await line in lines {
+                reporter.log(id: operationID, level: .info, message: line)
+                if line.hasPrefix("{") { summary = line }
+            }
+            return summary
         }
         let name = request.planFolder.lastPathComponent
         do {
             try await runner.run(argv: request.arguments, cancellation: cancellation) { lineSink.yield($0) }
             lineSink.finish()
-            await logger.value
+            let summary = await logger.value
+            let warnings = rnaSeqPlanWarnings(inSummary: summary)
             if request.dryRun {
                 _ = reporter.completeCommitted(
-                    id: operationID, detail: "Checked \(name). Every check passed and no folder was written.", outputURLs: []
+                    id: operationID,
+                    detail: RNASeqPlanWords.line(
+                        "Checked \(name). Every check passed and no folder was written.", withWarnings: warnings, separator: " "
+                    ),
+                    outputURLs: []
                 )
-                return .checked
+                return .checked(warnings: warnings)
             }
-            _ = reporter.completeCommitted(id: operationID, detail: "Plan written to \(name)", outputURLs: [request.planFolder])
+            _ = reporter.completeCommitted(
+                id: operationID,
+                detail: RNASeqPlanWords.line("Plan written to \(name)", withWarnings: warnings, separator: " "),
+                outputURLs: [request.planFolder]
+            )
             return .written(request.planFolder)
         } catch RNASeqPlanRunError.cancelled {
             lineSink.finish()
-            await logger.value
+            _ = await logger.value
             _ = reporter.acknowledgeCancellation(id: operationID, detail: "Cancelled. No plan folder was written.")
             return .cancelled
         } catch {
             lineSink.finish()
-            await logger.value
+            _ = await logger.value
             let words = (error as? LocalizedError)?.errorDescription ?? "\(error)"
             reporter.log(id: operationID, level: .error, message: words)
             _ = reporter.fail(id: operationID, detail: words, errorMessage: words)
             return .refused(words)
         }
+    }
+
+    /// The sentences of `warnings` in the one-line summary of `--format json`. A missing line, a line that is not JSON and a
+    /// `warnings` that is not an array of strings give none, and none of them is a failure of the plan.
+    nonisolated static func rnaSeqPlanWarnings(inSummary line: String?) -> [String] {
+        guard let data = line?.data(using: .utf8),
+              let summary = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let warnings = summary["warnings"] as? [String] else { return [] }
+        return warnings
     }
 
     // MARK: - The adopt row
