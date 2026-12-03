@@ -78,6 +78,12 @@ extension SalmonIndexCache {
         let key = SalmonIndexKey(setID: served.setID, salmonVersion: salmon.version, k: served.k, decoys: served.decoys)
         if let found = try published(key) { return found }
 
+        // One build or adopt of a key at a time, as `ensure` has it. An adopt that finds the key held waits, then takes the index
+        // the holder published (SALMON-ADOPT-NO-KEY-LOCK).
+        let unlock = try await lockKey(key)
+        defer { unlock() }
+        if let found = try published(key) { return found }
+
         try Self.checkServedArchive(archive, served: served)
         removeAbandonedStages()
         let setFolder = cacheFolder.appendingPathComponent(key.setID, isDirectory: true)
