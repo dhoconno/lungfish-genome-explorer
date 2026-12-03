@@ -76,7 +76,8 @@ extension SalmonIndexCache {
             // A key with no decoy pair is an older no-decoys index. A result made through it names no pair and keeps naming none,
             // so a record that names one is a result of another index of the set, which shares the first two hashes. Comparing
             // the pair of `info.json` instead would drop the older results from the live uses (SALMON-INDEX-OLD-NODECOY-TWO-HASHES).
-            let namesPair = hashes.decoySeqHash == nil && ["index_decoy_seq_hash", "indexDecoySeqHash"].contains(where: text.contains)
+            let namesPair = hashes.decoySeqHash == nil
+                && ["\"index_decoy_seq_hash\"", "\"indexDecoySeqHash\""].contains(where: text.contains)
             if hashes.all.allSatisfy(text.contains), !namesPair { live.append(use.resultPath) }
         }
         return (live, unseen, damaged)
