@@ -202,6 +202,22 @@ final class OperationResultNavigationKraken2BlastTests: XCTestCase {
         }
     }
 
+    /// GH39 review SF1. A database-backed batch shows every sample merged, so taxid 9606 is listed once under each
+    /// sample. A search saved for sample B must pick the taxon under B, label it with B and open B's folder, not A's.
+    func testResultsOfABatchSearchPicksTheTaxonUnderItsOwnSample() async throws {
+        let batch = try makeKraken2Batch(
+            named: "kraken2-2026-10-24T11-00-00", in: kraken2.deletingLastPathComponent(), samples: ["SAMPLE-A", "SAMPLE-B"]
+        )
+        let record = try saveSearch(
+            in: batch.appendingPathComponent("SAMPLE-B", isDirectory: true), rid: "B", taxId: 9606, age: 0, sample: "SAMPLE-B"
+        )
+        let item = try completedRow(taxonName: "Homo sapiens", record: record)
+
+        let selected = await OperationResultNavigation.selectResult(of: item, in: controller.sidebarController)
+        XCTAssertTrue(selected, "Results found no row for a search saved inside a Kraken 2 batch")
+        await assertShowsSearch(record, taxId: 9606, sample: "SAMPLE-B")
+    }
+
     // MARK: - GH39 helpers
 
     private let sample = "SRR12486983"
@@ -209,13 +225,14 @@ final class OperationResultNavigationKraken2BlastTests: XCTestCase {
     /// Waits until the shown taxonomy view has the record's taxon of `sample` picked, its drawer open on BLAST Results
     /// and `record` in the tab, then says which part is missing.
     private func assertShowsSearch(
-        _ record: URL, taxId: Int, file: StaticString = #filePath, line: UInt = #line
+        _ record: URL, taxId: Int, sample expectedSample: String? = nil, file: StaticString = #filePath, line: UInt = #line
     ) async {
+        let expectedSample = expectedSample ?? sample
         let expected = record.standardizedFileURL.path
         let shown = await LungfishTestSupport.waitUntil(budget: .lookup) {
             guard let view = self.controller.viewerController.taxonomyViewController,
                   let node = view.selectedTaxonNode else { return false }
-            return node.taxId == taxId && view.owningSampleId(for: node) == self.sample
+            return node.taxId == taxId && view.owningSampleId(for: node) == expectedSample
                 && view.isTaxaCollectionsDrawerOpen && view.taxaCollectionsDrawerView?.selectedTab == .blastResults
                 && view.testBlastResultsTab?.currentRecordURL?.standardizedFileURL.path == expected
         }
@@ -223,7 +240,7 @@ final class OperationResultNavigationKraken2BlastTests: XCTestCase {
         XCTAssertTrue(shown, "Results never showed the search", file: file, line: line)
         XCTAssertNotNil(view, "the Kraken 2 result is shown", file: file, line: line)
         XCTAssertEqual(view?.selectedTaxonNode?.taxId, taxId, "the searched taxon is picked", file: file, line: line)
-        XCTAssertEqual(view?.selectedTaxonNode.flatMap { view?.owningSampleId(for: $0) }, sample, file: file, line: line)
+        XCTAssertEqual(view?.selectedTaxonNode.flatMap { view?.owningSampleId(for: $0) }, expectedSample, file: file, line: line)
         XCTAssertEqual(view?.isTaxaCollectionsDrawerOpen, true, "the drawer is open", file: file, line: line)
         XCTAssertEqual(view?.taxaCollectionsDrawerView?.selectedTab, .blastResults, file: file, line: line)
         XCTAssertEqual(view?.testBlastResultsTab?.currentRecordURL?.standardizedFileURL.path, expected,
@@ -264,7 +281,9 @@ final class OperationResultNavigationKraken2BlastTests: XCTestCase {
     /// Saves a `blast submit` record of `taxId` in `sample` under `<result>/blast-verifications/search-<rid>/`, as the
     /// leaf writes it. `age` is how many seconds before a fixed date it completed, so a smaller age is newer.
     @discardableResult
-    private func saveSearch(in result: URL, rid: String, taxId: Int, age: TimeInterval) throws -> URL {
+    private func saveSearch(
+        in result: URL, rid: String, taxId: Int, age: TimeInterval, sample searchSample: String? = nil
+    ) throws -> URL {
         let completedAt = Date(timeIntervalSince1970: 1_800_000_000 - age)
         let verdicts = BlastVerificationResult(
             taxonName: "Example", taxId: taxId, totalReads: 0, verifiedCount: 0, ambiguousCount: 0,
@@ -274,7 +293,7 @@ final class OperationResultNavigationKraken2BlastTests: XCTestCase {
         let record = BlastSubmissionRecord(
             savedAt: completedAt,
             query: .init(fileName: BlastSubmissionRecord.queryFileName, sha256: "0", sequenceCount: 0),
-            lineage: .init(sourceResult: "@/Analyses/\(result.lastPathComponent)", sample: sample, taxId: taxId, contig: nil),
+            lineage: .init(sourceResult: "@/Analyses/\(result.lastPathComponent)", sample: searchSample ?? sample, taxId: taxId, contig: nil),
             search: .init(BlastVerificationRequest(
                 taxonName: "Example", taxId: taxId, sequences: [(id: "read", sequence: "ACGT")], database: "core_nt"
             )),
@@ -288,6 +307,59 @@ final class OperationResultNavigationKraken2BlastTests: XCTestCase {
     }
 
     // MARK: - Fixtures
+
+    /// A database-backed Kraken 2 batch of `samples`: the database, in which each sample holds a root row and taxid 9606 under it
+    /// (as a report nests them, which the merged tree of a batch needs), one folder a sample with its classification sidecar,
+    /// and the batch manifest that names those folders (as the BLAST callback resolves them).
+    private func makeKraken2Batch(named name: String, in analyses: URL, samples: [String]) throws -> URL {
+        let result = try RoutingSafetyNetFixtures.kraken2Result(
+            named: name, in: analyses, samples: samples, sampleSubdirectories: true
+        )
+        let database = result.appendingPathComponent("kraken2.sqlite")
+        try FileManager.default.removeItem(at: database)
+        _ = try Kraken2Database.create(
+            at: database,
+            rows: samples.flatMap { name in
+                [
+                    Kraken2ClassificationRow(
+                        sample: name, taxonName: "root", taxId: 1, rank: "R", rankDisplayName: "Root",
+                        readsDirect: 0, readsClade: 200, percentage: 100.0, parentTaxId: nil, depth: 0, fractionDirect: 0.0
+                    ),
+                    Kraken2ClassificationRow(
+                        sample: name, taxonName: "Homo sapiens", taxId: 9606, rank: "S", rankDisplayName: "Species",
+                        readsDirect: 100, readsClade: 100, percentage: 50.0, parentTaxId: 1, depth: 1, fractionDirect: 1.0
+                    ),
+                ]
+            },
+            metadata: ["tool": "kraken2"]
+        )
+        try AnalysesFolder.writeAnalysisMetadata(
+            AnalysesFolder.AnalysisMetadata(tool: "kraken2", isBatch: true, created: Date()), to: result
+        )
+        for name in samples {
+            let sidecar = """
+            {"config":{"databaseName":"Viral","databaseVersion":"2026-01","goal":"profile","confidence":0.2,\
+            "minimumHitGroups":2,"threads":1,"sampleDisplayName":"\(name)"},\
+            "toolVersion":"2.1.3","runtime":42,"savedAt":"2026-10-01T00:00:00Z"}
+            """
+            try sidecar.write(
+                to: result.appendingPathComponent(name, isDirectory: true)
+                    .appendingPathComponent(ClassificationResult.sidecarFilename),
+                atomically: true, encoding: .utf8
+            )
+        }
+        try MetagenomicsBatchResultStore.saveClassification(
+            ClassificationBatchResultManifest(
+                header: MetagenomicsBatchManifestHeader(schemaVersion: 2, createdAt: Date(), sampleCount: samples.count),
+                goal: "profile", databaseName: "Viral", databaseVersion: "2026-01", summaryTSV: "summary.tsv",
+                samples: samples.map {
+                    MetagenomicsBatchSampleRecord(sampleId: $0, resultDirectory: $0, inputFiles: [], isPairedEnd: false)
+                }
+            ),
+            to: result
+        )
+        return result
+    }
 
     /// The routing fixture's Kraken 2 database, the analysis metadata and the classification sidecar, the files of a
     /// Kraken 2 result folder in `Analyses/`. `taxa` gives the database those taxa of the one sample, each under a root
