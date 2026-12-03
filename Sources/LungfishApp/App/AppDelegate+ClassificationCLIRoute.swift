@@ -321,7 +321,7 @@ extension AppDelegate {
                 if launch.tool == .taxTriage {
                     // The overlay reads the row's `Cancelling...` through the grace of the cancel, as
                     // the legacy TaxTriage route's does (UX 4).
-                    Self.showTaxTriageCancelling(for: operationID, on: viewerController)
+                    Self.showTaxTriageCancelling(for: operationID, on: viewerController, shownAtLaunch: shownAtLaunch)
                 }
                 runner.cancel()
             }
