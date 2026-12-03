@@ -271,4 +271,16 @@ final class VariantEditKeepsBundleRecordTests: XCTestCase {
             return XCTFail("the joined step carries the edit's defaults")
         }
     }
+
+    func testTheEditedDatabaseIsNamedOnceWithItsNewDigest() throws {
+        let fixture = try VariantEditFixture.make(in: root)
+        let standing = standingRecord(AffectedResults.RecordName.nativeBundleBuild, output: fixture.databaseURL.path)
+        try ProvenanceWriter().write(standing, to: fixture.bundleURL)
+
+        _ = try deletion.deleteAllVariants(bundleURL: fixture.bundleURL, targets: [target(of: fixture)])
+
+        let named = try recordOf(fixture.bundleURL).outputs.filter { $0.path.hasSuffix("variants.db") }
+        XCTAssertEqual(named.count, 1, "the edited database is named once in the record's outputs")
+        XCTAssertNotEqual(named.first?.checksumSHA256, String(repeating: "a", count: 64), "with its digest after the edit")
+    }
 }
