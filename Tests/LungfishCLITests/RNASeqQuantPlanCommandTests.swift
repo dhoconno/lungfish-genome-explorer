@@ -313,7 +313,8 @@ final class RNASeqQuantPlanCommandTests: XCTestCase {
         let layout = "the single-end sample S1 reads S1_1.fastq.gz, and the staged-reads list also holds S1_2.fastq.gz. If the two are a "
             + "read pair, name S1_2.fastq.gz in the r2 cell of S1."
         XCTAssertEqual(warned.lines.filter { $0.hasPrefix("Warning:") }, ["Warning: " + layout], "the text says it too")
-        XCTAssertEqual(try facts(warned)["warnings"] as? [String], [layout, RNASeqQuantPlanOptions.requestDiskUnread])
+        let capitalised = layout.prefix(1).uppercased() + layout.dropFirst()
+        XCTAssertEqual(try facts(warned)["warnings"] as? [String], [capitalised, RNASeqQuantPlanOptions.requestDiskUnread])
     }
 
     /// The same for the memory warning of a STAR chain, which the app's Memory field can draw, as the summary's text does.
