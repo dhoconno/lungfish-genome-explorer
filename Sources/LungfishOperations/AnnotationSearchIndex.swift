@@ -196,8 +196,11 @@ public final class AnnotationSearchIndex {
     @discardableResult
     public func buildFromDatabase(bundle: ReferenceBundle, trackId: String, databasePath: String) -> Bool {
         let dbURL = bundle.url.appendingPathComponent(databasePath)
+        // Every path sets the left-out list for this bundle's track, so it never keeps what the last build set.
+        let trackName = bundle.annotationTrack(id: trackId)?.name ?? trackId
         guard FileManager.default.fileExists(atPath: dbURL.path) else {
             searchLogger.warning("AnnotationSearchIndex: Database not found at \(databasePath)")
+            leftOutAnnotationTracks = [AnnotationDatabase.LeftOutTrack(id: trackId, name: trackName)]
             return false
         }
 
@@ -205,7 +208,8 @@ public final class AnnotationSearchIndex {
             let db = try AnnotationDatabase(url: dbURL)
             database = db
             databaseTrackId = trackId
-            annotationTrackNames = [trackId: bundle.annotationTrack(id: trackId)?.name ?? trackId]
+            leftOutAnnotationTracks = []
+            annotationTrackNames = [trackId: trackName]
             bundleIdentifier = bundle.manifest.identifier
             bundleGenomeTotalLength = bundle.manifest.genome?.totalLength ?? 0
             bundlePloidyHint = inferPloidyHint(from: bundle.manifest)
@@ -221,6 +225,9 @@ public final class AnnotationSearchIndex {
             return true
         } catch {
             searchLogger.error("AnnotationSearchIndex: Failed to open database: \(error.localizedDescription)")
+            leftOutAnnotationTracks = [AnnotationDatabase.LeftOutTrack(
+                id: trackId, name: trackName, madeByNewerVersion: AnnotationDatabase.isNewerSchema(error) ? true : nil
+            )]
             return false
         }
     }
