@@ -73,6 +73,19 @@ final class PrimerAnalysisAnnotatedReferenceServiceTests: XCTestCase {
       toolName: LungfishAppIdentity.recordedToolName, toolKind: LungfishAppIdentity.recordedToolKind)
   }
 
+  /// A reference import that names no kind keeps the record's kind `cli`, as every caller but this service's does (X1-6B fix).
+  func testAReferenceImportThatNamesNoKindStillRecordsTheCLI() async throws {
+    if let missing = await NativeBundleBuilder().checkRequiredTools() {
+      throw XCTSkip("Native reference tools unavailable: \(missing.description)")
+    }
+    let fixture = try Self.makeFixture()
+    defer { try? FileManager.default.removeItem(at: fixture.root) }
+    let imported = try await ReferenceBundleImportService.shared.importAsReferenceBundle(
+      sourceURL: fixture.root.appendingPathComponent("template.fasta"), outputDirectory: fixture.output)
+    let record = try XCTUnwrap(ProvenanceEnvelopeReader.load(from: imported.bundleURL), "the bundle record")
+    XCTAssertEqual(record.tool.kind, "cli")
+  }
+
   /// The `annotations/*-import-provenance.json` log names the caller in `toolName` and `runtime.app`, and the bundle record in `tool.kind`.
   private func assertRecordNames(toolName: String, toolKind: String, line: UInt = #line) async throws {
     if let missing = await NativeBundleBuilder().checkRequiredTools() {
