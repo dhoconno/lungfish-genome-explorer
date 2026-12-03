@@ -260,5 +260,10 @@ final class VariantEditKeepsBundleRecordTests: XCTestCase {
             return XCTFail("the joined step carries the count of deleted variants")
         }
         XCTAssertEqual(deleted, 3)
+        XCTAssertNotNil(step.runtimeIdentity, "the joined step names the environment that made the edit")
+        XCTAssertNotEqual(step.runtimeIdentity?.appVersion, oldBuild, "and not the build that made the bundle")
+        guard case .boolean(true)? = step.resolvedOptions["rollbackOnFailure"] else {
+            return XCTFail("the joined step carries the edit's defaults")
+        }
     }
 }
