@@ -232,6 +232,14 @@ public final class AnnotationSearchIndex {
         }
     }
 
+    /// The background warm of the filter tables of the databases the last open started (HIGH-IMPACT-NO-WARM-CALLER).
+    private var variantCacheWarmTask: Task<Void, Never>?
+
+    /// Waits for the warm that the last open of variant databases started. A test that reads the chips waits here.
+    func waitForVariantCacheWarm() async {
+        if let task = variantCacheWarmTask { await task.value }
+    }
+
     /// Opens variant databases from the bundle for unified search.
     private func openVariantDatabases(bundle: ReferenceBundle) {
         variantFormatOverlayLoaderTask?.cancel()
@@ -267,6 +275,21 @@ public final class AnnotationSearchIndex {
                 searchLogger.info("AnnotationSearchIndex: Opened variant database '\(vTrackId, privacy: .public)' with \(vcount) variants")
             } catch {
                 searchLogger.warning("AnnotationSearchIndex: Failed to open variant database '\(vTrackId, privacy: .public)': \(error.localizedDescription)")
+            }
+        }
+        // An older database holds no filter tables, or stale ones (HIGH-IMPACT-NO-WARM-CALLER and
+        // VARIANT-HIGH-IMPACT-CHIP-OLD-DB). A detached utility task builds them on the global executor and never on the
+        // main actor, so a large track opens as fast as before. The tables persist, so a later open of the same file
+        // finds them ready and the task has nothing to build, and a database that holds every table it needs is not
+        // written. `warmSmartTokenCaches` builds `_high_impact` itself (`warmHighImpactCache`) where the database holds
+        // an impact key. A direct call here would add an empty `_high_impact` and the stamp to a database with none.
+        let opened = variantDatabases.map(\.db)
+        variantCacheWarmTask = nil
+        if !opened.isEmpty {
+            variantCacheWarmTask = Task.detached(priority: .utility) {
+                for database in opened {
+                    database.warmSmartTokenCaches(availableInfoKeys: Set(database.infoKeys().map(\.key)))
+                }
             }
         }
         startVariantFormatOverlayLoad(bundle: bundle, expectedGeneration: variantDataGeneration)

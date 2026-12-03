@@ -138,9 +138,11 @@ extension VariantDatabase {
         let dropped = Self.highImpactTableNames.sorted().allSatisfy {
             sqlite3_exec(db, "DROP TABLE IF EXISTS \($0)", nil, nil, nil) == SQLITE_OK
         }
-        cacheLock.withLock { _highImpactCacheReady = false }
-        _tokenCacheState["highImpact"] = nil
-        _tokenCacheState["highImpactBiological"] = nil
+        cacheLock.withLock {
+            _highImpactCacheReady = false
+            _tokenCacheState["highImpact"] = nil
+            _tokenCacheState["highImpactBiological"] = nil
+        }
         return dropped
     }
 
@@ -224,8 +226,9 @@ extension VariantDatabase {
     /// Whether the high-impact temp table is ready for fast queries.
     public var highImpactCacheReady: Bool { cacheLock.withLock { _highImpactCacheReady } }
 
-    /// Returns the current SmartToken cache state (token rawValue → ready status and count).
-    public var tokenCacheState: [String: (ready: Bool, count: Int)] { _tokenCacheState }
+    /// Returns the current SmartToken cache state (token rawValue → ready status and count). The viewer's open warms the
+    /// tables on another thread (HIGH-IMPACT-NO-WARM-CALLER), so every read and write of the state holds `cacheLock`.
+    public var tokenCacheState: [String: (ready: Bool, count: Int)] { cacheLock.withLock { _tokenCacheState } }
 
     // MARK: - SmartToken Pre-Materialization
 
@@ -357,7 +360,7 @@ extension VariantDatabase {
         availableInfoKeys: Set<String>,
         timeoutPerToken: TimeInterval = 30
     ) -> [String: (ready: Bool, count: Int)] {
-        guard let db else { return _tokenCacheState }
+        guard let db else { return tokenCacheState }
 
         let defs = tokenDefinitions(availableInfoKeys: availableInfoKeys)
         // Tables an earlier release built carry no stamp and hold the strict match. A writable handle replaces both
@@ -366,7 +369,7 @@ extension VariantDatabase {
 
         for def in defs {
             // Skip if already cached (e.g. loaded from persistent table)
-            if _tokenCacheState[def.name]?.ready == true { continue }
+            if tokenCacheState[def.name]?.ready == true { continue }
             if def.tableName == "_tok_bio_hi", !highImpactTablesAreCurrent { continue }
 
             // Install per-token timeout
@@ -409,7 +412,7 @@ extension VariantDatabase {
                 } else {
                     variantDBLogger.warning("warmSmartTokenCaches: \(def.name) failed: \(msg)")
                 }
-                _tokenCacheState[def.name] = (ready: false, count: 0)
+                cacheLock.withLock { _tokenCacheState[def.name] = (ready: false, count: 0) }
                 continue
             }
 
@@ -426,7 +429,7 @@ extension VariantDatabase {
             }
             sqlite3_finalize(countStmt)
 
-            _tokenCacheState[def.name] = (ready: true, count: count)
+            cacheLock.withLock { _tokenCacheState[def.name] = (ready: true, count: count) }
             variantDBLogger.info("warmSmartTokenCaches: \(def.name) cached \(count) variants in \(def.tableName)")
         }
 
@@ -443,12 +446,12 @@ extension VariantDatabase {
                         hiCount = Int(sqlite3_column_int64(countStmt!, 0))
                     }
                     sqlite3_finalize(countStmt)
-                    _tokenCacheState["highImpact"] = (ready: true, count: hiCount)
+                    cacheLock.withLock { _tokenCacheState["highImpact"] = (ready: true, count: hiCount) }
                 }
             }
         }
 
-        return _tokenCacheState
+        return tokenCacheState
     }
 
     /// Loads token cache state from pre-existing persistent `_tok_*` tables.
@@ -501,14 +504,14 @@ extension VariantDatabase {
             }
             sqlite3_finalize(countStmt)
 
-            _tokenCacheState[name] = (ready: true, count: count)
-            if name == "highImpact" {
-                cacheLock.withLock { _highImpactCacheReady = true }
+            cacheLock.withLock {
+                _tokenCacheState[name] = (ready: true, count: count)
+                if name == "highImpact" { _highImpactCacheReady = true }
             }
         }
 
-        if !_tokenCacheState.isEmpty {
-            let loadedCount = _tokenCacheState.count
+        let loadedCount = tokenCacheState.count
+        if loadedCount > 0 {
             variantDBLogger.info("loadTokenCacheState: loaded \(loadedCount) pre-built token tables")
         }
     }
@@ -518,7 +521,7 @@ extension VariantDatabase {
     /// The JOIN links `variants.id` to the temp table's id/variant_id column.
     /// Used by query methods to replace WHERE/EXISTS clauses with fast JOINs.
     func tokenJoinSQL(for tokenName: String) -> String? {
-        guard _tokenCacheState[tokenName]?.ready == true else { return nil }
+        guard tokenCacheState[tokenName]?.ready == true else { return nil }
         // Map token names to their table definitions
         let tableName: String
         let idColumn: String

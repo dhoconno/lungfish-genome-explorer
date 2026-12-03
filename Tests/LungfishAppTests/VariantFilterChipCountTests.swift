@@ -110,11 +110,11 @@ final class VariantFilterChipCountTests: XCTestCase {
         let dbURL = try importDatabase(Self.vcf, name: "impact-only", called: false)
         try execute(dbURL, "DROP TABLE IF EXISTS _high_impact; DROP TABLE IF EXISTS _tok_bio_hi")
         try execute(dbURL, "DELETE FROM db_metadata WHERE key = 'high_impact_match'")
+        XCTAssertFalse(try VariantDatabase(url: dbURL).highImpactCacheReady, "the older file opens with no High Impact table")
         let index = openIndex(databaseURL: dbURL)
         let database = try XCTUnwrap(index.variantDatabaseHandles.first?.db)
-        XCTAssertFalse(database.highImpactCacheReady, "the older file opens with no High Impact table")
 
-        await waitUntil { database.highImpactCacheReady }
+        await index.waitForVariantCacheWarm()
         XCTAssertTrue(database.highImpactCacheReady, "the viewer's open warmed _high_impact")
         XCTAssertEqual(database.tokenCacheState["highImpact"]?.count, 2, "_high_impact holds the two HIGH variants")
         XCTAssertEqual(try value(dbURL, "SELECT value FROM db_metadata WHERE key = 'high_impact_match'"), "member-nocase")
@@ -132,11 +132,11 @@ final class VariantFilterChipCountTests: XCTestCase {
             "CREATE TABLE _high_impact AS SELECT DISTINCT variant_id FROM variant_info "
                 + "WHERE key IN ('IMPACT','impact','ANN_IMPACT','CSQ_IMPACT') AND instr(',' || value || ',', ',HIGH,') > 0")
         try execute(dbURL, "INSERT OR REPLACE INTO db_metadata VALUES ('high_impact_match', 'member')")
+        XCTAssertFalse(try VariantDatabase(url: dbURL).highImpactCacheReady, "the earlier stamp keeps the table unready at the open")
         let index = openIndex(databaseURL: dbURL)
         let database = try XCTUnwrap(index.variantDatabaseHandles.first?.db)
-        XCTAssertFalse(database.highImpactCacheReady, "the earlier stamp keeps the table unready at the open")
 
-        await waitUntil { database.highImpactCacheReady }
+        await index.waitForVariantCacheWarm()
         XCTAssertTrue(database.highImpactCacheReady, "the viewer's open replaced _high_impact")
         XCTAssertEqual(database.tokenCacheState["highImpact"]?.count, 2, "the rebuilt table holds the two HIGH variants")
         XCTAssertEqual(try value(dbURL, "SELECT value FROM db_metadata WHERE key = 'high_impact_match'"), "member-nocase")
@@ -148,15 +148,58 @@ final class VariantFilterChipCountTests: XCTestCase {
         let dbURL = try importDatabase(Self.vcf, name: "older-called", called: true)
         for table in Self.olderTables { try execute(dbURL, "DROP TABLE IF EXISTS \(table)") }
         try execute(dbURL, "DELETE FROM db_metadata WHERE key = 'high_impact_match'")
+        XCTAssertNil(try VariantDatabase(url: dbURL).tokenCacheState["depthGE10"], "the older track opens with no DP >= 10 table")
         let index = openIndex(databaseURL: dbURL)
         let database = try XCTUnwrap(index.variantDatabaseHandles.first?.db)
-        XCTAssertNil(database.tokenCacheState["depthGE10"], "the older track opens with no DP >= 10 table")
 
-        await waitUntil { Self.chipCounts.allSatisfy { database.tokenCacheState[$0.token.rawValue]?.ready == true } }
+        await index.waitForVariantCacheWarm()
+        XCTAssertTrue(
+            Self.chipCounts.allSatisfy { database.tokenCacheState[$0.token.rawValue]?.ready == true },
+            "the viewer's open built the four tables")
         let drawer = makeDrawer(index: index)
         for (token, count) in Self.chipCounts {
             XCTAssertEqual(drawer.smartTokenCounts[token.rawValue], count, "the \(token.label) chip after the warm")
         }
+    }
+
+    /// Where the warm runs. The open returns at once and the main actor builds no table. This test keeps the main actor
+    /// busy and never yields, so only another thread can build the tables it then finds ready.
+    func testTheWarmRunsOffTheMainActor() throws {
+        let dbURL = try importDatabase(Self.vcf, name: "off-main", called: false)
+        try execute(dbURL, "DROP TABLE IF EXISTS _high_impact; DROP TABLE IF EXISTS _tok_bio_hi")
+        try execute(dbURL, "DELETE FROM db_metadata WHERE key = 'high_impact_match'")
+        let index = openIndex(databaseURL: dbURL)
+        let database = try XCTUnwrap(index.variantDatabaseHandles.first?.db)
+        let deadline = ContinuousClock.now.advanced(by: WaitBudget.standard.duration)
+        while !database.highImpactCacheReady, ContinuousClock.now < deadline {}
+        XCTAssertTrue(database.highImpactCacheReady, "the tables were built while the main actor held its thread")
+    }
+
+    /// Once a database. The tables persist, so a later open of the same file finds them ready and the warm leaves them
+    /// as they are. A row that a rebuild would remove stays.
+    func testALaterOpenOfAWarmedDatabaseDoesNotBuildItsTablesAgain() async throws {
+        let dbURL = try importDatabase(Self.vcf, name: "warmed-once", called: false)
+        try execute(dbURL, "DROP TABLE IF EXISTS _high_impact; DROP TABLE IF EXISTS _tok_bio_hi")
+        try execute(dbURL, "DELETE FROM db_metadata WHERE key = 'high_impact_match'")
+        let first = openIndex(databaseURL: dbURL)
+        await first.waitForVariantCacheWarm()
+        XCTAssertEqual(try value(dbURL, "SELECT COUNT(*) FROM _high_impact"), "2", "the first open built the table")
+
+        try execute(dbURL, "INSERT INTO _high_impact VALUES (999)")
+        let second = openIndex(databaseURL: dbURL)
+        await second.waitForVariantCacheWarm()
+        XCTAssertEqual(try value(dbURL, "SELECT COUNT(*) FROM _high_impact"), "3", "the second open found the table ready and left it")
+    }
+
+    /// A database that holds every table it needs is not written. A file with no impact key gets no empty `_high_impact`
+    /// and no stamp from the open, so its bytes, and the digest a record keeps of it, stay as they were.
+    func testOpeningACompleteDatabaseLeavesItsFileAsItWas() async throws {
+        let noImpact = Self.vcf.replacingOccurrences(of: "Impact", with: "Note")
+        let dbURL = try importDatabase(noImpact, name: "complete", called: false)
+        let before = try Data(contentsOf: dbURL)
+        let index = openIndex(databaseURL: dbURL)
+        await index.waitForVariantCacheWarm()
+        XCTAssertEqual(try Data(contentsOf: dbURL), before, "the open wrote nothing into a database that was complete")
     }
 
     // MARK: - Helpers
