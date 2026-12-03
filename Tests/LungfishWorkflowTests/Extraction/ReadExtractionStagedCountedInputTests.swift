@@ -54,4 +54,16 @@ final class ReadExtractionStagedCountedInputTests: XCTestCase {
         let words = try XCTUnwrap(ReadExtractionService.mixedScoreRefusal(ofAlignment: bam)?.errorDescription, "the mix is refused")
         XCTAssertTrue(words.contains("measured reads from plain.fastq"), "the words name the measured file: \(words)")
     }
+
+    /// A plain file whose first 64 reads all sit in a Q40 top bin, with a lower score after them, is still a measured input.
+    func testAPlainFileOfTopBinScoresBesideTheCountedBundleIsStillRefused() throws {
+        let counted = try ReadExtractionScoreKindFixtures.makeBundle(in: root, named: "counted", placeholders: true)
+        let records = (1...64).map { "@r\($0)\nACGTACGT\n+\nIIIIIIII\n" }.joined() + "@r65\nACGTACGT\n+\n5555IIII\n"
+        let plain = try ReadExtractionScoreKindFixtures.makeFile(in: root, at: "top-bin.fastq", records: records)
+        let bam = try ReadExtractionScoreKindFixtures.makeAlignment(
+            in: root, named: "mapping", mapperRanOn: [counted.appendingPathComponent("reads.fastq"), plain]
+        )
+        let words = try XCTUnwrap(ReadExtractionService.mixedScoreRefusal(ofAlignment: bam)?.errorDescription, "the mix is refused")
+        XCTAssertTrue(words.contains("measured reads from top-bin.fastq"), words)
+    }
 }
