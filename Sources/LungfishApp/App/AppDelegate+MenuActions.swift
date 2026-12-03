@@ -860,10 +860,7 @@ extension AppDelegate {
     // MARK: - OperationsMenuActions
 
     @objc func showOperationsPanel(_ sender: Any?) {
-        if operationsPanelController == nil {
-            operationsPanelController = OperationsPanelController()
-        }
-        operationsPanelController?.showWindow(nil)
+        operationsPanel(for: targetMainWindowController(routeContext: nil), keyWindow: NSApp?.keyWindow).showWindow(nil)
     }
 
     @objc func cancelAllOperations(_ sender: Any?) {

@@ -7,14 +7,19 @@ import Combine
 import LungfishCore
 import LungfishKit
 
-/// A normal app window that displays all running, completed, and failed
-/// operations tracked by ``OperationCenter``.
+/// A normal app window that displays the running, completed, and failed
+/// operations tracked by ``OperationCenter`` for one project window, or every
+/// operation when no project window is open (``OperationsPanelScope``).
 ///
 /// Opened by Operations > Show Operations Panel (Shift-Command-P) or programmatically.
 @MainActor
 final class OperationsPanelController: NSWindowController {
 
-    init() {
+    /// The project this panel lists, or none for the panel of every row.
+    let scope: OperationsPanelScope
+
+    init(scope: OperationsPanelScope = .allProjects) {
+        self.scope = scope
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 900, height: 650),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
@@ -31,6 +36,7 @@ final class OperationsPanelController: NSWindowController {
         super.init(window: window)
 
         let viewController = OperationsPanelViewController()
+        viewController.scope = scope
         window.contentViewController = viewController
     }
 

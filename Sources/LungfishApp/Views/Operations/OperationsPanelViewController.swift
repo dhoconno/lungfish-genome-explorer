@@ -33,6 +33,7 @@ final class OperationsPanelViewController: NSViewController, NSTableViewDataSour
     private nonisolated(unsafe) var elapsedRefreshTimer: Timer?
 
     private var items: [OperationCenter.Item] = []
+    var scope = OperationsPanelScope.allProjects
     private var drawerIsOpen = false
     private var drawerHeight: CGFloat = 349
     private var pendingRowReloadIDs: Set<UUID> = []
@@ -99,7 +100,7 @@ final class OperationsPanelViewController: NSViewController, NSTableViewDataSour
     override func viewDidLoad() {
         super.viewDidLoad()
 
-        items = OperationCenter.shared.items
+        items = scope.items(in: OperationCenter.shared.items)
         tableView.reloadData()
         if !items.isEmpty { tableView.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false) }
         refreshInspector()
@@ -204,17 +205,16 @@ final class OperationsPanelViewController: NSViewController, NSTableViewDataSour
 
     private func applyOperationCenterChange(_ change: OperationCenter.Change) {
         let previousItems = items
-        let latestItems = OperationCenter.shared.items
+        let latestItems = scope.items(in: OperationCenter.shared.items)
+        guard scope.listsChange(change, previous: previousItems, latest: latestItems) else { return }
         let selectedIDs = selectedOperationIDs()
 
         switch change {
-        case .inserted(let id, let index):
+        case .inserted(let id, _):
             let pendingIDs = takePendingRowReloadIDs()
             items = latestItems
             if latestItems.count == previousItems.count + 1,
-               index >= 0,
-               index < latestItems.count,
-               latestItems[index].id == id {
+               let index = latestItems.firstIndex(where: { $0.id == id }) {
                 tableView.insertRows(at: IndexSet(integer: index), withAnimation: [])
                 reloadRows(for: pendingIDs)
             } else {
