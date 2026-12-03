@@ -106,4 +106,16 @@ final class RNASeqAdoptWarningsTests: XCTestCase {
         XCTAssertEqual(checked.detail, "Checked run-1. Every check passed and nothing was imported.")
         XCTAssertEqual(checkModel.note, "Checked. run-1 passed every check, and nothing was imported.")
     }
+
+    func testTheUMIReportNoteIsNotListedAsAWarning() async throws {
+        let note = "The per-sample UMI report is in /data/returned/run-1/UMIPlanReport.tsv."
+        let noteLine = #"{"event":"log","level":"warning","message":"\#(note)","schemaVersion":2}"#
+        try installStubCLI(printing: [Self.startLine, Self.warningLine, noteLine, Self.completeLine])
+        let (withWarning, _) = try await run(model(), dryRun: false)
+        XCTAssertTrue(withWarning.detail.contains(Self.warning), "a real warning stays: \(withWarning.detail)")
+        XCTAssertFalse(withWarning.detail.contains("UMI report"), "a note is not a warning: \(withWarning.detail)")
+        try installStubCLI(printing: [Self.startLine, noteLine, Self.completeLine])
+        let (clean, _) = try await run(model(), dryRun: false)
+        XCTAssertEqual(clean.detail, "Adopted run-1 as run-1.lungfishrnaseq")
+    }
 }
