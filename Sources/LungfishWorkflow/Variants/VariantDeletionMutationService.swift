@@ -164,8 +164,8 @@ package struct VariantDeletionMutationService {
         }
 
         // The record of how the bundle was made, read before the edit writes anything. The edit joins it as its last step
-        // (VARIANT-EDIT-REPLACES-BUNDLE-RECORD), and a bundle with no record gets the edit's own.
-        let standing = try ProvenanceEnvelopeReader.read(fromSidecar: bundleURL.appendingPathComponent(ProvenanceWriter.provenanceFilename))
+        // (VARIANT-EDIT-REPLACES-BUNDLE-RECORD), and a bundle with no record, or one that cannot be read, gets the edit's own.
+        let standing = try? ProvenanceEnvelopeReader.read(fromSidecar: bundleURL.appendingPathComponent(ProvenanceWriter.provenanceFilename))
         let runClock = ProvenanceRunClock()
         let publication = try VariantMutationPublication(databaseURLs: targets.map(\.databaseURL),
             bundleURL: bundleURL, fileManager: fileManager)
