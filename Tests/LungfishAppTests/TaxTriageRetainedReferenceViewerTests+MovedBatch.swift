@@ -8,6 +8,7 @@
 // still find them. This case moves the batch after the run wrote it and asserts so.
 
 import XCTest
+import LungfishIO
 @testable import LungfishApp
 @testable import LungfishWorkflow
 
@@ -93,5 +94,37 @@ extension TaxTriageRetainedReferenceViewerTests {
             bases: ran.bases
         )
         try assertViewerDrawsReference(resultURL: moved, sample: sample)
+    }
+
+    /// GH40S SF1. A batch sample's folder is named by `AnalysesFolder.batchSampleDirectory`, which turns a dot into an
+    /// underscore, while the pipeline's sample name keeps it. The direct lookup then misses and the recorded list is used,
+    /// which must be compared with symlinks resolved.
+    func testASymlinkedBatchWhoseSampleFolderIsNamedOtherwiseStillOffersConsensus() throws {
+        let real = root.appendingPathComponent("real", isDirectory: true)
+        try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
+        let link = root.appendingPathComponent("link", isDirectory: true)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
+        let batch = link.appendingPathComponent("taxtriage-batch", isDirectory: true)
+        try FileManager.default.createDirectory(at: batch, withIntermediateDirectories: true)
+        let typed = "Patient 12.A (rep+1)"
+        let name = TaxTriageSample.pipelineName(of: typed)
+        let folder = try AnalysesFolder.batchSampleDirectory(named: typed, in: batch)
+        XCTAssertNotEqual(folder.lastPathComponent, name, "the folder is not named as the row's sample")
+        let sample = try layOutSample(in: folder, id: name)
+        let unitResult = TaxTriageResult(
+            config: config(outputDirectory: folder, typedName: typed), runtime: 1, exitCode: 0, outputDirectory: folder,
+            allOutputFiles: Self.retainedFiles(in: folder)
+        )
+        let unit = AnalysisUnitReport(
+            index: 0, label: typed, sampleName: folder.lastPathComponent, directory: folder,
+            outcome: .completed(TaxTriageUnitResult(result: unitResult))
+        )
+        _ = try XCTUnwrap(try TaxTriageAnalysisRunTool.publishAggregateResult(
+            of: [unit], planned: unitResult.config.samples, root: batch
+        ))
+
+        let provider = try openViewer(resultURL: batch, sample: sample)
+        XCTAssertEqual(provider.viewer.viewerView.testDetachedAlignmentSource?.referenceSequence, sample.bases)
+        XCTAssertEqual(try XCTUnwrap(provider.inspectorCapabilities).availability(of: .consensus), .available)
     }
 }
