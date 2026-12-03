@@ -22,8 +22,9 @@ final class ExtractReadsCLIRecordScanNoteConformanceTests: XCTestCase {
     func testTheRecordOfATaxTriageExtractionHoldsTheScanNote() async throws {
         _ = try await ToolAvailability.require("samtools", environment: "samtools")
         let key = ProvenanceSigningConfiguration.signingKeyEnvironmentKey
+        let saved = ProcessInfo.processInfo.environment[key]
         setenv(key, "x6-6b-throwaway-signing-key", 1)
-        defer { unsetenv(key) }
+        defer { if let saved { setenv(key, saved, 1) } else { unsetenv(key) } }
         let root = try TestTempDirectory.make(prefix: "ExtractScanNote")
         defer { TestTempDirectory.cleanup(root) }
         let output = try await extract(root: root, bamName: "S1_2.bam")
