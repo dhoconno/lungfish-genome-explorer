@@ -91,6 +91,15 @@ struct AnnotationQueryContext: @unchecked Sendable {
         return types.sorted()
     }
 
+    /// The tracks whose database no longer opens, which the three queries here skip with no words. A database lost after the
+    /// drawer opened leaves its rows out of the table and of an export, so the export names the track
+    /// (DRAWER-QUERIES-SKIP-LOST-HANDLE).
+    func unreadableTracks() -> [AnnotationDatabase.LeftOutTrack] {
+        AnnotationDatabase.openTracks(databases.map {
+            AnnotationDatabase.ListedTrack(id: $0.trackId, name: trackNames[$0.trackId] ?? $0.trackId, url: $0.databaseURL)
+        }).leftOut
+    }
+
     func queryAnnotationsOnly(
         nameFilter: String = "",
         types: Set<String> = [],

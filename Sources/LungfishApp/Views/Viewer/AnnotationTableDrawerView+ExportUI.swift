@@ -191,7 +191,12 @@ extension AnnotationTableDrawerView {
         let fileName = URL(fileURLWithPath: invocation.output).lastPathComponent
         // ANNOT-EXPORT-MISSING-TRACK. The annotations tab reads the index, which holds only the databases that opened,
         // so the words name each track whose database is missing or cannot be read.
-        let leftOut = Self.tableExportLeftOut(tab: invocation.tab, indexLeftOut: searchIndex?.leftOutAnnotationTracks)
+        // DRAWER-QUERIES-SKIP-LOST-HANDLE. The drawer's queries skip a database that no longer opens, so a track lost after
+        // the index was built is named after the tracks the index left out.
+        let lost = searchIndex.map { annotationQueryContext(for: $0).unreadableTracks() } ?? []
+        let leftOut = Self.tableExportLeftOut(
+            tab: invocation.tab, indexLeftOut: searchIndex?.leftOutAnnotationTracks, lostSinceOpen: lost
+        )
         let words = Self.tableExportCompletionWords(rowCount: rowCount, fileName: fileName, leftOut: leftOut)
         guard let begun = Self.beginAnnotationTableExportOperation(
             invocation: invocation, rowCount: rowCount, leftOutTracks: leftOut, runner: runner,
@@ -208,11 +213,15 @@ extension AnnotationTableDrawerView {
     }
 
     /// The tracks a table export's words name. Only the annotations tab reads the index, which holds only the
-    /// databases that opened, so every other tab names none (ANNOT-EXPORT-MISSING-TRACK).
+    /// databases that opened, so every other tab names none (ANNOT-EXPORT-MISSING-TRACK). A track whose database opened with
+    /// the index and no longer opens (`lostSinceOpen`) follows the index's tracks, once.
     nonisolated static func tableExportLeftOut(
-        tab: String?, indexLeftOut: [AnnotationDatabase.LeftOutTrack]?
+        tab: String?, indexLeftOut: [AnnotationDatabase.LeftOutTrack]?,
+        lostSinceOpen: [AnnotationDatabase.LeftOutTrack] = []
     ) -> [AnnotationDatabase.LeftOutTrack] {
-        tab == AnnotationTableExport.Tab.annotations.rawValue ? (indexLeftOut ?? []) : []
+        guard tab == AnnotationTableExport.Tab.annotations.rawValue else { return [] }
+        let listed = indexLeftOut ?? []
+        return listed + lostSinceOpen.filter { lost in !listed.contains { $0.id == lost.id } }
     }
 
     private func presentScientificExportError(_ error: Error) {
