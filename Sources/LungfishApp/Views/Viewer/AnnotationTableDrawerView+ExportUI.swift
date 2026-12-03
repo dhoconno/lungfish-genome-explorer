@@ -216,10 +216,11 @@ extension AnnotationTableDrawerView {
     /// hidden unless a query runs and it clips to one line, so the sentence about the tracks left out, 239 characters for
     /// one track, showed only in the Operations row (DRAWER-LEFTOUT-LABEL-HIDDEN-NO-WRAP). When a track was left out the
     /// label shows, wraps at the width of the table and stays until the next variant query replaces the words and ends,
-    /// or until an export that left out no track. The plain "Exported N rows" words stay on the row alone.
+    /// or until an export that left out no track, or a click on the sentence. The plain "Exported N rows" words stay on the row alone.
     private func showExportCompletionWords(_ words: String, namesLeftOutTracks: Bool) {
         queryProgressLabel.stringValue = words
         guard namesLeftOutTracks else {
+            queryProgressLabel.toolTip = nil
             if !isVariantQuerying { queryProgressLabel.isHidden = true }
             return
         }
@@ -230,6 +231,19 @@ extension AnnotationTableDrawerView {
         queryProgressLabel.drawsBackground = true
         queryProgressLabel.backgroundColor = .windowBackgroundColor
         queryProgressLabel.isHidden = false
+        if queryProgressLabel.gestureRecognizers.isEmpty {
+            queryProgressLabel.addGestureRecognizer(
+                NSClickGestureRecognizer(target: self, action: #selector(dismissExportCompletionWords))
+            )
+        }
+        queryProgressLabel.toolTip = "Click to hide this message."
+    }
+
+    /// Hides the export's sentence on a click. A variant query that is using the label keeps it.
+    @objc func dismissExportCompletionWords() {
+        guard !isVariantQuerying else { return }
+        queryProgressLabel.isHidden = true
+        queryProgressLabel.toolTip = nil
     }
 
     /// The tracks a table export's words name. Only the annotations tab reads the index, which holds only the
