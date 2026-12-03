@@ -93,11 +93,17 @@ final class GeneiousEmptyImportTests: XCTestCase {
     /// export is complete and import it again, since the same file fails the same way.
     @MainActor
     func testTheReportOfAnImportThatReadNothingSaysWhatToDo() {
-        let refusal = "Nothing was imported. Lungfish could not read these kinds of Geneious documents: "
-            + "DefaultAlignmentDocument. Export the sequences from Geneious as GenBank or FASTA and import that file."
-        let report = AppFailureReports.importGeneiousExport(CLIApplicationExportImportRunner.RunError.failedEvent(refusal))
+        let refusals = [
+            GeneiousImportScannerError.nothingReadable(
+                documentKinds: ["com.biomatters.geneious.publicapi.documents.sequence.DefaultAlignmentDocument"]
+            ).localizedDescription,
+            GeneiousImportScannerError.nothingReadable(documentKinds: []).localizedDescription,
+        ]
+        for refusal in refusals {
+            let report = AppFailureReports.importGeneiousExport(CLIApplicationExportImportRunner.RunError.failedEvent(refusal))
 
-        XCTAssertFalse(report.nextStep.contains("complete Geneious export"), report.nextStep)
-        XCTAssertTrue(report.nextStep.contains("GenBank or FASTA"), "The step must say what to do: \(report.nextStep)")
+            XCTAssertFalse(report.nextStep.contains("complete Geneious export"), "\(refusal) gave: \(report.nextStep)")
+            XCTAssertTrue(report.nextStep.contains("GenBank or FASTA"), "The step must say what to do: \(report.nextStep)")
+        }
     }
 }
