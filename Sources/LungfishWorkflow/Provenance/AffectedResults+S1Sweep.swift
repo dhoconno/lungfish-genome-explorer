@@ -363,11 +363,17 @@ extension AffectedResults {
     /// the `fitted_bam_samples` mark, and TTREADS once it holds a read-count mark that a build with the TTREADS fix wrote,
     /// each of which starts with `odr_reads_aligned` (``TaxTriageDatabase/currentReadCount``). A database with no mark keeps both.
     /// A batch of the old serial runner adds the rows of its database record's cleanup
-    /// (``rowsOfTheLegacyCleanup(underSerialBatch:database:)``), and all keep table order.
+    /// (``rowsOfTheLegacyCleanup(underSerialBatch:database:)``), and all keep table order. The rows of ``blastBadgeRowIDs``
+    /// go when neither `recordFolder` nor its project holds a `blast-verifications` folder, where every saved verdict lives,
+    /// since such a result holds no badge (AFFECTED-BLAST-ROW-NEVER-RAN, ruling X3-2-decide Q3). It reads no verdict.
     public static func rows(
         for envelope: ProvenanceEnvelope, kind: AffectedResultKind, recordFolder: URL
     ) -> [AffectedResultRow] {
-        let shown = rows(for: envelope, kind: kind)
+        let verdictFolders = [recordFolder, BlastVerificationArchive.savedSearchProject(ofResult: recordFolder)].compactMap { $0 }
+        let hidden: Set<String> = verdictFolders.contains {
+            FileManager.default.fileExists(atPath: $0.appendingPathComponent(BlastVerificationArchive.directoryName).path)
+        } ? [] : blastBadgeRowIDs
+        let shown = rows(for: envelope, kind: kind).filter { !hidden.contains($0.backlogID) }
         guard kind == .taxTriage else { return shown }
         let database = recordFolder.appendingPathComponent("taxtriage.sqlite")
         let marks = TaxTriageDatabase.metadata(ofDatabaseAt: database)
@@ -385,8 +391,15 @@ extension AffectedResults {
             }
         }
         let cleanup = rowsOfTheLegacyCleanup(underSerialBatch: envelope, database: database)
-        return rows.filter { (shown.contains($0) || cleanup.contains($0)) && !repaired.contains($0.backlogID) }
+        return rows.filter {
+            (shown.contains($0) || cleanup.contains($0)) && !repaired.contains($0.backlogID) && !hidden.contains($0.backlogID)
+        }
     }
+
+    /// The rows of a saved Verify with BLAST… badge, which a result with no `blast-verifications` folder cannot hold.
+    static let blastBadgeRowIDs: Set<String> = [
+        "BLAST-ESVIRITU-SPECIES", "BLAST-MATES", "BLAST-TIED-BEYOND-FIVE", "BLAST-ESVIRITU-FIRST-WORD", "BLAST-NAME-PHRASE-LEAK",
+    ]
 
     /// The rows of ``AffectedResultKind/taxTriageLegacyCleanup`` that a batch of the old serial runner shows. Such a batch
     /// keeps the root `TaxTriage Serial Batch`, which build-db leaves alone, so only the record beside its database names a

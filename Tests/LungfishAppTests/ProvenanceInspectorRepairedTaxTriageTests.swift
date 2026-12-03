@@ -23,6 +23,10 @@ final class ProvenanceInspectorRepairedTaxTriageTests: XCTestCase {
             TaxTriageDatabase.fittedBAMSamplesMetadataKey: "[]",
             TaxTriageDatabase.readCountMetadataKey: TaxTriageDatabase.currentReadCount,
         ])
+        // The result holds a saved BLAST search, so the BLAST badge rows stay with every other row (ruling X3-2-decide Q3).
+        try FileManager.default.createDirectory(
+            at: folder.appendingPathComponent(BlastVerificationArchive.directoryName), withIntermediateDirectories: true
+        )
         let loaded = try await loadTaxTriageResult(folder)
         let expected = AffectedResults.rows(forAppVersion: stable, kind: .taxTriage).map(\.backlogID)
             .filter { !["BUILDDB-BAM-FIT", "TTREADS", "TT-STRAIN-GROUP"].contains($0) }
