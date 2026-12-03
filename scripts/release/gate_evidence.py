@@ -310,6 +310,9 @@ def command_record(argv, root, directory, name, *, split=False, timeout_seconds=
     if intervention == "timeout":
         record["survivors"] = survivors
         record["runningCases"] = {case: round(killed_at - start, 3) for case, start in running.items()}
+        usual = {case: seconds for case in running if (seconds := usual_case_seconds(root, case)) is not None}
+        if usual:
+            record["usualCases"] = usual
     return record
 
 
@@ -808,10 +811,43 @@ def note_case_starts(log, offset, pending, running, elapsed):
 def unfinished_where(result):
     """The words for the cases a killed run left unfinished. A case the runner timed carries the seconds it had run at the
     kill, so a bound that ran out in a case that had just started does not read as a hang. A case it did not time keeps
-    its bare name, and a log that names none says so."""
-    seconds = result.get("runningCases") or {}
-    return ", ".join(f"{case} (running for {seconds[case]:.1f} s)" if case in seconds else case
-                     for case in result.get("unfinishedTests") or []) or "a case the log does not name"
+    its bare name, and a log that names none says so. A timed case also carries the seconds it usually takes (`usualCases`)
+    when the newest green unit record holds them (GATE-TIMEOUT-USUAL-SECONDS)."""
+    seconds, usual = result.get("runningCases") or {}, result.get("usualCases") or {}
+
+    def named(case):
+        if case not in seconds:
+            return case
+        return f"{case} (running for {seconds[case]:.1f} s" + (f", usually {usual[case]:.1f} s)" if case in usual else ")")
+
+    return ", ".join(named(case) for case in result.get("unfinishedTests") or []) or "a case the log does not name"
+
+
+def usual_case_seconds(root, case, logs=None):
+    """The seconds `case` ("Suite/test") took in the newest green unit-tier record under the gate-log folders, read from
+    the `passed (N seconds)` line of the runner log that record names, or None when no green record holds the case. The
+    green verdict is `unit_result_status`, the one predicate that inheritance uses."""
+    suite, _, test = case.partition("/")
+    passed = re.compile(rf"Test Case '-\[{re.escape(suite)} {re.escape(test)}\]' passed \(([0-9.]+) seconds\)")
+    expected, records = canonical_tier_options("unit", False), []
+    for log_root in [Path(logs)] if logs else evidence_log_roots(Path(root)):
+        for path in log_root.glob("*/gate.result.json"):
+            try:
+                result = read_json(path)
+                if not path.is_symlink() and unit_result_status(result, expected) == "green":
+                    records.append((path.stat().st_mtime, path, result))
+            except (EvidenceError, OSError, ValueError, KeyError, TypeError):
+                continue
+    for _, path, result in sorted(records, key=lambda record: record[0], reverse=True):
+        for attempt in result.get("attempts", []):
+            for entry in attempt.get("files", []) if isinstance(attempt, dict) else []:
+                try:
+                    found = passed.search((path.parent / entry["path"]).read_text(errors="replace"))
+                except (OSError, KeyError, TypeError):
+                    continue
+                if found:
+                    return float(found.group(1))
+    return None
 
 
 def preferences_leaks(root, directory, command, *arguments):
