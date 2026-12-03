@@ -27,6 +27,9 @@ final class OperationsPanelController: NSWindowController {
             defer: true
         )
         window.title = "Operations"
+        // The title stays what the UI tests find the window by. The subtitle names the project the panel lists, as the
+        // project window's own title does.
+        window.subtitle = scope.projectURL.map { $0.deletingPathExtension().lastPathComponent } ?? "No project"
         window.level = .normal
         window.isReleasedWhenClosed = false
         window.isRestorable = false
