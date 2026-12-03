@@ -158,6 +158,55 @@ final class VariantFilterProbeVTests: XCTestCase {
         XCTAssertNil(drawer.smartTokenCounts[SmartToken.depthGE10.rawValue], "the DP >= 10 chip shows no count while track B cannot count")
     }
 
+    /// X3-3 final review B1. The Rare chip names one key from the union of every track's keys, here `AF`, and the table sends
+    /// that filter to both tracks. Track B declares only `gnomAD_AF`, so its Rare table has to stand in for a filter on a key
+    /// the file lacks. If the table keeps that filter instead, track B lists no rows while its chip counts two, and the chip
+    /// reads more than the table shows.
+    func testTheRareChipCountsTheRowsItShowsWhenTracksHoldDifferentAFKeys() throws {
+        func afVCF(infoID: String, rows: [(pos: Int, ref: String, alt: String, value: String)]) -> String {
+            var lines = [
+                "##fileformat=VCFv4.2",
+                "##contig=<ID=chr1,length=1000>",
+                "##INFO=<ID=\(infoID),Number=A,Type=Float,Description=\"Allele frequency\">",
+                "##FORMAT=<ID=GT,Number=1,Type=String,Description=\"Genotype\">",
+                "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS1",
+            ]
+            for row in rows {
+                lines.append("chr1\t\(row.pos)\tv\(row.pos)\t\(row.ref)\t\(row.alt)\t40\tPASS\t\(infoID)=\(row.value)\tGT\t0/1")
+            }
+            return lines.joined(separator: "\n") + "\n"
+        }
+        let trackA = try importDatabase(
+            afVCF(infoID: "AF", rows: [(100, "A", "G", "0.001"), (200, "C", "T", "0.5")]), name: "track-a-af"
+        )
+        let trackB = try importDatabase(
+            afVCF(infoID: "gnomAD_AF", rows: [(300, "A", "G", "0.001"), (400, "C", "T", "0.002"), (500, "G", "A", "0.5")]),
+            name: "track-b-gnomad-af"
+        )
+
+        let drawer = makeDrawer(trackDatabases: ["track-a": trackA, "track-b": trackB])
+        let handles = try XCTUnwrap(drawer.searchIndex).variantDatabaseHandles
+        let token = SmartToken.rareVariant.rawValue
+        XCTAssertEqual(
+            handles.map { $0.db.tokenCacheState[token]?.ready == true }, [true, true], "both tracks hold a Rare table"
+        )
+        let effects = SmartToken.rareVariant.filterEffects(infoKeys: ["AF", "gnomAD_AF"])
+        XCTAssertEqual(effects.count, 1, "the chip names one filter")
+        guard case .infoFilters(let chipFilters) = try XCTUnwrap(effects.first) else {
+            return XCTFail("the Rare chip names an INFO filter")
+        }
+        XCTAssertEqual(chipFilters.map(\.key), ["AF"], "the chip's filter names AF, the first key of the union")
+
+        // What the chip applies, track by track, as the table queries each track.
+        let rows = handles.map {
+            $0.db.queryForTable(
+                infoFilters: [VariantDatabase.InfoFilter(key: "AF", op: .lt, value: "0.01")], activeTokens: [token]
+            ).count
+        }
+        XCTAssertEqual(rows.sorted(), [1, 2], "track A lists its one rare AF row and track B its two rare gnomAD_AF rows")
+        XCTAssertEqual(drawer.smartTokenCounts[token], rows.reduce(0, +), "the Rare chip counts the rows the table lists")
+    }
+
     // MARK: - V2 round 2 (BIO and Codex reviews)
 
     /// BIO review B1. A filter typed with `;` between clauses reads the gene alias as the whitespace route does.
