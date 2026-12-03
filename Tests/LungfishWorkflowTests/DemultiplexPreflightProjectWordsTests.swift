@@ -44,6 +44,10 @@ final class DemultiplexPreflightProjectWordsTests: XCTestCase {
     /// the call that names none.
     func testTheErrorSaysWhatToDoWithAPathAndWithNone() {
         assertSaysWhatToDo(ProjectTempError.projectContextRequired(contextURL: URL(fileURLWithPath: "/tmp/reads.fastq")).localizedDescription)
+        // X5-1 review SF-1: the check looked at one path, so the step names that path and not "the input file or the output folder".
+        XCTAssertTrue(
+            ProjectTempError.projectContextRequired(contextURL: URL(fileURLWithPath: "/tmp/reads.fastq")).localizedDescription
+                .contains("put /tmp/reads.fastq inside it"))
         assertSaysWhatToDo(ProjectTempError.projectContextRequired(contextURL: nil).localizedDescription)
     }
 }
