@@ -273,7 +273,7 @@ A real held lock proves the site declares the lock it should. `RecordingOperatio
 
 ### 5. Check the change
 
-Run `python3 scripts/ratchets/unchecked-operation-start.sh`, which stays as a guard and must report 0. Run `python3 scripts/ratchets/unrouted-operation-begin.sh` too, which must report 0: a `begin(...)` that a project window starts passes `routeContext:` (`OperationRouteContext.forWindow(view.window)`), so the row lists in that project's Operations panel and no other. A file that begins app-wide work goes on the script's allow list with a reason. Run the new test file and the existing suites for the feature, one `swift test` at a time.
+Run `python3 scripts/ratchets/unchecked-operation-start.sh` and `python3 scripts/ratchets/unrouted-operation-begin.sh`, which must both report 0. Run the new test file and the existing suites for the feature, one `swift test` at a time.
 
 ### The exemplar sites
 
