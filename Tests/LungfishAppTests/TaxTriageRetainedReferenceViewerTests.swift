@@ -8,6 +8,10 @@
 // small indexed BAM of `Tests/Fixtures/taxtriage-mini`, the FASTA of its accession under `download/` and the
 // `taxtriage-result.json` the run's own rule writes. A new view controller then opens that folder from its database,
 // as a reopened project does, and the real viewer validates the evidence.
+//
+// Lane GH40 (GitHub issue 40) adds the Inspector's side. The same real viewport controller publishes the capabilities
+// the Inspector reads, so each case also asserts that Extract Consensus is on for the selected accession. The helpers
+// are internal so the GH40 cases in `+OlderResult`, `+MovedBatch` and `+RenamedSample` reuse them.
 
 import XCTest
 import AppKit
@@ -19,12 +23,14 @@ import LungfishKit
 
 @MainActor
 final class TaxTriageRetainedReferenceViewerTests: XCTestCase {
-    private static let sampleID = "SRR35517703"
+    static let sampleID = "SRR35517703"
     /// An accession of the fixture BAM with two mapped reads and no M5 in its header.
-    private static let accession = "NC_007369.1"
-    private static let accessionLength = 1_566
+    static let accession = "NC_007369.1"
+    static let accessionLength = 1_566
 
-    private var root: URL!
+    var root: URL!
+    /// The windows (and so the view controllers) a case opened, kept alive until the case ends.
+    private var opened: [AnyObject] = []
 
     override func setUpWithError() throws {
         root = FileManager.default.temporaryDirectory
@@ -34,6 +40,7 @@ final class TaxTriageRetainedReferenceViewerTests: XCTestCase {
     }
 
     override func tearDownWithError() throws {
+        opened = []
         try? FileManager.default.removeItem(at: root)
     }
 
@@ -50,6 +57,48 @@ final class TaxTriageRetainedReferenceViewerTests: XCTestCase {
 
     func testAReopenedBatchDrawsTheReferenceBasesOfASampleFolder() throws {
         let batch = root.appendingPathComponent("taxtriage-batch", isDirectory: true)
+        let sample = try layOutBatch(at: batch)
+
+        try assertViewerDrawsReference(resultURL: batch, sample: sample)
+    }
+
+    // MARK: - Helpers
+
+    struct LaidOutSample {
+        /// The name the pipeline gives the sample. It names the BAM and the FASTA, and it is the database row's sample.
+        let id: String
+        let bam: URL
+        let index: URL
+        let fasta: URL
+        let bases: String
+    }
+
+    /// Writes the files a finished sample keeps: the BAM and its index, the alignment reference FASTA in `download/`.
+    func layOutSample(in folder: URL, id: String = TaxTriageRetainedReferenceViewerTests.sampleID) throws -> LaidOutSample {
+        let fm = FileManager.default
+        let fixture = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Tests/Fixtures/taxtriage-mini/minimap2", isDirectory: true)
+        let fixtureName = "\(Self.sampleID).\(Self.sampleID).dwnld.references.bam"
+        let name = "\(id).\(id).dwnld.references.bam"
+        let minimap = folder.appendingPathComponent("minimap2", isDirectory: true)
+        try fm.createDirectory(at: minimap, withIntermediateDirectories: true)
+        let bam = minimap.appendingPathComponent(name)
+        let index = minimap.appendingPathComponent(name + ".bai")
+        try fm.copyItem(at: fixture.appendingPathComponent(fixtureName), to: bam)
+        try fm.copyItem(at: fixture.appendingPathComponent(fixtureName + ".bai"), to: index)
+
+        let bases = String(repeating: "ACGTTGCA", count: Self.accessionLength / 8 + 1).prefix(Self.accessionLength)
+        let download = folder.appendingPathComponent("download", isDirectory: true)
+        try fm.createDirectory(at: download, withIntermediateDirectories: true)
+        let fasta = download.appendingPathComponent("\(id).dwnld.references.fasta")
+        try ">\(Self.accession)\n\(bases)\n".write(to: fasta, atomically: true, encoding: .utf8)
+        return LaidOutSample(id: id, bam: bam, index: index, fasta: fasta, bases: String(bases))
+    }
+
+    /// Lays out a finished one-sample batch as the run leaves it: a folder for the sample under `batch` and the
+    /// aggregate `taxtriage-result.json` at the batch root, written by the run's own `publishAggregateResult`.
+    func layOutBatch(at batch: URL) throws -> LaidOutSample {
         let folder = batch.appendingPathComponent(Self.sampleID, isDirectory: true)
         let sample = try layOutSample(in: folder)
         let unitResult = TaxTriageResult(
@@ -63,59 +112,34 @@ final class TaxTriageRetainedReferenceViewerTests: XCTestCase {
         _ = try XCTUnwrap(try TaxTriageAnalysisRunTool.publishAggregateResult(
             of: [unit], planned: unitResult.config.samples, root: batch
         ))
-
-        try assertViewerDrawsReference(resultURL: batch, sample: sample)
-    }
-
-    // MARK: - Helpers
-
-    private struct LaidOutSample {
-        let bam: URL
-        let index: URL
-        let fasta: URL
-        let bases: String
-    }
-
-    /// Writes the files a finished sample keeps: the BAM and its index, the alignment reference FASTA in `download/`.
-    private func layOutSample(in folder: URL) throws -> LaidOutSample {
-        let fm = FileManager.default
-        let fixture = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Tests/Fixtures/taxtriage-mini/minimap2", isDirectory: true)
-        let name = "\(Self.sampleID).\(Self.sampleID).dwnld.references.bam"
-        let minimap = folder.appendingPathComponent("minimap2", isDirectory: true)
-        try fm.createDirectory(at: minimap, withIntermediateDirectories: true)
-        let bam = minimap.appendingPathComponent(name)
-        let index = minimap.appendingPathComponent(name + ".bai")
-        try fm.copyItem(at: fixture.appendingPathComponent(name), to: bam)
-        try fm.copyItem(at: fixture.appendingPathComponent(name + ".bai"), to: index)
-
-        let bases = String(repeating: "ACGTTGCA", count: Self.accessionLength / 8 + 1).prefix(Self.accessionLength)
-        let download = folder.appendingPathComponent("download", isDirectory: true)
-        try fm.createDirectory(at: download, withIntermediateDirectories: true)
-        let fasta = download.appendingPathComponent("\(Self.sampleID).dwnld.references.fasta")
-        try ">\(Self.accession)\n\(bases)\n".write(to: fasta, atomically: true, encoding: .utf8)
-        return LaidOutSample(bam: bam, index: index, fasta: fasta, bases: String(bases))
+        return sample
     }
 
     /// The files of `folder` that the run's collector keeps.
-    private static func retainedFiles(in folder: URL) -> [URL] {
+    static func retainedFiles(in folder: URL) -> [URL] {
         let files = (FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? [])
             .filter { !$0.hasDirectoryPath }
         return TaxTriageOutputArtifactPolicy.filterRetainedOutputFiles(files, outputDirectory: folder)
     }
 
-    private func config(outputDirectory: URL) -> TaxTriageConfig {
+    /// The run's configuration. `typedName` is the sample name a person typed, which the pipeline may change.
+    func config(
+        outputDirectory: URL, typedName: String = TaxTriageRetainedReferenceViewerTests.sampleID
+    ) -> TaxTriageConfig {
         TaxTriageConfig(
-            samples: [TaxTriageSample(sampleId: Self.sampleID, fastq1: root.appendingPathComponent("reads.fastq.gz"))],
+            samples: [TaxTriageSample(sampleId: typedName, fastq1: root.appendingPathComponent("reads.fastq.gz"))],
             outputDirectory: outputDirectory
         )
     }
 
-    private func assertViewerDrawsReference(resultURL: URL, sample: LaidOutSample, line: UInt = #line) throws {
+    /// Opens `resultURL` from its database as a reopened project does, selects the sample's row and waits until the real
+    /// viewport controller has finished validating the evidence. The row's sample is `sample.id`.
+    func openViewer(
+        resultURL: URL, sample: LaidOutSample, line: UInt = #line
+    ) throws -> ClassifierAlignmentEvidenceViewportController {
         let db = try TaxTriageDatabase.create(
             at: resultURL.appendingPathComponent("taxtriage.sqlite"),
-            rows: [Self.row(bam: sample.bam, index: sample.index)],
+            rows: [Self.row(bam: sample.bam, index: sample.index, id: sample.id)],
             metadata: ["tool": "taxtriage"]
         )
         let provider = ClassifierAlignmentEvidenceViewportController()
@@ -130,6 +154,7 @@ final class TaxTriageRetainedReferenceViewerTests: XCTestCase {
             defer: false
         )
         window.contentViewController = vc
+        opened.append(window)
         vc.configureFromDatabase(db, resultURL: resultURL)
         window.layoutIfNeeded()
 
@@ -137,20 +162,32 @@ final class TaxTriageRetainedReferenceViewerTests: XCTestCase {
         // The first open in a test process can take tens of seconds on a loaded Mac, so the wait is long.
         var deadline = Date().addingTimeInterval(60)
         while vc.testBatchFlatTableView.displayedRows.isEmpty && Date() < deadline { pump(0.02) }
-        let rowIndex = try XCTUnwrap(vc.testBatchFlatTableView.displayedRows.firstIndex { $0.sample == Self.sampleID }, line: line)
+        let rowIndex = try XCTUnwrap(vc.testBatchFlatTableView.displayedRows.firstIndex { $0.sample == sample.id }, line: line)
         vc.testBatchFlatTableView.testTableView.selectRowIndexes(IndexSet(integer: rowIndex), byExtendingSelection: false)
         deadline = Date().addingTimeInterval(10)
         while (provider.status == .loading || provider.status == .idle) && Date() < deadline { pump(0.02) }
+        return provider
+    }
 
+    func assertViewerDrawsReference(resultURL: URL, sample: LaidOutSample, line: UInt = #line) throws {
+        let provider = try openViewer(resultURL: resultURL, sample: sample, line: line)
         let source = try XCTUnwrap(provider.viewer.viewerView.testDetachedAlignmentSource, "\(provider.status)", line: line)
         XCTAssertEqual(source.contig.name, Self.accession, line: line)
         XCTAssertEqual(source.referenceURL?.standardizedFileURL, sample.fasta.standardizedFileURL, "\(provider.status)", line: line)
         XCTAssertEqual(source.referenceSequence, sample.bases, "the viewer draws the reference, not all mismatches", line: line)
+
+        // GH40-CONSENSUS-ENABLED-PIN. The Inspector's Extract Consensus is on for the accession that was selected.
+        let capabilities = try XCTUnwrap(provider.inspectorCapabilities, "\(provider.status)", line: line)
+        XCTAssertEqual(capabilities.sample, sample.id, line: line)
+        XCTAssertEqual(capabilities.contig, Self.accession, line: line)
+        XCTAssertEqual(
+            capabilities.availability(of: .consensus), .available, "\(capabilities.referenceValidation)", line: line
+        )
     }
 
-    private static func row(bam: URL, index: URL) -> TaxTriageTaxonomyRow {
+    static func row(bam: URL, index: URL, id: String) -> TaxTriageTaxonomyRow {
         TaxTriageTaxonomyRow(
-            sample: sampleID, organism: "Influenza A virus", taxId: 11320, status: nil, tassScore: 0.9,
+            sample: id, organism: "Influenza A virus", taxId: 11320, status: nil, tassScore: 0.9,
             readsAligned: 2, uniqueReads: 2, pctReads: nil, pctAlignedReads: nil,
             coverageBreadth: nil, meanCoverage: nil, meanDepth: nil, confidence: "High",
             k2Reads: nil, parentK2Reads: nil, giniCoefficient: nil, meanBaseQ: nil, meanMapQ: nil,
