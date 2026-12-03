@@ -48,7 +48,7 @@ final class RNASeqPlanRefusalWordsTests: XCTestCase {
         XCTAssertFalse(words.contains("--barcode-list"), words)
     }
 
-    // RNASeqSoloPlanSubcommand+Write.swift:106-112, a set whose adopted indexes carry other 10x filters.
+    // RNASeqSoloPlanSubcommand+Write.swift:109-114, a set whose adopted indexes carry other 10x filters.
     func testTheTenXRefusalKeepsItsCommandLinesAndMarksThemAsSuchAndNamesTheFilterField() throws {
         let plan = "lungfish-cli rnaseq index-plan --set ensembl-107 --star 2.7.11b --tenx-filter mkgtf-3.0.0"
         let adopt = "lungfish-cli rnaseq index-adopt --tenx-filter mkgtf-3.0.0"
@@ -56,10 +56,14 @@ final class RNASeqPlanRefusalWordsTests: XCTestCase {
             "The set ensembl-107 has no adopted STAR 2.7.11b index with the 10x filter list mkgtf-3.0.0 in this storage root, and a "
                 + "plan never builds one. Plan it with \(plan), run that plan on the Linux machine, record the run with \(adopt), "
                 + "then write the plan again. Its adopted STAR 2.7.11b indexes are star-gencode (--tenx-filter gencode-2020-A) and "
-                + "star-bulk (no --tenx-filter), so to map on one of them give its option as written.",
+                + "star-bulk (no --tenx-filter), so to map on one of them, choose the 10x filter named beside it, or none for the one "
+                + "with no 10x filter.",
             model: RNASeqPlanSheetFixtures.tenXModel())
         XCTAssertTrue(words.contains(plan) && words.contains(adopt), "a command line keeps every flag it needs: \(words)")
         XCTAssertTrue(words.contains("star-gencode (10x filter gencode-2020-A) and star-bulk (no 10x filter)"), words)
+        // The CLI's closing clause fits the pop-up as it stands (lane X9-7, RNASEQ-SOLO-PLAN-10X-REFUSAL-CLI-WORDS).
+        XCTAssertTrue(words.contains("so to map on one of them, choose the 10x filter named beside it, or none for the one with no 10x filter."), words)
+        XCTAssertFalse(words.contains("option as written"), "the sheet has no option to give as written: \(words)")
         XCTAssertTrue(words.hasSuffix(" " + Self.marker), "the steps are marked as steps for the command line: \(words)")
     }
 
