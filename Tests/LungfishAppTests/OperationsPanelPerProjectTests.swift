@@ -126,6 +126,20 @@ final class OperationsPanelPerProjectTests: XCTestCase {
                       "Asking again gives the same panel")
     }
 
+    /// GH37-PANEL-SUBTITLE (manager SF on the GH37-2 review). Every panel window is titled "Operations", which the UI tests
+    /// find it by. Its subtitle names the project it lists, so the Window menu and the title bar tell two projects' panels
+    /// apart, and says "No project" for the one panel of every row.
+    func testEachPanelWindowNamesItsProjectInItsSubtitle() {
+        _ = NSApplication.shared
+        let projectPanel = OperationsPanelController(
+            scope: OperationsPanelScope(projectURL: URL(fileURLWithPath: "/tmp/gh37-subtitle/A.lungfish")))
+        XCTAssertEqual(projectPanel.window?.title, "Operations", "The title stays what the UI tests find the window by")
+        XCTAssertEqual(projectPanel.window?.subtitle, "A", "A project's panel names its project")
+        let sharedPanel = OperationsPanelController()
+        XCTAssertEqual(sharedPanel.window?.title, "Operations")
+        XCTAssertEqual(sharedPanel.window?.subtitle, "No project", "The one panel of every row says it lists no one project")
+    }
+
     /// GH37-PANEL-SCOPE. A row of project B, inserted, updated and finished while A's panel is shown, moves no row of A's
     /// panel and keeps its selection.
     func testAnotherProjectsRowLeavesThePanelsRowCountAndSelection() async throws {
