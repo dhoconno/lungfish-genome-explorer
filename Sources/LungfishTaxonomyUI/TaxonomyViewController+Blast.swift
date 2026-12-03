@@ -105,6 +105,43 @@ extension TaxonomyViewController {
         }
     }
 
+    /// Shows the saved search in `folder`, as the Operations row's Results asks (GH39). The search's taxon in its
+    /// sample is picked as a click picks it, and the drawer opens on BLAST Results with this search, which need not be
+    /// the newest of the taxon. The picked row's own restore then finds the pane showing its search and leaves it.
+    ///
+    /// - Returns: Whether the search was shown. A folder outside this result's `blast-verifications`, a record that
+    ///   does not read, or a taxon this view does not list shows nothing.
+    @discardableResult
+    package func showSavedBlastSearch(in folder: URL) -> Bool {
+        let recordURL = folder.appendingPathComponent(BlastSubmissionRecord.recordFileName)
+        guard let record = try? BlastSubmissionRecord.load(recordURL),
+              let node = blastSearchNode(taxId: record.lineage.taxId ?? record.result.taxId, sample: record.lineage.sample),
+              let directory = blastVerificationDirectoryResolver?(node),
+              folder.deletingLastPathComponent().resolvingSymlinksInPath().path
+                == directory.appendingPathComponent(BlastVerificationArchive.directoryName).resolvingSymlinksInPath().path
+        else { return false }
+        taxonomyTableView.selectAndScrollTo(node: node)
+        taxonomyTableView.onNodeSelected?(node)
+        ensureDrawerOpenOnBlastTab()
+        applyRestoredBlastVerification(record.result, recordURL: recordURL, for: node, from: directory)
+        return true
+    }
+
+    /// The row of `taxId` in `sample`, by the rule the saved-search scan reads a record's sample with: a record or a row
+    /// with no sample matches. The path to each candidate is opened first, since the sample is read from the outline.
+    private func blastSearchNode(taxId: Int, sample: String?) -> TaxonNode? {
+        guard let root = tree?.root else { return nil }
+        var pending = [root]
+        while let node = pending.popLast() {
+            pending.append(contentsOf: node.children)
+            guard node.taxId == taxId else { continue }
+            node.pathFromRoot().dropLast().forEach { taxonomyTableView.outlineView.expandItem($0) }
+            let owner = owningSampleId(for: node)
+            if sample == nil || owner == nil || owner == sample { return node }
+        }
+        return nil
+    }
+
     /// The newest thing on a taxon's row when that is a search with no result to show, off the main actor.
     @concurrent nonisolated static func liveBlastSearchOffMain(
         forTaxId taxId: Int,

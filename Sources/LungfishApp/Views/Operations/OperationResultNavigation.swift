@@ -82,9 +82,25 @@ enum OperationResultNavigation {
         guard let resultURL = resultURL(for: item) else { return false }
         await sidebar.reloadFromFilesystemAsync(notifyUnchangedSelectionRefresh: true)?.value
         let projectURL = item.routeContext?.projectURL ?? ProjectTempDirectory.findProjectRoot(resultURL)
-        return selectNearestListedCandidate(from: resultURL, upTo: projectURL) {
+        guard selectNearestListedCandidate(from: resultURL, upTo: projectURL, select: {
             sidebar.selectItem(forURL: $0, explicit: true)
+        }) else { return false }
+        if isBlastResultFolder(resultURL, fileManager: .default) {
+            showBlastSearch(resultURL, selectedIn: sidebar)
         }
+        return true
+    }
+
+    /// A BLAST search saved inside a Kraken 2 result climbs to that result, whose view then picks the searched taxon and
+    /// shows this search in the BLAST Results tab (GH39). A view of that result already shown takes it. Otherwise the
+    /// sidebar shows its new pick now, as it shows an unchanged pick on a rescan, rather than after its pause.
+    private static func showBlastSearch(_ folder: URL, selectedIn sidebar: SidebarViewController) {
+        guard let split = sidebar.selectionDelegate as? MainSplitViewController,
+              let picked = sidebar.selectedItems().first?.url,
+              ClassifierDatabaseRouter.route(for: picked)?.analysisID == .kraken2 else { return }
+        if split.viewerController.taxonomyViewController?.showSavedBlastSearch(in: folder) == true { return }
+        split.sidebarDidRefreshSelectedItems(sidebar.selectedItems())
+        split.viewerController.taxonomyViewController?.showSavedBlastSearch(in: folder)
     }
 
     /// Asks `select` for the result's own row, then for each folder above it below the project, and stops at the
