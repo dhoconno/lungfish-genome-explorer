@@ -405,7 +405,7 @@ public final class GFF3Writer {
                 start: start,
                 end: end,
                 score: nil,
-                strand: annotation.strand,
+                strand: interval.strand ?? annotation.strand,
                 phase: phase,
                 attributes: intervalAttributes
             )
