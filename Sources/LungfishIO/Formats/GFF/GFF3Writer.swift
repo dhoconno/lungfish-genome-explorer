@@ -337,7 +337,8 @@ public final class GFF3Writer {
         // Add qualifiers
         for (key, qualifier) in annotation.qualifiers {
             // Skip if already set by standard fields, and Lungfish's own keys, which no file leaves the app with
-            if key == "ID" || key == "Name" || key == "Note" || GFF3ExportIdentifiers.internalKeys.contains(key) {
+            if key == "ID" || key == "Name" || key == "Note" || GFF3ExportIdentifiers.internalKeys.contains(key)
+                || key == GenBankReader.rawFeatureTypeQualifierKey || key == GenBankReader.rawLocationQualifierKey {
                 continue
             }
             var value = qualifier.values.joined(separator: ",")
@@ -527,12 +528,10 @@ public struct GFF3ExportIdentifiers: Sendable {
     /// which a merged or cut CDS cannot take from `phaseKey` (BIO ruling on lane 13.65 R1 and R2).
     public static let cdsPhaseKey = "lungfish_cds_phase"
     /// Lungfish's own bookkeeping, which no GFF3 file leaves the app with. Both writers read this list, so a key added
-    /// later is added here once. It holds the `_lf_raw_*` keys that `GenBankReader` keeps, which the GenBank writer
-    /// also leaves out (GFF3-WRITER-LF-RAW-ATTRIBUTES); a type the enum does not list goes to column 3 instead.
-    public static let internalKeys = [
-        rowIDKey, trackIDKey, phaseKey, cdsPhaseKey,
-        GenBankReader.rawFeatureTypeQualifierKey, GenBankReader.rawLocationQualifierKey,
-    ]
+    /// later is added here once. The `_lf_raw_*` keys of `GenBankReader` are not on it: `annotationToFeatures` leaves
+    /// them out of a GFF3 export (GFF3-WRITER-LF-RAW-ATTRIBUTES), and the leaf keeps them, so a bundle merge keeps each
+    /// feature's location text.
+    public static let internalKeys = [rowIDKey, trackIDKey, phaseKey, cdsPhaseKey]
     /// The start of the ID of a row whose stored attributes hold no `ID`.
     public static let rowKeyPrefix = "lungfish-row-"
 
