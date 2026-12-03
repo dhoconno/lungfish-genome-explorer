@@ -467,7 +467,7 @@ public actor EsVirituPipeline {
 
         // Phase 3: Run EsViritu (0.15 -- 0.85)
         let esVirituArgs = effectiveConfig.esVirituArguments()
-        let esVirituCommand = ["EsViritu"] + config.esVirituArguments() // the record names the files read, not the links and temp folder staged for them
+        let esVirituCommand = ["EsViritu"] + esVirituArgs, esVirituReplay: [String]? = needsSymlinks ? ["EsViritu"] + config.esVirituArguments() : nil // as run, and the real paths to replay
 
         logger.info("Running: EsViritu \(esVirituArgs.joined(separator: " "))")
 
@@ -523,7 +523,7 @@ public actor EsVirituPipeline {
                 toolName: "EsViritu",
                 toolVersion: toolVersion,
                 githubReleaseVersion: Self.esVirituGithubReleaseVersion,
-                command: esVirituCommand,
+                command: esVirituCommand, durableReplayArgv: esVirituReplay,
                 inputs: inputRecords,
                 outputs: failureOutputs,
                 exitCode: esVirituResult.exitCode,
@@ -616,7 +616,7 @@ public actor EsVirituPipeline {
             toolName: "EsViritu",
             toolVersion: toolVersion,
             githubReleaseVersion: Self.esVirituGithubReleaseVersion,
-            command: esVirituCommand,
+            command: esVirituCommand, durableReplayArgv: esVirituReplay,
             inputs: inputRecords,
             outputs: outputRecords,
             exitCode: esVirituResult.exitCode,
