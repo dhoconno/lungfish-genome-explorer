@@ -65,6 +65,11 @@ final class AffectedResultsX32BlastFolderTests: XCTestCase {
         XCTAssertTrue(shown(in: result).contains("BLAST-ESVIRITU-FIRST-WORD"))
     }
 
+    func testABlastFolderInASampleFolderOfABatchKeepsTheRow() throws {
+        try makeVerificationsFolder(in: result.appendingPathComponent("S1", isDirectory: true))
+        XCTAssertTrue(shown(in: result).contains("BLAST-ESVIRITU-FIRST-WORD"), "a batch keeps each sample's verdicts in its folder")
+    }
+
     func testTheCallWithNoFolderKeepsTheRow() {
         XCTAssertTrue(AffectedResults.rows(for: record, kind: .taxTriage).map(\.backlogID).contains("BLAST-ESVIRITU-FIRST-WORD"))
     }
