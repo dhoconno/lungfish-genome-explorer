@@ -193,7 +193,8 @@ extension AnnotationTableDrawerView {
         // so the words name each track whose database is missing or cannot be read.
         // DRAWER-QUERIES-SKIP-LOST-HANDLE. The drawer's queries skip a database that no longer opens, so a track lost after
         // the index was built is named after the tracks the index left out.
-        let lost = searchIndex.map { annotationQueryContext(for: $0).unreadableTracks() } ?? []
+        let lost = invocation.tab == AnnotationTableExport.Tab.annotations.rawValue
+            ? (searchIndex.map { annotationQueryContext(for: $0).unreadableTracks() } ?? []) : []
         let leftOut = Self.tableExportLeftOut(
             tab: invocation.tab, indexLeftOut: searchIndex?.leftOutAnnotationTracks, lostSinceOpen: lost
         )
