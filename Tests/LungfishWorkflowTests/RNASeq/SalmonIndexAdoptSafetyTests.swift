@@ -5,6 +5,7 @@
 import Darwin
 import XCTest
 import LungfishCore
+import LungfishTestSupport
 @testable import LungfishWorkflow
 
 /// Each full flush of a held stage, with whether the stage's `uses/` folder was there when it was issued.
@@ -47,5 +48,37 @@ extension SalmonIndexCacheTests {
         XCTAssertTrue(
             flushes.all.contains { $0.usesThere },
             "no flush of the stage came after its uses folder was made. The flushes were \(flushes.all.map { "uses there \($0.usesThere)" })")
+    }
+
+    // MARK: - SALMON-ADOPT-NO-KEY-LOCK
+
+    /// A build takes the exclusive lock of its key and waits for a holder, so two builds of one key never run together. An adopt
+    /// of the same key took none. The test holds the lock, starts an adopt and lets go once the adopt says that it waits.
+    func testAnAdoptWaitsWhileTheKeyLockIsHeldAndAdoptsOnceItIsLetGo() async throws {
+        let (archive, served, set) = try await servedArchive()
+        let key = SalmonIndexKey(setID: set.manifest.id, salmonVersion: "2.11.0", k: 31, decoys: .genome)
+        try startCapturingStandardError()
+        defer { stopCapturingStandardError() }
+
+        let unlock = try await cache().lockKey(key)
+        let adopter = cache()
+        let adopting = Task {
+            try await adopter.adopt(archive: archive, served: served, argv: ["lungfish-cli", "rnaseq", "install-reference"])
+        }
+        let line = "Another Lungfish run is building the salmon index salmon-2.11.0-k31-genome-decoys of set \(set.manifest.id). "
+            + "Waiting for it to finish, then using its index."
+        // An adopt that ignores the lock publishes while it is held, which ends this wait too.
+        _ = await waitUntil(budget: .standard) {
+            self.capturedStandardError().contains(line) || (try? adopter.published(key)) != nil
+        }
+        let heard = capturedStandardError()
+        let publishedWhileHeld = (try? adopter.published(key)) != nil
+        unlock()
+        let outcome = try await adopting.value
+
+        XCTAssertTrue(heard.contains(line), "the adopt says that it waits. Standard error held \(heard)")
+        XCTAssertFalse(publishedWhileHeld, "nothing is published while another run holds the key")
+        XCTAssertFalse(outcome.reused, "the adopt publishes the index once the lock is let go")
+        XCTAssertEqual(try entries(setFolder(set.manifest.id)), [outcome.url.lastPathComponent], "no stage and no lock file is left")
     }
 }
