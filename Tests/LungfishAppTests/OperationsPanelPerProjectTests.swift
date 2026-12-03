@@ -138,4 +138,66 @@ final class OperationsPanelPerProjectTests: XCTestCase {
         XCTAssertEqual(panel.selectedItem?.id, idA, "Updating and finishing B's row leaves A's selection")
         XCTAssertFalse(try gh37PanelRowIDs(panel).contains(idB))
     }
+
+    private func clearCompletedButton(in controller: OperationsPanelController) throws -> NSButton {
+        func find(_ view: NSView) -> NSButton? {
+            if let button = view as? NSButton, button.accessibilityIdentifier() == "operations-clear-completed-button" {
+                return button
+            }
+            return view.subviews.lazy.compactMap(find).first
+        }
+        return try XCTUnwrap(find(try XCTUnwrap(controller.window?.contentView)))
+    }
+
+    /// GH37-PANEL-CLEAR. Clear Completed in A's panel clears A's finished row and the finished install row it lists, and
+    /// leaves B's finished row.
+    func testClearCompletedInAsPanelLeavesBsFinishedRow() throws {
+        let shared = OperationCenter.shared
+        let urlA = URL(fileURLWithPath: "/tmp/gh37-clear/A.lungfish")
+        let urlB = URL(fileURLWithPath: "/tmp/gh37-clear/B.lungfish")
+        let idA = shared.begin(title: "GH37 clear row of project A", detail: "", operationType: .download, cliCommand: nil,
+                               routeContext: OperationRouteContext(projectURL: urlA, windowStateScopeID: nil)).rowID
+        let idB = shared.begin(title: "GH37 clear row of project B", detail: "", operationType: .download, cliCommand: nil,
+                               routeContext: OperationRouteContext(projectURL: urlB, windowStateScopeID: nil)).rowID
+        let idInstall = shared.begin(title: "GH37 clear install row", detail: "", operationType: .download,
+                                     cliCommand: nil).rowID
+        for id in [idA, idB, idInstall] { shared.complete(id: id, detail: "done", finishedAt: Date()) }
+        defer { for id in [idA, idB, idInstall] { shared.clearItem(id: id) } }
+
+        let controller = OperationsPanelController(scope: OperationsPanelScope(projectURL: urlA))
+        try clearCompletedButton(in: controller).performClick(nil)
+
+        let kept = Set(shared.items.map(\.id))
+        XCTAssertTrue(kept.contains(idB), "Clear Completed in A's panel leaves B's finished row")
+        XCTAssertFalse(kept.contains(idA), "Clear Completed in A's panel clears A's finished row")
+        XCTAssertFalse(kept.contains(idInstall), "Clear Completed in A's panel clears the finished install row it lists")
+    }
+
+    /// GH37-PANEL-CLEAR. Operations > Clear Completed Operations acts on the project window in front: it is on when that
+    /// window's panel lists a finished row, and it clears only the rows that panel lists.
+    func testClearCompletedOperationsMenuClearsOnlyTheFrontProjectWindowsRows() throws {
+        _ = NSApplication.shared
+        let delegate = makeAppDelegateWithTemporaryState()
+        let root = try makeRoot()
+        let windowB = try makeProjectWindow(named: "B", in: root, delegate: delegate)
+        let windowA = try makeProjectWindow(named: "A", in: root, delegate: delegate)
+        windowA.window?.makeKeyAndOrderFront(nil)
+        delegate.mainWindowController = windowA
+        let shared = OperationCenter.shared
+        let idB = shared.begin(title: "GH37 menu clear row of project B", detail: "", operationType: .download,
+                               cliCommand: nil, routeContext: delegate.currentOperationRouteContext(for: windowB)).rowID
+        let idA = shared.begin(title: "GH37 menu clear row of project A", detail: "", operationType: .download,
+                               cliCommand: nil, routeContext: delegate.currentOperationRouteContext(for: windowA)).rowID
+        for id in [idA, idB] { shared.complete(id: id, detail: "done", finishedAt: Date()) }
+        defer { for id in [idA, idB] { shared.clearItem(id: id) } }
+
+        let menuItem = NSMenuItem(title: "Clear Completed Operations",
+                                  action: #selector(AppDelegate.clearCompletedOperations(_:)), keyEquivalent: "")
+        XCTAssertTrue(delegate.validateMenuItem(menuItem), "A's window lists a finished row, so the item is on")
+        delegate.clearCompletedOperations(menuItem)
+
+        let kept = Set(shared.items.map(\.id))
+        XCTAssertFalse(kept.contains(idA), "Clear Completed Operations from A's window clears A's finished row")
+        XCTAssertTrue(kept.contains(idB), "Clear Completed Operations from A's window leaves B's finished row")
+    }
 }
