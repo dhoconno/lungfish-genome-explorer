@@ -3,11 +3,12 @@
 // SPDX-License-Identifier: MIT
 //
 // Edit > Copy on a count table or the quality table puts each selected row on the general pasteboard, one line a row
-// and its cells joined by tabs, as the table shows them. The test keeps the pasteboard's whole contents and puts them
-// back when it ends.
+// and its cells joined by tabs, as the table shows them. A result that `rnaseq quality` refuses starts the text with the
+// refusal that the count tables show. The test keeps the pasteboard's whole contents and puts them back when it ends.
 
 import AppKit
 import LungfishTestSupport
+import LungfishWorkflow
 import XCTest
 @testable import LungfishRNASeqUI
 
@@ -78,5 +79,33 @@ final class RNASeqBulkCopyTests: XCTestCase {
         }.joined(separator: "\t")
         XCTAssertEqual(NSPasteboard.general.string(forType: .string), expected)
         XCTAssertEqual(expected.components(separatedBy: "\t").first, "S2")
+    }
+
+    /// RNASEQ-BULK-COPY-NO-REFUSAL-WORD. A result that `rnaseq quality` refuses shows the refusal over each count table, so the
+    /// copy starts with that line and numbers pasted into a sheet keep the notice.
+    @MainActor
+    func testCopyFromARefusedResultStartsWithTheRefusalLine() async throws {
+        let saved = savedPasteboard()
+        defer { restorePasteboard(saved) }
+        let url = try RNASeqBulkFixtures.writeNamed(into: root)
+        guard case .loaded(let result) = RNASeqResultSurface.read(url) else { return XCTFail("the fixture did not load") }
+        let counts = url.appendingPathComponent("counts/genes.counts.tsv")
+        try (try String(contentsOf: counts, encoding: .utf8) + "\n").write(to: counts, atomically: true, encoding: .utf8)
+        let controller = RNASeqBulkViewController(model: RNASeqBulkModel())
+        controller.configure(result: result, bundleURL: url)
+        controller.view.frame = NSRect(x: 0, y: 0, width: 900, height: 700)
+        await controller.model.qualityRead()
+        controller.reloadFromModel()
+        let words = RNASeqQualityRefusal.checksumsDiffer(name: "named.lungfishrnaseq", files: ["counts/genes.counts.tsv"]).localizedDescription
+        XCTAssertEqual(controller.model.quality, .failed(words), "the changed file is refused")
+
+        let table = controller.countTables[0]
+        func shown(_ row: Int) -> String {
+            (0..<table.numberOfColumns).map { controller.shownText(tableTag: table.tag, column: $0, row: row) }.joined(separator: "\t")
+        }
+        table.selectRowIndexes(IndexSet([0, 2]), byExtendingSelection: false)
+        NSPasteboard.general.clearContents()
+        XCTAssertTrue(controller.tryToPerform(#selector(NSText.copy(_:)), with: nil), "the bulk view has no copy action")
+        XCTAssertEqual(NSPasteboard.general.string(forType: .string), words + "\n" + shown(0) + "\n" + shown(2))
     }
 }
