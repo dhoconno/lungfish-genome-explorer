@@ -353,9 +353,10 @@ final class ProvenanceInspectorAffectedTests: XCTestCase {
         XCTAssertEqual(olderRows(stable.shown), [try words("VIRALRECON-LINEAGE-PREFIX"), readOrder, singleEnd])
         XCTAssertEqual(olderRowIDs(stable.posted?.map(\.backlogID)),
                        ["VIRALRECON-LINEAGE-PREFIX", "VIRALRECON-READ-ORDER", "VIRALRECON-SE-ADAPTER-GUESS"])
-        // 5500 is a build of 2026.9.53, after the all-samples fix (to 5442) and before the prefix defect (from 5524).
+        // 5500 is a candidate of 2026.9.53 packaged before 8739d18dd (build 5524), which ended the all-samples row and brought in
+        // the prefix defect, so it shows the all-samples row (AFFECTED-TABLE-BUILD-GAPS).
         let older = shownAndPosted(item(.analysisResult, at: folder), record("Viral Recon", app: "Lungfish 2026.9.53 (5500)"))
-        XCTAssertEqual(olderRows(older.shown), [readOrder, singleEnd])
+        XCTAssertEqual(olderRows(older.shown), [try words("VIRALRECON-LINEAGE-ALL-SAMPLES"), readOrder, singleEnd])
     }
 
     func testAnIVarTrackShowsTheCodonMergeRowAndAnotherCallerNothing() throws {
