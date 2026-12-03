@@ -161,10 +161,10 @@ final class RunPlanUMICheckTests: XCTestCase {
     }
 
     /// UMI-CHECK-DECOMPRESSOR-BY-NAME, X6-2 review SF1: the executor alone gives a check the path of its decompressor, so a value
-    /// of `LUNGFISH_UMI_DECOMPRESSOR` that a plan's step names is dropped. The plan pins `pigz` at a build the image lacks and the
-    /// `gzip` it lists, and sets the variable in the check's environment to an absolute stand-in that appends `decoy` to
-    /// `logs/pigz.used`. The manifest lists no pin of the check's `pigz`, so the executor gives the check no path of its own, and
-    /// the plan's value reached the check, which started a program the manifest does not list.
+    /// of ``PlanRunner/decompressorVariable`` that a plan's step names is dropped. The plan pins `pigz` at a build the image
+    /// lacks and the `gzip` it lists, and sets the variable in the check's environment to an absolute stand-in that appends
+    /// `decoy` to `logs/pigz.used`. The manifest lists no pin of the check's `pigz`, so the executor gives the check no path of
+    /// its own, and the plan's value reached the check, which started a program the manifest does not list.
     func testAPlanStepCannotNameTheCheckDecompressor() throws {
         var folder = try folder(read1: Self.reads(exact: 950, near: 0), gzip: true)
         let gzip = try folder.fixture.addTool("gzip", "exec /usr/bin/gzip \"$@\"")
@@ -174,12 +174,12 @@ final class RunPlanUMICheckTests: XCTestCase {
         let absent = PlanToolPin(id: "pigz", version: "1.0", build: "zz")
         let run = try run(
             folder, pins: [absent, gzip, folder.tools[1]],
-            checkEnvironment: [PlanEnvironmentVariable(name: "LUNGFISH_UMI_DECOMPRESSOR", value: decoy)])
+            checkEnvironment: [PlanEnvironmentVariable(name: PlanRunner.decompressorVariable, value: decoy)])
         let record = try XCTUnwrap(run.record, run.stderr)
         let started = folder.fixture.text("logs/pigz.used").split(separator: "\n").map(String.init)
         XCTAssertFalse(started.contains("decoy"), "the check started the program the plan's step named: \(started)")
         let step = try XCTUnwrap(record.steps.first { $0.id == "umi-layout-check" }, record.reason ?? run.stderr)
-        XCTAssertFalse(step.environmentNames.contains("LUNGFISH_UMI_DECOMPRESSOR"), "\(step.environmentNames)")
+        XCTAssertFalse(step.environmentNames.contains(PlanRunner.decompressorVariable), "\(step.environmentNames)")
     }
 
     /// A warning exits 0, and it shows from the `home` file and not only from standard error.
