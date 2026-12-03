@@ -436,13 +436,20 @@ final class SidebarItemActionAccessibilityTests: XCTestCase {
         let childRow = sidebar.outlineView.selectedRow
         sidebar.outlineView.selectRowIndexes(IndexSet([folderRow, childRow]), byExtendingSelection: false)
 
-        pasteboard.clearContents()
-        sidebar.copySelectedSidebarItemName(nil)
+        // The sidebar rescans off the main thread and a pasteboard is read through the pasteboard server, so a
+        // loaded Mac can answer late. The test names the two rows it selected, then waits for the copy to reach
+        // its own pasteboard (the change count moves past the clear) with the run loop turning, and reads it then.
+        let names = [folderURL.lastPathComponent, fastaURL.lastPathComponent]
+        XCTAssertEqual(sidebar.selectedItems().map(\.title), names, "both rows are selected before the copy")
 
-        XCTAssertEqual(
-            pasteboard.string(forType: .string),
-            [folderURL.lastPathComponent, fastaURL.lastPathComponent].joined(separator: "\n")
-        )
+        pasteboard.clearContents()
+        let cleared = pasteboard.changeCount
+        sidebar.copySelectedSidebarItemName(nil)
+        waitUntilOnRunLoop(budget: .lookup) {
+            pasteboard.changeCount != cleared && pasteboard.string(forType: .string) != nil
+        }
+
+        XCTAssertEqual(pasteboard.string(forType: .string), names.joined(separator: "\n"))
     }
 
     func testSectionHeadersOfferNoCopyName() throws {
