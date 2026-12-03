@@ -165,6 +165,43 @@ final class OperationResultNavigationKraken2BlastTests: XCTestCase {
         await assertShowsSearch(record, taxId: 9606)
     }
 
+    /// Row GH39-OLDER-SEARCH-STAYS-REACHABLE (pin). Two searches on two taxa of one result, the second begun before the
+    /// first completes. The pane drops the first, since its run is no longer current, and each row's Results still opens
+    /// its own search.
+    func testTwoSearchesOnTwoTaxaEachOpenTheirOwnFromResults() async throws {
+        let virus = 2_697_049
+        let result = try makeKraken2Result(
+            named: "kraken2-2026-10-23T10-00-00", in: kraken2.deletingLastPathComponent(),
+            taxa: [(9606, "Homo sapiens"), (virus, "Severe acute respiratory syndrome coronavirus 2")]
+        )
+        await controller.sidebarController.reloadFromFilesystemAsync(notifyUnchangedSelectionRefresh: false)?.value
+        let view = try await showResult(result)
+        let human = try XCTUnwrap(taxonNode(9606, in: view))
+        let other = try XCTUnwrap(taxonNode(virus, in: view))
+
+        let first = ViewerViewController.beginKraken2BlastVerificationOperation(taxonName: human.name, cliCommand: nil) { _ in }
+        rows.append(first.rowID)
+        let firstRun = view.beginBlastVerification(for: human)
+        let second = ViewerViewController.beginKraken2BlastVerificationOperation(taxonName: other.name, cliCommand: nil) { _ in }
+        rows.append(second.rowID)
+        let secondRun = view.beginBlastVerification(for: other)
+
+        let firstRecord = try saveSearch(in: result, rid: "FIRST", taxId: 9606, age: 60)
+        XCTAssertTrue(OperationCenter.shared.complete(id: first.rowID, detail: "", outputURLs: [firstRecord.deletingLastPathComponent()]))
+        view.showBlastResults(try BlastSubmissionRecord.load(firstRecord).result, recordURL: firstRecord, runID: firstRun)
+        XCTAssertNil(view.testBlastResultsTab?.currentRecordURL, "the pane drops the first search, whose run is no longer current")
+        let secondRecord = try saveSearch(in: result, rid: "SECOND", taxId: virus, age: 0)
+        XCTAssertTrue(OperationCenter.shared.complete(id: second.rowID, detail: "", outputURLs: [secondRecord.deletingLastPathComponent()]))
+        view.showBlastResults(try BlastSubmissionRecord.load(secondRecord).result, recordURL: secondRecord, runID: secondRun)
+
+        for (id, record, taxId) in [(first.rowID, firstRecord, 9606), (second.rowID, secondRecord, virus)] {
+            let item = try XCTUnwrap(OperationCenter.shared.items.first { $0.id == id })
+            let selected = await OperationResultNavigation.selectResult(of: item, in: controller.sidebarController)
+            XCTAssertTrue(selected)
+            await assertShowsSearch(record, taxId: taxId)
+        }
+    }
+
     // MARK: - GH39 helpers
 
     private let sample = "SRR12486983"
@@ -253,8 +290,8 @@ final class OperationResultNavigationKraken2BlastTests: XCTestCase {
     // MARK: - Fixtures
 
     /// The routing fixture's Kraken 2 database, the analysis metadata and the classification sidecar, the files of a
-    /// Kraken 2 result folder in `Analyses/`. `taxa` gives the database those top-level taxa of the one sample in place
-    /// of the fixture's.
+    /// Kraken 2 result folder in `Analyses/`. `taxa` gives the database those taxa of the one sample, each under a root
+    /// row as a report nests them, in place of the fixture's.
     private func makeKraken2Result(named name: String, in analyses: URL, taxa: [(Int, String)]? = nil) throws -> URL {
         let result = try RoutingSafetyNetFixtures.kraken2Result(named: name, in: analyses, samples: ["SRR12486983"])
         if let taxa {
@@ -262,11 +299,14 @@ final class OperationResultNavigationKraken2BlastTests: XCTestCase {
             try FileManager.default.removeItem(at: database)
             _ = try Kraken2Database.create(
                 at: database,
-                rows: taxa.map { taxon in
+                rows: [Kraken2ClassificationRow(
+                    sample: "SRR12486983", taxonName: "root", taxId: 1, rank: "R", rankDisplayName: "Root",
+                    readsDirect: 0, readsClade: 200, percentage: 100.0, parentTaxId: nil, depth: 0, fractionDirect: 0.0
+                )] + taxa.map { taxon in
                     Kraken2ClassificationRow(
                         sample: "SRR12486983", taxonName: taxon.1, taxId: taxon.0, rank: "S",
-                        rankDisplayName: "Species", readsDirect: 50, readsClade: 100, percentage: 1.0,
-                        parentTaxId: nil, depth: 0, fractionDirect: 0.0
+                        rankDisplayName: "Species", readsDirect: 100, readsClade: 100, percentage: 50.0,
+                        parentTaxId: 1, depth: 1, fractionDirect: 1.0
                     )
                 },
                 metadata: ["tool": "kraken2"]
