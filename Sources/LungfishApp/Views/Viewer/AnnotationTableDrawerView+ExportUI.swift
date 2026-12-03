@@ -207,9 +207,29 @@ extension AnnotationTableDrawerView {
         ) else { return }
         Task { @MainActor [weak self] in
             if case .completed = await begun.task.value {
-                self?.queryProgressLabel.stringValue = words
+                self?.showExportCompletionWords(words, namesLeftOutTracks: !leftOut.isEmpty)
             }
         }
+    }
+
+    /// The export's closing words on the drawer's label. The label is the one a variant query shows its progress on. It is
+    /// hidden unless a query runs and it clips to one line, so the sentence about the tracks left out, 239 characters for
+    /// one track, showed only in the Operations row (DRAWER-LEFTOUT-LABEL-HIDDEN-NO-WRAP). When a track was left out the
+    /// label shows, wraps at the width of the table and stays until the next variant query replaces the words and ends,
+    /// or until an export that left out no track. The plain "Exported N rows" words stay on the row alone.
+    private func showExportCompletionWords(_ words: String, namesLeftOutTracks: Bool) {
+        queryProgressLabel.stringValue = words
+        guard namesLeftOutTracks else {
+            if !isVariantQuerying { queryProgressLabel.isHidden = true }
+            return
+        }
+        queryProgressLabel.cell?.wraps = true
+        queryProgressLabel.lineBreakMode = .byWordWrapping
+        queryProgressLabel.maximumNumberOfLines = 0
+        queryProgressLabel.preferredMaxLayoutWidth = max(0, min(520, scrollView.frame.width - 40))
+        queryProgressLabel.drawsBackground = true
+        queryProgressLabel.backgroundColor = .windowBackgroundColor
+        queryProgressLabel.isHidden = false
     }
 
     /// The tracks a table export's words name. Only the annotations tab reads the index, which holds only the
