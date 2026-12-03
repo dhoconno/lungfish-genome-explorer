@@ -246,6 +246,11 @@ final class VariantEditKeepsBundleRecordTests: XCTestCase {
         let record = try recordOf(fixture.bundleURL)
         assertJoined(record, onto: standing, editWords: [])
         XCTAssertEqual(AffectedResults.kind(of: record), .sequenceExtractionBundle, "the Inspector still names the extraction kind")
+        guard case .integer(let updated)? = record.steps.last?.resolvedOptions["totalUpdated"] else {
+            return XCTFail("the joined step carries the count of updated samples")
+        }
+        XCTAssertEqual(updated, 2)
+        XCTAssertEqual(record.steps.last?.resolvedOptions["format"]?.stringValue, "tsv")
     }
 
     func testAJoinedDeletionCarriesItsScopeAndCountInItsStep() throws {
