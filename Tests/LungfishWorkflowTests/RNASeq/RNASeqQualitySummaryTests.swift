@@ -216,7 +216,7 @@ final class RNASeqQualitySummaryTests: RNASeqExportTestCase {
                 + "at least one sample of the result, with CPM on each sample's sum over those features")
         XCTAssertEqual(
             facts["filter"],
-            "The genes kept depend on every sample of the result, so the r of two samples changes when the result holds other samples")
+            "The genes kept depend on every sample of the result, so the r of two samples can change when the result holds other samples")
     }
 
     /// A gene of 0 in every sample adds only a point at the origin, so it leaves the correlation. G1 counts 0 in the one
