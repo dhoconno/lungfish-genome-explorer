@@ -500,7 +500,7 @@ final class ExecutorPlanBatchSchemaTwoTests: XCTestCase {
     /// PLAN-BATCH-SAME-SAMPLE-NAME-TWICE. Two rows with one sample name took the folders `S` and `S-2` while both plans kept the
     /// sample name `S`, and the adopt then refused the pair after both jobs had run (`ImportFastqBatchAdoptTests` pins that).
     /// The folder names, the writer and the dry run refuse the repeat first, in words that name every row with the name, and
-    /// no folder is written. Two names that one folder name would hold are two samples, so they still take a suffix.
+    /// no folder is written. Names that make one bundle are refused too (`testNamesThatMakeOneBundleAreRefusedLikeEqualNames`).
     func testTwoRowsWithOneSampleNameAreRefusedBeforeAnythingIsWritten() throws {
         func refusal(_ rows: String, _ which: String) -> ExecutorPlanError {
             ExecutorPlanError(field: "sample.sampleName", reason: "Rows \(rows) \(which) name the sample S. Each sample needs a name of its own, since its result becomes a bundle with that name, so rename all but one of them.")
@@ -524,7 +524,22 @@ final class ExecutorPlanBatchSchemaTwoTests: XCTestCase {
         XCTAssertThrowsError(try ExecutorPlanBatchWriter.dryRun(twice, image: image, layout: layout)) {
             XCTAssertEqual($0 as? ExecutorPlanError, refusal("1 and 2", "both"))
         }
-        XCTAssertEqual(try ExecutorPlanBatchWriter.folderNames(forSamples: ["A B", "A_B"]), ["A_B", "A_B-2"], "two names, two samples")
+    }
+
+    /// PLAN-BATCH-SAME-SAMPLE-NAME-TWICE, X6-4 review SF1. The adopt makes one bundle for each sample's sanitized name and takes
+    /// capital letters for the same letter (`ImportFastqBatchAdoptTests.testBatchAdoptRefusesTwoSampleNamesThatMakeOneBundle`), so
+    /// names that make one bundle are refused like equal names, in words that name every spelling and the rows that hold them.
+    func testNamesThatMakeOneBundleAreRefusedLikeEqualNames() throws {
+        func refusal(_ rows: String, _ names: String) -> ExecutorPlanError {
+            ExecutorPlanError(field: "sample.sampleName", reason: "Rows \(rows) name the samples \(names). Their results would make one bundle, since a bundle's name ignores capital letters and takes an underscore for a space or a symbol. Each sample needs a name of its own, so rename all but one of them.")
+        }
+        XCTAssertThrowsError(try ExecutorPlanBatchWriter.folderNames(forSamples: ["S", "T", "s"])) {
+            XCTAssertEqual($0 as? ExecutorPlanError, refusal("1 and 3", "S and s"))
+        }
+        XCTAssertThrowsError(try ExecutorPlanBatchWriter.folderNames(forSamples: ["A B", "A_B"])) {
+            XCTAssertEqual($0 as? ExecutorPlanError, refusal("1 and 2", "A B and A_B"))
+        }
+        XCTAssertEqual(try ExecutorPlanBatchWriter.folderNames(forSamples: ["S", "T"]), ["S", "T"])
     }
 
     /// EXECUTOR-BATCH-MISSING-REFERENCE-WORDS. A reference file that is gone, or that the person cannot read, gave Foundation's own
