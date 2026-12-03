@@ -110,7 +110,8 @@ final class SequenceExtractionTrackCopyFailureTests: XCTestCase {
     func extractWholeContig(
         keeping tracks: [SequenceExtractionSourceAnnotationTrack] = [],
         keepingVariants variants: [SequenceExtractionSourceVariantTrack] = [],
-        joined: Bool = false
+        joined: Bool = false,
+        outside: [AnnotationDatabase.LeftOutTrack] = []
     ) async throws -> (url: URL, leftOut: [AnnotationDatabase.LeftOutTrack]) {
         let output = root.appendingPathComponent("out", isDirectory: true)
         try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
@@ -125,6 +126,7 @@ final class SequenceExtractionTrackCopyFailureTests: XCTestCase {
             sourceBundleChromosomes: [Self.chromosome],
             sourceAnnotationTracks: tracks,
             sourceVariantTracks: variants,
+            outsideSourceTracks: outside,
             isConcatenated: joined,
             commandContext: SequenceExtractionBundleCommandContext(
                 workflowName: "fixture", toolName: "fixture", argv: ["fixture"],
