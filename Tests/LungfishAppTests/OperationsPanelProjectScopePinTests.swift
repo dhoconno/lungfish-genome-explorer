@@ -62,10 +62,12 @@ final class OperationsPanelProjectScopePinTests: XCTestCase {
         XCTAssertEqual(panelOfNoProject.count, shared.items.count, "The panel with no project lists every row")
     }
 
-    /// GH37-TRIM-PIN. `trimCompletedItemsIfNeeded` keeps 20 rows, running
-    /// first (`OperationCenter.swift:1100-1111`). Twenty-one finished items
-    /// drop the oldest with no row, log line or words. The only trace is the
-    /// panel's `.removed(ids:)` change, which deletes its row.
+    /// GH37-TRIM-PIN, moved by GH37-TRIM-PER-PROJECT. The trim keeps every
+    /// running row and each project's 20 newest finished rows
+    /// (`OperationCenter+TrimPolicy.swift`). Starting a 21st row drops nothing;
+    /// finishing it drops the oldest finished row with no row, log line or
+    /// words. The only trace is the panel's `.removed(ids:)` change at that
+    /// completion, which deletes its row, so no stale row is left.
     func testTwentyFirstFinishedItemDropsTheOldestWithNoTrace() {
         let center = OperationCenter()
         let box = ChangeBox()
@@ -85,6 +87,10 @@ final class OperationsPanelProjectScopePinTests: XCTestCase {
 
         let newest = center.begin(title: "GH37 trim 20", detail: "", operationType: .download,
                                   startedAt: start, cliCommand: nil).rowID
+        XCTAssertEqual(center.items.count, 21, "A running row pushes no finished row out")
+        XCTAssertTrue(box.changes.allSatisfy {
+            if case .removed = $0 { return false } else { return true }
+        }, "Starting the 21st row removes nothing")
         center.complete(id: newest, detail: "done", finishedAt: start.addingTimeInterval(21))
 
         XCTAssertEqual(center.items.count, 20)

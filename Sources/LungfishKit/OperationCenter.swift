@@ -991,7 +991,7 @@ public final class OperationCenter: ObservableObject {
         } else {
             unlockBundle(for: id)
         }
-        _ = trimCompletedItemsIfNeeded()
+        notifyRemovedItems(trimCompletedItemsIfNeeded())
         publishTerminalChange(id: id, previousOrder: previousOrder)
         if state == .completed, !bundleURLs.isEmpty {
             if let onBundleReadyWithContext {
@@ -1098,14 +1098,8 @@ public final class OperationCenter: ObservableObject {
     }
 
     private func trimCompletedItemsIfNeeded() -> [UUID] {
-        let keepLimit = 20
         let previousIDs = Set(items.map(\.id))
-        let running = items.filter { !$0.state.hasEnded }
-        let finished = items
-            .filter { $0.state.hasEnded }
-            .sorted { ($0.finishedAt ?? .distantPast) > ($1.finishedAt ?? .distantPast) }
-
-        items = running + Array(finished.prefix(max(0, keepLimit - running.count)))
+        items = Self.trimmedItems(items) // OperationCenter+TrimPolicy.swift
         let currentIDs = Set(items.map(\.id))
         return previousIDs.subtracting(currentIDs).map { $0 }
     }
