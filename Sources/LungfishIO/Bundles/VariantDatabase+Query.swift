@@ -290,7 +290,7 @@ extension VariantDatabase {
 
         // Fall back to legacy high-impact JOIN for sole IMPACT=HIGH filter when no token cache.
         let useHighImpactJoin = tokenJoins.isEmpty && isHighImpactOnlyFilter(infoFilters)
-        let effectiveInfoFilters = useHighImpactJoin ? [] : supersededFilters.filterInfoFilters(infoFilters)
+        let effectiveInfoFilters = useHighImpactJoin ? [] : supersededFilters.filterInfoFilters(infoFilters, in: self)
 
         let useQualifiedCols = !tokenJoins.isEmpty || useHighImpactJoin
         let selectCols = useQualifiedCols
@@ -388,7 +388,7 @@ extension VariantDatabase {
             }
         }
         let useHighImpactJoin = tokenJoins.isEmpty && isHighImpactOnlyFilter(infoFilters)
-        let effectiveInfoFilters = useHighImpactJoin ? [] : supersededFilters.filterInfoFilters(infoFilters)
+        let effectiveInfoFilters = useHighImpactJoin ? [] : supersededFilters.filterInfoFilters(infoFilters, in: self)
         let useQualifiedColumns = !tokenJoins.isEmpty || useHighImpactJoin
         let selectColumns = useQualifiedColumns
             ? "variants.id, variants.chromosome, variants.position, variants.end_pos, variants.variant_id, variants.ref, variants.alt, variants.variant_type, variants.quality, variants.filter, variants.info, variants.sample_count"
@@ -451,40 +451,39 @@ extension VariantDatabase {
     /// Tracks which WHERE clauses are superseded by pre-materialized token JOINs.
     struct SupersededFilters {
         var typesSuperseded = false
-        var supersededInfoKeys: Set<String> = []
+        /// The filter each ready token table serves, as `SmartFilterTokens` emits it: the keys it may name, its op and its
+        /// value. A filter typed or set on a column on the same key keeps its WHERE clause (X3-3 review B1).
+        var tokenFilters: [(keys: Set<String>, op: InfoFilter.ComparisonOp, value: String)] = []
 
         mutating func add(_ tokenName: String) {
             switch tokenName {
             case "passOnly", "qualityGE30":
                 break
             case "snv", "indel": typesSuperseded = true
-            case "depthGE10": supersededInfoKeys.insert("DP")
+            case "depthGE10": tokenFilters.append((["DP"], .gte, "10"))
             case "rareVariant":
-                for key in ["AF", "af", "gnomAD_AF", "ExAC_AF", "1000G_AF", "MAX_AF", "gnomADe_AF", "gnomADg_AF"] {
-                    supersededInfoKeys.insert(key)
-                }
+                tokenFilters.append((["AF", "af", "gnomAD_AF", "ExAC_AF", "1000G_AF", "MAX_AF", "gnomADe_AF", "gnomADg_AF"], .lt, "0.01"))
             case "highImpact":
-                for key in ["IMPACT", "impact", "ANN_IMPACT", "CSQ_IMPACT"] {
-                    supersededInfoKeys.insert(key)
-                }
-            case "highImpactBiological":
-                for key in ["IMPACT", "impact", "ANN_IMPACT", "CSQ_IMPACT"] {
-                    supersededInfoKeys.insert(key)
-                }
-                for key in VariantDatabase.impactConsequenceInfoKeys {
-                    supersededInfoKeys.insert(key)
-                }
+                tokenFilters.append((["IMPACT", "impact", "ANN_IMPACT", "CSQ_IMPACT"], .eq, "HIGH"))
             case "clinvarPathogenic":
-                for key in ["CLNSIG", "ClinVar_SIG", "clinvar_sig", "CLNDN"] {
-                    supersededInfoKeys.insert(key)
-                }
-            default: break
+                tokenFilters.append((["CLNSIG", "ClinVar_SIG", "clinvar_sig", "CLNDN"], .like, "athogenic"))
+            default: break  // `highImpactBiological` also holds consequence terms, so it serves no impact filter.
             }
         }
 
-        /// Removes InfoFilters that are already handled by token JOINs.
-        func filterInfoFilters(_ filters: [InfoFilter]) -> [InfoFilter] {
-            filters.filter { !supersededInfoKeys.contains($0.key) }
+        /// Removes the InfoFilters a token JOIN already applies and keeps every other filter.
+        func filterInfoFilters(_ filters: [InfoFilter], in database: VariantDatabase) -> [InfoFilter] {
+            var storedImpactKeys: Set<String>?
+            return filters.filter { filter in
+                guard let served = tokenFilters.first(where: {
+                    $0.keys.contains(filter.key) && $0.op == filter.op && $0.value == filter.value
+                }) else { return true }
+                guard served.value == "HIGH" else { return !filter.alsoKeys.isEmpty }
+                // `_high_impact` holds the variants of every impact key the file stores, so it serves only a filter that
+                // names each of them.
+                if storedImpactKeys == nil { storedImpactKeys = database.storedImpactKeys() }
+                return !(storedImpactKeys ?? []).isSubset(of: Set(([filter.key] + filter.alsoKeys).map { $0.uppercased() }))
+            }
         }
     }
 
@@ -511,7 +510,7 @@ extension VariantDatabase {
         }
 
         let useHighImpactJoin = tokenJoins.isEmpty && isHighImpactOnlyFilter(infoFilters)
-        let effectiveInfoFilters = useHighImpactJoin ? [] : supersededFilters.filterInfoFilters(infoFilters)
+        let effectiveInfoFilters = useHighImpactJoin ? [] : supersededFilters.filterInfoFilters(infoFilters, in: self)
 
         var sql = "SELECT COUNT(*) FROM variants"
         for join in tokenJoins { sql += " \(join)" }
@@ -610,7 +609,7 @@ extension VariantDatabase {
         }
 
         let useHighImpactJoin = tokenJoins.isEmpty && isHighImpactOnlyFilter(infoFilters)
-        let effectiveInfoFilters = useHighImpactJoin ? [] : supersededFilters.filterInfoFilters(infoFilters)
+        let effectiveInfoFilters = useHighImpactJoin ? [] : supersededFilters.filterInfoFilters(infoFilters, in: self)
 
         let useQualifiedCols = !tokenJoins.isEmpty || useHighImpactJoin
         let selectCols = useQualifiedCols
@@ -707,7 +706,7 @@ extension VariantDatabase {
         }
 
         let useHighImpactJoin = tokenJoins.isEmpty && isHighImpactOnlyFilter(infoFilters)
-        let effectiveInfoFilters = useHighImpactJoin ? [] : supersededFilters.filterInfoFilters(infoFilters)
+        let effectiveInfoFilters = useHighImpactJoin ? [] : supersededFilters.filterInfoFilters(infoFilters, in: self)
 
         var sql = "SELECT COUNT(*) FROM variants"
         for join in tokenJoins { sql += " \(join)" }

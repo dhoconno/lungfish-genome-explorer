@@ -558,7 +558,7 @@ extension VariantDatabase {
 
     /// The upper-cased impact keys that have rows in `variant_info`, and those that `variant_info_defs` lists in any case,
     /// which `_high_impact` is built from. Each probe costs one seek on `idx_variant_info_key`.
-    private func storedImpactKeys() -> Set<String> {
+    func storedImpactKeys() -> Set<String> {
         guard let db else { return [] }
         var stored = Set<String>()
         for key in Self.impactInfoKeys {
