@@ -73,7 +73,10 @@ final class OperationsPanelRegistry {
     func panel(
         forWindowScopeID windowScopeID: UUID, scope: OperationsPanelScope, projectWindow: NSWindow
     ) -> OperationsPanelController {
-        if let panel = panels[windowScopeID] { return panel }
+        if let panel = panels[windowScopeID] {
+            if panel.scope.projectURL?.path == scope.projectURL?.path { return panel }
+            dropPanel(forWindowScopeID: windowScopeID)
+        }
         let panel = OperationsPanelController(scope: scope)
         panels[windowScopeID] = panel
         closeObservers[windowScopeID] = NotificationCenter.default.addObserver(
