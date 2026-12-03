@@ -158,7 +158,7 @@ final class RNASeqReferenceCatalogModelTests: XCTestCase {
         XCTAssertNil(RNASeqQuantDefaults.indexNote.range(of: "lungfish-cli"))
     }
 
-    func testThePaneRefusesASetWithNoIndexForTheChosenSettings() throws {
+    func testThePaneRefusesASetWithNoIndexForTheChosenSettings() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("quant-index-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
         try FileManager.default.createDirectory(
@@ -169,6 +169,7 @@ final class RNASeqReferenceCatalogModelTests: XCTestCase {
 
         let quant = RNASeqQuantDialogModel()
         quant.refreshSets(storageRoot: root)
+        await quant.setsRead?.value
         XCTAssertEqual(quant.availableSets.first?.indexes, ["k31-genome-decoys"])
         XCTAssertEqual(quant.referenceSetID, "s1")
         let bundle = URL(fileURLWithPath: "/tmp/p/A.lungfishfastq", isDirectory: true), project = URL(fileURLWithPath: "/tmp/p")

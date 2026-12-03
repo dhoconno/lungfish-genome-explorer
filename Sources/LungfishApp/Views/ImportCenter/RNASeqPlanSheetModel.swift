@@ -257,17 +257,31 @@ final class RNASeqPlanSheetModel {
     /// index of its set sits in the Linux staging folder and not under this Mac's storage root.
     private(set) var availableSets: [RNASeqQuantReferenceSetChoice] = []
 
-    /// Lists the sets under `storageRoot`, drops a chosen set that the root does not hold and chooses the one set there is, as the
-    /// Quantify dialog does.
-    func refreshSets(storageRoot: URL = ManagedStorageConfigStore().currentLocation().rootURL) {
-        availableSets = RNASeqQuantReferenceSets.choices(storageRoot: storageRoot)
-        if !availableSets.contains(where: { $0.id == setID }) { setID = "" }
-        if setID.isEmpty, availableSets.count == 1 { setID = availableSets[0].id }
+    /// Whether a read of the storage root has ended, so the sheet says nothing of "no set" before it has.
+    private(set) var setsListed = false
+    /// The read of the last `refreshSets`, for a test to await. A later call cancels it, so the list keeps the newest read.
+    @ObservationIgnored private(set) var setsRead: Task<Void, Never>?
+
+    /// Lists the sets under `storageRoot` (the configured location when nil) off the main actor and fills `availableSets` when
+    /// the read ends, so a slow storage root holds no paint. Then it drops a chosen set that the root does not hold and chooses
+    /// the one set there is, as the Quantify dialog does.
+    func refreshSets(storageRoot: URL? = nil) {
+        setsRead?.cancel()
+        setsRead = Task { [weak self] in
+            let found = await RNASeqQuantReferenceSets.choicesOffMainActor(storageRoot: storageRoot)
+            guard !Task.isCancelled, let self else { return }
+            availableSets = found
+            setsListed = true
+            if !found.contains(where: { $0.id == setID }) { setID = "" }
+            if setID.isEmpty, found.count == 1 { setID = found[0].id }
+        }
     }
 
-    /// The words under the bulk pop-up. With no set to choose they are the Quantify dialog's words.
+    /// The words under the bulk pop-up. Until the first read ends they say the sets are being read, and with no set to choose
+    /// they are the Quantify dialog's words.
     var referenceSetHelp: String {
-        availableSets.isEmpty ? RNASeqQuantDefaults.noSetMessage : "A reference set under the storage root."
+        guard setsListed else { return RNASeqQuantDefaults.listingSetsMessage }
+        return availableSets.isEmpty ? RNASeqQuantDefaults.noSetMessage : "A reference set under the storage root."
     }
 
     // MARK: - The command

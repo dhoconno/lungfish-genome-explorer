@@ -47,6 +47,17 @@ enum RNASeqQuantReferenceSets {
             }
     }
 
+    /// `choices` read on a background thread, so a slow storage root holds no paint. A nil root is the configured location, whose
+    /// own file reads happen there too. `list` is what reads, which a test replaces to see on which thread.
+    static func choicesOffMainActor(
+        storageRoot: URL?,
+        list: @escaping @Sendable (URL) -> [RNASeqQuantReferenceSetChoice] = { RNASeqQuantReferenceSets.choices(storageRoot: $0) }
+    ) async -> [RNASeqQuantReferenceSetChoice] {
+        await Task.detached(priority: .userInitiated) {
+            list(storageRoot ?? ManagedStorageConfigStore().currentLocation().rootURL)
+        }.value
+    }
+
     /// The published salmon indexes of `setID`, by the `k<k>-<decoys>` end of each key folder that holds `index/info.json`.
     static func indexes(setID: String, storageRoot: URL, fileManager: FileManager = .default) -> Set<String> {
         let folder = storageRoot.appendingPathComponent(SalmonIndexCache.folderName, isDirectory: true)
@@ -75,6 +86,8 @@ enum RNASeqQuantDefaults {
     static let polyGHelp = "With --trim: on passes --poly_g to Trim Galore, off (the default) --no_poly_g"
     static let indexNote = "Lungfish counts on the reference set's own index and never builds one here. A set downloaded in Plugin Manager has its index at k 31 with the genome as decoys."
     static let noSetMessage = "Download a reference set in Plugin Manager to count these reads."
+    /// What stands where `noSetMessage` would, until the first read of the storage root ends.
+    static let listingSetsMessage = "Reading the reference sets under the storage root."
 }
 
 /// The quantify row's settings, held beside the dialog state so the state file carries one property.
@@ -90,13 +103,26 @@ final class RNASeqQuantDialogModel {
     /// The result's name, which the request passes as `--name`.
     var name = RNASeqQuantRunRequest.defaultName
 
-    func refreshSets(storageRoot: URL = ManagedStorageConfigStore().currentLocation().rootURL) {
-        availableSets = RNASeqQuantReferenceSets.choices(storageRoot: storageRoot)
-        if let referenceSetID, !availableSets.contains(where: { $0.id == referenceSetID }) {
-            self.referenceSetID = nil
-        }
-        if referenceSetID == nil, availableSets.count == 1 {
-            referenceSetID = availableSets[0].id
+    /// Whether a read of the storage root has ended, so the pane says nothing of "no set" before it has.
+    private(set) var setsListed = false
+    /// The read of the last `refreshSets`, for a test to await. A later call cancels it, so the list keeps the newest read.
+    @ObservationIgnored private(set) var setsRead: Task<Void, Never>?
+
+    /// Lists the sets under `storageRoot` (the configured location when nil) off the main actor and fills `availableSets` when
+    /// the read ends, so a slow storage root holds no paint.
+    func refreshSets(storageRoot: URL? = nil) {
+        setsRead?.cancel()
+        setsRead = Task { [weak self] in
+            let found = await RNASeqQuantReferenceSets.choicesOffMainActor(storageRoot: storageRoot)
+            guard !Task.isCancelled, let self else { return }
+            availableSets = found
+            setsListed = true
+            if let referenceSetID, !found.contains(where: { $0.id == referenceSetID }) {
+                self.referenceSetID = nil
+            }
+            if referenceSetID == nil, found.count == 1 {
+                referenceSetID = found[0].id
+            }
         }
     }
 
@@ -188,7 +214,9 @@ private struct RNASeqQuantSettings: View {
                     .accessibilityIdentifier("rnaseq-quant-name")
             }
             group("Reference set") {
-                if model.availableSets.isEmpty {
+                if model.availableSets.isEmpty, !model.setsListed {
+                    Text(RNASeqQuantDefaults.listingSetsMessage).font(.body)
+                } else if model.availableSets.isEmpty {
                     Text(RNASeqQuantDefaults.noSetMessage).font(.body)
                     Button("Download Reference Set\u{2026}") {
                         PluginManagerWindowController.show(tab: .databases)

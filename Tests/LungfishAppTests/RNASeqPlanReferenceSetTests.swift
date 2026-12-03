@@ -33,20 +33,25 @@ final class RNASeqPlanReferenceSetTests: XCTestCase {
         return root
     }
 
-    func testTheBulkModelListsTheSetsUnderTheStorageRootAndSaysWhatToDoWhenThereIsNone() throws {
+    /// `refreshSets` reads off the main actor, so each case awaits the read it started (lane X9-7, RNASEQ-PLAN-SHEET-MAIN-ACTOR-READS).
+    func testTheBulkModelListsTheSetsUnderTheStorageRootAndSaysWhatToDoWhenThereIsNone() async throws {
         let model = RNASeqPlanSheetFixtures.bulkModel()
         model.refreshSets(storageRoot: try storageRoot(sets: ["set-b", "set-a"]))
+        await model.setsRead?.value
         XCTAssertEqual(model.availableSets.map(\.id), ["set-a", "set-b"])
         XCTAssertEqual(model.setID, "", "a set the root does not hold is not kept")
         XCTAssertEqual(model.missingChoice, "Choose a reference set.")
         XCTAssertEqual(model.referenceSetHelp, "A reference set under the storage root.")
         model.setID = "set-b"
         model.refreshSets(storageRoot: try storageRoot(sets: ["set-b", "set-a"]))
+        await model.setsRead?.value
         XCTAssertEqual(model.setID, "set-b", "a set the root holds stays chosen")
         model.refreshSets(storageRoot: try storageRoot(sets: ["only-set"]))
+        await model.setsRead?.value
         XCTAssertEqual(model.setID, "only-set", "the one set is chosen, as the Quantify dialog does")
         let none = RNASeqPlanSheetModel(kind: .bulk, appHasFiles: true)
         none.refreshSets(storageRoot: try storageRoot(sets: []))
+        await none.setsRead?.value
         XCTAssertTrue(none.availableSets.isEmpty)
         XCTAssertEqual(none.referenceSetHelp, "Download a reference set in Plugin Manager to count these reads.")
         XCTAssertEqual(none.referenceSetHelp, RNASeqQuantDefaults.noSetMessage)
