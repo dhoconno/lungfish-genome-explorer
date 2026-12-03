@@ -110,6 +110,35 @@ final class DemultiplexPairedDualWordsTests: XCTestCase {
         let oneIndex = try await floorRefusal(paired: true, engine: .cutadapt, dual: false)
         XCTAssertFalse(oneIndex.contains("The reads are in pairs"), "single-index definition: \(oneIndex)")
     }
+
+    /// A run that chose the form of its secondary sequences gets the refusal again with the form words
+    /// (`DemultiplexingPipeline+DualForm.swift:193-198`), and the rethrow keeps the pair sentence.
+    func testTheRethrowOfAChosenFormKeepsThePairSentence() async throws {
+        let csv = dir.appendingPathComponent("K-form.csv")
+        try "id,i7_sequence,i5_sequence\nX-1,TGGGCGAA,AGGAGTTA\nX-5,TGGGCGAA,GTAAGGAG\n"
+            .write(to: csv, atomically: true, encoding: .utf8)
+        let kit = try BarcodeKitRegistry.loadCustomKit(from: csv, name: "K")
+        let adapters = dir.appendingPathComponent("adapters-form.fasta")
+        try ">X-1\n^TGGGCGAA...TAACTCCT$\n>X-5\n^TGGGCGAA...CTCCTTAC$\n".write(to: adapters, atomically: true, encoding: .utf8)
+        let config = DemultiplexConfig(
+            inputURL: dir.appendingPathComponent("in.fastq"), barcodeKit: kit, outputDirectory: dir.appendingPathComponent("out"),
+            barcodeLocation: .bothEnds, errorRate: 0, maxDistanceFrom5Prime: 0, maxDistanceFrom3Prime: 0,
+            trimBarcodes: true, threads: 1, engine: .cutadapt
+        )
+        let carried = DemultiplexingPipeline.SecondaryFormChoice(
+            form: .reverseComplemented, readsRead: 40, asWritten: 0, reverseComplemented: 8, disputed: 0, rowsCarrying: 2
+        )
+        do {
+            _ = try await DemultiplexingPipeline().requireBarcodesAboveChance(
+                config: config, adapterFASTA: adapters, counts: ["X-1": 0, "X-5": 0], readsSearched: 40, unassigned: 40,
+                paired: true, unassignedReadsURL: nil, secondaryForm: carried
+            )
+            XCTFail("the floor refused nothing")
+        } catch DemultiplexError.noBarcodeAboveChance(_, let readsSecondaryBothWays, _, _, let pairedReadsSearchedApart) {
+            XCTAssertTrue(readsSecondaryBothWays, "the rethrow did not run")
+            XCTAssertTrue(pairedReadsSearchedApart, "the rethrow dropped the pair flag")
+        }
+    }
 }
 
 /// The runs of the same lane, with Cutadapt on the layouts of `lanes/X1-13/evidence/p2_make.py`. Forty pairs, not six, since
