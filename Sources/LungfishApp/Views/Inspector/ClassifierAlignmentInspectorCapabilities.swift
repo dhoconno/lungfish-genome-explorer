@@ -163,7 +163,15 @@ struct ClassifierAlignmentInspectorCapabilities: Equatable {
         case .readGroups:
             return showsReadGroupControls ? .available : .hidden("The BAM has fewer than two read groups.")
         case .referenceMismatch, .consensus:
-            return referenceValidation.isValidated ? .available : .disabled("A validated reference sequence is required.")
+            if referenceValidation.isValidated { return .available }
+            let required = "A validated reference sequence is required."
+            // A TaxTriage result that holds no reference at all may be one an earlier version pruned, so it also gets the
+            // step the viewer's "No reference" badge gives (GH40-OLDER-RESULT-STEP). No other workflow or reason changes.
+            guard workflow == "TaxTriage", referenceValidation == .absent else { return .disabled(required) }
+            return .disabled(
+                required + " An earlier version of Lungfish may have deleted this result's references after the run. "
+                    + "Run TaxTriage again on its samples in this version, which keeps them."
+            )
         case .annotationAppearance:
             return .hidden("Classifier evidence has no annotation track.")
         case .convertMappedReads:
