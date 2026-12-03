@@ -22,7 +22,7 @@ Sources/LungfishApp/Views/Inspector/InspectorViewController+MetadataImport.swift
 Sources/LungfishApp/Views/Inspector/InspectorViewController+PublicAPI.swift 996
 Sources/LungfishApp/Views/Inspector/ProvenanceInspectorViewModel.swift 1350
 Sources/LungfishApp/Views/Inspector/Sections/DocumentSection.swift 1805
-Sources/LungfishApp/Views/Inspector/Sections/ReadStyleSection.swift 2774
+Sources/LungfishApp/Views/Inspector/Sections/ReadStyleSection.swift 2775
 Sources/LungfishApp/Views/Inspector/Sections/SelectionSection.swift 1582
 Sources/LungfishApp/Views/Inspector/Sections/VariantSection.swift 807
 Sources/LungfishApp/Views/MainWindow/MainSplitViewController+ClassifierDisplay.swift 1334
