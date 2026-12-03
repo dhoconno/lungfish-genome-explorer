@@ -37,6 +37,13 @@ extension SalmonIndexCache {
         return url
     }
 
+    /// The warning of a result that is written when only its use of the index could not be recorded. The use holds the sha256
+    /// of the result's written record, so it can only come after the result (SALMON-INDEX-USE-WRITE-THROWS-AFTER-RESULT).
+    static func unrecordedUseWords(of indexURL: URL, error: Error) -> String {
+        "The result was written, but Lungfish could not record its use of the salmon index in \(indexURL.path) "
+            + "(\(error.localizedDescription)). An index cleanup may not see this result, so keep that index while the result needs it."
+    }
+
     /// The result paths of the uses that hold the index: the result folder is there and its record names every hash. Each use
     /// file that cannot be read or decoded follows, by its own path, since the result it names may still need the index.
     public func liveUses(of url: URL, hashes: SalmonIndexHashes) -> [String] {

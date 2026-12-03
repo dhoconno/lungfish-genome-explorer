@@ -173,8 +173,14 @@ public struct SalmonQuantRoute: Sendable {
             request, samples: samples, steps: steps, index: index, salmonBuild: salmon.build, result: resultURL,
             counts: made.counts, started: started)
         try RNASeqResultWriter(provenanceWriter: provenanceWriter).write(made, to: resultURL, envelope: envelope)
-        try cache.recordUse(of: index, resultFolder: resultURL)
+        // A use file holds the sha256 of the result's written record, so it comes after the result, and one that cannot be written
+        // leaves a true result with a warning, not an error (SALMON-INDEX-USE-WRITE-THROWS-AFTER-RESULT).
         var warnings: [String] = []
+        do {
+            try cache.recordUse(of: index, resultFolder: resultURL)
+        } catch {
+            warnings.append(SalmonIndexCache.unrecordedUseWords(of: index.url, error: error))
+        }
         do {
             try owner.recordUse(of: setURL, resultFolder: resultURL)
         } catch {
