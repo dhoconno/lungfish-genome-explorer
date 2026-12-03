@@ -146,7 +146,10 @@ package struct VariantSampleMetadataImportService {
                 completedAt: completedAt
             )
             try Self.throwIfCancelled(shouldCancel)
-            let provenanceURL = try writeProvenance(joiningTheStandingRecord(envelope, standing: standing), bundleURL, publication)
+            // A joined record keeps only the edit's step, so that step carries the edit's options and counts.
+            var run = envelope
+            if standing != nil, let own = run.steps.indices.last { run.steps[own].resolvedOptions = run.options.resolvedDefaults.merging(run.options.explicit) { $1 } }
+            let provenanceURL = try writeProvenance(joiningTheStandingRecord(run, standing: standing), bundleURL, publication)
             publication.commit()
             return VariantSampleMetadataImportResult(
                 updatedCountsByDatabase: updatedCounts,
