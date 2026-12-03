@@ -42,9 +42,8 @@ struct PlanRunner {
         searchFolders = folders
     }
 
-    /// The programs the run starts that no step names as its tool. The manifest's first `java` as a tool record when the plan
-    /// pins a BBTools wrapper (SWIFT Q-K4-3), and the decompressor each UMI layout check reads through, once for each path
-    /// (UMI-CHECK-DECOMPRESSOR-BY-NAME).
+    /// The manifest's first `java` as a tool record when the plan pins a BBTools wrapper (SWIFT Q-K4-3), and the decompressor
+    /// each UMI layout check is given, once for each path (UMI-CHECK-DECOMPRESSOR-BY-NAME).
     static func runtimes(of prepared: PreparedRun) -> [ExecutorToolRecord] {
         var runtimes: [ExecutorToolRecord] = []
         let pinned = Array(prepared.tools.values) + Array(prepared.storageTools.values)
