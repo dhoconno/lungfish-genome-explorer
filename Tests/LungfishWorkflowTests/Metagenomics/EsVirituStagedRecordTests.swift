@@ -1,0 +1,110 @@
+// EsVirituStagedRecordTests.swift - What an EsViritu run with a space in a path records and leaves behind
+// Copyright (c) 2026 Lungfish Contributors
+// SPDX-License-Identifier: MIT
+//
+// Backlog-zero lane X10-6, rows ESV-RECORD-STAGED-PATHS and ESV-FAILED-RUN-TEMP-FOLDER-LEFT. EsViritu cannot read a path with
+// a space, so `EsVirituPipeline.detect` links each input into `_input_links` and, for a spaced output folder, runs the tool in an
+// `esviritu-` folder of the project's `.tmp`, which it moves the results out of and removes. The stand-in micromamba below
+// stands in for EsViritu, writes an empty detection table into the output folder it is given and exits 0, or exits 1 while the
+// fail flag exists. The output folder lies in a project whose name holds a space. No EsViritu runs.
+
+import Foundation
+import LungfishTestSupport
+import XCTest
+@testable import LungfishWorkflow
+
+private struct StagedRecordStandIn {
+    let root: URL
+    let project: URL
+    let condaManager: CondaManager
+    let database: URL
+    let reads: URL
+    /// While this file exists the stand-in EsViritu exits 1 before it writes anything, as a run that fails does.
+    let failFlag: URL
+
+    init() throws {
+        let fm = FileManager.default
+        root = try TestTempDirectory.make(prefix: "esviritu-staged-record")
+        project = root.appendingPathComponent("My Project.lungfish", isDirectory: true)
+        database = root.appendingPathComponent("esviritu-db", isDirectory: true)
+        failFlag = root.appendingPathComponent("fail.flag")
+        try fm.createDirectory(at: database, withIntermediateDirectories: true)
+        let readsFolder = root.appendingPathComponent("Run A", isDirectory: true)
+        try fm.createDirectory(at: readsFolder, withIntermediateDirectories: true)
+        reads = readsFolder.appendingPathComponent("reads.fastq")
+        try "@r1\nACGT\n+\nIIII\n".write(to: reads, atomically: true, encoding: .utf8)
+        let micromamba = root.appendingPathComponent("stand-in-micromamba")
+        try Self.script
+            .replacingOccurrences(of: "__FAIL__", with: failFlag.path)
+            .write(to: micromamba, atomically: true, encoding: .utf8)
+        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: micromamba.path)
+        condaManager = CondaManager(
+            rootPrefix: root.appendingPathComponent("conda", isDirectory: true),
+            bundledMicromambaProvider: { micromamba },
+            bundledMicromambaVersionProvider: { "2.0.0" }
+        )
+    }
+
+    func remove() {
+        TestTempDirectory.cleanup(root)
+    }
+
+    /// One unpaired run of the one input, into a folder of the project, so the input and the output both hold a space.
+    var config: EsVirituConfig {
+        EsVirituConfig(
+            inputFiles: [reads], isPairedEnd: false, sampleName: "sample",
+            outputDirectory: project.appendingPathComponent("Analyses/esviritu/sample", isDirectory: true),
+            databasePath: database, threads: 2, readFormat: .unpaired
+        )
+    }
+
+    private static let script = #"""
+        #!/bin/sh
+        if [ "$1" = "--version" ]; then echo "micromamba 2.0.0"; exit 0; fi
+        [ "$1" = "run" ] || { echo "unexpected micromamba invocation: $*" >&2; exit 64; }
+        shift
+        if [ "$1" = "-n" ]; then shift; shift; fi
+        tool="$1"; shift
+        [ "$tool" = "EsViritu" ] || { echo "unexpected tool: $tool" >&2; exit 64; }
+        if [ "$1" = "--version" ] || [ "$1" = "-v" ]; then echo "EsViritu 1.3.3"; exit 0; fi
+        if [ -e '__FAIL__' ]; then echo "EsViritu stand-in failed on request" >&2; exit 1; fi
+        sample=""; output=""
+        while [ "$#" -gt 0 ]; do
+          case "$1" in
+            -s) shift; sample="$1" ;;
+            -o) shift; output="$1" ;;
+          esac
+          shift
+        done
+        mkdir -p "$output"
+        printf 'sample_ID\tName\tdescription\tLength\tSegment\tAccession\tAssembly\tAsm_length\tkingdom\tphylum\ttclass\torder\tfamily\tgenus\tspecies\tsubspecies\tRPKMF\tread_count\tcovered_bases\tmean_coverage\tavg_read_identity\tPi\tfiltered_reads_in_sample\n' > "$output/$sample.detected_virus.info.tsv"
+        echo "EsViritu stand-in finished" >&2
+        exit 0
+        """#
+}
+
+final class EsVirituStagedRecordTests: XCTestCase {
+    /// The word after `flag` in `argv`.
+    private func value(after flag: String, in argv: [String]) -> String? {
+        argv.firstIndex(of: flag).flatMap { $0 + 1 < argv.count ? argv[$0 + 1] : nil }
+    }
+
+    /// ESV-RECORD-STAGED-PATHS (S3). With a space in the input or the output path the tool is given a link in `_input_links`
+    /// and a folder of the project's `.tmp`, and the run removes both. The step recorded those, so its command could not be
+    /// replayed, while the inputs and outputs of the same step name the real files. The command names the real files.
+    func testTheRecordedCommandNamesTheRealInputAndOutputPathsNotTheStagedOnes() async throws {
+        let standIn = try StagedRecordStandIn()
+        defer { standIn.remove() }
+        let config = standIn.config
+
+        _ = try await EsVirituPipeline(condaManager: standIn.condaManager).detect(config: config)
+
+        let record = try XCTUnwrap(
+            ProvenanceEnvelopeReader.loadCanonical(from: config.outputDirectory), "no record in \(config.outputDirectory.path)"
+        )
+        let argv = try XCTUnwrap(record.steps.first { $0.toolName == "EsViritu" }, "no EsViritu step").argv
+        XCTAssertEqual(value(after: "-r", in: argv), config.inputFiles[0].path, "the recorded command read \(argv)")
+        XCTAssertEqual(value(after: "-o", in: argv), config.outputDirectory.path, "the recorded command wrote \(argv)")
+        XCTAssertFalse(argv.contains { $0.contains("_input_links") || $0.contains("esviritu-") }, "the command names staging: \(argv)")
+    }
+}
