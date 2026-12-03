@@ -752,7 +752,7 @@ public actor PluginPackStatusService: PluginPackStatusProviding {
         }
         let toolStatuses = Dictionary(uniqueKeysWithValues: knownStatus.toolStatuses.map { ($0.requirement.id, $0) })
 
-        return pack.toolRequirements.compactMap { requirement in
+        return pack.toolRequirements.compactMap { requirement -> PlannedInstallTarget? in
             guard requirementIDs?.contains(requirement.id) ?? true else { return nil }
             guard let toolStatus = toolStatuses[requirement.id] else {
                 return PlannedInstallTarget(requirement: requirement, reinstall: requestedReinstall)
@@ -772,7 +772,7 @@ public actor PluginPackStatusService: PluginPackStatusProviding {
                 requirement: requirement,
                 reinstall: toolStatus.environmentExists
             )
-        }
+        }.keepingFirstOfEach { $0.requirement.sharedBuildKey }
     }
 
     public func invalidateVisibleStatusesCache() async {
