@@ -75,19 +75,31 @@ enum RNASeqPlanWords {
 
     /// The flags that the plan commands name in a refusal, each with the sheet's own words, in the way of
     /// `RNASeqCellMapSelectWords.paneWords`. A longer phrase comes before the flag it holds, so the sentence still reads whole.
+    /// The sheet has no field for the k-mer length or the decoys, so those two get words and no field name.
     private static let flagFields: [(flag: String, field: String)] = [
         ("--request-memory-mib", "Memory (MiB)"), ("--request-cpus", "CPUs a job asks for"), ("--request-disk-gib", "Disk (GiB)"),
         ("with --barcode-list", "in Barcode list"), ("--barcode-list", "Barcode list"), ("--tenx-filter", "10x filter"),
-        ("--storage-root", "storage location"),
+        ("--storage-root", "storage location"), ("leave out --chain", "choose salmon (the default) in Chain"), ("--chain", "Chain"),
+        ("--staging-folder", "Staging folder"), ("--executor-manifest", "Executor manifest"),
+        ("--image-tool-manifest", "Image tool manifest"), ("--image", "Image"), ("--staged-reads", "Staged reads list"),
+        ("--samplesheet", "Sample sheet"), ("--k", "the k-mer length"), ("--decoys", "the decoys"),
     ]
+
+    /// `sentence` with each flag of `flagFields` as its field. A flag ends at a space or a mark, so `--image` leaves
+    /// `--image-tool-manifest` whole.
+    private static func fieldWords(in sentence: String) -> String {
+        flagFields.reduce(sentence) {
+            $0.replacingOccurrences(
+                of: NSRegularExpression.escapedPattern(for: $1.flag) + "(?![A-Za-z0-9-])", with: $1.field, options: .regularExpression)
+        }
+    }
 
     /// A refusal of a plan command in the sheet's words. A sentence that names `lungfish-cli` is a command line and keeps its
     /// flags. A refusal that names `rnaseq index-plan` or `rnaseq index-adopt` ends with the line that marks them as steps for the
     /// command line. The Operations row keeps the command's own words.
     static func sheetWords(forCLIWords message: String) -> String {
         var words = message.components(separatedBy: ". ").map { sentence in
-            sentence.contains("lungfish-cli")
-                ? sentence : flagFields.reduce(sentence) { $0.replacingOccurrences(of: $1.flag, with: $1.field) }
+            sentence.contains("lungfish-cli") ? sentence : fieldWords(in: sentence)
         }.joined(separator: ". ")
         if message.contains("rnaseq index-plan") || message.contains("rnaseq index-adopt") {
             words += (words.hasSuffix(".") ? " " : ". ") + commandLineSteps
