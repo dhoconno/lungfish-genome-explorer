@@ -60,6 +60,26 @@ final class FASTQGroupedRecordVirtualOutputsTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(ProvenanceRecorder.loadEnvelope(from: group)).toolName, appRecordTool)
     }
 
+    /// Condition (a). One command, a virtual child and no record in the folder. The dispatcher's record is written from
+    /// the whole of the outputs, so it still names the files of the virtual child.
+    func testOneCommandOfVirtualChildrenAndNoRecordGetsTheDispatchersRecordNamingTheirFiles() throws {
+        let child = try makeVirtualChild(named: "S1")
+
+        try ensureRecord(outputs: [child], invocationCount: 1)
+
+        let envelope = try XCTUnwrap(ProvenanceRecorder.loadEnvelope(from: group))
+        XCTAssertEqual(envelope.toolName, appRecordTool)
+        let recorded = Set(envelope.steps.flatMap { step in
+            step.outputs.map { URL(fileURLWithPath: $0.path).standardizedFileURL.path }
+        })
+        for file in ["read-ids.txt", "preview.fastq"] {
+            XCTAssertTrue(
+                recorded.contains(child.appendingPathComponent(file).standardizedFileURL.path),
+                "the dispatcher's record no longer names \(file) of the virtual child"
+            )
+        }
+    }
+
     // MARK: - Fixtures
 
     private func ensureRecord(outputs: [URL], invocationCount: Int) throws {
