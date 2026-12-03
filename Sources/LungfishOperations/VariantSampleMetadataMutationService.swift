@@ -164,7 +164,10 @@ package struct VariantSampleMetadataMutationService {
             )
             // A joined record keeps only the edit's step, so that step carries the edit's options and counts.
             var run = envelope
-            if standing != nil, let own = run.steps.indices.last { run.steps[own].resolvedOptions = run.options.resolvedDefaults.merging(run.options.explicit) { $1 } }
+            if standing != nil, let own = run.steps.indices.last {
+                run.steps[own].resolvedOptions = run.options.resolvedDefaults
+                    .merging(run.options.defaults) { $1 }.merging(run.options.explicit) { $1 }
+            }
             let provenanceURL = try writeProvenance(joiningTheStandingRecord(run, standing: standing), bundleURL, publication)
             publication.commit()
             return VariantSampleMetadataMutationResult(
