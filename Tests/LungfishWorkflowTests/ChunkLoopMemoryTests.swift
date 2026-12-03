@@ -12,6 +12,7 @@ import Darwin
 import Foundation
 import Synchronization
 import XCTest
+import LungfishTestSupport
 import LungfishCore
 import LungfishIO
 @testable import LungfishWorkflow
@@ -307,6 +308,41 @@ final class ChunkLoopMemoryTests: XCTestCase {
         assertKeepsNoChunk("streamNaoMgsLines (NaoMgsSamplePartitioner.swift:244)", input: written.bytes, rise: rise, limit: 64_000_000)
     }
 
+    // MARK: - The pooled loops that had no pin (lane X11-6, POOL-UNPINNED-13)
+
+    /// Import FASTQ with fastp feeds the interleaved pairs to the tool's stdin through a pipe and a copy thread. /bin/cat stands in for the tool.
+    func testTheStdinFeedKeepsNoChunkOfWhatTheWriterWrites() throws {
+        let root = try makeRoot()
+        let output = root.appendingPathComponent("stdin.out")
+        let errors = root.appendingPathComponent("stdin.err")
+        FileManager.default.createFile(atPath: output.path, contents: nil)
+        FileManager.default.createFile(atPath: errors.path, contents: nil)
+        let stdout = try FileHandle(forWritingTo: output)
+        let stderr = try FileHandle(forWritingTo: errors)
+        defer {
+            try? stdout.close()
+            try? stderr.close()
+        }
+        let line = "A00123:45:H7KLMDSX5:1:1101:10000:0001 1:N:0:ATCACG\n"
+        let block = Data(String(repeating: line, count: (1 << 20) / line.utf8.count).utf8)
+
+        var status: Int32 = -1
+        let rise = try peakRise {
+            let run = try ToolProcess.start(ToolProcessSpec(
+                executableURL: URL(fileURLWithPath: "/bin/cat"), arguments: [], environment: ToolProcessSpec.inheritedEnvironment(),
+                stdin: .stream, stdout: .descriptor(stdout.fileDescriptor), stderr: .descriptor(stderr.fileDescriptor), label: "cat"
+            ))
+            let feed = ToolProcessStdinFeed(stdin: run.stdin)
+            for _ in 0..<Self.blocks { try feed.writer.write(contentsOf: block) }
+            feed.finish()
+            status = try run.waitBlocking().status
+        }
+
+        XCTAssertEqual(status, 0, "the stand-in tool ended well")
+        XCTAssertEqual(try Self.size(of: output), block.count * Self.blocks, "the tool received every byte the writer wrote")
+        assertKeepsNoChunk("ToolProcessStdinFeed.init (ToolProcessStdinFeed.swift:29)", input: block.count * Self.blocks, rise: rise)
+    }
+
     // MARK: - Helpers
 
     /// Appends `blocks` blocks of `line` to the file at `url` and returns the bytes appended.
@@ -341,27 +377,41 @@ final class ChunkLoopMemoryTests: XCTestCase {
     private func peakRise(_ pass: () throws -> Void) throws -> UInt64 {
         _ = malloc_zone_pressure_relief(nil, 0)
         let baseline = chunkLoopFootprint()
+        let live = LiveMemoryPeakSampler()
         let sampler = ChunkLoopFootprintSampler()
         sampler.start()
         do { try pass() } catch {
             _ = sampler.stop()
+            _ = live.stop()
             throw error
         }
         let peak = sampler.stop()
-        return peak > baseline ? peak - baseline : 0
+        let liveRise = live.stop()
+        let footprintRise = peak > baseline ? peak - baseline : 0
+        // The footprint misses a chunk kept in pages the allocator already held, so a pin that reads green there can
+        // still hide a missing pool. The bytes malloc has live do not, so the larger of the two rises is the one held.
+        print("ChunkLoopMemoryTests measure: footprint rise \(footprintRise) B, live malloc bytes rise \(liveRise) B")
+        return max(footprintRise, liveRise)
     }
 
     private func peakRiseAsync(_ pass: () async throws -> Void) async throws -> UInt64 {
         _ = malloc_zone_pressure_relief(nil, 0)
         let baseline = chunkLoopFootprint()
+        let live = LiveMemoryPeakSampler()
         let sampler = ChunkLoopFootprintSampler()
         sampler.start()
         do { try await pass() } catch {
             _ = sampler.stop()
+            _ = live.stop()
             throw error
         }
         let peak = sampler.stop()
-        return peak > baseline ? peak - baseline : 0
+        let liveRise = live.stop()
+        let footprintRise = peak > baseline ? peak - baseline : 0
+        // The footprint misses a chunk kept in pages the allocator already held, so a pin that reads green there can
+        // still hide a missing pool. The bytes malloc has live do not, so the larger of the two rises is the one held.
+        print("ChunkLoopMemoryTests measure: footprint rise \(footprintRise) B, live malloc bytes rise \(liveRise) B")
+        return max(footprintRise, liveRise)
     }
 
     /// Writes a FASTQ of 150-base reads, `blocks` blocks of whole records, and returns its size and record count.
