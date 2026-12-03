@@ -1892,8 +1892,15 @@ public final class TaxTriageResultViewController: NSViewController, NSSplitViewD
            FileManager.default.fileExists(atPath: storedMember.path) {
             return .init(fastaURL: storedMember, recordName: accession, expectedLength: expectedLength)
         }
+        // A batch keeps a sample's FASTA in the sample's own folder. Look there before the recorded file list, which can spell
+        // the batch folder another way (the run lists its files through a symlink's target) or name a place the batch left.
+        let inSampleFolder = resultURL.appendingPathComponent(sampleID, isDirectory: true)
+            .appendingPathComponent("download", isDirectory: true).appendingPathComponent(name)
+        if FileManager.default.fileExists(atPath: inSampleFolder.path) {
+            return .init(fastaURL: inSampleFolder, recordName: accession, expectedLength: expectedLength)
+        }
         guard let storedMember = taxTriageResult?.allOutputFiles.first(where: {
-            $0.lastPathComponent == name && $0.standardizedFileURL.path.hasPrefix(resultURL.standardizedFileURL.path)
+            $0.lastPathComponent == name && $0.standardizedFileURL.path.hasPrefix(resultURL.standardizedFileURL.path + "/")
         }), FileManager.default.fileExists(atPath: storedMember.path) else {
             return nil
         }
