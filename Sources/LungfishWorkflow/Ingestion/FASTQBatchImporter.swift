@@ -80,9 +80,9 @@ public enum FASTQBatchImporter {
         public let totalDurationSeconds: Double
         public let errors: [(sample: String, error: String)]
         public let cancelled: Bool // a cancel stopped the batch before every sample was done
-        /// How many of the failed samples failed because the names of their R1 and R2 are out of step
-        /// (`FASTQPairInterleaver.InterleaveError.mateNameMismatch`). A run whose every failed sample did is a
-        /// refused input and not a failed sample, so the command exits 3 (IMPORT-LOOSE-PAIR-EXIT-64).
+        /// How many of the failed samples failed because their R1 and R2 are out of step by name or hold different
+        /// numbers of reads (`FASTQPairInterleaver.InterleaveError.mateNameMismatch` or `.mateCountMismatch`). A run
+        /// whose every failed sample did is a refused input, not a failed sample, so the command exits 3 (IMPORT-LOOSE-PAIR-COUNT-EXIT-64).
         public var refusedPairs = 0
     }
 
@@ -535,7 +535,10 @@ public enum FASTQBatchImporter {
                 cancelled = true
             case .failure(let error):
                 recordFailure(error, of: pair.sampleName, log: log, into: &errors)
-                if case .mateNameMismatch? = error as? FASTQPairInterleaver.InterleaveError { refusedPairs += 1 }
+                switch error as? FASTQPairInterleaver.InterleaveError {
+                case .mateNameMismatch?, .mateCountMismatch?: refusedPairs += 1
+                default: break
+                }
                 written.insertFailed(bundleOutputURL(for: pair, in: config.projectDirectory))
             }
         }
