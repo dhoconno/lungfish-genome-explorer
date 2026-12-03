@@ -12,6 +12,7 @@ import Darwin
 import Foundation
 import Synchronization
 import XCTest
+import LungfishTestSupport
 @testable import LungfishIO
 
 final class ChunkLoopMemoryTests: XCTestCase {
@@ -181,7 +182,129 @@ final class ChunkLoopMemoryTests: XCTestCase {
         assertKeepsNoChunk("FASTQOrientMapFile.forEachLine (FASTQDerivativeFileIO.swift:105)", input: written.bytes, rise: rise)
     }
 
+    // MARK: - The pooled loops that had no pin (lane X11-6, POOL-UNPINNED-13)
+
+    /// The NAO-MGS import reads each virus hits file in 4 MiB chunks and turns every line into a row.
+    func testTheNaoMgsImportKeepsNoChunkOfTheHitsFile() async throws {
+        let root = try makeRoot()
+        let hits = root.appendingPathComponent("virus_hits_final.tsv")
+        let written = try Self.writeNaoMgsHits(to: hits)
+        let database = root.appendingPathComponent("hits.sqlite")
+
+        // The database's own pages lift the footprint by about 65 MB with the pool, so this pin reads only the bytes malloc has live:
+        // 20.2 MB with the pool (one 4 MiB pass of text and lines) and 66.3 MB without it, over an input of 50 MB.
+        let rise = try await peakRiseAsync(liveOnly: true) { _ = try await NaoMgsDatabase.createStreaming(at: database, from: [hits]) }
+
+        let summary = try NaoMgsDatabase(at: database).fetchTaxonSummaryRows()
+        XCTAssertFalse(summary.isEmpty, "the import stored the hits")
+        print("ChunkLoopMemoryTests NaoMgsDatabase.createStreaming (NaoMgsDatabase+Create.swift:506): footprint rise \(rise) B over an input of \(written) B")
+        XCTAssertLessThanOrEqual(
+            rise, 40_000_000,
+            "NaoMgsDatabase.createStreaming kept \(rise) B live over an input of \(written) B, over the 40000000 B that one pass of the "
+                + "import allows, so it kept its chunks"
+        )
+    }
+
+    /// Import of a GenBank file scans it in 64 KB chunks, record by record.
+    func testTheGenBankScanKeepsNoChunkOfTheFile() async throws {
+        let root = try makeRoot()
+        let file = root.appendingPathComponent("records.gb")
+        let written = try Self.writeBlocks(of: Self.genBankRecord, to: file)
+
+        var records = 0
+        let reader = try GenBankReader(url: file)
+        let rise = try await peakRiseAsync {
+            for try await _ in reader.records() { records += 1 }
+        }
+
+        XCTAssertEqual(records, written.lines, "every record came through")
+        assertKeepsNoChunk("GenBankReader.records (GenBankReader.swift:250)", input: written.bytes, rise: rise)
+    }
+
+    /// Import ONT folder joins the chunk files of each barcode into the one file its bundle keeps.
+    func testTheONTFolderImportKeepsNoChunkOfABarcodesReads() async throws {
+        let root = try makeRoot()
+        let barcode = root.appendingPathComponent("run/barcode01", isDirectory: true)
+        try FileManager.default.createDirectory(at: barcode, withIntermediateDirectories: true)
+        let record = "@A00123:45:H7KLMDSX5:1:1101:10000:0001 1:N:0:ATCACG\n" + String(repeating: "ACGT", count: 37) + "AC\n+\n"
+            + String(repeating: "I", count: 150) + "\n"
+        let written = try Self.writeBlocks(of: record, to: barcode.appendingPathComponent("chunk_0.fastq"))
+        let config = ONTImportConfig(
+            sourceDirectory: barcode, outputDirectory: root.appendingPathComponent("out", isDirectory: true),
+            maxConcurrentBarcodes: 1, storageMode: .flattened
+        )
+
+        var bundles = 0
+        let rise = try await peakRiseAsync {
+            bundles = try await ONTDirectoryImporter().importDirectory(config: config) { _, _ in }.bundleURLs.count
+        }
+
+        XCTAssertEqual(bundles, 1, "the barcode became one bundle")
+        assertKeepsNoChunk("ONTDirectoryImporter.importBarcode (ONTDirectoryImporter.swift:397)", input: written.bytes, rise: rise)
+    }
+
     // MARK: - Helpers
+
+    /// A GenBank record of 6,000 bases in 100 ORIGIN lines, about 8 KB.
+    private static let genBankRecord: String = {
+        var text = "LOCUS       SYN00001                6000 bp    DNA     linear   SYN 01-JAN-2020\n"
+            + "DEFINITION  A synthetic record for a memory pin.\n"
+            + "ACCESSION   SYN00001\n"
+            + "VERSION     SYN00001.1\n"
+            + "FEATURES             Location/Qualifiers\n"
+            + "     source          1..6000\n"
+            + "                     /organism=\"synthetic construct\"\n"
+            + "ORIGIN\n"
+        for line in 0..<100 {
+            let start = String(line * 60 + 1)
+            text += String(repeating: " ", count: 9 - start.count) + start
+            text += " " + Array(repeating: "acgtacgtac", count: 6).joined(separator: " ") + "\n"
+        }
+        return text + "//\n"
+    }()
+
+    /// Writes a NAO-MGS virus hits file of 600-base reads, a distinct read ID a row, in blocks of about 1 MiB, and returns its size.
+    private static func writeNaoMgsHits(to url: URL) throws -> Int {
+        let header = "sample\tseq_id\taligner_taxid_lca\tquery_seq\tquery_qual\tprim_align_genome_id_all\tprim_align_ref_start"
+            + "\tprim_align_edit_distance\tquery_len\tprim_align_query_rc\tprim_align_pair_status\n"
+        let sequence = String(repeating: "ACGT", count: 150)
+        let quality = String(repeating: "I", count: 600)
+        FileManager.default.createFile(atPath: url.path, contents: Data(header.utf8))
+        let handle = try FileHandle(forWritingTo: url)
+        defer { try? handle.close() }
+        try handle.seekToEnd()
+        var bytes = header.utf8.count
+        var row = 0
+        for _ in 0..<blocks {
+            var text = ""
+            while text.utf8.count < (1 << 20) - 1_400 {
+                text += "SAMPLE_A\tread\(row)\t111\t\(sequence)\t\(quality)\tACC001\t10\t0\t600\tFalse\tUP\n"
+                row += 1
+            }
+            let data = Data(text.utf8)
+            try handle.write(contentsOf: data)
+            bytes += data.count
+        }
+        return bytes
+    }
+
+    private func peakRiseAsync(liveOnly: Bool = false, _ pass: () async throws -> Void) async throws -> UInt64 {
+        _ = malloc_zone_pressure_relief(nil, 0)
+        let baseline = chunkLoopFootprint()
+        let live = LiveMemoryPeakSampler()
+        let sampler = ChunkLoopFootprintSampler()
+        sampler.start()
+        do { try await pass() } catch {
+            _ = sampler.stop()
+            _ = live.stop()
+            throw error
+        }
+        let peak = sampler.stop()
+        let liveRise = live.stop()
+        let footprintRise = peak > baseline ? peak - baseline : 0
+        print("ChunkLoopMemoryTests measure: footprint rise \(footprintRise) B, live malloc bytes rise \(liveRise) B")
+        return liveOnly ? liveRise : max(footprintRise, liveRise)
+    }
 
     /// Writes one header and `blocks` blocks of 80-base lines, and returns the file's size.
     private static func writeFASTA(to url: URL) throws -> Int {
@@ -218,14 +341,21 @@ final class ChunkLoopMemoryTests: XCTestCase {
     private func peakRise(_ pass: () throws -> Void) throws -> UInt64 {
         _ = malloc_zone_pressure_relief(nil, 0)
         let baseline = chunkLoopFootprint()
+        let live = LiveMemoryPeakSampler()
         let sampler = ChunkLoopFootprintSampler()
         sampler.start()
         do { try pass() } catch {
             _ = sampler.stop()
+            _ = live.stop()
             throw error
         }
         let peak = sampler.stop()
-        return peak > baseline ? peak - baseline : 0
+        let liveRise = live.stop()
+        let footprintRise = peak > baseline ? peak - baseline : 0
+        // The footprint misses a chunk kept in pages the allocator already held, so a pin that reads green there can
+        // still hide a missing pool. The bytes malloc has live do not, so the larger of the two rises is the one held.
+        print("ChunkLoopMemoryTests measure: footprint rise \(footprintRise) B, live malloc bytes rise \(liveRise) B")
+        return max(footprintRise, liveRise)
     }
 
     private static func writeBlocks(of line: String, to url: URL, blocks: Int = blocks) throws -> (bytes: Int, lines: Int) {
