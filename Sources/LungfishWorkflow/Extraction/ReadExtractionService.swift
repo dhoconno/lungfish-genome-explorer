@@ -96,7 +96,10 @@ public actor ReadExtractionService {
             guard bundle != nil || looseFilesAreMeasured else { continue }
             let key = (bundle ?? input).standardizedFileURL.path
             if isCounted[key] == nil { keys.append(key) }
+            // A file in no bundle whose own reads carry the counted names and written `I` is counted reads
+            // (FLUIDIGM-LOOSE-COUNTED-REFUSED-AS-MIX).
             isCounted[key] = isCounted[key] == true || FASTQQualityScoreOrigin.readsCarryPlaceholderScores(fastqURL: input)
+                || (bundle == nil && FASTQQualityScoreOrigin.fileHoldsCountedReads(input))
         }
         let name = { (key: String) in URL(fileURLWithPath: key).lastPathComponent }
         let present = keys.filter { FileManager.default.fileExists(atPath: $0) }
