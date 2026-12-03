@@ -141,6 +141,39 @@ final class ReferenceBundleAnnotationImportKeepsBundleRecordTests: XCTestCase {
         XCTAssertEqual(AffectedResults.kind(of: record), .annotationTrackImport)
     }
 
+    /// A joined record's kind is its root run's own (ruling X1-6B-decide Q4). Only a build after the join fix joins a track, and no
+    /// annotation row reaches that build, so a GFF3 attached now must not give an old BED import the import kind and its row.
+    func testABEDImportOfAnOldBuildNamesNoKindAfterAGFF3IsAttached() async throws {
+        let bundle = try makeBundle(named: "Primers")
+        try ProvenanceWriter().write(
+            standingRecord(
+                AffectedResults.RecordName.annotationTrackImport, explicit: ["format": .string("bed")], inputs: ["/data/primers.bed"]
+            ),
+            to: bundle
+        )
+
+        _ = try await service.attachAnnotationTrack(sourceURL: try writeGFF3("genes.gff3"), bundleURL: bundle)
+
+        let record = try recordOf(bundle)
+        XCTAssertEqual(record.workflowName, AffectedResults.RecordName.annotationTrackImport, "the BED import stays at the root")
+        XCTAssertEqual(record.steps.count, 2)
+        XCTAssertNil(AffectedResults.kind(of: record), "the GFF3 attached now owes no import row")
+    }
+
+    /// A `bundle create` root with only a FASTA, as above.
+    func testABundleCreateOfAnOldBuildNamesNoKindAfterAGFF3IsAttached() async throws {
+        let bundle = try makeBundle(named: "Built")
+        try ProvenanceWriter().write(
+            standingRecord(AffectedResults.RecordName.nativeBundleBuild, inputs: ["/data/genome.fasta"]), to: bundle
+        )
+
+        _ = try await service.attachAnnotationTrack(sourceURL: try writeGFF3("genes.gff3"), bundleURL: bundle)
+
+        let record = try recordOf(bundle)
+        XCTAssertEqual(record.workflowName, AffectedResults.RecordName.nativeBundleBuild, "the bundle build stays at the root")
+        XCTAssertNil(AffectedResults.kind(of: record), "the GFF3 attached now owes no import row")
+    }
+
     /// The import copies the record that sits beside the GFF3 into the bundle's root before it writes its own
     /// (`ProvenanceRehydrator.rehydrate`), so the join reads the bundle's record first (ruling X1-6B-decide Q2).
     func testAGFF3WithItsOwnRecordJoinsTheBundlesRecordAndItsStepsAppearOnce() async throws {
