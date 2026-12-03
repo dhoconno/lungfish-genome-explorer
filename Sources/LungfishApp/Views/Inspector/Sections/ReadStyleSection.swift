@@ -2208,6 +2208,7 @@ public struct AnalysisSection: View {
                 Text(reason)
                     .font(LungfishInspectorStyle.controlFont)
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
