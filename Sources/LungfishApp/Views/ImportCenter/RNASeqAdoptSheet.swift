@@ -25,8 +25,8 @@ struct RNASeqAdoptRequest: Sendable, Equatable {
 enum RNASeqAdoptOutcome: Sendable, Equatable {
     /// The command made this `.lungfishrnaseq` folder.
     case adopted(URL)
-    /// A `--dry-run` passed every check and wrote nothing.
-    case checked
+    /// A `--dry-run` passed every check and wrote nothing. `warnings` are the sentences the command printed as warnings.
+    case checked(warnings: [String])
     /// The command refused or failed, in its own words.
     case refused(String)
     /// The run was cancelled, and the command removed its stage.
@@ -149,9 +149,12 @@ final class RNASeqAdoptSheetModel {
             note = nil
             onAdopted?(url)
             onDismiss?()
-        case .checked:
+        case .checked(let warnings):
             failure = nil
-            note = "Checked. \(folder.lastPathComponent) passed every check, and nothing was imported."
+            note = RNASeqPlanWords.line(
+                "Checked. \(folder.lastPathComponent) passed every check, and nothing was imported.",
+                withWarnings: warnings, separator: "\n"
+            )
         case .refused(let words):
             failure = words
             note = nil

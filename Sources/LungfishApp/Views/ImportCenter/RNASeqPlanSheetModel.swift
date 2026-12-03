@@ -60,6 +60,15 @@ enum RNASeqPlanWords {
     static let adoptNameHelp = "The name of the result."
     static let adoptStorageRootHelp = "Optional. The storage root that holds the plan's reference set (default: the configured location)."
 
+    /// A line followed by the warnings a command printed, each as `Warning: <sentence>`, the way the command's own text prints
+    /// it. A passed check, a written plan and an adopted result never read as clean beside one. A sheet puts each warning on its
+    /// own line (`separator` is a newline), and a row's detail joins them with a space.
+    static func line(_ line: String, withWarnings warnings: [String], separator: String) -> String {
+        guard !warnings.isEmpty else { return line }
+        let lead = line.hasSuffix(".") ? line : line + "."
+        return ([lead] + warnings.map { "Warning: " + $0 }).joined(separator: separator)
+    }
+
     /// The line that marks `rnaseq index-plan` and `rnaseq index-adopt`, which a refusal names and the app has no step for.
     static let commandLineSteps = "This app has no step for lungfish-cli rnaseq index-plan or rnaseq index-adopt, so run them on the command line."
 

@@ -303,7 +303,7 @@ extension AppDelegate {
             let cancelled = error == "Import cancelled" || error == "Import cancelled before it started"
             return cancelled ? .cancelled : .refused(error)
         }
-        if dryRun { return .checked }
+        if dryRun { return .checked(warnings: []) }
         guard let bundle = seen.bundles.last else {
             return .refused("The adopt finished without naming the result it made.")
         }
@@ -327,17 +327,30 @@ extension AppDelegate {
             onError: { message in seen.withLock { $0.error = message } }
         )
         let reported = seen.withLock { $0 }
-        let end = rnaSeqAdoptEnd(reported, dryRun: request.dryRun)
         let folder = request.folder.lastPathComponent
-        await MainActor.run {
+        return await MainActor.run {
+            // The command's warnings reached the row's log at the warning level as the runner showed each event, and this hop
+            // comes after every one of them. The row's detail and a Check's sheet carry them (RNASEQ-ADOPT-WARNINGS-LOG-ONLY).
+            let warnings = OperationCenter.shared.items.first { $0.id == operationID }?
+                .logEntries.filter { $0.level == .warning }.map(\.message) ?? []
+            var end = rnaSeqAdoptEnd(reported, dryRun: request.dryRun)
             switch end {
             case .adopted(let bundle):
                 _ = OperationCenter.shared.complete(
-                    id: operationID, detail: "Adopted \(folder) as \(bundle.lastPathComponent)", bundleURLs: [bundle]
+                    id: operationID,
+                    detail: RNASeqPlanWords.line(
+                        "Adopted \(folder) as \(bundle.lastPathComponent)", withWarnings: warnings, separator: " "
+                    ),
+                    bundleURLs: [bundle]
                 )
             case .checked:
+                end = .checked(warnings: warnings)
                 _ = OperationCenter.shared.complete(
-                    id: operationID, detail: "Checked \(folder). Every check passed and nothing was imported.", bundleURLs: []
+                    id: operationID,
+                    detail: RNASeqPlanWords.line(
+                        "Checked \(folder). Every check passed and nothing was imported.", withWarnings: warnings, separator: " "
+                    ),
+                    bundleURLs: []
                 )
             case .cancelled:
                 _ = OperationCenter.shared.acknowledgeCancellation(id: operationID, detail: "Cancelled")
@@ -345,7 +358,7 @@ extension AppDelegate {
                 // The runner failed the row with the command's words already. A finish with no result is failed here.
                 if reported.error == nil { _ = OperationCenter.shared.fail(id: operationID, detail: words, errorMessage: words) }
             }
+            return end
         }
-        return end
     }
 }

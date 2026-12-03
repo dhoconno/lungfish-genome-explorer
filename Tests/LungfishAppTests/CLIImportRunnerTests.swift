@@ -345,7 +345,7 @@ final class CLIImportRunnerTests: XCTestCase {
     func testTheRNASeqAdoptEndsInTheResultACheckOrTheCommandsWords() {
         let bundle = URL(fileURLWithPath: "/data/Project.lungfish/Analyses/S1.lungfishrnaseq")
         XCTAssertEqual(AppDelegate.rnaSeqAdoptEnd(RNASeqImportSeen(bundles: [bundle]), dryRun: false), .adopted(bundle))
-        XCTAssertEqual(AppDelegate.rnaSeqAdoptEnd(RNASeqImportSeen(), dryRun: true), .checked, "a dry run names no result")
+        XCTAssertEqual(AppDelegate.rnaSeqAdoptEnd(RNASeqImportSeen(), dryRun: true), .checked(warnings: []), "a dry run names no result")
         XCTAssertEqual(AppDelegate.rnaSeqAdoptEnd(RNASeqImportSeen(error: "Import cancelled"), dryRun: false), .cancelled)
         XCTAssertEqual(AppDelegate.rnaSeqAdoptEnd(RNASeqImportSeen(error: "Import cancelled before it started"), dryRun: false), .cancelled)
         XCTAssertEqual(
