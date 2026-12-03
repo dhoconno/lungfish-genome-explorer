@@ -62,7 +62,7 @@ public actor ReadExtractionService {
     package static func scoreOrigins(ofAlignment bamURL: URL) -> (counted: [String], measured: [String], unknown: [String]) {
         let folder = bamURL.deletingLastPathComponent()
         let trackRecord = MappingProvenance.trackRecordURL(forAlignmentAt: bamURL)
-        guard let provenance = MappingProvenance.load(fromFile: trackRecord) ?? MappingProvenance.load(from: folder) else {
+        guard let provenance = MappingProvenance.load(fromFile: trackRecord) ?? folderRecord(ofAlignment: bamURL) else {
             return ([], [], [])
         }
         let recordedInputs = provenance.inputFiles.map { record in
@@ -81,6 +81,20 @@ public actor ReadExtractionService {
         var measured = origins.measured
         for name in looseMeasured where !measured.contains(name) { measured.append(name) }
         return (origins.counted, measured, origins.unknown)
+    }
+
+    /// The folder's `mapping-provenance.json` when it is the record of the run behind `bamURL`, or nil. A mapping run's own
+    /// folder holds no adopt record. A bundle written before 2.13 holds one shared record that each adopt rewrote, which is
+    /// this track's only when the adopt run whose outputs name the track gave it the digest it has now (lane 13.16). Another
+    /// track's run says nothing of these reads, whose kind is then unknown, as with no record (FLUIDIGM-SHARED-RECORD-OLD-BUNDLE).
+    private static func folderRecord(ofAlignment bamURL: URL) -> MappingProvenance? {
+        let folder = bamURL.deletingLastPathComponent()
+        let adoptRecord = bamURL.deletingPathExtension().appendingPathExtension(ProvenanceRecorder.adoptRecordExtension)
+        let shared = folder.appendingPathComponent(MappingProvenance.filename).standardizedFileURL.path
+        guard !FileManager.default.fileExists(atPath: adoptRecord.path)
+            || ProvenanceRecorder.adoptedTrackMappingRecord(forAlignmentAt: bamURL)?.sidecarURL.standardizedFileURL.path == shared
+        else { return nil }
+        return MappingProvenance.load(from: folder)
     }
 
     /// Whether each of the first 64 records of `file` has a quality line of only `I`, the Q40 that `CountedFASTQMaterializer`
