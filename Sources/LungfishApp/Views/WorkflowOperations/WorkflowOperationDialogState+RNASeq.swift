@@ -103,6 +103,14 @@ extension WorkflowOperationDialogState {
         outputName.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// The name `selectTool` keeps when Import Embedding is chosen again, and `nil` for any other choice, which takes the row's
+    /// default. The pane keeps the result, the files and the settings of the last attempt for the life of the window, so it keeps
+    /// the name of the cell map too, and a retry after a refusal starts from that attempt (CELLMAP-IMPORT-PANE-RESET).
+    func rnaSeqCellMapImportNameKept(previous: WorkflowOperationToolKind?) -> String? {
+        guard previous == .rnaSeqCellMapImport, selectedTool?.kind == .rnaSeqCellMapImport else { return nil }
+        return outputName
+    }
+
     /// The header line of the dialog for the two rows, which take results and not FASTQ bundles. `nil` for any other tool.
     var rnaSeqDatasetLabel: String? {
         switch selectedTool?.kind {

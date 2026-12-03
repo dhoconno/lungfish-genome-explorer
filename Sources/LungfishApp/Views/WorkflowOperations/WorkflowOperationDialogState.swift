@@ -630,7 +630,7 @@ final class WorkflowOperationDialogState {
             || outputDirectoryURL?.standardizedFileURL == previousDefaultOutputDirectory?.standardizedFileURL {
             outputDirectoryURL = nextDefaultOutputDirectory
         }
-        outputName = Self.defaultOutputName(for: selectedTool, readURLs: selectedReadURLs)
+        outputName = rnaSeqCellMapImportNameKept(previous: previousToolKind) ?? Self.defaultOutputName(for: selectedTool, readURLs: selectedReadURLs)
         lastDefaultOutputName = outputName
         switch selectedTool?.kind {
         case .workflowPackage, .twelveSAmpliconMatching, .rnaSeqExport, .rnaSeqPseudobulk, .rnaSeqCellMapImport:
