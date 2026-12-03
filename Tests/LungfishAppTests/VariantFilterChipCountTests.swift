@@ -384,6 +384,52 @@ final class VariantFilterChipCountTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: dbURL), before, "the open wrote nothing into a database that was complete")
     }
 
+    // MARK: - X3-3 fix round 3, an open takes no lock and writes nothing
+
+    private static let sampleVCF = """
+        ##fileformat=VCFv4.2
+        ##contig=<ID=chr1,length=1000>
+        ##INFO=<ID=DP,Number=1,Type=Integer,Description="Depth">
+        ##INFO=<ID=AF,Number=1,Type=Float,Description="Allele frequency">
+        ##INFO=<ID=CLNSIG,Number=1,Type=String,Description="ClinVar significance">
+        ##INFO=<ID=Impact,Number=1,Type=String,Description="Impact of the variant">
+        ##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">
+        #CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS1
+        chr1\t100\trs100\tA\tG\t40\tPASS\tDP=20;AF=0.001;CLNSIG=Pathogenic;Impact=HIGH\tGT\t0/1
+        chr1\t200\trs200\tC\tT\t40\tPASS\tDP=5;AF=0.2;CLNSIG=Benign;Impact=LOW\tGT\t0/1
+
+        """
+
+    /// Opening a bundle starts no task that takes a lock on a variant database and writes nothing into it (X3-3 fix
+    /// round 3). The file is an older one with none of the filter tables, the case the removed open-time warm built
+    /// them for. Right after the open, another connection takes the file's exclusive lock at once, and a display-name
+    /// save made as the drawer makes it is kept.
+    func testAnOpenTakesNoLockSoADisplayNameSaveRightAfterItIsKept() throws {
+        let dbURL = try importDatabase(Self.sampleVCF, name: "open-then-save", called: false)
+        for table in Self.olderTables { try execute(dbURL, "DROP TABLE IF EXISTS \(table)") }
+        try execute(dbURL, "DELETE FROM db_metadata WHERE key = 'high_impact_match'")
+        let before = try Data(contentsOf: dbURL)
+        let index = openIndex(databaseURL: dbURL)
+        let drawer = makeDrawer(index: index)
+        let viewer = try XCTUnwrap(index.variantDatabaseHandles.first?.db)
+
+        XCTAssertEqual(try Data(contentsOf: dbURL), before, "the open wrote nothing into the database")
+        var other: OpaquePointer?
+        defer { sqlite3_close(other) }
+        XCTAssertEqual(sqlite3_open_v2(dbURL.path, &other, SQLITE_OPEN_READWRITE, nil), SQLITE_OK)
+        XCTAssertEqual(
+            sqlite3_exec(other, "BEGIN EXCLUSIVE", nil, nil, nil), SQLITE_OK, "no connection holds a lock on the file after the open")
+        sqlite3_exec(other, "ROLLBACK", nil, nil, nil)
+
+        let saver = try VariantDatabase(url: viewer.databaseURL, readWrite: true)
+        saver.setDisplayName(forSample: "S1", displayName: "Patient one")
+        XCTAssertEqual(
+            try value(dbURL, "SELECT display_name FROM samples WHERE name = 'S1'"), "Patient one", "the save right after the open was kept")
+        XCTAssertNotEqual(viewer.tokenCacheState["depthGE10"]?.ready, true, "the open built no DP >= 10 table")
+        XCTAssertFalse(viewer.highImpactCacheReady, "the open built no High Impact table")
+        XCTAssertNil(drawer.smartTokenCounts[SmartToken.depthGE10.rawValue], "the DP >= 10 chip of the older file shows no count")
+    }
+
     // MARK: - Helpers
 
     /// A database imported as a VCF import does, or as a called track is: the ultra-low-memory profile and then the
