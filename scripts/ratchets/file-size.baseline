@@ -135,7 +135,7 @@ Sources/LungfishOperations/AI/AIToolRegistry.swift 951
 Sources/LungfishOperations/AnnotationSearchIndex.swift 1609
 Sources/LungfishPhylogeneticsUI/PhylogeneticTreeViewController.swift 1565
 Sources/LungfishTaxTriageUI/TaxTriageBatchOverviewView.swift 867
-Sources/LungfishTaxTriageUI/TaxTriageResultViewController.swift 4516
+Sources/LungfishTaxTriageUI/TaxTriageResultViewController.swift 4526
 Sources/LungfishTaxonomyUI/TaxaCollectionsDrawerView.swift 806
 Sources/LungfishTaxonomyUI/TaxonomySunburstView.swift 871
 Sources/LungfishTaxonomyUI/TaxonomyTableView.swift 1589
