@@ -43,19 +43,25 @@ struct RNASeqSingleCellImportSheet: View {
                     }
                 )
                 if model.referenceSet != nil {
-                    ForEach(Array(model.sampleIDs.enumerated()), id: \.offset) { index, sample in
-                        RNASeqImportChooserRow(
-                            title: "BAM of \(sample):",
-                            help: nil,
-                            value: model.notHostBAMs[index],
-                            identifier: "rnaseq-import-bam-\(index)",
-                            choose: {
-                                RNASeqImportPanels.choose(message: "Choose the sorted, indexed BAM of \(sample)", directories: false) { url in
-                                    if let url { model.notHostBAMs[index] = url }
-                                }
-                            },
-                            clear: { model.notHostBAMs[index] = nil }
-                        )
+                    // Each sample adds a row, so the rows scroll in what room the panel has and the buttons below stay in it
+                    // (RNASEQ-IMPORT-SHEET-NO-SCROLL).
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 12) {
+                            ForEach(Array(model.sampleIDs.enumerated()), id: \.offset) { index, sample in
+                                RNASeqImportChooserRow(
+                                    title: "BAM of \(sample):",
+                                    help: nil,
+                                    value: model.notHostBAMs[index],
+                                    identifier: "rnaseq-import-bam-\(index)",
+                                    choose: {
+                                        RNASeqImportPanels.choose(message: "Choose the sorted, indexed BAM of \(sample)", directories: false) { url in
+                                            if let url { model.notHostBAMs[index] = url }
+                                        }
+                                    },
+                                    clear: { model.notHostBAMs[index] = nil }
+                                )
+                            }
+                        }
                     }
                 }
             }

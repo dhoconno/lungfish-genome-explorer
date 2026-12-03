@@ -201,25 +201,36 @@ struct RNASeqAdoptSheet: View {
 
     private var footer: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let outside = model.outsideProjectNote {
-                Text(outside)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("rnaseq-adopt-outside-note")
-            }
-            if let failure = model.failure {
-                Text(failure)
-                    .foregroundStyle(Color.red)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
-                    .accessibilityIdentifier("rnaseq-adopt-failure")
-                Text(model.afterFailure)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            if let note = model.note {
-                Text(note).foregroundStyle(.secondary).accessibilityIdentifier("rnaseq-adopt-note")
+            // The messages scroll in what room the panel has, so a long refusal or a list of warnings never pushes the buttons
+            // below out of it (RNASEQ-IMPORT-SHEET-NO-SCROLL).
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    if let outside = model.outsideProjectNote {
+                        Text(outside)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("rnaseq-adopt-outside-note")
+                    }
+                    if let failure = model.failure {
+                        Text(failure)
+                            .foregroundStyle(Color.red)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .textSelection(.enabled)
+                            .accessibilityIdentifier("rnaseq-adopt-failure")
+                        Text(model.afterFailure)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if let note = model.note {
+                        Text(note)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("rnaseq-adopt-note")
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             if model.phase == .running {
                 HStack(spacing: 8) {
