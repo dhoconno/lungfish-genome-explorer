@@ -79,7 +79,7 @@ final class AffectedResultsAnnotationRoutesRecordTests: XCTestCase {
         )
     }
 
-    func testTheRecordOfAnAttachedGFF3TrackNamesTheImportKindAndABEDTrackNamesNone() async throws {
+    func testAnAttachedTrackJoinsTheBundleRecordAndNamesNoImportKind() async throws {
         try await requireTools()
         let source = try await ExtractSequenceBundleConformanceTests.makeSourceBundle(in: root)
         let service = ReferenceBundleAnnotationImportService(
@@ -95,8 +95,9 @@ final class AffectedResultsAnnotationRoutesRecordTests: XCTestCase {
         """.write(to: gff, atomically: true, encoding: .utf8)
         _ = try await service.attachAnnotationTrack(sourceURL: gff, bundleURL: source)
         let imported = try rootRecord(of: source)
-        XCTAssertEqual(imported.workflowName, AffectedResults.RecordName.annotationTrackImport)
-        XCTAssertEqual(AffectedResults.kind(of: imported), .annotationTrackImport)
+        XCTAssertEqual(imported.workflowName, "fixture", "the source bundle's record stays at the root")
+        XCTAssertEqual(imported.steps.last?.toolName, AffectedResults.RecordName.annotationTrackImport, "the import joins as the last step")
+        XCTAssertNil(AffectedResults.kind(of: imported), "a track a build after the fix attached owes no import row")
 
         let bed = root.appendingPathComponent("primers.bed")
         try "chr1\t1\t12\tprimer\t0\t+\n".write(to: bed, atomically: true, encoding: .utf8)

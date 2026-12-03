@@ -111,8 +111,15 @@ extension AffectedResults {
 
     /// Whether `envelope`, the record of an annotation import or of a bundle build, lists a GFF3 or GTF file among its inputs,
     /// or names the format. A BED track holds no feature that shares a place with another (ANNOT-IMPORT-SAME-SITE-DEDUP).
+    /// The kind is the root run's own: an import step joined to a standing record later (ANNOT-IMPORT-REPLACES-BUNDLE-RECORD)
+    /// is written only by a build no annotation row reaches, so it and the files it lists are not read (ruling X1-6B-decide Q4).
     static func importedAGFF3OrGTFFile(_ envelope: ProvenanceEnvelope) -> Bool {
-        let inputs = envelope.files.filter { $0.role == .input } + envelope.steps.flatMap(\.inputs)
+        let rootIsAnImport = envelope.workflowName.trimmingCharacters(in: .whitespacesAndNewlines) == RecordName.annotationTrackImport
+        let importSteps = envelope.steps.filter { $0.toolName == RecordName.annotationTrackImport }
+        let joined = Set((rootIsAnImport ? Array(importSteps.dropFirst()) : importSteps).map(\.id))
+        let joinedPaths = Set(envelope.steps.filter { joined.contains($0.id) }.flatMap(\.inputs).map(\.path))
+        let inputs = envelope.files.filter { $0.role == .input && !joinedPaths.contains($0.path) }
+            + envelope.steps.filter { !joined.contains($0.id) }.flatMap(\.inputs)
         if inputs.contains(where: { isAGFF3OrGTFPath($0.path) }) { return true }
         if case .string(let format)? = envelope.options.explicit["format"] {
             return ["gff3", "gff", "gtf"].contains(format.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())

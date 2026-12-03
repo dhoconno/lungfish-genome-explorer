@@ -93,7 +93,7 @@ final class ReferenceImportParityReplayTests: XCTestCase {
         for parityCase in Case.allCases {
             let result = try await harness.assertParity(
                 parityCase,
-                declared: [RouteParityHarness.appIdentityDifference([Case.annotations: 7])],
+                declared: [RouteParityHarness.appIdentityDifference([Case.annotations: 2])],
                 in: scratch.appendingPathComponent(parityCase.rawValue, isDirectory: true),
                 fixture: { root in
                     try FileManager.default.createDirectory(
