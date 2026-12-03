@@ -42,4 +42,11 @@ final class ProvenanceInspectorExecutorRecountTests: XCTestCase {
             XCTAssertTrue(posted.contains(strainGroup), "\(marks)")
         }
     }
+
+    /// X5-3 review SF1: a fixed build that counted every sample again drops the row, so its sentence no longer says that the note
+    /// can stay after the result is counted again.
+    func testTheStrainGroupWordsNoLongerSayARecountKeepsTheNote() throws {
+        let row = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == strainGroup })
+        XCTAssertFalse(row.sentence.contains("counted again"), row.sentence)
+    }
 }
