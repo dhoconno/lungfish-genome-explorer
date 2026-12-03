@@ -105,6 +105,27 @@ final class OperationsPanelPerProjectTests: XCTestCase {
         XCTAssertEqual(panel.window?.title, "Operations")
     }
 
+    /// GH37-PANEL-SCOPE. A project window that opens another project in place gets that project's panel, and the
+    /// old project's panel closes.
+    func testPanelOfAWindowThatOpensAnotherProjectListsTheNewProject() {
+        _ = NSApplication.shared
+        let registry = OperationsPanelRegistry.shared
+        let scopeID = UUID()
+        let projectWindow = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
+        projectWindow.isReleasedWhenClosed = false
+        addTeardownBlock { @MainActor in registry.dropPanel(forWindowScopeID: scopeID) }
+        let scopeA = OperationsPanelScope(projectURL: URL(fileURLWithPath: "/tmp/gh37-switch/A.lungfish"))
+        let scopeB = OperationsPanelScope(projectURL: URL(fileURLWithPath: "/tmp/gh37-switch/B.lungfish"))
+        let panelA = registry.panel(forWindowScopeID: scopeID, scope: scopeA, projectWindow: projectWindow)
+        panelA.showWindow(nil)
+        let panelB = registry.panel(forWindowScopeID: scopeID, scope: scopeB, projectWindow: projectWindow)
+        XCTAssertEqual(panelB.scope, scopeB, "The window's panel lists the project the window now shows")
+        XCTAssertFalse(panelA === panelB)
+        XCTAssertFalse(panelA.window?.isVisible ?? false, "The old project's panel closes")
+        XCTAssertTrue(registry.panel(forWindowScopeID: scopeID, scope: scopeB, projectWindow: projectWindow) === panelB,
+                      "Asking again gives the same panel")
+    }
+
     /// GH37-PANEL-SCOPE. A row of project B, inserted, updated and finished while A's panel is shown, moves no row of A's
     /// panel and keeps its selection.
     func testAnotherProjectsRowLeavesThePanelsRowCountAndSelection() async throws {
