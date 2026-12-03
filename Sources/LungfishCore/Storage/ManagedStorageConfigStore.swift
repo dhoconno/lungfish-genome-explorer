@@ -187,12 +187,21 @@ public final class ManagedStorageConfigStore: @unchecked Sendable {
             .trimmingCharacters(in: .whitespacesAndNewlines),
            !override.isEmpty {
             let overrideURL = URL(fileURLWithPath: override, isDirectory: true).standardizedFileURL
-            guard case .valid = ManagedStorageLocation.validateCondaRootSelection(overrideURL) else {
-                return currentLocation(environment: environment).condaRootURL
-            }
-            return overrideURL
+            guard let refusal = condaRootOverrideRefusal(environment: environment) else { return overrideURL }
+            NSLog("ManagedStorageConfigStore: ignoring LUNGFISH_CONDA_ROOT override (%@): %@", overrideURL.path, refusal.localizedDescription)
         }
         return currentLocation(environment: environment).condaRootURL
+    }
+
+    /// Why a `LUNGFISH_CONDA_ROOT` override in `environment` is not used, nil when there is none or it is used. The reasons
+    /// are the ones `validateCondaRootSelection` gives, a space, nesting in a project or the app, and a parent that is not a folder.
+    public func condaRootOverrideRefusal(environment: [String: String]) -> ManagedStorageLocation.ValidationError? {
+        guard let override = environment["LUNGFISH_CONDA_ROOT"]?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !override.isEmpty,
+              case .invalid(let error) = ManagedStorageLocation.validateCondaRootSelection(
+                  URL(fileURLWithPath: override, isDirectory: true).standardizedFileURL
+              ) else { return nil }
+        return error
     }
 
     public func resetToDefaultLocation() throws {
