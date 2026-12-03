@@ -149,6 +149,29 @@ final class MappingOpenPickAndReloadTests: XCTestCase {
         }
     }
 
+    /// X8-3 review SF1. The test above opens each return in a fresh viewport. The main window keeps its viewport when it shows
+    /// another mapping result, so here one viewport leaves for another item and returns twice after the reload. A pin: the
+    /// fix reads the start's selection at the settle, so it does not depend on a new viewport.
+    func testASecondReturnInTheSameViewportAfterAnInspectorReloadFindsThePickedRow() async throws {
+        let store = makeStore()
+        let first = try bundle("First", Self.three, tracks: 0)
+        let second = try bundle("Second", Self.two, tracks: 0)
+        let viewport = try await open(mapping: first, store: store)
+        pick("chr3", in: viewport)
+        let viewer = viewport.testEmbeddedViewerController
+        let visit = viewer.viewMemory
+        try viewport.reloadViewerBundleForInspectorChanges()
+        let reloaded = await waitUntil(budget: .lookup) { viewer.viewMemory !== visit && viewer.viewMemoryIsSettled }
+        XCTAssertTrue(reloaded, "the reload's display settled")
+        XCTAssertEqual(selectedContig(in: viewport), "chr3", "the reload carries the pick")
+
+        for turn in ["first", "second"] {
+            try await show(mapping: second, in: viewport)
+            try await show(mapping: first, in: viewport)
+            XCTAssertEqual(selectedContig(in: viewport), "chr3", "the same-viewport return after the reload, \(turn) turn")
+        }
+    }
+
     // MARK: - Row 3: the words while the evidence hash runs
 
     /// A pick starts the row's context task. While it runs, Extract Selected Region and the Inspector's consensus line say
@@ -276,6 +299,12 @@ final class MappingOpenPickAndReloadTests: XCTestCase {
         let viewport = ReferenceBundleViewportController()
         _ = viewport.view
         viewport.testEmbeddedViewerController.viewMemoryStore = store
+        try configure(viewport, mapping: bundle)
+        return viewport
+    }
+
+    /// The mapping result's configure step, on a viewport that is new or that already shows another item.
+    private func configure(_ viewport: ReferenceBundleViewportController, mapping bundle: URL) throws {
         let contigs = Self.contigs(of: try BundleManifest.load(from: bundle))
         viewport.setAlignmentTrackSummaryBuilderForTesting { _, _, _ in contigs }
         let result = try resultFolder(of: bundle)
@@ -283,7 +312,19 @@ final class MappingOpenPickAndReloadTests: XCTestCase {
         viewport.configureForTesting(
             result: MappingRoutingFixture.makeMappingResult(resultDirectory: result, viewerBundleURL: bundle, contigs: contigs),
             resultDirectoryURL: result)
-        return viewport
+    }
+
+    /// Shows `bundle` in a viewport that already shows another item, as the main window does when it keeps its viewport: the
+    /// viewer is cleared first, as `MainSplitViewController+ContentDisplay.swift:66` does for an item that is not a reference
+    /// bundle (the leave that keeps the pick), then the result is configured and the viewer's settle awaited.
+    private func show(mapping bundle: URL, in viewport: ReferenceBundleViewportController) async throws {
+        let viewer = viewport.testEmbeddedViewerController
+        viewer.clearBundleDisplay()
+        try configure(viewport, mapping: bundle)
+        let shown = await waitUntil(budget: .lookup) {
+            viewer.currentBundleURL?.standardizedFileURL == bundle.standardizedFileURL && viewer.viewMemoryIsSettled
+        }
+        XCTAssertTrue(shown, "\(bundle.lastPathComponent) was not shown.")
     }
 
     /// A person's pick of the contig `name`, through the table's selection as a click makes it.
