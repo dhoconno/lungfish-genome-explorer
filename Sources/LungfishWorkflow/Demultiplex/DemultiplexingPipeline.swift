@@ -437,9 +437,10 @@ public final class DemultiplexingPipeline: @unchecked Sendable {
 
             if !oneEndRejects.isEmpty {
                 progress(0.79, "Routing one-end barcode reads to unassigned...")
+                // Plain outputs were gzipped after pass 1, so the rejects join that file (DEMUX-SHARED-NAME-UNASSIGNED-TWO-FILES).
                 try await appendReads(
                     oneEndRejects,
-                    toUnassignedAt: URL(fileURLWithPath: unassignedPath),
+                    toUnassignedAt: URL(fileURLWithPath: unassignedPath + (usesPlainTemporaryOutputs && !placesMates ? ".gz" : "")),
                     workingDirectory: pass2Dir
                 )
             }
