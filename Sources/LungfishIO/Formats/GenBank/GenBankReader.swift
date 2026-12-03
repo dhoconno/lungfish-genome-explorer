@@ -1436,16 +1436,24 @@ public final class GenBankWriter: Sendable {
     }
 
     private func formatLocusLine(_ locus: LocusInfo) -> String {
+        let length = String(locus.length)
+        // A line with a date has the columns of the GenBank release notes (GENBANK-LOCUS-LENGTH-COLUMN). The name and
+        // the right-aligned length share columns 13 to 40, the molecule type starts in 48, the topology in 56, the
+        // division in 65 and the date in 69, and a division that is not stored leaves its columns blank. A longer name
+        // is written whole with one space before the length. A line with no date keeps the layout below, since the MHC
+        // files written through this method carry none and their bytes are held (owner row 2).
+        if let date = locus.date {
+            let gap = String(repeating: " ", count: max(1, 28 - locus.name.count - length.count))
+            let fields = [(locus.moleculeType.rawValue, 6), (locus.topology.rawValue, 8), (locus.division ?? "", 3)]
+                .map { $0.0 + String(repeating: " ", count: max(0, $0.1 - $0.0.count)) }
+            return "LOCUS       \(locus.name)\(gap)\(length) bp    \(fields[0])  \(fields[1]) \(fields[2]) \(date)"
+        }
         // The name and the right-aligned length share 27 columns. A longer name is written whole with one space before
         // the length, as Biopython writes it. Cutting it at 16 would give two names that share 16 characters one name.
-        let length = String(locus.length)
         let gap = String(repeating: " ", count: max(1, 27 - locus.name.count - length.count))
         var line = "LOCUS       \(locus.name)\(gap)\(length) bp    \(locus.moleculeType.rawValue)  \(locus.topology.rawValue)"
         if let division = locus.division {
             line += " \(division)"
-        }
-        if let date = locus.date {
-            line += " \(date)"
         }
         return line
     }
