@@ -60,8 +60,15 @@ extension GenBankWriter {
             && !stored.isEmpty && stored.rangeOfCharacter(from: .controlCharacters) == nil
     }
 
+    /// The class qualifier INSDC makes mandatory on a key (Feature Table Definition, Appendix III).
+    static let mandatoryClassQualifiers: [String: String] = [
+        "ncRNA": "ncRNA_class", "regulatory": "regulatory_class", "mobile_element": "mobile_element_type",
+    ]
+
     /// The INSDC key of a stored type and the class qualifier the key needs (the key map of BIO-c L2). An INSDC key is
-    /// its own key, and a listed type whose raw value is one (`CDS`, `mRNA`, `5'UTR`) prints it. transcript is
+    /// its own key, and a listed type whose raw value is one (`CDS`, `mRNA`, `5'UTR`) prints it, except that ncRNA,
+    /// regulatory and mobile_element add their mandatory class with the value `other`, which INSDC allows, and
+    /// `featureLine(of:)` leaves out when the annotation holds a value (GENBANK-NCRNA-CLASS-MISSING). transcript is
     /// `misc_RNA` and primary_transcript is `prim_transcript`. lnc_RNA, a value of INSDC's class list and any other
     /// name of letters, digits, `_` and `-` that ends in RNA is `ncRNA` with its `/ncRNA_class`, `other` outside the
     /// list, except that a `pseudogenic_` name is `misc_feature` and a name that ends in mRNA, tRNA or rRNA takes that
@@ -69,6 +76,7 @@ extension GenBankWriter {
     /// insertion and deletion are `variation`, pseudogene is `gene` with `/pseudo` and a primer is `primer_bind`.
     /// Every other type is `misc_feature`, as is a type over 15 characters or with a space.
     static func insdcKey(ofStoredType stored: String) -> (key: String, qualifier: (key: String, value: String)?) {
+        if let classKey = mandatoryClassQualifiers[stored] { return (stored, (classKey, "other")) }
         if insdcKeys.contains(stored) { return (stored, nil) }
         switch AnnotationType.from(rawString: stored) {
         case .transcript?: return ("misc_RNA", nil)
