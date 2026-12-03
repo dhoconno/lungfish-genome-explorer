@@ -194,4 +194,71 @@ final class VariantEditKeepsBundleRecordTests: XCTestCase {
         XCTAssertEqual(result.totalUpdated, 1)
         assertJoined(try recordOf(fixture.bundleURL), onto: standing, editWords: ["variant-sample-metadata", "delete-field"])
     }
+
+    // MARK: - The manager's ruling on the lane's MOVE TO DECIDE
+
+    // A record the reader cannot read does not stop an edit, which writes its own record as at the base. The metadata import
+    // (`lungfish-cli variants import-sample-metadata`, the Import Center) joins the record too. A joined step carries the
+    // edit's options and counts, since the joined record keeps only the step.
+
+    private var metadataImport: VariantSampleMetadataImportService {
+        VariantSampleMetadataImportService(
+            toolName: LungfishAppIdentity.recordedToolName, toolKind: LungfishAppIdentity.recordedToolKind
+        )
+    }
+
+    private func writeUnreadableRecord(in fixture: VariantEditFixture) throws {
+        try Data("previous provenance".utf8).write(to: fixture.bundleURL.appendingPathComponent(ProvenanceWriter.provenanceFilename))
+    }
+
+    func testARecordThatCannotBeReadDoesNotStopADeletion() throws {
+        let fixture = try VariantEditFixture.make(in: root)
+        try writeUnreadableRecord(in: fixture)
+
+        let result = try deletion.deleteAllVariants(bundleURL: fixture.bundleURL, targets: [target(of: fixture)])
+
+        XCTAssertEqual(result.totalDeleted, 3)
+        XCTAssertEqual(try recordOf(fixture.bundleURL).workflowName, "Variant deletion", "the edit writes its own record")
+    }
+
+    func testARecordThatCannotBeReadDoesNotStopAMetadataImport() throws {
+        let fixture = try VariantEditFixture.make(in: root)
+        try writeUnreadableRecord(in: fixture)
+
+        let result = try metadataImport.importMetadata(
+            from: try fixture.writeMetadata(), format: .tsv, bundleURL: fixture.bundleURL, targets: [metadataTarget(of: fixture)]
+        )
+
+        XCTAssertEqual(result.totalUpdated, 2)
+        XCTAssertNotEqual(try recordOf(fixture.bundleURL).workflowName, AffectedResults.RecordName.extractSequence)
+    }
+
+    func testASampleMetadataImportJoinsTheExtractionRecordAsItsLastStep() throws {
+        let fixture = try VariantEditFixture.make(in: root)
+        let standing = extractionRecord(of: fixture)
+        try ProvenanceWriter().write(standing, to: fixture.bundleURL)
+
+        let result = try metadataImport.importMetadata(
+            from: try fixture.writeMetadata(), format: .tsv, bundleURL: fixture.bundleURL, targets: [metadataTarget(of: fixture)]
+        )
+
+        XCTAssertEqual(result.totalUpdated, 2)
+        let record = try recordOf(fixture.bundleURL)
+        assertJoined(record, onto: standing, editWords: [])
+        XCTAssertEqual(AffectedResults.kind(of: record), .sequenceExtractionBundle, "the Inspector still names the extraction kind")
+    }
+
+    func testAJoinedDeletionCarriesItsScopeAndCountInItsStep() throws {
+        let fixture = try VariantEditFixture.make(in: root)
+        try ProvenanceWriter().write(bundleCreateRecord(of: fixture), to: fixture.bundleURL)
+
+        _ = try deletion.deleteAllVariants(bundleURL: fixture.bundleURL, targets: [target(of: fixture)])
+
+        let step = try XCTUnwrap(try recordOf(fixture.bundleURL).steps.last)
+        XCTAssertEqual(step.resolvedOptions["scope"]?.stringValue, "all")
+        guard case .integer(let deleted)? = step.resolvedOptions["totalDeleted"] else {
+            return XCTFail("the joined step carries the count of deleted variants")
+        }
+        XCTAssertEqual(deleted, 3)
+    }
 }

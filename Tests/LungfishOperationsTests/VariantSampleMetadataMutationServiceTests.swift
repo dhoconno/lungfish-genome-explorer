@@ -73,8 +73,10 @@ final class VariantSampleMetadataMutationServiceTests: XCTestCase {
         XCTAssertNil(db.sampleMetadata(name: "SAMPLE_A")["site"])
 
         let envelope = try XCTUnwrap(ProvenanceEnvelopeReader.load(from: fixture.bundleURL))
-        XCTAssertEqual(envelope.workflowName, "Variant sample metadata column deletion")
-        XCTAssertEqual(envelope.options.explicit["fieldName"]?.stringValue, "site")
+        // The column deletion joins the record the edit before it wrote, as its last step, and that step carries its
+        // options (VARIANT-EDIT-REPLACES-BUNDLE-RECORD).
+        XCTAssertEqual(envelope.workflowName, "Variant sample metadata edit")
+        XCTAssertEqual(envelope.steps.last?.resolvedOptions["fieldName"]?.stringValue, "site")
     }
 
     func testEditRestoresDatabaseWhenProvenanceWriteFails() throws {
