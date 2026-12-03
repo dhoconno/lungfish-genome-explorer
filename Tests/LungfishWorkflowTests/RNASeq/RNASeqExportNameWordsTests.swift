@@ -39,7 +39,8 @@ final class RNASeqExportNameWordsTests: XCTestCase {
         for (name, levels) in [("if", ("y", "n")), ("time point", ("t2", "t1"))] {
             let message = try refusal(NameFixture.settings(design: name, levels: levels, step: .none))
             XCTAssertTrue(message.contains("The design column \(name) is not a name that R can use in a model formula"), message)
-            XCTAssertTrue(message.contains("internal names"), message)
+            XCTAssertTrue(message.contains("a batch step set later in deseq2.R or in edger-limma-dream.R would stop on it"), message)
+            XCTAssertFalse(message.contains("internal names"), message)
             XCTAssertTrue(message.contains("batch step"), message)
             XCTAssertFalse(message.contains("so deseq2.R and edger-limma-dream.R would stop on it"), message)
             XCTAssertTrue(message.contains("--design"), message)
@@ -55,7 +56,7 @@ final class RNASeqExportNameWordsTests: XCTestCase {
         XCTAssertTrue(batch.contains("The batch column if is not a name that R can use in a model formula, because R keeps the word if for itself"), batch)
         for message in [design, batch] {
             XCTAssertTrue(message.contains("the batch step of deseq2.R and of edger-limma-dream.R would stop on it"), message)
-            XCTAssertFalse(message.contains("internal names"), message)
+            XCTAssertFalse(message.contains("set later"), message)
         }
         XCTAssertTrue(design.contains("--design"), design)
         XCTAssertTrue(batch.contains("--batch"), batch)
