@@ -111,7 +111,8 @@ public struct RNASeqQualitySummary: Equatable, Sendable {
         // An import names no reference set, so its files hold no not_host flags or gene biotypes, and an empty list of either is no finding.
         let noNotHost = result.manifest.referenceSet == nil ? Self.notRecordedText : Self.noNotHostText
         let noRRNA = result.manifest.referenceSet == nil ? Self.notRecordedText : Self.noRRNAGenesText
-        samples = table.table.sampleIDs.enumerated().map { index, sample in
+        samples = try table.table.sampleIDs.enumerated().map { index, sample in
+            try Task.checkCancellation()
             var total = Decimal(0)
             var onRRNA = Decimal(0)
             var onNotHost = Decimal(0)

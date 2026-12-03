@@ -39,13 +39,15 @@ public struct RNASeqSampleCorrelation: Equatable, Sendable {
         let host = table.table.rows.filter { row in
             !notHost.contains(row.id) && row.counts.count == width && row.counts.contains { $0 > 0 }
         }
-        let logCPM: [[Double]?] = (0..<width).map { sample in
+        let logCPM: [[Double]?] = try (0..<width).map { sample in
+            try Task.checkCancellation()
             let total = host.reduce(0) { $0 + $1.counts[sample] }
             guard total > 0 else { return nil }
             return host.map { log2($0.counts[sample] / total * 1_000_000 + 1) }
         }
         var values = [[Double?]](repeating: [Double?](repeating: nil, count: width), count: width)
         for i in 0..<width {
+            try Task.checkCancellation()
             guard let x = logCPM[i], Self.spread(x) > 0 else { continue }
             values[i][i] = 1
             for j in (i + 1)..<width {
