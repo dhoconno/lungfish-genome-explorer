@@ -91,8 +91,10 @@ final class EsVirituStagedRecordTests: XCTestCase {
 
     /// ESV-RECORD-STAGED-PATHS (S3). With a space in the input or the output path the tool is given a link in `_input_links`
     /// and a folder of the project's `.tmp`, and the run removes both. The step recorded those, so its command could not be
-    /// replayed, while the inputs and outputs of the same step name the real files. The command names the real files.
-    func testTheRecordedCommandNamesTheRealInputAndOutputPathsNotTheStagedOnes() async throws {
+    /// replayed, while the inputs and outputs of the same step name the real files. The manager's ruling on the row keeps the
+    /// command as run (`READ-PAIRING.md:140`), so the step's command still names the link and the folder the tool was given,
+    /// and its `durableReplayArgv` names the real input file and output folder, which a person or a script replays.
+    func testTheStepRecordsWhatRanAndItsReplayCommandNamesTheRealInputAndOutputPaths() async throws {
         let standIn = try StagedRecordStandIn()
         defer { standIn.remove() }
         let config = standIn.config
@@ -102,10 +104,37 @@ final class EsVirituStagedRecordTests: XCTestCase {
         let record = try XCTUnwrap(
             ProvenanceEnvelopeReader.loadCanonical(from: config.outputDirectory), "no record in \(config.outputDirectory.path)"
         )
-        let argv = try XCTUnwrap(record.steps.first { $0.toolName == "EsViritu" }, "no EsViritu step").argv
-        XCTAssertEqual(value(after: "-r", in: argv), config.inputFiles[0].path, "the recorded command read \(argv)")
-        XCTAssertEqual(value(after: "-o", in: argv), config.outputDirectory.path, "the recorded command wrote \(argv)")
-        XCTAssertFalse(argv.contains { $0.contains("_input_links") || $0.contains(".tmp/esviritu-") }, "the command names staging: \(argv)")
+        let step = try XCTUnwrap(record.steps.first { $0.toolName == "EsViritu" }, "no EsViritu step")
+        XCTAssertTrue(value(after: "-r", in: step.argv)?.contains("/_input_links/") == true, "the command is not what ran: \(step.argv)")
+        XCTAssertTrue(value(after: "-o", in: step.argv)?.contains("/.tmp/esviritu-") == true, "the command is not what ran: \(step.argv)")
+        let replay = try XCTUnwrap(step.durableReplayArgv, "a run that staged paths records no replay command, for \(step.argv)")
+        XCTAssertEqual(replay.first, "EsViritu", "\(replay)")
+        XCTAssertEqual(value(after: "-r", in: replay), config.inputFiles[0].path, "the replay command read \(replay)")
+        XCTAssertEqual(value(after: "-o", in: replay), config.outputDirectory.path, "the replay command wrote \(replay)")
+        XCTAssertFalse(replay.contains { $0.contains("/_input_links/") || $0.contains("/.tmp/esviritu-") }, "the replay command names staging: \(replay)")
+    }
+
+    /// A run that staged nothing records its command as run and no replay command, so the record of a run with no space in
+    /// a path, which the goldens and the replay exporter read, holds no new key.
+    func testARunThatStagedNothingRecordsNoReplayCommand() async throws {
+        let standIn = try StagedRecordStandIn()
+        defer { standIn.remove() }
+        let reads = standIn.root.appendingPathComponent("plain.fastq")
+        try "@r1\nACGT\n+\nIIII\n".write(to: reads, atomically: true, encoding: .utf8)
+        let config = EsVirituConfig(
+            inputFiles: [reads], isPairedEnd: false, sampleName: "sample",
+            outputDirectory: standIn.root.appendingPathComponent("out/sample", isDirectory: true),
+            databasePath: standIn.database, threads: 2, readFormat: .unpaired
+        )
+
+        _ = try await EsVirituPipeline(condaManager: standIn.condaManager).detect(config: config)
+
+        let record = try XCTUnwrap(
+            ProvenanceEnvelopeReader.loadCanonical(from: config.outputDirectory), "no record in \(config.outputDirectory.path)"
+        )
+        let step = try XCTUnwrap(record.steps.first { $0.toolName == "EsViritu" }, "no EsViritu step")
+        XCTAssertNil(step.durableReplayArgv, "a run that staged nothing recorded a replay command: \(String(describing: step.durableReplayArgv))")
+        XCTAssertEqual(value(after: "-r", in: step.argv), reads.path, "\(step.argv)")
     }
 
     /// Runs `detect` on the failing stand-in and returns once it has thrown the pipeline's error.
