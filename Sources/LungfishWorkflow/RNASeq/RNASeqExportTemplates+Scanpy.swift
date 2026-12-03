@@ -13,6 +13,7 @@ extension RNASeqExportTemplates {
     private static let scanpyRead = #"""
 # scanpy.py - written by lungfish-cli rnaseq export. Run it in this folder with python -I scanpy.py
 # Needs numpy, scipy and pandas, and scanpy for the last step. The table of cells is written before scanpy is imported.
+# Run as written, it writes no lge-cell-map.tsv, because the AnnData holds no reduction yet. Add sc.pp.pca or sc.tl.umap at the line marked "Add your analysis here", then run it again.
 import csv
 import gzip
 import os
@@ -150,6 +151,6 @@ def write_lge_cell_map(adata, path=os.path.join(here, "lge-cell-map.tsv")):
 if len(adata.obsm) > 0:
     write_lge_cell_map(adata)
 else:
-    print("The AnnData holds no reduction yet. After your analysis, such as sc.pp.pca, sc.tl.leiden and sc.tl.umap, run write_lge_cell_map(adata) to write lge-cell-map.tsv for lungfish-cli rnaseq cell-map import.")
+    print("The AnnData holds no reduction yet, so lge-cell-map.tsv is not written. Add one, such as sc.pp.pca or sc.tl.umap, at the line marked 'Add your analysis here' in scanpy.py, then run scanpy.py again. It then calls write_lge_cell_map(adata) and writes the table that lungfish-cli rnaseq cell-map import reads.")
 """#
 }

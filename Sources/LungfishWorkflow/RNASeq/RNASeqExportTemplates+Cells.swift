@@ -14,6 +14,7 @@ extension RNASeqExportTemplates {
     private static let seuratRead = #"""
 # seurat.R - written by lungfish-cli rnaseq export. Run it in this folder with Rscript --vanilla seurat.R
 # Needs Matrix, and Seurat for the last step. The table of cells is written before Seurat is called.
+# Run as written, it writes no lge-cell-map.tsv, because the object holds no reduction yet. Add RunPCA or RunUMAP at the line marked "Add your analysis here", then run it again.
 # Checked on Seurat 5.5.1 from conda-forge (SeuratObject 5.4.0, R 4.5.3). No other Seurat version is checked.
 suppressPackageStartupMessages(library(Matrix))
 # ---- Settings written by the export. Edit them here and run the script again. ----
@@ -120,7 +121,7 @@ write_lge_cell_map <- function(object, path = "lge-cell-map.tsv") {
 if (length(SeuratObject::Reductions(object)) > 0) {
   write_lge_cell_map(object)
 } else {
-  cat("The object holds no reduction yet. After your analysis, such as RunPCA, FindClusters and RunUMAP, run write_lge_cell_map(object) to write lge-cell-map.tsv for lungfish-cli rnaseq cell-map import.\n")
+  cat("The object holds no reduction yet, so lge-cell-map.tsv is not written. Add one, such as RunPCA or RunUMAP, at the line marked 'Add your analysis here' in seurat.R, then run seurat.R again. It then calls write_lge_cell_map(object) and writes the table that lungfish-cli rnaseq cell-map import reads.\n")
 }
 """#
 }
