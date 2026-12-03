@@ -253,7 +253,7 @@ enum SmartToken: String, CaseIterable, Sendable {
             return [.postFilter(.moderateOrHigherImpact)]
 
         case .rareVariant:
-            if let key = Self.afKeys.first(where: { infoKeys.contains($0) }) {
+            if let key = VariantDatabase.rareTokenKeyOrder.first(where: { infoKeys.contains($0) }) {
                 return [.infoFilters([
                     VariantDatabase.InfoFilter(key: key, op: .lt, value: "0.01"),
                 ])]
@@ -269,7 +269,7 @@ enum SmartToken: String, CaseIterable, Sendable {
             ])]
 
         case .clinvarPathogenic:
-            if let key = Self.clinvarKeys.first(where: { infoKeys.contains($0) }) {
+            if let key = VariantDatabase.clinvarTokenKeyOrder.first(where: { infoKeys.contains($0) }) {
                 return [.infoFilters([
                     VariantDatabase.InfoFilter(key: key, op: .like, value: "athogenic"),
                 ])]

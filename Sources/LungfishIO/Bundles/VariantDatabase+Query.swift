@@ -451,9 +451,10 @@ extension VariantDatabase {
     /// Tracks which WHERE clauses are superseded by pre-materialized token JOINs.
     struct SupersededFilters {
         var typesSuperseded = false
-        /// The filter each ready token table serves, as `SmartFilterTokens` emits it: the keys it may name, its op and its
-        /// value. A filter typed or set on a column on the same key keeps its WHERE clause (X3-3 review B1).
-        var tokenFilters: [(keys: Set<String>, op: InfoFilter.ComparisonOp, value: String)] = []
+        /// The filter each ready token table serves, as `SmartFilterTokens` emits it: the keys it may name, in the order
+        /// its builders take one, its op and its value. A filter typed or set on a column keeps its WHERE clause unless it
+        /// is that filter on the table's own key (X3-3 review B1 and re-review B1).
+        var tokenFilters: [(keys: [String], op: InfoFilter.ComparisonOp, value: String)] = []
 
         mutating func add(_ tokenName: String) {
             switch tokenName {
@@ -461,12 +462,10 @@ extension VariantDatabase {
                 break
             case "snv", "indel": typesSuperseded = true
             case "depthGE10": tokenFilters.append((["DP"], .gte, "10"))
-            case "rareVariant":
-                tokenFilters.append((["AF", "af", "gnomAD_AF", "ExAC_AF", "1000G_AF", "MAX_AF", "gnomADe_AF", "gnomADg_AF"], .lt, "0.01"))
+            case "rareVariant": tokenFilters.append((VariantDatabase.rareTokenKeyOrder, .lt, "0.01"))
             case "highImpact":
                 tokenFilters.append((["IMPACT", "impact", "ANN_IMPACT", "CSQ_IMPACT"], .eq, "HIGH"))
-            case "clinvarPathogenic":
-                tokenFilters.append((["CLNSIG", "ClinVar_SIG", "clinvar_sig", "CLNDN"], .like, "athogenic"))
+            case "clinvarPathogenic": tokenFilters.append((VariantDatabase.clinvarTokenKeyOrder, .like, "athogenic"))
             default: break  // `highImpactBiological` also holds consequence terms, so it serves no impact filter.
             }
         }
@@ -474,15 +473,24 @@ extension VariantDatabase {
         /// Removes the InfoFilters a token JOIN already applies and keeps every other filter.
         func filterInfoFilters(_ filters: [InfoFilter], in database: VariantDatabase) -> [InfoFilter] {
             var storedImpactKeys: Set<String>?
+            var declaredKeys: Set<String>?
             return filters.filter { filter in
                 guard let served = tokenFilters.first(where: {
                     $0.keys.contains(filter.key) && $0.op == filter.op && $0.value == filter.value
                 }) else { return true }
-                guard served.value == "HIGH" else { return !filter.alsoKeys.isEmpty }
-                // `_high_impact` holds the variants of every impact key the file stores, so it serves only a filter that
-                // names each of them.
-                if storedImpactKeys == nil { storedImpactKeys = database.storedImpactKeys() }
-                return !(storedImpactKeys ?? []).isSubset(of: Set(([filter.key] + filter.alsoKeys).map { $0.uppercased() }))
+                if served.value == "HIGH" {
+                    // `_high_impact` holds the variants of every impact key the file stores, so it serves only a filter
+                    // that names each of them.
+                    if storedImpactKeys == nil { storedImpactKeys = database.storedImpactKeys() }
+                    return !(storedImpactKeys ?? []).isSubset(of: Set(([filter.key] + filter.alsoKeys).map { $0.uppercased() }))
+                }
+                guard filter.alsoKeys.isEmpty else { return true }
+                // `_tok_dp10`, `_tok_rare` and `_tok_clinvar` each hold one key: the first of `served.keys` the file
+                // declares, the same input the warm reads. The table stands in only for the filter on exactly that key. A
+                // filter on any other key, a second AF or ClinVar key or one the file lacks, keeps its WHERE clause.
+                if declaredKeys == nil { declaredKeys = Set(database.infoKeys().map(\.key)) }
+                let declared = declaredKeys ?? []
+                return served.keys.first(where: { declared.contains($0) }) != filter.key
             }
         }
     }

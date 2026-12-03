@@ -230,6 +230,13 @@ extension VariantDatabase {
     }
 
     /// Whether the high-impact temp table is ready for fast queries.
+    /// The allele-frequency keys in the order the Rare chip and its `_tok_rare` table take one: the first the file
+    /// declares. The chip and the table thus hold the same key, and the table stands in only for the chip's own filter
+    /// (X3-3 re-review B1). The import's list (`createSmartTokenTables`) is the first six, in this order.
+    public static let rareTokenKeyOrder = ["AF", "af", "gnomAD_AF", "ExAC_AF", "1000G_AF", "MAX_AF", "gnomADe_AF", "gnomADg_AF"]
+    /// The ClinVar keys in the order the ClinVar chip and its `_tok_clinvar` table take one, as for `rareTokenKeyOrder`.
+    public static let clinvarTokenKeyOrder = ["CLNSIG", "ClinVar_SIG", "clinvar_sig", "CLNDN"]
+
     public var highImpactCacheReady: Bool { cacheLock.withLock { _highImpactCacheReady } }
 
     /// Returns the current SmartToken cache state (token rawValue → ready status and count). The viewer's open warms the
@@ -303,8 +310,7 @@ extension VariantDatabase {
                 ))
             }
 
-            let afKey = ["AF", "af", "gnomAD_AF", "ExAC_AF", "1000G_AF", "MAX_AF", "gnomADe_AF", "gnomADg_AF"]
-                .first { availableInfoKeys.contains($0) }
+            let afKey = Self.rareTokenKeyOrder.first { availableInfoKeys.contains($0) }
             if let afKey {
                 defs.append(TokenDef(
                     name: "rareVariant",
@@ -336,8 +342,7 @@ extension VariantDatabase {
                 ))
             }
 
-            let clinvarKey = ["CLNSIG", "ClinVar_SIG", "clinvar_sig", "CLNDN"]
-                .first { availableInfoKeys.contains($0) }
+            let clinvarKey = Self.clinvarTokenKeyOrder.first { availableInfoKeys.contains($0) }
             if let clinvarKey {
                 defs.append(TokenDef(
                     name: "clinvarPathogenic",
