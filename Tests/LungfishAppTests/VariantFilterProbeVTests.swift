@@ -107,9 +107,10 @@ final class VariantFilterProbeVTests: XCTestCase {
     // MARK: - VARIANT-FILTER-EDGE-KEYS part 3
 
     /// Track A is imported as the app imports a small VCF, so its DP >= 10 table is built at import. Track B is imported
-    /// with the ultra-low-memory profile and then has its INFO materialized, as `ImportCommand+VCFModes.swift:86` does:
-    /// `variant_info` then holds DP, but `_tok_dp10` was never built (the import ran with `skipVariantInfo`) and nothing
-    /// in the app builds it later (`warmSmartTokenCaches` has no caller in Sources).
+    /// with the ultra-low-memory profile and then has its INFO materialized, as `ImportCommand+VCFModes.swift:86` does.
+    /// The materialization builds the table too (VARIANT-CALLED-TRACK-NO-CHIP-COUNTS), so both tracks can count and the
+    /// chip shows the rows of both, which is what the filter finds. Before that fix track B held DP in `variant_info`
+    /// and no `_tok_dp10`, and the chip counted track A alone.
     func testAChipCountsOnlyWhenItsTokenIsReadyInEveryTrack() throws {
         let trackA = try importDatabase(Self.depthVCF(depths: [100: 20, 200: 20, 300: 5]), name: "track-a")
         let trackBVCF = directory.appendingPathComponent("track-b.vcf")
@@ -125,21 +126,36 @@ final class VariantFilterProbeVTests: XCTestCase {
         let handles = try XCTUnwrap(drawer.searchIndex).variantDatabaseHandles
         XCTAssertEqual(handles.count, 2, "both tracks are open")
         let readiness = handles.map { $0.db.tokenCacheState["depthGE10"]?.ready == true }
-        XCTAssertEqual(readiness, [true, false], "track A's DP >= 10 table is ready and track B's is not")
+        XCTAssertEqual(readiness, [true, true], "both tracks hold a DP >= 10 table, track B's built by the materialization")
 
         // What the chip applies, track by track, as the table queries each track.
         let depthFilter = [VariantDatabase.InfoFilter(key: "DP", op: .gte, value: "10")]
         let rowsPerTrack = handles.map { $0.db.queryForTable(infoFilters: depthFilter, activeTokens: ["depthGE10"]).count }
         XCTAssertEqual(rowsPerTrack, [2, 3], "the filter finds 2 rows in track A and 3 in track B")
 
-        // The chip shows no count until every track can count, never track A's 2 for the 5 rows the filter finds.
+        // The chip counts the rows of both tracks, never track A's 2 alone for the 5 rows the filter finds.
         let shown = drawer.smartTokenCounts[SmartToken.depthGE10.rawValue]
-        XCTAssertTrue(
-            shown == nil || shown == rowsPerTrack.reduce(0, +),
-            "the DP >= 10 chip counts \(shown.map(String.init) ?? "nothing") where the filter finds \(rowsPerTrack.reduce(0, +))"
-        )
-        // V2 round 2: while a track is not ready, the chip shows no count at all.
-        XCTAssertNil(shown, "the DP >= 10 chip shows no count while track B cannot count")
+        XCTAssertEqual(shown, rowsPerTrack.reduce(0, +), "the DP >= 10 chip counts the rows the filter finds")
+    }
+
+    /// V2 round 2. A chip shows a count only for a token that every track can count, so a track that holds no DP key keeps
+    /// the DP >= 10 chip blank whatever track A counts. No warm builds a table for a key a track does not hold, so the
+    /// readiness of both tracks is the same at every moment of the open.
+    func testAChipStaysBlankWhileATrackHoldsNoKeyForItsToken() throws {
+        let trackA = try importDatabase(Self.depthVCF(depths: [100: 20, 200: 20, 300: 5]), name: "track-a-dp")
+        let noDepthVCF = Self.depthVCF(depths: [400: 30])
+            .replacingOccurrences(of: "DP=30", with: "NS=3")
+            .replacingOccurrences(
+                of: "##INFO=<ID=DP,Number=1,Type=Integer,Description=\"Total depth\">",
+                with: "##INFO=<ID=NS,Number=1,Type=Integer,Description=\"Samples\">")
+        let trackB = try importDatabase(noDepthVCF, name: "track-b-no-dp")
+
+        let drawer = makeDrawer(trackDatabases: ["track-a": trackA, "track-b": trackB])
+        let handles = try XCTUnwrap(drawer.searchIndex).variantDatabaseHandles
+        XCTAssertEqual(
+            handles.map { $0.db.tokenCacheState["depthGE10"]?.ready == true }, [true, false],
+            "track A holds a DP >= 10 table and track B holds no DP key to build one from")
+        XCTAssertNil(drawer.smartTokenCounts[SmartToken.depthGE10.rawValue], "the DP >= 10 chip shows no count while track B cannot count")
     }
 
     // MARK: - V2 round 2 (BIO and Codex reviews)

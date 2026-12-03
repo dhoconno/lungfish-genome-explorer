@@ -832,6 +832,13 @@ extension VariantDatabase {
             sqlite3_exec(db, "PRAGMA shrink_memory", nil, nil, nil)
         }
 
+        // Build the token tables the skip-INFO import could not (VARIANT-CALLED-TRACK-NO-CHIP-COUNTS). It built no
+        // `_tok_dp10`, `_tok_rare`, `_tok_clinvar` or `_high_impact`, so those chips of a called track showed no count.
+        // This builds them as a VCF import does, over the `variant_info` just written. A table that exists stays as it is,
+        // so `_tok_bio_hi` is the one the import built. It runs before the finalization, so a stopped run resumes here.
+        progressHandler?(0.99, "Building filter indexes...")
+        Self.createSmartTokenTables(db: db, skipVariantInfo: false)
+
         // Finalize: mark complete, clear cursor, flip skip flag.
         Self.insertMetadataRow(db, key: "materialize_state", value: "complete", replace: true)
         sqlite3_exec(db, "DELETE FROM db_metadata WHERE key = 'materialize_last_variant_id'", nil, nil, nil)
