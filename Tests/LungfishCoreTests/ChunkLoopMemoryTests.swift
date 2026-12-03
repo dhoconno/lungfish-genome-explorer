@@ -11,6 +11,7 @@ import Darwin
 import Foundation
 import Synchronization
 import XCTest
+import LungfishTestSupport
 @testable import LungfishCore
 
 final class ChunkLoopMemoryTests: XCTestCase {
@@ -93,6 +94,109 @@ final class ChunkLoopMemoryTests: XCTestCase {
                 + "that a chunk in hand allows, so it kept its chunks"
         )
     }
+
+    // MARK: - The pooled loops that had no pin (lane X11-6, POOL-UNPINNED-13)
+
+    /// BLAST verify of a classifier result streams the lines of the Kraken2 per-read output.
+    func testTheBlastKrakenLineStreamKeepsNoChunkOfTheOutput() async throws {
+        let root = try makeRoot()
+        let output = root.appendingPathComponent("classification.kraken")
+        let written = try Self.writeBlocks(of: "C\tA00123:45:H7KLMDSX5:1:1101:10000:0001\t9606\t150\t9606:116\n", to: output)
+        let lines = ChunkLoopLineCounter()
+
+        let rise = try await peakRiseAsync {
+            try await BlastService.shared.forEachKrakenOutputLine(output) { _ in lines.add() }
+        }
+
+        XCTAssertEqual(lines.value, written.lines, "every line came through")
+        assertKeepsNoChunk("BlastService.forEachKrakenOutputLine (BlastService.swift:313)", input: written.bytes, rise: rise)
+    }
+
+    /// Import of a reference FASTA scans it once more to find the lines of each contig for the index. The FASTA is not compressed, so no bgzip runs.
+    @MainActor
+    func testTheReferenceBundleBuildKeepsNoChunkOfTheFASTA() async throws {
+        let root = try makeRoot()
+        let fasta = root.appendingPathComponent("genome.fa")
+        let line = String(repeating: "ACGTTGCA", count: 10) + "\n"
+        let header = Data(">contig_1 synthetic\n".utf8)
+        FileManager.default.createFile(atPath: fasta.path, contents: header)
+        let writer = try FileHandle(forWritingTo: fasta)
+        try writer.seekToEnd()
+        let block = Data(String(repeating: line, count: (1 << 20) / line.utf8.count).utf8)
+        for _ in 0..<Self.blocks { try writer.write(contentsOf: block) }
+        try writer.close()
+        let output = root.appendingPathComponent("bundles", isDirectory: true)
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        let configuration = BuildConfiguration(
+            name: "Pin", identifier: "pin", fastaURL: fasta, outputDirectory: output,
+            source: SourceInfo(organism: "Test", assembly: "v1"), compressFASTA: false
+        )
+
+        var bundle: URL?
+        let rise = try await peakRiseAsync {
+            bundle = try await ReferenceBundleBuilder().build(configuration: configuration)
+        }
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: try XCTUnwrap(bundle).path), "the bundle was built")
+        assertKeepsNoChunk("ReferenceBundleBuilder.parseFASTAForChromosomes (ReferenceBundleBuilder.swift:1011)", input: header.count + block.count * Self.blocks, rise: rise)
+    }
+
+    // MARK: - Helpers
+
+    private func makeRoot() throws -> URL {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("chunk-loop-\(UUID().uuidString)", isDirectory: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        return root
+    }
+
+    private func assertKeepsNoChunk(_ loop: String, input: Int, rise: UInt64, file: StaticString = #filePath, line: UInt = #line) {
+        print("ChunkLoopMemoryTests \(loop): footprint rise \(rise) B over an input of \(input) B")
+        XCTAssertLessThanOrEqual(
+            rise, Self.allowedRise,
+            "\(loop) raised the footprint by \(rise) B over an input of \(input) B, over the \(Self.allowedRise) B "
+                + "that a chunk in hand allows, so it kept its chunks",
+            file: file, line: line
+        )
+    }
+
+    /// Runs `pass` while a thread reads the footprint and another the bytes malloc has live, and returns the larger of the two rises.
+    private func peakRiseAsync(isolation: isolated (any Actor)? = #isolation, _ pass: () async throws -> Void) async throws -> UInt64 {
+        _ = malloc_zone_pressure_relief(nil, 0)
+        let baseline = chunkLoopFootprint()
+        let live = LiveMemoryPeakSampler()
+        let sampler = ChunkLoopFootprintSampler()
+        sampler.start()
+        do { try await pass() } catch {
+            _ = sampler.stop()
+            _ = live.stop()
+            throw error
+        }
+        let peak = sampler.stop()
+        let liveRise = live.stop()
+        let footprintRise = peak > baseline ? peak - baseline : 0
+        print("ChunkLoopMemoryTests measure: footprint rise \(footprintRise) B, live malloc bytes rise \(liveRise) B")
+        return max(footprintRise, liveRise)
+    }
+
+    private static func writeBlocks(of line: String, to url: URL) throws -> (bytes: Int, lines: Int) {
+        let perBlock = (1 << 20) / line.utf8.count
+        let block = Data(String(repeating: line, count: perBlock).utf8)
+        FileManager.default.createFile(atPath: url.path, contents: nil)
+        let handle = try FileHandle(forWritingTo: url)
+        defer { try? handle.close() }
+        for _ in 0..<blocks { try handle.write(contentsOf: block) }
+        return (block.count * blocks, perBlock * blocks)
+    }
+}
+
+/// Counts the lines a stream of a loop hands to its body, from any thread.
+private final class ChunkLoopLineCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+
+    func add() { lock.withLock { count += 1 } }
+    var value: Int { lock.withLock { count } }
 }
 
 /// The process's physical footprint, as Activity Monitor's Memory column reads it.

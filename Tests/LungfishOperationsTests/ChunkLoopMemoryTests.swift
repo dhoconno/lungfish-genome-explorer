@@ -12,6 +12,7 @@ import Darwin
 import Foundation
 import Synchronization
 import XCTest
+import LungfishTestSupport
 @testable import LungfishOperations
 
 final class ChunkLoopMemoryTests: XCTestCase {
@@ -110,14 +111,21 @@ final class ChunkLoopMemoryTests: XCTestCase {
     private func peakRise(_ pass: () async throws -> Void) async throws -> UInt64 {
         _ = malloc_zone_pressure_relief(nil, 0)
         let baseline = chunkLoopFootprint()
+        let live = LiveMemoryPeakSampler()
         let sampler = ChunkLoopFootprintSampler()
         sampler.start()
         do { try await pass() } catch {
             _ = sampler.stop()
+            _ = live.stop()
             throw error
         }
         let peak = sampler.stop()
-        return peak > baseline ? peak - baseline : 0
+        let liveRise = live.stop()
+        let footprintRise = peak > baseline ? peak - baseline : 0
+        // The footprint misses a chunk kept in pages the allocator already held, so a pin that reads green there can
+        // still hide a missing pool. The bytes malloc has live do not, so the larger of the two rises is the one held.
+        print("ChunkLoopMemoryTests measure: footprint rise \(footprintRise) B, live malloc bytes rise \(liveRise) B")
+        return max(footprintRise, liveRise)
     }
 
     private func assertKeepsNoChunk(_ loop: String, input: Int, rise: UInt64, file: StaticString = #filePath, line: UInt = #line) {
