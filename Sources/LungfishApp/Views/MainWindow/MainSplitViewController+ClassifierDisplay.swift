@@ -740,7 +740,7 @@ extension MainSplitViewController {
                             token: AsyncRequestToken(generation: requestGeneration, identity: requestIdentity)
                         )
                         self.commitDatabaseBuildCompletion(completionRequest) {
-                            placeholder.showError("Build failed: \(errorDescription)")
+                            placeholder.showError(Self.databaseBuildFailureWords(errorDescription))
                             // Ensure the placeholder is still in the viewport hierarchy so the error is visible.
                             self.installDatabaseBuildPlaceholder(placeholder)
                             placeholder.onRetry = { [weak self] in
@@ -752,6 +752,11 @@ extension MainSplitViewController {
                 }
             }
         }
+    }
+
+    /// The words the placeholder shows after a failed classifier database build (BUILDDB-SAMTOOLS-WORDS).
+    nonisolated static func databaseBuildFailureWords(_ description: String) -> String {
+        "Build failed: \(description)"
     }
 
     /// Returns the first per-sample FASTA output inside a Savont batch
