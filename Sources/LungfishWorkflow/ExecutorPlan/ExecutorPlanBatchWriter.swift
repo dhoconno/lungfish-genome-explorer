@@ -326,10 +326,18 @@ package enum ExecutorPlanBatchWriter {
     /// two rows share is refused, in words that name each row. A suffix would keep their folders apart, but both plans keep the
     /// one name, and the adopt makes one bundle for each name, so it refuses the pair once both jobs have run.
     package static func folderNames(forSamples samples: [String]) throws -> [String] {
-        let repeated = Dictionary(grouping: samples.indices) { samples[$0] }.values.filter { $0.count > 1 }.min { $0[0] < $1[0] }
+        // The adopt makes one bundle for each sample's sanitized name and takes A and a for one bundle
+        // (ExecutorRunAdoption.swift:110, ExecutorRunAdoption+Batch.swift:282), so that is the name that must not repeat.
+        let key = { (name: String) in SampleFolderNaming.sanitizedDirectoryName(for: name).lowercased() }
+        let repeated = Dictionary(grouping: samples.indices) { key(samples[$0]) }.values.filter { $0.count > 1 }.min { $0[0] < $1[0] }
         if let rows = repeated {
             let numbers = rows.map { String($0 + 1) }
             let named = numbers.dropLast().joined(separator: ", ") + " and " + (numbers.last ?? "")
+            let spellings = rows.reduce(into: [String]()) { if !$0.contains(samples[$1]) { $0.append(samples[$1]) } }
+            if spellings.count > 1 {
+                let spelled = spellings.dropLast().joined(separator: ", ") + " and " + (spellings.last ?? "")
+                throw ExecutorPlanError(field: "sample.sampleName", reason: "Rows \(named) name the samples \(spelled). Their results would make one bundle, since a bundle's name ignores capital letters and takes an underscore for a space or a symbol. Each sample needs a name of its own, so rename all but one of them.")
+            }
             throw ExecutorPlanError(field: "sample.sampleName", reason: "Rows \(named) \(rows.count == 2 ? "both" : "all") name the sample \(samples[rows[0]]). Each sample needs a name of its own, since its result becomes a bundle with that name, so rename all but one of them.")
         }
         var used = Set<String>()
