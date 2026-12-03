@@ -400,14 +400,21 @@ final class QuitAndCloseAfterAHeldSheetTests: XCTestCase {
         XCTAssertTrue(replies.isEmpty, "Precondition: the Quit answered before the close sheet ended")
         scene.window.endSheet(closeSheet, returnCode: .alertFirstButtonReturn)  // OK, which closes the window
 
-        // PROBE: not reproduced. At 40c1aa6db the Quit's own sheet (Don't Quit and Quit Anyway) came up once the close
-        // sheet ended, and Don't Quit answered it, so the reply came and no Quit is left asking.
+        // PROBE (X7-5 review B2): not reproduced. At 61ffb2e56 plus B1's fix, one sheet was pressed after OK, and the
+        // window and that sheet were both on screen when it was pressed. Its Don't Quit gave the Quit's reply, so it was the
+        // Quit's own sheet, one the person could see, and no Quit is left asking.
+        var visibleWhenPressed: [Bool] = []
         let answered = await waitUntil(budget: WaitBudget.standard) {
-            if let sheet = scene.window.attachedSheet { scene.window.endSheet(sheet, returnCode: .alertSecondButtonReturn) }  // Don't Quit
+            if let sheet = scene.window.attachedSheet {
+                visibleWhenPressed.append(scene.window.isVisible && sheet.isVisible)
+                scene.window.endSheet(sheet, returnCode: .alertSecondButtonReturn)  // Don't Quit
+            }
             return !replies.isEmpty
         }
         XCTAssertTrue(answered, "the Quit never answered after OK on the close sheet (window visible \(scene.window.isVisible))")
         XCTAssertEqual(replies, [false], "the Quit's answer was not Don't Quit")
+        XCTAssertEqual(visibleWhenPressed, [true],
+                       "the Quit's sheet was not one the person could see when it was answered (pressed \(visibleWhenPressed))")
     }
 
     // MARK: - A Quit that stopped a log out (lane X7-5, QUIT-LOGOUT-SENTENCE-ON-FOUR-SHEETS)
