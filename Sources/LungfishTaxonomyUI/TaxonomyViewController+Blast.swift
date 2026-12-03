@@ -109,13 +109,14 @@ extension TaxonomyViewController {
     /// sample is picked as a click picks it, and the drawer opens on BLAST Results with this search, which need not be
     /// the newest of the taxon. The picked row's own restore then finds the pane showing its search and leaves it.
     ///
-    /// - Returns: Whether the search was shown. A folder outside this result's `blast-verifications`, a record that
-    ///   does not read, or a taxon this view does not list shows nothing.
+    /// - Returns: Whether the search was shown. A folder outside this result's `blast-verifications`, or a taxon this
+    ///   view does not list, shows nothing. The caller reads the record off the main actor.
     @discardableResult
-    package func showSavedBlastSearch(in folder: URL) -> Bool {
+    package func showSavedBlastSearch(
+        _ result: BlastVerificationResult, taxId: Int, sample: String?, in folder: URL
+    ) -> Bool {
         let recordURL = folder.appendingPathComponent(BlastSubmissionRecord.recordFileName)
-        guard let record = try? BlastSubmissionRecord.load(recordURL),
-              let node = blastSearchNode(taxId: record.lineage.taxId ?? record.result.taxId, sample: record.lineage.sample),
+        guard let node = blastSearchNode(taxId: taxId, sample: sample),
               let directory = blastVerificationDirectoryResolver?(node),
               folder.deletingLastPathComponent().resolvingSymlinksInPath().path
                 == directory.appendingPathComponent(BlastVerificationArchive.directoryName).resolvingSymlinksInPath().path
@@ -123,7 +124,7 @@ extension TaxonomyViewController {
         taxonomyTableView.selectAndScrollTo(node: node)
         taxonomyTableView.onNodeSelected?(node)
         ensureDrawerOpenOnBlastTab()
-        applyRestoredBlastVerification(record.result, recordURL: recordURL, for: node, from: directory)
+        applyRestoredBlastVerification(result, recordURL: recordURL, for: node, from: directory)
         return true
     }
 

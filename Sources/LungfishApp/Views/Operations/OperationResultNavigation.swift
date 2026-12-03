@@ -81,26 +81,48 @@ enum OperationResultNavigation {
     static func selectResult(of item: OperationCenter.Item, in sidebar: SidebarViewController) async -> Bool {
         guard let resultURL = resultURL(for: item) else { return false }
         await sidebar.reloadFromFilesystemAsync(notifyUnchangedSelectionRefresh: true)?.value
+        // The search's record is read here, off the main actor (SWIFT 2), so the pick and the handoff below run in one
+        // main-actor turn and the sidebar's selection pause cannot show the result between them.
+        var search: SavedBlastSearch?
+        if isBlastResultFolder(resultURL, fileManager: .default) {
+            search = await savedBlastSearchOffMain(in: resultURL)
+        }
         let projectURL = item.routeContext?.projectURL ?? ProjectTempDirectory.findProjectRoot(resultURL)
         guard selectNearestListedCandidate(from: resultURL, upTo: projectURL, select: {
             sidebar.selectItem(forURL: $0, explicit: true)
         }) else { return false }
-        if isBlastResultFolder(resultURL, fileManager: .default) {
-            showBlastSearch(resultURL, selectedIn: sidebar)
+        if let search {
+            showBlastSearch(search, in: resultURL, selectedIn: sidebar)
         }
         return true
+    }
+
+    /// What the Kraken 2 view needs from a saved search's record.
+    typealias SavedBlastSearch = (taxId: Int, sample: String?, result: BlastVerificationResult)
+
+    /// The record of the search in `folder`, read off the main actor, or nil when it does not read.
+    @concurrent nonisolated private static func savedBlastSearchOffMain(in folder: URL) async -> SavedBlastSearch? {
+        let url = folder.appendingPathComponent(BlastSubmissionRecord.recordFileName)
+        guard let record = try? BlastSubmissionRecord.load(url) else { return nil }
+        return (record.lineage.taxId ?? record.result.taxId, record.lineage.sample, record.result)
     }
 
     /// A BLAST search saved inside a Kraken 2 result climbs to that result, whose view then picks the searched taxon and
     /// shows this search in the BLAST Results tab (GH39). A view of that result already shown takes it. Otherwise the
     /// sidebar shows its new pick now, as it shows an unchanged pick on a rescan, rather than after its pause.
-    private static func showBlastSearch(_ folder: URL, selectedIn sidebar: SidebarViewController) {
+    private static func showBlastSearch(
+        _ search: SavedBlastSearch, in folder: URL, selectedIn sidebar: SidebarViewController
+    ) {
         guard let split = sidebar.selectionDelegate as? MainSplitViewController,
               let picked = sidebar.selectedItems().first?.url,
               ClassifierDatabaseRouter.route(for: picked)?.analysisID == .kraken2 else { return }
-        if split.viewerController.taxonomyViewController?.showSavedBlastSearch(in: folder) == true { return }
+        if split.viewerController.taxonomyViewController?.showSavedBlastSearch(
+            search.result, taxId: search.taxId, sample: search.sample, in: folder
+        ) == true { return }
         split.sidebarDidRefreshSelectedItems(sidebar.selectedItems())
-        split.viewerController.taxonomyViewController?.showSavedBlastSearch(in: folder)
+        split.viewerController.taxonomyViewController?.showSavedBlastSearch(
+            search.result, taxId: search.taxId, sample: search.sample, in: folder
+        )
     }
 
     /// Asks `select` for the result's own row, then for each folder above it below the project, and stops at the
