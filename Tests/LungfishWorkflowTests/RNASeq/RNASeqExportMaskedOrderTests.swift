@@ -24,7 +24,7 @@ final class RNASeqExportMaskedOrderTests: RNASeqExportTestCase {
         let other = try result(masked: ["S3", "S1", "S2"])
         XCTAssertThrowsError(try RNASeqExportJoin.make([other])) { error in
             let message = (error as? RNASeqExportRefusal)?.message ?? "\(error)"
-            XCTAssertTrue(message.contains("The masked counts of m.lungfishrnaseq list their samples in another order than its gene counts"), message)
+            XCTAssertTrue(message.contains("The masked counts of m.lungfishrnaseq do not list the same samples in the same order as its gene counts"), message)
             XCTAssertTrue(message.contains("S3, S1, S2 against S1, S2, S3"), message)
             XCTAssertTrue(message.contains("counts.masked.tsv"), message)
             XCTAssertTrue(message.contains("Import the counts again"), message)
