@@ -50,12 +50,11 @@ extension AffectedResults {
         // before the fix, and the app counts such a database again once when it shows the result in a project it can
         // write. It does so only while the result's report files exist (`TaxTriageDatabase.isStale`), so a result whose
         // reports are gone keeps the one-strain counts. The recount rewrites the root record only of a folder whose root
-        // is the build-db record, so the row stays on an executor result after its recount, and the words say both.
+        // is the build-db record, so an executor result drops the row on the database's `strain_groups` mark instead (X5-3).
         AffectedResultRow(
             backlogID: "TT-STRAIN-GROUP", kinds: [.taxTriage], firstBuild: nil, lastBuild: 14223,
             sentence: "For a TaxTriage row that sums several strains, the version that made this result used one "
-                + "strain's references only for Unique Reads, Extract Reads and BLAST Verify, and this note can stay "
-                + "after the result is counted again, because the result's record still names that version.",
+                + "strain's references only for Unique Reads, Extract Reads and BLAST Verify.",
             whatToDo: "Open the result once in a project you can edit or run lungfish-cli build-db taxtriage "
                 + "<result folder> --force, either of which counts it again only while its report files are still "
                 + "in the result folder, and if those files are gone, run TaxTriage again.",
