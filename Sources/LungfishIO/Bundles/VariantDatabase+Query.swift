@@ -453,7 +453,7 @@ extension VariantDatabase {
         var typesSuperseded = false
         /// The filter each ready token table serves, as `SmartFilterTokens` emits it: the keys it may name, in the order
         /// its builders take one, its op and its value. A filter typed or set on a column keeps its WHERE clause unless it
-        /// is that filter on the table's own key (X3-3 review B1 and re-review B1).
+        /// is that filter on the table's own key or on a key the file lacks (X3-3 review B1, re-review B1, final B1).
         var tokenFilters: [(keys: [String], op: InfoFilter.ComparisonOp, value: String)] = []
 
         mutating func add(_ tokenName: String) {
@@ -485,12 +485,12 @@ extension VariantDatabase {
                     return !(storedImpactKeys ?? []).isSubset(of: Set(([filter.key] + filter.alsoKeys).map { $0.uppercased() }))
                 }
                 guard filter.alsoKeys.isEmpty else { return true }
-                // `_tok_dp10`, `_tok_rare` and `_tok_clinvar` each hold one key: the first of `served.keys` the file
-                // declares, the same input the warm reads. The table stands in only for the filter on exactly that key. A
-                // filter on any other key, a second AF or ClinVar key or one the file lacks, keeps its WHERE clause.
+                // `_tok_dp10`, `_tok_rare` and `_tok_clinvar` each hold one key, the first of `served.keys` the file declares.
+                // A filter on another declared key keeps its WHERE clause. One on a key the file lacks is the chip's, named from
+                // another track's keys, so the table stands in for it and the rows match the chip's count (X3-3 final B1).
                 if declaredKeys == nil { declaredKeys = Set(database.infoKeys().map(\.key)) }
                 let declared = declaredKeys ?? []
-                return served.keys.first(where: { declared.contains($0) }) != filter.key
+                return declared.contains(filter.key) && served.keys.first(where: { declared.contains($0) }) != filter.key
             }
         }
     }
