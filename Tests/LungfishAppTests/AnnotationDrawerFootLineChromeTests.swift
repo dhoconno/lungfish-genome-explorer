@@ -63,6 +63,10 @@ final class AnnotationDrawerFootLineChromeTests: XCTestCase {
                     let line = Self.span(of: label, in: drawer)
                     print("X8-6 foot line, \(item.label), pane \(Int(width)), drawer \(Int(height)): line \(line), chips \(chips), "
                         + "hidden \(label.isHidden)")
+                    XCTAssertFalse(
+                        label.isHidden,
+                        "\(item.label), pane \(Int(width)), drawer \(Int(height)): the foot line shows where the drawer leaves it a line"
+                    )
                     if !label.isHidden, line.top < chips.bottom - 0.5 {
                         violations.append(
                             "\(item.label), pane \(Int(width)), drawer \(Int(height)): the line starts \(line.top) pt under the "
@@ -73,6 +77,29 @@ final class AnnotationDrawerFootLineChromeTests: XCTestCase {
             }
         }
         XCTAssertEqual(violations, [], "the foot line prints over the chips")
+    }
+
+    /// X8-6 review SF-3. Where the drawer leaves the foot line less room than one line under the chips, the foot line hides
+    /// (`hideWhileCollapsed`, about 137 pt for one missing track at 455 pt), and a taller drawer shows it again. No other
+    /// test goes under the hide point, so deleting the rule left every suite green.
+    func testTheFootLineHidesWhereTheDrawerLeavesItNoRoomAndShowsAgain() async throws {
+        let bundle = try AnnotationDrawerBundleFixture.makeBundle(
+            in: scratch, named: "hide rule", trackNames: ["Genes", "Repeat Regions"], openedCount: 1
+        )
+        let (viewer, drawer) = try await showDrawer(of: bundle, width: 455)
+        defer { viewer.clearBundleDisplay() }
+        let heightConstraint = try XCTUnwrap(viewer.annotationDrawerHeightConstraint, "the drawer has no height constraint")
+        let label = try XCTUnwrap(Self.footLabel(of: drawer), "the drawer shows no foot line")
+        func settle(at height: CGFloat) {
+            heightConstraint.constant = height
+            for _ in 0..<3 { viewer.view.layoutSubtreeIfNeeded() }
+        }
+        settle(at: 120)
+        XCTAssertTrue(label.isHidden, "at 120 pt the drawer leaves the foot line no room under the chips, so it hides")
+        settle(at: 150)
+        XCTAssertFalse(label.isHidden, "at 150 pt the foot line shows again")
+        settle(at: 120)
+        XCTAssertTrue(label.isHidden, "and hides again when the drawer is dragged shorter")
     }
 
     /// A foot line that gives up its lower lines to stay under the chips still holds all of its words, in its tooltip.
