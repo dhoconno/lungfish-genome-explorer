@@ -25,6 +25,7 @@ import LungfishTestSupport
 @testable import LungfishIO
 @testable import LungfishApp
 @testable import LungfishOperations
+import LungfishWorkflow
 
 @MainActor
 final class VariantFilterChipCountTests: XCTestCase {
@@ -170,7 +171,7 @@ final class VariantFilterChipCountTests: XCTestCase {
         await index.waitForVariantCacheWarm()
         XCTAssertTrue(database.highImpactCacheReady, "the viewer's open warmed _high_impact")
         XCTAssertEqual(database.tokenCacheState["highImpact"]?.count, 2, "_high_impact holds the two HIGH variants")
-        XCTAssertEqual(try value(dbURL, "SELECT value FROM db_metadata WHERE key = 'high_impact_match'"), "member-nocase")
+        XCTAssertNil(try value(dbURL, "SELECT value FROM db_metadata WHERE key = 'high_impact_match'"), "the open wrote no stamp")
 
         let drawer = makeDrawer(index: index)
         XCTAssertEqual(drawer.smartTokenCounts[SmartToken.highImpact.rawValue], 2, "the High Impact chip counts the two variants")
@@ -192,7 +193,9 @@ final class VariantFilterChipCountTests: XCTestCase {
         await index.waitForVariantCacheWarm()
         XCTAssertTrue(database.highImpactCacheReady, "the viewer's open replaced _high_impact")
         XCTAssertEqual(database.tokenCacheState["highImpact"]?.count, 2, "the rebuilt table holds the two HIGH variants")
-        XCTAssertEqual(try value(dbURL, "SELECT value FROM db_metadata WHERE key = 'high_impact_match'"), "member-nocase")
+        XCTAssertEqual(
+            try value(dbURL, "SELECT value FROM db_metadata WHERE key = 'high_impact_match'"), "member", "the open left the earlier stamp")
+        XCTAssertEqual(try value(dbURL, "SELECT COUNT(*) FROM main._high_impact"), "0", "the open left the earlier table in the file")
     }
 
     /// A called track that an earlier release made holds none of the four tables. The viewer's open builds them, so its
@@ -228,20 +231,45 @@ final class VariantFilterChipCountTests: XCTestCase {
         XCTAssertTrue(database.highImpactCacheReady, "the tables were built while the main actor held its thread")
     }
 
-    /// Once a database. The tables persist, so a later open of the same file finds them ready and the warm leaves them
-    /// as they are. A row that a rebuild would remove stays.
-    func testALaterOpenOfAWarmedDatabaseDoesNotBuildItsTablesAgain() async throws {
-        let dbURL = try importDatabase(Self.vcf, name: "warmed-once", called: false)
-        try execute(dbURL, "DROP TABLE IF EXISTS _high_impact; DROP TABLE IF EXISTS _tok_bio_hi")
+    /// The open writes nothing into the bundle (X3-3 review B2). It builds the tables an older database lacks as TEMP
+    /// tables of its own connection, so the chips count while the file's bytes, and the checksum a record keeps of it,
+    /// stay as they were.
+    func testAnOpenWritesNothingIntoAnOlderDatabase() async throws {
+        let dbURL = try importDatabase(Self.vcf, name: "older-unwritten", called: false)
+        for table in Self.olderTables { try execute(dbURL, "DROP TABLE IF EXISTS \(table)") }
         try execute(dbURL, "DELETE FROM db_metadata WHERE key = 'high_impact_match'")
-        let first = openIndex(databaseURL: dbURL)
-        await first.waitForVariantCacheWarm()
-        XCTAssertEqual(try value(dbURL, "SELECT COUNT(*) FROM _high_impact"), "2", "the first open built the table")
+        let before = try Data(contentsOf: dbURL)
+        let checksum = try ProvenanceFileDescriptor.file(url: dbURL).checksumSHA256
+        let index = openIndex(databaseURL: dbURL)
+        let database = try XCTUnwrap(index.variantDatabaseHandles.first?.db)
 
-        try execute(dbURL, "INSERT INTO _high_impact VALUES (999)")
-        let second = openIndex(databaseURL: dbURL)
-        await second.waitForVariantCacheWarm()
-        XCTAssertEqual(try value(dbURL, "SELECT COUNT(*) FROM _high_impact"), "3", "the second open found the table ready and left it")
+        await index.waitForVariantCacheWarm()
+        for (token, count) in Self.chipCounts {
+            XCTAssertEqual(database.tokenCacheState[token.rawValue]?.ready, true, "the open readied \(token.rawValue)")
+            XCTAssertEqual(database.tokenCacheState[token.rawValue]?.count, count, "the open counted \(token.rawValue)")
+        }
+        XCTAssertEqual(try Data(contentsOf: dbURL), before, "the open wrote nothing into the older database")
+        XCTAssertEqual(try ProvenanceFileDescriptor.file(url: dbURL).checksumSHA256, checksum, "the recorded checksum stays")
+    }
+
+    /// The drawer reads the chip counts again when the open's warm ends, so an older bundle shows them at its first
+    /// display (X3-3 review B2). The drawer is attached before the track's file exists, so it reads its counts before
+    /// any warm, and the track then opens into the same index.
+    func testTheDrawerShowsTheWarmedCountsWithoutAReopen() async throws {
+        let olderURL = try importDatabase(Self.vcf, name: "drawer-refresh-older", called: false)
+        try execute(olderURL, "DROP TABLE IF EXISTS _high_impact; DROP TABLE IF EXISTS _tok_bio_hi")
+        try execute(olderURL, "DELETE FROM db_metadata WHERE key = 'high_impact_match'")
+        let dbURL = directory.appendingPathComponent("drawer-refresh.db")
+        let index = openIndex(databaseURL: dbURL)
+        let drawer = makeDrawer(index: index)
+        XCTAssertNil(drawer.smartTokenCounts[SmartToken.highImpact.rawValue], "the drawer read its counts before any track")
+        try FileManager.default.copyItem(at: olderURL, to: dbURL)
+        _ = openIndex(databaseURL: dbURL, into: index)
+
+        await index.waitForVariantCacheWarm()
+        let deadline = ContinuousClock.now.advanced(by: WaitBudget.standard.duration)
+        while drawer.smartTokenCounts[SmartToken.highImpact.rawValue] == nil, ContinuousClock.now < deadline { await Task.yield() }
+        XCTAssertEqual(drawer.smartTokenCounts[SmartToken.highImpact.rawValue], 2, "the High Impact chip counts without a reopen")
     }
 
     /// A database that holds every table it needs is not written. A file with no impact key gets no empty `_high_impact`
@@ -276,7 +304,7 @@ final class VariantFilterChipCountTests: XCTestCase {
     }
 
     /// The viewer's open of a bundle in `directory` whose one variant track is the database given.
-    private func openIndex(databaseURL: URL) -> AnnotationSearchIndex {
+    private func openIndex(databaseURL: URL, into index: AnnotationSearchIndex = AnnotationSearchIndex()) -> AnnotationSearchIndex {
         let track = VariantTrackInfo(
             id: "track", name: "track", path: "track.bcf", indexPath: "track.bcf.csi",
             databasePath: databaseURL.lastPathComponent
@@ -289,7 +317,6 @@ final class VariantFilterChipCountTests: XCTestCase {
             genome: GenomeInfo(path: "seq.fa.gz", indexPath: "seq.fa.gz.fai", totalLength: 1_000, chromosomes: []),
             variants: [track]
         )
-        let index = AnnotationSearchIndex()
         index.buildIndex(bundle: ReferenceBundle(url: directory, manifest: manifest), chromosomes: [])
         return index
     }
