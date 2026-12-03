@@ -1,0 +1,163 @@
+// ReferenceBundleAnnotationImportKeepsBundleRecordTests.swift - Attaching a track adds to the record of a bundle
+// Copyright (c) 2026 Lungfish Contributors
+// SPDX-License-Identifier: MIT
+
+import XCTest
+@testable import LungfishCore
+@testable import LungfishIO
+@testable import LungfishWorkflow
+import LungfishTestSupport
+
+/// Backlog zero lane X1-6B (ANNOT-IMPORT-REPLACES-BUNDLE-RECORD). The record that stands at the root of a reference bundle says
+/// how the bundle was made, as an extraction, a GenBank download, an assembly or an earlier import. Attaching a GFF3 track used
+/// to write the import's own record over it. The import now joins it as steps and the record keeps its root, which
+/// `AffectedResults.kind(of:)` reads.
+final class ReferenceBundleAnnotationImportKeepsBundleRecordTests: XCTestCase {
+    private var root: URL!
+    /// Preview 2026.11.16, the last build of the annotation rows (`AffectedResults+AnnotationRoutes.swift`).
+    private let oldBuild = "Lungfish 2026.11.16 (14223)"
+
+    override func setUpWithError() throws {
+        root = try TestTempDirectory.make(prefix: "annotation-import-keeps-record")
+    }
+
+    override func tearDownWithError() throws {
+        TestTempDirectory.cleanup(root)
+    }
+
+    private var service: ReferenceBundleAnnotationImportService {
+        ReferenceBundleAnnotationImportService(
+            toolName: LungfishAppIdentity.recordedToolName, toolKind: LungfishAppIdentity.recordedToolKind
+        )
+    }
+
+    private func makeBundle(named name: String) throws -> URL {
+        let bundle = root.appendingPathComponent("\(name).lungfishref", isDirectory: true)
+        try FileManager.default.createDirectory(at: bundle.appendingPathComponent("genome"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: bundle.appendingPathComponent("annotations"), withIntermediateDirectories: true)
+        try ">chr1\nACGTACGTACGTACGT\n".write(to: bundle.appendingPathComponent("genome/sequence.fa"), atomically: true, encoding: .utf8)
+        try "chr1\t16\t6\t7\n".write(to: bundle.appendingPathComponent("genome/sequence.fa.fai"), atomically: true, encoding: .utf8)
+        try BundleManifest(
+            name: name, identifier: "org.lungfish.test.\(UUID().uuidString.lowercased())",
+            source: SourceInfo(organism: "Test", assembly: name),
+            genome: GenomeInfo(
+                path: "genome/sequence.fa", indexPath: "genome/sequence.fa.fai", totalLength: 16,
+                chromosomes: [ChromosomeInfo(name: "chr1", length: 16, offset: 6, lineBases: 16, lineWidth: 17)]
+            )
+        ).save(to: bundle)
+        return bundle
+    }
+
+    private func writeGFF3(_ name: String) throws -> URL {
+        let url = root.appendingPathComponent(name)
+        try "##gff-version 3\nchr1\tRefSeq\tgene\t2\t8\t.\t+\t.\tID=geneA;Name=Gene A\n".write(to: url, atomically: true, encoding: .utf8)
+        return url
+    }
+
+    /// A record as the writer of the bundle left it, with one step.
+    private func standingRecord(
+        _ workflow: String, explicit: [String: ParameterValue] = [:], inputs: [String] = [], output: String? = nil
+    ) -> ProvenanceEnvelope {
+        func descriptor(_ path: String, input: Bool) -> ProvenanceFileDescriptor {
+            ProvenanceFileDescriptor(
+                path: path, checksumSHA256: String(repeating: "a", count: 64), fileSize: 12, format: .unknown,
+                role: input ? .input : .output
+            )
+        }
+        var envelope = ProvenanceEnvelope.fixture()
+        envelope.workflowName = workflow
+        envelope.runtimeIdentity = ProvenanceRuntimeIdentity(appVersion: oldBuild)
+        envelope.options = ProvenanceOptions(explicit: explicit)
+        envelope.argv = ["lungfish-cli", workflow, "--keep-me"]
+        envelope.files = inputs.map { descriptor($0, input: true) }
+        envelope.outputs = output.map { [descriptor($0, input: false)] } ?? []
+        envelope.steps = [ProvenanceStep(
+            toolName: workflow, toolVersion: "1", argv: envelope.argv, inputs: envelope.files, outputs: envelope.outputs,
+            exitStatus: 0, wallTimeSeconds: 1, stderr: nil,
+            startedAt: Date(timeIntervalSince1970: 0), completedAt: Date(timeIntervalSince1970: 1)
+        )]
+        return envelope
+    }
+
+    private func recordOf(_ bundle: URL) throws -> ProvenanceEnvelope {
+        try XCTUnwrap(ProvenanceEnvelopeReader.load(from: bundle))
+    }
+
+    func testAnExtractionBundleKeepsItsRecordAndItsAffectedKindWhenATrackIsAttached() async throws {
+        let bundle = try makeBundle(named: "Region")
+        let standing = standingRecord(
+            AffectedResults.RecordName.extractSequence,
+            explicit: ["source_bundle": .file(URL(fileURLWithPath: "/p/Source.lungfishref"))],
+            output: bundle.appendingPathComponent("genome/sequence.fa").path
+        )
+        try ProvenanceWriter().write(standing, to: bundle)
+
+        _ = try await service.attachAnnotationTrack(sourceURL: try writeGFF3("genes.gff3"), bundleURL: bundle)
+
+        let record = try recordOf(bundle)
+        XCTAssertEqual(record.workflowName, AffectedResults.RecordName.extractSequence, "the record of how the bundle was made stays at the root")
+        XCTAssertEqual(record.argv, standing.argv)
+        XCTAssertEqual(
+            record.steps.map(\.toolName), [AffectedResults.RecordName.extractSequence, AffectedResults.RecordName.annotationTrackImport],
+            "the extraction step and the import's own step"
+        )
+        XCTAssertEqual(record.steps.last?.dependsOn, [standing.steps[0].id], "the import follows the last step of the record")
+        XCTAssertTrue(record.outputs.contains { $0.path.hasSuffix("genome/sequence.fa") }, "the earlier output stays")
+        XCTAssertTrue(record.outputs.contains { $0.path.hasSuffix("annotations/genes.db") }, "the track's file joins the outputs")
+        XCTAssertEqual(AffectedResults.kind(of: record), .sequenceExtractionBundle, "the Inspector still names the extraction kind")
+        XCTAssertTrue(
+            AffectedResults.rows(for: record, kind: .sequenceExtractionBundle).map(\.backlogID).contains("EXTRACT-SAME-SITE-DEDUP"),
+            "the extraction's row of an old build stays"
+        )
+    }
+
+    func testASecondTrackKeepsTheEarlierImportsRecordAndItsAffectedRow() async throws {
+        let bundle = try makeBundle(named: "Imported")
+        try ProvenanceWriter().write(
+            standingRecord(AffectedResults.RecordName.annotationTrackImport, inputs: ["/data/first.gff3"]), to: bundle
+        )
+
+        _ = try await service.attachAnnotationTrack(sourceURL: try writeGFF3("second.gff3"), bundleURL: bundle, trackID: "second")
+
+        let record = try recordOf(bundle)
+        XCTAssertEqual(record.workflowName, AffectedResults.RecordName.annotationTrackImport)
+        XCTAssertEqual(record.runtimeIdentity.appVersion, oldBuild, "the first import's build still dates the record")
+        XCTAssertEqual(record.steps.count, 2, "the first import's step stays beside the second's")
+        XCTAssertEqual(AffectedResults.kind(of: record), .annotationTrackImport)
+        XCTAssertTrue(
+            AffectedResults.rows(for: record, kind: .annotationTrackImport).map(\.backlogID).contains("ANNOT-IMPORT-SAME-SITE-DEDUP"),
+            "the first track came from a GFF3 file of an old build, so its row stays"
+        )
+    }
+
+    func testABundleWithNoRecordGetsTheImportsOwnRecord() async throws {
+        let bundle = try makeBundle(named: "Bare")
+
+        _ = try await service.attachAnnotationTrack(sourceURL: try writeGFF3("genes.gff3"), bundleURL: bundle)
+
+        let record = try recordOf(bundle)
+        XCTAssertEqual(record.workflowName, AffectedResults.RecordName.annotationTrackImport)
+        XCTAssertEqual(record.steps.map(\.toolName), [AffectedResults.RecordName.annotationTrackImport])
+        XCTAssertEqual(AffectedResults.kind(of: record), .annotationTrackImport)
+    }
+
+    func testARecordThatCannotBeReadStopsTheImportAndLeavesTheBundleAsItWas() async throws {
+        let bundle = try makeBundle(named: "Damaged")
+        let recordURL = bundle.appendingPathComponent(ProvenanceWriter.provenanceFilename)
+        let damaged = Data("this is not a record".utf8)
+        try damaged.write(to: recordURL)
+        let manifestBefore = try Data(contentsOf: bundle.appendingPathComponent(BundleManifest.filename))
+
+        do {
+            _ = try await service.attachAnnotationTrack(sourceURL: try writeGFF3("genes.gff3"), bundleURL: bundle)
+            XCTFail("the import must not write over a record it cannot read")
+        } catch {
+            XCTAssertTrue(
+                error.localizedDescription.contains("the record of how this bundle was made could not be read"), error.localizedDescription
+            )
+        }
+        XCTAssertEqual(try Data(contentsOf: recordURL), damaged, "the unreadable record is still there")
+        XCTAssertEqual(try Data(contentsOf: bundle.appendingPathComponent(BundleManifest.filename)), manifestBefore)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: bundle.appendingPathComponent("annotations/genes.db").path))
+    }
+}
