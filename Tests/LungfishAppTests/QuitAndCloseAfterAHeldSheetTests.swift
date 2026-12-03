@@ -358,6 +358,29 @@ final class QuitAndCloseAfterAHeldSheetTests: XCTestCase {
                        "the reply ended a run that started after the person's answer and was never asked about (state \(String(describing: lateAtReply)))")
     }
 
+    /// X7-5 review B1. A run with no cancel stays running after Cancel Operations and Quit, so the fresh Quit must go on
+    /// and not ask about it again, without end.
+    func testCancelOperationsAndQuitWithARunThatHasNoCancelGoesOnAfterOneQuestion() async throws {
+        let scene = try plainScene()
+        let run = OperationCenter.shared.begin(
+            title: "X7-5 run with no cancel", detail: "running", operationType: .download, cliCommand: nil
+        ).rowID
+        defer { OperationCenter.shared.fail(id: run, detail: "test cleanup", errorMessage: "test cleanup") }
+        var asked = 0
+        scene.delegate.testingQuitWithRunningOperationsAnswer = { _ in asked += 1; return true }  // Cancel Operations and Quit
+        let delegate = scene.delegate
+        var freshQuits: [NSApplication.TerminateReply] = []
+        func quit() -> NSApplication.TerminateReply {
+            delegate.applicationShouldTerminate(freshQuit: { freshQuits.append(freshQuits.count < 3 ? quit() : .terminateCancel) })
+        }
+        XCTAssertEqual(quit(), .terminateCancel, "Precondition: the Quit did not ask")
+        _ = await waitUntil(budget: WaitBudget.standard) { !freshQuits.isEmpty }
+        for _ in 0..<20 { await Task.yield() }
+        XCTAssertEqual(freshQuits.map(\.rawValue), [NSApplication.TerminateReply.terminateNow.rawValue],
+                       "the fresh Quit asked again about a run the person agreed to end (raw replies \(freshQuits.map(\.rawValue)))")
+        XCTAssertEqual(asked, 1, "Cancel Operations and Quit was asked \(asked) times for one run with no cancel")
+    }
+
     // MARK: - A Quit while the close sheet is up (lane X7-5, FASTQ-DRAWER-QUIT-DURING-CLOSE-SHEET, a probe)
 
     /// Cmd-Q comes while the close route's sheet is up on the project window, so the drawer's Quit sheet queues behind
