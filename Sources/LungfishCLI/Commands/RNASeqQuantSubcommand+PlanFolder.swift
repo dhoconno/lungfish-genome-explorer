@@ -189,8 +189,9 @@ extension RNASeqCommand.QuantSubcommand {
         // The warnings of the JSON are the summary's own, in its order, so the sheet that runs `--format json` is told what the text
         // tells (RNASEQ-QUANT-PLAN-JSON-LACKS-WARNINGS).
         let warnings = lines.compactMap { line -> String? in
-            if line.hasPrefix("Warning: ") { return String(line.dropFirst("Warning: ".count)) }
-            return line == RNASeqQuantPlanOptions.requestDiskUnread ? line : nil
+            guard line.hasPrefix("Warning: ") else { return line == RNASeqQuantPlanOptions.requestDiskUnread ? line : nil }
+            let sentence = String(line.dropFirst("Warning: ".count))
+            return sentence.prefix(1).uppercased() + sentence.dropFirst()
         }
         let facts: [String: Any] = [
             "setID": manifest.id, "index": key, "output": output.path, "dryRun": options.dryRun, "samples": planned.samples.map(\.name),
