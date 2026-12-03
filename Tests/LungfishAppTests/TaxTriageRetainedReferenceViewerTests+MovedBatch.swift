@@ -85,10 +85,12 @@ extension TaxTriageRetainedReferenceViewerTests {
         XCTAssertFalse(stored.allOutputFiles.contains {
             $0.lastPathComponent == ran.fasta.lastPathComponent && FileManager.default.fileExists(atPath: $0.path)
         })
-        // The premise: the run listed its files through the link's target, so no listed path starts with the record's own
-        // output folder and `relocatedResult` cannot rebase one (`TaxTriageResultViewController`, `relocatedResult`).
+        // The premise: the run listed the sample's FASTA through the link's target, so no listed copy of it starts with the
+        // record's own output folder and `relocatedResult` cannot rebase one (`TaxTriageResultViewController`, `relocatedResult`).
+        // Only the FASTA counts: the aggregate also lists its own `taxtriage-result.json` through the folder's own spelling.
         XCTAssertFalse(stored.allOutputFiles.contains {
-            $0.standardizedFileURL.path.hasPrefix(stored.outputDirectory.standardizedFileURL.path + "/")
+            $0.lastPathComponent == ran.fasta.lastPathComponent
+                && $0.standardizedFileURL.path.hasPrefix(stored.outputDirectory.standardizedFileURL.path + "/")
         }, "a rebase would reach this file, so the case would pass without the lookup under test")
 
         func inMovedBatch(_ url: URL) -> URL {
