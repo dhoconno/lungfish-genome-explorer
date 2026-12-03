@@ -17,7 +17,9 @@ import SQLite3
 /// wrote, so its sequence is the span with its introns whether or not exons are to be joined. A joined GFF3 row never
 /// matches: its mRNA holds blocks and its CDS is merged by `ID`. A GFF3 row of one part with no `transcript_id` gets
 /// `gff3Words` when another row of its type shares its `ID`, as an older import stored each part. A true one-exon
-/// transcript is quiet, because its one exon row has the transcript's own span and so is no other part.
+/// transcript is quiet, because its one exon row has the transcript's own span and so is no other part. A `misc_feature`,
+/// `misc_RNA` or `ncRNA` row of one part gets `miscWords` on the GFF3 test alone, whatever attributes it holds, since GTF
+/// has no misc type (GTF-WORDS-MISC-PARTS-NO-WORD).
 package enum GTFPartsNotJoined {
     /// Where the words show. The last words of each sentence name what the person did, so a copy of the nucleotides is
     /// not told to copy the translation again.
@@ -78,13 +80,26 @@ package enum GTFPartsNotJoined {
         return id
     }
 
-    /// The type of the rows that make up a feature of `type` in a GTF track, and nil for a type that gets no words.
+    /// The kind of a misc_feature, misc_RNA or ncRNA piece. It is no stored type, so a GTF row never asks the track for it.
+    static let miscKind = "misc"
+
+    /// The type of the rows that make up a feature of `type` in a GTF track, and nil for a type that gets no words. A
+    /// misc_feature and an ncRNA get `miscKind`, as does every stored type the app reads as a misc_feature, such as a
+    /// misc_RNA (GTF-WORDS-MISC-PARTS-NO-WORD).
     static func partType(of type: AnnotationType) -> String? {
         switch type {
         case .transcript, .mRNA: return "exon"
         case .cds: return "CDS"
+        case .misc_feature, .ncRNA: return miscKind
         default: return nil
         }
+    }
+
+    /// The words for a piece of a misc_feature, misc_RNA or ncRNA row of a GFF3 track that an older version stored one row a
+    /// part, each with the feature's shared `ID` (GTF-WORDS-MISC-PARTS-NO-WORD). A misc feature has no exons and no
+    /// protein, so the words say "feature", and a translation takes the extraction ending as a transcript's does.
+    package static func miscWords(for route: Route) -> String {
+        "This feature is stored as several parts in a GFF3 track that an older version made, so this sequence is only part of it. Import the GFF3 again to join the parts, remove the old track, then \(route == .copy ? "copy it again" : "extract it again")."
     }
 
     /// The words for a feature, or nil when it gets none.
@@ -106,10 +121,12 @@ package enum GTFPartsNotJoined {
         siblingCount: @autoclosure () -> Int
     ) -> String? {
         guard partCount == 1, partType(of: type) != nil else { return nil }
-        // A row with no `transcript_id` is a GFF3 row, whose siblings are the rows of its type that share its `ID`.
-        let isGTF = transcriptID(in: attributes) != nil
+        // A row with no `transcript_id` is a GFF3 row, whose siblings are the rows of its type that share its `ID`. A misc
+        // row is a GFF3 row whatever it holds, since GTF has no misc type and a RefSeq GFF3 RNA row carries a `transcript_id`.
+        let isMisc = partType(of: type) == miscKind
+        let isGTF = !isMisc && transcriptID(in: attributes) != nil
         guard isGTF || gff3ID(in: attributes) != nil, siblingCount() >= 1 else { return nil }
-        guard isGTF else { return gff3Words(isCDS: type == .cds, for: route) }
+        guard isGTF else { return isMisc ? miscWords(for: route) : gff3Words(isCDS: type == .cds, for: route) }
         return type == .cds ? cdsWords(for: route) : transcriptWords(for: route)
     }
 
@@ -137,9 +154,12 @@ package enum GTFPartsNotJoined {
     static func siblingCount(for annotation: SequenceAnnotation, attributes: [String: String], databaseURLs: [URL]) -> Int {
         guard var part = partType(of: annotation.type), let chromosome = annotation.chromosome else { return 0 }
         var key = "transcript_id"
-        var found = transcriptID(in: attributes)
+        let isMisc = part == miscKind
+        var found = isMisc ? nil : transcriptID(in: attributes)
         if found == nil, let id = gff3ID(in: attributes) {
-            (part, key, found) = (annotation.type.rawValue, "ID", id)
+            // A misc_RNA reads as `.misc_feature` and keeps the type it was stored under, which its other pieces share.
+            let stored = isMisc ? attributes[GenBankReader.rawFeatureTypeQualifierKey] : nil
+            (part, key, found) = (stored ?? annotation.type.rawValue, "ID", id)
         }
         guard let id = found else { return 0 }
         for url in databaseURLs {
@@ -228,7 +248,8 @@ extension GTFPartsNotJoined {
 }
 
 extension GTFPartsNotJoined {
-    /// The distinct sentences a selection earns, at most one for exons and one for CDS lines. `wordsFor` runs the track
+    /// The distinct sentences a selection earns, at most one for exons, one for CDS lines and one for misc features (the
+    /// three kinds of `partType(of:)`). `wordsFor` runs the track
     /// query for the annotation at an index, and a part type whose sentence is found is not asked again.
     package static func sentences(forTypes types: [AnnotationType], wordsFor: (Int) -> String?) -> [String] {
         var shown: [String] = []
@@ -237,7 +258,7 @@ extension GTFPartsNotJoined {
             guard let part = partType(of: type), !done.contains(part), let words = wordsFor(index) else { continue }
             done.insert(part)
             shown.append(words)
-            if done.count == 2 { break }
+            if done.count == 3 { break }
         }
         return shown
     }

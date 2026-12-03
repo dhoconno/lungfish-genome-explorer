@@ -23,9 +23,13 @@ extension GTFPartsNotJoined {
     /// words, and then names the join that did not happen, never "Could not" (GTF-WORDS-TITLE-DOES-NOT-SAY-COPY-WORKED).
     static func report(words: String) -> FailureReport {
         let isCDS = words.hasPrefix("This CDS")
-        let step = isCDS ? "Join the parts of this CDS" : "Join the exons of this transcript"
+        // A misc_feature, misc_RNA or ncRNA piece has no exons to join (GTF-WORDS-MISC-PARTS-NO-WORD).
+        let isFeature = words.hasPrefix("This feature")
+        let step = isCDS ? "Join the parts of this CDS" : isFeature ? "Join the parts of this feature" : "Join the exons of this transcript"
         let done = words.hasSuffix("extract it again.") ? "Extracted" : "Copied"
-        let title = "\(done). \(isCDS ? "The parts of this CDS are not joined" : "The exons are not joined")"
+        let notJoined = isCDS ? "The parts of this CDS are not joined"
+            : isFeature ? "The parts of this feature are not joined" : "The exons are not joined"
+        let title = "\(done). \(notJoined)"
         let split = words.range(of: ". ")
         let whatHappened = split.map { String(words[..<$0.lowerBound]) + "." } ?? words
         let nextStep = split.map { String(words[$0.upperBound...]) } ?? ""
