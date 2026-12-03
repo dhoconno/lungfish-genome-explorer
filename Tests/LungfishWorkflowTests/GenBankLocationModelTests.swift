@@ -406,6 +406,59 @@ final class GenBankLocationModelTests: XCTestCase {
         XCTAssertEqual(translate(reloaded, from: Self.linear), "PP")
     }
 
+    /// X1-5 review B1: the database leaf writes the GFF3 that a bundle merge builds the merged bundle from, so every row
+    /// keeps its location text there when read back. `MHCReferenceRecordCatalog` finds a complete CDS only by that text,
+    /// so without it every record of a merged MHC reference reads "incomplete".
+    @MainActor
+    func testTheDatabaseLeafKeepsTheGenBankLocationTextForAMerge() async throws {
+        let url = try writeRecord("join(2..5,8..14)", key: "CDS", qualifiers: ["/codon_start=1"], circular: false)
+        let bed = folder.appendingPathComponent("leaf.bed")
+        _ = try await NativeBundleBuilder().convertGenBankToBED(from: url, to: bed)
+        let databaseURL = folder.appendingPathComponent("leaf.db")
+        _ = try AnnotationDatabase.createFromBED(bedURL: bed, outputURL: databaseURL)
+        let gff3 = folder.appendingPathComponent("leaf.gff3")
+        try AnnotationDatabaseGFFExporter.export(database: try AnnotationDatabase(url: databaseURL), to: gff3)
+        let key = GenBankReader.rawLocationQualifierKey + "="
+        var locations: [String?] = []
+        for line in try String(contentsOf: gff3, encoding: .utf8).split(separator: "\n") where !line.hasPrefix("#") {
+            let columns = line.split(separator: "\t", omittingEmptySubsequences: false)
+            guard columns.count >= 9 else { continue }
+            let pair = columns[8].split(separator: ";").first { $0.hasPrefix(key) }
+            locations.append(pair.flatMap { String($0.dropFirst(key.count)).removingPercentEncoding })
+        }
+        XCTAssertFalse(locations.isEmpty)
+        XCTAssertEqual(locations, Array(repeating: "join(2..5,8..14)", count: locations.count))
+    }
+
+    /// X1-5 review B2: the database row of the wrapped span `16..5` on a circular record covers the whole record, and
+    /// its text parses only with the record's length. It reloads in written order, 16..20 then 1..5, with the phase of
+    /// `/codon_start=2` on 16..20, so Copy as FASTA reads TACCA then TTTCA.
+    @MainActor
+    func testTheDatabaseRowOfAWrappedSpanReloadsInStoredOrder() async throws {
+        let url = try writeRecord("16..5", key: "CDS", qualifiers: ["/codon_start=2"], circular: true)
+        let reloaded = record(from: try await bedFields(of: url)).toAnnotation()
+        XCTAssertEqual(reloaded.intervals.map(\.start), [15, 0])
+        XCTAssertEqual(reloaded.readingOrderIntervals.map(\.start), [15, 0])
+        XCTAssertEqual(reloaded.readingOrderIntervals.first?.phase, 1)
+        XCTAssertEqual(copyAsFASTA(reloaded, from: Self.circular), "TACCATTTCA")
+    }
+
+    /// X1-5 review SF1: a mixed-strand CDS writes each GFF3 row with its own part's strand, as the format page's GFF3
+    /// writer section asks, so another tool can read the phases by it.
+    @MainActor
+    func testAMixedStrandCDSWritesEachRowOnItsPartsStrand() async throws {
+        let url = try writeRecord("join(complement(2..4),7..9)", key: "CDS", qualifiers: ["/codon_start=1"], circular: false)
+        let record = try XCTUnwrap(try GenBankReader(url: url).readAllSync().first)
+        let gff3 = folder.appendingPathComponent("mixed.gff3")
+        try await GFF3Writer.write(record.annotations, to: gff3)
+        var strands: [String] = []
+        for line in try String(contentsOf: gff3, encoding: .utf8).split(separator: "\n") where !line.hasPrefix("#") {
+            let columns = line.split(separator: "\t", omittingEmptySubsequences: false)
+            if columns.count >= 9, columns[2] == "CDS" { strands.append(String(columns[6])) }
+        }
+        XCTAssertEqual(strands, ["-", "+"])
+    }
+
     /// BED12-OVERLAP-NUDGE-TRAPS: a part inside an earlier sorted part nudged to the earlier part's end ended before it
     /// started, and `AnnotationInterval` stopped the import. Such a part adds no base, so it leaves no block, and a
     /// later part starts where the blocks before it end. Both GenBank importers take their blocks from this function.
