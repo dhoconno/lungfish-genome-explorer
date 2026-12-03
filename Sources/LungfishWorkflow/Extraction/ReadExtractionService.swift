@@ -70,16 +70,42 @@ public actor ReadExtractionService {
         }
         let inputs = provenance.inputFASTQPaths.map { URL(fileURLWithPath: $0) } + recordedInputs
         let origins = scoreOrigins(of: inputs, looseFilesAreMeasured: false)
-        // A file the mapper ran on that sits in no bundle stands for a counted bundle only when its own reads are counted
-        // reads; a measured one (a plain FASTQ given to the run) is a measured input. A missing one says nothing (W4-8 review B1).
+        // A file the mapper ran on that sits in no bundle stands for a counted bundle only when its scores are the written
+        // `I` of counted reads, under any names (a staged file); a measured one (a plain FASTQ given to the run) is a measured
+        // input. A missing one says nothing (W4-8 review B1, FLUIDIGM-STAGED-COUNTED-NAMES-MEASURED).
         let looseMeasured = provenance.inputFASTQPaths.map { URL(fileURLWithPath: $0) }.filter {
             SequenceInputResolver.enclosingFASTQBundleURL(for: $0) == nil
                 && FileManager.default.fileExists(atPath: $0.path)
-                && !FASTQQualityScoreOrigin.fileHoldsCountedReads($0)
+                && !qualityLinesAreWrittenQ40($0)
         }.map(\.lastPathComponent)
         var measured = origins.measured
         for name in looseMeasured where !measured.contains(name) { measured.append(name) }
         return (origins.counted, measured, origins.unknown)
+    }
+
+    /// Whether each of the first 64 records of `file` has a quality line of only `I`, the Q40 that `CountedFASTQMaterializer`
+    /// writes on every base, whatever the names. An empty file, a file with no record and a read error give false.
+    private static func qualityLinesAreWrittenQ40(_ file: URL) -> Bool {
+        var lineIndex = 0
+        var records = 0
+        var written = true
+        do {
+            try file.forEachLineAutoDecompressing { line in
+                defer { lineIndex += 1 }
+                guard lineIndex % 4 == 3 else { return }
+                guard line.utf8.allSatisfy({ $0 == UInt8(ascii: "I") }) else {
+                    written = false
+                    throw CancellationError()
+                }
+                records += 1
+                if records >= 64 { throw CancellationError() }
+            }
+        } catch is CancellationError {
+            // A bounded early exit.
+        } catch {
+            return false
+        }
+        return written && records > 0
     }
 
     /// `inputs` split by bundle, or by file for one in no bundle when `looseFilesAreMeasured`, into the names whose reads
