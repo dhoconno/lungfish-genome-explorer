@@ -42,8 +42,8 @@ final class RNASeqSingleCellReadFailureTests: XCTestCase {
         try FileManager.default.moveItem(at: url, to: root.appendingPathComponent("moved.lungfishrnaseq", isDirectory: true))
         XCTAssertEqual(source.text(row: 0, column: "barcode"), "", "the moved folder's cells read blank")
         let words = try XCTUnwrap(view.failureWords, "no words say why the cells read blank")
-        XCTAssertEqual(words, "The RNA-seq result's file cells.sqlite could not be read: SQLite could not open it. "
-            + RNASeqSingleCellWords.tryAgain)
+        XCTAssertEqual(words, "The RNA-seq result's file cells.sqlite could not be read: it is missing or cannot be opened, as when the "
+            + "result's folder moved. Move the result back, or open it again. " + RNASeqSingleCellWords.tryAgain)
         XCTAssertEqual(RNASeqSingleCellFixtures.texts(in: view.view)["rnaseq-sc-failure"], words, "the failure line shows the words")
         XCTAssertNotNil(view.summary, "the summary read before the move still shows")
 

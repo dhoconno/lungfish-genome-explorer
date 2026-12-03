@@ -152,7 +152,7 @@ extension RNASeqCellsDatabase {
         var handle: OpaquePointer?
         guard sqlite3_open_v2(url.path, &handle, SQLITE_OPEN_READONLY, nil) == SQLITE_OK, let handle else {
             sqlite3_close(handle)
-            throw RNASeqResultError.unreadableFile(path: filename, reason: "SQLite could not open it")
+            throw RNASeqResultError.unreadableFile(path: filename, reason: openFailure)
         }
         defer { sqlite3_close(handle) }
         let found = try rows(handle, "SELECT value FROM meta WHERE key = 'schema_version'") { text($0, 0) }
