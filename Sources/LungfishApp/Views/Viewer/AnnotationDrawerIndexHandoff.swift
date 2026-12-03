@@ -150,12 +150,17 @@ enum AnnotationDrawerIndexHandoff {
         }
 
         /// A drawer made as short as it goes is its handle, and the first line of the foot line would print on it
-        /// (FOOTLINE-COLLAPSED-SLIVER). The foot line hides there and shows again when the drawer grows. The no-index
-        /// words of the same class stay as they were.
+        /// (FOOTLINE-COLLAPSED-SLIVER). A drawer shorter than its chrome and one line leaves the foot line no room under
+        /// the chips (FOOTLINE-OVERPRINTS-CHIPS). The foot line hides in both and shows again when the drawer grows. The
+        /// no-index words of the same class stay as they were.
         private func hideWhileCollapsed() {
             guard identifier == AnnotationDrawerIndexHandoff.missingTracksIdentifier,
-                  let height = superview?.frame.height, height > 0 else { return }
-            isHidden = height <= AnnotationDrawerSizing.dividerHeight
+                  let drawer = superview as? AnnotationTableDrawerView, drawer.frame.height > 0, let font else { return }
+            let tableTop = drawer.isFlipped
+                ? drawer.scrollView.frame.minY : drawer.bounds.maxY - drawer.scrollView.frame.maxY
+            let room = drawer.frame.height - tableTop - 4 - 4
+            isHidden = drawer.frame.height <= AnnotationDrawerSizing.dividerHeight
+                || room < (font.ascender - font.descender).rounded(.up)
         }
 
         private func followWidth() {
@@ -174,10 +179,14 @@ enum AnnotationDrawerIndexHandoff {
         }
         if let existing {
             existing.stringValue = words
+            existing.toolTip = words
             return
         }
         let label = FootLineLabel(wrappingLabelWithString: words)
         label.identifier = missingTracksIdentifier
+        // A drawer too short for every line shows the lines that fit under the chips, and the tooltip holds all of the
+        // words (FOOTLINE-OVERPRINTS-CHIPS).
+        label.toolTip = words
         label.font = .systemFont(ofSize: 11)
         label.textColor = .secondaryLabelColor
         label.preferredMaxLayoutWidth = noticeMaximumWidth
@@ -191,12 +200,13 @@ enum AnnotationDrawerIndexHandoff {
         // with the table's pin and nothing set its height, so it shrank to 2 pt (walk row W2, build 14643).
         let holdsItsHeight = NSLayoutConstraint.Priority(tableGivesRoom.priority.rawValue + 1)
         label.setContentCompressionResistancePriority(holdsItsHeight, for: .vertical)
-        // A drawer made as short as it goes leaves the label less room than its words need, and with nothing above it
-        // the label's frame, and its accessibility frame, would stand above the drawer's top. The drawer clips what it
-        // draws (`masksToBounds` in `AnnotationTableDrawerView`), so the words would not print over the viewer. This floor
-        // outranks the height, so the label gives height up there, and it stays below the host's own 999 height, so a
-        // collapsed drawer keeps its frame.
-        let staysInDrawer = label.topAnchor.constraint(greaterThanOrEqualTo: drawer.topAnchor)
+        // A drawer made short leaves the label less room than its words need. Its top stops at the table's top, which sits
+        // under the search bar and the chips, so its lines never print over them or over the table header, and it shows the
+        // lines that fit (FOOTLINE-OVERPRINTS-CHIPS). The floor was the drawer's top, which kept the label's frame and its
+        // accessibility frame inside the drawer (the drawer clips what it draws, `masksToBounds`) but let it cover the
+        // chrome. This floor outranks the height, so the label gives height up there, and it stays below the host's own
+        // 999 height, so a collapsed drawer keeps its frame.
+        let staysInDrawer = label.topAnchor.constraint(greaterThanOrEqualTo: drawer.scrollView.topAnchor)
         staysInDrawer.priority = NSLayoutConstraint.Priority(holdsItsHeight.rawValue + 1)
         NSLayoutConstraint.activate([
             label.leadingAnchor.constraint(equalTo: drawer.scrollView.leadingAnchor, constant: 12),
