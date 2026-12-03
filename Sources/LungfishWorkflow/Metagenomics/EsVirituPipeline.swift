@@ -406,7 +406,7 @@ public actor EsVirituPipeline {
         var symlinkPaths: [URL] = []
         let needsSymlinks = config.inputFiles.contains { $0.path.contains(" ") }
             || config.outputDirectory.path.contains(" ")
-        defer { if needsSymlinks { try? fm.removeItem(at: symlinkDir) } }
+        defer { if needsSymlinks { try? fm.removeItem(at: symlinkDir); if effectiveConfig.outputDirectory != config.outputDirectory { try? fm.removeItem(at: effectiveConfig.outputDirectory) } } }
 
         if needsSymlinks {
             // A folder that an earlier run left holds links at the paths this run is about to make, so it goes whole first.
