@@ -278,6 +278,23 @@ extension TaxTriageCommand {
             removeTaxids.flatMap(TaxTriageConfig.normalizedTaxIDList)
         }
 
+        /// The Note for an `--input` that names one file of a multi-file bundle (an ONT import's chunk, a merge's member). The plan
+        /// reads a file inside a bundle as named, so such a run covers part of the sample, where the `fastq` commands read the file
+        /// as its whole bundle with a Note of their own (TAXTRIAGE-CLI-CHUNK-PARTIAL). It is nil for a bundle, a folder, a file
+        /// that no multi-file bundle holds and a bundle of one file.
+        static func partialBundleNote(forInput path: String) -> String? {
+            let url = URL(fileURLWithPath: path)
+            var isDirectory: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), !isDirectory.boolValue,
+                  let bundle = SequenceInputResolver.enclosingFASTQBundleURL(for: url),
+                  FASTQBundle.isMultiFileBundle(bundle),
+                  let count = FASTQBundle.resolveAllFASTQURLs(for: bundle)?.count, count > 1 else {
+                return nil
+            }
+            return "Note: \(url.lastPathComponent) is one file of the multi-file bundle \(bundle.lastPathComponent), which holds \(count) files. "
+                + "TaxTriage reads that file only, so the result covers part of the sample. Give the bundle itself to read all of it."
+        }
+
         // MARK: - Execution
 
         func run() async throws {
@@ -296,6 +313,12 @@ extension TaxTriageCommand {
             let eventsOn = globalOptions.outputFormat == .json
             let useColors = globalOptions.useColors
             let quiet = globalOptions.quiet
+            // An --input2 names the second file of a pair, so a Note is for a lone file only. It goes to standard error, in text and json.
+            for path in inputs where input2 == nil {
+                if let note = Self.partialBundleNote(forInput: path) {
+                    FileHandle.standardError.write(Data((note + "\n").utf8))
+                }
+            }
             let pendingCancel = PendingTaskCancel<AnalysisRunReport>()
             let cancelRequested: @Sendable () -> Bool = {
                 SIGTERMCancellation.signalCaught || pendingCancel.cancelRequested
