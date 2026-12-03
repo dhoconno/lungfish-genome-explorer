@@ -8,6 +8,7 @@
 // still find them. This case moves the batch after the run wrote it and asserts so.
 
 import XCTest
+@testable import LungfishApp
 @testable import LungfishWorkflow
 
 extension TaxTriageRetainedReferenceViewerTests {
@@ -41,5 +42,21 @@ extension TaxTriageRetainedReferenceViewerTests {
             bases: ran.bases
         )
         try assertViewerDrawsReference(resultURL: moved, sample: sample)
+    }
+
+    /// GH40 review SF2. The run lists its files with `FileManager.enumerator`, which spelled a `/var` folder as `/private/var`
+    /// in the lane's probe, and the batch lookup compares standardized paths, which strip only `/private`. A batch that was
+    /// never moved but is reached through a symlinked folder must still find each sample's reference and offer Consensus.
+    func testABatchOpenedThroughASymlinkedFolderStillOffersConsensus() throws {
+        let real = root.appendingPathComponent("real", isDirectory: true)
+        try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
+        let link = root.appendingPathComponent("link", isDirectory: true)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
+        let batch = link.appendingPathComponent("taxtriage-batch", isDirectory: true)
+        let ran = try layOutBatch(at: batch)
+
+        let provider = try openViewer(resultURL: batch, sample: ran)
+        XCTAssertEqual(provider.viewer.viewerView.testDetachedAlignmentSource?.referenceSequence, ran.bases)
+        XCTAssertEqual(try XCTUnwrap(provider.inspectorCapabilities).availability(of: .consensus), .available)
     }
 }
