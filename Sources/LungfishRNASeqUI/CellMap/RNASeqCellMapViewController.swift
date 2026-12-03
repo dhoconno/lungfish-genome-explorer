@@ -621,7 +621,7 @@ public final class RNASeqCellMapViewController: NSViewController {
             return "Imported from \(Self.fileName(file)) (sha256 \(sha)), not computed by LGE"
         }
         let made = [manifest?.origin.tool, manifest?.origin.toolVersion].compactMap { $0 }.joined(separator: " ")
-        return "Computed by \(made.isEmpty ? RNASeqResultBundle.notRecordedText : made)"
+        return "Computed by \(made.isEmpty ? RNASeqResultBundle.notRecordedText : made)\(Self.settingsWords(manifest?.origin))"
     }
 
     /// The parent's folder name, from the manifest's pointer. The view never opens the parent.
