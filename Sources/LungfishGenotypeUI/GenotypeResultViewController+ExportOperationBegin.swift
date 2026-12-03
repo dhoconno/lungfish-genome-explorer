@@ -169,10 +169,12 @@ extension GenotypeResultViewController {
         outputURL: URL,
         pythonURL: URL? = nil,
         runner: CLIViewerExportRunner = CLIViewerExportRunner(),
+        routeContext: OperationRouteContext? = nil,
         reporter: any OperationReporting = OperationCenter.shared
     ) async throws {
         guard let begun = try await runWorkbookExport(
-            snapshot: snapshot, outputURL: outputURL, pythonURL: pythonURL, runner: runner, reporter: reporter,
+            snapshot: snapshot, outputURL: outputURL, pythonURL: pythonURL, runner: runner,
+            routeContext: routeContext, reporter: reporter,
             onFailure: { _ in }
         ) else {
             throw CLIViewerExportRunner.Failure(message: "The workbook export did not start.")

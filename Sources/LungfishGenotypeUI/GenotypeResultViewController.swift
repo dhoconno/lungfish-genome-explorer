@@ -545,8 +545,8 @@ public final class GenotypeResultViewController: NSViewController, NSMenuItemVal
     var excelSavePanelPresenter: (NSSavePanel, NSWindow, @escaping (URL?) -> Void) -> Void = { panel, window, completion in
         panel.beginSheetModal(for: window) { response in completion(response == .OK ? panel.url : nil) }
     }
-    var viewportExportRunner: (GenotypeViewportExportSnapshot, URL) async throws -> Void = { snapshot, url in
-        try await GenotypeResultViewController.runWorkbookExportToEnd(snapshot: snapshot, outputURL: url)
+    lazy var viewportExportRunner: (GenotypeViewportExportSnapshot, URL) async throws -> Void = { [weak self] snapshot, url in
+        try await GenotypeResultViewController.runWorkbookExportToEnd(snapshot: snapshot, outputURL: url, routeContext: OperationRouteContext.forWindow(self?.view.window))
     }
     private lazy var viewportExportCoordinator = GenotypeViewportExportCoordinator(host: self)
     private var resultConfigurationGeneration: UInt64 = 0
