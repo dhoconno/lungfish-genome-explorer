@@ -59,4 +59,39 @@ extension TaxTriageRetainedReferenceViewerTests {
         XCTAssertEqual(provider.viewer.viewerView.testDetachedAlignmentSource?.referenceSequence, ran.bases)
         XCTAssertEqual(try XCTUnwrap(provider.inspectorCapabilities).availability(of: .consensus), .available)
     }
+
+    /// GH40S, the moved case of review finding F1. A batch is run under a symlinked folder (`link` leads to `real`), so the
+    /// run's file list spells the batch through `real` while the record's output folder keeps `link`. The batch then moves,
+    /// and neither spelling names a folder that is left, so only the sample's own folder in the moved batch holds the FASTA.
+    func testABatchRunUnderASymlinkedFolderAndThenMovedStillOffersConsensus() throws {
+        let real = root.appendingPathComponent("real", isDirectory: true)
+        try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
+        let link = root.appendingPathComponent("link", isDirectory: true)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
+        let batch = link.appendingPathComponent("taxtriage-batch", isDirectory: true)
+        let ran = try layOutBatch(at: batch)
+
+        let parent = root.appendingPathComponent("moved-project", isDirectory: true)
+        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+        let moved = parent.appendingPathComponent("taxtriage-batch", isDirectory: true)
+        try FileManager.default.moveItem(at: real.appendingPathComponent("taxtriage-batch", isDirectory: true), to: moved)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: batch.path))
+
+        // The record names the folder through the link, and no FASTA it lists is left where it lists it.
+        let stored = try TaxTriageResult.load(from: moved)
+        XCTAssertEqual(stored.outputDirectory.standardizedFileURL.path, batch.standardizedFileURL.path)
+        XCTAssertTrue(stored.allOutputFiles.contains { $0.lastPathComponent == ran.fasta.lastPathComponent })
+        XCTAssertFalse(stored.allOutputFiles.contains {
+            $0.lastPathComponent == ran.fasta.lastPathComponent && FileManager.default.fileExists(atPath: $0.path)
+        })
+
+        func inMovedBatch(_ url: URL) -> URL {
+            URL(fileURLWithPath: moved.path + String(url.path.dropFirst(batch.path.count)))
+        }
+        let sample = LaidOutSample(
+            id: ran.id, bam: inMovedBatch(ran.bam), index: inMovedBatch(ran.index), fasta: inMovedBatch(ran.fasta),
+            bases: ran.bases
+        )
+        try assertViewerDrawsReference(resultURL: moved, sample: sample)
+    }
 }
