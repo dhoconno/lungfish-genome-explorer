@@ -41,6 +41,22 @@ final class BundleCreateFallbackWarningTests: XCTestCase {
         XCTAssertTrue(output.standardError.contains("warning: \(Self.warningWords)\n"), output.standardError)
     }
 
+    /// X10-1, row BUNDLE-CREATE-FALLBACK-RECORD-SILENT. The record said `completed` and no more, so a later reader of the
+    /// bundle was not told that it has no annotation database. The step of `bundle create` keeps the standard error the
+    /// run wrote, which is the warning.
+    func testTheRecordOfTheFallbackBuildCarriesTheWarning() async throws {
+        let output = try await runCreate(extraArguments: ["--format", "json"])
+        let result = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: Data(output.standardOutput.utf8)) as? [String: String],
+            output.standardOutput
+        )
+        let bundleURL = URL(fileURLWithPath: try XCTUnwrap(result["path"]))
+
+        let envelope = try XCTUnwrap(ProvenanceEnvelopeReader.load(from: bundleURL))
+        let create = try XCTUnwrap(envelope.steps.first { $0.toolName == "lungfish bundle create" })
+        XCTAssertEqual(create.stderr, "warning: \(Self.warningWords)", "the step keeps what the run wrote on standard error")
+    }
+
     func testQuietTextRunWritesTheFallbackWarningToStandardError() async throws {
         let output = try await runCreate(extraArguments: ["--quiet"])
 
