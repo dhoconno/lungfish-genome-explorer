@@ -211,4 +211,19 @@ final class NFCoreRunFailureRecordCLITests: XCTestCase {
 
         try assertStoppedBeforeLaunch(error, runBundleURL: runBundleURL, runner: runner)
     }
+
+    // VIRALRECON-STAGING-RAW-ERROR (S3). The run copies the samplesheet onto a path without a space. A copy that threw
+    // recorded the failed run and then ended the command with the file system's own words, with no `Workflow execution
+    // failed` prefix and no next step, and the failed manifest named no logs/stderr.log. The samplesheet sits in a folder
+    // with a space and is removed while the run waits for Docker.
+    func testStagingThatThrowsEndsWithTheCLIsWordsAndNamesItsLog() async throws {
+        let reads = try writeSingleEndFASTQ(named: "S1")
+        let sheet = try writeSheet(in: root.appendingPathComponent("Sheets 1", isDirectory: true), row: "S1,\(reads.path),")
+        let runBundleURL = root.appendingPathComponent("viralrecon.lungfishrun", isDirectory: true)
+        let runner = StandInRunner { try FileManager.default.removeItem(at: sheet) }
+
+        let error = await runCommand(input: sheet, runBundleURL: runBundleURL, runner: runner)
+
+        try assertStoppedBeforeLaunch(error, runBundleURL: runBundleURL, runner: runner, cause: "samplesheet.csv")
+    }
 }
