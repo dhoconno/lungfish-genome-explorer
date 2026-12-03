@@ -19,7 +19,8 @@ package enum FASTQQualityScoreOrigin {
     /// A bundle whose own manifest holds no mark is read through its ancestors: a dataset made from a Fluidigm bundle
     /// before the mark existed (a subsample, a filter, a trim or a demultiplex) holds the written Q40 and none of the
     /// marks, so each manifest's `parentBundleRelativePath` is followed, resolved as the derived-bundle code resolves it,
-    /// and the reads count as placeholder when any ancestor's manifest says so. The walk stops with false at a missing
+    /// and the reads count as placeholder when any ancestor's manifest says so, unless the dataset's own reads hold more
+    /// than one score, since a path can come to name another bundle. The walk stops with false at a missing
     /// bundle, a bundle with no derived manifest, a bundle it has already seen or the sixteenth step, and it writes
     /// nothing (lane FLUIDIGM-CHILDREN F8, ruling BIO-FLUIDIGM-CHILDREN).
     ///
@@ -34,10 +35,18 @@ package enum FASTQQualityScoreOrigin {
             return false
         }
         let manifest = FASTQBundle.loadDerivedManifest(in: bundleURL)
-        if let manifest, manifestChainCarriesPlaceholderScores(manifest, in: bundleURL) {
+        let ownReads = ownReadsFile(in: bundleURL, fastqURL: fastqURL, manifest: manifest)
+        if let manifest, carryPlaceholderScores(manifest) {
             return true
         }
-        return ownReadsAreCountedReads(in: bundleURL, fastqURL: fastqURL, manifest: manifest)
+        // An ancestor's mark is reached through a path, and a path can come to name another bundle: a deleted parent
+        // replaced by a Fluidigm bundle of the same name, or an `@/` path that now resolves to one. Own reads that carry
+        // more than one score were measured, so they outweigh it (FLUIDIGM-PARENT-PATH-REUSE).
+        if let manifest, manifestChainCarriesPlaceholderScores(manifest, in: bundleURL),
+           ownReads.map(fileHoldsMeasuredScores) != true {
+            return true
+        }
+        return ownReads.map(fileHoldsCountedReads) ?? false
     }
 
     /// How many records of a dataset's own reads the counted-read test looks at.
@@ -46,22 +55,48 @@ package enum FASTQQualityScoreOrigin {
     /// Ends the scan of a file early. It is no error.
     private struct StopReading: Error {}
 
-    /// Whether the file that holds the dataset's own reads carries the counted-read signature: a `.full` payload's
-    /// file, a `.demuxedVirtual` child's `preview.fastq`, or the bundle's physical FASTQ.
-    private static func ownReadsAreCountedReads(
+    /// The file that holds the dataset's own reads: a `.full` payload's file, a `.demuxedVirtual` child's
+    /// `preview.fastq`, or the bundle's physical FASTQ.
+    private static func ownReadsFile(
         in bundleURL: URL, fastqURL: URL, manifest: FASTQDerivedBundleManifest?
-    ) -> Bool {
-        let file: URL?
+    ) -> URL? {
         switch manifest?.payload {
         case .full(let filename)?:
-            file = bundleMember(filename, in: bundleURL)
+            return bundleMember(filename, in: bundleURL)
         case .demuxedVirtual(_, _, let previewFilename, _, _)?:
-            file = bundleMember(previewFilename, in: bundleURL)
+            return bundleMember(previewFilename, in: bundleURL)
         default:
-            file = FASTQBundle.resolvePrimaryFASTQURL(for: fastqURL)
+            return FASTQBundle.resolvePrimaryFASTQURL(for: fastqURL)
         }
-        guard let file else { return false }
-        return fileHoldsCountedReads(file)
+    }
+
+    /// True when the quality lines of the first 64 records hold two or more different scores. A written placeholder
+    /// is one score on every base, so such reads were measured. A file that cannot be read gives false.
+    private static func fileHoldsMeasuredScores(_ file: URL) -> Bool {
+        var lineIndex = 0
+        var records = 0
+        var firstScore: UInt8?
+        var varied = false
+        do {
+            try file.forEachLineAutoDecompressing { line in
+                defer { lineIndex += 1 }
+                guard lineIndex % 4 == 3 else { return }
+                for score in line.utf8 {
+                    if let firstScore, firstScore != score {
+                        varied = true
+                        throw StopReading()
+                    }
+                    firstScore = score
+                }
+                records += 1
+                if records >= Self.countedReadSampleSize { throw StopReading() }
+            }
+        } catch is StopReading {
+            // A bounded early exit, or the end of the records.
+        } catch {
+            return false
+        }
+        return varied
     }
 
     /// `filename` inside `bundleURL`, or nil when it names a place outside the bundle.
