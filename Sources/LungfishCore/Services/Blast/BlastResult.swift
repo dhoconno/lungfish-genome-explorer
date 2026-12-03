@@ -42,7 +42,8 @@ public enum BlastVerdict: String, Sendable, Codable, CaseIterable {
 ///
 /// Each ``BlastHitSummary`` captures the key alignment statistics for one
 /// database hit, ranked within a read's hit list. Up to 5 summaries are
-/// stored per ``BlastReadResult`` for multi-hit inspection.
+/// stored per ``BlastReadResult`` for multi-hit inspection. They are also all that a saved result can be judged
+/// again from (``BlastVerificationResult/judgedAgain(with:)``), so a tie below the fifth hit is not seen then.
 public struct BlastHitSummary: Sendable, Codable, Identifiable {
 
     /// Unique identifier derived from the accession.
@@ -596,6 +597,45 @@ public struct BlastVerificationResult: Sendable, Codable {
         self.databaseSequenceCount = databaseSequenceCount
         self.reportedDatabase = reportedDatabase
         self.blastVersion = blastVersion
+    }
+}
+
+// MARK: - Judging Saved Hits Again
+
+extension BlastVerificationResult {
+    /// This result judged again against `context` from the top hits each read kept, for a result saved with no NCBI
+    /// Taxonomy that reads Not judged (BLAST-JUDGE-SAVED-HITS). Only the marks that set a read against the clade are made
+    /// again, and the verdicts, counts and every other field stay as saved. A tie below the fifth hit and a record's later
+    /// deflines are not kept, so they are not seen. Nil unless `context` is a species lineage, and nil for a result with a
+    /// read pair, whose mates are judged together from hits that were not kept.
+    public func judgedAgain(with context: BlastTaxonomyContext) -> BlastVerificationResult? {
+        guard context.basis == .species, !readResults.contains(where: { $0.otherMates != nil }) else { return nil }
+        let rows = readResults.map { row -> BlastReadResult in
+            let hits = row.topHits.map {
+                BlastHit(accession: $0.accession, title: $0.organism ?? "", organism: $0.organism, taxId: $0.taxId, hsps: [
+                    BlastHSP(bitScore: $0.bitScore, evalue: $0.eValue, identity: 0, alignLength: $0.alignmentLength, queryFrom: 1, queryTo: 1),
+                ])
+            }
+            guard row.verdict != .error,
+                  let tie = BlastReadTie(hits: hits, hitListSize: nil, queriedTaxonName: taxonName, context: context) else { return row }
+            return BlastReadResult(
+                id: row.id, verdict: row.verdict, topHitOrganism: row.topHitOrganism, topHitAccession: row.topHitAccession,
+                percentIdentity: row.percentIdentity, queryCoverage: row.queryCoverage, eValue: row.eValue,
+                alignmentLength: row.alignmentLength, bitScore: row.bitScore, topHits: row.topHits, querySequence: row.querySequence,
+                hasLCADisagreement: row.verdict == .verified && tie.holdsClade && tie.summary.outside > 0,
+                matchesQueriedTaxon: tie.holdsClade, submittedMate: row.submittedMate,
+                topHitRelation: BlastTaxonMatching.relation(
+                    hitOrganism: row.topHitOrganism ?? hits[0].title, hitTaxId: hits[0].taxId, queriedTaxonName: taxonName, context: context
+                ),
+                errorMessage: row.errorMessage, tieSummary: tie.summary
+            )
+        }
+        return BlastVerificationResult(
+            taxonName: taxonName, taxId: taxId, totalReads: totalReads, verifiedCount: verifiedCount, ambiguousCount: ambiguousCount,
+            unverifiedCount: unverifiedCount, errorCount: errorCount, readResults: rows, submittedAt: submittedAt,
+            completedAt: completedAt, rid: rid, blastProgram: blastProgram, database: database,
+            databaseSequenceCount: databaseSequenceCount, reportedDatabase: reportedDatabase, blastVersion: blastVersion
+        ).judged(at: context.basis)
     }
 }
 

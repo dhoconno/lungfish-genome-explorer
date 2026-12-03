@@ -11,6 +11,7 @@
 
 import AppKit
 import LungfishCore
+import LungfishIO
 import LungfishWorkflow
 
 /// What a classifier viewer asks to extract. The App wires ``ClassifierResultActions/onExtractionRequested`` to its
@@ -148,6 +149,14 @@ public final class ClassifierResultActions: NSObject {
     public var savedBlastSearchProject: (@MainActor () -> URL?)? {
         didSet { scheduleSavedBlastRestore(for: selectedBlastRow) }
     }
+    /// The folder of the installed NCBI Taxonomy, which the App looks up and never downloads. With none, or when it gives
+    /// nil, a saved search that reads Not judged stays so. With one that lists the row's tax ID, the pane judges that
+    /// search again from the hits its record kept (BLAST-JUDGE-SAVED-HITS).
+    public var installedTaxonomyDirectory: (@Sendable () async -> URL?)?
+    /// What the pane says under a search it judged again. The record is not changed, so a table export still reads it as saved.
+    public static let judgedAgainWords = "Judged again with NCBI Taxonomy, from the top 5 hits each read kept when this search was saved. "
+        + "A record tied below the fifth hit is not seen. The saved file still reads Not judged. "
+        + "Run Verify with BLAST… again to judge every hit."
     private var selectedBlastRow: BlastSavedSearchRow?
     /// The row the pane is about: the row picked, or the row a person's run was named for until the selection moves.
     /// A search's words and verdict reach the pane only on this row.
@@ -359,7 +368,9 @@ public final class ClassifierResultActions: NSObject {
 
     /// Shows a saved search in the pane and leaves the pane as open or as closed as it is. The record's file comes
     /// with it, since the pane's table export reads that file.
-    public func restoreBlastResults(_ result: BlastVerificationResult, recordURL: URL, row: BlastSavedSearchRow) {
+    public func restoreBlastResults(
+        _ result: BlastVerificationResult, recordURL: URL, row: BlastSavedSearchRow, judgedAgain: Bool = false
+    ) {
         blastFailureShownAt = nil
         lastBlastResult = result
         lastBlastRecordURL = recordURL
@@ -367,6 +378,7 @@ public final class ClassifierResultActions: NSObject {
         shownBlastRow = row
         setBlastBarWord(nil)
         blastDrawer.showResults(result, recordURL: recordURL, subject: row.sample)
+        if judgedAgain { blastDrawer.judgedAtLabel.show(Self.judgedAgainWords) }
     }
 
     /// Names the row a run is about, just before the viewer hands the run to the App. A context-menu command acts on
@@ -469,8 +481,9 @@ public final class ClassifierResultActions: NSObject {
         stopSavedBlastScan()
         guard !blastRunIsActive(onRow: row), force || restoredBlastRow != row else { return }
         let project = savedBlastSearchProject?()
+        let (taxonomy, shownRecord) = (installedTaxonomyDirectory, lastBlastRecordURL)
         savedBlastRestoreTask = Task { @MainActor [weak self] in
-            let found = await Self.newestSearch(of: row, inProject: project)
+            let (found, judgedAgain) = await Self.newestSearch(of: row, inProject: project, taxonomy: taxonomy, shownRecord: shownRecord)
             guard let self,
                   !Task.isCancelled,
                   self.paneRow == row,
@@ -484,7 +497,7 @@ public final class ClassifierResultActions: NSObject {
             case .saved(let record, let url):
                 if let shown = self.blastFailureShownAt, (record.result.completedAt ?? record.savedAt) <= shown { return }
                 guard self.lastBlastRecordURL != url else { return }
-                self.restoreBlastResults(record.result, recordURL: url, row: row)
+                self.restoreBlastResults(record.result, recordURL: url, row: row, judgedAgain: judgedAgain)
             case .live(let search):
                 if let shown = self.blastFailureShownAt, search.file.createdAt <= shown { return }
                 self.showLiveSearch(search, row: row)
@@ -514,16 +527,30 @@ public final class ClassifierResultActions: NSObject {
         refreshShownRow()
     }
 
+    /// The newest search of `row`, and whether its saved result was judged again from the hits its record kept. A saved search
+    /// that reads Not judged at its row's tax ID, with an installed NCBI Taxonomy that lists that ID, is judged against the
+    /// species clade, as the plan that sent it would have with the dump. The record on disk is not changed, and a record the
+    /// pane already shows is not read again, since the dump is a large read (BLAST-JUDGE-SAVED-HITS).
     @concurrent nonisolated private static func newestSearch(
         of row: BlastSavedSearchRow,
-        inProject project: URL?
-    ) async -> BlastRowSearch? {
+        inProject project: URL?,
+        taxonomy: (@Sendable () async -> URL?)?,
+        shownRecord: URL?
+    ) async -> (BlastRowSearch?, Bool) {
         guard let project = project ?? BlastVerificationArchive.savedSearchProject(ofResult: row.sourceResultURL) else {
-            return nil
+            return (nil, false)
         }
-        return BlastVerificationArchive.newestSearch(in: project) { lineage, url in
+        let found = BlastVerificationArchive.newestSearch(in: project) { lineage, url in
             row.isSource(of: lineage, recordAt: url)
         }
+        guard case .saved(var record, let url)? = found, url != shownRecord, record.result.judgedAt == .rowTaxId,
+              record.result.confidence == .notJudged, record.result.taxId > 0, let directory = await taxonomy?(),
+              let context = NCBITaxonomyLineage.blastTaxonomyContext(
+                  of: record.result.taxId, names: record.search.taxonomy.cladeNames, taxonomyDirectory: directory
+              ),
+              let again = record.result.judgedAgain(with: context) else { return (found, false) }
+        record.result = again
+        return (.saved(record: record, url: url), true)
     }
 
     /// Opens the pane when it is closed and closes it when it is open, as the BLAST Results button does.
