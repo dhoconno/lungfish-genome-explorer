@@ -291,8 +291,11 @@ extension DemultiplexingPipeline {
             // The floor runs on the route that searches the read sequences, whose record names the engine the person
             // chose or, with none chosen, `cutadapt` (`DemultiplexingPipeline.swift:950`). The words name the Distance of
             // each end the run read (DEMUX-DISTANCE-WORDS).
+            // A dual-index kit searched read by read on pairs cannot match a row whose two barcodes sit in different mates.
+            // A Read Names run searches no read, so it gets no sentence, as with the distance words (DETECT-INLINE-DUAL).
             throw DemultiplexError.noBarcodeAboveChance(
-                kitName: config.barcodeKit.displayName, engine: config.engine ?? .cutadapt, location: config.barcodeLocation
+                kitName: config.barcodeKit.displayName, engine: config.engine ?? .cutadapt, location: config.barcodeLocation,
+                pairedReadsSearchedApart: paired && config.barcodeKit.isDualIndexed && (config.engine ?? .cutadapt) != .headerIndex
             )
         }
         return outcome

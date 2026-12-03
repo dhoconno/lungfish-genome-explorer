@@ -190,10 +190,11 @@ extension DemultiplexingPipeline {
                 config: config, adapterFASTA: adapterFASTA, counts: counts, readsSearched: readsSearched,
                 unassigned: unassigned, paired: paired, unassignedReadsURL: unassignedReadsURL
             )
-        } catch DemultiplexError.noBarcodeAboveChance(let kitName, _, let engine, let location)
+        } catch DemultiplexError.noBarcodeAboveChance(let kitName, _, let engine, let location, let pairedReadsSearchedApart)
             where (secondaryForm?.rowsCarrying ?? 0) > 0 {
             throw DemultiplexError.noBarcodeAboveChance(
-                kitName: kitName, readsSecondaryBothWays: true, engine: engine, location: location
+                kitName: kitName, readsSecondaryBothWays: true, engine: engine, location: location,
+                pairedReadsSearchedApart: pairedReadsSearchedApart
             )
         }
     }

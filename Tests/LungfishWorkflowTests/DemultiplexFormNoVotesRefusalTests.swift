@@ -43,7 +43,7 @@ final class DemultiplexFormNoVotesRefusalTests: XCTestCase {
                 paired: false, unassignedReadsURL: nil, secondaryForm: choice
             )
             return nil
-        } catch DemultiplexError.noBarcodeAboveChance(_, let readsSecondaryBothWays, _, _) {
+        } catch DemultiplexError.noBarcodeAboveChance(_, let readsSecondaryBothWays, _, _, _) {
             return readsSecondaryBothWays
         }
     }
