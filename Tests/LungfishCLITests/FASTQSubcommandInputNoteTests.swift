@@ -38,14 +38,16 @@ final class FASTQSubcommandInputNoteTests: XCTestCase {
     }
 
     /// A chunk of the multi-file bundle reads as the whole bundle, joined, and one Note names the chunk and the bundle.
+    /// The Note ends on the way to read the chunk alone, which is a copy outside the bundle (X10-1, FASTQ-CHUNK-NOTE-UNPINNED).
     func testAFileOfAMultiFileBundleSaysItReadsTheWholeBundle() async throws {
         let (input, notes) = try await resolve(shapes.multiFileChunks[1])
         defer { input.cleanup() }
 
         XCTAssertEqual(
             notes,
-            ["Note: run_1.fastq is one file of the multi-file bundle multi.lungfishfastq, not all of its reads. Reading the bundle instead."],
-            "the one Note names the file given and its bundle"
+            ["Note: run_1.fastq is one file of the multi-file bundle multi.lungfishfastq, not all of its reads. Reading the bundle instead. "
+                + "To read this file alone, copy it out of the bundle first."],
+            "the one Note names the file given and its bundle and says how to read the file alone"
         )
         XCTAssertEqual(input.bundleURL?.lastPathComponent, "multi.lungfishfastq")
         XCTAssertTrue(input.wasMaterialized, "the bundle's files were joined for the run")
