@@ -4908,7 +4908,7 @@ It writes `counts.tsv`, `genes.tsv`, `samples.tsv`, `deseq2.R`, `edger-limma-dre
 | `<result-paths>` | One or more `.lungfishrnaseq` result folders. A single-cell result is exported alone. |
 | `--output <output>` | The new folder to write. It must not exist. |
 | `--sample-sheet <sample-sheet>` | A tab-separated sheet with a sample column. Its other columns join `samples.tsv`. |
-| `--design <design>` | A column of `samples.tsv` that enters the model. Repeat it, and the last one is the tested factor. |
+| `--design <design>` | A column of `samples.tsv` that enters the model. Repeat it for more columns. Each `--contrast` names the factor it tests. |
 | `--contrast <contrast>` | `FACTOR:NUMERATOR:DENOMINATOR`, such as `group:TB:HIV`. Repeat it for more contrasts. |
 | `--padj-cutoff <padj-cutoff>` | The adjusted p-value cutoff, which is also alpha in DESeq2's `results()`. The default is `0.05`. |
 | `--lfc-bar <lfc-bar>` | A bar on the absolute log2 fold change. None by default. |
