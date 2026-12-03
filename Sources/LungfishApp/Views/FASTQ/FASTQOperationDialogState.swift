@@ -1629,7 +1629,7 @@ final class FASTQOperationDialogState {
 
         embeddedToolReady = selectedToolID.defaultEmbeddedReadiness
         embeddedToolReadinessDetail = nil
-        embeddedRunTrigger = 0
+        // The run trigger is left alone: a sheet runs on any change of it, so only a Run click may change it (ASSEMBLY-SHEET-PICK-MAY-START-RUN).
         pendingLaunchRequest = nil
         pendingRNASeqQuantRequest = nil
         pendingMappingRequest = nil
