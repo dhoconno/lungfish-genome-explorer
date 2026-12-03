@@ -117,6 +117,8 @@ public final class RNASeqBulkModel {
 
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var qualityTask: Task<Void, Never>?
+    /// How a show reads the quality numbers, which a test replaces to hold the read.
+    @ObservationIgnored var qualityReader: @Sendable (URL) -> RNASeqBulkQualityState = { RNASeqBulkModel.readQuality($0) }
 
     public nonisolated init() {}
 
@@ -143,8 +145,9 @@ public final class RNASeqBulkModel {
         searchText = ""
         quality = .loading
         qualityTask?.cancel()
+        let read = qualityReader
         qualityTask = Task { [weak self] in
-            let outcome = await Task.detached(priority: .userInitiated) { RNASeqBulkModel.readQuality(bundleURL) }.value
+            let outcome = await Task.detached(priority: .userInitiated) { read(bundleURL) }.value
             guard let self, self.generation == mine, !Task.isCancelled else { return }
             self.quality = outcome
         }
