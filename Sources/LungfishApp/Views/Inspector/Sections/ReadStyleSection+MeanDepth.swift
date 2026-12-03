@@ -63,7 +63,7 @@ extension ReadStyleSectionViewModel {
     }
 
     /// A one-sequence bundle shows its mean depth. It is measured off the main thread, so the row reads "measuring" until
-    /// it returns, and "not measured (reason)" where it cannot be measured, for a CRAM, a BAM that is not found or a
+    /// it returns, and "not measured (reason)" where it cannot be measured, for a CRAM, an alignment file that is not found or a
     /// samtools run that failed (DEPTH-ABSENT-NO-WORDS). `stats` gains the alignment file the figure is measured from, which the
     /// bundle's own resolver gives, so a BAM linked by an absolute path or found by its bookmark is the file measured
     /// (DEPTH-LINKED-BAM-NO-ROW). The run is kept in `meanDepthTask`: a new run cancels the earlier one, and a run that
@@ -80,7 +80,7 @@ extension ReadStyleSectionViewModel {
               let source = databases.first(where: { countedTrackIDs.contains($0.trackID) && !$0.db.chromosomeStats().isEmpty }),
               let track = bundle.alignmentTrack(id: source.trackID) else { return }
         guard let path = try? bundle.resolveAlignmentPath(track), FileManager.default.fileExists(atPath: path) else {
-            meanDepthStatus = "not measured (BAM not found)"
+            meanDepthStatus = "not measured (alignment file not found)"
             return
         }
         let alignmentURL = URL(fileURLWithPath: path)
@@ -94,9 +94,8 @@ extension ReadStyleSectionViewModel {
         meanDepthTask?.cancel()
         meanDepthTask = nil
         guard kept == nil else { return }
-        let fileType = alignmentURL.pathExtension.lowercased()
-        guard fileType == "bam" else {
-            meanDepthStatus = fileType == "cram" ? "not measured (CRAM)" : "not measured (not a BAM)"
+        guard alignmentURL.pathExtension.lowercased() != "cram" else {
+            meanDepthStatus = "not measured (CRAM)"
             return
         }
         meanDepthStatus = "measuring"
