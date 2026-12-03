@@ -50,6 +50,30 @@ package func appending(
     }
 }
 
+/// The record of an annotation import as steps of the record that stands at the root of the bundle (ANNOT-IMPORT-REPLACES-BUNDLE-RECORD).
+/// That record says how the bundle was made, as an extraction, a GenBank download, an assembly or an earlier import. It keeps its root,
+/// which is its name, command, options and build, and so what `AffectedResults.kind(of:)` reads, and its earlier steps. It gains the
+/// steps of the import in their order, which are the steps of the source file's own record and then the import's, and the import's
+/// files and outputs. The import's step depends on the record's last step, as a sample metadata import's does. A bundle with no
+/// record gets the import's own. `standing` is read before the import writes anything at the root, since the rehydration of the
+/// source file's record writes that record there first (`ProvenanceRehydrator.rehydrate`).
+package func joiningTheStandingRecord(
+    _ run: ProvenanceEnvelope, standing reading: ProvenanceEnvelopeReader.Reading?
+) -> ProvenanceEnvelope {
+    guard let reading else { return run }
+    let existing = reading.envelope
+    var steps = run.steps
+    if let own = steps.indices.last, let previous = existing.steps.last { steps[own].dependsOn = [previous.id] }
+    return existing.with { copy in
+        if reading.createdAtWasInvented { copy.createdAt = run.createdAt }
+        copy.files = deduplicatedPreferringLast(existing.files + run.files)
+        copy.outputs = deduplicatedPreferringLast(existing.outputs + run.outputs)
+        copy.steps = existing.steps + steps
+        copy.wallTimeSeconds = (existing.wallTimeSeconds ?? 0) + (run.wallTimeSeconds ?? 0)
+        copy.exitStatus = existing.exitStatus ?? 0
+    }
+}
+
 package func deduplicatedPreferringLast(
     _ descriptors: [ProvenanceFileDescriptor]
 ) -> [ProvenanceFileDescriptor] {

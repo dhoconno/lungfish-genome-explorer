@@ -575,6 +575,7 @@ public final class ReferenceBundleAnnotationImportService {
         writer: ProvenanceWriter,
         toolKind: String
     ) throws {
+        let standing = try ProvenanceEnvelopeReader.read(fromSidecar: bundleURL.appendingPathComponent(ProvenanceWriter.provenanceFilename))
         let appVersion = appVersionString()
         let sourceDescriptor = try ProvenanceFileDescriptor.file(
             url: sourceURL,
@@ -658,7 +659,7 @@ public final class ReferenceBundleAnnotationImportService {
         } catch ProvenanceRehydrationError.missingSourceProvenance {
             mergedEnvelope = wrappingEnvelope
         }
-        try writer.write(mergedEnvelope, to: bundleURL)
+        try writer.write(joiningTheStandingRecord(mergedEnvelope, standing: standing), to: bundleURL)
     }
 
     private static func mergedProvenanceFiles(

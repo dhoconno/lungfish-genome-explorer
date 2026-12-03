@@ -11,8 +11,8 @@ extension AffectedResults.RecordName {
     public static let extractSequence = "lungfish extract sequence"
     /// The window's own extraction route (`SequenceExtractionPipeline.swift:47`).
     public static let guiSequenceExtraction = "lungfish gui sequence extraction"
-    /// `lungfish annotation track import` (`ReferenceBundleAnnotationImportService.swift:485`, `:611`). An import writes its
-    /// canonical record to the bundle's root last (`:660`), so it is also the record of the bundle the import ended in.
+    /// `lungfish annotation track import` (`ReferenceBundleAnnotationImportService.swift:485`, `:612`). An import writes its
+    /// canonical record to the root of a bundle that had none, and joins a standing record as its last steps (`:662`).
     public static let annotationTrackImport = "lungfish annotation track import"
     /// The root a bundle's record takes when the caller of `NativeBundleBuilder` names none, which is `bundle create`
     /// (`NativeBundleBuilder.swift:310-311`, `BundleCreateSubcommand.swift` passes no name).
