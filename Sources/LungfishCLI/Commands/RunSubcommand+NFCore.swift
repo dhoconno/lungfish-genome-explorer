@@ -249,6 +249,48 @@ extension RunSubcommand {
             ),
             to: runBundleURL
         )
+        // A failure from here to the launch records the run as failed before the command ends, so the bundle never keeps
+        // reading running. The record is the one the Docker catch above writes, and the words say where the run stopped
+        // and what to do next (NFCORE-LATE-ERRORS-NO-FAILED-RECORD).
+        var effectiveSamplesheetURL: URL?
+        func failRun(_ error: Error) throws -> CLIError {
+            try Self.writePortableLog(error.localizedDescription, to: runBundleURL.appendingPathComponent("logs/stderr.log"))
+            try NFCoreRunBundleStore.write(
+                request.manifest(
+                    createdAt: bundleClock.startedAt,
+                    executionStatus: .failed,
+                    startedAt: processClock.startedAt,
+                    completedAt: processClock.now,
+                    exitCode: 1,
+                    stderrLogPath: "logs/stderr.log"
+                ),
+                to: runBundleURL
+            )
+            try writeRunBundleProvenance(
+                request: request,
+                bundleURL: runBundleURL,
+                prepareOnly: false,
+                status: .failed,
+                exitCode: 1,
+                wallTime: processClock.elapsed,
+                stderr: error.localizedDescription,
+                readPairing: pairingDecisions,
+                effectiveSamplesheetURL: effectiveSamplesheetURL,
+                stagedAnnotation: stagedAnnotation
+            )
+            return CLIError.workflowFailed(
+                reason: "The run stopped while it was being set up, before Nextflow started, so nothing was launched. "
+                    + "The failed run is recorded in \(runBundleURL.path). Fix the cause below, then run the command again.\n"
+                    + error.localizedDescription
+            )
+        }
+        func recordingFailure<T>(_ body: () throws -> T) throws -> T {
+            do {
+                return try body()
+            } catch {
+                throw try failRun(error)
+            }
+        }
         // Nextflow's `.nextflow/` cache + history need POSIX file locks and
         // a volume free of AppleDouble `._` xattr sidecars (see
         // NextflowScratchVolumeProbe). The scratch stays on the bundle's
@@ -256,7 +298,7 @@ extension RunSubcommand {
         // volume) and moves to local storage only when it does not; when the
         // caller did not pin --work-dir, the work tree follows the scratch.
         let scratchEngine = ProcessNFCoreWorkflowProcessRunner.engine(profile: request.executor.rawValue)
-        let scratch = try scratchEngine.makeScratch(contextURL: runBundleURL)
+        let scratch = try recordingFailure { try scratchEngine.makeScratch(contextURL: runBundleURL) }
         // A cancelled run leaves its scratch for the abandoned-scratch sweep, and
         // every other run removes it (P3, 2.9 N7).
         defer { scratchEngine.finish(scratch, Task.isCancelled ? .leaveForSweep : .remove) }
@@ -264,7 +306,7 @@ extension RunSubcommand {
         // Tasks run inside the work tree, and QUAST refuses a path containing a
         // space, so the tree leaves the scratch when the project name has one.
         // A fallback folder goes or stays with the scratch.
-        let scratchWork = try NFCoreLaunchStaging.workDirectory(preferring: launchScratch)
+        let scratchWork = try recordingFailure { try NFCoreLaunchStaging.workDirectory(preferring: launchScratch) }
         defer {
             if scratchWork.isFallback, !Task.isCancelled {
                 try? FileManager.default.removeItem(at: scratchWork.root)
@@ -278,7 +320,7 @@ extension RunSubcommand {
         // below still record the caller's real paths.
         // The scratch itself may carry the project's whitespace, in which case
         // the staged copies go to a system temp directory of their own.
-        let stagingRoot = try NFCoreLaunchStaging.stagingRoot(preferring: launchScratch)
+        let stagingRoot = try recordingFailure { try NFCoreLaunchStaging.stagingRoot(preferring: launchScratch) }
         defer {
             if stagingRoot.isFallback, !Task.isCancelled {
                 try? FileManager.default.removeItem(at: stagingRoot.root)
@@ -291,7 +333,6 @@ extension RunSubcommand {
         // with it. The samplesheet viralrecon reads is kept in the bundle.
         // Nextflow also reads the staged annotation in place of the caller's.
         var launchRequest = request.replacing(params: ViralReconAnnotationStaging.launchParams(request.params, using: stagedAnnotation))
-        var effectiveSamplesheetURL: URL?
         if let samples = resolvedInputs.illuminaSamples, pairingDecisions.contains(where: \.needsSplit) {
             let splitRoot = stagingRoot.root.appendingPathComponent(
                 ViralReconReadPairing.splitDirectoryName,
@@ -341,14 +382,19 @@ extension RunSubcommand {
                     stagedAnnotation: stagedAnnotation
                 )
                 throw CancellationError()
+            } catch {
+                // Any other error of the split leaves the run's record too (NFCORE-LATE-ERRORS-NO-FAILED-RECORD).
+                throw try failRun(error)
             }
             pairingDecisions = prepared.decisions
-            try ViralReconReadPairing.writeDecisions(pairingDecisions, to: decisionsURL)
-            let pairedSamplesheetURL = try ViralReconSamplesheetBuilder.writeIlluminaSamplesheet(
-                samples: prepared.samples,
-                in: runBundleURL.appendingPathComponent("inputs", isDirectory: true),
-                filename: ViralReconReadPairing.pairedSamplesheetFilename
-            )
+            try recordingFailure { try ViralReconReadPairing.writeDecisions(pairingDecisions, to: decisionsURL) }
+            let pairedSamplesheetURL = try recordingFailure {
+                try ViralReconSamplesheetBuilder.writeIlluminaSamplesheet(
+                    samples: prepared.samples,
+                    in: runBundleURL.appendingPathComponent("inputs", isDirectory: true),
+                    filename: ViralReconReadPairing.pairedSamplesheetFilename
+                )
+            }
             effectiveSamplesheetURL = pairedSamplesheetURL
             reportReadPairing(pairingDecisions, output: output)
             launchRequest = launchRequest.replacing(inputURLs: [pairedSamplesheetURL])
@@ -393,7 +439,7 @@ extension RunSubcommand {
         }
         // Newer nf-core releases express resource caps as Nextflow's
         // process.resourceLimits instead of --max_cpus / --max_memory.
-        let resourcePlan = try NFCoreResourceLimits.plan(for: stagedRequest, in: launchScratch)
+        let resourcePlan = try recordingFailure { try NFCoreResourceLimits.plan(for: stagedRequest, in: launchScratch) }
         let plannedRequest = resourcePlan.request
         // VIRALRECON-SE-ADAPTER-GUESS (ruling BIO-THREE-ROWS). A run with a single-end sample names fastp's adapters in
         // one more -c config, so the order the reads are stored in no longer picks them. The app runs this command, so
