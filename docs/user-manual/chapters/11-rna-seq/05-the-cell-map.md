@@ -219,7 +219,7 @@ To pseudobulk the selection in one go:
 
 1. Click **Pseudobulk Selected Cells…**. The Workflow Operations window opens on the Pseudobulk RNA-seq Cells pane, filled in with the parent result.
 2. Check the **Selected cells** line, which names the selection by its count and cell map in the form `<n> selected cells from <cell map>`.
-3. Check **Result name**, which LGE fills with the cell map's name followed by `selected`, then click **Run**.
+3. Check **Result name**, which LGE fills with the cell map's name followed by `-selected`, such as `pbmc-map-selected`. Each space or other character that is not a letter, a digit, a period, a hyphen, or an underscore becomes an underscore. Then click **Run**.
 
 The pseudobulk adds two Operations rows. The first runs `lungfish-cli rnaseq cell-map select` to write the selection's table outside the single-cell result. The second runs `lungfish-cli rnaseq pseudobulk` with `--cell-map`, so its record names the cell map and the table, each by its sha256 [checksum](../../GLOSSARY.md#checksum), a fingerprint of the file's bytes that changes when the file does. The new bulk result holds, for each sample, one column of selected cells and one of the other drawn cells. A group under 10 cells is left out, and LGE's code and notes give no reason for that floor. A sum of a few cells mostly records which cells happened to fall in the group, which is probably why a floor exists. The view and the pane first name each sample whose selection holds 1 to 9 cells, in the form `Pseudobulk omits <sample>'s <k> selected cells (under 10), so that sample has no selected column.` Cells that the embedding leaves out are counted with the cells that have no label.
 
@@ -406,13 +406,13 @@ lungfish-cli rnaseq cell-map select "$PROJECT/Analyses/pbmc t-SNE map.lungfishrn
 lungfish-cli rnaseq pseudobulk "$PROJECT/Analyses/STARsolo_pbmc_1k_v3_cut.lungfishrnaseq" \
   --labels "$HOME/Documents/pbmc t-SNE map selection.tsv" \
   --cell-map "$PROJECT/Analyses/pbmc t-SNE map.lungfishrnaseq" \
-  --output "$PROJECT/Analyses/pbmc t-SNE map selected.lungfishrnaseq"
+  --output "$PROJECT/Analyses/pbmc_t-SNE_map-selected.lungfishrnaseq"
 lungfish-cli conda install --pack single-cell
 lungfish-cli rnaseq cell-map compute "$PROJECT/Analyses/STARsolo_pbmc_1k_v3_cut.lungfishrnaseq" \
   --output "$PROJECT/Analyses/STARsolo pbmc UMAP.lungfishrnaseq"
 ```
 
-The import line carries the two flags of the procedure's checkboxes, and `--tool` and `--tool-version` record Cell Ranger 3.0.0. The select line names cluster 1 of graphclust, where the app names the legend rows you clicked. To select an outline instead, give `--polygon` with 3 to 1,000 corners, each written as x,y in the embedding's own units and separated by spaces. The app simplifies a lasso to at most 1,000 corners first, so both routes pick the same cells. The pseudobulk prints the selection warning before its summary line. The last two lines install the pack and run compute.
+The import line carries the two flags of the procedure's checkboxes, and `--tool` and `--tool-version` record Cell Ranger 3.0.0. The select line names cluster 1 of graphclust, where the app names the legend rows you clicked. To select an outline instead, give `--polygon` with 3 to 1,000 corners, each written as x,y in the embedding's own units and separated by spaces. The app simplifies a lasso to at most 1,000 corners first, so both routes pick the same cells. The pseudobulk prints the selection warning before its summary line. The pseudobulk's folder name takes no spaces, so this line spells the name the app fills for a map called "pbmc t-SNE map", which is pbmc_t-SNE_map-selected. The last two lines install the pack and run compute.
 
 ## Next
 
