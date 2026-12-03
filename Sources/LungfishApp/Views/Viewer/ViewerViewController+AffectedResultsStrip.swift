@@ -158,6 +158,7 @@ extension ViewerViewController {
         affectedResultsWords = AffectedResultsStrip.words(for: rows)
         AffectedResultsStrip.place(words: affectedResultsWords, above: installedSurface?.viewController.view, in: view,
                                    ownTop: surfaceHost.installedSurfaceTopPin)
+        surfaceHost.orderAccessibilityChildren()
     }
 
     /// Keeps the strip with the surface the host shows, which the host calls after each install and clear. The
@@ -168,6 +169,7 @@ extension ViewerViewController {
     func affectedResultsStripFollowSurface(_ installed: (any ResultViewport)?) {
         AffectedResultsStrip.place(words: affectedResultsWords, above: installed?.viewController.view, in: view,
                                    ownTop: surfaceHost.installedSurfaceTopPin)
+        surfaceHost.orderAccessibilityChildren()
     }
 
     @objc private func affectedResultsDidChange(_ notification: Notification) {

@@ -140,6 +140,7 @@ extension ViewportHost {
             first.view.topAnchor.constraint(equalTo: line.bottomAnchor),
         ])
         resetLine = line
+        orderAccessibilityChildren()
         line.announce()
     }
 
@@ -157,6 +158,37 @@ extension ViewportHost {
         } else {
             installedTop?.constraint.isActive = true
         }
+        orderAccessibilityChildren()
+    }
+
+    /// Has the container report what stands above the surface in the order a person sees it from the top, line first
+    /// (HOST-LINE-VOICEOVER-READS-LINE-LAST). Each view is added above the one before it, so the order an assistive
+    /// reader takes from the subviews is the surface, the strip, then the line, the reverse. Only the views of that
+    /// stack change places, the surface and each view hung from the one above it, and every other subview keeps its own
+    /// place. A container with nothing above its surface gets its default order back. The viewer calls it after it
+    /// places or removes its strip. Whether VoiceOver then reads in this order stays an owner walk row (HL-5).
+    package func orderAccessibilityChildren() {
+        guard let containerView else { return }
+        var stack: [NSView] = []
+        if let surface = activeViewport?.viewController.view, surface.superview === containerView {
+            var view = surface
+            stack.append(view)
+            for _ in containerView.subviews {
+                guard let top = Self.topConstraint(of: view, in: containerView), top.secondAttribute == .bottom,
+                      let above = top.secondItem as? NSView, above.superview === containerView,
+                      !stack.contains(where: { $0 === above }) else { break }
+                stack.append(above)
+                view = above
+            }
+        }
+        guard stack.count > 1 else {
+            containerView.setAccessibilityChildren(nil)
+            return
+        }
+        var children = containerView.subviews
+        let slots = children.indices.filter { slot in stack.contains { $0 === children[slot] } }
+        for (slot, view) in zip(slots, stack.reversed()) { children[slot] = view }
+        containerView.setAccessibilityChildren(children)
     }
 
     /// The top constraint the host gave the installed surface, at the container's edge or at its safe-area top. The
