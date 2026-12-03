@@ -71,7 +71,10 @@ final class RunPlanUMICheckTests: XCTestCase {
         return PlanEntry(role: .input, relativePath: path, sha256: PortableDigest.sha256Hex(of: data), size: Int64(data.count))
     }
 
-    private func run(_ folder: Folder, selfPin: PlanToolPin = selfPin) throws -> RunPlanFixture.Run {
+    /// `pins` replaces the plan's tool pins, and `checkEnvironment` is the environment the plan gives the check step.
+    private func run(
+        _ folder: Folder, selfPin: PlanToolPin = selfPin, pins: [PlanToolPin]? = nil, checkEnvironment: [PlanEnvironmentVariable] = []
+    ) throws -> RunPlanFixture.Run {
         let manifest = try folder.fixture.writeManifest()
         let check = UMILayoutCheck.Arguments(
             read1: "inputs/pair1_R1.fastq", read2: "inputs/pair1_R2.fastq", decompressor: "pigz", kit: "Test kit",
@@ -85,7 +88,7 @@ final class RunPlanUMICheckTests: XCTestCase {
                 lgeVersion: "test", lgeCommit: RunPlanFixture.zeros, targetTriple: "test", toolchainID: "test",
                 toolchainSHA256: RunPlanFixture.zeros, staticLinuxSDKID: "test", staticLinuxSDKSHA256: RunPlanFixture.zeros
             ),
-            imageManifest: manifest.pin, tools: (folder.tools + [selfPin]).sorted { $0.id < $1.id }, recipe: nil,
+            imageManifest: manifest.pin, tools: ((pins ?? folder.tools) + [selfPin]).sorted { $0.id < $1.id }, recipe: nil,
             pipeline: PlanPipeline(
                 id: "stand-in-umi", version: 1, preset: PlanPipelinePreset(id: "umi", name: "Stand-in UMI counts"), modality: .bulk,
                 route: PlanPipelineRoute(id: "stand-in-umi", tool: "count", toolVersion: "1.0", settings: settings),
@@ -96,6 +99,7 @@ final class RunPlanUMICheckTests: XCTestCase {
             storage: nil, clumping: nil, graceSeconds: 5,
             steps: [
                 PlanStep(id: "umi-layout-check", title: "Check the UMI layout", kind: .tool, tool: selfPin, arguments: check.argv,
+                         environment: checkEnvironment,
                          deadlineSeconds: 600, inputs: ["inputs/pair1_R1.fastq", "inputs/pair1_R2.fastq"], outputs: [Self.output],
                          outputPolicy: [Self.output: .home]),
                 PlanStep(id: "count", title: "Count", kind: .tool, tool: folder.tools[1], arguments: [], deadlineSeconds: 600,
@@ -154,6 +158,28 @@ final class RunPlanUMICheckTests: XCTestCase {
         let record = try XCTUnwrap(try run(folder).record)
         let pinned = try XCTUnwrap(folder.fixture.tools.last { $0.id == "pigz" })
         XCTAssertEqual(record.runtimes, [ExecutorToolRecord(id: "pigz", version: "1.0", build: "t0", path: pinned.path)])
+    }
+
+    /// UMI-CHECK-DECOMPRESSOR-BY-NAME, X6-2 review SF1: the executor alone gives a check the path of its decompressor, so a value
+    /// of `LUNGFISH_UMI_DECOMPRESSOR` that a plan's step names is dropped. The plan pins `pigz` at a build the image lacks and the
+    /// `gzip` it lists, and sets the variable in the check's environment to an absolute stand-in that appends `decoy` to
+    /// `logs/pigz.used`. The manifest lists no pin of the check's `pigz`, so the executor gives the check no path of its own, and
+    /// the plan's value reached the check, which started a program the manifest does not list.
+    func testAPlanStepCannotNameTheCheckDecompressor() throws {
+        var folder = try folder(read1: Self.reads(exact: 950, near: 0), gzip: true)
+        let gzip = try folder.fixture.addTool("gzip", "exec /usr/bin/gzip \"$@\"")
+        _ = try folder.fixture.addTool(
+            "decoy", "printf '%s\\n' decoy >> '\(folder.fixture.planFolder)/logs/pigz.used'\nexec /usr/bin/gzip \"$@\"")
+        let decoy = try XCTUnwrap(folder.fixture.tools.last { $0.id == "decoy" }).path
+        let absent = PlanToolPin(id: "pigz", version: "1.0", build: "zz")
+        let run = try run(
+            folder, pins: [absent, gzip, folder.tools[1]],
+            checkEnvironment: [PlanEnvironmentVariable(name: "LUNGFISH_UMI_DECOMPRESSOR", value: decoy)])
+        let record = try XCTUnwrap(run.record, run.stderr)
+        let started = folder.fixture.text("logs/pigz.used").split(separator: "\n").map(String.init)
+        XCTAssertFalse(started.contains("decoy"), "the check started the program the plan's step named: \(started)")
+        let step = try XCTUnwrap(record.steps.first { $0.id == "umi-layout-check" }, record.reason ?? run.stderr)
+        XCTAssertFalse(step.environmentNames.contains("LUNGFISH_UMI_DECOMPRESSOR"), "\(step.environmentNames)")
     }
 
     /// A warning exits 0, and it shows from the `home` file and not only from standard error.
