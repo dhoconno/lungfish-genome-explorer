@@ -75,7 +75,8 @@ final class ProvenanceInspectorLoosePairAffectedTests: XCTestCase {
         let stable = shownAndPosted(item(.czIdResult), record("CZ-ID Import", app: "Lungfish 2026.11.14 (13927)"))
         XCTAssertEqual(stable.shown, ["CZID-REAL-EXPORT-FORMAT"])
         XCTAssertEqual(stable.posted, ["CZID-REAL-EXPORT-FORMAT"])
-        XCTAssertEqual(shownAndPosted(item(.czIdResult), record("CZ-ID Import", app: "Lungfish 2026.11.16 (14073)")).shown,
+        // 14073 was a candidate before the fix f58ecdaae (14192), so the later build is Preview 2026.11.16.
+        XCTAssertEqual(shownAndPosted(item(.czIdResult), record("CZ-ID Import", app: "Lungfish 2026.11.16 (14223)")).shown,
                        [])
         XCTAssertEqual(kind(item(.classificationResult), record("CZ-ID Import", app: "Lungfish 2026.11.15 (14072)")),
                        "kraken2", "a Kraken 2 result keeps its own kind")
@@ -107,7 +108,8 @@ final class ProvenanceInspectorLoosePairAffectedTests: XCTestCase {
         let bundle = shownAndPosted(item(.fastqBundle), imported)
         XCTAssertEqual(bundle.shown, ["LOOSE-PAIR-OUT-OF-STEP"])
         XCTAssertEqual(bundle.posted, ["LOOSE-PAIR-OUT-OF-STEP"])
-        let fixed = record("lungfish import fastq", app: "Lungfish 2026.11.16 (14073)", explicit: pair)
+        // 14073 was a candidate before the fix c9ed8e3ef (14197), so the fixed build is Preview 2026.11.16.
+        let fixed = record("lungfish import fastq", app: "Lungfish 2026.11.16 (14223)", explicit: pair)
         XCTAssertEqual(shownAndPosted(item(.fastqBundle), fixed).shown, [])
         let oneFile = record("lungfish import fastq", app: "Lungfish 2026.11.14 (13927)",
                              explicit: ["r1": pair["r1"]!, "r2": .null])

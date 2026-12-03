@@ -45,8 +45,8 @@ extension AffectedResults {
     /// The build of each row's fix commit, which is `git rev-list --count <fixCommit>`, the number `release.py` stamps on a build
     /// packaged from it, and so the first build that holds the fix (AFFECTED-TABLE-BUILD-GAPS). A row's `lastBuild` is the newest
     /// published build that lacks the fix, so a candidate that was packaged after it and before this build, and never
-    /// published, lacks the fix too. A fix commit with no entry leaves its row at `lastBuild` alone, as every row of
-    /// `lastBuild` 14072 and later does for now, since the tests of those rows pin the build after `lastBuild` as not held.
+    /// published, lacks the fix too. Every row's fix commit on the head has one entry, measured on the head, and a lane
+    /// that adds a row adds its entry (`AffectedResultsX32BuildGapsTests` checks each row, ruling X3-2-decide).
     static let fixCommitBuilds: [String: Int] = [
         "c7e9e3bb3": 12523, "734e00d5a": 13048, "a77b7dd43": 12954, "e9a83bb94": 13712, "25a9357f6": 12486,
         "14c18d52c": 12288,
@@ -57,6 +57,12 @@ extension AffectedResults {
         "3d75f96a4": 13076, "1cf7f7b28": 13092, "c4e2d9908": 13154, "dbadae4f5": 13147, "367ba1fed": 13099,
         "f0103d9f4": 13734, "50f30d4e3": 13778, "713276a94": 13781, "95021de8b": 13789, "ce890d4a4": 13912,
         "794ae5bff": 13915, "eba5464b1": 13751,
+        "6b31ac82f": 14648, "9048ba543": 14662, "476f8fa47": 14663, "61acb5bfc": 14164, "d998a3371": 14171,
+        "c9ed8e3ef": 14197, "f58ecdaae": 14192, "f56577c52": 14229, "7e76f495e": 14283, "393d2bf2f": 14300,
+        "ca94c5f41": 14297, "973125c78": 14330, "3a78e2507": 14509, "c9e13ce99": 14462, "e7a35023c": 14499,
+        "cc18a4e12": 14370, "4a76bce42": 14498, "d8f74d7f6": 15210, "66cdd0421": 15300, "c9058b3e1": 15334,
+        "30a49128d": 15624, "640fe77a8": 15390, "c5a8bd057": 15491, "0fa6b7f91": 15485, "7a8fe57bb": 15587,
+        "bbed7e7ea": 15636, "c579cd0a9": 16057, "2029aff50": 16085, "f5a226bc0": 16376,
     ]
 
     /// Whether `build` is neither the build of a published release nor a patch build, so it names a candidate.

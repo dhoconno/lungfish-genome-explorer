@@ -140,7 +140,7 @@ final class AffectedResultsS1SweepTests: XCTestCase {
                                          kind: .taxTriage).map(\.backlogID)
         XCTAssertEqual(older.contains("TTREADS"), true, "an older TaxTriage row stays")
         XCTAssertEqual(older.contains("TT-LEGACY-CLEANUP-REMOVES-TOP"), true)
-        XCTAssertEqual(shown(buildDbRecord(["--force"], appVersion: "Lungfish 2026.11.17 (14224)"), .taxTriage), [])
+        XCTAssertEqual(shown(buildDbRecord(["--force"], appVersion: "Lungfish 2026.11.17 (14707)"), .taxTriage), [])
     }
 
     /// A rebuild with `--no-cleanup` (the app's recount from TT-m1 on), a failed rebuild and the result of an executor run,
@@ -235,7 +235,7 @@ final class AffectedResultsS1SweepTests: XCTestCase {
             XCTAssertEqual(shown(notAPlan, .fastqDemultiplex), [], other)
         }
         let later = record("lungfish fastq demultiplex", options: ["kit": .string(kept)],
-                           appVersion: "Lungfish 2026.11.17 (14224)")
+                           appVersion: "Lungfish 2026.11.17 (14707)")
         XCTAssertEqual(shown(later, .fastqDemultiplex), [])
     }
 
@@ -244,7 +244,7 @@ final class AffectedResultsS1SweepTests: XCTestCase {
     func testATrimBundleShowsTheStoredStatisticsRow() {
         XCTAssertEqual(shownByItsKind(record("lungfish fastq trim")), ["DERIVED-STATS-PRESTORAGE"])
         XCTAssertEqual(shownByItsKind(record("lungfish fastq adapter-trim")), ["DERIVED-STATS-PRESTORAGE"])
-        XCTAssertEqual(shownByItsKind(record("lungfish fastq trim", appVersion: "Lungfish 2026.11.17 (14224)")), [])
+        XCTAssertEqual(shownByItsKind(record("lungfish fastq trim", appVersion: "Lungfish 2026.11.17 (14707)")), [])
     }
 
     /// BIO-MERGE Q3. Every app merge up to 14223 recorded the step `lungfish fastq merge count-duplicates` under the root
@@ -276,7 +276,7 @@ final class AffectedResultsS1SweepTests: XCTestCase {
         XCTAssertEqual(shown(imported, .nvd), ["BLAST-NAME-PHRASE-LEAK", "RECORDS-AFFECTED-OTHER-RESULT-TYPES"])
         XCTAssertEqual(AffectedResults.kind(of: imported)?.rawValue, nil)
         XCTAssertEqual(shown(record("lungfish.esviritu.run"), .esViritu), ["BLAST-NAME-PHRASE-LEAK"], "the run's own record")
-        XCTAssertEqual(shown(record("Sample metadata import", appVersion: "Lungfish 2026.11.17 (14224)"), .esViritu), [])
+        XCTAssertEqual(shown(record("Sample metadata import", appVersion: "Lungfish 2026.11.17 (14707)"), .esViritu), [])
     }
 
     /// RECORDS, Affected facts 2, and RECORDS-BIO R4. The row needs all four facts: the root of the taxa collection
@@ -314,7 +314,7 @@ final class AffectedResultsS1SweepTests: XCTestCase {
         XCTAssertEqual(shownByItsKind(reused), ["TTL-ONT-CHECKPOINT-REUSE"])
         XCTAssertEqual(AffectedResults.kind(of: record(root, steps: [step("savont")]))?.rawValue, nil, "no reuse")
         XCTAssertEqual(AffectedResults.kind(of: record(root, steps: [step("lungfish-cli", argv)]))?.rawValue, nil, "argv")
-        XCTAssertEqual(shown(record(root, steps: reused.steps, appVersion: "Lungfish 2026.11.17 (14224)"),
+        XCTAssertEqual(shown(record(root, steps: reused.steps, appVersion: "Lungfish 2026.11.17 (14707)"),
                              Self.checkpointReuse), [])
     }
 

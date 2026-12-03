@@ -53,4 +53,16 @@ final class AffectedResultsX32BuildGapsTests: XCTestCase {
         XCTAssertFalse(shownOnTrim("Lungfish 2026.11.17 (14462)").contains("DERIVED-STATS-PRESTORAGE"), "c9e13ce99 is build 14462")
         XCTAssertEqual(shownOnTrim("Lungfish 2026.11.17 (14707)"), [], "Preview 2026.11.17")
     }
+
+    /// Ruling X3-2-decide item 4. Every row's fix commit names its build, so the candidate rule reaches every row, and a lane
+    /// that adds a row adds its entry. A fix commit the head does not hold has no build to measure yet and waits here with
+    /// its reason. None waits now: X1-6's ac27aa9ca, which the ruling named, is on the head as f5a226bc0 (same patch id).
+    private static let fixCommitsNotOnTheHead: [String: String] = [:]
+
+    func testEveryRowsFixCommitNamesItsBuild() {
+        XCTAssertFalse(AffectedResults.rows.isEmpty)
+        for row in AffectedResults.rows where AffectedResults.fixCommitBuilds[row.fixCommit] == nil {
+            XCTAssertNotNil(Self.fixCommitsNotOnTheHead[row.fixCommit], "\(row.backlogID) \(row.fixCommit) names no build")
+        }
+    }
 }

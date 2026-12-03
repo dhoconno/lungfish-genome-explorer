@@ -200,7 +200,7 @@ extension AffectedResults {
         // X1-6 (IMPORT-METADATA-CLI-OVERWRITES-RUN-RECORD, review X1-6 R2). From 2354e122b, older than any build a row
         // can name, `lungfish-cli import metadata --bundle` wrote its own record over the result's. RECORDS fixed only the
         // app's import, whose two rows end at 14223, so this row starts at 14224 and no result shows two sentences.
-        // ac27aa9ca joins the CLI's import too, and no tag holds it. The other kinds' folders cannot show that a run record
+        // f5a226bc0 joins the CLI's import too, and no tag holds it. The other kinds' folders cannot show that a run record
         // was there, so the words say "may have".
         AffectedResultRow(
             backlogID: "IMPORT-METADATA-CLI-OVERWRITES-RUN-RECORD", kinds: [.cliMetadataImportReplacedRunRecord],
@@ -209,7 +209,7 @@ extension AffectedResults {
                 + "result, so its command, times and tool versions are gone.",
             whatToDo: "Run the analysis again, or import the original NAO-MGS or NVD results again, then import the "
                 + "metadata with this version.",
-            fixCommit: "ac27aa9ca"
+            fixCommit: "f5a226bc0"
         ),
     ]
 

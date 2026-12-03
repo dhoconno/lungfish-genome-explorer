@@ -25,7 +25,7 @@ final class AffectedResultsCLIMetadataImportGuardTests: XCTestCase {
             argv: [LungfishAppIdentity.recordedToolName, "import-sample-metadata", "--metadata", "/Data/sheet.csv",
                    "--bundle", "/Project/Analyses/esviritu-2026-11-20", "--sample-column-index", "0"]
         )
-        for version in ["Lungfish 2026.11.17 (14224)", "Lungfish 2026.11.17 (14707)", "Lungfish 2026.11.23 (15288)"] {
+        for version in ["Lungfish 2026.11.17 (14370)", "Lungfish 2026.11.17 (14707)", "Lungfish 2026.11.23 (15288)"] {
             record.runtimeIdentity = ProvenanceRuntimeIdentity(appVersion: version)
             for kind in Row.resultKinds {
                 let shown = ids(record, kind)

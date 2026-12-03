@@ -73,7 +73,8 @@ final class ProvenanceInspectorAnnotationRouteAffectedTests: XCTestCase {
             shown(item(.referenceBundle), extraction(joined: true)),
             ["ANNOT-EXPORT-MISSING-TRACK", "EXTRACT-SAME-SITE-DEDUP"], "GTF-SPLICE is retired"
         )
-        XCTAssertEqual(shown(item(.referenceBundle), extraction(app: "Lungfish 2026.11.17 (14643)")), [], "a later build")
+        // 14643 was a candidate before the fixes 6b31ac82f (14648) and 9048ba543 (14662), so a later build is Preview 2026.11.17.
+        XCTAssertEqual(shown(item(.referenceBundle), extraction(app: "Lungfish 2026.11.17 (14707)")), [], "a later build")
     }
 
     func testAReferenceBundleNamesTheKindOfAGFF3Import() {

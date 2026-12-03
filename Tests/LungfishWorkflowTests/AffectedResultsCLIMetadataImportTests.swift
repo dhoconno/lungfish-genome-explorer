@@ -9,7 +9,7 @@ import LungfishCore
 /// Lane X1-6A (review X1-6 R2, md:19 IMPORT-METADATA-CLI-OVERWRITES-RUN-RECORD). From 2354e122b on,
 /// `lungfish-cli import metadata --bundle` wrote its own `Sample metadata import` record over the result's run record.
 /// RECORDS fixed the app's import from build 14224, so TWELVES-IMPORT-REPLACES-RUN-RECORD and
-/// RECORDS-AFFECTED-OTHER-RESULT-TYPES end at 14223, and a CLI import from 14224 on showed no row. X1-6's ac27aa9ca joins
+/// RECORDS-AFFECTED-OTHER-RESULT-TYPES end at 14223, and a CLI import from 14224 on showed no row. X1-6's f5a226bc0 joins
 /// the CLI's import too, and no tag holds it, so the row runs from 14224 to Preview 2026.11.23 (15288). The CLI's record
 /// starts its argv with `lungfish-cli import metadata` (`MetadataSubcommand.swift:146-159`), and the app's with the app's
 /// name and `import-sample-metadata` (`SampleMetadataBundleImportService.swift:76-82`).
@@ -45,8 +45,8 @@ final class AffectedResultsCLIMetadataImportTests: XCTestCase {
         let row = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == Self.id }, Self.id)
         XCTAssertEqual(row.kinds, [kind])
         XCTAssertEqual(row.firstBuild, 14224, "the rows of the app's import end at 14223 (AffectedResults+S1Sweep.swift:127,140)")
-        XCTAssertEqual(row.lastBuild, 15288, "Preview 2026.11.23 is the newest published build, and no tag holds ac27aa9ca")
-        XCTAssertEqual(row.fixCommit, "ac27aa9ca", "X1-6's fix")
+        XCTAssertEqual(row.lastBuild, 15288, "Preview 2026.11.23 is the newest published build, and no tag holds f5a226bc0")
+        XCTAssertEqual(row.fixCommit, "f5a226bc0", "X1-6's fix")
         XCTAssertFalse(row.holds(build: 14223), "the two older rows hold 14223 and before")
         XCTAssertTrue(row.holds(build: 14224))
         XCTAssertTrue(row.holds(build: 15288), "Preview 2026.11.23, the newest published build")
@@ -63,11 +63,13 @@ final class AffectedResultsCLIMetadataImportTests: XCTestCase {
         )
     }
 
-    /// Each result a CLI import from 14224 to 15288 replaced the record of shows this row and no older row of a replaced
-    /// record, so the result shows one sentence about it (review X1-6 R2, the second shape).
+    /// Each result a CLI import from 14370 to 15288 replaced the record of shows this row and no older row of a replaced
+    /// record, so the result shows one sentence about it (review X1-6 R2, the second shape). A candidate from 14224 to
+    /// 14369 lacks cc18a4e12 (build 14370) too, so it shows this row beside the older rows, which name the same loss: a
+    /// doubled line on an unpublished build (S4, accepted by ruling X3-2-decide Q1).
     func testACLIImportFrom14224To15288ShowsThisRowOnEachResultWhoseRecordItReplaced() {
         let versions = [
-            "Lungfish 2026.11.17 (14224)", "Lungfish 2026.11.17 (14707)", "Lungfish 2026.11.21 (15190)",
+            "Lungfish 2026.11.17 (14370)", "Lungfish 2026.11.17 (14707)", "Lungfish 2026.11.21 (15190)",
             "Lungfish 2026.11.23 (15288)",
         ]
         for version in versions {
@@ -76,6 +78,9 @@ final class AffectedResultsCLIMetadataImportTests: XCTestCase {
                 XCTAssertTrue(shown.contains(Self.id), "\(version) \(kind)")
                 XCTAssertFalse(shown.contains { Self.olderReplacedIDs.contains($0) }, "\(version) \(kind) shows one sentence")
             }
+        }
+        for kind in Self.resultKinds {
+            XCTAssertTrue(ids(Self.cliRecord("Lungfish 2026.11.17 (14224)"), kind).contains(Self.id), "14224 \(kind)")
         }
     }
 }

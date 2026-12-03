@@ -131,7 +131,11 @@ final class AffectedResultsAnnotationRoutesTests: XCTestCase {
         for app in ["Lungfish 2026.11.16 (14223)", "Lungfish 2026.11.15 (14072)", "Lungfish 2026.11.14 (13927)"] {
             XCTAssertEqual(ids(extraction(app: app), .sequenceExtractionBundle), [missingTrack, extractDedup], app)
         }
-        XCTAssertEqual(ids(extraction(app: "Lungfish 2026.11.17 (14643)"), .sequenceExtractionBundle), [], "an unpublished build")
+        XCTAssertEqual(
+            ids(extraction(app: "Lungfish 2026.11.17 (14643)"), .sequenceExtractionBundle), [missingTrack, extractDedup],
+            "a candidate packaged before the fix (6b31ac82f is build 14648, 9048ba543 14662)"
+        )
+        XCTAssertEqual(ids(extraction(app: "Lungfish 2026.11.17 (14707)"), .sequenceExtractionBundle), [], "Preview 2026.11.17")
         XCTAssertEqual(ids(extraction(app: "Lungfish 2026.11.17 (dev)"), .sequenceExtractionBundle), [], "a dev build")
     }
 
@@ -166,7 +170,7 @@ final class AffectedResultsAnnotationRoutesTests: XCTestCase {
             .annotationTrackImport, "a bundle built with a GFF3 file"
         )
         XCTAssertNil(AffectedResults.kind(of: record(Name.nativeBundleBuild, inputs: ["/data/ref.fa"])))
-        XCTAssertEqual(ids(record(Name.annotationTrackImport, app: "Lungfish 2026.11.17 (14643)", inputs: ["/d/g.gff3"]),
+        XCTAssertEqual(ids(record(Name.annotationTrackImport, app: "Lungfish 2026.11.17 (14707)", inputs: ["/d/g.gff3"]),
                            .annotationTrackImport), ["MULTIPART-PLACEHOLDER-ID-MERGES-SEPARATE-FEATURES"], "a later build keeps only lane AFF2's row")
     }
 }
