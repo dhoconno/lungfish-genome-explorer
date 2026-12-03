@@ -381,6 +381,44 @@ final class QuitAndCloseAfterAHeldSheetTests: XCTestCase {
         XCTAssertEqual(asked, 1, "Cancel Operations and Quit was asked \(asked) times for one run with no cancel")
     }
 
+    /// X7-5 review SF1. As above, a run starts while the drawer's Quit sheet waits and the person chooses Quit Anyway,
+    /// but now the person agrees to Cancel Operations and Quit for that run. The fresh Quit asks about the run once,
+    /// the next goes on with the drawer sheet not asked again, and the run is cancelled.
+    func testARunThatStartsWhileTheDrawerQuitSheetWaitsIsCancelledWhenThePersonAgrees() async throws {
+        let scene = try await sceneWithAnEditThatCannotBeSaved()
+        var late: UUID?
+        defer { if let late { OperationCenter.shared.fail(id: late, detail: "test cleanup", errorMessage: "test cleanup") } }
+        var drawerSheets = 0
+        FASTQDrawerEditQuitConfirmation.testingSheetAnswer = { _, _ in
+            drawerSheets += 1
+            if late == nil {
+                late = OperationCenter.shared.begin(
+                    title: "X7-5 late run", detail: "running", operationType: .download, cliCommand: nil, onCancel: {}
+                ).rowID
+            }
+            return true  // Quit Anyway
+        }
+        defer { FASTQDrawerEditQuitConfirmation.testingSheetAnswer = nil }
+        var asked = 0
+        scene.delegate.testingQuitWithRunningOperationsAnswer = { _ in asked += 1; return true }  // Cancel Operations and Quit
+        let delegate = scene.delegate
+        var freshQuits: [NSApplication.TerminateReply] = []
+        func quit() -> NSApplication.TerminateReply {
+            delegate.applicationShouldTerminate(freshQuit: { freshQuits.append(freshQuits.count < 3 ? quit() : .terminateCancel) })
+        }
+
+        XCTAssertEqual(quit(), .terminateCancel, "Precondition: the Quit that must ask left AppKit waiting")
+        _ = await waitUntil(budget: WaitBudget.standard) { freshQuits.count >= 2 }
+        for _ in 0..<20 { await Task.yield() }
+        let expected: [NSApplication.TerminateReply] = [.terminateCancel, .terminateNow]
+        XCTAssertEqual(freshQuits.map(\.rawValue), expected.map(\.rawValue),
+                       "one fresh Quit should ask and the next go on (raw replies \(freshQuits.map(\.rawValue)), 0 is cancel, 1 is go on)")
+        XCTAssertEqual(drawerSheets, 1, "the drawer's Quit sheet was asked \(drawerSheets) times")
+        XCTAssertEqual(asked, 1, "Cancel Operations and Quit was asked \(asked) times for the late run")
+        let state = OperationCenter.shared.items.first { $0.id == late }?.state
+        XCTAssertEqual(state, .cancelling, "the person agreed, but the late run was not cancelled (state \(String(describing: state)))")
+    }
+
     // MARK: - A Quit while the close sheet is up (lane X7-5, FASTQ-DRAWER-QUIT-DURING-CLOSE-SHEET, a probe)
 
     /// Cmd-Q comes while the close route's sheet is up on the project window, so the drawer's Quit sheet queues behind
