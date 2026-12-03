@@ -16,6 +16,14 @@ import LungfishWorkflow
 @MainActor
 final class ViralReconRunPreparationTests: XCTestCase {
 
+    override func setUp() async throws {
+        try await super.setUp()
+        // Two of these tests left the host's `importHistory` defaults key behind, which the xctest observer
+        // reports as a test state leak. The key goes back to what it was when each test ends
+        // (TEST-STATE-LEAK-IMPORTHISTORY-VIRALRECON).
+        restoreHostDefaultsAfterTest(keys: ["importHistory"])
+    }
+
     /// Run pressed on a sheet that holds an Illumina bundle, a project primer scheme and the project's gzip reference.
     /// The recorder stands in for the trap, and sees every blocking ToolProcess call made on the main thread.
     func testRunStagesViralReconInputsOffTheMainThread() throws {
