@@ -315,8 +315,8 @@ final class ImportFastqBatchAdoptTests: XCTestCase {
         XCTAssertEqual(end.message, "2 of 2 samples were refused. Nothing was imported.")
         let lines = try XCTUnwrap(end.detail).components(separatedBy: "\n")
         XCTAssertEqual(Array(lines.prefix(2)), [
-            "A_B: Another sample of the batch, A_B-2, makes the same bundle A_B.lungfishfastq.",
-            "A_B-2: Another sample of the batch, A_B, makes the same bundle A_B.lungfishfastq.",
+            "A B: Another sample of the batch, A_B-2, makes the same bundle A_B.lungfishfastq.",
+            "A_B-2: Another sample of the batch, A B, makes the same bundle A_B.lungfishfastq.",
         ])
         XCTAssertEqual(projectFiles(), before)
         XCTAssertEqual(importedEntries(), [])
