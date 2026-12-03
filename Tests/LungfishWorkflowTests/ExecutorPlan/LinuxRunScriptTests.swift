@@ -17,6 +17,10 @@ final class LinuxRunScriptTests: XCTestCase {
     private var root: URL!
     private var standIns: URL!
     private var marks: URL!
+    /// How long `launch` lets one run of the script go before ToolProcess ends it. A run takes a few seconds on an
+    /// idle Mac, and the jobs test names the longer budget a loaded Mac needs, since it reads the cap from the
+    /// samples' own records and no result depends on the clock.
+    private var runLimit: Duration = .seconds(30)
 
     /// A Docker image ID with a space, a command substitution and a glob, which reaches the record whole only when the
     /// script passes each fact as one argument and runs no value as shell text.
@@ -171,7 +175,7 @@ final class LinuxRunScriptTests: XCTestCase {
             executableURL: URL(fileURLWithPath: "/bin/sh"),
             arguments: [written.folder.appendingPathComponent(LinuxRunScript.fileName).path] + arguments,
             environment: ProcessInfo.processInfo.environment.merging(["PATH": path]) { $1 },
-            timeout: .seconds(30), label: "run-local"
+            timeout: runLimit, label: "run-local"
         )).waitBlocking()
         return (Int(result.status), result.stdoutText, result.stderrText)
     }
@@ -525,6 +529,7 @@ final class LinuxRunScriptTests: XCTestCase {
     /// ran one at a time; the `meeting` executor finishes only when a second sample runs beside it, so `--jobs 2`
     /// finishing both shows two ran together.
     func testJobsCapsTheSamplesRunningAtOnce() throws {
+        runLimit = WaitBudget.lookup.raised(to: .seconds(120)).duration
         let serial = try writeBatch(["S1", "S2", "S3"], gate: .exclusive)
         let one = try launch(serial, ["--runtime", "docker", "--image", "lge-test:1", "--data", serial.data.path, "--jobs", "1"])
         XCTAssertEqual(one.status, 0, one.err)
