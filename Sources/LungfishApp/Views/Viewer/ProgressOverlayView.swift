@@ -37,9 +37,15 @@ public class ProgressOverlayView: NSView {
         setupViews()
     }
 
-    private func setupViews() {
-        layer?.backgroundColor = NSColor.windowBackgroundColor.withAlphaComponent(0.85).cgColor
+    /// Fills the view with the window background at 0.85. The view is never layer-backed, so a layer colour
+    /// set in `setupViews` was never drawn, and drawing here resolves the colour in the appearance at draw
+    /// time (GitHub issue 38).
+    public override func draw(_ dirtyRect: NSRect) {
+        NSColor.windowBackgroundColor.withAlphaComponent(0.85).setFill()
+        dirtyRect.fill(using: .sourceOver)
+    }
 
+    private func setupViews() {
         // Spinner
         spinner = NSProgressIndicator()
         spinner.translatesAutoresizingMaskIntoConstraints = false
