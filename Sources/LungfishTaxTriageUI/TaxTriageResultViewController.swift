@@ -1899,8 +1899,11 @@ public final class TaxTriageResultViewController: NSViewController, NSSplitViewD
         if FileManager.default.fileExists(atPath: inSampleFolder.path) {
             return .init(fastaURL: inSampleFolder, recordName: accession, expectedLength: expectedLength)
         }
+        // The run lists its files through a symlink's target, so compare with symlinks resolved on both sides, as the evidence
+        // validator's containment test does (`ClassifierAlignmentEvidenceValidator.isContained`).
+        let resultRoot = resultURL.standardizedFileURL.resolvingSymlinksInPath().path + "/"
         guard let storedMember = taxTriageResult?.allOutputFiles.first(where: {
-            $0.lastPathComponent == name && $0.standardizedFileURL.path.hasPrefix(resultURL.standardizedFileURL.path + "/")
+            $0.lastPathComponent == name && $0.standardizedFileURL.resolvingSymlinksInPath().path.hasPrefix(resultRoot)
         }), FileManager.default.fileExists(atPath: storedMember.path) else {
             return nil
         }
