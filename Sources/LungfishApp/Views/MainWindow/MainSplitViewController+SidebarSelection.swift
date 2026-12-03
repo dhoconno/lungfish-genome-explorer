@@ -119,6 +119,9 @@ extension MainSplitViewController: SidebarSelectionDelegate {
         // belonged to the previously displayed result.
         if activeContentSelectionIdentity != identity {
             clearTransientViewportState()
+            // The overlay belongs to the item before this one, a classifier's line, an import or that item's load.
+            // The new item's own load shows the overlay it needs after this (GitHub issue 38).
+            viewerController?.hideProgress()
         }
         projectOpenTask?.cancel()
         projectOpenTask = nil
@@ -132,6 +135,7 @@ extension MainSplitViewController: SidebarSelectionDelegate {
 
     func invalidateDisplayRequest() {
         clearTransientViewportState()
+        viewerController?.hideProgress()
         projectOpenTask?.cancel()
         projectOpenTask = nil
         externalDocumentLoadTask?.cancel()
