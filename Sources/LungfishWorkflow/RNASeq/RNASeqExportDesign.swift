@@ -275,7 +275,7 @@ public enum RNASeqExportDesignCheck {
         // Both scripts read a column name in a formula only in the batch step. With no step they fit under internal names, so neither
         // stops on the name as written, and the words say that a batch step set later in either one would (RNASEQ-EXPORT-RESERVED-NAME-WORDS).
         let stops = step == .none
-            ? "so a batch step set later in deseq2.R or in edger-limma-dream.R would stop on it, since both fit under internal names and read a name in a formula only in the batch step"
+            ? "so a batch step set later in deseq2.R or in edger-limma-dream.R would stop on it"
             : "so the batch step of deseq2.R and of edger-limma-dream.R would stop on it"
         // A reserved word already holds only letters, so its words say that R keeps it.
         if reserved.contains(name) {
