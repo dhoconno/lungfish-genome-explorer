@@ -76,6 +76,8 @@ extension ReadStyleSectionViewModel {
         in bundle: ReferenceBundle
     ) {
         meanDepthStatus = nil
+        meanDepthTask?.cancel()
+        meanDepthTask = nil
         guard stats.count == 1, let only = stats.first,
               let source = databases.first(where: { countedTrackIDs.contains($0.trackID) && !$0.db.chromosomeStats().isEmpty }),
               let track = bundle.alignmentTrack(id: source.trackID) else { return }
@@ -91,8 +93,6 @@ extension ReadStyleSectionViewModel {
             chromosome: chromosome, length: only.length, mappedReads: only.mappedReads,
             unmappedReads: only.unmappedReads, alignmentURL: alignmentURL, measuredMeanDepth: kept
         )]
-        meanDepthTask?.cancel()
-        meanDepthTask = nil
         guard kept == nil else { return }
         guard alignmentURL.pathExtension.lowercased() != "cram" else {
             meanDepthStatus = "not measured (CRAM)"
