@@ -132,6 +132,9 @@ public class AppDelegate: NSObject, NSApplicationDelegate,
     private var hasConfirmedQuitWithRunningOperations = false
     /// What the Quit sheets add while a Quit that is a log out, a restart or a shutdown waits on them (QUIT-LOGOUT-SENTENCE-ON-FOUR-SHEETS).
     private var quitStoppedSentence: String?
+    /// The runs the person agreed to end with Cancel Operations and Quit in this Quit. Its fresh Quit asks only about a run
+    /// outside this set, since a run with no cancel stays running after `cancelAll()` (X7-5 review B1).
+    private var runIDsAgreedToEndByThisQuit: Set<UUID> = []
     #if DEBUG
     /// Test seam: answers the quit-with-running-operations alert without UI.
     var testingQuitWithRunningOperationsAnswer: (@MainActor ([OperationCenter.Item]) async -> Bool)?
@@ -899,6 +902,7 @@ public class AppDelegate: NSObject, NSApplicationDelegate,
         guard !isAskingBeforeQuit else { return .terminateCancel }
         quitStoppedSentence = Self.quitStoppedSentence(for: quitEvent)
         let decision = applicationShouldTerminate(reply: { [weak self] shouldTerminate in
+            defer { self?.runIDsAgreedToEndByThisQuit = [] }  // Read by this Quit's fresh Quit only, which runs inside freshQuit().
             self?.isAskingBeforeQuit = false
             self?.quitStoppedSentence = nil
             guard shouldTerminate else { return }
@@ -920,7 +924,7 @@ public class AppDelegate: NSObject, NSApplicationDelegate,
             isReenteringManualHaplotypeTermination = false
             // The person answered every sheet of this Quit. A run that started meanwhile was not asked about, so it is
             // asked now, unless this pass is the re-run of that question (QUIT-EDIT-SHEET-RUN-CANCELLED-UNASKED).
-            if hasConfirmedQuitWithRunningOperations || !BlastInFlightMonitor.shared.quitList().contains(where: { $0.state == .running }) {
+            if hasConfirmedQuitWithRunningOperations || !BlastInFlightMonitor.shared.quitList().contains(where: { $0.state == .running && !runIDsAgreedToEndByThisQuit.contains($0.id) }) {
                 return .terminateNow
             }
         }
@@ -965,6 +969,7 @@ public class AppDelegate: NSObject, NSApplicationDelegate,
                     // keeps the runs (QUIT-NO-WINDOW-CANCELS-OPERATIONS). A run that started after this question is not
                     // ended by the reply either, so the fresh Quit asks about it (QUIT-EDIT-SHEET-RUN-CANCELLED-UNASKED).
                     let asked = Set(BlastInFlightMonitor.shared.quitList().map(\.id))
+                    self.runIDsAgreedToEndByThisQuit.formUnion(asked)
                     let replyCancellingOperations: @MainActor (Bool) -> Void = { allowed in
                         let startedLater = BlastInFlightMonitor.shared.quitList().contains { $0.state == .running && !asked.contains($0.id) }
                         if allowed, !startedLater { OperationCenter.shared.cancelAll() }
