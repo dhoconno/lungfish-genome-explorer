@@ -198,4 +198,18 @@ final class RNASeqSoloPlanCommandTests: XCTestCase {
         let threads = try await refusal(try arguments(set: set, out: out, files: files) + ["--threads", "4"], out: out)
         XCTAssertTrue(threads.contains("--request-cpus"), threads)
     }
+
+    /// The sentence about the set's other indexes is read at a terminal and, after the plan sheet maps `--tenx-filter` to its
+    /// 10x filter pop-up, in the sheet. So it says to choose the 10x filter named beside an index, which fits both, and not to
+    /// give an option as written, which has no meaning beside a pop-up (RNASEQ-SOLO-PLAN-10X-REFUSAL-CLI-WORDS).
+    func testTheOtherIndexesSentenceFitsTheCommandLineAndThePlanSheet() async throws {
+        let set = try await setWithAdoptedVariant(), files = try writeImageFiles()
+        let out = root.appendingPathComponent("refused-other-words")
+        let other = try await refusal(try arguments(set: set, out: out, files: files, list: "gencode-2020-A"), out: out)
+        XCTAssertTrue(other.contains("(--tenx-filter mkgtf-3.0.0), so to map on one of them"), "the index is listed with its option: \(other)")
+        XCTAssertFalse(other.contains("option as written"), "the plan sheet has no option to give as written: \(other)")
+        XCTAssertTrue(
+            other.contains("so to map on one of them, choose the 10x filter named beside it, or none for the one with no 10x filter."),
+            "the sentence says what to choose in the words of both: \(other)")
+    }
 }
