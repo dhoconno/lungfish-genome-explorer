@@ -171,7 +171,7 @@ extension VariantDatabase {
         sqlite3_progress_handler(db, 1000, { rawPtr in
             guard let rawPtr else { return 0 }
             let c = Unmanaged<QueryProgressContext>.fromOpaque(rawPtr).takeUnretainedValue()
-            return c.isExpired ? 1 : 0
+            return c.isExpired || Task.isCancelled ? 1 : 0
         }, rawPtr)
 
         defer {
@@ -382,6 +382,8 @@ extension VariantDatabase {
         let highImpactTablesAreCurrent = !persistent || highImpactTablesAreStamped || (!isReadOnly && dropHighImpactTables())
 
         for def in defs {
+            // A cancelled warm (a close or a reopen) builds no further table (X3-3 re-review SF1).
+            if Task.isCancelled { return tokenCacheState }
             // Skip if already cached (e.g. loaded from persistent table)
             if tokenCacheState[def.name]?.ready == true { continue }
             if def.tableName == "_tok_bio_hi", !highImpactTablesAreCurrent { continue }
@@ -394,7 +396,7 @@ extension VariantDatabase {
             sqlite3_progress_handler(db, 1000, { rawPtr in
                 guard let rawPtr else { return 0 }
                 let c = Unmanaged<QueryProgressContext>.fromOpaque(rawPtr).takeUnretainedValue()
-                return c.isExpired ? 1 : 0
+                return c.isExpired || Task.isCancelled ? 1 : 0
             }, rawPtr)
 
             // Persistent table (not TEMP) — survives database close/reopen.
