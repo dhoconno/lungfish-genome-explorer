@@ -210,6 +210,26 @@ final class GenotypeWorkbookExportRowTests: XCTestCase {
         XCTAssertEqual(reporter.items.count, 1, "the task began one row")
     }
 
+    /// GitHub issue 37. The viewer's export task passes its project window's route context to the row, so the row
+    /// lists in that project's Operations panel and no other.
+    func testTheExportTaskBeginsItsRowWithTheContextItIsGiven() async throws {
+        let root = try TestTempDirectory.make(prefix: "genotype-workbook-to-end-route")
+        defer { TestTempDirectory.cleanup(root) }
+        let reporter = RecordingOperationReporter()
+        let context = OperationRouteContext(
+            projectURL: root.appendingPathComponent("Project A.lungfish", isDirectory: true), windowStateScopeID: UUID()
+        )
+        try await GenotypeResultViewController.runWorkbookExportToEnd(
+            snapshot: try exportSnapshot(in: root),
+            outputURL: root.appendingPathComponent("report.xlsx"),
+            pythonURL: URL(fileURLWithPath: "/usr/bin/python3"),
+            runner: CLIViewerExportRunner(cliURLOverride: URL(fileURLWithPath: "/usr/bin/true")),
+            routeContext: context,
+            reporter: reporter
+        )
+        XCTAssertEqual(reporter.items.first?.routeContext, context, "the workbook export row names no project")
+    }
+
     /// A leaf that exits 1 throws a `Failure` that carries a message, which the coordinator's alert shows.
     func testTheExportTaskThrowsTheLeafFailureWithAMessage() async throws {
         let root = try TestTempDirectory.make(prefix: "genotype-workbook-to-end-failed")
