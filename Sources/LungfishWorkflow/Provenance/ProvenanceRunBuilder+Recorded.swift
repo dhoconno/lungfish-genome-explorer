@@ -34,6 +34,7 @@ extension ProvenanceRunBuilder {
             workflowVersion: workflowVersion,
             toolName: step.toolName,
             toolVersion: ProvenanceVersion.required(reportedVersion, fallback: fallbackVersion),
+            toolKind: toolKind,
             arguments: step.argv,
             durableArguments: step.durableReplayArgv,
             // The run's shell line is its first step's argv, never that step's durable argv, and the

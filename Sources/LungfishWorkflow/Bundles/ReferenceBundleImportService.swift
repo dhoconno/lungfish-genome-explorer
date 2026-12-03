@@ -125,6 +125,7 @@ public final class ReferenceBundleImportService: @unchecked Sendable {
     }
 
     /// Imports a supported standalone sequence source into `outputDirectory` as a `.lungfishref` bundle.
+    /// The bundle record names its tool's kind as `provenanceToolKind`, `cli` unless the caller is the app.
     public func importAsReferenceBundle(
         sourceURL: URL,
         outputDirectory: URL,
@@ -132,6 +133,7 @@ public final class ReferenceBundleImportService: @unchecked Sendable {
         provenanceWorkflowName: String? = "lungfish reference import",
         provenanceCommand: [String]? = nil,
         provenanceInputFiles: [URL]? = nil,
+        provenanceToolKind: String = "cli",
         progressHandler: (@Sendable (Double, String) -> Void)? = nil
     ) async throws -> ReferenceBundleImportResult {
         guard FileManager.default.fileExists(atPath: sourceURL.path) else {
@@ -178,7 +180,8 @@ public final class ReferenceBundleImportService: @unchecked Sendable {
             ),
             provenanceInputFiles: provenanceInputFiles ?? (provenanceWorkflowName == nil ? nil : [sourceURL]),
             warnings: prepared.warnings.map(\.bundleWarning),
-            referenceRecordStoreURL: prepared.recordStoreURL
+            referenceRecordStoreURL: prepared.recordStoreURL,
+            provenanceToolKind: provenanceToolKind
         )
 
         let builder = await NativeBundleBuilder()
@@ -195,7 +198,7 @@ public final class ReferenceBundleImportService: @unchecked Sendable {
     }
 
     /// The `lungfish-cli` words, from `import` on, that import `sourceURL` into the project at
-    /// `projectURL` as ``importAsReferenceBundle(sourceURL:outputDirectory:preferredBundleName:provenanceWorkflowName:provenanceCommand:provenanceInputFiles:progressHandler:)``
+    /// `projectURL` as ``importAsReferenceBundle(sourceURL:outputDirectory:preferredBundleName:provenanceWorkflowName:provenanceCommand:provenanceInputFiles:provenanceToolKind:progressHandler:)``
     /// does, then run the steps the app's imports run after it. The app runs and records them, and the
     /// leaf records them when it was not started as `import fasta` (ruling A48 F2, L2). A name is joined
     /// to its option, so a hyphen-leading name replays. `bundleFolderURL` names the folder the bundle is

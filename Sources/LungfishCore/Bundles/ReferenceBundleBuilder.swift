@@ -103,6 +103,9 @@ public struct BuildConfiguration: Sendable {
     /// in their owning CLI/workflow layer.
     public let provenanceInputFiles: [URL]?
 
+    /// The kind the bundle record names its tool: `cli` unless the caller is the app (`gui`). Consumed by `NativeBundleBuilder`.
+    public let provenanceToolKind: String
+
     /// Recoverable scientific-import problems to persist in manifest and provenance.
     public let warnings: [BundleWarning]
 
@@ -122,8 +125,10 @@ public struct BuildConfiguration: Sendable {
         provenanceCommand: [String]? = nil,
         provenanceInputFiles: [URL]? = nil,
         warnings: [BundleWarning] = [],
-        referenceRecordStoreURL: URL? = nil
+        referenceRecordStoreURL: URL? = nil,
+        provenanceToolKind: String = "cli"
     ) {
+        self.provenanceToolKind = provenanceToolKind
         self.name = name
         self.identifier = identifier
         self.fastaURL = fastaURL

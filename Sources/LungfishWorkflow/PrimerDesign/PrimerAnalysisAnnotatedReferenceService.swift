@@ -19,7 +19,8 @@ public enum PrimerAnalysisAnnotatedReferenceError: Error, LocalizedError, Sendab
 /// Materializes a saved, annotated template as a native reference document.
 /// The saved analysis and original source sequences are immutable inputs.
 public struct PrimerAnalysisAnnotatedReferenceService: Sendable {
-  /// The caller's tool name and kind (BIO-Q-A2 R2), handed to the annotation import.
+  /// The caller's tool name and kind (BIO-Q-A2 R2), handed to the annotation import. The kind also goes to the
+  /// reference import, so the bundle record names the caller's kind (X1-6B fix).
   public let toolName: String, toolKind: String
 
   public init(toolName: String, toolKind: String) {
@@ -73,7 +74,7 @@ public struct PrimerAnalysisAnnotatedReferenceService: Sendable {
         provenanceWorkflowName: "lungfish.primer-analysis.annotated-reference",
         provenanceCommand: invocationArgv,
         provenanceInputFiles: [bundle.url.appendingPathComponent("manifest.json"), input.templateURL, input.annotationURL],
-        progressHandler: progress)
+        provenanceToolKind: toolKind, progressHandler: progress)
       // Once a reference has been published, finish attaching its annotations
       // before returning; a failure reports the existing partial reference path.
       do {

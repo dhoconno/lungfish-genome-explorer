@@ -105,12 +105,14 @@ public actor ProvenanceRecorder {
     /// - Parameters:
     ///   - name: Human-readable name for the run
     ///   - parameters: Top-level workflow parameters
+    ///   - toolKind: The kind the record names its tool, `cli` unless the caller is the app
     /// - Returns: The run ID for use in subsequent `recordStep` calls
     public func beginRun(
         name: String,
-        parameters: [String: ParameterValue] = [:]
+        parameters: [String: ParameterValue] = [:],
+        toolKind: String = "cli"
     ) -> UUID {
-        let run = RecordedRun(name: name, parameters: parameters, clock: ProvenanceRunClock())
+        let run = RecordedRun(name: name, parameters: parameters, clock: ProvenanceRunClock(), toolKind: toolKind)
         unsavedRuns[run.id] = run
         evictCompletedRunsPastTheCap()
         logger.info("Provenance: began run '\(name)' [\(run.id)]")
@@ -402,7 +404,7 @@ extension ProvenanceRecorder {
         /// The declared steps whose observation is not recorded yet (`ProvenanceRecorder+Observation.swift`).
         var openDeclarations: Set<UUID> = []
 
-        init(name: String, parameters: [String: ParameterValue], clock: ProvenanceRunClock) {
+        init(name: String, parameters: [String: ParameterValue], clock: ProvenanceRunClock, toolKind: String = "cli") {
             id = UUID()
             self.clock = clock
             appVersion = WorkflowRun.currentAppVersion
@@ -412,7 +414,8 @@ extension ProvenanceRecorder {
                 workflowName: name,
                 workflowVersion: ProvenanceVersion.required(appVersion, fallback: WorkflowRun.currentAppVersion),
                 toolName: name,
-                toolVersion: ProvenanceVersion.required(nil, fallback: appVersion)
+                toolVersion: ProvenanceVersion.required(nil, fallback: appVersion),
+                toolKind: toolKind
             )
             .options(explicit: parameters, defaults: [:], resolved: [:])
         }

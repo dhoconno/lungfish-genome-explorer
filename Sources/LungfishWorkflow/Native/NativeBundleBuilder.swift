@@ -150,7 +150,7 @@ public final class NativeBundleBuilder: ObservableObject {
         let buildClock = ProvenanceRunClock()
         let provenanceRunID = await ProvenanceRecorder.shared.beginRun(
             name: provenanceWorkflowName(for: configuration),
-            parameters: provenanceParameters(for: configuration, bundleURL: publishedBundleURL)
+            parameters: provenanceParameters(for: configuration, bundleURL: publishedBundleURL), toolKind: configuration.provenanceToolKind
         )
 
         do {
