@@ -312,7 +312,29 @@ final class MHCReferenceVisualizationArtifactBuilderTests: XCTestCase {
         XCTAssertFalse(record.genBankText.contains("FEATURES"))
     }
 
-    private func makeReferenceBundle() throws -> (bundleURL: URL, records: [GenBankRecord]) {
+    /// A reference imported from an NCBI or Geneious file keeps its LOCUS division and date as record fields. Its MHC
+    /// reference GenBank text keeps the LOCUS line of the base 9200a4efe, the date after the division, and does not take
+    /// NCBI's columns, since MHC outputs stay byte-identical (X8-8 review B1, D6).
+    func testADatedReferenceLOCUSLineKeepsTheBaseLayout() throws {
+        let fixture = try makeReferenceBundle(locusDivision: "PRI", locusDate: "21-JUN-1999")
+
+        let output = try MHCReferenceVisualizationArtifactBuilder().build(.init(
+            referenceBundleURL: fixture.bundleURL,
+            exactKnownRawReferenceIDs: ["NHP00344"],
+            candidates: nil
+        ))
+
+        let record = try XCTUnwrap(output.document.recordsByRawReferenceID["NHP00344"])
+        XCTAssertEqual(
+            record.genBankText.split(separator: "\n").first.map(String.init),
+            "LOCUS       NHP00344\(String(repeating: " ", count: 18))8 bp    DNA  linear PRI 21-JUN-1999"
+        )
+    }
+
+    private func makeReferenceBundle(
+        locusDivision: String? = nil,
+        locusDate: String? = nil
+    ) throws -> (bundleURL: URL, records: [GenBankRecord]) {
         let bundleURL = root.appendingPathComponent("complete.lungfishref", isDirectory: true)
         let genomeDirectory = bundleURL.appendingPathComponent("genome", isDirectory: true)
         let annotationDirectory = bundleURL.appendingPathComponent("annotations", isDirectory: true)
@@ -327,21 +349,27 @@ final class MHCReferenceVisualizationArtifactBuilderTests: XCTestCase {
                 alleleName: "Mafa-B*021:01:01",
                 gene: "B",
                 sequence: "TTTTCCCC",
-                definition: "Extension closest reference"
+                definition: "Extension closest reference",
+                locusDivision: locusDivision,
+                locusDate: locusDate
             ),
             makeGenBankRecord(
                 rawID: "NHP00344",
                 alleleName: "Mafa-E*02:01:01",
                 gene: "E",
                 sequence: "ACGTACGT",
-                definition: "Mafa-E exact known reference"
+                definition: "Mafa-E exact known reference",
+                locusDivision: locusDivision,
+                locusDate: locusDate
             ),
             makeGenBankRecord(
                 rawID: "UNCALLED_NOVEL_NEIGHBOR",
                 alleleName: "Mafa-A1*018:01:01:01",
                 gene: "A1",
                 sequence: "GGGGAAAA",
-                definition: "Novel closest reference"
+                definition: "Novel closest reference",
+                locusDivision: locusDivision,
+                locusDate: locusDate
             ),
         ]
 
@@ -425,9 +453,16 @@ final class MHCReferenceVisualizationArtifactBuilderTests: XCTestCase {
         alleleName: String,
         gene: String,
         sequence: String,
-        definition: String
+        definition: String,
+        locusDivision: String? = nil,
+        locusDate: String? = nil
     ) throws -> GenBankRecord {
-        GenBankRecord(
+        // A GenBank import keeps the LOCUS division and date as these record fields (GenBankReader).
+        let locusFields = [("LOCUS.DIVISION", locusDivision), ("LOCUS.DATE", locusDate)].enumerated()
+            .compactMap { index, field in
+                field.1.map { GenBankRecordField(key: field.0, value: $0, ordinal: 15 + index) }
+            }
+        return GenBankRecord(
             sequence: try Sequence(name: rawID, alphabet: .dna, bases: sequence),
             annotations: [
                 SequenceAnnotation(
@@ -442,7 +477,14 @@ final class MHCReferenceVisualizationArtifactBuilderTests: XCTestCase {
                     ]
                 ),
             ],
-            locus: LocusInfo(name: rawID, length: sequence.count, moleculeType: .dna, topology: .linear),
+            locus: LocusInfo(
+                name: rawID,
+                length: sequence.count,
+                moleculeType: .dna,
+                topology: .linear,
+                division: locusDivision,
+                date: locusDate
+            ),
             definition: definition,
             accession: rawID,
             version: "\(rawID).1",
@@ -462,7 +504,7 @@ final class MHCReferenceVisualizationArtifactBuilderTests: XCTestCase {
                 GenBankRecordField(key: "REFERENCE.1.JOURNAL", value: "Submitted (20-JUL-2026)", ordinal: 12),
                 GenBankRecordField(key: "COMMENT", value: "Previous designations:: legacy-name", ordinal: 13),
                 GenBankRecordField(key: "COMMENT.Previous designations", value: "legacy-name", ordinal: 14),
-            ]
+            ] + locusFields
         )
     }
 
