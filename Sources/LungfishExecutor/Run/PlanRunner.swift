@@ -182,9 +182,8 @@ struct PlanRunner {
             environment[variable.name] = variable.value
         }
         // A UMI layout check reads through the pinned path of its decompressor, never the first file of that name on the PATH.
-        if let decompressor = Self.checkDecompressor(of: step, in: prepared) {
-            environment[Self.decompressorVariable] = decompressor.path
-        }
+        // The executor alone sets this variable, so a value a plan's step names is dropped, and nil removes it.
+        environment[Self.decompressorVariable] = Self.checkDecompressor(of: step, in: prepared)?.path
         var record = ExecutorStepRecord(
             id: step.id, kind: step.kind,
             tool: ExecutorToolRecord(id: tool.id, version: tool.version, build: tool.build, path: tool.path),
