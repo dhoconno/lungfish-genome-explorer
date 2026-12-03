@@ -44,6 +44,19 @@ struct OperationsPanelScope: Equatable {
         case .reloaded: return true
         }
     }
+
+    /// Whether the panel lists a finished row, one Clear Completed would clear.
+    @MainActor
+    func hasFinishedRow(in center: OperationCenter = .shared) -> Bool {
+        center.items.contains { $0.state.hasEnded && shows($0) }
+    }
+
+    /// Clears the finished rows the panel lists, finished rows of no project among them, and no other project's row.
+    @MainActor
+    func clearCompleted(in center: OperationCenter = .shared) {
+        guard projectURL != nil else { return center.clearCompleted() }
+        for item in center.items where item.state.hasEnded && shows(item) { center.clearItem(id: item.id) }
+    }
 }
 
 /// One Operations panel for each project window, keyed by the window's ``WindowStateScope`` id. A panel closes and is
@@ -95,5 +108,13 @@ extension AppDelegate {
         let panel = operationsPanelController ?? OperationsPanelController()
         operationsPanelController = panel
         return panel
+    }
+
+    /// The rows Operations > Clear Completed Operations acts on: those of the Operations panel in front, else those
+    /// of the project window in front, else every row. The UI-test seed keeps its clear of every row.
+    func operationsMenuScope() -> OperationsPanelScope {
+        if let panel = NSApp?.keyWindow?.windowController as? OperationsPanelController { return panel.scope }
+        guard let target = targetMainWindowController(routeContext: nil) else { return .allProjects }
+        return OperationsPanelScope(projectURL: currentOperationRouteContext(for: target)?.projectURL)
     }
 }

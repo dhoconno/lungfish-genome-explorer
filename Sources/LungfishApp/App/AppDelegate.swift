@@ -2555,7 +2555,7 @@ public class AppDelegate: NSObject, NSApplicationDelegate,
 
         // "Clear Completed" needs finished items
         if menuItem.action == #selector(clearCompletedOperations(_:)) {
-            return OperationCenter.shared.items.contains { !$0.state.isActive }
+            return operationsMenuScope().hasFinishedRow()
         }
 
         // Storage preview requires a project successfully owned by the exact

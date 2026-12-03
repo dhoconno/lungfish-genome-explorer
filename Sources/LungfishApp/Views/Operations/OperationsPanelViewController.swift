@@ -463,7 +463,7 @@ final class OperationsPanelViewController: NSViewController, NSTableViewDataSour
     }
 
     @objc private func clearCompleted() {
-        OperationCenter.shared.clearCompleted()
+        scope.clearCompleted()
     }
 
     @objc private func toggleDetailExpansion(_ sender: NSButton) {

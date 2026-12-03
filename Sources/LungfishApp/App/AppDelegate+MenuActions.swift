@@ -886,7 +886,7 @@ extension AppDelegate {
     }
 
     @objc func clearCompletedOperations(_ sender: Any?) {
-        OperationCenter.shared.clearCompleted()
+        operationsMenuScope().clearCompleted()
     }
 
     @objc func cancelRunningOperationFromMenu(_ sender: Any?) {
