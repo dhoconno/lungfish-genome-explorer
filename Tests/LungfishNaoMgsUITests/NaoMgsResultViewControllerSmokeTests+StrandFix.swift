@@ -52,8 +52,16 @@ extension NaoMgsResultViewControllerSmokeTests {
         + "To see the reads, import the same NAO-MGS results file again in the "
         + "Import Center (NAO-MGS Results)."
 
-    /// A check ends within milliseconds, and the wait returns as soon as it has. The budget leaves room for a loaded Mac.
-    private static let checkBudget = WaitBudget.lookup
+    /// A check ends within milliseconds, and the wait returns as soon as it has. On a quiet Mac the budget is the lookup
+    /// budget. On a Mac with more jobs running than cores, the check waits for a thread as long as every job waits for a
+    /// core, so the budget grows with the one-minute load average for each core, read when the wait begins
+    /// (NAOMGS-NOTE-*-LOAD-WAITS). `NaoMgsNoteWidthTests` waits on the same budget.
+    static var checkBudget: WaitBudget {
+        var load = 0.0
+        guard getloadavg(&load, 1) == 1 else { return .lookup }
+        let crowding = max(1, load / Double(ProcessInfo.processInfo.activeProcessorCount))
+        return WaitBudget.lookup.raised(to: .seconds(WaitBudget.lookup.seconds * crowding))
+    }
 
     @MainActor func testStaleBAMShowsTheReimportNote() throws {
         let rig = try openStrandFixResult { _ in .beforeStrandFix }
@@ -62,9 +70,15 @@ extension NaoMgsResultViewControllerSmokeTests {
 
         try selectStrandFixTaxon("sample-A:111", in: rig.controller)
 
+        // The viewer sets the note in the same step that records the check as applied, so the wait is for that step and
+        // the words are asserted once it has come.
         XCTAssertTrue(
-            waitUntilOnRunLoop(budget: Self.checkBudget) { Self.miniBAMNote(in: rig.controller.view)?.stringValue == Self.staleNote },
-            "the note names the earlier import and the next step, found: \(Self.miniBAMNote(in: rig.controller.view)?.stringValue ?? "no note")"
+            waitUntilOnRunLoop(budget: Self.checkBudget) { rig.controller.testStrandFixOutcomes.contains { $0.applied } },
+            "the check found a BAM made before the strand fix, outcomes: \(rig.controller.testStrandFixOutcomes)"
+        )
+        XCTAssertEqual(
+            Self.miniBAMNote(in: rig.controller.view)?.stringValue, Self.staleNote,
+            "the note names the earlier import and the next step"
         )
         XCTAssertEqual(Self.miniBAMNote(in: rig.controller.view)?.textColor, .labelColor, "the note is drawn to be seen")
         XCTAssertEqual(try strandFixDigests(rig.folder), before, "the check rewrites no file of the result")
@@ -149,8 +163,12 @@ extension NaoMgsResultViewControllerSmokeTests {
         try selectStrandFixTaxon("sample-A:111", in: rig.controller)
 
         XCTAssertTrue(
-            waitUntilOnRunLoop(budget: Self.checkBudget) { Self.miniBAMNote(in: rig.controller.view)?.stringValue == Self.missingNote },
-            "the note names the missing file and the next step, found: \(Self.miniBAMNote(in: rig.controller.view)?.stringValue ?? "no note")"
+            waitUntilOnRunLoop(budget: Self.checkBudget) { rig.controller.testStrandFixOutcomes.contains { $0.applied } },
+            "the read panels' load found the BAM missing, outcomes: \(rig.controller.testStrandFixOutcomes)"
+        )
+        XCTAssertEqual(
+            Self.miniBAMNote(in: rig.controller.view)?.stringValue, Self.missingNote,
+            "the note names the missing file and the next step"
         )
         XCTAssertEqual(Self.miniBAMNote(in: rig.controller.view)?.textColor, .labelColor, "the note is drawn to be seen")
         XCTAssertEqual(try resultFileDigests(rig.folder), before, "the words write no file into the result")

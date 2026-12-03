@@ -32,8 +32,9 @@ final class NaoMgsNoteWidthTests: XCTestCase {
         }
     }
 
-    /// A check ends within milliseconds, and the wait returns as soon as it has. The budget leaves room for a loaded Mac.
-    private static let checkBudget = WaitBudget.lookup
+    /// A check ends within milliseconds, and the wait returns as soon as it has. The budget is the lookup budget on a
+    /// quiet Mac and grows with the Mac's load, as the budget of the strand-fix note tests does (NAOMGS-NOTE-*-LOAD-WAITS).
+    private static var checkBudget: WaitBudget { NaoMgsResultViewControllerSmokeTests.checkBudget }
 
     // MARK: - The note asks for no width
 
@@ -164,10 +165,13 @@ final class NaoMgsNoteWidthTests: XCTestCase {
         let table = rig.controller.testTaxonomyTableView
         let row = try XCTUnwrap((0..<table.numberOfRows).first { rig.controller.testDisplayedTaxonOrder[$0] == "sample-A:111" })
         table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        // The viewer sets the note in the same step that records the check as applied, so the wait is for that step and
+        // the words are asserted once it has come.
         XCTAssertTrue(
-            waitUntilOnRunLoop(budget: Self.checkBudget) { rig.controller.miniBAMNoteLabel?.stringValue == note.words },
-            "the note shows its words, found: \(rig.controller.miniBAMNoteLabel?.stringValue ?? "no note")"
+            waitUntilOnRunLoop(budget: Self.checkBudget) { rig.controller.testStrandFixOutcomes.contains { $0.applied } },
+            "the check of the sample's BAM ended with a note to show, outcomes: \(rig.controller.testStrandFixOutcomes)"
         )
+        XCTAssertEqual(rig.controller.miniBAMNoteLabel?.stringValue, note.words, "the note shows its words")
         return rig
     }
 
