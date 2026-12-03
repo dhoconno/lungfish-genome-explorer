@@ -76,6 +76,12 @@ public protocol OperationReporting: AnyObject, Sendable {
     @discardableResult
     func complete(id: UUID, detail: String, outputURLs: [URL], finishedAt: Date) -> Bool
 
+    /// Completes an operation whose command finished and wrote its output before a Cancel reached it. A row that is
+    /// cancelling settles Completed with its links and says `Finished before Cancel took effect`, where `complete` lets the
+    /// Cancel win. A reporter that keeps no such state completes the row as `complete` does.
+    @discardableResult
+    func completeCommitted(id: UUID, detail: String, outputURLs: [URL]) -> Bool
+
     @discardableResult
     func completeWithWarning(id: UUID, detail: String) -> Bool
 
@@ -155,6 +161,11 @@ public extension OperationReporting {
     @discardableResult
     func complete(id: UUID, detail: String, outputURLs: [URL]) -> Bool {
         complete(id: id, detail: detail, outputURLs: outputURLs, finishedAt: Date())
+    }
+
+    @discardableResult
+    func completeCommitted(id: UUID, detail: String, outputURLs: [URL]) -> Bool {
+        complete(id: id, detail: detail, outputURLs: outputURLs)
     }
 
     @discardableResult

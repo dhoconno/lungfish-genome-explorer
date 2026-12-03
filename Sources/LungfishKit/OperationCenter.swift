@@ -886,10 +886,16 @@ public final class OperationCenter: ObservableObject {
         finishWorker(id: id, state: .completed, detail: detail, outputURLs: outputURLs, finishedAt: finishedAt)
     }
 
-    /// Only the CLI viewer export runner passes `committed`, through the bridge, once its leaf exited 0 with file and
-    /// record written, so a late Cancel settles Completed with the links and `Finished before Cancel took effect`.
+    /// The CLI viewer export runner passes `committed`, through the bridge, once its leaf exited 0 with file and record
+    /// written, and the RNA-seq plan route does through `completeCommitted`, once its command exited 0 with the folder
+    /// written, so a late Cancel settles Completed with the links and `Finished before Cancel took effect`.
     func complete(id: UUID, detail: String, outputURLs: [URL], committed: Bool) -> Bool {
         finishWorker(id: id, state: .completed, detail: detail, outputURLs: outputURLs, committed: committed)
+    }
+
+    @discardableResult
+    public func completeCommitted(id: UUID, detail: String, outputURLs: [URL]) -> Bool {
+        complete(id: id, detail: detail, outputURLs: outputURLs, committed: true)
     }
 
     @discardableResult

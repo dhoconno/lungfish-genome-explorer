@@ -206,8 +206,8 @@ extension AppDelegate {
     }
 
     /// Runs the plan and ends its row: Completed with the plan folder's name, Cancelled when no folder was written, or
-    /// Failed with the command's words. A row that was asked to cancel ends Cancelled whatever is passed here
-    /// (OperationCenter.finishWorker), so a plan that finished first reaches the sheet as .written or .checked.
+    /// Failed with the command's words. A command that finished completes the row committed, so a Cancel that arrived after
+    /// the folder was written does not turn the row Cancelled while the sheet closes as written (RNASEQ-PLAN-CANCEL-ROW-WORDS).
     @MainActor
     static func runRNASeqPlan(
         request: RNASeqPlanRequest,
@@ -226,12 +226,12 @@ extension AppDelegate {
             lineSink.finish()
             await logger.value
             if request.dryRun {
-                _ = reporter.complete(
+                _ = reporter.completeCommitted(
                     id: operationID, detail: "Checked \(name). Every check passed and no folder was written.", outputURLs: []
                 )
                 return .checked
             }
-            _ = reporter.complete(id: operationID, detail: "Plan written to \(name)", outputURLs: [request.planFolder])
+            _ = reporter.completeCommitted(id: operationID, detail: "Plan written to \(name)", outputURLs: [request.planFolder])
             return .written(request.planFolder)
         } catch RNASeqPlanRunError.cancelled {
             lineSink.finish()
