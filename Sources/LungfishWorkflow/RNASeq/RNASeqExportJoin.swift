@@ -96,7 +96,7 @@ public struct RNASeqExportJoin: Sendable {
         // would put each sample's counts under another sample's name (RNASEQ-EXPORT-MASKED-SAMPLE-ORDER).
         for (index, table) in tables.enumerated() where held[index].table.sampleIDs != table.gene.table.sampleIDs {
             throw RNASeqExportRefusal(
-                "The masked counts of \(results[index].label) list their samples in another order than its gene counts "
+                "The masked counts of \(results[index].label) do not list the same samples in the same order as its gene counts "
                     + "(\(held[index].table.sampleIDs.joined(separator: ", ")) against \(table.gene.table.sampleIDs.joined(separator: ", "))), "
                     + "so a column of counts.masked.tsv could hold another sample's counts. Import the counts again, then export the new result.")
         }
