@@ -68,7 +68,8 @@ public enum SeededPairOrder {
             case .mateCountMismatch(let r1Records, let r2Records):
                 return "its R1 file holds \(r1Records) reads and its R2 file holds \(r2Records)"
             case .scratchDamaged(let bucket):
-                return "the scratch file \(bucket) of the read staging could not be read back, so nothing was staged"
+                return "the scratch file \(bucket) of the read staging could not be read back, so nothing was staged. "
+                    + "Run it again, and keep disk cleaners away from the folder beside the output while it runs."
             }
         }
     }
