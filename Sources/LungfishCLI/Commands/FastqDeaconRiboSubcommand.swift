@@ -131,7 +131,9 @@ struct FastqDeaconRiboSubcommand: AsyncParsableCommand {
                 ).outcome
                 invocations.append(record)
                 guard record.exitCode == 0 else {
-                    throw CLIError.conversionFailed(reason: "reformat.sh deinterleave failed: \(record.stderr)")
+                    throw Self.toolFailure(
+                        step: "Splitting the interleaved reads into R1 and R2", tool: "BBTools reformat", stderr: record.stderr
+                    )
                 }
                 deaconInputURLs = [inputR1, inputR2]
             }
@@ -155,7 +157,7 @@ struct FastqDeaconRiboSubcommand: AsyncParsableCommand {
                     )
                     invocations.append(deaconRecord)
                     guard deaconRecord.exitCode == 0 else {
-                        throw CLIError.conversionFailed(reason: "Deacon rRNA filter failed: \(deaconRecord.stderr)")
+                        throw Self.toolFailure(step: "The ribosomal RNA filter", tool: "Deacon", stderr: deaconRecord.stderr)
                     }
                     let joinRecord = try await Self.reformatPairs(
                         arguments: BBToolsPairArguments.interleave(
@@ -164,7 +166,9 @@ struct FastqDeaconRiboSubcommand: AsyncParsableCommand {
                     )
                     invocations.append(joinRecord)
                     guard joinRecord.exitCode == 0 else {
-                        throw CLIError.conversionFailed(reason: "reformat.sh interleave failed: \(joinRecord.stderr)")
+                        throw Self.toolFailure(
+                            step: "Joining the filtered mates into one file", tool: "BBTools reformat", stderr: joinRecord.stderr
+                        )
                     }
                 } else {
                     let record = try await runDeacon(
@@ -176,7 +180,7 @@ struct FastqDeaconRiboSubcommand: AsyncParsableCommand {
                     )
                     invocations.append(record)
                     guard record.exitCode == 0 else {
-                        throw CLIError.conversionFailed(reason: "Deacon rRNA filter failed: \(record.stderr)")
+                        throw Self.toolFailure(step: "The ribosomal RNA filter", tool: "Deacon", stderr: record.stderr)
                     }
                 }
             }
@@ -522,5 +526,32 @@ extension FastqDeaconRiboSubcommand {
         throw ValidationError(OutputOptions.folderHoldsWords(
             first.deletingLastPathComponent().path, items: held.map(\.lastPathComponent), replaceFlag: nil
         ))
+    }
+}
+
+extension FastqDeaconRiboSubcommand {
+    /// The failure of a step whose tool stopped, for this command and `fastq scrub-human` (FASTQ-SCRUB-RIBO-STDERR-WORDS).
+    /// The tool's whole standard error used to be the words, which for a Java tool is a command line and a stack trace.
+    /// The words say which step stopped and quote the one line of the message that says why, as `fastq interleave` does
+    /// since lane W4-5. The last lines of the message go to standard error ahead of them, which an app run keeps in its log.
+    static func toolFailure(step: String, tool: String, stderr: String) -> CLIError {
+        // A stack frame carries no message, and the lines before the frames are the message.
+        let lines = stderr.split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty && !$0.hasPrefix("at ") }
+        if lines.count > 1 {
+            let tail = lines.suffix(20).map { String($0.prefix(400)) }.joined(separator: "\n")
+            FileHandle.standardError.write(Data("\(tool) said, last lines:\n\(tail)\n".utf8))
+        }
+        var words = "\(step) stopped before it finished."
+        // The root cause ends a chain that starts "Caused by:" (Deacon). Else the line that starts "Error:", else the line
+        // after the one that names a Java exception, else the last line, which is the rule of `fastq interleave`.
+        let root = lines.contains("Caused by:") ? lines.last : nil
+        let errorLine = lines.first { $0.hasPrefix("Error:") }
+        let named = lines.firstIndex { $0.contains("Exception") }.flatMap { lines.indices.contains($0 + 1) ? lines[$0 + 1] : nil }
+        if let found = root ?? errorLine ?? named ?? lines.last {
+            words += " \(tool) said \"\(found.trimmingCharacters(in: CharacterSet(charactersIn: ". ")))\"."
+        }
+        return .conversionFailed(reason: words)
     }
 }

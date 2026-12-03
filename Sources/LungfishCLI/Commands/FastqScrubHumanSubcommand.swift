@@ -9,13 +9,13 @@ import LungfishIO
 import LungfishWorkflow
 import LungfishPortable
 
-private struct ScrubHumanProvenanceFile: Sendable {
+struct ScrubHumanProvenanceFile: Sendable {
     let url: URL
     let format: FileFormat?
     let role: FileRole
 }
 
-private struct ScrubHumanInvocationRecord: Sendable {
+struct ScrubHumanInvocationRecord: Sendable {
     let tool: NativeTool
     let argv: [String]
     let inputs: [ScrubHumanProvenanceFile]
@@ -98,7 +98,7 @@ struct FastqScrubHumanSubcommand: AsyncParsableCommand {
                 outputs: [.init(url: tmp, format: .fastq, role: .output)]
             ))
             guard pigzResult.isSuccess else {
-                throw CLIError.conversionFailed(reason: "Failed to decompress input for deacon: \(pigzResult.stderr)")
+                throw FastqDeaconRiboSubcommand.toolFailure(step: "Decompressing the input", tool: "pigz", stderr: pigzResult.stderr)
             }
             scrubInputURL = tmp
             decompressedInput = tmp
@@ -180,7 +180,7 @@ struct FastqScrubHumanSubcommand: AsyncParsableCommand {
                 outputs: [.init(url: outputURL, format: .fastq, role: .output)]
             ))
             guard compressionResult.isSuccess else {
-                throw CLIError.conversionFailed(reason: "Compression after deacon failed: \(compressionResult.stderr)")
+                throw FastqDeaconRiboSubcommand.toolFailure(step: "Compressing the output", tool: "pigz", stderr: compressionResult.stderr)
             }
         }
 
@@ -388,7 +388,8 @@ extension FastqScrubHumanSubcommand {
     }
 }
 
-private extension FastqScrubHumanSubcommand {
+// The steps are internal so that a test can run each with a stand-in for the tool (FASTQ-SCRUB-RIBO-STDERR-WORDS).
+extension FastqScrubHumanSubcommand {
     static func deinterleaveFASTQ(
         inputFASTQ: URL,
         outputR1: URL,
@@ -413,7 +414,9 @@ private extension FastqScrubHumanSubcommand {
             ]
         )
         guard result.isSuccess else {
-            throw CLIError.conversionFailed(reason: "reformat.sh deinterleave failed: \(result.stderr)")
+            throw FastqDeaconRiboSubcommand.toolFailure(
+                step: "Splitting the interleaved reads into R1 and R2", tool: "BBTools reformat", stderr: result.stderr
+            )
         }
         return record
     }
@@ -445,7 +448,9 @@ private extension FastqScrubHumanSubcommand {
             outputs: [.init(url: outputFASTQ, format: .fastq, role: .output)]
         )
         guard result.isSuccess else {
-            throw CLIError.conversionFailed(reason: "reformat.sh interleave failed: \(result.stderr)")
+            throw FastqDeaconRiboSubcommand.toolFailure(
+                step: "Joining the filtered mates into one file", tool: "BBTools reformat", stderr: result.stderr
+            )
         }
         return record
     }
@@ -481,7 +486,7 @@ private extension FastqScrubHumanSubcommand {
             outputs: [.init(url: outputFASTQ, format: .fastq, role: .output)]
         )
         guard result.isSuccess else {
-            throw CLIError.conversionFailed(reason: "deacon filter failed: \(result.stderr)")
+            throw FastqDeaconRiboSubcommand.toolFailure(step: "The human read filter", tool: "Deacon", stderr: result.stderr)
         }
         return record
     }
@@ -525,7 +530,7 @@ private extension FastqScrubHumanSubcommand {
             ]
         )
         guard result.isSuccess else {
-            throw CLIError.conversionFailed(reason: "deacon filter failed: \(result.stderr)")
+            throw FastqDeaconRiboSubcommand.toolFailure(step: "The human read filter", tool: "Deacon", stderr: result.stderr)
         }
         return record
     }
