@@ -253,7 +253,7 @@ final class ReadPairingRefusalTests: XCTestCase {
             XCTAssertEqual(
                 reason,
                 "Paired FASTQ mates are out of step at record 2: s_R1.fastq.gz has 'p2/1' but s_R2.fastq.gz has 'q2/2'. "
-                    + "The two files do not list the same fragments in the same order, so nothing was written."
+                    + "The two files do not list the same fragments in the same order, so nothing was written. Check that both files are the reads of one sample and one run, or import the pair again."
             )
         }
         XCTAssertFalse(FileManager.default.fileExists(atPath: directory.path), "the staging folder is removed")

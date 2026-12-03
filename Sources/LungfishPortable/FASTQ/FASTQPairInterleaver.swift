@@ -31,13 +31,29 @@ public enum FASTQPairInterleaver {
                 if r1File == r2File {
                     return "\(r1File) cannot be split by position at pair \(recordNumber): '\(r1Name)' is followed by '\(r2Name)', which is not its mate. The file holds reads without a mate beside its pairs, and nothing was kept. Run it as single reads, or split it by read name with `lungfish-cli fastq deinterleave --unpaired`."
                 }
-                return "Paired FASTQ mates are out of step at record \(recordNumber): \(r1File) has '\(r1Name)' but \(r2File) has '\(r2Name)'. The two files do not list the same fragments in the same order, so nothing was written."
+                return "Paired FASTQ mates are out of step at record \(recordNumber): \(r1File) has '\(r1Name)' but \(r2File) has '\(r2Name)'. The two files do not list the same fragments in the same order, so nothing was written. Check that both files are the reads of one sample and one run, or import the pair again."
             case .recordCountMismatch(let expected, let actual):
                 return "Paired import integrity check failed: expected \(expected) interleaved reads (R1 + R2) but the output holds \(actual). Nothing was imported."
             case .unreadableInput(let file, let reason):
                 return "Cannot read \(file): \(reason)"
             }
         }
+    }
+}
+
+extension FASTQPairInterleaver.InterleaveError {
+
+    /// The refusal of two files whose records are out of step at `recordNumber`. Each file is named by its file name,
+    /// and by its full path when the two share one name in two folders, since two equal names read as one file that
+    /// cannot be split by position (FASTQ-PAIR-SAME-FILE-NAME-WORDS).
+    package static func outOfStep(recordNumber: Int, r1: URL, r1Name: String, r2: URL, r2Name: String) -> Self {
+        let twoFoldersOneName = r1.lastPathComponent == r2.lastPathComponent
+            && r1.standardizedFileURL.path != r2.standardizedFileURL.path
+        return .mateNameMismatch(
+            recordNumber: recordNumber,
+            r1File: twoFoldersOneName ? r1.path : r1.lastPathComponent, r1Name: r1Name,
+            r2File: twoFoldersOneName ? r2.path : r2.lastPathComponent, r2Name: r2Name
+        )
     }
 }
 
@@ -233,11 +249,7 @@ extension FASTQPairInterleaver {
                 pairedByPosition += 1
                 if firstPairedByPosition == nil { firstPairedByPosition = [name1, name2] }
             case .notMates:
-                throw InterleaveError.mateNameMismatch(
-                    recordNumber: recordNumber,
-                    r1File: r1.lastPathComponent, r1Name: name1,
-                    r2File: r2.lastPathComponent, r2Name: name2
-                )
+                throw InterleaveError.outOfStep(recordNumber: recordNumber, r1: r1, r1Name: name1, r2: r2, r2Name: name2)
             }
             try output.write(record1)
             try output.write(record2)
@@ -381,11 +393,7 @@ extension FASTQPairInterleaver {
                 let name1 = headerText(record1[0])
                 let name2 = headerText(record2[0])
                 guard FASTQReadLayoutClassifier.areMates(name1, name2) else {
-                    throw InterleaveError.mateNameMismatch(
-                        recordNumber: r1Count,
-                        r1File: r1.lastPathComponent, r1Name: name1,
-                        r2File: r2.lastPathComponent, r2Name: name2
-                    )
+                    throw InterleaveError.outOfStep(recordNumber: r1Count, r1: r1, r1Name: name1, r2: r2, r2Name: name2)
                 }
             }
             try onPair(record1, record2)
@@ -585,11 +593,7 @@ extension FASTQPairInterleaver {
             let name1 = headerText(record1[0])
             let name2 = headerText(record2[0])
             if recordedMates(name1, name2) != .mates {
-                throw InterleaveError.mateNameMismatch(
-                    recordNumber: recordNumber,
-                    r1File: r1.lastPathComponent, r1Name: name1,
-                    r2File: r2.lastPathComponent, r2Name: name2
-                )
+                throw InterleaveError.outOfStep(recordNumber: recordNumber, r1: r1, r1Name: name1, r2: r2, r2Name: name2)
             }
         }.r1Records
     }

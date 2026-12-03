@@ -40,7 +40,7 @@ final class LoosePairIngestAndRiboRoutesTests: XCTestCase {
 
     /// The interleaver's words, which `fastq ingest` and `debug fastq-ingest` keep (BIO-ROUTES-3 D1).
     static let ingestCutWords = "Validation failed:\n  - Paired FASTQ mates do not match: S_R1.fastq has 200 reads but S_R2.fastq has 120. Nothing was imported."
-    static let ingestOutOfStepWords = "Validation failed:\n  - Paired FASTQ mates are out of step at record 2: S_R1.fastq has 'frag2/1' but S_R2.fastq has 'frag3/2'. The two files do not list the same fragments in the same order, so nothing was written."
+    static let ingestOutOfStepWords = "Validation failed:\n  - Paired FASTQ mates are out of step at record 2: S_R1.fastq has 'frag2/1' but S_R2.fastq has 'frag3/2'. The two files do not list the same fragments in the same order, so nothing was written. Check that both files are the reads of one sample and one run, or import the pair again."
     /// The run words B1 and B2, which the routes that run a tool on a pair give (`LooseMatePairCheck.refusal`).
     static let runCutWords = "Validation failed:\n  - Paired FASTQ mates do not match. S_R1.fastq has 200 reads, but S_R2.fastq has 120. Nothing ran. Check that both files are complete or run each as single reads."
     static let runOutOfStepWords = "Validation failed:\n  - Paired FASTQ mates are out of step at read 2. S_R1.fastq has 'frag2/1', but S_R2.fastq has 'frag3/2'. Nothing ran. Check that both files are from the same run and neither was sorted or subsampled on its own, or run each file as single reads."

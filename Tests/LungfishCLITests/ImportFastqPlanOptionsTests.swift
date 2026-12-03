@@ -145,7 +145,7 @@ final class ImportFastqPlanOptionsTests: XCTestCase {
         XCTAssertEqual(
             message,
             "Paired FASTQ mates are out of step at record 3: S3_R1.fastq has 'SRR0000001.3 3 length=10' but S3_R2.fastq has "
-                + "'SRR0000001.4 4 length=10'. The two files do not list the same fragments in the same order, so nothing was written."
+                + "'SRR0000001.4 4 length=10'. The two files do not list the same fragments in the same order, so nothing was written. Check that both files are the reads of one sample and one run, or import the pair again."
         )
     }
 

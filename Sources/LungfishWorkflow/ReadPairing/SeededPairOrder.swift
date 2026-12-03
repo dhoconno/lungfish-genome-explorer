@@ -275,9 +275,8 @@ public enum SeededPairOrder {
                         let name1 = FASTQPairInterleaver.headerText(record1[0])
                         let name2 = FASTQPairInterleaver.headerText(record2[0])
                         guard FASTQPairInterleaver.recordedMates(name1, name2) == .mates else {
-                            throw FASTQPairInterleaver.InterleaveError.mateNameMismatch(
-                                recordNumber: count1, r1File: r1.lastPathComponent, r1Name: name1,
-                                r2File: r2.lastPathComponent, r2Name: name2
+                            throw FASTQPairInterleaver.InterleaveError.outOfStep(
+                                recordNumber: count1, r1: r1, r1Name: name1, r2: r2, r2Name: name2
                             )
                         }
                         try body(joined(record1), joined(record2))

@@ -43,7 +43,7 @@ final class RecipeImportMateCheckTests: XCTestCase {
     }
 
     static let cutWords = "Paired FASTQ mates do not match: S_R1.fastq has 200 reads but S_R2.fastq has 120. Nothing was imported."
-    static let outOfStepWords = "Paired FASTQ mates are out of step at record 2: S_R1.fastq has 'frag2/1' but S_R2.fastq has 'frag3/2'. The two files do not list the same fragments in the same order, so nothing was written."
+    static let outOfStepWords = "Paired FASTQ mates are out of step at record 2: S_R1.fastq has 'frag2/1' but S_R2.fastq has 'frag3/2'. The two files do not list the same fragments in the same order, so nothing was written. Check that both files are the reads of one sample and one run, or import the pair again."
 
     func testA200ReadR1WithA120ReadR2IsRefusedBeforeEveryRecipe() async throws {
         let r1 = try writeMates("S_R1.fastq", names: (1...200).map { "frag\($0)/1" })
@@ -87,7 +87,7 @@ final class RecipeImportMateCheckTests: XCTestCase {
     /// The words of the interleaver for two files out of step at record `record`, as an import throws them.
     static func outOfStepAtRecord(_ record: Int, r1Name: String, r2Name: String) -> String {
         "Paired FASTQ mates are out of step at record \(record): S_R1.fastq has '\(r1Name)' but S_R2.fastq has '\(r2Name)'. "
-            + "The two files do not list the same fragments in the same order, so nothing was written."
+            + "The two files do not list the same fragments in the same order, so nothing was written. Check that both files are the reads of one sample and one run, or import the pair again."
     }
 
     /// The same words at record 1.

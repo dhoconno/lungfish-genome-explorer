@@ -96,7 +96,7 @@ final class RunPlanMateCheckTests: XCTestCase {
         XCTAssertEqual(
             record.reason,
             "Paired FASTQ mates are out of step at record 2: pair2_R1.fastq has 'SRR0000001.2 2 length=10' but pair2_R2.fastq has "
-                + "'SRR0000001.1 1 length=10'. The two files do not list the same fragments in the same order, so nothing was written.")
+                + "'SRR0000001.1 1 length=10'. The two files do not list the same fragments in the same order, so nothing was written. Check that both files are the reads of one sample and one run, or import the pair again.")
         XCTAssertEqual(record.steps.count, 0)
         XCTAssertEqual(fixture.exists("logs/recipe.ran"), false, "the recipe ran on an RNA-seq frame the check refuses")
     }
@@ -144,7 +144,7 @@ final class RunPlanMateCheckTests: XCTestCase {
         XCTAssertEqual(
             record.reason,
             "Paired FASTQ mates are out of step at record 2: R1.fastq has 'SRR0000001.2 2 length=10' but R2.fastq has "
-                + "'SRR0000001.1 1 length=10'. The two files do not list the same fragments in the same order, so nothing was written.")
+                + "'SRR0000001.1 1 length=10'. The two files do not list the same fragments in the same order, so nothing was written. Check that both files are the reads of one sample and one run, or import the pair again.")
         XCTAssertEqual(record.steps.count, 0)
         XCTAssertEqual(fixture.exists("logs/recipe.ran"), false, "the recipe ran on a plan of three inputs the check refuses")
     }
@@ -191,7 +191,7 @@ final class RunPlanMateCheckTests: XCTestCase {
         XCTAssertEqual(
             record.reason,
             "Paired FASTQ mates are out of step at record 2: S_R1.fastq has 'SRR0000001.2 2 length=10' but S_R2.fastq has "
-                + "'SRR0000001.1 1 length=10'. The two files do not list the same fragments in the same order, so nothing was written.")
+                + "'SRR0000001.1 1 length=10'. The two files do not list the same fragments in the same order, so nothing was written. Check that both files are the reads of one sample and one run, or import the pair again.")
         XCTAssertEqual(record.steps.count, 0)
         XCTAssertEqual(fixture.exists("logs/recipe.ran"), false, "the recipe ran on a pair the check refuses")
     }
