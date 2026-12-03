@@ -165,8 +165,11 @@ package enum NFCoreLaunchStaging {
     ) throws -> URL {
         var name = sanitized(url.lastPathComponent)
         if usedNames.contains(name.lowercased()) {
-            let base = (name as NSString).deletingPathExtension
-            let ext = (name as NSString).pathExtension
+            // A compressed name keeps its inner extension whole, so x.fastq.gz repeats as x_2.fastq.gz, a name the
+            // schema's own path patterns accept, and not as x.fastq_2.gz (NFCORE-GZ-REPEAT-STAGES-BAD-NAME).
+            let stem = (name as NSString).pathExtension.lowercased() == "gz" ? (name as NSString).deletingPathExtension : name
+            let base = (stem as NSString).deletingPathExtension
+            let ext = String(name.dropFirst(base.count + 1))
             var index = 2
             repeat {
                 name = ext.isEmpty ? "\(base)_\(index)" : "\(base)_\(index).\(ext)"
