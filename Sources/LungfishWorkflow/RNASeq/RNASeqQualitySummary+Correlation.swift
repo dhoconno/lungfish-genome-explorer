@@ -17,7 +17,7 @@ public struct RNASeqSampleCorrelation: Equatable, Sendable {
     /// What the gene filter does to each r (RNASEQ-QUALITY-CORRELATION-GENE-FILTER): the genes kept come from every
     /// sample of the result, so the r of two samples moves with the other samples.
     public static let filterRule = "The genes kept depend on every sample of the result, "
-        + "so the r of two samples changes when the result holds other samples"
+        + "so the r of two samples can change when the result holds other samples"
 
     public var name: String
     public var countTable: String
