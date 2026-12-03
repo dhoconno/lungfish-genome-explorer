@@ -448,9 +448,15 @@ public final class DemultiplexingPipeline: @unchecked Sendable {
 
         // Both mates of each fragment follow the fragment's call (A9, D6).
         var mateCalls: DemultiplexMateCalls?
+        var floorNull: (url: URL, reads: Int)?
         if placesMates {
             progress(0.79, "Placing both mates of each fragment by the fragment's barcode...")
-            mateCalls = try placeMates(of: inputFASTQ, in: demuxOutputDir, config: config)
+            // The floor's null leaves out each fragment with a mate the check set aside (DEMUX-FLOOR-NULL-PAIRED-SET-ASIDE).
+            let null: (cutadaptUnassigned: URL, output: URL)? = offsetShift?.cutadaptUnassigned
+                .map { ($0, workDir.appendingPathComponent("floor-null.fastq")) }
+            let calls = try placeMates(of: inputFASTQ, in: demuxOutputDir, config: config, null: null)
+            mateCalls = calls.summary
+            floorNull = null.map { ($0.output, calls.nullReads) }
             if !isVirtualMode {
                 try gzipPlainDemuxOutputs(in: demuxOutputDir)
             }
@@ -903,8 +909,8 @@ public final class DemultiplexingPipeline: @unchecked Sendable {
         let chanceFloor = try await requireBarcodesAboveChance(
             config: config, adapterFASTA: adapterConfig.adapterFASTA,
             counts: Dictionary(barcodeResults.map { ($0.barcodeID, $0.readCount) }, uniquingKeysWith: +),
-            readsSearched: assignedReadCount + unassignedReadCount, unassigned: unassignedReadCount, paired: placesMates,
-            unassignedReadsURL: placesMates ? unassignedReadsURL : offsetShift?.cutadaptUnassigned ?? unassignedReadsURL,
+            readsSearched: assignedReadCount + unassignedReadCount, unassigned: floorNull?.reads ?? unassignedReadCount, paired: placesMates,
+            unassignedReadsURL: placesMates ? floorNull?.url ?? unassignedReadsURL : offsetShift?.cutadaptUnassigned ?? unassignedReadsURL,
             secondaryForm: adapterConfig.secondaryForm
         )
         if config.unassignedDisposition != .keep { bundleResults.filter(\.isUnassigned).forEach { try? fm.removeItem(at: $0.bundleURL) } }

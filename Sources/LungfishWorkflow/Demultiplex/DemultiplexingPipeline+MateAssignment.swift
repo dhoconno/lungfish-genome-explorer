@@ -41,13 +41,21 @@ extension DemultiplexingPipeline {
     /// either orientation has an output per orientation, read as its
     /// sample's (review A S3).
     func placeMates(of inputFASTQ: URL, in outputDirectory: URL, config: DemultiplexConfig) throws -> DemultiplexMateCalls {
+        try placeMates(of: inputFASTQ, in: outputDirectory, config: config, null: nil).summary
+    }
+
+    /// ``placeMates(of:in:config:)``, which with `null` also writes the chance floor's null (DemultiplexMatePass/null).
+    func placeMates(
+        of inputFASTQ: URL, in outputDirectory: URL, config: DemultiplexConfig, null: (cutadaptUnassigned: URL, output: URL)?
+    ) throws -> DemultiplexMateCallCounter {
         let orientationOutputs = usesObservedCustomBarcodePairs(config)
         return try DemultiplexMatePass(
             inputFASTQ: inputFASTQ,
             outputDirectory: outputDirectory,
             unassignedName: "unassigned",
-            sampleOf: { [self] name in orientationOutputs ? canonicalAdapterName(name) : name }
-        ).run().summary
+            sampleOf: { [self] name in orientationOutputs ? canonicalAdapterName(name) : name },
+            null: null
+        ).run()
     }
 }
 
@@ -83,6 +91,10 @@ struct DemultiplexMatePass {
     /// two used to be joined one after the other first, so the pass found
     /// read 2 out of order and failed the run (review A S3).
     var sampleOf: (String) -> String = { $0 }
+    /// Cutadapt's own unassigned reads, when the check of placed reads set reads aside into Unassigned, and the file to
+    /// which the pass writes each unassigned record whose fragment has no set-aside mate. The chance floor measures its
+    /// null there, since a set-aside mate starts with a real barcode (DEMUX-FLOOR-NULL-PAIRED-SET-ASIDE, W8-1 4.4).
+    var null: (cutadaptUnassigned: URL, output: URL)?
 
     /// Places every fragment and returns how the mates were called.
     func run() throws -> DemultiplexMateCallCounter {
@@ -119,8 +131,16 @@ struct DemultiplexMatePass {
             try sinks[name]!.append(record, flushThreshold: flushThreshold)
             written += 1
         }
+        let ownUnassigned = try null.map { try OrderedOutputCursor(name: "cutadapt-unassigned", url: $0.cutadaptUnassigned) }
+        var nullSink = null.map { AppendingFASTQSink(url: $0.output) }
+        func writeNull(_ record: RawFASTQRecord) throws {
+            guard nullSink != nil else { return }
+            try nullSink!.append(record, flushThreshold: flushThreshold)
+            calls.countNullRead()
+        }
         func placeSingle(_ read: PlacedRead) throws {
             try write(read.output, to: read.outputName)
+            if read.outputName == unassignedName, !read.setAside { try writeNull(read.output) }
             calls.countSingleRead()
         }
         func placePair(_ first: PlacedRead, _ second: PlacedRead) throws {
@@ -131,6 +151,9 @@ struct DemultiplexMatePass {
                     try write(mate.output, to: target)
                 } else {
                     try write(mate.input, to: target)
+                }
+                if target == unassignedName, !first.setAside, !second.setAside {
+                    try writeNull(mate.outputName == unassignedName ? mate.output : mate.input)
                 }
             }
             calls.count(decision.outcome)
@@ -159,7 +182,11 @@ struct DemultiplexMatePass {
             if let next = cursor.head {
                 heads[Self.matchKey(next), default: []].append(index)
             }
-            let placed = PlacedRead(input: input, output: output, outputName: sampleOf(cursor.name))
+            var placed = PlacedRead(input: input, output: output, outputName: sampleOf(cursor.name))
+            // Cutadapt's own unassigned reads are Unassigned's in the same order, so any other read there was set aside.
+            if let ownUnassigned, cursor.name == unassignedName {
+                if ownUnassigned.head.map(Self.matchKey) == key { try ownUnassigned.advance() } else { placed.setAside = true }
+            }
             if let previous = pending,
                FASTQReadLayoutClassifier.areMates(previous.input.headerText, input.headerText) {
                 try placePair(previous, placed)
@@ -196,6 +223,10 @@ struct DemultiplexMatePass {
         }
         for cursor in cursors where sampleOf(cursor.name) != cursor.name {
             try fm.removeItem(at: cursor.url)
+        }
+        if let null {
+            try nullSink?.flush()
+            if !fm.fileExists(atPath: null.output.path) { fm.createFile(atPath: null.output.path, contents: nil) }
         }
         return calls
     }
@@ -261,6 +292,8 @@ private struct PlacedRead {
     let input: RawFASTQRecord
     let output: RawFASTQRecord
     let outputName: String
+    /// Whether the check of placed reads set the read aside into Unassigned.
+    var setAside = false
 }
 
 /// One FASTQ record's four lines, without their line ends.

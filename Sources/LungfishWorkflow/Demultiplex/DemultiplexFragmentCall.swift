@@ -55,6 +55,12 @@ struct DemultiplexMateCallCounter: Sendable {
     private(set) var matesDisagree = 0
     private(set) var neitherMateCalled = 0
     private(set) var singleReads = 0
+    /// The unassigned records the mate pass wrote to the chance floor's null, when it was given one.
+    private(set) var nullReads = 0
+
+    mutating func countNullRead() {
+        nullReads += 1
+    }
 
     mutating func count(_ outcome: DemultiplexFragmentCall.Outcome) {
         pairs += 1
