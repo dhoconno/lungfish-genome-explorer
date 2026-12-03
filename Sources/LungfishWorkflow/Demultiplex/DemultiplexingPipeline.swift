@@ -1725,7 +1725,17 @@ extension DemultiplexingPipeline {
             options: [.skipsHiddenFiles]
         ).filter { $0.pathExtension == "fastq" }
 
+        // A cancel acts between files, and a cancel or a failure takes the plain temporaries and any part-written gzip
+        // with it (DEMUX-PLAIN-OUTPUTS-DISK-AND-NO-CANCEL).
+        var finished = false
+        defer {
+            for url in fastqURLs where !finished {
+                try? fm.removeItem(at: url)
+                try? fm.removeItem(atPath: url.path + ".gz.tmp")
+            }
+        }
         for fastqURL in fastqURLs {
+            try Task.checkCancellation()
             guard fileSize(fastqURL) > 0 else {
                 try? fm.removeItem(at: fastqURL)
                 continue
@@ -1762,6 +1772,7 @@ extension DemultiplexingPipeline {
             try fm.moveItem(at: tempGzipURL, to: gzipURL)
             try fm.removeItem(at: fastqURL)
         }
+        finished = true
     }
 
     private func appendFileContents(from sourceURL: URL, to destinationURL: URL) throws {
