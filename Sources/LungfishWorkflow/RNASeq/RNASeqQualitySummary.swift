@@ -187,7 +187,13 @@ extension RNASeqQualitySummary {
             }
             return result
         } catch let error as RNASeqResultError {
-            throw RNASeqQualityRefusal.unreadable(name: label, words: error.localizedDescription)
+            // The app and the CLI show these words as they are, so the step goes after them, as the result view puts it.
+            var words = error.localizedDescription
+            if let step = error.recoverySuggestion {
+                if let last = words.last, !".!?".contains(last) { words += "." }
+                words += " " + step
+            }
+            throw RNASeqQualityRefusal.unreadable(name: label, words: words)
         }
     }
 
