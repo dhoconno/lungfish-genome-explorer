@@ -86,7 +86,7 @@ enum RNASeqQuantDefaults {
     static let polyGHelp = "With --trim: on passes --poly_g to Trim Galore, off (the default) --no_poly_g"
     static let indexNote = "Lungfish counts on the reference set's own index and never builds one here. A set downloaded in Plugin Manager has its index at k 31 with the genome as decoys."
     static let noSetMessage = "Download a reference set in Plugin Manager to count these reads."
-    /// What stands where `noSetMessage` would, until the first read of the storage root ends.
+    /// What stands where `noSetMessage` would in the plan sheet, until its first read of the storage root ends.
     static let listingSetsMessage = "Reading the reference sets under the storage root."
 }
 
@@ -103,8 +103,6 @@ final class RNASeqQuantDialogModel {
     /// The result's name, which the request passes as `--name`.
     var name = RNASeqQuantRunRequest.defaultName
 
-    /// Whether a read of the storage root has ended, so the pane says nothing of "no set" before it has.
-    private(set) var setsListed = false
     /// The read of the last `refreshSets`, for a test to await. A later call cancels it, so the list keeps the newest read.
     @ObservationIgnored private(set) var setsRead: Task<Void, Never>?
 
@@ -116,7 +114,6 @@ final class RNASeqQuantDialogModel {
             let found = await RNASeqQuantReferenceSets.choicesOffMainActor(storageRoot: storageRoot)
             guard !Task.isCancelled, let self else { return }
             availableSets = found
-            setsListed = true
             if let referenceSetID, !found.contains(where: { $0.id == referenceSetID }) {
                 self.referenceSetID = nil
             }
@@ -214,9 +211,7 @@ private struct RNASeqQuantSettings: View {
                     .accessibilityIdentifier("rnaseq-quant-name")
             }
             group("Reference set") {
-                if model.availableSets.isEmpty, !model.setsListed {
-                    Text(RNASeqQuantDefaults.listingSetsMessage).font(.body)
-                } else if model.availableSets.isEmpty {
+                if model.availableSets.isEmpty {
                     Text(RNASeqQuantDefaults.noSetMessage).font(.body)
                     Button("Download Reference Set\u{2026}") {
                         PluginManagerWindowController.show(tab: .databases)

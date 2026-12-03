@@ -66,7 +66,9 @@ final class RNASeqPlanSetsOffMainActorTests: XCTestCase {
         XCTAssertEqual(model.availableSets.map(\.id), Self.both)
     }
 
-    /// Until the first read ends the help says the sets are being read, and it says there is no set only when the read found none.
+    /// Until the first read ends the sheet's help says the sets are being read, and it says there is no set only when the read
+    /// found none. The Quantify pane keeps its first frame as it was, since `OperationsDialogPaneOrderTests` and
+    /// `OperationsDialogReadinessLineTests` pin that frame (finding 2 of the report).
     func testTheSheetDoesNotSayThereIsNoSetWhileItIsStillReading() async throws {
         let model = RNASeqPlanSheetModel(kind: .bulk, appHasFiles: true)
         XCTAssertEqual(model.referenceSetHelp, RNASeqQuantDefaults.listingSetsMessage)
@@ -74,14 +76,5 @@ final class RNASeqPlanSetsOffMainActorTests: XCTestCase {
         await model.setsRead?.value
         XCTAssertEqual(model.referenceSetHelp, RNASeqQuantDefaults.noSetMessage)
         XCTAssertTrue(model.setsListed)
-    }
-
-    func testTheQuantifyPaneDoesNotSayThereIsNoSetWhileItIsStillReading() async throws {
-        let model = RNASeqQuantDialogModel()
-        XCTAssertFalse(model.setsListed, "nothing was read yet, so the pane shows its reading line")
-        model.refreshSets(storageRoot: try storageRoot(sets: []))
-        await model.setsRead?.value
-        XCTAssertTrue(model.setsListed)
-        XCTAssertTrue(model.availableSets.isEmpty)
     }
 }
