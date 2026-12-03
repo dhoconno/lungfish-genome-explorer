@@ -92,6 +92,17 @@ extension WorkflowOperationDialogState {
         return name.lowercased().hasSuffix(suffix) ? name : name + suffix
     }
 
+    /// The writer's words for a result folder name that its sample-name rule would change, and `nil` for a name that passes. The
+    /// rule is `RNASeqResultWriter.checkFolderName`, which the CLI reaches only after Run, so the footer gives the words first and
+    /// Run stays off until the name passes (RNASEQ-DIALOG-NAME-RULE-LATE).
+    static func rnaSeqResultNameWords(folder: String) -> String? {
+        let url = URL(fileURLWithPath: folder)
+        let stem = url.deletingPathExtension().lastPathComponent
+        let clean = SampleFolderNaming.sanitizedDirectoryName(for: stem)
+        guard clean != stem else { return nil }
+        return RNASeqResultWriterError.folderNameWouldChange(name: url.lastPathComponent, suggested: "\(clean).lungfishrnaseq").errorDescription
+    }
+
     var selectedToolIsRNASeq: Bool {
         switch selectedTool?.kind {
         case .rnaSeqExport, .rnaSeqPseudobulk, .rnaSeqCellMapImport: return true
@@ -154,6 +165,7 @@ extension WorkflowOperationDialogState {
             if rnaSeqPseudobulk.labelsURL == nil && rnaSeqPseudobulk.selection == nil { return "Choose a labels table." }
             if outputDirectoryURL == nil { return "Choose where the pseudobulk result goes." }
             if rnaSeqTrimmedOutputName.isEmpty { return "Enter a name for the pseudobulk result." }
+            if let words = Self.rnaSeqResultNameWords(folder: Self.pseudobulkFolderName(for: rnaSeqTrimmedOutputName)) { return words }
             // The CLI refuses an output folder that exists (`RNASeqPseudobulk.swift:65-67`), so the footer says so before Run (F-ready).
             // One `stat` on the main actor, where `readinessText` already checks the 12S metadata file.
             if let outputDirectoryURL {
@@ -168,6 +180,7 @@ extension WorkflowOperationDialogState {
             if rnaSeqCellMapImport.coordinateURLs.isEmpty { return "Choose a coordinates file." }
             if outputDirectoryURL == nil { return "Choose where the cell map goes." }
             if rnaSeqTrimmedOutputName.isEmpty { return "Enter a name for the cell map." }
+            if let words = Self.rnaSeqResultNameWords(folder: Self.pseudobulkFolderName(for: rnaSeqTrimmedOutputName)) { return words }
             return Self.rnaSeqReadyText
         default:
             return nil
