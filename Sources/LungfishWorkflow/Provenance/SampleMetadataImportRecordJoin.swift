@@ -63,7 +63,10 @@ package func joiningTheStandingRecord(
     guard let reading else { return run }
     let existing = reading.envelope
     var steps = run.steps
-    if let own = steps.indices.last, let previous = existing.steps.last { steps[own].dependsOn = [previous.id] }
+    if let own = steps.indices.last {
+        if let previous = existing.steps.last { steps[own].dependsOn = [previous.id] }
+        if steps[own].runtimeIdentity == nil { steps[own].runtimeIdentity = run.runtimeIdentity }
+    }
     return existing.with { copy in
         if reading.createdAtWasInvented { copy.createdAt = run.createdAt }
         copy.files = deduplicatedPreferringLast(existing.files + run.files)
