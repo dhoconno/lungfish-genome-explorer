@@ -1,0 +1,229 @@
+// VariantFilterChipCountTests.swift - Lane X3-3, rows HIGH-IMPACT-NO-WARM-CALLER (with VARIANT-HIGH-IMPACT-CHIP-OLD-DB)
+// and VARIANT-CALLED-TRACK-NO-CHIP-COUNTS
+// Copyright (c) 2026 Lungfish Contributors
+// SPDX-License-Identifier: MIT
+//
+// Two faults leave a filter chip of a variant track without its count while the filter itself finds the right rows.
+//
+// - HIGH-IMPACT-NO-WARM-CALLER (tsv:134, and tsv:461's chip). `warmHighImpactCache` and `warmSmartTokenCaches` have no
+//   caller in Sources, so a database that an earlier release built keeps its filter tables unready for good. A database
+//   stamped `member`, a database with an `Impact` key and no `_high_impact`, and a called track that lacks `_tok_dp10`
+//   all read `variant_info` and show no chip count. The viewer's open (`AnnotationSearchIndex.openVariantDatabases`)
+//   warms them off the main actor, once a database.
+// - VARIANT-CALLED-TRACK-NO-CHIP-COUNTS (tsv:370). A called track is imported with the ultra-low-memory profile and its
+//   INFO is materialized afterwards (`VariantDatabase+Import.swift`, `materializeVariantInfo`). The import ran with
+//   `skipVariantInfo`, so it built no `_tok_dp10`, `_tok_rare`, `_tok_clinvar` or `_high_impact`, and the materialization
+//   built none either. It builds them as the VCF import does.
+//
+// Fixture. DP 20, 5, 30, 8 (two at or above 10), AF 0.001, 0.2, 0.005, 0.4 (two below 0.01), CLNSIG Pathogenic, Benign,
+// Likely_pathogenic, Benign (two pathogenic), and the key `Impact` in mixed case with HIGH, LOW, HIGH, MODERATE.
+
+import XCTest
+import SQLite3
+import LungfishTestSupport
+@testable import LungfishCore
+@testable import LungfishIO
+@testable import LungfishApp
+@testable import LungfishOperations
+
+@MainActor
+final class VariantFilterChipCountTests: XCTestCase {
+
+    private nonisolated(unsafe) var directory: URL!
+
+    override func setUp() {
+        super.setUp()
+        directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("variant-filter-chip-count-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+
+    override func tearDown() {
+        if let directory {
+            try? FileManager.default.removeItem(at: directory)
+        }
+        super.tearDown()
+    }
+
+    // MARK: - Fixture
+
+    private static let vcf = """
+        ##fileformat=VCFv4.2
+        ##contig=<ID=chr1,length=1000>
+        ##INFO=<ID=DP,Number=1,Type=Integer,Description="Depth">
+        ##INFO=<ID=AF,Number=1,Type=Float,Description="Allele frequency">
+        ##INFO=<ID=CLNSIG,Number=1,Type=String,Description="ClinVar significance">
+        ##INFO=<ID=Impact,Number=1,Type=String,Description="Impact of the variant">
+        #CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO
+        chr1\t100\trs100\tA\tG\t40\tPASS\tDP=20;AF=0.001;CLNSIG=Pathogenic;Impact=HIGH
+        chr1\t200\trs200\tC\tT\t40\tPASS\tDP=5;AF=0.2;CLNSIG=Benign;Impact=LOW
+        chr1\t300\trs300\tG\tA\t40\tPASS\tDP=30;AF=0.005;CLNSIG=Likely_pathogenic;Impact=HIGH
+        chr1\t400\trs400\tT\tC\t40\tPASS\tDP=8;AF=0.4;CLNSIG=Benign;Impact=MODERATE
+
+        """
+
+    /// The chips that read a token table, each with the count the fixture gives it.
+    private static let chipCounts: [(token: SmartToken, count: Int)] = [
+        (.depthGE10, 2), (.rareVariant, 2), (.clinvarPathogenic, 2), (.highImpact, 2),
+    ]
+
+    private static let olderTables = ["_tok_dp10", "_tok_rare", "_tok_clinvar", "_high_impact", "_tok_bio_hi"]
+
+    // MARK: - VARIANT-CALLED-TRACK-NO-CHIP-COUNTS
+
+    /// A called track holds the token tables a VCF import of the same file holds, so its chips count.
+    func testACalledTrackBuildsTheTokenTablesAVCFImportBuilds() throws {
+        let called = try VariantDatabase(url: try importDatabase(Self.vcf, name: "called", called: true))
+        let imported = try VariantDatabase(url: try importDatabase(Self.vcf, name: "imported", called: false))
+        for (token, count) in Self.chipCounts {
+            XCTAssertEqual(imported.tokenCacheState[token.rawValue]?.count, count, "VCF import, \(token.rawValue)")
+            XCTAssertEqual(called.tokenCacheState[token.rawValue]?.count, count, "called track, \(token.rawValue)")
+        }
+        XCTAssertEqual(
+            called.tokenCacheState["highImpactBiological"]?.count, imported.tokenCacheState["highImpactBiological"]?.count,
+            "called track, the biological High Impact table")
+        XCTAssertEqual(
+            Set(called.tokenCacheState.filter { $0.value.ready }.keys), Set(imported.tokenCacheState.filter { $0.value.ready }.keys),
+            "the called track holds the same ready tables as the import")
+    }
+
+    /// The tables serve the same rows the filters found without them.
+    func testTheTablesOfACalledTrackServeTheRowsTheFilterFound() throws {
+        let called = try VariantDatabase(url: try importDatabase(Self.vcf, name: "called-rows", called: true))
+        let depth = [VariantDatabase.InfoFilter(key: "DP", op: .gte, value: "10")]
+        XCTAssertEqual(called.queryForTable(infoFilters: depth, activeTokens: ["depthGE10"]).map { $0.position + 1 }.sorted(), [100, 300])
+    }
+
+    func testTheChipsOfABundleWithACalledTrackShowTheirCounts() throws {
+        let dbURL = try importDatabase(Self.vcf, name: "called-chips", called: true)
+        let drawer = makeDrawer(index: openIndex(databaseURL: dbURL))
+        for (token, count) in Self.chipCounts {
+            XCTAssertEqual(drawer.smartTokenCounts[token.rawValue], count, "the \(token.label) chip of a called track")
+        }
+    }
+
+    // MARK: - HIGH-IMPACT-NO-WARM-CALLER and VARIANT-HIGH-IMPACT-CHIP-OLD-DB
+
+    /// An Impact-only database that an earlier release imported holds no `_high_impact`. The viewer's open builds it,
+    /// and the High Impact chip then counts.
+    func testOpeningAnImpactOnlyDatabaseBuiltBeforeTheCaseFixWarmsItsHighImpactTable() async throws {
+        let dbURL = try importDatabase(Self.vcf, name: "impact-only", called: false)
+        try execute(dbURL, "DROP TABLE IF EXISTS _high_impact; DROP TABLE IF EXISTS _tok_bio_hi")
+        try execute(dbURL, "DELETE FROM db_metadata WHERE key = 'high_impact_match'")
+        let index = openIndex(databaseURL: dbURL)
+        let database = try XCTUnwrap(index.variantDatabaseHandles.first?.db)
+        XCTAssertFalse(database.highImpactCacheReady, "the older file opens with no High Impact table")
+
+        await waitUntil { database.highImpactCacheReady }
+        XCTAssertTrue(database.highImpactCacheReady, "the viewer's open warmed _high_impact")
+        XCTAssertEqual(database.tokenCacheState["highImpact"]?.count, 2, "_high_impact holds the two HIGH variants")
+        XCTAssertEqual(try value(dbURL, "SELECT value FROM db_metadata WHERE key = 'high_impact_match'"), "member-nocase")
+
+        let drawer = makeDrawer(index: index)
+        XCTAssertEqual(drawer.smartTokenCounts[SmartToken.highImpact.rawValue], 2, "the High Impact chip counts the two variants")
+    }
+
+    /// A database stamped `member` keeps both High Impact tables unready until a writable handle replaces them.
+    func testOpeningADatabaseStampedByTheEarlierMatchReplacesItsHighImpactTables() async throws {
+        let dbURL = try importDatabase(Self.vcf, name: "earlier-stamp", called: false)
+        try execute(dbURL, "DROP TABLE IF EXISTS _high_impact; DROP TABLE IF EXISTS _tok_bio_hi")
+        try execute(
+            dbURL,
+            "CREATE TABLE _high_impact AS SELECT DISTINCT variant_id FROM variant_info "
+                + "WHERE key IN ('IMPACT','impact','ANN_IMPACT','CSQ_IMPACT') AND instr(',' || value || ',', ',HIGH,') > 0")
+        try execute(dbURL, "INSERT OR REPLACE INTO db_metadata VALUES ('high_impact_match', 'member')")
+        let index = openIndex(databaseURL: dbURL)
+        let database = try XCTUnwrap(index.variantDatabaseHandles.first?.db)
+        XCTAssertFalse(database.highImpactCacheReady, "the earlier stamp keeps the table unready at the open")
+
+        await waitUntil { database.highImpactCacheReady }
+        XCTAssertTrue(database.highImpactCacheReady, "the viewer's open replaced _high_impact")
+        XCTAssertEqual(database.tokenCacheState["highImpact"]?.count, 2, "the rebuilt table holds the two HIGH variants")
+        XCTAssertEqual(try value(dbURL, "SELECT value FROM db_metadata WHERE key = 'high_impact_match'"), "member-nocase")
+    }
+
+    /// A called track that an earlier release made holds none of the four tables. The viewer's open builds them, so its
+    /// chips count from the next display.
+    func testOpeningACalledTrackFromBeforeTheFixWarmsItsSmartTokenTables() async throws {
+        let dbURL = try importDatabase(Self.vcf, name: "older-called", called: true)
+        for table in Self.olderTables { try execute(dbURL, "DROP TABLE IF EXISTS \(table)") }
+        try execute(dbURL, "DELETE FROM db_metadata WHERE key = 'high_impact_match'")
+        let index = openIndex(databaseURL: dbURL)
+        let database = try XCTUnwrap(index.variantDatabaseHandles.first?.db)
+        XCTAssertNil(database.tokenCacheState["depthGE10"], "the older track opens with no DP >= 10 table")
+
+        await waitUntil { Self.chipCounts.allSatisfy { database.tokenCacheState[$0.token.rawValue]?.ready == true } }
+        let drawer = makeDrawer(index: index)
+        for (token, count) in Self.chipCounts {
+            XCTAssertEqual(drawer.smartTokenCounts[token.rawValue], count, "the \(token.label) chip after the warm")
+        }
+    }
+
+    // MARK: - Helpers
+
+    /// A database imported as a VCF import does, or as a called track is: the ultra-low-memory profile and then the
+    /// INFO materialization (`ImportCommand+VCFModes.swift`, `VCFBundleVariantImport.swift`).
+    private func importDatabase(_ vcf: String, name: String, called: Bool) throws -> URL {
+        let vcfURL = directory.appendingPathComponent("\(name).vcf")
+        try vcf.write(to: vcfURL, atomically: true, encoding: .utf8)
+        let dbURL = directory.appendingPathComponent("\(name).db")
+        if called {
+            _ = try VariantDatabase.createFromVCF(
+                vcfURL: vcfURL, outputURL: dbURL, parseGenotypes: false, sourceFile: nil,
+                progressHandler: nil, shouldCancel: nil, importProfile: .ultraLowMemory
+            )
+            _ = try VariantDatabase.materializeVariantInfo(existingDBURL: dbURL)
+        } else {
+            _ = try VariantDatabase.createFromVCF(vcfURL: vcfURL, outputURL: dbURL)
+        }
+        return dbURL
+    }
+
+    /// The viewer's open of a bundle in `directory` whose one variant track is the database given.
+    private func openIndex(databaseURL: URL) -> AnnotationSearchIndex {
+        let track = VariantTrackInfo(
+            id: "track", name: "track", path: "track.bcf", indexPath: "track.bcf.csi",
+            databasePath: databaseURL.lastPathComponent
+        )
+        let manifest = BundleManifest(
+            formatVersion: "1.0",
+            name: "One track",
+            identifier: "test.x3-3.chip-counts",
+            source: SourceInfo(organism: "Test", assembly: "test"),
+            genome: GenomeInfo(path: "seq.fa.gz", indexPath: "seq.fa.gz.fai", totalLength: 1_000, chromosomes: []),
+            variants: [track]
+        )
+        let index = AnnotationSearchIndex()
+        index.buildIndex(bundle: ReferenceBundle(url: directory, manifest: manifest), chromosomes: [])
+        return index
+    }
+
+    private func makeDrawer(index: AnnotationSearchIndex) -> AnnotationTableDrawerView {
+        let drawer = AnnotationTableDrawerView(frame: NSRect(x: 0, y: 0, width: 800, height: 200))
+        drawer.setSearchIndex(index)
+        return drawer
+    }
+
+    private func execute(_ dbURL: URL, _ sql: String) throws {
+        var handle: OpaquePointer?
+        defer { sqlite3_close(handle) }
+        guard sqlite3_open_v2(dbURL.path, &handle, SQLITE_OPEN_READWRITE, nil) == SQLITE_OK else {
+            throw NSError(domain: "VariantFilterChipCountTests", code: 1, userInfo: [NSLocalizedDescriptionKey: sql])
+        }
+        XCTAssertEqual(sqlite3_exec(handle, sql, nil, nil, nil), SQLITE_OK, sql)
+    }
+
+    private func value(_ dbURL: URL, _ query: String) throws -> String? {
+        var handle: OpaquePointer?
+        defer { sqlite3_close(handle) }
+        guard sqlite3_open_v2(dbURL.path, &handle, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else {
+            throw NSError(domain: "VariantFilterChipCountTests", code: 2, userInfo: [NSLocalizedDescriptionKey: query])
+        }
+        var statement: OpaquePointer?
+        defer { sqlite3_finalize(statement) }
+        guard sqlite3_prepare_v2(handle, query, -1, &statement, nil) == SQLITE_OK,
+              sqlite3_step(statement) == SQLITE_ROW,
+              let text = sqlite3_column_text(statement, 0) else { return nil }
+        return String(cString: text)
+    }
+}
