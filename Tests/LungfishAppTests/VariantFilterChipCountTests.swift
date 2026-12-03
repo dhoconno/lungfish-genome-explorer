@@ -156,6 +156,107 @@ final class VariantFilterChipCountTests: XCTestCase {
         XCTAssertEqual(positions([chip, typed]), [100], "the typed ANN_IMPACT filter still applies")
     }
 
+    // MARK: - X3-3 re-review B1, SF1 and SF2
+
+    private static let twoKeyVCF = """
+        ##fileformat=VCFv4.2
+        ##contig=<ID=chr1,length=1000>
+        ##INFO=<ID=AF,Number=1,Type=Float,Description="Allele frequency in the cohort">
+        ##INFO=<ID=gnomAD_AF,Number=1,Type=Float,Description="Allele frequency in gnomAD">
+        ##INFO=<ID=CLNSIG,Number=1,Type=String,Description="ClinVar significance">
+        ##INFO=<ID=CLNDN,Number=1,Type=String,Description="ClinVar disease name">
+        #CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO
+        chr1\t100\trs100\tA\tG\t40\tPASS\tAF=0.001;gnomAD_AF=0.5;CLNSIG=Pathogenic;CLNDN=not_provided
+        chr1\t200\trs200\tC\tT\t40\tPASS\tAF=0.001;gnomAD_AF=0.001;CLNSIG=Pathogenic;CLNDN=Pathogenic_disorder
+        chr1\t300\trs300\tG\tA\t40\tPASS\tAF=0.5;gnomAD_AF=0.001;CLNSIG=Benign;CLNDN=Pathogenic_disorder
+
+        """
+
+    /// The Rare chip's table holds one AF key, the first the file declares in a fixed order, here `AF`. A typed filter on
+    /// a second AF key ("rare in gnomAD too") still applies, and so does one on a second ClinVar key. That holds on a
+    /// current import, on a called track, and on an older database before and after the open's warm.
+    func testTheRareChipWithATypedGnomADFilterKeepsOnlyRowsThatPassBoth() throws {
+        typealias Filter = VariantDatabase.InfoFilter
+        let keys: Set<String> = ["AF", "gnomAD_AF", "CLNSIG", "CLNDN"]
+        func chipFilters(_ token: SmartToken) -> [Filter] {
+            token.filterEffects(infoKeys: keys).flatMap { effect -> [Filter] in
+                if case .infoFilters(let filters) = effect { return filters }
+                return []
+            }
+        }
+        let rareChip = chipFilters(.rareVariant)
+        let clinvarChip = chipFilters(.clinvarPathogenic)
+        XCTAssertEqual(rareChip.map(\.key), ["AF"], "the Rare chip takes the first AF key in its fixed order")
+        XCTAssertEqual(clinvarChip.map(\.key), ["CLNSIG"], "the ClinVar chip takes the first ClinVar key in its fixed order")
+        let cases: [(token: String, chip: [Filter], typed: Filter)] = [
+            ("rareVariant", rareChip, Filter(key: "gnomAD_AF", op: .lt, value: "0.01")),
+            ("clinvarPathogenic", clinvarChip, Filter(key: "CLNDN", op: .like, value: "athogenic")),
+        ]
+        func check(_ database: VariantDatabase, ready: Bool, _ label: String) {
+            for (token, chip, typed) in cases {
+                XCTAssertEqual(database.tokenCacheState[token]?.ready == true, ready, "\(label), \(token): the table")
+                let rows = { (filters: [Filter], tokens: Set<String>) in
+                    database.queryForTable(infoFilters: filters, activeTokens: tokens).map { $0.position + 1 }.sorted()
+                }
+                XCTAssertEqual(rows(chip, [token]), [100, 200], "\(label), \(token): the chip alone")
+                XCTAssertEqual(rows(chip + [typed], [token]), [200], "\(label), \(token): the chip and the typed \(typed.key) filter")
+                XCTAssertEqual(rows(chip + [typed], []), [200], "\(label), \(token): the same filters with no table")
+            }
+        }
+        for called in [false, true] {
+            let dbURL = try importDatabase(Self.twoKeyVCF, name: "two-keys-\(called)", called: called)
+            check(try VariantDatabase(url: dbURL), ready: true, "called \(called), as imported")
+            for table in Self.olderTables { try execute(dbURL, "DROP TABLE IF EXISTS \(table)") }
+            check(try VariantDatabase(url: dbURL), ready: false, "called \(called), older, before the warm")
+            let warm = try VariantDatabase(url: dbURL)
+            warm.warmSmartTokenCaches(availableInfoKeys: Set(warm.infoKeys().map(\.key)), persistent: false)
+            check(warm, ready: true, "called \(called), older, after the warm")
+        }
+    }
+
+    /// A cancelled warm, as after a close or a reopen, stops before its next table and builds none.
+    func testACancelledWarmBuildsNoTable() async throws {
+        let dbURL = try importDatabase(Self.vcf, name: "cancelled", called: false)
+        for table in Self.olderTables { try execute(dbURL, "DROP TABLE IF EXISTS \(table)") }
+        let database = try VariantDatabase(url: dbURL)
+        let task = Task.detached {
+            withUnsafeCurrentTask { $0?.cancel() }
+            _ = database.warmSmartTokenCaches(availableInfoKeys: Set(database.infoKeys().map(\.key)), persistent: false)
+        }
+        await task.value
+        XCTAssertNotEqual(database.tokenCacheState["depthGE10"]?.ready, true, "the cancelled warm built no DP table")
+        XCTAssertFalse(database.highImpactCacheReady, "the cancelled warm built no High Impact table")
+    }
+
+    /// A token build reads the file for at most its 5 s, and in the file's rollback-journal mode a read blocks a writer's
+    /// commit. A display-name save made during such a read waits for it to end and is kept. The test holds the read a
+    /// build holds on its own connection, because a build of this fixture ends at once.
+    func testADisplayNameSaveMadeWhileABuildReadsTheFileIsKept() throws {
+        let vcf = """
+            ##fileformat=VCFv4.2
+            ##contig=<ID=chr1,length=1000>
+            ##INFO=<ID=DP,Number=1,Type=Integer,Description="Depth">
+            ##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">
+            #CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS1
+            chr1\t100\trs100\tA\tG\t40\tPASS\tDP=20\tGT\t0/1
+
+            """
+        let dbURL = try importDatabase(vcf, name: "display-name", called: false)
+        var reader: OpaquePointer?
+        XCTAssertEqual(sqlite3_open_v2(dbURL.path, &reader, SQLITE_OPEN_READONLY | SQLITE_OPEN_FULLMUTEX, nil), SQLITE_OK)
+        XCTAssertEqual(sqlite3_exec(reader, "BEGIN; SELECT COUNT(*) FROM variants;", nil, nil, nil), SQLITE_OK)
+        nonisolated(unsafe) let heldReader = reader
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) {
+            sqlite3_exec(heldReader, "COMMIT", nil, nil, nil)
+            sqlite3_close(heldReader)
+        }
+        let database = try VariantDatabase(url: dbURL, readWrite: true)
+        database.setDisplayName(forSample: "S1", displayName: "Patient one")
+        XCTAssertEqual(
+            try value(dbURL, "SELECT display_name FROM samples WHERE name = 'S1'"), "Patient one",
+            "the save waited for the read to end and was kept")
+    }
+
     // MARK: - HIGH-IMPACT-NO-WARM-CALLER and VARIANT-HIGH-IMPACT-CHIP-OLD-DB
 
     /// An Impact-only database that an earlier release imported holds no `_high_impact`. The viewer's open builds it,
