@@ -108,10 +108,11 @@ enum RNASeqPlanWords {
     }
 
     /// The CLI's sentence after the plan of the introns preset (`RNASeqSoloPlanSubcommand+Write.swift`), in the app's terms. It
-    /// names the Import Center's single-cell card, which takes the same `<result folder>/solo`, and no command to run.
-    static let introsAdopt = "Adopting a Linux run reads Solo.out/Gene only, so it refuses the folder this plan returns. Read its "
-        + "Solo.out/GeneFull_Ex50pAS files from the folder, or keep the exon matrix Solo.out/Gene by choosing "
-        + "<result folder>/solo in the Import Center's Existing Single-cell Counts card."
+    /// names the Import Center's single-cell card, which takes the same `<result folder>/solo`, and no command to run. No step of
+    /// the app reads `Solo.out/GeneFull_Ex50pAS` (`SingleCellFolderReader` reads `Solo.out/Gene/filtered`), so it says so.
+    static let introsAdopt = "Adopting a Linux run reads Solo.out/Gene only, so it refuses the folder this plan returns. This app has "
+        + "no step that reads the Solo.out/GeneFull_Ex50pAS matrix this preset counts. To keep the exon matrix Solo.out/Gene "
+        + "instead, choose <result folder>/solo in the Import Center's Existing Single-cell Counts card."
 
     /// What a preset counts, in the words of its plan record. The introns preset approximates Cell Ranger 7's counting and
     /// is never called a match for it (prog:158, CR7-4).
@@ -162,7 +163,8 @@ final class RNASeqPlanSheetModel {
     /// pins the STAR index of its version, which an earlier run built on the Linux machine and left in the staging folder. A
     /// test holds one entry for each id of `chains`.
     static let chainWords: [String: String] = [
-        "salmon": "Counts the reads with salmon, on the salmon index this Mac published for the set.",
+        "salmon": "Counts the reads with salmon, on the salmon index this Mac published for the set. A set downloaded in Plugin "
+            + "Manager has that index.",
         "star-salmon": "Maps with STAR 2.7.11b, then counts STAR's transcriptome alignments with salmon." + starIndexWords("2.7.11b"),
         "star-salmon-errormodel": "The same as star-salmon, with salmon's --errorModel added." + starIndexWords("2.7.11b"),
         "star-2.7.11b-genecounts": "Counts genes with the GeneCounts of STAR 2.7.11b." + starIndexWords("2.7.11b"),
@@ -170,8 +172,12 @@ final class RNASeqPlanSheetModel {
         "star-2.7.11b-featurecounts": "Counts exons with featureCounts on the alignments of STAR 2.7.11b." + starIndexWords("2.7.11b"),
     ]
 
+    /// The app has no step that plans or records a STAR index, so the words say so and name the two steps of the command line,
+    /// which the refusal of a plan names too (`commandLineSteps`).
     private static func starIndexWords(_ version: String) -> String {
-        " It needs the STAR \(version) index of the set, which an earlier run built on the Linux machine and left in the staging folder."
+        " It needs the STAR \(version) index of the set, which an earlier run built on the Linux machine and left in the staging "
+            + "folder. This app has no step that makes it. Plan it with lungfish-cli rnaseq index-plan --star \(version), run that "
+            + "plan on the Linux machine, and record it with lungfish-cli rnaseq index-adopt."
     }
 
     /// The `--tenx-filter` values of `rnaseq solo-plan`.

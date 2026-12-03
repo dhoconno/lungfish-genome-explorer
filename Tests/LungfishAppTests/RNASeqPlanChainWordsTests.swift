@@ -37,7 +37,9 @@ final class RNASeqPlanChainWordsTests: XCTestCase {
             let fact = try XCTUnwrap(Self.facts[chain], chain)
             XCTAssertTrue(words.contains(fact.index), "\(chain) names its index: \(words)")
             XCTAssertTrue(words.contains(fact.counts), "\(chain) names what it counts with: \(words)")
-            XCTAssertFalse(words.contains("lungfish-cli"), "\(chain) sends no one to a terminal: \(words)")
+            // The app has a route to the salmon index and none to a STAR index, so only a STAR caption names the two command
+            // line steps (`RNASeqPlanCaptionRouteTests`, lane X9-7).
+            if chain == "salmon" { XCTAssertFalse(words.contains("lungfish-cli"), "\(chain) sends no one to a terminal: \(words)") }
             captions.append(words)
         }
         XCTAssertEqual(Set(captions).count, captions.count, "each chain has words of its own")
