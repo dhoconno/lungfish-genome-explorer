@@ -146,7 +146,8 @@ extension AnnotationDatabaseRecord {
         var fivePrimeIndex: Int?
         if intervals.count > 1,
            let text = qualifiers[GenBankReader.rawLocationQualifierKey]?.firstValue?.filter({ !$0.isWhitespace }),
-           let stored = try? GenBankReader.parseLocation(text, lineNumber: 0).0,
+           let stored = (try? GenBankReader.parseLocation(text, lineNumber: 0).0)
+               ?? (try? GenBankReader.parseLocation(text, lineNumber: 0, circularLength: intervals.map(\.end).max()).0),
            stored.sorted(by: { ($0.start, $0.end) < ($1.start, $1.end) }).map({ [$0.start, $0.end] })
                == intervals.map({ [$0.start, $0.end] }) {
             intervals = stored.map {
