@@ -116,4 +116,44 @@ final class ImportFastqLoosePairExitTests: XCTestCase {
         XCTAssertNil(status)
         XCTAssertEqual(bundles(), ["a.lungfishfastq"])
     }
+
+    // IMPORT-LOOSE-PAIR-COUNT-EXIT-64. A truncated R2 is a refused pair too. The sibling routes exit 3 for it
+    // (`LooseMatePairCheck`), and the default import exited 64 at the base because only names out of step counted.
+
+    /// R1 holds three reads and R2 two, which is `mateCountMismatch`. Red at the base, where the code is 64.
+    func testATruncatedR2IsARefusedInputAndExitsThree() async throws {
+        let folder = root.appendingPathComponent("reads", isDirectory: true)
+        try writePair("a", in: folder, r2Order: [1, 2])
+
+        let status = try await importStatus(of: folder)
+
+        XCTAssertEqual(status, 3)
+        XCTAssertEqual(bundles(), [], "a refused pair makes no bundle")
+    }
+
+    /// One pair of each kind is two refused pairs, so the run exits 3. Red at the base, where one of the two failed
+    /// samples counted and the code was 64.
+    func testARunWithOnePairOfEachKindOfRefusalExitsThree() async throws {
+        let folder = root.appendingPathComponent("reads", isDirectory: true)
+        try writePair("a", in: folder, r2Order: [1, 3, 2])
+        try writePair("b", in: folder, r2Order: [1, 2])
+
+        let status = try await importStatus(of: folder)
+
+        XCTAssertEqual(status, 3)
+        XCTAssertEqual(bundles(), [])
+    }
+
+    /// A truncated R2 beside a sample that failed for another reason keeps the failed-sample code. Green at the base
+    /// too, so the fix cannot take a real failure for a refusal.
+    func testATruncatedR2BesideAFailedSampleOfAnotherKindKeepsTheFailedSampleCode() async throws {
+        let folder = root.appendingPathComponent("reads", isDirectory: true)
+        try writePair("a", in: folder, r2Order: [1, 2])
+        try writeNotFASTQPair("c", in: folder)
+
+        let status = try await importStatus(of: folder)
+
+        XCTAssertEqual(status, 64)
+        XCTAssertEqual(bundles(), [])
+    }
 }
