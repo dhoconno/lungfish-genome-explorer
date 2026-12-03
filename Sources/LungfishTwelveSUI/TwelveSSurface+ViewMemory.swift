@@ -41,6 +41,10 @@ public struct TwelveSViewState: ViewMemoryState {
     /// account's defaults (VS A10). An older record without them decodes them as nil.
     var targetColumns: MetadataColumnLayoutMemory?
     var unresolvedColumns: MetadataColumnLayoutMemory?
+    /// The text of the Unresolved table's own filter field while it differs from the header's text, which both tables
+    /// follow otherwise. Nil is the header's text, so an older record decodes it as nil. It is a search text, as
+    /// `filterText` is (VS-RESET-DIM-12S-UNRESOLVED-FILTER).
+    var unresolvedFilterText: String?
 
     /// A selection the table part already found past its cap counts as past the store's cap, so the store drops it
     /// whole and the viewer says so (VS A9, word 4).
@@ -83,13 +87,15 @@ extension TwelveSSurface: ViewMemoryAdopting {
         var table = controller.targetTable.captureViewMemory()
         table.filterText = ""
         let columns = controller.targetTable.tableView.tableColumns
+        let ownFilter = controller.unresolvedTable.currentFilterText
         return TwelveSViewState(
             filterText: controller.displayState.filterText,
             samples: controller.samplePickerState?.captureViewMemory(allSampleIDs: controller.allSampleIDs),
             targetTable: table,
             columnWidths: Dictionary(columns.map { ($0.identifier.rawValue, Double($0.width)) }) { first, _ in first },
             targetColumns: controller.targetTable.metadataColumns.captureViewMemory(),
-            unresolvedColumns: controller.unresolvedTable.metadataColumns.captureViewMemory()
+            unresolvedColumns: controller.unresolvedTable.metadataColumns.captureViewMemory(),
+            unresolvedFilterText: ownFilter == controller.displayState.filterText ? nil : ownFilter
         )
     }
 
@@ -114,8 +120,10 @@ extension TwelveSSurface: ViewMemoryAdopting {
         }
         var display = controller.displayState
         display.filterText = dataChanged ? "" : state.filterText
-        if dataChanged, !state.filterText.isEmpty { lost.insert(.filters) }
+        if dataChanged, !state.filterText.isEmpty || state.unresolvedFilterText != nil { lost.insert(.filters) }
         controller.applyDisplayState(display)
+        // The header's text just replaced the Unresolved table's own, so a kept own text goes back after it.
+        if !dataChanged, let own = state.unresolvedFilterText { controller.unresolvedTable.setFilterText(own) }
         controller.rebuildSampleColumns()
         // The layouts before the widths, which then size each column the table holds.
         table.metadataColumns.applyKeptLayout(state.targetColumns)
