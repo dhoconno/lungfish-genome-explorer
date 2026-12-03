@@ -20,7 +20,7 @@ HELPER_MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(HELPER_MODULE)
 READ_ONLY = HELPER_MODULE.READ_ONLY_VARIABLE
 RATCHETS = ["concurrency-hatches", "durable-writes", "volume-portability", "path-helpers", "native-tool-runner-in-app",
-            "unchecked-operation-start", "source-text-assertions", "process-spawn", "file-size", "tool-identity",
+            "unchecked-operation-start", "unrouted-operation-begin", "source-text-assertions", "process-spawn", "file-size", "tool-identity",
             "provenance-writers", "portable-imports"]
 
 # A ratchet in the shape of the real ones. COUNT_FILE holds the current count. FAKE_RAISES makes --update write a

@@ -450,6 +450,7 @@ def test_installed_hook_lists_new_checks_before_the_gate(tmp_path):
     hook = (tmp_path / ".git" / "hooks" / "pre-push").read_text()
     names = [
         "unchecked-operation-start.sh",
+        "unrouted-operation-begin.sh",
         "shared-slider-control.sh",
         "features-yaml-entry-points.py",
         "compile-embedded-python.py",

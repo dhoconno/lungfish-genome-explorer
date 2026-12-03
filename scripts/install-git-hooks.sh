@@ -163,6 +163,12 @@ if ! python3 "$REPO_ROOT/scripts/ratchets/unchecked-operation-start.sh"; then
     exit 1
 fi
 
+echo "pre-push: checking the unrouted-operation-begin ratchet (use --no-verify to skip)..."
+if ! python3 "$REPO_ROOT/scripts/ratchets/unrouted-operation-begin.sh"; then
+    echo "pre-push: unrouted-operation-begin ratchet FAILED — push aborted. Pass routeContext: to OperationCenter.begin(...) so the row lists in its own project's Operations panel, or list the file in the script's ALLOWED with a reason, or use --no-verify." >&2
+    exit 1
+fi
+
 echo "pre-push: checking the shared-slider-control ratchet (use --no-verify to skip)..."
 if ! python3 "$REPO_ROOT/scripts/ratchets/shared-slider-control.sh"; then
     echo "pre-push: shared-slider-control ratchet FAILED — push aborted. Use NumericSliderField (LungfishKit) instead of a raw Slider, or use --no-verify." >&2
@@ -358,7 +364,7 @@ fi
 HOOK_EOF
 chmod +x "$PRE_PUSH_HOOK"
 echo "Installed pre-push hook at $PRE_PUSH_HOOK"
-echo "It refuses a push to main while a packaged candidate holds it (${LUNGFISH_MAIN_HOLD:-/Users/Shared/lungfish-release/MAIN-HOLD}). It runs the unchecked-operation-start, shared-slider-control, file-size, concurrency-hatches, durable-writes, volume-portability, source-text-assertions, cli-parity-gaps, process-spawn, portable-imports, provenance-writers, path-helpers, tool-identity and native-tool-runner-in-app ratchets, the features.yaml entry-point, embedded-Python compile, doc-path-references, working-memory-staleness, audit-tags, module-map-current, features-yaml-sources and duplicate-public-types checks, then scripts/full-suite-gate.sh --tier unit, before each push (bypass with: git push --no-verify)."
+echo "It refuses a push to main while a packaged candidate holds it (${LUNGFISH_MAIN_HOLD:-/Users/Shared/lungfish-release/MAIN-HOLD}). It runs the unchecked-operation-start, unrouted-operation-begin, shared-slider-control, file-size, concurrency-hatches, durable-writes, volume-portability, source-text-assertions, cli-parity-gaps, process-spawn, portable-imports, provenance-writers, path-helpers, tool-identity and native-tool-runner-in-app ratchets, the features.yaml entry-point, embedded-Python compile, doc-path-references, working-memory-staleness, audit-tags, module-map-current, features-yaml-sources and duplicate-public-types checks, then scripts/full-suite-gate.sh --tier unit, before each push (bypass with: git push --no-verify)."
 
 cat > "$PRE_COMMIT_HOOK" << 'HOOK_EOF'
 #!/bin/bash
