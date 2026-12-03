@@ -183,15 +183,18 @@ extension AnnotationTableDrawerView {
     }
 
     /// Begins the export's row. Its end shows the base's words, "Exported N rows to <file>" on the drawer's label,
-    /// or "Could not export the table", with the leaf's message behind Show Details.
-    private func startAnnotationTableExport(invocation: ViewerExportInvocation, rowCount: Int) {
+    /// or "Could not export the table", with the leaf's message behind Show Details. `runner` runs the leaf, and a test
+    /// gives it a stand-in leaf, so the test reaches the hand-off of the left-out tracks with no save panel.
+    func startAnnotationTableExport(
+        invocation: ViewerExportInvocation, rowCount: Int, runner: CLIViewerExportRunner = CLIViewerExportRunner()
+    ) {
         let fileName = URL(fileURLWithPath: invocation.output).lastPathComponent
         // ANNOT-EXPORT-MISSING-TRACK. The annotations tab reads the index, which holds only the databases that opened,
         // so the words name each track whose database is missing or cannot be read.
         let leftOut = Self.tableExportLeftOut(tab: invocation.tab, indexLeftOut: searchIndex?.leftOutAnnotationTracks)
         let words = Self.tableExportCompletionWords(rowCount: rowCount, fileName: fileName, leftOut: leftOut)
         guard let begun = Self.beginAnnotationTableExportOperation(
-            invocation: invocation, rowCount: rowCount, leftOutTracks: leftOut,
+            invocation: invocation, rowCount: rowCount, leftOutTracks: leftOut, runner: runner,
             routeContext: OperationRouteContext.forWindow(window),
             onFailure: { [weak self] failure in
                 self?.presentScientificExportError(AnnotationTableExportLeafFailure(message: failure.message))
