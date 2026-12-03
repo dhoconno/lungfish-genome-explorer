@@ -18,11 +18,11 @@ final class OperationsPanelProjectScopePinTests: XCTestCase {
         var changes: [OperationCenter.Change] = []
     }
 
-    /// GH37-MIXED-LIST-PIN. The panel lists `OperationCenter.shared.items`
-    /// with no project filter (`OperationsPanelViewController.swift:102,207`)
-    /// and the app keeps one panel for every window (`AppDelegate.swift:151`),
-    /// so the panel opened from either project's window lists both projects' rows.
-    func testPanelFromEitherProjectWindowListsBothProjectsRows() {
+    /// GH37-PANEL-SCOPE, flipped from GH37-MIXED-LIST-PIN. Each project
+    /// window's panel lists its project's rows and the rows of no project
+    /// (an install), never another project's. The panel with no project lists
+    /// every row, as the one shared panel did.
+    func testEachProjectWindowsPanelListsItsOwnRowsAndAppWideRowsOnly() throws {
         let shared = OperationCenter.shared
         let routeA = OperationRouteContext(
             projectURL: URL(fileURLWithPath: "/tmp/gh37-pin/A.lungfish"), windowStateScopeID: UUID())
@@ -32,25 +32,34 @@ final class OperationsPanelProjectScopePinTests: XCTestCase {
                                cliCommand: nil, routeContext: routeA).rowID
         let idB = shared.begin(title: "GH37 pin row of project B", detail: "", operationType: .download,
                                cliCommand: nil, routeContext: routeB).rowID
+        let idInstall = shared.begin(title: "GH37 pin install row of no project", detail: "",
+                                     operationType: .download, cliCommand: nil).rowID
         defer {
             shared.clearItem(id: idA)
             shared.clearItem(id: idB)
+            shared.clearItem(id: idInstall)
         }
         let finishedAt = Date()
         shared.complete(id: idA, detail: "done", finishedAt: finishedAt)
         shared.complete(id: idB, detail: "done", finishedAt: finishedAt.addingTimeInterval(1))
+        shared.complete(id: idInstall, detail: "done", finishedAt: finishedAt.addingTimeInterval(2))
 
         let routes = Dictionary(uniqueKeysWithValues: shared.items.map { ($0.id, $0.routeContext) })
         XCTAssertEqual(routes[idA]??.projectURL, routeA.projectURL)
         XCTAssertEqual(routes[idB]??.projectURL, routeB.projectURL)
 
-        for window in ["the window of project A", "the window of project B"] {
-            let panel = OperationsPanelViewController()
-            _ = panel.view
-            XCTAssertEqual(
-                panel.numberOfRows(in: NSTableView()), shared.items.count,
-                "The panel opened from \(window) lists every row of every project")
-        }
+        let panelA = Set(try gh37PanelRowIDs(OperationsPanelScope(projectURL: routeA.projectURL)))
+        XCTAssertTrue(panelA.isSuperset(of: [idA, idInstall]), "A's panel lists A's row and the install row")
+        XCTAssertFalse(panelA.contains(idB), "A's panel never lists B's row")
+
+        let panelB = Set(try gh37PanelRowIDs(OperationsPanelScope(projectURL: routeB.projectURL)))
+        XCTAssertTrue(panelB.isSuperset(of: [idB, idInstall]), "B's panel lists B's row and the install row")
+        XCTAssertFalse(panelB.contains(idA), "B's panel never lists A's row")
+
+        let panelOfNoProject = try gh37PanelRowIDs(.allProjects)
+        XCTAssertTrue(Set(panelOfNoProject).isSuperset(of: [idA, idB, idInstall]),
+                      "The panel with no project lists all three rows")
+        XCTAssertEqual(panelOfNoProject.count, shared.items.count, "The panel with no project lists every row")
     }
 
     /// GH37-TRIM-PIN. `trimCompletedItemsIfNeeded` keeps 20 rows, running

@@ -1,0 +1,141 @@
+// OperationsPanelPerProjectTests.swift - GH37-2: one Operations panel per project window
+// Copyright (c) 2026 Lungfish Contributors
+// SPDX-License-Identifier: MIT
+
+import AppKit
+import XCTest
+@testable import LungfishApp
+@testable import LungfishKit
+
+/// The table of an Operations panel's view.
+@MainActor
+func gh37OperationsTable(in view: NSView) -> NSTableView? {
+    if let table = view as? NSTableView, table.accessibilityIdentifier() == "operations-table" { return table }
+    for subview in view.subviews {
+        if let table = gh37OperationsTable(in: subview) { return table }
+    }
+    return nil
+}
+
+/// The ids of the rows `panel` lists, in order, read through its selection. The selection is put back.
+@MainActor
+func gh37PanelRowIDs(_ panel: OperationsPanelViewController) throws -> [UUID] {
+    let table = try XCTUnwrap(gh37OperationsTable(in: panel.view))
+    let selection = table.selectedRowIndexes
+    defer { table.selectRowIndexes(selection, byExtendingSelection: false) }
+    return (0..<table.numberOfRows).compactMap { row in
+        table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        return panel.selectedItem?.id
+    }
+}
+
+/// The ids of the rows a new panel of `scope` lists.
+@MainActor
+func gh37PanelRowIDs(_ scope: OperationsPanelScope) throws -> [UUID] {
+    let controller = OperationsPanelController(scope: scope)
+    let panel = try XCTUnwrap(controller.window?.contentViewController as? OperationsPanelViewController)
+    return try gh37PanelRowIDs(panel)
+}
+
+@MainActor
+final class OperationsPanelPerProjectTests: XCTestCase {
+
+    private func makeProjectWindow(named name: String, in root: URL, delegate: AppDelegate) throws -> MainWindowController {
+        let session = ProjectSession()
+        _ = try session.createProject(at: root.appendingPathComponent("\(name).lungfish", isDirectory: true), name: name)
+        let controller = delegate.createAndShowMainWindow(projectSession: session)
+        controller.window?.setFrameAutosaveName("")
+        return controller
+    }
+
+    private func makeRoot() throws -> URL {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("OperationsPanelPerProjectTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
+        return root
+    }
+
+    /// Lets the panel take every change the center has sent: the panel reads them on the main queue.
+    private func drainMainQueue() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+    }
+
+    /// GH37-PANEL-SCOPE. Show Operations Panel from a project window shows that window's panel and makes it once. A second
+    /// project window gets a second panel, and closing a project window closes its panel.
+    func testShowOperationsPanelMakesOnePanelPerProjectWindowAndClosesItWithTheWindow() throws {
+        _ = NSApplication.shared
+        let delegate = makeAppDelegateWithTemporaryState()
+        let root = try makeRoot()
+        let windowA = try makeProjectWindow(named: "A", in: root, delegate: delegate)
+        let windowB = try makeProjectWindow(named: "B", in: root, delegate: delegate)
+
+        let fromA = delegate.operationsPanel(for: windowA, keyWindow: nil)
+        fromA.showWindow(nil)
+        addTeardownBlock { @MainActor in fromA.close() }
+        XCTAssertTrue(delegate.operationsPanel(for: windowA, keyWindow: nil) === fromA,
+                      "Show Operations Panel twice from A gives one window")
+        let fromB = delegate.operationsPanel(for: windowB, keyWindow: nil)
+        addTeardownBlock { @MainActor in fromB.close() }
+        XCTAssertFalse(fromA === fromB, "Show Operations Panel from B gives a second window")
+        XCTAssertEqual(fromA.scope.projectURL?.path, windowA.projectSession.projectURL?.standardizedFileURL.path)
+        XCTAssertEqual(fromB.scope.projectURL?.path, windowB.projectSession.projectURL?.standardizedFileURL.path)
+        XCTAssertTrue(delegate.operationsPanel(for: windowB, keyWindow: fromA.window) === fromA,
+                      "Show Operations Panel with A's panel in front keeps A's panel")
+        XCTAssertEqual(fromA.window?.title, "Operations")
+
+        XCTAssertTrue(fromA.window?.isVisible == true)
+        windowA.close()
+        XCTAssertFalse(fromA.window?.isVisible ?? false, "Closing A's project window closes A's panel")
+        XCTAssertNil(OperationsPanelRegistry.shared.panels[windowA.projectSession.windowStateScope.id],
+                     "A's panel is dropped with its window")
+        XCTAssertTrue(OperationsPanelRegistry.shared.panels[windowB.projectSession.windowStateScope.id] === fromB)
+    }
+
+    /// With no project window open, Show Operations Panel shows the one panel of every row, titled "Operations".
+    func testShowOperationsPanelWithNoProjectWindowShowsThePanelOfEveryRow() {
+        _ = NSApplication.shared
+        let delegate = makeAppDelegateWithTemporaryState()
+        let panel = delegate.operationsPanel(for: nil, keyWindow: nil)
+        XCTAssertTrue(panel === delegate.operationsPanelController)
+        XCTAssertTrue(delegate.operationsPanel(for: nil, keyWindow: nil) === panel)
+        XCTAssertNil(panel.scope.projectURL)
+        XCTAssertEqual(panel.window?.title, "Operations")
+    }
+
+    /// GH37-PANEL-SCOPE. A row of project B, inserted, updated and finished while A's panel is shown, moves no row of A's
+    /// panel and keeps its selection.
+    func testAnotherProjectsRowLeavesThePanelsRowCountAndSelection() async throws {
+        let shared = OperationCenter.shared
+        let urlA = URL(fileURLWithPath: "/tmp/gh37-panel/A.lungfish")
+        let urlB = URL(fileURLWithPath: "/tmp/gh37-panel/B.lungfish")
+        let idA = shared.begin(title: "GH37 row of project A", detail: "", operationType: .download, cliCommand: nil,
+                               routeContext: OperationRouteContext(projectURL: urlA, windowStateScopeID: nil)).rowID
+        shared.complete(id: idA, detail: "done", finishedAt: Date())
+        defer { shared.clearItem(id: idA) }
+
+        let controller = OperationsPanelController(scope: OperationsPanelScope(projectURL: urlA))
+        let panel = try XCTUnwrap(controller.window?.contentViewController as? OperationsPanelViewController)
+        let table = try XCTUnwrap(gh37OperationsTable(in: panel.view))
+        let rowA = try XCTUnwrap(try gh37PanelRowIDs(panel).firstIndex(of: idA))
+        table.selectRowIndexes(IndexSet(integer: rowA), byExtendingSelection: false)
+        let rowCount = table.numberOfRows
+
+        let idB = shared.begin(title: "GH37 row of project B", detail: "", operationType: .download, cliCommand: nil,
+                               routeContext: OperationRouteContext(projectURL: urlB, windowStateScopeID: nil)).rowID
+        defer { shared.clearItem(id: idB) }
+        await drainMainQueue()
+        XCTAssertEqual(table.numberOfRows, rowCount, "Inserting B's row leaves A's row count")
+        XCTAssertEqual(table.selectedRow, rowA, "Inserting B's row leaves A's selection")
+        XCTAssertEqual(panel.selectedItem?.id, idA)
+
+        _ = shared.update(id: idB, progress: 0.5, detail: "halfway")
+        shared.complete(id: idB, detail: "done", finishedAt: Date())
+        await drainMainQueue()
+        XCTAssertEqual(table.numberOfRows, rowCount, "Updating and finishing B's row leaves A's row count")
+        XCTAssertEqual(panel.selectedItem?.id, idA, "Updating and finishing B's row leaves A's selection")
+        XCTAssertFalse(try gh37PanelRowIDs(panel).contains(idB))
+    }
+}
