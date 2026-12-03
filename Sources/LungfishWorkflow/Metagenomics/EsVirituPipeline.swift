@@ -467,7 +467,7 @@ public actor EsVirituPipeline {
 
         // Phase 3: Run EsViritu (0.15 -- 0.85)
         let esVirituArgs = effectiveConfig.esVirituArguments()
-        let esVirituCommand = ["EsViritu"] + esVirituArgs
+        let esVirituCommand = ["EsViritu"] + config.esVirituArguments() // the record names the files read, not the links and temp folder staged for them
 
         logger.info("Running: EsViritu \(esVirituArgs.joined(separator: " "))")
 

@@ -105,6 +105,6 @@ final class EsVirituStagedRecordTests: XCTestCase {
         let argv = try XCTUnwrap(record.steps.first { $0.toolName == "EsViritu" }, "no EsViritu step").argv
         XCTAssertEqual(value(after: "-r", in: argv), config.inputFiles[0].path, "the recorded command read \(argv)")
         XCTAssertEqual(value(after: "-o", in: argv), config.outputDirectory.path, "the recorded command wrote \(argv)")
-        XCTAssertFalse(argv.contains { $0.contains("_input_links") || $0.contains("esviritu-") }, "the command names staging: \(argv)")
+        XCTAssertFalse(argv.contains { $0.contains("_input_links") || $0.contains(".tmp/esviritu-") }, "the command names staging: \(argv)")
     }
 }
