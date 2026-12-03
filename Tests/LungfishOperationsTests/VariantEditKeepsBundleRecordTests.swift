@@ -155,4 +155,43 @@ final class VariantEditKeepsBundleRecordTests: XCTestCase {
         XCTAssertEqual(record.steps.count, 3, "the root's step and one step for each deletion")
         XCTAssertEqual(record.steps.last?.dependsOn, first.steps.last.map { [$0.id] }, "the second deletion follows the first")
     }
+
+    // MARK: - Row 2, VariantSampleMetadataMutationService
+
+    // Editing a sample's metadata, as the Inspector's metadata import does for each sample, or deleting a metadata column,
+    // wrote the edit's own record over the root in the same way.
+
+    private func metadataTarget(of fixture: VariantEditFixture) -> VariantSampleMetadataImportTarget {
+        VariantSampleMetadataImportTarget(databaseURL: fixture.databaseURL, trackName: "trackA")
+    }
+
+    func testASampleMetadataEditJoinsTheExtractionRecordAsItsLastStep() throws {
+        let fixture = try VariantEditFixture.make(in: root)
+        let standing = extractionRecord(of: fixture)
+        try ProvenanceWriter().write(standing, to: fixture.bundleURL)
+
+        let result = try VariantSampleMetadataMutationService().updateSampleMetadata(
+            sampleName: "SAMPLE_A", metadata: ["cohort": "treated"], bundleURL: fixture.bundleURL,
+            targets: [metadataTarget(of: fixture)]
+        )
+
+        XCTAssertEqual(result.totalUpdated, 1)
+        let record = try recordOf(fixture.bundleURL)
+        assertJoined(record, onto: standing, editWords: ["variant-sample-metadata", "edit"])
+        XCTAssertEqual(AffectedResults.kind(of: record), .sequenceExtractionBundle, "the Inspector still names the extraction kind")
+    }
+
+    func testDeletingAMetadataColumnJoinsTheBundleCreateRecordAsItsLastStep() throws {
+        let fixture = try VariantEditFixture.make(in: root)
+        let standing = bundleCreateRecord(of: fixture)
+        try ProvenanceWriter().write(standing, to: fixture.bundleURL)
+        let rows = [VariantSampleMetadataMutationRow(name: "SAMPLE_A", sourceFile: "reference.vcf", metadata: ["cohort": "treated"])]
+
+        let result = try VariantSampleMetadataMutationService().deleteMetadataField(
+            fieldName: "cohort", sampleRows: rows, bundleURL: fixture.bundleURL, targets: [metadataTarget(of: fixture)]
+        )
+
+        XCTAssertEqual(result.totalUpdated, 1)
+        assertJoined(try recordOf(fixture.bundleURL), onto: standing, editWords: ["variant-sample-metadata", "delete-field"])
+    }
 }
