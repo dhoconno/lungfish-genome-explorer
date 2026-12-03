@@ -300,25 +300,26 @@ final class ExecutorPlanBatchWriterTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: target.path), [])
     }
 
-    /// The sample sanitizer names the folders of a batch (ARCH 4). `S 1` and `S_1` take `S_1` and `S_1-2`, the plan keeps
-    /// each sample's own name, and the DAG, the plan folders and the plan tars follow the folder names.
+    /// The sample sanitizer names the folders of a batch (ARCH 4). `S 1` and `T_1` take `S_1` and `T_1`, the plan keeps
+    /// each sample's own name, and the DAG, the plan folders and the plan tars follow the folder names. Two names that make
+    /// one bundle, such as `S 1` and `S_1`, are refused (`ExecutorPlanBatchSchemaTwoTests`, X6-4 review SF1).
     func testWritePlanNamesFoldersByTheSampleSanitizerAndKeepsTheSampleName() throws {
         let (request, recipeTemplate) = try bbtoolsTemplate()
-        let rows = [try row("S 1"), try row("S_1")]
+        let rows = [try row("S 1"), try row("T_1")]
         let folder = root.appendingPathComponent("batch", isDirectory: true)
         let batch = try ExecutorPlanBatchWriter.write(recipeTemplate, request: request, rows: rows, image: image,
                                                       layout: layout, into: folder)
-        XCTAssertEqual(batch.samples, ["S_1", "S_1-2"])
+        XCTAssertEqual(batch.samples, ["S_1", "T_1"])
         let dag = try String(contentsOf: folder.appendingPathComponent("run.dag"), encoding: .utf8)
         XCTAssertEqual(dag.split(separator: "\n").map(String.init).filter { $0.hasPrefix("JOB ") },
-                       ["JOB S_1 sample.sub", "JOB S_1-2 sample.sub"])
-        for (name, sampleName) in [("S_1", "S 1"), ("S_1-2", "S_1")] {
+                       ["JOB S_1 sample.sub", "JOB T_1 sample.sub"])
+        for (name, sampleName) in [("S_1", "S 1"), ("T_1", "T_1")] {
             let plan = try ExecutionPlan.decode(Data(contentsOf: folder.appendingPathComponent("\(name)/plan.json")))
             XCTAssertEqual(plan.sample.sampleName, sampleName, name)
         }
-        XCTAssertEqual(batch.planTars.map(\.sample), ["S_1", "S_1-2"])
-        XCTAssertEqual(batch.planTars.map(\.relativePath), ["S_1/plan.tar", "S_1-2/plan.tar"])
-        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("S_1-2/plan.tar").path))
+        XCTAssertEqual(batch.planTars.map(\.sample), ["S_1", "T_1"])
+        XCTAssertEqual(batch.planTars.map(\.relativePath), ["S_1/plan.tar", "T_1/plan.tar"])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("T_1/plan.tar").path))
     }
 
     /// The sanitizer keeps a `.`, which a DAG node name cannot hold, so the writer refuses the sample with the sample to
