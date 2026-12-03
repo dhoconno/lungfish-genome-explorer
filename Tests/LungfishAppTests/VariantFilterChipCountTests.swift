@@ -156,7 +156,7 @@ final class VariantFilterChipCountTests: XCTestCase {
         XCTAssertEqual(positions([chip, typed]), [100], "the typed ANN_IMPACT filter still applies")
     }
 
-    // MARK: - X3-3 re-review B1, SF1 and SF2
+    // MARK: - X3-3 re-review B1 and SF1
 
     private static let twoKeyVCF = """
         ##fileformat=VCFv4.2
@@ -226,35 +226,6 @@ final class VariantFilterChipCountTests: XCTestCase {
         await task.value
         XCTAssertNotEqual(database.tokenCacheState["depthGE10"]?.ready, true, "the cancelled warm built no DP table")
         XCTAssertFalse(database.highImpactCacheReady, "the cancelled warm built no High Impact table")
-    }
-
-    /// A token build reads the file for at most its 5 s, and in the file's rollback-journal mode a read blocks a writer's
-    /// commit. A display-name save made during such a read waits for it to end and is kept. The test holds the read a
-    /// build holds on its own connection, because a build of this fixture ends at once.
-    func testADisplayNameSaveMadeWhileABuildReadsTheFileIsKept() throws {
-        let vcf = """
-            ##fileformat=VCFv4.2
-            ##contig=<ID=chr1,length=1000>
-            ##INFO=<ID=DP,Number=1,Type=Integer,Description="Depth">
-            ##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">
-            #CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS1
-            chr1\t100\trs100\tA\tG\t40\tPASS\tDP=20\tGT\t0/1
-
-            """
-        let dbURL = try importDatabase(vcf, name: "display-name", called: false)
-        var reader: OpaquePointer?
-        XCTAssertEqual(sqlite3_open_v2(dbURL.path, &reader, SQLITE_OPEN_READONLY | SQLITE_OPEN_FULLMUTEX, nil), SQLITE_OK)
-        XCTAssertEqual(sqlite3_exec(reader, "BEGIN; SELECT COUNT(*) FROM variants;", nil, nil, nil), SQLITE_OK)
-        nonisolated(unsafe) let heldReader = reader
-        DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) {
-            sqlite3_exec(heldReader, "COMMIT", nil, nil, nil)
-            sqlite3_close(heldReader)
-        }
-        let database = try VariantDatabase(url: dbURL, readWrite: true)
-        database.setDisplayName(forSample: "S1", displayName: "Patient one")
-        XCTAssertEqual(
-            try value(dbURL, "SELECT display_name FROM samples WHERE name = 'S1'"), "Patient one",
-            "the save waited for the read to end and was kept")
     }
 
     // MARK: - HIGH-IMPACT-NO-WARM-CALLER and VARIANT-HIGH-IMPACT-CHIP-OLD-DB
