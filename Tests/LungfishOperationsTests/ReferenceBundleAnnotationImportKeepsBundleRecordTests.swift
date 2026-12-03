@@ -102,6 +102,8 @@ final class ReferenceBundleAnnotationImportKeepsBundleRecordTests: XCTestCase {
             "the extraction step and the import's own step"
         )
         XCTAssertEqual(record.steps.last?.dependsOn, [standing.steps[0].id], "the import follows the last step of the record")
+        XCTAssertNotNil(record.steps.last?.runtimeIdentity, "the import step names the build that ran it, not the bundle's")
+        XCTAssertNotEqual(record.steps.last?.runtimeIdentity?.appVersion, oldBuild, "the import ran in this build")
         XCTAssertTrue(record.outputs.contains { $0.path.hasSuffix("genome/sequence.fa") }, "the earlier output stays")
         XCTAssertTrue(record.outputs.contains { $0.path.hasSuffix("annotations/genes.db") }, "the track's file joins the outputs")
         XCTAssertEqual(AffectedResults.kind(of: record), .sequenceExtractionBundle, "the Inspector still names the extraction kind")
