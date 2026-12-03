@@ -186,6 +186,23 @@ extension AffectedResults {
         let kinds = narrowerKinds(of: envelope, beside: kind).union([kind])
         return rows.filter {
             !kinds.isDisjoint(with: $0.kinds) && $0.mayHold(build: builds.lowerBound) && $0.mayHold(build: builds.upperBound)
+                && !isRuledOut($0, by: envelope)
+        }
+    }
+
+    /// The id of the row of a single-end Viral Recon run (VIRALRECON-SE-ADAPTER-ROW-ON-PAIRED-RESULTS).
+    static let singleEndAdapterRowID = "VIRALRECON-SE-ADAPTER-GUESS"
+
+    /// Whether `envelope` shows that `row` does not apply to its result, so the row stays off it. VIRALRECON-SE-ADAPTER-GUESS
+    /// begins "A single-end Viral Recon run", and a record whose `readPairing` lists samples, none of which ran single-end, was
+    /// paired only (`ViralReconReadPairingDecision.provenanceValue`, its `handling` key). A record with no such list, as the
+    /// oldest builds wrote, or with a sample entry that cannot be read keeps the row, whose words say "If this run used single-end reads".
+    static func isRuledOut(_ row: AffectedResultRow, by envelope: ProvenanceEnvelope) -> Bool {
+        guard row.backlogID == singleEndAdapterRowID,
+              case .array(let samples)? = envelope.options.explicit["readPairing"], !samples.isEmpty else { return false }
+        return !samples.contains { sample in
+            guard case .dictionary(let fields) = sample, case .string(let handling)? = fields["handling"] else { return true }
+            return handling == FASTQReadLayoutHandling.asSingle.rawValue
         }
     }
 
