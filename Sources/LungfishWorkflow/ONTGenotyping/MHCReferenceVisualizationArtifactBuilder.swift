@@ -140,7 +140,8 @@ struct MHCReferenceVisualizationArtifactBuilder {
             return $0.rawReferenceID < $1.rawReferenceID
         }
 
-        let formatter = GenBankWriter(url: URL(fileURLWithPath: "/dev/null"))
+        // A stored LOCUS date keeps the old layout, so MHC reference files keep their bytes (D6).
+        let formatter = GenBankWriter(url: URL(fileURLWithPath: "/dev/null"), ncbiLocusColumns: false)
         var records: [ONTMHCReferenceVisualizationRecord] = []
         records.reserveCapacity(orderedRequests.count)
 
