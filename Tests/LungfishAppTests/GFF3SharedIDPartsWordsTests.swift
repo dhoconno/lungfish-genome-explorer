@@ -164,4 +164,44 @@ final class GFF3SharedIDPartsWordsTests: XCTestCase {
         XCTAssertEqual(report.whatHappened, cds("sequence is only part of it."))
         XCTAssertEqual(report.nextStep, "\(join) extract it again.")
     }
+
+    /// GFF3-SHARED-ID-REIMPORT-CLEARS-UNPROVEN. The words tell a person to import the GFF3 again, so the import has to clear
+    /// them. The old track gives the words. The same bundle with its database made by the current importer from a GFF3 that
+    /// shares IDs (a CDS `cds1` and an mRNA `rna1` on three lines each, and a lone CDS `cds3`) gives none for any row it
+    /// makes, on every route.
+    func testAGFF3WithSharedIDsImportedAgainGivesNoWordsForAnyRow() async throws {
+        let bundle = try makeBundle()
+        XCTAssertNotNil(
+            GTFPartsNotJoined.words(for: row("CDS", 100, 200, "ID=cds1;Name=geneA"), in: bundle, route: .extraction),
+            "the old track gives the words, so a nil below is an answer and not a miss"
+        )
+
+        let c = chromosome
+        let lines = [
+            "##gff-version 3",
+            "\(c)\ttest\tCDS\t100\t200\t.\t+\t0\tID=cds1;Name=geneA", "\(c)\ttest\tCDS\t300\t400\t.\t+\t0\tID=cds1;Name=geneA",
+            "\(c)\ttest\tCDS\t500\t600\t.\t+\t0\tID=cds1;Name=geneA", "\(c)\ttest\tmRNA\t50\t200\t.\t+\t.\tID=rna1;Name=geneA",
+            "\(c)\ttest\tmRNA\t300\t400\t.\t+\t.\tID=rna1;Name=geneA", "\(c)\ttest\tmRNA\t500\t700\t.\t+\t.\tID=rna1;Name=geneA",
+            "\(c)\ttest\tCDS\t900\t1000\t.\t+\t0\tID=cds3;Name=geneB",
+        ]
+        let source = scratch.appendingPathComponent("shared-ids.gff3")
+        try (lines.joined(separator: "\n") + "\n").write(to: source, atomically: true, encoding: .utf8)
+        let database = bundle.url.appendingPathComponent("annotations/genes.db")
+        try FileManager.default.removeItem(at: database)
+        _ = try await AnnotationDatabase.createFromGFF3(gffURL: source, outputURL: database)
+
+        let rows = try AnnotationDatabase(url: database)
+            .queryByRegion(chromosome: chromosome, start: 0, end: 2_000, limit: 100).map { $0.toAnnotation() }
+        XCTAssertEqual(rows.filter { $0.type == .cds }.count, 2, "cds1 is one row and cds3 is one row")
+        XCTAssertEqual(rows.filter { $0.type == .mRNA }.count, 1, "the three lines of rna1 are one row")
+        XCTAssertEqual(rows.filter { $0.intervals.count == 3 }.count, 2, "cds1 and rna1 are each one row of three parts")
+        for annotation in rows {
+            for route in [GTFPartsNotJoined.Route.translation, .copy, .extraction] {
+                XCTAssertNil(
+                    GTFPartsNotJoined.words(for: annotation, in: bundle, route: route),
+                    "\(annotation.type) \(annotation.start)-\(annotation.end) on \(route)"
+                )
+            }
+        }
+    }
 }
