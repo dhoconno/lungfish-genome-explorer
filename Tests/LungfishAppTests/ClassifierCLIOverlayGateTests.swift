@@ -124,6 +124,93 @@ final class ClassifierCLIOverlayGateTests: XCTestCase {
         XCTAssertTrue(finished, "the cancelled run did not end")
     }
 
+    /// GH38 review SF2, the lane's decision 1 (no latch): once the viewport is back on the run's input, the next line shows
+    /// again, and nothing shows at the moment of return. A pin, since it holds at the lane head. If `ContentSelectionIdentity`
+    /// stopped comparing equal on return (it includes `windowID` and `resultID`), the overlay would never come back and every
+    /// other test here would stay green. The run is the one of the test above, which leaves for a reference and never returns.
+    func testALineAfterTheViewportReturnedToTheRunsInputShowsTheOverlayAgain() async throws {
+        let made = try ClassifierRouteFixtures.makeProject(in: root)
+        let configs = [kraken2Config(inputs: made.inputs)]
+        let launch = try XCTUnwrap(ClassifierCLIRouteLaunch.kraken2(configs: configs, projectURL: made.project))
+        let transcript = await ClassifierRouteFixtures.transcript(
+            of: StandInClassifierTool(tool: .kraken2, units: [("reads", .complete)], layout: .singleFolder),
+            project: made.project,
+            inputs: made.inputs,
+            arguments: launch.arguments
+        )
+        var rows = CLIClassifierRowEvents(tool: launch.tool, sampleIDs: launch.sampleIDs)
+        let decoder = CLIEventLineDecoder()
+        var collected: [(index: Int, words: String)] = []
+        for (index, line) in transcript.lines.enumerated() {
+            if let event = try decoder.decode(line: line), let words = rows.effects(of: event).overlay {
+                collected.append((index, words))
+            }
+        }
+        let overlays = collected
+        XCTAssertGreaterThanOrEqual(overlays.count, 3, "the captured run has too few overlay lines to play")
+        guard overlays.count >= 3 else { return }
+
+        let switched = root.appendingPathComponent("switched")
+        let cli = try standInCLI(
+            trap: "/bin/cat \"$LAST\"; exit 125",
+            body: """
+            /bin/cat "$HEAD"
+            while [ ! -f '\(switched.path)' ]; do /bin/sleep 0.05; done
+            /bin/cat "$LATER"
+            while :; do /bin/sleep 0.05; done
+            """,
+            files: [
+                "HEAD": Array(transcript.lines[...overlays[0].index]),
+                "LATER": Array(transcript.lines[(overlays[0].index + 1)...overlays[2].index]),
+                "LAST": [#"{"error":"Kraken2 was cancelled.","event":"failed","schemaVersion":2}"#],
+            ]
+        )
+        let (split, window) = makeSplit()
+        defer { close(window) }
+        let viewer: ViewerViewController = split.viewerController
+        // The viewport shows the run's input, and the same identity is the one the person returns to.
+        let input = split.contentSelectionIdentity(url: made.inputs[0], kind: "fastqBundle")
+        split.beginDisplayRequest(identity: input)
+        let delegate = makeAppDelegateWithTemporaryState()
+
+        let existing = Set(OperationCenter.shared.items.map(\.id))
+        delegate.runClassificationThroughCLI(
+            configs: configs,
+            viewerController: viewer,
+            routeContext: OperationRouteContext(projectURL: made.project, windowStateScopeID: nil),
+            cliURLOverride: cli
+        )
+        let row = try XCTUnwrap(OperationCenter.shared.items.first { !existing.contains($0.id) })
+        rowIDs.append(row.id)
+
+        let shown = await waitUntil(timeout: .seconds(30)) {
+            !viewer.progressOverlay.isHidden && viewer.progressOverlay.message == overlays[0].words
+        }
+        XCTAssertTrue(shown, "the first line never reached the overlay while the viewport showed the run's input")
+
+        // A person selects a reference, and the first line's overlay goes by hand, as in the test above.
+        split.beginDisplayRequest(
+            identity: split.contentSelectionIdentity(
+                url: made.project.appendingPathComponent("Reference.lungfishref"),
+                kind: "referenceBundle"
+            )
+        )
+        viewer.hideProgress()
+        // Then back to the run's input. Nothing shows at the moment of return, and the next line shows again.
+        split.beginDisplayRequest(identity: input)
+        XCTAssertTrue(viewer.progressOverlay.isHidden, "nothing shows at the moment of return")
+        FileManager.default.createFile(atPath: switched.path, contents: nil)
+
+        let shownAgain = await waitUntil(timeout: .seconds(30)) {
+            !viewer.progressOverlay.isHidden && viewer.progressOverlay.message == overlays[2].words
+        }
+        XCTAssertTrue(shownAgain, "the line after the return never reached the overlay")
+
+        OperationCenter.shared.cancel(id: row.id)
+        let finished = await waitUntil(timeout: .seconds(30)) { self.item(row.id).map { !$0.state.isActive } ?? true }
+        XCTAssertTrue(finished, "the cancelled run did not end")
+    }
+
     // MARK: - Row 3, the TaxTriage cancel line
 
     /// Pin. A TaxTriage row that is cancelling reads `Cancelling...` on the overlay while the viewport still shows
