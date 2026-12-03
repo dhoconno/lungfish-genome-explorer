@@ -150,6 +150,12 @@ public struct ReferenceSourcePreparer: Sendable {
         guard !sequences.isEmpty else {
             throw ReferenceBundleImportError.noSequencesFound(sourceURL)
         }
+        // A record takes its sequence name from its LOCUS line and the record store keys on it. A repeat is refused here,
+        // before the FASTA or the store is written, in words that name it (GENBANK-REPEATED-LOCUS-SQL-WORDS).
+        var seenNames = Set<String>()
+        if let repeated = sequences.map(\.name).first(where: { !seenNames.insert($0).inserted }) {
+            throw GenBankRecordDatabase.Error.repeatedRecordName(repeated)
+        }
 
         let fastaOutput = tempDirectory.appendingPathComponent("input.fa")
         try FASTAWriter(url: fastaOutput).write(sequences)

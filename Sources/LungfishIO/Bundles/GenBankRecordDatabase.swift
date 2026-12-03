@@ -68,6 +68,8 @@ public final class GenBankRecordDatabase: @unchecked Sendable {
         case invalidSchema(String)
         case unsupportedSchemaVersion(found: Int, expected: Int)
         case operationFailed(String)
+        /// Two records of one file carry the same sequence name, which the record store keys on.
+        case repeatedRecordName(String)
 
         public var errorDescription: String? {
             switch self {
@@ -79,6 +81,9 @@ public final class GenBankRecordDatabase: @unchecked Sendable {
                 return "Unsupported GenBank record database schema version \(found); expected \(expected)"
             case .operationFailed(let message):
                 return "GenBank record database operation failed: \(message)"
+            case .repeatedRecordName(let name):
+                return "More than one GenBank record is named \"\(name)\". A record takes its sequence name from its LOCUS "
+                    + "line. Give each record a unique LOCUS name and try again."
             }
         }
     }
