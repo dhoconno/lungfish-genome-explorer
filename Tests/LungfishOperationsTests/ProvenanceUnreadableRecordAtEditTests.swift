@@ -84,19 +84,32 @@ final class ProvenanceUnreadableRecordAtEditTests: XCTestCase {
         )
     }
 
-    /// An intact record the edit cannot open (mode 000). The reader throws on the file read, which `try?` swallowed, so the
-    /// record was written over. Its bytes are kept under the unreadable name all the same.
+    /// An intact record the edit cannot open (mode 000). At the base the publication's snapshot could not inspect it, so the
+    /// edit stopped with a raw error. Its bytes are now kept under the unreadable name and the edit completes. On a volume
+    /// without `RENAME_EXCL` (ExFAT, FAT, SMB; `exfat-tests.sh --simulate`) the rename's fallback opens the source to check
+    /// it, which mode 000 refuses, so the edit stops before it writes anything and the record keeps its bytes and its name.
     func testADeletionKeepsAnIntactRecordItCannotOpen() throws {
         let fixture = try VariantEditFixture.make(in: root)
         let record = fixture.bundleURL.appendingPathComponent(ProvenanceWriter.provenanceFilename)
         try ProvenanceWriter().write(ProvenanceEnvelope.fixture(), to: fixture.bundleURL)
         let intact = try Data(contentsOf: record)
         try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: record.path)
+        let service = VariantDeletionMutationService(toolName: "lungfish-cli", toolKind: "cli")
+        let targets = [VariantDeletionMutationTarget(trackId: "trackA", databaseURL: fixture.databaseURL, trackName: "Variants")]
 
-        let result = try VariantDeletionMutationService(toolName: "lungfish-cli", toolKind: "cli").deleteAllVariants(
-            bundleURL: fixture.bundleURL,
-            targets: [VariantDeletionMutationTarget(trackId: "trackA", databaseURL: fixture.databaseURL, trackName: "Variants")]
-        )
+        if PortableRename.Operations.processSimulatesUnsupportedFlags {
+            XCTAssertThrowsError(try service.deleteAllVariants(bundleURL: fixture.bundleURL, targets: targets))
+            try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: record.path)
+            XCTAssertEqual(try Data(contentsOf: record), intact, "the record keeps its bytes under its own name")
+            XCTAssertFalse(
+                try FileManager.default.contentsOfDirectory(atPath: fixture.bundleURL.path)
+                    .contains { $0.hasPrefix(".lungfish-provenance.unreadable-") },
+                "nothing is set aside when the move is refused"
+            )
+            return
+        }
+
+        let result = try service.deleteAllVariants(bundleURL: fixture.bundleURL, targets: targets)
 
         XCTAssertEqual(result.totalDeleted, 3)
         let kept = try FileManager.default.contentsOfDirectory(atPath: fixture.bundleURL.path)
