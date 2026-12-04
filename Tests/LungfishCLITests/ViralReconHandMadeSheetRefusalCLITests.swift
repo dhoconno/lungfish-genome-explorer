@@ -100,7 +100,8 @@ final class ViralReconHandMadeSheetRefusalCLITests: XCTestCase {
             XCTFail("expected the samplesheet to be refused", file: file, line: line)
         } catch let error as CLIError {
             XCTAssertEqual(error.localizedDescription, words, file: file, line: line)
-            XCTAssertEqual(error.exitCode, .workflowError, file: file, line: line)
+            // A refusal before anything is written exits 3 (ADDING-AN-OPERATION.md:185).
+            XCTAssertEqual(error.exitCode, .inputError, file: file, line: line)
         } catch {
             XCTFail("expected the refusal in words as a CLIError, got \(error)", file: file, line: line)
         }
@@ -130,7 +131,7 @@ final class ViralReconHandMadeSheetRefusalCLITests: XCTestCase {
 
         try await assertRefused(
             ["paired,\(mate1.path),\(mate2.path)", "patient,\(interleaved.path),"],
-            "Workflow execution failed: The read file “pair R1.fastq.gz” of sample “paired” holds a space in its name, "
+            "Validation failed:\n  - The read file “pair R1.fastq.gz” of sample “paired” holds a space in its name, "
                 + "and viralrecon's samplesheet does not accept one. Rename the file, "
                 + "for example to “pair_R1.fastq.gz”, and run again."
         )
@@ -144,7 +145,7 @@ final class ViralReconHandMadeSheetRefusalCLITests: XCTestCase {
 
         try await assertRefused(
             ["plain,\(plain.path),", "patient,\(interleaved.path),"],
-            "Workflow execution failed: The read file “plain.fastq” does not end in .fastq.gz or .fq.gz, "
+            "Validation failed:\n  - The read file “plain.fastq” does not end in .fastq.gz or .fq.gz, "
                 + "which viralrecon's samplesheet requires. Compress a plain FASTQ file with gzip, "
                 + "or rename a gzip file to end in .fastq.gz, and run again."
         )
@@ -158,7 +159,7 @@ final class ViralReconHandMadeSheetRefusalCLITests: XCTestCase {
 
         try await assertRefused(
             ["solo,\(solo.path),"],
-            "Workflow execution failed: The read file “solo reads.fastq.gz” of sample “solo” holds a space in its name, "
+            "Validation failed:\n  - The read file “solo reads.fastq.gz” of sample “solo” holds a space in its name, "
                 + "and viralrecon's samplesheet does not accept one. Rename the file, "
                 + "for example to “solo_reads.fastq.gz”, and run again."
         )

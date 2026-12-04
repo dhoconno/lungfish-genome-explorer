@@ -95,7 +95,7 @@ final class ViralReconRunRecordCLITests: XCTestCase {
     // reading running and no failed record. The samplesheet sits in a folder with a space, so the run stages it, and
     // it is removed after the run checked it.
     func testStagingThatThrowsLeavesTheRunBundleFailedAndNotRunning() async throws {
-        let reads = try writeSingleEndFASTQ(named: "S1")
+        let reads = try gzipInPlace(writeSingleEndFASTQ(named: "S1"))
         let sheetFolder = root.appendingPathComponent("Sheets 1", isDirectory: true)
         try FileManager.default.createDirectory(at: sheetFolder, withIntermediateDirectories: true)
         let sheet = sheetFolder.appendingPathComponent("samplesheet.csv")
@@ -150,10 +150,10 @@ final class ViralReconRunRecordCLITests: XCTestCase {
         } catch let error as CLIError {
             XCTAssertEqual(
                 error.localizedDescription,
-                "Workflow execution failed: The sample name “my sample” holds a space, and viralrecon's samplesheet "
+                "Validation failed:\n  - The sample name “my sample” holds a space, and viralrecon's samplesheet "
                     + "does not accept one. Rename the sample, for example to “my_sample”, and run again."
             )
-            XCTAssertEqual(error.exitCode, .workflowError)
+            XCTAssertEqual(error.exitCode, .inputError)
         } catch {
             XCTFail("expected the refusal in words as a CLIError, got \(error)")
         }

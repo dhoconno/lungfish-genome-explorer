@@ -331,10 +331,10 @@ final class ViralReconReadPairingCLITests: XCTestCase {
         } catch let error as CLIError {
             XCTAssertEqual(
                 error.localizedDescription,
-                "Workflow execution failed: The sample name “Sample 1” holds a space, and viralrecon's samplesheet "
+                "Validation failed:\n  - The sample name “Sample 1” holds a space, and viralrecon's samplesheet "
                     + "does not accept one. Rename the sample, for example to “Sample_1”, and run again."
             )
-            XCTAssertEqual(error.exitCode, .workflowError)
+            XCTAssertEqual(error.exitCode, .inputError)
         }
         XCTAssertTrue(runner.launches.isEmpty, "Nextflow never started")
         XCTAssertFalse(

@@ -65,8 +65,8 @@ extension RunSubcommand {
         } catch let error as ViralReconReadPairing.PairingError {
             throw CLIError.workflowFailed(reason: error.localizedDescription)
         } catch let error as ViralReconSamplesheetBuilder.ValidationError {
-            // A name viralrecon would refuse, refused before launch (FIX-VR, F1).
-            throw CLIError.workflowFailed(reason: error.localizedDescription)
+            // A row viralrecon would refuse, refused before anything is written, exits 3 (ADDING-AN-OPERATION.md:185).
+            throw CLIError.validationFailed(errors: [error.localizedDescription])
         } catch let error as ViralReconSamplesheetBuilder.SharedSampleNameError {
             // Two inputs of one sample name, refused before launch (VR-SAME-NAME).
             throw CLIError.workflowFailed(reason: error.localizedDescription)

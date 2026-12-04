@@ -73,10 +73,12 @@ extension LoosePairRoutesTests {
             let refusal = await planRefusal(route, r1: r1, r2: r2)
             observed.append("\(refusal.words ?? "nil") | \(refusal.exitCode.map(String.init) ?? "nil")")
         }
-        XCTAssertEqual(observed, [
-            route.frame + Self.fastaShortMateWords + " | 3",
-            route.frame + "Paired reads need FASTQ files (.fastq or .fq) or FASTA files (.fasta, .fa, .fna or .fsa), with or without .gz. T_R1.fastq.bz2 has an unsupported name. Nothing ran. Decompress or rename it, or run each file as single reads. | 3",
-        ])
+        // viralrecon runs only a row of .fastq.gz or .fq.gz files, so both rows are refused for that before the
+        // loose-pair check, still at exit 3 (VIRALRECON-PLAIN-FASTQ-NO-SPLIT-LATE-REFUSAL).
+        XCTAssertEqual(observed, ["S_R1.fasta", "T_R1.fastq.bz2"].map {
+            route.frame + "The read file “\($0)” does not end in .fastq.gz or .fq.gz, which viralrecon's samplesheet "
+                + "requires. Compress a plain FASTQ file with gzip, or rename a gzip file to end in .fastq.gz, and run again. | 3"
+        })
     }
 
     /// Writes one record of 100 bases, over two lines, for each name to `name` in the loose folder.

@@ -159,20 +159,20 @@ public enum ViralReconSamplesheetBuilder {
     /// written (VIRALRECON-SPACED-NAME-LATE-REFUSALS). It refuses a sample name with whitespace, then in each row the
     /// run neither splits nor stages (`decisions` holds one decision a sample) a read file whose name holds whitespace.
     /// A row of one file is checked too, because a row the run does not split goes to viralrecon as named. A row the
-    /// run splits or stages is left alone, because the run names what it writes. When any row needs a split, the
-    /// writer runs after the bundle is written and refuses a file that is not gzip in every row, so that is refused
-    /// here too. The writer does not run when nothing is split, and then a file that is not gzip is left to viralrecon.
+    /// run splits or stages is left alone, because the run names what it writes. Such a row is also refused for a
+    /// file that is not gzip, whether or not another row needs a split: viralrecon refuses it after launch, and the
+    /// paired samplesheet writer refuses it after the bundle is written
+    /// (VIRALRECON-PLAIN-FASTQ-NO-SPLIT-LATE-REFUSAL).
     public static func refuseRowsViralReconRefuses(
         in samples: [ViralReconSample],
         decisions: [ViralReconReadPairingDecision]
     ) throws {
         try refuseSampleNamesWithSpace(samples.map(\.sampleName))
-        let writerRuns = decisions.contains(where: \.needsSplit)
         for (sample, decision) in zip(samples, decisions) where !decision.needsSplit {
             for url in sample.fastqURLs where holdsWhitespace(url.lastPathComponent) {
                 throw ValidationError.readFileNameHoldsSpace(sampleName: sample.sampleName, url)
             }
-            if writerRuns, let uncompressed = sample.fastqURLs.first(where: { !isCompressedFASTQ($0) }) {
+            if let uncompressed = sample.fastqURLs.first(where: { !isCompressedFASTQ($0) }) {
                 throw ValidationError.unsupportedIlluminaFASTQ(uncompressed)
             }
         }

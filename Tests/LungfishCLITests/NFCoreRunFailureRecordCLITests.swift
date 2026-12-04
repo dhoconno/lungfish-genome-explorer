@@ -165,7 +165,7 @@ final class NFCoreRunFailureRecordCLITests: XCTestCase {
     func testScratchThatCannotBeMadeLeavesTheRunBundleFailedAndNotRunning() async throws {
         let project = try makeProject(named: "Project.lungfish")
         try "not a folder".write(to: project.appendingPathComponent(".tmp"), atomically: true, encoding: .utf8)
-        let reads = try writeSingleEndFASTQ(named: "S1")
+        let reads = try gzipInPlace(writeSingleEndFASTQ(named: "S1"))
         let sheet = try writeSheet(row: "S1,\(reads.path),")
         let runBundleURL = project.appendingPathComponent("viralrecon.lungfishrun", isDirectory: true)
         let runner = StandInRunner()
@@ -182,7 +182,7 @@ final class NFCoreRunFailureRecordCLITests: XCTestCase {
         let project = try makeProject(named: "My Project.lungfish")
         let spacedTemp = try makeProject(named: "temp with space")
         setenv("TMPDIR", spacedTemp.path, 1)
-        let reads = try writeSingleEndFASTQ(named: "S1")
+        let reads = try gzipInPlace(writeSingleEndFASTQ(named: "S1"))
         let sheet = try writeSheet(row: "S1,\(reads.path),")
         let runBundleURL = project.appendingPathComponent("viralrecon.lungfishrun", isDirectory: true)
         let runner = StandInRunner()
@@ -217,7 +217,7 @@ final class NFCoreRunFailureRecordCLITests: XCTestCase {
     // failed` prefix and no next step, and the failed manifest named no logs/stderr.log. The samplesheet sits in a folder
     // with a space and is removed while the run waits for Docker.
     func testStagingThatThrowsEndsWithTheCLIsWordsAndNamesItsLog() async throws {
-        let reads = try writeSingleEndFASTQ(named: "S1")
+        let reads = try gzipInPlace(writeSingleEndFASTQ(named: "S1"))
         let sheet = try writeSheet(in: root.appendingPathComponent("Sheets 1", isDirectory: true), row: "S1,\(reads.path),")
         let runBundleURL = root.appendingPathComponent("viralrecon.lungfishrun", isDirectory: true)
         let runner = StandInRunner { try FileManager.default.removeItem(at: sheet) }

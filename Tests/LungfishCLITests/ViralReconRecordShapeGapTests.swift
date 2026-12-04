@@ -10,6 +10,7 @@
 
 import CryptoKit
 import Foundation
+import LungfishTestSupport
 import XCTest
 @testable import LungfishCLI
 @testable import LungfishWorkflow
@@ -151,10 +152,14 @@ struct ViralReconLaunchedRun {
         in root: URL, debugLog: [String]? = debugLogLines, version: String? = "3.0.0", extraArguments: [String] = [],
         using other: (any NFCoreWorkflowProcessRunning)? = nil
     ) async throws -> ViralReconLaunchedRun {
-        let reads = ["S1_R1.fastq", "S1_R2.fastq"].map { root.appendingPathComponent("reads/\($0)") }
+        // gzip, since viralrecon runs only a row of .fastq.gz files (VIRALRECON-PLAIN-FASTQ-NO-SPLIT-LATE-REFUSAL).
+        let reads = ["S1_R1.fastq.gz", "S1_R2.fastq.gz"].map { root.appendingPathComponent("reads/\($0)") }
         try FileManager.default.createDirectory(at: reads[0].deletingLastPathComponent(), withIntermediateDirectories: true)
         for (index, url) in reads.enumerated() {
-            try "@r1/\(index + 1)\nACGT\n+\nIIII\n".write(to: url, atomically: true, encoding: .utf8)
+            let plain = url.deletingPathExtension()
+            try "@r1/\(index + 1)\nACGT\n+\nIIII\n".write(to: plain, atomically: true, encoding: .utf8)
+            try await SystemToolProbe.gzip(plain, to: url)
+            try FileManager.default.removeItem(at: plain)
         }
         let primerBED = root.appendingPathComponent("primers/primers.bed")
         try FileManager.default.createDirectory(at: primerBED.deletingLastPathComponent(), withIntermediateDirectories: true)

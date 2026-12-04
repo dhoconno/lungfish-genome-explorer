@@ -8,6 +8,7 @@
 import Foundation
 import LungfishCore
 import LungfishIO
+import LungfishTestSupport
 import XCTest
 @testable import LungfishCLI
 @testable import LungfishWorkflow
@@ -48,9 +49,12 @@ final class ViralReconSingleEndAdapterRunTests: XCTestCase {
 
     /// One Illumina amplicon sample of single reads, run as `ViralReconLaunchedRun` runs its paired one.
     private func runSingleEnd(using runner: ConfigKeepingRunner) async throws -> URL {
-        let reads = root.appendingPathComponent("reads/S1.fastq")
-        try FileManager.default.createDirectory(at: reads.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try "@a\nACGT\n+\nIIII\n@b\nACGT\n+\nIIII\n".write(to: reads, atomically: true, encoding: .utf8)
+        let plain = root.appendingPathComponent("reads/S1.fastq")
+        try FileManager.default.createDirectory(at: plain.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try "@a\nACGT\n+\nIIII\n@b\nACGT\n+\nIIII\n".write(to: plain, atomically: true, encoding: .utf8)
+        // gzip, since viralrecon runs only a row of .fastq.gz files (VIRALRECON-PLAIN-FASTQ-NO-SPLIT-LATE-REFUSAL).
+        let reads = plain.appendingPathExtension("gz")
+        try await SystemToolProbe.gzip(plain, to: reads)
         let primerBED = root.appendingPathComponent("primers/primers.bed")
         try FileManager.default.createDirectory(at: primerBED.deletingLastPathComponent(), withIntermediateDirectories: true)
         try "MN908947.3\t30\t54\tnCoV-2019_1_LEFT\t1\t+\n".write(to: primerBED, atomically: true, encoding: .utf8)

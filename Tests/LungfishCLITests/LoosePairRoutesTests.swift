@@ -41,13 +41,14 @@ final class LoosePairRoutesTests: XCTestCase {
     func testA100ReadR1WithA60ReadR2IsRefusedByEveryRoute() async throws {
         let r1 = try writeMates("S_R1.fastq", mate: 1, count: 100)
         let r2 = try writeMates("S_R2.fastq", mate: 2, count: 60)
+        let gz = try await gzipCopies(r1, r2)
 
         var observed: [String] = []
         var expected: [String] = []
         for route in Route.allCases {
-            let refusal = await planRefusal(route, r1: r1, r2: r2)
+            let refusal = await planRefusal(route, r1: route.runsGzip ? gz.r1 : r1, r2: route.runsGzip ? gz.r2 : r2)
             observed.append("\(route.name) | \(refusal.words ?? "nil") | \(refusal.exitCode.map(String.init) ?? "nil")")
-            expected.append("\(route.name) | \(route.frame + Self.shortMateWords) | 3")
+            expected.append("\(route.name) | \(route.frame + route.named(Self.shortMateWords)) | 3")
         }
         XCTAssertEqual(observed, expected)
     }
@@ -60,13 +61,14 @@ final class LoosePairRoutesTests: XCTestCase {
         names.swapAt(1, 2)
         let r2 = loose.appendingPathComponent("S_R2.fastq")
         try Data(ReadSetFixtures.fastq(names).utf8).write(to: r2)
+        let gz = try await gzipCopies(r1, r2)
 
         var observed: [String] = []
         var expected: [String] = []
         for route in Route.allCases {
-            let refusal = await planRefusal(route, r1: r1, r2: r2)
+            let refusal = await planRefusal(route, r1: route.runsGzip ? gz.r1 : r1, r2: route.runsGzip ? gz.r2 : r2)
             observed.append("\(route.name) | \(refusal.words ?? "nil") | \(refusal.exitCode.map(String.init) ?? "nil")")
-            expected.append("\(route.name) | \(route.frame + Self.outOfStepWords) | 3")
+            expected.append("\(route.name) | \(route.frame + route.named(Self.outOfStepWords)) | 3")
         }
         XCTAssertEqual(observed, expected)
     }
@@ -76,9 +78,10 @@ final class LoosePairRoutesTests: XCTestCase {
     func testAnEqualInStepPairPlansAsBeforeOnEveryRoute() async throws {
         let r1 = try writeMates("S_R1.fastq", mate: 1, count: 100)
         let r2 = try writeMates("S_R2.fastq", mate: 2, count: 100)
+        let gz = try await gzipCopies(r1, r2)
 
         for route in Route.allCases {
-            let refusal = await planRefusal(route, r1: r1, r2: r2)
+            let refusal = await planRefusal(route, r1: route.runsGzip ? gz.r1 : r1, r2: route.runsGzip ? gz.r2 : r2)
             XCTAssertEqual(refusal.words, nil, route.name)
             XCTAssertEqual(refusal.exitCode, nil, route.name)
         }
@@ -97,7 +100,7 @@ final class LoosePairRoutesTests: XCTestCase {
 
         let runner = CapturingNextflowRunner()
         let runBundleURL = root.appendingPathComponent("viralrecon.lungfishrun", isDirectory: true)
-        try await viralReconCommand(r1: r1, r2: r2, runBundleURL: runBundleURL).run(nfCoreRunner: runner)
+        try await viralReconCommand(r1: gz.r1, r2: gz.r2, runBundleURL: runBundleURL).run(nfCoreRunner: runner)
         XCTAssertEqual(runner.launches, 1, "the equal pair is launched as before")
         XCTAssertEqual(try NFCoreRunBundleStore.read(from: runBundleURL).executionStatus, .completed)
     }
@@ -109,11 +112,12 @@ final class LoosePairRoutesTests: XCTestCase {
     func testARefusedViralReconRowRecordsAFailedRunAndNeverStartsNextflow() async throws {
         let r1 = try writeMates("S_R1.fastq", mate: 1, count: 100)
         let r2 = try writeMates("S_R2.fastq", mate: 2, count: 60)
+        let gz = try await gzipCopies(r1, r2)
         let runner = CapturingNextflowRunner()
         let runBundleURL = root.appendingPathComponent("viralrecon.lungfishrun", isDirectory: true)
 
         do {
-            try await viralReconCommand(r1: r1, r2: r2, runBundleURL: runBundleURL).run(nfCoreRunner: runner)
+            try await viralReconCommand(r1: gz.r1, r2: gz.r2, runBundleURL: runBundleURL).run(nfCoreRunner: runner)
         } catch {}
 
         let manifest = try NFCoreRunBundleStore.read(from: runBundleURL)
@@ -151,6 +155,27 @@ final class LoosePairRoutesTests: XCTestCase {
             case .viralReconSamplesheet: return "Validation failed:\n  - "
             }
         }
+
+        /// Whether the route runs gzip copies of the mates. viralrecon runs only a row of .fastq.gz or .fq.gz files,
+        /// and `workflow run` refuses any other row before its loose-pair check
+        /// (VIRALRECON-PLAIN-FASTQ-NO-SPLIT-LATE-REFUSAL).
+        var runsGzip: Bool {
+            if case .viralReconSamplesheet = self { return true }
+            return false
+        }
+
+        /// The run words as this route names the mates.
+        func named(_ words: String) -> String {
+            runsGzip ? words.replacingOccurrences(of: ".fastq", with: ".fastq.gz") : words
+        }
+    }
+
+    /// gzip copies of `r1` and `r2`, beside them, for the route that runs them.
+    func gzipCopies(_ r1: URL, _ r2: URL) async throws -> (r1: URL, r2: URL) {
+        let gz = (r1: r1.appendingPathExtension("gz"), r2: r2.appendingPathExtension("gz"))
+        try await SystemToolProbe.gzip(r1, to: gz.r1)
+        try await SystemToolProbe.gzip(r2, to: gz.r2)
+        return gz
     }
 
     /// The words and exit code of the refusal of `r1` and `r2` on `route`, both nil when it plans. The map
