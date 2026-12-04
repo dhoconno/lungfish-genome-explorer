@@ -85,4 +85,16 @@ final class BlastJudgeSavedHitsTests: XCTestCase {
         let rowOnly = BlastTaxonomyContext(cladeTaxIds: [28875], cladeNames: ["Rotavirus A"], basis: .rowTaxId)
         XCTAssertNil(saved(threeReads).judgedAgain(with: rowOnly))
     }
+
+    /// Five kept hits that are all one tie with no record in the species may stand for a longer tie, so, as the full run's
+    /// rule for a list that ends in its tie, the read counts neither way.
+    func testAReadWhoseFiveKeptHitsAreOneTieOutsideTheSpeciesCountsNeitherWay() throws {
+        let outside = (1...5).map { hit($0, "Rotavirus A-like virus", 77777) }
+        let again = try XCTUnwrap(saved([threeReads[0], read("r-tie", outside, matches: false)]).judgedAgain(with: species))
+        XCTAssertEqual(again.readResults[1].verdict, .ambiguous)
+        XCTAssertEqual(again.contradictingCount, 0, "a kept list that is all one tie cannot say that no clade record ties")
+        XCTAssertEqual(again.supportingCount, 1)
+        XCTAssertEqual(again.verifiedCount, 1)
+        XCTAssertEqual(again.ambiguousCount, 1)
+    }
 }
