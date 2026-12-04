@@ -28,7 +28,7 @@ Sources/LungfishApp/Views/Inspector/Sections/VariantSection.swift 807
 Sources/LungfishApp/Views/MainWindow/MainSplitViewController+ClassifierDisplay.swift 1343
 Sources/LungfishApp/Views/MainWindow/MainSplitViewController+ContentDisplay.swift 993
 Sources/LungfishApp/Views/MainWindow/MainSplitViewController+FASTQImport.swift 997
-Sources/LungfishApp/Views/MainWindow/MainSplitViewController+GenomicsDisplay.swift 1126
+Sources/LungfishApp/Views/MainWindow/MainSplitViewController+GenomicsDisplay.swift 1130
 Sources/LungfishApp/Views/MainWindow/MainSplitViewController.swift 825
 Sources/LungfishApp/Views/MainWindow/MainWindowController.swift 1133
 Sources/LungfishApp/Views/Mapping/MappingWizardSheet.swift 1024
@@ -50,7 +50,7 @@ Sources/LungfishApp/Views/Viewer/AnnotationTableDrawerView+TableView.swift 1090
 Sources/LungfishApp/Views/Viewer/AnnotationTableDrawerView.swift 2394
 Sources/LungfishApp/Views/Viewer/EnhancedCoordinateRulerView.swift 1159
 Sources/LungfishApp/Views/Viewer/FASTACollectionViewController.swift 1157
-Sources/LungfishApp/Views/Viewer/FASTQDatasetViewController.swift 2040
+Sources/LungfishApp/Views/Viewer/FASTQDatasetViewController.swift 2054
 Sources/LungfishApp/Views/Viewer/FASTQMetadataDrawerView.swift 2420
 Sources/LungfishApp/Views/Viewer/MultipleSequenceAlignmentViewController.swift 4220
 Sources/LungfishApp/Views/Viewer/OperationPreviewView.swift 1766
