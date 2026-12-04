@@ -54,6 +54,54 @@ final class TaxonomyBlastResultsPickTests: XCTestCase {
         XCTAssertEqual(vc.testBlastResultsTab?.currentResult?.rid, "RID-N")
     }
 
+    /// Row 2. A run L of Viruses goes on while Results shows an older search O. L's updates and its end leave O in the pane.
+    /// Picking the row after L ended shows L's result.
+    func testAResultsPickStaysThroughARunOfItsTaxonAndItsEnd() async throws {
+        let display = try makeDisplay()
+        let vc = display.controller
+        let older = try writeSubmitRecord(rid: "RID-O", savedAt: Self.earlier, folder: "older")
+        let runID = vc.beginBlastVerification(for: display.virusesInS1)
+        let running = try startRun(vc, runID: runID)
+        XCTAssertTrue(vc.showSavedBlastSearch(older.result, taxId: 10239, sample: "S1", in: older.folder))
+
+        vc.showBlastWaiting(running, runID: runID)
+        XCTAssertEqual(vc.lastBlastRecordURL, older.recordURL, "the run's update leaves the search Results picked")
+
+        let ended = try endRun(vc, runID: runID, search: running)
+        await newsArrives(vc)
+
+        XCTAssertEqual(vc.lastBlastRecordURL, older.recordURL, "the run's end leaves the search Results picked")
+        XCTAssertEqual(vc.testBlastResultsTab?.currentResult?.rid, "RID-O", "the pane still shows the pick")
+
+        vc.testSunburstView.onNodeSelected?(display.virusesInS1)
+        await waitUntil { vc.lastBlastRecordURL == ended }
+        XCTAssertEqual(vc.lastBlastRecordURL, ended, "picking the row again shows the run's result")
+        XCTAssertEqual(vc.testBlastResultsTab?.currentResult?.rid, "RID-L")
+    }
+
+    /// Row 2. Picking the row while L runs shows L's waiting pane, which L's updates keep, and L's end shows its result.
+    func testPickingTheRowDuringARunShowsItsWaitingPaneThenItsResult() async throws {
+        let display = try makeDisplay()
+        let vc = display.controller
+        let older = try writeSubmitRecord(rid: "RID-O", savedAt: Self.earlier, folder: "older")
+        let runID = vc.beginBlastVerification(for: display.virusesInS1)
+        let running = try startRun(vc, runID: runID)
+        XCTAssertTrue(vc.showSavedBlastSearch(older.result, taxId: 10239, sample: "S1", in: older.folder))
+        XCTAssertEqual(vc.testBlastResultsTab?.currentResult?.rid, "RID-O")
+
+        vc.testSunburstView.onNodeSelected?(display.virusesInS1)
+        await waitUntil { Self.waitingRIDs(vc) != nil }
+        XCTAssertEqual(Self.waitingRIDs(vc), ["RID-L"], "picking the row again shows the run's waiting pane")
+        XCTAssertNil(vc.lastBlastResult, "the pick is gone, so the run's updates reach the pane")
+
+        vc.showBlastWaiting(running, runID: runID)
+        XCTAssertEqual(Self.waitingRIDs(vc), ["RID-L"], "the run's update keeps its waiting pane")
+
+        let ended = try endRun(vc, runID: runID, search: running)
+        XCTAssertEqual(vc.lastBlastRecordURL, ended, "the run's end shows its result")
+        XCTAssertEqual(vc.testBlastResultsTab?.currentResult?.rid, "RID-L")
+    }
+
     // MARK: - Steps
 
     /// The news a changed search posts, and the restore the view runs for it, awaited so the test reads what it did.
