@@ -45,13 +45,17 @@ package struct STARIndexRecordStore: Sendable {
     /// The record of the set and key. A record of schema 1 reads with no `run`. A record of a schema above this build's is
     /// refused in words that name its file before the rest is read, as a set's is (`docs/formats/reference-set.md`). A record
     /// that cannot be used is refused in words that say the next step. A counts adopt (`forCounts`, from `recordLine`) goes
-    /// on without a record, so its step is to remove the file and run the adopt again. Every other caller needs the index
-    /// adopted again.
+    /// on without a record, so its words name `rnaseq index-adopt` first, the step that keeps its index record line, and then
+    /// the bare rerun, whose line reads Not recorded on this Mac (STAR-COUNTS-ADOPT-WORDS-LOSE-INDEX-LINE). Every other caller
+    /// needs the index adopted again.
     package func find(setID: String, key: String, forCounts: Bool = false) throws -> STARIndexRecord? {
         let url = try url(setID: setID, key: key)
         guard FileManager.default.fileExists(atPath: url.path) else { return nil }
         let data = try Data(contentsOf: url)
-        let next = forCounts ? "run this adopt again. Its index record line then reads Not recorded on this Mac." : nil
+        let next = forCounts
+            ? "adopt the index again with lungfish-cli rnaseq index-adopt, then run this adopt again, and its index record line "
+                + "names the new record. If you only remove that file and run this adopt again, the line reads Not recorded on this Mac."
+            : nil
         struct Version: Decodable { var schemaVersion: Int }
         if let found = try? JSONDecoder().decode(Version.self, from: data).schemaVersion, found > STARIndexRecord.currentSchemaVersion {
             throw STARIndexError("The index record \(url.path) has schema version \(found), and this build reads 1 and "
