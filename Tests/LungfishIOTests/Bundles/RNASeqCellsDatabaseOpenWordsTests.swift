@@ -37,4 +37,12 @@ final class RNASeqCellsDatabaseOpenWordsTests: XCTestCase {
             XCTAssertEqual(error.localizedDescription, Self.words)
         }
     }
+
+    func testTheCellMapsOwnFileSaysTheSameWords() {
+        let missing = root.appendingPathComponent(RNASeqCellMap.filename)
+        XCTAssertThrowsError(try RNASeqCellMapDatabase.withHandle(missing) { _ in 0 }) { error in
+            XCTAssertEqual(error.localizedDescription,
+                           Self.words.replacingOccurrences(of: RNASeqCellsDatabase.filename, with: RNASeqCellMap.filename))
+        }
+    }
 }
