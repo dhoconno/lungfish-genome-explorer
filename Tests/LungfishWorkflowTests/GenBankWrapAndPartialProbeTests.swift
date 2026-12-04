@@ -63,7 +63,51 @@ final class GenBankWrapAndPartialProbeTests: XCTestCase {
         XCTAssertEqual(translate(cds, from: Self.circular), "*NG")
     }
 
+    // MARK: - GENBANK-EXPORT-DROPS-PARTIAL-MARKS
+
+    /// A CDS partial at its 5' end, a two-part CDS partial at both ends, a minus CDS partial at its 5' end, and an
+    /// `order()` feature, each on the linear record.
+    private static let partialFeatures: [(String, String, [String])] = [
+        ("CDS", "<1..12", ["/codon_start=1"]),
+        ("CDS", "join(<2..5,8..>14)", ["/codon_start=1"]),
+        ("CDS", "complement(18..>27)", ["/codon_start=1"]),
+        ("misc_feature", "order(2..5,8..14)", []),
+    ]
+
+    /// The control: a record read from GenBank and written back keeps each location text.
+    func testAGenBankRecordWrittenBackKeepsItsPartialMarksAndOrder() throws {
+        let read = try readFeatures(Self.partialFeatures, circular: false)
+        XCTAssertEqual(try exportedLocations(read), Self.partialFeatures.map(\.1).sorted())
+    }
+
+    /// The probe: a reference bundle's GenBank export (`lungfish-cli convert <bundle> --to-format genbank
+    /// --include-annotations`, which the app's Export Sequences runs) writes the features its annotation database
+    /// reloads. Each keeps its location text: a partial CDS stays partial and `order()` stays `order()`.
+    @MainActor
+    func testABundleGenBankExportKeepsPartialMarksAndOrder() async throws {
+        let url = try writeRecord(Self.partialFeatures, circular: false)
+        let reloaded = try await databaseAnnotations(of: url)
+        XCTAssertEqual(reloaded.count, Self.partialFeatures.count)
+        XCTAssertEqual(try exportedLocations(reloaded), Self.partialFeatures.map(\.1).sorted())
+    }
+
     // MARK: - Helpers
+
+    /// The location of each feature line other than the source that `GenBankWriter` prints for `annotations` on the
+    /// linear record, as `ConvertCommand` builds the record, sorted.
+    private func exportedLocations(_ annotations: [SequenceAnnotation]) throws -> [String] {
+        let record = GenBankRecord(
+            sequence: try Sequence(name: "LIN", alphabet: .dna, bases: Self.linear),
+            annotations: annotations,
+            locus: LocusInfo(name: "LIN", length: Self.linear.count, moleculeType: .dna, topology: .linear, date: "01-JAN-2024")
+        )
+        let text = GenBankWriter(url: URL(fileURLWithPath: "/dev/null")).format(record)
+        return text.split(separator: "\n").compactMap { line -> String? in
+            guard line.hasPrefix("     "), line.count > 21, line.dropFirst(5).first != " ",
+                  line.dropFirst(5).prefix(16).trimmingCharacters(in: .whitespaces) != "source" else { return nil }
+            return String(line.dropFirst(21))
+        }.sorted()
+    }
 
     private static func bases(_ sequence: String, _ start: Int, _ end: Int) -> String? {
         guard start >= 0, start <= end, end <= sequence.count else { return nil }
