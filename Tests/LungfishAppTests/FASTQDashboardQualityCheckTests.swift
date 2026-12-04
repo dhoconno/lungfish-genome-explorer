@@ -259,4 +259,36 @@ final class FASTQDashboardQualityCheckTests: XCTestCase {
             XCTAssertEqual(qualityCards(dashboard), answer, "\(name): once the answer arrives")
         }
     }
+
+    /// (f) The Inspector's Mean Q, Q20 and Q30 lines read "Checking…" while the reads are asked, as the cards do, and
+    /// the answer sets them: the measured figures, or "No quality scores" for a bundle with counted reads. Red when the
+    /// Inspector says "No quality scores" before the answer (finding 5).
+    func testTheInspectorsQualityLinesReadCheckingUntilTheAnswerArrives() async throws {
+        let harness = try ViewSwitchWindowHarness()
+        defer { harness.close() }
+        let document = harness.split.inspectorController.viewModel.documentSectionViewModel
+        let lines = {
+            [FASTQStatisticsDisplayRules.meanQualityText, FASTQStatisticsDisplayRules.q20Text,
+             FASTQStatisticsDisplayRules.q30Text].map { document.fastqQualityLine($0) ?? "none" }
+        }
+        let mixed = try plainBundle(named: "mixed", second: Self.countedText)
+        let scored = try plainBundle(named: "scored", second: Self.scoredText)
+        await waitForTheAnswer(harness.split.loadFASTQDatasetInBackground(sourceURL: mixed))
+        await waitForTheAnswer(harness.split.loadFASTQDatasetInBackground(sourceURL: scored))
+        let measured = lines()
+        XCTAssertFalse(measured.contains(Self.noQualityScores), "the first open of the scored bundle: \(measured)")
+        let none = Array(repeating: Self.noQualityScores, count: 3)
+
+        for (name, bundle, answer) in [("scored", scored, measured), ("mixed", mixed, none)] {
+            let gate = DispatchSemaphore(value: 0)
+            defer { gate.signal() }
+            _ = recordAsks(holding: bundle, gate: gate)
+            let task = harness.split.loadFASTQDatasetInBackground(sourceURL: bundle)
+            XCTAssertEqual(lines(), Array(repeating: Self.checking, count: 3), "\(name): while the reads are asked")
+            gate.signal()
+            await waitForTheAnswer(task)
+            XCTAssertEqual(shownBundle(harness), bundle, "\(name): the Inspector's bundle once the answer arrives")
+            XCTAssertEqual(lines(), answer, "\(name): once the answer arrives")
+        }
+    }
 }

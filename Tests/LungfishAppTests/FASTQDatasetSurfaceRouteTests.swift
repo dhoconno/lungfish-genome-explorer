@@ -36,6 +36,7 @@ private final class LoadedPosts: @unchecked Sendable {
         let dashboardShows: Bool
         let datasetURL: URL?
         let samplesInTheConfiguration: Int?
+        let meanQuality: Double?
     }
     var seen: [Post] = []
 }
@@ -292,13 +293,16 @@ final class FASTQDatasetSurfaceRouteTests: XCTestCase {
         let settled = await settle(harness, on: "FASTQ")
         XCTAssertTrue(settled, "the dashboard never opened")
 
-        XCTAssertEqual(posts.seen.count, 1, "one display, one notification")
+        // `settle` waits for the quality check, whose measured answer posts the statistics update through
+        // `onStatisticsUpdated`, the route the Inspector learns new figures by (lane X10-8R). Display posts stay one each.
+        XCTAssertEqual(posts.seen.count, 2, "one display post, then one statistics update")
         XCTAssertEqual(posts.seen.first?.dashboardShows, true, "the notification fired before the dashboard was in place")
         XCTAssertEqual(posts.seen.first?.samplesInTheConfiguration, 1, "the notification fired before the sync")
         XCTAssertNotNil(posts.seen.first?.datasetURL, "the notification fired before the dataset's URL was set")
+        XCTAssertGreaterThan(posts.seen.dropFirst().first?.meanQuality ?? 0, 0, "the statistics update carries no mean quality")
 
         harness.split.loadFASTQDatasetInBackground(sourceURL: try XCTUnwrap(viewer.currentFASTQDatasetURL).deletingLastPathComponent())
-        XCTAssertEqual(posts.seen.count, 2, "a second display, a second notification")
+        XCTAssertEqual(posts.seen.count, 3, "a second display, a second display post, before its own check answers")
     }
 
     /// A count that a newer selection overtook fires nothing, and leaves the newer kind's chrome and no drawer.
@@ -599,12 +603,14 @@ final class FASTQDatasetSurfaceRouteTests: XCTestCase {
     private func observeLoadedPosts(of observed: ViewerViewController, into posts: LoadedPosts) -> NSObjectProtocol {
         // The post comes on the main thread, where the observer runs with `queue: nil`.
         nonisolated(unsafe) let viewer = observed
-        return NotificationCenter.default.addObserver(forName: .fastqDatasetLoaded, object: observed, queue: nil) { _ in
+        return NotificationCenter.default.addObserver(forName: .fastqDatasetLoaded, object: observed, queue: nil) { note in
+            let meanQuality = (note.userInfo?["statistics"] as? FASTQDatasetStatistics)?.meanQuality
             MainActor.assumeIsolated {
                 posts.seen.append(LoadedPosts.Post(
                     dashboardShows: viewer.fastqDatasetController != nil,
                     datasetURL: viewer.currentFASTQDatasetURL,
-                    samplesInTheConfiguration: viewer.fastqMetadataDrawerView?.currentDemuxPlan().steps.first?.sampleAssignments.count
+                    samplesInTheConfiguration: viewer.fastqMetadataDrawerView?.currentDemuxPlan().steps.first?.sampleAssignments.count,
+                    meanQuality: meanQuality
                 ))
             }
         }
