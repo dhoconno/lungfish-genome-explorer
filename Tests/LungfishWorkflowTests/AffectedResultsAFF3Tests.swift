@@ -103,11 +103,11 @@ final class AffectedResultsAFF3Tests: XCTestCase {
         XCTAssertEqual(row.fixCommit, "c579cd0a9", "the last of the four fixes as they landed")
         XCTAssertEqual(
             row.sentence,
-            "If this run's Custom Definition has barcodes with letters such as R or Y, or the run searched dual indexes, or "
-                + "single indexes at Both Ends, with one Distance at 0, or it set aside reads that fit two barcodes equally, "
-                + "the version that ran it could put "
-                + "reads in the wrong sample or in Unassigned, take a real sample for chance matches, or overcount the reads "
-                + "of paired input it sent to Unassigned."
+            "If this run's Custom Definition has barcodes with letters such as R or Y, or the run had one "
+                + "Distance at 0 and the other above 0 while it searched dual indexes or one barcode per sample "
+                + "at Both Ends, or it set aside reads that fit two barcodes equally, the version that ran it could "
+                + "put reads in the wrong sample or in Unassigned, take a real sample for chance matches, or "
+                + "overcount the reads of paired input it sent to Unassigned."
         )
         XCTAssertEqual(
             row.whatToDo,

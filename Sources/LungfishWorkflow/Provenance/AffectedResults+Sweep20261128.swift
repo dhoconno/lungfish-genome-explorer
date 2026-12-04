@@ -176,10 +176,10 @@ extension AffectedResults {
         AffectedResultRow(
             backlogID: "DEMUX-CHECK-PLACED-READS", kinds: [.fastqDemultiplexPlacedReadsCheck], firstBuild: 13924,
             lastBuild: 15288,
-            sentence: "If this run's Custom Definition has barcodes with letters such as R or Y, or the run searched dual "
-                + "indexes, or single indexes at Both Ends, with one Distance at 0, or it set aside reads that fit two "
-                + "barcodes equally, the version that ran "
-                + "it could put reads in the wrong sample or in Unassigned, take a real sample for chance matches, or "
+            sentence: "If this run's Custom Definition has barcodes with letters such as R or Y, or the run had one "
+                + "Distance at 0 and the other above 0 while it searched dual indexes or one barcode per sample "
+                + "at Both Ends, or it set aside reads that fit two barcodes equally, the version that ran it could "
+                + "put reads in the wrong sample or in Unassigned, take a real sample for chance matches, or "
                 + "overcount the reads of paired input it sent to Unassigned.",
             whatToDo: "If so, run Demultiplex Barcodes again with this version and redo what was made from its sample "
                 + "files, such as mappings, assemblies and counts, but if the input was paired and only the last case "

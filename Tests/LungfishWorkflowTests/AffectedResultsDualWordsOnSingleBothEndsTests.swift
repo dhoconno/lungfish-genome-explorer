@@ -43,14 +43,14 @@ final class AffectedResultsDualWordsOnSingleBothEndsTests: XCTestCase {
                 "ambiguousReads": .integer(0),
             ])
             let row = try XCTUnwrap(shown(single).first { $0.backlogID == check }, "\(five)/\(three)")
-            XCTAssertTrue(row.sentence.contains("or single indexes at Both Ends, with one Distance at 0"), row.sentence)
+            XCTAssertTrue(row.sentence.contains("one barcode per sample at Both Ends"), row.sentence)
         }
     }
 
     func testADualRunWithOneDistanceAt0StillShowsTheRowWithItsDualWords() throws {
         let dual = demux(kit: BarcodeKitRegistry.truseqHTDual.id, fivePrime: 3, threePrime: 0, ["ambiguousReads": .integer(0)])
         let row = try XCTUnwrap(shown(dual).first { $0.backlogID == check })
-        XCTAssertTrue(row.sentence.contains("the run searched dual indexes"), row.sentence)
+        XCTAssertTrue(row.sentence.contains("one Distance at 0 and the other above 0 while it searched dual indexes"), row.sentence)
     }
 
     func testASingleIndexRunAtBothEndsOfNoCaseShowsNoCheckRow() {
