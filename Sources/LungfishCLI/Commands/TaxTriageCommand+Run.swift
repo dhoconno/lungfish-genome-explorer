@@ -278,7 +278,8 @@ extension TaxTriageCommand {
             removeTaxids.flatMap(TaxTriageConfig.normalizedTaxIDList)
         }
 
-        /// The Note for an `--input` that names one file of a multi-file bundle (an ONT import's chunk, a merge's member). The plan
+        /// The Note for a file a sample names, by `--input`, `--input2` or a samplesheet row, that is one file of a multi-file
+        /// bundle (an ONT import's chunk, a merge's member). The plan
         /// reads a file inside a bundle as named, so such a run covers part of the sample, where the `fastq` commands read the file
         /// as its whole bundle with a Note of their own (TAXTRIAGE-CLI-CHUNK-PARTIAL). It is nil for a bundle, a folder, a file
         /// that no multi-file bundle holds and a bundle of one file.
@@ -293,6 +294,27 @@ extension TaxTriageCommand {
             }
             return "Note: \(url.lastPathComponent) is one file of the multi-file bundle \(bundle.lastPathComponent), which holds \(count) files. "
                 + "TaxTriage reads that file only, so the result covers part of the sample. Give the bundle itself to read all of it."
+        }
+
+        /// The paths ``partialBundleNote(forInput:)`` is asked about, each once: every `--input` and `--input2`, and the
+        /// `fastq_1` and `fastq_2` of each samplesheet row (TAXTRIAGE-INPUT2-CHUNK-NO-NOTE). A pair whose files are every
+        /// file of one bundle is planned as that bundle (`TaxTriageReadSetPlanner`), and a row's pair reads all of it, so it
+        /// gives none. A samplesheet that does not parse gives none, since the plan refuses it.
+        static func partialBundleNotePaths(inputs: [String], input2: String?, samplesheet: String?) async -> [String] {
+            var samples: [[String]] = input2.map { [inputs + [$0]] } ?? inputs.map { [$0] }
+            if let samplesheet, let rows = try? TaxTriageSamplesheet.parse(url: URL(fileURLWithPath: samplesheet)) {
+                samples += rows.map { [$0.fastq1Path] + [$0.fastq2Path].compactMap { $0 } }
+            }
+            var seen = Set<String>()
+            var paths: [String] = []
+            for files in samples {
+                if files.count > 1,
+                   await SamplesheetReadSetPlanner.bundleNamedByEveryMemberFile(files.map { URL(fileURLWithPath: $0) }) != nil {
+                    continue
+                }
+                paths += files.filter { seen.insert(URL(fileURLWithPath: $0).standardizedFileURL.path).inserted }
+            }
+            return paths
         }
 
         // MARK: - Execution
@@ -313,8 +335,8 @@ extension TaxTriageCommand {
             let eventsOn = globalOptions.outputFormat == .json
             let useColors = globalOptions.useColors
             let quiet = globalOptions.quiet
-            // An --input2 names the second file of a pair, so a Note is for a lone file only. It goes to standard error, in text and json.
-            for path in inputs where input2 == nil {
+            // Each file a sample names gets its Note once, an --input2 and a samplesheet row's files too. It goes to standard error, in text and json.
+            for path in await Self.partialBundleNotePaths(inputs: inputs, input2: input2, samplesheet: samplesheet) {
                 if let note = Self.partialBundleNote(forInput: path) {
                     FileHandle.standardError.write(Data((note + "\n").utf8))
                 }
