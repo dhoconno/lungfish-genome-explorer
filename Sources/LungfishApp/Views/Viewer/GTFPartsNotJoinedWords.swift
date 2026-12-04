@@ -21,10 +21,12 @@ extension GTFPartsNotJoined {
     /// The report that carries `words`: the first sentence says what is so, and the rest says what to do. The copy or the
     /// extraction itself worked, so the sheet's title says so first, "Copied." or "Extracted." by the sentence's last
     /// words, and then names the join that did not happen, never "Could not" (GTF-WORDS-TITLE-DOES-NOT-SAY-COPY-WORKED).
-    static func report(words: String) -> FailureReport {
-        let isCDS = words.hasPrefix("This CDS")
-        // A misc_feature, misc_RNA or ncRNA piece has no exons to join (GTF-WORDS-MISC-PARTS-NO-WORD).
-        let isFeature = words.hasPrefix("This feature")
+    /// The join is keyed on `type`, the piece's type, and not on the sentence's words (GTF-WORDS-TITLE-KEYED-ON-SENTENCE-PREFIX).
+    static func report(words: String, type: AnnotationType) -> FailureReport {
+        let isCDS = type == .cds
+        // A misc_feature, misc_RNA or ncRNA piece has no exons to join (GTF-WORDS-MISC-PARTS-NO-WORD), the misc kind of
+        // `GTFPartsNotJoined.partType(of:)`.
+        let isFeature = type == .misc_feature || type == .ncRNA
         let step = isCDS ? "Join the parts of this CDS" : isFeature ? "Join the parts of this feature" : "Join the exons of this transcript"
         let done = words.hasSuffix("extract it again.") ? "Extracted" : "Copied"
         let notJoined = isCDS ? "The parts of this CDS are not joined"
@@ -58,11 +60,15 @@ extension SequenceViewerView {
     /// sentence (`GTFPartsNotJoined.sentences(forTypes:wordsFor:)`). The words go through `ViewerRefusalSeam`, so a test
     /// binds a recording presenter and no alert opens.
     func presentGTFPartsNotJoinedWords(for annotations: [SequenceAnnotation], route: GTFPartsNotJoined.Route) {
-        let sentences = GTFPartsNotJoined.sentences(forTypes: annotations.map(\.type)) {
-            gtfPartsNotJoinedWords(for: annotations[$0], route: route)
+        var types: [String: AnnotationType] = [:]
+        let sentences = GTFPartsNotJoined.sentences(forTypes: annotations.map(\.type)) { index in
+            let words = gtfPartsNotJoinedWords(for: annotations[index], route: route)
+            if let words { types[words] = annotations[index].type }
+            return words
         }
         for words in sentences {
-            ViewerRefusalSeam.present(GTFPartsNotJoined.report(words: words), in: window)
+            guard let type = types[words] else { continue }
+            ViewerRefusalSeam.present(GTFPartsNotJoined.report(words: words, type: type), in: window)
         }
     }
 }

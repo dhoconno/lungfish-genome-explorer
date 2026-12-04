@@ -117,7 +117,7 @@ package enum GTFPartsNotJoined {
         type: AnnotationType,
         partCount: Int,
         attributes: [String: String],
-        route: Route = .extraction,
+        route: Route,
         siblingCount: @autoclosure () -> Int
     ) -> String? {
         guard partCount == 1, partType(of: type) != nil else { return nil }
