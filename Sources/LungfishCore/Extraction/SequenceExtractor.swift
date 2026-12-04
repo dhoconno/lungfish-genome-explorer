@@ -340,7 +340,7 @@ public enum SequenceExtractor {
         // On a circular record a feature whose parts cross the origin spans from its high part, across the origin,
         // to its low part. Its end is lifted by the record's length, so the span still runs from start to end.
         let partStrands = Set(readingOrder.map { $0.strand ?? annotation.strand })
-        let bothStrands = partStrands.isSuperset(of: [.forward, .reverse])
+        let bothStrands = partsLieOnBothStrands(annotation)
         if circular, let wrap = originCrossing(readingOrder, of: annotation) {
             (spanStart, spanEnd) = (wrap.start, wrap.end + chromosomeLength)
         } else if !(annotation.isDiscontinuous && concatenateExons) {
@@ -487,6 +487,13 @@ public enum SequenceExtractor {
             proteinBasesRead: proteinBasesRead,
             proteinBasesAnnotated: proteinBasesAnnotated
         )
+    }
+
+    /// Whether a feature's parts lie on both strands, each part read on its own strand or else on the feature's. Such a
+    /// feature takes no flank (EXTRACT-MIXED-STRAND-FLANKS-PLUS), and New Bundle refuses it, since the bundle's command
+    /// cannot carry each part's strand (NEW-BUNDLE-MIXED-STRAND-PARTS-ONE-STRAND).
+    public static func partsLieOnBothStrands(_ annotation: SequenceAnnotation) -> Bool {
+        Set(annotation.intervals.map { $0.strand ?? annotation.strand }).isSuperset(of: [.forward, .reverse])
     }
 
     /// The span of a one-strand feature whose parts, in reading order, cross the origin once: from the start of its

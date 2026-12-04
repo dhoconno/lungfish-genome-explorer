@@ -492,7 +492,7 @@ extension SequenceViewerView {
         }
     }
 
-    /// False when the write gate refused, which has shown its own sheet and started nothing.
+    /// False when a refusal or the write gate stopped it, which has shown its own sheet and started nothing.
     @discardableResult
     func createExtractionBundle(
         from result: LungfishCore.ExtractionResult,
@@ -502,9 +502,9 @@ extension SequenceViewerView {
     ) -> Bool {
         let outputDir = extractionsDirectory()
         let projectURL = ProjectTempDirectory.findProjectRoot(outputDir)
-        guard canWriteExtractionProjectOutputs(
-            projectURL: projectURL,
-            workflowName: "Sequence extraction"
+        guard canCreateExtractionBundle(
+            request: request,
+            projectURL: projectURL
         ) else { return false }
         let routeContext = OperationRouteContext(projectURL: projectURL, windowStateScope: windowStateScope)
         guard let bundle = currentReferenceBundle else {
@@ -740,7 +740,7 @@ extension SequenceViewerView {
         return nil
     }
 
-    private func canWriteExtractionProjectOutputs(projectURL: URL?, workflowName: String) -> Bool {
+    func canWriteExtractionProjectOutputs(projectURL: URL?, workflowName: String) -> Bool {
         if let viewController {
             return viewController.canWriteProjectOutputs(projectURL: projectURL, workflowName: workflowName)
         }

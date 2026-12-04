@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Lungfish Contributors
 // SPDX-License-Identifier: MIT
 
+import AppKit
 import Foundation
 import LungfishCore
 import LungfishKit
@@ -104,5 +105,31 @@ enum ExtractionRefusalReports {
         default:
             return nil
         }
+    }
+
+    /// New Bundle runs `extract sequence`, whose argv gives each part's start and end and one `--strand`
+    /// (`SequenceExtractionPipeline.regionAndFeatureArguments`), so a feature whose parts lie on both strands would come
+    /// back with every part on one strand (NEW-BUNDLE-MIXED-STRAND-PARTS-ONE-STRAND). Nil for any other source.
+    static func newBundleRefusal(for source: ExtractionRequest.Source) -> FailureReport? {
+        guard case .annotation(let annotation) = source, SequenceExtractor.partsLieOnBothStrands(annotation) else { return nil }
+        return FailureReport(
+            failedStep: "Create the new bundle",
+            whatHappened: "This feature's parts are on both strands, and a new bundle cannot keep each part's strand yet, so it would hold the wrong bases.",
+            nextStep: "Choose Copy as FASTA under Action to copy its bases instead.",
+            underlying: nil
+        )
+    }
+}
+
+extension SequenceViewerView {
+    /// Whether New Bundle may start. Both of its routes, the reference bundle's (`cliArguments`) and the document's
+    /// (`cliFASTAArguments`), start in `createExtractionBundle`, so this check runs before any argv is built or file
+    /// staged. A feature on both strands is refused with words, then the project write gate decides.
+    func canCreateExtractionBundle(request: ExtractionRequest, projectURL: URL?) -> Bool {
+        if let refusal = ExtractionRefusalReports.newBundleRefusal(for: request.source) {
+            ViewerRefusalSeam.present(refusal, in: window)
+            return false
+        }
+        return canWriteExtractionProjectOutputs(projectURL: projectURL, workflowName: "Sequence extraction")
     }
 }

@@ -6,6 +6,7 @@ import AppKit
 import XCTest
 @testable import LungfishApp
 import LungfishCore
+import LungfishIO
 import LungfishKit
 
 /// NEW-BUNDLE-MIXED-STRAND-PARTS-ONE-STRAND (N1, panel decision N, fix (b)). New Bundle runs `lungfish-cli extract
@@ -54,6 +55,49 @@ final class ExtractionNewBundleMixedStrandTests: XCTestCase {
         )
         XCTAssertEqual(report.nextStep, "Choose Copy as FASTA under Action to copy its bases instead.")
         _ = window
+    }
+
+    /// The reference bundle's route (`cliArguments`) is refused the same way, before the write gate, argv or command.
+    /// It is not run at the base, where it would start the command and an alert nobody answers.
+    func testNewBundleFromAReferenceBundleOfAMixedStrandFeatureIsRefusedToo() throws {
+        let viewer = SequenceViewerView(frame: NSRect(x: 0, y: 0, width: 400, height: 200))
+        let bundleURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("new-bundle-mixed-\(UUID().uuidString).lungfishref", isDirectory: true)
+        let manifest = BundleManifest(
+            formatVersion: "1.0", name: "Mixed", identifier: "org.lungfish.tests.new-bundle-mixed",
+            source: SourceInfo(organism: "Test organism", assembly: "mixed"),
+            genome: GenomeInfo(
+                path: "genome/sequence.fa", indexPath: "genome/sequence.fa.fai", totalLength: 100,
+                chromosomes: [ChromosomeInfo(name: "chr1", length: 100, offset: 6, lineBases: 100, lineWidth: 101)]
+            )
+        )
+        viewer.setReferenceBundle(ReferenceBundle(url: bundleURL, manifest: manifest))
+        let recorder = WordsRecorder()
+        let started = ViewerRefusalSeam.$presenter.withValue(recorder) {
+            viewer.createExtractionBundle(
+                from: result(), request: ExtractionRequest(source: .annotation(mixed), concatenateExons: true), bundleName: "rps12"
+            )
+        }
+        XCTAssertFalse(started, "the refusal starts nothing")
+        XCTAssertEqual(recorder.reports.map(\.title), ["Could not create the new bundle"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: bundleURL.path), "nothing is written")
+    }
+
+    /// Only a feature on both strands is refused. A one-strand feature, one with no part strands and a region go on.
+    func testOnlyAFeatureOnBothStrandsIsRefused() {
+        XCTAssertNotNil(ExtractionRefusalReports.newBundleRefusal(for: .annotation(mixed)))
+        let plus = SequenceAnnotation(
+            type: .gene, name: "geneA", chromosome: "chr1",
+            intervals: [AnnotationInterval(start: 0, end: 10), AnnotationInterval(start: 19, end: 30)], strand: .forward
+        )
+        let minus = SequenceAnnotation(
+            type: .gene, name: "geneB", chromosome: "chr1",
+            intervals: [AnnotationInterval(start: 0, end: 10, strand: .reverse), AnnotationInterval(start: 19, end: 30, strand: .reverse)],
+            strand: .reverse
+        )
+        XCTAssertNil(ExtractionRefusalReports.newBundleRefusal(for: .annotation(plus)))
+        XCTAssertNil(ExtractionRefusalReports.newBundleRefusal(for: .annotation(minus)))
+        XCTAssertNil(ExtractionRefusalReports.newBundleRefusal(for: .region(chromosome: "chr1", start: 0, end: 30)))
     }
 
     private func result() -> LungfishCore.ExtractionResult {
