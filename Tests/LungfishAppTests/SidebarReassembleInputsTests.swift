@@ -6,6 +6,7 @@ import AppKit
 import Foundation
 import XCTest
 @testable import LungfishApp
+import LungfishCore
 @testable import LungfishIO
 @testable import LungfishWorkflow
 import LungfishTestSupport
@@ -259,6 +260,54 @@ final class SidebarReassembleInputsTests: XCTestCase {
         XCTAssertEqual(paths(try XCTUnwrap(presented.first)), paths(shapes.looseFiles))
     }
 
+    /// A project another writer holds is open read only. Reassemble asks the project write gate before the wizard
+    /// opens, so the person is not left to fill the wizard in and be refused at Run (SIDEBAR-REASSEMBLE-ASKS-AT-RUN).
+    func testReassembleInAProjectAnotherWriterHoldsRefusesBeforeTheWizardOpens() async throws {
+        let original = try await assembleInProcess(shapes.looseFiles, name: "held-assembly")
+        guard case .open = await sidebar.reassemblePlan(forBundleAt: original.bundle, title: "held-assembly") else {
+            return XCTFail("the fixture's assembly does not open the wizard, so the gate is not what keeps it closed")
+        }
+
+        // The sidebar's gate reads `AppDelegate.shared`, which is `NSApp.delegate`. Without one it lets every write through.
+        _ = NSApplication.shared
+        let previousDelegate = NSApp.delegate
+        let app = makeAppDelegateWithTemporaryState()
+        NSApp.delegate = app
+        defer { NSApp.delegate = previousDelegate }
+
+        sidebar.openProject(at: project)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 320, height: 480),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.contentViewController = sidebar
+        window.orderFront(nil)
+        defer {
+            if let sheet = window.attachedSheet { window.endSheet(sheet) }
+            window.contentViewController = nil
+            window.close()
+        }
+        XCTAssertTrue(sidebar.selectItem(forURL: original.bundle))
+
+        let lockURL = ProjectLockManager.lockURL(for: project)
+        try FileManager.default.createDirectory(at: lockURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let other = ProjectLockRecord.current(
+            projectURL: project, mode: "write", toolName: "invented other writer", appVersion: "test")
+        try JSONEncoder().encode(other).write(to: lockURL, options: .atomic)
+        XCTAssertTrue(ProjectOpenWarningState.evaluate(projectURL: project).isReadOnlyRecommended)
+
+        var presented: [[URL]] = []
+        await sidebar.reassembleSelectedSidebarBundle(presentWizard: { _, inputFiles, _, _ in presented.append(inputFiles) })
+        XCTAssertTrue(presented.isEmpty, "Reassemble opened the wizard in a project another writer holds: \(presented)")
+        let refused = await waitUntil(timeout: WaitBudget.standard.duration) {
+            (window.attachedSheet?.contentView).map { Self.words(in: $0).contains(ProjectWriteGatePresenter.title) } ?? false
+        }
+        XCTAssertTrue(refused, "Reassemble in a held project showed no \"\(ProjectWriteGatePresenter.title)\" sheet")
+    }
+
     /// A read the record holds a checksum for, that Lungfish may not read now, is neither unchecked nor changed.
     /// Reassemble says so and stops, and does not ask whether to go on.
     func testReassembleRefusesReadsItCannotRead() async throws {
@@ -389,6 +438,15 @@ final class SidebarReassembleInputsTests: XCTestCase {
             XCTFail("\(label): Reassemble refused, \(reason)", file: file, line: line)
             throw Refused()
         }
+    }
+
+    /// Each label and button title under `view`, which is how an `NSAlert` sheet shows its message and its choices.
+    private static func words(in view: NSView) -> [String] {
+        var found: [String] = []
+        if let field = view as? NSTextField { found.append(field.stringValue) }
+        if let button = view as? NSButton { found.append(button.title) }
+        for subview in view.subviews { found += words(in: subview) }
+        return found
     }
 
     /// Paths with symbolic links resolved (the temporary folder lives behind /var).
