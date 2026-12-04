@@ -44,15 +44,18 @@ final class SalmonQuantFolderStrandRefusalWordsTests: XCTestCase {
         }
     }
 
-    /// The words of the other route keys stay as they were, since each of them is one value of one setting.
-    func testTheOtherRouteKeysKeepTheirWords() throws {
+    /// The other route keys name the samples of each value too, with the general step, since salmon's -l is not their
+    /// setting (SALMON-ROUTES-DIFFER-OTHER-LABELS-NO-FOLDER).
+    func testTheOtherRouteKeysNameTheFoldersOfEachValueAndTheGeneralStep() throws {
         var folders = [try folder("S1", libType: "ISR"), try folder("S2", libType: "ISR")]
         folders[1].quality.optType = "other"
         folders[0].quality.optType = "vb"
         XCTAssertThrowsError(try SalmonQuantFolderReader.route(folders, tx2geneName: nil)) { error in
             XCTAssertEqual(
                 error.localizedDescription,
-                "The salmon folders differ in their optimization method (opt_type), so their counts come from two routes and cannot share one table.")
+                "The salmon folders differ in their optimization method (opt_type) (other in S2; vb in S1. "
+                    + "Import the folders of one value at a time, or quantify them again with one setting), "
+                    + "so their counts come from two routes and cannot share one table.")
         }
     }
 }

@@ -30,10 +30,28 @@ final class SalmonQuantFolderRouteSettingsTests: XCTestCase {
         let vb = try copy("S1")
         let em = try copy("S2", replacing: "\"opt_type\": \"vb\"", with: "\"opt_type\": \"em\"")
         XCTAssertThrowsError(try route([vb, em])) { error in
-            XCTAssertEqual(error as? RNASeqImportError, .routesDiffer("optimization method (opt_type)"))
+            XCTAssertEqual(
+                error as? RNASeqImportError,
+                .routesDiffer("optimization method (opt_type) (em in S2; vb in S1. " + Self.step + ")"))
             XCTAssertEqual(
                 error.localizedDescription,
-                "The salmon folders differ in their optimization method (opt_type), so their counts come from two routes and cannot share one table.")
+                "The salmon folders differ in their optimization method (opt_type) (em in S2; vb in S1. " + Self.step + "), "
+                    + "so their counts come from two routes and cannot share one table.")
+        }
+    }
+
+    /// The step of every route key but the strand, whose step names salmon's -l.
+    static let step = "Import the folders of one value at a time, or quantify them again with one setting"
+
+    /// SALMON-ROUTES-DIFFER-OTHER-LABELS-NO-FOLDER: folders of two salmon versions are refused with the samples of each
+    /// version and the step, as the strand refusal names them, so a person with many folders can tell which to set apart.
+    func testFoldersOfTwoSalmonVersionsAreRefusedNamingTheSamplesOfEachVersionAndTheStep() throws {
+        let older = try copy("S1", replacing: "\"salmon_version\": \"2.11.0\"", with: "\"salmon_version\": \"1.10.3\"")
+        XCTAssertThrowsError(try route([older, try copy("S2"), try copy("S3")])) { error in
+            XCTAssertEqual(
+                error.localizedDescription,
+                "The salmon folders differ in their salmon version (1.10.3 in S1; 2.11.0 in S2, S3. " + Self.step + "), "
+                    + "so their counts come from two routes and cannot share one table.")
         }
     }
 
@@ -49,7 +67,12 @@ final class SalmonQuantFolderRouteSettingsTests: XCTestCase {
             let plain = try copy("K\(index)a")
             let changed = try copy("K\(index)b", replacing: change.old, with: change.new)
             XCTAssertThrowsError(try route([plain, changed]), change.label) { error in
-                XCTAssertEqual(error as? RNASeqImportError, .routesDiffer(change.label))
+                guard case .routesDiffer(let what)? = error as? RNASeqImportError else {
+                    return XCTFail("\(change.label): \(error)")
+                }
+                XCTAssertTrue(what.hasPrefix(change.label + " ("), what)
+                XCTAssertTrue(what.contains(" in K\(index)a") && what.contains(" in K\(index)b"), what)
+                XCTAssertTrue(what.hasSuffix(". " + Self.step + ")"), what)
             }
         }
     }
