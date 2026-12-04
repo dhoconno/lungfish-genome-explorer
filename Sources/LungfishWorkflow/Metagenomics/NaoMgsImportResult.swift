@@ -16,6 +16,8 @@ public struct NaoMgsImportResult: Sendable {
     public let taxonCount: Int
     public let fetchedReferenceCount: Int
     public let createdBAM: Bool
+    /// What the import says about the tables, each once (`NaoMgsDatabase.noSecondMateStartWarning`).
+    public let warnings: [String]
 
     public init(
         resultDirectory: URL,
@@ -23,7 +25,8 @@ public struct NaoMgsImportResult: Sendable {
         totalHitReads: Int,
         taxonCount: Int,
         fetchedReferenceCount: Int,
-        createdBAM: Bool
+        createdBAM: Bool,
+        warnings: [String] = []
     ) {
         self.resultDirectory = resultDirectory
         self.sampleName = sampleName
@@ -31,5 +34,6 @@ public struct NaoMgsImportResult: Sendable {
         self.taxonCount = taxonCount
         self.fetchedReferenceCount = fetchedReferenceCount
         self.createdBAM = createdBAM
+        self.warnings = warnings
     }
 }

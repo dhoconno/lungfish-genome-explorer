@@ -299,6 +299,8 @@ public final class NaoMgsDatabase: @unchecked Sendable {
         public let taxonCount: Int
         /// Path to the virus_hits TSV file that was parsed.
         public let virusHitsFile: URL
+        /// What the import says about the table, each once, such as ``noSecondMateStartWarning``.
+        public let warnings: [String]
     }
 
     // MARK: - Sample Name Normalization

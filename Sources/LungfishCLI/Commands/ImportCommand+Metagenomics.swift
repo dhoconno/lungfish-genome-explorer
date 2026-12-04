@@ -443,6 +443,9 @@ extension ImportCommand {
                 ("Output", imported.resultDirectory.lastPathComponent),
             ]))
             importRun.say("")
+            for warning in imported.warnings {
+                importRun.say(formatter.warning(warning))
+            }
             importRun.say(formatter.success("NAO-MGS import complete: \(imported.resultDirectory.lastPathComponent)"))
         }
     }

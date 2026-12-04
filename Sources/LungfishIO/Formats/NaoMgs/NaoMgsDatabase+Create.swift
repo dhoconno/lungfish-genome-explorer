@@ -112,6 +112,11 @@ extension NaoMgsDatabase {
         }
     }
 
+    /// The import's warning for a table whose second mates have sequences and no start column. A mate with no start
+    /// cannot be placed or deduplicated, so it counts nothing (NAOMGS-STREAM-R2-NO-REV-START-DUPLICATE).
+    public static let noSecondMateStartWarning = "This file has no prim_align_ref_start_rev column, so LGE cannot "
+        + "place second mates and counts first mates only. NAO-MGS v2 writes that column."
+
     /// Creates a new NAO-MGS database by streaming rows from one or more TSV files
     /// directly into SQLite. Never holds the full hit array in memory — O(1) per row.
     ///
@@ -185,6 +190,7 @@ extension NaoMgsDatabase {
             sqlite3_exec(openedDB, "BEGIN TRANSACTION", nil, nil, nil)
 
             var insertedCount = 0
+            var warnings: [String] = []
             var firstSampleName: String?
             let identityFloor = max(0, min(100, minIdentity))
             let batchSize = 100_000
@@ -240,7 +246,12 @@ extension NaoMgsDatabase {
                     if columnMap == nil {
                         let headers = trimmed.split(separator: "\t", omittingEmptySubsequences: false)
                             .map { String($0) }
-                        columnMap = try NaoMgsResultParser.ColumnMap(headers: headers)
+                        let map = try NaoMgsResultParser.ColumnMap(headers: headers)
+                        columnMap = map
+                        if map.readSequenceRev != nil, map.refStartRev == nil,
+                           !warnings.contains(Self.noSecondMateStartWarning) {
+                            warnings.append(Self.noSecondMateStartWarning)
+                        }
                         return
                     }
 
@@ -429,7 +440,8 @@ extension NaoMgsDatabase {
                     }
 
                     // --- Update streaming accumulators (class = mutate in-place) ---
-                    let alignmentCount = (r1Placed ? 1 : 0) + (hasR2 && (map.refStartRev == nil || r2HasStart) ? 1 : 0)
+                    // A second mate counts only where its start is known, as the parser's rule says.
+                    let alignmentCount = (r1Placed ? 1 : 0) + (hasR2 && r2HasStart ? 1 : 0)
                     guard alignmentCount > 0 else { return }  // A row with no placed mate counts nothing and opens no taxon.
                     let acc: TaxonAccumulator
                     if let existing = accumulators[sampleName]?[taxId] {
@@ -593,7 +605,8 @@ extension NaoMgsDatabase {
                 hitCount: insertedCount,
                 sampleName: resolvedSampleName,
                 taxonCount: taxonCount,
-                virusHitsFile: tsvURLs[0]
+                virusHitsFile: tsvURLs[0],
+                warnings: warnings
             )
         } catch {
             if let db {
