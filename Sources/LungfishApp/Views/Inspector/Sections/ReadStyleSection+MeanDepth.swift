@@ -49,15 +49,11 @@ extension ReadStyleSectionViewModel {
     /// Tests shorten it.
     @MainActor static var meanDepthTimeout: TimeInterval = 300
 
-    /// The runner of the measurement. Tests put a runner with a stand-in samtools here.
-    @MainActor static var meanDepthRunner: NativeToolRunner = .shared
-
-    /// The measurement the Inspector runs, `samtools coverage` through `AlignmentMeanDepth`. Tests put a stand-in here.
+    /// The measurement the Inspector runs, `samtools coverage` through `AlignmentMeanDepth` within `meanDepthTimeout`.
+    /// Tests put a stand-in here.
     @MainActor static var meanDepthMeasure: @Sendable (URL, String) async -> Double? = { url, chromosome in
-        let (runner, timeout) = await MainActor.run {
-            (ReadStyleSectionViewModel.meanDepthRunner, ReadStyleSectionViewModel.meanDepthTimeout)
-        }
-        return await AlignmentMeanDepth.measure(alignmentURL: url, chromosome: chromosome, runner: runner, timeout: timeout)
+        let timeout = await MainActor.run { ReadStyleSectionViewModel.meanDepthTimeout }
+        return await AlignmentMeanDepth.measure(alignmentURL: url, chromosome: chromosome, timeout: timeout)
     }
 
     /// The words of a run stopped at `timeout`, "not measured (samtools took longer than 5 minutes)" at the Inspector's 300 s.
