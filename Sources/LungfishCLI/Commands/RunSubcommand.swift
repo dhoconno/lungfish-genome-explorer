@@ -392,7 +392,16 @@ struct RunSubcommand: AsyncParsableCommand {
         }
         try writeLocalProcessLogs(processResult, to: runBundleURL.appendingPathComponent("logs", isDirectory: true))
         let processCompletedAt = processClock.now
-        let executionStatus: NFCoreRunExecutionStatus = processResult.exitCode == 0 ? .completed : .failed
+        // An engine that exits 0 without an expected output still fails the run (exit 4), so the records say failed
+        // before the CLI throws. The exit code stays the engine's, and the reason joins logs/stderr.log.
+        let missingOutputError = processResult.exitCode == 0 ? Self.missingExpectedOutputError(request.expectedOutputURLs) : nil
+        var recordedStderr = processResult.standardError
+        if let reason = missingOutputError?.errorDescription {
+            if !recordedStderr.isEmpty, !recordedStderr.hasSuffix("\n") { recordedStderr += "\n" }
+            recordedStderr += reason + "\n"
+            try Self.writePortableLog(recordedStderr, to: runBundleURL.appendingPathComponent("logs/stderr.log"))
+        }
+        let executionStatus: NFCoreRunExecutionStatus = processResult.exitCode == 0 && missingOutputError == nil ? .completed : .failed
         let completedEvent = LocalWorkflowRunStatusEvent(status: executionStatus, timestamp: processCompletedAt)
         try LocalWorkflowRunBundleStore.write(
             request.manifest(
@@ -415,11 +424,12 @@ struct RunSubcommand: AsyncParsableCommand {
             runtimeEvidence: processResult.runtimeEvidence,
             bundleURL: runBundleURL,
             prepareOnly: false,
-            status: processResult.exitCode == 0 ? .completed : .failed,
+            status: executionStatus == .completed ? .completed : .failed,
             exitCode: processResult.exitCode,
             wallTime: processCompletedAt.timeIntervalSince(processClock.startedAt),
-            stderr: processResult.standardError
+            stderr: recordedStderr
         )
+        if let missingOutputError { throw missingOutputError }
         if processResult.exitCode != 0 {
             throw CLIError.workflowFailed(
                 reason: Self.engineFailureReason(
@@ -565,6 +575,13 @@ struct RunSubcommand: AsyncParsableCommand {
         }
     }
 
+    /// The error for the first expected output the engine did not write, or nil when every one exists.
+    static func missingExpectedOutputError(_ outputURLs: [URL]) -> CLIError? {
+        outputURLs.first { !FileManager.default.fileExists(atPath: $0.path) }.map {
+            CLIError.outputWriteFailed(path: $0.path, reason: "Expected workflow output was not created")
+        }
+    }
+
     func writeExpectedOutputProvenance(
         _ run: WorkflowRun,
         to outputURLs: [URL],
@@ -574,12 +591,7 @@ struct RunSubcommand: AsyncParsableCommand {
         let writer = ProvenanceWriter()
         let envelope = run.canonicalEnvelope(resolvedDefaults: resolvedDefaults)
         for outputURL in outputURLs {
-            guard FileManager.default.fileExists(atPath: outputURL.path) else {
-                throw CLIError.outputWriteFailed(
-                    path: outputURL.path,
-                    reason: "Expected workflow output was not created"
-                )
-            }
+            if let missing = Self.missingExpectedOutputError([outputURL]) { throw missing }
 
             var isDirectory: ObjCBool = false
             FileManager.default.fileExists(atPath: outputURL.path, isDirectory: &isDirectory)
