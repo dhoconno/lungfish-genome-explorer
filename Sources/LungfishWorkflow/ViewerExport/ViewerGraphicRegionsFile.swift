@@ -57,8 +57,12 @@ public enum ViewerGraphicRegionsFile {
 
     static func lines(text: String, fileName: String) throws -> [Line] {
         var lines: [Line] = []
-        for (index, raw) in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
-            let line = raw.hasSuffix("\r") ? String(raw.dropLast()) : String(raw)
+        // A line ends at "\n", at "\r\n" (one Character in Swift, which "\n" and `hasSuffix("\r")` both miss) or at a
+        // lone "\r", so every region of a Windows or old-Mac file is drawn and a refusal names its own line
+        // (VIEWER-REGIONS-CRLF).
+        let isLineEnd: (Character) -> Bool = { $0 == "\n" || $0 == "\r\n" || $0 == "\r" }
+        for (index, raw) in text.split(omittingEmptySubsequences: false, whereSeparator: isLineEnd).enumerated() {
+            let line = String(raw)
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             let firstWord = trimmed.split(whereSeparator: { $0 == " " || $0 == "\t" }).first.map(String.init)
             if trimmed.isEmpty || trimmed.hasPrefix("#") || firstWord == "track" || firstWord == "browser" {
