@@ -8,7 +8,7 @@ import LungfishIO
 extension AffectedResults {
     /// Lane PBOV (ruling PRB5-A item 3, panel P5 row P4). From 4de448dfa (354) `fastq demultiplex` with no `--overlap`, and
     /// so the dialog with Min Overlap blank, searched every kit at 3, until lane PBOV's fix moved PacBio kits to the
-    /// platform's overlap (a5e2c7e32). A PacBio kit that searches the whole construct then put reads with no barcode in samples, and
+    /// platform's overlap (42feb3662). A PacBio kit that searches the whole construct then put reads with no barcode in samples, and
     /// with `--times 2` some reads in the wrong sample (``searchedAPacBioKitAtTheOverlapOf3(_:recordFolder:)``).
     static let pacBioOverlapRows: [AffectedResultRow] = [
         AffectedResultRow(
@@ -18,7 +18,7 @@ extension AffectedResults {
                 + "or a custom single-end or symmetric PacBio kit, and did not set Min Overlap, the version that ran it searched "
                 + "at 3 bases, so reads with no barcode could go into samples, and some reads could go into the wrong sample.",
             whatToDo: "Set Min Overlap to 12, or pass --overlap 12, and run it again.",
-            fixCommit: "a5e2c7e32"
+            fixCommit: "42feb3662"
         ),
     ]
 

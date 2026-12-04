@@ -13,7 +13,7 @@ import LungfishIO
 /// ONT row (`AffectedResultsONTOverlapDefaultTests`) for PacBio kits that search the whole construct.
 final class AffectedResultsPacBioOverlapDefaultTests: XCTestCase {
     private let rowID = "DEMUX-PACBIO-FULL-CONSTRUCT-OVERLAP-3"
-    private let fixCommit = "a5e2c7e32"
+    private let fixCommit = "42feb3662"
 
     private func demux(
         kit: String = "m13-universal-primers", overlap: Int? = 3, argv extra: [String] = [], engine: String? = nil,
@@ -41,7 +41,7 @@ final class AffectedResultsPacBioOverlapDefaultTests: XCTestCase {
         XCTAssertEqual(row.firstBuild, 354, "4de448dfa set the default of 3, as for the ONT row")
         XCTAssertEqual(row.lastBuild, 15288, "Preview 2026.11.23 searched a PacBio kit at 3")
         XCTAssertEqual(row.fixCommit, fixCommit, "lane PBOV")
-        XCTAssertEqual(AffectedResults.fixCommitBuilds[fixCommit], 17299, "git rev-list --count a5e2c7e32 on the lane")
+        XCTAssertEqual(AffectedResults.fixCommitBuilds[fixCommit], 17316, "git rev-list --count 42feb3662 on main")
         XCTAssertEqual(row.sentence, "If this run used a PacBio kit that searches the whole barcode construct, such as M13 "
             + "Universal Primers or a custom single-end or symmetric PacBio kit, and did not set Min Overlap, the version that "
             + "ran it searched at 3 bases, so reads with no barcode could go into samples, and some reads could go into the "
