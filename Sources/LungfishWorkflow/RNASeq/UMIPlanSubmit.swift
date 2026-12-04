@@ -55,7 +55,22 @@ package enum UMIPlanSubmit {
         let disk = fit.map { fit -> Int in
             Int((STARPlanSubmit.diskFactor * (fit.diskGiB + fit.diskGiBPerMillionPairs * pairs) / 10).rounded(.up)) * 10
         }
-        return SalmonPlanSubmit.Figures(memoryMiB: memoryMiB ?? memory ?? 0, cpus: made.threads, diskGiB: diskGiB ?? disk ?? 0)
+        // A request under STAR's own peak at the job's pairs and both sort buffers is taken with words, as a STAR plan's request
+        // under its fit is (UMI-PLAN-REQUEST-MEMORY-UNDER-FIT). An index of another sparseness has no fit to hold a figure against.
+        var warning: String?
+        if let fit, let asked = memoryMiB, sparse == STARIndexPlan.genomeSAsparseD {
+            let peakBytes = fit.peakBytes + fit.peakBytesPerMillionPairs * pairs
+            let sumBytes = peakBytes + starSortBytes + samtoolsSortBytesPerThread * Double(made.threads)
+            let (peakMiB, sumMiB) = (Int64((peakBytes / 1_048_576).rounded(.up)), Int64((sumBytes / 1_048_576).rounded(.up)))
+            if asked < sumMiB {
+                let number = { (value: Int64) in value.formatted(.number.locale(Locale(identifier: "en_US"))) }
+                warning = "The job asks for \(asked) MiB of memory, and STAR's peak on \(manifest.assembly.name) for reads of this "
+                    + "size (\(number(peakMiB)) MiB), \(bufferWords(threads: made.threads)) come to \(number(sumMiB)) MiB, so the "
+                    + "job may be held for using more memory than it asked. LGE took your figure."
+            }
+        }
+        return SalmonPlanSubmit.Figures(
+            memoryMiB: memoryMiB ?? memory ?? 0, cpus: made.threads, diskGiB: diskGiB ?? disk ?? 0, warning: warning)
     }
 
     static func bufferWords(threads: Int) -> String {
