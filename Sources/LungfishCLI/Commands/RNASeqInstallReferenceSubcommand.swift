@@ -98,7 +98,8 @@ extension RNASeqCommand {
                 }
                 events.emitFailed(error.localizedDescription)
                 FileHandle.standardError.write(Data("Error: \(error.localizedDescription)\n".utf8))
-                throw CLIExitCode.failure.exitCode
+                // A failed install exits 64, the contract's failure exit (ADDING-AN-OPERATION.md), as `rnaseq index` does.
+                throw CLIExitCode.workflowError.exitCode
             }
         }
     }

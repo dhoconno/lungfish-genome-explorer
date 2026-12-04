@@ -146,7 +146,7 @@ extension RNASeqCommand {
                     throw CLIExitCode.inputError.exitCode
                 default:
                     if case .toolNotFound? = error as? NativeToolError { throw CLIExitCode.dependency.exitCode }
-                    throw CLIExitCode.failure.exitCode
+                    throw CLIExitCode.workflowError.exitCode
                 }
             }
         }
