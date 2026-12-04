@@ -37,6 +37,12 @@ final class FASTQQualityScoreOriginParentPathTests: XCTestCase {
     /// The one written score on every base under names a later step changed.
     private static let renamedCountedText = (1...3).map { "@read\($0)\nACGTACGTAC\n+\nIIIIIIIIII\n" }.joined()
 
+    /// Counted reads after Correct Sequencing Errors: tadpole `ecc=t` rewrites a corrected base's Q40 to Q32 (`A`)
+    /// or Q28 (`=`) and keeps the counted names (bbmap 40.02 `Tadpole.java:2210-2222`).
+    private static let correctedCountedText = (1...3).map {
+        "@u\(String(format: "%06d", $0));size=\(4 + $0)\nACGTACGTAC\n+\nIIIIAIIII=\n"
+    }.joined()
+
     /// A bundle named `name` whose manifest carries the mark, a Fluidigm demultiplex of counted reads.
     private func fluidigmBundle(named name: String) throws {
         let bundle = root.appendingPathComponent("\(name).lungfishfastq", isDirectory: true)
@@ -103,5 +109,13 @@ final class FASTQQualityScoreOriginParentPathTests: XCTestCase {
             XCTAssertTrue(FASTQQualityScoreOrigin.readsCarryPlaceholderScores(fastqURL: held.bundle), name)
             XCTAssertTrue(FASTQQualityScoreOrigin.readsCarryPlaceholderScores(fastqURL: held.reads), "\(name) file")
         }
+    }
+
+    /// An error-corrected child made before the mark existed keeps the counted names and holds more than one score.
+    func testAnErrorCorrectedChildOfCountedReadsIsStillMarkedThroughItsParent() throws {
+        try fluidigmBundle(named: "F")
+        let corrected = try child(named: "child-corrected", parent: "F", text: Self.correctedCountedText)
+        XCTAssertTrue(FASTQQualityScoreOrigin.readsCarryPlaceholderScores(fastqURL: corrected.bundle), "the bundle")
+        XCTAssertTrue(FASTQQualityScoreOrigin.readsCarryPlaceholderScores(fastqURL: corrected.reads), "the file")
     }
 }
