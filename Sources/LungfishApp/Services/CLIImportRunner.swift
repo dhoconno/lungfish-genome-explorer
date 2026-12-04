@@ -403,7 +403,7 @@ public actor CLIImportRunner {
             let message = status == 0
                 ? (text.split(separator: "\n").last.map(String.init) ?? "lungfish-cli did not finish its output")
                 : "The import stopped with an error (lungfish-cli exit status \(status)). "
-                    + "The details say why; fix what they name, then import again."
+                    + "Open the Operations panel to read the log of this import, fix what it names, then import again."
             let detail = status == 0 ? text : [message, text].filter { !$0.isEmpty }.joined(separator: "\n\n")
             return sawStart ? Failure(message: message, detail: detail) : mismatch(binaryURL, detail: detail)
         case .cliNotFound:

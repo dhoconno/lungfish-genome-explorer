@@ -72,5 +72,7 @@ enum RNASeqImportWords {
 
     /// What a person does after the command refuses (RS-GLUE-UX SF-3). The sheet shows it under the command's own words.
     static let afterARefusal =
-        "Change what the message names, then choose Import again. To choose other inputs, choose Cancel and start again from the card."
+        "Change what the message names, then choose Import again. "
+        + "If the message names nothing to change, the log of this import in the Operations panel shows what the command printed. "
+        + "To choose other inputs, choose Cancel and start again from the card."
 }
