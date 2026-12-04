@@ -21,4 +21,21 @@ final class ViralVariantCallingPipelineCodonMergingOffWordsTests: XCTestCase {
                 + "Reopen the bundle, and if this repeats, import those annotations again. Then call variants again."
         )
     }
+
+    /// CONVERT-IVAR-REFUSE-ESCAPING-DB-PATH. A track whose database path leaves the bundle is said to be outside it, in the
+    /// note and in the note for a track listed before the one iVar read. The track comes from JSON, the form a record
+    /// keeps, so the test builds at a base whose track has no such field.
+    func testATrackOutsideTheBundleIsSaidToBeOutsideIt() throws {
+        let json = Data(#"{"id":"track-s","name":"Shared","outsideBundle":true}"#.utf8)
+        let track = try JSONDecoder().decode(AnnotationDatabase.LeftOutTrack.self, from: json)
+        XCTAssertEqual(
+            ViralVariantCallingPipeline.codonMergingOffNote(track),
+            "Codon merging was off for this run, because the annotation database of Shared is outside the source bundle. "
+                + "So the calls of this run carry no codon or amino-acid change. "
+                + "Reopen the bundle, and if this repeats, import those annotations again. Then call variants again."
+        )
+        let skipped = ViralVariantCallingPipeline.codonTracksSkippedNotes(read: "Genes", skipped: [track])
+        XCTAssertEqual(skipped.count, 1)
+        XCTAssertTrue(skipped.first?.contains("its annotation database is outside the source bundle, so iVar") == true, "\(skipped)")
+    }
 }

@@ -47,6 +47,30 @@ final class AnnotationDatabaseBundleTracksTests: XCTestCase {
         XCTAssertFalse(tracks.noneCouldBeRead, "one database opened")
     }
 
+    /// CONVERT-IVAR-REFUSE-ESCAPING-DB-PATH. A track whose database path leaves the bundle, such as `../shared.db`, is never
+    /// read, and the words `convert` shows say its database is outside the source bundle, not that it is missing.
+    func testATrackWhoseDatabasePathLeavesTheBundleIsSaidToBeOutsideIt() throws {
+        let bundle = try makeBundle(databasePaths: ["track-d": "../shared.db"])
+        let tracks = AnnotationDatabase.openBundleTracks(bundleURL: bundle.url, manifest: bundle.manifest)
+        XCTAssertEqual(tracks.leftOut.map(\.id), ["track-d"])
+        let words = AnnotationDatabase.LeftOutWords.self
+        XCTAssertEqual(
+            words.summary(tracks.leftOut, notIn: "file", step: "convert"),
+            "1 annotation track is not in this file, because its annotation database is outside the source bundle: "
+                + "name of track-d. Reopen the bundle, and if this repeats, import those annotations again. Then convert again."
+        )
+        XCTAssertEqual(
+            words.standardErrorLines(tracks.leftOut, notIn: "file"),
+            ["warning: name of track-d: its annotation database is outside the source bundle and was not read, so its "
+                + "annotations are not in this file."]
+        )
+        XCTAssertTrue(
+            words.noneCouldBeRead(sourceName: "Four", tracks.leftOut)
+                .contains("The annotation database of 1 track is outside the source bundle: name of track-d."),
+            words.noneCouldBeRead(sourceName: "Four", tracks.leftOut)
+        )
+    }
+
     func testBundleTracksOfAHealthyBundleKeepEveryTrackInTheManifestOrderAndLeaveNoneOut() throws {
         let bundle = try makeBundle(databasePaths: [:])
 
