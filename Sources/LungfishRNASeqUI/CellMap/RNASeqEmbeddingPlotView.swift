@@ -209,16 +209,6 @@ public final class RNASeqEmbeddingPlotView: NSView {
 
     public override func menu(for event: NSEvent) -> NSMenu? { contextMenu?() ?? super.menu(for: event) }
 
-    /// A press in the gutter left of the plot starts a lasso too, since the outermost cells touch the plot's left edge and a
-    /// lasso round them begins outside it (CELLMAP-SELECT-JOINED). `point` is in the superview's coordinates, so the gutter
-    /// is the strip between the superview's left edge and the plot, over the plot's height.
-    public override func hitTest(_ point: NSPoint) -> NSView? {
-        if let hit = super.hitTest(point) { return hit }
-        guard !isHidden, let superview, point.x >= superview.bounds.minX, point.x < frame.minX,
-              point.y >= frame.minY, point.y < frame.maxY else { return nil }
-        return self
-    }
-
     /// Scales the bitmap about the pinch's point and moves it by the scroll, without drawing it again.
     private func applyGesture() {
         let transform = CGAffineTransform(translationX: gestureAnchor.x + gestureShift.x, y: gestureAnchor.y + gestureShift.y)
