@@ -155,7 +155,8 @@ final class AffectedResultsAnnotationRoutesTests: XCTestCase {
     func testAnAnnotationImportOfAGFF3OrGTFFileNamesTheImportKind() {
         let gff = record(Name.annotationTrackImport, inputs: ["/data/genes.gff3"])
         XCTAssertEqual(AffectedResults.kind(of: gff), .annotationTrackImport)
-        XCTAssertEqual(ids(gff, .annotationTrackImport), [importDedup, "MULTIPART-PLACEHOLDER-ID-MERGES-SEPARATE-FEATURES"])
+        XCTAssertEqual(ids(gff, .annotationTrackImport), [importDedup, "GFF3-EXON-CHILDREN-BY-ID-ANY-SEQID",
+                                                          "MULTIPART-PLACEHOLDER-ID-MERGES-SEPARATE-FEATURES"])
         for file in ["/data/genes.gtf.gz", "/data/genes.GFF", "/data/genes.gff3.gz"] {
             XCTAssertEqual(
                 AffectedResults.kind(of: record(Name.annotationTrackImport, inputs: [file])), .annotationTrackImport, file
@@ -171,6 +172,7 @@ final class AffectedResultsAnnotationRoutesTests: XCTestCase {
         )
         XCTAssertNil(AffectedResults.kind(of: record(Name.nativeBundleBuild, inputs: ["/data/ref.fa"])))
         XCTAssertEqual(ids(record(Name.annotationTrackImport, app: "Lungfish 2026.11.17 (14707)", inputs: ["/d/g.gff3"]),
-                           .annotationTrackImport), ["MULTIPART-PLACEHOLDER-ID-MERGES-SEPARATE-FEATURES"], "a later build keeps only lane AFF2's row")
+                           .annotationTrackImport), ["GFF3-EXON-CHILDREN-BY-ID-ANY-SEQID", "MULTIPART-PLACEHOLDER-ID-MERGES-SEPARATE-FEATURES"],
+                       "a later build keeps lane AFF7's and lane AFF2's rows")
     }
 }

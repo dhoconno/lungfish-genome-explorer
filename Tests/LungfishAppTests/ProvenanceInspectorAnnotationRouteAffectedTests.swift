@@ -80,7 +80,7 @@ final class ProvenanceInspectorAnnotationRouteAffectedTests: XCTestCase {
     func testAReferenceBundleNamesTheKindOfAGFF3Import() {
         let imported = record(Name.annotationTrackImport, inputs: ["/data/genes.gff3"])
         XCTAssertEqual(kind(item(.referenceBundle), imported), "annotationTrackImport")
-        XCTAssertEqual(shown(item(.referenceBundle), imported), ["ANNOT-IMPORT-SAME-SITE-DEDUP", "MULTIPART-PLACEHOLDER-ID-MERGES-SEPARATE-FEATURES"])
+        XCTAssertEqual(shown(item(.referenceBundle), imported), ["ANNOT-IMPORT-SAME-SITE-DEDUP", "GFF3-EXON-CHILDREN-BY-ID-ANY-SEQID", "MULTIPART-PLACEHOLDER-ID-MERGES-SEPARATE-FEATURES"])
         let bed = record(Name.annotationTrackImport, inputs: ["/data/primers.bed"])
         XCTAssertNil(kind(item(.referenceBundle), bed))
     }
@@ -103,6 +103,6 @@ final class ProvenanceInspectorAnnotationRouteAffectedTests: XCTestCase {
         XCTAssertEqual(shown(item(nil), calls), ["ANNOT-EXPORT-MISSING-TRACK"], "no -g, so codon merging was off")
         let imported = record(Name.annotationTrackImport, inputs: ["/data/genes.gtf"])
         XCTAssertEqual(kind(item(nil), imported), "annotationTrackImport", "the nil case reads a track's own record")
-        XCTAssertEqual(shown(item(nil), imported), ["ANNOT-IMPORT-SAME-SITE-DEDUP", "MULTIPART-PLACEHOLDER-ID-MERGES-SEPARATE-FEATURES"])
+        XCTAssertEqual(shown(item(nil), imported), ["ANNOT-IMPORT-SAME-SITE-DEDUP", "GFF3-EXON-CHILDREN-BY-ID-ANY-SEQID", "MULTIPART-PLACEHOLDER-ID-MERGES-SEPARATE-FEATURES"])
     }
 }
