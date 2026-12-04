@@ -265,8 +265,7 @@ extension ViewSwitchViewStateTests {
         }
         let opened = try viewport().shownReadFilters
         XCTAssertEqual(opened, .defaults)
-        let list = try viewport().testContigTableView
-        let openedRows = list.displayedRows.map(\.contigName)
+        let openedRows = try viewport().testContigTableView.displayedRows.map(\.contigName)
         block.minMapQ = 20
         block.onSettingsChanged?()
         XCTAssertEqual(try viewport().shownReadFilters?.minMapQ, 20, "the viewer reads the block's filter")
@@ -275,7 +274,9 @@ extension ViewSwitchViewStateTests {
         XCTAssertNotNil(try viewport().readFilterLine, "the kept filter shows its line")
         let inspector = harness.split.inspectorController!
         XCTAssertTrue(inspector.openViewDiffersFromItsStart, "a carried filter with its line enables Reset View (UX B2)")
-        // A search typed into the list after the re-show, which Reset View empties (RESET-VIEW-LEAVES-LIST-SEARCH).
+        // A search typed into the list after the re-show, which Reset View empties (RESET-VIEW-LEAVES-LIST-SEARCH). The
+        // re-show builds a new viewport, so the list is the one on show now, not the first visit's.
+        let list = try viewport().testContigTableView
         list.setFilterText("no contig has this name")
         let hidden = await waitUntil(budget: .lookup, pollInterval: .milliseconds(25)) { list.displayedRows.isEmpty }
         XCTAssertTrue(hidden, "the search hides the list's rows")
