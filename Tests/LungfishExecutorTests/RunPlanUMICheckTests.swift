@@ -224,6 +224,23 @@ final class RunPlanUMICheckTests: XCTestCase {
         XCTAssertFalse(folder.fixture.exists(Self.output))
     }
 
+    /// EXECUTOR-UMI-DECOMPRESSOR-PIN-UNLISTED: a hand-edited plan pins the check's `pigz` at a build the image lacks, beside
+    /// the `gzip` the image lists. The executor then had no path to give the check, which found a `pigz` on the `PATH`. The
+    /// plan is refused before any tool starts, with the field of the pin and the executor's refused exit code.
+    func testADecompressorPinTheImageDoesNotHoldIsRefusedBeforeAnyToolStarts() throws {
+        var folder = try folder(read1: Self.reads(exact: 950, near: 0))
+        let gzip = try folder.fixture.addTool("gzip", "exec /usr/bin/gzip \"$@\"")
+        let absent = PlanToolPin(id: "pigz", version: "1.0", build: "zz")
+        let run = try run(folder, pins: [absent, gzip, folder.tools[1]])
+        let record = try XCTUnwrap(run.record, run.stderr)
+        XCTAssertEqual(record.outcome, .refused, record.reason ?? run.stderr)
+        XCTAssertEqual(run.status, ExecutorExitCode.refused)
+        XCTAssertEqual(record.refusedField, "tools[3]")
+        XCTAssertEqual(record.reason, "The plan pins pigz 1.0 build zz, which the image does not hold. No tool ran.")
+        XCTAssertTrue(record.steps.isEmpty, "\(record.steps.map(\.id))")
+        XCTAssertFalse(folder.fixture.exists(Self.output))
+    }
+
     /// ARCH-UMI-CHECKER item 3: a missing flag exits 64 with the usage.
     func testMissingFlagExitsWithTheUsage() throws {
         let fixture = try RunPlanFixture()
