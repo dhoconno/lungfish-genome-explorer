@@ -232,6 +232,43 @@ final class AnnotationDrawerMissingTracksLayoutTests: XCTestCase {
         )
     }
 
+    // MARK: - Removal
+
+    /// FOOTLINE-REMOVAL-UNPINNED. A later handoff that leaves no track out calls `setMissingTracksNotice(nil, in:)`, and
+    /// no constraint of the drawer or of a view above it names the label after that. Every constraint the label was
+    /// given names it, so AppKit drops them with the view; a label hidden or left in place would keep them, and the table
+    /// would still give room to a foot line no one sees.
+    func testRemovingTheFootLineLeavesNoConstraintThatNamesIt() async throws {
+        let (viewer, drawer) = try await showDrawer(of: try oneMissingTrackBundle())
+        defer { viewer.clearBundleDisplay() }
+        let label = try XCTUnwrap(Self.footLabel(of: drawer), "the drawer shows no foot line")
+        XCTAssertFalse(
+            Self.constraints(naming: label, aboveOrAt: drawer).isEmpty,
+            "Precondition: the drawer holds the constraints that place its foot line."
+        )
+
+        AnnotationDrawerIndexHandoff.setMissingTracksNotice(nil, in: drawer)
+        viewer.view.layoutSubtreeIfNeeded()
+
+        XCTAssertNil(Self.footLabel(of: drawer), "the foot line is still in the drawer after its words were removed")
+        let left = Self.constraints(naming: label, aboveOrAt: drawer)
+        XCTAssertTrue(
+            left.isEmpty,
+            "the drawer or a view above it keeps \(left.count) constraints that name the removed foot line: \(left)"
+        )
+    }
+
+    /// The constraints held by `drawer` and by each view above it that name `view` as either item.
+    private static func constraints(naming view: NSView, aboveOrAt drawer: NSView) -> [NSLayoutConstraint] {
+        var holders: [NSView] = []
+        var next: NSView? = drawer
+        while let holder = next {
+            holders.append(holder)
+            next = holder.superview
+        }
+        return holders.flatMap(\.constraints).filter { $0.firstItem === view || $0.secondItem === view }
+    }
+
     // MARK: - Reads
 
     private func assertFootLineAfterLayout(
