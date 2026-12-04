@@ -1504,6 +1504,8 @@ public struct ProvenanceExporter: Sendable {
 
     /// Audit command fields remain unchanged. Renderers share this replay selection, ``QualityBinningReplay`` included.
     private func replayArguments(_ step: StepExecution) -> [String]? {
+        // The earlier run a rebuild carries is history, never a command to run again (REPLAY-SCRIPT-CARRIED-TT-CLEANUP-STEP).
+        guard step.toolName != AffectedResults.legacyCleanupCarriedStep else { return nil }
         let recorded = QualityBinningReplay.arguments(step.durableReplayArgv ?? step.command, step: step, recorded: replay?.qualityBinning)
         let args = isRetainedSelectionReplay(step) ? recorded : replay?.arguments(recorded) ?? recorded
         guard let executable = args.first, !executable.isEmpty else { return nil }
