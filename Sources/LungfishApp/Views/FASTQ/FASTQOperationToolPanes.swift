@@ -666,6 +666,7 @@ private struct FASTQOperationPrimarySettingsSection: View {
                             labeledCompactTextField("5' Distance", text: Self.intBinding(state, \.demultiplexMaxDistanceFrom5Prime), help: LungfishHelpContent.fastqDemultiplexDistance)
                             labeledCompactTextField("3' Distance", text: Self.intBinding(state, \.demultiplexMaxDistanceFrom3Prime), help: LungfishHelpContent.fastqDemultiplexDistance)
                         }
+                        if state.demultiplexShowsBothEndsLineCapCaption { helperText(FASTQOperationDialogState.demultiplexBothEndsLineCapCaption) }
                     }
                     HStack(spacing: 12) {
                         labeledCompactTextField("Error Rate", text: Self.doubleBinding(state, \.demultiplexErrorRate), help: LungfishHelpContent.fastqErrorRate)

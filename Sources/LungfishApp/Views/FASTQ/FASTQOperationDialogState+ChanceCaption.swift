@@ -120,6 +120,19 @@ extension FASTQOperationDialogState {
         return kit.searchesFullPlatformConstruct
     }
 
+    /// The caption under the Distance fields for a built-in dual kit at Both Ends, which Run refuses past 6,000 Cutadapt lines
+    /// (DEMUX-CAP-DIALOG-SILENT). It sits in this file because `FASTQOperationToolPanes.swift` may not grow far (file-size ratchet).
+    static let demultiplexBothEndsLineCapCaption =
+        "At Both Ends, a dual-index kit is refused when its search takes more than 6,000 Cutadapt lines. Each Distance above 0 adds lines."
+
+    /// True when the pane shows ``demultiplexBothEndsLineCapCaption``, since the Location and Distance fields show and the
+    /// built-in kit is a dual kit searched at Both Ends.
+    var demultiplexShowsBothEndsLineCapCaption: Bool {
+        guard demultiplexLocation == "bothends", demultiplexBarcodeSource == .builtinKit,
+              let kit = BarcodeKitRegistry.kit(byID: demultiplexKitID) else { return false }
+        return kit.pairingMode == .fixedDual || kit.pairingMode == .combinatorialDual
+    }
+
     /// The caption under Keep Unchecked Samples (words for the UX review).
     static let demultiplexKeepUncheckedSamplesCaption =
         "Many reads without barcodes would match this kit's barcodes by chance. The check for chance matches cannot judge the samples, so the run is refused. If the indexes are in the read names, choose the engine Read Names. Otherwise choose Keep Unchecked Samples to make the sample files anyway, then check each sample against your sample sheet."

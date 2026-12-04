@@ -523,6 +523,7 @@ public enum LungfishHelpContent {
         summary: "Maximum bases from each read's own end to search for barcodes.",
         detail: "Each read is measured from its own ends, on either strand. When reads come from both strands and the bases "
             + "before the first barcode and after the last differ in number, set each Distance to the larger of the two. "
+            + "At Both Ends, a dual-index kit is refused when its search takes more than 6,000 Cutadapt lines, and each Distance above 0 adds lines. "
             + "Distance limits change barcode matching and are written with command provenance.",
         audience: .powerUser,
         provenanceRelevant: true
