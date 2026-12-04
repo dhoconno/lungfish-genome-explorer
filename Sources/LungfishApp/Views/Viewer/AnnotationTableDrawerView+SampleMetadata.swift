@@ -191,7 +191,9 @@ extension AnnotationTableDrawerView {
                 }
                 guard saved else {
                     tableView.reloadData()
-                    presentDisplayNameNotSaved(sampleName: sampleName)
+                    presentSampleEditNotSaved(
+                        title: "Display Name Not Saved",
+                        lead: "The new name for \(sampleName) was not saved, so its old name stays.")
                     return
                 }
             }
@@ -219,6 +221,7 @@ extension AnnotationTableDrawerView {
         }
 
         let metaKey = String(columnId.rawValue.dropFirst(5))
+        let oldMetadata = displayedSamples[row].metadata
 
         // Update local model
         if newValue.isEmpty {
@@ -250,16 +253,25 @@ extension AnnotationTableDrawerView {
             )
         } catch {
             annotationDrawerLogger.warning("Inline metadata edit failed: \(error.localizedDescription)")
+            // The edit was not saved, so the table shows the old value again and says so.
+            if row < displayedSamples.count, displayedSamples[row].rowKey == sampleRowKey {
+                displayedSamples[row].metadata = oldMetadata
+            }
+            sampleMetadata[sampleRowKey] = oldMetadata
+            tableView.reloadData()
+            presentSampleEditNotSaved(
+                title: "Sample Metadata Not Saved",
+                lead: "The new \(metaKey) value for \(sampleName) was not saved, so its old value stays.")
         }
     }
 
-    /// The alert a display-name save that failed shows on the drawer's window. The table keeps the old name.
-    private func presentDisplayNameNotSaved(sampleName: String) {
+    /// The alert a sample edit that was not saved shows on the drawer's window. The table keeps the old value, and
+    /// `lead` says what was not saved.
+    private func presentSampleEditNotSaved(title: String, lead: String) {
         guard let window else { return }
         let alert = NSAlert()
-        alert.messageText = "Display Name Not Saved"
-        alert.informativeText = "The new name for \(sampleName) was not saved, so its old name stays. "
-            + "The variant database may be busy with another task. Try again in a moment."
+        alert.messageText = title
+        alert.informativeText = lead + " The variant database may be busy with another task. Try again in a moment."
         alert.alertStyle = .warning
         alert.addButton(withTitle: "OK")
         alert.beginSheetModal(for: window)

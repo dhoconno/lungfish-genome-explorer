@@ -435,8 +435,16 @@ extension VariantDatabase {
         }
         variantDBBindText(stmt, 1, valueToStore)
         variantDBBindText(stmt, 2, name)
-        // A read on a read-only connection in this process fails the lock at once with SQLITE_IOERR_LOCK (errno EBADF)
-        // in macOS's SQLite, not SQLITE_BUSY, so the busy timeout does not wait for it. Try again within the same 1 s.
+        guard Self.stepWaitingOutReads(stmt, db: db) == SQLITE_DONE else {
+            throw VariantDatabaseError.queryFailed(Self.writeFailureText(db))
+        }
+    }
+
+    /// Steps a one-statement write and waits up to 1 s in all for reads on other connections to end. A read on a
+    /// read-only connection in this process fails the lock at once with SQLITE_IOERR_LOCK (errno EBADF) in macOS's
+    /// SQLite, not SQLITE_BUSY, so the busy timeout does not wait for it, and the step is tried again every 10 ms.
+    /// Returns the last result code.
+    static func stepWaitingOutReads(_ stmt: OpaquePointer?, db: OpaquePointer) -> Int32 {
         let ioErrLock = SQLITE_IOERR | (15 << 8)
         let deadline = Date().addingTimeInterval(1)
         sqlite3_busy_timeout(db, 1_000)
@@ -448,10 +456,12 @@ extension VariantDatabase {
             sqlite3_busy_timeout(db, Int32(max(0, deadline.timeIntervalSinceNow) * 1_000))
             rc = sqlite3_step(stmt)
         }
-        guard rc == SQLITE_DONE else {
-            let code = sqlite3_extended_errcode(db)
-            throw VariantDatabaseError.queryFailed("\(String(cString: sqlite3_errmsg(db))) (SQLite code \(code))")
-        }
+        return rc
+    }
+
+    /// SQLite's message for the last failure on `db`, with its extended code.
+    static func writeFailureText(_ db: OpaquePointer) -> String {
+        "\(String(cString: sqlite3_errmsg(db))) (SQLite code \(sqlite3_extended_errcode(db)))"
     }
 
 }

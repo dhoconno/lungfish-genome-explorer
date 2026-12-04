@@ -58,7 +58,8 @@ extension VariantDatabase {
         return fieldSet.sorted()
     }
 
-    /// Updates metadata for a specific sample.
+    /// Updates metadata for a specific sample. Like a display-name save, it waits up to 1 s for reads on other
+    /// connections to end (`stepWaitingOutReads`), and throws when the update still fails.
     public func updateSampleMetadata(name: String, metadata: [String: String]) throws {
         guard let db, !isReadOnly else {
             throw VariantDatabaseError.createFailed("Database not open for writing")
@@ -74,8 +75,9 @@ extension VariantDatabase {
         }
         variantDBBindText(stmt, 1, jsonStr)
         variantDBBindText(stmt, 2, name)
-        guard sqlite3_step(stmt) == SQLITE_DONE else {
-            throw VariantDatabaseError.createFailed("Failed to update sample metadata for '\(name)'")
+        guard Self.stepWaitingOutReads(stmt, db: db) == SQLITE_DONE else {
+            throw VariantDatabaseError.createFailed(
+                "Failed to update sample metadata for '\(name)': \(Self.writeFailureText(db))")
         }
     }
 
