@@ -316,7 +316,32 @@ extension AffectedResults {
             whatToDo: "The scheme's BED file is complete, so import it again with this version, which counts every primer.",
             fixCommit: "cad917aac"
         ),
+        // Lane AFF6, reviews CRLF2 row C and PIV (VIRALRECON-PRIMER-BED-CR, from PRIMER-BED-CR-IVAR, PRIMER-REWRITE-CRLF-FIRST-LINE
+        // and VIRALRECON-PRIMER-FASTA-CRLF). From 1618 a Viral Recon run staged its scheme's BED file with a lone CR kept, so
+        // iVar read one primer, and a CRLF file renamed for another accession, or cut into a primer FASTA, gave one primer, until
+        // lane CRLF2's 6d82c5b71 and 16e28b355 and lane PIV's fff8d801f. The kind is a narrower ``AffectedResultKind/viralRecon``
+        // named where the staged copy holds a carriage return or is gone (``stagedAPrimerBEDWithACarriageReturn(_:)``).
+        AffectedResultRow(
+            backlogID: "VIRALRECON-PRIMER-BED-CR", kinds: [.viralReconPrimerBEDWithCR], firstBuild: 1618, lastBuild: 15288,
+            sentence: "If this run's primer scheme came from a BED file saved with old Mac line ends, the version that ran it had "
+                + "Viral Recon trim only the first primer, and a BED file saved on Windows could do the same or give Viral Recon "
+                + "a primer FASTA with only the first primer, so the other primers stayed on the reads behind the variant calls, "
+                + "the consensus or the assembly.",
+            whatToDo: "If so, run Viral Recon again with this version, which passes every primer.",
+            fixCommit: "fff8d801f"
+        ),
     ]
+
+    /// Whether a Viral Recon record names as an input the primer BED file the run staged at `primers/primers.bed`
+    /// (`ViralReconPrimerStager.swift:36-37`, slot `primer_bed`), and that copy holds a carriage return or no longer exists.
+    /// A record that names no staged primer BED gives no.
+    static func stagedAPrimerBEDWithACarriageReturn(_ envelope: ProvenanceEnvelope) -> Bool {
+        guard let staged = envelope.files.first(where: { $0.role == .input && $0.path.hasSuffix("/primers/primers.bed") }) else {
+            return false
+        }
+        guard let bytes = FileManager.default.contents(atPath: staged.path) else { return true }
+        return bytes.contains(0x0D)
+    }
 
     /// Whether the primer scheme bundle at `bundle`, whose record `envelope` is one of the two primer scheme imports, records
     /// another primer count than a recount of its own `primers.bed` gives. A build up to 15288 read a BED file with CRLF or

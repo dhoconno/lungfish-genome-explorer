@@ -13,7 +13,7 @@ public enum AffectedResultKind: String, CaseIterable, Sendable {
     case naoMgs
     case nvd
     case assembly
-    case viralRecon
+    case viralRecon, viralReconPrimerBEDWithCR
     case variantCalls
     case fastqTrim
     /// A FASTQ bundle made by an import that ran a recipe's fastp step.

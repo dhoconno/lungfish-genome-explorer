@@ -283,6 +283,8 @@ extension AffectedResults {
             if let recordFolder, attachedABEDTrackStoredAsOneLine(recordFolder) { kinds.insert(.annotationBEDTrackOneLine) }
             if madeTheAppsSampleMetadataImportAtAnAffectedBuild(envelope) { kinds.insert(.variantSampleMetadataImport) }
         }
+        // Lane AFF6: a Viral Recon run whose staged primer BED holds a carriage return or is gone.
+        if kind == .viralRecon, stagedAPrimerBEDWithACarriageReturn(envelope) { kinds.insert(.viralReconPrimerBEDWithCR) }
         return kinds
     }
 
