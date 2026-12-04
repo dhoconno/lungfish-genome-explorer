@@ -120,8 +120,9 @@ extension BuildDbCommand.TaxTriageSubcommand {
         /// What the build says when it keeps the rows.
         func warning(databaseName: String) -> String {
             "Warning: Kept the rows of \(samples.joined(separator: ", ")) from the earlier \(databaseName) without recounting "
-                + "them, because this folder has no report for them that Lungfish can read (usually an earlier build removed "
-                + "their top/ folder). To recount them, import the original TaxTriage run folder again, if you still have it."
+                + "them, because this folder has no report for them that Lungfish can read (an earlier build may have removed "
+                + "their top/ folder, or the sample may have been renamed since). To recount them, import the original "
+                + "TaxTriage run folder again, if you still have it."
         }
 
         /// Writes the database at `dbURL` again, the rows the build read and counted first and then the carried rows as the
