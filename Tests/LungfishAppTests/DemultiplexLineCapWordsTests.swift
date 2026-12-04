@@ -46,7 +46,7 @@ final class DemultiplexLineCapWordsTests: XCTestCase {
     }
 
     func testTheDistanceHelpSaysADualKitAtBothEndsIsRefusedPastTheCap() {
-        let detail = LungfishHelpContent.fastqDemultiplexDistance.detail
+        let detail = LungfishHelpContent.fastqDemultiplexDistance.detail ?? ""
         XCTAssertTrue(detail.contains("6,000"), "the Distance help does not give the 6,000-line limit: \(detail)")
         XCTAssertTrue(detail.contains("Both Ends"), "the Distance help does not say where the limit applies: \(detail)")
     }
