@@ -416,8 +416,10 @@ extension VariantDatabase {
 
     /// Sets or clears the display name for a sample.
     /// Pass nil or the sample's own name to clear the override.
-    public func setDisplayName(forSample name: String, displayName: String?) {
-        guard let db else { return }
+    /// In the file's rollback-journal mode a read on another connection blocks this commit, so the save waits up to
+    /// 1 s for such a read to end. It throws when the read lasts longer or the update fails, and the name is not saved.
+    public func setDisplayName(forSample name: String, displayName: String?) throws {
+        guard let db else { throw VariantDatabaseError.queryFailed("the database is closed") }
         let effectiveName = displayName?.trimmingCharacters(in: .whitespacesAndNewlines)
         let valueToStore: String
         if let eff = effectiveName, !eff.isEmpty, eff != name {
@@ -428,10 +430,28 @@ extension VariantDatabase {
         let sql = "UPDATE samples SET display_name = ? WHERE name = ?"
         var stmt: OpaquePointer?
         defer { sqlite3_finalize(stmt) }
-        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return }
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
+            throw VariantDatabaseError.queryFailed(String(cString: sqlite3_errmsg(db)))
+        }
         variantDBBindText(stmt, 1, valueToStore)
         variantDBBindText(stmt, 2, name)
-        sqlite3_step(stmt)
+        // A read on a read-only connection in this process fails the lock at once with SQLITE_IOERR_LOCK (errno EBADF)
+        // in macOS's SQLite, not SQLITE_BUSY, so the busy timeout does not wait for it. Try again within the same 1 s.
+        let ioErrLock = SQLITE_IOERR | (15 << 8)
+        let deadline = Date().addingTimeInterval(1)
+        sqlite3_busy_timeout(db, 1_000)
+        defer { sqlite3_busy_timeout(db, 0) }
+        var rc = sqlite3_step(stmt)
+        while rc != SQLITE_DONE, sqlite3_extended_errcode(db) == ioErrLock, Date() < deadline {
+            sqlite3_reset(stmt)
+            sqlite3_sleep(10)
+            sqlite3_busy_timeout(db, Int32(max(0, deadline.timeIntervalSinceNow) * 1_000))
+            rc = sqlite3_step(stmt)
+        }
+        guard rc == SQLITE_DONE else {
+            let code = sqlite3_extended_errcode(db)
+            throw VariantDatabaseError.queryFailed("\(String(cString: sqlite3_errmsg(db))) (SQLite code \(code))")
+        }
     }
 
 }

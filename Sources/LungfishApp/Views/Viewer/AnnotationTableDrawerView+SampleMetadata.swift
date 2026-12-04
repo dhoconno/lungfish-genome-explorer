@@ -174,25 +174,32 @@ extension AnnotationTableDrawerView {
                 return
             }
             let displayName = newValue.isEmpty ? nil : newValue
-            displayedSamples[row].displayName = displayName
-            if let displayName {
-                sampleDisplayNamesCache[sampleRowKey] = displayName
-            } else {
-                sampleDisplayNamesCache.removeValue(forKey: sampleRowKey)
-            }
-            // Persist to DB
+            // Persist to DB first. A save that fails keeps the old name shown and says so.
             if let searchIndex {
+                var saved = true
                 for handle in searchIndex.variantDatabaseHandles {
                     do {
                         let rwDB = try VariantDatabase(url: handle.db.databaseURL, readWrite: true)
                         let dbSourceBySample = rwDB.allSourceFiles()
                         guard let dbSource = dbSourceBySample[sampleName],
                               Self.sourceFileMatches(dbSource, sampleSourceFile) else { continue }
-                        rwDB.setDisplayName(forSample: sampleName, displayName: displayName)
+                        try rwDB.setDisplayName(forSample: sampleName, displayName: displayName)
                     } catch {
                         annotationDrawerLogger.warning("Display name edit failed: \(error.localizedDescription)")
+                        saved = false
                     }
                 }
+                guard saved else {
+                    tableView.reloadData()
+                    presentDisplayNameNotSaved(sampleName: sampleName)
+                    return
+                }
+            }
+            displayedSamples[row].displayName = displayName
+            if let displayName {
+                sampleDisplayNamesCache[sampleRowKey] = displayName
+            } else {
+                sampleDisplayNamesCache.removeValue(forKey: sampleRowKey)
             }
             // Update state and notify viewport
             if let displayName {
@@ -244,6 +251,18 @@ extension AnnotationTableDrawerView {
         } catch {
             annotationDrawerLogger.warning("Inline metadata edit failed: \(error.localizedDescription)")
         }
+    }
+
+    /// The alert a display-name save that failed shows on the drawer's window. The table keeps the old name.
+    private func presentDisplayNameNotSaved(sampleName: String) {
+        guard let window else { return }
+        let alert = NSAlert()
+        alert.messageText = "Display Name Not Saved"
+        alert.informativeText = "The new name for \(sampleName) was not saved, so its old name stays. "
+            + "The variant database may be busy with another task. Try again in a moment."
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "OK")
+        alert.beginSheetModal(for: window)
     }
 
     // MARK: - Sample Drag-and-Drop Reordering
