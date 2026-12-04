@@ -72,6 +72,32 @@ final class GenBankReaderTests: XCTestCase {
         XCTAssertTrue(result.warnings[0].message.contains("Invalid GenBank location"))
     }
 
+    /// GENBANK-RECOVERY-WARNING-NEXT-LINE. A left-out feature's warning names the line of its own feature key, not the
+    /// line before the next feature or ORIGIN. The remote CDS is on line 4 and the reversed span on line 7.
+    func testARecoveredFeatureWarningNamesTheLineOfItsOwnFeatureKey() throws {
+        let testFile = try writeTemporaryGenBank(
+            """
+            LOCUS       LINES1                  12 bp    DNA     linear   UNK 01-JAN-2024
+            DEFINITION  Warnings name the line of the feature they leave out.
+            FEATURES             Location/Qualifiers
+                 CDS             join(AB123456.1:1..5,7..9)
+                                 /note="names bases in another record"
+                 gene            1..6
+                 misc_feature    9..3
+                                 /note="reversed on a linear record"
+            ORIGIN
+                    1 atgcatgcatgc
+            //
+            """
+        )
+
+        let result = try GenBankReader(url: testFile).readAllRecoveringAnnotationsSync()
+
+        XCTAssertEqual(result.records.first?.annotations.map(\.type), [.gene])
+        XCTAssertEqual(result.warnings.map(\.featureType), ["CDS", "misc_feature"])
+        XCTAssertEqual(result.warnings.map(\.lineNumber), [4, 7])
+    }
+
     func testStreamingImplementationDoesNotReadAheadOrMaterializeWholeFile() throws {
         let sourceURL = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
