@@ -135,11 +135,21 @@ public final class DocumentSectionViewModel {
     /// FASTQ derivative lineage metadata, when this dataset is pointer-based.
     var fastqDerivativeManifest: FASTQDerivedBundleManifest?
 
+    /// Whether the reads are still asked whether they carry placeholder scores, so the quality lines read "Checking…"
+    /// (lane X10-8R). The post that shows a dataset from kept figures sets it, and the statistics update clears it.
+    var fastqQualityCheckPending = false
+
+    /// The words of a quality line (Mean Q, Q20, Q30): "Checking…" while the reads are asked, else the line's figure.
+    func fastqQualityLine(_ text: (FASTQDatasetStatistics) -> String) -> String? {
+        fastqStatistics.map { fastqQualityCheckPending ? FASTQDatasetViewController.qualityCheckWords : text($0) }
+    }
+
     /// Updates the view model with FASTQ dataset statistics.
-    func updateFASTQStatistics(_ stats: FASTQDatasetStatistics) {
+    func updateFASTQStatistics(_ stats: FASTQDatasetStatistics, qualityCheckPending: Bool = false) {
         clearDocumentStates()
         navigateToSourceData = nil
         self.fastqStatistics = stats
+        self.fastqQualityCheckPending = qualityCheckPending
         // Clear bundle-related data since this is a standalone FASTQ
         self.manifest = nil
         self.bundleURL = nil
@@ -1076,9 +1086,9 @@ public struct DocumentSection: View {
 
                 Divider()
 
-                metadataRow(label: FASTQStatisticsDisplayRules.meanQualityLabel, value: FASTQStatisticsDisplayRules.meanQualityText(stats)).help(FASTQStatisticsDisplayRules.meanQualityHelp)
-                metadataRow(label: "Q20 Bases", value: FASTQStatisticsDisplayRules.q20Text(stats))
-                metadataRow(label: "Q30 Bases", value: FASTQStatisticsDisplayRules.q30Text(stats))
+                metadataRow(label: FASTQStatisticsDisplayRules.meanQualityLabel, value: viewModel.fastqQualityLine(FASTQStatisticsDisplayRules.meanQualityText) ?? FASTQStatisticsDisplayRules.meanQualityText(stats)).help(FASTQStatisticsDisplayRules.meanQualityHelp)
+                metadataRow(label: "Q20 Bases", value: viewModel.fastqQualityLine(FASTQStatisticsDisplayRules.q20Text) ?? FASTQStatisticsDisplayRules.q20Text(stats))
+                metadataRow(label: "Q30 Bases", value: viewModel.fastqQualityLine(FASTQStatisticsDisplayRules.q30Text) ?? FASTQStatisticsDisplayRules.q30Text(stats))
                 metadataRow(label: "GC Content", value: String(format: "%.1f%%", stats.gcContent * 100))
             }
             .padding(.top, 4)
