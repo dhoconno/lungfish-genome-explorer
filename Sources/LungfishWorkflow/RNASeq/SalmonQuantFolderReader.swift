@@ -384,30 +384,33 @@ public enum SalmonQuantFolderReader {
     /// The one route of `folders`. Folders of two salmon versions, two indexes (any of the four hashes), two strands of
     /// salmon's `-l`, or two values of a setting that changes NumReads (`mapping_type`, `opt_type`, `keep_duplicates`) are
     /// refused, since their counts would join two routes in one table (`docs/formats/rnaseq-bundle.md`, One table, one
-    /// route). `num_bootstraps` changes no NumReads and stays out. The
+    /// route). The refusal names the samples of each value and a step. `num_bootstraps` changes no NumReads and stays out. The
     /// type salmon detected is no key: it stays each sample's `library_type` column, and `libraryType` lists the types
     /// stated, which LGE's own runs record as `detectedLibraryType`.
     /// `versionFree` lists the transcripts that took their gene without the version, which the gene-sum line counts.
     public static func route(
         _ folders: [SalmonQuantFolder], tx2geneName: String?, versionFree: [String] = []
     ) throws -> RNASeqResultManifest.Route {
-        func one(_ label: String, naming: Bool = false, _ value: (SalmonQuantFolder.Quality) -> String?) throws -> String {
+        func one(
+            _ label: String, step: String = "Import the folders of one value at a time, or quantify them again with one setting",
+            _ value: (SalmonQuantFolder.Quality) -> String?
+        ) throws -> String {
             let each = folders.map { value($0.quality) ?? RNASeqImportFacts.notRecorded }
             let values = Set(each)
             guard values.count <= 1 else {
-                guard naming else { throw RNASeqImportError.routesDiffer(label) }
-                // A person with many folders cannot tell which ran which -l, so the words name the samples of each value
-                // and the two ways out. The frame of `routesDiffer` ends the sentence.
+                // A person with many folders cannot tell which holds which value, so the words name the samples of each
+                // value and the two ways out. The frame of `routesDiffer` ends the sentence.
                 let groups = values.sorted().map { kind in
                     "\(kind) in \(zip(folders, each).filter { $0.1 == kind }.map { $0.0.sample }.joined(separator: ", "))"
                 }
-                throw RNASeqImportError.routesDiffer(
-                    "\(label) (\(groups.joined(separator: "; ")). Import one strand at a time, or run salmon again with one -l for all)")
+                throw RNASeqImportError.routesDiffer("\(label) (\(groups.joined(separator: "; ")). \(step))")
             }
             return values.first ?? RNASeqImportFacts.notRecorded
         }
         let version = try one("salmon version") { $0.salmonVersion }
-        let strand = try one("library strand set by salmon's -l", naming: true) { $0.libTypeOption.map(Self.strand) }
+        let strand = try one(
+            "library strand set by salmon's -l", step: "Import one strand at a time, or run salmon again with one -l for all"
+        ) { $0.libTypeOption.map(Self.strand) }
         let detected = Set(folders.map { $0.quality.libraryType ?? RNASeqImportFacts.notRecorded }).sorted()
         var settings = [
             "indexSeqHash": try one("index (index_seq_hash)") { $0.indexHashes["index_seq_hash"] },
