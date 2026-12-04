@@ -204,10 +204,11 @@ final class AffectedResultsStripTests: XCTestCase {
     }
 
     func testTheStripIsAbsentForARecordOfAnUnaffectedOrDevBuild() {
-        // 14224 is the first build after every row, since the last 5.6 rows end at Preview 2026.11.16 (14223).
+        // 14224 is the first build after every row of an assembly, since the last 5.6 rows end at Preview 2026.11.16 (14223).
+        // A TaxTriage result is no longer such a result, since BLAST-NOTAXID-CONTAINMENT holds its builds up to 15288 (AFF4).
         for build in ["Lungfish 2026.11.17 (14224)", "Lungfish 2026.11.7 (dev)"] {
             let (container, surface, top) = container()
-            let words = words(build: build)
+            let words = words(build: build, kind: .assembly)
             XCTAssertNil(words, build)
             AffectedResultsStrip.place(words: words, above: surface, in: container)
             XCTAssertNil(AffectedResultsStrip.strip(in: container), build)
@@ -217,9 +218,10 @@ final class AffectedResultsStripTests: XCTestCase {
 
     func testTheStripGoesWhenTheResultIsMadeAgainByAnUnaffectedBuild() throws {
         let (container, surface, top) = container()
-        AffectedResultsStrip.place(words: words(build: "Lungfish 2026.10.29 (12045)"), above: surface, in: container)
+        // An assembly, whose rows end by 14223, unlike a TaxTriage result's BLAST row (AFF4).
+        AffectedResultsStrip.place(words: words(build: "Lungfish 2026.10.29 (12045)", kind: .assembly), above: surface, in: container)
         XCTAssertNotNil(AffectedResultsStrip.strip(in: container))
-        AffectedResultsStrip.place(words: words(build: "Lungfish 2026.11.17 (14224)"), above: surface, in: container)
+        AffectedResultsStrip.place(words: words(build: "Lungfish 2026.11.17 (14224)", kind: .assembly), above: surface, in: container)
         XCTAssertNil(AffectedResultsStrip.strip(in: container))
         XCTAssertTrue(top.isActive, "the host's own constraint is back")
     }

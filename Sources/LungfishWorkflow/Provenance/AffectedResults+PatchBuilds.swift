@@ -63,6 +63,7 @@ extension AffectedResults {
         "cc18a4e12": 14370, "4a76bce42": 14498, "d8f74d7f6": 15210, "66cdd0421": 15300, "c9058b3e1": 15334,
         "30a49128d": 15624, "640fe77a8": 15390, "c5a8bd057": 15491, "0fa6b7f91": 15485, "7a8fe57bb": 15587,
         "bbed7e7ea": 15636, "c579cd0a9": 16057, "2029aff50": 16085, "f5a226bc0": 16376, "93666a80c": 15198,
+        "36c663422": 16463, "d1206913d": 16462, "0c6347b1c": 15399, "2a123290d": 16398, "b6df64113": 15610, "b0271d80f": 15534,
     ]
 
     /// Whether `build` is neither the build of a published release nor a patch build, so it names a candidate.

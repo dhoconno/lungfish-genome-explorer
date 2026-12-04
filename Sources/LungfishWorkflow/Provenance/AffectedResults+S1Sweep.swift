@@ -232,7 +232,9 @@ extension AffectedResults {
     /// (``searchedFluidigmTagsWithExactBare(_:)``, which reads it too), an in-place ingest that dropped an extraction record,
     /// an extraction whose strand the old build got wrong, iVar calls with codon merging off or on, a run the check of placed
     /// reads reached in a case it got wrong, and a definition that holds the IDT UD table's pairs (both read the definition).
-    /// The four tests that read the definition read it with `recordFolder` (``recordedCustomKit(_:recordFolder:)``).
+    /// The four tests that read the definition read it with `recordFolder` (``recordedCustomKit(_:recordFolder:)``). An
+    /// `RNA-seq export` folder names the kinds of its scripts' faults (``narrowerKindsOfAnRNASeqExport(_:recordFolder:)``),
+    /// most of which read `samples.tsv` and `counts.tsv` in `recordFolder`, so a call with no folder names only ComBat-seq.
     static func narrowerKinds(
         of envelope: ProvenanceEnvelope, beside kind: AffectedResultKind, recordFolder: URL? = nil
     ) -> Set<AffectedResultKind> {
@@ -271,6 +273,10 @@ extension AffectedResults {
         if root == RecordName.fastqDemultiplex, heldTheIDTUDTablePairs(envelope, recordFolder: recordFolder) {
             kinds.insert(.fastqDemultiplexIDTTablePairs)
         }
+        // The narrower kinds of lane AFF4 (``sweep20261128Rows``).
+        if root == RecordName.rnaSeqExport {
+            kinds.formUnion(narrowerKindsOfAnRNASeqExport(envelope, recordFolder: recordFolder))
+        }
         return kinds
     }
 
@@ -293,6 +299,8 @@ extension AffectedResults {
             return decodedFromAGeneiousDocument(envelope) ? .geneiousReferenceImport : nil
         case RecordName.rnaSeqImport:
             return importedACountTable(envelope) ? .rnaSeqCountTableImport : nil
+        case RecordName.rnaSeqExport:
+            return .rnaSeqExport
         default:
             if mergedIngestOfTwoLooseFiles(envelope) { return .fastqIngestLoosePair }
             return kindOfASampleSplitOrAlignmentExtraction(envelope)
@@ -419,6 +427,7 @@ extension AffectedResults {
     /// The rows of a saved Verify with BLAST… badge, which a result with no `blast-verifications` folder cannot hold.
     static let blastBadgeRowIDs: Set<String> = [
         "BLAST-ESVIRITU-SPECIES", "BLAST-MATES", "BLAST-TIED-BEYOND-FIVE", "BLAST-ESVIRITU-FIRST-WORD", "BLAST-NAME-PHRASE-LEAK",
+        "BLAST-NOTAXID-CONTAINMENT",
     ]
 
     /// The rows of ``AffectedResultKind/taxTriageLegacyCleanup`` that a batch of the old serial runner shows. Such a batch

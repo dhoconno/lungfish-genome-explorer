@@ -119,6 +119,9 @@ public enum AffectedResultKind: String, CaseIterable, Sendable {
     /// Narrower kinds. The first two are of ``fastqDemultiplex`` (DEMUX-CHECK-PLACED-READS and AFFECTED-IDT-UD-PLANS-12803-12972),
     /// the last is of ``variantCalls``, whose iVar step got an annotation file, so codon merging was on (IVAR-CODON-MERGE-EDGES).
     case fastqDemultiplexPlacedReadsCheck, fastqDemultiplexIDTTablePairs, variantCallsWithCodonMerging
+    /// An `RNA-seq export` folder, which no row names, and its narrower kinds, read with its files (lane AFF4).
+    case rnaSeqExport, rnaSeqPseudobulkExportAnimalTwice, rnaSeqBulkExportAnimalTwice, rnaSeqExportComBatSeq
+    case rnaSeqExportFilterOnLastTerm, rnaSeqExportNameEdges
 }
 
 /// One fix of an S1 that an earlier build wrote into a result.
@@ -719,10 +722,7 @@ extension AffectedResults {
     /// the adapter pair, since a recipe's fastp runs on read pairs (`FastpTrimStep.swift:19`) and its dedup and
     /// length-filter steps turn adapter trimming off. Variant calls count only when iVar called them, which
     /// IVAR-CODON-MERGE speaks of. A read extraction counts only when it took its reads from a TaxTriage result, which
-    /// EXTRACT-SCAN-EXTENDED-ID speaks of. The `tool` option names the classifier in every `lungfish extract reads` record
-    /// and in the record of the File destination of the app, and the Bundle destination of the app names it as the tool
-    /// of the record instead. The `bamScanNote` is not in every such record, since builds before 03d2d8c3b lack it and
-    /// `lungfish extract reads` records it only from the build that fixed EXTRACT-CLI-RECORD-NO-SCAN-NOTE.
+    /// EXTRACT-SCAN-EXTENDED-ID speaks of (``takesReadsFromTaxTriage(_:)``), never by its `bamScanNote`, which older builds lack.
     public static func kind(of envelope: ProvenanceEnvelope) -> AffectedResultKind? {
         switch envelope.workflowName.trimmingCharacters(in: .whitespacesAndNewlines) {
         case RecordName.fastqTrim, RecordName.fastqAdapterTrim:

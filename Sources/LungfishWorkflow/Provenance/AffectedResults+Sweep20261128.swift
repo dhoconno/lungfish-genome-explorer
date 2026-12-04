@@ -17,6 +17,9 @@ extension AffectedResults.RecordName {
     public static let ontFluidigmSamples = "lungfish fastq ont-fluidigm-samples"
     /// The record of reads taken from an alignment (`AlignmentReadExtractionInvocation.swift:87`).
     public static let alignmentReadExtraction = "lungfish alignment read extraction"
+    /// `lungfish rnaseq export`, the record inside the folder it writes (`RNASeqExportFolder.swift:113`), and that of a
+    /// single-cell export, which names no comparison (`RNASeqExportCells.swift:52`).
+    public static let rnaSeqExport = "RNA-seq export"
 }
 
 extension AffectedResults {
@@ -211,6 +214,69 @@ extension AffectedResults {
                 + "metadata with this version.",
             fixCommit: "f5a226bc0"
         ),
+        // Lane AFF4, ruling BIO-A row A (X1-7F). From 224e7e981 (13317), first in 2026.11.10, the export's scripts counted
+        // each column as an animal, and from 5d59e4a2a (13464) a pseudobulk record names `minimumAnimals`. d1206913d refuses
+        // the design and 36c663422 is X1-7F's last code commit. Only a compared level that holds two columns of one animal
+        // in the folder's own `samples.tsv` shows the row (``narrowerKindsOfAnRNASeqExport(_:recordFolder:)``).
+        AffectedResultRow(
+            backlogID: "RNASEQ-PSEUDOBULK-ANIMAL-NOT-MODELED", kinds: [.rnaSeqPseudobulkExportAnimalTwice], firstBuild: 13317,
+            lastBuild: 15288,
+            sentence: "An animal gives two or more columns to a level this export compares, and the version that wrote these R "
+                + "scripts counted each column as an animal, so the gene lists they make can hold many false genes.",
+            whatToDo: "Make a pseudobulk of one label at a time, export each with this version, and run its scripts again.",
+            fixCommit: "36c663422"
+        ),
+        // Lane AFF4 row D, RNASEQ-BULK-EXPORT-NO-ANIMALS-RULE (S1, RNX-adjudication). 224e7e981 (13317) wrote a bulk sample's
+        // animal into `samples.tsv` and fitted no animal unless the design named it. Lane RNX ports X1-7F's rule and has no
+        // commit yet, so the row names that rule, d1206913d, until RNX's own last commit replaces it.
+        AffectedResultRow(
+            backlogID: "RNASEQ-BULK-EXPORT-NO-ANIMALS-RULE", kinds: [.rnaSeqBulkExportAnimalTwice], firstBuild: 13317,
+            lastBuild: 15288,
+            sentence: "An animal gives two or more columns to a level this export compares and animal is not in its design, so "
+                + "the version that wrote these R scripts counted each column as an animal and the gene lists they make can "
+                + "hold many false genes.",
+            whatToDo: "Add animal to the design if you compare levels within each animal, or else keep one column of each animal "
+                + "in each level you compare, then export again with this version and run the new scripts.",
+            fixCommit: "d1206913d"
+        ),
+        // Lane AFF4, ruling BIO-C rows 1 to 3 (lanes R1 and R3). The record names the comparison from 224e7e981 (13317), and
+        // no tag holds a fix. Row 3 holds four rare cases in one "If" sentence, as AFF3 held W8-1's four.
+        AffectedResultRow(
+            backlogID: "RNASEQ-EXPORT-COMBAT-SEQ-MODEL", kinds: [.rnaSeqExportComBatSeq], firstBuild: 13317, lastBuild: 15288,
+            sentence: "This export set batch correction to ComBat-seq, and the version that wrote its R scripts shielded only the "
+                + "last design column from that step and then left the batch out of the model, so their p values run too low "
+                + "and a comparison of another column can lose most of its genes.",
+            whatToDo: "Export the result again with this version and run the new scripts.",
+            fixCommit: "0c6347b1c"
+        ),
+        AffectedResultRow(
+            backlogID: "RNASEQ-EXPORT-FILTER-LAST-TERM", kinds: [.rnaSeqExportFilterOnLastTerm], firstBuild: 13317,
+            lastBuild: 15288,
+            sentence: "A contrast of this export tests a column that is not the last design column and has a smaller group than "
+                + "that column, and the version that wrote its R scripts filtered genes on the last column, so genes changed "
+                + "only in that smaller group could be missing from the edgeR, limma voom and dream tables.",
+            whatToDo: "Export the result again with this version and run the new edgeR, limma and dream script.",
+            fixCommit: "2a123290d"
+        ),
+        AffectedResultRow(
+            backlogID: "RNASEQ-EXPORT-R-NAME-EDGES", kinds: [.rnaSeqExportNameEdges], firstBuild: 13317, lastBuild: 15288,
+            sentence: "If two design columns join with their levels into one name, such as a with bc and ab with c, two contrasts "
+                + "differ only in capital letters, sva ran on a sheet with a column named like SV1, or gene ids start with 0, "
+                + "the version that wrote these R scripts could put one comparison's numbers under another's name or give genes "
+                + "a wrong id.",
+            whatToDo: "Export the result again with this version and run the new scripts.",
+            fixCommit: "b6df64113"
+        ),
+        // Lane AFF4, ruling BIO-A row B (W8-7). The name rule counted a broader hit with no tax ID as containment both ways
+        // until b0271d80f (15534, in no tag). It is a badge row, so ``blastBadgeRowIDs`` hides it where no verdict is saved.
+        AffectedResultRow(
+            backlogID: "BLAST-NOTAXID-CONTAINMENT", kinds: [.naoMgs, .esViritu, .taxTriage, .nvd, .kraken2], firstBuild: nil,
+            lastBuild: 15288,
+            sentence: "A Verify with BLAST… badge that an earlier version saved on this result could count a read as supporting "
+                + "when its best match had no tax ID and named a broader group than the row, such as Rotavirus on a Rotavirus A row.",
+            whatToDo: "Run Verify with BLAST… again on any row that read Supported or Mixed.",
+            fixCommit: "b0271d80f"
+        ),
     ]
 
     /// Whether `envelope` is the record `lungfish-cli import metadata` wrote, whose argv starts with the CLI's name and the
@@ -310,5 +376,101 @@ extension AffectedResults {
         guard let kit = recordedCustomKit(envelope.options.explicit, recordFolder: recordFolder),
               kit.sourceKitID == BarcodeKitRegistry.idtUDIndexes.id else { return false }
         return (try? DemultiplexingPipeline.requireVerifiedKitSequences(of: kit)) == nil
+    }
+}
+
+// MARK: - The RNA-seq export folder (lane AFF4)
+
+extension AffectedResults {
+    /// The narrower kinds of an `RNA-seq export` folder, read from the comparison its record names in its resolved options
+    /// (`RNASeqExportFolder.swift:95-109`) and from `samples.tsv` and `counts.tsv` in `recordFolder`, the files the scripts
+    /// read, so a moved folder or an edited sheet reads as a new run of them would. With no folder only ComBat-seq, which
+    /// the record alone tells, is named. The batch texts are the literals the builds up to 15288 wrote.
+    static func narrowerKindsOfAnRNASeqExport(_ envelope: ProvenanceEnvelope, recordFolder: URL?) -> Set<AffectedResultKind> {
+        func value(_ key: String) -> ParameterValue? { envelope.options.resolvedDefaults[key] ?? envelope.options.explicit[key] }
+        func texts(_ key: String) -> [String] {
+            switch value(key) {
+            case .string(let text)?: return [text]
+            case .array(let items)?: return items.compactMap { if case .string(let text) = $0 { return text } else { return nil } }
+            default: return []
+            }
+        }
+        let correction = texts("batchCorrection").first
+        var kinds: Set<AffectedResultKind> = correction == "combat-seq" ? [.rnaSeqExportComBatSeq] : []
+        guard let folder = recordFolder, let sheet = exportTable(folder.appendingPathComponent("samples.tsv")) else { return kinds }
+        let design = texts("design")
+        let contrasts = texts("contrasts").map { $0.components(separatedBy: ":") }.filter { $0.count == 3 }
+        let column = { (name: String) in sheet.columns[name] ?? [] }
+        // An animal, not blank, that gives two or more rows to a level a contrast compares (BIO-A row A and row D).
+        let animalTwice = contrasts.contains { contrast in
+            [contrast[1], contrast[2]].contains { level in
+                var seen: Set<String> = []
+                return zip(column(contrast[0]), column("animal")).contains { cell, animal in
+                    cell == level && !animal.isEmpty && !seen.insert(animal).inserted
+                }
+            }
+        }
+        if animalTwice, value("minimumAnimals") != nil { kinds.insert(.rnaSeqPseudobulkExportAnimalTwice) }
+        if animalTwice, value("minimumAnimals") == nil, !design.contains("animal") { kinds.insert(.rnaSeqBulkExportAnimalTwice) }
+        // edgeR's filter took the last design term as its group, so a tested factor with a smaller group lost genes (BIO-C row 2).
+        func smallestGroup(_ term: String) -> Int? { Dictionary(grouping: column(term), by: { $0 }).values.map(\.count).min() }
+        if let last = design.last, let floor = smallestGroup(last),
+           contrasts.contains(where: { $0[0] != last && (smallestGroup($0[0]) ?? floor) < floor }) {
+            kinds.insert(.rnaSeqExportFilterOnLastTerm)
+        }
+        // BIO-C row 3: a term and level that join into another's name, contrasts whose names fold together, an SV column under
+        // sva, or gene ids R reads as other numbers.
+        let terms = design + (correction == "sva" ? texts("batch").filter { $0 != "none" } : [])
+        var termsOfName: [String: Set<String>] = [:]
+        for term in Set(terms) { for level in Set(column(term)) { termsOfName[term + level, default: []].insert(term) } }
+        let names = Set(contrasts.map { $0.joined(separator: "_") })
+        if termsOfName.values.contains(where: { $0.count > 1 }) || Set(names.map { $0.lowercased() }).count < names.count
+            || (correction == "sva" && sheet.header.contains { $0.range(of: "^SV[0-9]+$", options: .regularExpression) != nil })
+            || countsIDsReadAsOtherNumbers(folder.appendingPathComponent("counts.tsv")) {
+            kinds.insert(.rnaSeqExportNameEdges)
+        }
+        return kinds
+    }
+
+    /// The header of a tab-separated table and each column by name in row order, or nil when it cannot be read.
+    static func exportTable(_ url: URL) -> (header: [String], columns: [String: [String]])? {
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+        let lines = text.split(separator: "\n").map { line in
+            (line.hasSuffix("\r") ? line.dropLast() : line).split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
+        }
+        guard let header = lines.first else { return nil }
+        var columns: [String: [String]] = [:]
+        for (index, name) in header.enumerated() where columns[name] == nil {
+            columns[name] = lines.dropFirst().map { index < $0.count ? $0[index] : "" }
+        }
+        return (header, columns)
+    }
+
+    /// Whether every gene id in the first column of `counts.tsv` reads as a number in R and one or more is not written as R
+    /// prints it, such as 007, which the scripts read as 7 (BIO-C row 3 (d)). It reads a block at a time and stops at the
+    /// first id that is no number, which is the first line of a table of gene names.
+    static func countsIDsReadAsOtherNumbers(_ url: URL) -> Bool {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
+        defer { try? handle.close() }
+        var pending = Data(), header = true, numbers = 0, changed = false
+        func take(_ line: Data) -> Bool {
+            if header { header = false; return true }
+            var id = String(decoding: line.prefix { $0 != 0x09 }, as: UTF8.self)
+            if id.hasSuffix("\r") { id.removeLast() }
+            guard id.range(of: #"^[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?$"#, options: .regularExpression) != nil,
+                  let number = Double(id) else { return false }
+            numbers += 1
+            if id != (number == number.rounded() && abs(number) < 1e15 ? String(Int64(number)) : "\(number)") { changed = true }
+            return true
+        }
+        while let block = try? handle.read(upToCount: 1 << 16), !block.isEmpty {
+            pending.append(block)
+            while let end = pending.firstIndex(of: 0x0A) {
+                guard take(pending[pending.startIndex..<end]) else { return false }
+                pending = Data(pending[(end + 1)...])
+            }
+        }
+        if !pending.isEmpty, !take(pending) { return false }
+        return numbers > 0 && changed
     }
 }
