@@ -9,8 +9,8 @@ import LungfishCore
 /// Lane AFF7 row E (review EMS N2, `meeting/DECISION-N.md`), EXTRACT-OUT-OF-ORDER-FLANKS-BOX. Up to 15288 a one-strand feature
 /// whose parts go back along its strand, joined with Concatenate Exons and taken with a flank, took the flank at the edge of
 /// its box. The command keeps the parts in their stored order (`SequenceExtractionPipeline.swift:325`), so the row shows when a
-/// later part starts before an earlier one on a feature with no minus `--strand`. A minus feature's stored order cannot be told
-/// from the usual `complement(join(...))` form, and the command rebuilds it in the usual order, so it shows none.
+/// later part starts before an earlier one, and on a minus `--strand` when the parts are also not descending. A minus feature
+/// of two parts cannot be told from the usual `complement(join(...))` form, so it shows none (review EMS-N section 6).
 final class AffectedResultsOutOfOrderFlanksTests: XCTestCase {
     private let rowID = "EXTRACT-OUT-OF-ORDER-FLANKS-BOX"
 
@@ -56,6 +56,9 @@ final class AffectedResultsOutOfOrderFlanksTests: XCTestCase {
                                                                            "+"])).contains(rowID), "--strand +")
         XCTAssertTrue(shown(extraction(region: "chr1:41-45,1-5,21-25", feature: ["--feature-name", "x"])).contains(rowID),
                       "a later part back, the command's form")
+        XCTAssertTrue(shown(extraction(region: "chr1:30-40,10-20,40-50", words: ["--concatenate-exons", "--flank-3", "20",
+                                                                                 "--strand", "-"])).contains(rowID),
+                      "minus, three parts, the last goes back up")
     }
 
     func testPartsInOrderAMinusFeatureNoJoinNoFlankOrAFixedBuildShowsNone() {
@@ -65,6 +68,9 @@ final class AffectedResultsOutOfOrderFlanksTests: XCTestCase {
                        "join(complement(10..20),complement(30..40)) reads as complement(join(10..20,30..40))")
         XCTAssertFalse(shown(extraction(region: "chr1:31-40,11-20", words: ["--concatenate-exons", "--flank-3", "20", "--strand",
                                                                             "-"])).contains(rowID), "a minus feature in order")
+        XCTAssertFalse(shown(extraction(region: "chr1:41-50,21-30,1-10", words: ["--concatenate-exons", "--flank-3", "20",
+                                                                                 "--strand", "-"])).contains(rowID),
+                       "a minus feature of three parts in order")
         XCTAssertFalse(shown(extraction(region: "chr1:30-40,10-20", words: ["--flank-3", "20"])).contains(rowID), "not joined")
         XCTAssertFalse(shown(extraction(region: "chr1:30-40,10-20", words: ["--concatenate-exons"])).contains(rowID), "no flank")
         XCTAssertFalse(shown(extraction(region: "chr1:30-40,10-20", feature: [])).contains(rowID), "no feature")
