@@ -103,6 +103,9 @@ final class ProvenanceInspectorAnnotationRouteAffectedTests: XCTestCase {
         XCTAssertEqual(shown(item(nil), calls), ["ANNOT-EXPORT-MISSING-TRACK"], "no -g, so codon merging was off")
         let imported = record(Name.annotationTrackImport, inputs: ["/data/genes.gtf"])
         XCTAssertEqual(kind(item(nil), imported), "annotationTrackImport", "the nil case reads a track's own record")
-        XCTAssertEqual(shown(item(nil), imported), ["ANNOT-IMPORT-SAME-SITE-DEDUP", "GFF3-EXON-CHILDREN-BY-ID-ANY-SEQID", "MULTIPART-PLACEHOLDER-ID-MERGES-SEPARATE-FEATURES"])
+        XCTAssertEqual(
+            shown(item(nil), imported), ["ANNOT-IMPORT-SAME-SITE-DEDUP", "GFF3-EXON-CHILDREN-BY-ID-ANY-SEQID"],
+            "a GTF track keeps no placeholder ID row (AFFECTED-GFF3-ID-DOT-ROW-ON-GTF)"
+        )
     }
 }
