@@ -139,6 +139,12 @@ public class TaxonomySunburstView: NSView {
         didSet { needsDisplay = true }
     }
 
+    /// Whether the table's filter dims the wedge of `node`. A wedge of aggregated small taxa is judged by its parent.
+    func isNodeDimmed(_ node: TaxonNode) -> Bool {
+        guard let filtered = filteredNodeIds else { return false }
+        return !filtered.contains(node.taxId)
+    }
+
     // MARK: - Cached Geometry
 
     /// Cached segment geometries, recomputed on tree/bounds changes.
@@ -301,10 +307,7 @@ public class TaxonomySunburstView: NSView {
         let path = segment.bezierPath(center: layout.center)
 
         // Determine whether this segment is dimmed by the active filter.
-        let isDimmed: Bool = {
-            guard let filtered = filteredNodeIds else { return false }
-            return !filtered.contains(segment.node.taxId)
-        }()
+        let isDimmed = isNodeDimmed(segment.owner ?? segment.node)
 
         // Fill
         var fillColor = segment.color
