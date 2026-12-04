@@ -52,7 +52,8 @@ final class ImportFastqWritePlanEmptyR2Tests: XCTestCase {
         }
         let failed = try XCTUnwrap(events.first { $0["event"] as? String == "failed" }, "\(result.stdoutText)\n\(result.stderrText)")
         XCTAssertEqual(failed["error"] as? String, "Sample sheet line 2 has an empty r2 value.")
-        XCTAssertNotEqual(result.status, 0, "a refused plan is not a success")
+        XCTAssertEqual(result.status, 3, "a refused plan exits with the input error code")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path), "a refused plan writes no folder")
     }
 
     /// The executor manifest, image record and image tool manifest a plan needs before it reads the sheet, as
