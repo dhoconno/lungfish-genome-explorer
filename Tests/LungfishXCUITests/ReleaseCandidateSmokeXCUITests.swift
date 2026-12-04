@@ -595,12 +595,14 @@ enum ReleaseSmokeFixtures {
             .write(to: bundle.appendingPathComponent("mhc-reference.json"))
     }
 
-    /// The name the smoke cell map shares as its folder and its manifest name.
-    static let cellMapRow = "Smoke cell map"
+    /// The name the smoke cell map shares as its folder and its manifest name. The release gate writes it as
+    /// `SMOKE_CELL_MAP_OUTPUT` in `app_smoke_gate.py`, the name the result-name check keeps for "Smoke cell map" (W10-7). The
+    /// import names the manifest from the folder's stem, and the sidebar shows a bundle by that stem.
+    static let cellMapRow = "Smoke_cell_map"
 
-    /// The committed cell map of 12 cells and its single-cell parent, side by side as the writer leaves them, so the
-    /// parent pointer holds. The release gate (`import_smoke_cell_map` in `scripts/release/app_smoke_gate.py`) replaces the
-    /// cell map with one that the candidate's own `lungfish-cli rnaseq cell-map import` makes from the committed copy's kept
+    /// The single-cell parent and the cell map of 12 cells, side by side as the writer leaves them, so the parent pointer
+    /// holds. The release gate (`import_smoke_cell_map` in `scripts/release/app_smoke_gate.py`) replaces the committed cell
+    /// map with one that the candidate's own `lungfish-cli rnaseq cell-map import` makes from the committed copy's kept
     /// table (QA OBJECT 1, reading (ii)), so a run through the gate opens what the build under test writes.
     static func addCellMap(to project: URL) throws {
         let committed = LungfishFixtureCatalog.fixturesRoot.appendingPathComponent("rnaseq/cell-map-smoke", isDirectory: true)

@@ -244,6 +244,9 @@ SMOKE_FIXTURES = ("Tests/Fixtures/analyses", "Tests/Fixtures/kraken2-mini", "Tes
 SMOKE_CELL_MAP_FOLDER = "rnaseq/cell-map-smoke"
 SMOKE_CELL_MAP_PARENT = "Smoke single-cell.lungfishrnaseq"
 SMOKE_CELL_MAP = "Smoke cell map.lungfishrnaseq"
+# The candidate's cell map. The writer refuses a result folder whose stem the sample sanitizer would change (W10-7), so
+# the output takes the name that rule gives the committed one, and the sidebar row reads Smoke_cell_map.
+SMOKE_CELL_MAP_OUTPUT = "Smoke_cell_map.lungfishrnaseq"
 
 
 def import_smoke_cell_map(app, fixtures):
@@ -251,8 +254,9 @@ def import_smoke_cell_map(app, fixtures):
 
     The committed pair holds the single-cell parent and a cell map whose kept table is LGE's own, with the barcodes, the UMAP
     coordinates and the cluster labels. The candidate reads that table against the parent and writes the cell map beside the
-    parent, where the writer leaves a cell map, so the Cell map row of the view-switch smoke opens what the build under test
-    makes. A folder that holds no pair is left as it is, and an import that fails fails the gate with the command's own words.
+    parent as `SMOKE_CELL_MAP_OUTPUT`, where the writer leaves a cell map, so the Cell map row of the view-switch smoke opens
+    what the build under test makes. A folder that holds no pair is left as it is, and an import that fails fails the gate
+    with the command's own words.
     """
     folder = Path(fixtures) / SMOKE_CELL_MAP_FOLDER
     parent, committed = folder / SMOKE_CELL_MAP_PARENT, folder / SMOKE_CELL_MAP
@@ -263,7 +267,8 @@ def import_smoke_cell_map(app, fixtures):
     shutil.move(str(committed), str(given / SMOKE_CELL_MAP))
     command = [str(Path(app) / "Contents/MacOS/lungfish-cli"), "rnaseq", "cell-map", "import", str(parent),
                "--coordinates", str(given / SMOKE_CELL_MAP / "source/1/lge-cell-map.tsv"),
-               "--label-column", "clusters", "--tool", "Seurat", "--tool-version", "5.5.1", "--output", str(committed)]
+               "--label-column", "clusters", "--tool", "Seurat", "--tool-version", "5.5.1",
+               "--output", str(folder / SMOKE_CELL_MAP_OUTPUT)]
     try:
         run = subprocess.run(command, capture_output=True, text=True, timeout=300, check=False)
     except (OSError, subprocess.TimeoutExpired) as error:

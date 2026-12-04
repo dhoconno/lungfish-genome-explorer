@@ -575,11 +575,11 @@ class AppSmokeGateTests(unittest.TestCase):
             self.assertEqual(record.read_text().splitlines(), [
                 "rnaseq", "cell-map", "import", str(staged / "Smoke single-cell.lungfishrnaseq"), "--coordinates", str(given),
                 "--label-column", "clusters", "--tool", "Seurat", "--tool-version", "5.5.1",
-                "--output", str(staged / "Smoke cell map.lungfishrnaseq")])
+                "--output", str(staged / "Smoke_cell_map.lungfishrnaseq")])
             self.assertEqual(Path(str(record) + ".table").read_bytes(), b"barcode\tUMAP_1\tUMAP_2\tclusters\n",
                              "the CLI read the committed copy's kept table")
-            self.assertEqual((staged / "Smoke cell map.lungfishrnaseq/made").read_bytes(), b"made")
-            self.assertFalse((staged / "Smoke cell map.lungfishrnaseq/source").exists(), "the candidate's output replaces the committed copy")
+            self.assertEqual((staged / "Smoke_cell_map.lungfishrnaseq/made").read_bytes(), b"made")
+            self.assertFalse((staged / "Smoke cell map.lungfishrnaseq").exists(), "the candidate's output replaces the committed copy")
             self.assertFalse(given.parent.parent.parent.parent.exists(), "the committed copy is gone once the import succeeded")
 
     def test_a_failed_cell_map_import_fails_the_gate_with_the_commands_words(self):
