@@ -321,6 +321,9 @@ struct ExtractReadsSubcommand: AsyncParsableCommand {
             guard !taxIds.isEmpty || !accessions.isEmpty else {
                 throw CLIError.validationFailed(errors: ["At least one --db-taxid or --db-accession is required with --by-db"])
             }
+            guard sourceFiles.isEmpty else {
+                throw CLIError.validationFailed(errors: [Self.byDbSourceRefusal])
+            }
         }
 
         if byClassifier {
@@ -334,6 +337,9 @@ struct ExtractReadsSubcommand: AsyncParsableCommand {
             }
             guard classifierResult != nil else {
                 throw CLIError.validationFailed(errors: ["--result is required with --by-classifier"])
+            }
+            guard sourceFiles.isEmpty else {
+                throw CLIError.validationFailed(errors: [Self.byClassifierSourceRefusal])
             }
 
             // Use the flat parsed arrays for the "at least one selection

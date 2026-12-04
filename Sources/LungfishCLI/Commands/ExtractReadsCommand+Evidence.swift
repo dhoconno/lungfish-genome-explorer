@@ -42,6 +42,10 @@ extension ExtractReadsSubcommand {
     /// The refusal of `--source` with `--by-region`, which takes its reads from `--bam`, in the plain run and the run given `--index`.
     static let byRegionSourceRefusal = "--source applies to --by-id. With --by-region the reads come from --bam."
 
+    /// The refusals of `--source` with `--by-db` and `--by-classifier`, which never open it (EXTRACT-READS-SOURCE-IGNORED-BY-DB-CLASSIFIER).
+    static let byDbSourceRefusal = "--source applies to --by-id. With --by-db the reads come from --database."
+    static let byClassifierSourceRefusal = "--source applies to --by-id. With --by-classifier the reads come from --result."
+
     /// Checks a run given `--index`, which publishes reads of alignment evidence (Phase 2.10 lane A51).
     func validateEvidenceRun() throws {
         func refusal(_ message: String) -> CLIError { .validationFailed(errors: [message]) }
