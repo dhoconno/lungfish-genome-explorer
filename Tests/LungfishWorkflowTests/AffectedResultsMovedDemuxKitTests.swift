@@ -8,6 +8,10 @@
 // definition must read the copy beside the record, as the Inspector's lookup does with `kind(of:recordFolder:)`, or the
 // result shows the plain kind and its S1 rows (misassigned or lost reads) do not show. Each test reads the kind with the
 // definition in place, moves the run folder and reads it again. The kinds are read by their raw values.
+//
+// Lane AFN (AFFECTED-NARROWER-DEMUX-KIND-BY-ABSOLUTE-PATH, review X1-12 R1 and backlog 4). The narrower kinds a record names
+// beside its kind, and the Read Names test, read the definition too, so a moved result must read the same rows as in place.
+// A project copied to another path where the old one is gone, as on another Mac, is the move these tests make.
 
 import XCTest
 import LungfishCore
@@ -148,5 +152,82 @@ final class AffectedResultsMovedDemuxKitTests: XCTestCase {
         let envelope = record(["location": .string("bothends")], kitPath: root.appendingPathComponent("gone/plate.csv").path)
         let found = try kinds(of: envelope, definition: [dualHeader] + customDualRows)
         XCTAssertEqual(found.moved, try kind("fastqDemultiplex"), "a copy the record does not name is not read")
+    }
+
+    // MARK: - The narrower kinds and the Read Names test after a move (lane AFN)
+
+    /// Writes `lines` as the kept copy `plate.csv` in `ranIn`, reads the rows `envelope` shows there, moves the run folder
+    /// to `movedTo` and reads them again, each as the Inspector's lookup reads them with the folder that holds the record.
+    private func shownRows(
+        of envelope: ProvenanceEnvelope, definition lines: [String]
+    ) throws -> (inPlace: [String], moved: [String]) {
+        func shown(_ folder: URL) -> [String] {
+            guard let kind = AffectedResults.kind(of: envelope, recordFolder: folder) else { return [] }
+            return AffectedResults.rows(for: envelope, kind: kind, recordFolder: folder).map(\.backlogID)
+        }
+        try FileManager.default.createDirectory(at: ranIn, withIntermediateDirectories: true)
+        try lines.joined(separator: "\n").appending("\n")
+            .write(to: ranIn.appendingPathComponent("plate.csv"), atomically: true, encoding: .utf8)
+        let inPlace = shown(ranIn)
+        try FileManager.default.createDirectory(at: movedTo.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: ranIn, to: movedTo)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: ranIn.path), "the old path is gone")
+        return (inPlace, shown(movedTo))
+    }
+
+    private let singleRows = ["id,sequence", "A01,TGGGCGAA", "A02,AGTGGGCG", "A03,GAAGTTGC"]
+
+    func testAnIDTUDDefinitionHoldingATablePairKeepsTheIDTRowAfterAMove() throws {
+        // Two pairs of the built-in IDT UD table, as the Demux tab's plan wrote them in 2026.11.3 to 2026.11.7 (AFF3 tests).
+        let lines = ["# kit: idt-ud-indexes", "id,sequence,secondary_sequence,sample_name", "S1,GAACATAC,AACTGTAG,S1",
+                     "S9,GCTACTCT,AACTGTAG,S9"]
+        var envelope = record(["location": .string("bothends")])
+        envelope.runtimeIdentity = ProvenanceRuntimeIdentity(appVersion: "Lungfish 2026.11.7 (12972)")
+        let shown = try shownRows(of: envelope, definition: lines)
+        XCTAssertTrue(shown.inPlace.contains("AFFECTED-IDT-UD-PLANS-12803-12972"), "in place: \(shown.inPlace)")
+        XCTAssertTrue(shown.moved.contains("AFFECTED-IDT-UD-PLANS-12803-12972"), "after the move: \(shown.moved)")
+        XCTAssertEqual(shown.moved, shown.inPlace, "the rows of the run in place")
+    }
+
+    func testADefinitionWithNoClashingIdsLeavesOutTheCaseFoldRowAfterAMove() throws {
+        let shown = try shownRows(of: record(["location": .string("5prime")]), definition: singleRows)
+        XCTAssertFalse(shown.inPlace.contains("DEMUX-SHARED-NAME-CASE-FOLD"), "in place: \(shown.inPlace)")
+        XCTAssertFalse(shown.moved.contains("DEMUX-SHARED-NAME-CASE-FOLD"), "after the move: \(shown.moved)")
+        XCTAssertEqual(shown.moved, shown.inPlace, "the rows of the run in place")
+    }
+
+    func testAnExactBareKitWithoutFLD0018LeavesOutTheFluidigmTagRowAfterAMove() throws {
+        let envelope = record(["engine": .string("exact-bare"), "chanceCheck": .string("none")])
+        let shown = try shownRows(of: envelope, definition: singleRows)
+        XCTAssertFalse(shown.inPlace.contains("EXACT-BARE-FLUIDIGM-TAGS"), "in place: \(shown.inPlace)")
+        XCTAssertFalse(shown.moved.contains("EXACT-BARE-FLUIDIGM-TAGS"), "after the move: \(shown.moved)")
+        XCTAssertEqual(shown.moved, shown.inPlace, "the rows of the run in place")
+    }
+
+    func testACheckedRunOfADefinitionWithNoIUPACLetterLeavesOutTheCheckRowAfterAMove() throws {
+        var envelope = record([
+            "location": .string("5prime"), "ambiguousReads": .integer(0), "ambiguousReadsEnds": .string("fivePrime"),
+        ])
+        envelope.runtimeIdentity = ProvenanceRuntimeIdentity(appVersion: "Lungfish 2026.11.13 (13924)")
+        let shown = try shownRows(of: envelope, definition: singleRows)
+        XCTAssertFalse(shown.inPlace.contains("DEMUX-CHECK-PLACED-READS"), "in place: \(shown.inPlace)")
+        XCTAssertFalse(shown.moved.contains("DEMUX-CHECK-PLACED-READS"), "after the move: \(shown.moved)")
+        XCTAssertEqual(shown.moved, shown.inPlace, "the rows of the run in place")
+    }
+
+    func testAnExactBareRunWhoseReadNamesHoldNoBarcodeLeavesOutTheReadNamesRowAfterAMove() throws {
+        // The input sits outside the moved folder, so its read names still read; only the definition's path is gone.
+        // `optIn` is the flag as the person gave it, which never overrules names that can be read.
+        let reads = root.appendingPathComponent("reads.fastq")
+        try "@r1\nACGTACGTACGTACGTACGT\n+\nIIIIIIIIIIIIIIIIIIII\n@r2\nTTGCAACGTATTGCAACGTA\n+\nIIIIIIIIIIIIIIIIIIII\n"
+            .write(to: reads, atomically: true, encoding: .utf8)
+        var envelope = record([
+            "engine": .string("exact-bare"), "chanceCheck": .string("none"), "input": .file(reads), "optIn": .boolean(true),
+        ])
+        envelope.runtimeIdentity = ProvenanceRuntimeIdentity(appVersion: "Lungfish 2026.11.11 (13672)")
+        let shown = try shownRows(of: envelope, definition: singleRows)
+        XCTAssertFalse(shown.inPlace.contains("DEMUX-EXACT-BARE-NO-FLOOR"), "in place: \(shown.inPlace)")
+        XCTAssertFalse(shown.moved.contains("DEMUX-EXACT-BARE-NO-FLOOR"), "after the move: \(shown.moved)")
+        XCTAssertEqual(shown.moved, shown.inPlace, "the rows of the run in place")
     }
 }
