@@ -78,9 +78,15 @@ public struct GeneiousImportCollectionService: Sendable {
             && scannedInventory.items.contains { $0.kind == .standaloneReferenceSequence }
         let keepsAnArtifact = options.preserveUnsupportedArtifacts && !scannedInventory.items.isEmpty
         if decodedSequenceSets.isEmpty, !importsAReference, !keepsAnArtifact {
+            // GENEIOUS-RAW-SOURCE-REFUSAL-NO-FLAG. Only `--preserve-unsupported` keeps the files it found.
+            let rawCopyOnly = options.preserveRawSource && !options.preserveUnsupportedArtifacts
+                && !scannedInventory.items.isEmpty
             throw inlineSequenceTotal > 0
                 ? GeneiousImportScannerError.onlyInlineSequences(count: inlineSequenceTotal)
-                : GeneiousImportScannerError.nothingReadable(documentKinds: scannedInventory.documentClasses)
+                : GeneiousImportScannerError.nothingReadable(
+                    documentKinds: scannedInventory.documentClasses,
+                    rawCopyOnly: rawCopyOnly
+                )
         }
 
         // GENEIOUS-HALF-BUILT-FOLDER. The collection is built in a hidden stage beside its final folder and moved there
