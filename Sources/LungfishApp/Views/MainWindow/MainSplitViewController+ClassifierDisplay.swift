@@ -756,7 +756,11 @@ extension MainSplitViewController {
 
     /// The words the placeholder shows after a failed classifier database build (BUILDDB-SAMTOOLS-WORDS).
     nonisolated static func databaseBuildFailureWords(_ description: String) -> String {
-        "Build failed: \(description)"
+        // The CLI's sentence stays as it is. The app words the case, since "build-db" and "managed samtools environment"
+        // are command-line terms and nothing there says where Required Setup is installed.
+        guard description.contains("Managed samtools is required") else { return "Build failed: \(description)" }
+        return "Build failed. samtools is part of LGE's Required Setup and is not installed yet. "
+            + "In the app, open the Welcome window and click Install, then choose Retry."
     }
 
     /// Returns the first per-sample FASTA output inside a Savont batch
