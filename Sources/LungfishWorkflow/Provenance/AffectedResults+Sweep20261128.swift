@@ -342,7 +342,36 @@ extension AffectedResults {
                 + "with its flanks.",
             fixCommit: "363f0d10b"
         ),
+        // Lane AFF7 row C, lane W3B-3 (ruling BIO-D Q5, matcher and what-to-do from review W3B-3). From 8f60dd82c (14503) a
+        // plan wrote a barcode with no second index with another barcode's first index kept in its 3' cell, until lane W3B-3's
+        // ded90dc22. The record shows it only when that barcode was a sample of the plan too
+        // (``aPlanRowsSecondIndexIsAnotherRowsFirst(_:recordFolder:)``). The common case is a known issue of the notes.
+        AffectedResultRow(
+            backlogID: "DEMUX-NO-I5-STALE-3PRIME-CELL-OTHER-FIRST-INDEX", kinds: [.fastqDemultiplexPlanStaleThreePrimeCell],
+            firstBuild: 14503, lastBuild: 15288,
+            sentence: "If a barcode of this run with no second index kept another barcode's first index in its 3' cell, the "
+                + "version that ran it searched that sample on a pair of indexes almost no read carries, so the sample can hold "
+                + "almost none of its reads.",
+            whatToDo: "If so, type the second index that sample's reads carry in that cell, or give the barcode that second index "
+                + "in the kit, then run Demultiplex Barcodes again with this version and redo what was made from that sample's "
+                + "files.",
+            fixCommit: "ded90dc22"
+        ),
     ]
+
+    /// Whether a run that Demultiplex… of the Demux tab started, with any engine but Exact Bare Barcode, read a definition in
+    /// which one row's second index is another row's first index (DEMUX-NO-I5-STALE-3PRIME-CELL-OTHER-FIRST-INDEX, review
+    /// W3B-3). The plan names samples and writes a second index on every row, so a stale 3' cell shows only when the other
+    /// barcode was a sample of the plan too. It reads the definition with `recordFolder` (``recordedCustomKit(_:recordFolder:)``).
+    static func aPlanRowsSecondIndexIsAnotherRowsFirst(_ envelope: ProvenanceEnvelope, recordFolder: URL? = nil) -> Bool {
+        let options = envelope.options.explicit
+        guard aDemuxPlanStartedTheRun(envelope), options["engine"] != .string(DemultiplexEngine.exactBareBarcode.rawValue),
+              let rows = recordedCustomKit(options, recordFolder: recordFolder)?.barcodes else { return false }
+        return rows.indices.contains { row in
+            guard let second = rows[row].i5Sequence?.uppercased(), !second.isEmpty else { return false }
+            return rows.indices.contains { $0 != row && rows[$0].i7Sequence.uppercased() == second }
+        }
+    }
 
     /// The values an extraction's command gives the options `flags`, as `--flag value` or as one word `--flag=value`.
     static func extractionArgumentValues(of flags: [String], in argv: [String]) -> [String] {

@@ -110,8 +110,8 @@ public enum AffectedResultKind: String, CaseIterable, Sendable {
     case rnaSeqCountTableImport
     /// A sample bundle of `lungfish fastq ont-fluidigm-samples` (FLUIDIGM-CHIMERA-INSERT).
     case ontFluidigmSampleSplit
-    /// A narrower ``fastqDemultiplex``: Exact Bare Barcode with a kit that holds FLD0018 (EXACT-BARE-FLUIDIGM-TAGS).
-    case fastqDemultiplexExactBareFluidigm
+    /// Narrower ``fastqDemultiplex`` kinds (EXACT-BARE-FLUIDIGM-TAGS, then lane AFF7's rows C and D).
+    case fastqDemultiplexExactBareFluidigm, fastqDemultiplexPlanStaleThreePrimeCell, fastqDemultiplexONTOverlapThree
     /// Reads `lungfish alignment read extraction` took by read group (RG-FILTER-UNTAGGED-RECORDS).
     case alignmentReadGroupExtraction
     /// Narrower ``sequenceExtractionBundle`` kinds (EXTRACT-STRAND-HELP, and EXTRACT-MIXED-STRAND-FLANKS-PLUS of lane AFF7).
