@@ -276,7 +276,9 @@ enum ViralReconDocumentStateBuilder {
             return "One row per sample summarising read counts, coverage and variant totals. "
                 + "\"# Mapped reads\" is viralrecon's own MultiQC figure, shown as viralrecon wrote it. "
                 + "On an Illumina run it reads one of two flagstat files, the bowtie2 one or the iVar one, and the table does not say "
-                + "which, so it can differ from the reads bowtie2 mapped."
+                + "which, so it can differ from the reads bowtie2 mapped. "
+                + "\"# Trimmed reads (iVar)\" counts the reads left after iVar removed primers, from the flagstat of the "
+                + "iVar-trimmed BAM, so it shows the same number as \"# Mapped reads\" when that column read the same file."
         case "Coverage Depth by Amplicon":
             return "Read depth for each amplicon. Low values mark dropout, where absent variants mean no data rather than no change."
         case "Coverage Depth Across Genome":
