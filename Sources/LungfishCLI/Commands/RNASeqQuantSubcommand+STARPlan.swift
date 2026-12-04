@@ -75,18 +75,19 @@ extension RNASeqCommand.QuantSubcommand {
         let pins = try STARPlanPins(
             executor: image.executor, executorBuild: image.executorBuild, imageManifest: image.pin, toolManifest: image.tools,
             star: star.version)
-        // No index makes the STAR then salmon route take single-end reads, so they are refused before the index is read. A staged
-        // sheet's layout is known already, and a bundle's is read by listing its files, which measures none of them
-        // (QUANT-INDEX-MESSAGE-BEFORE-SINGLE-END-REFUSAL, RNASEQ-PLAN-SE-REFUSAL-AFTER-INDEX).
-        if star.chain == .starSalmon {
-            var single = staged.first(where: { !$0.singles.isEmpty })?.name
-            if staged.isEmpty {
-                let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("rnaseq-quant-plan-\(UUID().uuidString)", isDirectory: true)
-                defer { try? FileManager.default.removeItem(at: scratch) }
-                single = try await SalmonPlan.firstSingleEndSample(
-                    bundles: bundles.map { URL(fileURLWithPath: $0, isDirectory: true) }, scratch: scratch)
-            }
-            if let single { throw STARPlanError(STARPlan.defaultRouteSingleEndRefusal(sample: single)) }
+        // A bundle that `SalmonPlan.sample` refuses, interleaved or with no read file of its own, is refused before the index is
+        // read on every STAR chain. No index makes the STAR then salmon route take single-end reads, so they are refused there
+        // too. A staged sheet's layout is known already, and a bundle's is read by listing its files, which measures none of
+        // them (QUANT-INDEX-MESSAGE-BEFORE-SINGLE-END-REFUSAL, RNASEQ-PLAN-SE-REFUSAL-AFTER-INDEX,
+        // RNASEQ-STAR-CHAIN-INTERLEAVED-REFUSED-AFTER-INDEX).
+        if staged.isEmpty {
+            let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("rnaseq-quant-plan-\(UUID().uuidString)", isDirectory: true)
+            defer { try? FileManager.default.removeItem(at: scratch) }
+            try await SalmonPlan.checkLayout(
+                bundles: bundles.map { URL(fileURLWithPath: $0, isDirectory: true) }, scratch: scratch,
+                chain: planOptions.chain.flatMap { $0.star == nil ? nil : $0.rawValue }, pairsOnly: star.chain == .starSalmon)
+        } else if star.chain == .starSalmon, let single = staged.first(where: { !$0.singles.isEmpty })?.name {
+            throw STARPlanError(STARPlan.defaultRouteSingleEndRefusal(sample: single))
         }
         // The index is pinned once for every sample, so a missing one is refused before any read is hashed.
         let index = try Self.adoptedIndex(setID: manifest.id, version: star.version, storageRoot: root, star: pins.star, layout: layout)

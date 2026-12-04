@@ -18,24 +18,13 @@ extension SalmonPlan {
         let reads = try await route.reads(of: bundle, resolver: ReadSetResolver(materializationDirectory: scratch))
         let name = bundle.lastPathComponent
         func pinned(_ url: URL) throws -> SalmonPlanRead {
-            guard url.standardizedFileURL.path.hasPrefix(bundle.path + "/") else {
-                throw SalmonPlanError("\(name) holds no read file of its own, so a plan cannot pin its reads. Materialize the "
-                    + "bundle first, then write the plan again.")
-            }
+            guard holds(bundle, url) else { throw SalmonPlanError(noOwnFileWords(name)) }
             let measured = try ExecutorPlanSourceFile.measuring(url)
             return SalmonPlanRead(name: url.lastPathComponent, sha256: measured.sha256, size: measured.size, source: url)
         }
         var pairs: [SalmonPlanSample.Pair] = []
         for pair in reads.pairs {
-            guard case .separate(let r1, let r2) = pair.files else {
-                // The Mac route counts with salmon, so its step is the salmon chain's only. `chain` names a STAR chain of the plan
-                // (SALMON-PLAN-INTERLEAVED-WORDS-STAR-CHAIN).
-                let mac = chain.map { ", and that route counts with salmon, not with the chain \($0). Write" }
-                    ?? ". Quantify it on this Mac with lungfish-cli rnaseq quant, or write"
-                throw SalmonPlanError("\(name) holds its read pairs interleaved in one file, which a plan does not split, since "
-                    + "only the Mac route splits such a file\(mac) its R1 and R2 files with lungfish-cli fastq deinterleave, copy "
-                    + "them to the staging folder, and plan them as reads in the staging folder with --staged-reads and --samplesheet.")
-            }
+            guard case .separate(let r1, let r2) = pair.files else { throw SalmonPlanError(interleavedWords(name, chain: chain)) }
             pairs.append(SalmonPlanSample.Pair(r1: try pinned(r1), r2: try pinned(r2)))
         }
         let duplicates = duplicatesWords(payloads: reads.payloads, bundle: bundle)
@@ -44,16 +33,40 @@ extension SalmonPlan {
             duplicates: duplicates.words, duplicatesSource: duplicates.source)
     }
 
-    /// The id of the first sample among `bundles` that holds single-end reads, read as the Mac route reads them and with no file
-    /// measured, or nil when each bundle holds pairs only. A chain that takes pairs only asks this before it reads an index, so
-    /// the person is not sent to fetch one first (RNASEQ-PLAN-SE-REFUSAL-AFTER-INDEX).
-    package static func firstSingleEndSample(bundles: [URL], scratch: URL) async throws -> String? {
-        for bundle in bundles {
+    /// Throws the first refusal that `sample` gives one of `bundles` on the plan's `chain`, in its words, with the reads listed
+    /// as the Mac route lists them and no file measured. A chain that takes pairs only (`pairsOnly`) refuses a bundle's
+    /// single-end reads first. Each STAR chain asks this before it reads an index, so the person is not sent to fetch one
+    /// first (RNASEQ-PLAN-SE-REFUSAL-AFTER-INDEX, RNASEQ-STAR-CHAIN-INTERLEAVED-REFUSED-AFTER-INDEX).
+    package static func checkLayout(bundles: [URL], scratch: URL, chain: String?, pairsOnly: Bool) async throws {
+        for bundle in bundles.map(\.standardizedFileURL) {
             let route = SalmonQuantRoute(storageRoot: scratch, host: RunFitHostFacts(physicalMemoryBytes: 0))
-            let reads = try await route.reads(of: bundle.standardizedFileURL, resolver: ReadSetResolver(materializationDirectory: scratch))
-            if !reads.singles.isEmpty { return reads.id }
+            let reads = try await route.reads(of: bundle, resolver: ReadSetResolver(materializationDirectory: scratch))
+            if pairsOnly, !reads.singles.isEmpty { throw STARPlanError(STARPlan.defaultRouteSingleEndRefusal(sample: reads.id)) }
+            let name = bundle.lastPathComponent
+            for pair in reads.pairs {
+                guard case .separate(let r1, let r2) = pair.files else { throw SalmonPlanError(interleavedWords(name, chain: chain)) }
+                guard holds(bundle, r1), holds(bundle, r2) else { throw SalmonPlanError(noOwnFileWords(name)) }
+            }
+            guard reads.singles.allSatisfy({ holds(bundle, $0) }) else { throw SalmonPlanError(noOwnFileWords(name)) }
         }
-        return nil
+    }
+
+    /// Whether `file` sits inside `bundle`, which a file the resolver had to write for a virtual bundle does not.
+    private static func holds(_ bundle: URL, _ file: URL) -> Bool { file.standardizedFileURL.path.hasPrefix(bundle.path + "/") }
+
+    /// The words that refuse a bundle holding no read file of its own.
+    private static func noOwnFileWords(_ name: String) -> String {
+        "\(name) holds no read file of its own, so a plan cannot pin its reads. Materialize the bundle first, then write the plan again."
+    }
+
+    /// The words that refuse a bundle holding its pairs interleaved in one file. The Mac route counts with salmon, so its step
+    /// is the salmon chain's only. `chain` names a STAR chain of the plan (SALMON-PLAN-INTERLEAVED-WORDS-STAR-CHAIN).
+    private static func interleavedWords(_ name: String, chain: String?) -> String {
+        let mac = chain.map { ", and that route counts with salmon, not with the chain \($0). Write" }
+            ?? ". Quantify it on this Mac with lungfish-cli rnaseq quant, or write"
+        return "\(name) holds its read pairs interleaved in one file, which a plan does not split, since only the Mac route "
+            + "splits such a file\(mac) its R1 and R2 files with lungfish-cli fastq deinterleave, copy them to the staging folder, "
+            + "and plan them as reads in the staging folder with --staged-reads and --samplesheet."
     }
 
     /// One sample of reads that are in the staging folder already, each named by its absolute path there with the size and
