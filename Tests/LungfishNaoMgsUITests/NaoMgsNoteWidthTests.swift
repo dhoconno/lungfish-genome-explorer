@@ -32,9 +32,7 @@ final class NaoMgsNoteWidthTests: XCTestCase {
         }
     }
 
-    /// A check ends within milliseconds, and the wait returns as soon as it has. The budget is the lookup budget on a
-    /// quiet Mac and grows with the Mac's load, as the budget of the strand-fix note tests does (NAOMGS-NOTE-*-LOAD-WAITS).
-    private static var checkBudget: WaitBudget { NaoMgsResultViewControllerSmokeTests.checkBudget }
+    private static let checkBudget = WaitBudget.lookup
 
     // MARK: - The note asks for no width
 

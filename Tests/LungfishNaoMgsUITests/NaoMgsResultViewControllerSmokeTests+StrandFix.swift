@@ -52,16 +52,7 @@ extension NaoMgsResultViewControllerSmokeTests {
         + "To see the reads, import the same NAO-MGS results file again in the "
         + "Import Center (NAO-MGS Results)."
 
-    /// A check ends within milliseconds, and the wait returns as soon as it has. On a quiet Mac the budget is the lookup
-    /// budget. On a Mac with more jobs running than cores, the check waits for a thread as long as every job waits for a
-    /// core, so the budget grows with the one-minute load average for each core, read when the wait begins
-    /// (NAOMGS-NOTE-*-LOAD-WAITS). `NaoMgsNoteWidthTests` waits on the same budget.
-    static var checkBudget: WaitBudget {
-        var load = 0.0
-        guard getloadavg(&load, 1) == 1 else { return .lookup }
-        let crowding = max(1, load / Double(ProcessInfo.processInfo.activeProcessorCount))
-        return WaitBudget.lookup.raised(to: .seconds(WaitBudget.lookup.seconds * crowding))
-    }
+    private static let checkBudget = WaitBudget.lookup
 
     @MainActor func testStaleBAMShowsTheReimportNote() throws {
         let rig = try openStrandFixResult { _ in .beforeStrandFix }
