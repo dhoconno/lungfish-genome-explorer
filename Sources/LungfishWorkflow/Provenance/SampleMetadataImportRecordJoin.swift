@@ -48,7 +48,7 @@ package func appending(
         copy.outputs = deduplicatedPreferringLast(existing.outputs + run.outputs)
         copy.steps = existing.steps + [step]
         copy.wallTimeSeconds = (existing.wallTimeSeconds ?? 0) + (step.wallTimeSeconds ?? 0)
-        copy.exitStatus = existing.exitStatus ?? 0
+        copy.exitStatus = existing.exitStatus
     }
 }
 
@@ -75,7 +75,7 @@ package func joiningTheStandingRecord(
         copy.outputs = deduplicatedPreferringLast(existing.outputs + run.outputs)
         copy.steps = existing.steps + steps
         copy.wallTimeSeconds = (existing.wallTimeSeconds ?? 0) + (run.wallTimeSeconds ?? 0)
-        copy.exitStatus = existing.exitStatus ?? 0
+        copy.exitStatus = existing.exitStatus
     }
 }
 
