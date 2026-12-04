@@ -272,6 +272,63 @@ final class VariantFilterChipCountTests: XCTestCase {
         XCTAssertNil(drawer.smartTokenCounts[SmartToken.depthGE10.rawValue], "the DP >= 10 chip of the older file shows no count")
     }
 
+    // MARK: - VARIANT-DISPLAY-NAME-SAVE-LOST-BUSY
+
+    /// In the file's rollback-journal mode a read on another connection blocks a writer's commit. A display-name save
+    /// made during such a read waits for it to end and is kept. Restored from `b5c2f84a5`. The held read now ends once
+    /// the save waits on it, not after a fixed 0.5 s.
+    func testADisplayNameSaveMadeWhileABuildReadsTheFileIsKept() throws {
+        let vcf = """
+            ##fileformat=VCFv4.2
+            ##contig=<ID=chr1,length=1000>
+            ##INFO=<ID=DP,Number=1,Type=Integer,Description="Depth">
+            ##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">
+            #CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS1
+            chr1\t100\trs100\tA\tG\t40\tPASS\tDP=20\tGT\t0/1
+
+            """
+        let dbURL = try importDatabase(vcf, name: "display-name", called: false)
+        var reader: OpaquePointer?
+        XCTAssertEqual(sqlite3_open_v2(dbURL.path, &reader, SQLITE_OPEN_READONLY | SQLITE_OPEN_FULLMUTEX, nil), SQLITE_OK)
+        XCTAssertEqual(sqlite3_exec(reader, "BEGIN; SELECT COUNT(*) FROM variants;", nil, nil, nil), SQLITE_OK)
+        nonisolated(unsafe) let heldReader = reader
+        let path = dbURL.path
+        let deadline = ContinuousClock.now + WaitBudget.standard.duration
+        let saveReturned = DispatchSemaphore(value: 0)
+        let readEnded = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
+            Self.endRead(heldReader, onceAWriterWaitsOn: path, saveReturned: saveReturned, deadline: deadline)
+            readEnded.signal()
+        }
+        defer {
+            saveReturned.signal()
+            _ = readEnded.wait(timeout: .now() + WaitBudget.standard.seconds)
+        }
+        let database = try VariantDatabase(url: dbURL, readWrite: true)
+        try database.setDisplayName(forSample: "S1", displayName: "Patient one")
+        XCTAssertEqual(
+            try value(dbURL, "SELECT display_name FROM samples WHERE name = 'S1'"), "Patient one",
+            "the save waited for the read to end and was kept")
+    }
+
+    /// Ends the read `reader` holds once a writer waits on it, which a new read on another connection sees as
+    /// `SQLITE_BUSY` (the writer's pending lock), or once the save returned or the budget ended.
+    private nonisolated static func endRead(
+        _ reader: OpaquePointer?, onceAWriterWaitsOn path: String, saveReturned: DispatchSemaphore,
+        deadline: ContinuousClock.Instant
+    ) {
+        var probe: OpaquePointer?
+        defer {
+            sqlite3_close(probe)
+            sqlite3_exec(reader, "COMMIT", nil, nil, nil)
+            sqlite3_close(reader)
+        }
+        guard sqlite3_open_v2(path, &probe, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else { return }
+        while ContinuousClock.now < deadline, saveReturned.wait(timeout: .now()) == .timedOut {
+            if sqlite3_exec(probe, "SELECT COUNT(*) FROM samples", nil, nil, nil) == SQLITE_BUSY { return }
+        }
+    }
+
     // MARK: - Helpers
 
     /// A database imported as a VCF import does, or as a called track is: the ultra-low-memory profile and then the
