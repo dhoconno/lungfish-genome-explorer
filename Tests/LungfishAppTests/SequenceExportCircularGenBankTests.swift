@@ -50,6 +50,54 @@ final class SequenceExportCircularGenBankTests: XCTestCase {
         XCTAssertTrue(text.contains("     misc_feature    9^10"), text)
     }
 
+    /// Copy as FASTA of an open circular GenBank file reads `isCircular` from the open sequence
+    /// (`ViewerViewController+Extraction.swift:97`), so a feature across the origin gives the bases across it, not the
+    /// whole box. A linear record stays linear.
+    func testCopyAsFASTAOfAnOpenCircularGenBankFileReadsAcrossTheOrigin() throws {
+        let circular = try opened("""
+            LOCUS       circA                     20 bp    DNA     circular SYN 01-JAN-2026
+            DEFINITION  Synthetic circular record for the feature line rule.
+            FEATURES             Location/Qualifiers
+                 misc_feature    16..5
+                 misc_feature    20^1
+            ORIGIN
+                    1 acgtacgtac ggttaaccgg
+            //
+
+            """)
+        XCTAssertEqual(circular[0].sequence.isCircular, true)
+        let feature = try XCTUnwrap(circular[0].annotations.first { $0.type == .misc_feature })
+        let sequence = circular[0].sequence
+        let result = try SequenceExtractor.extract(
+            request: .defaultAnnotationRequest(for: feature, isCircular: sequence.isCircular),
+            sequenceProvider: { _, start, end in sequence[start..<end] },
+            chromosomeLength: 20
+        )
+        XCTAssertEqual(result.nucleotideSequence, "ACCGGACGTA", "bases 16..20 then 1..5")
+        XCTAssertTrue(result.fastaHeader.contains("across the origin"), result.fastaHeader)
+
+        let linear = try opened("""
+            LOCUS       lineA                     20 bp    DNA     linear   SYN 01-JAN-2026
+            DEFINITION  Synthetic linear record.
+            FEATURES             Location/Qualifiers
+                 misc_feature    9^10
+            ORIGIN
+                    1 acgtacgtac ggttaaccgg
+            //
+
+            """)
+        XCTAssertEqual(linear[0].sequence.isCircular, false)
+    }
+
+    /// The records `GenBankReader` returns for `record`, as the app opens a GenBank file.
+    private func opened(_ record: String) throws -> [GenBankRecord] {
+        let root = try TestTempDirectory.make(prefix: "copy-circular-genbank")
+        defer { TestTempDirectory.cleanup(root) }
+        let url = root.appendingPathComponent("in.gb")
+        try record.write(to: url, atomically: true, encoding: .utf8)
+        return try GenBankReader(url: url).readAllSync()
+    }
+
     /// The text the export staging writes for `record` opened as the app opens a GenBank file.
     private func exported(_ record: String) throws -> String {
         let root = try TestTempDirectory.make(prefix: "export-circular-genbank")
