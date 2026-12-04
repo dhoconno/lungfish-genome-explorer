@@ -85,6 +85,11 @@ struct DemultiplexPlanDefinition {
                 first = typedLast
             }
             guard let sequence = first, !sequence.isEmpty else {
+                // An ID that is no barcode of the kit has no kit sequence to fall back on, so its cell is the one to fill
+                // (ruling R-1, X7-9). A row with no ID at all keeps the words that send the person to the table.
+                if let id = (row.forwardBarcodeID ?? row.reverseBarcodeID)?.trimmingCharacters(in: .whitespacesAndNewlines), !id.isEmpty {
+                    throw DemultiplexPlanRefusal(words: "\(label) has barcode \(id), which is not in \(kit.displayName), and no sequence. Type its sequence in the 5' Sequence cell, or choose one of the kit's barcodes.")
+                }
                 throw DemultiplexPlanRefusal(words: "\(label) has no barcode sequence. Choose its barcode in the table.")
             }
             var fields = [output, sequence]

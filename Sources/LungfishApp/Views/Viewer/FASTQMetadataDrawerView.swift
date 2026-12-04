@@ -1394,6 +1394,13 @@ public final class FASTQMetadataDrawerView: NSView, NSTableViewDataSource, NSTab
         }
     }
 
+    /// The barcode of the step's kit that `id` names, or nil for an ID the kit does not hold (a custom ID). The step is the
+    /// plan's first, and the kit is the default one while the plan has no step, as the Demux tab starts with.
+    private func kitBarcode(named id: String) -> BarcodeEntry? {
+        let kitID = demuxSteps.min(by: { $0.ordinal < $1.ordinal })?.barcodeKitID ?? allKits.first?.id
+        return allKits.first { $0.id == kitID }?.barcodes.first { $0.id == id }
+    }
+
     private func setMainTableValue(column: String, row: Int, value: String) {
         switch activeTab {
         case .samples, .demux:
@@ -1414,14 +1421,18 @@ public final class FASTQMetadataDrawerView: NSView, NSTableViewDataSource, NSTab
                 sampleName = value.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
             case "forwardBarcodeID":
                 let newID = value.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
-                // A new ID drops the old barcode's sequence (launch fills an empty cell from the kit); a first or emptied ID keeps it.
-                if let oldID = forwardBarcodeID?.nilIfEmpty, let newID, newID != oldID { forwardSequence = nil }
+                // A new ID drops the old barcode's sequence (launch fills an empty cell from the kit) only when the old or the new
+                // ID names a barcode of the step's kit, so a custom ID keeps what the person typed (ruling R-1, X7-9). A first or
+                // emptied ID keeps the cell.
+                if let oldID = forwardBarcodeID?.nilIfEmpty, let newID, newID != oldID,
+                   kitBarcode(named: oldID) != nil || kitBarcode(named: newID) != nil { forwardSequence = nil }
                 forwardBarcodeID = newID
             case "forwardSequence":
                 forwardSequence = value.trimmingCharacters(in: .whitespacesAndNewlines).uppercased().nilIfEmpty
             case "reverseBarcodeID":
                 let newID = value.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
-                if let oldID = reverseBarcodeID?.nilIfEmpty, let newID, newID != oldID { reverseSequence = nil }
+                if let oldID = reverseBarcodeID?.nilIfEmpty, let newID, newID != oldID,
+                   kitBarcode(named: oldID) != nil || kitBarcode(named: newID) != nil { reverseSequence = nil }
                 reverseBarcodeID = newID
             case "reverseSequence":
                 reverseSequence = value.trimmingCharacters(in: .whitespacesAndNewlines).uppercased().nilIfEmpty
