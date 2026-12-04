@@ -7,9 +7,9 @@ import LungfishCore
 import LungfishKit
 
 extension SequenceViewerView {
-    /// The most bases a Copy with nothing selected takes from the view. Past it the copy is refused in words, and the
-    /// person selects the bases, zooms in, or selects all. An explicit selection, Select All included, is never capped
-    /// (COPY-SELECTION-CAP-AND-WORDS, ruling R-17).
+    /// The most bases a Copy with nothing selected, or Copy Visible Region as FASTA, takes from the view. Past it the
+    /// copy is refused in words, and the person selects the bases, zooms in, or selects all. An explicit selection,
+    /// Select All included, is never capped (COPY-SELECTION-CAP-AND-WORDS, ruling R-17; COPY-VISIBLE-REGION-FASTA-UNCAPPED).
     static let copyFromViewCap = 1_000_000
 
     /// Edit > Copy. The menu item is the standard `copy:` action, which nothing in the viewer answered, so the item
@@ -28,6 +28,20 @@ extension SequenceViewerView {
         guard span > Self.copyFromViewCap else { return false }
         ViewerRefusalSeam.present(
             ViewerRefusalReports.viewTooLargeToCopy(step: step, bases: span, cap: Self.copyFromViewCap), in: window
+        )
+        return true
+    }
+
+    /// Shows the refusal and returns true when Copy Visible Region as FASTA would take more than `copyFromViewCap`
+    /// bases, the span of the view. It reads nothing and leaves the pasteboard alone, since the read, the format and
+    /// the paste all run on the main actor (COPY-VISIBLE-REGION-FASTA-UNCAPPED, ruling UX-probes-2).
+    func refusesFASTACopyOfOversizedView(bases: Int) -> Bool {
+        guard bases > Self.copyFromViewCap else { return false }
+        ViewerRefusalSeam.present(
+            ViewerRefusalReports.visibleRegionTooLargeToCopy(
+                step: "Copy the visible region as FASTA", bases: bases, cap: Self.copyFromViewCap
+            ),
+            in: window
         )
         return true
     }
@@ -136,6 +150,18 @@ extension ViewerRefusalReports {
             failedStep: step,
             whatHappened: "Nothing is selected, and the view shows \(bases.formatted()) bases, more than the \(cap.formatted()) that Copy takes from the view. Nothing was copied.",
             nextStep: "Select the bases to copy, or zoom in and copy again. To copy the whole sequence, press Command-A, then Command-C.",
+            underlying: nil
+        )
+    }
+
+    /// Copy Visible Region as FASTA met a view of more bases than Copy takes from it. The route reads the view, not
+    /// the selection, so the words do not say what is selected. Extract Visible Region reads the same span on the
+    /// main actor, so the words do not send the person there.
+    static func visibleRegionTooLargeToCopy(step: String, bases: Int, cap: Int) -> FailureReport {
+        FailureReport(
+            failedStep: step,
+            whatHappened: "The view shows \(bases.formatted()) bases, more than the \(cap.formatted()) that Copy takes from the view. Nothing was copied.",
+            nextStep: "Zoom in and copy again.",
             underlying: nil
         )
     }

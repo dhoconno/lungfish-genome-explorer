@@ -230,6 +230,7 @@ extension SequenceViewerView {
             presentExtractionRefusal(ExtractionRefusalReports.noRegion(step: "Copy the visible region as FASTA"))
             return
         }
+        guard !refusesFASTACopyOfOversizedView(bases: region.end - region.start) else { return }
         let chromLength = region.chromosomeLength
         let provider = makeRegionSequenceProvider()
 
@@ -244,7 +245,7 @@ extension SequenceViewerView {
                 chromosomeLength: chromLength
             )
             let fasta = SequenceExtractor.formatFASTA(result)
-            let pasteboard = NSPasteboard.general
+            let pasteboard = copyPasteboard
             pasteboard.clearContents()
             pasteboard.setString(fasta, forType: .string)
             extractionLogger.info("Copied visible-region FASTA (\(result.nucleotideSequence.count) bp) to clipboard")
