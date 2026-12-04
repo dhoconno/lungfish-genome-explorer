@@ -114,7 +114,9 @@ final class VariantSampleMetadataMutationServiceTests: XCTestCase {
         let fixture = try makeVariantBundle()
         defer { try? FileManager.default.removeItem(at: fixture.root) }
         let provenance = fixture.bundleURL.appendingPathComponent(ProvenanceWriter.provenanceFilename)
-        let previous = Data("previous provenance".utf8)
+        // A record the reader takes (any JSON object), so the edit writes over it inside the publication. One it cannot read
+        // is set aside before the publication starts (RECORD-UNREADABLE-AT-EDIT), so its restoration would not be blocked.
+        let previous = Data(#"{"note": "previous provenance"}"#.utf8)
         try previous.write(to: provenance)
 
         let manager = RestorationFailingFileManager(destination: provenance)

@@ -79,8 +79,8 @@ final class ProvenanceUnreadableRecordAtEditTests: XCTestCase {
         XCTAssertEqual(result.totalDeleted, 3)
         try assertKept(in: fixture.bundleURL, result: result, workflow: "Variant deletion")
         XCTAssertTrue(
-            result.provenanceWarning?.hasSuffix(" beside the new record, which starts with this edit.") == true,
-            "the words hold no raw reason and no path: \(result.provenanceWarning ?? "")"
+            warning(of: result)?.hasSuffix(" beside the new record, which starts with this edit.") == true,
+            "the words hold no raw reason and no path: \(warning(of: result) ?? "")"
         )
     }
 
@@ -107,7 +107,7 @@ final class ProvenanceUnreadableRecordAtEditTests: XCTestCase {
             try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: keptURL.path)
             XCTAssertEqual(try Data(contentsOf: keptURL), intact, "with its bytes as they were")
         }
-        XCTAssertTrue(result.provenanceWarning?.contains(words) == true, "the result says so: \(result.provenanceWarning ?? "")")
+        XCTAssertTrue(warning(of: result)?.contains(words) == true, "the result says so: \(warning(of: result) ?? "")")
     }
 
     /// A deletion that matches no variant writes no record, so a kept record goes back to its name.
