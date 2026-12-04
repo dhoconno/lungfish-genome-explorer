@@ -41,7 +41,10 @@ extension DemultiplexingPipeline {
         try Self.requireVerifiedKitSequences(of: config.barcodeKit)
         // No read can be told to belong to one of two rows that hold one pair, at any distance or route. A sample sheet names
         // the rows it uses, so only a run with no sheet, where every row is a sample, refuses a repeat (DEMUX-DUPLICATE-PAIR-ROWS).
-        if config.barcodeKit.kitType == .custom, config.barcodeKit.isDualIndexed, config.sampleAssignments.isEmpty {
+        // A definition made on a built-in kit keeps that kit's type, and the Demux tab writes one for a plan on a built-in dual
+        // kit, so it is checked too. Cutadapt refused it in words that named no row (DEMUX-SHEET-REPEATED-PAIR-UNCHECKED).
+        if config.barcodeKit.kitType == .custom || config.barcodeKit.sourceKitID != nil,
+           config.barcodeKit.isDualIndexed, config.sampleAssignments.isEmpty {
             var rowOfPair: [String: String] = [:]
             for barcode in config.barcodeKit.barcodes {
                 guard let i5 = barcode.i5Sequence else { continue }
