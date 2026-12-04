@@ -371,8 +371,14 @@ public class ReferenceBundleViewportController: NSViewController, SampleMetadata
             self.embeddedViewerController.extractSelectedChromosomesToNewBundle(chromosomes, suggestedBundleName: name)
         }
         sequenceTableView.onRowSelected = { [weak self] row in
-            self?.displaySelectedSequence(row)
-            self?.notePersonsPick()
+            guard let self else { return }
+            // A sort or a filter of the list emits the selected row again. The sequence already shown keeps its zoom and
+            // is no pick. The one identity serves both lists, since an input shows one of them, and a placeholder clears it.
+            let identity = self.sequenceTableView.rowIdentity(for: row)
+            guard identity != self.displayedContigRowIdentity else { return }
+            self.displayedContigRowIdentity = identity
+            self.displaySelectedSequence(row)
+            self.notePersonsPick()
         }
         sequenceTableView.onSelectionCleared = { [weak self] in
             self?.showDetailPlaceholder("Select a sequence to inspect.")
