@@ -211,6 +211,25 @@ final class AnnotationDrawerLostHandleExportTests: XCTestCase {
         XCTAssertTrue(settled, "the export's Operations row did not complete")
     }
 
+    /// ANNOTATION-DB-LOST-AFTER-OPEN-UNNAMED. Go to Gene for a gene that is in no open track names the track whose database
+    /// was lost after the index opened it, in the words a track the index left out gets, and the check runs off the main
+    /// thread. At the base the Gene Not Found alert read only the index's list from open time, which names no track here.
+    func testGoToGeneNamesTheTrackWhoseDatabaseWasLostAfterTheIndexOpened() async throws {
+        let index = try lostTrackIndex(named: "GoToGene")
+        let found = await index.searchOffMain(query: "noSuchGene", limit: 50)
+        XCTAssertTrue(found.isEmpty, "Precondition: the gene is in no open track.")
+        let opener = RecordingTrackOpener()
+
+        let words = await AppDelegate.geneNotFoundMessage(query: "noSuchGene", searchIndex: index, openTracks: opener.open)
+
+        let lost = AnnotationDatabase.LeftOutTrack(id: "track-1", name: "Repeat Regions")
+        XCTAssertEqual(
+            words, AppDelegate.geneNotFoundMessage(query: "noSuchGene", leftOut: [lost]),
+            "the Gene Not Found words name the track whose database was lost after the index opened"
+        )
+        XCTAssertEqual(opener.calls, [false], "the check opened the track databases once, off the main thread")
+    }
+
     /// Both databases open with the index, and the second goes after that.
     private func lostTrackIndex(named name: String) throws -> AnnotationSearchIndex {
         let bundle = try AnnotationDrawerBundleFixture.makeBundle(
