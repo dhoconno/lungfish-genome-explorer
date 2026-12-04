@@ -70,6 +70,27 @@ final class GenotypeManualHaplotypeDraftAlertTests: GenotypeResultViewportTestCa
         XCTAssertTrue(stopped.hasSuffix(sentence), "the sheet of a Quit that stopped a log out does not say so: \(stopped)")
     }
 
+    /// QUIT-HAPLOTYPE-SHEET-CODE-NAME (lane W3B-15). The sheet names each transition in plain words. It read "The requested
+    /// appQuit change will close the current sample editor.", a name from the code, and each one-word name read as code too.
+    func testEachTransitionsSheetNamesItInPlainWordsAndNoCodeName() async throws {
+        let camelCase = try NSRegularExpression(pattern: "[a-z][A-Z]")
+        for transition in GenotypeManualHaplotypeDraftCoordinator.Transition.allCases {
+            // One controller after the other, since the fixture keeps only the last controller's window alive.
+            let controller = try makeControllerWithUnsavedDraft(hostedInWindow: true)
+            let presenter = RecordingDraftAlertPresenter(answering: .alertThirdButtonReturn)
+            presenter.install(on: controller)
+            _ = await controller.resolveManualHaplotypeTransition(transition)
+
+            let text = presenter.presentations.first?.informativeText ?? ""
+            XCTAssertFalse(text.isEmpty, "Precondition: the \(transition) transition raised no sheet")
+            let range = NSRange(text.startIndex..., in: text)
+            XCTAssertNil(camelCase.firstMatch(in: text, range: range), "the \(transition) sheet prints a code name: \(text)")
+            XCTAssertFalse(
+                text.contains(" \(transition.rawValue) change"), "the \(transition) sheet names it as the code does: \(text)"
+            )
+        }
+    }
+
     func testDiscardButtonDropsTheDraftAndAllowsTheTransition() async throws {
         let controller = try makeControllerWithUnsavedDraft(hostedInWindow: true)
         let presenter = RecordingDraftAlertPresenter(answering: .alertSecondButtonReturn)
