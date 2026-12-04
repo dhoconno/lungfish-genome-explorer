@@ -68,7 +68,9 @@ final class RNASeqInstallReferenceCommandTests: XCTestCase {
             try await command.execute(eventsOn: true, quiet: true, emit: { lines.all.append($0) }, install: install)
             XCTFail("a refused preflight installed a set")
         } catch let exit as ExitCode {
-            XCTAssertEqual(exit, CLIExitCode.failure.exitCode)
+            // A failed install exits 64, the contract's failure exit, as `rnaseq index` and `rnaseq quant` do
+            // (RNASEQ-FAILURE-EXIT-TWO-FAMILIES). It exited 1.
+            XCTAssertEqual(exit, CLIExitCode.workflowError.exitCode)
         }
         let seen = try events(lines)
         XCTAssertEqual(seen.map { $0["event"] as? String }, ["start", "failed"])
