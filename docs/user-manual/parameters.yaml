@@ -7815,7 +7815,7 @@ operations:
         control: text
         default: empty
         allowed: column names of samples.tsv, separated by commas
-        effect: Lists the columns that enter the statistical model of the R scripts. The last one is the factor whose effect is tested.
+        effect: Lists the columns that enter the statistical model of the R scripts. Each contrast names the factor it tests.
         when_to_change: Fill it when the export should be ready for DESeq2 or edgeR, for example batch, group to test group while allowing for batch.
         cli_flag: --design
         source: Sources/LungfishApp/Views/WorkflowOperations/RNASeqWorkflowPanes.swift:217
