@@ -24,9 +24,9 @@ final class GTFPartsNotJoinedWordsTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        // A route that shows its words with no recorder bound would run an alert no test answers, so a test stops at
-        // its first failed assertion.
-        continueAfterFailure = false
+        // A route that shows its words with no recorder bound would run an alert no test answers, so a test that drives a
+        // route stops at its first failed assertion and sets that itself. The other tests go on after one
+        // (GTF-WORDS-TESTS-STOP-AT-FIRST-FAILURE).
         scratch = try TestTempDirectory.make(prefix: "gtf-parts-not-joined")
     }
 
@@ -485,6 +485,7 @@ final class GTFPartsNotJoinedWordsTests: XCTestCase {
     /// own request, so a call that moves ahead of the clipboard write, into a dead branch or after a refusal shows here.
     /// The dialog sends no tick for a one-part row, so the transcript words must show with none.
     func testAOnePartGTFTranscriptAndCDSGetTheirWordsFromTheRealRequestAndAnOneExonTranscriptGetsNone() throws {
+        continueAfterFailure = false
         let viewer = try makeViewerOnGTFBundle()
 
         let transcript = sentences(reportsShown(by: viewer) {
@@ -506,6 +507,7 @@ final class GTFPartsNotJoinedWordsTests: XCTestCase {
     /// SF-1: the sheet's title is true after a copy that worked. It says what could not be joined, for a transcript, an
     /// mRNA and a CDS, and never "Could not copy".
     func testTheSheetTitleNamesTheJoinThatDidNotHappenForEachType() throws {
+        continueAfterFailure = false
         let viewer = try makeViewerOnGTFBundle()
 
         for type in ["transcript", "mRNA"] {
@@ -523,6 +525,7 @@ final class GTFPartsNotJoinedWordsTests: XCTestCase {
     /// SF-2: each route says what it did. Copy translation says protein and "copy the translation again". A copy of the
     /// nucleotides says sequence and "copy it again". An extraction says sequence and "extract it again".
     func testEachRoutesWordsAreTheRulingsFormForThatRoute() throws {
+        continueAfterFailure = false
         let viewer = try makeViewerOnGTFBundle()
         let transcript = annotation("transcript", 100, 900, id: "T1")
         let cds = annotation("CDS", 150, 201, id: "T1")
@@ -568,6 +571,7 @@ final class GTFPartsNotJoinedWordsTests: XCTestCase {
     /// form, and only after the person chooses in the dialog, so a Cancel shows none. A selection of a transcript, two
     /// CDS lines and a one-exon transcript gets one sheet for each sentence it earns, in selection order.
     func testExtractToAFASTAFileSaysSoForOnePartGTFRows() throws {
+        continueAfterFailure = false
         let viewer = try makeViewerOnGTFBundle()
 
         let cds = reportsAroundThePrimary(by: viewer) {
@@ -751,6 +755,7 @@ final class GTFPartsNotJoinedWordsTests: XCTestCase {
     /// AA-3, the FASTQ/FASTA operation: the words follow the person's Run in the dialog, in the extraction form, so the
     /// dialog's open and a Cancel show none (AFFECTED-ANNOT-ROUTE-B-WORDS-BEFORE-RUN). A one-exon transcript gets none.
     func testTheFASTQFASTAOperationSaysSoForOnePartGTFRows() throws {
+        continueAfterFailure = false
         let viewer = try makeViewerOnGTFBundle()
 
         let quiet = reportsAroundRun(by: viewer) { $0.runAnnotationFASTAOperationImpl(annotation("transcript", 2000, 2500, id: "T2")) }
