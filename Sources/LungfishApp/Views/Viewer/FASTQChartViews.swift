@@ -20,6 +20,15 @@ final class FASTQSummaryBar: GenomicSummaryCardBar {
 
     private var statistics: FASTQDatasetStatistics?
 
+    /// The words on the Mean Q, Q20 and Q30 cards while the reads are asked whether they carry placeholder scores, and
+    /// nil once the answer is in (lane X10-8R).
+    var qualityCheckWords: String? {
+        didSet {
+            cardsDidChange()
+            if let statistics { updateAccessibility(statistics) }
+        }
+    }
+
     func update(with stats: FASTQDatasetStatistics) {
         self.statistics = stats
         cardsDidChange()
@@ -34,9 +43,9 @@ final class FASTQSummaryBar: GenomicSummaryCardBar {
             Card(label: "Mean Length", value: String(format: "%.0f bp", stats.meanReadLength)),
             Card(label: "Median Length", value: "\(stats.medianReadLength) bp"),
             Card(label: "N50", value: "\(stats.n50ReadLength) bp"),
-            Card(label: FASTQStatisticsDisplayRules.meanQualityLabel, value: FASTQStatisticsDisplayRules.meanQualityText(stats)),
-            Card(label: "Q20", value: FASTQStatisticsDisplayRules.q20Text(stats)),
-            Card(label: "Q30", value: FASTQStatisticsDisplayRules.q30Text(stats)),
+            Card(label: FASTQStatisticsDisplayRules.meanQualityLabel, value: qualityCheckWords ?? FASTQStatisticsDisplayRules.meanQualityText(stats)),
+            Card(label: "Q20", value: qualityCheckWords ?? FASTQStatisticsDisplayRules.q20Text(stats)),
+            Card(label: "Q30", value: qualityCheckWords ?? FASTQStatisticsDisplayRules.q30Text(stats)),
             Card(label: "GC", value: String(format: "%.1f%%", stats.gcContent * 100)),
         ]
     }
@@ -44,7 +53,7 @@ final class FASTQSummaryBar: GenomicSummaryCardBar {
     private func updateAccessibility(_ stats: FASTQDatasetStatistics) {
         setAccessibilityRole(.group)
         setAccessibilityLabel("FASTQ Summary Statistics")
-        let desc = "\(stats.readCount) reads, mean length \(Int(stats.meanReadLength)) bp, \(FASTQStatisticsDisplayRules.meanQualityLabel) \(FASTQStatisticsDisplayRules.meanQualityText(stats)), GC \(String(format: "%.1f%%", stats.gcContent * 100))"
+        let desc = "\(stats.readCount) reads, mean length \(Int(stats.meanReadLength)) bp, \(FASTQStatisticsDisplayRules.meanQualityLabel) \(qualityCheckWords ?? FASTQStatisticsDisplayRules.meanQualityText(stats)), GC \(String(format: "%.1f%%", stats.gcContent * 100))"
         setAccessibilityValue(desc)
         setAccessibilityHelp(FASTQStatisticsDisplayRules.meanQualityHelp)
     }

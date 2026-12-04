@@ -325,11 +325,21 @@ public final class FASTQDatasetViewController: NSViewController {
         }
     }
 
-    /// Shows measured figures on cards that opened without a quality figure, in place, so a drawer the person opened
+    /// The words on the Mean Q, Q20 and Q30 cards while the reads are asked whether they carry placeholder scores.
+    static let qualityCheckWords = "Checking\u{2026}"
+
+    /// Puts "Checking…" on the Mean Q, Q20 and Q30 cards until `updateQualityCards(with:)` brings the answer, since
+    /// "No quality scores" would be false for scored reads (lane X10-8R).
+    func showQualityCheckPending() {
+        summaryBar.qualityCheckWords = Self.qualityCheckWords
+    }
+
+    /// Shows the answer on cards that opened without a quality figure, in place, so a drawer the person opened
     /// stays open (lane X10-8R). A read table loaded, or loading, without the figures loads again, since its Mean Q
     /// cells follow the dataset's figures.
     func updateQualityCards(with statistics: FASTQDatasetStatistics) {
         self.statistics = statistics
+        summaryBar.qualityCheckWords = nil
         summaryBar.update(with: statistics)
         sparklineStrip.update(with: statistics)
         previewCanvas.update(operation: selectedOperation?.previewKind ?? .none, statistics: statistics)

@@ -529,6 +529,10 @@ public class MainSplitViewController: NSSplitViewController {
     /// progress updates cannot overwrite the active view.
     var fastqLoadTask: Task<Void, Never>?
 
+    /// The background quality check of a dashboard shown from kept figures (lane X10-8R). It is not `fastqLoadTask`,
+    /// since such a selection starts no count.
+    var fastqQualityCheckTask: Task<Void, Never>?
+
     /// Monotonic generation used to discard stale async FASTQ updates.
     var fastqLoadGeneration: Int = 0
 
