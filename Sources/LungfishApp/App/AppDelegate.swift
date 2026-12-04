@@ -612,6 +612,7 @@ public class AppDelegate: NSObject, NSApplicationDelegate,
                 // Session acceptance and all matching UI state commit in this turn.
                 if self.mainWindowController === controller { self.workingDirectoryURL = projectURL }
                 self.completeProjectOpen(result, in: controller, previousProjectURL: previousProjectURL, restoring: snapshot ?? recoverySnapshot)
+                self.replaceOperationsPanelAfterProjectSwitch(in: controller)
                 if snapshot != nil || recoverySnapshot != nil { await split.externalDocumentLoadTask?.value }
             } catch { /* Superseded/cancelled preparations have no publication. */ }
         }

@@ -113,6 +113,18 @@ extension AppDelegate {
         return panel
     }
 
+    /// After `controller` opens another project in place. The window keeps its scope id, so its panel still lists the
+    /// old project: drop it, and show the new project's panel when the old one was shown.
+    func replaceOperationsPanelAfterProjectSwitch(in controller: MainWindowController) {
+        let scopeID = controller.projectSession.windowStateScope.id
+        guard let panel = OperationsPanelRegistry.shared.panels[scopeID] else { return }
+        let scope = OperationsPanelScope(projectURL: currentOperationRouteContext(for: controller)?.projectURL)
+        guard panel.scope.projectURL?.path != scope.projectURL?.path else { return }
+        let wasShown = panel.window?.isVisible == true
+        OperationsPanelRegistry.shared.dropPanel(forWindowScopeID: scopeID)
+        if wasShown { operationsPanel(for: controller, keyWindow: nil).showWindow(nil) }
+    }
+
     /// The rows Operations > Clear Completed Operations acts on: those of the Operations panel in front, else those
     /// of the project window in front, else every row. The UI-test seed keeps its clear of every row.
     func operationsMenuScope() -> OperationsPanelScope {
