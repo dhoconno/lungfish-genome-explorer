@@ -2035,7 +2035,7 @@ final class ReadTrackRendererTests: XCTestCase {
         XCTAssertTrue(ReadTrackRenderer.shouldShowNoReferenceBadge(hasReference: false, hasMDTags: false))
         XCTAssertEqual(
             ReadTrackRenderer.noReferenceBadgeMessage,
-            "No reference: all bases shown as mismatches"
+            "No reference: all bases shown as mismatches. For a TaxTriage result, run TaxTriage again."
         )
         XCTAssertTrue(
             ReadTrackRenderer.noReferenceBadgeTooltip.contains("reference"),

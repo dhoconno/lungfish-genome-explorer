@@ -36,8 +36,11 @@ final class EvidenceBadgeWordsTests: XCTestCase {
         )
     }
 
-    /// The badge's line is drawn at both sites and stays as it was.
+    /// The badge's line is drawn at both sites. It ends with the TaxTriage step since lane X8-5 (TT-NO-REFERENCE-STEP-IN-VIEW).
     func testTheBadgeLineIsUnchanged() {
-        XCTAssertEqual(ReadTrackRenderer.noReferenceBadgeMessage, "No reference: all bases shown as mismatches")
+        XCTAssertEqual(
+            ReadTrackRenderer.noReferenceBadgeMessage,
+            "No reference: all bases shown as mismatches. For a TaxTriage result, run TaxTriage again."
+        )
     }
 }

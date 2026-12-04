@@ -562,8 +562,10 @@ extension ReadTrackRenderer {
 
     // MARK: - Degradation Badge (no reference + no MD tags)
 
-    /// User-facing message for the "no reference, no MD tags" degradation badge.
-    public static let noReferenceBadgeMessage = "No reference: all bases shown as mismatches"
+    /// User-facing message for the "no reference, no MD tags" degradation badge. It ends with the TaxTriage step, so a
+    /// person reads it without a hover (TT-NO-REFERENCE-STEP-IN-VIEW).
+    public static let noReferenceBadgeMessage =
+        "No reference: all bases shown as mismatches. For a TaxTriage result, run TaxTriage again."
 
     /// Tooltip detail for the "no reference, no MD tags" degradation badge: states the two
     /// actionable remedies (load a reference bundle, or re-run with `samtools calmd` MD tags), and the
