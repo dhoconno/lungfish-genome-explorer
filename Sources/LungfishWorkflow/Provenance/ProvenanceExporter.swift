@@ -610,7 +610,7 @@ public struct ProvenanceExporter: Sendable {
     /// The export-ready shape of `run`: staging collapsed, pipes joined,
     /// executables bare, paths portable. See `ProvenanceExportPlan`.
     func exportPlan(_ run: WorkflowRun) -> ProvenanceExportPlan {
-        ProvenanceExportPlan(run: run, replayArguments: replayArguments)
+        ProvenanceExportPlan(run: runningEachCLICommandOnce(run), replayArguments: replayArguments)
     }
 
     private func exportNextflowConfig(_ run: WorkflowRun) -> String {
@@ -1510,6 +1510,24 @@ public struct ProvenanceExporter: Sendable {
         let args = isRetainedSelectionReplay(step) ? recorded : replay?.arguments(recorded) ?? recorded
         guard let executable = args.first, !executable.isEmpty else { return nil }
         return ProvenanceAppStep.isAppStep(args) ? nil : args
+    }
+
+    /// The steps of a run that replay one `lungfish-cli` command line, such as the step a genotyping run records for
+    /// each sample it took from a checkpoint, run it once. Each later one is marked as run inside the first, so the
+    /// scripts name it in a comment (GENOTYPE-REPLAY-SCRIPT-REPEATS-RUN-COMMAND). A step that records a parent keeps it.
+    private func runningEachCLICommandOnce(_ run: WorkflowRun) -> WorkflowRun {
+        var firstStepByCommand: [[String]: UUID] = [:]
+        var copy = run
+        for index in copy.steps.indices where copy.steps[index].parentStepID == nil {
+            guard !ProvenanceExportPlan.isInternal(copy.steps[index]), let args = replayArguments(copy.steps[index]),
+                  ProvenanceExportPlan.isCLI(args) else { continue }
+            if let first = firstStepByCommand[args] {
+                copy.steps[index].parentStepID = first
+            } else {
+                firstStepByCommand[args] = copy.steps[index].id
+            }
+        }
+        return copy
     }
 
     /// Comment lines naming the recorded paths that could not be resolved
