@@ -59,7 +59,8 @@ final class OutputRefusalWordsTests: XCTestCase {
 
     /// `fastq deacon-ribo` run twice into one folder for two datasets of one name. The second run names the first run's
     /// file `sample.norrna.fastq` too. It is refused before the database is read or a tool starts, in the words of the
-    /// demultiplex refusal without the flag, since this command has none, and the earlier file is as it was.
+    /// demultiplex refusal without the flag, since this command has none, and the earlier file is as it was. It is a refusal, so
+    /// it is a `CLIError.validationFailed`, which exits 3 and prints no Usage block (X10-1 SF1).
     func testDeaconRiboRefusesToReplaceTheFileOfAnEarlierRun() async throws {
         let dataset = root.appendingPathComponent("second", isDirectory: true)
         try FileManager.default.createDirectory(at: dataset, withIntermediateDirectories: true)
@@ -73,11 +74,11 @@ final class OutputRefusalWordsTests: XCTestCase {
         do {
             try await FastqDeaconRiboSubcommand.parse([input.path, "-o", output.path]).run()
             XCTFail("the second run was not refused")
-        } catch {
+        } catch CLIError.validationFailed(let errors) {
             XCTAssertEqual(
-                "\(error)",
-                "Output folder \(output.path) already holds 1 item(s) (sample.norrna.fastq), so nothing was written. "
-                    + "Choose a new or empty output folder to keep them. To replace them, delete them first."
+                errors,
+                ["Output folder \(output.path) already holds 1 item(s) (sample.norrna.fastq), so nothing was written. "
+                    + "Choose a new or empty output folder to keep them. To replace them, delete them first."]
             )
         }
         XCTAssertEqual(try String(contentsOf: earlier, encoding: .utf8), "earlier run\n", "the earlier run's file is kept")
