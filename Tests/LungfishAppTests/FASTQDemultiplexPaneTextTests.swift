@@ -55,6 +55,19 @@ final class FASTQDemultiplexPaneTextTests: XCTestCase {
         XCTAssertEqual(answer, Self.chanceCheckAnswerAtEightZero, "the check at 5' End 8/0")
     }
 
+    /// DEMUX-CAP-R6-CONTROL-WEAK (backlog-zero lane X13-4, tsv:140). The control above reads `false` through the dialog's
+    /// `try?`, which a throw also gives, so it cannot show that the check ran to its end at 8 and 0. This case asks the
+    /// pipeline's own check with the config the dialog builds for the same settings, so a throw fails the test.
+    func testTheChanceCheckAtEightAndZeroRunsToItsEndAndDoesNotThrow() async throws {
+        let config = DemultiplexConfig(
+            inputURL: FileManager.default.temporaryDirectory, barcodeKit: BarcodeKitRegistry.truseqSingleA,
+            outputDirectory: FileManager.default.temporaryDirectory, barcodeLocation: .fivePrime, errorRate: 0.15,
+            minimumOverlap: nil, maxDistanceFrom5Prime: 8, maxDistanceFrom3Prime: 0, useNoIndels: false
+        )
+        let answer = try await DemultiplexingPipeline().chanceCheckCanRefuseKit(config: config)
+        XCTAssertEqual(answer, Self.chanceCheckAnswerAtEightZero, "the pipeline's check at 5' End 8/0 gave the other answer")
+    }
+
     /// A state of the Demultiplex Barcodes pane, as the person sets it.
     static let states: [String: (FASTQOperationDialogState) -> Void] = [
         "demux.cutadapt.truseq": { state in
