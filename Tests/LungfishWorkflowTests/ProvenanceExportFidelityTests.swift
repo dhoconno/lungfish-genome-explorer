@@ -119,7 +119,8 @@ struct ProvenanceExportFidelityTests {
                 toolName: "lungfish import fastq", toolVersion: "Lungfish dev (0)",
                 command: ["lungfish-cli", "import", "fastq", "--project", "/build/Demo Project.lungfish", "/reads/r1.fastq.gz"],
                 inputs: [FileRecord(path: "/reads/r1.fastq.gz", sha256: "a".padding(toLength: 64, withPad: "a", startingAt: 0), sizeBytes: 1, format: .fastq, role: .input)],
-                outputs: [FileRecord(path: "/build/Demo Project.lungfish/Imports/reads.lungfishfastq/r1.fastq.gz", sha256: "a".padding(toLength: 64, withPad: "a", startingAt: 0), sizeBytes: 1, format: .fastq, role: .output)],
+                // The bundle's copy takes its own name: a Nextflow export refuses one name for two paths (P6-1).
+                outputs: [FileRecord(path: "/build/Demo Project.lungfish/Imports/reads.lungfishfastq/reads.fastq.gz", sha256: "a".padding(toLength: 64, withPad: "a", startingAt: 0), sizeBytes: 1, format: .fastq, role: .output)],
                 exitCode: 0, wallTime: 0.1
             ),
             at: 0

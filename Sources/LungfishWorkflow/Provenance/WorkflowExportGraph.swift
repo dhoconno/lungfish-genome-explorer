@@ -146,6 +146,34 @@ struct WorkflowExportGraph {
         Self.sanitize(filename.replacingOccurrences(of: ".", with: "_"))
     }
 
+    /// The file names that stand for two or more different paths among the files the workflow stages, in first-use
+    /// order, each with its number of paths and the steps that write or read it (decision P6-1). A Nextflow process
+    /// stages a file by its name and `params` keys a file by ``parameterName(for:)``, so names that share a key
+    /// share a group. One path recorded twice, by a wrapper and the tool it ran or by a step that lists its input
+    /// as an output, is one path.
+    var sharedNames: [(filename: String, pathCount: Int, steps: [Node])] {
+        var keys: [String] = []
+        var groups: [String: (filename: String, paths: [MappedPath], steps: [Node])] = [:]
+        for node in nodes {
+            for path in node.inputPaths + node.outputPaths {
+                let key = parameterName(for: path.filename)
+                var group = groups[key] ?? (filename: path.filename, paths: [], steps: [])
+                if groups[key] == nil {
+                    keys.append(key)
+                }
+                if !group.paths.contains(path) {
+                    group.paths.append(path)
+                }
+                if group.steps.last?.index != node.index {
+                    group.steps.append(node)
+                }
+                groups[key] = group
+            }
+        }
+        // The keys array keeps first-use order, which a Dictionary does not, so the words stay the same each run.
+        return keys.compactMap { groups[$0] }.filter { $0.paths.count > 1 }.map { ($0.filename, $0.paths.count, $0.steps) }
+    }
+
     /// The portable path behind a parameter file name.
     func parameterPath(for filename: String) -> MappedPath? {
         parameterPaths[filename]

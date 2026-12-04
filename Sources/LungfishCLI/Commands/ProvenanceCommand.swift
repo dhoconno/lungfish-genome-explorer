@@ -278,6 +278,16 @@ struct ProvenanceCommand: AsyncParsableCommand {
             guard gate.permitsExport(allowUnpinned: request.allowUnpinned) else {
                 throw CLIError.validationFailed(errors: gate.refusalLines)
             }
+            // Decision P6-1. A Nextflow pipeline tells files apart by name alone, so a run whose files of one name
+            // lie in several folders is refused before anything is written. `--allow-unpinned` never waives it.
+            if selectedExportFormat == .nextflow {
+                let sharedNames = exporter.nextflowSharedNameRefusal(
+                    for: provenanceSource.reading.envelope,
+                    sourceSidecarURL: provenanceSource.sidecarURL,
+                    sourceRootURL: inputURL
+                )
+                guard sharedNames.isEmpty else { throw CLIError.validationFailed(errors: sharedNames) }
+            }
             var fallbackArgv = [
                 CLICommandIdentity.executableName, "provenance", "export",
                 request.input,

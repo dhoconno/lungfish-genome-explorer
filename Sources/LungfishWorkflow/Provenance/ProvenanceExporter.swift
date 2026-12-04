@@ -102,7 +102,7 @@ public struct ProvenanceExportBundle: Sendable, Equatable {
 /// tools installed (or via containers).
 public struct ProvenanceExporter: Sendable {
     private let signingProvider: (any ProvenanceSigningProvider)?
-    private var replay: ProvenanceReplayArguments?
+    var replay: ProvenanceReplayArguments?
 
     public init(signingProvider: (any ProvenanceSigningProvider)? = ProvenanceSigningConfiguration.defaultProvider()) {
         self.signingProvider = signingProvider
@@ -967,6 +967,8 @@ public struct ProvenanceExporter: Sendable {
         // most recent earlier process that wrote a file of that name, and
         // from a params channel when no earlier process wrote it.
         let graph = WorkflowExportGraph(plan: plan)
+        let sharedNames = Self.nextflowSharedNameLines(graph) // Decision P6-1: never a pipeline that mixes files up.
+        guard sharedNames.isEmpty else { return unavailableReplayScript(sharedNames.joined(separator: " "), format: .nextflow) }
 
         s += "// Pipeline parameters. Relative paths are resolved against the\n"
         s += "// .lungfish project named by params.project.\n"
@@ -1494,7 +1496,7 @@ public struct ProvenanceExporter: Sendable {
             .replacingOccurrences(of: "\t", with: "\\t")
     }
 
-    private func isRetainedSelectionReplay(_ step: StepExecution) -> Bool {
+    func isRetainedSelectionReplay(_ step: StepExecution) -> Bool {
         step.resolvedOptions?["replayScope"]?.stringValue == "retained-selection snapshot byte replay"
             && step.durableReplayArgv?.count == 3
             && step.durableReplayArgv?.first == "/bin/cp"

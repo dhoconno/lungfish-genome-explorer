@@ -181,7 +181,7 @@ Sources/LungfishWorkflow/PrimerDesign/PrimalScheme3AlleleContract.swift 1231
 Sources/LungfishWorkflow/PrimerDesign/PrimalScheme3CoverageContract.swift 930
 Sources/LungfishWorkflow/PrimerDesign/PrimalScheme3DesignPipeline.swift 1054
 Sources/LungfishWorkflow/Provenance/GUIImportedProvenanceRehydrator.swift 910
-Sources/LungfishWorkflow/Provenance/ProvenanceExporter.swift 1598
+Sources/LungfishWorkflow/Provenance/ProvenanceExporter.swift 1600
 Sources/LungfishWorkflow/Provenance/ProvenancePublicationSnapshot.swift 862
 Sources/LungfishWorkflow/Provenance/ProvenanceWriter.swift 1514
 Sources/LungfishWorkflow/SequenceAnnotation/SequenceAnnotationTrackWorkflow.swift 1374
