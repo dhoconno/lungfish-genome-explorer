@@ -90,6 +90,20 @@ final class GenotypeExportLabKeyReadsSupportingTests: XCTestCase {
         XCTAssertEqual(reads["MHC-A h2"], "M10 520", "500 + 20")
     }
 
+    // MARK: (d) a value the analysis did not match
+
+    /// The A1_063 special case (`GenotypeHaplotypeAnalyzer.swift:708-712`) calls a name with no matched
+    /// definition, as an analyst's override does. The analysis holds no count for it, so the cell is empty, not 0.
+    func testAValueTheAnalysisDidNotMatchWritesAnEmptyCell() throws {
+        let calls = [call("MCM_0501", groups: "MHC-A", haplotypes: "M1", reads: 90)]
+        let reads = try readsSupporting(calls: calls, loci: [
+            locusCall("MHC-A", h1: "A1_063", h2: "-", status: .specialCase, matched: []),
+        ])
+
+        XCTAssertEqual(reads["MHC-A h1"], "A1_063 ", "no matched definition, so no count")
+        XCTAssertEqual(reads["MHC-A h2"], "A1_063 ", "the workbook's effective H2 repeats the single call, so no count either")
+    }
+
     // MARK: - Fixture
 
     private let sample = "CG017"

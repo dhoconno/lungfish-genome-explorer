@@ -120,6 +120,7 @@ final class GenotypeExportLabKeySubcommandTests: XCTestCase {
         let aH1Row = try XCTUnwrap(haplotypeLines.first { $0.hasPrefix("AnimalA,AnimalA,MHC-A,h1,") })
         XCTAssertTrue(aH1Row.contains(",M2A,"), "expected override M2A in row: \(aH1Row)")
         XCTAssertTrue(aH1Row.hasSuffix(",true,"), "expected is_override=true in row: \(aH1Row)")
+        XCTAssertTrue(aH1Row.hasSuffix(",,true,"), "an override the analysis did not match has an empty reads_supporting: \(aH1Row)")
 
         // The H2 slot was not overridden; it should remain "M3A" with
         // is_override=false.

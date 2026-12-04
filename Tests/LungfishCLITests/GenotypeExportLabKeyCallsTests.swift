@@ -142,7 +142,7 @@ final class GenotypeExportLabKeyCallsTests: XCTestCase {
                 XCTAssertEqual(row[1], call.sampleID, "gs_id", file: file, line: line)
                 XCTAssertEqual(row[4], value.effective, "\(call.sampleID) \(call.locus) \(slot) called_haplotype", file: file, line: line)
                 XCTAssertEqual(row[5], "called", "the status column keeps the pipeline's status", file: file, line: line)
-                XCTAssertNotNil(Int(row[6]), "reads_supporting is a count", file: file, line: line)
+                XCTAssertTrue(row[6].isEmpty || Int(row[6]) != nil, "reads_supporting is a count, or empty where the analysis matched no definition of that name", file: file, line: line)
                 XCTAssertEqual(row[7], expectedOverride, "\(call.sampleID) \(call.locus) \(slot) is_override", file: file, line: line)
                 XCTAssertEqual(row[8], "", "notes", file: file, line: line)
                 if row[4] != value.effective || row[7] != expectedOverride {
