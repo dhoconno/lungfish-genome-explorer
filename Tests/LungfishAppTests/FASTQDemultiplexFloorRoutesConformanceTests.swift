@@ -377,6 +377,13 @@ final class FASTQDemultiplexFloorRoutesConformanceTests: XCTestCase {
                 if counted {
                     XCTAssertTrue(placeholder, "\(label), \(barcode): the reader does not know the child's counted reads")
                     XCTAssertEqual(shown, FASTQStatisticsDisplayRules.noQualityScores, "\(label), \(barcode): the cards")
+                    let stored = file.flatMap { FASTQMetadataStore.load(for: $0)?.computedStatistics }
+                    let storedText = stored.map { "\($0.meanQuality)" } ?? "none"
+                    print("PLAIN-CHILD \(label) \(barcode): stored meanQ=\(storedText)")
+                    if let stored {
+                        XCTAssertEqual(stored.meanQuality, 0, "\(label), \(barcode): the stored mean Q")
+                        XCTAssertEqual(stored.q30Percentage, 0, "\(label), \(barcode): the stored Q30")
+                    }
                 } else {
                     XCTAssertFalse(placeholder, "\(label), \(barcode): a child of other reads reads as counted")
                     XCTAssertEqual(shown, "40.0", "\(label), \(barcode): the cards keep the figure")
