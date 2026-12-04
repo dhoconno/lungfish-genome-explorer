@@ -31,10 +31,13 @@ import ObjectiveC
 ///   the person changes them or uses Reset View. On another key they start at the open's values, and the line of
 ///   word 2 names the filters when a kept basis differed.
 ///
-/// The count filters that hide rows (the minimum reads, percent and prevalence, the low-support switch and its
-/// minimum, the row and sample filter texts, diagnostic alleles only, the ancillary and included loci) and the cohort
-/// flag are not kept: they show only in the Inspector, and one `ViewMemoryFilterLineView` shows one form at a time, so a
-/// restored hiding filter beside restored bases would need a second line or a combined form (BIO ruling 1).
+/// The eleven count filters of the Inspector (the low-support switch and its percent, the minimum reads, the matrix
+/// minimums and prevalence, the row and sample filter texts, diagnostic alleles only, the ancillary loci and the
+/// included loci) hide rows and loci, so they are settings too (VS B6, VS-GENO-REST). They come back only on an equal
+/// data key, as one group, and the viewport shows one line of word 5 while a restored one differs from its default.
+/// One `ViewMemoryFilterLineView` shows one form at a time (BIO ruling 1), so that line sits at the top, where
+/// words 2 and 3 never show beside a restored view, and the line of the bases keeps the foot. The cohort flag only
+/// labels samples and is not kept.
 ///
 /// The older in-bundle file also holds `viewMode`, `panelLayout`, `cardDensity` and `cardDensityThreshold`, which no
 /// control of the viewer reads, so only its `preferredSummaryViewMode` is taken. It holds no count filter.
@@ -49,15 +52,65 @@ struct GenotypeViewMemory: ViewMemoryState {
     var supportDenominator = ONTGenotypeSupportDenominator.viewedLocus.rawValue
     var matrixPercentDenominator = ONTGenotypeSupportDenominator.viewedLocus.rawValue
 
+    /// The eleven count filters as the display state holds them. All or none: a record written before they were kept
+    /// has none, and a view with `hideLowSupport` nil leaves the filters as the open shows them.
+    var hideLowSupport: Bool?
+    var minimumSupportPercent: Double?
+    var minimumReads: Int?
+    var matrixMinimumReads: Int?
+    var matrixMinimumPercent: Double?
+    var matrixMinimumPrevalencePercent: Double?
+    var matrixRowFilterText: String?
+    var matrixSampleFilterText: String?
+    var diagnosticAllelesOnly: Bool?
+    var showsAncillaryLoci: Bool?
+    var includedLoci: [String]?
+
     /// The two percent bases, which need an equal data key.
     var bases: [String] { [supportDenominator, matrixPercentDenominator] }
 
-    /// This view with the percent bases of `other`.
+    /// This view with the percent bases of `other` and none of the count filters, which need an equal data key too.
     func withBases(of other: GenotypeViewMemory) -> GenotypeViewMemory {
         var view = self
         view.supportDenominator = other.supportDenominator
         view.matrixPercentDenominator = other.matrixPercentDenominator
+        view.hideLowSupport = nil
         return view
+    }
+
+    /// Takes the count filters of a display state.
+    mutating func takeFilters(from state: GenotypeResultDisplayState) {
+        hideLowSupport = state.hideLowSupport
+        minimumSupportPercent = state.minimumSupportPercent
+        minimumReads = state.minimumReads
+        matrixMinimumReads = state.matrixMinimumReads
+        matrixMinimumPercent = state.matrixMinimumPercent
+        matrixMinimumPrevalencePercent = state.matrixMinimumPrevalencePercent
+        matrixRowFilterText = state.matrixRowFilterText
+        matrixSampleFilterText = state.matrixSampleFilterText
+        diagnosticAllelesOnly = state.diagnosticAllelesOnly
+        showsAncillaryLoci = state.showsAncillaryLoci
+        includedLoci = state.includedLoci?.sorted()
+    }
+
+    /// The display state with the kept count filters, or the state itself when this view holds none.
+    func applyingFilters(to state: GenotypeResultDisplayState) -> GenotypeResultDisplayState {
+        guard let hideLowSupport, let minimumSupportPercent, let minimumReads, let matrixMinimumReads,
+              let matrixMinimumPercent, let matrixMinimumPrevalencePercent, let matrixRowFilterText,
+              let matrixSampleFilterText, let diagnosticAllelesOnly, let showsAncillaryLoci else { return state }
+        var state = state
+        state.hideLowSupport = hideLowSupport
+        state.minimumSupportPercent = minimumSupportPercent
+        state.minimumReads = minimumReads
+        state.matrixMinimumReads = matrixMinimumReads
+        state.matrixMinimumPercent = matrixMinimumPercent
+        state.matrixMinimumPrevalencePercent = matrixMinimumPrevalencePercent
+        state.matrixRowFilterText = matrixRowFilterText
+        state.matrixSampleFilterText = matrixSampleFilterText
+        state.diagnosticAllelesOnly = diagnosticAllelesOnly
+        state.showsAncillaryLoci = showsAncillaryLoci
+        state.includedLoci = includedLoci.map(Set.init)
+        return state
     }
 }
 
@@ -132,6 +185,9 @@ final class GenotypeViewMemorySession {
     /// The line of word 5c while restored percent bases show, and the bases it stands for.
     var settingsLine: ViewMemoryFilterLineView?
     var restoredBases: [String]?
+    /// The line of word 5 while a restored count filter hides rows, and the view that restored it.
+    var filtersLine: ViewMemoryFilterLineView?
+    var restoredFilters: GenotypeViewMemory?
     /// The summary mode the store or an older bundle's file brought, which a malformed analysis's fallback matrix
     /// never replaces (BIO SF-1).
     var storedMode: String?
@@ -197,11 +253,13 @@ extension GenotypeResultViewController {
         if presentationPolicy?.persistencePolicy == .preserveStoredPreference, let session = viewMemory {
             mode = session.storedMode ?? session.start.summaryViewMode
         }
-        return GenotypeViewMemory(
+        var view = GenotypeViewMemory(
             summaryViewMode: mode, layout: displayState.layout.rawValue, cellColorMode: displayState.cellColorMode.rawValue,
             hideFilteredHighlights: displayState.hideFilteredHighlights,
             supportDenominator: displayState.supportDenominator.rawValue,
             matrixPercentDenominator: displayState.matrixPercentDenominator.rawValue)
+        view.takeFilters(from: displayState)
+        return view
     }
 
     /// A person's change through `applyDisplayState`, the path of the viewport's controls and the Inspector. It keeps
@@ -209,6 +267,9 @@ extension GenotypeResultViewController {
     func noteViewMemoryChange() {
         guard let session = viewMemory else { return }
         if let restored = session.restoredBases, captureViewMemory().bases != restored { clearSettingsLine(in: session) }
+        if let restored = session.restoredFilters, restored.applyingFilters(to: displayState) != displayState {
+            clearFiltersLine(in: session)
+        }
         keepViewMemory()
     }
 
@@ -251,14 +312,16 @@ extension GenotypeResultViewController {
             session.storedMode = kept.summaryViewMode
             // The percent bases change values, so they come back only on the data they were set on (VS B6).
             guard keptDataKey != nil, keptDataKey == read.dataKey else {
+                let filtersKept = kept.applyingFilters(to: displayState) != displayState
                 restoreViewMemory(kept.withBases(of: session.opening))
-                if kept.bases != session.opening.bases, let words = ViewMemoryWords.dataChanged(.filters) {
+                if kept.bases != session.opening.bases || filtersKept, let words = ViewMemoryWords.dataChanged(.filters) {
                     showViewMemoryLine(words, in: session)
                 }
                 return
             }
             restoreViewMemory(kept)
             if captureViewMemory().bases != session.opening.bases { showSettingsLine(in: session) }
+            if countFiltersDifferFromDefaults { showFiltersLine(in: session) }
         case .folderChanged:
             showViewMemoryLine(ViewMemoryWords.viewReset, in: session)
             fallthrough
@@ -284,6 +347,7 @@ extension GenotypeResultViewController {
         if let basis = ONTGenotypeSupportDenominator(rawValue: kept.matrixPercentDenominator) {
             state.matrixPercentDenominator = basis
         }
+        state = kept.applyingFilters(to: state)
         guard state != displayState else { return }
         applyDisplayStateImmediately(state)
         onDisplayStateChanged?(displayState)
@@ -308,6 +372,7 @@ extension GenotypeResultViewController {
         session.task?.cancel()
         session.line?.removeFromSuperview()
         session.settingsLine?.removeFromSuperview()
+        session.filtersLine?.removeFromSuperview()
         setViewMemoryLineRoom(top: 0, bottom: 0)
         viewMemory = nil
     }
@@ -323,6 +388,7 @@ extension GenotypeResultViewController {
         session.line = nil
         setViewMemoryLineRoom(top: 0)
         clearSettingsLine(in: session)
+        clearFiltersLine(in: session)
         guard session.applied else {
             session.resetBeforeApply = true
             return
@@ -383,6 +449,40 @@ extension GenotypeResultViewController {
         session.settingsLine?.clear()
         session.restoredBases = nil
         setViewMemoryLineRoom(bottom: 0)
+    }
+
+    /// Whether a count filter on show differs from the default Reset View returns it to.
+    private var countFiltersDifferFromDefaults: Bool {
+        var defaults = captureViewMemory()
+        defaults.takeFilters(from: GenotypeResultDisplayState())
+        return defaults.applyingFilters(to: displayState) != displayState
+    }
+
+    /// Shows word 5 at the top of the viewport while a restored count filter hides rows (VS B6). The foot holds the
+    /// line of the restored bases, and one line shows one form (BIO ruling 1). The top is free then, since words 2
+    /// and 3 show only when no view was restored. It announces once and starts nothing (VS S4).
+    private func showFiltersLine(in session: GenotypeViewMemorySession) {
+        let line = ViewMemoryFilterLineView()
+        view.addSubview(line)
+        NSLayoutConstraint.activate([
+            line.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            line.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            line.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+        ])
+        line.showRestored(.hiddenWithoutCount(kind: "Genotype", noun: "rows"))
+        view.layoutSubtreeIfNeeded()
+        setViewMemoryLineRoom(top: line.fittingSize.height)
+        session.filtersLine = line
+        session.restoredFilters = captureViewMemory()
+    }
+
+    /// The person changed a restored filter, or Reset View ran, so the line and its room go.
+    private func clearFiltersLine(in session: GenotypeViewMemorySession) {
+        guard let line = session.filtersLine else { return }
+        line.removeFromSuperview()
+        session.filtersLine = nil
+        session.restoredFilters = nil
+        setViewMemoryLineRoom(top: 0)
     }
 
     /// Sets the room a line takes at the top or the foot of the viewport as an additional safe area inset.
