@@ -182,8 +182,17 @@ extension AffectedResults {
     /// the rows of each narrower kind the record names beside `kind` (``narrowerKinds(of:beside:)``), in table order. A build
     /// holds a row as ``AffectedResultRow/mayHold(build:)`` says, which includes a candidate packaged before the row's fix.
     public static func rows(for envelope: ProvenanceEnvelope, kind: AffectedResultKind) -> [AffectedResultRow] {
+        rows(for: envelope, kind: kind, narrowerIn: nil)
+    }
+
+    /// The rows of ``rows(for:kind:)``, whose narrower kinds read the definition as the copy beside the record in `folder`,
+    /// the folder that holds the record now, when its path is gone (AFFECTED-NARROWER-DEMUX-KIND-BY-ABSOLUTE-PATH). Its
+    /// label differs from `recordFolder:`, since an optional overload of ``rows(for:kind:)`` would call itself.
+    private static func rows(
+        for envelope: ProvenanceEnvelope, kind: AffectedResultKind, narrowerIn folder: URL?
+    ) -> [AffectedResultRow] {
         guard let builds = builds(of: envelope) else { return [] }
-        let kinds = narrowerKinds(of: envelope, beside: kind).union([kind])
+        let kinds = narrowerKinds(of: envelope, beside: kind, recordFolder: folder).union([kind])
         return rows.filter {
             !kinds.isDisjoint(with: $0.kinds) && $0.mayHold(build: builds.lowerBound) && $0.mayHold(build: builds.upperBound)
                 && !isRuledOut($0, by: envelope)
@@ -223,7 +232,10 @@ extension AffectedResults {
     /// (``searchedFluidigmTagsWithExactBare(_:)``, which reads it too), an in-place ingest that dropped an extraction record,
     /// an extraction whose strand the old build got wrong, iVar calls with codon merging off or on, a run the check of placed
     /// reads reached in a case it got wrong, and a definition that holds the IDT UD table's pairs (both read the definition).
-    static func narrowerKinds(of envelope: ProvenanceEnvelope, beside kind: AffectedResultKind) -> Set<AffectedResultKind> {
+    /// The four tests that read the definition read it with `recordFolder` (``recordedCustomKit(_:recordFolder:)``).
+    static func narrowerKinds(
+        of envelope: ProvenanceEnvelope, beside kind: AffectedResultKind, recordFolder: URL? = nil
+    ) -> Set<AffectedResultKind> {
         let root = envelope.workflowName.trimmingCharacters(in: .whitespacesAndNewlines)
         var kinds: Set<AffectedResultKind> = []
         if kind == .taxTriage, root == RecordName.buildDbTaxTriage, ranTheLegacyTaxTriageCleanup(envelope) {
@@ -237,10 +249,10 @@ extension AffectedResults {
             kinds.insert(.cliMetadataImportReplacedRunRecord)
         }
         if root == RecordName.fastqDemultiplex, aDemuxPlanStartedTheRun(envelope) { kinds.insert(.fastqDemultiplexPlanRun) }
-        if root == RecordName.fastqDemultiplex, demuxOutputNamesCouldClash(envelope) {
+        if root == RecordName.fastqDemultiplex, demuxOutputNamesCouldClash(envelope, recordFolder: recordFolder) {
             kinds.insert(.fastqDemultiplexOutputNamesCouldClash)
         }
-        if root == RecordName.fastqDemultiplex, searchedFluidigmTagsWithExactBare(envelope) {
+        if root == RecordName.fastqDemultiplex, searchedFluidigmTagsWithExactBare(envelope, recordFolder: recordFolder) {
             kinds.insert(.fastqDemultiplexExactBareFluidigm)
         }
         if root == RecordName.extractTaxaCollection, anInPlaceIngestDroppedTheExtractionRecord(envelope) {
@@ -253,10 +265,12 @@ extension AffectedResults {
         if kind == .variantCalls, ranIVarWithoutAnAnnotationFile(envelope) { kinds.insert(.variantCallsWithoutCodonMerging) }
         if kind == .variantCalls, ranIVarWithAnAnnotationFile(envelope) { kinds.insert(.variantCallsWithCodonMerging) }
         // The narrower kinds of lane AFF3 (``sweep20261128Rows``).
-        if root == RecordName.fastqDemultiplex, reachedAFaultOfTheCheckOfPlacedReads(envelope) {
+        if root == RecordName.fastqDemultiplex, reachedAFaultOfTheCheckOfPlacedReads(envelope, recordFolder: recordFolder) {
             kinds.insert(.fastqDemultiplexPlacedReadsCheck)
         }
-        if root == RecordName.fastqDemultiplex, heldTheIDTUDTablePairs(envelope) { kinds.insert(.fastqDemultiplexIDTTablePairs) }
+        if root == RecordName.fastqDemultiplex, heldTheIDTUDTablePairs(envelope, recordFolder: recordFolder) {
+            kinds.insert(.fastqDemultiplexIDTTablePairs)
+        }
         return kinds
     }
 
@@ -379,7 +393,7 @@ extension AffectedResults {
             || ((try? FileManager.default.contentsOfDirectory(at: recordFolder, includingPropertiesForKeys: nil)) ?? [])
                 .contains(where: holdsVerdicts)
         let hidden: Set<String> = holdsAny ? [] : blastBadgeRowIDs
-        let shown = rows(for: envelope, kind: kind).filter { !hidden.contains($0.backlogID) }
+        let shown = rows(for: envelope, kind: kind, narrowerIn: recordFolder).filter { !hidden.contains($0.backlogID) }
         guard kind == .taxTriage else { return shown }
         let database = recordFolder.appendingPathComponent("taxtriage.sqlite")
         let marks = TaxTriageDatabase.metadata(ofDatabaseAt: database)

@@ -273,8 +273,9 @@ extension AffectedResults {
     /// records `ambiguousReads` (`FastqCommand.swift:512`), in a case review W8-1 found wrong (ruling 4.2): a definition
     /// whose barcodes hold an IUPAC letter other than N, or that cannot be read; dual lines (no `ambiguousReadsEnds`) with
     /// one Distance at 0 and the other above; or reads set aside from paired input (`mateCalls`) or from 5' lines, whose
-    /// floor measured them. Exact Bare Barcode, Read Names and the Fluidigm kit never reach the check.
-    static func reachedAFaultOfTheCheckOfPlacedReads(_ envelope: ProvenanceEnvelope) -> Bool {
+    /// floor measured them. Exact Bare Barcode, Read Names and the Fluidigm kit never reach the check. It reads the
+    /// definition with `recordFolder` (``recordedCustomKit(_:recordFolder:)``).
+    static func reachedAFaultOfTheCheckOfPlacedReads(_ envelope: ProvenanceEnvelope, recordFolder: URL? = nil) -> Bool {
         let options = envelope.options.explicit
         if case .string(let engine)? = options["engine"], engine != "cutadapt" { return false }
         func number(_ value: ParameterValue?) -> Double? {
@@ -291,7 +292,7 @@ extension AffectedResults {
         var paired = false
         if case .dictionary(let mates)? = options["mateCalls"] { paired = (number(mates["pairs"]) ?? 0) > 0 }
         if setAside > 0, paired || ends == .string(DemultiplexingPipeline.SearchedEnds.fivePrime.rawValue) { return true }
-        guard let kit = recordedCustomKit(options) else {
+        guard let kit = recordedCustomKit(options, recordFolder: recordFolder) else {
             return !["kit", "resolvedKit"].contains { key in
                 if case .string(let id)? = options[key] { return BarcodeKitRegistry.kit(byID: id) != nil }
                 return false
@@ -303,9 +304,10 @@ extension AffectedResults {
 
     /// Whether a `lungfish fastq demultiplex` record names a definition whose `# kit:` line names IDT for Illumina UD Indexes
     /// and whose rows hold a pair of that kit's built-in table, the file FIX-IDT refuses
-    /// (``DemultiplexingPipeline/requireVerifiedKitSequences(of:)``). A definition that cannot be read names no kit.
-    static func heldTheIDTUDTablePairs(_ envelope: ProvenanceEnvelope) -> Bool {
-        guard let kit = recordedCustomKit(envelope.options.explicit),
+    /// (``DemultiplexingPipeline/requireVerifiedKitSequences(of:)``). A definition that cannot be read names no kit. It
+    /// reads the definition with `recordFolder` (``recordedCustomKit(_:recordFolder:)``).
+    static func heldTheIDTUDTablePairs(_ envelope: ProvenanceEnvelope, recordFolder: URL? = nil) -> Bool {
+        guard let kit = recordedCustomKit(envelope.options.explicit, recordFolder: recordFolder),
               kit.sourceKitID == BarcodeKitRegistry.idtUDIndexes.id else { return false }
         return (try? DemultiplexingPipeline.requireVerifiedKitSequences(of: kit)) == nil
     }

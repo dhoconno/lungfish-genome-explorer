@@ -18,16 +18,18 @@ extension AffectedResults {
     /// kit is the built-in kit of that id or the definition file the run keeps in its result folder. A record whose input
     /// or definition cannot be read has no names to count, and then only its `optIn` decides, since preflight refuses a run
     /// on such names without it. `optIn` is the flag as the person gave it, so it never overrules names that can be read.
-    /// It reads files, so the Inspector's lookup runs it off the main actor.
-    static func searchedReadNameBarcodesWithExactBare(_ envelope: ProvenanceEnvelope) -> Bool {
+    /// It reads files, so the Inspector's lookup runs it off the main actor. With `recordFolder`, the folder that holds the
+    /// record now, the definition is read first as the run's kept copy there (``keptCopy(of:_:in:)``), so a moved project
+    /// still names it. The input has no kept copy (AFFECTED-NARROWER-DEMUX-KIND-BY-ABSOLUTE-PATH).
+    static func searchedReadNameBarcodesWithExactBare(_ envelope: ProvenanceEnvelope, recordFolder: URL? = nil) -> Bool {
         let options = envelope.options.explicit
         guard options["engine"] == .string(DemultiplexEngine.exactBareBarcode.rawValue) else { return false }
-        return exactBareNamesCarryTheKitsBarcodes(options) ?? (options["optIn"] == .boolean(true))
+        return exactBareNamesCarryTheKitsBarcodes(options, recordFolder: recordFolder) ?? (options["optIn"] == .boolean(true))
     }
 
     /// Whether the first read names of the input `options` name carry two or more barcodes of the kit `options` name, or nil
     /// when the input, the kit or the definition cannot be read.
-    private static func exactBareNamesCarryTheKitsBarcodes(_ options: [String: ParameterValue]) -> Bool? {
+    private static func exactBareNamesCarryTheKitsBarcodes(_ options: [String: ParameterValue], recordFolder: URL?) -> Bool? {
         let inputPath: String
         switch options["input"] {
         case .file(let url)?: inputPath = url.path
@@ -40,7 +42,7 @@ extension AffectedResults {
             kit = builtIn
         } else {
             let url = URL(fileURLWithPath: named)
-            guard let data = try? Data(contentsOf: url),
+            guard let data = keptCopy(of: url, options, in: recordFolder) ?? (try? Data(contentsOf: url)),
                   let loaded = try? BarcodeKitRegistry.loadCustomKit(data: data, name: url.deletingPathExtension().lastPathComponent)
             else { return nil }
             kit = loaded

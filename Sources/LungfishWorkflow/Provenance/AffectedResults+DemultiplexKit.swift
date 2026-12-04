@@ -253,14 +253,15 @@ extension AffectedResults {
     /// Whether a `lungfish fastq demultiplex` record's kit could have given two samples one output, or a sample the output
     /// `unassigned` (DEMUX-SHARED-NAME-CASE-FOLD, AFF-BIO ruling R1). The CLI has no sample sheet, so each output is named
     /// after a barcode id. The kept copy is read first, then the file `kit` names, then the built-in kit `resolvedKit` or
-    /// `kit` names. A kit that cannot be read could have, so its record keeps the row. It reads a file.
-    static func demuxOutputNamesCouldClash(_ envelope: ProvenanceEnvelope) -> Bool {
+    /// `kit` names. A kit that cannot be read could have, so its record keeps the row. It reads a file, with `recordFolder`
+    /// as ``recordedCustomKit(_:recordFolder:)`` does.
+    static func demuxOutputNamesCouldClash(_ envelope: ProvenanceEnvelope, recordFolder: URL? = nil) -> Bool {
         let options = envelope.options.explicit
         let builtIn = ["resolvedKit", "kit"].lazy.compactMap { name -> BarcodeKitDefinition? in
             guard case .string(let id)? = options[name] else { return nil }
             return BarcodeKitRegistry.kit(byID: id)
         }.first
-        guard let kit = recordedCustomKit(options) ?? builtIn else { return true }
+        guard let kit = recordedCustomKit(options, recordFolder: recordFolder) ?? builtIn else { return true }
         // F1's own check, as preflight makes it for a kit: each barcode is a sample named after its id. The row then shows on
         // the runs this version refuses, and the two rules cannot drift (DEMUX-SHARED-NAME-CASE-FOLD).
         let outputs = kit.barcodes.enumerated().map { (sample: String($0.offset), name: $0.element.id, output: $0.element.id) }
@@ -270,25 +271,29 @@ extension AffectedResults {
     /// The kind `envelope` names, read with `recordFolder`, the folder that holds the record now. A plain demultiplexing
     /// kind is asked again, in the order of `kind(of:)`, for each kind that reads the definition, whose path, gone in a
     /// project moved since the run, is read as the copy beside the record (DEMUX-SATURATED-KIT-ROW-NEEDS-DEFINITION-FILE,
-    /// ARCH ruling, AFFECTED-DEMUX-KIT-BY-ABSOLUTE-PATH). It reads a file, so the Inspector's lookup runs it off the main
-    /// actor.
+    /// ARCH ruling, AFFECTED-DEMUX-KIT-BY-ABSOLUTE-PATH). The Read Names kind, which `kind(of:)` asks first, is asked again
+    /// too, since it reads the kit (AFFECTED-NARROWER-DEMUX-KIND-BY-ABSOLUTE-PATH). It reads a file, so the Inspector's
+    /// lookup runs it off the main actor.
     public static func kind(of envelope: ProvenanceEnvelope, recordFolder: URL?) -> AffectedResultKind? {
         let plain = kind(of: envelope)
-        guard plain == .fastqDemultiplex, let folder = recordFolder else { return plain }
+        guard plain == .fastqDemultiplex || plain == .fastqDemultiplexExactBareNames, let folder = recordFolder else {
+            return plain
+        }
+        if searchedReadNameBarcodesWithExactBare(envelope, recordFolder: folder) { return .fastqDemultiplexExactBareNames }
         if searchedCustomDualPairsThatCouldSwap(envelope, recordFolder: folder) { return .fastqDemultiplexDualFormSwap }
         if searchedCustomDualPairsAnywhere(envelope, recordFolder: folder) { return .fastqDemultiplexDualSearchedAnywhere }
         if searchedCustomDualPairsAtOneEnd(envelope, recordFolder: folder) { return .fastqDemultiplexDualOneEnd }
         if searchedBuiltInDualPairsAtAnOffset(envelope, recordFolder: folder) { return .fastqDemultiplexBuiltInDualOffset }
         if wroteBuiltInDualRowsToSharedGzipOutputs(envelope, recordFolder: folder) { return .fastqDemultiplexSharedNameGzip }
         if searchedWithAKitTheFloorCannotJudge(envelope, recordFolder: folder) { return .fastqDemultiplexSaturatedKit }
-        return searchedSingleBarcodesAtAnOffset(envelope, recordFolder: folder) ? .fastqDemultiplexSingleOffset : plain
+        return searchedSingleBarcodesAtAnOffset(envelope, recordFolder: folder) ? .fastqDemultiplexSingleOffset : .fastqDemultiplex
     }
 
     /// The bytes of the file named as `url` in `recordFolder`, when the record names the copy a run kept. Since a2dcd689f
     /// a run keeps its definition in its result folder under its own file name and records that path as `kit`, so `url`
     /// sits in the recorded `output` folder. A record made before names the person's own file, and a file of that name
     /// beside it is not the one the run read.
-    private static func keptCopy(of url: URL, _ options: [String: ParameterValue], in recordFolder: URL?) -> Data? {
+    static func keptCopy(of url: URL, _ options: [String: ParameterValue], in recordFolder: URL?) -> Data? {
         let output: URL
         switch options["output"] {
         case .file(let named)?: output = named
@@ -302,15 +307,15 @@ extension AffectedResults {
 
     /// Whether a `lungfish fastq demultiplex` record is an Exact Bare Barcode run whose kit holds FLD0018 or its reverse
     /// complement, which the Fluidigm CS1 tag holds (EXACT-BARE-FLUIDIGM-TAGS, the kit test of `requireNoFluidigmTags`). A kit
-    /// that cannot be read keeps the kind, and the row's words start with "If".
-    static func searchedFluidigmTagsWithExactBare(_ envelope: ProvenanceEnvelope) -> Bool {
+    /// that cannot be read keeps the kind, and the row's words start with "If". It reads the kit with `recordFolder`.
+    static func searchedFluidigmTagsWithExactBare(_ envelope: ProvenanceEnvelope, recordFolder: URL? = nil) -> Bool {
         let options = envelope.options.explicit
         guard options["engine"] == .string(DemultiplexEngine.exactBareBarcode.rawValue) else { return false }
         let builtIn = ["resolvedKit", "kit"].lazy.compactMap { name -> BarcodeKitDefinition? in
             guard case .string(let id)? = options[name] else { return nil }
             return BarcodeKitRegistry.kit(byID: id)
         }.first
-        guard let kit = recordedCustomKit(options) ?? builtIn else { return true }
+        guard let kit = recordedCustomKit(options, recordFolder: recordFolder) ?? builtIn else { return true }
         return kit.barcodes.contains { ["CATGTCGTCA", "TGACGACATG"].contains($0.i7Sequence.uppercased()) }
     }
 
