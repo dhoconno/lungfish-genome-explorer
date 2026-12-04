@@ -65,6 +65,8 @@ final class AffectedResultsGFF3ExonsElsewhereTests: XCTestCase {
                                                        "/p/genes.gff3"], inputs: ["/p/ref.fa"])
         XCTAssertEqual(AffectedResults.kind(of: withGFF3), .annotationTrackImport)
         XCTAssertTrue(shown(withGFF3).contains(rowID), "import fasta with a GFF3 before 51b7d6a96")
+        XCTAssertTrue(shown(withGFF3).contains("ANNOT-IMPORT-SAME-SITE-DEDUP"), "the same shared GFF3 build, 54 to 14223")
+        XCTAssertTrue(shown(withGFF3).contains("MULTIPART-PLACEHOLDER-ID-MERGES-SEPARATE-FEATURES"), "a bundle built with GFF3")
         let oneWord = record(root, app: app, argv: ["lungfish-cli", "import", "fasta", "/p/ref.fa", "--annotations=/p/a.gtf"])
         XCTAssertTrue(shown(oneWord).contains(rowID), "the one-word form")
         let fastaOnly = record(root, app: app, argv: ["lungfish-cli", "import", "fasta", "/p/ref.fa"], inputs: ["/p/ref.fa"])

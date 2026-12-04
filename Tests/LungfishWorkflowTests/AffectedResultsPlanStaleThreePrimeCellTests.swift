@@ -16,6 +16,7 @@ final class AffectedResultsPlanStaleThreePrimeCellTests: XCTestCase {
     private let laneRowIDs: Set<String> = [
         "GFF3-EXON-CHILDREN-BY-ID-ANY-SEQID", "EXTRACT-MIXED-STRAND-FLANKS-PLUS",
         "DEMUX-NO-I5-STALE-3PRIME-CELL-OTHER-FIRST-INDEX", "DEMUX-CLI-OVERLAP-DEFAULT-VS-DIALOG",
+        "EXTRACT-OUT-OF-ORDER-FLANKS-BOX", "NEW-BUNDLE-MIXED-STRAND-PARTS-ONE-STRAND",
     ]
     private let header = "id,sequence,secondary_sequence,sample_name\n"
     private let stale = "S1,ACGTACGTAC,TTTTGGGGCC,S1\n"
