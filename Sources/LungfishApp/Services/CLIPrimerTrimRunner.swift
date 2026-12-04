@@ -34,7 +34,8 @@ enum CLIPrimerTrimRunnerError: Error, LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .cliBinaryNotFound:
-            return "lungfish-cli binary not found"
+            return "LGE could not find its command-line tool, lungfish-cli, so the primers were not trimmed. "
+                + "Reinstall LGE, then trim again."
         case .processLaunchFailed(let detail):
             return "Failed to launch lungfish-cli: \(detail)"
         case .processExited(let status, let stderr):

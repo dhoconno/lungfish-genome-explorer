@@ -52,7 +52,9 @@ enum CLIBlastSubmitRunnerError: Error, LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .cliBinaryNotFound: return "lungfish-cli binary not found"
+        case .cliBinaryNotFound:
+            return "LGE could not find its command-line tool, lungfish-cli, so the BLAST search was not sent. "
+                + "Reinstall LGE, then send it again."
         case .processLaunchFailed(let detail): return "Failed to launch lungfish-cli: \(detail)"
         case .processExited(let status, let stderr):
             return stderr.isEmpty ? "lungfish-cli exited with status \(status)" : "lungfish-cli exited with status \(status): \(stderr)"
