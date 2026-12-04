@@ -218,8 +218,10 @@ public final class RNASeqBulkViewController: NSViewController, NSTableViewDataSo
             body.widthAnchor.constraint(equalTo: stack.widthAnchor),
         ]
         if plot != nil {
+            // Below the result header's default hugging of 250, so a viewer taller than wide gives its height to the plot
+            // and not to a blank band in the header (RNASEQ-BULK-PLOT-SQUARE-250).
             let square = body.heightAnchor.constraint(equalTo: body.widthAnchor)
-            square.priority = .defaultLow
+            square.priority = NSLayoutConstraint.Priority(rawValue: 249)
             constraints += [square, body.heightAnchor.constraint(greaterThanOrEqualToConstant: 120)]
         }
         for line in views + below { constraints.append(line.widthAnchor.constraint(lessThanOrEqualTo: stack.widthAnchor)) }
