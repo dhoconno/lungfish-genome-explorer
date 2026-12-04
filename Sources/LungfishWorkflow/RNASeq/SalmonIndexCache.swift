@@ -133,7 +133,7 @@ public enum SalmonIndexError: Error, LocalizedError, Equatable, Sendable {
             return "No reference set \(id) is in \(folder). Build the set first, then its index."
         case .versionUnknown(let environment):
             return "Lungfish could not read the version of salmon from its environment at \(environment), so it cannot name "
-                + "the index. Install the RNA-seq pack in the Plugin Manager again."
+                + "the index. Install the RNA-Seq Analysis pack again, on the Packs tab of Plugin Manager."
         case .salmonFailed(let status, let stderr):
             return "salmon index stopped with exit status \(status) and Lungfish published nothing. Its last lines were:\n"
                 + "\(stderr)\nFix what they name and run the same command again."

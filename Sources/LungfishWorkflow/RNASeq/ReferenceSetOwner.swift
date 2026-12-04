@@ -26,7 +26,8 @@ public struct GffreadTranscriptDeriver: ReferenceSetTranscriptDeriving {
 
     public func toolVersion() async throws -> String {
         guard let version = await NativeToolRunner.shared.getToolVersion(.gffread) else {
-            throw ReferenceSetError.toolFailed("gffread is not installed. Install the RNA-seq pack in the Plugin Manager.")
+            throw ReferenceSetError.toolFailed(
+                "gffread is not installed. Install the RNA-Seq Analysis pack on the Packs tab of Plugin Manager.")
         }
         return version
     }

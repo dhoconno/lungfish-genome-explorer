@@ -82,7 +82,7 @@ public enum SalmonQuantError: Error, LocalizedError, Equatable, Sendable {
             return "Trim Galore wrote no \(file) for sample \(sample), so nothing was counted."
         case .versionUnknown(let tool, let environment):
             return "Lungfish could not read the version of \(tool) from its environment at \(environment). "
-                + "Install the RNA-seq pack in the Plugin Manager again."
+                + "Install the Third-Party Tools pack again, on the Packs tab of Plugin Manager."
         }
     }
 }

@@ -92,6 +92,8 @@ extension RNASeqCommand {
                 // contract's failure exit (ADDING-AN-OPERATION.md). The rest refuse the request.
                 switch error {
                 case .salmonFailed, .indexDisagrees: throw CLIExitCode.workflowError.exitCode
+                // A salmon with no version Lungfish can read is a broken install, so it exits as a missing tool does.
+                case .versionUnknown: throw CLIExitCode.dependency.exitCode
                 default: throw CLIExitCode.inputError.exitCode
                 }
             } catch let error as RunFitError {
