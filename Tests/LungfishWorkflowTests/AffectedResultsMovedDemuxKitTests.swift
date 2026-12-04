@@ -230,4 +230,18 @@ final class AffectedResultsMovedDemuxKitTests: XCTestCase {
         XCTAssertFalse(shown.moved.contains("DEMUX-EXACT-BARE-NO-FLOOR"), "after the move: \(shown.moved)")
         XCTAssertEqual(shown.moved, shown.inPlace, "the rows of the run in place")
     }
+
+    func testAnExactBareRunWhoseReadNamesCarryTheKitsBarcodesKeepsTheReadNamesRowAfterAMove() throws {
+        // A record of 2135 to 13672 carries no `optIn` (it came with eba5464b1, build 13751), so a definition that cannot be
+        // read lost DEMUX-EXACT-BARE-NO-FLOOR. The input sits outside the moved folder; only the definition's path is gone.
+        let reads = root.appendingPathComponent("indexed.fastq")
+        let names = (0..<2_000).map { "r\($0) 1:N:0:\($0.isMultiple(of: 2) ? "TGGGCGAA" : "AGTGGGCG")" }
+        try DemuxFloorFixtures.write(names: names, seed: 17, to: reads)
+        var envelope = record(["engine": .string("exact-bare"), "chanceCheck": .string("none"), "input": .file(reads)])
+        envelope.runtimeIdentity = ProvenanceRuntimeIdentity(appVersion: "Lungfish 2026.11.11 (13672)")
+        let shown = try shownRows(of: envelope, definition: singleRows)
+        XCTAssertTrue(shown.inPlace.contains("DEMUX-EXACT-BARE-NO-FLOOR"), "in place: \(shown.inPlace)")
+        XCTAssertTrue(shown.moved.contains("DEMUX-EXACT-BARE-NO-FLOOR"), "after the move: \(shown.moved)")
+        XCTAssertEqual(shown.moved, shown.inPlace, "the rows of the run in place")
+    }
 }
