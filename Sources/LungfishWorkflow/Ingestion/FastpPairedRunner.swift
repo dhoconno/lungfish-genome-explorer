@@ -289,12 +289,16 @@ public enum FastpPairedRunner {
 
         // A trim that stops after it began to write the person's output leaves nothing there that looks like a result
         // (FASTP-FAILED-TRIM-PARTIAL-OUTPUT). A run that fails before it writes the output removes nothing of it.
-        // A file the person already had at this path (the CLI's --force) is not this run's to remove.
+        // A file the person already had at this path (the CLI's --force) is removed only when its size or date changed,
+        // since --force chose to replace it and what is there now is this run's part (FASTP-FORCED-RERUN-PARTIAL-OVER-OLD).
         let outputExistedBefore = FileManager.default.fileExists(atPath: outputPath)
+        let earlierOutput = try? FileManager.default.attributesOfItem(atPath: outputPath)
         var outputBegun = false
         var finished = false
         defer {
-            if outputBegun && !finished && !outputExistedBefore { try? FileManager.default.removeItem(atPath: outputPath) }
+            if outputBegun && !finished && (!outputExistedBefore || Self.fileChanged(atPath: outputPath, since: earlierOutput)) {
+                try? FileManager.default.removeItem(atPath: outputPath)
+            }
         }
 
         guard let expectedCounts = plan.expectedCounts else {
@@ -312,7 +316,13 @@ public enum FastpPairedRunner {
             outputBegun = true
             let result = try await execute(.fastp, args)
             guard result.isSuccess else {
-                throw FastpPairedRunError("\(failureLabel) failed: \(result.stderr)")
+                let failure = "\(failureLabel) failed: \(result.stderr)"
+                guard outputExistedBefore, Self.fileChanged(atPath: outputPath, since: earlierOutput) else {
+                    throw FastpPairedRunError(failure)
+                }
+                throw FastpPairedRunError(
+                    failure.trimmingCharacters(in: .whitespacesAndNewlines) + "\n" + Self.overwrittenWords(outputPath: outputPath)
+                )
             }
             finished = true
             return FastpPairedRunOutcome(
@@ -523,6 +533,19 @@ public enum FastpPairedRunner {
             stagedPairOrder: stagedPairOrder,
             singleReadAdapters: unpairedAdapters
         )
+    }
+
+    /// Whether a file is at `path` and its size or modification date differs from `earlier`.
+    private static func fileChanged(atPath path: String, since earlier: [FileAttributeKey: Any]?) -> Bool {
+        guard let now = try? FileManager.default.attributesOfItem(atPath: path) else { return false }
+        return (now[.size] as? NSNumber) != (earlier?[.size] as? NSNumber)
+            || (now[.modificationDate] as? Date) != (earlier?[.modificationDate] as? Date)
+    }
+
+    /// What a failed forced re-run adds when fastp began writing over the file the person already had at the output.
+    static func overwrittenWords(outputPath: String) -> String {
+        "fastp stopped after it began writing over \(URL(fileURLWithPath: outputPath).lastPathComponent), so the "
+            + "earlier file there is gone, and LGE removed the part fastp wrote. Run the trim again."
     }
 
     /// Writes the pairs of `r1` and `r2` to `out1` and `out2` in the seeded order and returns the pairs written.
