@@ -198,7 +198,7 @@ public enum ClassifierExtractionError: Error, LocalizedError, Sendable, Equatabl
                 outcome: "Lungfish sent nothing to BLAST."
             )
         case .extractionTooLargeForMemory(let reads, let taxon, let neededBytes, let physicalMemoryBytes):
-            return "Extracting \(Self.grouped(reads)) reads of \(taxon) needs about \(MemoryWords.bytes(neededBytes)) of memory, "
+            return "Extracting \(Self.grouped(reads)) reads of \(taxon) needs about \(MemoryWords.bytes(Self.roundedUpForWords(neededBytes))) of memory, "
                 + "more than half of this Mac's \(MemoryWords.bytes(physicalMemoryBytes)). "
                 + "Choose a smaller taxon, or extract these reads on a Mac with more memory."
         case .samtoolsFailed(let sampleId, let stderr):
@@ -229,6 +229,15 @@ public enum ClassifierExtractionError: Error, LocalizedError, Sendable, Equatabl
         case .unsupportedCopyDestination:
             return "Clipboard / share destinations are not supported from the CLI"
         }
+    }
+
+    /// `bytes` rounded up to the precision `MemoryWords` shows, tenths of a GB below 10 GB and whole GB from there, so a need just
+    /// over half of the Mac's memory never reads as exactly that half (READID-MEM-REFUSAL-DIGITS).
+    private static func roundedUpForWords(_ bytes: UInt64) -> UInt64 {
+        let gigabyte: UInt64 = 1 << 30
+        guard bytes >= gigabyte else { return bytes }
+        if bytes >= 10 * gigabyte { return (bytes + gigabyte - 1) / gigabyte * gigabyte }
+        return (bytes * 10 + gigabyte - 1) / gigabyte * gigabyte / 10
     }
 
     /// The refusal for `check` of the reads at `place`, Extract's or, when `forBLAST`, BLAST's.
