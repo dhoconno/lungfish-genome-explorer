@@ -183,6 +183,7 @@ import LungfishWorkflow
                 ],
                 defaults: [
                     "destination": .string("metadata/sample_metadata.tsv"),
+                    "editJournalDestination": .string("metadata/sample_metadata_edits.json"),
                 ],
                 resolved: [
                     "knownSampleCount": .integer(knownSampleCount),
@@ -202,6 +203,13 @@ import LungfishWorkflow
                 builder = try builder.input(contextURL, format: format(for: contextURL), role: .input)
             }
             builder = try builder.output(metadataURL, format: .text, role: .output)
+            // The journal the same import writes (`SampleMetadataStore.persist`), named as the app's import names it
+            // (METADATA-CLI-RECORD-MISSES-EDITS-FILE).
+            builder = try builder.output(
+                bundleURL.appendingPathComponent("metadata/sample_metadata_edits.json"),
+                format: .json,
+                role: .output
+            )
 
             let endedAt = runClock.now
             let envelope = try builder.complete(exitStatus: 0, startedAt: runClock.startedAt, endedAt: endedAt)

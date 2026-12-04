@@ -71,8 +71,11 @@ final class MetadataImportCLIKeepsRunRecordTests: XCTestCase {
         XCTAssertTrue(facts.argv[6].hasSuffix("Run.lungfish12s"))
         XCTAssertEqual(facts.exitStatus, 0)
         XCTAssertTrue(facts.steps.isEmpty, "the import's own record holds no step")
-        XCTAssertEqual(facts.outputs.count, 1)
+        XCTAssertEqual(facts.outputs.count, 2, "the sheet and its edits journal (METADATA-CLI-RECORD-MISSES-EDITS-FILE)")
         XCTAssertTrue(try XCTUnwrap(facts.outputs.first).path.hasSuffix("Run.lungfish12s/metadata/sample_metadata.tsv"))
+        XCTAssertTrue(
+            try XCTUnwrap(facts.outputs.last).path.hasSuffix("Run.lungfish12s/metadata/sample_metadata_edits.json")
+        )
         XCTAssertTrue(facts.files.contains { $0.role == "input" && $0.path.hasSuffix("twelve-s-metadata.csv") })
     }
 
