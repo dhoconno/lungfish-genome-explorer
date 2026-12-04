@@ -150,6 +150,7 @@ final class SalmonIndexStageHold: Sendable {
         in folder: URL, name: String, lock: (Int32) -> Int32 = { flock($0, LOCK_EX | LOCK_NB) }
     ) throws -> SalmonIndexStageHold {
         // A sweep of another build can take a stage between its mkdir and its flock, so a lost stage is made again.
+        var cause: Int32 = 0
         for _ in 0..<3 {
             let url = folder.appendingPathComponent(".\(name).creating-\(UUID().uuidString)", isDirectory: true)
             try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
@@ -157,11 +158,12 @@ final class SalmonIndexStageHold: Sendable {
             if descriptor >= 0, lock(descriptor) == 0 {
                 return SalmonIndexStageHold(url: url, descriptor: descriptor)
             }
+            cause = errno
             if descriptor >= 0 { close(descriptor) }
             // A lock that fails for any reason leaves a stage that nothing sweeps, since the sweep takes the same lock.
             try? FileManager.default.removeItem(at: url)
         }
-        throw SalmonIndexError.invalidRequest("Lungfish could not hold a staging folder in \(folder.path).")
+        throw SalmonIndexError.invalidRequest(ReferenceSetStageHold.lockFailedWords(in: folder, errno: cause))
     }
 
     func release() {

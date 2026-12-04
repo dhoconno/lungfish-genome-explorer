@@ -125,6 +125,7 @@ final class ReferenceSetStageHold: Sendable {
         in folder: URL, id: String, lock: (Int32) -> Int32 = { flock($0, LOCK_EX | LOCK_NB) }
     ) throws -> ReferenceSetStageHold {
         // A sweep of another build can take a stage between its mkdir and its flock, so a lost stage is made again.
+        var cause: Int32 = 0
         for _ in 0..<3 {
             let url = folder.appendingPathComponent(
                 ".\(id).\(ReferenceSetManifest.folderExtension).creating-\(UUID().uuidString)", isDirectory: true)
@@ -133,11 +134,20 @@ final class ReferenceSetStageHold: Sendable {
             if descriptor >= 0, lock(descriptor) == 0 {
                 return ReferenceSetStageHold(url: url, descriptor: descriptor)
             }
+            cause = errno
             if descriptor >= 0 { close(descriptor) }
             // A lock that fails for any reason leaves a stage that nothing sweeps, since the sweep takes the same lock.
             try? FileManager.default.removeItem(at: url)
         }
-        throw ReferenceSetError.invalidRequest("Lungfish could not hold a staging folder in \(folder.path).")
+        throw ReferenceSetError.invalidRequest(lockFailedWords(in: folder, errno: cause))
+    }
+
+    /// The words of a stage that no attempt could lock, with the `errno` of the last attempt. These are the salmon index's
+    /// words too (REFSET-STAGE-HOLD-WORDS-NO-CAUSE).
+    static func lockFailedWords(in folder: URL, errno cause: Int32) -> String {
+        "Lungfish could not lock a staging folder in \(folder.path) (\(String(cString: strerror(cause)))). The disk that holds "
+            + "the storage folder may not support file locks, as some network and ExFAT disks do not. Choose a storage folder "
+            + "on another disk in Settings."
     }
 
     func release() {
