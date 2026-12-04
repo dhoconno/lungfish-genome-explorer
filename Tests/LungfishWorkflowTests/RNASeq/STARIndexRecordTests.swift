@@ -374,7 +374,7 @@ extension STARIndexPlanTests {
     func testARecordOfASchemaAboveTwoIsRefusedInWordsThatNameItsFileAndBothVersions() throws {
         let (store, target) = try plant("{\"schemaVersion\": 3}")
         let words = refusal { _ = try store.find(setID: "set-0001", key: "star-2.7.11b-sa7-sparse2") }
-        for part in [target.path, "schema version 3", "reads 1 and 2", "remove that file and adopt the index again"] {
+        for part in [target.path, "schema version 3", "reads 1 and 2", "Read it with the LGE that wrote it"] {
             XCTAssertTrue(words.contains(part), "\(part) is missing from: \(words)")
         }
     }
@@ -407,10 +407,11 @@ extension STARIndexPlanTests {
     /// STAR-INDEX-DAMAGED-RECORD-WORDS: a STARsolo counts adopt reads the record for its `indexRecord` line and goes on
     /// without one. STAR-COUNTS-ADOPT-WORDS-LOSE-INDEX-LINE: removing the file and running the adopt again alone loses the
     /// index's line, which then reads Not recorded on this Mac, so the words name `lungfish-cli rnaseq index-adopt` first, as
-    /// the step that keeps the line, and then the bare rerun and what it gives.
+    /// the step that keeps the line, and then the bare rerun and what it gives. A record of a newer schema is no damaged
+    /// record, and the test below reads its words.
     func testADamagedRecordInACountsAdoptIsRefusedInWordsThatSayToRemoveTheFileAndRunTheAdoptAgain() throws {
         let noRun = Self.bulkRecordBytes.replacingOccurrences(of: "\"schemaVersion\" : 1", with: "\"schemaVersion\" : 2")
-        for damaged in ["{", "{}", "{\"schemaVersion\": 3}", noRun] {
+        for damaged in ["{", "{}", noRun] {
             let (store, target) = try plant(damaged)
             let words = refusal { _ = try store.recordLine(setID: "set-0001", key: "star-2.7.11b-sa7-sparse2") }
             XCTAssertTrue(words.contains(target.path), "\(target.path) is missing from: \(words)")
@@ -421,6 +422,26 @@ extension STARIndexPlanTests {
                 "the counts adopt's next steps are missing from: \(words) (the record held \(damaged))")
             XCTAssertEqual(try String(contentsOf: target, encoding: .utf8), damaged, "a refusal leaves the damaged file as it was")
         }
+    }
+
+    /// STAR-INDEX-RECORD-NEWER-SCHEMA-REMOVE-WORDS: a valid record that a newer LGE wrote (schema 3) is read with the LGE that
+    /// wrote it. Removing the file also removes the index from that LGE's plans, so neither a counts adopt's words nor those of
+    /// `index-adopt` and a plan writer make removal the plain step, and a counts adopt runs with that LGE.
+    func testARecordOfANewerSchemaIsReadWithTheLGEThatWroteItAndRemovingItIsNeverThePlainStep() throws {
+        let newer = Self.bulkRecordBytes.replacingOccurrences(of: "\"schemaVersion\" : 1", with: "\"schemaVersion\" : 3")
+        let (store, target) = try plant(newer)
+        let counts = refusal { _ = try store.recordLine(setID: "set-0001", key: "star-2.7.11b-sa7-sparse2") }
+        let adopt = refusal { _ = try store.find(setID: "set-0001", key: "star-2.7.11b-sa7-sparse2") }
+        for words in [counts, adopt] {
+            for part in [target.path, "schema version 3", "reads 1 and 2", "Read it with the LGE that wrote it",
+                         "Removing that file also removes the index from that LGE's plans"] {
+                XCTAssertTrue(words.contains(part), "\(part) is missing from: \(words)")
+            }
+            XCTAssertFalse(words.lowercased().contains("or remove that file"), "removal is offered as a plain step in: \(words)")
+        }
+        XCTAssertFalse(counts.lowercased().contains("remove that file and run this adopt"), counts)
+        XCTAssertTrue(counts.contains("run this adopt with that LGE"), counts)
+        XCTAssertEqual(try String(contentsOf: target, encoding: .utf8), newer, "a refusal leaves the record as it was")
     }
 
     // MARK: - The run: the adopt's record, the copy beside it, and what the store refuses (INDEX-PIN)
