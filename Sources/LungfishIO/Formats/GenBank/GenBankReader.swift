@@ -640,8 +640,12 @@ public final class GenBankReader: Sendable {
 
             if let parsedLength = Int(part) {
                 length = parsedLength
-            } else if part == "bp" || part == "aa" {
+            } else if part == "bp" {
                 // Unit indicator, length should have been parsed already
+            } else if part == "aa" {
+                // A GenPept line gives its length in aa and leaves the molecule columns blank, so aa marks a protein
+                // (GENBANK-PROTEIN-LOCUS-AA).
+                moleculeType = .protein
             } else if let molType = MoleculeType(rawValue: part.uppercased()) {
                 moleculeType = molType
             } else if let molType = MoleculeType(rawValue: part) {
@@ -1446,6 +1450,10 @@ public final class GenBankWriter: Sendable {
 
     private func formatLocusLine(_ locus: LocusInfo) -> String {
         let length = String(locus.length)
+        // A protein line gives its length in aa and leaves the molecule columns blank, as a GenPept line does. Biopython
+        // refuses bp with the molecule type AA (GENBANK-PROTEIN-LOCUS-AA). DNA and RNA lines keep every byte.
+        let unit = locus.moleculeType == .protein ? "aa" : "bp"
+        let molecule = locus.moleculeType == .protein ? "" : locus.moleculeType.rawValue
         // A line with a date has the columns of the GenBank release notes (GENBANK-LOCUS-LENGTH-COLUMN). The name and
         // the right-aligned length share columns 13 to 40, the molecule type starts in 48, the topology in 56, the
         // division in 65 and the date in 69, and a division that is not stored leaves its columns blank. A longer name
@@ -1454,14 +1462,14 @@ public final class GenBankWriter: Sendable {
         // keep their bytes (D6, owner row 2).
         if ncbiLocusColumns, let date = locus.date {
             let gap = String(repeating: " ", count: max(1, 28 - locus.name.count - length.count))
-            let fields = [(locus.moleculeType.rawValue, 6), (locus.topology.rawValue, 8), (locus.division ?? "", 3)]
+            let fields = [(molecule, 6), (locus.topology.rawValue, 8), (locus.division ?? "", 3)]
                 .map { $0.0 + String(repeating: " ", count: max(0, $0.1 - $0.0.count)) }
-            return "LOCUS       \(locus.name)\(gap)\(length) bp    \(fields[0])  \(fields[1]) \(fields[2]) \(date)"
+            return "LOCUS       \(locus.name)\(gap)\(length) \(unit)    \(fields[0])  \(fields[1]) \(fields[2]) \(date)"
         }
         // The name and the right-aligned length share 27 columns. A longer name is written whole with one space before
         // the length, as Biopython writes it. Cutting it at 16 would give two names that share 16 characters one name.
         let gap = String(repeating: " ", count: max(1, 27 - locus.name.count - length.count))
-        var line = "LOCUS       \(locus.name)\(gap)\(length) bp    \(locus.moleculeType.rawValue)  \(locus.topology.rawValue)"
+        var line = "LOCUS       \(locus.name)\(gap)\(length) \(unit)    \(molecule)  \(locus.topology.rawValue)"
         if let division = locus.division {
             line += " \(division)"
         }
