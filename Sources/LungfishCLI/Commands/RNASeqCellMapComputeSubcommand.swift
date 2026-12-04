@@ -62,7 +62,8 @@ struct RNASeqCellMapComputeSubcommand: AsyncParsableCommand {
         // LGE's own step lines and each line the route writes to stderr go the same way, as an info event and a human line.
         let emit: @Sendable (String) -> Void = { line in
             events.emitLog(.info, line)
-            if !quiet { printHumanLine(line, eventsOn: eventsOn) }
+            // With events on the note is the log event above, and a standard error copy reaches the Operations log again as INFO.
+            if !quiet, !eventsOn { printHumanLine(line, eventsOn: false) }
         }
         let outcome = await runCancellingOnSIGTERM { () async throws -> String in
             try await command.compute(launch: launch, environment: environment, step: emit, log: emit)

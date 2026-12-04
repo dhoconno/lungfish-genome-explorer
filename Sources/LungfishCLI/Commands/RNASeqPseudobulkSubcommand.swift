@@ -58,7 +58,8 @@ struct RNASeqPseudobulkSubcommand: AsyncParsableCommand {
         let outcome = await runCancellingOnSIGTERM { () throws -> String in
             try command.write { level, note in
                 events.emitLog(level, note)
-                if !quiet { printHumanLine(note, eventsOn: eventsOn) }
+                // With events on the note is the log event above, and a standard error copy reaches the Operations log again as INFO.
+                if !quiet, !eventsOn { printHumanLine(note, eventsOn: false) }
             }
         }
         switch outcome {

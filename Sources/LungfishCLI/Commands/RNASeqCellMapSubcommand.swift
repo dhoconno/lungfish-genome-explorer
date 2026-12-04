@@ -106,7 +106,8 @@ struct RNASeqCellMapImportSubcommand: AsyncParsableCommand {
         let outcome = await runCancellingOnSIGTERM { () throws -> String in
             try command.write(stage: { fraction, words in events.emitProgress(fraction, message: words) }) { note in
                 events.emitLog(note == Self.otherCountsNote ? .warning : .info, note)
-                if !quiet { printHumanLine(note, eventsOn: eventsOn) }
+                // With events on the note is the log event above, and a standard error copy reaches the Operations log again as INFO.
+                if !quiet, !eventsOn { printHumanLine(note, eventsOn: false) }
             }
         }
         switch outcome {
