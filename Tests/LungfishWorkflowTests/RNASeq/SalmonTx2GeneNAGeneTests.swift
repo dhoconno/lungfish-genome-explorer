@@ -23,6 +23,21 @@ final class SalmonTx2GeneNAGeneTests: XCTestCase {
     }
 
     private static let steps = "NA is R's missing value, and a gene named NA would sum unrelated transcripts. "
+        + "A gene really named NA, such as influenza's neuraminidase, needs another id, for example NA_gene. "
+
+    /// SALMON-TX2GENE-NA-REFUSAL-WORDS: an influenza table whose neuraminidase gene is NA is refused too, and the words read
+    /// as if the gene were missing unless they say how to keep a gene that is really named NA.
+    func testTheRefusalSaysHowToKeepAGeneReallyNamedNA() throws {
+        let url = try write("transcript_id\tgene_id\nT1\tPB2\nT6\tNA\n")
+        XCTAssertThrowsError(try SalmonTx2Gene.read(url, refusingNAGenes: true)) { error in
+            XCTAssertEqual(
+                error.localizedDescription,
+                "tx2gene.tsv could not be read, because line 3 has NA or no gene_id. "
+                    + "NA is R's missing value, and a gene named NA would sum unrelated transcripts. "
+                    + "A gene really named NA, such as influenza's neuraminidase, needs another id, for example NA_gene. "
+                    + "Name a gene for this transcript, such as its own id when no gene is known, and import again.")
+        }
+    }
 
     /// Two NA genes among four lines. The refusal names the file, the first such line and how many there are, and no table
     /// that holds a gene named NA is made.
