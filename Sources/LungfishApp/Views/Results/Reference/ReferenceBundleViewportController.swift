@@ -67,8 +67,8 @@ public class ReferenceBundleViewportController: NSViewController, SampleMetadata
     /// previously-focused row cannot reapply a stale track/RG predicate.
     private var isReplacingMappingRows = false
     var selectsOwnRow = false // the list selects a row by itself, so its selection change is no person's pick (VS-MAP-RACE)
-    /// The mapping list row the embedded viewer shows now, by the list's own row identity. A sort or a filter
-    /// emits the selected row again, and a row already shown keeps its zoom and its reads (RM-LIST-VIEWPORT).
+    /// The row the embedded viewer shows now, by its list's row identity (the mapping or the reference list, as an
+    /// input shows one). A row a sort or a filter sends again keeps its zoom and its reads (RM-LIST-VIEWPORT).
     private(set) var displayedContigRowIdentity: String?
     private var metadataPresentationContext: SampleMetadataPresentationContext?
     private var metadataPresentationObserverToken: SampleMetadataPresentationContext.ObserverToken?

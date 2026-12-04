@@ -307,9 +307,9 @@ public class TaxonomySunburstView: NSView {
 
     /// Draws a single arc segment.
     ///
-    /// When ``filteredNodeIds`` is active, segments whose taxId is not in the
-    /// filter set are drawn with reduced saturation and opacity so that matching
-    /// taxa visually stand out.
+    /// When the table's filter is active, a segment whose node it does not list
+    /// (``isNodeDimmed(_:)``) is drawn with reduced saturation and opacity so that
+    /// matching taxa visually stand out.
     private func drawSegment(_ segment: SunburstSegment, layout: SunburstLayout, ctx: CGContext) {
         let path = segment.bezierPath(center: layout.center)
 
