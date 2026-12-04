@@ -226,6 +226,61 @@ final class ProvenanceExporterSameNameResultTests: XCTestCase {
         ] + closingWords)
     }
 
+    /// The words name at most four steps for a name and at most three names (P6-UX.md:50-52).
+    func testNextflowRefusalNamesAtMostFourStepsAndThreeNames() {
+        let output = "/Users/someone/runs/cap-out"
+        let names = ["clusters.fasta", "contigs.fasta", "trimmed.fastq", "merged.fastq"]
+        let steps = (0..<6).map { index -> StepExecution in
+            let reads = "\(sources)/S\(index + 1)/reads.fastq"
+            let written = names.map { "\(output)/S\(index + 1)/\($0)" }
+            return StepExecution(
+                toolName: "seqkit",
+                toolVersion: "2.9.0",
+                command: ["seqkit", "seq", reads] + written,
+                inputs: [FileRecord(path: reads, sha256: digest(index, "a"), format: .fastq, role: .input)],
+                outputs: written.map { FileRecord(path: $0, sha256: digest(index, "c"), format: .fasta, role: .output) },
+                exitCode: 0,
+                wallTime: 1
+            )
+        }
+        let lines = ProvenanceExporter(signingProvider: nil).nextflowSharedNameRefusal(
+            for: envelope(steps: steps), sourceSidecarURL: record(in: output)
+        )
+        let stepLine = "Step 1 (seqkit), step 2 (seqkit), step 3 (seqkit), step 4 (seqkit) and 2 more steps write or read them."
+        XCTAssertEqual(lines, [
+            "LGE did not write the Nextflow pipeline, because this run has 6 files named reads.fastq, each in its own folder.",
+            stepLine,
+            "It also has 6 files named clusters.fasta, each in its own folder.",
+            stepLine,
+            "It also has 6 files named contigs.fasta, each in its own folder.",
+            stepLine,
+            "2 more file names are shared the same way.",
+        ] + closingWords)
+    }
+
+    /// A step that copies a file byte for byte to another folder under the same name is refused today: P6-1 counts
+    /// paths, not checksums. A checksum exemption is open at S3 for BIO (review NXRF, ruling 6).
+    func testNextflowRefusesAByteIdenticalCopyUnderTheSameName() {
+        let source = "\(sources)/r1.fastq.gz"
+        let copy = "/Users/someone/runs/copy-out/reads.lungfishfastq/r1.fastq.gz"
+        let step = StepExecution(
+            toolName: "seqkit",
+            toolVersion: "2.9.0",
+            command: ["seqkit", "seq", source, "-o", copy],
+            inputs: [FileRecord(path: source, sha256: digest(0, "a"), format: .fastq, role: .input)],
+            outputs: [FileRecord(path: copy, sha256: digest(0, "a"), format: .fastq, role: .output)],
+            exitCode: 0,
+            wallTime: 1
+        )
+        let lines = ProvenanceExporter(signingProvider: nil).nextflowSharedNameRefusal(
+            for: envelope(steps: [step]), sourceSidecarURL: record(in: "/Users/someone/runs/copy-out")
+        )
+        XCTAssertEqual(lines, [
+            "LGE did not write the Nextflow pipeline, because this run has 2 files named r1.fastq.gz, each in its own folder.",
+            "Step 1 (seqkit) writes or reads them.",
+        ] + closingWords)
+    }
+
     // MARK: - (b) A folder inside a project
 
     /// The replay writes below its own folder what the run wrote below the record's folder, so the sample folders stay.
