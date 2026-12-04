@@ -42,6 +42,20 @@ final class AnnotationDatabaseBEDCRLFTests: XCTestCase {
         XCTAssertEqual(rows.map(\.end), [60, 260])
     }
 
+    /// A two-line BED6 file with lone "\r" line ends (Excel for Mac's text save) stores two rows.
+    func testATwoLineCRBED6FileStoresBothFeatures() throws {
+        let bed = root.appendingPathComponent("two-cr.bed")
+        try Data("chr1\t10\t60\tgeneA\t0\t+\rchr1\t200\t260\tgeneB\t0\t-\r".utf8).write(to: bed)
+        let database = root.appendingPathComponent("two-cr.db")
+
+        let stored = try AnnotationDatabase.createFromBED(bedURL: bed, outputURL: database)
+
+        XCTAssertEqual(stored, 2, "both lines of the CR file are features")
+        let rows = try AnnotationDatabase(url: database).queryByRegion(chromosome: "chr1", start: 0, end: 1_000)
+            .sorted { $0.start < $1.start }
+        XCTAssertEqual(rows.map(\.strand), ["+", "-"], "no strand holds the line end or the next line")
+    }
+
     /// A refusal in a CRLF file names the line it is on, not line 1.
     func testARefusalInACRLFFileNamesItsOwnLine() throws {
         let bed = root.appendingPathComponent("swapped-crlf.bed")
