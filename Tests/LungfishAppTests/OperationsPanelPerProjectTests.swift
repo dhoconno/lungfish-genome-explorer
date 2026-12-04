@@ -84,7 +84,7 @@ final class OperationsPanelPerProjectTests: XCTestCase {
         XCTAssertEqual(fromB.scope.projectURL?.path, windowB.projectSession.projectURL?.standardizedFileURL.path)
         XCTAssertTrue(delegate.operationsPanel(for: windowB, keyWindow: fromA.window) === fromA,
                       "Show Operations Panel with A's panel in front keeps A's panel")
-        XCTAssertEqual(fromA.window?.title, "Operations")
+        XCTAssertTrue(fromA.window?.title.hasPrefix("Operations") == true, "UI tests find a panel by its title's prefix")
 
         XCTAssertTrue(fromA.window?.isVisible == true)
         windowA.close()
@@ -126,14 +126,14 @@ final class OperationsPanelPerProjectTests: XCTestCase {
                       "Asking again gives the same panel")
     }
 
-    /// GH37-PANEL-SUBTITLE (manager SF on the GH37-2 review). Every panel window is titled "Operations", which the UI tests
-    /// find it by. Its subtitle names the project it lists, so the Window menu and the title bar tell two projects' panels
-    /// apart, and says "No project" for the one panel of every row.
+    /// GH37-PANEL-SUBTITLE (manager SF on the GH37-2 review). A project's panel is titled "Operations: <project>", so the
+    /// Window menu tells two projects' panels apart (OPERATIONS-PANEL-TITLE-NO-PROJECT), and the UI tests find it by the
+    /// prefix. Its subtitle names the project it lists, and says "No project" for the one panel of every row.
     func testEachPanelWindowNamesItsProjectInItsSubtitle() {
         _ = NSApplication.shared
         let projectPanel = OperationsPanelController(
             scope: OperationsPanelScope(projectURL: URL(fileURLWithPath: "/tmp/gh37-subtitle/A.lungfish")))
-        XCTAssertEqual(projectPanel.window?.title, "Operations", "The title stays what the UI tests find the window by")
+        XCTAssertEqual(projectPanel.window?.title, "Operations: A", "The Window menu names a project's panel by its project")
         XCTAssertEqual(projectPanel.window?.subtitle, "A", "A project's panel names its project")
         let sharedPanel = OperationsPanelController()
         XCTAssertEqual(sharedPanel.window?.title, "Operations")

@@ -247,7 +247,7 @@ private final class DemuxDialogDriver {
     /// failure holds the Custom Definition button at {933, 305} under the window at {830, 123} that is 900 by 682, so the control
     /// run found no hittable Custom Definition in 10 s. Closing the window keeps every row, and `showOperations` shows it again.
     func closeOperationsWindow() -> Bool {
-        let window = app.windows.matching(NSPredicate(format: "title == %@", "Operations")).firstMatch
+        let window = app.windows.matching(NSPredicate(format: "title BEGINSWITH %@", "Operations")).firstMatch
         guard window.exists else { return true }
         window.buttons[XCUIIdentifierCloseWindow].firstMatch.click()
         guard window.waitForNonExistence(timeout: 10) else {

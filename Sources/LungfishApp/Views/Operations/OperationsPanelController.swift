@@ -26,10 +26,11 @@ final class OperationsPanelController: NSWindowController {
             backing: .buffered,
             defer: true
         )
-        window.title = "Operations"
-        // The title stays what the UI tests find the window by. The subtitle names the project the panel lists, as the
-        // project window's own title does.
-        window.subtitle = scope.projectURL.map { $0.deletingPathExtension().lastPathComponent } ?? "No project"
+        // A project's panel names its project in its title, which the Window menu lists, and in its subtitle, as the
+        // project window's own title does. The panel of every row keeps the plain title. UI tests match the prefix.
+        let projectName = scope.projectURL.map { $0.deletingPathExtension().lastPathComponent }
+        window.title = projectName.map { "Operations: \($0)" } ?? "Operations"
+        window.subtitle = projectName ?? "No project"
         window.level = .normal
         window.isReleasedWhenClosed = false
         window.isRestorable = false
