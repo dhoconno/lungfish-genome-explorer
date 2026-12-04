@@ -96,13 +96,13 @@ struct RNASeqQuantPlanOptions: ParsableArguments {
         "The image's tool manifest, the file image.json pins (default: the app's)", valueName: "file"))
     var imageToolManifest: String?
 
-    @Option(name: .customLong("request-memory-mib"), help: "Memory each job asks for, in MiB. Optional for Macaca_fascicularis_6.0")
+    @Option(name: .customLong("request-memory-mib"), help: "Memory each job asks for, in MiB. Optional where LGE holds measured figures: STAR on Macaca_fascicularis_6.0, salmon on its Ensembl 107 set with genome decoys at k 31")
     var requestMemoryMiB: Int64?
 
-    @Option(name: .customLong("request-cpus"), help: "CPUs each job asks for, and the threads of salmon and STAR (default: 8). Optional for Macaca_fascicularis_6.0")
+    @Option(name: .customLong("request-cpus"), help: "CPUs each job asks for, and the threads of salmon and STAR (default: 8). Optional where LGE holds measured figures: STAR on Macaca_fascicularis_6.0, salmon on its Ensembl 107 set with genome decoys at k 31")
     var requestCPUs: Int?
 
-    @Option(name: .customLong("request-disk-gib"), help: "Disk each job asks for, in GiB. Optional for Macaca_fascicularis_6.0")
+    @Option(name: .customLong("request-disk-gib"), help: "Disk each job asks for, in GiB. Optional where LGE holds measured figures: STAR on Macaca_fascicularis_6.0, salmon on its Ensembl 107 set with genome decoys at k 31")
     var requestDiskGiB: Int?
 
     @Option(name: .customLong("job-requirements"), help: "The machines the jobs may run on, as one HTCondor requirements expression")
