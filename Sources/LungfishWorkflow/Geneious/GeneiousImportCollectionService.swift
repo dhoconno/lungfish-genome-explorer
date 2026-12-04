@@ -81,11 +81,16 @@ public struct GeneiousImportCollectionService: Sendable {
             // GENEIOUS-RAW-SOURCE-REFUSAL-NO-FLAG. Only `--preserve-unsupported` keeps the files it found.
             let rawCopyOnly = options.preserveRawSource && !options.preserveUnsupportedArtifacts
                 && !scannedInventory.items.isEmpty
+            // GENEIOUS-NO-REFERENCES-FLAG-WORDS. The words count the reference files `--no-import-references` left out.
+            let skippedReferences = options.importStandaloneReferences
+                ? 0
+                : scannedInventory.items.filter { $0.kind == .standaloneReferenceSequence }.count
             throw inlineSequenceTotal > 0
                 ? GeneiousImportScannerError.onlyInlineSequences(count: inlineSequenceTotal)
                 : GeneiousImportScannerError.nothingReadable(
                     documentKinds: scannedInventory.documentClasses,
-                    rawCopyOnly: rawCopyOnly
+                    rawCopyOnly: rawCopyOnly,
+                    skippedReferences: skippedReferences
                 )
         }
 

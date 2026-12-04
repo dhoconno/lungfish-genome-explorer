@@ -352,8 +352,9 @@ public enum GeneiousImportScannerError: LocalizedError, Sendable, Equatable {
     /// The export holds nothing the import reads, so it would make no bundle and keep no artifact
     /// (GENEIOUS-EMPTY-IMPORT-EXITS-0). `documentKinds` are the Geneious document classes the scan found.
     /// `rawCopyOnly` says the command asked to keep the raw source but not the files it cannot read, so the words name
-    /// the flag that keeps them (GENEIOUS-RAW-SOURCE-REFUSAL-NO-FLAG). Only the CLI sets it.
-    case nothingReadable(documentKinds: [String], rawCopyOnly: Bool = false)
+    /// the flag that keeps them (GENEIOUS-RAW-SOURCE-REFUSAL-NO-FLAG). Only the CLI sets it. `skippedReferences` counts
+    /// the reference sequence files that `--no-import-references` left out (GENEIOUS-NO-REFERENCES-FLAG-WORDS).
+    case nothingReadable(documentKinds: [String], rawCopyOnly: Bool = false, skippedReferences: Int = 0)
     /// The project folder the import was told to write into is not there (GENEIOUS-MISSING-PROJECT-WORDS).
     case projectFolderMissing(path: String)
 
@@ -365,14 +366,18 @@ public enum GeneiousImportScannerError: LocalizedError, Sendable, Equatable {
             let found = count == 1 ? "1 sequence" : "\(count) sequences"
             return "Nothing was imported. Lungfish found \(found) stored inline in this Geneious export, a layout it "
                 + "cannot read yet. Export the sequences from Geneious as GenBank and import that file."
-        case .nothingReadable(let documentKinds, let rawCopyOnly):
+        case .nothingReadable(let documentKinds, let rawCopyOnly, let skippedReferences):
             let kinds = documentKinds.map { String($0.split(separator: ".").last ?? Substring($0)) }
             let found = kinds.isEmpty
                 ? "Lungfish found no Geneious documents it can read in this export."
                 : "Lungfish could not read these kinds of Geneious documents: \(kinds.joined(separator: ", "))."
+            let files = skippedReferences == 1
+                ? "1 reference sequence file was"
+                : "\(skippedReferences) reference sequence files were"
+            let skipped = skippedReferences > 0 ? " \(files) skipped because of --no-import-references." : ""
             let keep = rawCopyOnly ? " To keep these files, add --preserve-unsupported." : ""
-            return "Nothing was imported. \(found) Export the sequences from Geneious as GenBank or FASTA and import that file."
-                + keep
+            return "Nothing was imported. \(found)\(skipped) Export the sequences from Geneious as GenBank or FASTA and import "
+                + "that file.\(keep)"
         case .projectFolderMissing(let path):
             return "The project folder \(path) does not exist. Create the project first, or give the path of an existing project."
         }
