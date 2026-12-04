@@ -101,8 +101,9 @@ extension GenBankWriter {
     }
 
     /// The location the reader read, when the reader's own parse of it gives `annotation`'s ranges, the strand of
-    /// each range and the feature strand, else `rebuilt`. The phase is not compared, since the reader sets it from
-    /// `/codon_start` and not from the location.
+    /// each range and the feature strand, else `rebuilt`. A range with no strand of its own, as a bundle's annotation
+    /// database reloads it, has the feature strand (GENBANK-EXPORT-DROPS-PARTIAL-MARKS). The phase is not compared,
+    /// since the reader sets it from `/codon_start` and not from the location.
     static func featureLocation(of annotation: SequenceAnnotation, rebuilt: String) -> String {
         guard let raw = annotation.qualifier(GenBankReader.rawLocationQualifierKey)?
                 .trimmingCharacters(in: .whitespaces),
@@ -110,7 +111,7 @@ extension GenBankWriter {
               parsed.1 == annotation.strand,
               parsed.0.count == annotation.intervals.count,
               zip(parsed.0, annotation.intervals).allSatisfy({ read, held in
-                  read.start == held.start && read.end == held.end && read.strand == held.strand
+                  read.start == held.start && read.end == held.end && read.strand == (held.strand ?? annotation.strand)
               })
         else { return rebuilt }
         return raw
