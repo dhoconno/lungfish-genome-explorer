@@ -406,18 +406,21 @@ extension AffectedResults {
         envelope.argv.contains { $0.hasPrefix("--feature-name=") } && extractionRegionWord(envelope.argv)?.contains(",") == true
     }
 
-    /// Whether an extraction bundle's command names a feature, Concatenate Exons, a flank above 0 and a region word whose later
-    /// part starts before an earlier one, on a feature with no minus `--strand` (EXTRACT-OUT-OF-ORDER-FLANKS-BOX). A minus
-    /// feature's stored order cannot be told from the usual `complement(join(...))` form, whose parts the app passes in
-    /// ascending order, and the command rebuilds such a feature in the usual order, so it never holds the kind.
+    /// Whether an extraction bundle's command names a feature, Concatenate Exons, a flank above 0 and a region word whose parts
+    /// go back along the strand the command read (EXTRACT-OUT-OF-ORDER-FLANKS-BOX): parts not in ascending order, and with a
+    /// minus `--strand` also not in descending order. The command rebuilds a minus feature listed in ascending order in the
+    /// usual order, so a two-part minus feature never holds the kind, while three parts such as `30-40,10-20,40-50` can.
     static func tookAFlankOnAFeatureWhosePartsGoBack(_ envelope: ProvenanceEnvelope) -> Bool {
         let argv = envelope.argv
         let flanked = extractionArgumentValues(of: ["--flank", "--flank-5", "--flank-3"], in: argv).contains { (Int($0) ?? 0) > 0 }
         guard flanked, askedForJoinedExons(envelope), !extractionArgumentValues(of: ["--feature-name"], in: argv).isEmpty,
-              !extractionArgumentValues(of: ["--strand"], in: argv).contains("-"),
               let region = extractionRegionWord(argv), let colon = region.lastIndex(of: ":") else { return false }
         let starts = region[region.index(after: colon)...].split(separator: ",").map { Int($0.prefix { $0 != "-" }) ?? 0 }
-        return zip(starts, starts.dropFirst()).contains { $1 < $0 }
+        // Parts not ascending keep their listed order (`SequenceAnnotation.isOriginSpanning`). On a minus feature they go back
+        // when a later part starts after an earlier one, as the fix tests (review EMS-N section 6).
+        guard zip(starts, starts.dropFirst()).contains(where: { $1 < $0 }) else { return false }
+        guard extractionArgumentValues(of: ["--strand"], in: argv).contains("-") else { return true }
+        return zip(starts, starts.dropFirst()).contains { $1 > $0 }
     }
 
     /// Whether a `lungfish fastq demultiplex` record is a Cutadapt run that no plan started, of an ONT kit other than Fluidigm
