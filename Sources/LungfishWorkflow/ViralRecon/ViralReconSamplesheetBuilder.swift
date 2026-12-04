@@ -13,9 +13,15 @@ public enum ViralReconSamplesheetBuilder {
         /// viralrecon refuses a `fastq_1` or `fastq_2` whose file name holds
         /// whitespace (its folders may hold some).
         case readFileNameHoldsSpace(sampleName: String, URL)
+        /// The data rows of a bundle's header-and-row `metadata.csv` give more than one barcode, so the bundle's
+        /// barcode is not known (VIRALRECON-METADATA-BARCODE-COLUMN-IGNORED).
+        case metadataGivesMoreThanOneBarcode(URL, [String])
 
         public var errorDescription: String? {
             switch self {
+            case .metadataGivesMoreThanOneBarcode(let bundleURL, let barcodes):
+                return "metadata.csv in \(bundleURL.lastPathComponent) gives more than one barcode "
+                    + "(\(barcodes.joined(separator: ", "))). Keep one row, then run again."
             case .sampleNameHoldsSpace(let name):
                 return "The sample name “\(name)” holds a space, and viralrecon's samplesheet does not accept one. "
                     + "Rename the sample, for example to “\(ViralReconSamplesheetBuilder.replacingWhitespace(in: name))”, "

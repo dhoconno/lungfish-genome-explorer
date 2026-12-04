@@ -113,7 +113,7 @@ public enum ViralReconInputResolver {
             sampleName: sampleName(for: sourceURL),
             fastqURLs: plansBundle ? [sourceURL] : fastqURLs,
             platform: platform,
-            barcode: barcode(for: sourceURL),
+            barcode: try barcode(for: sourceURL),
             sequencingSummaryURL: sequencingSummaryURL(in: sourceURL)
         )
     }
@@ -235,10 +235,29 @@ public enum ViralReconInputResolver {
         return values
     }
 
-    private static func barcode(for sourceURL: URL) -> String? {
+    /// The bundle's barcode from its `metadata.csv`. The header-and-row form keys each row by its first column, so
+    /// there the first `barcode`, `barcode_id` or `barcode_alias` column (any letter case) that holds a value is read
+    /// by its header, and data rows that give two barcodes are refused
+    /// (VIRALRECON-METADATA-BARCODE-COLUMN-IGNORED).
+    private static func barcode(for sourceURL: URL) throws -> String? {
         guard FASTQBundle.isBundleURL(sourceURL),
               let metadata = FASTQBundleCSVMetadata.load(from: sourceURL) else {
             return nil
+        }
+        if !metadata.isKeyValue {
+            let headers = metadata.headers.map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+            for key in ["barcode", "barcode_id", "barcode_alias"] {
+                guard let column = headers.firstIndex(of: key) else { continue }
+                var barcodes: [String] = []
+                for row in metadata.rows where column < row.count {
+                    let cell = row[column].trimmingCharacters(in: .whitespaces)
+                    if !cell.isEmpty, !barcodes.contains(cell) { barcodes.append(cell) }
+                }
+                if barcodes.count > 1 {
+                    throw ViralReconSamplesheetBuilder.ValidationError.metadataGivesMoreThanOneBarcode(sourceURL, barcodes)
+                }
+                if let barcode = barcodes.first { return barcode }
+            }
         }
         return metadata.value(forKey: "barcode")
             ?? metadata.value(forKey: "barcode_id")
