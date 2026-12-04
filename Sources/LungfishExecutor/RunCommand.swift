@@ -236,7 +236,7 @@ enum RunCommand {
             }
             // A pin of the plan's own executor build is never looked up in the manifest (ARCH-UMI-CHECKER item 5).
             if PlanRunner.runsExecutor(step) {
-                tools[step.id] = try PlanRunner.selfPinnedTool(step, plan: plan, field: field)
+                tools[step.id] = try PlanRunner.selfPinnedTool(step, plan: plan, manifest: manifest, field: field)
                 continue
             }
             guard let pin = step.tool, let tool = manifest.tool(matching: pin) else {

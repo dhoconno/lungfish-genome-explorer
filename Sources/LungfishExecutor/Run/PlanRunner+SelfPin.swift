@@ -50,8 +50,12 @@ extension PlanRunner {
     }
 
     /// The tool a self-pinned step runs. A pin that is not the plan's executor build, an argv that is not a whole
-    /// `umi-layout-check` argv, and a decompressor the plan does not pin are refused with the step's field.
-    static func selfPinnedTool(_ step: PlanStep, plan: ExecutionPlan, field: String) throws(RunRefusal) -> ImageTool {
+    /// `umi-layout-check` argv, and a decompressor the plan does not pin are refused with the step's field. A decompressor
+    /// pin that `manifest` does not hold is refused with the pin's field, since the check would then have no path for it
+    /// and would find a program of that name on the `PATH` (EXECUTOR-UMI-DECOMPRESSOR-PIN-UNLISTED).
+    static func selfPinnedTool(
+        _ step: PlanStep, plan: ExecutionPlan, manifest: ImageToolManifest, field: String
+    ) throws(RunRefusal) -> ImageTool {
         let build = plan.executor
         guard let pin = step.tool, pin.version == build.lgeVersion, pin.build == build.lgeCommit else {
             let named = step.tool.map { "\($0.version) build \($0.build)" } ?? "no build"
@@ -76,6 +80,14 @@ extension PlanRunner {
                 field: "\(field).arguments",
                 reason: "Step \(step.id) reads its reads through \(check.decompressor), which the plan does not pin as its gzip, "
                     + "pigz or bgzip. No tool ran."
+            )
+        }
+        if let index = plan.tools.firstIndex(where: { $0.id == check.decompressor }),
+           manifest.tool(matching: plan.tools[index]) == nil {
+            let pin = plan.tools[index]
+            throw RunRefusal(
+                field: "tools[\(index)]",
+                reason: "The plan pins \(pin.id) \(pin.version) build \(pin.build), which the image does not hold. No tool ran."
             )
         }
         guard let program = runningExecutorProgram() else {

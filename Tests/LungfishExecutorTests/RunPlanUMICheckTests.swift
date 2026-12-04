@@ -161,25 +161,21 @@ final class RunPlanUMICheckTests: XCTestCase {
     }
 
     /// UMI-CHECK-DECOMPRESSOR-BY-NAME, X6-2 review SF1: the executor alone gives a check the path of its decompressor, so a value
-    /// of ``PlanRunner/decompressorVariable`` that a plan's step names is dropped. The plan pins `pigz` at a build the image
-    /// lacks and the `gzip` it lists, and sets the variable in the check's environment to an absolute stand-in that appends
-    /// `decoy` to `logs/pigz.used`. The manifest lists no pin of the check's `pigz`, so the executor gives the check no path of
-    /// its own, and the plan's value reached the check, which started a program the manifest does not list.
+    /// of ``PlanRunner/decompressorVariable`` that a plan's step names is dropped. The plan sets the variable in the check's
+    /// environment to an absolute stand-in that appends `decoy` to `logs/pigz.used`, and the check reads through the pinned
+    /// `pigz` alone. A pin the image does not hold, which once left the plan's value in place, is now refused before any tool
+    /// starts (EXECUTOR-UMI-DECOMPRESSOR-PIN-UNLISTED, the test above).
     func testAPlanStepCannotNameTheCheckDecompressor() throws {
         var folder = try folder(read1: Self.reads(exact: 950, near: 0), gzip: true)
-        let gzip = try folder.fixture.addTool("gzip", "exec /usr/bin/gzip \"$@\"")
         _ = try folder.fixture.addTool(
             "decoy", "printf '%s\\n' decoy >> '\(folder.fixture.planFolder)/logs/pigz.used'\nexec /usr/bin/gzip \"$@\"")
         let decoy = try XCTUnwrap(folder.fixture.tools.last { $0.id == "decoy" }).path
-        let absent = PlanToolPin(id: "pigz", version: "1.0", build: "zz")
-        let run = try run(
-            folder, pins: [absent, gzip, folder.tools[1]],
-            checkEnvironment: [PlanEnvironmentVariable(name: PlanRunner.decompressorVariable, value: decoy)])
+        let run = try run(folder, checkEnvironment: [PlanEnvironmentVariable(name: PlanRunner.decompressorVariable, value: decoy)])
         let record = try XCTUnwrap(run.record, run.stderr)
+        XCTAssertEqual(record.outcome, .succeeded, record.reason ?? run.stderr)
         let started = folder.fixture.text("logs/pigz.used").split(separator: "\n").map(String.init)
-        XCTAssertFalse(started.contains("decoy"), "the check started the program the plan's step named: \(started)")
-        let step = try XCTUnwrap(record.steps.first { $0.id == "umi-layout-check" }, record.reason ?? run.stderr)
-        XCTAssertFalse(step.environmentNames.contains(PlanRunner.decompressorVariable), "\(step.environmentNames)")
+        XCTAssertFalse(started.isEmpty, "the check started its decompressor")
+        XCTAssertEqual(Set(started), ["pinned"], "the check started the program the plan's step named: \(started)")
     }
 
     /// A warning exits 0, and it shows from the `home` file and not only from standard error.
