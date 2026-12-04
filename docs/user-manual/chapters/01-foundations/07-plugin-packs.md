@@ -203,7 +203,7 @@ Thirteen optional packs can be installed from the Plugin Manager. Ten show all t
 | `multiple-sequence-alignment` | Multiple Sequence Alignment | 120 MB | MAFFT |
 | `phylogenetics` | Phylogenetics | 180 MB | IQ-TREE |
 | `rna-seq` | RNA-Seq Analysis | 30 MB | Salmon, gffread |
-| `single-cell` | Single-Cell Analysis | 800 MB | Scanpy, python-igraph, leidenalg, umap-learn |
+| `single-cell` | Single-Cell Analysis | 765 MB | Scanpy, python-igraph, leidenalg, umap-learn |
 | `gatk-core` | GATK Core | 600 MB | GATK4 |
 | `phasing` | Variant Phasing | 180 MB | WhatsHap |
 | `wastewater-surveillance` | Wastewater Surveillance | 1.5 GB | Freyja, iVar, Pangolin, Nextclade, minimap2 |
