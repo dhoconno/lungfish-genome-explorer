@@ -266,8 +266,10 @@ public enum PrimerSchemeImportService {
         } catch {
             throw PrimerSchemeImportError.unreadableBED(error.localizedDescription)
         }
+        // A line ends at "\n", at "\r\n" (one Character in Swift, which "\n" does not match) or at a lone "\r" (Excel
+        // for Mac's text save), so the recorded counts hold every primer (PRIMER-IMPORT-CRLF-COUNT).
         let lines = content
-            .split(separator: "\n", omittingEmptySubsequences: true)
+            .split(omittingEmptySubsequences: true, whereSeparator: { $0 == "\n" || $0 == "\r\n" || $0 == "\r" })
             .map(String.init)
             .filter { line in
                 let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
