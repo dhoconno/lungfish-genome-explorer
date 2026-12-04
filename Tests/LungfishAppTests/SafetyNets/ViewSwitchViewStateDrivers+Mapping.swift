@@ -580,6 +580,14 @@ final class ReferenceViewportViewMemoryTests: XCTestCase {
         if mapping { try assertTheContextNames("chr1", in: viewport, "k22: the click's evidence loads") }
         XCTAssertNil(viewer.alignmentEvidenceCue, "\(kind): no cue asks for a second click")
         XCTAssertNil(resetLine(in: viewer), "\(kind): a refused restore shows no line")
+
+        // The return visit (VS-MAP-RACE-FIRST-ROW-PICK-STORE-UNPINNED). The pick equals the row the open selects by
+        // itself, so the store keeps no view of its own for it, and it must not leave the older kept chr3 entry to
+        // come back either: the next visit shows the person's pick.
+        viewer.clearBundleDisplay()
+        viewport = try await (mapping ? open(mapping: first, store: store) : open(reference: first, store: store))
+        XCTAssertEqual(selected(viewport), "chr1", "\(kind): the next visit shows the first-row pick, not the older kept chr3")
+        XCTAssertNil(resetLine(in: viewport.testEmbeddedViewerController), "\(kind): the next visit shows no line")
     }
 
     /// VS-MAP-RACE, the shape of `ReferenceBundleSurfaceRouteTests.testTheDrawerGoesWithTheViewportOnEveryWayOut`: the
