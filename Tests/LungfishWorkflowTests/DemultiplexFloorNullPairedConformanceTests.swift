@@ -25,11 +25,13 @@ final class DemultiplexFloorNullPairedConformanceTests: XCTestCase {
         if let project { try? FileManager.default.removeItem(at: project) }
     }
 
-    /// Rows P `ACGACGAC` and Q `GACGACGA` at 5' End, 5' Distance 3, error 0, on an interleaved file of 1,220 fragments.
-    /// The first mate of 1,200 fragments ties between P and Q, so the check sets it aside, and the first mate of 10
-    /// fragments of each row carries its barcode. No second mate carries a barcode. The fragments Cutadapt left
-    /// unassigned hold no barcode, so both rows stand above the floor.
-    func testAnInterleavedRunWhoseFirstMatesMostlyTieIsNotRefusedAsChance() async throws {
+    /// The interleaved fixture of both tests: rows P `ACGACGAC` and Q `GACGACGA` at 5' End, 5' Distance 3, error 0. The first
+    /// mate of 1,200 fragments ties between P and Q, so the check sets it aside, the first mate of 10 fragments of each row
+    /// carries its barcode, and `noBarcodeFragments` fragments carry none (no A, so at error 0 neither row can match). No
+    /// second mate carries a barcode.
+    private func runInterleavedFixture(
+        noBarcodeFragments: Int
+    ) async throws -> (placed: [String: Int], result: DemultiplexResult) {
         guard await NativeToolRunner.shared.isToolAvailable(.cutadapt) else {
             try ToolAvailability.skipOrFail("managed cutadapt is not installed")
         }
@@ -48,6 +50,7 @@ final class DemultiplexFloorNullPairedConformanceTests: XCTestCase {
             fragment("P-\(index)", "ACGACGAC")
             fragment("Q-\(index)", "GACGACGA")
         }
+        for index in 0..<noBarcodeFragments { fragment("none-\(index)", "TCTGTCTGTCTGT") }
         let input = dir.appendingPathComponent("reads.fastq")
         try text.write(to: input, atomically: true, encoding: .utf8)
         let csv = dir.appendingPathComponent("K.csv")
@@ -63,12 +66,39 @@ final class DemultiplexFloorNullPairedConformanceTests: XCTestCase {
             result = try await DemultiplexingPipeline().run(config: config, progress: { _, _ in })
         } catch {
             print("FLOORNULLPAIRED refused: \(error.localizedDescription)")
-            return XCTFail("the run refused: \(error.localizedDescription)")
+            throw error
         }
         let placed = Dictionary(uniqueKeysWithValues: result.manifest.barcodes.map { ($0.barcodeID, $0.readCount) })
         print("FLOORNULLPAIRED placed \(placed.sorted { $0.key < $1.key }), unassigned \(result.manifest.unassigned.readCount), "
               + "null \(String(describing: result.chanceFloor?.null)), trials \(result.chanceFloor?.chanceTrials ?? -1)")
+        return (placed, result)
+    }
+
+    /// Rows P `ACGACGAC` and Q `GACGACGA` at 5' End, 5' Distance 3, error 0, on an interleaved file of 1,220 fragments.
+    /// The first mate of 1,200 fragments ties between P and Q, so the check sets it aside, and the first mate of 10
+    /// fragments of each row carries its barcode. No second mate carries a barcode. The fragments Cutadapt left
+    /// unassigned hold no barcode, so both rows stand above the floor.
+    func testAnInterleavedRunWhoseFirstMatesMostlyTieIsNotRefusedAsChance() async throws {
+        let (placed, result) = try await runInterleavedFixture(noBarcodeFragments: 0)
         XCTAssertEqual(placed, ["P": 20, "Q": 20])
         XCTAssertEqual(result.manifest.unassigned.readCount, 2_400, "Unassigned still holds both mates of each set-aside fragment")
+        XCTAssertEqual(result.chanceFloor?.chanceTrials, 0, "every unassigned fragment has a set-aside mate, so the floor has no trials")
+    }
+
+    /// X2-1 review SF1. The floor's null holds only the fragments with no set-aside mate. Fifty fragments with no barcode join
+    /// the fixture: they are the only unassigned fragments whose first mate the check did not set aside, so the floor's trials
+    /// are theirs and not those of the 1,200 set-aside ones (at the base the null held 1,250 fragments, above 2,400 trials).
+    func testAnInterleavedRunMeasuresItsNullOnlyOnFragmentsWithNoSetAsideMate() async throws {
+        let (placed, result) = try await runInterleavedFixture(noBarcodeFragments: 50)
+        XCTAssertEqual(placed, ["P": 20, "Q": 20])
+        XCTAssertEqual(
+            result.manifest.unassigned.readCount, 2_500,
+            "Unassigned holds both mates of the 1,200 set-aside fragments and of the 50 with no barcode"
+        )
+        XCTAssertTrue(
+            (100...102).contains(result.chanceFloor?.chanceTrials ?? -1),
+            "the floor counts the 50 fragments with no set-aside mate (2 mates each, rounded up once by the kit's share), "
+                + "not the 1,200 set-aside ones: \(String(describing: result.chanceFloor?.chanceTrials))"
+        )
     }
 }
