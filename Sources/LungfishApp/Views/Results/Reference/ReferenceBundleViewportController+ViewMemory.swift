@@ -286,19 +286,23 @@ extension ReferenceBundleViewportController {
     /// The consensus minimum depth and the read group filter, which the store does not keep (the struct above says why
     /// the read groups are not), return to the values the block declares, in the block and in the viewer, with the
     /// filters Reset View returns (VS-RESET-LEAVES-FILTERS). Only these two keys go to the viewer, so the row's
-    /// alignment track stays.
+    /// alignment track stays. The block's empty set only means that no group was picked, so the viewer's groups change
+    /// only when the person picked some, and then they return to the selected row's own (VS B4, review B1).
     func resetConsensusDepthAndReadGroups() {
         let declared = ReadStyleSectionViewModel()
         var next = parent
         while let controller = next, !(controller is MainSplitViewController) { next = controller.parent }
-        if let block = (next as? MainSplitViewController)?.inspectorController.readStyleSectionViewModel {
-            block.consensusMinDepth = declared.consensusMinDepth
-            block.selectedReadGroups = declared.selectedReadGroups
+        let block = (next as? MainSplitViewController)?.inspectorController.readStyleSectionViewModel
+        let personPickedGroups = block.map { !$0.selectedReadGroups.isEmpty } ?? false
+        block?.consensusMinDepth = declared.consensusMinDepth
+        block?.selectedReadGroups = declared.selectedReadGroups
+        var settings: [AnyHashable: Any] = [NotificationUserInfoKey.consensusMinDepth: Int(declared.consensusMinDepth)]
+        if personPickedGroups {
+            // The viewer's own default is the selected row's sample groups (VS B4); the block's empty set only means "no pick".
+            settings[NotificationUserInfoKey.selectedReadGroups] = currentInput?.kind == .mappingResult
+                ? (currentSelectedContig()?.readGroupIDs ?? []) : (currentSelectedSequence()?.readGroupIDs ?? [])
         }
-        applyEmbeddedReadDisplaySettings([
-            NotificationUserInfoKey.consensusMinDepth: Int(declared.consensusMinDepth),
-            NotificationUserInfoKey.selectedReadGroups: declared.selectedReadGroups,
-        ])
+        applyEmbeddedReadDisplaySettings(settings)
     }
 
     /// A mapping result hosts the viewer's reset line in its detail area, under the filter line and above the viewer
