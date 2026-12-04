@@ -828,10 +828,10 @@ public class ViewerViewController: NSViewController {
     }
 
     /// Whether this viewer answers a request the drawer or the Inspector posts for an annotation (Copy as FASTA, Extract
-    /// Sequence). Every viewer of the window hears it. A viewer under a result viewport draws no sequence of its own, so it
-    /// stays quiet and the viewer its viewport embeds answers, with no alert first that the viewer holds no sequence
-    /// (ANNOT-ROUTE-FALSE-NO-SEQUENCE-ALERT).
-    private var answersAnnotationRequests: Bool { !isNativeBundleViewportInstalled }
+    /// Sequence). Every viewer of the window hears it. Under a reference bundle or mapping viewport the viewer that the
+    /// viewport embeds answers, so this one stays quiet and raises no false "holds no sequence" alert first. Under any other
+    /// surface no other viewer would answer, so this one does and says what it cannot do (X9-1 review B1).
+    private var answersAnnotationRequests: Bool { (installedSurface as? ReferenceBundleSurface)?.controller == nil }
 
     @objc private func handleExtractSequenceRequested(_ notification: Notification) {
         guard ScopedEventFilter.accept(notification, for: windowEventScope), answersAnnotationRequests else { return }
