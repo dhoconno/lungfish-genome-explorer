@@ -285,6 +285,10 @@ extension AffectedResults {
         }
         // Lane AFF6: a Viral Recon run whose staged primer BED holds a carriage return or is gone.
         if kind == .viralRecon, stagedAPrimerBEDWithACarriageReturn(envelope) { kinds.insert(.viralReconPrimerBEDWithCR) }
+        // Lane AFF7: a flank taken on a feature of several parts.
+        if kind == .sequenceExtractionBundle, tookAFlankOnAFeatureOfSeveralParts(envelope) {
+            kinds.insert(.sequenceExtractionMixedStrandFlanks)
+        }
         return kinds
     }
 

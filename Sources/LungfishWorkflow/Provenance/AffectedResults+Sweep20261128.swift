@@ -330,7 +330,51 @@ extension AffectedResults {
             whatToDo: "If so, run Viral Recon again with this version, which passes every primer.",
             fixCommit: "1199cbc64"
         ),
+        // Lane AFF7 row B, lane EMS row 1 (ruling BIO-D Q3, narrowed by review EMS section 6). From bb4d1bba8 (121) a feature
+        // whose parts lie on both strands took its flanks at the edges of its box, until lane EMS's 363f0d10b. The record names
+        // no part's strand, so the kind holds a flanked feature of several parts (``tookAFlankOnAFeatureOfSeveralParts(_:)``).
+        AffectedResultRow(
+            backlogID: "EXTRACT-MIXED-STRAND-FLANKS-PLUS", kinds: [.sequenceExtractionMixedStrandFlanks], firstBuild: 121,
+            lastBuild: 15288,
+            sentence: "If this bundle holds a feature whose parts lie on both strands, taken with a 5' or 3' flank, the version "
+                + "that made it could add flank bases from the wrong side or leave them out with no warning.",
+            whatToDo: "Extract the feature again with this version, with both flanks set to 0, or extract each part on its own "
+                + "with its flanks.",
+            fixCommit: "363f0d10b"
+        ),
     ]
+
+    /// The values an extraction's command gives the options `flags`, as `--flag value` or as one word `--flag=value`.
+    static func extractionArgumentValues(of flags: [String], in argv: [String]) -> [String] {
+        argv.indices.compactMap { index in
+            if flags.contains(argv[index]) { return index + 1 < argv.count ? argv[index + 1] : nil }
+            return flags.first { argv[index].hasPrefix($0 + "=") }.map { String(argv[index].dropFirst($0.count + 1)) }
+        }
+    }
+
+    /// The region word of an extraction's command, the word after the input path that follows `extract sequence`, as
+    /// `SequenceExtractionPipeline.cliArguments` writes it, its parts joined by commas. The window's route has none.
+    static func extractionRegionWord(_ argv: [String]) -> String? {
+        guard let at = zip(argv, argv.dropFirst()).enumerated().first(where: { $0.element == ("extract", "sequence") })?.offset,
+              argv.count > at + 3, !argv[at + 2].hasPrefix("-"), !argv[at + 3].hasPrefix("-") else { return nil }
+        return argv[at + 3]
+    }
+
+    /// Whether an extraction bundle's record names a flank above 0 (the options `flank`, `flank5` or `flank3`, or `--flank`,
+    /// `--flank-5` or `--flank-3` in its command), a feature (`--feature-name x`, or the app's one word `--feature-name=x`)
+    /// and a region word of more than one part (EXTRACT-MIXED-STRAND-FLANKS-PLUS). A region or a feature of one part has one
+    /// strand. The window's own route records neither parts nor flanks, so it never holds the kind.
+    static func tookAFlankOnAFeatureOfSeveralParts(_ envelope: ProvenanceEnvelope) -> Bool {
+        let argv = envelope.argv
+        let options = ["flank", "flank5", "flank3"].compactMap { key -> Int? in
+            if case .integer(let value)? = envelope.options.explicit[key] ?? envelope.options.resolvedDefaults[key] { return value }
+            return nil
+        }
+        let flanked = (options + extractionArgumentValues(of: ["--flank", "--flank-5", "--flank-3"], in: argv).compactMap { Int($0) })
+            .contains { $0 > 0 }
+        return flanked && !extractionArgumentValues(of: ["--feature-name"], in: argv).isEmpty
+            && extractionRegionWord(argv)?.contains(",") == true
+    }
 
     /// Whether a Viral Recon record names as an input the primer BED file the run staged at `primers/primers.bed`
     /// (`ViralReconPrimerStager.swift:36-37`, slot `primer_bed`), and that copy holds a carriage return or no longer exists.

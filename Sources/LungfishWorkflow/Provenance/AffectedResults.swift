@@ -114,8 +114,8 @@ public enum AffectedResultKind: String, CaseIterable, Sendable {
     case fastqDemultiplexExactBareFluidigm
     /// Reads `lungfish alignment read extraction` took by read group (RG-FILTER-UNTAGGED-RECORDS).
     case alignmentReadGroupExtraction
-    /// A narrower ``sequenceExtractionBundle`` of an unturned minus feature or a turned join (EXTRACT-STRAND-HELP).
-    case sequenceExtractionStrandOrder
+    /// Narrower ``sequenceExtractionBundle`` kinds (EXTRACT-STRAND-HELP, and EXTRACT-MIXED-STRAND-FLANKS-PLUS of lane AFF7).
+    case sequenceExtractionStrandOrder, sequenceExtractionMixedStrandFlanks
     /// Narrower kinds. The first two are of ``fastqDemultiplex`` (DEMUX-CHECK-PLACED-READS and AFFECTED-IDT-UD-PLANS-12803-12972),
     /// the last is of ``variantCalls``, whose iVar step got an annotation file, so codon merging was on (IVAR-CODON-MERGE-EDGES).
     case fastqDemultiplexPlacedReadsCheck, fastqDemultiplexIDTTablePairs, variantCallsWithCodonMerging
