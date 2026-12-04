@@ -312,6 +312,54 @@ final class FASTQDemultiplexPlanLaunchSettingsTests: XCTestCase {
         }
     }
 
+    /// A kit where barcodes A and B have no second index and C has one.
+    private func mixedKitWithTwoSingleBarcodes() -> BarcodeKitDefinition {
+        BarcodeKitDefinition(
+            id: "mixed-two-single", displayName: "Mixed two single", isDualIndexed: true,
+            barcodes: [
+                BarcodeEntry(id: "A", i7Sequence: "ACGTACGTAC"),
+                BarcodeEntry(id: "B", i7Sequence: "TTTTGGGGCC"),
+                BarcodeEntry(id: "C", i7Sequence: "CCAACCAACC", i5Sequence: "GTCAGTCAGT"),
+            ]
+        )
+    }
+
+    /// The drawer fills a no-i5 row's 3' cell with its first index, so a saved or imported plan can hold B's first index in
+    /// row A's 3' cell. At the base the definition wrote `S1,<A's first index>,<B's first index>`, a pair of indexes almost
+    /// no read carries, and the sample came out nearly empty with no word. The launch refuses before it writes a
+    /// definition (DEMUX-NO-I5-STALE-3PRIME-CELL-OTHER-FIRST-INDEX).
+    func testAThreePrimeCellHoldingTheFirstIndexOfAnotherBarcodeWithNoSecondIndexRefusesAtLaunch() throws {
+        let kit = mixedKitWithTwoSingleBarcodes()
+        let row = FASTQSampleBarcodeAssignment(
+            sampleID: "A", sampleName: "S1", forwardBarcodeID: "A", forwardSequence: "ACGTACGTAC",
+            reverseBarcodeID: "A", reverseSequence: "ttttggggcc"
+        )
+        XCTAssertThrowsError(try FASTQDemultiplexPlanLaunch.make(
+            plan: DemultiplexPlan(steps: [step(kit, rows: [row])]), kits: [kit], datasetURL: dataset, projectURL: project
+        )) { error in
+            XCTAssertEqual(
+                (error as? DemultiplexPlanRefusal)?.words,
+                "The sample name S1 has the barcode A, which has no second index in the kit, and its 3' Sequence cell holds "
+                    + "TTTTGGGGCC, the first index of barcode B, which has no second index either. Clear the cell to use the "
+                    + "barcode's first index alone, or choose a barcode with a second index in the table. To pair A with "
+                    + "TTTTGGGGCC on purpose, give A that sequence as its second index in the kit."
+            )
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: project.appendingPathComponent("Barcode Definitions").path))
+    }
+
+    /// The new check reaches only a barcode with no second index. Barcode C has one, so its 3' cell that holds B's first
+    /// index is a second index the person typed, and the definition writes it as before.
+    func testAThreePrimeCellOfABarcodeWithASecondIndexHoldingAnotherBarcodesFirstIndexIsUnchanged() throws {
+        let kit = mixedKitWithTwoSingleBarcodes()
+        let row = FASTQSampleBarcodeAssignment(
+            sampleID: "C", sampleName: "S1", forwardBarcodeID: "C", forwardSequence: "CCAACCAACC",
+            reverseBarcodeID: "C", reverseSequence: "TTTTGGGGCC"
+        )
+        let definition = try DemultiplexPlanDefinition(step: step(kit, rows: [row]), kit: kit)
+        XCTAssertEqual(definition.csvText, "id,sequence,secondary_sequence,sample_name\nS1,CCAACCAACC,TTTTGGGGCC,S1\n")
+    }
+
     // MARK: - K5, an index that several barcodes share
 
     /// On TruSeq HT Dual a first index is shared by 8 barcodes, so naming one of them gives advice that is one of 8, and a
