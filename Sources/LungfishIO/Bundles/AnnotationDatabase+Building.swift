@@ -128,7 +128,10 @@ extension AnnotationDatabase {
                     let content = try String(contentsOf: bedURL, encoding: .utf8)
                     var insertCount = 0
 
-                    for (index, line) in content.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+                    // A line ends at "\n" or "\r\n", which Swift reads as one Character that "\n" does not match, so a file
+                    // saved on Windows keeps every line and each refusal names its own (ANNOTATION-BED-CRLF-ONE-LINE).
+                    let lines = content.split(omittingEmptySubsequences: false, whereSeparator: { $0 == "\n" || $0 == "\r\n" })
+                    for (index, line) in lines.enumerated() {
                         guard !line.hasPrefix("#") else { continue }
                         let fields = line.split(separator: "\t", omittingEmptySubsequences: false)
                         guard fields.count >= 4 else { continue }
