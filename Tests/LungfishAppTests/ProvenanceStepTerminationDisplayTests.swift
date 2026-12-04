@@ -156,6 +156,20 @@ final class ProvenanceStepTerminationDisplayTests: XCTestCase {
         }
     }
 
+    /// A committed fastp record whose argv holds no poly-G flag copies with the Poly-G trimming line, read through the
+    /// decoder (FASTP-POLYG-AUTO). The in-memory steps of ProvenanceStepStoragePolyGFastpTests skip the decoder.
+    func testTheCopyTextOfAFastpStepSaysWhoDecidedPolyGTrimming() async throws {
+        let (model, _) = try await loadedModel(folder: "fastq-trim-failed")
+        XCTAssertEqual(
+            Self.stepLabels(of: model.copyableText),
+            ["1. fastp v0.24.0", "Command", "Poly-G trimming", "Inputs", "Outputs", "Exit Status", "Wall Time", "stderr"]
+        )
+        XCTAssertTrue(
+            model.copyableText.contains("\nPoly-G trimming: Not set by LGE, so fastp 0.24.0 decided from the read names"),
+            model.copyableText
+        )
+    }
+
     // MARK: - The rules (plan decision P2 of Phase 2.8)
 
     private typealias Environment = ProvenanceStepObservation.Environment
