@@ -79,4 +79,45 @@ extension ViewSwitchViewStateTests {
         XCTAssertTrue(viewerView.selectedReadGroupsSetting.isEmpty, "Reset View returns the viewer to every read group")
         XCTAssertFalse(inspector.openViewDiffersFromItsStart, "Reset View disables the item after the read groups")
     }
+
+    /// The groups a click on a sample's row gave the viewer are the viewer's own default (VS B4), and the block's empty
+    /// set only means no pick. Reset View, which is on for any reason, leaves them while the person picked none
+    /// (review B1).
+    func testResetViewKeepsTheSelectedRowsOwnReadGroups() async throws {
+        let driver = ReferenceViewStateDriver(route: .mapping)
+        let (fixture, _) = try await fixtures(for: driver)
+        let harness = try ViewSwitchWindowHarness()
+        defer { harness.close() }
+        harness.keepViews(in: loadedStore())
+        try await show(fixture, in: harness, driver: driver)
+        let inspector = harness.split.inspectorController!
+        let viewport = try XCTUnwrap((harness.split.viewerController.installedSurface as? ReferenceBundleSurface)?.controller)
+        let viewerView = try XCTUnwrap(viewport.embeddedViewerController.viewerView)
+
+        viewport.applyEmbeddedReadDisplaySettings([NotificationUserInfoKey.selectedReadGroups: Set(["RG-ROW"])]) // what a row click does
+        XCTAssertTrue(inspector.viewModel.readStyleSectionViewModel.selectedReadGroups.isEmpty, "the person picked no group")
+        let annotations = inspector.viewModel.annotationSectionViewModel
+        annotations.filterText = "x" // another reason Reset View is on
+        annotations.notifyFilterChanged()
+        XCTAssertTrue(inspector.openViewDiffersFromItsStart, "the annotation filter enables View > Reset View")
+        chooseResetView(in: harness)
+        XCTAssertEqual(viewerView.selectedReadGroupsSetting, ["RG-ROW"], "Reset View leaves the groups the selected row set")
+    }
+
+    /// An RNA-seq result shows the `genomics` mode but no alignment block, and the block keeps its depth settings across a
+    /// selection, so a depth set on an earlier mapping result must not turn Reset View on there, where nothing resets it
+    /// (review SF2).
+    func testResetViewIsOffOnAnRNASeqResultWhileTheBlockCarriesADepth() async throws {
+        let driver = RNASeqViewStateDriver()
+        let (fixture, _) = try await fixtures(for: driver)
+        let harness = try ViewSwitchWindowHarness()
+        defer { harness.close() }
+        harness.keepViews(in: loadedStore())
+        try await show(fixture, in: harness, driver: driver)
+        let inspector = harness.split.inspectorController!
+        XCTAssertFalse(inspector.openViewDiffersFromItsStart, "a first visit shows its starting view")
+
+        inspector.viewModel.readStyleSectionViewModel.consensusMinDepth = 20
+        XCTAssertFalse(inspector.openViewDiffersFromItsStart, "a depth the result has no block for does not enable View > Reset View")
+    }
 }
