@@ -14,7 +14,7 @@ extension AffectedResults.RecordName {
 extension AffectedResults {
     /// Lane BEDS (PRIMER-BED-NO-STRAND-WRONG-TRIM, ruling PRB5-B, ARCH Q-A1). From the first BAM primer trim, 4bdbda699
     /// (1539), and Viral Recon's primer staging from be56a5d8e (1618), LGE gave iVar a scheme's BED file with no strand
-    /// column as it was, so iVar matched primers whatever their direction, until lane BEDS's 5da7ae673. A trim names the
+    /// column as it was, so iVar matched primers whatever their direction, until lane BEDS's 81d4034d5. A trim names the
     /// kind when its scheme's BED file has a primer line with no strand (``trimmedWithAStrandlessScheme(_:)``), and a
     /// Viral Recon run when the copy it staged has one (``stagedAStrandlessPrimerBED(_:)``).
     static let strandlessPrimerSchemeRows: [AffectedResultRow] = [
@@ -24,7 +24,7 @@ extension AffectedResults {
             sentence: "This run's primer scheme has a BED file with no strand column (4 or 5 columns, like ARTIC's scheme.bed), "
                 + "and the version that ran it cut real bases from some reads near primer sites, with no warning.",
             whatToDo: "Run the trim or Viral Recon again with this version.",
-            fixCommit: "5da7ae673"
+            fixCommit: "81d4034d5"
         ),
     ]
 
