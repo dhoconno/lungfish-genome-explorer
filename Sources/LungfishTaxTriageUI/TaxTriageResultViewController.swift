@@ -2351,7 +2351,15 @@ public final class TaxTriageResultViewController: NSViewController, NSSplitViewD
     static func relocatedResult(_ result: TaxTriageResult, to resultURL: URL) -> TaxTriageResult {
         let oldRoot = result.outputDirectory.standardizedFileURL.path
         // A path spelled through the target of a link in the old root moves too (TAXTRIAGE-SYMLINK-MOVED-REPORT-PATHS).
-        let resolvedOldRoot = result.outputDirectory.standardizedFileURL.resolvingSymlinksInPath().path
+        // The old root itself is gone after a move, and a path that does not exist does not resolve, so the nearest
+        // folder above it that exists is resolved and the rest is put back on.
+        var existing = result.outputDirectory.standardizedFileURL
+        var missing: [String] = []
+        while existing.pathComponents.count > 1, !FileManager.default.fileExists(atPath: existing.path) {
+            missing.insert(existing.lastPathComponent, at: 0)
+            existing = existing.deletingLastPathComponent()
+        }
+        let resolvedOldRoot = missing.reduce(existing.resolvingSymlinksInPath()) { $0.appendingPathComponent($1) }.path
         let newRoot = resultURL.standardizedFileURL.path
         guard oldRoot != newRoot else { return result }
         func rebase(_ url: URL) -> URL {
