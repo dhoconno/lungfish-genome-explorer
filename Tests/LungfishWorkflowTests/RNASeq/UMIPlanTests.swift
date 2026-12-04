@@ -366,6 +366,36 @@ final class UMIPlanTests: XCTestCase {
             + "each of 8 threads (-m 768M), rounded up to a whole GiB, and its disk is a STAR job's.")
     }
 
+    /// UMI-PLAN-REQUEST-MEMORY-UNDER-FIT. A `--request-memory-mib` under STAR's own peak at the job's pairs and both sort
+    /// buffers, 37,473 MiB for 50 M cynomolgus pairs at 8 threads, is taken with words that name the sum, as a STAR plan's
+    /// request under its fit is. One at the sum or over it carries none, nor does the rule's own figure, a genome with no
+    /// fit, or an index of another sparseness, whose suffix array the fit does not describe.
+    func testAMemoryRequestUnderSTARsPeakAndBothSortBuffersIsTakenWithWords() async throws {
+        let owner = ReferenceSetOwner(
+            storageRoot: storageRoot, deriver: StandInTranscriptDeriver(), provenanceWriter: ProvenanceWriter(signingProvider: nil))
+        let set = try await owner.build(ReferenceSetMitoFixture.request(.lge))
+        let made = try UMIPlan.make(UMIPlanRequest(
+            setFolder: set.url, sample: c9Sample(), kit: "quartz-seq2-x910", pins: pins, index: try pinnedIndex(set)))
+        var macaque = set.manifest
+        macaque.assembly.name = "Macaca_fascicularis_6.0"
+        let under = try UMIPlanSubmit.figures(for: macaque, made: made, millionPairs: 50, memoryMiB: 9000)
+        XCTAssertEqual(under.memoryMiB, 9000, "the person's figure stands")
+        XCTAssertEqual(under.warning, "The job asks for 9000 MiB of memory, and STAR's peak on Macaca_fascicularis_6.0 for reads "
+            + "of this size (23,699 MiB), STAR's sort buffer of 8,000,000,000 bytes (--limitBAMsortRAM) and samtools sort's 768 MiB "
+            + "for each of 8 threads (-m 768M) come to 37,473 MiB, so the job may be held for using more memory than it asked. "
+            + "LGE took your figure.")
+        XCTAssertNotNil(try UMIPlanSubmit.figures(for: macaque, made: made, millionPairs: 50, memoryMiB: 37_472).warning)
+        XCTAssertNil(try UMIPlanSubmit.figures(for: macaque, made: made, millionPairs: 50, memoryMiB: 37_473).warning,
+                     "37,473 MiB holds the sum")
+        XCTAssertNil(try UMIPlanSubmit.figures(for: macaque, made: made, millionPairs: 50).warning, "the rule asks 47,104 MiB")
+        XCTAssertNil(try UMIPlanSubmit.figures(for: set.manifest, made: made, memoryMiB: 1, cpus: 8, diskGiB: 1).warning,
+                     "a genome with no fit has nothing to warn of")
+        var dense = made
+        dense.index.genomeSAsparseD = 1
+        XCTAssertNil(try UMIPlanSubmit.figures(for: macaque, made: dense, memoryMiB: 4096, cpus: 8, diskGiB: 80).warning,
+                     "an index of another sparseness has no fit to hold a figure against")
+    }
+
     /// A copy of the Docker run's S1 `home` files as a sample of two pairs, with pair 2's check and, when `extracted`, its
     /// extract log, each a copy of pair 1's.
     func twoPairResult(extracted: Bool) throws -> URL {
