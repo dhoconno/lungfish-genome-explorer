@@ -36,6 +36,23 @@ final class SalmonIndexStageHoldTests: XCTestCase {
         XCTAssertEqual(try names(), [other.lastPathComponent], "no stage of a failed attempt is left, and the other build's stays")
     }
 
+    /// A storage disk that cannot lock files answers ENOTSUP at every attempt. The salmon words are the reference set's,
+    /// naming that cause and the place to choose another storage folder (REFSET-STAGE-HOLD-WORDS-NO-CAUSE).
+    func testAStageLockThatFailsNamesTheCauseAndSettings() throws {
+        XCTAssertThrowsError(try SalmonIndexStageHold.make(in: folder, name: "salmon-c", lock: { _ in
+            errno = ENOTSUP
+            return -1
+        })) { error in
+            let words = error.localizedDescription
+            let cause = String(cString: strerror(ENOTSUP))
+            XCTAssertTrue(words.contains("(\(cause))"), "the words name the cause: \(words)")
+            XCTAssertTrue(words.contains("Settings"), "the words name where to choose another folder: \(words)")
+            XCTAssertEqual(words, "Lungfish could not lock a staging folder in \(self.folder.path) (\(cause)). The disk that holds "
+                + "the storage folder may not support file locks, as some network and ExFAT disks do not. Choose a storage "
+                + "folder on another disk in Settings.")
+        }
+    }
+
     /// The lock a build passes by default is the exclusive flock that the sweep tries, so a second descriptor cannot take it.
     func testTheDefaultLockHoldsTheStageAgainstASecondDescriptor() throws {
         let hold = try SalmonIndexStageHold.make(in: folder, name: "salmon-b")
