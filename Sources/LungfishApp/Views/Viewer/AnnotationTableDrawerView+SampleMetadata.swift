@@ -193,7 +193,7 @@ extension AnnotationTableDrawerView {
                 guard saved else {
                     tableView.reloadData()
                     presentSampleEditNotSaved(
-                        title: "Display Name Not Saved",
+                        title: "Display name not saved",
                         lead: "The new name for \(sampleName) was not saved, so its old name stays.")
                     return
                 }
@@ -261,7 +261,7 @@ extension AnnotationTableDrawerView {
             sampleMetadata[sampleRowKey] = oldMetadata
             tableView.reloadData()
             presentSampleEditNotSaved(
-                title: "Sample Metadata Not Saved",
+                title: "Sample metadata not saved",
                 lead: "The new \(metaKey) value for \(sampleName) was not saved, so its old value stays.")
         }
     }
