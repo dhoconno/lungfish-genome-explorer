@@ -274,10 +274,13 @@ extension InspectorViewController {
             if !annotations.showVariants || !annotations.variantFilterText.isEmpty || !annotations.hiddenVariantTrackIDs.isEmpty
                 || !Set(annotations.availableVariantTypes).isSubset(of: annotations.visibleVariantTypes) { return true }
             // The consensus minimum depth and the read group filter, which the viewer does not keep and Reset View returns
-            // too (VS-RESET-LEAVES-FILTERS).
-            let reads = viewModel.readStyleSectionViewModel
-            if reads.consensusMinDepth != ReadStyleSectionViewModel().consensusMinDepth || !reads.selectedReadGroups.isEmpty {
-                return true
+            // too, where a reference viewport resets them (VS-RESET-LEAVES-FILTERS). An RNA-seq result shows the genomics
+            // mode with no alignment block, and the block keeps its settings across a selection (review SF2).
+            if viewer.installedSurface is ReferenceBundleSurface {
+                let reads = viewModel.readStyleSectionViewModel
+                if reads.consensusMinDepth != ReadStyleSectionViewModel().consensusMinDepth || !reads.selectedReadGroups.isEmpty {
+                    return true
+                }
             }
         }
         return referenceViewerOnShow?.viewMemoryDiffersFromStart ?? false
