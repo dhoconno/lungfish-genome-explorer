@@ -235,8 +235,9 @@ extension AffectedResults {
             sentence: "An animal gives two or more columns to a level this export compares and animal is not in its design, so "
                 + "the version that wrote these R scripts counted each column as an animal and the gene lists they make can "
                 + "hold many false genes.",
-            whatToDo: "Add animal to the design if you compare levels within each animal, or else keep one column of each animal "
-                + "in each level you compare, then export again with this version and run the new scripts.",
+            whatToDo: "Add animal to the design if you compare levels within each animal, or else use a result with one column of "
+                + "each animal in each level you compare, such as one that holds one tissue or time point, then export again with "
+                + "this version and run the new scripts.",
             fixCommit: "d1206913d"
         ),
         // Lane AFF4, ruling BIO-C rows 1 to 3 (lanes R1 and R3). The record names the comparison from 224e7e981 (13317), and
