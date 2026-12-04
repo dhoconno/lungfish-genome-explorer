@@ -49,9 +49,22 @@ final class ViralReconLiveConformanceTests: XCTestCase {
         static let primerBED = "17fe71eef82858e9b56ac48e9e22963cfe5cab8c434c1fcf410086f08984a64d"
         static let primerFASTA = "ca871061b99da8f3fffd8d139d6b5e191bd667dde2eaf8262f76b8485a3373b2"
         /// The decompressed `variants/ivar/sample.B.vcf.gz`, 82 records and 19 header lines that carry no date.
-        static let vcfText = "2666be2893b1efbaaa56abc1feb0e2e0b4f739894ae79d14a40f3141db88133e"
+        ///
+        /// A declared move (ruling PRB7, BIO-F5-READ-ORDER): ea8fb960f stages sample.B's pairs in a fixed-seed order, so
+        /// viralrecon's fastp now finds the TruSeq Read 1 adapter. Only the reference side of four iVar records moved.
+        /// V1b (bundle order) had `GT:DP:REF_DP:REF_RV:REF_QUAL:ALT_DP:ALT_RV:ALT_QUAL:ALT_FREQ` values
+        /// 16935 G>A `1:141:82:82:37:59:31:38:0.41844`, 22200 T>G `1:839:5:3:33:830:433:37:0.989273`,
+        /// 22775 G>A `1:1062:14:8:38:1048:527:38:0.986817` and 27415 G>A `1:529:5:3:38:524:273:38:0.990548`.
+        /// The seeded order gives 16935 `1:68:9:9:37:59:31:38:0.867647`, 22200 `1:836:2:0:29:830:433:37:0.992823`,
+        /// 22775 `1:1061:13:7:37:1048:527:38:0.987747` and 27415 `1:528:4:2:38:524:273:38:0.992424`. V1b's digest was
+        /// `2666be2893b1efbaaa56abc1feb0e2e0b4f739894ae79d14a40f3141db88133e`.
+        static let vcfText = "9ec98519862c16564447a88f79c78d9370c88d30ba81174151a2a3ae44ca70a3"
         static let vcfRecords = 82
-        static let consensus = "43b2dc433c1c45ef6290eef3c45aa6fe31409a85c43383edf37f9d9d04a688d9"
+        /// Moved with the VCF (PRB7, ea8fb960f): the consensus now carries A at reference 16935 and N at 9428-9452
+        /// (1-based, reference = consensus coordinates here). The consensus sequence equals the hand-run viralrecon
+        /// consensus (sha256 of the sequence aa284d41..., SWEEP-1/numbers.md:17).
+        /// V1b's digest was `43b2dc433c1c45ef6290eef3c45aa6fe31409a85c43383edf37f9d9d04a688d9`.
+        static let consensus = "72b40d0052198c975034226d08e5398e25659da7a34a152fda98c3955cd5d170"
         /// `pipeline_info/nf_core_viralrecon_software_mqc_versions.yml` byte for byte. It names the version of every process's
         /// tool, `v3.0.0-g395079f` for the pipeline and Nextflow 26.04.6. V2's copy is identical.
         static let softwareVersions = "03d329e3aef82dae428decf5d7f7ff16296179d6a39d0a72d33f59e8729c03b2"
