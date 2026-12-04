@@ -83,6 +83,23 @@ final class VariantSampleMetadataImportDuringReadTests: XCTestCase {
         XCTAssertNil(try VariantDatabase(url: databaseURL).sampleMetadata(name: "S1")["cohort"], "the old value stays")
     }
 
+    /// An update that SQLite refuses inside the import's transaction: the import throws, keeps nothing, and no record
+    /// says the file was imported. At the base a refused update was counted as not updated and the import went on.
+    func testAnImportWhoseUpdateIsRefusedThrowsAndWritesNoRecord() throws {
+        var writer: OpaquePointer?
+        XCTAssertEqual(sqlite3_open_v2(databaseURL.path, &writer, SQLITE_OPEN_READWRITE, nil), SQLITE_OK)
+        XCTAssertEqual(sqlite3_exec(writer,
+            "CREATE TRIGGER sv3_refuse BEFORE UPDATE OF metadata ON samples BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+            nil, nil, nil), SQLITE_OK)
+        sqlite3_close(writer)
+        XCTAssertThrowsError(
+            try VariantDatabase(url: databaseURL, readWrite: true).importSampleMetadata(from: metadataURL, format: .tsv),
+            "a refused update throws")
+        XCTAssertThrowsError(try importThroughTheInspectorsService(), "the Inspector's import throws")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: recordURL.path), "no record says the file was imported")
+        XCTAssertNil(try VariantDatabase(url: databaseURL).sampleMetadata(name: "S1")["cohort"], "the old value stays")
+    }
+
     // MARK: - Helpers
 
     private var recordURL: URL { bundleURL.appendingPathComponent(ProvenanceWriter.provenanceFilename) }
