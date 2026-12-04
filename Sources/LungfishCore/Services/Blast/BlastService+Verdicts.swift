@@ -66,7 +66,8 @@ extension BlastService {
     }
 
     /// One row per fragment, from every mate NCBI answered. One molecule counts once (BIO-BLAST-MATES Q2).
-    nonisolated static func fragmentRows(_ judged: [BlastReadResult]) -> [BlastReadResult] {
+    /// `eValueThreshold` is the request's, so a mate that misses it is a weak alignment (BLAST-UNPLACED-NO-EVALUE-TEST).
+    nonisolated static func fragmentRows(_ judged: [BlastReadResult], eValueThreshold: Double = .infinity) -> [BlastReadResult] {
         let weight: (BlastReadResult) -> Int = {
             $0.verdict == .verified ? ($0.matchesQueriedTaxon ? 4 : 3) : $0.verdict == .ambiguous ? 2 : $0.verdict == .unverified ? 1 : 0
         }
@@ -85,9 +86,11 @@ extension BlastService {
             // A mate that aligns well but cannot be placed, as one whose best match shares only the first word of the row's name,
             // is neither support nor contradiction. Beside a contradicting mate it disagrees as a supporting mate does, so the
             // pair reads Ambiguous (BLAST-MATE-FIRSTWORD-CONTRADICTS). A mate with a weak alignment says nothing, so the
-            // contradicting mate decides. The 90 and 80 are `verifiedIdentityThreshold` and `verifiedCoverageThreshold`.
+            // contradicting mate decides. The 90 and 80 are `verifiedIdentityThreshold` and `verifiedCoverageThreshold`, and
+            // a very short mate that passes both but misses the E-value is weak too.
             let unplaced: (BlastReadResult) -> Bool = {
                 $0.verdict == .ambiguous && $0.tieSummary == nil && ($0.percentIdentity ?? 0) >= 90 && ($0.queryCoverage ?? 0) >= 80
+                    && ($0.eValue ?? .infinity) <= eValueThreshold
             }
             let disagree = (group.contains { weight($0) == 4 } || group.contains(where: unplaced)) && group.contains { weight($0) == 3 }
             return ranked[0].fragmentRow(

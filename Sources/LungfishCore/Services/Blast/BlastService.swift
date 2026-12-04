@@ -381,7 +381,7 @@ public actor BlastService {
     /// Every submitted sequence is judged, in submission order. A sequence NCBI
     /// returned no entry for, or whose entry could not be parsed, gets an
     /// `.error` verdict and the rest of the batch is still judged. A request
-    /// that judges a claim holds one row per fragment (``fragmentRows(_:)``),
+    /// that judges a claim holds one row per fragment (``fragmentRows(_:eValueThreshold:)``),
     /// and a request with no claim holds one row per sequence. Only when no
     /// row has a usable result does this throw, because then the job as a
     /// whole produced nothing to review.
@@ -403,7 +403,7 @@ public actor BlastService {
             )
         }
         let judgesAClaim = !request.acceptedTaxIds.isEmpty || !request.acceptedTaxonNames.isEmpty
-        let readResults = judgesAClaim ? Self.fragmentRows(judged) : judged
+        let readResults = judgesAClaim ? Self.fragmentRows(judged, eValueThreshold: request.eValueThreshold) : judged
         if !readResults.isEmpty, readResults.allSatisfy({ $0.verdict == .error }) {
             let reason = readResults.first?.errorMessage ?? "no usable result"
             throw BlastServiceError.resultParsingFailed(
