@@ -86,7 +86,8 @@ enum RNASeqQuantDefaults {
     static let polyGHelp = "With --trim: on passes --poly_g to Trim Galore, off (the default) --no_poly_g"
     static let indexNote = "Lungfish counts on the reference set's own index and never builds one here. A set downloaded in Plugin Manager has its index at k 31 with the genome as decoys."
     static let noSetMessage = "Download a reference set in Plugin Manager to count these reads."
-    /// What stands where `noSetMessage` would in the plan sheet, until its first read of the storage root ends.
+    /// What stands where `noSetMessage` would in the plan sheet, until its first read of the storage root ends, and in the
+    /// Quantify pane while a read runs and no set is listed yet.
     static let listingSetsMessage = "Reading the reference sets under the storage root."
 }
 
@@ -105,6 +106,9 @@ final class RNASeqQuantDialogModel {
 
     /// The read of the last `refreshSets`, for a test to await. A later call cancels it, so the list keeps the newest read.
     @ObservationIgnored private(set) var setsRead: Task<Void, Never>?
+    /// Whether a `refreshSets` read runs, so the pane says nothing of "no set" before the read has ended. It is set at the
+    /// call and cleared when the newest read ends, so a model that was never refreshed holds false.
+    private(set) var isListingSets = false
 
     /// Lists the sets under `storageRoot` (the configured location when nil) off the main actor and fills `availableSets` when
     /// the read ends, so a slow storage root holds no paint.
@@ -113,9 +117,11 @@ final class RNASeqQuantDialogModel {
         list: @escaping @Sendable (URL) -> [RNASeqQuantReferenceSetChoice] = { RNASeqQuantReferenceSets.choices(storageRoot: $0) }
     ) {
         setsRead?.cancel()
+        isListingSets = true
         setsRead = Task { [weak self] in
             let found = await RNASeqQuantReferenceSets.choicesOffMainActor(storageRoot: storageRoot, list: list)
             guard !Task.isCancelled, let self else { return }
+            isListingSets = false
             availableSets = found
             if let referenceSetID, !found.contains(where: { $0.id == referenceSetID }) {
                 self.referenceSetID = nil
@@ -152,7 +158,7 @@ final class RNASeqQuantDialogModel {
         if !bundles.allSatisfy(Self.isFASTQBundle) {
             return "Counting reads per gene takes FASTQ bundles, one sample each. Import the reads as Sequencing Read Files first."
         }
-        if availableSets.isEmpty { return RNASeqQuantDefaults.noSetMessage }
+        if availableSets.isEmpty { return isListingSets ? RNASeqQuantDefaults.listingSetsMessage : RNASeqQuantDefaults.noSetMessage }
         guard let referenceSetID else { return "Choose a reference set." }
         if !kIsValid { return "k is an odd number up to 31." }
         if let indexes = availableSets.first(where: { $0.id == referenceSetID })?.indexes,
@@ -214,7 +220,9 @@ private struct RNASeqQuantSettings: View {
                     .accessibilityIdentifier("rnaseq-quant-name")
             }
             group("Reference set") {
-                if model.availableSets.isEmpty {
+                if model.availableSets.isEmpty, model.isListingSets {
+                    Text(RNASeqQuantDefaults.listingSetsMessage).font(.body)
+                } else if model.availableSets.isEmpty {
                     Text(RNASeqQuantDefaults.noSetMessage).font(.body)
                     Button("Download Reference Set\u{2026}") {
                         PluginManagerWindowController.show(tab: .databases)
