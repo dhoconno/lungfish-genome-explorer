@@ -271,10 +271,13 @@ final class RNASeqPlanSheetModel {
     /// Lists the sets under `storageRoot` (the configured location when nil) off the main actor and fills `availableSets` when
     /// the read ends, so a slow storage root holds no paint. Then it drops a chosen set that the root does not hold and chooses
     /// the one set there is, as the Quantify dialog does.
-    func refreshSets(storageRoot: URL? = nil) {
+    func refreshSets(
+        storageRoot: URL? = nil,
+        list: @escaping @Sendable (URL) -> [RNASeqQuantReferenceSetChoice] = { RNASeqQuantReferenceSets.choices(storageRoot: $0) }
+    ) {
         setsRead?.cancel()
         setsRead = Task { [weak self] in
-            let found = await RNASeqQuantReferenceSets.choicesOffMainActor(storageRoot: storageRoot)
+            let found = await RNASeqQuantReferenceSets.choicesOffMainActor(storageRoot: storageRoot, list: list)
             guard !Task.isCancelled, let self else { return }
             availableSets = found
             setsListed = true

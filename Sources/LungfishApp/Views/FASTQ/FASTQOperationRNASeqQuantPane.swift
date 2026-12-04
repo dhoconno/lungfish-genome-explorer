@@ -108,10 +108,13 @@ final class RNASeqQuantDialogModel {
 
     /// Lists the sets under `storageRoot` (the configured location when nil) off the main actor and fills `availableSets` when
     /// the read ends, so a slow storage root holds no paint.
-    func refreshSets(storageRoot: URL? = nil) {
+    func refreshSets(
+        storageRoot: URL? = nil,
+        list: @escaping @Sendable (URL) -> [RNASeqQuantReferenceSetChoice] = { RNASeqQuantReferenceSets.choices(storageRoot: $0) }
+    ) {
         setsRead?.cancel()
         setsRead = Task { [weak self] in
-            let found = await RNASeqQuantReferenceSets.choicesOffMainActor(storageRoot: storageRoot)
+            let found = await RNASeqQuantReferenceSets.choicesOffMainActor(storageRoot: storageRoot, list: list)
             guard !Task.isCancelled, let self else { return }
             availableSets = found
             if let referenceSetID, !found.contains(where: { $0.id == referenceSetID }) {
