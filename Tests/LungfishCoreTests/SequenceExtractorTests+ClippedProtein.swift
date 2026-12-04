@@ -53,7 +53,8 @@ extension SequenceExtractorTests {
         let result = try extractTheCDS(chromosomeLength: 30)
         let record = try proteinRecord(of: result)
 
-        XCTAssertEqual(record.header, ">" + result.fastaHeader + " [protein]")
+        // The protein header drops the nucleotide length `[30 bp]` (TRANSLATION-HEADER-NUCLEOTIDE-TAGS).
+        XCTAssertEqual(record.header, ">ClippedCDS [chr1:1-30, 1-based] [CDS] [strand: +] [protein]")
         XCTAssertEqual(record.letters, "MAKRWHEFPD")
     }
 }

@@ -116,7 +116,8 @@ final class SequenceExtractorStrandLabelTests: XCTestCase {
             let fasta = try XCTUnwrap(SequenceExtractor.formatProteinFASTA(result))
             let header = try XCTUnwrap(fasta.split(separator: "\n").first.map(String.init))
             XCTAssertEqual(
-                header, ">CDSB [chrT:1001-1030, 1-based] [CDS] [strand: \(strand.rawValue)] [30 bp] [protein]",
+                // No nucleotide length either, since it counts flanks and introns (TRANSLATION-HEADER-NUCLEOTIDE-TAGS).
+                header, ">CDSB [chrT:1001-1030, 1-based] [CDS] [strand: \(strand.rawValue)] [protein]",
                 "strand \(strand.rawValue), reverse complement \(reverseComplement)"
             )
         }

@@ -115,6 +115,10 @@ public struct ExtractionResult: Sendable {
     /// For a protein, the coding bases the annotation names. Nil when there is no protein.
     public let proteinBasesAnnotated: Int?
 
+    /// For a protein, the header of the feature's own span with no flank, which the protein header starts from, since
+    /// the protein never holds a flank (TRANSLATION-HEADER-NUCLEOTIDE-TAGS). Nil when there is no protein.
+    public let featureHeader: String?
+
     /// The coordinate convention used by `fastaHeader` and `headerRegion` ("1-based").
     /// `effectiveStart`/`effectiveEnd` themselves stay 0-based half-open.
     public static let headerCoordinateSystem = GenomicRegion.displayCoordinateSystem
@@ -134,7 +138,8 @@ public struct ExtractionResult: Sendable {
         effectiveEnd: Int,
         isReverseComplement: Bool,
         proteinBasesRead: Int? = nil,
-        proteinBasesAnnotated: Int? = nil
+        proteinBasesAnnotated: Int? = nil,
+        featureHeader: String? = nil
     ) {
         self.fastaHeader = fastaHeader
         self.nucleotideSequence = nucleotideSequence
@@ -146,6 +151,7 @@ public struct ExtractionResult: Sendable {
         self.isReverseComplement = isReverseComplement
         self.proteinBasesRead = proteinBasesRead
         self.proteinBasesAnnotated = proteinBasesAnnotated
+        self.featureHeader = featureHeader
     }
 }
 
@@ -256,12 +262,16 @@ public enum SequenceExtractor {
     public static func formatProteinFASTA(_ result: ExtractionResult, lineWidth: Int = 70) -> String? {
         guard let protein = result.proteinSequence else { return nil }
         // The protein follows the CDS strand whatever the bases do, so it drops every tag of their orientation
-        // (Codex item 3, docs/formats/genbank-locations.md X1-3) and one CDS gives one protein header.
-        let header = result.fastaHeader
+        // (Codex item 3, docs/formats/genbank-locations.md X1-3) and one CDS gives one protein header. It names the
+        // feature's span and drops the joining and the nucleotide length, flanks and introns included, so Concatenate
+        // Exons and a flank leave it as it is (TRANSLATION-HEADER-NUCLEOTIDE-TAGS).
+        let header = (result.featureHeader ?? result.fastaHeader)
             .replacingOccurrences(of: " [plus-strand bases]", with: "")
             .replacingOccurrences(of: " [minus-strand bases]", with: "")
             .replacingOccurrences(of: " [reverse complement]", with: "")
             .replacingOccurrences(of: " [feature orientation]", with: "")
+            .replacingOccurrences(of: " [exons concatenated]", with: "")
+            .replacingOccurrences(of: #" \[\d+ bp\]"#, with: "", options: .regularExpression)
         var fasta = ">\(header) [protein]"
         if let read = result.proteinBasesRead, let annotated = result.proteinBasesAnnotated, read < annotated {
             fasta += " [partial: translated from \(read) of \(annotated) coding bases, the sequence ends inside this annotation]"
@@ -402,8 +412,12 @@ public enum SequenceExtractor {
         let finalSequence: String
         let isConcatenated: Bool
         // A span or flank across the origin ends below its start (`ExtractionResult.effectiveEnd`).
-        let effectiveStart = circular ? (regionStart % chromosomeLength + chromosomeLength) % chromosomeLength : regionStart
-        let effectiveEnd = circular ? ((regionEnd - 1) % chromosomeLength + chromosomeLength) % chromosomeLength + 1 : regionEnd
+        func onRecord(_ start: Int, _ end: Int) -> (start: Int, end: Int) {
+            guard circular else { return (start, end) }
+            return ((start % chromosomeLength + chromosomeLength) % chromosomeLength,
+                    ((end - 1) % chromosomeLength + chromosomeLength) % chromosomeLength + 1)
+        }
+        let (effectiveStart, effectiveEnd) = onRecord(regionStart, regionEnd)
 
         if annotation.isDiscontinuous && concatenateExons {
             // Fetch the two flanking segments once, in genomic order.
@@ -472,23 +486,27 @@ public enum SequenceExtractor {
             proteinBasesAnnotated = nil
         }
 
-        let header = buildHeader(
-            name: annotation.name,
-            chromosome: chromosome,
-            start: effectiveStart,
-            end: effectiveEnd,
-            length: finalSequence.count,
-            reverseComplement: reverseComplement,
-            concatenated: isConcatenated,
-            strand: annotation.strand,
-            annotationType: annotation.type,
-            // The bases read 5' to 3' on the feature's strand: a minus feature turned, or another joined and not.
-            featureOrientation: annotation.strand == .reverse ? reverseComplement : (isConcatenated && !reverseComplement),
-            circularLength: circular ? chromosomeLength : nil
-        )
+        func header(_ start: Int, _ end: Int) -> String {
+            buildHeader(
+                name: annotation.name,
+                chromosome: chromosome,
+                start: start,
+                end: end,
+                length: finalSequence.count,
+                reverseComplement: reverseComplement,
+                concatenated: isConcatenated,
+                strand: annotation.strand,
+                annotationType: annotation.type,
+                // The bases read 5' to 3' on the feature's strand: a minus feature turned, or another joined and not.
+                featureOrientation: annotation.strand == .reverse ? reverseComplement : (isConcatenated && !reverseComplement),
+                circularLength: circular ? chromosomeLength : nil
+            )
+        }
+        // The protein is read from the CDS alone, so its header starts from the feature's own span, never a flank.
+        let featureSpan = onRecord(spanStart, spanEnd)
 
         return ExtractionResult(
-            fastaHeader: header,
+            fastaHeader: header(effectiveStart, effectiveEnd),
             nucleotideSequence: finalSequence,
             proteinSequence: proteinSequence,
             sourceName: annotation.name,
@@ -497,7 +515,8 @@ public enum SequenceExtractor {
             effectiveEnd: effectiveEnd,
             isReverseComplement: reverseComplement,
             proteinBasesRead: proteinBasesRead,
-            proteinBasesAnnotated: proteinBasesAnnotated
+            proteinBasesAnnotated: proteinBasesAnnotated,
+            featureHeader: proteinSequence == nil ? nil : header(featureSpan.start, featureSpan.end)
         )
     }
 
