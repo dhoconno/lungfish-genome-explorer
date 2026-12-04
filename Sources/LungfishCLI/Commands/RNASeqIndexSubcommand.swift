@@ -91,7 +91,7 @@ extension RNASeqCommand {
                 // salmon ran and failed, or wrote an index that is not the one asked for, so the build failed and exits 64, the
                 // contract's failure exit (ADDING-AN-OPERATION.md). The rest refuse the request.
                 switch error {
-                case .salmonFailed, .indexDisagrees: throw CLIExitCode.workflowError.exitCode
+                case .salmonFailed, .memoryStopped, .indexDisagrees: throw CLIExitCode.workflowError.exitCode
                 // A salmon with no version Lungfish can read is a broken install, so it exits as a missing tool does.
                 case .versionUnknown: throw CLIExitCode.dependency.exitCode
                 default: throw CLIExitCode.inputError.exitCode

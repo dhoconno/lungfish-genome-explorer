@@ -118,6 +118,8 @@ public enum SalmonIndexError: Error, LocalizedError, Equatable, Sendable {
     case noSet(id: String, folder: String)
     case versionUnknown(environment: String)
     case salmonFailed(status: Int, stderr: String)
+    /// salmon ended by SIGKILL, as macOS ends a process when the Mac runs out of memory, in `ToolProcessMemoryStop`'s words.
+    case memoryStopped(String)
     case indexDisagrees(field: String, expected: String, found: String)
     case publishedIndexDiffers(path: String)
     case notFound(path: String)
@@ -127,7 +129,7 @@ public enum SalmonIndexError: Error, LocalizedError, Equatable, Sendable {
 
     public var errorDescription: String? {
         switch self {
-        case .invalidRequest(let words):
+        case .invalidRequest(let words), .memoryStopped(let words):
             return words
         case .noSet(let id, let folder):
             return "No reference set \(id) is in \(folder). Build the set first, then its index."

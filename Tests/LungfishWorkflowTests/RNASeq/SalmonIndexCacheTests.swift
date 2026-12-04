@@ -534,7 +534,7 @@ final class SalmonIndexCacheTests: XCTestCase {
             _ = try await ensure(SalmonIndexRequest(setID: set.manifest.id))
             XCTFail("a salmon ended by SIGKILL publishes no index")
         } catch let error as SalmonIndexError {
-            guard case .invalidRequest = error else { return XCTFail("not worded as memory: \(error.localizedDescription)") }
+            guard case .memoryStopped = error else { return XCTFail("not worded as memory: \(error.localizedDescription)") }
             let words = error.localizedDescription
             for part in ["ran out of memory", "run the same command again", "lungfish-cli import rnaseq"] {
                 XCTAssertTrue(words.contains(part), "\(part) is missing from: \(words)")

@@ -161,7 +161,7 @@ extension SalmonIndexCache {
                let stop = ToolProcessMemoryStop(
                    tool: "salmon index", exitCode: ToolProcessMemoryStop.killedExitCode,
                    physicalMemoryBytes: UInt64(max(0, host.physicalMemoryBytes))) {
-                throw SalmonIndexError.invalidRequest(stop.message(nextStep:
+                throw SalmonIndexError.memoryStopped(stop.message(nextStep:
                     "Close other apps and run the same command again, or build the index on a Linux machine. \(linuxRoute)."))
             }
             let tail = result.stderr.split(separator: "\n").suffix(10).joined(separator: "\n")
