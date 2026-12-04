@@ -17,6 +17,7 @@ import XCTest
 final class RNASeqImportSheetScrollTests: XCTestCase {
     private static let singleCellPanel = CGSize(width: 580, height: 560)
     private static let adoptPanel = CGSize(width: 580, height: 400)
+    private static let bulkPanel = CGSize(width: 580, height: 440)
 
     /// Hosts `content` in a window of `panel` size and checks that every button's frame lies inside the window's content.
     private func assertButtonsInside<Content: View>(
@@ -47,6 +48,41 @@ final class RNASeqImportSheetScrollTests: XCTestCase {
         let model = RNASeqImportSheetModel(kind: .singleCell, inputs: folders, projectURL: URL(fileURLWithPath: "/data/Project.lungfish"))
         model.referenceSet = URL(fileURLWithPath: "/data/refs/set-1", isDirectory: true)
         XCTAssertEqual(model.sampleIDs.count, 8, "one BAM row for each sample")
+
+        try assertButtonsInside(
+            RNASeqSingleCellImportSheet(model: model), panel: Self.singleCellPanel,
+            identifiers: ["rnaseq-import-cancel", "rnaseq-import-run"]
+        )
+    }
+
+    /// RNASEQ-IMPORT-FOOTER-OUTSIDE-SCROLL (lane W3B-15). A refusal of 3,000 characters, with its hint, sat in the footer
+    /// outside any scroll view and pushed Import and Cancel off either import panel.
+    private static func longRefusal() -> String {
+        let sentence = "The sample S12 of the sample sheet is not one of the folders, so the sheet and the folders name other samples. "
+        return String(String(repeating: sentence, count: 30).prefix(3_000))
+    }
+
+    func testALongRefusalKeepsImportAndCancelInsideTheBulkPanel() throws {
+        let project = URL(fileURLWithPath: "/data/Project.lungfish", isDirectory: true)
+        let model = RNASeqImportSheetModel(kind: .bulk, inputs: [project.appendingPathComponent("counts.tsv")], projectURL: project)
+        model.name = "Counts"
+        model.unit = "reads"
+        XCTAssertTrue(model.isCountTable, "one file is a count table, so the unit row shows too")
+        model.finish(.refused(Self.longRefusal()))
+        XCTAssertEqual(model.failure?.count, 3_000)
+
+        try assertButtonsInside(
+            RNASeqBulkImportSheet(model: model), panel: Self.bulkPanel, identifiers: ["rnaseq-import-cancel", "rnaseq-import-run"]
+        )
+    }
+
+    func testALongRefusalKeepsImportAndCancelInsideTheSingleCellPanel() throws {
+        let project = URL(fileURLWithPath: "/data/Project.lungfish", isDirectory: true)
+        let folders = (1...2).map { project.appendingPathComponent("runs/S\($0)", isDirectory: true) }
+        let model = RNASeqImportSheetModel(kind: .singleCell, inputs: folders, projectURL: project)
+        model.name = "Cells"
+        model.finish(.refused(Self.longRefusal()))
+        XCTAssertEqual(model.failure?.count, 3_000)
 
         try assertButtonsInside(
             RNASeqSingleCellImportSheet(model: model), panel: Self.singleCellPanel,
