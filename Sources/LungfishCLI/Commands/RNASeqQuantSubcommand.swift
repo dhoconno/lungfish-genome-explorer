@@ -135,6 +135,9 @@ extension RNASeqCommand {
                 // salmon is the pack's tool, so a Mac without it is told what to install, as `rnaseq index` says.
                 if case .toolNotFound(let tool)? = error as? NativeToolError, tool == NativeTool.salmon.rawValue {
                     words = RNASeqCommand.IndexSubcommand.missingToolWords(tool)
+                } else if case .toolNotFound(let tool)? = error as? NativeToolError, tool == NativeTool.trimGalore.rawValue {
+                    // Trim Galore, which --trim runs, ships in the Third-Party Tools pack.
+                    words = "Trim Galore is not installed. Install the Third-Party Tools pack on the Packs tab of Plugin Manager."
                 }
                 FileHandle.standardError.write(Data("Error: \(words)\n".utf8))
                 switch error {
