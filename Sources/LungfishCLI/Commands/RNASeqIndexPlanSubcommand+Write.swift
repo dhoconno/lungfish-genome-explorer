@@ -121,7 +121,11 @@ extension RNASeqIndexPlanSubcommand {
             throw error
         }
         var lines = ["Wrote the plan folder \(batch.folder.path) for the STAR index \(made.key.folderName) of the set \(made.key.setID)."]
-        for file in batch.files { lines.append("  \(file.size) bytes  \(file.stagingPath)" + (file.source.map { "  from \($0)" } ?? "")) }
+        // A made GTF's source is a path inside the plan folder, so the line names it below the folder (README-SOURCE-BELOW-PLAN-FOLDER).
+        for file in batch.files {
+            let source = file.source.map { $0.hasPrefix("/") ? $0 : output.appendingPathComponent($0).path }
+            lines.append("  \(file.size) bytes  \(file.stagingPath)" + (source.map { "  from \($0)" } ?? ""))
+        }
         lines.append("The job asks for \(figures.memoryMiB) MiB of memory, \(figures.cpus) CPUs and \(figures.diskGiB) GiB of disk.")
         var facts: [String: Any] = [
             "setID": made.key.setID, "key": made.key.folderName, "star": version.rawValue, "output": output.path,

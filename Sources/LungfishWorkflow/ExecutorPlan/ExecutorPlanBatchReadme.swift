@@ -103,9 +103,9 @@ package enum ExecutorPlanBatchReadme {
         Run on an HTCondor pool
 
         1. For each file in staging-files.json that has a source, copy or link that source to the file's
-           stagingPath, below \(staging). The name of a file in shared/ starts with its SHA-256, so a file
-           already there with the listed size is the same file. Leave it, and never copy over it, since the
-           jobs of other batches may be reading it.\(checkReads)
+           stagingPath, below \(staging). A source that does not start with / is inside this folder. The name
+           of a file in shared/ starts with its SHA-256, so a file already there with the listed size is the
+           same file. Leave it, and never copy over it, since the jobs of other batches may be reading it.\(checkReads)
 
         2. Copy this folder to the machine you submit from, and run this from inside it:
 
@@ -303,9 +303,9 @@ package enum ExecutorPlanBatchReadme {
         Run on an HTCondor pool
 
         1. For each file in staging-files.json that has a source, copy or link that source to the file's
-           stagingPath, below \(staging). The name of a file in shared/ starts with its SHA-256, so a file
-           already there with the listed size is the same file. Leave it, and never copy over it, since the
-           jobs of other batches may be reading it.
+           stagingPath, below \(staging). A source that does not start with / is inside this folder. The name
+           of a file in shared/ starts with its SHA-256, so a file already there with the listed size is the
+           same file. Leave it, and never copy over it, since the jobs of other batches may be reading it.
 
         2. Copy this folder to the machine you submit from, and run this from inside it:
 
