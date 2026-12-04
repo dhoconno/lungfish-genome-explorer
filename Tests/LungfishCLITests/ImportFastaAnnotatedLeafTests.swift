@@ -53,9 +53,10 @@ final class ImportFastaAnnotatedLeafTests: XCTestCase {
         XCTAssertEqual(manifest.annotations.count, 1)
         XCTAssertEqual(manifest.annotations.first?.featureCount, 2)
 
-        // The attach writes the bundle's root record after the build, as it did on the helper route.
+        // The attach joins the bundle's root record as its last step.
         let root = try XCTUnwrap(ProvenanceEnvelopeReader.load(from: bundle))
-        XCTAssertEqual(root.workflowName, "lungfish annotation track import")
+        XCTAssertEqual(root.workflowName, "lungfish import fasta")
+        XCTAssertEqual(root.steps.last?.toolName, "lungfish annotation track import")
         XCTAssertTrue(root.steps.flatMap(\.inputs).contains { $0.path == staged.bed.path })
 
         let sidecar = bundle.appendingPathComponent("annotations/msa-extraction-annotations-provenance.json")
