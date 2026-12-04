@@ -189,6 +189,11 @@ extension VariantsCommand.CallSubcommand {
             ("--medaka-model", medakaModel != nil),
             ("--platform", platform != nil),
             ("--ivar-primer-trimmed", ivarPrimerTrimConfirmed),
+            // The four iVar options that `refuseIvarOptions` refuses for the other callers, which this route never reaches.
+            ("--ivar-consensus-af", ivarConsensusAFOption != nil),
+            ("--ivar-merge-af-threshold", ivarMergeAFThresholdOption != nil),
+            ("--ivar-bad-quality-threshold", ivarBadQualityThresholdOption != nil),
+            ("--ivar-no-ignore-strand-bias", ivarApplyStrandBias),
         ]
         if let refused = ignored.first(where: \.given) {
             throw ValidationError(
