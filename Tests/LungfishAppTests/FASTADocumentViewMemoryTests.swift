@@ -80,6 +80,34 @@ final class FASTADocumentViewMemoryTests: XCTestCase {
         store.flushSynchronously()
     }
 
+    /// The close route: a window close keeps the place, and a fresh store over the same folder reads it back, so it holds
+    /// across a relaunch (X11-3 SF1). Only the window's close is posted: the terminate notification is left alone, since other
+    /// observers in the test host take it too.
+    func testAFastaFileIsOnDiskAfterItsWindowCloses() async throws {
+        let (viewer, store, close) = try makeViewer()
+        defer { close() }
+        let first = try document("first.fa", sequence: "chrA")
+
+        viewer.displayDocument(first)
+        let opened = await waitUntil(budget: .lookup) { viewer.viewMemoryIsSettled }
+        XCTAssertTrue(opened, "the first visit's read landed")
+        let frame = try XCTUnwrap(viewer.referenceFrame)
+        frame.pan(by: 12_000)
+        frame.zoom(by: 4)
+        let left = (start: frame.start, end: frame.end)
+
+        NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: viewer.view.window)
+        store.flushSynchronously()
+
+        let fresh = ViewMemoryStore(root: root.appendingPathComponent("view-memory", isDirectory: true))
+        let read = ReferenceViewerMemoryRead.readDocument(at: first.url, store: fresh)
+        guard case .view(let kept, _, _) = read.kept, let locus = kept.locus else {
+            return XCTFail("nothing was kept on disk")
+        }
+        XCTAssertEqual(locus.start, left.start, accuracy: 1, "the locus was written")
+        XCTAssertEqual(locus.end - locus.start, left.end - left.start, accuracy: 1, "the zoom was written")
+    }
+
     // MARK: - Helpers
 
     /// The window's own viewer, with a store under the test's folder.
