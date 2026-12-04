@@ -381,10 +381,10 @@ final class MultipleSequenceAlignmentViewController: NSViewController, Sendable 
     var selectionAnchor: (row: Int, alignmentColumn: Int)?
     var alignmentColumnWidth = MSAAlignmentCanvasMetrics.defaultColumnWidth
     var colorScheme: MultipleSequenceAlignmentColorScheme = .nucleotide
-    private var numberingMode: MSAAlignmentNumberingMode = .both
-    private var consensusDisplayOptions = MSAConsensusDisplayOptions()
-    private var referenceRowID: String?
-    private var residueIdentityDisplayMode: MSAResidueIdentityDisplayMode = .letters
+    private(set) var numberingMode: MSAAlignmentNumberingMode = .both
+    private(set) var consensusDisplayOptions = MSAConsensusDisplayOptions()
+    private(set) var referenceRowID: String?
+    private(set) var residueIdentityDisplayMode: MSAResidueIdentityDisplayMode = .letters
     /// Columns and row roles from the Inspector's Discriminating Sites section; nil draws nothing extra.
     private var discriminatingSitesHighlight: MSADiscriminatingSitesHighlight?
 
@@ -393,7 +393,7 @@ final class MultipleSequenceAlignmentViewController: NSViewController, Sendable 
     private let zoomOutButton = NSButton(title: "", target: nil, action: nil)
     private let zoomInButton = NSButton(title: "", target: nil, action: nil)
     private let fitColumnsButton = NSButton(title: "", target: nil, action: nil)
-    private let siteModeControl = NSSegmentedControl(
+    let siteModeControl = NSSegmentedControl(
         labels: ["All Sites", "Variable Sites"],
         trackingMode: .selectOne,
         target: nil,
@@ -420,7 +420,7 @@ final class MultipleSequenceAlignmentViewController: NSViewController, Sendable 
         target: nil,
         action: nil
     )
-    private let alignmentScrollView = NSScrollView()
+    let alignmentScrollView = NSScrollView()
     let annotationDrawer = AnnotationTableDrawerView()
     /// Bottom pane [Annotations | Distances]; reads its state from `gutterWidthDefaults`.
     lazy var bottomPane = MSABottomPaneView(annotationDrawer: annotationDrawer, defaults: gutterWidthDefaults)
@@ -1204,7 +1204,7 @@ final class MultipleSequenceAlignmentViewController: NSViewController, Sendable 
         applySelectionToCanvasViews()
     }
 
-    private func applySiteMode() {
+    func applySiteMode() {
         if siteModeControl.selectedSegment == 1 {
             displayedColumns = columnSummaries.filter(\.variable).map(\.index)
         } else {

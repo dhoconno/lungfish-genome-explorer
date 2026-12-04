@@ -27,11 +27,13 @@ import LungfishKit
 ///   dropped and the line says so. A block of rows and columns is a coordinate selection and restores only on an equal
 ///   data key, dropped otherwise and never clamped (VS B3). It is nil while the selection is the one the open makes,
 ///   so the open's own pick is never kept as a person's (VS S3).
-///
-/// Not kept: the residue display and the reference row, which only the Inspector shows and which it resets at each
-/// open (`InspectorViewController+PublicAPI.swift`), the numbering and consensus options, also the Inspector's, the
-/// variable sites switch, which hides columns and would need the line of VS B6, and the scroll, since the zoom centres
-/// on the restored selection.
+/// - `numbering`, `consensus`, `residueDisplay` and `referenceRowID` are the Inspector's alignment pickers, and
+///   `variableSitesOnly` is the viewer's Variable Sites switch. Presentation, restored on any key. A reference row the
+///   alignment no longer holds falls back as the viewer's own pick does (VS B4). The announce shows them in the
+///   Inspector's block, which the route resets at each open (`InspectorViewController+PublicAPI.swift`).
+/// - `scroll` is the canvas's place, restored last so it overrides the zoom's centring, on an equal data key only. On
+///   a changed key the zoom centres on the selection, as it did before the scroll was kept (VS B3).
+/// Each of these is nil in a record kept before it was, and a nil field keeps the open's own.
 struct MultipleSequenceAlignmentViewState: ViewMemoryState {
     static var kind: String { SurfaceKind.bundle(.multipleSequenceAlignment).description }
     static var schemaVersion: Int { 1 }
@@ -49,6 +51,12 @@ struct MultipleSequenceAlignmentViewState: ViewMemoryState {
     var bottomPaneOpen: Bool
     var bottomPaneTab: Int
     var selection: Selection?
+    var numbering: MSAAlignmentNumberingMode?
+    var consensus: MSAConsensusDisplayOptions?
+    var residueDisplay: MSAResidueIdentityDisplayMode?
+    var referenceRowID: String?
+    var variableSitesOnly: Bool?
+    var scroll: CGPoint?
 
     var selectionCount: Int { selection?.rowIDs.count ?? 0 }
 
@@ -99,7 +107,13 @@ extension MultipleSequenceAlignmentSurface: ViewMemoryAdopting {
             findText: controller.searchField.stringValue,
             bottomPaneOpen: controller.bottomPane.isOpen,
             bottomPaneTab: controller.bottomPane.selectedTab.rawValue,
-            selection: controller.isOpeningSelection ? nil : controller.capturedViewMemorySelection()
+            selection: controller.isOpeningSelection ? nil : controller.capturedViewMemorySelection(),
+            numbering: controller.numberingMode,
+            consensus: controller.consensusDisplayOptions,
+            residueDisplay: controller.residueIdentityDisplayMode,
+            referenceRowID: controller.referenceRowID,
+            variableSitesOnly: controller.siteModeControl.selectedSegment == 1,
+            scroll: controller.alignmentScrollView.contentView.bounds.origin
         )
     }
 
@@ -107,6 +121,22 @@ extension MultipleSequenceAlignmentSurface: ViewMemoryAdopting {
     /// Reset View hands back the starting view, whose nil selection puts back the open's own.
     func restoreViewMemory(_ state: MultipleSequenceAlignmentViewState, dataChanged: Bool) -> ViewMemoryLoss {
         guard let controller else { return [] }
+        // The site mode comes first, since it decides the displayed columns the selection and the zoom read.
+        if let variable = state.variableSitesOnly, variable != (controller.siteModeControl.selectedSegment == 1) {
+            controller.siteModeControl.selectedSegment = variable ? 1 : 0
+            controller.applySiteMode()
+        }
+        if let numbering = state.numbering, numbering != controller.numberingMode {
+            controller.applyNumberingMode(numbering)
+        }
+        if let consensus = state.consensus, consensus != controller.consensusDisplayOptions {
+            controller.applyConsensusDisplayOptions(consensus)
+        }
+        if let display = state.residueDisplay,
+           display != controller.residueIdentityDisplayMode || state.referenceRowID != controller.referenceRowID {
+            controller.applyReferenceRowID(state.referenceRowID)
+            controller.applyResidueIdentityDisplayMode(display)
+        }
         if let scheme = MultipleSequenceAlignmentColorScheme(rawValue: state.colorScheme), scheme != controller.colorScheme {
             controller.colorScheme = scheme
             controller.colorSchemeControl.selectedSegment = scheme.rawValue
@@ -125,14 +155,39 @@ extension MultipleSequenceAlignmentSurface: ViewMemoryAdopting {
         } else if !controller.fitsViewport {
             controller.zoomToFit()
         }
+        // The scroll comes after the zoom, so it overrides the zoom's centring.
+        if let scroll = state.scroll, !dataChanged {
+            let clip = controller.alignmentScrollView.contentView
+            clip.setBoundsOrigin(scroll)
+            controller.alignmentScrollView.reflectScrolledClipView(clip)
+        }
         return lost ? .selection : []
     }
 
-    /// Tells the Inspector the selection and the window's drawer button the pane, through the viewer's own callbacks.
-    /// At the install the route has not wired them yet and wires them itself, so this reaches them after a reset.
+    /// Tells the Inspector the selection and the display settings, and the window's drawer button the pane, through the
+    /// viewer's own callbacks. At the install the route has not wired them yet and wires them itself, so this reaches
+    /// them after a reset. The block's settings it writes itself, since the route resets them at each open.
     func announceViewMemory() {
         controller?.notifySelectionStateIfAvailable()
         controller?.onBottomPaneStateChanged?()
+        controller?.showDisplaySettingsInInspector()
+    }
+}
+
+extension MultipleSequenceAlignmentViewController {
+    /// Shows the viewer's display settings in the Inspector's alignment block, so its pickers read the restored view
+    /// and its next change sends that view back and not the open's defaults, as the reference viewer's read filters do.
+    func showDisplaySettingsInInspector() {
+        var next = parent
+        while let controller = next, !(controller is MainSplitViewController) { next = controller.parent }
+        guard let block = (next as? MainSplitViewController)?.inspectorController.readStyleSectionViewModel,
+              block.hasMultipleSequenceAlignmentBundle else { return }
+        block.msaNumberingMode = numberingMode
+        block.msaConsensusLowSupportThresholdPercent = Double(consensusDisplayOptions.lowSupportThresholdPercent)
+        block.msaConsensusHighGapThresholdPercent = Double(consensusDisplayOptions.highGapThresholdPercent)
+        block.msaConsensusMaskSymbolMode = consensusDisplayOptions.maskSymbolMode
+        block.selectedMSAReferenceRowID = referenceRowID
+        block.msaResidueIdentityDisplayMode = residueIdentityDisplayMode
     }
 }
 

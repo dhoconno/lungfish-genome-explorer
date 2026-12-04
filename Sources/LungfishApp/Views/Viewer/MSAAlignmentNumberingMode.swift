@@ -4,7 +4,7 @@
 
 import Foundation
 
-enum MSAAlignmentNumberingMode: String, CaseIterable, Identifiable, Sendable {
+enum MSAAlignmentNumberingMode: String, CaseIterable, Identifiable, Sendable, Codable {
     case both
     case alignmentColumns
     case sourceCoordinates
@@ -51,7 +51,7 @@ enum MSAAlignmentNumberingMode: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-enum MSAConsensusMaskSymbolMode: String, CaseIterable, Identifiable, Sendable {
+enum MSAConsensusMaskSymbolMode: String, CaseIterable, Identifiable, Sendable, Codable {
     case automatic
     case n
     case x
@@ -82,7 +82,7 @@ enum MSAConsensusMaskSymbolMode: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-struct MSAConsensusDisplayOptions: Equatable, Sendable {
+struct MSAConsensusDisplayOptions: Equatable, Sendable, Codable {
     var lowSupportThresholdPercent: Int = 50
     var highGapThresholdPercent: Int = 50
     var maskSymbolMode: MSAConsensusMaskSymbolMode = .automatic
@@ -96,7 +96,7 @@ struct MSAConsensusDisplayOptions: Equatable, Sendable {
     }
 }
 
-enum MSAResidueIdentityDisplayMode: String, CaseIterable, Identifiable, Sendable {
+enum MSAResidueIdentityDisplayMode: String, CaseIterable, Identifiable, Sendable, Codable {
     case letters
     case dotsToConsensus
     case dotsToReference

@@ -15,6 +15,8 @@ extension MainSplitViewController {
         _ controller: MultipleSequenceAlignmentViewController,
         isCurrent: @escaping @MainActor () -> Bool
     ) {
+        // The route reset the block before this, after the host restored a kept view, so the block shows the viewer's.
+        controller.showDisplaySettingsInInspector()
         controller.onSelectionStateChanged = { [weak self, weak controller] state in
             guard let self, isCurrent() else { return }
             if controller?.isDistancePaneDrivingSelection == true {
