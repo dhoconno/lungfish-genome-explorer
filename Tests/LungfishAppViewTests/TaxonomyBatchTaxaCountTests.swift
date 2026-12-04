@@ -189,4 +189,27 @@ final class TaxonomyBatchTaxaCountTests: XCTestCase {
 
         XCTAssertEqual(vc.testSunburstView.filteredNodeIds, [1, 10239, 11320])
     }
+
+    /// KRAKEN2-SUNBURST-DIMS-BY-TAXID-IN-MERGED-PICK (S4). Both samples hold Influenza A virus, and only the second reads
+    /// 100.0%, so the filter lists its rows and none of the first sample's. The chart dims the first sample's wedge of the
+    /// taxon, which the table does not list, and keeps the second sample's lit.
+    func testTheChartDimsAWedgeByItsSampleAndTaxon() throws {
+        let vc = try openBatch(secondClassified: 1000)
+        vc.testTableView.testingSetFilterText("100.0%")
+
+        func sample(of node: TaxonNode) -> String? {
+            var up = node.parent
+            while let parent = up, parent.taxId >= 0 { up = parent.parent }
+            return up?.name
+        }
+        let influenza = try XCTUnwrap(vc.testTableView.tree).allNodes().filter { $0.taxId == 11320 }
+        XCTAssertEqual(influenza.count, 2, "each sample holds its own copy of the taxon")
+        let ofFirst = try XCTUnwrap(influenza.first { sample(of: $0) == Self.first })
+        let ofSecond = try XCTUnwrap(influenza.first { sample(of: $0) == Self.second })
+
+        XCTAssertFalse(vc.testSunburstView.isNodeDimmed(ofSecond), "the sample whose rows the filter lists stays lit")
+        XCTAssertTrue(
+            vc.testSunburstView.isNodeDimmed(ofFirst),
+            "the other sample's wedge of the same taxon is not listed, so it dims")
+    }
 }
