@@ -53,6 +53,9 @@ final class FASTQDashboardQualityCheckTests: XCTestCase {
 
     private static let noQualityScores = FASTQStatisticsDisplayRules.noQualityScores
 
+    /// The words on the Mean Q, Q20 and Q30 cards while the reads are asked, as a person reads them.
+    private static let checking = "Checking\u{2026}"
+
     /// A plain bundle (no derived manifest) with scored reads in `a.fastq` and `second` in `b.fastq`.
     private func plainBundle(named name: String, second: String) throws -> URL {
         let bundle = root.appendingPathComponent("\(name).\(FASTQBundle.directoryExtension)", isDirectory: true)
@@ -103,6 +106,14 @@ final class FASTQDashboardQualityCheckTests: XCTestCase {
         dashboard.testingSummaryAccessibilityChildren
             .first { $0.accessibilityLabel() == FASTQStatisticsDisplayRules.meanQualityLabel }
             .flatMap { $0.accessibilityValue() as? String }
+    }
+
+    /// The Mean Q, Q20 and Q30 cards of the dashboard, in that order.
+    private func qualityCards(_ dashboard: FASTQDatasetViewController) -> [String] {
+        let children = dashboard.testingSummaryAccessibilityChildren
+        return [FASTQStatisticsDisplayRules.meanQualityLabel, "Q20", "Q30"].map { label in
+            children.first { $0.accessibilityLabel() == label }.flatMap { $0.accessibilityValue() as? String } ?? "none"
+        }
     }
 
     /// Waits for the background work a selection started, then for what that work sent to the main queue.
@@ -205,7 +216,7 @@ final class FASTQDashboardQualityCheckTests: XCTestCase {
         _ = recordAsks(holding: scored, gate: gate)
         let task = harness.split.loadFASTQDatasetInBackground(sourceURL: scored)
         let dashboard = try XCTUnwrap(viewer.fastqDatasetController, "the cards did not show at once")
-        XCTAssertEqual(meanQCard(dashboard), Self.noQualityScores, "the dashboard's Mean Q while the reads are asked")
+        XCTAssertEqual(meanQCard(dashboard), Self.checking, "the dashboard's Mean Q while the reads are asked")
         viewer.openDemuxSetupDrawer()
         XCTAssertTrue(viewer.isActiveDrawerOpen, "the drawer did not open while the reads are asked")
         gate.signal()
@@ -216,5 +227,36 @@ final class FASTQDashboardQualityCheckTests: XCTestCase {
         XCTAssertEqual(meanQCard(dashboard), measuredMeanQ, "the dashboard's Mean Q once the answer arrives")
         XCTAssertEqual(shownMeanQ(harness), measuredMeanQ, "the Inspector's Mean Q once the answer arrives")
         XCTAssertEqual(shownBundle(harness), scored, "the Inspector's bundle once the answer arrives")
+    }
+
+    /// (e) While the reads are asked, the Mean Q, Q20 and Q30 cards read "Checking…", since "No quality scores" is false
+    /// for scored reads. The answer then sets them on the same dashboard: the measured figures for scored reads, and
+    /// "No quality scores" for a bundle with counted reads. Red when the cards say "No quality scores" before the answer.
+    func testTheQualityCardsReadCheckingUntilTheAnswerArrives() async throws {
+        let harness = try ViewSwitchWindowHarness()
+        defer { harness.close() }
+        let viewer = try XCTUnwrap(harness.split.viewerController)
+        let mixed = try plainBundle(named: "mixed", second: Self.countedText)
+        let scored = try plainBundle(named: "scored", second: Self.scoredText)
+        await waitForTheAnswer(harness.split.loadFASTQDatasetInBackground(sourceURL: mixed))
+        await waitForTheAnswer(harness.split.loadFASTQDatasetInBackground(sourceURL: scored))
+        let measured = try qualityCards(XCTUnwrap(viewer.fastqDatasetController, "the scored bundle never showed"))
+        XCTAssertFalse(measured.contains(Self.noQualityScores), "the first open of the scored bundle: \(measured)")
+        let none = Array(repeating: Self.noQualityScores, count: 3)
+
+        for (name, bundle, answer) in [("scored", scored, measured), ("mixed", mixed, none)] {
+            let gate = DispatchSemaphore(value: 0)
+            defer { gate.signal() }
+            _ = recordAsks(holding: bundle, gate: gate)
+            let task = harness.split.loadFASTQDatasetInBackground(sourceURL: bundle)
+            let dashboard = try XCTUnwrap(viewer.fastqDatasetController, "\(name): the cards did not show at once")
+            XCTAssertEqual(
+                qualityCards(dashboard), Array(repeating: Self.checking, count: 3), "\(name): while the reads are asked"
+            )
+            gate.signal()
+            await waitForTheAnswer(task)
+            XCTAssertTrue(viewer.fastqDatasetController === dashboard, "\(name): the answer replaced the dashboard")
+            XCTAssertEqual(qualityCards(dashboard), answer, "\(name): once the answer arrives")
+        }
     }
 }
