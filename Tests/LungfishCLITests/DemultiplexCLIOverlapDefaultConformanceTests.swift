@@ -105,6 +105,8 @@ final class DemultiplexCLIOverlapDefaultConformanceTests: XCTestCase {
               + "at --overlap \(platform) \(atPlatform.placed) \(atPlatform.perBarcode.sorted { $0.key < $1.key })")
         XCTAssertEqual(atPlatform.placed, 0, "\(name): --overlap \(platform) places no barcode-free read")
         XCTAssertEqual(atDefault.placed, 0, "\(name): the default places no barcode-free read")
+        XCTAssertEqual(Array(atPlatform.perBarcode.values), [Self.realReadCount], "\(name): the real reads sit in one barcode at --overlap \(platform): \(atPlatform.perBarcode)")
+        XCTAssertEqual(Array(atDefault.perBarcode.values), [Self.realReadCount], "\(name): the real reads sit in one barcode at the default: \(atDefault.perBarcode)")
         // The record of the run without --overlap names the overlap it used and the default it took (ARCH, panel R1).
         let record = try XCTUnwrap(ProvenanceEnvelopeReader.loadCanonical(from: atDefault.output))
         XCTAssertEqual(record.options.explicit["overlap"], .integer(platform), "\(name): \(record.options.explicit)")
