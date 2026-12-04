@@ -76,8 +76,11 @@ package enum FASTQQualityScoreOrigin {
         }
     }
 
-    /// True when the quality lines of the first 64 records hold two or more different scores. A written placeholder
-    /// is one score on every base, so such reads were measured. A file that cannot be read gives false.
+    /// True when the first record does not carry the counted name `u%06d;size=N` and the quality lines of the first
+    /// 64 records hold two or more different scores. A written placeholder is one score on every base, and Correct
+    /// Sequencing Errors (tadpole `ecc=t`) rewrites a corrected base's written Q40 to Q28 or Q32 and keeps the
+    /// counted name, so only reads under another name with varied scores count as measured. A file that cannot be
+    /// read gives false.
     private static func fileHoldsMeasuredScores(_ file: URL) -> Bool {
         var lineIndex = 0
         var records = 0
@@ -86,6 +89,7 @@ package enum FASTQQualityScoreOrigin {
         do {
             try file.forEachLineAutoDecompressing { line in
                 defer { lineIndex += 1 }
+                if lineIndex == 0, Self.hasCountedReadName(line) { throw StopReading() }
                 guard lineIndex % 4 == 3 else { return }
                 for score in line.utf8 {
                     if let firstScore, firstScore != score {
