@@ -240,51 +240,18 @@ public enum ViralReconPrimerStager {
             return String(columns[3])
         }
 
-        // Ordered most- to least-specific so `_LEFT` is not shadowed by `_L`.
-        let orientations: [(left: String, right: String)] = [
-            ("LEFT", "RIGHT"),
-            ("FORWARD", "REVERSE"),
-            ("FWD", "REV"),
-            ("F", "R")
-        ]
+        // One rule reads a direction from a primer name, the one the resolver stages strands with, so iVar's strand and
+        // Viral Recon's suffixes cannot disagree (PRIMER-BED-NO-STRAND-WRONG-TRIM). Separator first, then the words in
+        // the rule's order, so `_LEFT` is not shadowed by `_L`. The suffix keeps the source casing, as iVar reads it.
+        let suffixes = names.compactMap { PrimerSchemeResolver.primerDirection(ofName: $0)?.suffix }
         for separator in ["_", "-"] {
-            for orientation in orientations {
-                let left = separator + orientation.left
-                let right = separator + orientation.right
-                if let matchedLeft = suffix(left, in: names),
-                   let matchedRight = suffix(right, in: names) {
+            for word in PrimerSchemeResolver.primerDirectionWords {
+                if let matchedLeft = suffixes.first(where: { $0.uppercased() == separator + word.left }),
+                   let matchedRight = suffixes.first(where: { $0.uppercased() == separator + word.right }) {
                     return (matchedLeft, matchedRight)
                 }
             }
         }
         return ("_LEFT", "_RIGHT")
-    }
-
-    /// Finds the orientation token `candidate` at, or near, the end of a primer name.
-    ///
-    /// Schemes append an alt-primer index after the orientation token
-    /// (ARTIC V5.3.2 uses `SARS-CoV-2_400_1_LEFT_1`), so a trailing
-    /// `<separator><digits>` group is tolerated and excluded from the result.
-    /// The returned suffix preserves the source casing so it can be passed to
-    /// iVar verbatim.
-    private static func suffix(_ candidate: String, in names: [String]) -> String? {
-        for name in names {
-            let trimmed = droppingTrailingIndex(name)
-            guard trimmed.uppercased().hasSuffix(candidate.uppercased()) else { continue }
-            let start = trimmed.index(trimmed.endIndex, offsetBy: -candidate.count)
-            return String(trimmed[start...])
-        }
-        return nil
-    }
-
-    /// Drops a trailing `_<digits>` or `-<digits>` alt-primer index.
-    private static func droppingTrailingIndex(_ name: String) -> String {
-        guard let separator = name.lastIndex(where: { $0 == "_" || $0 == "-" }),
-              separator != name.startIndex else {
-            return name
-        }
-        let tail = name[name.index(after: separator)...]
-        guard !tail.isEmpty, tail.allSatisfy(\.isNumber) else { return name }
-        return String(name[..<separator])
     }
 }

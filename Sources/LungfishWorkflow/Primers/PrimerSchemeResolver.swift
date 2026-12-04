@@ -17,10 +17,13 @@ import LungfishIO
 ///
 /// - Canonical match: returns the bundle's BED unchanged, unless its lines end
 ///   with a lone `\r`. That BED is copied to a temp file with `\n` ends, since
-///   iVar reads it as one primer (PRIMER-BED-CR-IVAR).
+///   iVar reads it as one primer (PRIMER-BED-CR-IVAR), or a primer line has no
+///   strand, which the temp copy takes from the primer's name.
 /// - Equivalent match: produces a rewritten BED in the system temporary
 ///   directory with column 1 replaced and the remaining tab-separated columns
-///   preserved verbatim.
+///   preserved verbatim, except a strand taken from a primer's name.
+/// - A primer line with no `+` or `-` in column 6 whose name gives no direction:
+///   throws `ResolveError.primerWithoutDirection` (PRIMER-BED-NO-STRAND-WRONG-TRIM).
 /// - No match: throws `ResolveError.unknownAccession` listing known accessions.
 public enum PrimerSchemeResolver {
     /// The result of resolving a bundle against a target reference name.
@@ -45,6 +48,10 @@ public enum PrimerSchemeResolver {
         ///
         /// When `true`, the caller owns cleanup of `bedURL`.
         public let isRewritten: Bool
+
+        /// `true` when the staged copy took the strand of a primer line with none from the primer's name
+        /// (PRIMER-BED-NO-STRAND-WRONG-TRIM), so the run's record says so (``strandsFromNamesNote``).
+        public internal(set) var strandsFromNames = false
     }
 
     /// Errors thrown by `PrimerSchemeResolver.resolve`.
@@ -56,12 +63,20 @@ public enum PrimerSchemeResolver {
         /// Rewriting the BED to a temp file failed (e.g., disk I/O error).
         case ioFailure(underlying: Error & Sendable)
 
+        /// A primer line of the scheme's BED file has no `+` or `-` in column 6, and its name gives no direction
+        /// (PRIMER-BED-NO-STRAND-WRONG-TRIM). `line` counts from 1.
+        case primerWithoutDirection(scheme: String, primer: String, line: Int)
+
         public var errorDescription: String? {
             switch self {
             case .unknownAccession(let bundle, let requested, let known):
                 return "Primer scheme \(bundle) does not declare \(requested) as a reference (known: \(known.joined(separator: ", ")))."
             case .ioFailure(let underlying):
                 return "Failed to rewrite primer BED: \(underlying.localizedDescription)"
+            case .primerWithoutDirection(let scheme, let primer, let line):
+                return "Primer trim did not run. Primer scheme \(scheme) has no strand column, and primer \(primer) on line "
+                    + "\(line) has no direction in its name. Add + or - as column 6 of its BED file, import it as a new "
+                    + "primer scheme, and run the trim again."
             }
         }
     }
@@ -86,15 +101,24 @@ public enum PrimerSchemeResolver {
         let equivalents = bundle.manifest.equivalentAccessions
         let known = [canonical] + equivalents
 
+        // iVar matches a primer at either end of a read when its line has no strand, and cut template bases off reads
+        // near primer sites (PRIMER-BED-NO-STRAND-WRONG-TRIM). Such a line is staged with the strand its name gives, and
+        // the scheme is refused, outside the do/catch blocks so the words stay, when a strandless name gives none.
+        let strands = (try? String(contentsOf: bundle.bedURL, encoding: .utf8)).map(strandlessPrimerLines(in:))
+        if let first = strands?.undirected.first {
+            throw ResolveError.primerWithoutDirection(scheme: bundle.manifest.displayName, primer: first.name, line: first.line)
+        }
+        let fillStrands = (strands?.count ?? 0) > 0
+
         if targetReferenceName == canonical {
             // iVar reads a BED with lone "\r" line ends as one primer and trims only that one, with no words, so
             // such a BED is staged with "\n" ends (PRIMER-BED-CR-IVAR). Other BEDs, CRLF included, go as they are.
-            guard hasLoneCarriageReturn(bundle.bedURL) else {
+            guard fillStrands || hasLoneCarriageReturn(bundle.bedURL) else {
                 return Resolved(bedURL: bundle.bedURL, isRewritten: false)
             }
             do {
-                let staged = try rewriteBED(source: bundle.bedURL, from: canonical, to: canonical)
-                return Resolved(bedURL: staged, isRewritten: true)
+                let staged = try rewriteBED(source: bundle.bedURL, from: canonical, to: canonical, fillStrands: fillStrands)
+                return Resolved(bedURL: staged, isRewritten: true, strandsFromNames: fillStrands)
             } catch {
                 throw ResolveError.ioFailure(underlying: error)
             }
@@ -106,9 +130,10 @@ public enum PrimerSchemeResolver {
                 let rewritten = try rewriteBED(
                     source: bundle.bedURL,
                     from: canonical,
-                    to: targetReferenceName
+                    to: targetReferenceName,
+                    fillStrands: fillStrands
                 )
-                return Resolved(bedURL: rewritten, isRewritten: true)
+                return Resolved(bedURL: rewritten, isRewritten: true, strandsFromNames: fillStrands)
             } catch {
                 throw ResolveError.ioFailure(underlying: error)
             }
@@ -154,17 +179,18 @@ public enum PrimerSchemeResolver {
     /// not match) or at a lone `\r`, so every primer of a Windows or old-Mac
     /// BED is renamed (PRIMER-REWRITE-CRLF-FIRST-LINE). A `\n` or `\r\n` end is
     /// kept. A lone `\r` end is written as `\n`, because iVar reads a lone-CR
-    /// BED as one primer (PRIMER-BED-CR-IVAR).
-    private static func rewriteBED(source: URL, from: String, to newName: String) throws -> URL {
+    /// BED as one primer (PRIMER-BED-CR-IVAR). With `fillStrands`, a primer line with no strand is written as 6 columns
+    /// with the strand its name gives (``lineWithStrandFromName(_:)``, PRIMER-BED-NO-STRAND-WRONG-TRIM).
+    private static func rewriteBED(source: URL, from: String, to newName: String, fillStrands: Bool) throws -> URL {
         let input = try String(contentsOf: source, encoding: .utf8)
         let isLineEnd: (Character) -> Bool = { $0 == "\n" || $0 == "\r\n" || $0 == "\r" }
         var rewritten = ""
         for line in input.split(omittingEmptySubsequences: false, whereSeparator: isLineEnd) {
+            var text = String(line)
             if let tab = line.firstIndex(of: "\t"), line[..<tab] == from {
-                rewritten += newName + line[tab...]
-            } else {
-                rewritten += line
+                text = newName + line[tab...]
             }
+            rewritten += fillStrands ? lineWithStrandFromName(text) : text
             if line.endIndex < input.endIndex {
                 let lineEnd = input[line.endIndex]
                 rewritten.append(lineEnd == "\r" ? "\n" : lineEnd)

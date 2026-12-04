@@ -21,7 +21,12 @@ final class PrimerSchemeImportViewModel {
     /// Result returned to the Import Center when an import succeeds.
     public struct ImportResult: Sendable {
         public let bundleURL: URL
+        /// The import's lines, such as what primer trim does with a BED file that has no strand column.
+        public var notices: [String] = []
     }
+
+    /// The lines of the last import that succeeded, for the Import Center to show (PRIMER-BED-NO-STRAND-WRONG-TRIM).
+    private(set) var importNotices: [String] = []
 
     /// Errors thrown by ``performImport``.
     public enum ImportError: Error, LocalizedError, Sendable {
@@ -103,7 +108,8 @@ final class PrimerSchemeImportViewModel {
                     toolVersion: WorkflowRun.currentAppVersion
                 )
             )
-            return ImportResult(bundleURL: result.bundleURL)
+            importNotices = result.notices
+            return ImportResult(bundleURL: result.bundleURL, notices: result.notices)
         } catch let error as PrimerSchemeImportError {
             switch error {
             case .unreadableBED:

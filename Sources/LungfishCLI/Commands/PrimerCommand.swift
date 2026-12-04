@@ -129,6 +129,8 @@ struct PrimerCommand: ParsableCommand {
         func run() throws {
             let result = try execute(argv: CommandLine.arguments)
             print("Primer scheme bundle written to \(result.bundleURL.path)")
+            // What primer trim does with a BED file that has no strand column (PRIMER-BED-NO-STRAND-WRONG-TRIM).
+            for notice in result.notices { print(notice) }
         }
 
         func executeForTesting(argv: [String]) throws -> PrimerSchemeImportResult {

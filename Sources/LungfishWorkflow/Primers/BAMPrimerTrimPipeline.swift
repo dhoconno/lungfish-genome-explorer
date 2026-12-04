@@ -250,7 +250,10 @@ extension BAMPrimerTrimPipeline {
             workflowName: "lungfish bam primer-trim",
             workflowVersion: WorkflowRun.currentAppVersion,
             command: workflowCommand(for: request, targetReferenceName: targetReferenceName),
-            resolvedOptions: resolvedOptions(for: request, targetReferenceName: targetReferenceName),
+            resolvedOptions: resolvedOptions(for: request, targetReferenceName: targetReferenceName).merging(
+                // One information line when the staged BED took its strands from the names (PRIMER-BED-NO-STRAND-WRONG-TRIM).
+                resolved.strandsFromNames ? ["primer_directions": PrimerSchemeResolver.strandsFromNamesNote] : [:]
+            ) { current, _ in current },
             inputFiles: sourceInputs,
             outputFiles: outputRecords,
             runtimeIdentity: [

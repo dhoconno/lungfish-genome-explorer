@@ -176,6 +176,45 @@ final class PrimerSchemeStrandlessBEDTests: XCTestCase {
         XCTAssertEqual(resolved.bedURL, bundle.bedURL)
     }
 
+    /// The one rule the resolver and Viral Recon share: a direction word after `_` or `-`, then an optional `_<digits>`
+    /// or `_alt<digits>` alternate index (BIO :155).
+    func testOneRuleReadsTheDirectionAtTheEndOfAPrimerName() {
+        let cases: [(String, String?, String?)] = [
+            ("nCoV-2019_7_LEFT", "_LEFT", "+"), ("nCoV-2019_7_RIGHT_alt5", "_RIGHT", "-"),
+            ("nCoV-2019_7_LEFT_alt0", "_LEFT", "+"), ("SARS-CoV-2_400_1_LEFT_1", "_LEFT", "+"),
+            ("amp1-Forward", "-Forward", "+"), ("amp1_REVERSE", "_REVERSE", "-"), ("amp1_fwd", "_fwd", "+"),
+            ("amp1-REV-2", "-REV", "-"), ("amp1_F", "_F", "+"), ("amp1_r", "_r", "-"),
+            ("amp2_primer", nil, nil), ("LEFT", nil, nil), ("amp1_LEFTY", nil, nil), ("amp1_REF", nil, nil),
+            ("amp1_LEFT_alt", nil, nil), ("amp1_LEFT_x1", nil, nil),
+        ]
+        for (name, suffix, strand) in cases {
+            let direction = PrimerSchemeResolver.primerDirection(ofName: name)
+            XCTAssertEqual(direction?.suffix, suffix, name)
+            XCTAssertEqual(direction?.strand, strand, name)
+        }
+    }
+
+    func testTheImportLineCountsTheNamesThatGiveNoDirection() throws {
+        let bed = tempDir.appendingPathComponent("one.bed")
+        try Data("MN908947.3\t1\t20\tamp1_LEFT\nMN908947.3\t30\t50\tamp1\n".utf8).write(to: bed)
+        XCTAssertEqual(PrimerSchemeResolver.strandNotice(forBEDAt: bed), "This BED file has no strand column, and 1 primer "
+            + "name does not end in a direction such as _LEFT or _RIGHT (first: amp1, line 2). Primer trim and Viral Recon "
+            + "will refuse this scheme. Add + or - as column 6 and import the file as a new primer scheme.")
+        try Data("MN908947.3\t1\t20\tamp1_LEFT\t1\t+\n".utf8).write(to: bed)
+        XCTAssertNil(PrimerSchemeResolver.strandNotice(forBEDAt: bed))
+    }
+
+    func testATrimFromAStrandlessSchemeRecordsWhereItsDirectionsCameFrom() throws {
+        let bundle = try makeBundle("v3-record", lines: try Self.bundledV3Lines().map { Self.cut($0, to: .bed4) })
+        let resolved = try PrimerSchemeResolver.resolve(bundle: bundle, targetReferenceName: "MN908947.3")
+        defer { cleanUp(resolved, of: bundle) }
+        XCTAssertTrue(resolved.strandsFromNames)
+        XCTAssertEqual(PrimerSchemeResolver.strandsFromNamesNote,
+                       "Primer directions came from primer names, because the scheme's BED file has no strand column.")
+        let bed6 = try makeBundle("v3-record6", lines: try Self.bundledV3Lines())
+        XCTAssertFalse(try PrimerSchemeResolver.resolve(bundle: bed6, targetReferenceName: "MN908947.3").strandsFromNames)
+    }
+
     // MARK: - Refusal
 
     func testAStrandlessNameWithNoDirectionIsRefusedWithItsLine() throws {

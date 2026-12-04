@@ -82,6 +82,9 @@ public struct PrimerSchemeDerivation: Sendable {
 
 public struct PrimerSchemeImportResult: Sendable {
     public let bundleURL: URL
+    /// Lines both import routes show, such as what primer trim does with a BED file that has no strand column
+    /// (``PrimerSchemeResolver/strandNotice(forBEDAt:)``, PRIMER-BED-NO-STRAND-WRONG-TRIM).
+    public var notices: [String] = []
 }
 
 public enum PrimerSchemeImportError: Error, LocalizedError, Sendable {
@@ -211,7 +214,9 @@ public enum PrimerSchemeImportService {
             throw PrimerSchemeImportError.writeFailed(error.localizedDescription)
         }
 
-        return PrimerSchemeImportResult(bundleURL: bundleURL)
+        // The bundle keeps the BED file as given. Primer trim and Viral Recon stage strands from the names or refuse it.
+        let notices = [PrimerSchemeResolver.strandNotice(forBEDAt: request.bedURL)].compactMap { $0 }
+        return PrimerSchemeImportResult(bundleURL: bundleURL, notices: notices)
     }
 
     public static func parseCounts(bedURL: URL) throws -> (primerCount: Int, ampliconCount: Int) {
