@@ -759,7 +759,7 @@ extension AffectedResults {
             return filteredTwoLooseFiles(envelope) ? .fastqRiboFilterLoosePair : nil
         case RecordName.extractSequence, RecordName.guiSequenceExtraction:
             return extractedFromASourceBundle(envelope) ? .sequenceExtractionBundle : nil
-        case RecordName.annotationTrackImport, RecordName.nativeBundleBuild:
+        case RecordName.annotationTrackImport, RecordName.nativeBundleBuild, RecordName.importFasta:
             return importedAGFF3OrGTFFile(envelope) ? .annotationTrackImport : nil
         default:
             // The roots of the S1 sweep and an in-place ingest merged into the record of any other root.

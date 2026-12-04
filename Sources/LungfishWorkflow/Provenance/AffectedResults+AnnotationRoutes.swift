@@ -17,12 +17,17 @@ extension AffectedResults.RecordName {
     /// The root a bundle's record takes when the caller of `NativeBundleBuilder` names none, which is `bundle create`
     /// (`NativeBundleBuilder.swift:310-311`, `BundleCreateSubcommand.swift` passes no name).
     public static let nativeBundleBuild = "NativeBundleBuilder.build"
+    /// `lungfish import fasta` (`ImportCommand+FASTA.swift:208`). Before 51b7d6a96 it built a bundle and its annotation
+    /// database with `NativeBundleBuilder` under this root and recorded the FASTA as its only input. From 51b7d6a96 to 15288
+    /// the attach of `--annotations` wrote its own root over it, and from 2e1915979 the attach joins it as a step.
+    public static let importFasta = "lungfish import fasta"
 }
 
 extension AffectedResults {
     /// The rows of the annotation S1 fixes before Preview 2026.11.17 (lane ANNOT-EXPORT and its folds, AFFECTED-WORDS-17).
     /// Preview 2026.11.16 (14223) lacks each fix, so each row ends there. Stable 2026.11.14, a patch build stamped 13927, lacks
     /// each fix too. A row names the count of the commit that brought its defect in when a ruling measured it, and nil otherwise.
+    /// Lane AFF7's GFF3 row joins them and ends at 15288, which lacks its fix.
     static let annotationRouteRows: [AffectedResultRow] = [
         // ANNOT-EXPORT names each left-out track on five routes. Of them only an extraction bundle and iVar calls are results
         // with a record. The other three write plain files (AFFECTED-WORDS-17 item 1).
@@ -54,6 +59,20 @@ extension AffectedResults {
             whatToDo: "Import the GFF3 or GTF file again with this version, which keeps every feature, then remove the "
                 + "old track.",
             fixCommit: "476f8fa47"
+        ),
+        // Lane AFF7 row A, review GXI SF1 and ruling BIO-D Q2. Up to 15288 the database joined a transcript's exons on another
+        // sequence or the other strand into its blocks, until lane GXI's ee7745972, which changes only new imports. The GFF3
+        // grouping is older than 9021bab94 (2654), so the first build is nil. An extraction record names no track or source
+        // format, and a GenBank download needs other words, so neither is a kind of this row (MOVE TO DECIDE in AFF7.md).
+        AffectedResultRow(
+            backlogID: "GFF3-EXON-CHILDREN-BY-ID-ANY-SEQID", kinds: [.annotationTrackImport], firstBuild: nil,
+            lastBuild: 15288,
+            sentence: "If this track or result came from a GFF3 or GTF file in which a transcript had exons on another "
+                + "sequence or on the other strand, as in trans-splicing, the old version joined those exons into the "
+                + "transcript, so Extract Sequence gave it wrong bases.",
+            whatToDo: "Import the GFF3 or GTF file again with this version, which builds each transcript from the exons on "
+                + "its own sequence and strand, then remove the old track and extract again.",
+            fixCommit: "ee7745972"
         ),
         // GTF-SPLICE has no row (AFFECTED-GTF-SPLICE-ROW-SHOWS-ON-NO-APP-BUNDLE, BIO-a). The fault touched a one-part
         // extraction of a GTF transcript or CDS, but no field of an extraction record names the track or its source format
@@ -121,6 +140,9 @@ extension AffectedResults {
         let inputs = envelope.files.filter { $0.role == .input && !joinedPaths.contains($0.path) }
             + envelope.steps.filter { !joined.contains($0.id) }.flatMap(\.inputs)
         if inputs.contains(where: { isAGFF3OrGTFPath($0.path) }) { return true }
+        // An `import fasta` record from before 51b7d6a96 names its annotation files only in its command (lane AFF7 row A).
+        let root = envelope.workflowName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if root == RecordName.importFasta { return envelope.argv.dropFirst().contains(where: isAGFF3OrGTFPath) }
         if case .string(let format)? = envelope.options.explicit["format"] {
             return ["gff3", "gff", "gtf"].contains(format.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
         }
