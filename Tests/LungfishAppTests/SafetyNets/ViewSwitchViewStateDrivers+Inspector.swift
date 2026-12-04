@@ -265,6 +265,8 @@ extension ViewSwitchViewStateTests {
         }
         let opened = try viewport().shownReadFilters
         XCTAssertEqual(opened, .defaults)
+        let list = try viewport().testContigTableView
+        let openedRows = list.displayedRows.map(\.contigName)
         block.minMapQ = 20
         block.onSettingsChanged?()
         XCTAssertEqual(try viewport().shownReadFilters?.minMapQ, 20, "the viewer reads the block's filter")
@@ -273,12 +275,23 @@ extension ViewSwitchViewStateTests {
         XCTAssertNotNil(try viewport().readFilterLine, "the kept filter shows its line")
         let inspector = harness.split.inspectorController!
         XCTAssertTrue(inspector.openViewDiffersFromItsStart, "a carried filter with its line enables Reset View (UX B2)")
+        // A search typed into the list after the re-show, which Reset View empties (RESET-VIEW-LEAVES-LIST-SEARCH).
+        list.setFilterText("no contig has this name")
+        let hidden = await waitUntil(budget: .lookup, pollInterval: .milliseconds(25)) { list.displayedRows.isEmpty }
+        XCTAssertTrue(hidden, "the search hides the list's rows")
 
         chooseResetView(in: harness)
         XCTAssertEqual(block.minMapQ, 0, "the block reads the open's filter")
         XCTAssertEqual(try viewport().shownReadFilters, opened, "the viewer shows the open's reads")
         XCTAssertNil(try viewport().readFilterLine, "no filter line stays")
         XCTAssertFalse(inspector.openViewDiffersFromItsStart, "Reset View disables the item")
+        let rowsBack = await waitUntil(budget: .lookup, pollInterval: .milliseconds(25)) {
+            list.displayedRows.map(\.contigName) == openedRows
+        }
+        XCTAssertTrue(rowsBack, "the mapping list shows the open's rows \(openedRows), not \(list.displayedRows.map(\.contigName))")
+        XCTAssertEqual(list.currentFilterText, "", "Reset View empties the list's search")
+        XCTAssertEqual(list.testSearchField.stringValue, "", "the search field shows no text")
+        XCTAssertFalse(list.testNoMatchesStatusVisible, "no 'no matches' line stays")
 
         // The next restore finds no read filter and no line (SWIFT SF-3).
         try await leave(for: other, in: harness, driver: driver)

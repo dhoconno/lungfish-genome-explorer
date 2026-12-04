@@ -14,6 +14,7 @@ import LungfishIO
 @testable import LungfishKit
 @testable import LungfishTaxTriageUI
 import LungfishTestSupport
+import LungfishWorkflow
 
 @MainActor
 extension ViewSwitchViewStateTests {
@@ -78,5 +79,30 @@ extension ViewSwitchViewStateTests {
             "the sample change after the second reset selects its top row"
         )
         assertNoLayoutKeyWritten()
+    }
+
+    /// The flat table offers header column filters, which are part of the view, so Reset View removes one and the open's
+    /// rows return (RESET-VIEW-LEAVES-LIST-SEARCH, lane VSR).
+    func testResetViewRemovesATaxTriageColumnFilter() async throws {
+        let driver = TaxTriageViewStateDriver()
+        let (fixture, _) = try await fixtures(for: driver)
+        let harness = try ViewSwitchWindowHarness()
+        defer { harness.close() }
+        harness.keepViews(in: loadedStore())
+        try await show(fixture, in: harness, driver: driver)
+        await driver.settle(in: harness)
+        let viewer = try XCTUnwrap(driver.viewer(in: harness))
+        let table = viewer.testBatchFlatTableView
+        func shown() -> [String] { table.displayedRows.map { "\($0.sample ?? "none") \($0.organism)" } }
+        let opened = shown()
+        table.setColumnFilter(ColumnFilter(columnId: "tt_reads", op: .greaterOrEqual, value: "1000000000"), for: "tt_reads")
+        let hidden = await waitUntil(budget: .lookup, pollInterval: .milliseconds(25)) { table.displayedRows.isEmpty }
+        XCTAssertTrue(hidden, "the column filter hides the table's rows")
+
+        chooseResetView(in: harness)
+        let back = await waitUntil(budget: .lookup, pollInterval: .milliseconds(25)) { shown() == opened }
+        XCTAssertTrue(back, "the TaxTriage table shows the open's rows \(opened), not \(shown())")
+        XCTAssertTrue(table.columnFilterSet.activeFilters.isEmpty, "Reset View removes the column filter")
+        XCTAssertFalse(table.testNoMatchesStatusVisible, "no 'no matches' line stays")
     }
 }
