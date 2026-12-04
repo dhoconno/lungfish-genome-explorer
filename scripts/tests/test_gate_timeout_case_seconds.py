@@ -4,8 +4,8 @@
 The runner starts a whole class or bundle and kills it when its bound runs out. The case that is running then may have
 started a moment before, so a note that names the case alone reads as if the case hung. The runner reads the log that
 the process writes while it waits, and it stamps each case's start line with its own clock, the one that times the
-bound. The seconds come from the case's stamp to the kill, and no figure for how long a case usually runs is kept
-(that figure is the row GATE-TIMEOUT-USUAL-SECONDS)."""
+bound. The seconds come from the case's stamp to the kill. The record also holds the seconds the case took in the newest
+green unit record that has it (`usualCases`, GATE-TIMEOUT-USUAL-SECONDS, tested in test_gate_usual_seconds.py)."""
 import sys
 import tempfile
 import unittest
