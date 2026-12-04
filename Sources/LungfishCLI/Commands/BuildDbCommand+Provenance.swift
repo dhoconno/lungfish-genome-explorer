@@ -239,7 +239,10 @@ extension BuildDbCommand {
                 events.warning("Warning: could not rebuild the Kraken 2 run provenance from classification-result.json: \(error)")
             }
         }
-        try writer.write(envelope, to: resultURL)
+        // A plain TaxTriage folder's root record that names the earlier cleanup which deleted `top/` keeps it, as the
+        // database's record does (TT-LEGACY-CLEANUP-ROW-VANISHES-ON-RECOUNT). No output of `build-db taxtriage` is a
+        // folder, so the folder branch of `recordBuildDbProvenance` never writes over such a record.
+        try writer.write(AffectedResults.carryingTheLegacyCleanup(of: existing, into: envelope), to: resultURL)
         return true
     }
 

@@ -191,11 +191,15 @@ extension AffectedResults {
     private static func rows(
         for envelope: ProvenanceEnvelope, kind: AffectedResultKind, narrowerIn folder: URL?
     ) -> [AffectedResultRow] {
-        guard let builds = builds(of: envelope) else { return [] }
+        let recordBuilds = builds(of: envelope)
+        // The row of the legacy cleanup holds the build of the run that ran it, which a rebuild's record carries
+        // (``legacyCleanupRun(in:)``), so a recount keeps the row (TT-LEGACY-CLEANUP-ROW-VANISHES-ON-RECOUNT).
+        let cleanupBuilds = legacyCleanupRun(in: envelope).map { builds(of: $0) } ?? recordBuilds
         let kinds = narrowerKinds(of: envelope, beside: kind, recordFolder: folder).union([kind])
         return rows.filter {
-            !kinds.isDisjoint(with: $0.kinds) && $0.mayHold(build: builds.lowerBound) && $0.mayHold(build: builds.upperBound)
-                && !isRuledOut($0, by: envelope)
+            guard let builds = $0.kinds == [.taxTriageLegacyCleanup] ? cleanupBuilds : recordBuilds else { return false }
+            return !kinds.isDisjoint(with: $0.kinds) && $0.mayHold(build: builds.lowerBound)
+                && $0.mayHold(build: builds.upperBound) && !isRuledOut($0, by: envelope)
         }
     }
 
@@ -240,7 +244,7 @@ extension AffectedResults {
     ) -> Set<AffectedResultKind> {
         let root = envelope.workflowName.trimmingCharacters(in: .whitespacesAndNewlines)
         var kinds: Set<AffectedResultKind> = []
-        if kind == .taxTriage, root == RecordName.buildDbTaxTriage, ranTheLegacyTaxTriageCleanup(envelope) {
+        if kind == .taxTriage, root == RecordName.buildDbTaxTriage, legacyCleanupRun(in: envelope) != nil {
             kinds.insert(.taxTriageLegacyCleanup)
         }
         if kindsWhoseRunRecordAnImportReplaced.contains(kind), isTheRecordOfAMetadataImport(envelope) {
@@ -311,7 +315,7 @@ extension AffectedResults {
     static func kindOfAnotherRoot(_ envelope: ProvenanceEnvelope) -> AffectedResultKind? {
         switch envelope.workflowName.trimmingCharacters(in: .whitespacesAndNewlines) {
         case RecordName.buildDbTaxTriage:
-            return ranTheLegacyTaxTriageCleanup(envelope) ? .taxTriageLegacyCleanup : nil
+            return legacyCleanupRun(in: envelope) != nil ? .taxTriageLegacyCleanup : nil
         case RecordName.fastqMerge:
             return envelope.steps.contains { $0.toolName == fastqMergeCountedStep } ? .fastqCountedMerge : nil
         case RecordName.fullLengthONTMHCGenotype:
