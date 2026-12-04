@@ -71,7 +71,8 @@ class UsualCaseSecondsTests(unittest.TestCase):
                 "time.sleep(60)\n")
         directory = self.root / "attempt"
         directory.mkdir()
-        record = GATE.command_record([sys.executable, "-c", hang], self.root, directory, "hang", timeout_seconds=2)
+        record = GATE.command_record([sys.executable, "-S", "-c", hang], self.root, directory, "hang",
+                                     timeout_seconds=4)
         self.assertEqual(record["intervention"], "timeout")
         self.assertEqual(list(record["runningCases"]), [CASE])
         self.assertEqual(record["usualCases"], {CASE: 12.345})
