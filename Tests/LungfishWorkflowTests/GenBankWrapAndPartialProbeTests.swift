@@ -63,6 +63,17 @@ final class GenBankWrapAndPartialProbeTests: XCTestCase {
         XCTAssertEqual(translate(cds, from: Self.circular), "*NG")
     }
 
+    /// A plus `16..5` keeps its stored order, 16..20 then 1..5 (TACCA TTTCA), and a minus join that does not wrap reads
+    /// c8..14 then c2..5 (CCCCCCC TGAA), as before the reversed-span fix.
+    func testAPlusReversedSpanAndANonWrappingMinusJoinKeepTheirReadingOrder() throws {
+        let plus = try readFeatures([("mRNA", "16..5", [])], circular: true)[0]
+        XCTAssertEqual(plus.readingOrderIntervals.map(\.start), [15, 0])
+        XCTAssertEqual(copyAsFASTA(plus, from: Self.circular), "TACCATTTCA")
+        let minus = try readFeatures([("mRNA", "complement(join(2..5,8..14))", [])], circular: true)[0]
+        XCTAssertEqual(minus.readingOrderIntervals.map(\.start), [7, 1])
+        XCTAssertEqual(copyAsFASTA(minus, from: Self.circular), "CCCCCCCTGAA")
+    }
+
     // MARK: - GENBANK-EXPORT-DROPS-PARTIAL-MARKS
 
     /// A CDS partial at its 5' end, a two-part CDS partial at both ends, a minus CDS partial at its 5' end, and an
