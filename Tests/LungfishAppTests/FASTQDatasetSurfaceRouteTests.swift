@@ -630,8 +630,12 @@ final class FASTQDatasetSurfaceRouteTests: XCTestCase {
         guard let kind = ViewSwitchKinds.all.first(where: { $0.name == name }),
               let shown = kind.outcome.components(separatedBy: " in ").first else { return false }
         let paths = SafetyNetPathRenderer(root: root)
-        return await waitUntil(budget: .lookup) {
+        let settled = await waitUntil(budget: .lookup) {
             ViewSwitchKinds.outcome(of: RoutingObserver.observe(harness.split, paths: paths, loaded: [])).hasPrefix(shown + " in ")
         }
+        // A dashboard shown from kept figures asks its reads in the background, and its quality cards read "Checking…"
+        // until the answer, so it counts as settled once that check has answered (lane X10-8R).
+        await harness.split.fastqQualityCheckTask?.value
+        return settled
     }
 }
