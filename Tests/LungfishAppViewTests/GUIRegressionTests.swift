@@ -957,6 +957,21 @@ final class OperationsPanelTests: XCTestCase {
         XCTAssertFalse(window.styleMask.contains(.nonactivatingPanel))
     }
 
+    /// OPERATIONS-PANEL-TITLE-NO-PROJECT. A project's panel names its project in its title, which the Window menu lists,
+    /// so two projects' panels read apart there (GH37 design). The panel of every row keeps the plain title.
+    @MainActor
+    func testProjectOperationsPanelTitleNamesItsProject() throws {
+        _ = NSApplication.shared
+        let controller = OperationsPanelController(
+            scope: OperationsPanelScope(projectURL: URL(fileURLWithPath: "/tmp/gh37-title/Mouse liver.lungfish")))
+        defer { controller.close() }
+        let shared = OperationsPanelController()
+        defer { shared.close() }
+
+        XCTAssertEqual(controller.window?.title, "Operations: Mouse liver")
+        XCTAssertEqual(shared.window?.title, "Operations")
+    }
+
     @MainActor
     func testOperationsPanelDisplaysLocalLogViewingActions() throws {
         _ = NSApplication.shared
