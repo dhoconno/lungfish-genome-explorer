@@ -3480,9 +3480,10 @@ features:
       design, the batch and the animals of each compared level, and a
       refusal shows in the command's own words on the Operations row. A
       pseudobulk result needs columns of at least 3 animals in each
-      compared level and one column from each animal. A bulk result needs
-      one column from each named animal in each compared level, unless
-      animal is a design column. A cancel ends the
+      compared level, and no animal may give two or more columns to one
+      compared level. A bulk result is held only to that last rule, for
+      the columns that name an animal, unless animal is a design column.
+      A cancel ends the
       command and leaves no folder and no stage.
   rnaseq.pseudobulk:
     title: Pseudobulk RNA-seq cells
