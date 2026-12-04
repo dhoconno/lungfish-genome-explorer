@@ -567,7 +567,7 @@ extension InspectorViewController {
                 // Refresh the sample section
                 self?.updateSampleSection(from: bundle)
             } catch {
-                inspectorLogger.warning("importSampleMetadata: \(error.localizedDescription)")
+                self?.presentFailure(InspectorFailureReports.importSampleMetadata(error), in: window)
             }
         }
     }

@@ -85,6 +85,8 @@ extension VariantDatabase {
     ///
     /// The file must have a header row. The first column is the sample name (must match
     /// VCF sample names in the database). Remaining columns become metadata key-value pairs.
+    /// Like a metadata edit, it waits up to 1 s for reads on other connections to end. It throws, and changes nothing,
+    /// when it cannot take the write lock or any update or the commit fails.
     ///
     /// - Parameters:
     ///   - url: URL to the metadata file
@@ -128,6 +130,18 @@ extension VariantDatabase {
         }
         guard !metadataColumns.isEmpty else { return 0 }
 
+        // Take the write lock before the first read. A BEGIN that fails leaves nothing open, so it can wait out reads
+        // on other connections. A step inside the transaction cannot, because a failed lock there rolls back the whole
+        // transaction, and holding the lock no later step needs another (SV3).
+        var beginStmt: OpaquePointer?
+        defer { sqlite3_finalize(beginStmt) }
+        guard sqlite3_prepare_v2(db, "BEGIN EXCLUSIVE", -1, &beginStmt, nil) == SQLITE_OK,
+              Self.stepWaitingOutReads(beginStmt, db: db) == SQLITE_DONE else {
+            throw VariantDatabaseError.createFailed("Failed to import sample metadata: \(Self.writeFailureText(db))")
+        }
+        var committed = false
+        defer { if !committed { sqlite3_exec(db, "ROLLBACK", nil, nil, nil) } }
+
         let sampleSourceSQL = "SELECT name, source_file FROM samples"
         var sampleSourceStmt: OpaquePointer?
         guard sqlite3_prepare_v2(db, sampleSourceSQL, -1, &sampleSourceStmt, nil) == SQLITE_OK else {
@@ -138,7 +152,9 @@ extension VariantDatabase {
         var pairLookup: [String: String] = [:]
         var canonicalSourceLookup: [String: String] = [:]
         var sampleToSources: [String: Set<String>] = [:]
-        while sqlite3_step(sampleSourceStmt) == SQLITE_ROW {
+        var sampleSourceRC = sqlite3_step(sampleSourceStmt)
+        while sampleSourceRC == SQLITE_ROW {
+            defer { sampleSourceRC = sqlite3_step(sampleSourceStmt) }
             let sampleName = sqlite3_column_text(sampleSourceStmt, 0).map { String(cString: $0) } ?? ""
             let sourceFile = sqlite3_column_text(sampleSourceStmt, 1).map { String(cString: $0) } ?? ""
             if sampleName.isEmpty { continue }
@@ -149,19 +165,19 @@ extension VariantDatabase {
             canonicalSourceLookup[pairKey] = sourceFile
             sampleToSources[normalizedSample, default: []].insert(normalizedSource)
         }
+        guard sampleSourceRC == SQLITE_DONE else {
+            throw VariantDatabaseError.createFailed("Failed to read the samples: \(Self.writeFailureText(db))")
+        }
 
-        sqlite3_exec(db, "BEGIN TRANSACTION", nil, nil, nil)
         let updateSQLByPair = "UPDATE samples SET metadata = ? WHERE name = ? AND COALESCE(source_file, '') = ?"
         let updateSQLByName = "UPDATE samples SET metadata = ? WHERE name = ?"
         var updateStmtByPair: OpaquePointer?
         var updateStmtByName: OpaquePointer?
         guard sqlite3_prepare_v2(db, updateSQLByPair, -1, &updateStmtByPair, nil) == SQLITE_OK else {
-            sqlite3_exec(db, "ROLLBACK", nil, nil, nil)
             throw VariantDatabaseError.createFailed("Failed to prepare update statement")
         }
         guard sqlite3_prepare_v2(db, updateSQLByName, -1, &updateStmtByName, nil) == SQLITE_OK else {
             sqlite3_finalize(updateStmtByPair)
-            sqlite3_exec(db, "ROLLBACK", nil, nil, nil)
             throw VariantDatabaseError.createFailed("Failed to prepare fallback update statement")
         }
         defer {
@@ -244,12 +260,17 @@ extension VariantDatabase {
                 variantDBBindText(updateStmt, 3, resolvedSourceForUpdate)
             }
 
-            if sqlite3_step(updateStmt) == SQLITE_DONE {
-                updatedCount += 1
+            guard sqlite3_step(updateStmt) == SQLITE_DONE else {
+                throw VariantDatabaseError.createFailed(
+                    "Failed to import sample metadata for '\(resolvedSampleName)': \(Self.writeFailureText(db))")
             }
+            updatedCount += 1
         }
 
-        sqlite3_exec(db, "COMMIT", nil, nil, nil)
+        guard sqlite3_exec(db, "COMMIT", nil, nil, nil) == SQLITE_OK else {
+            throw VariantDatabaseError.createFailed("Failed to import sample metadata: \(Self.writeFailureText(db))")
+        }
+        committed = true
         if skippedAmbiguousCount > 0 {
             variantDBLogger.info("importSampleMetadata: Skipped \(skippedAmbiguousCount) ambiguous rows missing source_file")
         }
