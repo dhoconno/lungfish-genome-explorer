@@ -171,6 +171,60 @@ final class ReferenceBundleAnnotationImportServiceTests: XCTestCase {
         XCTAssertTrue(importStep.outputs.contains { $0.path == dbURL.path })
     }
 
+    /// ANNOT-JOIN-SOURCE-STEPS-WRONG-BUILD (backlog zero lane W3B-4). A GFF3 whose own record names the build that made it
+    /// attaches to a bundle whose record names another build. The GFF3's steps join the bundle's record, and a reader gives a
+    /// step that names no build the root's, so each of them must name the GFF3's build.
+    func testTheGFF3sOwnStepsNameTheBuildThatMadeTheGFF3NotTheBundles() async throws {
+        let gffBuild = "Lungfish 2026.11.10 (13603)"
+        let bundleBuild = "Lungfish 2026.11.16 (14223)"
+        let bundleURL = try makeBundle(named: "Joined")
+        var standing = ProvenanceEnvelope.fixture()
+        standing.runtimeIdentity = ProvenanceRuntimeIdentity(appVersion: bundleBuild)
+        try ProvenanceWriter().write(standing, to: bundleURL)
+        let gffURL = tempRoot.appendingPathComponent("genes.gff3")
+        try "##gff-version 3\nchr1\tRefSeq\tgene\t2\t8\t.\t+\t.\tID=geneA;Name=Gene A\n"
+            .write(to: gffURL, atomically: true, encoding: .utf8)
+        let startedAt = Date(timeIntervalSince1970: 1_000)
+        let completedAt = startedAt.addingTimeInterval(1)
+        let gffStep = try ProvenanceStep(
+            toolName: "lungfish-cli annotation export",
+            toolVersion: "test",
+            argv: ["lungfish-cli", "test-export", gffURL.path],
+            inputs: [],
+            outputs: [ProvenanceFileDescriptor.file(url: gffURL, format: .gff3, role: .output)],
+            exitStatus: 0,
+            wallTimeSeconds: 1,
+            startedAt: startedAt,
+            completedAt: completedAt
+        )
+        XCTAssertNil(gffStep.runtimeIdentity, "the GFF3's step names no build, so its record's build is its own")
+        let gffRecord = try ProvenanceRunBuilder(
+            workflowName: "CLI GFF3 export",
+            workflowVersion: "test",
+            toolName: "lungfish-cli annotation export",
+            toolVersion: "test"
+        )
+        .argv(["lungfish-cli", "test-export", gffURL.path])
+        .options(explicit: ["format": .string("gff3")], defaults: [:], resolved: ["format": .string("gff3")])
+        .runtime(ProvenanceRuntimeIdentity(appVersion: gffBuild))
+        .step(gffStep)
+        .complete(exitStatus: 0, startedAt: startedAt, endedAt: completedAt)
+        try ProvenanceWriter(signingProvider: nil).write(gffRecord, toSidecar: ProvenanceRecorder.fileSidecarURL(for: gffURL))
+
+        _ = try await ReferenceBundleAnnotationImportService(
+            toolName: LungfishAppIdentity.recordedToolName, toolKind: LungfishAppIdentity.recordedToolKind
+        ).attachAnnotationTrack(sourceURL: gffURL, bundleURL: bundleURL, trackID: "genes")
+
+        let record = try XCTUnwrap(ProvenanceEnvelopeReader.load(from: bundleURL))
+        XCTAssertEqual(record.runtimeIdentity.appVersion, bundleBuild, "the bundle's record keeps its root and its build")
+        let gffSteps = record.steps.filter { $0.toolName == "lungfish-cli annotation export" }
+        XCTAssertEqual(gffSteps.count, 1, "the GFF3's step joins the bundle's record")
+        XCTAssertEqual(
+            gffSteps.first?.runtimeIdentity?.appVersion, gffBuild,
+            "the GFF3's step names the build that made the GFF3, not the bundle's"
+        )
+    }
+
     func testAttachesCustomGFFTypeAndWritesProvenance() async throws {
         let bundleURL = try makeBundle(named: "M1")
         let gffURL = tempRoot.appendingPathComponent("custom_feature.gff3")
