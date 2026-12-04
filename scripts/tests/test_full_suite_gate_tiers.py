@@ -132,6 +132,7 @@ class FullSuiteGateTierTests(unittest.TestCase):
             "LungfishWorkflowTests.ONTBarcodeDemuxGenotypingPipelineTests/testFailingSortTerminatesOutputProducingMinimap2",
             "LungfishAppViewTests.TaxonomyLayoutPreferenceTests/testTaxonomyViewUsesEnumLayoutPreferenceForStackedMode",
             "LungfishAppTests.EsVirituViewControllerBatchModeTests/testLayoutPreferenceStacksDetectionTableAboveDetail",
+            "LungfishRNASeqUITests.RNASeqBulkCopyTests/testCopyOnTheQualityTabPutsTheSelectedSampleOnThePasteboard",
         ]
         for case in cases:
             with self.subTest(case=case):
