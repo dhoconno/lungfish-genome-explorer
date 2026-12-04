@@ -269,8 +269,17 @@ extension MainSplitViewController {
     /// (Phase 2.6, lane B3). An entry holds while the payload file, or the target of its link, is unchanged.
     private static var sessionFASTQStatistics: [String: (stamp: String, statistics: FASTQDatasetStatistics)] = [:]
 
+    /// Whether the reads at a dataset's source carry placeholder scores (`FASTQQualityScoreOrigin`). It reads the first
+    /// records of every file of a bundle, and each `.fastq.gz` file starts a gzip child, so a test replaces it to see
+    /// which actor asks it (FLUIDIGM-UNLINKED-MULTIFILE-PRIMARY, lane X10-8R).
+    static var fastqPlaceholderScoreCheck: @Sendable (URL) -> Bool = {
+        FASTQQualityScoreOrigin.readsCarryPlaceholderScores(fastqURL: $0)
+    }
+
     /// Shows the FASTQ dashboard for `sourceURL` from cached statistics, or computes them in one pass and keeps them in memory.
-    func loadFASTQDatasetInBackground(sourceURL: URL) {
+    /// - Returns: the background task the selection started, if any, so a test can wait for its answer.
+    @discardableResult
+    func loadFASTQDatasetInBackground(sourceURL: URL) -> Task<Void, Never>? {
         let standardizedSourceURL = sourceURL.standardizedFileURL
         let fastqURL = FASTQBundle.resolvePrimaryFASTQURL(for: standardizedSourceURL)?.standardizedFileURL
         let resolvedFASTQURLs: [URL]? = FASTQBundle.isBundleURL(standardizedSourceURL)
@@ -287,7 +296,7 @@ extension MainSplitViewController {
 
         guard let viewerController = self.viewerController else {
             mainSplitLogger.warning("loadFASTQDatasetInBackground: Viewer controller not available")
-            return
+            return nil
         }
 
         // Cancel any previous FASTQ work before starting a new request, and take down the spinner of a count it cancels.
@@ -311,11 +320,12 @@ extension MainSplitViewController {
                 viewerController: viewerController,
                 isCurrentRequest: isCurrentRequest
             )
-            return
+            return nil
         }
 
         guard let fastqURL, let resolvedFASTQURLs, !resolvedFASTQURLs.isEmpty else {
-            return showMissingFASTQPayload(standardizedSourceURL, viewerController: viewerController)
+            showMissingFASTQPayload(standardizedSourceURL, viewerController: viewerController)
+            return nil
         }
 
         // Check for cached metadata. ONT imports also have a demux manifest
@@ -343,7 +353,7 @@ extension MainSplitViewController {
         if let cachedStats = cachedStatisticsMeta?.computedStatistics.flatMap({ $0.isMeasured ? $0 : nil }) ?? sessionStatistics {
             mainSplitLogger.info("loadFASTQDatasetInBackground: Using cached statistics (\(cachedStats.readCount) reads)")
             let opened = viewerController.displayFASTQDataset(
-                statistics: FASTQStatisticsDisplayRules.statisticsToShow(cachedStats, readsAt: standardizedSourceURL),
+                statistics: Self.fastqPlaceholderScoreCheck(standardizedSourceURL) ? cachedStats.withoutQualities : cachedStats,
                 records: [],
                 fastqURL: fastqURL,
                 sraRunInfo: displayMeta?.sraRunInfo,
@@ -353,7 +363,7 @@ extension MainSplitViewController {
                 fastqDerivativeManifest: derivedManifest
             )
             if !opened { inspectorController.clearSelection() }
-            return
+            return nil
         }
 
         inspectorController.clearSelection()
@@ -392,7 +402,7 @@ extension MainSplitViewController {
                         self.fastqLoadTask = nil
                         viewerController.hideProgress()
                         viewerController.displayFASTQDataset(
-                            statistics: FASTQStatisticsDisplayRules.statisticsToShow(statistics, readsAt: standardizedSourceURL),
+                            statistics: Self.fastqPlaceholderScoreCheck(standardizedSourceURL) ? statistics.withoutQualities : statistics,
                             records: [],
                             fastqURL: fastqURL,
                             sraRunInfo: sraRunInfo,
@@ -423,6 +433,7 @@ extension MainSplitViewController {
                 }
             }
         }
+        return fastqLoadTask
     }
 
     func runFASTQOperationLaunchRequest(
