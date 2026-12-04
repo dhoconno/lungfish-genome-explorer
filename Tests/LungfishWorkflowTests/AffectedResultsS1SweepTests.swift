@@ -13,7 +13,8 @@ final class AffectedResultsS1SweepTests: XCTestCase {
     /// The narrower TaxTriage kind of a result whose record ran the legacy cleanup of `lungfish build-db taxtriage`.
     private static let legacyCleanup = "taxTriageLegacyCleanup"
 
-    /// Each row, its kinds by raw value and the landed hash of the last code commit of its source lane.
+    /// Each row, its kinds by raw value and the landed hash of the commit that fixed it, else of the last code commit of its
+    /// source lane.
     private static let expected: [(id: String, kinds: [String], fix: String)] = [
         // TT-m1, with TT-m1b and the folds of its BIO review. 7e76f495e is the last of its commits that changes code.
         ("TT-LEGACY-CLEANUP-REMOVES-TOP", [legacyCleanup], "7e76f495e"),
@@ -25,16 +26,17 @@ final class AffectedResultsS1SweepTests: XCTestCase {
         ("BLAST-NAME-PHRASE-LEAK", ["naoMgs", "esViritu", "taxTriage", "nvd", "kraken2"], "973125c78"),
         // Lane AFFECTED-S1 m2. DEMUX, with the folds of its BIO review: 3a78e2507 (DEMUX-BIO B1) is its last code commit.
         ("DEMUXPLAN-LIMITS-S3-GROUP", [planRun], "3a78e2507"),
-        // QUALITY: f61cae192 and 38b4b5ebe fix the row, and c9e13ce99 (item 3) is the lane's last commit.
-        ("DERIVED-STATS-PRESTORAGE", ["fastqTrim"], "c9e13ce99"),
-        // MERGE-UNCOUNTED: be15a4fdc stops the count, and e7a35023c (MERGE-BIO SF1) is its last code commit.
-        ("MERGE-COUNTED-INVENTED-Q", [countedMerge], "e7a35023c"),
+        // QUALITY: f61cae192 (item 1) stores the stored file's statistics and fixes the row (AFFECTED-FIXCOMMIT-IS-LANE-LAST),
+        // where c9e13ce99 (item 3, Fluidigm) is the lane's last commit.
+        ("DERIVED-STATS-PRESTORAGE", ["fastqTrim"], "f61cae192"),
+        // MERGE-UNCOUNTED: be15a4fdc stops the count and fixes the row, where e7a35023c (MERGE-BIO SF1) is its last commit.
+        ("MERGE-COUNTED-INVENTED-Q", [countedMerge], "be15a4fdc"),
         // RECORDS: d9939b95f and 2e44adecd fix the rows, and cc18a4e12 (RECORDS-BIO SF2) is its last code commit.
         ("TWELVES-IMPORT-REPLACES-RUN-RECORD", [twelveSReplaced], "cc18a4e12"),
         ("RECORDS-AFFECTED-OTHER-RESULT-TYPES", [runRecordReplaced], "cc18a4e12"),
         ("PAIRING-RECORD-LOST", [extractionDropped], "cc18a4e12"),
-        // CKPT-DEPTH: 0019e8379 fixes the row, and 4a76bce42 (CKPT-DEPTH-BIO SF2) is its last code commit.
-        ("TTL-ONT-CHECKPOINT-REUSE", [checkpointReuse], "4a76bce42"),
+        // CKPT-DEPTH: 0019e8379 fixes the row, where 4a76bce42 (CKPT-DEPTH-BIO SF2, the depth tests) is its last commit.
+        ("TTL-ONT-CHECKPOINT-REUSE", [checkpointReuse], "0019e8379"),
     ]
 
     /// The kinds of lane m2 by raw value, none of which exists at its base.
