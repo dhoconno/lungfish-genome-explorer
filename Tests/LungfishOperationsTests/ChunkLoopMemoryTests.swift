@@ -55,10 +55,10 @@ final class ChunkLoopMemoryTests: XCTestCase {
         let bytes = block.count * Self.blocks
         XCTAssertEqual((try FileManager.default.attributesOfItem(atPath: merged.path)[.size] as? Int) ?? 0, bytes)
         let loop = "FASTQBundleMergeService.appendFile (FASTQBundleMergeService+Join.swift:26)"
-        print("ChunkLoopMemoryTests \(loop): footprint rise \(rise) B over an input of \(bytes) B")
+        print("ChunkLoopMemoryTests \(loop): held \(rise) B over an input of \(bytes) B")
         XCTAssertLessThanOrEqual(
             rise, Self.allowedRise,
-            "\(loop) raised the footprint by \(rise) B over an input of \(bytes) B, over the \(Self.allowedRise) B "
+            "\(loop) held \(rise) B (the larger of the footprint rise and the live malloc bytes) over an input of \(bytes) B, over the \(Self.allowedRise) B "
                 + "that a chunk in hand allows, so it kept its chunks"
         )
     }
@@ -129,10 +129,10 @@ final class ChunkLoopMemoryTests: XCTestCase {
     }
 
     private func assertKeepsNoChunk(_ loop: String, input: Int, rise: UInt64, file: StaticString = #filePath, line: UInt = #line) {
-        print("ChunkLoopMemoryTests \(loop): footprint rise \(rise) B over an input of \(input) B")
+        print("ChunkLoopMemoryTests \(loop): held \(rise) B over an input of \(input) B")
         XCTAssertLessThanOrEqual(
             rise, Self.allowedRise,
-            "\(loop) raised the footprint by \(rise) B over an input of \(input) B, over the \(Self.allowedRise) B "
+            "\(loop) held \(rise) B (the larger of the footprint rise and the live malloc bytes) over an input of \(input) B, over the \(Self.allowedRise) B "
                 + "that a chunk in hand allows, so it kept its chunks",
             file: file, line: line
         )

@@ -363,10 +363,10 @@ final class ChunkLoopMemoryTests: XCTestCase {
     }
 
     private func assertKeepsNoChunk(_ loop: String, input: Int, rise: UInt64, limit: UInt64 = ChunkLoopMemoryTests.allowedRise, file: StaticString = #filePath, line: UInt = #line) {
-        print("ChunkLoopMemoryTests \(loop): footprint rise \(rise) B over an input of \(input) B")
+        print("ChunkLoopMemoryTests \(loop): held \(rise) B over an input of \(input) B")
         XCTAssertLessThanOrEqual(
             rise, limit,
-            "\(loop) raised the footprint by \(rise) B over an input of \(input) B, over the \(limit) B "
+            "\(loop) held \(rise) B (the larger of the footprint rise and the live malloc bytes) over an input of \(input) B, over the \(limit) B "
                 + "that a chunk in hand allows, so it kept its chunks",
             file: file, line: line
         )

@@ -79,10 +79,10 @@ final class ChunkLoopMemoryTests: XCTestCase {
         XCTAssertNil(names[1], "the absent taxon stays absent")
         // One 4 MiB pass holds about 26 MB of text and lines, a bounded working set: 26.4 MB at 48 MiB and 27.7 MB at 96 MiB.
         // A loop that kept its chunks would hold 0.7 to 1.0 times the input, over 70 MB here, so 64 MB still catches it.
-        print("ChunkLoopMemoryTests TaxonomyNameResolver.resolveFromFile (TaxonomyNameResolver.swift:93): footprint rise \(rise) B over an input of \(written.bytes) B")
+        print("ChunkLoopMemoryTests TaxonomyNameResolver.resolveFromFile (TaxonomyNameResolver.swift:93): held \(rise) B over an input of \(written.bytes) B")
         XCTAssertLessThanOrEqual(
             rise, 64_000_000,
-            "TaxonomyNameResolver.resolveFromFile raised the footprint by \(rise) B over an input of \(written.bytes) B, over the 64000000 B "
+            "TaxonomyNameResolver.resolveFromFile held \(rise) B (the larger of the footprint rise and the live malloc bytes) over an input of \(written.bytes) B, over the 64000000 B "
                 + "that one pass of the names scan allows, so it kept its chunks"
         )
     }
@@ -197,7 +197,7 @@ final class ChunkLoopMemoryTests: XCTestCase {
 
         let summary = try NaoMgsDatabase(at: database).fetchTaxonSummaryRows()
         XCTAssertFalse(summary.isEmpty, "the import stored the hits")
-        print("ChunkLoopMemoryTests NaoMgsDatabase.createStreaming (NaoMgsDatabase+Create.swift:506): footprint rise \(rise) B over an input of \(written) B")
+        print("ChunkLoopMemoryTests NaoMgsDatabase.createStreaming (NaoMgsDatabase+Create.swift:506): live bytes rise \(rise) B over an input of \(written) B")
         XCTAssertLessThanOrEqual(
             rise, 40_000_000,
             "NaoMgsDatabase.createStreaming kept \(rise) B live over an input of \(written) B, over the 40000000 B that one pass of the "
@@ -327,10 +327,10 @@ final class ChunkLoopMemoryTests: XCTestCase {
     }
 
     private func assertKeepsNoChunk(_ loop: String, input: Int, rise: UInt64, file: StaticString = #filePath, line: UInt = #line) {
-        print("ChunkLoopMemoryTests \(loop): footprint rise \(rise) B over an input of \(input) B")
+        print("ChunkLoopMemoryTests \(loop): held \(rise) B over an input of \(input) B")
         XCTAssertLessThanOrEqual(
             rise, Self.allowedRise,
-            "\(loop) raised the footprint by \(rise) B over an input of \(input) B, over the \(Self.allowedRise) B "
+            "\(loop) held \(rise) B (the larger of the footprint rise and the live malloc bytes) over an input of \(input) B, over the \(Self.allowedRise) B "
                 + "that a chunk in hand allows, so it kept its chunks",
             file: file, line: line
         )
