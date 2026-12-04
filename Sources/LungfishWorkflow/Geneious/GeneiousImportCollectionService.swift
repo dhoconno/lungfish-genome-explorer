@@ -244,6 +244,16 @@ public struct GeneiousImportCollectionService: Sendable {
             processedItems.append(item.copy(lgeDestination: destination))
         }
 
+        // GENEIOUS-PARTIAL-IMPORT-NO-DROPPED-KINDS. The app passes no flags, so a Geneious document that is not decoded,
+        // not a reference and not kept gets no destination. One warning names each such kind with a count, so the
+        // Operations row ends Completed with Warnings. Sidecars never count.
+        let droppedClasses = processedItems
+            .filter { $0.kind != .geneiousSidecar && $0.lgeDestination == nil }
+            .compactMap(\.geneiousDocumentClass)
+        if let droppedWarning = Self.droppedDocumentsWarning(documentClasses: droppedClasses) {
+            warnings.append(droppedWarning)
+        }
+
         let inventory = GeneiousImportInventory(
             sourceURL: scannedInventory.sourceURL,
             sourceKind: scannedInventory.sourceKind,
@@ -621,6 +631,19 @@ public struct GeneiousImportCollectionService: Sendable {
         let them = count == 1 ? "it" : "them"
         return "\(counted) not imported because the file stores \(them) inline, a layout Lungfish cannot read yet. "
             + "Export \(them) from Geneious as GenBank and import that file."
+    }
+
+    /// The warning for the Geneious documents an import did not decode, import or keep, each kind named by the last
+    /// segment of its class with a count, or nil when there are none.
+    private static func droppedDocumentsWarning(documentClasses: [String]) -> String? {
+        guard !documentClasses.isEmpty else { return nil }
+        let kinds = documentClasses.map { String($0.split(separator: ".").last ?? Substring($0)) }
+        let counts = Dictionary(grouping: kinds, by: { $0 }).mapValues(\.count)
+        let named = counts.keys.sorted().map { "\($0) (\(counts[$0] ?? 0))" }.joined(separator: ", ")
+        let counted = documentClasses.count == 1 ? "1 Geneious document" : "\(documentClasses.count) Geneious documents"
+        return "Lungfish did not import \(counted) in this export, of these kinds: \(named). "
+            + "Export them from Geneious in another format, such as FASTA for an alignment or Newick for a tree, "
+            + "and import that file."
     }
 
     private func warning(forPreservedItem item: GeneiousImportItem) -> String {
