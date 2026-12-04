@@ -7,7 +7,7 @@ import LungfishCore
 @testable import LungfishWorkflow
 
 /// Lane AFF7 row A (review GXI SF1, ruling BIO-D Q2), GFF3-EXON-CHILDREN-BY-ID-ANY-SEQID. Up to 15288 the annotation database
-/// joined a transcript's exons on another sequence or the other strand into its blocks, and the fix (lane GXI's ee7745972)
+/// joined a transcript's exons on another sequence or the other strand into its blocks, and the fix (lane GXI's ef7fe8357)
 /// changes only new imports. The row shows on the record of an annotation import that read a GFF3 or GTF file, which is the
 /// root of `import fasta --annotations` from 51b7d6a96 to 15288 too, and on an `import fasta` record from before 51b7d6a96,
 /// whose recorded inputs are the FASTA only, when its command names a GFF3 or GTF file.
@@ -38,9 +38,9 @@ final class AffectedResultsGFF3ExonsElsewhereTests: XCTestCase {
         let row = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == rowID }, rowID)
         XCTAssertEqual(row.kinds, [.annotationTrackImport], "an extraction record names no track or source format")
         XCTAssertNil(row.firstBuild, "the GFF3 grouping is older than 9021bab94 (2654) and was not traced past it")
-        XCTAssertEqual(row.lastBuild, 15288, "Preview 2026.11.23 lacks ee7745972")
-        XCTAssertEqual(row.fixCommit, "ee7745972", "lane GXI's fix")
-        XCTAssertEqual(AffectedResults.fixCommitBuilds["ee7745972"], 17142)
+        XCTAssertEqual(row.lastBuild, 15288, "Preview 2026.11.23 lacks ef7fe8357")
+        XCTAssertEqual(row.fixCommit, "ef7fe8357", "lane GXI's fix")
+        XCTAssertEqual(AffectedResults.fixCommitBuilds["ef7fe8357"], 17236)
         XCTAssertEqual(row.sentence, "If this track or result came from a GFF3 or GTF file in which a transcript had exons on "
             + "another sequence or on the other strand, as in trans-splicing, the old version joined those exons into the "
             + "transcript, so Extract Sequence gave it wrong bases.")

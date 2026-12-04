@@ -39,9 +39,9 @@ final class AffectedResultsNewBundlePartsTests: XCTestCase {
         let row = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == rowID }, rowID)
         XCTAssertEqual(row.kinds.map(\.rawValue), ["sequenceExtractionNewBundleParts"])
         XCTAssertEqual(row.firstBuild, 9104, "3194c5a07 brought in the parts and the one --strand the app passes")
-        XCTAssertEqual(row.lastBuild, 15288, "Preview 2026.11.23 lacks 729b6fa63")
-        XCTAssertEqual(row.fixCommit, "729b6fa63", "lane EMS, N1")
-        XCTAssertEqual(AffectedResults.fixCommitBuilds["729b6fa63"], 17146)
+        XCTAssertEqual(row.lastBuild, 15288, "Preview 2026.11.23 lacks dec0c1e22")
+        XCTAssertEqual(row.fixCommit, "dec0c1e22", "lane EMS, N1")
+        XCTAssertEqual(AffectedResults.fixCommitBuilds["dec0c1e22"], 17244)
         XCTAssertEqual(row.sentence, "If this bundle came from New Bundle on a feature whose parts lie on both strands, the "
             + "version that made it put every part on one strand, so some parts hold the wrong bases.")
         XCTAssertEqual(row.whatToDo, "Make the bundle again with this version, which refuses such a feature, and extract each "

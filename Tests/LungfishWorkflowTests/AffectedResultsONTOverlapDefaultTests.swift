@@ -38,9 +38,9 @@ final class AffectedResultsONTOverlapDefaultTests: XCTestCase {
         let row = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == rowID }, rowID)
         XCTAssertEqual(row.kinds.map(\.rawValue), ["fastqDemultiplexONTOverlapThree"])
         XCTAssertEqual(row.firstBuild, 354, "4de448dfa set the default of 3")
-        XCTAssertEqual(row.lastBuild, 15288, "Preview 2026.11.23 lacks 8df5d5e77")
-        XCTAssertEqual(row.fixCommit, "8df5d5e77", "lane W3C-2 row 1")
-        XCTAssertEqual(AffectedResults.fixCommitBuilds["8df5d5e77"], 17142)
+        XCTAssertEqual(row.lastBuild, 15288, "Preview 2026.11.23 lacks ea7c7a893")
+        XCTAssertEqual(row.fixCommit, "ea7c7a893", "lane W3C-2 row 1")
+        XCTAssertEqual(AffectedResults.fixCommitBuilds["ea7c7a893"], 17271)
         XCTAssertEqual(row.sentence, "If this run used an ONT kit and did not set Min Overlap, the version that ran it searched "
             + "barcodes at an overlap of 3 bases, so reads with a chance 3-base match could be put in a sample, most often into the kit's first "
             + "barcode.")

@@ -40,9 +40,9 @@ final class AffectedResultsOutOfOrderFlanksTests: XCTestCase {
         let row = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == rowID }, rowID)
         XCTAssertEqual(row.kinds.map(\.rawValue), ["sequenceExtractionOutOfOrderFlanks"])
         XCTAssertEqual(row.firstBuild, 121, "bb4d1bba8, which brought the box and its flanks in, as row B")
-        XCTAssertEqual(row.lastBuild, 15288, "Preview 2026.11.23 lacks 5407f1818")
-        XCTAssertEqual(row.fixCommit, "5407f1818", "lane EMS, N2")
-        XCTAssertEqual(AffectedResults.fixCommitBuilds["5407f1818"], 17148)
+        XCTAssertEqual(row.lastBuild, 15288, "Preview 2026.11.23 lacks ae578972c")
+        XCTAssertEqual(row.fixCommit, "ae578972c", "lane EMS, N2")
+        XCTAssertEqual(AffectedResults.fixCommitBuilds["ae578972c"], 17246)
         XCTAssertEqual(row.sentence, "If this bundle holds a feature whose parts go back along its strand, taken with a 5' or 3' "
             + "flank, the version that made it took the flank from the edge of the box around all the parts, not from the "
             + "feature's own end, so the flank bases could be wrong.")

@@ -57,9 +57,9 @@ final class AffectedResultsPlanStaleThreePrimeCellTests: XCTestCase {
         let row = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == rowID }, rowID)
         XCTAssertEqual(row.kinds.map(\.rawValue), ["fastqDemultiplexPlanStaleThreePrimeCell"])
         XCTAssertEqual(row.firstBuild, 14503, "8f60dd82c carried the typed cell into the run")
-        XCTAssertEqual(row.lastBuild, 15288, "Preview 2026.11.23 lacks ded90dc22")
-        XCTAssertEqual(row.fixCommit, "ded90dc22", "lane W3B-3's fix")
-        XCTAssertEqual(AffectedResults.fixCommitBuilds["ded90dc22"], 17223)
+        XCTAssertEqual(row.lastBuild, 15288, "Preview 2026.11.23 lacks 2bd87c23f")
+        XCTAssertEqual(row.fixCommit, "2bd87c23f", "lane W3B-3's fix")
+        XCTAssertEqual(AffectedResults.fixCommitBuilds["2bd87c23f"], 17261)
         XCTAssertEqual(row.sentence, "If a barcode of this run with no second index kept another barcode's first index in its "
             + "3' cell, the version that ran it searched that sample on a pair of indexes almost no read carries, so the sample "
             + "can hold almost none of its reads.")

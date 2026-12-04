@@ -331,7 +331,7 @@ extension AffectedResults {
             fixCommit: "1199cbc64"
         ),
         // Lane AFF7 row B, lane EMS row 1 (ruling BIO-D Q3, narrowed by review EMS section 6). From bb4d1bba8 (121) a feature
-        // whose parts lie on both strands took its flanks at the edges of its box, until lane EMS's 363f0d10b. The record names
+        // whose parts lie on both strands took its flanks at the edges of its box, until lane EMS's d7489ea65. The record names
         // no part's strand, so the kind holds a flanked feature of several parts (``tookAFlankOnAFeatureOfSeveralParts(_:)``).
         AffectedResultRow(
             backlogID: "EXTRACT-MIXED-STRAND-FLANKS-PLUS", kinds: [.sequenceExtractionMixedStrandFlanks], firstBuild: 121,
@@ -340,11 +340,11 @@ extension AffectedResults {
                 + "that made it could add flank bases from the wrong side or leave them out with no warning.",
             whatToDo: "Extract the feature again with this version, with both flanks set to 0, or extract each part on its own "
                 + "with its flanks.",
-            fixCommit: "363f0d10b"
+            fixCommit: "d7489ea65"
         ),
         // Lane AFF7 row C, lane W3B-3 (ruling BIO-D Q5, matcher and what-to-do from review W3B-3). From 8f60dd82c (14503) a
         // plan wrote a barcode with no second index with another barcode's first index kept in its 3' cell, until lane W3B-3's
-        // ded90dc22. The record shows it only when that barcode was a sample of the plan too
+        // 2bd87c23f. The record shows it only when that barcode was a sample of the plan too
         // (``aPlanRowsSecondIndexIsAnotherRowsFirst(_:recordFolder:)``). The common case is a known issue of the notes.
         AffectedResultRow(
             backlogID: "DEMUX-NO-I5-STALE-3PRIME-CELL-OTHER-FIRST-INDEX", kinds: [.fastqDemultiplexPlanStaleThreePrimeCell],
@@ -355,10 +355,10 @@ extension AffectedResults {
             whatToDo: "If so, type the second index that sample's reads carry in that cell, or give the barcode that second index "
                 + "in the kit, then run Demultiplex Barcodes again with this version and redo what was made from that sample's "
                 + "files.",
-            fixCommit: "ded90dc22"
+            fixCommit: "2bd87c23f"
         ),
         // Lane AFF7 row D, lane W3C-2 row 1 (ruling BIO-D Q6, kind narrowed and words from review W3C-2). From 4de448dfa (354)
-        // `fastq demultiplex` with no `--overlap` searched every kit at 3, until lane W3C-2's 8df5d5e77 moved ONT kits other
+        // `fastq demultiplex` with no `--overlap` searched every kit at 3, until lane W3C-2's ea7c7a893 moved ONT kits other
         // than Fluidigm Access Array to the platform's overlap. The `overlap` option names the overlap that ran
         // (``searchedAnONTKitAtTheOverlapOf3(_:recordFolder:)``).
         AffectedResultRow(
@@ -369,11 +369,11 @@ extension AffectedResults {
                 + "first barcode.",
             whatToDo: "If so, run Demultiplex Barcodes again with this version, which searches at the kit's own overlap, and redo "
                 + "what was made from its sample files.",
-            fixCommit: "8df5d5e77"
+            fixCommit: "ea7c7a893"
         ),
         // Lane AFF7 row E, review EMS N2 (`meeting/DECISION-N.md`). From bb4d1bba8 (121), as row B, a one-strand feature whose
         // parts go back along its strand, joined and flanked, took its flanks at the edges of its box, until lane EMS's
-        // 5407f1818. The command keeps the stored part order (``tookAFlankOnAFeatureWhosePartsGoBack(_:)``).
+        // ae578972c. The command keeps the stored part order (``tookAFlankOnAFeatureWhosePartsGoBack(_:)``).
         AffectedResultRow(
             backlogID: "EXTRACT-OUT-OF-ORDER-FLANKS-BOX", kinds: [.sequenceExtractionOutOfOrderFlanks], firstBuild: 121,
             lastBuild: 15288,
@@ -382,11 +382,11 @@ extension AffectedResults {
                 + "own end, so the flank bases could be wrong.",
             whatToDo: "Extract the feature again with this version, which refuses flanks on such a feature, so set both flanks "
                 + "to 0 or extract each part on its own with its flanks.",
-            fixCommit: "5407f1818"
+            fixCommit: "ae578972c"
         ),
         // Lane AFF7 row F, review EMS N1 (`meeting/DECISION-N.md`). From 3194c5a07 (9104) the app's New Bundle passed a
         // feature's parts with one `--strand`, so a feature whose parts lie on both strands came back on one strand, until lane
-        // EMS's 729b6fa63. The record names no part's strand (``madeANewBundleOfAFeatureOfSeveralParts(_:)``), so "If".
+        // EMS's dec0c1e22. The record names no part's strand (``madeANewBundleOfAFeatureOfSeveralParts(_:)``), so "If".
         AffectedResultRow(
             backlogID: "NEW-BUNDLE-MIXED-STRAND-PARTS-ONE-STRAND", kinds: [.sequenceExtractionNewBundleParts],
             firstBuild: 9104, lastBuild: 15288,
@@ -394,7 +394,7 @@ extension AffectedResults {
                 + "it put every part on one strand, so some parts hold the wrong bases.",
             whatToDo: "Make the bundle again with this version, which refuses such a feature, and extract each part on its own "
                 + "instead.",
-            fixCommit: "729b6fa63"
+            fixCommit: "dec0c1e22"
         ),
     ]
 

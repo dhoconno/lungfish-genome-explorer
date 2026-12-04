@@ -61,7 +61,7 @@ extension AffectedResults {
             fixCommit: "476f8fa47"
         ),
         // Lane AFF7 row A, review GXI SF1 and ruling BIO-D Q2. Up to 15288 the database joined a transcript's exons on another
-        // sequence or the other strand into its blocks, until lane GXI's ee7745972, which changes only new imports. The GFF3
+        // sequence or the other strand into its blocks, until lane GXI's ef7fe8357, which changes only new imports. The GFF3
         // grouping is older than 9021bab94 (2654), so the first build is nil. An extraction record names no track or source
         // format, and a GenBank download needs other words, so neither is a kind of this row (MOVE TO DECIDE in AFF7.md).
         AffectedResultRow(
@@ -72,7 +72,7 @@ extension AffectedResults {
                 + "transcript, so Extract Sequence gave it wrong bases.",
             whatToDo: "Import the GFF3 or GTF file again with this version, which builds each transcript from the exons on "
                 + "its own sequence and strand, then remove the old track and extract again.",
-            fixCommit: "ee7745972"
+            fixCommit: "ef7fe8357"
         ),
         // GTF-SPLICE has no row (AFFECTED-GTF-SPLICE-ROW-SHOWS-ON-NO-APP-BUNDLE, BIO-a). The fault touched a one-part
         // extraction of a GTF transcript or CDS, but no field of an extraction record names the track or its source format

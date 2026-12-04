@@ -41,9 +41,9 @@ final class AffectedResultsMixedStrandFlanksTests: XCTestCase {
         let row = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == rowID }, rowID)
         XCTAssertEqual(row.kinds.map(\.rawValue), ["sequenceExtractionMixedStrandFlanks"])
         XCTAssertEqual(row.firstBuild, 121, "bb4d1bba8, which brought the box and its flanks in")
-        XCTAssertEqual(row.lastBuild, 15288, "Preview 2026.11.23 lacks 363f0d10b")
-        XCTAssertEqual(row.fixCommit, "363f0d10b", "lane EMS row 1")
-        XCTAssertEqual(AffectedResults.fixCommitBuilds["363f0d10b"], 17142)
+        XCTAssertEqual(row.lastBuild, 15288, "Preview 2026.11.23 lacks d7489ea65")
+        XCTAssertEqual(row.fixCommit, "d7489ea65", "lane EMS row 1")
+        XCTAssertEqual(AffectedResults.fixCommitBuilds["d7489ea65"], 17240)
         XCTAssertEqual(row.sentence, "If this bundle holds a feature whose parts lie on both strands, taken with a 5' or 3' "
             + "flank, the version that made it could add flank bases from the wrong side or leave them out with no warning.")
         XCTAssertEqual(row.whatToDo, "Extract the feature again with this version, with both flanks set to 0, or extract each "
