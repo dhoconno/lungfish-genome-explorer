@@ -312,6 +312,9 @@ struct ExtractReadsSubcommand: AsyncParsableCommand {
             guard sourceFiles.isEmpty else {
                 throw CLIError.validationFailed(errors: [Self.byRegionSourceRefusal])
             }
+            if let option = byIdOptionGiven {
+                throw CLIError.validationFailed(errors: [Self.byIdOptionRefusal(option)])
+            }
         }
 
         if byDb {

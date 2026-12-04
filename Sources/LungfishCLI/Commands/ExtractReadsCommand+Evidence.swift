@@ -46,6 +46,19 @@ extension ExtractReadsSubcommand {
     static let byDbSourceRefusal = "--source applies to --by-id. With --by-db the reads come from --database."
     static let byClassifierSourceRefusal = "--source applies to --by-id. With --by-classifier the reads come from --result."
 
+    /// The first option of `--by-id` a region run was given, which it never reads, or nil
+    /// (EXTRACT-READS-BY-REGION-OTHER-OPTIONS-IGNORED).
+    var byIdOptionGiven: String? {
+        let given = [
+            ("--ids", idsFile != nil), ("--keep-read-pairs", keepReadPairs), ("--no-keep-read-pairs", noKeepReadPairs),
+            ("--include-secondary", includeSecondaryFlag), ("--exclude-duplicates", excludeDuplicatesFlag),
+        ]
+        return given.first { $0.1 }?.0
+    }
+
+    /// The refusal of `option`, an option of `--by-id`, in a region run.
+    static func byIdOptionRefusal(_ option: String) -> String { "\(option) applies to --by-id only." }
+
     /// Checks a run given `--index`, which publishes reads of alignment evidence (Phase 2.10 lane A51).
     func validateEvidenceRun() throws {
         func refusal(_ message: String) -> CLIError { .validationFailed(errors: [message]) }
@@ -68,6 +81,7 @@ extension ExtractReadsSubcommand {
             guard !regions.isEmpty else { throw refusal("At least one --region is required with --by-region") }
             guard recordsWithoutSequence == 0 else { throw refusal("--records-without-sequence applies to --by-id") }
             guard sourceFiles.isEmpty else { throw refusal(Self.byRegionSourceRefusal) }
+            if let option = byIdOptionGiven { throw refusal(Self.byIdOptionRefusal(option)) }
             return
         }
         guard idsFile != nil else { throw refusal("--ids is required with --by-id") }
