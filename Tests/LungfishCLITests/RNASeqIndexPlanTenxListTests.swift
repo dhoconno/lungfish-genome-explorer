@@ -57,4 +57,23 @@ final class RNASeqIndexPlanTenxListTests: XCTestCase {
         XCTAssertEqual(facts["genesTotal"] as? Int, 3)
         XCTAssertEqual(facts["genesLeftOutList"] as? String, list.path)
     }
+
+    /// README-SOURCE-BELOW-PLAN-FOLDER, red first: the list of staged files names each source by its full path. The made GTF's
+    /// source in staging-files.json is a path inside the plan folder, so the line names it below the plan folder.
+    func testEveryListedSourceIsAFullPathAndTheMadeGTFIsBelowThePlanFolder() async throws {
+        let (storage, set) = try await setOfThreeGenes()
+        let files = try RNASeqIndexPlanCommandTests.writeImageFiles(in: root)
+        let out = root.appendingPathComponent("tenx/idx")
+        try FileManager.default.createDirectory(at: out.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let given = RNASeqIndexPlanCommandTests.planArguments(set: set, storage: storage, output: out, files: files)
+        let summary = try RNASeqIndexPlanSubcommand.parse(given + ["--tenx-filter", "mkgtf-3.0.0"]).writePlan()
+        let printed = summary.lines.joined(separator: "\n")
+        let sources = summary.lines.compactMap { line in line.range(of: "  from ").map { String(line[$0.upperBound...]) } }
+        XCTAssertFalse(sources.isEmpty, printed)
+        for source in sources { XCTAssertTrue(source.hasPrefix("/"), "\(source) is not a full path: \(printed)") }
+        let facts = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(summary.json.utf8)) as? [String: Any])
+        let made = try XCTUnwrap(facts["madeGTF"] as? String)
+        XCTAssertTrue(made.hasPrefix(out.path + "/"), made)
+        XCTAssertTrue(sources.contains(made), "the made GTF's line names \(made): \(printed)")
+    }
 }
