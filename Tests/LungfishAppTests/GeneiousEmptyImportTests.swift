@@ -89,6 +89,37 @@ final class GeneiousEmptyImportTests: XCTestCase {
         )
     }
 
+    /// GENEIOUS-RAW-SOURCE-REFUSAL-NO-FLAG. With only `--preserve-raw-source`, an export of kinds the import cannot
+    /// read is refused, and the words must name the flag that keeps those files. The app never passes the raw-source
+    /// flag, so its words stay as they were.
+    func testARawSourceOnlyRefusalNamesTheFlagThatKeepsTheFiles() async throws {
+        let root = try GeneiousRefusalFixtures.scratch(self)
+        let projectURL = try GeneiousRefusalFixtures.project(in: root)
+        let source = root.appendingPathComponent("Source", isDirectory: true)
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+        try GeneiousRefusalFixtures.documentXML(
+            documentClass: "com.biomatters.geneious.publicapi.documents.sequence.DefaultAlignmentDocument",
+            name: "Aln"
+        ).write(to: source.appendingPathComponent("Alignments.geneious"), atomically: true, encoding: .utf8)
+
+        do {
+            let result = try await stageTestService().importGeneiousExport(
+                sourceURL: source,
+                projectURL: projectURL,
+                options: GeneiousImportOptions(preserveRawSource: true)
+            )
+            XCTFail("An import that makes nothing must fail, not report \(result.collectionURL.lastPathComponent).")
+        } catch {
+            let words = error.localizedDescription
+            XCTAssertTrue(words.hasPrefix("Nothing was imported."), words)
+            XCTAssertTrue(words.contains("--preserve-unsupported"), "The words must name the flag that keeps the files: \(words)")
+        }
+        let appWords = GeneiousImportScannerError.nothingReadable(
+            documentKinds: ["com.biomatters.geneious.publicapi.documents.sequence.DefaultAlignmentDocument"]
+        ).localizedDescription
+        XCTAssertFalse(appWords.contains("--preserve-unsupported"), "The app's words must not change: \(appWords)")
+    }
+
     /// The app shows what the command said. A refusal that read nothing must not tell the person to check that the
     /// export is complete and import it again, since the same file fails the same way.
     @MainActor
