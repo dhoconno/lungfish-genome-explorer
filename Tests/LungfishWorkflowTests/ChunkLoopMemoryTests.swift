@@ -333,9 +333,12 @@ final class ChunkLoopMemoryTests: XCTestCase {
                 stdin: .stream, stdout: .descriptor(stdout.fileDescriptor), stderr: .descriptor(stderr.fileDescriptor), label: "cat"
             ))
             let feed = ToolProcessStdinFeed(stdin: run.stdin)
+            let watchdog = DispatchWorkItem { run.cancel() }
+            DispatchQueue.global().asyncAfter(deadline: .now() + 30, execute: watchdog)
             for _ in 0..<Self.blocks { try feed.writer.write(contentsOf: block) }
             feed.finish()
             status = try run.waitBlocking().status
+            watchdog.cancel()
         }
 
         XCTAssertEqual(status, 0, "the stand-in tool ended well")
