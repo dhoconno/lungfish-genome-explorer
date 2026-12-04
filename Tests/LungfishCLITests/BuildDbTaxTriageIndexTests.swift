@@ -259,4 +259,33 @@ final class BuildDbTaxTriageIndexTests: XCTestCase {
             XCTAssertFalse(exists("S/\(relative)", in: batch), relative)
         }
     }
+
+    // MARK: - TT-RESUME-FINALIZE-NO-REPLACED-DB (probe)
+
+    /// A resumed finalize finds the `taxtriage.sqlite` that the interrupted attempt built, and its build replaces it. The
+    /// index names that database's removal with the digest it had before the build, as a forced rebuild of a plain result
+    /// does (BUILDDB-FORCE-NO-REMOVAL-STEP), so the record says why the file it held is gone.
+    func testAResumedFinalizeNamesTheDatabaseOfTheInterruptedAttemptItReplaces() async throws {
+        let result = root.appendingPathComponent("taxtriage-batch-4", isDirectory: true)
+        try makeMini(at: result)
+        // The interrupted attempt built the database and ended before its cleanup and the root record.
+        _ = try await BuildDbCommand.TaxTriageSubcommand.buildDatabase(
+            in: result,
+            options: BuildDbRunOptions(
+                force: true, noCleanup: true, globalOptions: try GlobalOptions.parse([]), writesFolderRecord: false
+            ),
+            cleanup: .recordedRemoval,
+            events: .silent
+        )
+        let leftover = try ProvenanceFileDescriptor.file(url: result.appendingPathComponent("taxtriage.sqlite"), role: .input)
+
+        let index = try await index(result, layout: .sharedBatchRoot)
+
+        let removal = try XCTUnwrap(
+            index.steps.first { $0.toolName == BuildDbCommand.TaxTriageSubcommand.replacedIndexRemovalToolName },
+            "the steps name no removal of the database the finalize replaced: \(index.steps.map(\.toolName))"
+        )
+        XCTAssertEqual(removal.inputs.map { relative($0.path, to: result) }, ["taxtriage.sqlite"])
+        XCTAssertEqual(removal.inputs.map(\.checksumSHA256), [leftover.checksumSHA256], "the digest it had before the build")
+    }
 }
