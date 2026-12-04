@@ -155,4 +155,37 @@ final class AnnotationDatabaseTransSplicingTests: XCTestCase {
         XCTAssertEqual(importWarnings.count, 1)
         XCTAssertTrue(importWarnings.first?.hasPrefix("The transcript t1 has exons") == true)
     }
+
+    /// An mRNA left with one exon on its own sequence and strand falls back to its own line as its extent, with no blocks.
+    func testAnMRNALeftWithOneExonKeepsItsLineAsItsExtent() async throws {
+        let rows = try await importRows([
+            "chr1\ttest\tmRNA\t1\t300\t.\t+\t.\tID=m4;Name=M4",
+            "chr1\ttest\texon\t1\t40\t.\t+\t.\tID=f1;Parent=m4",
+            "chr1\ttest\texon\t201\t240\t.\t-\t.\tID=f2;Parent=m4",
+        ], file: "one-left.gff3")
+
+        let mRNA = try XCTUnwrap(rows.first { $0.type == "mRNA" })
+        XCTAssertEqual([mRNA.start, mRNA.end], [0, 300])
+        XCTAssertNil(mRNA.blockCount)
+        XCTAssertNil(mRNA.blockSizes)
+        XCTAssertNil(mRNA.blockStarts)
+        XCTAssertEqual(importWarnings.count, 1)
+        XCTAssertTrue(importWarnings.first?.hasPrefix("The transcript m4 has exons on another sequence or strand") == true)
+    }
+
+    /// A split mRNA left with one exon on its own sequence and strand falls back to its own lines as its blocks.
+    func testASplitMRNALeftWithOneExonKeepsItsLinesAsItsBlocks() async throws {
+        let rows = try await importRows([
+            "chr1\ttest\tmRNA\t1\t100\t.\t+\t.\tID=m5;Name=M5",
+            "chr1\ttest\tmRNA\t201\t300\t.\t+\t.\tID=m5;Name=M5",
+            "chr1\ttest\texon\t1\t40\t.\t+\t.\tID=g1;Parent=m5",
+            "chr2\ttest\texon\t241\t260\t.\t+\t.\tID=g2;Parent=m5",
+        ], file: "split-one-left.gff3")
+
+        let mRNA = try XCTUnwrap(rows.first { $0.type == "mRNA" })
+        XCTAssertEqual(mRNA.blockCount, 2)
+        XCTAssertEqual(mRNA.blockSizes, "100,100")
+        XCTAssertEqual(mRNA.blockStarts, "0,200")
+        XCTAssertEqual(importWarnings.count, 1)
+    }
 }
