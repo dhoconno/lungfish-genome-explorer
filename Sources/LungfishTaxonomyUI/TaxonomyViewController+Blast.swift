@@ -71,7 +71,8 @@ extension TaxonomyViewController {
     /// or a run that began meanwhile drops the result. That check is the stale guard, so no task handle is stored.
     /// A scan that finds no saved search empties a pane that shows another row's verdict (lane ROWPANE).
     /// A row pick ends a Results pick and looks again, even when the pane shows the row's search. News of a search,
-    /// the `force` form, leaves the pick (BLAST-RESULTS-NEWS-REPLACES-PICK).
+    /// the `force` form, leaves the pick (BLAST-RESULTS-NEWS-REPLACES-PICK). A run of this view whose updates the pick
+    /// held back shows again: its waiting search, or else its next update (BLAST-RESULTS-HIDES-RUNNING-PANE).
     ///
     /// - Returns: The task that scans and applies, which tests await, or `nil` when nothing was scheduled.
     @discardableResult
@@ -79,7 +80,9 @@ extension TaxonomyViewController {
         let endsPick = !force && blastPaneHoldsResultsPick
         if endsPick { blastPaneHoldsResultsPick = false }
         let force = force || endsPick
-        guard let node, !blastPaneHoldsResultsPick, !blastRunIsActive, force || !blastPaneShowsSearch(of: node) else { return nil }
+        let run = currentBlastRunID
+        guard let node, !blastPaneHoldsResultsPick, endsPick || !blastRunIsActive,
+              force || !blastPaneShowsSearch(of: node) else { return nil }
         guard let directory = blastVerificationDirectoryResolver?(node) else {
             emptyBlastPaneOfOtherRow()
             return nil
@@ -90,7 +93,7 @@ extension TaxonomyViewController {
             let live = await Self.liveBlastSearchOffMain(forTaxId: node.taxId, sample: sample, in: directory)
             guard let self,
                   !self.blastPaneHoldsResultsPick,
-                  !self.blastRunIsActive,
+                  !self.blastRunIsActive || (endsPick && self.currentBlastRunID == run),
                   self.selectedTaxonNode === node,
                   force || !self.blastPaneShowsSearch(of: node) else {
                 return
@@ -102,6 +105,13 @@ extension TaxonomyViewController {
                 self.lastBlastNode = node
                 self.lastBlastSampleId = sample
                 self.taxaCollectionsDrawerView?.blastResultsTab.showWaiting(live, subjectLine: BlastSearchPaneState.sampleLine(sample))
+                return
+            }
+            if self.blastRunIsActive {
+                // The row shows no waiting search, so the pick leaves and the run's next update fills the pane.
+                self.lastBlastResult = nil
+                self.lastBlastRecordURL = nil
+                self.taxaCollectionsDrawerView?.blastResultsTab.showEmpty()
                 return
             }
             guard saved?.recordURL != self.lastBlastRecordURL || saved == nil else { return }
@@ -267,6 +277,11 @@ extension TaxonomyViewController {
     public func showBlastResults(_ result: BlastVerificationResult, recordURL: URL? = nil, runID: UUID? = nil) {
         guard isCurrentBlastRun(runID) else {
             blastVCLogger.info("Ignoring stale BLAST result from an older run")
+            return
+        }
+        // A Results pick holds the pane. The run's end shows on its Operations row and when the row is picked again.
+        guard !blastPaneHoldsResultsPick else {
+            isBlastRunInFlight = false
             return
         }
         lastBlastResult = result
