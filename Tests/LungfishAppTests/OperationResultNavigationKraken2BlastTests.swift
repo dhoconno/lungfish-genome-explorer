@@ -218,6 +218,65 @@ final class OperationResultNavigationKraken2BlastTests: XCTestCase {
         await assertShowsSearch(record, taxId: 9606, sample: "SAMPLE-B")
     }
 
+    // MARK: - BLAST-RESULTS-HANDOFF-FALSE-NO-WORDS
+
+    /// The person unticked the record's sample in the Kraken 2 view, so the view holds no row of the searched taxon in that
+    /// sample and takes the search neither before nor after the sidebar shows its pick. Results still selects the result,
+    /// and the row says why no taxon is picked and what to do. At the base the row held no words.
+    func testResultsOfASearchWhoseSampleIsUntickedSaysWhatToDoOnTheRow() async throws {
+        let batch = try makeKraken2Batch(
+            named: "kraken2-2026-10-25T12-00-00", in: kraken2.deletingLastPathComponent(), samples: ["SAMPLE-A", "SAMPLE-B"]
+        )
+        await controller.sidebarController.reloadFromFilesystemAsync(notifyUnchangedSelectionRefresh: false)?.value
+        let view = try await showResult(batch)
+        view.samplePickerState.selectedSamples = ["SAMPLE-A"]
+        view.applyBatchSampleFilter()
+        let record = try saveSearch(
+            in: batch.appendingPathComponent("SAMPLE-B", isDirectory: true), rid: "UNTICKED", taxId: 9606, age: 0,
+            sample: "SAMPLE-B"
+        )
+        let item = try completedRow(taxonName: "Homo sapiens", record: record)
+
+        let selected = await OperationResultNavigation.selectResult(of: item, in: controller.sidebarController)
+        XCTAssertTrue(selected, "Results still selects the result that holds the search")
+        XCTAssertEqual(warnings(onRow: item.id), [
+            "Results could not pick taxon 9606: sample SAMPLE-B is not ticked in the Kraken 2 view. "
+                + "Tick sample SAMPLE-B in the Kraken 2 view, then choose Results again.",
+        ])
+    }
+
+    /// A search folder whose record does not read: Results selects the Kraken 2 result, picks no taxon, and the row names
+    /// the search and the step. At the base the row held no words.
+    func testResultsOfASearchWhoseRecordDoesNotReadSaysWhatToDoOnTheRow() async throws {
+        let search = kraken2.appendingPathComponent("blast-verifications/search-BROKEN", isDirectory: true)
+        try FileManager.default.createDirectory(at: search, withIntermediateDirectories: true)
+        let record = search.appendingPathComponent(BlastSubmissionRecord.recordFileName)
+        try Data("{}".utf8).write(to: record)
+        let item = try completedRow(taxonName: "Homo sapiens", record: record)
+
+        let selected = await OperationResultNavigation.selectResult(of: item, in: controller.sidebarController)
+        XCTAssertTrue(selected, "Results still selects the result that holds the search")
+        XCTAssertEqual(warnings(onRow: item.id), [
+            "Results could not pick a taxon: the record of search search-BROKEN could not be read. "
+                + "Run the BLAST search again from the Kraken 2 view.",
+        ])
+    }
+
+    /// Pin: a search the Kraken 2 view takes leaves no warning on its row.
+    func testResultsThatShowsItsSearchLeavesNoWarningOnTheRow() async throws {
+        let record = try saveSearch(in: kraken2, rid: "SHOWN", taxId: 9606, age: 0)
+        let item = try completedRow(taxonName: "Homo sapiens", record: record)
+
+        let selected = await OperationResultNavigation.selectResult(of: item, in: controller.sidebarController)
+        XCTAssertTrue(selected)
+        await assertShowsSearch(record, taxId: 9606)
+        XCTAssertEqual(warnings(onRow: item.id), [])
+    }
+
+    private func warnings(onRow id: UUID) -> [String] {
+        OperationCenter.shared.items.first { $0.id == id }?.logEntries.filter { $0.level == .warning }.map(\.message) ?? []
+    }
+
     // MARK: - GH39 helpers
 
     private let sample = "SRR12486983"
