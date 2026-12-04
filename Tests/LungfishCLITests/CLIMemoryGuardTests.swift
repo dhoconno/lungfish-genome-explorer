@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 import Foundation
+import Synchronization
 import XCTest
 @testable import LungfishCLI
 @testable import LungfishCore
@@ -31,6 +32,7 @@ final class CLIMemoryGuardTests: XCTestCase {
             CLIMemoryGuard.Sinks(
                 stderr: { line in self.lock.withLock { self._stderr.append(line); self.order.append("stderr") } },
                 event: { line in self.lock.withLock { self._events.append(line); self.order.append("event") } },
+                runCleanup: { self.lock.withLock { self.order.append("runCleanup") } },
                 stopTools: { self.lock.withLock { self._toolStops += 1; self.order.append("stopTools") } },
                 exit: { code in self.lock.withLock { self._exits.append(code); self.order.append("exit") } }
             )
@@ -53,6 +55,8 @@ final class CLIMemoryGuardTests: XCTestCase {
         + "the 16 GB on this Mac. It stops there so the Mac does not run out of memory. Run the command on fewer or "
         + "smaller files at a time, or on a Mac with more memory."
 
+    /// A stop says why, runs the cleanup a command registered, as a SIGTERM's cancel does, and only then stops the tools and
+    /// exits (MEM-GUARD-STOP-SKIPS-IMPORT-CLEANUP).
     func testAtTheShareTheCLIStopsToolsWritesStderrAndEventAndExitsNonzero() throws {
         let recorder = Recorder()
         let memoryGuard = makeGuard(footprint: 9 << 30, eventsOn: true, recorder: recorder)
@@ -65,7 +69,30 @@ final class CLIMemoryGuardTests: XCTestCase {
         XCTAssertEqual(recorder.toolStops, 1)
         XCTAssertEqual(recorder.exits, [CLIMemoryGuard.exitStatus])
         XCTAssertNotEqual(CLIMemoryGuard.exitStatus, 0)
-        XCTAssertEqual(recorder.steps, ["stderr", "event", "stopTools", "exit"])
+        XCTAssertEqual(recorder.steps, ["stderr", "event", "runCleanup", "stopTools", "exit"])
+    }
+
+    /// The live step runs what a command registered, once, and the registration ends with the command.
+    func testTheLiveCleanupRunsWhatACommandRegisteredAndNothingAfterItEnds() {
+        let ran = LockedCount()
+        CLIMemoryGuard.registerStopCleanup { ran.add() }
+        XCTAssertFalse(CLIMemoryGuard.endStopCleanup(), "nothing had stopped the run yet")
+        CLIMemoryGuard.runStopCleanup()
+        XCTAssertEqual(ran.value, 0, "a registration that ended is not run")
+
+        CLIMemoryGuard.registerStopCleanup { ran.add() }
+        CLIMemoryGuard.runStopCleanup()
+        XCTAssertEqual(ran.value, 1)
+        XCTAssertTrue(CLIMemoryGuard.endStopCleanup(), "the command learns that a stop ran its cleanup")
+        CLIMemoryGuard.runStopCleanup()
+        XCTAssertEqual(ran.value, 1)
+        XCTAssertFalse(CLIMemoryGuard.endStopCleanup())
+    }
+
+    private final class LockedCount: Sendable {
+        private let count = Mutex(0)
+        var value: Int { count.withLock { $0 } }
+        func add() { count.withLock { $0 += 1 } }
     }
 
     func testWithEventsOffOnlyStderrCarriesTheWords() {
