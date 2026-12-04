@@ -109,8 +109,9 @@ extension RNASeqSoloPlanSubcommand {
         guard let key = keys.first, keys.count == 1 else {
             if keys.isEmpty {
                 let option = list.map { " --tenx-filter \($0.rawValue)" } ?? ""
+                let bare = others.contains { $0.hasSuffix("(no --tenx-filter)") } ? ", or none for the one with no 10x filter." : "."
                 let other = others.isEmpty ? "" : " Its adopted STAR \(SoloPlan.starVersion) indexes are \(others.joined(separator: " and ")), "
-                    + "so to map on one of them, choose the 10x filter named beside it, or none for the one with no 10x filter."
+                    + "so to map on one of them, choose the 10x filter named beside it" + bare
                 throw SoloPlanError("The set \(setID) has no adopted STAR \(SoloPlan.starVersion) index with \(wanted) in this storage "
                     + "root, and a plan never builds one. Plan it with lungfish-cli rnaseq index-plan --set \(setID) --star "
                     + "\(SoloPlan.starVersion)\(option), run that plan on the Linux machine, record the run with lungfish-cli rnaseq "
