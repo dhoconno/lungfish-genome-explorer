@@ -319,8 +319,8 @@ extension NaoMgsDatabase {
                     } else {
                         effectiveLen = qLenRev > 0 ? qLenRev : readSeqRev.count
                     }
+                    let pident = naoDoubleField(fields, map.percentIdentity)
                     let percentIdentity: Double = {
-                        let pident = naoDoubleField(fields, map.percentIdentity)
                         if pident > 0 { return pident }
                         guard effectiveLen > 0 else { return 0 }
                         return max(0, (1.0 - Double(effectiveEditDist) / Double(effectiveLen)) * 100.0)
@@ -451,8 +451,20 @@ extension NaoMgsDatabase {
                         accumulators[sampleName, default: [:]][taxId] = acc
                     }
                     acc.hitCount += alignmentCount
-                    acc.identitySum += percentIdentity * Double(alignmentCount)
-                    acc.bitScoreSum += effectiveBitScore * Double(alignmentCount)
+                    // Each placed mate adds its own identity and score, as `NaoMgsResultParser` scores a mate: the
+                    // file's pident or bit_score when above 0, else the mate's own (NAOMGS-STREAM-MATE-SCORES-SHARED).
+                    func mateIdentity(edit: Int, length: Int) -> Double {
+                        if pident > 0 { return pident }
+                        return length > 0 ? max(0, (1.0 - Double(edit) / Double(length)) * 100.0) : 0
+                    }
+                    if r1Placed {
+                        acc.identitySum += mateIdentity(edit: editDist, length: qLen > 0 ? qLen : readSeq.count)
+                        acc.bitScoreSum += bitScore > 0 ? bitScore : alignScore
+                    }
+                    if hasR2 && r2HasStart {
+                        acc.identitySum += mateIdentity(edit: editDistRev, length: qLenRev > 0 ? qLenRev : readSeqRev.count)
+                        acc.bitScoreSum += bitScore > 0 ? bitScore : alignScoreRev
+                    }
                     acc.editDistanceSum += effectiveEditDist * alignmentCount
                     acc.accessions.insert(subjectSeqId)
                     if acc.name.isEmpty { acc.name = subjectTitle }
