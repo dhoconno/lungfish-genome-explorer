@@ -100,7 +100,7 @@ final class AffectedResultsAFF5Tests: XCTestCase {
         XCTAssertEqual(row.kinds, [try kind("annotationBEDTrackOneLine")])
         XCTAssertEqual(row.firstBuild, 54, "4b37d5d59 (2026-02-07) split a BED file at \"\\n\" only")
         XCTAssertEqual(row.lastBuild, 15288, "Preview 2026.11.23 lacks fed2e7ffe")
-        XCTAssertEqual(row.fixCommit, "fed2e7ffe", "lane PA2's fix")
+        XCTAssertEqual(row.fixCommit, "0c667ccef", "lane PA2's fix")
         XCTAssertEqual(row.sentence, "A BED file attached to this reference had Windows or old Mac line ends, and the version that "
             + "attached it read the file as one line, so its track may hold only the first feature, often with a wrong name or strand.")
         XCTAssertEqual(row.whatToDo, "Remove that track and attach the BED file again with this version, which keeps every feature.")
@@ -185,7 +185,7 @@ final class AffectedResultsAFF5Tests: XCTestCase {
         XCTAssertEqual(row.kinds, [try kind("variantSampleMetadataImport")])
         XCTAssertNil(row.firstBuild, "older than any build a row names (ruling SV3 Q5)")
         XCTAssertEqual(row.lastBuild, 15288, "Preview 2026.11.23 lacks b8a3e8a85")
-        XCTAssertEqual(row.fixCommit, "b8a3e8a85", "lane SV3's fix")
+        XCTAssertEqual(row.fixCommit, "ac7e95a78", "lane SV3's fix")
         XCTAssertEqual(row.sentence, "A sample metadata import made in the app by an earlier version could save part of the file "
             + "or none of it while this record lists it as imported.")
         XCTAssertEqual(row.whatToDo, "Check the imported columns in the Inspector's Samples section against the file, and import "

@@ -280,17 +280,17 @@ extension AffectedResults {
             fixCommit: "b0271d80f"
         ),
         // Lane AFF5, ruling PA2 item 4. 4b37d5d59 (54) split an attached BED file only at "\n", which never matches the one
-        // Character "\r\n", until lane PA2's fed2e7ffe. A record cannot tell the line ends, so the kind is named only where a
+        // Character "\r\n", until lane PA2's 0c667ccef. A record cannot tell the line ends, so the kind is named only where a
         // track attached from a BED file holds a carriage return (``attachedABEDTrackStoredAsOneLine(_:)``).
         AffectedResultRow(
             backlogID: "ANNOTATION-BED-CRLF-ONE-LINE", kinds: [.annotationBEDTrackOneLine], firstBuild: 54, lastBuild: 15288,
             sentence: "A BED file attached to this reference had Windows or old Mac line ends, and the version that attached it "
                 + "read the file as one line, so its track may hold only the first feature, often with a wrong name or strand.",
             whatToDo: "Remove that track and attach the BED file again with this version, which keeps every feature.",
-            fixCommit: "fed2e7ffe"
+            fixCommit: "0c667ccef"
         ),
         // Lane AFF5, ruling SV3 Q5. The app's sample metadata import counted a refused update as not updated and committed, so
-        // it could keep part of a file or none of it while the bundle's record listed it, until lane SV3's b8a3e8a85. A record
+        // it could keep part of a file or none of it while the bundle's record listed it, until lane SV3's ac7e95a78. A record
         // cannot tell, so the kind is named wherever the app's import step is, read at that step's build
         // (``madeTheAppsSampleMetadataImportAtAnAffectedBuild(_:)``). The first build is not measured, so it is nil.
         AffectedResultRow(
@@ -300,7 +300,7 @@ extension AffectedResults {
                 + "while this record lists it as imported.",
             whatToDo: "Check the imported columns in the Inspector's Samples section against the file, and import the file again "
                 + "if any value is missing.",
-            fixCommit: "b8a3e8a85"
+            fixCommit: "ac7e95a78"
         ),
     ]
 
