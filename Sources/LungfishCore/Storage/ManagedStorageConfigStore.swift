@@ -188,7 +188,9 @@ public final class ManagedStorageConfigStore: @unchecked Sendable {
            !override.isEmpty {
             let overrideURL = URL(fileURLWithPath: override, isDirectory: true).standardizedFileURL
             guard let refusal = condaRootOverrideRefusal(environment: environment) else { return overrideURL }
-            NSLog("ManagedStorageConfigStore: ignoring LUNGFISH_CONDA_ROOT override (%@): %@", overrideURL.path, refusal.localizedDescription)
+            let fallback = currentLocation(environment: environment).condaRootURL
+            NSLog("ManagedStorageConfigStore: ignoring LUNGFISH_CONDA_ROOT override (%@): %@ Using %@ instead.", overrideURL.path, refusal.localizedDescription, fallback.path)
+            return fallback
         }
         return currentLocation(environment: environment).condaRootURL
     }
