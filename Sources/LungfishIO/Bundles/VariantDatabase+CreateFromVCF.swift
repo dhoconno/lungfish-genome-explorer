@@ -1189,7 +1189,7 @@ extension VariantDatabase {
             if let clinvarKey = clinvarKeys.first(where: { availableKeys.contains($0) }) {
                 tables.append(TableDef(
                     name: "_tok_clinvar",
-                    sql: "CREATE TABLE IF NOT EXISTS _tok_clinvar AS SELECT DISTINCT variant_id FROM variant_info WHERE key = '\(clinvarKey)' AND value LIKE '%athogenic%'",
+                    sql: "CREATE TABLE IF NOT EXISTS _tok_clinvar AS SELECT DISTINCT variant_id FROM variant_info WHERE key = '\(clinvarKey)' AND \(clinvarPathogenicSQL("value"))",
                     idColumn: "variant_id",
                     indexSQL: "CREATE INDEX IF NOT EXISTS _idx__tok_clinvar ON _tok_clinvar(variant_id)"
                 ))

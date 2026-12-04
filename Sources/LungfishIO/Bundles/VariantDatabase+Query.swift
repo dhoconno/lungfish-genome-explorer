@@ -244,7 +244,7 @@ extension VariantDatabase {
             case .eq:
                 cmp = matchesMember ? "\(member) > 0" : wholeValueEquals(paramIndex: &paramIndex, bindings: &bindings)
             case .neq:  cmp = matchesMember ? "\(member) = 0" : "vi.value != ?"
-            case .like: cmp = "vi.value LIKE ? ESCAPE '\\'"
+            case .like: cmp = likeCondition  // The ClinVar chip's `~athogenic` leaves out `Conflicting_*`.
             }
 
             let placeholders = allKeys.map { _ in "?" }.joined(separator: ", ")

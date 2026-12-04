@@ -113,9 +113,12 @@ extension VariantDatabase {
     static let highImpactMatchStampSQL =
         "INSERT OR REPLACE INTO db_metadata VALUES ('\(highImpactMatchKey)', '\(highImpactMatchStamp)')"
 
-    /// `indexSQL` and, for a High Impact table, the statement that writes the stamp right after the index.
+    /// `indexSQL` and, for a High Impact table or `_tok_clinvar`, the statement that writes its stamp right after the index.
     static func stampedIndexSQL(_ indexSQL: String, table: String) -> String {
-        highImpactTableNames.contains(table) ? "\(indexSQL); \(highImpactMatchStampSQL)" : indexSQL
+        if table == "_tok_clinvar" {
+            return "\(indexSQL); INSERT OR REPLACE INTO db_metadata VALUES ('\(clinvarMatchKey)', '\(clinvarMatchStamp)')"
+        }
+        return highImpactTableNames.contains(table) ? "\(indexSQL); \(highImpactMatchStampSQL)" : indexSQL
     }
 
     /// Whether the High Impact tables of this database were built with the list-member match.
@@ -227,6 +230,27 @@ extension VariantDatabase {
     public static let rareTokenKeyOrder = ["AF", "af", "gnomAD_AF", "ExAC_AF", "1000G_AF", "MAX_AF", "gnomADe_AF", "gnomADg_AF"]
     /// The ClinVar keys in the order the ClinVar chip and its `_tok_clinvar` table take one, as for `rareTokenKeyOrder`.
     public static let clinvarTokenKeyOrder = ["CLNSIG", "ClinVar_SIG", "clinvar_sig", "CLNDN"]
+    /// The ClinVar chip's value, `~athogenic` on a ClinVar key.
+    public static let clinvarPathogenicValue = "athogenic"
+
+    /// The ClinVar chip's match on `column`: `Pathogenic`, `Likely_pathogenic` and `Pathogenic/Likely_pathogenic`, with any
+    /// term joined after them, and never `Conflicting_interpretations_of_pathogenicity` or
+    /// `Conflicting_classifications_of_pathogenicity`, whose submitters may disagree only between uncertain and benign
+    /// (BIO-probes-2 item 3). The chip's filter and its `_tok_clinvar` table both read it.
+    static func clinvarPathogenicSQL(_ column: String, pattern: String = "'%athogenic%'") -> String {
+        "(\(column) LIKE \(pattern) ESCAPE '\\' AND \(column) NOT LIKE '%conflicting%')"
+    }
+
+    /// The `db_metadata` row that marks `_tok_clinvar` as built with `clinvarPathogenicSQL`. A database an earlier release
+    /// imported holds the table built with `LIKE '%athogenic%'`, which keeps `Conflicting_*`, and has no row.
+    static let clinvarMatchKey = "clinvar_match"
+    static let clinvarMatchStamp = "no-conflicting"
+
+    /// Whether `_tok_clinvar` of this database was built with `clinvarPathogenicSQL`.
+    var clinvarTableIsStamped: Bool {
+        guard let db else { return false }
+        return Self.readMetadataValue(db, key: Self.clinvarMatchKey) == Self.clinvarMatchStamp
+    }
 
     /// Whether the high-impact temp table is ready for fast queries.
     public var highImpactCacheReady: Bool { cacheLock.withLock { _highImpactCacheReady } }
@@ -338,7 +362,7 @@ extension VariantDatabase {
                 defs.append(TokenDef(
                     name: "clinvarPathogenic",
                     tableName: "_tok_clinvar",
-                    sql: "SELECT DISTINCT variant_id FROM variant_info WHERE key = '\(clinvarKey)' AND value LIKE '%athogenic%'",
+                    sql: "SELECT DISTINCT variant_id FROM variant_info WHERE key = '\(clinvarKey)' AND \(Self.clinvarPathogenicSQL("value"))",
                     idColumn: "variant_id",
                     requiresEAV: true
                 ))
@@ -373,6 +397,10 @@ extension VariantDatabase {
             // Skip if already cached (e.g. loaded from persistent table)
             if _tokenCacheState[def.name]?.ready == true { continue }
             if def.tableName == "_tok_bio_hi", !highImpactTablesAreCurrent { continue }
+            // An earlier release built _tok_clinvar with `LIKE '%athogenic%'` and wrote no stamp. A writable handle drops it
+            // so the build below takes the current match. A read-only handle leaves the chip on `variant_info`.
+            if def.tableName == "_tok_clinvar", !clinvarTableIsStamped,
+               isReadOnly || sqlite3_exec(db, "DROP TABLE IF EXISTS _tok_clinvar", nil, nil, nil) != SQLITE_OK { continue }
 
             // Install per-token timeout
             let ctx = QueryProgressContext(timeoutSeconds: timeoutPerToken)
@@ -480,9 +508,12 @@ extension VariantDatabase {
         // unready and its filters read `variant_info`. A _tok_bio_hi of a database whose INFO is skipped is built from
         // the raw INFO text, which never used the strict match, so it needs no stamp.
         let highImpactStamped = highImpactTablesAreStamped
+        let clinvarStamped = clinvarTableIsStamped
         for (name, tableName) in knownTables {
             if Self.highImpactTableNames.contains(tableName), !highImpactStamped,
                !(tableName == "_tok_bio_hi" && variantInfoSkipped) { continue }
+            // A _tok_clinvar without the stamp keeps `Conflicting_*`, so the chip reads `variant_info` until a warm replaces it.
+            if tableName == "_tok_clinvar", !clinvarStamped { continue }
             // Check if the table exists.
             var checkStmt: OpaquePointer?
             let checkSQL = "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?"
@@ -593,4 +624,16 @@ extension VariantDatabase {
         "INNER JOIN _high_impact _hi ON variants.id = _hi.variant_id"
     }
 
+}
+
+extension VariantDatabase.InfoFilter {
+    /// The `~` comparison on `vi.value`. The ClinVar chip's filter, `~athogenic` on ClinVar keys as the chip, the Clinical
+    /// profile and the "Rare Pathogenic" preset write it, takes the chip's match, so it leaves out `Conflicting_*` as
+    /// `_tok_clinvar` does. Any other `~` filter compares the text as typed.
+    var likeCondition: String {
+        let clinvarKeys = Set(VariantDatabase.clinvarTokenKeyOrder.map { $0.uppercased() })
+        let isClinvarChip = value.caseInsensitiveCompare(VariantDatabase.clinvarPathogenicValue) == .orderedSame
+            && ([key] + alsoKeys).allSatisfy { clinvarKeys.contains($0.uppercased()) }
+        return isClinvarChip ? VariantDatabase.clinvarPathogenicSQL("vi.value", pattern: "?") : "vi.value LIKE ? ESCAPE '\\'"
+    }
 }
