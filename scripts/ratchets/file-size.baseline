@@ -41,7 +41,7 @@ Sources/LungfishApp/Views/PluginManager/PluginManagerViewModel.swift 1054
 Sources/LungfishApp/Views/PrimerDesign/PrimerDesignDialogState.swift 1049
 Sources/LungfishApp/Views/Results/Reference/ReferenceBundleViewportController.swift 1893
 Sources/LungfishApp/Views/Sidebar/SidebarProjectScanner.swift 1003
-Sources/LungfishApp/Views/Sidebar/SidebarViewController+MenuDelegate.swift 1135
+Sources/LungfishApp/Views/Sidebar/SidebarViewController+MenuDelegate.swift 1138
 Sources/LungfishApp/Views/Sidebar/SidebarViewController+OutlineDataSource.swift 1119
 Sources/LungfishApp/Views/Sidebar/SidebarViewController.swift 2637
 Sources/LungfishApp/Views/Viewer/AnnotationTableDrawerView+Columns.swift 1248

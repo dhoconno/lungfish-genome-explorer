@@ -947,6 +947,9 @@ extension SidebarViewController: NSMenuDelegate {
                           let sourceURL = popUp.selectedItem?.representedObject as? URL else {
                         return
                     }
+                    // Another writer may have taken the lock while the picker was up.
+                    guard self?.canWriteSidebarProjectOutputs(
+                        workflowName: "Metadata cloning", targetURL: targetItems.first?.url) == true else { return }
 
                     // Load source metadata
                     let sourceName = sourceURL.deletingPathExtension().lastPathComponent
