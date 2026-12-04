@@ -65,8 +65,10 @@ final class AffectedResultsGFF3IDRowOnGTFTests: XCTestCase {
 
     func testAGTFTrackOfPreview20261116KeepsTheSameSiteRow() {
         let gtf = record(Name.annotationTrackImport, app: "Lungfish 2026.11.16 (14223)", inputs: ["/data/genes.gtf"])
-        XCTAssertEqual(shown(gtf), [sameSite], "the same-site row speaks of GFF3 and GTF files")
+        // GXI's row (landing 47b) reads GFF3 and GTF tracks of that build too.
+        let exonChildren = "GFF3-EXON-CHILDREN-BY-ID-ANY-SEQID"
+        XCTAssertEqual(shown(gtf), [sameSite, exonChildren], "the same-site row speaks of GFF3 and GTF files")
         let gff3 = record(Name.annotationTrackImport, app: "Lungfish 2026.11.16 (14223)", inputs: ["/data/genes.gff3"])
-        XCTAssertEqual(shown(gff3), [sameSite, placeholder])
+        XCTAssertEqual(shown(gff3), [sameSite, exonChildren, placeholder])
     }
 }
