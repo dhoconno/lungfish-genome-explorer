@@ -440,6 +440,7 @@ public enum SequenceAnnotationTrackWorkflow {
         }).filter { FileManager.default.fileExists(atPath: $0.path) }
         let removedURLs = removedPayloadURLs + removedProvenanceURLs
         let inputDescriptors = try provenanceInputDescriptors(for: uniqueURLs([manifestURL] + removedPayloadURLs))
+        let standing = standingRecord(of: request.bundleURL)
 
         let backupRoot = FileManager.default.temporaryDirectory
             .appendingPathComponent("lungfish-delete-annotation-track-\(UUID().uuidString)", isDirectory: true)
@@ -472,6 +473,7 @@ public enum SequenceAnnotationTrackWorkflow {
                 inputs: inputDescriptors,
                 outputs: [manifestURL],
                 removedURLs: removedPayloadURLs,
+                standing: standing,
                 startedAt: runClock.startedAt,
                 completedAt: completedAt
             )
@@ -549,6 +551,7 @@ public enum SequenceAnnotationTrackWorkflow {
         let payloadBackups = try backupFiles(payloadsToBackup, backupRoot: backupRoot)
         let provenanceSnapshot = try ProvenanceSnapshot.capture(bundleURL: request.bundleURL, backupRoot: backupRoot)
         let inputDescriptors = try provenanceInputDescriptors(for: uniqueURLs([manifestURL] + trackPayloadURLs))
+        let standing = standingRecord(of: request.bundleURL)
 
         do {
             let completedAt: Date
@@ -592,6 +595,7 @@ public enum SequenceAnnotationTrackWorkflow {
                 inputs: inputDescriptors,
                 outputs: outputURLs,
                 removedURLs: removedTrack ? trackPayloadURLs : [],
+                standing: standing,
                 startedAt: runClock.startedAt,
                 completedAt: completedAt
             )
@@ -1132,15 +1136,38 @@ public enum SequenceAnnotationTrackWorkflow {
     /// Writes `run` as the last step of the bundle's standing record (REFERENCE-ROOT-WRITERS-REPLACE-RECORD), as a variant deletion
     /// does, so the record keeps how the bundle was made and the per-file records of its earlier outputs. The joined record keeps
     /// only the run's step, so that step carries the run's options. A bundle with no standing record gets the run's own.
+    /// When a record stands and the run removed files, a recorded removal step through `api` names each once after the run's
+    /// step, with the digest hashed before removal, and the run level drops them (`RECORDING-PROVENANCE.md:100`).
     private static func writeJoiningTheStandingRecord(
-        _ run: ProvenanceEnvelope, standing: ProvenanceEnvelopeReader.Reading?, to bundleURL: URL, with writer: ProvenanceWriter
+        _ run: ProvenanceEnvelope, standing: ProvenanceEnvelopeReader.Reading?,
+        removing removed: [ProvenanceFileDescriptor] = [], through api: String = "",
+        to bundleURL: URL, with writer: ProvenanceWriter
     ) throws -> URL {
         var run = run
         if standing != nil, let own = run.steps.indices.last {
             run.steps[own].resolvedOptions = run.options.resolvedDefaults
                 .merging(run.options.defaults) { $1 }.merging(run.options.explicit) { $1 }
         }
-        return try writer.write(joiningTheStandingRecord(run, standing: standing), to: bundleURL)
+        var joined = joiningTheStandingRecord(run, standing: standing)
+        var seen: Set<String> = []
+        let named = removed.filter { seen.insert($0.path).inserted }
+        if standing != nil, !named.isEmpty, let delete = joined.steps.last {
+            var removal = ProvenanceStep(
+                toolName: run.workflowName, toolVersion: delete.toolVersion, argv: [api] + named.map(\.path),
+                resolvedOptions: RecordedRemovalStep.resolvedOptions, inputs: named, outputs: [], exitStatus: 0,
+                wallTimeSeconds: delete.wallTimeSeconds, startedAt: delete.startedAt, completedAt: delete.completedAt
+            )
+            removal.dependsOn = [delete.id]
+            joined.steps.append(removal)
+            let gone = Set(named.compactMap { ProvenanceWriter.bundleRelativePath(for: $0.path, relativeTo: bundleURL) })
+            let kept: (ProvenanceFileDescriptor) -> Bool = { file in
+                ProvenanceWriter.bundleRelativePath(for: file.path, relativeTo: bundleURL).map { !gone.contains($0) } ?? true
+            }
+            joined.files = joined.files.filter(kept)
+            joined.outputs = joined.outputs.filter(kept)
+            joined.output = joined.output.flatMap { kept($0) ? $0 : joined.outputs.last }
+        }
+        return try writer.write(joined, to: bundleURL)
     }
 
     private static func writeDeletionProvenance(
@@ -1149,6 +1176,7 @@ public enum SequenceAnnotationTrackWorkflow {
         inputs: [ProvenanceFileDescriptor],
         outputs: [URL],
         removedURLs: [URL],
+        standing: ProvenanceEnvelopeReader.Reading?,
         startedAt: Date,
         completedAt: Date
     ) throws -> URL {
@@ -1187,7 +1215,11 @@ public enum SequenceAnnotationTrackWorkflow {
         .step(step)
         .complete(exitStatus: 0, stderr: nil, startedAt: startedAt, endedAt: completedAt)
 
-        return try ProvenanceWriter().write(envelope, to: request.bundleURL)
+        let removedPaths = Set(removedURLs.map(\.path))
+        return try writeJoiningTheStandingRecord(
+            envelope, standing: standing, removing: inputs.filter { removedPaths.contains($0.path) },
+            through: "SequenceAnnotationTrackWorkflow.deleteTrack", to: request.bundleURL, with: ProvenanceWriter()
+        )
     }
 
     private static func writeDeleteAnnotationsProvenance(
@@ -1198,6 +1230,7 @@ public enum SequenceAnnotationTrackWorkflow {
         inputs: [ProvenanceFileDescriptor],
         outputs: [URL],
         removedURLs: [URL],
+        standing: ProvenanceEnvelopeReader.Reading?,
         startedAt: Date,
         completedAt: Date
     ) throws -> URL {
@@ -1240,7 +1273,11 @@ public enum SequenceAnnotationTrackWorkflow {
         .step(step)
         .complete(exitStatus: 0, stderr: nil, startedAt: startedAt, endedAt: completedAt)
 
-        return try ProvenanceWriter().write(envelope, to: request.bundleURL)
+        let removedPaths = Set(removedURLs.map(\.path))
+        return try writeJoiningTheStandingRecord(
+            envelope, standing: standing, removing: inputs.filter { removedPaths.contains($0.path) },
+            through: "SequenceAnnotationTrackWorkflow.deleteAnnotations", to: request.bundleURL, with: ProvenanceWriter()
+        )
     }
 
     private static func provenanceInputDescriptors(for inputs: [URL]) throws -> [ProvenanceFileDescriptor] {

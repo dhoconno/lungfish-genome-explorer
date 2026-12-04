@@ -28,11 +28,26 @@ extension ProvenanceWriter {
     /// as a record with no output inside the bundle does. And the pruning of the layout skips hidden
     /// files, so a hidden record that an earlier build wrote under `provenance/` can stay after a
     /// rewrite.
+    ///
+    /// A step's output that a later removal step of the record names by path is gone, so it gets no
+    /// record, while a step after the removal that writes the path again keeps its record (contract
+    /// 2.8 P1, `RECORDING-PROVENANCE.md:100`; REFERENCE-ROOT-WRITERS-REPLACE-RECORD). The match is by
+    /// path alone, since earlier steps name older digests of a file that was edited before it went.
     func bundleOutputEntries(
         from envelope: ProvenanceEnvelope,
         relativeTo bundleURL: URL
     ) -> [BundleOutputEntry] {
-        let descriptors = envelope.steps.flatMap(\.outputs)
+        var removedLater: Set<String> = []
+        var stepOutputs: [[ProvenanceFileDescriptor]] = []
+        for step in envelope.steps.reversed() {
+            stepOutputs.append(step.outputs.filter { output in
+                Self.bundleRelativePath(for: output.path, relativeTo: bundleURL).map { !removedLater.contains($0) } ?? true
+            })
+            if step.resolvedOptions["operation"] == .string(RecordedRemovalStep.operation) {
+                removedLater.formUnion(step.inputs.compactMap { Self.bundleRelativePath(for: $0.path, relativeTo: bundleURL) })
+            }
+        }
+        let descriptors = stepOutputs.reversed().flatMap { $0 }
             + (envelope.output.map { [$0] } ?? [])
             + envelope.outputs
         var orderedKeys: [String] = []

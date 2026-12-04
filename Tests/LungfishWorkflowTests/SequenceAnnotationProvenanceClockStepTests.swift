@@ -47,7 +47,7 @@ final class SequenceAnnotationProvenanceClockStepTests: XCTestCase {
         }
 
         XCTAssertEqual(result.deletedCount, 1)
-        try assertRunTimesStartAtTheWallClockAndTakeNoTime(result.provenanceURL)
+        try assertRunTimesStartAtTheWallClockAndTakeNoTime(result.provenanceURL, joiningTheORFRecord: true)
     }
 
     func testUpdateAnnotationSucceedsWhenTheWallClockStepsBackDuringTheRun() async throws {

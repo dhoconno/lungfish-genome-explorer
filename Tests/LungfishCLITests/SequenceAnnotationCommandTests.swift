@@ -201,16 +201,22 @@ final class SequenceAnnotationCommandTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: bundleURL.appendingPathComponent("annotations/orfs_chr1.db").path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: bundleURL.appendingPathComponent("provenance/annotations/orfs_chr1.db.lungfish-provenance.json").path))
 
+        // The delete joins the record that stands at the root, here the ORF run's (REFERENCE-ROOT-WRITERS-REPLACE-RECORD, lane
+        // REF2): the root keeps its name, the delete's step is second to last and carries the writer's options, and a recorded
+        // removal step names the removed files last.
         let envelope = try XCTUnwrap(ProvenanceEnvelopeReader.load(fromSidecar: bundleURL.appendingPathComponent(".lungfish-provenance.json")))
-        XCTAssertEqual(envelope.workflowName, "lungfish sequence delete-annotation-track")
-        XCTAssertTrue(envelope.argv.contains("delete-annotation-track"))
-        XCTAssertEqual(envelope.options.resolvedDefaults["track_id"]?.stringValue, "orfs_chr1")
-        XCTAssertEqual(envelope.options.resolvedDefaults["track_name"]?.stringValue, "ORFs chr1")
-        XCTAssertEqual(envelope.steps.first?.exitStatus, 0)
+        XCTAssertEqual(envelope.workflowName, "lungfish sequence annotate-orfs")
+        let deleteStep = try XCTUnwrap(envelope.steps.dropLast().last)
+        XCTAssertEqual(deleteStep.toolName, "lungfish sequence delete-annotation-track")
+        XCTAssertTrue(deleteStep.argv.contains("delete-annotation-track"))
+        XCTAssertEqual(deleteStep.resolvedOptions["track_id"]?.stringValue, "orfs_chr1")
+        XCTAssertEqual(deleteStep.resolvedOptions["track_name"]?.stringValue, "ORFs chr1")
+        XCTAssertEqual(deleteStep.exitStatus, 0)
         XCTAssertEqual(
-            envelope.steps.first?.outputs.first { $0.path == bundleURL.appendingPathComponent(BundleManifest.filename).path }?.role,
+            deleteStep.outputs.first { $0.path == bundleURL.appendingPathComponent(BundleManifest.filename).path }?.role,
             .output
         )
+        XCTAssertEqual(envelope.steps.last?.resolvedOptions["operation"], .string(RecordedRemovalStep.operation))
     }
 
     func testDeleteAnnotationTrackRejectsEscapingManifestPayloadPathWithoutMutation() async throws {
@@ -428,10 +434,15 @@ final class SequenceAnnotationCommandTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: bundleURL.appendingPathComponent("provenance/annotations/orfs_chr1.db.lungfish-provenance.json").path))
 
         let envelope = try XCTUnwrap(ProvenanceEnvelopeReader.load(fromSidecar: bundleURL.appendingPathComponent(".lungfish-provenance.json")))
-        XCTAssertEqual(envelope.workflowName, "lungfish sequence delete-annotations")
-        XCTAssertEqual(envelope.options.resolvedDefaults["track_id"]?.stringValue, "orfs_chr1")
-        XCTAssertEqual(envelope.options.resolvedDefaults["deleted_count"]?.integerValue, 1)
-        XCTAssertEqual(envelope.options.resolvedDefaults["removed_track"]?.booleanValue, true)
+        // Both deletes join the ORF run's record (lane REF2): the last delete's step is second to last with the writer's
+        // options, and a recorded removal step names the removed track's files last.
+        XCTAssertEqual(envelope.workflowName, "lungfish sequence annotate-orfs")
+        let deleteStep = try XCTUnwrap(envelope.steps.dropLast().last)
+        XCTAssertEqual(deleteStep.toolName, "lungfish sequence delete-annotations")
+        XCTAssertEqual(deleteStep.resolvedOptions["track_id"]?.stringValue, "orfs_chr1")
+        XCTAssertEqual(deleteStep.resolvedOptions["deleted_count"]?.integerValue, 1)
+        XCTAssertEqual(deleteStep.resolvedOptions["removed_track"]?.booleanValue, true)
+        XCTAssertEqual(envelope.steps.last?.resolvedOptions["operation"], .string(RecordedRemovalStep.operation))
     }
 
     func testDeleteAnnotationsPreservesDBOnlyTrackWhenRowsRemain() async throws {
