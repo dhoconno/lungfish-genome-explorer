@@ -2603,7 +2603,7 @@ None.
 - `EsVirituReadLengthAdvisory` enum, `Sources/LungfishWorkflow/Metagenomics/EsVirituDiagnostics.swift`
 - `EsVirituReadLengths` struct, `Sources/LungfishWorkflow/Metagenomics/EsVirituDiagnostics.swift`
 - `EsVirituResult` struct, `Sources/LungfishWorkflow/Metagenomics/EsVirituPipeline.swift`
-- `EsVirituResultLoadError` enum, `Sources/LungfishWorkflow/Metagenomics/EsVirituPipeline.swift`
+- `EsVirituResultLoadError` enum, `Sources/LungfishWorkflow/Metagenomics/PersistedEsVirituResult.swift`
 - `EsVirituRunReporting` protocol, `Sources/LungfishWorkflow/Metagenomics/EsVirituAnalysisRunTypes.swift`
 - `EsVirituRunSettings` struct, `Sources/LungfishWorkflow/Metagenomics/EsVirituAnalysisRunTypes.swift`
 - `EsVirituSampleReadPlan` struct, `Sources/LungfishWorkflow/Metagenomics/MetagenomicsSampleReadPlans.swift`
