@@ -337,14 +337,50 @@ extension ViewSwitchViewStateTests {
         }
         model.appearanceSectionViewModel.trackHeight = 42
         model.qualitySectionViewModel.isQualityOverlayEnabled = !SequenceAppearance.default.showQualityOverlay
+        // The annotation block is no part of the look this Reset restores (APPEARANCE-RESET-HELP-TAG-UNPINNED).
+        let annotation = model.annotationSectionViewModel
+        annotation.annotationHeight += 7
+        annotation.annotationSpacing += 3
+        let annotationHeight = annotation.annotationHeight
+        let annotationSpacing = annotation.annotationSpacing
         let reset = try XCTUnwrap(model.appearanceSectionViewModel.onResetToDefaults, "the button runs the coordinated reset")
         reset()
+        XCTAssertEqual(annotation.annotationHeight, annotationHeight, "the Appearance Reset leaves the annotation block's height")
+        XCTAssertEqual(annotation.annotationSpacing, annotationSpacing, "the Appearance Reset leaves the annotation block's spacing")
         XCTAssertEqual(model.appearanceSectionViewModel.trackHeight, AppearanceSectionViewModel.defaultTrackHeight)
         XCTAssertEqual(model.qualitySectionViewModel.isQualityOverlayEnabled, SequenceAppearance.default.showQualityOverlay)
         XCTAssertEqual(AppSettings.shared.sequenceAppearance, SequenceAppearance.default, "the base colours return")
         XCTAssertEqual(
             ResetViewWords.appearanceResetHelp,
             "Restores default nucleotide colors, track height and quality overlay in every bundle.",
+            "word 6 as SCR/codex/VS-WORDS-decisions.md section 1 sets it")
+    }
+
+    /// The Appearance section's Reset button shows word 6 as its help tag. The tag is read from the hosted section's
+    /// accessibility tree, where `.help(...)` sets the node's help, so a button that lost its `.help` or shows other
+    /// words fails here, which a comparison of the words' own constant with a literal cannot show
+    /// (APPEARANCE-RESET-HELP-TAG-UNPINNED, `AppearanceSection.swift`). SwiftUI builds its nodes while a test spins the
+    /// run loop and not while an async test holds the main queue, so this test is not async.
+    func testAppearanceSectionResetButtonShowsWord6AsItsHelpTag() throws {
+        let application = NSApplication.shared
+        let enhanced = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
+        application.accessibilitySetValue(true, forAttribute: enhanced)
+        defer { application.accessibilitySetValue(false, forAttribute: enhanced) }
+        let host = NSHostingView(rootView: AppearanceSection(viewModel: AppearanceSectionViewModel()))
+        host.frame = NSRect(x: 0, y: 0, width: 300, height: 320)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.orderFront(nil)
+        defer { window.close() }
+        var tags: [String] = []
+        let shown = waitUntilOnRunLoop(budget: .lookup) {
+            tags = AppearanceHelpTagReader.buttonHelpTags(in: window)
+            return !tags.isEmpty
+        }
+        XCTAssertTrue(shown, "the Appearance section shows a button with a help tag")
+        XCTAssertEqual(
+            tags, ["Restores default nucleotide colors, track height and quality overlay in every bundle."],
             "word 6 as SCR/codex/VS-WORDS-decisions.md section 1 sets it")
     }
 
@@ -405,5 +441,31 @@ extension ViewSwitchViewStateTests {
         let kept = await waitUntil(budget: .lookup, pollInterval: .milliseconds(25)) { !model.samplesExpanded }
         XCTAssertTrue(kept, "the disclosure as left")
         XCTAssertFalse(section.isSamplesExpanded, "the disclosure draws the kept state")
+    }
+}
+
+/// Reads the help tags of the buttons in a hosted SwiftUI view through the accessibility tree, as VoiceOver and the AX API
+/// read them. It has the shape of the reader in `ProvenanceSectionAccessibilityTests`, which keeps its own private.
+@MainActor
+private enum AppearanceHelpTagReader {
+    /// The help tag of each button below `root` that has one.
+    static func buttonHelpTags(in root: NSObject) -> [String] {
+        all(in: root).compactMap { element -> String? in
+            let object = element as AnyObject
+            guard (object.accessibilityRole?() ?? nil) == .button,
+                  let help = (object.accessibilityHelp?() ?? nil), !help.isEmpty
+            else { return nil }
+            return help
+        }
+    }
+
+    private static func all(in root: NSObject) -> [NSObject] {
+        [root] + children(of: root).flatMap { all(in: $0) }
+    }
+
+    private static func children(of element: NSObject) -> [NSObject] {
+        let modern = ((element as AnyObject).accessibilityChildren?() ?? nil) ?? []
+        if !modern.isEmpty { return modern.compactMap { $0 as? NSObject } }
+        return ((element.accessibilityAttributeValue(.children) as? [Any]) ?? []).compactMap { $0 as? NSObject }
     }
 }
