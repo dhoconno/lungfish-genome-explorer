@@ -2350,12 +2350,16 @@ public final class TaxTriageResultViewController: NSViewController, NSSplitViewD
 
     static func relocatedResult(_ result: TaxTriageResult, to resultURL: URL) -> TaxTriageResult {
         let oldRoot = result.outputDirectory.standardizedFileURL.path
+        // A path spelled through the target of a link in the old root moves too (TAXTRIAGE-SYMLINK-MOVED-REPORT-PATHS).
+        let resolvedOldRoot = result.outputDirectory.standardizedFileURL.resolvingSymlinksInPath().path
         let newRoot = resultURL.standardizedFileURL.path
         guard oldRoot != newRoot else { return result }
         func rebase(_ url: URL) -> URL {
             let path = url.standardizedFileURL.path
-            guard path == oldRoot || path.hasPrefix(oldRoot + "/") else { return url }
-            return URL(fileURLWithPath: newRoot + String(path.dropFirst(oldRoot.count)))
+            for root in [oldRoot, resolvedOldRoot] where path == root || path.hasPrefix(root + "/") {
+                return URL(fileURLWithPath: newRoot + String(path.dropFirst(root.count)))
+            }
+            return url
         }
         return TaxTriageResult(
             config: result.config,
