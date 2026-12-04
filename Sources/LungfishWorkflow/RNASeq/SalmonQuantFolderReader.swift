@@ -99,7 +99,10 @@ public struct SalmonTx2Gene: Sendable, Equatable {
         func unquoted(_ cell: String) -> String {
             cell.count >= 2 && cell.hasPrefix("\"") && cell.hasSuffix("\"") ? String(cell.dropFirst().dropLast()) : cell
         }
-        let rows = try SalmonQuantFolderReader.tsvRows(Data(contentsOf: url), path: name).map { $0.map(unquoted) }
+        let numbered = try SalmonQuantFolderReader.numberedTSVRows(Data(contentsOf: url), path: name)
+        let rows = numbered.map { $0.cells.map(unquoted) }
+        // Each body row's line in the file, blank lines counted, so a refusal names the line a person finds there.
+        let lines = numbered.dropFirst().map(\.line)
         guard let header = rows.first, let transcriptColumn = header.firstIndex(of: "transcript_id"),
               let geneColumn = header.firstIndex(of: "gene_id") else {
             throw RNASeqImportError.invalidFile(
@@ -117,11 +120,11 @@ public struct SalmonTx2Gene: Sendable, Equatable {
         var noGene: [Int] = []
         for (index, row) in body.map({ rowNamed ? Array($0.dropFirst()) : $0 }).enumerated() {
             guard max(transcriptColumn, geneColumn) < row.count, !row[transcriptColumn].isEmpty else {
-                throw RNASeqImportError.invalidFile(path: name, reason: "line \(index + 2) names no transcript and gene")
+                throw RNASeqImportError.invalidFile(path: name, reason: "line \(lines[index]) names no transcript and gene")
             }
             let transcript = row[transcriptColumn], gene = row[geneColumn]
             if gene.isEmpty || (refusingNAGenes && gene == "NA") {
-                noGene.append(index + 2)
+                noGene.append(lines[index])
                 continue
             }
             if let earlier = map.updateValue(gene, forKey: transcript), earlier != gene {
@@ -253,11 +256,17 @@ public enum SalmonQuantFolderReader {
 
     /// Tab-separated rows of `data`, a line break of `\n` or `\r\n`, empty lines left out.
     static func tsvRows(_ data: Data, path: String) throws -> [[String]] {
+        try numberedTSVRows(data, path: path).map(\.cells)
+    }
+
+    /// The rows of `tsvRows`, each with its line in the file, empty lines counted (SALMON-TX2GENE-LINE-NUMBER-SKIPS-BLANKS).
+    static func numberedTSVRows(_ data: Data, path: String) throws -> [(line: Int, cells: [String])] {
         guard let text = String(data: data, encoding: .utf8) else {
             throw RNASeqImportError.invalidFile(path: path, reason: "it is not UTF-8 text")
         }
-        return text.split(omittingEmptySubsequences: true, whereSeparator: \.isNewline)
-            .map { $0.split(separator: "\t", omittingEmptySubsequences: false).map(String.init) }
+        return text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).enumerated()
+            .filter { !$0.element.isEmpty }
+            .map { (line: $0.offset + 1, cells: $0.element.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)) }
     }
 
     /// NumReads by transcript in file order. A cancel is checked every 4,096 rows.
