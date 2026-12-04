@@ -129,7 +129,7 @@ enum ExtractionRefusalReports {
         if SequenceExtractor.partsLieOnBothStrands(annotation) {
             whatHappened = "This feature's parts are on both strands, and a new bundle cannot keep each part's strand yet, so it would hold the wrong bases."
         } else if rebuilt.readingOrderIntervals.map({ [$0.start, $0.end] }) != annotation.readingOrderIntervals.map({ [$0.start, $0.end] }) {
-            whatHappened = "This feature's parts go back along its strand, and a new bundle cannot keep their order yet, so it would hold the wrong bases."
+            whatHappened = "This feature's parts go back along its strand or cross the origin, and a new bundle cannot keep their order yet, so it would hold the wrong bases."
         } else {
             return nil
         }
