@@ -98,8 +98,8 @@ public enum AffectedResultKind: String, CaseIterable, Sendable {
     /// A region bundle that `lungfish extract sequence --bundle` or the window wrote from a source bundle
     /// (ANNOT-EXPORT-MISSING-TRACK, EXTRACT-SAME-SITE-DEDUP).
     case sequenceExtractionBundle
-    /// A track that a GFF3 or GTF import wrote, or the bundle that import ended in (ANNOT-IMPORT-SAME-SITE-DEDUP).
-    case annotationTrackImport
+    /// A track or bundle of a GFF3 or GTF import (ANNOT-IMPORT-SAME-SITE-DEDUP), and a bundle with a BED track kept as one line (AFF5).
+    case annotationTrackImport, annotationBEDTrackOneLine
     /// A narrower ``variantCalls`` whose iVar step got no annotation file, so codon merging was off (ANNOT-EXPORT-MISSING-TRACK).
     case variantCallsWithoutCodonMerging
     /// A reference bundle a Geneious import decoded from a Geneious document (GENEIOUS-XML-INTERVAL-PLUS-ONE).

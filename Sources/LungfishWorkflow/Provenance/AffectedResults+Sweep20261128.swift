@@ -5,6 +5,7 @@
 import Foundation
 import LungfishCore
 import LungfishIO
+import SQLite3
 
 extension AffectedResults.RecordName {
     /// A Geneious import, the record of its collection folder (`GeneiousImportCollectionService.swift:696`) and of each
@@ -278,7 +279,42 @@ extension AffectedResults {
             whatToDo: "Run Verify with BLAST… again on any row that read Supported or Mixed.",
             fixCommit: "b0271d80f"
         ),
+        // Lane AFF5, ruling PA2 item 4. 4b37d5d59 (54) split an attached BED file only at "\n", which never matches the one
+        // Character "\r\n", until lane PA2's fed2e7ffe. A record cannot tell the line ends, so the kind is named only where a
+        // track attached from a BED file holds a carriage return (``attachedABEDTrackStoredAsOneLine(_:)``).
+        AffectedResultRow(
+            backlogID: "ANNOTATION-BED-CRLF-ONE-LINE", kinds: [.annotationBEDTrackOneLine], firstBuild: 54, lastBuild: 15288,
+            sentence: "A BED file attached to this reference had Windows or old Mac line ends, and the version that attached it "
+                + "read the file as one line, so its track may hold only the first feature, often with a wrong name or strand.",
+            whatToDo: "Remove that track and attach the BED file again with this version, which keeps every feature.",
+            fixCommit: "fed2e7ffe"
+        ),
     ]
+
+    /// Whether the reference bundle at `bundle` holds a track attached from a BED file, whose manifest `source` names a
+    /// `.bed` file, with a carriage return in a text column of its database. A build up to 15288 read a file with CRLF or
+    /// lone CR line ends as one line, so its first row kept the line end: in `name` for BED4, `strand` for BED5 to BED11,
+    /// `block_starts` for BED12, `type` and `attributes` for BED13 and BED14, and `chromosome` after a `track` line (ruling
+    /// PA2 item 4, its SQL). An LF file cannot put one there. Each database is opened read only, and a manifest or database
+    /// that cannot be read holds none.
+    public static func attachedABEDTrackStoredAsOneLine(_ bundle: URL) -> Bool {
+        guard let manifest = try? BundleManifest.load(from: bundle) else { return false }
+        return manifest.annotations.contains { track in
+            guard let source = track.source, let path = track.databasePath,
+                  ReferenceBundleImportService.normalizedExtension(for: URL(fileURLWithPath: source)) == "bed" else { return false }
+            var db: OpaquePointer?
+            defer { sqlite3_close(db) }
+            guard sqlite3_open_v2(bundle.appendingPathComponent(path).path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else {
+                return false
+            }
+            let sql = "SELECT 1 FROM annotations WHERE instr(chromosome || name || type || strand || ifnull(attributes, '') "
+                + "|| ifnull(block_sizes, '') || ifnull(block_starts, ''), char(13)) > 0 LIMIT 1"
+            var statement: OpaquePointer?
+            defer { sqlite3_finalize(statement) }
+            guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else { return false }
+            return sqlite3_step(statement) == SQLITE_ROW
+        }
+    }
 
     /// Whether `envelope` is the record `lungfish-cli import metadata` wrote, whose argv starts with the CLI's name and the
     /// command (`MetadataSubcommand.swift:146-159`). The app's import names the app and `import-sample-metadata`

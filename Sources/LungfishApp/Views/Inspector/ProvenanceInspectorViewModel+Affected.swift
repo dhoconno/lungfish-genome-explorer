@@ -68,9 +68,12 @@ extension ProvenanceInspectorViewModel {
             // A region bundle an extraction wrote, a bundle whose own record is the import of a GFF3 or GTF track and a bundle
             // a Geneious import decoded name their kind in that record. No other reference bundle shows a row it did not show
             // before. Only variant tracks are Inspector sources, so the record of an annotation import is read on the bundle.
+            // Any other bundle with a record names the kind of a BED track an older build kept as one line, when it holds
+            // one (ANNOTATION-BED-CRLF-ONE-LINE), which reads the manifest and the track's database read only.
             let kind = envelope.flatMap(AffectedResults.kind(of:))
-            return kind == .sequenceExtractionBundle || kind == .annotationTrackImport || kind == .geneiousReferenceImport
-                ? kind : nil
+            if kind == .sequenceExtractionBundle || kind == .annotationTrackImport || kind == .geneiousReferenceImport { return kind }
+            guard envelope != nil, let url = item.url, AffectedResults.attachedABEDTrackStoredAsOneLine(url) else { return nil }
+            return .annotationBEDTrackOneLine
         default: return nil
         }
     }
