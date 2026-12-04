@@ -57,13 +57,50 @@ final class RNASeqPlanSetsOffMainActorTests: XCTestCase {
         XCTAssertEqual(onMainThread.withLock { $0 }, false, "the read ran on the main thread")
     }
 
-    /// A refresh that a later one replaces must not fill the list with its older read.
-    func testALaterRefreshKeepsTheNewestRead() async throws {
+    /// The read that the sheet's own `refreshSets` starts, which a test sees by handing it the function that lists the sets. A
+    /// model that went back to listing on the main actor would run it on the main thread.
+    func testTheSheetsOwnReadRunsOffTheMainThread() async throws {
+        let onMain = OSAllocatedUnfairLock<Bool?>(initialState: nil)
         let model = RNASeqPlanSheetFixtures.bulkModel()
-        model.refreshSets(storageRoot: try storageRoot(sets: ["old-a", "old-b"]))
-        model.refreshSets(storageRoot: try storageRoot(sets: Self.both))
+        model.refreshSets(storageRoot: try storageRoot(sets: Self.both)) { root in
+            onMain.withLock { $0 = Thread.isMainThread }
+            return RNASeqQuantReferenceSets.choices(storageRoot: root)
+        }
         await model.setsRead?.value
+        XCTAssertEqual(onMain.withLock { $0 }, false, "the sheet read the storage root on the main thread")
         XCTAssertEqual(model.availableSets.map(\.id), Self.both)
+    }
+
+    /// The same for the Quantify pane's own `refreshSets`.
+    func testTheQuantifyPanesOwnReadRunsOffTheMainThread() async throws {
+        let onMain = OSAllocatedUnfairLock<Bool?>(initialState: nil)
+        let model = RNASeqQuantDialogModel()
+        model.refreshSets(storageRoot: try storageRoot(sets: Self.both)) { root in
+            onMain.withLock { $0 = Thread.isMainThread }
+            return RNASeqQuantReferenceSets.choices(storageRoot: root)
+        }
+        await model.setsRead?.value
+        XCTAssertEqual(onMain.withLock { $0 }, false, "the pane read the storage root on the main thread")
+        XCTAssertEqual(model.availableSets.map(\.id), Self.both)
+    }
+
+    /// A refresh that a later one replaces must not fill the list with its older read, even when the older read ends last. The
+    /// older read is held until the newer one has filled the list, then let go.
+    func testAnOlderReadThatEndsAfterTheNewerOneDoesNotFillTheList() async throws {
+        let model = RNASeqPlanSheetFixtures.bulkModel()
+        let release = DispatchSemaphore(value: 0)
+        model.refreshSets(storageRoot: URL(fileURLWithPath: "/older")) { _ in
+            release.wait()
+            return ["older-a", "older-b"].map { RNASeqQuantReferenceSetChoice(id: $0, species: nil) }
+        }
+        let older = model.setsRead
+        model.refreshSets(storageRoot: URL(fileURLWithPath: "/newer")) { _ in
+            ["newer-a", "newer-b"].map { RNASeqQuantReferenceSetChoice(id: $0, species: nil) }
+        }
+        await model.setsRead?.value
+        release.signal()
+        await older?.value
+        XCTAssertEqual(model.availableSets.map(\.id), ["newer-a", "newer-b"], "the older read ended last and replaced the newer list")
     }
 
     /// Until the first read ends the sheet's help says the sets are being read, and it says there is no set only when the read
