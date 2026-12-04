@@ -196,6 +196,19 @@ final class ExecutorRunAdoptionUMITests: XCTestCase {
         XCTAssertEqual(try lines(second), try lines(first))
     }
 
+    /// RNASEQ-UMI-REPORT-NOTE-AS-WARNING, red first: a clean UMI adopt warns of nothing. The line that names the per-sample
+    /// report is a note, so the CLI prints no `Warning:` for it and the app's row does not end Completed with Warnings.
+    func testACleanUMIAdoptWarnsOfNothing() async throws {
+        try await buildSet()
+        let sample = try batch().appendingPathComponent("S1", isDirectory: true)
+        var warned: [String] = []
+        _ = try ExecutorRunAdoption.adoptCounts(
+            resultFolder: sample, projectDirectory: project, name: "umi", storageRoot: storageRoot, policy: .release,
+            provenanceWriter: ProvenanceWriter(signingProvider: nil), warn: { warned.append($0) })
+        XCTAssertEqual(warned, [], "a clean UMI adopt warns of nothing")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: sample.appendingPathComponent("UMIPlanReport.tsv").path))
+    }
+
     // MARK: - Item 3, the genes
 
     /// umi_tools lists only the genes it counted a UMI on, so a table without ND6 adopts ND6 at 0, and a table with an id
