@@ -144,18 +144,21 @@ final class DemuxDrawerBarcodeIDEditTests: XCTestCase {
         XCTAssertFalse(definition.csvText.contains(Self.d701), "the run still searches D701's sequence: \(definition.csvText)")
     }
 
-    /// An ID emptied and then typed again keeps the old sequence (the new ID came from an empty cell), so the row holds D702
-    /// beside D701's sequence. The run refuses that row in words and names the way out, so no run searches D701's sequence
-    /// under D702 without a word (FASTQDemultiplexPlanLaunch.swift typedSequence, review W2-5-UX SF-1).
+    /// D701's sequence typed into the cell after the ID D702 is the person's, so the row holds D702 beside D701's sequence.
+    /// The run refuses that row in words and names the way out, so no run searches D701's sequence under D702 without a
+    /// word (FASTQDemultiplexPlanLaunch.swift typedSequence, review W2-5-UX SF-1). Ruling R-1 (X7-9) clears the cell that an
+    /// emptied ID used to keep, so the sequence is typed again here, after the ID.
     func testAnIDEmptiedThenTypedAgainIsRefusedAtTheRunInWords() throws {
         let drawer = drawerWithOneRow()
         try type("", intoColumn: "forwardBarcodeID", of: drawer)
         try type("", intoColumn: "reverseBarcodeID", of: drawer)
         try type("D702", intoColumn: "forwardBarcodeID", of: drawer)
         try type("D702", intoColumn: "reverseBarcodeID", of: drawer)
+        try type(Self.d701.lowercased(), intoColumn: "forwardSequence", of: drawer)
+        try type(Self.d701.lowercased(), intoColumn: "reverseSequence", of: drawer)
         let row = try firstRow(of: drawer)
-        XCTAssertEqual(row.forwardSequence, Self.d701, "Precondition: the emptied ID kept its sequence")
-        XCTAssertEqual(row.reverseSequence, Self.d701, "Precondition: the emptied ID kept its sequence")
+        XCTAssertEqual(row.forwardSequence, Self.d701, "Precondition: D701's sequence typed after D702 stays in the 5' cell")
+        XCTAssertEqual(row.reverseSequence, Self.d701, "Precondition: D701's sequence typed after D702 stays in the 3' cell")
         let step = DemultiplexStep(
             label: "Plan", barcodeKitID: "truseq-single-a", barcodeLocation: .bothEnds, errorRate: 0.15,
             sampleAssignments: drawer.currentMetadata().sampleAssignments
