@@ -328,7 +328,10 @@ extension ClassifierReadResolver {
                     : "that could not be extracted, some with unresolvable source data and some with reads that are not the reads this result was made from"
             progress?(1.0, "Extracted \(readCount) reads. Skipped \(skippedSamples.count) sample(s) \(cause): \(skippedSamples.joined(separator: ", "))")
         }
-        return (outcome, ClassifierExtractionLayout(pairingMode: layout.mode, roles: layout.roles), readFiles)
+        // The read-change notes go to the command's record as well, under the scan-note key (EXTRACT-KRAKEN2-CLI-RECORD-NO-READ-CHANGE-NOTE).
+        return (
+            outcome, ClassifierExtractionLayout(pairingMode: layout.mode, roles: layout.roles, scanNotes: readChangeNotes), readFiles
+        )
     }
 
     /// The bytes of memory that an extraction holds for each fragment it names. The Release CLI's scan peak was 266 B a
