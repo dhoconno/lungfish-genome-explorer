@@ -35,8 +35,8 @@ final class AffectedResultsLabKeyReadsSupportingTests: XCTestCase {
         XCTAssertEqual(row.kinds.map(\.rawValue), ["genotypeLabKeyExport"])
         XCTAssertEqual(row.firstBuild, 2214, "29eb6b299 brought readsSupporting in")
         XCTAssertEqual(row.lastBuild, 15288, "Preview 2026.11.23 lacks the fix")
-        XCTAssertEqual(row.fixCommit, "ce35d2927", "lane LKRS")
-        XCTAssertEqual(AffectedResults.fixCommitBuilds["ce35d2927"], 17300)
+        XCTAssertEqual(row.fixCommit, "2d979e69e", "lane LKRS, the B1 fold")
+        XCTAssertEqual(AffectedResults.fixCommitBuilds["2d979e69e"], 17304)
         XCTAssertEqual(row.sentence, "The reads_supporting column of haplotype_calls.csv in this export is wrong, since the "
             + "version that wrote it added reads from other loci or wrote 0 when the definition's haplotype names differ from "
             + "the reference headers, though the called haplotypes are right.")

@@ -400,14 +400,14 @@ extension AffectedResults {
         ),
         // Lane LKRS, ruling PRB5-D and panel P5 P1. From 29eb6b299 (2214) `lungfish genotype export-labkey` summed the reads of
         // every call of the sample, at every locus, whose genotype string held the haplotype name, so on real data
-        // `reads_supporting` read 0 or added other loci's reads, until lane LKRS's ce35d2927. Every such export holds it.
+        // `reads_supporting` read 0 or added other loci's reads, until lane LKRS's 2d979e69e. Every such export holds it.
         AffectedResultRow(
             backlogID: "LABKEY-READS-SUPPORTING-SUBSTRING", kinds: [.genotypeLabKeyExport], firstBuild: 2214, lastBuild: 15288,
             sentence: "The reads_supporting column of haplotype_calls.csv in this export is wrong, since the version that wrote it "
                 + "added reads from other loci or wrote 0 when the definition's haplotype names differ from the reference "
                 + "headers, though the called haplotypes are right.",
             whatToDo: "Export again with this version.",
-            fixCommit: "ce35d2927"
+            fixCommit: "2d979e69e"
         ),
     ]
 
