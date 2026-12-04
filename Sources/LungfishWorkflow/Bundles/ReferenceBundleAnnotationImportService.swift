@@ -657,7 +657,7 @@ public final class ReferenceBundleAnnotationImportService {
             )
             mergedEnvelope = preservingDatabaseOutput.with {
                 $0.files = mergedProvenanceFiles(rehydrated.files, preservingDatabaseOutput.files)
-                $0.steps = rehydrated.steps + preservingDatabaseOutput.steps
+                $0.steps = stepsNamingTheirBuild(of: rehydrated) + preservingDatabaseOutput.steps
             }
         } catch ProvenanceRehydrationError.missingSourceProvenance {
             mergedEnvelope = wrappingEnvelope

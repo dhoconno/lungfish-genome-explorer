@@ -79,6 +79,17 @@ package func joiningTheStandingRecord(
     }
 }
 
+/// The steps of `envelope`, each naming the build that ran it. A step that names no build ran in its record's, and a reader
+/// gives it the build of the record that holds it, so a step that joins another record takes its own record's build with it
+/// (ANNOT-JOIN-SOURCE-STEPS-WRONG-BUILD).
+package func stepsNamingTheirBuild(of envelope: ProvenanceEnvelope) -> [ProvenanceStep] {
+    envelope.steps.map { step in
+        var named = step
+        if named.runtimeIdentity == nil { named.runtimeIdentity = envelope.runtimeIdentity }
+        return named
+    }
+}
+
 extension ProvenanceWriter {
     /// The record that stands at the root of `bundleURL`, read before an edit writes anything, for
     /// `joiningTheStandingRecord(_:standing:)`. A bundle with no record reads nil. A record that is there but cannot be read
