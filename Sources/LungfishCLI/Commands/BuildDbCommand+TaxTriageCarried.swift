@@ -48,8 +48,8 @@ extension BuildDbCommand.TaxTriageSubcommand {
         let input: FileRecord
 
         /// Nil when no database is at `dbURL`, when it cannot be read, or when `rows` hold every sample it holds. Throws
-        /// when it lists a sample beyond `rows` whose rows or accession entries cannot be read, so the build fails and the
-        /// database stays.
+        /// when it lists a sample beyond `rows` whose rows or accession entries, or the metadata that marks the fitted
+        /// samples, cannot be read, so the build fails and the database stays.
         static func read(from dbURL: URL, keeping rows: [TaxTriageTaxonomyRow]) throws -> CarriedSamples? {
             guard FileManager.default.fileExists(atPath: dbURL.path),
                   let earlier = try? TaxTriageDatabase(at: dbURL),
@@ -62,7 +62,7 @@ extension BuildDbCommand.TaxTriageSubcommand {
             // Every entry of a carried sample, since a gcfmap name can differ from the name of its row. It throws as the rows
             // above do, so an accession_map that cannot be read stops the build and the database stays.
             let accessionMap = try samples.flatMap { try earlier.fetchAccessions(sample: $0) }
-            let metadata = (try? earlier.fetchMetadata()) ?? [:]
+            let metadata = try earlier.fetchMetadata()
             let fitted: [String]
             if metadata[TaxTriageDatabase.fittedBAMSamplesMetadataKey] != nil {
                 let marked = TaxTriageDatabase.fittedBAMSamples(in: metadata)
