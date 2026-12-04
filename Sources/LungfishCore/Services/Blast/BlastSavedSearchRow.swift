@@ -23,9 +23,8 @@ public struct BlastSavedSearchRow: Sendable, Equatable {
     /// across samples and names no sample or contig, so its own query tells one selection's search from another's. Nil
     /// when the lineage alone tells them apart.
     public var querySequences: [QuerySequence]?
-    /// The row's name, for a row that names no sample, taxon, contig or query sequences, as a TaxTriage row with no BAM owner,
-    /// taxon or accessions does. A search is then the row's when it was sent for that name (BLAST-SAVED-TAXTRIAGE-ROW-NO-OWNER).
-    /// Nil for every other row, which its sample, taxon, contig or sequences decide.
+    /// The row's name, for a TaxTriage row with no taxon or accessions, with or without a sample. A search is then the row's
+    /// when it was sent for that name (BLAST-SAVED-TAXTRIAGE-ROW-NO-OWNER). Nil for every other row.
     public var name: String?
 
     /// One sequence of a search's query. A 12S ID is a rank, the n-th most abundant sequence of its run, and a re-run that
