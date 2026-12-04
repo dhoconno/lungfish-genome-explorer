@@ -100,6 +100,56 @@ final class ExtractionNewBundleMixedStrandTests: XCTestCase {
         XCTAssertNil(ExtractionRefusalReports.newBundleRefusal(for: .region(chromosome: "chr1", start: 0, end: 30)))
     }
 
+    /// A minus feature with its parts 9..<20 and 29..<40 and the given location text, as the GenBank reader stores it.
+    private func minus(_ location: String?) -> SequenceAnnotation {
+        SequenceAnnotation(
+            type: .gene, name: "nad1", chromosome: "chr1",
+            intervals: [AnnotationInterval(start: 9, end: 20, strand: .reverse), AnnotationInterval(start: 29, end: 40, strand: .reverse)],
+            strand: .reverse,
+            qualifiers: location.map { [SequenceAnnotation.rawGenBankLocationQualifierKey: AnnotationQualifier($0)] } ?? [:]
+        )
+    }
+
+    /// NEW-BUNDLE-MINUS-PARTS-GO-BACK-REORDERED (N3, reviews/EMS-N.md:57). `join(complement(10..20),complement(30..40))`
+    /// reads RC(10..20) then RC(30..40), but the bundle's command rebuilds its parts with no location text, which reads
+    /// a minus feature's ascending parts in reverse, RC(30..40) then RC(10..20). New Bundle refuses it with words.
+    func testNewBundleOfAMinusFeatureWhosePartsGoBackIsRefused() throws {
+        let feature = minus("join(complement(10..20),complement(30..40))")
+        XCTAssertNotNil(ExtractionRefusalReports.newBundleRefusal(for: .annotation(feature)), "the parts would be reordered")
+        let viewer = SequenceViewerView(frame: NSRect(x: 0, y: 0, width: 400, height: 200))
+        let window = NSWindow(contentRect: viewer.frame, styleMask: [.titled], backing: .buffered, defer: true)
+        window.contentView = viewer
+        let recorder = WordsRecorder()
+        let started = ViewerRefusalSeam.$presenter.withValue(recorder) {
+            viewer.createExtractionBundle(
+                from: result(), request: ExtractionRequest(source: .annotation(feature), concatenateExons: true), bundleName: "nad1"
+            )
+        }
+        XCTAssertFalse(started, "the refusal starts nothing")
+        XCTAssertEqual(recorder.reports.count, 1, "one refusal with words: \(recorder.reports.map(\.whatHappened))")
+        XCTAssertEqual(recorder.reports.first?.title, "Could not create the new bundle")
+        XCTAssertEqual(
+            recorder.reports.first?.whatHappened,
+            "This feature's parts go back along its strand, and a new bundle cannot keep their order yet, so it would hold the wrong bases."
+        )
+        XCTAssertEqual(recorder.reports.first?.nextStep, "Choose Copy as FASTA under Action to copy its bases instead.")
+        _ = window
+    }
+
+    /// Features whose rebuilt parts read in the same order are not refused: `complement(join(10..20,30..40))`, the same
+    /// parts with no location text, and the plus `join(30..40,10..20)`, whose stored order the command keeps.
+    func testNewBundleOfAFeatureWhoseRebuiltPartsKeepTheirOrderIsNotRefused() {
+        XCTAssertNil(ExtractionRefusalReports.newBundleRefusal(for: .annotation(minus("complement(join(10..20,30..40))"))))
+        XCTAssertNil(ExtractionRefusalReports.newBundleRefusal(for: .annotation(minus(nil))))
+        let plus = SequenceAnnotation(
+            type: .gene, name: "nad2", chromosome: "chr1",
+            intervals: [AnnotationInterval(start: 29, end: 40, strand: .forward), AnnotationInterval(start: 9, end: 20, strand: .forward)],
+            strand: .forward,
+            qualifiers: [SequenceAnnotation.rawGenBankLocationQualifierKey: AnnotationQualifier("join(30..40,10..20)")]
+        )
+        XCTAssertNil(ExtractionRefusalReports.newBundleRefusal(for: .annotation(plus)))
+    }
+
     private func result() -> LungfishCore.ExtractionResult {
         LungfishCore.ExtractionResult(
             fastaHeader: "rps12", nucleotideSequence: "AAGGATCCGTGTCCGATTGCA", proteinSequence: nil, sourceName: "rps12",
