@@ -78,6 +78,7 @@ enum RNASeqPlanWords {
     /// The sheet has no field for the k-mer length or the decoys, so those two get words and no field name.
     private static let flagFields: [(flag: String, field: String)] = [
         ("--request-memory-mib", "Memory (MiB)"), ("--request-cpus", "CPUs a job asks for"), ("--request-disk-gib", "Disk (GiB)"),
+        ("--job-requirements", "Job requirements"),
         ("with --barcode-list", "in Barcode list"), ("--barcode-list", "Barcode list"), ("--tenx-filter", "10x filter"),
         ("--storage-root", "storage location"), ("leave out --chain", "choose salmon (the default) in Chain"), ("--chain", "Chain"),
         ("--staging-folder", "Staging folder"), ("--executor-manifest", "Executor manifest"),
