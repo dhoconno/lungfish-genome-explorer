@@ -344,7 +344,7 @@ extension AffectedResults {
     }
 
     /// Whether the primer scheme bundle at `bundle`, whose record `envelope` is one of the two primer scheme imports, records
-    /// another primer count than a recount of its own `primers.bed` gives. A build up to 15288 read a BED file with CRLF or
+    /// fewer primers than a recount of its own `primers.bed` gives. A build up to 15288 read a BED file with CRLF or
     /// lone CR line ends as one line (PRIMER-IMPORT-CRLF-COUNT). A file of one primer line or with LF ends recounts equal,
     /// and a designed scheme, whose BED file LGE writes with LF ends, is never read. It reads the manifest and the file only.
     public static func recordedTooFewPrimers(_ envelope: ProvenanceEnvelope, bundle: URL) -> Bool {
@@ -352,7 +352,7 @@ extension AffectedResults {
         guard root == RecordName.primersImport || root == RecordName.importCenterPrimerSchemeImport,
               let scheme = try? PrimerSchemeBundle.load(from: bundle),
               let counts = try? PrimerSchemeImportService.parseCounts(bedURL: scheme.bedURL) else { return false }
-        return counts.primerCount != scheme.manifest.primerCount
+        return counts.primerCount > scheme.manifest.primerCount
     }
 
     /// The kinds a reference bundle names in the Inspector (`ProvenanceInspectorViewModel+Affected.swift`, `.referenceBundle`).
