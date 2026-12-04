@@ -960,7 +960,10 @@ public final class TaxonomyViewController: NSViewController, NSSplitViewDelegate
 
         // Table filter -> sunburst dimming
         taxonomyTableView.onFilterChanged = { [weak self] filteredIds in
-            self?.sunburstView.filteredNodeIds = filteredIds
+            guard let self else { return }
+            self.sunburstView.filteredNodeIds = filteredIds
+            // A merged pick holds a copy of a taxon per sample, so the chart dims by the node and not by its taxId alone.
+            self.sunburstView.filteredNodes = self.taxonomyTableView.filteredNodeIDs
         }
 
         // Breadcrumb navigation -> zoom sunburst

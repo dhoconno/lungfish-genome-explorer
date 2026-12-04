@@ -139,8 +139,15 @@ public class TaxonomySunburstView: NSView {
         didSet { needsDisplay = true }
     }
 
+    /// The nodes passing the table's filter, by identity. A merged multi-sample tree holds a copy of a taxon in each
+    /// sample, so a taxon listed in one sample is no pass in another. When set, it dims in place of ``filteredNodeIds``.
+    public var filteredNodes: Set<ObjectIdentifier>? {
+        didSet { needsDisplay = true }
+    }
+
     /// Whether the table's filter dims the wedge of `node`. A wedge of aggregated small taxa is judged by its parent.
     func isNodeDimmed(_ node: TaxonNode) -> Bool {
+        if let nodes = filteredNodes { return !nodes.contains(ObjectIdentifier(node)) }
         guard let filtered = filteredNodeIds else { return false }
         return !filtered.contains(node.taxId)
     }

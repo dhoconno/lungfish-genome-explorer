@@ -148,7 +148,7 @@ public class TaxonomyTableView: NSView, NSOutlineViewDataSource, NSOutlineViewDe
     }
 
     /// Set of node identities that match the current filter (or their ancestors).
-    private var filteredNodeIDs: Set<ObjectIdentifier>?
+    private(set) var filteredNodeIDs: Set<ObjectIdentifier>?
 
     /// Nodes that directly match the filter (not just ancestors).
     private var directMatchNodeIDs: Set<ObjectIdentifier> = []
