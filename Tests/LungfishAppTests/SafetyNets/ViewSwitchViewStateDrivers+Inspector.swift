@@ -356,6 +356,37 @@ extension ViewSwitchViewStateTests {
             "word 6 as SCR/codex/VS-WORDS-decisions.md section 1 sets it")
     }
 
+    /// A tab pick, a change, Reset View and a switch away and back write nothing into the project on every kind the
+    /// Inspector keeps a tab for, as `testATabChangeAndResetViewWriteNothingIntoTheProject` reads for the reference alone
+    /// (INSP-VIEW-CHANGES-NO-PROJECTDIGEST-GUARD, UX 6). The views live in the store, so only a stray write shows.
+    func testATabPickAChangeResetViewAndASwitchWriteNothingIntoTheProjectOnEveryKind() async throws {
+        let other = try await ViewSwitchFixtures.build(try ViewSwitchFixtures.kind(named: "Status only"), in: project)
+        var built: [String: ViewSwitchFixture] = [:]
+        for tabCase in Self.inspectorTabCases {
+            let driver = tabCase.driver
+            if built[driver.kind] == nil {
+                let fixture = try await ViewSwitchFixtures.build(try ViewSwitchFixtures.kind(named: driver.kind), in: project)
+                try driver.prepare(fixture)
+                built[driver.kind] = fixture
+            }
+            let fixture = try XCTUnwrap(built[driver.kind])
+            let harness = try ViewSwitchWindowHarness()
+            defer { harness.close() }
+            harness.keepViews(in: loadedStore())
+            try await settledShow(fixture, in: harness, driver: driver)
+            let before = try ProjectDigest(of: project)
+            pick(tabCase.tab, in: harness)
+            try await driver.change(in: harness)
+            await driver.settle(in: harness)
+            chooseResetView(in: harness)
+            try await leave(for: other, in: harness, driver: driver)
+            try await settledShow(fixture, in: harness, driver: driver)
+            XCTAssertEqual(
+                try ProjectDigest(of: project).differences(from: before).map(\.summary), [],
+                "\(driver.kind), \(tabCase.tab.rawValue): a tab pick, a change, Reset View and a switch wrote into the project")
+        }
+    }
+
     /// The Appearance section's Reset button shows word 6 as its help tag. The tag is read from the hosted section's
     /// accessibility tree, where `.help(...)` sets the node's help, so a button that lost its `.help` or shows other
     /// words fails here, which a comparison of the words' own constant with a literal cannot show
