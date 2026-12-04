@@ -137,8 +137,9 @@ final class AffectedResultsAFF4Tests: RNASeqExportTestCase {
         XCTAssertEqual(row.sentence, "An animal gives two or more columns to a level this export compares and animal is not in "
             + "its design, so the version that wrote these R scripts counted each column as an animal and the gene lists they make "
             + "can hold many false genes.")
-        XCTAssertEqual(row.whatToDo, "Add animal to the design if you compare levels within each animal, or else keep one column "
-            + "of each animal in each level you compare, then export again with this version and run the new scripts.")
+        XCTAssertEqual(row.whatToDo, "Add animal to the design if you compare levels within each animal, or else use a result with "
+            + "one column of each animal in each level you compare, such as one that holds one tissue or time point, then export "
+            + "again with this version and run the new scripts.")
     }
 
     /// The writer's own folder: a bulk result of two tissues of each animal, compared by condition, exports at the base with no
