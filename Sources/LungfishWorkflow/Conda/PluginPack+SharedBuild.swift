@@ -7,10 +7,11 @@ import Foundation
 extension PackToolRequirement {
     /// What this requirement's conda build is, as text, or nil when the requirement builds alone. Requirements with the same
     /// text install the same input into the same environment, as the four single-cell tools do with `sc-embed` and its one
-    /// bundled lock, so one build serves them all. A requirement with a managed database, a source overlay or a Python
-    /// runtime builds alone, since the install does more for it after the build.
+    /// bundled lock, so one build serves them all. A requirement with a managed database, a source overlay, a Python
+    /// runtime or a portable primer launcher builds alone, since the install does more for it after the build.
     var sharedBuildKey: String? {
-        guard managedDatabaseID == nil, sourceOverlay == nil, pythonRuntime == nil else { return nil }
+        guard managedDatabaseID == nil, sourceOverlay == nil, pythonRuntime == nil,
+              !PrimerToolPortableLauncher.supports(toolID: id) else { return nil }
         let input = explicitLock.map { "lock \($0.resource) \($0.sha256)" }
             ?? "packages \(installPackages.joined(separator: " "))"
         return "\(environment) \(input)"

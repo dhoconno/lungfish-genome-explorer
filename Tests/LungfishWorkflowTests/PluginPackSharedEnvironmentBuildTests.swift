@@ -79,4 +79,14 @@ final class PluginPackSharedEnvironmentBuildTests: XCTestCase {
         let builds = try await buildsRun(of: pack(two), reinstall: true)
         XCTAssertEqual(builds.map(\.environment), ["shared-env", "shared-env"])
     }
+
+    func testARequirementWithAManagedDatabaseBuildsAlone() {
+        let plain = requirement("plain", installs: ["same"])
+        let withDatabase = PackToolRequirement(
+            id: "with-db", displayName: "with-db", environment: "shared-env", installPackages: ["same"],
+            executables: ["with-db"], managedDatabaseID: "some-database"
+        )
+        XCTAssertNotNil(plain.sharedBuildKey)
+        XCTAssertNil(withDatabase.sharedBuildKey, "a requirement the install does more for after the build must not be merged away")
+    }
 }
