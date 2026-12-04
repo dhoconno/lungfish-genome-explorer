@@ -162,13 +162,18 @@ final class AffectedResultsAFF4Tests: RNASeqExportTestCase {
             record.runtimeIdentity = ProvenanceRuntimeIdentity(appVersion: Self.preview23)
             return (record, out)
         }
-        let byCondition = try exported("by-cond", .init(factor: "cond", numerator: "trt", denominator: "ctl"))
-        XCTAssertEqual(AffectedResults.kind(of: byCondition.envelope)?.rawValue, "rnaSeqExport")
-        XCTAssertTrue(shown(byCondition).contains(bulkRow), "\(shown(byCondition))")
-        XCTAssertFalse(shown(byCondition).contains(animalRow))
         // Compared by tissue, each animal gives one column to each level.
         let byTissue = try exported("by-tissue", .init(factor: "group", numerator: "T", denominator: "B"))
         XCTAssertFalse(shown(byTissue).contains(bulkRow), "\(shown(byTissue))")
+        // Lane RNX's export refuses the comparison by condition, so the folder a build before it wrote is the by-tissue
+        // folder, the same samples.tsv, whose record names that contrast.
+        var defaults = byTissue.envelope.options.resolvedDefaults
+        defaults["contrasts"] = .array([.string("cond:trt:ctl")])
+        var byCondition = byTissue
+        byCondition.envelope.options = ProvenanceOptions(explicit: byTissue.envelope.options.explicit, resolvedDefaults: defaults)
+        XCTAssertEqual(AffectedResults.kind(of: byCondition.envelope)?.rawValue, "rnaSeqExport")
+        XCTAssertTrue(shown(byCondition).contains(bulkRow), "\(shown(byCondition))")
+        XCTAssertFalse(shown(byCondition).contains(animalRow))
     }
 
     func testABulkExportWithAnimalInItsDesignOrNoAnimalShowsNoBulkRow() throws {
