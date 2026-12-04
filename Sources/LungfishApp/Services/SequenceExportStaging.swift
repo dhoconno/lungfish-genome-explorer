@@ -177,7 +177,8 @@ enum SequenceExportStaging {
     }
 
     /// The GenBank records of `document`, one for each sequence with the features that name it or name no
-    /// sequence, a linear LOCUS dated `date` and the sequence's description as its DEFINITION.
+    /// sequence, a LOCUS dated `date` that is circular when the sequence is (a GenBank file's LOCUS says so), else linear,
+    /// and the sequence's description as its DEFINITION.
     static func genBankRecords(_ document: SequenceExportDocumentSnapshot, date: String) -> [GenBankRecord] {
         document.sequences.map { sequence in
             let moleculeType: MoleculeType
@@ -191,7 +192,7 @@ enum SequenceExportStaging {
                 annotations: document.annotations.filter { $0.chromosome == nil || $0.chromosome == sequence.name },
                 locus: LocusInfo(
                     name: sequence.name, length: sequence.length, moleculeType: moleculeType,
-                    topology: .linear, division: nil, date: date
+                    topology: sequence.isCircular ? .circular : .linear, division: nil, date: date
                 ),
                 definition: sequence.description,
                 accession: nil,

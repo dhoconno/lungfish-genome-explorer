@@ -562,7 +562,7 @@ public final class GenBankReader: Sendable {
         }
 
         let record = GenBankRecord(
-            sequence: sequence,
+            sequence: Self.markingTopology(sequence, of: locusInfo),
             annotations: annotationsWithResolvedAlleleNames(features),
             locus: locusInfo,
             definition: definition,

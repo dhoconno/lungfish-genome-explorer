@@ -238,7 +238,7 @@ struct ConvertCommand: AsyncParsableCommand {
                         name: seq.name,
                         length: seq.length,
                         moleculeType: seq.alphabet == .dna ? .dna : (seq.alphabet == .rna ? .rna : .protein),
-                        topology: .linear,
+                        topology: seq.isCircular ? .circular : .linear,
                         division: nil,
                         date: Self.currentDateString()
                     ),

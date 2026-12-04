@@ -127,6 +127,15 @@ extension GenBankWriter {
 }
 
 extension GenBankReader {
+    /// `sequence` marked circular when `locus` says so, so a route that rebuilds a LOCUS line from the sequence (convert,
+    /// the app's export staging, the registry's writer) keeps the topology and the writer prints a span or a site across
+    /// the origin as read (GENBANK-EXPORT-CIRCULAR-SITE-AS-JOIN, review W3A-3 B1).
+    static func markingTopology(_ sequence: LungfishCore.Sequence, of locus: LocusInfo) -> LungfishCore.Sequence {
+        var marked = sequence
+        marked.isCircular = locus.topology == .circular
+        return marked
+    }
+
     /// The stored type of a feature read with key `key`. It is the type of a `/note="type: <type>"` that
     /// `GenBankWriter.featureLine(of:)` prints with that key, and the note is then taken out of `qualifiers`. Otherwise
     /// it is `key`, so a note that names the type of another key stays a note.
