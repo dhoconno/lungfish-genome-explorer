@@ -57,10 +57,15 @@ package struct STARIndexRecordStore: Sendable {
                 + "names the new record. If you only remove that file and run this adopt again, the line reads Not recorded on this Mac."
             : nil
         struct Version: Decodable { var schemaVersion: Int }
+        // A newer build's record may be valid, and removing it takes the index from that build's plans too, so removal is never
+        // the plain step here (STAR-INDEX-RECORD-NEWER-SCHEMA-REMOVE-WORDS).
         if let found = try? JSONDecoder().decode(Version.self, from: data).schemaVersion, found > STARIndexRecord.currentSchemaVersion {
             throw STARIndexError("The index record \(url.path) has schema version \(found), and this build reads 1 and "
-                + "\(STARIndexRecord.currentSchemaVersion). Read the record with the LGE that wrote it, or remove that file and "
-                + (next ?? "adopt the index again with this build."))
+                + "\(STARIndexRecord.currentSchemaVersion). Read it with the LGE that wrote it"
+                + (forCounts ? ", and run this adopt with that LGE. " : ". ")
+                + "Removing that file also removes the index from that LGE's plans, and "
+                + (forCounts ? "this adopt run again with this build then gives Not recorded on this Mac as its index record line."
+                    : "only then can this build adopt the index again."))
         }
         let record: STARIndexRecord
         do { record = try JSONDecoder().decode(STARIndexRecord.self, from: data) } catch {
