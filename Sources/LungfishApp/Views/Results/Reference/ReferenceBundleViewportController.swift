@@ -1600,6 +1600,12 @@ public class ReferenceBundleViewportController: NSViewController, SampleMetadata
                             sha256: try ProvenanceFileHasher.sha256(of: url)
                         )
                     }
+                    // Every file is found before any is hashed, so a missing index fails at once and a display toggle
+                    // does not read the whole alignment again first (EVIDENCE-RETRY-REREADS-ON-EACH-TOGGLE).
+                    for url in [seed.alignmentURL, seed.indexURL, seed.decodingReferenceURL].compactMap({ $0 })
+                    where !FileManager.default.fileExists(atPath: url.path) {
+                        throw CocoaError(.fileReadNoSuchFile, userInfo: [NSFilePathErrorKey: url.path, NSURLErrorKey: url])
+                    }
                     let referenceSnapshot = try seed.decodingReferenceURL.map(snapshot)
                     return try AlignmentActionContext(
                         identity: seed.identity,
