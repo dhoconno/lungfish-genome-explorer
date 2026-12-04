@@ -306,6 +306,26 @@ final class VariantFilterChipCountTests: XCTestCase {
             "the save waited for the read to end and was kept")
     }
 
+    /// The drawer's inline sample metadata edit writes through `updateSampleMetadata`. Made during a read on a
+    /// read-only connection in this process, it fails the same way a display-name save did, so it too waits for the
+    /// read to end, within 1 s, and is kept (SV1 row 3).
+    func testASampleMetadataEditMadeWhileABuildReadsTheFileIsKept() throws {
+        let dbURL = try importDatabase(Self.sampleVCF, name: "metadata-edit", called: false)
+        var reader: OpaquePointer?
+        XCTAssertEqual(sqlite3_open_v2(dbURL.path, &reader, SQLITE_OPEN_READONLY | SQLITE_OPEN_FULLMUTEX, nil), SQLITE_OK)
+        XCTAssertEqual(sqlite3_exec(reader, "BEGIN; SELECT COUNT(*) FROM variants;", nil, nil, nil), SQLITE_OK)
+        nonisolated(unsafe) let heldReader = reader
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) {
+            sqlite3_exec(heldReader, "COMMIT", nil, nil, nil)
+            sqlite3_close(heldReader)
+        }
+        let database = try VariantDatabase(url: dbURL, readWrite: true)
+        try database.updateSampleMetadata(name: "S1", metadata: ["cohort": "case"])
+        XCTAssertEqual(
+            try VariantDatabase(url: dbURL).sampleMetadata(name: "S1")["cohort"], "case",
+            "the edit waited for the read to end and was kept")
+    }
+
     // MARK: - Helpers
 
     /// A database imported as a VCF import does, or as a called track is: the ultra-low-memory profile and then the
