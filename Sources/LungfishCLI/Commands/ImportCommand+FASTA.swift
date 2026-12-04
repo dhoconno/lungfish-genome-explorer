@@ -236,6 +236,10 @@ extension ImportCommand {
                             // The attach is a step of this command, so its record names the command that ran (MD62).
                             invocationArgv: recordedCommand(outputDirectory: outputDirectory)
                         )
+                    for warning in annotationResult.warnings {
+                        events.emitLog(.warning, warning)
+                        if !eventsOn, !globalOptions.quiet { printStatusLine("Warning: \(warning)") }
+                    }
                     try Task.checkCancellation()
                     try MSAExtractionAnnotationProvenance.write(
                         bundleURL: result.bundleURL,
