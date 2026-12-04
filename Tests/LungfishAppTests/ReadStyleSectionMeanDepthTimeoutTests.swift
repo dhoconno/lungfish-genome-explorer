@@ -19,19 +19,19 @@ import LungfishWorkflow
 final class ReadStyleSectionMeanDepthTimeoutTests: XCTestCase {
     private var tempDir: URL!
     private var savedTimeout: TimeInterval!
-    private var savedRunner: NativeToolRunner!
+    private var savedMeasure: (@Sendable (URL, String) async -> Double?)!
 
     override func setUpWithError() throws {
         tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("read-style-depth-timeout-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
         savedTimeout = ReadStyleSectionViewModel.meanDepthTimeout
-        savedRunner = ReadStyleSectionViewModel.meanDepthRunner
+        savedMeasure = ReadStyleSectionViewModel.meanDepthMeasure
     }
 
     override func tearDownWithError() throws {
         ReadStyleSectionViewModel.meanDepthTimeout = savedTimeout
-        ReadStyleSectionViewModel.meanDepthRunner = savedRunner
+        ReadStyleSectionViewModel.meanDepthMeasure = savedMeasure
         try? FileManager.default.removeItem(at: tempDir)
     }
 
@@ -58,11 +58,17 @@ final class ReadStyleSectionMeanDepthTimeoutTests: XCTestCase {
         return ReferenceBundle(url: bundleURL, manifest: manifest)
     }
 
-    /// The Inspector's measurement runs a stand-in samtools from a home of its own, with a timeout of 1 s.
+    /// The Inspector's measurement runs a stand-in samtools from a home of its own, with the section's timeout set to 1 s.
+    /// The stand-in is the section's own measurement, `AlignmentMeanDepth.measure` within `meanDepthTimeout`, with a
+    /// runner that finds the stand-in, since an App file may not name the runner (native-tool-runner-in-app ratchet).
     private func useStandInSamtools(script: String) throws {
         let home = try ManagedSamtoolsHome.makeStub(rootURL: tempDir, namePrefix: "home", script: script)
-        ReadStyleSectionViewModel.meanDepthRunner = NativeToolRunner(toolsDirectory: nil, homeDirectory: home.homeURL)
+        let runner = NativeToolRunner(toolsDirectory: nil, homeDirectory: home.homeURL)
         ReadStyleSectionViewModel.meanDepthTimeout = 1
+        ReadStyleSectionViewModel.meanDepthMeasure = { url, chromosome in
+            let timeout = await MainActor.run { ReadStyleSectionViewModel.meanDepthTimeout }
+            return await AlignmentMeanDepth.measure(alignmentURL: url, chromosome: chromosome, runner: runner, timeout: timeout)
+        }
     }
 
     func testTheInspectorWaitsFiveMinutesForSamtools() {
