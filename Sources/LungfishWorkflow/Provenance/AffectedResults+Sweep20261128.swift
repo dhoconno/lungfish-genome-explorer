@@ -384,7 +384,27 @@ extension AffectedResults {
                 + "to 0 or extract each part on its own with its flanks.",
             fixCommit: "5407f1818"
         ),
+        // Lane AFF7 row F, review EMS N1 (`meeting/DECISION-N.md`). From 3194c5a07 (9104) the app's New Bundle passed a
+        // feature's parts with one `--strand`, so a feature whose parts lie on both strands came back on one strand, until lane
+        // EMS's 729b6fa63. The record names no part's strand (``madeANewBundleOfAFeatureOfSeveralParts(_:)``), so "If".
+        AffectedResultRow(
+            backlogID: "NEW-BUNDLE-MIXED-STRAND-PARTS-ONE-STRAND", kinds: [.sequenceExtractionNewBundleParts],
+            firstBuild: 9104, lastBuild: 15288,
+            sentence: "If this bundle came from New Bundle on a feature whose parts lie on both strands, the version that made "
+                + "it put every part on one strand, so some parts hold the wrong bases.",
+            whatToDo: "Make the bundle again with this version, which refuses such a feature, and extract each part on its own "
+                + "instead.",
+            fixCommit: "729b6fa63"
+        ),
     ]
+
+    /// Whether an extraction bundle's command is the app's New Bundle of a feature of several parts: the feature as the one
+    /// word `--feature-name=x` the app writes (`SequenceExtractionPipeline.regionAndFeatureArguments`) and a region word with
+    /// a comma (NEW-BUNDLE-MIXED-STRAND-PARTS-ONE-STRAND). A typed `--feature-name=x` reads the same. A typed `--feature-name x`
+    /// gives every part one `--strand`, and the window's own route keeps no parts.
+    static func madeANewBundleOfAFeatureOfSeveralParts(_ envelope: ProvenanceEnvelope) -> Bool {
+        envelope.argv.contains { $0.hasPrefix("--feature-name=") } && extractionRegionWord(envelope.argv)?.contains(",") == true
+    }
 
     /// Whether an extraction bundle's command names a feature, Concatenate Exons, a flank above 0 and a region word whose later
     /// part starts before an earlier one, on a feature with no minus `--strand` (EXTRACT-OUT-OF-ORDER-FLANKS-BOX). A minus

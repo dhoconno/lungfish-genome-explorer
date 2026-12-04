@@ -96,8 +96,8 @@ public enum AffectedResultKind: String, CaseIterable, Sendable {
     /// A genotyping result whose record holds the step of a reused sample checkpoint (TTL-ONT-CHECKPOINT-REUSE).
     case genotypeCheckpointReuse
     /// A region bundle that `lungfish extract sequence --bundle` or the window wrote from a source bundle
-    /// (ANNOT-EXPORT-MISSING-TRACK, EXTRACT-SAME-SITE-DEDUP).
-    case sequenceExtractionBundle
+    /// (ANNOT-EXPORT-MISSING-TRACK, EXTRACT-SAME-SITE-DEDUP), and its narrower kind of a New Bundle of several parts.
+    case sequenceExtractionBundle, sequenceExtractionNewBundleParts
     /// A GFF3 or GTF import's track or bundle (ANNOT-IMPORT-SAME-SITE-DEDUP), two kinds of lane AFF5, a primer scheme of AFF6.
     case annotationTrackImport, annotationBEDTrackOneLine, variantSampleMetadataImport, primerSchemeImportCounts
     /// A narrower ``variantCalls`` whose iVar step got no annotation file, so codon merging was off (ANNOT-EXPORT-MISSING-TRACK).
