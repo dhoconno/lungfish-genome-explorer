@@ -32,9 +32,10 @@ final class PrimerSchemeResolverCRLFTests: XCTestCase {
         try assertRewritesEveryLine(lineEnd: "\r\n", name: "crlf")
     }
 
-    /// Every line of a BED with lone "\r" line ends gets the equivalent accession, and each keeps its own "\r".
+    /// Every line of a BED with lone "\r" line ends gets the equivalent accession, and each ends with "\n", because
+    /// iVar reads a lone-CR BED as one primer (PRIMER-BED-CR-IVAR).
     func testEquivalentAccessionRewritesEveryLineOfACROnlyBED() throws {
-        try assertRewritesEveryLine(lineEnd: "\r", name: "cr")
+        try assertRewritesEveryLine(lineEnd: "\r", name: "cr", stagedLineEnd: "\n")
     }
 
     /// An LF BED whose last line has no line end keeps that shape, and a comment line passes through unchanged.
@@ -47,8 +48,11 @@ final class PrimerSchemeResolverCRLFTests: XCTestCase {
 
     // MARK: - Helpers
 
-    private func assertRewritesEveryLine(lineEnd: String, name: String, line: UInt = #line) throws {
+    private func assertRewritesEveryLine(
+        lineEnd: String, name: String, stagedLineEnd: String? = nil, line: UInt = #line
+    ) throws {
         let text = Self.primerLines.map { $0 + lineEnd }.joined()
+        let stagedText = Self.primerLines.map { $0 + (stagedLineEnd ?? lineEnd) }.joined()
         let resolved = try resolveEquivalent(bedText: text, name: name)
         let rewritten = try Data(contentsOf: resolved)
         let columnOne = String(decoding: rewritten, as: UTF8.self)
@@ -56,8 +60,8 @@ final class PrimerSchemeResolverCRLFTests: XCTestCase {
             .map { $0.split(separator: "\t").first.map(String.init) ?? "" }
         XCTAssertEqual(columnOne, Array(repeating: "NC_045512.2", count: 4),
                        "every primer line names the BAM's accession, so iVar trims each primer", line: line)
-        let expected = text.replacingOccurrences(of: "MN908947.3", with: "NC_045512.2")
-        XCTAssertEqual(rewritten, Data(expected.utf8), "only column 1 changes; each line keeps its own end", line: line)
+        let expected = stagedText.replacingOccurrences(of: "MN908947.3", with: "NC_045512.2")
+        XCTAssertEqual(rewritten, Data(expected.utf8), "only column 1 and a lone-CR line end change", line: line)
     }
 
     private func resolveEquivalent(bedText: String, name: String) throws -> URL {

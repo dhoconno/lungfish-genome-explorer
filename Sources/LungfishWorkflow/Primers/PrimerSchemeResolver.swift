@@ -15,7 +15,9 @@ import LungfishIO
 /// same organism). The manifest declares both canonical and equivalent
 /// accessions; this resolver picks the right BED for downstream tools:
 ///
-/// - Canonical match: returns the bundle's BED unchanged.
+/// - Canonical match: returns the bundle's BED unchanged, unless its lines end
+///   with a lone `\r`. That BED is copied to a temp file with `\n` ends, since
+///   iVar reads it as one primer (PRIMER-BED-CR-IVAR).
 /// - Equivalent match: produces a rewritten BED in the system temporary
 ///   directory with column 1 replaced and the remaining tab-separated columns
 ///   preserved verbatim.
@@ -25,7 +27,7 @@ public enum PrimerSchemeResolver {
     ///
     /// - `bedURL`: Either the bundle's original BED (when the canonical
     ///   accession matched) or a newly-written temp file (when an equivalent
-    ///   accession matched). Callers may feed this URL directly to tools that
+    ///   accession matched, or the canonical BED ends lines with a lone `\r`). Callers may feed this URL directly to tools that
     ///   expect a primer BED.
     /// - `isRewritten`: `true` when `bedURL` points to a freshly-written temp
     ///   file. Callers that own temp-file cleanup can use this to decide
@@ -85,7 +87,17 @@ public enum PrimerSchemeResolver {
         let known = [canonical] + equivalents
 
         if targetReferenceName == canonical {
-            return Resolved(bedURL: bundle.bedURL, isRewritten: false)
+            // iVar reads a BED with lone "\r" line ends as one primer and trims only that one, with no words, so
+            // such a BED is staged with "\n" ends (PRIMER-BED-CR-IVAR). Other BEDs, CRLF included, go as they are.
+            guard hasLoneCarriageReturn(bundle.bedURL) else {
+                return Resolved(bedURL: bundle.bedURL, isRewritten: false)
+            }
+            do {
+                let staged = try rewriteBED(source: bundle.bedURL, from: canonical, to: canonical)
+                return Resolved(bedURL: staged, isRewritten: true)
+            } catch {
+                throw ResolveError.ioFailure(underlying: error)
+            }
         }
 
         if equivalents.contains(targetReferenceName)
@@ -139,9 +151,10 @@ public enum PrimerSchemeResolver {
     /// and lines without a tab) are copied through unchanged.
     ///
     /// A line ends at `\n`, at `\r\n` (one Character in Swift, which `\n` does
-    /// not match) or at a lone `\r`, and each line keeps its own end, so every
-    /// primer of a Windows or old-Mac BED is renamed
-    /// (PRIMER-REWRITE-CRLF-FIRST-LINE).
+    /// not match) or at a lone `\r`, so every primer of a Windows or old-Mac
+    /// BED is renamed (PRIMER-REWRITE-CRLF-FIRST-LINE). A `\n` or `\r\n` end is
+    /// kept. A lone `\r` end is written as `\n`, because iVar reads a lone-CR
+    /// BED as one primer (PRIMER-BED-CR-IVAR).
     private static func rewriteBED(source: URL, from: String, to newName: String) throws -> URL {
         let input = try String(contentsOf: source, encoding: .utf8)
         let isLineEnd: (Character) -> Bool = { $0 == "\n" || $0 == "\r\n" || $0 == "\r" }
@@ -153,7 +166,8 @@ public enum PrimerSchemeResolver {
                 rewritten += line
             }
             if line.endIndex < input.endIndex {
-                rewritten.append(input[line.endIndex])
+                let lineEnd = input[line.endIndex]
+                rewritten.append(lineEnd == "\r" ? "\n" : lineEnd)
             }
         }
 
@@ -161,5 +175,13 @@ public enum PrimerSchemeResolver {
             .appendingPathComponent("primers-\(UUID().uuidString).bed")
         try rewritten.write(to: tmp, atomically: true, encoding: .utf8)
         return tmp
+    }
+
+    /// `true` when the file holds a `\r` byte that no `\n` byte follows. A file
+    /// that cannot be read returns `false`, so the caller passes it on as before
+    /// and the tool that reads it reports the problem.
+    private static func hasLoneCarriageReturn(_ url: URL) -> Bool {
+        guard let bytes = try? [UInt8](Data(contentsOf: url)) else { return false }
+        return bytes.indices.contains { bytes[$0] == 0x0D && ($0 + 1 == bytes.count || bytes[$0 + 1] != 0x0A) }
     }
 }
