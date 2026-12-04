@@ -138,6 +138,10 @@ extension RNASeqCommand {
                 }
                 FileHandle.standardError.write(Data("Error: \(words)\n".utf8))
                 switch error {
+                case SalmonQuantError.toolFailed, SalmonQuantError.trimOutputMissing:
+                    // salmon or Trim Galore started and failed, so the quant failed and exits 64, the contract's failure
+                    // exit (ADDING-AN-OPERATION.md), as a failed index build does. The rest of the route's errors refuse it.
+                    throw CLIExitCode.workflowError.exitCode
                 case is SalmonQuantError, is SalmonIndexError, is RunFitError, is ReferenceSetError:
                     throw CLIExitCode.inputError.exitCode
                 default:
