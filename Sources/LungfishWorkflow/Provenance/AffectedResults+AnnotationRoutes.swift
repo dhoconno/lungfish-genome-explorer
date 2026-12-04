@@ -91,7 +91,8 @@ extension AffectedResults {
     /// Whether `envelope`, a record of an extraction, names a source bundle. The region bundle of a FASTA input records
     /// `source_bundle` as null and keeps no track (`ExtractSequenceSubcommand+Bundle.swift:204-210`), so it is no kind. A record
     /// whose options hold no such key names the bundle in its command (`--source-bundle` of the window's route, `--bundle` of
-    /// the command's).
+    /// the command's). `--bundle` is the command's output flag, so such a record that names a FASTA input is no bundle source
+    /// (AFFECTED-OLD-EXTRACTION-RECORD-READ-AS-BUNDLE-SOURCE).
     static func extractedFromASourceBundle(_ envelope: ProvenanceEnvelope) -> Bool {
         if let named = extractionOption("source_bundle", in: envelope) {
             switch named {
@@ -100,7 +101,19 @@ extension AffectedResults {
             default: return false
             }
         }
-        return envelope.argv.contains("--source-bundle") || envelope.argv.contains("--bundle")
+        return envelope.argv.contains("--source-bundle") || (envelope.argv.contains("--bundle") && !namesAFASTAInput(envelope))
+    }
+
+    /// Whether an extraction record names a FASTA file that lies in no reference bundle as its `input` option or among its
+    /// input files, as the FASTA routes record it (`ExtractSequenceSubcommand+Bundle.swift:212`, `:232`). The record of a
+    /// source bundle lists the files in that bundle.
+    private static func namesAFASTAInput(_ envelope: ProvenanceEnvelope) -> Bool {
+        var paths = envelope.files.filter { $0.role == .input }.map(\.path)
+        if case .file(let input)? = extractionOption("input", in: envelope) { paths.append(input.path) }
+        return paths.contains { path in
+            !path.lowercased().split(separator: "/").contains { $0.hasSuffix(".lungfishref") }
+                && ["fa", "fasta", "fna", "fas"].contains(fileExtension(of: path))
+        }
     }
 
     /// Whether the extraction `envelope` records asked for the exons of a feature to be joined (`concatenate_exons`).
