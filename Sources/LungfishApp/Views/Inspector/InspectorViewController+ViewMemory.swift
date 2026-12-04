@@ -146,9 +146,16 @@ extension InspectorViewModel {
 
     private func viewMemoryDidRead(_ item: ViewMemoryItem, for visit: InspectorViewMemoryVisit) {
         guard viewMemoryVisit === visit else {
-            // The person picked before this read landed and left the item before it did, so the pick is kept here.
-            if let view = visit.viewChangedBeforeRead,
+            // The person picked before this read landed and left the item before it did, so the pick is kept here. The
+            // disclosure and the subsection that pick left at the visit's defaults take the item's kept ones first, as
+            // below, so the pick is the only change (INSP-LATE-READ-RESETS-DISCLOSURE).
+            if var view = visit.viewChangedBeforeRead,
                let key = visit.store.key(for: InspectorViewMemoryVisit.inspectorItem(of: item)) {
+                if case .view(let kept, _, _) = visit.store.restorable(InspectorViewMemory.self, for: key, folder: item.folder) {
+                    let start = InspectorViewMemory.start
+                    if view.samplesExpanded == start.samplesExpanded { view.samplesExpanded = kept.samplesExpanded }
+                    if view.readStyleSubsection == start.readStyleSubsection { view.readStyleSubsection = kept.readStyleSubsection }
+                }
                 visit.store.keep(view, startingView: .start, for: key, dataKey: nil, folder: item.folder)
             }
             return
