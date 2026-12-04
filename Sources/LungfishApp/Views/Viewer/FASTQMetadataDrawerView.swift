@@ -1401,6 +1401,29 @@ public final class FASTQMetadataDrawerView: NSView, NSTableViewDataSource, NSTab
         return allKits.first { $0.id == kitID }?.barcodes.first { $0.id == id }
     }
 
+    /// What a new Barcode ID does to its end's Sequence cell (ruling R-1, X7-9). The cell stays when the ID did not change,
+    /// when it is empty, or when neither ID names a barcode of the step's kit, since a custom ID gives the run no sequence to
+    /// fill the cell with and the cell is what the person typed. It also stays when it already holds a sequence of the new
+    /// barcode. Any other cell goes, since the run would search it under a barcode it does not belong to, and the sentence
+    /// says so. An emptied ID is no new ID and keeps its cell. The sentence names the cell by its column's own title, and a
+    /// table that shows no such column (the asymmetric Demux layout) clears the cell and says nothing.
+    private func sequenceAfterIDChange(
+        _ cell: String?, from oldID: String?, to newID: String?, end: String, sequenceColumn: String
+    ) -> (cell: String?, sentence: String?) {
+        guard cell?.nilIfEmpty != nil, let newID, newID != oldID else { return (cell, nil) }
+        let newBarcode = kitBarcode(named: newID)
+        guard newBarcode != nil || oldID.flatMap({ kitBarcode(named: $0) }) != nil else { return (cell, nil) }
+        let own = [newBarcode?.i7Sequence, newBarcode?.i5Sequence].compactMap { $0?.uppercased() }
+        guard !own.contains(where: { $0 == cell?.uppercased() }) else { return (cell, nil) }
+        guard let title = tableView.tableColumn(withIdentifier: NSUserInterfaceItemIdentifier(sequenceColumn))?.title else {
+            return (nil, nil)
+        }
+        let sentence = newBarcode != nil
+            ? "Its \(end) sequence was cleared, so the run uses \(newID)'s sequence from the kit."
+            : "Its \(end) sequence was cleared. Type the sequence of \(newID) in its \(title) cell."
+        return (nil, sentence)
+    }
+
     private func setMainTableValue(column: String, row: Int, value: String) {
         switch activeTab {
         case .samples, .demux:
@@ -1412,6 +1435,7 @@ public final class FASTQMetadataDrawerView: NSView, NSTableViewDataSource, NSTab
             var forwardSequence = current.forwardSequence
             var reverseBarcodeID = current.reverseBarcodeID
             var reverseSequence = current.reverseSequence
+            var clearedWords: String?
 
             switch column {
             case "sampleID":
@@ -1421,18 +1445,18 @@ public final class FASTQMetadataDrawerView: NSView, NSTableViewDataSource, NSTab
                 sampleName = value.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
             case "forwardBarcodeID":
                 let newID = value.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
-                // A new ID drops the old barcode's sequence (launch fills an empty cell from the kit) only when the old or the new
-                // ID names a barcode of the step's kit, so a custom ID keeps what the person typed (ruling R-1, X7-9). A first or
-                // emptied ID keeps the cell.
-                if let oldID = forwardBarcodeID?.nilIfEmpty, let newID, newID != oldID,
-                   kitBarcode(named: oldID) != nil || kitBarcode(named: newID) != nil { forwardSequence = nil }
+                // A new ID may drop the old barcode's sequence, by the one rule of `sequenceAfterIDChange` (ruling R-1, X7-9).
+                (forwardSequence, clearedWords) = sequenceAfterIDChange(
+                    forwardSequence, from: forwardBarcodeID?.nilIfEmpty, to: newID, end: "5'", sequenceColumn: "forwardSequence"
+                )
                 forwardBarcodeID = newID
             case "forwardSequence":
                 forwardSequence = value.trimmingCharacters(in: .whitespacesAndNewlines).uppercased().nilIfEmpty
             case "reverseBarcodeID":
                 let newID = value.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
-                if let oldID = reverseBarcodeID?.nilIfEmpty, let newID, newID != oldID,
-                   kitBarcode(named: oldID) != nil || kitBarcode(named: newID) != nil { reverseSequence = nil }
+                (reverseSequence, clearedWords) = sequenceAfterIDChange(
+                    reverseSequence, from: reverseBarcodeID?.nilIfEmpty, to: newID, end: "3'", sequenceColumn: "reverseSequence"
+                )
                 reverseBarcodeID = newID
             case "reverseSequence":
                 reverseSequence = value.trimmingCharacters(in: .whitespacesAndNewlines).uppercased().nilIfEmpty
@@ -1450,7 +1474,7 @@ public final class FASTQMetadataDrawerView: NSView, NSTableViewDataSource, NSTab
                 metadata: current.metadata
             )
             tableView.reloadData(forRowIndexes: IndexSet(integer: row), columnIndexes: IndexSet(integersIn: 0..<tableView.numberOfColumns))
-            statusLabel.stringValue = "Updated sample '\(sampleID)'."
+            statusLabel.stringValue = "Updated sample '\(sampleID)'." + (clearedWords.map { " " + $0 } ?? "")
             if activeTab == .demux {
                 demuxSteps[0].sampleAssignments = sampleAssignments
                 notifyDemuxPlanChanged()
