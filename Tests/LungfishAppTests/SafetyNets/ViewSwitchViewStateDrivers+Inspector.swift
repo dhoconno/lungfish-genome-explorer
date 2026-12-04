@@ -298,10 +298,28 @@ extension ViewSwitchViewStateTests {
         let inspector = harness.split.inspectorController!
         let block = inspector.viewModel.genotypeResultDisplaySectionViewModel
         XCTAssertFalse(inspector.openViewDiffersFromItsStart, "a first visit shows its starting view")
+        // The counts the View tab shows, which Reset View returns to the open's (INSP-RESET-VIEW-COUNTS-NOT-PINNED).
+        func counts() -> [String] {
+            ["rows \(block.visibleRowCount) of \(block.totalRowCount)", "hidden cells \(block.hiddenCellCount)"]
+        }
+        let opened = counts()
+        XCTAssertGreaterThan(block.totalRowCount, 0, "the View tab counts the result's rows")
         block.setMinimumReads(7)
         XCTAssertTrue(inspector.openViewDiffersFromItsStart, "a minimum alone enables the item")
+        block.setHideLowSupport(true)
+        block.setMinimumSupportPercent(100)
+        block.setMinimumReads(1_000_000)
+        let filtered = await waitUntil(budget: .lookup, pollInterval: .milliseconds(25)) { counts() != opened }
+        XCTAssertTrue(filtered, "the minimums hide cells, so the counts move from \(opened)")
         chooseResetView(in: harness)
-        XCTAssertEqual(block.displayState.minimumReads, GenotypeResultDisplayState().minimumReads)
+        let start = GenotypeResultDisplayState()
+        XCTAssertEqual(block.displayState.minimumReads, start.minimumReads)
+        XCTAssertEqual(block.displayState.hideLowSupport, start.hideLowSupport, "Reset View turns low support back off")
+        XCTAssertEqual(
+            block.displayState.minimumSupportPercent, start.minimumSupportPercent,
+            "Reset View returns the support percent")
+        let counted = await waitUntil(budget: .lookup, pollInterval: .milliseconds(25)) { counts() == opened }
+        XCTAssertTrue(counted, "the View tab shows the open's counts \(opened), not \(counts())")
         XCTAssertFalse(inspector.openViewDiffersFromItsStart, "Reset View disables the item")
     }
 
