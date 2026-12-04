@@ -57,7 +57,7 @@ final class AnnotationDatabaseBundleTracksTests: XCTestCase {
         XCTAssertEqual(
             words.summary(tracks.leftOut, notIn: "file", step: "convert"),
             "1 annotation track is not in this file, because its annotation database is outside the source bundle: "
-                + "name of track-d. Reopen the bundle, and if this repeats, import those annotations again. Then convert again."
+                + "name of track-d. Import those annotations into this bundle again and remove the old track. Then convert again."
         )
         XCTAssertEqual(
             words.standardErrorLines(tracks.leftOut, notIn: "file"),

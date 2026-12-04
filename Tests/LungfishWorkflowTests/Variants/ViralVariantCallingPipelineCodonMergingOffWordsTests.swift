@@ -32,7 +32,7 @@ final class ViralVariantCallingPipelineCodonMergingOffWordsTests: XCTestCase {
             ViralVariantCallingPipeline.codonMergingOffNote(track),
             "Codon merging was off for this run, because the annotation database of Shared is outside the source bundle. "
                 + "So the calls of this run carry no codon or amino-acid change. "
-                + "Reopen the bundle, and if this repeats, import those annotations again. Then call variants again."
+                + "Import those annotations into this bundle again and remove the old track. Then call variants again."
         )
         let skipped = ViralVariantCallingPipeline.codonTracksSkippedNotes(read: "Genes", skipped: [track])
         XCTAssertEqual(skipped.count, 1)
