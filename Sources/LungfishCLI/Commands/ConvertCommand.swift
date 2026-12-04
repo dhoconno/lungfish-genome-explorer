@@ -393,8 +393,13 @@ struct ConvertCommand: AsyncParsableCommand {
             annotations = []
 
         case "gb", "gbk", "genbank", "gbff":
-            let reader = try GenBankReader(url: inputURL)
-            let records = try await reader.readAll()
+            // GENBANK-STRICT-READ-STOPS-ON-ONE-FEATURE. A feature whose location cannot be read is left out, as the
+            // bundle import leaves it out, with one warning on standard error, and the other features are written.
+            let recovery = try await GenBankReader(url: inputURL).readAllRecoveringAnnotations()
+            for warning in recovery.warnings {
+                FileHandle.standardError.write(Data("Warning: \(Self.genBankWarningLine(warning))\n".utf8))
+            }
+            let records = recovery.records
             sequences = records.map { $0.sequence }
             annotations = records.flatMap { $0.annotations }
 
@@ -489,6 +494,17 @@ struct ConvertCommand: AsyncParsableCommand {
             command.append("--quiet")
         }
         return command
+    }
+
+    /// A left-out GenBank feature's warning in the bundle import's form, `<message> [record R, feature T, location L,
+    /// line N]`, where N is the line of the feature key counted from the record's LOCUS line.
+    static func genBankWarningLine(_ warning: GenBankParseWarning) -> String {
+        let context = [
+            warning.recordIdentifier.map { "record \($0)" }, warning.recordFieldKey.map { "field \($0)" },
+            warning.featureType.map { "feature \($0)" }, warning.sourceLocation.map { "location \($0)" },
+            warning.lineNumber.map { "line \($0)" },
+        ].compactMap { $0 }
+        return context.isEmpty ? warning.message : "\(warning.message) [\(context.joined(separator: ", "))]"
     }
 
     private static func provenanceInputFiles(
