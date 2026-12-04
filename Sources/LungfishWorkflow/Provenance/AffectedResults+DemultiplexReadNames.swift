@@ -20,7 +20,8 @@ extension AffectedResults {
     /// on such names without it. `optIn` is the flag as the person gave it, so it never overrules names that can be read.
     /// It reads files, so the Inspector's lookup runs it off the main actor. With `recordFolder`, the folder that holds the
     /// record now, the definition is read first as the run's kept copy there (``keptCopy(of:_:in:)``), so a moved project
-    /// still names it. The input has no kept copy (AFFECTED-NARROWER-DEMUX-KIND-BY-ABSOLUTE-PATH).
+    /// still names it (AFFECTED-NARROWER-DEMUX-KIND-BY-ABSOLUTE-PATH). The input is read first where it sits now beside the
+    /// record (``inputBesideRecord(_:_:in:)``), then at its recorded path.
     static func searchedReadNameBarcodesWithExactBare(_ envelope: ProvenanceEnvelope, recordFolder: URL? = nil) -> Bool {
         let options = envelope.options.explicit
         guard options["engine"] == .string(DemultiplexEngine.exactBareBarcode.rawValue) else { return false }
@@ -47,7 +48,7 @@ extension AffectedResults {
             else { return nil }
             kit = loaded
         }
-        var input = URL(fileURLWithPath: inputPath)
+        var input = inputBesideRecord(inputPath, options, in: recordFolder) ?? URL(fileURLWithPath: inputPath)
         if FASTQBundle.isBundleURL(input) { input = FASTQBundle.resolvePrimaryFASTQURL(for: input) ?? input }
         guard FileManager.default.fileExists(atPath: input.path),
               let headers = try? FASTQReadLayoutClassifier.readHeaders(
@@ -61,5 +62,27 @@ extension AffectedResults {
             return FASTQReadNameIndex(rawName: "\(parts[0]) \(parts[1].drop { $0 == " " || $0 == "\t" })")
         }
         return DemultiplexSearchRouteOwner.presentBarcodes(of: kit, inProbed: names) >= 2
+    }
+
+    /// The input at `path` as it sits now beside `recordFolder`, the folder that holds the record and so the recorded
+    /// `output` (`lungfish fastq demultiplex` writes its record there), or nil when nothing sits there. A run folder made
+    /// outside a `.lungfish` project keeps absolute paths that no reader rewrites, so once it moves its input is found by
+    /// climbing from the folder once for each `output` component past the part the two paths share, then naming the
+    /// input's components past it (AFFECTED-EXACT-BARE-NAMES-INPUT-BY-ABSOLUTE-PATH). Paths that share only `/` give nil.
+    private static func inputBesideRecord(_ path: String, _ options: [String: ParameterValue], in recordFolder: URL?) -> URL? {
+        let output: URL
+        switch options["output"] {
+        case .file(let named)?: output = named
+        case .string(let named)?: output = URL(fileURLWithPath: named)
+        default: return nil
+        }
+        guard var mapped = recordFolder?.standardizedFileURL else { return nil }
+        let outputParts = output.standardizedFileURL.pathComponents
+        let inputParts = URL(fileURLWithPath: path).standardizedFileURL.pathComponents
+        let shared = zip(outputParts, inputParts).prefix { $0 == $1 }.count
+        guard shared > 1 else { return nil }
+        for _ in shared..<outputParts.count { mapped.deleteLastPathComponent() }
+        for part in inputParts[shared...] { mapped.appendPathComponent(part) }
+        return FileManager.default.fileExists(atPath: mapped.path) ? mapped : nil
     }
 }
