@@ -68,6 +68,60 @@ final class GenBankLocationExtractionRefusalTests: XCTestCase {
         )
     }
 
+    // MARK: - EXTRACT-NO-SPAN-REFUSAL
+
+    private static let noSpanWords = "The feature rps12 has parts on both strands or out of order, so it has no single span."
+
+    /// With Concatenate Exons off, the mixed-strand `join(complement(10..20),30..40)` and the plus-strand
+    /// `join(30..40,10..20)` on a linear record have no single span, so each is refused with words. The base build
+    /// gave the box 10..40 for both.
+    func testAFeatureWithNoSingleSpanIsRefusedWithConcatenateExonsOff() throws {
+        for location in ["join(complement(10..20),30..40)", "join(30..40,10..20)"] {
+            let feature = try readFeature(location, circular: false)
+            for turned in [false, true] {
+                let label = "\(location), reverse complement \(turned)"
+                do {
+                    let bases = try extract(feature, flank5: 0, flank3: 0, reverseComplement: turned, concatenate: false)
+                    XCTFail("\(label): returned \(bases) (\(bases.count) bases) with no words")
+                } catch {
+                    XCTAssertEqual(String(describing: error), "noSingleSpan(feature: \"rps12\")", label)
+                    XCTAssertEqual(error.localizedDescription, Self.noSpanWords, label)
+                }
+            }
+        }
+    }
+
+    /// With Concatenate Exons on, both features extract their parts in reading order.
+    func testAFeatureWithNoSingleSpanExtractsItsPartsWithConcatenateExonsOn() throws {
+        let mixed = try readFeature("join(complement(10..20),30..40)", circular: false)
+        XCTAssertEqual(
+            try extract(mixed, flank5: 0, flank3: 0, reverseComplement: false, concatenate: true), "CTTGCATGCTAATTGACCTAGG"
+        )
+        let back = try readFeature("join(30..40,10..20)", circular: false)
+        XCTAssertEqual(
+            try extract(back, flank5: 0, flank3: 0, reverseComplement: false, concatenate: true), "ATTGACCTAGGTAGCATGCAAG"
+        )
+    }
+
+    /// On a circular record a join that crosses the origin once keeps its span, 91..100 then 1..5. A join that goes
+    /// back twice, or that crosses with its end past its start, has no single span and is refused.
+    func testOnACircularRecordOnlyAJoinThatCrossesTheOriginOnceKeepsItsSpan() throws {
+        let crossing = try readFeature("join(91..100,1..5)", circular: true)
+        XCTAssertEqual(
+            try extract(crossing, flank5: 0, flank3: 0, reverseComplement: false, concatenate: false, circular: true),
+            "AGAGGATCCC" + "ACGGA"
+        )
+        for location in ["join(41..45,1..5,21..25,11..15)", "join(41..50,1..5,45..60)"] {
+            let feature = try readFeature(location, circular: true)
+            do {
+                let bases = try extract(feature, flank5: 0, flank3: 0, reverseComplement: false, concatenate: false, circular: true)
+                XCTFail("\(location): returned \(bases) (\(bases.count) bases) with no words")
+            } catch {
+                XCTAssertEqual(error.localizedDescription, Self.noSpanWords, location)
+            }
+        }
+    }
+
     // MARK: - Helpers
 
     private func extract(
