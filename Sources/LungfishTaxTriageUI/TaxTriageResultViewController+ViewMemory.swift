@@ -148,8 +148,19 @@ extension TaxTriageResultViewController {
     /// will clear never hides a row the shown list holds.
     private func keptSelection() -> [String] {
         let live = selectedPortableIdentities()
-        guard let pending = TaxTriageVisitMemo.memo(for: self).pendingSelection else { return live }
+        guard let pending = TaxTriageVisitMemo.memo(for: self).pendingSelection else {
+            return live.isEmpty ? openPickIdentities() : live
+        }
         return live.isEmpty || batchFlatTableView.isHidden ? pending : live
+    }
+
+    /// The row the open selects once its first page is in, which is part of the view the database opens with. Before the
+    /// open has picked it, the capture and the start both hold the top row, so a first visit shows its starting view.
+    private func openPickIdentities() -> [String] {
+        guard shouldSelectTopDatabaseRowAfterLoad, !isDatabaseOverviewVisible else { return [] }
+        let table = batchFlatTableView
+        guard let first = table.displayedRows.first, let identity = table.rowIdentity(for: first) else { return [] }
+        return [TaxTriageRowIdentity.portable(identity)]
     }
 
     /// The view as the viewer's controls hold it now. It reads no file and no store.
@@ -177,16 +188,19 @@ extension TaxTriageResultViewController {
         return memory
     }
 
-    /// The view the database opens with: every sample, the list, no search, the table as the open set it, no row selected
-    /// yet and the columns as they stand. A person's change before the late restore differs from it, so the restore does
-    /// not run over it (VS A2).
+    /// The view the database opens with: every sample, the list, no search, the table as the open set it, the row the open
+    /// selects next and the columns as they stand. A person's change before the late restore differs from it, so the
+    /// restore does not run over it (VS A2), and Reset View brings the open's row back (VS-RESET-ENABLE-NVD-TAXTRIAGE).
     func databaseStartingViewMemory() -> TaxTriageViewMemory {
         var start = TaxTriageViewMemory()
         if samplePickerState != nil, !sampleIds.isEmpty {
             start.samples = SamplePickerMemory(selectedSampleIDs: sampleIds.sorted(), wasAllSamples: true)
             start.samplesRun = TaxTriageViewMemoryRun.token
         }
-        start.table = TaxTriageVisitMemo.memo(for: self).openingTable
+        let memo = TaxTriageVisitMemo.memo(for: self)
+        start.table = memo.openingTable
+        // A route's sample wins the visit, and a capture then holds the rows of the picker it replaced (VS B9).
+        start.selectedIdentities = memo.routedSample == nil ? openPickIdentities() : memo.selectionBeforeRoute
         start.columns = batchFlatTableView.metadataColumns.captureViewMemory()
         return start
     }
@@ -318,6 +332,11 @@ extension TaxTriageResultViewController {
         if reload {
             memo.reloadedByRestore = true
             applyBatchGroupFilter()
+        } else if memo.firstPageLanded, memo.pendingSelection != nil {
+            // No page follows this restore, so its rows are selected now. Left waiting, they would take the next page,
+            // a search or a sample change, in place of its top row (VS-CLASS-MARKER).
+            memo.reloadedByRestore = false
+            selectRestoredRowsIfShown(afterLateRestore: true)
         }
         syncSampleFilterControlToPickerState()
         applyDatabaseOverviewPresentation()
