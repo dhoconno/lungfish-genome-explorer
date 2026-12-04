@@ -110,8 +110,8 @@ public enum AffectedResultKind: String, CaseIterable, Sendable {
     case rnaSeqCountTableImport
     /// A sample bundle of `lungfish fastq ont-fluidigm-samples` (FLUIDIGM-CHIMERA-INSERT).
     case ontFluidigmSampleSplit
-    /// Narrower ``fastqDemultiplex`` kinds (EXACT-BARE-FLUIDIGM-TAGS, then lane AFF7's rows C and D).
-    case fastqDemultiplexExactBareFluidigm, fastqDemultiplexPlanStaleThreePrimeCell, fastqDemultiplexONTOverlapThree
+    /// Narrower ``fastqDemultiplex`` kinds (EXACT-BARE-FLUIDIGM-TAGS, then lane AFF7's rows C and D, then lane PBOV's row).
+    case fastqDemultiplexExactBareFluidigm, fastqDemultiplexPlanStaleThreePrimeCell, fastqDemultiplexONTOverlapThree, fastqDemultiplexPacBioOverlapThree
     /// Reads `lungfish alignment read extraction` took by read group (RG-FILTER-UNTAGGED-RECORDS).
     case alignmentReadGroupExtraction
     /// Narrower ``sequenceExtractionBundle`` kinds (EXTRACT-STRAND-HELP, then two flank kinds of lane AFF7).
@@ -619,7 +619,7 @@ public enum AffectedResults {
                 + "read names.",
             fixCommit: "eba5464b1"
         ),
-    ] + loosePairAndImportRows + s1SweepRows + annotationRouteRows + sweep20261128Rows + strandlessPrimerSchemeRows
+    ] + loosePairAndImportRows + s1SweepRows + annotationRouteRows + sweep20261128Rows + strandlessPrimerSchemeRows + pacBioOverlapRows
 
     /// A published release, its version and the build of the commit it was packaged from.
     public struct PublishedRelease: Equatable, Sendable {
