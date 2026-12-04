@@ -42,8 +42,8 @@ final class GeneiousPartialImportTests: XCTestCase {
         )
         XCTAssertTrue(
             result.warnings.contains(
-                "Lungfish did not import 1 Geneious document in this export, of these kinds: DefaultAlignmentDocument (1). "
-                    + "Export them from Geneious in another format, such as FASTA for an alignment or Newick for a tree, "
+                "Lungfish did not import 1 Geneious document in this export, of this kind: DefaultAlignmentDocument (1). "
+                    + "Export it from Geneious in another format, such as FASTA for an alignment or Newick for a tree, "
                     + "and import that file."
             ),
             "\(result.warnings)"
