@@ -25,6 +25,8 @@ extension AffectedResults.RecordName {
     /// (`PrimerSchemeImportViewModel.swift:102`), the record each writes in the `.lungfishprimers` bundle it makes.
     public static let primersImport = "lungfish primers import"
     public static let importCenterPrimerSchemeImport = "Lungfish Import Center primer scheme import"
+    /// `lungfish genotype export-labkey`, the record in the folder it writes (`GenotypeExportLabKeySubcommand.swift:97`).
+    public static let genotypeExportLabKey = "genotype.export.labkey"
 }
 
 extension AffectedResults {
@@ -395,6 +397,17 @@ extension AffectedResults {
             whatToDo: "Make the bundle again with this version, which refuses such a feature, and extract each part on its own "
                 + "instead.",
             fixCommit: "dec0c1e22"
+        ),
+        // Lane LKRS, ruling PRB5-D and panel P5 P1. From 29eb6b299 (2214) `lungfish genotype export-labkey` summed the reads of
+        // every call of the sample, at every locus, whose genotype string held the haplotype name, so on real data
+        // `reads_supporting` read 0 or added other loci's reads, until lane LKRS's ce35d2927. Every such export holds it.
+        AffectedResultRow(
+            backlogID: "LABKEY-READS-SUPPORTING-SUBSTRING", kinds: [.genotypeLabKeyExport], firstBuild: 2214, lastBuild: 15288,
+            sentence: "The reads_supporting column of haplotype_calls.csv in this export is wrong, since the version that wrote it "
+                + "added reads from other loci or wrote 0 when the definition's haplotype names differ from the reference "
+                + "headers, though the called haplotypes are right.",
+            whatToDo: "Export again with this version.",
+            fixCommit: "ce35d2927"
         ),
     ]
 

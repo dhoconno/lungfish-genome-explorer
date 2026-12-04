@@ -329,6 +329,8 @@ extension AffectedResults {
             return importedACountTable(envelope) ? .rnaSeqCountTableImport : nil
         case RecordName.rnaSeqExport:
             return .rnaSeqExport
+        case RecordName.genotypeExportLabKey:
+            return .genotypeLabKeyExport
         default:
             if mergedIngestOfTwoLooseFiles(envelope) { return .fastqIngestLoosePair }
             return kindOfASampleSplitOrAlignmentExtraction(envelope)
