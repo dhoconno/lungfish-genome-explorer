@@ -30,10 +30,14 @@ final class FreeSpaceReaderCopiesTests: XCTestCase {
         let root = try TestTempDirectory.make(prefix: "free-space-copies-write")
         defer { TestTempDirectory.cleanup(root) }
         let written = 64 * 1_048_576
-        let first = try XCTUnwrap(ClumpifyDiskNeed.volumeFreeSpace(root))
+        _ = try XCTUnwrap(ClumpifyDiskNeed.volumeFreeSpace(root))  // a reader that keeps the URL's values caches this one
         try fill(root, bytes: written)
         let second = try XCTUnwrap(ClumpifyDiskNeed.volumeFreeSpace(root))
-        XCTAssertLessThan(second, first - Int64(written / 4), "first read \(first), second read \(second) after \(written) bytes")
+        // A read through a URL made now, right after the second read, so space another process frees or takes during the
+        // write does not move the comparison. A cached second read is off by the whole write.
+        let freshValues = try URL(fileURLWithPath: root.path).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        let fresh = try XCTUnwrap(freshValues.volumeAvailableCapacityForImportantUsage)
+        XCTAssertLessThan(abs(second - fresh), Int64(written / 4), "second read \(second), a fresh read \(fresh), after \(written) bytes")
     }
 
     /// The clumpify check and the run-fit check read one way, so they give one figure for one folder.
