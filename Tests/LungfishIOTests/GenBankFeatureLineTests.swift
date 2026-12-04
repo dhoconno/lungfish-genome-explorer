@@ -118,15 +118,63 @@ final class GenBankFeatureLineTests: XCTestCase {
         )
     }
 
+    /// GENBANK-EXPORT-CIRCULAR-SITE-AS-JOIN (BIO S1): on a circular record, a span and a site across the origin print
+    /// as read, and the written file reads back to the same ranges. The site `20^1` is not printed as the two-base
+    /// `join(20,1)`, and `16..5` is not printed as `join(16..20,1..5)`.
+    func testASpanAndASiteAcrossTheOriginOfACircularRecordPrintAsRead() throws {
+        let lines = [
+            Self.line("misc_feature", "16..5"),
+            Self.line("misc_feature", "20^1"),
+            Self.line("misc_feature", "complement(16..5)"),
+        ]
+        let records = try read(lines, circular: true)
+        XCTAssertEqual(records.first?.annotations.map(\.intervals.count), [2, 2, 2])
+        XCTAssertEqual(try featureLines(of: records), lines)
+        let reread = try XCTUnwrap(GenBankReader(url: lastWritten).readAllSync().first)
+        XCTAssertEqual(
+            reread.annotations.map(GenBankFeatureLinePinTests.shape),
+            try XCTUnwrap(records.first).annotations.map(GenBankFeatureLinePinTests.shape)
+        )
+    }
+
+    /// A pin that holds at the base: a linear site, and on a circular record a join across the origin and plain
+    /// spans, which the raw parse already matched, print byte-identical.
+    func testALinearSiteAndLocationsTheRawParseMatchedPrintAsBefore() throws {
+        let linear = [Self.line("misc_feature", "10^11"), Self.line("gene", "complement(20..30)")]
+        XCTAssertEqual(try featureLines(of: read(linear)), linear)
+        let circular = [
+            Self.line("misc_feature", "join(16..20,1..5)"),
+            Self.line("gene", "3..8"),
+            Self.line("misc_feature", "complement(2..9)"),
+            Self.line("misc_feature", "9^10"),
+        ]
+        XCTAssertEqual(try featureLines(of: read(circular, circular: true)), circular)
+    }
+
     // MARK: - Helpers
 
     private var lastWritten: URL { folder.appendingPathComponent("written.gb") }
 
-    /// Reads a 160-base record whose feature table holds `features`.
-    private func read(_ features: [String]) throws -> [GenBankRecord] {
+    /// Reads a 160-base record, or with `circular` a 20-base circular record, whose feature table holds `features`.
+    private func read(_ features: [String], circular: Bool = false) throws -> [GenBankRecord] {
         let url = folder.appendingPathComponent("source.gb")
-        try Self.record(features).write(to: url, atomically: true, encoding: .utf8)
+        let text = circular ? Self.circularRecord(features) : Self.record(features)
+        try text.write(to: url, atomically: true, encoding: .utf8)
         return try GenBankReader(url: url).readAllSync()
+    }
+
+    /// A 20-base circular record whose feature table holds `features`.
+    static func circularRecord(_ features: [String]) -> String {
+        ([
+            "LOCUS       circA                     20 bp    DNA     circular SYN 01-JAN-2026",
+            "DEFINITION  Synthetic circular record for the feature line rule.",
+            "FEATURES             Location/Qualifiers",
+        ] + features + [
+            "ORIGIN",
+            "        1 acgtacgtac ggttaaccgg",
+            "//",
+            "",
+        ]).joined(separator: "\n")
     }
 
     /// Writes `records` to ``lastWritten`` and returns the lines of the file that open a feature.
