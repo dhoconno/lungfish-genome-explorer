@@ -441,8 +441,7 @@ extension ViewerViewController: AnnotationTableDrawerDelegate {
 
         let alert = NSAlert()
         alert.messageText = editable.count == 1 ? "Delete Annotation?" : "Delete Annotations?"
-        let itemCount = editable.count == 1 ? "1 annotation" : "\(editable.count) annotations"
-        alert.informativeText = "This will permanently remove \(itemCount) from the reference bundle. Empty annotation tracks will also be removed."
+        alert.informativeText = Self.deleteAnnotationsDetail(names: editable.map(\.name))
         alert.alertStyle = .warning
         alert.addButton(withTitle: editable.count == 1 ? "Delete Annotation" : "Delete Annotations")
         alert.addButton(withTitle: "Cancel")
@@ -455,6 +454,12 @@ extension ViewerViewController: AnnotationTableDrawerDelegate {
                 self?.runAnnotationRowDeletion(bundleURL: bundleURL, annotations: editable)
             }}
         }
+    }
+
+    /// The words under the title of the delete alert for the rows `names` lists.
+    static func deleteAnnotationsDetail(names: [String]) -> String {
+        let what = names.count == 1 ? "1 annotation" : "\(names.count) annotations"
+        return "This will permanently remove \(what) from the reference bundle. Empty annotation tracks will also be removed."
     }
 
     private func runAnnotationRowDeletion(
