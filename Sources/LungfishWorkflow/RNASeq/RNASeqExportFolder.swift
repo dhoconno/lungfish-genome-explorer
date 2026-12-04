@@ -79,14 +79,21 @@ public enum RNASeqExport {
         try RNASeqExportDesignCheck.check(settings, samples: samples)
         // A pseudobulk result counts animals and not cells, so each level of its tested factor needs columns of 3 animals.
         let minimumAnimals = join.results.contains { $0.manifest.origin.kind == .pseudobulk } ? RNASeqExportDesignCheck.minimumAnimals : nil
-        if minimumAnimals != nil { try RNASeqExportDesignCheck.checkAnimals(settings, samples: samples) }
+        // A bulk result is held only to one column of each animal in a compared level, and its scripts carry that rule only when a
+        // sample names an animal, so a bulk export that names none is written as before (RNASEQ-BULK-EXPORT-NO-ANIMALS-RULE).
+        if minimumAnimals != nil {
+            try RNASeqExportDesignCheck.checkAnimals(settings, samples: samples)
+        } else {
+            try RNASeqExportDesignCheck.checkBulkAnimals(settings, samples: samples)
+        }
+        let bulkAnimals = minimumAnimals == nil && (samples.values(of: "animal") ?? []).contains { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
         var files: [(name: String, data: Data)] = [("counts.tsv", Data(countsText(join.counts).utf8))]
         if let masked = join.masked { files.append(("counts.masked.tsv", Data(countsText(masked).utf8))) }
         files += [
             ("genes.tsv", try RNASeqGeneRecord.tsvData(join.genes)),
             ("samples.tsv", Data(([samples.columns] + samples.rows).map { $0.map(cell).joined(separator: "\t") }.joined(separator: "\n").appending("\n").utf8)),
-            ("deseq2.R", Data(RNASeqExportTemplates.deseq2(settings, minimumAnimals: minimumAnimals).utf8)),
-            ("edger-limma-dream.R", Data(RNASeqExportTemplates.edgerLimmaDream(settings, minimumAnimals: minimumAnimals).utf8)),
+            ("deseq2.R", Data(RNASeqExportTemplates.deseq2(settings, minimumAnimals: minimumAnimals, bulkAnimals: bulkAnimals).utf8)),
+            ("edger-limma-dream.R", Data(RNASeqExportTemplates.edgerLimmaDream(settings, minimumAnimals: minimumAnimals, bulkAnimals: bulkAnimals).utf8)),
         ]
         let bar = settings.lfcBar.map { "\($0)" } ?? "none"
         // Each source's adapter sentence, and one sentence when the sources got different adapters. The adapters are cut before

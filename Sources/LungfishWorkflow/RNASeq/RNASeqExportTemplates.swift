@@ -249,12 +249,51 @@ public enum RNASeqExportTemplates {
         """#
     }
 
-    /// The block and the call a pseudobulk export puts after the files are read, and nothing for a bulk export.
-    static func animalsCheck(_ minimumAnimals: Int?) -> String {
-        minimumAnimals == nil ? "" : "\(animalsBlock)\ncheck_animals(coldata, design_terms, contrasts, min_animals)\n"
+    /// The animals rule of a bulk export, `RNASeqExportDesignCheck.checkBulkAnimals` in its words: one animal may give one column
+    /// to each compared level, a column with no animal is not counted, and with `animal` in `design_terms` nothing is checked.
+    static var bulkAnimalsBlock: String {
+        typealias Words = RNASeqExportDesignCheck.AnimalWords
+        let twice = rString(Words.rFormat(Words.bulkTwice, order: ["found"]))
+        let gives = rString(Words.rFormat(Words.gives, order: ["animal", "count", "columns", "level", "factor"]))
+        return #"""
+        check_bulk_animals <- function(coldata, design_terms, contrasts) {
+          # With the animal in the design the fit holds it, so two columns of one animal are not counted as two animals.
+          if (length(design_terms) == 0 || "animal" %in% design_terms || !("animal" %in% colnames(coldata))) return(invisible(NULL))
+          animal <- trimws(as.character(coldata[["animal"]]))
+          animal[is.na(animal)] <- ""
+          if (length(contrasts) > 0) {
+            pair_factor <- unlist(lapply(contrasts, function(cn) rep(cn[1], 2)))
+            pair_level <- unlist(lapply(contrasts, function(cn) sort(cn[2:3], method = "radix")))
+          } else {
+            term <- design_terms[length(design_terms)]
+            pair_level <- sort(unique(as.character(coldata[[term]])), method = "radix")
+            pair_factor <- rep(term, length(pair_level))
+          }
+          twice <- character()
+          for (i in which(!duplicated(cbind(pair_factor, pair_level)))) {
+            held <- as.character(coldata[[pair_factor[i]]])
+            for (a in sort(unique(animal[which(held == pair_level[i] & animal != "")]), method = "radix")) {
+              cols <- rownames(coldata)[which(held == pair_level[i] & animal == a)]
+              if (length(cols) > 1) twice <- c(twice, sprintf(\#(gives), a, length(cols), paste(cols, collapse = ", "), pair_level[i], pair_factor[i]))
+            }
+          }
+          n <- length(twice)
+          if (n > 0) {
+            options(warning.length = 8170)   # R cuts an error at 1000 characters, and ten of these run past that
+            stop(sprintf(\#(twice), paste0(paste(twice[seq_len(min(n, 10))], collapse = ", and "), if (n > 10) paste0(", and ", n - 10, " more") else "")), call. = FALSE)
+          }
+        }
+        """#
     }
 
-    public static func deseq2(_ s: RNASeqExportSettings, minimumAnimals: Int? = nil) -> String {
+    /// The block and the call an export puts after the files are read: the pseudobulk rule, the bulk rule when a bulk export's
+    /// samples name an animal, and nothing for a bulk export that names none, whose scripts stay as they were.
+    static func animalsCheck(_ minimumAnimals: Int?, bulkAnimals: Bool = false) -> String {
+        if minimumAnimals != nil { return "\(animalsBlock)\ncheck_animals(coldata, design_terms, contrasts, min_animals)\n" }
+        return bulkAnimals ? "\(bulkAnimalsBlock)\ncheck_bulk_animals(coldata, design_terms, contrasts)\n" : ""
+    }
+
+    public static func deseq2(_ s: RNASeqExportSettings, minimumAnimals: Int? = nil, bulkAnimals: Bool = false) -> String {
         // Every export holds the batch block and runs it only when batch_step is not none, so an edit of the setting does what it says.
         let batch = """
         \(checkBlock)
@@ -307,7 +346,7 @@ public enum RNASeqExportTemplates {
         suppressPackageStartupMessages(library(DESeq2))
         \(settingsBlock(s, minimumAnimals: minimumAnimals))
         \(readBlock)
-        \(animalsCheck(minimumAnimals))model_terms <- design_terms
+        \(animalsCheck(minimumAnimals, bulkAnimals: bulkAnimals))model_terms <- design_terms
         # Estimated counts, such as salmon's NumReads, are fractional, so they are rounded to whole counts here, as DESeq2
         # needs, the same step as scripts/repro/rnaseq/gse162164/de.R. Reads, pairs and UMI counts are whole already.
         # TPM, CPM and FPKM are not counts, and DESeq2 on them gives false p-values.

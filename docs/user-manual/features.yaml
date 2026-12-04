@@ -3477,8 +3477,12 @@ features:
       name, a cutoff above 0 and at most 1, a fold-change bar of 0 or more
       or none, and contrasts written as FACTOR:NUMERATOR:DENOMINATOR with
       all three parts given. The command checks the rest, which are the
-      design, the animals of each group and the batch, and a refusal shows
-      in the command's own words on the Operations row. A cancel ends the
+      design, the batch and the animals of each compared level, and a
+      refusal shows in the command's own words on the Operations row. A
+      pseudobulk result needs columns of at least 3 animals in each
+      compared level and one column from each animal. A bulk result needs
+      one column from each named animal in each compared level, unless
+      animal is a design column. A cancel ends the
       command and leaves no folder and no stage.
   rnaseq.pseudobulk:
     title: Pseudobulk RNA-seq cells

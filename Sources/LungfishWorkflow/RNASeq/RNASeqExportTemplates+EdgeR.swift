@@ -9,7 +9,7 @@
 import Foundation
 
 extension RNASeqExportTemplates {
-    public static func edgerLimmaDream(_ s: RNASeqExportSettings, minimumAnimals: Int? = nil) -> String {
+    public static func edgerLimmaDream(_ s: RNASeqExportSettings, minimumAnimals: Int? = nil, bulkAnimals: Bool = false) -> String {
         // Every export holds the batch block and runs it only when batch_step is not none, as in deseq2.R.
         let batch = """
         \(checkBlock)
@@ -62,7 +62,7 @@ extension RNASeqExportTemplates {
         \(settingsBlock(s, minimumAnimals: minimumAnimals))
         random_terms <- character()   # columns of samples.tsv that dream fits as random intercepts. It does not let two columns of one animal in one compared level count as one animal
         \(readBlock)
-        \(animalsCheck(minimumAnimals))model_terms <- design_terms
+        \(animalsCheck(minimumAnimals, bulkAnimals: bulkAnimals))model_terms <- design_terms
         \(batch)\(internalBlock)dir.create("edger-limma-dream-results", showWarnings = FALSE)
         y <- DGEList(counts)
         # Library sizes and normalisation factors come from the host rows only, and every row stays in the table.
