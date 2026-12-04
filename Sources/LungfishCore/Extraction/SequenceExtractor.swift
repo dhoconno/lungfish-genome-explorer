@@ -272,6 +272,8 @@ public enum SequenceExtractor {
             .replacingOccurrences(of: " [feature orientation]", with: "")
             .replacingOccurrences(of: " [exons concatenated]", with: "")
             .replacingOccurrences(of: #" \[\d+ bp\]"#, with: "", options: .regularExpression)
+            // Nor a flank's tag, since the protein never holds a flank (EXTRACT-SHORT-FLANK-NOT-NAMED).
+            .replacingOccurrences(of: #" \[[53]' flank \d+ of \d+ bp\]"#, with: "", options: .regularExpression)
         var fasta = ">\(header) [protein]"
         if let read = result.proteinBasesRead, let annotated = result.proteinBasesAnnotated, read < annotated {
             fasta += " [partial: translated from \(read) of \(annotated) coding bases, the sequence ends inside this annotation]"
@@ -391,6 +393,10 @@ public enum SequenceExtractor {
         let room = max(0, chromosomeLength - (spanEnd - spanStart))
         let flankBefore = min(genomicFlank5, circular ? room : spanStart)
         let flankAfter = min(genomicFlank3, circular ? room - flankBefore : chromosomeLength - spanEnd)
+        // A flank shortened either way is named in the header, in feature orientation (genbank-locations.md, Flanks).
+        let (taken5, taken3) = isReverseStrand ? (flankAfter, flankBefore) : (flankBefore, flankAfter)
+        let shortFlanks = [("5'", taken5, flank5Prime), ("3'", taken3, flank3Prime)]
+            .filter { $0.1 < $0.2 }.map { "[\($0.0) flank \($0.1) of \($0.2) bp]" }
         let regionStart = spanStart - flankBefore
         let regionEnd = spanEnd + flankAfter
         // Plus-strand bases, read across the origin of a circular record.
@@ -486,7 +492,7 @@ public enum SequenceExtractor {
             proteinBasesAnnotated = nil
         }
 
-        func header(_ start: Int, _ end: Int) -> String {
+        func header(_ start: Int, _ end: Int, shortFlanks: [String]) -> String {
             buildHeader(
                 name: annotation.name,
                 chromosome: chromosome,
@@ -499,14 +505,15 @@ public enum SequenceExtractor {
                 annotationType: annotation.type,
                 // The bases read 5' to 3' on the feature's strand: a minus feature turned, or another joined and not.
                 featureOrientation: annotation.strand == .reverse ? reverseComplement : (isConcatenated && !reverseComplement),
-                circularLength: circular ? chromosomeLength : nil
+                circularLength: circular ? chromosomeLength : nil,
+                shortFlanks: shortFlanks
             )
         }
         // The protein is read from the CDS alone, so its header starts from the feature's own span, never a flank.
         let featureSpan = onRecord(spanStart, spanEnd)
 
         return ExtractionResult(
-            fastaHeader: header(effectiveStart, effectiveEnd),
+            fastaHeader: header(effectiveStart, effectiveEnd, shortFlanks: shortFlanks),
             nucleotideSequence: finalSequence,
             proteinSequence: proteinSequence,
             sourceName: annotation.name,
@@ -516,7 +523,7 @@ public enum SequenceExtractor {
             isReverseComplement: reverseComplement,
             proteinBasesRead: proteinBasesRead,
             proteinBasesAnnotated: proteinBasesAnnotated,
-            featureHeader: proteinSequence == nil ? nil : header(featureSpan.start, featureSpan.end)
+            featureHeader: proteinSequence == nil ? nil : header(featureSpan.start, featureSpan.end, shortFlanks: [])
         )
     }
 
@@ -556,7 +563,8 @@ public enum SequenceExtractor {
         strand: Strand? = nil,
         annotationType: AnnotationType? = nil,
         featureOrientation: Bool = false,
-        circularLength: Int? = nil
+        circularLength: Int? = nil,
+        shortFlanks: [String] = []
     ) -> String {
         // Coordinates are written 1-based inclusive (the convention the ruler, the
         // annotation drawer, Go to Location and the CLI region argument all use) and the
@@ -603,6 +611,7 @@ public enum SequenceExtractor {
             parts.append("[feature orientation]")
         }
 
+        parts.append(contentsOf: shortFlanks)
         parts.append("[\(length) bp]")
 
         return parts.joined(separator: " ")
