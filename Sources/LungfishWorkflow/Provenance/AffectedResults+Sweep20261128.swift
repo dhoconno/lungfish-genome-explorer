@@ -371,7 +371,34 @@ extension AffectedResults {
                 + "what was made from its sample files.",
             fixCommit: "8df5d5e77"
         ),
+        // Lane AFF7 row E, review EMS N2 (`meeting/DECISION-N.md`). From bb4d1bba8 (121), as row B, a one-strand feature whose
+        // parts go back along its strand, joined and flanked, took its flanks at the edges of its box, until lane EMS's
+        // 5407f1818. The command keeps the stored part order (``tookAFlankOnAFeatureWhosePartsGoBack(_:)``).
+        AffectedResultRow(
+            backlogID: "EXTRACT-OUT-OF-ORDER-FLANKS-BOX", kinds: [.sequenceExtractionOutOfOrderFlanks], firstBuild: 121,
+            lastBuild: 15288,
+            sentence: "If this bundle holds a feature whose parts go back along its strand, taken with a 5' or 3' flank, the "
+                + "version that made it took the flank from the edge of the box around all the parts, not from the feature's "
+                + "own end, so the flank bases could be wrong.",
+            whatToDo: "Extract the feature again with this version, which refuses flanks on such a feature, so set both flanks "
+                + "to 0 or extract each part on its own with its flanks.",
+            fixCommit: "5407f1818"
+        ),
     ]
+
+    /// Whether an extraction bundle's command names a feature, Concatenate Exons, a flank above 0 and a region word whose later
+    /// part starts before an earlier one, on a feature with no minus `--strand` (EXTRACT-OUT-OF-ORDER-FLANKS-BOX). A minus
+    /// feature's stored order cannot be told from the usual `complement(join(...))` form, whose parts the app passes in
+    /// ascending order, and the command rebuilds such a feature in the usual order, so it never holds the kind.
+    static func tookAFlankOnAFeatureWhosePartsGoBack(_ envelope: ProvenanceEnvelope) -> Bool {
+        let argv = envelope.argv
+        let flanked = extractionArgumentValues(of: ["--flank", "--flank-5", "--flank-3"], in: argv).contains { (Int($0) ?? 0) > 0 }
+        guard flanked, askedForJoinedExons(envelope), !extractionArgumentValues(of: ["--feature-name"], in: argv).isEmpty,
+              !extractionArgumentValues(of: ["--strand"], in: argv).contains("-"),
+              let region = extractionRegionWord(argv), let colon = region.lastIndex(of: ":") else { return false }
+        let starts = region[region.index(after: colon)...].split(separator: ",").map { Int($0.prefix { $0 != "-" }) ?? 0 }
+        return zip(starts, starts.dropFirst()).contains { $1 < $0 }
+    }
 
     /// Whether a `lungfish fastq demultiplex` record is a Cutadapt run that no plan started, of an ONT kit other than Fluidigm
     /// Access Array, at the overlap of 3 with no `--overlap` in its command, which this version searches at the platform's

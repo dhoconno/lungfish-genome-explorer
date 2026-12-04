@@ -289,6 +289,9 @@ extension AffectedResults {
         if kind == .sequenceExtractionBundle, tookAFlankOnAFeatureOfSeveralParts(envelope) {
             kinds.insert(.sequenceExtractionMixedStrandFlanks)
         }
+        if kind == .sequenceExtractionBundle, tookAFlankOnAFeatureWhosePartsGoBack(envelope) {
+            kinds.insert(.sequenceExtractionOutOfOrderFlanks)
+        }
         if root == RecordName.fastqDemultiplex, aPlanRowsSecondIndexIsAnotherRowsFirst(envelope, recordFolder: recordFolder) {
             kinds.insert(.fastqDemultiplexPlanStaleThreePrimeCell)
         }
