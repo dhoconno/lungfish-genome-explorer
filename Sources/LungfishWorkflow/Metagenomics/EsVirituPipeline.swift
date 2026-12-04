@@ -25,8 +25,11 @@ public enum EsVirituPipelineError: Error, LocalizedError, Sendable {
     /// EsViritu's own last ERROR log line and a short-read hint, when known.
     case detectionOutputNotProduced(URL, diagnosis: EsVirituFailureDiagnosis? = nil)
 
-    /// The result sidecar could not be persisted, or (`resultNotMoved`) a result could not be moved out of the temp folder, which stays.
-    case resultSidecarSaveFailed(URL, String), resultNotMoved(URL, String)
+    /// The result sidecar could not be persisted.
+    case resultSidecarSaveFailed(URL, String)
+
+    /// A result could not be moved out of the temp output folder, which stays. The string is the reason.
+    case resultNotMoved(URL, String)
 
     /// An earlier run's folder of input links could not be cleared, so this run did not start. The string is the reason.
     case inputLinksNotCleared(URL, String)
@@ -60,7 +63,7 @@ public enum EsVirituPipelineError: Error, LocalizedError, Sendable {
         case .resultSidecarSaveFailed(let url, let reason):
             return "Failed to save EsViritu result sidecar at \(url.path): \(reason)"
         case .resultNotMoved(let file, let reason):
-            return "EsViritu ran, but \(file.lastPathComponent) could not be moved into the output folder. \(reason) It is kept at \(file.path), and so is any file not yet moved."
+            return "EsViritu ran, but \(file.lastPathComponent) could not be moved into the output folder. \(reason) It is kept at \(file.path), and so is any file not yet moved. Check that the output folder can be written to, then run EsViritu again."
         case .inputLinksNotCleared(let folder, let reason):
             return "EsViritu did not start. The folder \(folder.path) was left by an earlier run and could not be cleared. \(reason) Delete that folder, then run EsViritu again."
         case .versionDetectionFailed:
@@ -389,7 +392,8 @@ public actor EsVirituPipeline {
         // breaks on paths with spaces (known bioinformatics tool limitation).
         var effectiveConfig = config
         let symlinkDir = config.outputDirectory.appendingPathComponent("_input_links")
-        var symlinkPaths: [URL] = [], keepsTempOutput = false // set when a result cannot be moved out of the temp output (Phase 4)
+        var symlinkPaths: [URL] = []
+        var keepsTempOutput = false // set when a result cannot be moved out of the temp output (Phase 4)
         let needsSymlinks = config.inputFiles.contains { $0.path.contains(" ") }
             || config.outputDirectory.path.contains(" ")
         defer { if needsSymlinks { try? fm.removeItem(at: symlinkDir); if effectiveConfig.outputDirectory != config.outputDirectory, !keepsTempOutput { try? fm.removeItem(at: effectiveConfig.outputDirectory) } } }
@@ -527,14 +531,21 @@ public actor EsVirituPipeline {
         }
 
         progress?(0.85, "Parsing detection results...")
+
         // Phase 4: Copy results back if we used a temp output directory (0.85 -- 0.90)
         if needsSymlinks && effectiveConfig.outputDirectory != config.outputDirectory {
             progress?(0.85, "Copying results to project directory...")
-            for item in (try? fm.contentsOfDirectory(at: effectiveConfig.outputDirectory, includingPropertiesForKeys: nil)) ?? [] {
+            let tempOutput = effectiveConfig.outputDirectory
+            let contents = (try? fm.contentsOfDirectory(at: tempOutput, includingPropertiesForKeys: nil)) ?? []
+            for item in contents {
                 let dest = config.outputDirectory.appendingPathComponent(item.lastPathComponent)
                 try? fm.removeItem(at: dest)
-                do { try fm.moveItem(at: item, to: dest) } catch { // the run fails, and the defer keeps the temp folder with this file
-                    keepsTempOutput = true; await provenanceRecorder.completeRun(runID, status: .failed)
+                do {
+                    try fm.moveItem(at: item, to: dest)
+                } catch {
+                    // The run fails, and the defer keeps the temp folder with this file.
+                    keepsTempOutput = true
+                    await provenanceRecorder.completeRun(runID, status: .failed)
                     throw EsVirituPipelineError.resultNotMoved(item, error.localizedDescription)
                 }
             }
