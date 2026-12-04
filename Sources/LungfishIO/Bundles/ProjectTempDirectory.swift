@@ -212,6 +212,11 @@ public enum ProjectTempDirectory {
             do {
                 projectDescriptor = try NoFollowFileSystem.openDirectoryHierarchy(projectURL)
             } catch {
+                // MISSING-PROJECT-SAYS-UNSAFE-OTHER-COMMANDS. A folder that is not there, not even as a link, is missing.
+                var status = stat()
+                if Darwin.lstat(projectURL.path, &status) != 0, errno == ENOENT {
+                    throw OwnedWorkDirectoryMarkerError.missingPath(projectURL.path)
+                }
                 throw OwnedWorkDirectoryMarkerError.unsafePath(projectURL.path)
             }
             defer { Darwin.close(projectDescriptor) }

@@ -4,6 +4,8 @@ import Foundation
 public enum OwnedWorkDirectoryMarkerError: Error, LocalizedError, Equatable {
     case invalidRequest(String)
     case unsafePath(String)
+    /// The project folder a command was told to use is not there (MISSING-PROJECT-SAYS-UNSAFE-OTHER-COMMANDS).
+    case missingPath(String)
     case missingMarker(String)
     case invalidMarker(String)
     case identityMismatch(String)
@@ -27,6 +29,7 @@ public enum OwnedWorkDirectoryMarkerError: Error, LocalizedError, Equatable {
         switch self {
         case .invalidRequest(let detail): return "Invalid owned work-directory request: \(detail)"
         case .unsafePath(let path): return "Owned work-directory path is unsafe: \(path)"
+        case .missingPath(let path): return "The project folder \(path) does not exist. Check the --project path."
         case .missingMarker(let path): return "Owned work-directory marker is missing: \(path)"
         case .invalidMarker(let detail): return "Owned work-directory marker is invalid: \(detail)"
         case .identityMismatch(let path): return "Owned work-directory identity no longer matches: \(path)"
