@@ -109,6 +109,10 @@ public enum ViralReconPrimerStager {
         )
     }
 
+    private static func isLineEnd(_ character: Character) -> Bool {
+        character == "\n" || character == "\r\n" || character == "\r"
+    }
+
     private static func replaceItem(at destination: URL, withCopyOf source: URL) throws {
         if FileManager.default.fileExists(atPath: destination.path) {
             try FileManager.default.removeItem(at: destination)
@@ -126,7 +130,9 @@ public enum ViralReconPrimerStager {
         let bed = try String(contentsOf: bedURL, encoding: .utf8)
         var records: [String] = []
 
-        for rawLine in bed.split(separator: "\n", omittingEmptySubsequences: false) {
+        // A line ends at "\n", at "\r\n" (one Character in Swift, which "\n" does not match) or at a lone "\r", so the
+        // FASTA holds a record for every primer of a Windows or old-Mac BED (VIRALRECON-PRIMER-FASTA-CRLF).
+        for rawLine in bed.split(omittingEmptySubsequences: false, whereSeparator: isLineEnd) {
             let line = String(rawLine).trimmingCharacters(in: .whitespacesAndNewlines)
             guard !line.isEmpty, !line.hasPrefix("#") else { continue }
             let columns = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
@@ -220,7 +226,7 @@ public enum ViralReconPrimerStager {
         guard let bed = try? String(contentsOf: bedURL, encoding: .utf8) else {
             return ("_LEFT", "_RIGHT")
         }
-        let names = bed.split(separator: "\n").compactMap { line -> String? in
+        let names = bed.split(whereSeparator: isLineEnd).compactMap { line -> String? in
             let columns = line.split(separator: "\t", omittingEmptySubsequences: false)
             guard columns.count >= 4 else { return nil }
             return String(columns[3])
