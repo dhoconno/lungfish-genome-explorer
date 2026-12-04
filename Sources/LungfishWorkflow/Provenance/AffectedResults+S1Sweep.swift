@@ -208,14 +208,22 @@ extension AffectedResults {
 
     /// The id of the row of the placeholder ID of a GFF3 line (AFFECTED-GFF3-ID-DOT-ROW-ON-GTF).
     static let placeholderIDRowID = "MULTIPART-PLACEHOLDER-ID-MERGES-SEPARATE-FEATURES"
+    /// The ids of the two rows whose words speak of separate R1 and R2 files (AFFECTED-RNASEQ-KIND-ALL-ADOPTS).
+    static let loosePairRowIDs: Set<String> = ["LOOSE-PAIR-SHORT-MATE", "LOOSE-PAIR-OUT-OF-STEP"]
 
     /// Whether `envelope` shows that `row` does not apply to its result, so the row stays off it. The placeholder ID row speaks
-    /// of a GFF3 file, so a track whose record names no GFF3 file keeps none (``importedAGFF3File(_:)``). VIRALRECON-SE-ADAPTER-GUESS
+    /// of a GFF3 file, so a track whose record names no GFF3 file keeps none (``importedAGFF3File(_:)``), and the loose-pair
+    /// rows speak of R1 and R2 files, so an RNA-seq adopt of single reads keeps neither. VIRALRECON-SE-ADAPTER-GUESS
     /// begins "A single-end Viral Recon run", and a record whose `readPairing` lists samples, none of which ran single-end, was
     /// paired only (`ViralReconReadPairingDecision.provenanceValue`, its `handling` key). A record with no such list, as the
     /// oldest builds wrote, or with a sample entry that cannot be read keeps the row, whose words say "If this run used single-end reads".
     static func isRuledOut(_ row: AffectedResultRow, by envelope: ProvenanceEnvelope) -> Bool {
         if row.backlogID == placeholderIDRowID { return !importedAGFF3File(envelope) }
+        // An RNA-seq adopt whose plan read single reads only held no mates (``adoptedSingleReadsOnly(_:)``).
+        if loosePairRowIDs.contains(row.backlogID),
+           envelope.workflowName.trimmingCharacters(in: .whitespacesAndNewlines) == RecordName.rnaSeqAdopt {
+            return adoptedSingleReadsOnly(envelope)
+        }
         guard row.backlogID == singleEndAdapterRowID,
               case .array(let samples)? = envelope.options.explicit["readPairing"], !samples.isEmpty else { return false }
         return !samples.contains { sample in

@@ -174,6 +174,16 @@ extension AffectedResults {
         return reads.count == 2 && reads.allSatisfy(liesInNoBundle)
     }
 
+    /// Whether an `RNA-seq adopt` record shows that its plan read single reads only, so it held no mates
+    /// (AFFECTED-RNASEQ-KIND-ALL-ADOPTS). Every chain names each pair `inputs/pair<n>_R1…` and `inputs/pair<n>_R2…` and each
+    /// single read `inputs/single<n>…` (`SalmonPlan+Inputs.swift:35-61`), and the record keeps each step's argv as run
+    /// (`ExecutorRunAdoption+RNASeqRecord.swift:63-80`). A bundle's pair takes the names of a loose pair, so a paired plan
+    /// keeps the loose-pair rows, and so does a record that names neither.
+    static func adoptedSingleReadsOnly(_ envelope: ProvenanceEnvelope) -> Bool {
+        let words = envelope.steps.flatMap(\.argv)
+        return words.contains { $0.contains("inputs/single") } && !words.contains { $0.contains("inputs/pair") }
+    }
+
     /// Whether `path` lies in no `.lungfishfastq` bundle, read from the text alone, since a record can name files that
     /// are gone.
     static func liesInNoBundle(_ path: String) -> Bool {
