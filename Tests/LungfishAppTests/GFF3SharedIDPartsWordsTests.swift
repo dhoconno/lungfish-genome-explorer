@@ -160,7 +160,7 @@ final class GFF3SharedIDPartsWordsTests: XCTestCase {
         let words = try XCTUnwrap(
             GTFPartsNotJoined.words(for: row("CDS", 100, 200, "ID=cds1"), in: try makeBundle(), route: .extraction)
         )
-        let report = GTFPartsNotJoined.report(words: words)
+        let report = GTFPartsNotJoined.report(words: words, type: .cds)
         XCTAssertEqual(report.whatHappened, cds("sequence is only part of it."))
         XCTAssertEqual(report.nextStep, "\(join) extract it again.")
     }

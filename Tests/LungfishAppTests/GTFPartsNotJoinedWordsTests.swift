@@ -62,7 +62,7 @@ final class GTFPartsNotJoinedWordsTests: XCTestCase {
     func testAOnePartTranscriptWithSiblingExonsGetsTheTranscriptWordsWhenExonsAreJoined() {
         for type in [AnnotationType.transcript, .mRNA] {
             XCTAssertEqual(
-                GTFPartsNotJoined.words(type: type, partCount: 1, attributes: gtfAttributes, siblingCount: 3),
+                GTFPartsNotJoined.words(type: type, partCount: 1, attributes: gtfAttributes, route: .extraction, siblingCount: 3),
                 transcriptWords, "\(type)"
             )
         }
@@ -73,16 +73,16 @@ final class GTFPartsNotJoinedWordsTests: XCTestCase {
     func testAOnePartTranscriptWithSiblingExonsGetsTheTranscriptWordsWithNoTick() {
         for type in [AnnotationType.transcript, .mRNA] {
             XCTAssertEqual(
-                GTFPartsNotJoined.words(type: type, partCount: 1, attributes: gtfAttributes, siblingCount: 3),
+                GTFPartsNotJoined.words(type: type, partCount: 1, attributes: gtfAttributes, route: .extraction, siblingCount: 3),
                 transcriptWords, "\(type)"
             )
         }
         var queries = 0
         XCTAssertNil(GTFPartsNotJoined.words(
-            type: .transcript, partCount: 3, attributes: gtfAttributes, siblingCount: { queries += 1; return 3 }()
+            type: .transcript, partCount: 3, attributes: gtfAttributes, route: .extraction, siblingCount: { queries += 1; return 3 }()
         ))
         XCTAssertNil(GTFPartsNotJoined.words(
-            type: .transcript, partCount: 1, attributes: ["gene_id": "G1"], siblingCount: { queries += 1; return 3 }()
+            type: .transcript, partCount: 1, attributes: ["gene_id": "G1"], route: .extraction, siblingCount: { queries += 1; return 3 }()
         ))
         XCTAssertEqual(queries, 0, "the query ran for a feature that cannot get the words")
     }
@@ -112,7 +112,7 @@ final class GTFPartsNotJoinedWordsTests: XCTestCase {
         for type in [AnnotationType.transcript, .mRNA, .cds] {
             XCTAssertNil(
                 GTFPartsNotJoined.words(
-                    type: type, partCount: 1, attributes: gtfAttributes, siblingCount: 0
+                    type: type, partCount: 1, attributes: gtfAttributes, route: .extraction, siblingCount: 0
                 ),
                 "\(type)"
             )
@@ -127,17 +127,17 @@ final class GTFPartsNotJoinedWordsTests: XCTestCase {
         let ncbi = ["ID": "rna-NM_1", "Parent": "gene-A", "transcript_id": "NM_1"]
         XCTAssertNil(GTFPartsNotJoined.words(
             type: .mRNA, partCount: 3, attributes: ncbi,
-            siblingCount: { queries += 1; return 3 }()
+            route: .extraction, siblingCount: { queries += 1; return 3 }()
         ))
         XCTAssertNil(GTFPartsNotJoined.words(
             type: .cds, partCount: 2, attributes: ncbi,
-            siblingCount: { queries += 1; return 3 }()
+            route: .extraction, siblingCount: { queries += 1; return 3 }()
         ))
         XCTAssertEqual(queries, 0, "a joined GFF3 row ran the query")
         let ensembl = ["ID": "transcript:ENST1", "Parent": "gene:ENSG1"]
-        XCTAssertNil(GTFPartsNotJoined.words(type: .mRNA, partCount: 1, attributes: ensembl, siblingCount: 0))
+        XCTAssertNil(GTFPartsNotJoined.words(type: .mRNA, partCount: 1, attributes: ensembl, route: .extraction, siblingCount: 0))
         XCTAssertEqual(
-            GTFPartsNotJoined.words(type: .mRNA, partCount: 1, attributes: ensembl, siblingCount: { queries += 1; return 2 }()),
+            GTFPartsNotJoined.words(type: .mRNA, partCount: 1, attributes: ensembl, route: .extraction, siblingCount: { queries += 1; return 2 }()),
             "This transcript is stored as several parts in a GFF3 track that an older version made, so this sequence is only part of it. Import the GFF3 again to join the parts, remove the old track, then extract it again."
         )
         XCTAssertEqual(queries, 1, "a one-part GFF3 row asks for the rows that share its ID")
@@ -148,7 +148,7 @@ final class GTFPartsNotJoinedWordsTests: XCTestCase {
         for type in [AnnotationType.gene, .exon, .region] {
             XCTAssertNil(
                 GTFPartsNotJoined.words(
-                    type: type, partCount: 1, attributes: gtfAttributes, siblingCount: 3
+                    type: type, partCount: 1, attributes: gtfAttributes, route: .extraction, siblingCount: 3
                 ),
                 "\(type)"
             )
@@ -284,8 +284,8 @@ final class GTFPartsNotJoinedWordsTests: XCTestCase {
 
     /// The ruling's two sentences become what happened and the next step of the report, and put together read as given.
     func testTheReportSplitsTheTwoSentencesIntoWhatHappenedAndTheNextStep() {
-        for words in [transcriptWords, cdsWords] {
-            let report = GTFPartsNotJoined.report(words: words)
+        for (words, type) in [(transcriptWords, AnnotationType.transcript), (cdsWords, .cds)] {
+            let report = GTFPartsNotJoined.report(words: words, type: type)
             XCTAssertEqual(
                 report.title, words == cdsWords ? "Copied. The parts of this CDS are not joined" : "Extracted. The exons are not joined"
             )

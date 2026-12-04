@@ -160,7 +160,7 @@ final class GTFPartsNotJoinedMiscPiecesTests: XCTestCase {
     /// The sheet names the feature's parts, not the exons of a transcript, and still says first that the copy or the
     /// extraction worked.
     func testTheSheetNamesTheFeaturesPartsAndNotTheExonsOfATranscript() {
-        let copied = GTFPartsNotJoined.report(words: feature("copy it again"))
+        let copied = GTFPartsNotJoined.report(words: feature("copy it again"), type: .misc_feature)
         XCTAssertEqual(copied.title, "Copied. The parts of this feature are not joined")
         XCTAssertEqual(copied.failedStep, "Join the parts of this feature")
         XCTAssertEqual(
@@ -171,7 +171,7 @@ final class GTFPartsNotJoinedMiscPiecesTests: XCTestCase {
             copied.nextStep, "Import the GFF3 again to join the parts, remove the old track, then copy it again."
         )
         XCTAssertEqual(
-            GTFPartsNotJoined.report(words: feature("extract it again")).title,
+            GTFPartsNotJoined.report(words: feature("extract it again"), type: .misc_feature).title,
             "Extracted. The parts of this feature are not joined"
         )
     }
