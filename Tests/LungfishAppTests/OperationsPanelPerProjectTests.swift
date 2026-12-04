@@ -128,7 +128,7 @@ final class OperationsPanelPerProjectTests: XCTestCase {
 
     /// GH37-PANEL-SUBTITLE (manager SF on the GH37-2 review). A project's panel is titled "Operations: <project>", so the
     /// Window menu tells two projects' panels apart (OPERATIONS-PANEL-TITLE-NO-PROJECT), and the UI tests find it by the
-    /// prefix. Its subtitle names the project it lists, and says "No project" for the one panel of every row.
+    /// prefix. Its subtitle names the project it lists, and says "All projects" for the one panel of every row.
     func testEachPanelWindowNamesItsProjectInItsSubtitle() {
         _ = NSApplication.shared
         let projectPanel = OperationsPanelController(
@@ -137,7 +137,10 @@ final class OperationsPanelPerProjectTests: XCTestCase {
         XCTAssertEqual(projectPanel.window?.subtitle, "A", "A project's panel names its project")
         let sharedPanel = OperationsPanelController()
         XCTAssertEqual(sharedPanel.window?.title, "Operations")
-        XCTAssertEqual(sharedPanel.window?.subtitle, "No project", "The one panel of every row says it lists no one project")
+        // OPERATIONS-PANEL-NO-PROJECT-STAYS (W3-UX-A ruling): the panel of every row lists every project's rows, so its
+        // subtitle says so at all times, and a project's panel keeps its project's name.
+        XCTAssertEqual(OperationsPanelController(scope: .allProjects).window?.subtitle, "All projects")
+        XCTAssertEqual(sharedPanel.window?.subtitle, "All projects", "The one panel of every row says it lists every project")
     }
 
     /// GH37-PANEL-SCOPE. A row of project B, inserted, updated and finished while A's panel is shown, moves no row of A's
