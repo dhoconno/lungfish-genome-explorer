@@ -300,13 +300,16 @@ struct LabKeyExporter {
     }
 
     /// "Reads supporting" the called haplotype is the sum of unique reads
-    /// over the sample's allele calls at the row's own locus that name the
-    /// haplotype (`alleleCall(_:names:in:)`). A call's locus is its reference's
-    /// `haplotype_groups`, else its allele name
-    /// (`GenotypeHaplotypeLocusResolver.haplotypeEvidenceLocus(for:)`), so the
-    /// reads of another locus never count (LABKEY-READS-SUPPORTING-SUBSTRING,
-    /// ruling PRB5-D). Returns 0 for a value that names no haplotype (`-`,
-    /// `?`, `ERR: ...`) and for samples missing from the call CSV.
+    /// over the sample's allele calls at the row's own locus that stand for
+    /// the haplotype (`alleleCall(_:names:in:)`), the analyzer's `readSupport`
+    /// (LABKEY-READS-SUPPORTING-SUBSTRING, ruling PRB5-D, panel P5 P1). A call
+    /// is at the locus when the analysis counted it there (`observedGenotypes`)
+    /// or its reference's `haplotype_groups`, else its allele name, names the
+    /// locus (`GenotypeHaplotypeLocusResolver.haplotypeEvidenceLocus(for:)`),
+    /// so the reads of another locus never count. Each call counts once.
+    /// Returns 0 for a value that names no haplotype (`-`, `?`, `ERR: ...`),
+    /// for a haplotype the analysis did not match at the locus, such as an
+    /// analyst's override, and for samples missing from the call CSV.
     private func readsSupporting(
         haplotype: String,
         locusCall: GenotypeHaplotypeLocusCall,
@@ -315,30 +318,28 @@ struct LabKeyExporter {
         let name = haplotype.trimmingCharacters(in: .whitespacesAndNewlines)
         guard GenotypeHaplotypeLocusCall.isSingleHaplotypeName(name) else { return 0 }
         let rowLocus = GenotypeHaplotypeLocusResolver.canonicalLocusName(locusCall.locus)
+        let countedAtLocus = Set(locusCall.observedGenotypes)
         return sampleCalls
             .filter {
-                GenotypeHaplotypeLocusResolver.canonicalLocusName(
-                    GenotypeHaplotypeLocusResolver.haplotypeEvidenceLocus(for: $0)
-                ) == rowLocus && Self.alleleCall($0, names: name, in: locusCall)
+                (countedAtLocus.contains($0.genotype)
+                    || GenotypeHaplotypeLocusResolver.canonicalLocusName(
+                        GenotypeHaplotypeLocusResolver.haplotypeEvidenceLocus(for: $0)
+                    ) == rowLocus) && Self.alleleCall($0, names: name, in: locusCall)
             }
             .map { max(0, $0.passedUniqueReads) }
             .reduce(0, +)
     }
 
-    /// Whether an allele call names the haplotype `name` of `locusCall`, the
-    /// one place the match source lives. The call's reference header lists
-    /// the haplotypes its allele belongs to (`haplotypes=M1,M4`), and `name`
-    /// must be a whole entry, never part of one (`M1` is not in `M10`). An
-    /// entry may be the repertoire token (`M1`) where the definition names
-    /// the haplotype with its locus (`M1A` at MHC-A, `M1DP` at MHC-DP), the
-    /// spelling `GenotypeAlleleHaplotypeEvidenceIndex` resolves too.
+    /// Whether an allele call stands for the haplotype `name` of `locusCall`,
+    /// the one place the match source lives (panel P5 P1, P5-BIO). It does
+    /// when its genotype matches one of the diagnostic alleles the analysis
+    /// observed for the matched haplotype of that name, under the matcher the
+    /// analyzer used, so a name is never read inside a genotype string or
+    /// inside a longer name (`M1` in `M10`).
     private static func alleleCall(_ call: ONTGenotypeCall, names name: String, in locusCall: GenotypeHaplotypeLocusCall) -> Bool {
-        let prefix = "haplotypes="
-        guard let field = call.genotype.split(separator: "|").first(where: { $0.hasPrefix(prefix) }) else { return false }
-        let suffix = locusCall.locus.hasPrefix("MHC-") ? String(locusCall.locus.dropFirst("MHC-".count)) : ""
-        return field.dropFirst(prefix.count).split(separator: ",").contains { entry in
-            let entry = entry.trimmingCharacters(in: .whitespacesAndNewlines)
-            return !entry.isEmpty && (entry == name || (!suffix.isEmpty && entry + suffix == name))
+        guard let matched = locusCall.matchedHaplotypes.first(where: { $0.name == name }) else { return false }
+        return matched.observedDiagnosticAlleles.contains {
+            GenotypeHaplotypeDiagnosticMatcher.matches(genotype: call.genotype, diagnosticAllele: $0)
         }
     }
 
