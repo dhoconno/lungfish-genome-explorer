@@ -77,6 +77,7 @@ public enum RNASeqExportDesignCheck {
                     "The design column \(term) holds NA for the sample \(samples.rows[at].first ?? ""), and R reads NA in samples.tsv as a missing value, "
                         + "so deseq2.R and edger-limma-dream.R would stop on it. Rename the level in the sample sheet, or leave the column out of the design.")
             }
+            try requireDistinctRNames(term, levels: values)
         }
         try checkContrasts(settings, samples: samples)
         let step = settings.batchCorrection
@@ -353,17 +354,13 @@ public enum RNASeqExportDesignCheck {
     /// with a dot that no number follows, and is not a reserved word. `time point` is a parse error in `as.formula` and `cell-type`
     /// reads as a subtraction, so both scripts stopped on them in R's words.
     private static func requireRName(_ name: String, role: String, flag: String, step: RNASeqExportSettings.BatchCorrection) throws {
-        let reserved: Set<String> = [
-            "if", "else", "repeat", "while", "function", "for", "in", "next", "break", "TRUE", "FALSE", "NULL", "Inf", "NaN", "NA",
-            "NA_integer_", "NA_real_", "NA_complex_", "NA_character_",
-        ]
         // Both scripts read a column name in a formula only in the batch step. With no step they fit under internal names, so neither
         // stops on the name as written, and the words say that a batch step set later in either one would (RNASEQ-EXPORT-RESERVED-NAME-WORDS).
         let stops = step == .none
             ? "so a batch step set later in deseq2.R or in edger-limma-dream.R would stop on it"
             : "so the batch step of deseq2.R and of edger-limma-dream.R would stop on it"
         // A reserved word already holds only letters, so its words say that R keeps it.
-        if reserved.contains(name) {
+        if reservedWords.contains(name) {
             throw RNASeqExportRefusal(
                 "The \(role) \(name) is not a name that R can use in a model formula, because R keeps the word \(name) for itself, "
                     + "\(stops). Rename the column in the sample sheet, then pass the new name to \(flag).")
@@ -375,6 +372,34 @@ public enum RNASeqExportDesignCheck {
                 "The \(role) \(name) is not a name that R can use in a model formula, \(stops). "
                     + "Rename the column in the sample sheet so that it holds only letters, numbers, dots and underscores and starts with a letter, "
                     + "then pass the new name to \(flag).")
+        }
+    }
+
+    /// The words R keeps for itself, which neither a column nor a level can be called as written.
+    private static let reservedWords: Set<String> = [
+        "if", "else", "repeat", "while", "function", "for", "in", "next", "break", "TRUE", "FALSE", "NULL", "Inf", "NaN", "NA",
+        "NA_integer_", "NA_real_", "NA_complex_", "NA_character_",
+    ]
+
+    /// DESeq2 names the levels of a column by R's `make.names`, so two levels that it turns into one name, as CD4+ and CD4- (both
+    /// CD4.) or if and if. (both if.), stopped deseq2.R in DESeq2's words (RNASEQ-EXPORT-LEVELS-MAKE-NAMES-CLASH). This is R's own
+    /// rule in its order: an X in front when the level starts with neither a letter nor a dot, or with a dot and a digit, then a dot
+    /// for each sign other than a letter, a digit, a dot or an underscore, then a dot after a reserved word.
+    private static func requireDistinctRNames(_ term: String, levels: [String]) throws {
+        var named: [String: String] = [:]
+        for level in Array(Set(levels)).sorted() {
+            let digitAfterDot = level.first == "." && level.dropFirst().first.map { $0.isASCII && $0.isNumber } == true
+            let startsWell = level.first.map { $0.isLetter || $0 == "." } ?? false
+            var name = String(((startsWell && !digitAfterDot) ? level : "X" + level).map {
+                $0.isLetter || $0.isNumber || $0 == "." || $0 == "_" ? $0 : "."
+            })
+            if reservedWords.contains(name) { name += "." }
+            if let other = named[name] {
+                throw RNASeqExportRefusal(
+                    "The design column \(term) holds the levels \(other) and \(level), which R turns into one name, \(name), when it names "
+                        + "the levels, so deseq2.R would stop on them. Rename one level in the sample sheet, then run the export again.")
+            }
+            named[name] = level
         }
     }
 
