@@ -5,9 +5,9 @@
 // READ-IDENTITY-EXTRACT-MEMORY (S1, ruling BIOQA-ROWS-MEMORY items 2 to 6). Extract by taxon scans kraken2's per-read
 // output into one table of the fragments it names and then checks the extracted reads against it. The probe measured
 // 780 B of footprint a fragment for that route, 15.6 GB at the ordinary 20 M pairs of a host taxon, in the app's own
-// process. The first test builds 200,000 single-end reads and 98,000 pairs with 37-character Illumina names, all in
-// taxon 9606, scans their kraken2 output and checks an output that equals the input, and holds the footprint's peak
-// rise to 200 B a fragment plus 16 MB. The second test pins the refusal in words for a selection the Mac cannot hold,
+// process. The first two tests build 98,000 pairs and 196,000 single-end reads with 37-character Illumina names, all in
+// taxon 9606, scan their kraken2 output and check an output that equals the input, and hold the peak rise of the live
+// heap to 200 B a fragment plus 16 MB. The last test pins the refusal in words for a selection the Mac cannot hold,
 // which comes before the per-read output is opened.
 
 import Foundation
@@ -22,21 +22,26 @@ final class TaxonomyExtractionMemoryTests: XCTestCase {
 
     // MARK: - The bound on the scan and the check
 
-    func testTheScanAndTheCheckKeepAtMost200BytesAFragmentForSingleEndReadsAndForPairs() async throws {
-        let root = try TestTempDirectory.make(prefix: "extraction-memory")
-        addTeardownBlock { TestTempDirectory.cleanup(root) }
+    // The table is a dictionary that doubles its buckets past three quarters full, to 2^18 buckets at 98,304 entries and
+    // to 2^19 at 196,608, so each shape stays under a step and its bound holds its own bytes, not a doubling one fragment
+    // past it (READID-MEM-PAIRS-HEADROOM: 100,000 pairs rose 31,391,768 B, 87% of the 36,000,000 B they were allowed).
+    // Each shape is a test of its own and reads its own live heap, so it measures the same alone, first or second
+    // (READID-MEM-SINGLE-END-REUSE).
 
-        // The smaller shape goes first: the heap it frees is not returned to the system at once, and the shape after it
-        // would reuse that heap and show a smaller rise. The table is a dictionary that doubles its buckets past three
-        // quarters full, to 2^18 buckets at 98,304 entries, so 98,000 pairs stay under that step and the bound holds the
-        // pairs' own bytes, not a doubling one pair past it (READID-MEM-PAIRS-HEADROOM: 100,000 pairs rose 31,391,768 B,
-        // 87% of the 36,000,000 B they were allowed).
+    func testTheScanAndTheCheckKeepAtMost200BytesAFragmentForPairs() async throws {
+        let root = try TestTempDirectory.make(prefix: "extraction-memory-pairs")
+        addTeardownBlock { TestTempDirectory.cleanup(root) }
         try await measure(paired: true, fragments: 98_000, in: root)
-        try await measure(paired: false, fragments: 200_000, in: root)
+    }
+
+    func testTheScanAndTheCheckKeepAtMost200BytesAFragmentForSingleEndReads() async throws {
+        let root = try TestTempDirectory.make(prefix: "extraction-memory-single")
+        addTeardownBlock { TestTempDirectory.cleanup(root) }
+        try await measure(paired: false, fragments: 196_000, in: root)
     }
 
     /// Writes `fragments` reads, or pairs, of taxon 9606 with their kraken2 lines, scans the lines and checks an output
-    /// that equals the input, as the route does after seqkit, and asserts the peak rise of the footprint.
+    /// that equals the input, as the route does after seqkit, and asserts the peak rise of the bytes malloc holds live.
     private func measure(paired: Bool, fragments: Int, in root: URL) async throws {
         let shape = paired ? "\(fragments) pairs" : "\(fragments) single-end reads"
         let folder = root.appendingPathComponent(paired ? "pairs" : "single", isDirectory: true)
@@ -59,26 +64,22 @@ final class TaxonomyExtractionMemoryTests: XCTestCase {
         let outputs: [URL?] = paired ? [output, nil] : [output]
 
         let pipeline = TaxonomyExtractionPipeline()
-        // The heap that the fixture and the shape before left free goes back to the system, so the baseline is the
-        // process's own and a shape cannot reuse what an earlier one freed.
-        _ = malloc_zone_pressure_relief(nil, 0)
-        let baseline = try XCTUnwrap(ProcessMemoryShare.currentFootprint())
-        let sampler = FootprintSampler()
-        sampler.start()
+        // Live bytes, not the footprint: the footprint keeps the pages that the fixture and an earlier test freed, which
+        // malloc_zone_pressure_relief does not give back, and a shape that reuses them shows a smaller rise.
+        let sampler = LiveMemoryPeakSampler()
         // keraken2 --paired names a pair by its R1 read already, so a paired run trims no mate suffix (extractEachSource).
         let scan = try await pipeline.buildReadIdSet(
             classificationURL: kraken, targetTaxIds: [9606], keepReadPairs: !paired, readLengths: true, progress: nil
         )
         let check = try TaxonomyExtractionPipeline.checkReads(outputs, of: files, named: scan.lengths, matching: .fragmentName)
-        let peak = sampler.stop()
+        let rise = sampler.stop()
 
         XCTAssertEqual([check.named, check.missing, check.otherLength], [fragments, 0, 0], "\(shape): every fragment is found with its length")
-        let rise = peak > baseline ? peak - baseline : 0
         let allowed = UInt64(200 * fragments + 16_000_000)
-        print("TaxonomyExtractionMemoryTests \(shape): footprint rise \(rise) B, \(rise / UInt64(fragments)) B a fragment, allowed \(allowed) B")
+        print("TaxonomyExtractionMemoryTests \(shape): live heap rise \(rise) B, \(rise / UInt64(fragments)) B a fragment, allowed \(allowed) B")
         XCTAssertLessThanOrEqual(
             rise, allowed,
-            "\(shape): the scan and the check raised the footprint by \(rise) B, \(rise / UInt64(fragments)) B a fragment, "
+            "\(shape): the scan and the check raised the live heap by \(rise) B, \(rise / UInt64(fragments)) B a fragment, "
                 + "over the \(allowed) B that 200 B a fragment plus 16 MB allow"
         )
     }
@@ -158,35 +159,5 @@ final class TaxonomyExtractionMemoryTests: XCTestCase {
         } catch {
             return error
         }
-    }
-}
-
-/// Reads the process's footprint every 2 ms on a thread of its own and keeps the largest reading.
-private final class FootprintSampler: Sendable {
-    private struct State {
-        var peakBytes: UInt64 = 0
-        var stopped = false
-    }
-
-    private let state = Mutex(State())
-    private let finished = DispatchSemaphore(value: 0)
-
-    func start() {
-        DispatchQueue.global(qos: .userInteractive).async { [self] in
-            while !state.withLock({ $0.stopped }) {
-                if let now = ProcessMemoryShare.currentFootprint() {
-                    state.withLock { $0.peakBytes = max($0.peakBytes, now) }
-                }
-                usleep(2_000)
-            }
-            finished.signal()
-        }
-    }
-
-    /// Ends the sampling and returns the largest footprint read.
-    func stop() -> UInt64 {
-        state.withLock { $0.stopped = true }
-        finished.wait()
-        return state.withLock { $0.peakBytes }
     }
 }
