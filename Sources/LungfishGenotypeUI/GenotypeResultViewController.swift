@@ -262,7 +262,7 @@ public final class GenotypeResultViewController: NSViewController, NSMenuItemVal
     private let contentHost = NSView()
     private var contentHostTopConstraint: NSLayoutConstraint!
 
-    private let splitView = TrackedDividerSplitView()
+    let splitView = TrackedDividerSplitView()
     private let sampleContainer = NSView()
     private let detailContainer = NSView()
     let comparisonMatrix = GenotypeComparisonMatrixView()
@@ -307,7 +307,7 @@ public final class GenotypeResultViewController: NSViewController, NSMenuItemVal
     private let artifactScrollView = NSScrollView()
     private let artifactStack = NSStackView()
 
-    private let splitCoordinator = TwoPaneTrackedSplitCoordinator()
+    let splitCoordinator = TwoPaneTrackedSplitCoordinator()
     private var miSeqMatrixDetachedLayout: GenotypeResultPanelLayout?
 
     private(set) var result: ONTGenotypeResultBundleData?
@@ -526,7 +526,7 @@ public final class GenotypeResultViewController: NSViewController, NSMenuItemVal
     private var knownAlleleSequenceRecordBuildCount = 0
     private var provisionalExon2SequenceRecordBuildCount = 0
     private var legacyNonRowDetailBuildCount = 0
-    private var currentSelectedSample: String?
+    private(set) var currentSelectedSample: String?
     private var currentSelectedLocus: String?
     private var currentSelectedSlot: HaplotypeSlot?
     private var currentSelectionState: GenotypeResultSelectionState?
@@ -552,7 +552,7 @@ public final class GenotypeResultViewController: NSViewController, NSMenuItemVal
     private var resultConfigurationGeneration: UInt64 = 0
     private var desiredResultConfigurationBundleURL: URL?
     private var aiHaplotypingStatus: String?
-    private var outlineRowsBySample: [String: GenotypeOutlineView.Row] = [:]
+    private(set) var outlineRowsBySample: [String: GenotypeOutlineView.Row] = [:]
     private var outlineRowOrder: [String] = []
 
     private var isGenotypeOnlyResult: Bool {
@@ -3100,7 +3100,7 @@ public final class GenotypeResultViewController: NSViewController, NSMenuItemVal
         return view
     }
 
-    private func syncOutlineReviewSelection() {
+    func syncOutlineReviewSelection() {
         guard let sample = currentSelectedSample else {
             outlineView.setReviewSelection(sample: nil, locus: nil)
             return
@@ -3959,7 +3959,7 @@ public final class GenotypeResultViewController: NSViewController, NSMenuItemVal
         splitCoordinator.applyInitialSplitPositionIfNeeded(
             to: splitView,
             defaultLeadingFraction: defaultLeadingFraction(for: displayState.layout),
-            defaultLeadingExtent: defaultLeadingExtent(for: displayState.layout),
+            defaultLeadingExtent: keptSplitExtent ?? defaultLeadingExtent(for: displayState.layout),
             minimumExtents: minimumSplitExtents()
         )
     }
@@ -3975,12 +3975,12 @@ public final class GenotypeResultViewController: NSViewController, NSMenuItemVal
                 self?.defaultLeadingFraction(for: self?.displayState.layout ?? .listLeading) ?? 0.62
             },
             defaultLeadingExtent: { [weak self] in
-                self?.defaultLeadingExtent(for: self?.displayState.layout ?? .listLeading)
+                self?.keptSplitExtent ?? self?.defaultLeadingExtent(for: self?.displayState.layout ?? .listLeading)
             }
         )
     }
 
-    private func minimumSplitExtents() -> (leading: CGFloat, trailing: CGFloat) {
+    func minimumSplitExtents() -> (leading: CGFloat, trailing: CGFloat) {
         switch displayState.layout {
         case .listLeading, .listTrailing:
             return (leading: 280, trailing: 240)
@@ -3991,7 +3991,7 @@ public final class GenotypeResultViewController: NSViewController, NSMenuItemVal
         }
     }
 
-    private func defaultLeadingFraction(for layout: GenotypeResultPanelLayout) -> CGFloat {
+    func defaultLeadingFraction(for layout: GenotypeResultPanelLayout) -> CGFloat {
         switch layout {
         case .listLeading:
             return 0.68
@@ -4006,7 +4006,7 @@ public final class GenotypeResultViewController: NSViewController, NSMenuItemVal
         }
     }
 
-    private func defaultLeadingExtent(for layout: GenotypeResultPanelLayout) -> CGFloat? {
+    func defaultLeadingExtent(for layout: GenotypeResultPanelLayout) -> CGFloat? {
         switch layout {
         case .listLeading:
             return 720
@@ -4282,7 +4282,7 @@ public final class GenotypeResultViewController: NSViewController, NSMenuItemVal
         ))
     }
 
-    private func showEmptySelection() {
+    func showEmptySelection() {
         setDetailPaneSuppressed(false)
         currentSharedCall = nil
         currentCandidateRow = nil
@@ -7797,7 +7797,7 @@ public final class GenotypeResultViewController: NSViewController, NSMenuItemVal
         ]
     }
 
-    private func handleOutlineRowSelected(_ animalId: String) {
+    func handleOutlineRowSelected(_ animalId: String) {
         guard let row = outlineRowsBySample[animalId] else { return }
         currentSelectedSample = animalId
         currentSelectedLocus = nil

@@ -66,6 +66,12 @@ struct GenotypeViewMemory: ViewMemoryState {
     var showsAncillaryLoci: Bool?
     var includedLoci: [String]?
 
+    /// The divider, which is presentation and comes back on any data key, and the animal selected in Haplotype Calls,
+    /// which comes back by its id on any data key while its row shows (VS B4). Both are optional, so an older record
+    /// still decodes and the schema stays 2.
+    var split: SplitPositionMemory?
+    var selectedAnimalID: String?
+
     /// The two percent bases, which need an equal data key.
     var bases: [String] { [supportDenominator, matrixPercentDenominator] }
 
@@ -188,6 +194,8 @@ final class GenotypeViewMemorySession {
     /// The line of word 5 while a restored count filter hides rows, and the view that restored it.
     var filtersLine: ViewMemoryFilterLineView?
     var restoredFilters: GenotypeViewMemory?
+    /// The divider the restore brought, which the split's first position takes in place of the default.
+    var restoredSplit: SplitPositionMemory?
     /// The summary mode the store or an older bundle's file brought, which a malformed analysis's fallback matrix
     /// never replaces (BIO SF-1).
     var storedMode: String?
@@ -259,6 +267,11 @@ extension GenotypeResultViewController {
             supportDenominator: displayState.supportDenominator.rawValue,
             matrixPercentDenominator: displayState.matrixPercentDenominator.rawValue)
         view.takeFilters(from: displayState)
+        view.split = splitToKeep()
+        // Only the animal of Haplotype Calls is kept. The matrix and the review lens keep no selection (review R8).
+        if selectedLens == .summary, displayState.summaryViewMode == .outline {
+            view.selectedAnimalID = currentSelectedSample
+        }
         return view
     }
 
@@ -348,9 +361,12 @@ extension GenotypeResultViewController {
             state.matrixPercentDenominator = basis
         }
         state = kept.applyingFilters(to: state)
-        guard state != displayState else { return }
-        applyDisplayStateImmediately(state)
-        onDisplayStateChanged?(displayState)
+        if state != displayState {
+            applyDisplayStateImmediately(state)
+            onDisplayStateChanged?(displayState)
+        }
+        restoreSplit(kept.split)
+        restoreSelection(kept.selectedAnimalID)
     }
 
     /// Keeps the view as it stands for the result on show, in the store and never in the bundle (VS S1, S3).
@@ -512,5 +528,62 @@ extension GenotypeResultViewController {
         if notification.name == NSApplication.willTerminateNotification {
             viewMemory?.store.flushSynchronously()
         }
+    }
+}
+
+// MARK: - The divider and the selected animal (review X11-2, R7 and R8)
+
+extension GenotypeResultViewController {
+    /// The kept divider as the extent the split's first position takes in place of the default, until the split has a
+    /// position. The coordinator places it once the split has a size, so no timer waits and no later layout pass undoes
+    /// it. It is an extent, since the default extent of the side-by-side layouts wins over a fraction.
+    var keptSplitExtent: CGFloat? {
+        guard !splitCoordinator.didSetInitialSplitPosition, let kept = viewMemory?.restoredSplit,
+              kept.isVertical == splitView.isVertical, let first = kept.fractions.first else { return nil }
+        return round(CGFloat(first) * (splitView.isVertical ? splitView.bounds.width : splitView.bounds.height))
+    }
+
+    /// The divider as the person left it, or nil while it stands where the viewer put it, so a visit that moved nothing
+    /// keeps its starting view. Before the split has a position it is what the restore gave it.
+    func splitToKeep() -> SplitPositionMemory? {
+        let restored = viewMemory?.restoredSplit
+        guard splitCoordinator.didSetInitialSplitPosition, let current = splitView.captureViewMemory(),
+              current.fractions.count == 1 else { return restored }
+        let kept = restored?.isVertical == splitView.isVertical ? restored : nil
+        let extent = splitView.isVertical ? splitView.bounds.width : splitView.bounds.height
+        let layout = displayState.layout
+        let minimum = minimumSplitExtents()
+        // Where the coordinator put the divider: the kept share, else the default extent or share within the minimums.
+        let placed = kept.map { CGFloat($0.fractions[0]) * extent } ?? SplitPaneSizing.clampedDividerPosition(
+            proposed: defaultLeadingExtent(for: layout) ?? round(extent * defaultLeadingFraction(for: layout)),
+            containerExtent: max(0, extent - splitView.dividerThickness),
+            minimumLeadingExtent: minimum.leading, minimumTrailingExtent: minimum.trailing)
+        return abs(CGFloat(current.fractions[0]) * extent - placed) <= 2 ? kept : current
+    }
+
+    /// Puts the divider where the view keeps it, or where the viewer puts it when the view keeps none. A split that has
+    /// a position takes its first position again at the next layout pass, through the coordinator.
+    func restoreSplit(_ kept: SplitPositionMemory?) {
+        let usable = kept.flatMap { $0.isVertical == splitView.isVertical && $0.fractions.count == 1 ? $0 : nil }
+        let shown = splitToKeep()
+        viewMemory?.restoredSplit = usable
+        guard splitCoordinator.didSetInitialSplitPosition, usable != shown else { return }
+        splitCoordinator.invalidateInitialSplitPosition()
+        view.needsLayout = true
+    }
+
+    /// Selects the kept animal while its row shows in Haplotype Calls, through the path of a row click, which also
+    /// selects the outline's row. A missing animal is dropped and no other row is selected (VS B4). A view that keeps
+    /// none clears the selection and the outline's. The matrix and the review lens are left alone, so a restore shows
+    /// no call evidence (VS S4).
+    func restoreSelection(_ animalID: String?) {
+        guard selectedLens == .summary, displayState.summaryViewMode == .outline,
+              animalID != currentSelectedSample else { return }
+        guard let animalID else {
+            showEmptySelection()
+            syncOutlineReviewSelection()
+            return
+        }
+        handleOutlineRowSelected(animalID)
     }
 }
