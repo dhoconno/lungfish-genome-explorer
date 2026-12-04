@@ -307,11 +307,12 @@ extension AppDelegate {
                         launch: launch,
                         operationID: operationID,
                         viewerController: viewerController,
+                        shownAtLaunch: shownAtLaunch,
                         routeContext: routeContext,
                         appDelegate: self
                     )
                 } catch is CancellationError {
-                    viewerController.hideProgress()
+                    Self.updateRunOverlay(nil, on: viewerController, shownAtLaunch: shownAtLaunch)
                     OperationCenter.shared.acknowledgeCancellation(id: operationID)
                 } catch {
                     let failure = error as? CLIClassifierFailure
@@ -321,6 +322,7 @@ extension AppDelegate {
                         launch: launch,
                         operationID: operationID,
                         viewerController: viewerController,
+                        shownAtLaunch: shownAtLaunch,
                         routeContext: routeContext,
                         appDelegate: self
                     )
@@ -348,10 +350,11 @@ extension AppDelegate {
         launch: ClassifierCLIRouteLaunch,
         operationID: UUID,
         viewerController: ViewerViewController,
+        shownAtLaunch: ContentSelectionIdentity?,
         routeContext: OperationRouteContext?,
         appDelegate: AppDelegate?
     ) {
-        viewerController.hideProgress()
+        Self.updateRunOverlay(nil, on: viewerController, shownAtLaunch: shownAtLaunch)
         guard OperationCenter.shared.items.first(where: { $0.id == operationID })?.state == .running else {
             OperationCenter.shared.acknowledgeCancellation(id: operationID)
             return
@@ -461,10 +464,11 @@ extension AppDelegate {
         launch: ClassifierCLIRouteLaunch,
         operationID: UUID,
         viewerController: ViewerViewController,
+        shownAtLaunch: ContentSelectionIdentity?,
         routeContext: OperationRouteContext?,
         appDelegate: AppDelegate?
     ) {
-        viewerController.hideProgress()
+        Self.updateRunOverlay(nil, on: viewerController, shownAtLaunch: shownAtLaunch)
         if launch.tool == .esViritu, !launch.isBatch {
             OperationCenter.shared.log(id: operationID, level: .error, message: failure.message)
         }
