@@ -84,15 +84,19 @@ enum OperationResultNavigation {
         // The search's record is read here, off the main actor (SWIFT 2), so the pick and the handoff below run in one
         // main-actor turn and the sidebar's selection pause cannot show the result between them.
         var search: SavedBlastSearch?
-        if isBlastResultFolder(resultURL, fileManager: .default) {
+        let isBlastSearch = isBlastResultFolder(resultURL, fileManager: .default)
+        if isBlastSearch {
             search = await savedBlastSearchOffMain(in: resultURL)
         }
         let projectURL = item.routeContext?.projectURL ?? ProjectTempDirectory.findProjectRoot(resultURL)
         guard selectNearestListedCandidate(from: resultURL, upTo: projectURL, select: {
             sidebar.selectItem(forURL: $0, explicit: true)
         }) else { return false }
-        if let search {
-            showBlastSearch(search, in: resultURL, selectedIn: sidebar)
+        // A Kraken 2 view that did not take the search says why on the row, with the step (BLAST-RESULTS-HANDOFF-FALSE-NO-WORDS).
+        if isBlastSearch, !showBlastSearch(search, in: resultURL, selectedIn: sidebar) {
+            OperationCenter.shared.log(
+                id: item.id, level: .warning, message: blastHandoffWarning(search, in: resultURL, selectedIn: sidebar)
+            )
         }
         return true
     }
@@ -109,20 +113,43 @@ enum OperationResultNavigation {
 
     /// A BLAST search saved inside a Kraken 2 result climbs to that result, whose view then picks the searched taxon and
     /// shows this search in the BLAST Results tab (GH39). A view of that result already shown takes it. Otherwise the
-    /// sidebar shows its new pick now, as it shows an unchanged pick on a rescan, rather than after its pause.
+    /// sidebar shows its new pick now, as it shows an unchanged pick on a rescan, rather than after its pause. It returns
+    /// false only when a Kraken 2 result is picked and its view did not take the search, or the record did not read.
     private static func showBlastSearch(
-        _ search: SavedBlastSearch, in folder: URL, selectedIn sidebar: SidebarViewController
-    ) {
+        _ search: SavedBlastSearch?, in folder: URL, selectedIn sidebar: SidebarViewController
+    ) -> Bool {
         guard let split = sidebar.selectionDelegate as? MainSplitViewController,
               let picked = sidebar.selectedItems().first?.url,
-              ClassifierDatabaseRouter.route(for: picked)?.analysisID == .kraken2 else { return }
+              ClassifierDatabaseRouter.route(for: picked)?.analysisID == .kraken2 else { return true }
+        guard let search else { return false }
         if split.viewerController.taxonomyViewController?.showSavedBlastSearch(
             search.result, taxId: search.taxId, sample: search.sample, in: folder
-        ) == true { return }
+        ) == true { return true }
         split.sidebarDidRefreshSelectedItems(sidebar.selectedItems())
-        split.viewerController.taxonomyViewController?.showSavedBlastSearch(
+        return split.viewerController.taxonomyViewController?.showSavedBlastSearch(
             search.result, taxId: search.taxId, sample: search.sample, in: folder
-        )
+        ) == true
+    }
+
+    /// The row's words when the Kraken 2 view did not take the search: the unticked sample, the record that did not read,
+    /// or the taxon it did not find, each with the step.
+    private static func blastHandoffWarning(
+        _ search: SavedBlastSearch?, in folder: URL, selectedIn sidebar: SidebarViewController
+    ) -> String {
+        guard let search else {
+            return "Results could not pick a taxon: the record of search \(folder.lastPathComponent) could not be read. "
+                + "Run the BLAST search again from the Kraken 2 view."
+        }
+        let view = (sidebar.selectionDelegate as? MainSplitViewController)?.viewerController.taxonomyViewController
+        if let sample = search.sample, let picker = view?.samplePickerState,
+           let entry = view?.sampleEntries.first(where: { $0.id == sample }), !picker.selectedSamples.contains(sample) {
+            let name = entry.displayName
+            return "Results could not pick taxon \(search.taxId): sample \(name) is not ticked in the Kraken 2 view. "
+                + "Tick sample \(name) in the Kraken 2 view, then choose Results again."
+        }
+        let ofSample = search.sample.map { " of sample \($0)" } ?? ""
+        return "Results could not find taxon \(search.taxId)\(ofSample) in the Kraken 2 view. "
+            + "Pick the taxon there to see its BLAST Results."
     }
 
     /// Asks `select` for the result's own row, then for each folder above it below the project, and stops at the
