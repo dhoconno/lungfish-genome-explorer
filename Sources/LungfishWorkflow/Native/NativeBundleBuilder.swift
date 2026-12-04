@@ -1089,7 +1089,7 @@ public final class NativeBundleBuilder: ObservableObject {
                     }
                 }
 
-                let (dbRecordCount, repeatedLines) = try await AnnotationDatabase.createFromGFF3(
+                let (dbRecordCount, repeatedLines, _) = try await AnnotationDatabase.createFromGFF3(
                     countingRepeatsIn: gffInput,
                     outputURL: dbOutputURL,
                     chromosomeSizes: chromosomeSizes

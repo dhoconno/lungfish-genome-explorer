@@ -291,7 +291,8 @@ extension AnnotationDatabase {
         outputURL: URL,
         chromosomeSizes: [(String, Int64)]? = nil,
         buildPlan: AnnotationDatabaseBuildPlan,
-        repeatedLinesSkipped: (Int) -> Void = { _ in }
+        repeatedLinesSkipped: (Int) -> Void = { _ in },
+        importWarnings: ([String]) -> Void = { _ in }
     ) async throws -> Int {
         // Transcript-level types whose children get aggregated into blocks
         let transcriptTypes: Set<String> = [
@@ -323,6 +324,11 @@ extension AnnotationDatabase {
         var childrenByTranscript: [String: [Int]] = [:]
         var seenLines = Set<SHA256.Digest>()
         var repeatedLines = 0
+        var transcriptsWithExonsElsewhere: [String] = []  // the transcripts that set aside a child (keepsPart)
+        func keepsAsPart(_ child: ParsedFeature, of transcript: ParsedFeature) -> Bool {
+            keepsPart(seqid: child.seqid, strand: child.strand, of: transcript.seqid, transcript.strand, named: transcript.id
+                ?? transcript.attributes["transcript_id"] ?? transcript.name, noting: &transcriptsWithExonsElsewhere)
+        }
 
         for try await line in gffURL.lines {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
@@ -568,7 +574,7 @@ extension AnnotationDatabase {
                             // its blocks, so an exon list that does not cover its parts cannot take its blocks away.
                             let exonChildren = transcriptTypes.contains(feature.featureType) ? (feature.id.flatMap { childrenByParent[$0] } ?? []) : []
                             let exonIntervals: [(start: Int, end: Int)] = exonChildren.map { allFeatures[$0] }
-                                .filter { exonTypes.contains($0.featureType) }.map { (start: $0.start - 1, end: $0.end) }
+                                .filter { exonTypes.contains($0.featureType) && keepsAsPart($0, of: feature) }.map { (start: $0.start - 1, end: $0.end) }
                             let exonsGiveBlocks = Set(exonIntervals.map { "\($0.start)-\($0.end)" }).count > 1
                             let sortedIntervals = (exonsGiveBlocks ? exonIntervals : zip(allStarts, allEnds).map { (start: $0, end: $1) })
                                 .sorted { ($0.start, $0.end) < ($1.start, $1.end) }
@@ -667,9 +673,9 @@ extension AnnotationDatabase {
 
                             for childIdx in childIndices {
                                 let child = allFeatures[childIdx]
-                                if exonTypes.contains(child.featureType) {
+                                if exonTypes.contains(child.featureType), keepsAsPart(child, of: feature) {
                                     exonIntervals.append((start: child.start - 1, end: child.end))
-                                } else if cdsTypes.contains(child.featureType) {
+                                } else if cdsTypes.contains(child.featureType), keepsAsPart(child, of: feature) {
                                     cdsIntervals.append((start: child.start - 1, end: child.end))
                                 }
                             }
@@ -732,6 +738,7 @@ extension AnnotationDatabase {
         try publishBuiltAnnotationDatabase(stagingURL: stagingURL, to: outputURL)
         dbLogger.info("Created GFF3 annotation database with \(insertCount) records at \(outputURL.lastPathComponent)")
         repeatedLinesSkipped(repeatedLines)
+        importWarnings(exonsElsewhereWarnings(transcriptsWithExonsElsewhere))
         return insertCount
     }
 

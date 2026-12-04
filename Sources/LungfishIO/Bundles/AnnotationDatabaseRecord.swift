@@ -364,18 +364,44 @@ extension AnnotationDatabase {
     }
 
     /// ``createFromGFF3(gffURL:outputURL:chromosomeSizes:)``, which also returns the lines it skipped because each
-    /// repeats an earlier line exactly, so the words can say so (GFF3-IMPORT-SKIPPED-LINES-UNSAID).
+    /// repeats an earlier line exactly, so the words can say so (GFF3-IMPORT-SKIPPED-LINES-UNSAID), and the import's
+    /// warnings, one for each transcript that set aside exons on another sequence or strand
+    /// (GFF3-EXON-CHILDREN-BY-ID-ANY-SEQID).
     public static func createFromGFF3(
         countingRepeatsIn gffURL: URL,
         outputURL: URL,
         chromosomeSizes: [(String, Int64)]? = nil
-    ) async throws -> (stored: Int, repeatedLinesSkipped: Int) {
+    ) async throws -> (stored: Int, repeatedLinesSkipped: Int, warnings: [String]) {
         var skipped = 0
+        var warnings: [String] = []
         let stored = try await createFromGFF3(
             gffURL: gffURL, outputURL: outputURL, chromosomeSizes: chromosomeSizes, buildPlan: .default,
-            repeatedLinesSkipped: { skipped = $0 }
+            repeatedLinesSkipped: { skipped = $0 }, importWarnings: { warnings = $0 }
         )
-        return (stored, skipped)
+        return (stored, skipped, warnings)
+    }
+
+    /// Whether a GFF3 child on `seqid` and `strand` is one of the parts of a transcript on `transcriptSeqid` and
+    /// `transcriptStrand`. A child on another sequence, or on a known strand opposite a known transcript strand, is not, as in
+    /// trans-splicing, so it gives the transcript no block, and `transcript` is noted in `setAside` for a warning. A child
+    /// with strand `.` is a part (GFF3-EXON-CHILDREN-BY-ID-ANY-SEQID, ruling W3-BIO-A).
+    static func keepsPart(
+        seqid: String, strand: String, of transcriptSeqid: String, _ transcriptStrand: String,
+        named transcript: String, noting setAside: inout [String]
+    ) -> Bool {
+        let knownStrandsDiffer = strand != "." && transcriptStrand != "." && strand != transcriptStrand
+        guard seqid != transcriptSeqid || knownStrandsDiffer else { return true }
+        setAside.append(transcript)
+        return false
+    }
+
+    /// One import warning for each transcript in `transcripts`, once each, in the order first named.
+    static func exonsElsewhereWarnings(_ transcripts: [String]) -> [String] {
+        var named = Set<String>()
+        return transcripts.filter { named.insert($0).inserted }.map {
+            "The transcript \($0) has exons on another sequence or strand, as in trans-splicing. LGE builds its blocks "
+                + "from the exons on its own sequence and strand, so extract the others on their own."
+        }
     }
 
     /// "1 repeated line skipped" or "<n> repeated lines skipped" for a count above zero, and nil for none.

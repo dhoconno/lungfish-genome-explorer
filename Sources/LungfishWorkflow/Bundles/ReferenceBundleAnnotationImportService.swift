@@ -263,7 +263,7 @@ public final class ReferenceBundleAnnotationImportService {
         let chromosomeSizes = genome.chromosomes.map { ($0.name, $0.length) }
 
         let featureCount: Int
-        var repeatedLines = 0
+        var (repeatedLines, importWarnings) = (0, [String]())
         let ext = ReferenceBundleImportService.normalizedExtension(for: sourceURL)
         let importerName: String
         if ["gff", "gff3", "gtf"].contains(ext) {
@@ -271,7 +271,7 @@ public final class ReferenceBundleAnnotationImportService {
             let counts = try await AnnotationDatabase.createFromGFF3(
                 countingRepeatsIn: sourceURL, outputURL: databaseURL, chromosomeSizes: chromosomeSizes)
             featureCount = counts.stored
-            repeatedLines = counts.repeatedLinesSkipped
+            (repeatedLines, importWarnings) = (counts.repeatedLinesSkipped, counts.warnings)
         } else if ext == "bed" {
             importerName = "AnnotationDatabase.createFromBED"
             try FileManager.default.createDirectory(at: annotationsDir, withIntermediateDirectories: true)
@@ -341,7 +341,7 @@ public final class ReferenceBundleAnnotationImportService {
         annotationImportLogger.info("Attached annotation track \(trackID, privacy: .public) to \(standardizedBundleURL.lastPathComponent, privacy: .public)")
 
         return ReferenceBundleAnnotationImportResult(
-            bundleURL: standardizedBundleURL, track: track, featureCount: featureCount, repeatedLinesSkipped: repeatedLines)
+            bundleURL: standardizedBundleURL, track: track, featureCount: featureCount, repeatedLinesSkipped: repeatedLines, warnings: importWarnings)
     }
 
     public static func defaultTrackID(for sourceURL: URL) -> String {

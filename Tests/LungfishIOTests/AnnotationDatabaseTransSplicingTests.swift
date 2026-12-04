@@ -35,14 +35,21 @@ final class AnnotationDatabaseTransSplicingTests: XCTestCase {
         return ranges.map { String(bases[$0]) }.joined()
     }
 
+    /// The warnings of the last ``importRows(_:file:)``, as the import route hands them on.
+    private var importWarnings: [String] = []
+
     /// Imports `lines` and returns every row stored on chr1.
     private func importRows(_ lines: [String], file: String) async throws -> [AnnotationDatabaseRecord] {
         let sourceURL = root.appendingPathComponent(file)
         try (lines.joined(separator: "\n") + "\n").write(to: sourceURL, atomically: true, encoding: .utf8)
         let databaseURL = root.appendingPathComponent("\(file).db")
-        _ = try await AnnotationDatabase.createFromGFF3(gffURL: sourceURL, outputURL: databaseURL)
+        importWarnings = try await AnnotationDatabase.createFromGFF3(countingRepeatsIn: sourceURL, outputURL: databaseURL).warnings
         return try AnnotationDatabase(url: databaseURL).queryByRegion(chromosome: "chr1", start: 0, end: 100_000, limit: 1000)
     }
+
+    /// The ruling's words for m1, written out so that a change to them shows here.
+    private static let m1Warning = "The transcript m1 has exons on another sequence or strand, as in trans-splicing. LGE builds "
+        + "its blocks from the exons on its own sequence and strand, so extract the others on their own."
 
     /// What Extract Sequence gives for a row: the app's default request on the row's annotation, read from chr1.
     private func extract(_ row: AnnotationDatabaseRecord, genome: String) throws -> LungfishCore.ExtractionResult {
@@ -87,6 +94,7 @@ final class AnnotationDatabaseTransSplicingTests: XCTestCase {
             "the extract is e1 then e2, with nothing read at e3 or at e4's chr2 coordinates"
         )
         XCTAssertEqual(rows.filter { $0.type == "exon" }.count, 3, "e1, e2 and e3 keep their own rows on chr1")
+        XCTAssertEqual(importWarnings, [Self.m1Warning], "one warning for m1, though it set aside two exons")
     }
 
     /// The same test on the multi-part path: an mRNA whose ID is on two lines. Its blocks are the three exons on chr1 `+`,
@@ -112,6 +120,8 @@ final class AnnotationDatabaseTransSplicingTests: XCTestCase {
             try extract(mRNA, genome: genome).nucleotideSequence,
             Self.slices(genome, [0..<40, 60..<100, 200..<240])
         )
+        XCTAssertEqual(importWarnings.count, 1)
+        XCTAssertTrue(importWarnings.first?.hasPrefix("The transcript m3 has exons on another sequence or strand") == true)
     }
 
     /// An exon whose strand is `.` says nothing against the transcript's strand, so it stays a block.
@@ -126,5 +136,23 @@ final class AnnotationDatabaseTransSplicingTests: XCTestCase {
         XCTAssertEqual(mRNA.blockCount, 2, "d1 and d2")
         XCTAssertEqual(mRNA.blockSizes, "40,40")
         XCTAssertEqual(mRNA.blockStarts, "0,100")
+        XCTAssertEqual(importWarnings, [], "a transcript whose exons are all on its sequence and strand draws no warning")
+    }
+
+    /// A GTF transcript joins its exons by transcript_id on one sequence, so only the strand can set one aside. Its exon on
+    /// the other strand gives no block, and the warning names the transcript_id.
+    func testAGTFTranscriptSetsAsideItsExonOnTheOtherStrand() async throws {
+        let rows = try await importRows([
+            "chr1\ttest\ttranscript\t1\t300\t.\t+\t.\tgene_id \"g1\"; transcript_id \"t1\";",
+            "chr1\ttest\texon\t1\t40\t.\t+\t.\tgene_id \"g1\"; transcript_id \"t1\";",
+            "chr1\ttest\texon\t101\t140\t.\t+\t.\tgene_id \"g1\"; transcript_id \"t1\";",
+            "chr1\ttest\texon\t201\t240\t.\t-\t.\tgene_id \"g1\"; transcript_id \"t1\";",
+        ], file: "strand.gtf")
+
+        let transcript = try XCTUnwrap(rows.first { $0.type == "transcript" })
+        XCTAssertEqual(transcript.blockCount, 2)
+        XCTAssertEqual(transcript.blockStarts, "0,100")
+        XCTAssertEqual(importWarnings.count, 1)
+        XCTAssertTrue(importWarnings.first?.hasPrefix("The transcript t1 has exons") == true)
     }
 }

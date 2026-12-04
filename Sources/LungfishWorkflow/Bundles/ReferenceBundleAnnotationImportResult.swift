@@ -13,11 +13,17 @@ public struct ReferenceBundleAnnotationImportResult: Sendable, Equatable {
     public let featureCount: Int
     /// The GFF3 lines skipped because each repeats an earlier line exactly (GFF3-IMPORT-SKIPPED-LINES-UNSAID).
     public let repeatedLinesSkipped: Int
+    /// The import's warnings, such as a transcript that set aside exons on another sequence or strand
+    /// (GFF3-EXON-CHILDREN-BY-ID-ANY-SEQID).
+    public let warnings: [String]
 
-    public init(bundleURL: URL, track: AnnotationTrackInfo, featureCount: Int, repeatedLinesSkipped: Int = 0) {
+    public init(
+        bundleURL: URL, track: AnnotationTrackInfo, featureCount: Int, repeatedLinesSkipped: Int = 0, warnings: [String] = []
+    ) {
         self.bundleURL = bundleURL
         self.track = track
         self.featureCount = featureCount
         self.repeatedLinesSkipped = repeatedLinesSkipped
+        self.warnings = warnings
     }
 }

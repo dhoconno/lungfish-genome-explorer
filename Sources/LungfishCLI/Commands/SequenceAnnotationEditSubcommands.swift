@@ -183,6 +183,10 @@ extension SequenceCommand {
                     trackName: trackName,
                     invocationArgv: recordedArguments(sourceURL: sourceURL, bundleURL: bundleURL)
                 )
+                for warning in result.warnings {
+                    events.emitLog(.warning, warning)
+                    if !eventsOn, !globalOptions.quiet { printStatusLine("Warning: \(warning)") }
+                }
                 let skipped = AnnotationDatabase.repeatedLinesSkippedWords(result.repeatedLinesSkipped).map { ", \($0)" } ?? ""
                 let message = "Imported \(result.featureCount) annotations"
                 events.emitComplete(output: result.bundleURL.path, message: message + skipped)
