@@ -70,6 +70,13 @@ final class ExtractionRefusalWordsTests: XCTestCase {
         ))
         XCTAssertEqual(span.whatHappened, "The feature rps12 has parts on both strands or out of order, so it has no single span.")
         XCTAssertEqual(span.nextStep, "Turn on Concatenate Exons to extract its parts.")
+        // EXTRACT-OUT-OF-ORDER-FLANKS-BOX. The flank refusal of a one-strand feature whose parts go back.
+        let back = try XCTUnwrap(ExtractionRefusalReports.extractorRefusal(
+            step: "Extract the sequence", error: LungfishCore.ExtractionError.outOfOrderFlanks
+        ))
+        XCTAssertEqual(back.title, "Could not extract the sequence")
+        XCTAssertEqual(back.whatHappened, "This feature's parts go back along its strand, so its flanks would not sit at its 5' and 3' ends.")
+        XCTAssertEqual(back.nextStep, "Set both flanks to 0 to extract its parts, or extract each part with its own flanks.")
         XCTAssertNil(ExtractionRefusalReports.extractorRefusal(step: "Extract the sequence", error: CocoaError(.fileReadUnknown)))
         XCTAssertNil(ExtractionRefusalReports.extractorRefusal(
             step: "Extract the sequence", error: LungfishCore.ExtractionError.sequenceNotAvailable("chr1:1-5")
