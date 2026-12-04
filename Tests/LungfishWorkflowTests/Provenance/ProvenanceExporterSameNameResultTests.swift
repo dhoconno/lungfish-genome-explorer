@@ -64,7 +64,10 @@ final class ProvenanceExporterSameNameResultTests: XCTestCase {
     }
 
     private func envelope(output: String) -> ProvenanceEnvelope {
-        let steps = genotypingSteps(output: output)
+        envelope(steps: genotypingSteps(output: output))
+    }
+
+    private func envelope(steps: [StepExecution]) -> ProvenanceEnvelope {
         var run = WorkflowRun(
             name: "lungfish fastq full-length-ont-mhc-genotype",
             appVersion: "lungfish-cli 2026.11.24",
@@ -146,13 +149,81 @@ final class ProvenanceExporterSameNameResultTests: XCTestCase {
         XCTAssertTrue(text.contains("$OUTDIR/samples/S1/clusters.fasta"), text)
     }
 
-    func testPythonNextflowAndSnakemakeKeepEachSampleFolderForResultsOutsideAProject() throws {
-        for format in [ProvenanceExportFormat.python, .nextflow, .snakemake] {
+    func testPythonAndSnakemakeKeepEachSampleFolderForResultsOutsideAProject() throws {
+        for format in [ProvenanceExportFormat.python, .snakemake] {
             let text = try script(output: "/Users/someone/runs/mhc-out", format: format)
             let spellings = clusterSpellings(in: text)
             XCTAssertGreaterThanOrEqual(spellings.count, 3, "\(format): one spelling for each sample: \(spellings)\n\(text)")
             XCTAssertFalse(spellings.contains("clusters.fasta"), "\(format): a bare name drops the sample: \(spellings)")
         }
+    }
+
+    // MARK: - Nextflow refuses a shared name (decision P6-1)
+
+    /// The two closing lines of every refusal.
+    private let closingWords = [
+        "LGE's Nextflow export tells files apart by name alone, so it would mix these files up.",
+        "Export the run as a shell script, Python script or Snakemake workflow instead, with --format shell, --format python or --format snakemake.",
+    ]
+
+    /// The refusal of the three-sample run, as UX ruled it (P6-UX.md:41-46).
+    private var genotypingRefusal: [String] {
+        [
+            "LGE did not write the Nextflow pipeline, because this run has 3 files named clusters.fasta, each in its own folder.",
+            "Step 1 (savont), step 2 (savont), step 3 (savont) and step 4 (minimap2) write or read them.",
+        ] + closingWords
+    }
+
+    /// Nextflow stages every file by its name alone, so it cannot keep each sample's clusters apart. A caller that
+    /// skips the CLI's refusal still gets a pipeline that stops with the words instead of one that mixes the files up.
+    func testNextflowWritesAPipelineThatStopsWithTheRefusal() throws {
+        let text = try script(output: "/Users/someone/runs/mhc-out", format: .nextflow)
+        let quoted = "'" + genotypingRefusal.joined(separator: " ").replacingOccurrences(of: "'", with: "\\'") + "'"
+        XCTAssertEqual(text, "nextflow.enable.dsl = 2\nerror \(quoted)\n")
+    }
+
+    func testNextflowRefusesSameNamedFilesOfSeveralSteps() {
+        let output = "/Users/someone/runs/mhc-out"
+        let lines = ProvenanceExporter(signingProvider: nil).nextflowSharedNameRefusal(
+            for: envelope(output: output), sourceSidecarURL: record(in: output)
+        )
+        XCTAssertEqual(lines, genotypingRefusal)
+    }
+
+    /// A file that two steps record at one path is one file: the read import wrapper and the clumpify it ran, and
+    /// flagstat listing the reference it read. The mapping chain behind the `mapping-run.nf` golden is not refused.
+    func testNextflowDoesNotRefuseOnePathRecordedTwice() {
+        let run = ProvenanceWorkflowExportGoldenTests.mappingRun()
+        let mapping = ProvenanceEnvelope(
+            workflowName: run.name,
+            toolName: "lungfish map",
+            steps: run.steps.map { ProvenanceStep(stepExecution: $0) },
+            legacyWorkflowRun: run
+        )
+        XCTAssertEqual(ProvenanceExporter(signingProvider: nil).nextflowSharedNameRefusal(for: mapping, sourceSidecarURL: nil), [])
+    }
+
+    /// Two reads files of one name from two folders, read by one step, would both stage the first file's path as
+    /// one pipeline parameter.
+    func testNextflowRefusesTwoInputsOfOneNameFeedingOneStep() {
+        let lanes = ["\(sources)/lane1/reads.fastq", "\(sources)/lane2/reads.fastq"]
+        let merged = "/Users/someone/runs/merge-out/merged.fastq"
+        let step = StepExecution(
+            toolName: "seqkit",
+            toolVersion: "2.9.0",
+            command: ["seqkit", "concat"] + lanes + ["-o", merged],
+            inputs: lanes.enumerated().map { FileRecord(path: $0.element, sha256: digest($0.offset, "a"), format: .fastq, role: .input) },
+            outputs: [FileRecord(path: merged, sha256: digest(2, "m"), format: .fastq, role: .output)],
+            exitCode: 0,
+            wallTime: 1
+        )
+        let lines = ProvenanceExporter(signingProvider: nil).nextflowSharedNameRefusal(
+            for: envelope(steps: [step]), sourceSidecarURL: record(in: "/Users/someone/runs/merge-out")
+        )
+        XCTAssertEqual(lines, [
+            "LGE did not write the Nextflow pipeline, because this run has 2 files named reads.fastq, each in its own folder.",
+            "Step 1 (seqkit) writes or reads them.",
+        ] + closingWords)
     }
 
     // MARK: - (b) A folder inside a project
