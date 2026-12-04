@@ -591,6 +591,30 @@ class AppSmokeGateTests(unittest.TestCase):
                 app_smoke_gate.prepare_candidate_workspace(root, Path(raw) / "workspace", identifiers, app)
             self.assertIn("exited 64: No barcode matches.", str(caught.exception))
 
+    # SMKN. W10-7 (6b034625d) made the RNA-seq writer refuse a result folder whose stem the sample sanitizer would change
+    # (`RNASeqResultWriter.checkFolderName`), and the 2026.11.24 C3 smoke stopped there on "Smoke cell map.lungfishrnaseq".
+    # `_sanitized` follows `SampleFolderNaming.sanitizedDirectoryName`: a character outside letters, digits, dots, hyphens
+    # and underscores becomes an underscore, dots, hyphens, underscores and spaces go from both ends, and a name left empty,
+    # "." or ".." becomes "sample". The stem of the `--output` the harness passes must be one that rule keeps.
+    @staticmethod
+    def _sanitized(stem):
+        mapped = "".join(c if c.isalnum() or c in "._-" else "_" for c in stem).strip("._- ")
+        return "sample" if mapped in ("", ".", "..") else mapped
+
+    def test_the_cell_map_output_name_passes_the_result_name_check(self):
+        import app_smoke_gate
+        identifiers = ["LungfishXCUITests/ReleaseCandidateSmokeXCUITests/testReleaseCandidateViewSwitchPerKind"]
+        with tempfile.TemporaryDirectory() as raw:
+            record = Path(raw) / "arguments.txt"
+            root, app = self._smoke_cell_map_checkout(raw, [
+                'printf "%s\\n" "$@" > "' + str(record) + '"', 'for last; do :; done', 'mkdir -p "$last"'])
+            app_smoke_gate.prepare_candidate_workspace(root, Path(raw) / "workspace", identifiers, app)
+            arguments = record.read_text().splitlines()
+            output = Path(arguments[arguments.index("--output") + 1])
+            self.assertEqual(output.suffix, ".lungfishrnaseq")
+            self.assertEqual(self._sanitized(output.stem), output.stem,
+                             "the result-name check refuses %s as the cell map's folder" % output.name)
+
     # SMOKE-ISOLATION (ruling QA-RELEASE-LOOP section 6). The guard moves the account's Lungfish preference
     # domains aside before the first launch and restores them exactly, or fails and keeps its journal.
 
