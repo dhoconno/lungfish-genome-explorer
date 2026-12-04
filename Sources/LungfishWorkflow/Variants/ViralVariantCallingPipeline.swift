@@ -564,7 +564,7 @@ public struct ViralVariantCallingPipeline: Sendable {
             return "\(words.names(group)) \(one ? "is" : "are") listed before \(track), the track the codon and "
                 + "amino-acid changes come from, but \(one ? "its annotation database" : "their annotation databases") "
                 + "\(words.matter(newer, one, outside: outside)), so iVar could not check \(one ? "it" : "them") for CDS features. "
-                + "\(words.fix(newer)) Then call variants again."
+                + "\(words.fix(newer, outside: outside)) Then call variants again."
         }
     }
 
@@ -573,12 +573,11 @@ public struct ViralVariantCallingPipeline: Sendable {
     /// A database a newer Lungfish made says to update and not to import again (IVAR-NOTE-NEWER-DB-WORDS). A track whose
     /// database opened but whose GFF could not be written says so, with a remedy for the disk (IVAR-EXPORT-FAIL-WORDS).
     static func codonMergingOffNote(_ track: AnnotationDatabase.LeftOutTrack, exportFailed: Bool = false) -> String {
-        let newer = track.madeByNewerVersion == true
+        let (newer, outside) = (track.madeByNewerVersion == true, track.outsideBundle == true)
         let cause = exportFailed
             ? "the annotations of \(track.name) could not be written for iVar"
-            : "the annotation database of \(track.name) "
-                + AnnotationDatabase.LeftOutWords.matter(newer, true, outside: track.outsideBundle == true)
-        let remedy = exportFailed ? "Check that the disk has free space." : AnnotationDatabase.LeftOutWords.fix(newer)
+            : "the annotation database of \(track.name) " + AnnotationDatabase.LeftOutWords.matter(newer, true, outside: outside)
+        let remedy = exportFailed ? "Check that the disk has free space." : AnnotationDatabase.LeftOutWords.fix(newer, outside: outside)
         return "Codon merging was off for this run, because \(cause). "
             + "So the calls of this run carry no codon or amino-acid change. \(remedy) Then call variants again."
     }

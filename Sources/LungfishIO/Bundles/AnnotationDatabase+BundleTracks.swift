@@ -202,7 +202,7 @@ extension AnnotationDatabase {
                 let lead = one
                     ? "1 \(noun) track is not in this \(place), because its \(noun) database \(matter(kind.newer, one, outside: kind.outside))"
                     : "\(kind.tracks.count) \(noun) tracks are not in this \(place), because their \(noun) databases \(matter(kind.newer, one, outside: kind.outside))"
-                return "\(lead): \(names(kind.tracks)). \(kind.variant && !kind.newer ? variantRemedy : fix(kind.newer))"
+                return "\(lead): \(names(kind.tracks)). \(kind.variant && !kind.newer ? variantRemedy : fix(kind.newer, outside: kind.outside))"
             }
             parts += [false, true].compactMap { variant -> String? in
                 let failed = notCopied.filter { ($0.isVariantTrack == true) == variant }
@@ -222,6 +222,8 @@ extension AnnotationDatabase {
 
         /// The remedy for a variant track whose database could not be read, which names the variants and not the annotations.
         public static let variantRemedy = "Reopen the bundle, and if this repeats, import those variants again."
+        /// The remedy for a database whose path leaves the bundle, which reopening never fixes (CONVERT-IVAR-REFUSE-ESCAPING-DB-PATH).
+        public static let outsideRemedy = "Import those annotations into this bundle again and remove the old track."
 
         /// The tracks in the kinds that need a different sentence or remedy, the annotation tracks before the variant tracks
         /// and, in each, the databases a newer version of Lungfish made after the rest. A kind with no track is left out.
@@ -252,8 +254,8 @@ extension AnnotationDatabase {
         }
 
         /// What the person does about a kind of left-out track.
-        public static func fix(_ newer: Bool) -> String {
-            newer ? updateRemedy : remedy
+        public static func fix(_ newer: Bool, outside: Bool = false) -> String {
+            newer ? updateRemedy : outside ? outsideRemedy : remedy
         }
 
         /// `message`, then the summary when a track was left out.
@@ -284,7 +286,7 @@ extension AnnotationDatabase {
             let parts = kinds(tracks).map { kind -> String in
                 let one = kind.tracks.count == 1
                 let subject = one ? "The annotation database of 1 track" : "The annotation databases of \(kind.tracks.count) tracks"
-                return "\(subject) \(matter(kind.newer, one, outside: kind.outside)): \(names(kind.tracks)). \(fix(kind.newer))"
+                return "\(subject) \(matter(kind.newer, one, outside: kind.outside)): \(names(kind.tracks)). \(fix(kind.newer, outside: kind.outside))"
             }
             return "No annotations could be read from \(sourceName). Nothing was written. " + parts.joined(separator: " ")
         }
@@ -298,7 +300,7 @@ extension AnnotationDatabase {
                 let lead = one
                     ? "1 annotation track was not searched, because its annotation database \(matter(kind.newer, one, outside: kind.outside))"
                     : "\(kind.tracks.count) annotation tracks were not searched, because their annotation databases \(matter(kind.newer, one, outside: kind.outside))"
-                return "\(lead): \(names(kind.tracks)). \(fix(kind.newer))"
+                return "\(lead): \(names(kind.tracks)). \(fix(kind.newer, outside: kind.outside))"
             }.joined(separator: " ")
         }
     }
