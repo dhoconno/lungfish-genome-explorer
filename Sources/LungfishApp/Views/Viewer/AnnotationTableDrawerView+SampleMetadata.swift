@@ -187,6 +187,7 @@ extension AnnotationTableDrawerView {
                     } catch {
                         annotationDrawerLogger.warning("Display name edit failed: \(error.localizedDescription)")
                         saved = false
+                        break
                     }
                 }
                 guard saved else {
