@@ -137,9 +137,7 @@ extension ViewSwitchViewStateTests {
 
     /// The kinds whose enabled state or Reset View still fails, each with its backlog row (`docs/plans/backlog-later.tsv`).
     /// The declarations only shrink: a kind whose every check holds fails the loop until its line goes.
-    static let declaredResetViewKinds: [(kind: String, row: String)] = [
-        ("NVD", "VS-RESET-ENABLE-NVD-TAXTRIAGE"), ("TaxTriage", "VS-RESET-ENABLE-NVD-TAXTRIAGE"),
-    ]
+    static let declaredResetViewKinds: [(kind: String, row: String)] = []
 
     /// The kinds whose rows come in after the show, so the loop reads their start once the late restore has run.
     static let kindsWithALateStart: Set<String> = ["NVD", "TaxTriage"]
