@@ -10,6 +10,7 @@
 // each sample that no report of the folder holds, with every number as that database held it, out of the count pass,
 // and names those samples in the database's metadata.
 
+import ArgumentParser
 import Foundation
 import LungfishCore
 import LungfishIO
@@ -49,7 +50,8 @@ extension BuildDbCommand.TaxTriageSubcommand {
 
         /// Nil when no database is at `dbURL`, when it cannot be read, or when `rows` hold every sample it holds. Throws
         /// when it lists a sample beyond `rows` whose rows or accession entries, or the metadata that marks the fitted
-        /// samples, cannot be read, so the build fails and the database stays.
+        /// samples, cannot be read, so the build fails and the database stays. The `ValidationError` it throws then says
+        /// so and what to do next.
         static func read(from dbURL: URL, keeping rows: [TaxTriageTaxonomyRow]) throws -> CarriedSamples? {
             guard FileManager.default.fileExists(atPath: dbURL.path),
                   let earlier = try? TaxTriageDatabase(at: dbURL),
@@ -57,12 +59,24 @@ extension BuildDbCommand.TaxTriageSubcommand {
             let read = Set(rows.map(\.sample))
             let samples = held.filter { !read.contains($0) }.sorted { $0.utf8.lexicographicallyPrecedes($1.utf8) }
             guard !samples.isEmpty else { return nil }
-            let carried = try earlier.fetchRows(samples: samples)
-
-            // Every entry of a carried sample, since a gcfmap name can differ from the name of its row. It throws as the rows
-            // above do, so an accession_map that cannot be read stops the build and the database stays.
-            let accessionMap = try samples.flatMap { try earlier.fetchAccessions(sample: $0) }
-            let metadata = try earlier.fetchMetadata()
+            let carried: [TaxTriageTaxonomyRow]
+            let accessionMap: [TaxTriageAccessionEntry]
+            let metadata: [String: String]
+            do {
+                carried = try earlier.fetchRows(samples: samples)
+                // Every entry of a carried sample, since a gcfmap name can differ from the name of its row. It throws as the
+                // rows above do, so an accession_map that cannot be read stops the build and the database stays.
+                accessionMap = try samples.flatMap { try earlier.fetchAccessions(sample: $0) }
+                metadata = try earlier.fetchMetadata()
+            } catch {
+                // The build's catch puts the earlier database back, so the words can say it is unchanged
+                // (TT-CARRY-QUERY-FAILED-WORDS).
+                throw ValidationError(
+                    "Lungfish could not read the rows of \(samples.joined(separator: ", ")) from the earlier "
+                        + "\(dbURL.lastPathComponent): \(error.localizedDescription). The build stopped and kept that database "
+                        + "unchanged. Import the original TaxTriage run folder again to rebuild it."
+                )
+            }
             let fitted: [String]
             if metadata[TaxTriageDatabase.fittedBAMSamplesMetadataKey] != nil {
                 let marked = TaxTriageDatabase.fittedBAMSamples(in: metadata)
