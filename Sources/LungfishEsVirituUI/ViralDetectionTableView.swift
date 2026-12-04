@@ -539,6 +539,9 @@ public final class ViralDetectionTableView: NSView, NSOutlineViewDataSource, NSO
         outlineView.addTableColumn(segCol)
 
         outlineView.outlineTableColumn = nameCol
+        // The header draws its arrow from the descriptors, and the rows start sorted by Reads, largest first. The
+        // delegate is not set yet, so the table's own order stays as it started (TABLE-SORT-ARROW-FIRST-OPEN).
+        outlineView.sortDescriptors = [NSSortDescriptor(key: ColumnID.reads, ascending: false)]
         outlineView.dataSource = self
         outlineView.delegate = self
         outlineView.menu = buildContextMenu()
