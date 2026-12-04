@@ -105,7 +105,7 @@ extension AffectedResults {
                 + "score of 0 or 1 to 2, so if the reads held scores of 0 or 1, those figures can read a little lower than the "
                 + "stored reads, while Q20 and Q30 are not changed.",
             whatToDo: "Run the operation again to measure the stored reads.",
-            fixCommit: "c9e13ce99"
+            fixCommit: "f61cae192"
         ),
         // MERGE-UNCOUNTED (be15a4fdc) stops the app's merge from passing --count-duplicates. Every app merge before it
         // recorded the counted step (BIO-MERGE Q3, whose words these are, cut to one sentence of at most 35 words by
@@ -116,7 +116,7 @@ extension AffectedResults {
                 + "each read sequence, which later steps count once, and dropped the mate pairing of unmerged reads.",
             whatToDo: "Merge the original read pairs again with this version, and redo any trimming, filtering, assembly, "
                 + "mapping or variant calling that used these merged reads.",
-            fixCommit: "e7a35023c"
+            fixCommit: "be15a4fdc"
         ),
         // RECORDS (d9939b95f) adds a metadata import to the record that stands in the bundle. Before it the import wrote
         // its own record over the run's. A 12S run always writes a root record, so on a 12S result the import's record
@@ -161,7 +161,7 @@ extension AffectedResults {
             sentence: "A sample reused from saved results could hold files that a later run with other settings, stopped "
                 + "part way, had overwritten, so its calls may not match this run's settings.",
             whatToDo: "Run the genotyping again without reusing earlier results.",
-            fixCommit: "4a76bce42"
+            fixCommit: "0019e8379"
         ),
     ]
 

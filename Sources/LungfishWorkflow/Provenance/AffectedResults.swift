@@ -11,8 +11,8 @@ import LungfishCore
 /// of commits behind the commit the build was packaged from (`git rev-list --count HEAD`, the rule of `release.py`),
 /// so the numbers order every build of the main line. `lastBuild` is the number of the newest published build that
 /// lacks the whole fix, which is the build of the release before the first release that holds `fixCommit`, and
-/// `fixCommit` is the last commit of the fix's lane. `firstBuild` is the number of the commit that brought the
-/// defect in, or nil when the defect is older than any build number a row can name.
+/// `fixCommit` is the commit that fixed the row, else the last commit of its lane. `firstBuild` is the number of
+/// the commit that brought the defect in, or nil when the defect is older than any build number a row can name.
 public struct AffectedResultRow: Identifiable, Equatable, Sendable {
     /// The backlog id, or the id of the row in the technical record of the release that fixed it.
     public let backlogID: String
