@@ -689,6 +689,8 @@ public final class GenBankReader: Sendable {
         var currentQualifiers: [(String, String?)] = []
         var currentQualifierKey: String?
         var currentQualifierValue: String?
+        // The 1-based line of the current feature's key, which a left-out feature's warning names.
+        var currentFeatureLineNumber = 0
 
         func resetCurrentFeature() {
             currentFeatureType = nil
@@ -713,7 +715,7 @@ public final class GenBankReader: Sendable {
             let strand: Strand
             do {
                 (intervals, strand) = try Self.parseLocation(
-                    locationStr, lineNumber: lineIndex, circularLength: circularLength
+                    locationStr, lineNumber: currentFeatureLineNumber, circularLength: circularLength
                 )
             } catch {
                 guard let warningHandler else { throw error }
@@ -729,7 +731,7 @@ public final class GenBankReader: Sendable {
                     recordIdentifier: locusName,
                     featureType: featureType,
                     sourceLocation: locationStr,
-                    lineNumber: lineIndex
+                    lineNumber: currentFeatureLineNumber
                 ))
                 resetCurrentFeature()
                 return
@@ -838,6 +840,7 @@ public final class GenBankReader: Sendable {
                     if parts.count >= 1 {
                         currentFeatureType = String(parts[0])
                         currentLocation = parts.count > 1 ? String(parts[1]).trimmingCharacters(in: .whitespaces) : ""
+                        currentFeatureLineNumber = lineIndex + 1
                     }
                     lineIndex += 1
                     continue
