@@ -357,21 +357,32 @@ struct FASTQImportRun {
         let termination: SIGTERMCancellation? = cancellation == .installsSIGTERMHandler
             ? SIGTERMCancellation(cancelling: pendingCancel, secondSignalEndsProcess: true)
             : nil
+        let importFinished = DispatchSemaphore(value: 0)
         let importTask = Task {
-            await FASTQBatchImporter.runBatchImport(
+            defer { importFinished.signal() }  // the import's own cleanup has run when runBatchImport returns
+            return await FASTQBatchImporter.runBatchImport(
                 pairs: effectivePairs,
                 config: config,
                 log: { event in reporter.log(event) }
             )
         }
         pendingCancel.attach(importTask)
+        // A memory-guard stop cancels the import as a SIGTERM does and waits for its cleanup, so the hidden staging bundle
+        // and the workspace are gone before the process exits (MEM-GUARD-STOP-SKIPS-IMPORT-CLEANUP).
+        CLIMemoryGuard.registerStopCleanup {
+            pendingCancel.cancel()
+            _ = importFinished.wait(timeout: .now() + CLIMemoryGuard.cleanupWait)
+        }
         let result = await withTaskCancellationHandler {
             await importTask.value
         } onCancel: {
             importTask.cancel()
         }
+        let stoppedByMemoryGuard = CLIMemoryGuard.endStopCleanup()
         termination?.end()
         if result.cancelled {
+            // The guard's words said why and it exits with its own status, so the stop adds no second line.
+            if stoppedByMemoryGuard { throw ExitCode(CLIMemoryGuard.exitStatus) }
             throw reporter.fail("Import cancelled", detail: nil, exitCode: .cancelled)
         }
         return result

@@ -17,12 +17,16 @@ final class CLIMemoryGuard: Sendable {
     struct Sinks: Sendable {
         var stderr: @Sendable (String) -> Void
         var event: @Sendable (String) -> Void
+        /// Runs the cleanup a command registered with ``CLIMemoryGuard/registerStopCleanup(_:)`` and waits for it, so a
+        /// stop ends a command the way a SIGTERM's cancel does, with its hidden staging folders removed.
+        var runCleanup: @Sendable () -> Void = {}
         var stopTools: @Sendable () -> Void
         var exit: @Sendable (Int32) -> Void
 
         static let live = Sinks(
             stderr: { printStatusLine($0) },
             event: { printEventLine($0) },
+            runCleanup: { CLIMemoryGuard.runStopCleanup() },
             stopTools: { NativeProcessRegistry.shared.terminateAll(gracePeriod: CLITerminationSignals.toolGracePeriod) },
             exit: { Darwin.exit($0) }
         )
@@ -80,8 +84,44 @@ final class CLIMemoryGuard: Sendable {
         if eventsOn {
             CLIEventEmitter(enabled: true, emit: sinks.event).emitFailed(words)
         }
+        sinks.runCleanup()
         sinks.stopTools()
         sinks.exit(Self.exitStatus)
+    }
+
+    /// How long a stop waits for a registered cleanup, as long as the window gives `import fastq` to clean up after its
+    /// Cancel (`CLIImportRunner.cleanupGrace`).
+    static let cleanupWait: TimeInterval = 5
+
+    /// The cleanup a running command registered, and whether a stop ran it.
+    private static let stopCleanup = Mutex<(run: (@Sendable () -> Void)?, ran: Bool)>((nil, false))
+
+    /// Registers what a stop runs before it stops the tools and exits. It does what a SIGTERM does for the command, cancels
+    /// the work, and waits at most ``cleanupWait`` seconds for the command's own cleanup to finish
+    /// (MEM-GUARD-STOP-SKIPS-IMPORT-CLEANUP).
+    static func registerStopCleanup(_ cleanup: @escaping @Sendable () -> Void) {
+        stopCleanup.withLock { $0 = (cleanup, false) }
+    }
+
+    /// Ends the registration and says whether a stop ran it. The command then ends with ``exitStatus`` and no second
+    /// message, since the guard has said why.
+    @discardableResult
+    static func endStopCleanup() -> Bool {
+        stopCleanup.withLock { state in
+            let ran = state.ran
+            state = (nil, false)
+            return ran
+        }
+    }
+
+    /// Runs the registered cleanup, if there is one, and waits for it.
+    static func runStopCleanup() {
+        let cleanup = stopCleanup.withLock { state -> (@Sendable () -> Void)? in
+            guard let run = state.run else { return nil }
+            state.ran = true
+            return run
+        }
+        cleanup?()
     }
 
     /// The words of a stop, naming the command, the footprint and this Mac's memory.
