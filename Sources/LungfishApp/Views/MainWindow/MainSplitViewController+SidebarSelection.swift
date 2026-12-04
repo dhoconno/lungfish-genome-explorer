@@ -210,8 +210,11 @@ extension MainSplitViewController: SidebarSelectionDelegate {
 
         // The focus rule ran before the sidebar committed this selection (`sidebarShouldAcceptSelection`).
         let userInitiatedInSidebar = isLikelyUserDrivenSidebarSelectionChange()
-        // An accepted new intent supersedes pending reads before debounce ends.
-        invalidateDisplayRequest()
+        // An accepted new intent supersedes pending reads before debounce ends. A clear that the debounce ignores below
+        // keeps the display request of the child viewer still shown, so the lines of a run on that item still show.
+        if item != nil || !(hasActiveSidebarChildViewport && !userInitiatedInSidebar && !displayedContentWasRemovedFromDisk) {
+            invalidateDisplayRequest()
+        }
 
         // Debounce ALL selection changes (including nil/clear) to avoid
         // flickering when NSOutlineView fires deselect + reselect in quick
