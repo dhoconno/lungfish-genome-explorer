@@ -202,6 +202,25 @@ final class VariantsCallGATKTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: bundle.appendingPathComponent("variants").path), "a refusal writes nothing")
     }
 
+    /// VARIANTS-CALLER-GATK (W3C-2 row 2). The four iVar options belong to `--caller ivar` and GATK never reads them, so
+    /// each is refused by name before anything runs, as the five above are, and none reaches the record.
+    func testGATKRefusesTheIvarOptions() async throws {
+        let bundle = try makeBundle()
+        let flags = [
+            ["--ivar-consensus-af", "0.5"], ["--ivar-merge-af-threshold", "0.3"], ["--ivar-bad-quality-threshold", "25"],
+            ["--ivar-no-ignore-strand-bias"],
+        ]
+        for flag in flags {
+            do {
+                _ = try await runGATK(flag, bundle: bundle)
+                XCTFail("\(flag) must be refused for --caller gatk")
+            } catch let error as ValidationError {
+                XCTAssertTrue(error.message.contains(flag[0]), error.message)
+            }
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: bundle.appendingPathComponent("variants").path), "a refusal writes nothing")
+    }
+
     /// Review A50 F5 (CLI-EQUIVALENCE). The record names the command as it was typed, and that command parses
     /// back and records itself again.
     func testTheRecordedCommandIsTheCommandAsTypedAndItParsesBack() throws {
