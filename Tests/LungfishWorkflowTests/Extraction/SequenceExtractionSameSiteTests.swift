@@ -11,6 +11,7 @@
 import LungfishCore
 import LungfishIO
 import LungfishTestSupport
+import SQLite3
 import XCTest
 @testable import LungfishWorkflow
 
@@ -54,7 +55,7 @@ final class SequenceExtractionSameSiteTests: XCTestCase {
 
     /// Extracts the whole contig with the one source track and reads the new bundle's annotation database back.
     private func extractWholeContig(
-        from databaseURL: URL, name: String
+        from databaseURL: URL, name: String, chromosome: ChromosomeInfo = SequenceExtractionSameSiteTests.chromosome
     ) async throws -> (records: [AnnotationDatabaseRecord], featureCount: Int) {
         let result = LungfishCore.ExtractionResult(
             fastaHeader: "chr1:1-120", nucleotideSequence: String(repeating: "ACGT", count: 30), proteinSequence: nil,
@@ -67,7 +68,7 @@ final class SequenceExtractionSameSiteTests: XCTestCase {
             outputDirectory: output,
             sourceBundleName: "Source Ref",
             desiredBundleName: name,
-            sourceBundleChromosomes: [Self.chromosome],
+            sourceBundleChromosomes: [chromosome],
             sourceAnnotationTracks: [
                 .init(id: "hbb", name: "HBB", databaseURL: databaseURL, annotationType: .gene),
             ]
@@ -126,5 +127,53 @@ final class SequenceExtractionSameSiteTests: XCTestCase {
         let keptWithoutRowIDs = SequenceExtractionBundleBuilder.distinctSourceRecords(
             [unnumbered, record(nil, Self.glycation), unnumbered])
         XCTAssertEqual(keptWithoutRowIDs.compactMap(\.attributes), [Self.acetylation, Self.glycation])
+    }
+
+    /// EXTRACT-ALIAS-GUARD-CALL-UNPINNED (review SAME-SITE-DEDUP BL-7). The extraction asks the source track for the
+    /// rows of chr1 and of its alias `1`, and copies the row that comes back under both once. A database Lungfish builds
+    /// matches the chromosome exactly and never returns a row twice, so this source is built to: its `annotations` table
+    /// declares a column named `rowid`, which `queryByRegion` then reads as the row id, and holds the one HBB row under
+    /// chr1 and under `1` with row id 7. Without the guard's call in the extraction both copies reach the new bundle.
+    func testARowTheSourceReturnsUnderAChromosomeAndItsAliasIsCopiedOnce() async throws {
+        try await requireTools()
+        let source = try makeSourceDatabase(attributesInOrder: [Self.acetylation], name: "alias-repeat")
+        try Self.putTheRowUnderTheAliasToo(source, alias: "1")
+        let database = try AnnotationDatabase(url: source)
+        XCTAssertEqual(
+            ["chr1", "1"].flatMap { database.queryByRegion(chromosome: $0, start: 0, end: 120) }.map(\.rowID), [7, 7],
+            "Precondition: the source returns the row with row id 7 under chr1 and again under its alias"
+        )
+        let aliased = ChromosomeInfo(name: "chr1", length: 120, offset: 6, lineBases: 120, lineWidth: 121, aliases: ["1"])
+
+        let extracted = try await extractWholeContig(from: source, name: "alias-repeat", chromosome: aliased)
+
+        XCTAssertEqual(extracted.records.count, 1, "the row the source returned under chr1 and under 1 is copied twice")
+        XCTAssertEqual(extracted.records.first?.attributes, Self.acetylation)
+        XCTAssertEqual(extracted.featureCount, 1, "the track counts the row the source returned twice as two")
+    }
+
+    /// Rebuilds the `annotations` table of the database at `url` with a declared `rowid` column of 7 for every row, and
+    /// adds a copy of each row under `alias`.
+    private static func putTheRowUnderTheAliasToo(_ url: URL, alias: String) throws {
+        var db: OpaquePointer?
+        defer { sqlite3_close(db) }
+        guard sqlite3_open_v2(url.path, &db, SQLITE_OPEN_READWRITE, nil) == SQLITE_OK else {
+            throw CocoaError(.fileReadUnknown)
+        }
+        let columns = "name, type, chromosome, start, end, strand, attributes, block_count, block_sizes, block_starts, gene_name"
+        let sql = """
+            ALTER TABLE annotations RENAME TO annotations_built;
+            CREATE TABLE annotations AS SELECT 7 AS rowid, \(columns) FROM annotations_built;
+            INSERT INTO annotations SELECT 7, name, type, '\(alias)', start, end, strand, attributes, block_count,
+                block_sizes, block_starts, gene_name FROM annotations_built;
+            DROP TABLE annotations_built;
+            """
+        var message: UnsafeMutablePointer<CChar>?
+        guard sqlite3_exec(db, sql, nil, nil, &message) == SQLITE_OK else {
+            let text = message.map { String(cString: $0) } ?? "unknown error"
+            sqlite3_free(message)
+            XCTFail("the source could not be rebuilt: \(text)")
+            throw CocoaError(.fileWriteUnknown)
+        }
     }
 }
