@@ -209,7 +209,8 @@ final class RNASeqSoloPlanCommandTests: XCTestCase {
         XCTAssertTrue(other.contains("(--tenx-filter mkgtf-3.0.0), so to map on one of them"), "the index is listed with its option: \(other)")
         XCTAssertFalse(other.contains("option as written"), "the plan sheet has no option to give as written: \(other)")
         XCTAssertTrue(
-            other.contains("so to map on one of them, choose the 10x filter named beside it, or none for the one with no 10x filter."),
+            other.contains("so to map on one of them, choose the 10x filter named beside it."),
             "the sentence says what to choose in the words of both: \(other)")
+        XCTAssertFalse(other.contains("or none"), "the set holds no index with no 10x filter, so none is not on offer: \(other)")
     }
 }

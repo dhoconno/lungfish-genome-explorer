@@ -67,6 +67,24 @@ final class RNASeqPlanRefusalWordsTests: XCTestCase {
         XCTAssertTrue(words.hasSuffix(" " + Self.marker), "the steps are marked as steps for the command line: \(words)")
     }
 
+    // RNASeqSoloPlanSubcommand+Write.swift, a set whose adopted indexes all carry a 10x filter (X9-7 SF2): none of them is "with no 10x
+    // filter", so the sentence does not offer one.
+    func testTheTenXRefusalOfASetWithOnlyFilteredIndexesOffersNoUnfilteredOne() throws {
+        let plan = "lungfish-cli rnaseq index-plan --set ensembl-107 --star 2.7.11b --tenx-filter mkgtf-3.0.0"
+        let adopt = "lungfish-cli rnaseq index-adopt --tenx-filter mkgtf-3.0.0"
+        let words = try shown(
+            "The set ensembl-107 has no adopted STAR 2.7.11b index with the 10x filter list mkgtf-3.0.0 in this storage root, and a "
+                + "plan never builds one. Plan it with \(plan), run that plan on the Linux machine, record the run with \(adopt), "
+                + "then write the plan again. Its adopted STAR 2.7.11b indexes are star-gencode (--tenx-filter gencode-2020-A), "
+                + "so to map on one of them, choose the 10x filter named beside it.",
+            model: RNASeqPlanSheetFixtures.tenXModel())
+        XCTAssertTrue(
+            words.contains("star-gencode (10x filter gencode-2020-A), so to map on one of them, choose the 10x filter named beside it."),
+            words)
+        XCTAssertFalse(words.contains("or none"), words)
+        XCTAssertTrue(words.hasSuffix(" " + Self.marker), "the steps are marked as steps for the command line: \(words)")
+    }
+
     // ExecutorPlanStagedIndex.swift:26-27, a STAR chain of the bulk sheet.
     func testABulkStarChainRefusalMarksTheSameTwoSteps() throws {
         let words = try shown(
