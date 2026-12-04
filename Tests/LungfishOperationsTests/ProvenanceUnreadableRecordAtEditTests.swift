@@ -168,6 +168,27 @@ final class ProvenanceUnreadableRecordAtEditTests: XCTestCase {
         try assertKept(in: fixture.bundleURL, result: result, workflow: nil)
     }
 
+    /// A cancelled import writes no record, so the rollback leaves the root with none and the kept record goes back to its
+    /// own name with its bytes (the `defer` in `importMetadata`).
+    func testACancelledSampleMetadataImportLeavesTheUnreadableRecordWhereItWas() throws {
+        let fixture = try VariantEditFixture.make(in: root)
+        try writeTruncatedRecord(in: fixture.bundleURL)
+        let metadata = try fixture.writeMetadata()
+
+        XCTAssertThrowsError(
+            try VariantSampleMetadataImportService(toolName: "lungfish-cli", toolKind: "cli").importMetadata(
+                from: metadata, format: .tsv, bundleURL: fixture.bundleURL,
+                targets: [VariantSampleMetadataImportTarget(databaseURL: fixture.databaseURL, trackName: "trackA")],
+                shouldCancel: { true }
+            )
+        ) { XCTAssertTrue($0 is CancellationError, "the import stops as cancelled: \($0)") }
+
+        XCTAssertEqual(try Data(contentsOf: fixture.bundleURL.appendingPathComponent(ProvenanceWriter.provenanceFilename)), truncated)
+        XCTAssertFalse(try FileManager.default.contentsOfDirectory(atPath: fixture.bundleURL.path).contains {
+            $0.hasPrefix(".lungfish-provenance.unreadable-")
+        })
+    }
+
     // MARK: - ReferenceBundleAnnotationImportService
 
     private func makeReferenceBundle() throws -> URL {
