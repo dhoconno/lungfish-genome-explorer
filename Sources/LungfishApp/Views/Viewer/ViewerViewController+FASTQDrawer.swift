@@ -182,7 +182,11 @@ extension ViewerViewController: FASTQMetadataDrawerViewDelegate {
         var persisted = try FASTQMetadataStore.loadIfPresent(for: targetURL) ?? PersistedFASTQMetadata()
         persisted.demultiplexMetadata = metadata
         try FASTQMetadataStore.write(persisted, for: targetURL)
-        syncDemuxConfigToController()
+        // Only a write for the dataset the dashboard shows has its dashboard to sync. The leave route writes for the dataset just
+        // left, when the controller is already the next one's (FASTQ-DRAWER-KEEP-SYNCS-CONTROLLER).
+        if targetURL == currentFASTQDatasetURL {
+            syncDemuxConfigToController()
+        }
     }
 
     /// FASTQ-DRAWER-EDIT-LOST-ON-SELECT. The drawer goes, or loads another dataset, only after the person has selected
