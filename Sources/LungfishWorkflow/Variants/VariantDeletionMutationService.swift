@@ -22,6 +22,8 @@ package struct VariantDeletionMutationResult: Sendable, Equatable {
     let deletedCountsByTrack: [String: Int]
     let deletedCountsByDatabase: [String: Int]
     let provenanceURL: URL?
+    /// What the edit did with a record at the bundle's root that it could not read (`ProvenanceWriter.readStandingRecord`).
+    package var provenanceWarning: String? = nil
 
     package var totalDeleted: Int {
         deletedCountsByTrack.values.reduce(0, +)
@@ -164,8 +166,15 @@ package struct VariantDeletionMutationService {
         }
 
         // The record of how the bundle was made, read before the edit writes anything. The edit joins it as its last step
-        // (VARIANT-EDIT-REPLACES-BUNDLE-RECORD), and a bundle with no record, or one that cannot be read, gets the edit's own.
-        let standing = try? ProvenanceEnvelopeReader.read(fromSidecar: bundleURL.appendingPathComponent(ProvenanceWriter.provenanceFilename))
+        // (VARIANT-EDIT-REPLACES-BUNDLE-RECORD), and a bundle with no record gets the edit's own. One that cannot be read is
+        // kept beside it, and the result says so (RECORD-UNREADABLE-AT-EDIT).
+        let (standing, kept, provenanceWarning) = try ProvenanceWriter.readStandingRecord(inBundle: bundleURL)
+        // It moves before the publication snapshots the bundle's root, whose rollback witness covers the record. An edit that
+        // ends with no new record (it failed or was cancelled) moves the kept record back to its own name.
+        defer {
+            let recordURL = bundleURL.appendingPathComponent(ProvenanceWriter.provenanceFilename)
+            if let kept, !fileManager.fileExists(atPath: recordURL.path) { _ = try? PortableRename.exclusive(kept, to: recordURL) }
+        }
         let runClock = ProvenanceRunClock()
         let publication = try VariantMutationPublication(databaseURLs: targets.map(\.databaseURL),
             bundleURL: bundleURL, fileManager: fileManager)
@@ -184,6 +193,8 @@ package struct VariantDeletionMutationService {
 
             guard !deletedCountsByDatabase.isEmpty else {
                 publication.commit(retainConsumedInputs: false)
+                // No record is written, so a kept record goes back to its name and the bundle is as it was.
+                if let kept { _ = try? PortableRename.exclusive(kept, to: bundleURL.appendingPathComponent(ProvenanceWriter.provenanceFilename)) }
                 return VariantDeletionMutationResult(
                     deletedCountsByTrack: [:],
                     deletedCountsByDatabase: [:],
@@ -221,7 +232,8 @@ package struct VariantDeletionMutationService {
             return VariantDeletionMutationResult(
                 deletedCountsByTrack: deletedCountsByTrack,
                 deletedCountsByDatabase: deletedCountsByDatabase,
-                provenanceURL: provenanceURL
+                provenanceURL: provenanceURL,
+                provenanceWarning: provenanceWarning
             )
         } catch {
             try publication.rollback(after: error)

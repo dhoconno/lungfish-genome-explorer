@@ -19,7 +19,7 @@ final class ProvenanceUnreadableRecordAtEditTests: XCTestCase {
     private var root: URL!
     /// A record cut short.
     private let truncated = Data(#"{"trunc"#.utf8)
-    private let words = "could not read this bundle's provenance record"
+    private let words = "LGE could not read this bundle's record file, so it kept it as "
 
     override func setUpWithError() throws {
         root = try TestTempDirectory.make(prefix: "record-unreadable-at-edit")
@@ -78,6 +78,53 @@ final class ProvenanceUnreadableRecordAtEditTests: XCTestCase {
 
         XCTAssertEqual(result.totalDeleted, 3)
         try assertKept(in: fixture.bundleURL, result: result, workflow: "Variant deletion")
+        XCTAssertTrue(
+            result.provenanceWarning?.hasSuffix(" beside the new record, which starts with this edit.") == true,
+            "the words hold no raw reason and no path: \(result.provenanceWarning ?? "")"
+        )
+    }
+
+    /// An intact record the edit cannot open (mode 000). The reader throws on the file read, which `try?` swallowed, so the
+    /// record was written over. Its bytes are kept under the unreadable name all the same.
+    func testADeletionKeepsAnIntactRecordItCannotOpen() throws {
+        let fixture = try VariantEditFixture.make(in: root)
+        let record = fixture.bundleURL.appendingPathComponent(ProvenanceWriter.provenanceFilename)
+        try ProvenanceWriter().write(ProvenanceEnvelope.fixture(), to: fixture.bundleURL)
+        let intact = try Data(contentsOf: record)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: record.path)
+
+        let result = try VariantDeletionMutationService(toolName: "lungfish-cli", toolKind: "cli").deleteAllVariants(
+            bundleURL: fixture.bundleURL,
+            targets: [VariantDeletionMutationTarget(trackId: "trackA", databaseURL: fixture.databaseURL, trackName: "Variants")]
+        )
+
+        XCTAssertEqual(result.totalDeleted, 3)
+        let kept = try FileManager.default.contentsOfDirectory(atPath: fixture.bundleURL.path)
+            .filter { $0.hasPrefix(".lungfish-provenance.unreadable-") }
+        XCTAssertEqual(kept.count, 1, "the record it could not open is kept")
+        if let name = kept.first {
+            let keptURL = fixture.bundleURL.appendingPathComponent(name)
+            try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: keptURL.path)
+            XCTAssertEqual(try Data(contentsOf: keptURL), intact, "with its bytes as they were")
+        }
+        XCTAssertTrue(result.provenanceWarning?.contains(words) == true, "the result says so: \(result.provenanceWarning ?? "")")
+    }
+
+    /// A deletion that matches no variant writes no record, so a kept record goes back to its name.
+    func testADeletionThatMatchesNothingLeavesTheUnreadableRecordWhereItWas() throws {
+        let fixture = try VariantEditFixture.make(in: root)
+        try writeTruncatedRecord(in: fixture.bundleURL)
+
+        let result = try VariantDeletionMutationService(toolName: "lungfish-cli", toolKind: "cli").deleteVariants(
+            idsByTrack: ["trackA": [999_999]], bundleURL: fixture.bundleURL,
+            targets: [VariantDeletionMutationTarget(trackId: "trackA", databaseURL: fixture.databaseURL, trackName: "Variants")]
+        )
+
+        XCTAssertEqual(result.totalDeleted, 0)
+        XCTAssertEqual(try Data(contentsOf: fixture.bundleURL.appendingPathComponent(ProvenanceWriter.provenanceFilename)), truncated)
+        XCTAssertFalse(try FileManager.default.contentsOfDirectory(atPath: fixture.bundleURL.path).contains {
+            $0.hasPrefix(".lungfish-provenance.unreadable-")
+        })
     }
 
     // MARK: - The two sample metadata writers

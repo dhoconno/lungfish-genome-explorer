@@ -10,6 +10,7 @@ Lungfish Genome Explorer (LGE) writes a provenance record beside every result it
 | `<file>.lungfish-provenance.json` | The one file it is named after |
 | `provenance/bundle.lungfish-provenance.json` | A bundle as a whole, as a roll-up of its outputs |
 | `provenance/<path>.lungfish-provenance.json` | One output inside a bundle |
+| `.lungfish-provenance.unreadable-<yyyyMMdd'T'HHmmss'Z'>.json` | A bundle's record that an edit could not read, kept with its bytes as they were. The edit (a variant delete, a sample metadata edit or import, or a track attach) starts a new `.lungfish-provenance.json` and says so in a warning. No cleanup removes the kept file |
 
 Some results keep a typed record of their own, such as `mapping-provenance.json` in a mapping folder or `<bam stem>.mapping-provenance.json` beside a BAM that `bam adopt-mapping` added to a bundle. A typed record keeps its own schema and is not described here.
 

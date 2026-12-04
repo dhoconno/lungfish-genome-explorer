@@ -189,6 +189,7 @@ extension SequenceCommand {
                 }
                 let skipped = AnnotationDatabase.repeatedLinesSkippedWords(result.repeatedLinesSkipped).map { ", \($0)" } ?? ""
                 let message = "Imported \(result.featureCount) annotations"
+                if let warning = result.provenanceWarning { VariantsEditWords.warn(warning, events: events, eventsOn: eventsOn) }
                 events.emitComplete(output: result.bundleURL.path, message: message + skipped)
                 if !globalOptions.quiet {
                     printHumanLine("\(message) into track \(result.track.id)\(skipped).", eventsOn: eventsOn)

@@ -79,6 +79,7 @@ extension VariantsCommand {
                     ? service.deleteAllVariants(bundleURL: bundleURL, targets: targets, invocationArgv: argv)
                     : service.deleteVariants(idsByTrack: selection, bundleURL: bundleURL, targets: targets, invocationArgv: argv)
                 let changed = result.totalDeleted > 0
+                if let warning = result.provenanceWarning { VariantsEditWords.warn(warning, events: events, eventsOn: eventsOn) }
                 events.emitComplete(
                     output: bundleURL.path,
                     message: changed ? VariantsEditWords.complete : "No matching variants. The bundle is unchanged."
@@ -185,6 +186,7 @@ extension VariantsCommand {
                     invocationArgv: recordedArguments(fileURL: fileURL, format: format, bundleURL: bundleURL),
                     shouldCancel: { Task.isCancelled }
                 )
+                if let warning = result.provenanceWarning { VariantsEditWords.warn(warning, events: events, eventsOn: eventsOn) }
                 events.emitComplete(output: bundleURL.path, message: VariantsEditWords.complete)
                 if !globalOptions.quiet {
                     let count = result.totalUpdated
@@ -238,6 +240,12 @@ enum VariantsEditWords {
     /// "Data and provenance updated" once it is done (`beginVariantStorageMutationOperation`).
     static let start = "Updating stored data and provenance"
     static let complete = "Data and provenance updated"
+
+    /// A warning of the edit, such as a record it could not read and kept: a log event with events on, else a line on stderr.
+    static func warn(_ message: String, events: CLIEventEmitter, eventsOn: Bool) {
+        events.emitLog(.warning, message)
+        if !eventsOn { printStatusLine("Warning: \(message)") }
+    }
 
     /// The edits write inside `bundle`, so it is checked before the service writes anything.
     static func checkBundle(_ bundle: URL) throws {

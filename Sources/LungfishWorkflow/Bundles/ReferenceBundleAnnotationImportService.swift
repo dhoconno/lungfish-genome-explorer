@@ -309,10 +309,11 @@ public final class ReferenceBundleAnnotationImportService {
             bundleURL: standardizedBundleURL,
             backupRoot: rollbackRoot
         )
+        var provenanceWarning: String?
         do {
             manifest = manifest.addingAnnotationTrack(track)
             try manifest.save(to: standardizedBundleURL)
-            try writeProvenance(
+            provenanceWarning = try writeProvenance(
                 sourceURL: sourceURL,
                 bundleURL: standardizedBundleURL,
                 manifestURL: manifestURL,
@@ -341,7 +342,8 @@ public final class ReferenceBundleAnnotationImportService {
         annotationImportLogger.info("Attached annotation track \(trackID, privacy: .public) to \(standardizedBundleURL.lastPathComponent, privacy: .public)")
 
         return ReferenceBundleAnnotationImportResult(
-            bundleURL: standardizedBundleURL, track: track, featureCount: featureCount, repeatedLinesSkipped: repeatedLines, warnings: importWarnings)
+            bundleURL: standardizedBundleURL, track: track, featureCount: featureCount, repeatedLinesSkipped: repeatedLines,
+            warnings: importWarnings, provenanceWarning: provenanceWarning)
     }
 
     public static func defaultTrackID(for sourceURL: URL) -> String {
@@ -461,7 +463,7 @@ public final class ReferenceBundleAnnotationImportService {
         invocationArgv: [String]?,
         toolName: String,
         toolKind: String
-    ) throws {
+    ) throws -> String? {
         let completedAt = runClock.now
         let provenanceURL = importProvenanceURL(bundleURL: bundleURL, trackID: track.id)
         var log = try loadProvenanceLog(from: provenanceURL)
@@ -524,7 +526,7 @@ public final class ReferenceBundleAnnotationImportService {
         let data = try encoder.encode(log)
         try data.write(to: provenanceURL, options: .atomic)
         let writer = ProvenanceWriter()
-        try writeCanonicalProvenance(
+        return try writeCanonicalProvenance(
             command: command,
             sourceURL: sourceURL,
             bundleURL: bundleURL,
@@ -574,8 +576,9 @@ public final class ReferenceBundleAnnotationImportService {
         completedAt: Date,
         writer: ProvenanceWriter,
         toolKind: String
-    ) throws {
-        let standing = try ProvenanceEnvelopeReader.read(fromSidecar: bundleURL.appendingPathComponent(ProvenanceWriter.provenanceFilename))
+    ) throws -> String? {
+        // A record that cannot be read is kept beside the new one, which the warning says (RECORD-UNREADABLE-AT-EDIT).
+        let (standing, _, provenanceWarning) = try ProvenanceWriter.readStandingRecord(inBundle: bundleURL)
         let appVersion = appVersionString()
         let sourceDescriptor = try ProvenanceFileDescriptor.file(
             url: sourceURL,
@@ -660,6 +663,7 @@ public final class ReferenceBundleAnnotationImportService {
             mergedEnvelope = wrappingEnvelope
         }
         try writer.write(joiningTheStandingRecord(mergedEnvelope, standing: standing), to: bundleURL)
+        return provenanceWarning
     }
 
     private static func mergedProvenanceFiles(

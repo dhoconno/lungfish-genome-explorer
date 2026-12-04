@@ -6,6 +6,8 @@
 // join the record the same way (backlog zero lane X1-6, IMPORT-METADATA-CLI-OVERWRITES-RUN-RECORD).
 
 import Foundation
+import LungfishCore
+import os.log
 
 /// The import as a step of the record that stands in the bundle, built as the edit builds its own
 /// (`SampleMetadataEditPersistenceService.persist`). It depends on the record's last step. The record keeps its name,
@@ -74,6 +76,37 @@ package func joiningTheStandingRecord(
         copy.steps = existing.steps + steps
         copy.wallTimeSeconds = (existing.wallTimeSeconds ?? 0) + (run.wallTimeSeconds ?? 0)
         copy.exitStatus = existing.exitStatus ?? 0
+    }
+}
+
+extension ProvenanceWriter {
+    /// The record that stands at the root of `bundleURL`, read before an edit writes anything, for
+    /// `joiningTheStandingRecord(_:standing:)`. A bundle with no record reads nil. A record that is there but cannot be read
+    /// is neither written over nor refused, since a refusal would stop every later edit of the bundle (RECORD-UNREADABLE-AT-EDIT).
+    /// It moves to `.lungfish-provenance.unreadable-<yyyyMMdd'T'HHmmss'Z'>.json` in the bundle, at `kept`, the new record starts
+    /// with the edit, and `warning` says so. An edit that then writes no record moves `kept` back.
+    package static func readStandingRecord(
+        inBundle bundleURL: URL
+    ) throws -> (reading: ProvenanceEnvelopeReader.Reading?, kept: URL?, warning: String?) {
+        let recordURL = bundleURL.appendingPathComponent(provenanceFilename)
+        do {
+            return (try ProvenanceEnvelopeReader.read(fromSidecar: recordURL), nil, nil)
+        } catch {
+            let stamp = DateFormatter()
+            stamp.locale = Locale(identifier: "en_US_POSIX")
+            stamp.timeZone = TimeZone(identifier: "UTC")
+            stamp.dateFormat = "yyyyMMdd'T'HHmmss'Z'"
+            let keptName = ".lungfish-provenance.unreadable-\(stamp.string(from: Date())).json"
+            let keptURL = bundleURL.appendingPathComponent(keptName)
+            // Never replaces: a kept file is never written over.
+            _ = try PortableRename.exclusive(recordURL, to: keptURL)
+            // The reader's own reason goes to the log only, never into the words.
+            Logger(subsystem: LogSubsystem.app, category: "ProvenanceWriter").warning(
+                "Kept unreadable record as \(keptName, privacy: .public): \(error.localizedDescription, privacy: .public)"
+            )
+            return (nil, keptURL, "LGE could not read this bundle's record file, so it kept it as \(keptName) "
+                + "beside the new record, which starts with this edit.")
+        }
     }
 }
 
