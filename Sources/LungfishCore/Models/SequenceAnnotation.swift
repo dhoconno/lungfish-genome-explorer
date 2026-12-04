@@ -188,7 +188,8 @@ public struct SequenceAnnotation: Identifiable, Codable, Sendable {
         // The text sets the order only while the parts are in its written order, as the reader stores them. A
         // database reload gives ascending blocks, which keep the rule below until X1-5 restores the stored order.
         if let text = qualifier(Self.rawGenBankLocationQualifierKey)?.filter({ !$0.isWhitespace }),
-           let spans = Self.genBankSpans(text), spans == intervals.map({ [$0.start, $0.end] }) {
+           let spans = Self.genBankSpans(text), spans.count == intervals.count,
+           zip(spans, intervals).allSatisfy({ span, part in span[0] == part.start && (span[1] == part.end || span[1] < 0) }) {
             return text.hasPrefix("complement(") ? intervals.reversed() : intervals
         }
         if isOriginSpanning { return intervals }
@@ -197,6 +198,8 @@ public struct SequenceAnnotation: Identifiable, Codable, Sendable {
     }
 
     /// The 0-based half-open spans a GenBank location names, as the reader stores them, or nil for a form it cannot name.
+    /// A span that ends before it starts, such as `16..5`, crosses the origin of a circular record: it names the part
+    /// from its start to the record's end, whose end is -1 here, then the part from the record's start to its end.
     private static func genBankSpans(_ text: String) -> [[Int]]? {
         var tokens = text.replacingOccurrences(of: "<", with: "").replacingOccurrences(of: ">", with: "")
         for word in ["complement", "join", "order", "(", ")"] {
@@ -206,7 +209,7 @@ public struct SequenceAnnotation: Identifiable, Codable, Sendable {
         for token in tokens.split(separator: ",") {
             let ends = token.components(separatedBy: "..").flatMap { $0.components(separatedBy: "^") }
             guard ends.count <= 2, let first = Int(ends[0]), let last = Int(ends[ends.count - 1]) else { return nil }
-            spans.append([first - 1, last])
+            spans += first > last ? [[first - 1, -1], [0, last]] : [[first - 1, last]]
         }
         return spans
     }
