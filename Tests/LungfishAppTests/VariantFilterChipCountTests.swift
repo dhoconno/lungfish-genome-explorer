@@ -264,7 +264,7 @@ final class VariantFilterChipCountTests: XCTestCase {
         sqlite3_exec(other, "ROLLBACK", nil, nil, nil)
 
         let saver = try VariantDatabase(url: viewer.databaseURL, readWrite: true)
-        saver.setDisplayName(forSample: "S1", displayName: "Patient one")
+        try saver.setDisplayName(forSample: "S1", displayName: "Patient one")
         XCTAssertEqual(
             try value(dbURL, "SELECT display_name FROM samples WHERE name = 'S1'"), "Patient one", "the save right after the open was kept")
         XCTAssertNotEqual(viewer.tokenCacheState["depthGE10"]?.ready, true, "the open built no DP >= 10 table")
@@ -275,8 +275,11 @@ final class VariantFilterChipCountTests: XCTestCase {
     // MARK: - VARIANT-DISPLAY-NAME-SAVE-LOST-BUSY
 
     /// In the file's rollback-journal mode a read on another connection blocks a writer's commit. A display-name save
-    /// made during such a read waits for it to end and is kept. Restored from `b5c2f84a5`. The held read now ends once
-    /// the save waits on it, not after a fixed 0.5 s.
+    /// made during such a read waits for it to end and is kept, within the save's 1 s wait. The read here is on a
+    /// read-only connection in this process, as the viewer's and the drawer's reads are. macOS's SQLite then fails the
+    /// save's lock at once with SQLITE_IOERR_LOCK (errno EBADF), not SQLITE_BUSY, so a busy timeout alone does not wait.
+    /// Restored from `b5c2f84a5` with its 0.5 s release. The probe release of `c995691cf` read on a read-only
+    /// connection too, so it never saw the save wait.
     func testADisplayNameSaveMadeWhileABuildReadsTheFileIsKept() throws {
         let vcf = """
             ##fileformat=VCFv4.2
@@ -292,41 +295,15 @@ final class VariantFilterChipCountTests: XCTestCase {
         XCTAssertEqual(sqlite3_open_v2(dbURL.path, &reader, SQLITE_OPEN_READONLY | SQLITE_OPEN_FULLMUTEX, nil), SQLITE_OK)
         XCTAssertEqual(sqlite3_exec(reader, "BEGIN; SELECT COUNT(*) FROM variants;", nil, nil, nil), SQLITE_OK)
         nonisolated(unsafe) let heldReader = reader
-        let path = dbURL.path
-        let deadline = ContinuousClock.now + WaitBudget.standard.duration
-        let saveReturned = DispatchSemaphore(value: 0)
-        let readEnded = DispatchSemaphore(value: 0)
-        DispatchQueue.global().async {
-            Self.endRead(heldReader, onceAWriterWaitsOn: path, saveReturned: saveReturned, deadline: deadline)
-            readEnded.signal()
-        }
-        defer {
-            saveReturned.signal()
-            _ = readEnded.wait(timeout: .now() + WaitBudget.standard.seconds)
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) {
+            sqlite3_exec(heldReader, "COMMIT", nil, nil, nil)
+            sqlite3_close(heldReader)
         }
         let database = try VariantDatabase(url: dbURL, readWrite: true)
         try database.setDisplayName(forSample: "S1", displayName: "Patient one")
         XCTAssertEqual(
             try value(dbURL, "SELECT display_name FROM samples WHERE name = 'S1'"), "Patient one",
             "the save waited for the read to end and was kept")
-    }
-
-    /// Ends the read `reader` holds once a writer waits on it, which a new read on another connection sees as
-    /// `SQLITE_BUSY` (the writer's pending lock), or once the save returned or the budget ended.
-    private nonisolated static func endRead(
-        _ reader: OpaquePointer?, onceAWriterWaitsOn path: String, saveReturned: DispatchSemaphore,
-        deadline: ContinuousClock.Instant
-    ) {
-        var probe: OpaquePointer?
-        defer {
-            sqlite3_close(probe)
-            sqlite3_exec(reader, "COMMIT", nil, nil, nil)
-            sqlite3_close(reader)
-        }
-        guard sqlite3_open_v2(path, &probe, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else { return }
-        while ContinuousClock.now < deadline, saveReturned.wait(timeout: .now()) == .timedOut {
-            if sqlite3_exec(probe, "SELECT COUNT(*) FROM samples", nil, nil, nil) == SQLITE_BUSY { return }
-        }
     }
 
     // MARK: - Helpers
