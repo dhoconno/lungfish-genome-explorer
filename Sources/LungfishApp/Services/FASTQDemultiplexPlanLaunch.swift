@@ -126,10 +126,10 @@ struct DemultiplexPlanDefinition {
         guard let kitSequence else {
             if cell == barcode.i7Sequence.uppercased() { return nil }
             if kitSequences.contains(where: { $0.sequence.uppercased() == cell }) {
-                throw DemultiplexPlanRefusal(words: "\(label) has the barcode \(barcode.id), which has no second index in the kit, and its \(end) Sequence cell holds \(cell), the second index of another barcode. Clear the cell to use the barcode's first index alone, or choose a barcode with a second index in the table.")
+                throw DemultiplexPlanRefusal(words: "\(label) has the barcode \(barcode.id), which has no second index in the kit, and its \(end) Sequence cell holds \(cell), the second index of another barcode. Type the second index this sample's reads carry in that cell, or choose a barcode with a second index in the table.")
             }
             if let other = singleFirstIndexes.first(where: { $0.sequence.uppercased() == cell }) {
-                throw DemultiplexPlanRefusal(words: "\(label) has the barcode \(barcode.id), which has no second index in the kit, and its \(end) Sequence cell holds \(cell), the first index of barcode \(other.id), which has no second index either. Clear the cell to use the barcode's first index alone, or choose a barcode with a second index in the table. To pair \(barcode.id) with \(cell) on purpose, give \(barcode.id) that sequence as its second index in the kit.")
+                throw DemultiplexPlanRefusal(words: "\(label) has the barcode \(barcode.id), which has no second index in the kit, and its \(end) Sequence cell holds \(cell), the first index of barcode \(other.id), which has no second index either. Type the second index this sample's reads carry in that cell, or choose a barcode with a second index in the table. To pair \(barcode.id) with \(cell) on purpose, give \(barcode.id) that sequence as its second index in the kit.")
             }
             return cell
         }
