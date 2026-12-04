@@ -95,6 +95,7 @@ extension ViewSwitchViewStateTests {
         let table = viewer.testBatchFlatTableView
         func shown() -> [String] { table.displayedRows.map { "\($0.sample ?? "none") \($0.organism)" } }
         let opened = shown()
+        XCTAssertFalse(opened.isEmpty, "the TaxTriage result lists its rows")
         table.setColumnFilter(ColumnFilter(columnId: "tt_reads", op: .greaterOrEqual, value: "1000000000"), for: "tt_reads")
         let hidden = await waitUntil(budget: .lookup, pollInterval: .milliseconds(25)) { table.displayedRows.isEmpty }
         XCTAssertTrue(hidden, "the column filter hides the table's rows")

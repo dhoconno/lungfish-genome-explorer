@@ -34,6 +34,7 @@ extension ViewSwitchViewStateTests {
             viewport.testDisplayedSequenceNames.isEmpty
         }
         XCTAssertTrue(hidden, "the search hides the list's rows")
+        XCTAssertTrue(try XCTUnwrap(harness.split.inspectorController).openViewDiffersFromItsStart, "a list search turns on Reset View")
 
         chooseResetView(in: harness)
         let back = await waitUntil(budget: .lookup, pollInterval: .milliseconds(25)) {
@@ -62,6 +63,7 @@ extension ViewSwitchViewStateTests {
         list.setColumnFilter(ColumnFilter(columnId: "contig", op: .contains, value: "no contig has this name"), for: "contig")
         let hidden = await waitUntil(budget: .lookup, pollInterval: .milliseconds(25)) { list.displayedRows.isEmpty }
         XCTAssertTrue(hidden, "the column filter hides the list's rows")
+        XCTAssertTrue(try XCTUnwrap(harness.split.inspectorController).openViewDiffersFromItsStart, "a column filter turns on Reset View")
 
         chooseResetView(in: harness)
         let back = await waitUntil(budget: .lookup, pollInterval: .milliseconds(25)) { shown() == opened }
