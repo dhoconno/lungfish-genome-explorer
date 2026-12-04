@@ -27,8 +27,8 @@ Sources/LungfishApp/Views/Inspector/Sections/SelectionSection.swift 1582
 Sources/LungfishApp/Views/Inspector/Sections/VariantSection.swift 807
 Sources/LungfishApp/Views/MainWindow/MainSplitViewController+ClassifierDisplay.swift 1334
 Sources/LungfishApp/Views/MainWindow/MainSplitViewController+ContentDisplay.swift 970
-Sources/LungfishApp/Views/MainWindow/MainSplitViewController+FASTQImport.swift 989
-Sources/LungfishApp/Views/MainWindow/MainSplitViewController+GenomicsDisplay.swift 1107
+Sources/LungfishApp/Views/MainWindow/MainSplitViewController+FASTQImport.swift 997
+Sources/LungfishApp/Views/MainWindow/MainSplitViewController+GenomicsDisplay.swift 1111
 Sources/LungfishApp/Views/MainWindow/MainSplitViewController.swift 825
 Sources/LungfishApp/Views/MainWindow/MainWindowController.swift 1133
 Sources/LungfishApp/Views/Mapping/MappingWizardSheet.swift 1024

@@ -137,6 +137,9 @@ extension MainSplitViewController {
             mainSplitLogger.warning("loadVCFFilesInBackground: Viewer controller not available")
             return
         }
+        // What the viewport shows as the import starts. Its lines and its end reach the overlay only while it still does,
+        // and every line goes to the log.
+        let shownAtStart = AppDelegate.displayedIdentity(of: viewerController)
 
         guard let projectURL = sidebarController.currentProjectURL ?? DocumentManager.shared.activeProject?.url else {
             mainSplitLogger.error("loadVCFFilesInBackground: No active project; refusing non-project bundle import")
@@ -170,7 +173,7 @@ extension MainSplitViewController {
             let label = fileCount == 1
                 ? "Importing VCF file\u{2026}"
                 : "Importing \(fileCount) VCF files\u{2026}"
-            viewerController.showProgress(label)
+            AppDelegate.updateRunOverlay(label, on: viewerController, shownAtLaunch: shownAtStart)
 
             Task.detached(priority: .userInitiated) { [weak self] in
                 do {
@@ -182,7 +185,8 @@ extension MainSplitViewController {
                         progressHandler: { progress, message in
                             DispatchQueue.main.async { [weak viewerController] in
                                 MainActor.assumeIsolated {
-                                    viewerController?.showProgress(message)
+                                    mainSplitLogger.info("loadVCFFilesInBackground: \(message, privacy: .public)")
+                                    AppDelegate.updateRunOverlay(message, on: viewerController, shownAtLaunch: shownAtStart)
                                 }
                             }
                         }
@@ -193,7 +197,7 @@ extension MainSplitViewController {
                     let bundleURL = result.bundleURL
                     DispatchQueue.main.async { [weak self, weak viewerController] in
                         MainActor.assumeIsolated {
-                            viewerController?.hideProgress()
+                            AppDelegate.updateRunOverlay(nil, on: viewerController, shownAtLaunch: shownAtStart)
                             self?.showImportedVCFBundle(at: bundleURL)
                         }
                     }
@@ -217,7 +221,7 @@ extension MainSplitViewController {
                     let report = MainWindowFailureReports.importVCFFiles(error)
                     DispatchQueue.main.async { [weak viewerController] in
                         MainActor.assumeIsolated {
-                            viewerController?.hideProgress()
+                            AppDelegate.updateRunOverlay(nil, on: viewerController, shownAtLaunch: shownAtStart)
                             mainSplitLogger.error("loadVCFFilesInBackground: Failed - \(errorMessage)")
 
                             if let window = viewerController?.view.window ?? NSApp.keyWindow {

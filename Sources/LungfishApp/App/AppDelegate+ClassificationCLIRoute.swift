@@ -268,6 +268,16 @@ extension AppDelegate {
         (viewer.parent as? MainSplitViewController)?.activeContentSelectionIdentity
     }
 
+    /// The one gate of the overlay lines of a run or an import. `line` shows on the overlay of `viewer`, and nil hides it,
+    /// only while the viewport still shows what it showed as the work started (`shownAtLaunch`). So a line never draws
+    /// over another item, and an end never hides the overlay of the item the person moved to (GitHub issue 38). The
+    /// work's Operations row and log take every line either way.
+    @MainActor
+    static func updateRunOverlay(_ line: String?, on viewer: ViewerViewController?, shownAtLaunch: ContentSelectionIdentity?) {
+        guard let viewer, displayedIdentity(of: viewer) == shownAtLaunch else { return }
+        if let line { viewer.showProgress(line) } else { viewer.hideProgress() }
+    }
+
     /// Runs `launch` through `lungfish-cli` with today's row, progress, labels and end of run, once
     /// the tool's launch has refused what it must refuse. The TaxTriage launch calls it too.
     func runClassifierThroughCLI(
@@ -290,8 +300,7 @@ extension AppDelegate {
             Task { @MainActor [weak self] in
                 do {
                     let completion = try await runner.run(request, operationID: operationID) { line in
-                        guard Self.displayedIdentity(of: viewerController) == shownAtLaunch else { return }
-                        viewerController.showProgress(line)
+                        Self.updateRunOverlay(line, on: viewerController, shownAtLaunch: shownAtLaunch)
                     }
                     Self.finishClassifierThroughCLI(
                         completion,

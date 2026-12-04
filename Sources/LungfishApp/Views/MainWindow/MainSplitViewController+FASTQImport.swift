@@ -468,6 +468,8 @@ extension MainSplitViewController {
         projectDirectory: URL, viewerController: ViewerViewController,
         requestID: String?
     ) {
+        // What the viewport shows as the import starts. The import's end hides the overlay only while it still does.
+        let shownAtStart = AppDelegate.displayedIdentity(of: viewerController)
         viewerController.showProgress("Importing \(sourceURL.lastPathComponent)\u{2026}")
 
         FASTQIngestionService.ingestAndBundle(
@@ -476,7 +478,7 @@ extension MainSplitViewController {
             bundleName: effectiveBundleName,
             routeContext: operationRouteContext
         ) { [weak self, weak viewerController] result in
-            viewerController?.hideProgress()
+            AppDelegate.updateRunOverlay(nil, on: viewerController, shownAtLaunch: shownAtStart)
             switch result {
             case .success(let bundleURL):
                 self?.sidebarController.requestReloadFromFilesystem()
@@ -697,6 +699,8 @@ extension MainSplitViewController {
             routeContext: operationRouteContext
         ) { opID in
             OperationCenter.shared.log(id: opID, level: .info, message: "Starting \(request.operationDisplayTitle)")
+            // What the viewport shows as the split starts. Its lines and its end reach the overlay only while it still does.
+            let shownAtStart = AppDelegate.displayedIdentity(of: viewerController)
             viewerController.showProgress("Splitting ONT reads by Fluidigm sample barcodes...")
 
             let task = Task.detached(priority: .userInitiated) { [weak self, weak viewerController] in
@@ -715,7 +719,7 @@ extension MainSplitViewController {
                         progress: { fraction, message in
                             DispatchQueue.main.async {
                                 MainActor.assumeIsolated {
-                                    viewerController?.showProgress(message)
+                                    AppDelegate.updateRunOverlay(message, on: viewerController, shownAtLaunch: shownAtStart)
                                     _ = OperationCenter.shared.updateWithLog(
                                         id: opID,
                                         progress: fraction,
@@ -730,7 +734,7 @@ extension MainSplitViewController {
 
                     DispatchQueue.main.async {
                         MainActor.assumeIsolated {
-                            viewerController?.hideProgress()
+                            AppDelegate.updateRunOverlay(nil, on: viewerController, shownAtLaunch: shownAtStart)
                             OperationCenter.shared.log(
                                 id: opID,
                                 level: .info,
@@ -756,7 +760,7 @@ extension MainSplitViewController {
                     mainSplitLogger.error("performONTFluidigmSampleSplit: \(errorDesc, privacy: .public)")
                     DispatchQueue.main.async {
                         MainActor.assumeIsolated {
-                            viewerController?.hideProgress()
+                            AppDelegate.updateRunOverlay(nil, on: viewerController, shownAtLaunch: shownAtStart)
                             OperationCenter.shared.log(
                                 id: opID,
                                 level: .error,
@@ -824,6 +828,8 @@ extension MainSplitViewController {
             routeContext: operationRouteContext
         ) { opID in
             OperationCenter.shared.log(id: opID, level: .info, message: "Starting \(request.operationDisplayTitle)")
+            // What the viewport shows as the demultiplex starts. Its lines and its end reach the overlay only while it still does.
+            let shownAtStart = AppDelegate.displayedIdentity(of: viewerController)
             viewerController.showProgress("Demultiplexing ONT chunks with PacBio barcode pairs...")
 
             let task = Task.detached(priority: .userInitiated) { [weak self, weak viewerController] in
@@ -842,7 +848,7 @@ extension MainSplitViewController {
                         progress: { fraction, message in
                             DispatchQueue.main.async {
                                 MainActor.assumeIsolated {
-                                    viewerController?.showProgress(message)
+                                    AppDelegate.updateRunOverlay(message, on: viewerController, shownAtLaunch: shownAtStart)
                                     _ = OperationCenter.shared.updateWithLog(
                                         id: opID,
                                         progress: fraction,
@@ -857,7 +863,7 @@ extension MainSplitViewController {
 
                     DispatchQueue.main.async {
                         MainActor.assumeIsolated {
-                            viewerController?.hideProgress()
+                            AppDelegate.updateRunOverlay(nil, on: viewerController, shownAtLaunch: shownAtStart)
                             OperationCenter.shared.log(
                                 id: opID,
                                 level: .info,
@@ -883,7 +889,7 @@ extension MainSplitViewController {
                     mainSplitLogger.error("performONTPacBioBarcodeDemux: \(errorDesc, privacy: .public)")
                     DispatchQueue.main.async {
                         MainActor.assumeIsolated {
-                            viewerController?.hideProgress()
+                            AppDelegate.updateRunOverlay(nil, on: viewerController, shownAtLaunch: shownAtStart)
                             OperationCenter.shared.log(
                                 id: opID,
                                 level: .error,
@@ -926,6 +932,8 @@ extension MainSplitViewController {
         qualityBinning: QualityBinningScheme,
         viewerController: ViewerViewController, requestID: String?
     ) {
+        // What the viewport shows as the import starts. The import's end hides the overlay only while it still does.
+        let shownAtStart = AppDelegate.displayedIdentity(of: viewerController)
         viewerController.showProgress("Importing ONT directory\u{2026}")
         let coordinator = ONTImportOperationCoordinator(operationCenter: .shared)
         let routeContext = operationRouteContext
@@ -943,7 +951,7 @@ extension MainSplitViewController {
                 )
                 mainSplitLogger.info("importONTDirectoryInBackground: \(imported.detail)")
 
-                viewerController?.hideProgress()
+                AppDelegate.updateRunOverlay(nil, on: viewerController, shownAtLaunch: shownAtStart)
                 self?.sidebarController.requestReloadFromFilesystem()
                 self?.postSidebarFileDropCompleted(requestID: requestID, sourceURL: sourceURL, success: true, error: nil)
 
@@ -952,11 +960,11 @@ extension MainSplitViewController {
                     self?.displayGenomicsFile(url: firstBundle)
                 }
             } catch is CancellationError { // The row reads Cancelled, so no sheet
-                viewerController?.hideProgress()
+                AppDelegate.updateRunOverlay(nil, on: viewerController, shownAtLaunch: shownAtStart)
                 self?.postSidebarFileDropCompleted(requestID: requestID, sourceURL: sourceURL, success: false, error: "Import cancelled", cancelled: true)
             } catch {
                 mainSplitLogger.error("importONTDirectoryInBackground: \(error)")
-                viewerController?.hideProgress()
+                AppDelegate.updateRunOverlay(nil, on: viewerController, shownAtLaunch: shownAtStart)
                 self?.postSidebarFileDropCompleted(requestID: requestID, sourceURL: sourceURL, success: false, error: error.localizedDescription)
                 self?.presentONTImportFailure(error)
             }
