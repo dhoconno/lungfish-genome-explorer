@@ -74,8 +74,8 @@ final class AffectedResultsAnnotationRoutesRecordTests: XCTestCase {
         )
         XCTAssertEqual(AffectedResults.kind(of: twoParts), .sequenceExtractionBundle)
         XCTAssertEqual(
-            AffectedResults.narrowerKinds(of: twoParts, beside: .sequenceExtractionBundle), [],
-            "the command lists two parts, so the old GTF read is not the cause"
+            AffectedResults.narrowerKinds(of: twoParts, beside: .sequenceExtractionBundle), [.sequenceExtractionNewBundleParts],
+            "the command lists two parts, so the old GTF read is not the cause, but New Bundle's one strand may be (AFF7 row F)"
         )
     }
 
