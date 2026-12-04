@@ -52,14 +52,20 @@ final class BlastSavedTaxTriageNoOwnerRowTests: XCTestCase {
         XCTAssertFalse(shows(on: row(named: "Unplaced organism")), "a search of another name is not this row's")
     }
 
-    /// A row that names a sample, a taxon or accessions is decided by those, as before, so its name is not in its key. A row
-    /// that names none of them is told from another by its name.
+    /// A row that names a taxon or accessions is decided by those, so its name is not in its key. A row with neither is told
+    /// from another by its name, with its sample when it names one.
     func testARowThatNamesASampleATaxonOrAccessionsKeepsItsKey() {
-        XCTAssertEqual(row(named: "Example virus", sample: "S1"), row(named: "Another", sample: "S1"))
+        XCTAssertNotEqual(row(named: "Example virus", sample: "S1"), row(named: "Another", sample: "S1"))
         XCTAssertEqual(row(named: "Example virus", taxId: 11_320), row(named: "Another", taxId: 11_320))
         XCTAssertEqual(row(named: "Example virus", accessions: ["NC_001"]), row(named: "Another", accessions: ["NC_001"]))
         XCTAssertNotEqual(row(named: "Example virus"), row(named: "Another"), "a row that names nothing else is keyed by its name")
         XCTAssertFalse(shows(on: row(named: "Example virus", sample: "S1")), "the search names no sample")
         XCTAssertFalse(shows(on: row(named: "Example virus", accessions: ["NC_001"])), "the search names no contig")
+    }
+
+    func testTwoRowsOfOneSampleWithNoTaxonOrAccessionsGetOnlyTheirOwnSearch() throws {
+        try saved.saveRecord(rid: "RID-S1", sourceResult: "taxtriage-run", sample: "S1", taxId: nil, contig: nil)
+        XCTAssertTrue(shows(on: row(named: "Example virus", sample: "S1")), "the search was sent for this row's name and sample")
+        XCTAssertFalse(shows(on: row(named: "Another", sample: "S1")), "a row of another name in the same sample does not show it")
     }
 }
