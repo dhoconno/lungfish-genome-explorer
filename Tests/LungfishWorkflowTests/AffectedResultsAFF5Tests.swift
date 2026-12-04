@@ -153,8 +153,66 @@ final class AffectedResultsAFF5Tests: XCTestCase {
         for kind in kept {
             for build in [54, 4192, 15288] {
                 let ids = AffectedResults.rows(forAppVersion: "Lungfish 2026.11.23 (\(build))", kind: kind).map(\.backlogID)
-                XCTAssertFalse(ids.contains(rowID), "\(kind) at \(build)")
+                XCTAssertFalse(ids.contains(rowID) || ids.contains(metadataRowID), "\(kind) at \(build)")
             }
         }
+    }
+
+    // MARK: - VARIANT-METADATA-IMPORT-COMMIT-IGNORED (ruling SV3 Q5)
+
+    /// The app's sample metadata import could lose part or all of a file while the bundle's record listed it, until lane
+    /// SV3's b8a3e8a85. A record cannot tell whether values were lost, so the row shows wherever the app's import step is.
+    private let metadataRowID = "VARIANT-METADATA-IMPORT-COMMIT-IGNORED"
+
+    /// A sample metadata import step as the app writes it (`VariantSampleMetadataImportService.swift:184-191`), or as the
+    /// command line records it, with the build of the run that made it when it joined a standing record
+    /// (`SampleMetadataImportRecordJoin.swift:68`).
+    private func metadataImport(app: String?, cli: Bool = false) -> ProvenanceStep {
+        let argv = cli
+            ? ["lungfish-cli", "variants", "import-sample-metadata", "/p/B.lungfishref", "/data/samples.tsv", "--metadata-format", "tsv"]
+            : [LungfishAppIdentity.recordedToolName, "variant-sample-metadata", "import", "--metadata", "/data/samples.tsv",
+               "--bundle", "/p/B.lungfishref", "--format", "tsv"]
+        var step = ProvenanceStep(
+            toolName: argv[0], toolVersion: "2026.11.23", argv: argv, inputs: [], outputs: [], exitStatus: 0,
+            wallTimeSeconds: 1, stderr: nil, startedAt: Date(timeIntervalSince1970: 0), completedAt: Date(timeIntervalSince1970: 1)
+        )
+        step.runtimeIdentity = app.map { ProvenanceRuntimeIdentity(appVersion: $0) }
+        return step
+    }
+
+    func testTheMetadataImportRowNamesItsKindBuildsFixAndWords() throws {
+        let row = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == metadataRowID }, metadataRowID)
+        XCTAssertEqual(row.kinds, [try kind("variantSampleMetadataImport")])
+        XCTAssertNil(row.firstBuild, "older than any build a row names (ruling SV3 Q5)")
+        XCTAssertEqual(row.lastBuild, 15288, "Preview 2026.11.23 lacks b8a3e8a85")
+        XCTAssertEqual(row.fixCommit, "b8a3e8a85", "lane SV3's fix")
+        XCTAssertEqual(row.sentence, "A sample metadata import made in the app by an earlier version could save part of the file "
+            + "or none of it while this record lists it as imported.")
+        XCTAssertEqual(row.whatToDo, "Check the imported columns in the Inspector's Samples section against the file, and import "
+            + "the file again if any value is missing.")
+        let ids = AffectedResults.rows.map(\.backlogID)
+        XCTAssertEqual(ids.firstIndex(of: metadataRowID), ids.firstIndex(of: rowID).map { $0 + 1 }, "after the CRLF BED row")
+    }
+
+    func testABundleRecordWithTheAppsImportStepOfAnAffectedBuildShowsTheRow() {
+        var record = gff3Import()
+        record.steps = [metadataImport(app: "Lungfish 2026.11.23 (15288)")]
+        XCTAssertTrue(shown(record, in: root).contains(metadataRowID), "a step joined at 15288")
+        record.steps = [metadataImport(app: "Lungfish 2026.11.21 (15190)")]
+        XCTAssertTrue(shown(record, in: root).contains(metadataRowID), "a step joined at Stable 2026.11.21")
+        record.steps = [metadataImport(app: nil)]
+        XCTAssertTrue(shown(record, in: root).contains(metadataRowID), "a step with no build of its own reads the record's")
+    }
+
+    func testAFixedBuildTheCommandLineOrNoImportShowsNoMetadataRow() {
+        var record = gff3Import()
+        record.steps = [metadataImport(app: "Lungfish 2026.11.24 (17200)")]
+        XCTAssertFalse(shown(record, in: root).contains(metadataRowID), "a step joined by a build with the fix")
+        record.steps = [metadataImport(app: "Lungfish 2026.11.23 (dev)")]
+        XCTAssertFalse(shown(record, in: root).contains(metadataRowID), "a step with no build number")
+        record.steps = [metadataImport(app: "Lungfish 2026.11.23 (15288)", cli: true)]
+        XCTAssertFalse(shown(record, in: root).contains(metadataRowID), "the command line's import")
+        record.steps = []
+        XCTAssertFalse(shown(record, in: root).contains(metadataRowID), "no import")
     }
 }

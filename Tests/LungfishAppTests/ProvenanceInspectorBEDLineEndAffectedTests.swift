@@ -106,4 +106,47 @@ final class ProvenanceInspectorBEDLineEndAffectedTests: XCTestCase {
             XCTAssertNotEqual(kind(type, crlf, bedAttach())?.rawValue, "annotationBEDTrackOneLine", "\(String(describing: type))")
         }
     }
+
+    // MARK: - VARIANT-METADATA-IMPORT-COMMIT-IGNORED (ruling SV3 Q5)
+
+    private let metadataRowID = "VARIANT-METADATA-IMPORT-COMMIT-IGNORED"
+
+    /// The app's sample metadata import step (`VariantSampleMetadataImportService.swift:184-191`), or the command line's,
+    /// with the build of the run that joined it to a standing record (`SampleMetadataImportRecordJoin.swift:68`).
+    private func metadataImport(app: String?, cli: Bool = false) -> ProvenanceStep {
+        let argv = cli
+            ? ["lungfish-cli", "variants", "import-sample-metadata", "/p/B.lungfishref", "/data/samples.tsv", "--metadata-format", "tsv"]
+            : [LungfishAppIdentity.recordedToolName, "variant-sample-metadata", "import", "--metadata", "/data/samples.tsv",
+               "--bundle", "/p/B.lungfishref", "--format", "tsv"]
+        var step = ProvenanceStep(
+            toolName: argv[0], toolVersion: "2026.11.23", argv: argv, inputs: [], outputs: [], exitStatus: 0,
+            wallTimeSeconds: 1, stderr: nil, startedAt: Date(timeIntervalSince1970: 0), completedAt: Date(timeIntervalSince1970: 1)
+        )
+        step.runtimeIdentity = app.map { ProvenanceRuntimeIdentity(appVersion: $0) }
+        return step
+    }
+
+    func testABundleWhoseRecordHoldsTheAppsSampleMetadataImportShowsTheMetadataRow() throws {
+        let plain = root.appendingPathComponent("plain.lungfishref", isDirectory: true)
+        var own = record("Variant sample metadata import", app: "Lungfish 2026.11.21 (15190)", input: "/data/samples.tsv")
+        own.steps = [metadataImport(app: nil)]
+        XCTAssertEqual(kind(.referenceBundle, plain, own)?.rawValue, "variantSampleMetadataImport", "the import's own record")
+        XCTAssertEqual(shown(plain, own), [metadataRowID])
+        var joined = record("lungfish fetch genbank", app: "Lungfish 2026.11.14 (13927)", input: "/data/record.gb")
+        joined.steps = [metadataImport(app: "Lungfish 2026.11.23 (15288)")]
+        XCTAssertEqual(shown(plain, joined), [metadataRowID], "a step joined to a download's record")
+        let crlf = try bundle("crlf", source: "/data/sites.bed", strand: "+' || char(13) || char(10) || 'chr1")
+        XCTAssertEqual(shown(crlf, joined), [rowID, metadataRowID], "both rows, in table order")
+    }
+
+    func testAFixedBuildOrTheCommandLinesImportShowsNoMetadataRow() {
+        let plain = root.appendingPathComponent("plain.lungfishref", isDirectory: true)
+        var joined = record("lungfish fetch genbank", app: "Lungfish 2026.11.14 (13927)", input: "/data/record.gb")
+        joined.steps = [metadataImport(app: "Lungfish 2026.11.24 (17200)")]
+        XCTAssertNil(kind(.referenceBundle, plain, joined), "a step joined by a build with the fix")
+        joined.steps = [metadataImport(app: "Lungfish 2026.11.23 (15288)", cli: true)]
+        XCTAssertNil(kind(.referenceBundle, plain, joined), "the command line's import")
+        joined.steps = [metadataImport(app: "Lungfish 2026.11.23 (15288)")]
+        XCTAssertNil(kind(.fastqBundle, plain, joined), "not a reference bundle")
+    }
 }
