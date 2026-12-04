@@ -207,6 +207,27 @@ final class GenotypeViewMemoryCountFilterTests: GenotypeResultViewportTestCase {
         reopened.detachHostPresentationCallbacks()
     }
 
+    /// Reset View on a reopened result ends the line of a restored filter, frees its room and returns the filter.
+    func testResetViewEndsTheLineOfARestoredCountFilter() async throws {
+        let fixture = try makeFixture()
+        defer { cleanup(fixture) }
+        let first = try await openRemembered(fixture)
+        var state = first.testingDisplayState
+        state.minimumReads = 7
+        first.applyDisplayState(state)
+        first.detachHostPresentationCallbacks()
+
+        let reopened = try await openRemembered(fixture)
+        XCTAssertEqual(visibleFilterLines(in: reopened), [hidingWords], "the restored filter showed no line")
+
+        reopened.resetViewMemory()
+
+        XCTAssertEqual(reopened.testingDisplayState.minimumReads, 0, "Reset View left the restored filter on")
+        XCTAssertEqual(visibleFilterLines(in: reopened), [], "Reset View left the line of a restored filter")
+        XCTAssertEqual(reopened.view.additionalSafeAreaInsets.top, 0, "Reset View left the line's room at the top")
+        reopened.detachHostPresentationCallbacks()
+    }
+
     private func visibleFilterLines(in controller: GenotypeResultViewController) -> [String] {
         controller.view.subviews.compactMap { $0 as? ViewMemoryFilterLineView }.filter { !$0.isHidden }.map(\.displayedText)
     }
