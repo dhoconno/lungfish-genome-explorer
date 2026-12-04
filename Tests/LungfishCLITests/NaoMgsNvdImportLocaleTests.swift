@@ -33,7 +33,7 @@ final class NaoMgsNvdImportLocaleTests: XCTestCase {
     func testImportNaoMgsUnderAGermanLocaleKeepsItsWordsNamesAndDigest() throws {
         let input = try NaoMgsNvdImportFixtures.naoMgsResult(in: root)
         let done = try runImport(kind: "nao-mgs", input: input, extra: ["--no-fetch-references"])
-        XCTAssertEqual(done.message, "Imported NAO-MGS result: 5 reads, 1 taxa")
+        XCTAssertEqual(done.message, "Imported NAO-MGS result: 5 read pairs, 1 taxa")
         XCTAssertEqual(done.sampleNames, ["S1.2024", "S2.2024"])
         XCTAssertEqual(done.sourceDigest, try Self.folderDigest(of: input))
     }

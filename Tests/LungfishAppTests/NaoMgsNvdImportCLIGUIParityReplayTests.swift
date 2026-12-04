@@ -249,7 +249,7 @@ final class NaoMgsNvdImportCLIGUIParityReplayTests: XCTestCase {
                 )
                 return RouteParitySideOutcome(
                     end: .completed,
-                    detail: "Imported NAO-MGS result: \(grouped(result.totalHitReads)) reads, \(result.taxonCount) taxa"
+                    detail: "Imported NAO-MGS result: \(grouped(result.totalHitReads)) read pairs, \(result.taxonCount) taxa"
                 )
             }
             let result = try await MetagenomicsImportService.importNvd(

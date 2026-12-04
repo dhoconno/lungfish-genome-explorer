@@ -46,7 +46,7 @@ final class NaoMgsNvdImportRecordTests: XCTestCase {
         let input = try NaoMgsNvdAppFixtures.naoMgsResult(in: root)
         let run = try await runImport(kind: .naomgs, input: input, fetchReferences: false)
         XCTAssertEqual(run.folderName, "naomgs-S1", "today the folder name drops the sample id after its dot")
-        XCTAssertEqual(run.doneMessage, "Imported NAO-MGS result: 5 reads, 1 taxa")
+        XCTAssertEqual(run.doneMessage, "Imported NAO-MGS result: 5 read pairs, 1 taxa")
         let defaults = run.envelope.options.resolvedDefaults
         XCTAssertEqual(defaults["sampleName"], .string("S1.2024"), "the first sample's id, whole")
         XCTAssertEqual(defaults["totalHitReads"], .integer(5))
