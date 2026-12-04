@@ -132,14 +132,22 @@ public final class GenBankFormatExporter: FormatExporter, @unchecked Sendable {
 
     public init() {}
 
+    /// The LOCUS date as dd-MMM-yyyy. The en_US_POSIX locale and the Gregorian calendar keep the month English and the
+    /// date 11 characters long on a Mac set to any language (GENBANK-LOCUS-DATE-LOCALE).
+    static let locusDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.dateFormat = "dd-MMM-yyyy"
+        return formatter
+    }()
+
     public func export(document: ImportResult, to url: URL) async throws {
         guard !document.sequences.isEmpty else {
             throw ExportError.incompatibleDocument(format: .genbank, reason: "No sequences to export")
         }
 
-        let dateFormatter = DateFormatter()
-        dateFormatter.dateFormat = "dd-MMM-yyyy"
-        let dateString = dateFormatter.string(from: Date()).uppercased()
+        let dateString = Self.locusDateFormatter.string(from: Date()).uppercased()
 
         var records: [GenBankRecord] = []
         for sequence in document.sequences {
