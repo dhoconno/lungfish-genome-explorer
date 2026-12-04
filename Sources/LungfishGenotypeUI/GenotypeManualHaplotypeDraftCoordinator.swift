@@ -25,6 +25,25 @@ public final class GenotypeManualHaplotypeDraftCoordinator {
         case appQuit
         case eligibilityChange
         case export
+
+        /// The transition in plain words, as the unsaved draft sheet names it, which used to print the case's name
+        /// (QUIT-HAPLOTYPE-SHEET-CODE-NAME).
+        public var phrase: String {
+            switch self {
+            case .selection: return "Choosing another sample"
+            case .search: return "Changing the search"
+            case .filter: return "Changing the filter"
+            case .visibility: return "Showing or hiding rows or samples"
+            case .lens: return "Switching to another view"
+            case .reload: return "Reloading the result"
+            case .bundleSwitch: return "Opening another item"
+            case .projectSwitch: return "Opening another project"
+            case .windowClose: return "Closing the window"
+            case .appQuit: return "Quitting Lungfish"
+            case .eligibilityChange: return "Loading the finished AI haplotyping"
+            case .export: return "Exporting to Excel"
+            }
+        }
     }
 
     private let hasUnsavedChanges: @MainActor () -> Bool

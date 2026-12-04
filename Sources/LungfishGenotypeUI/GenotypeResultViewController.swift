@@ -8562,7 +8562,7 @@ public final class GenotypeResultViewController: NSViewController, NSMenuItemVal
         let alert = NSAlert()
         alert.messageText = "Save Haplotype Assignment Changes?"
         alert.informativeText =
-            "The requested \(transition.rawValue) change will close the current sample editor."
+            "\(transition.phrase) will close the current sample editor."
             + (stoppedSentence.map { "\n\n" + $0 } ?? "")
         alert.alertStyle = .warning
         alert.addButton(withTitle: "Save")

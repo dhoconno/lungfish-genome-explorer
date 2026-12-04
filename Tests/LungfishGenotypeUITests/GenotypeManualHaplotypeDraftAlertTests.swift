@@ -39,7 +39,7 @@ final class GenotypeManualHaplotypeDraftAlertTests: GenotypeResultViewportTestCa
         XCTAssertEqual(presenter.presentations, [
             RecordingDraftAlertPresenter.Presentation(
                 messageText: "Save Haplotype Assignment Changes?",
-                informativeText: "The requested selection change will close the current sample editor.",
+                informativeText: "Choosing another sample will close the current sample editor.",
                 buttonTitles: ["Save", "Discard Changes", "Cancel"],
                 alertStyle: .warning,
                 window: ObjectIdentifier(try XCTUnwrap(window))
@@ -101,7 +101,7 @@ final class GenotypeManualHaplotypeDraftAlertTests: GenotypeResultViewportTestCa
         XCTAssertTrue(allowed)
         XCTAssertEqual(
             presenter.presentations.map(\.informativeText),
-            ["The requested lens change will close the current sample editor."]
+            ["Switching to another view will close the current sample editor."]
         )
         XCTAssertFalse(controller.testingManualHaplotypeEditorIsDirty)
         XCTAssertEqual(controller.testingManualHaplotypeAssignments, [])
