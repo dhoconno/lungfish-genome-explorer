@@ -89,12 +89,23 @@ private enum HeaderIndexReads {
     }
 }
 
-/// The footprint of this process, read every 2 ms, and its highest value.
+/// The footprint of this process and the bytes of its live heap blocks, each read every 2 ms, and the highest value of each.
 private final class PeakFootprintSampler: @unchecked Sendable {
     private let lock = NSLock()
     private var peak: UInt64 = 0
+    /// The highest live heap size read, which is read once `stop()` has returned.
+    private(set) var heapPeak: UInt64 = 0
     private var running = true
     private let finished = DispatchSemaphore(value: 0)
+
+    /// The bytes malloc holds in live blocks, in every zone (DEMUXSPLIT-MEM-VIRTUAL-ORDER). The footprint also counts the
+    /// pages the heap freed and keeps mapped, which a later run reuses, so a run that follows another reads a rise near 0
+    /// where it rose 46 B a record alone. The live blocks read the same whichever test ran before.
+    static func liveHeapBytes() -> UInt64 {
+        var statistics = malloc_statistics_t()
+        malloc_zone_statistics(nil, &statistics)
+        return UInt64(statistics.size_in_use)
+    }
 
     func start() {
         let thread = Thread { [self] in
@@ -108,6 +119,10 @@ private final class PeakFootprintSampler: @unchecked Sendable {
                     peak = max(peak, now)
                     lock.unlock()
                 }
+                let heap = Self.liveHeapBytes()
+                lock.lock()
+                heapPeak = max(heapPeak, heap)
+                lock.unlock()
                 Thread.sleep(forTimeInterval: 0.002)
             }
             finished.signal()
@@ -168,7 +183,10 @@ final class ExactBareHeaderIndexMemoryTests: XCTestCase {
     }
 
     /// 200,000 records split into eight samples and an unassigned share by the index in each name, in a physical output and
-    /// in a virtual one (the input is the root of the output). The footprint may rise 64 B a record and 32 MB.
+    /// in a virtual one (the input is the root of the output). The footprint may rise 64 B a record and 32 MB, and so may
+    /// the live heap. The footprint of a test that follows another reads a rise near 0 (the physical test freed pages that
+    /// this run reuses), so the live heap, which the earlier test does not change, is the reading that does not depend on
+    /// the order of the tests (DEMUXSPLIT-MEM-VIRTUAL-ORDER).
     private func assertSplitKeepsNoStateForEachRecord(_ mode: OutputMode) async throws {
         let workspace = root.appendingPathComponent("\(mode.rawValue).lungfish/workspace", isDirectory: true)
         let bundle = workspace.appendingPathComponent("input.\(FASTQBundle.directoryExtension)", isDirectory: true)
@@ -177,6 +195,7 @@ final class ExactBareHeaderIndexMemoryTests: XCTestCase {
         let run = config(input: bundle, output: output, mode: mode, rootFASTQFilename: "reads.fastq")
 
         let baseline = try ProcessMemorySampler.currentResidentFootprint()
+        let heapBaseline = PeakFootprintSampler.liveHeapBytes()
         let sampler = PeakFootprintSampler()
         sampler.start()
         let result = try await DemultiplexingPipeline().run(config: run, progress: { _, _ in })
@@ -188,6 +207,12 @@ final class ExactBareHeaderIndexMemoryTests: XCTestCase {
         XCTAssertLessThanOrEqual(
             rise, allowed,
             "\(mode.rawValue): the footprint rose \(rise) B, \(rise / UInt64(HeaderIndexReads.count)) B a record, over \(allowed) B"
+        )
+        let heapRise = sampler.heapPeak > heapBaseline ? sampler.heapPeak - heapBaseline : 0
+        print("DEMUXSPLIT-MEM \(mode.rawValue) live heap rose \(heapRise) B (\(heapRise / UInt64(HeaderIndexReads.count)) B a record), allowed \(allowed) B")
+        XCTAssertLessThanOrEqual(
+            heapRise, allowed,
+            "\(mode.rawValue): the live heap rose \(heapRise) B, \(heapRise / UInt64(HeaderIndexReads.count)) B a record, over \(allowed) B"
         )
         try assertReadIDs(result, output: output, range: 0..<HeaderIndexReads.count, label: mode.rawValue)
     }
