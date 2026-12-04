@@ -293,7 +293,7 @@ struct LabKeyExporter {
             slot.rawValue,
             finalCall,
             statusString(status),
-            String(reads),
+            reads.map(String.init) ?? "",
             isOverride ? "true" : "false",
             notes
         ]
@@ -307,16 +307,18 @@ struct LabKeyExporter {
     /// or its reference's `haplotype_groups`, else its allele name, names the
     /// locus (`GenotypeHaplotypeLocusResolver.haplotypeEvidenceLocus(for:)`),
     /// so the reads of another locus never count. Each call counts once.
-    /// Returns 0 for a value that names no haplotype (`-`, `?`, `ERR: ...`),
+    /// Returns 0 for a value that names no haplotype (`-`, `?`, `ERR: ...`)
+    /// and for samples missing from the call CSV. Returns nil, an empty cell,
     /// for a haplotype the analysis did not match at the locus, such as an
-    /// analyst's override, and for samples missing from the call CSV.
+    /// analyst's override, since the analysis holds no count for it (P5-BIO:51).
     private func readsSupporting(
         haplotype: String,
         locusCall: GenotypeHaplotypeLocusCall,
         sampleCalls: [ONTGenotypeCall]
-    ) -> Int {
+    ) -> Int? {
         let name = haplotype.trimmingCharacters(in: .whitespacesAndNewlines)
         guard GenotypeHaplotypeLocusCall.isSingleHaplotypeName(name) else { return 0 }
+        guard locusCall.matchedHaplotypes.contains(where: { $0.name == name }) else { return nil }
         let rowLocus = GenotypeHaplotypeLocusResolver.canonicalLocusName(locusCall.locus)
         let countedAtLocus = Set(locusCall.observedGenotypes)
         return sampleCalls
