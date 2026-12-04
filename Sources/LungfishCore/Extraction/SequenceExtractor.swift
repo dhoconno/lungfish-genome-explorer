@@ -157,6 +157,9 @@ public enum ExtractionError: Error, LocalizedError {
     case chromosomeLengthUnknown(String)
     /// A flank was asked for on a feature whose parts lie on both strands (EXTRACT-MIXED-STRAND-FLANKS-PLUS).
     case mixedStrandFlanks
+    /// With Concatenate Exons off, a feature whose parts lie on both strands or go back along its strand has no span
+    /// (EXTRACT-NO-SPAN-REFUSAL). The app and the CLI each add the control that joins its parts.
+    case noSingleSpan(feature: String)
 
     /// Why a mixed-strand feature takes no flank, and what to do, which the app shows as two parts of one alert.
     public static let mixedStrandFlanksReason =
@@ -174,6 +177,8 @@ public enum ExtractionError: Error, LocalizedError {
             return "Chromosome length unknown for '\(chrom)'."
         case .mixedStrandFlanks:
             return Self.mixedStrandFlanksReason + " " + Self.mixedStrandFlanksNextStep
+        case .noSingleSpan(let feature):
+            return "The feature \(feature) has parts on both strands or out of order, so it has no single span."
         }
     }
 }
@@ -334,12 +339,21 @@ public enum SequenceExtractor {
         let readingOrder = annotation.readingOrderIntervals
         // On a circular record a feature whose parts cross the origin spans from its high part, across the origin,
         // to its low part. Its end is lifted by the record's length, so the span still runs from start to end.
+        let partStrands = Set(readingOrder.map { $0.strand ?? annotation.strand })
+        let bothStrands = partStrands.isSuperset(of: [.forward, .reverse])
         if circular, let wrap = originCrossing(readingOrder, of: annotation) {
             (spanStart, spanEnd) = (wrap.start, wrap.end + chromosomeLength)
+        } else if !(annotation.isDiscontinuous && concatenateExons) {
+            // Any other span runs from the first part to the last only when the parts keep to one strand and never go
+            // back along it. Otherwise the box from the lowest to the highest coordinate is not the feature's bases.
+            let minus = partStrands.contains(.reverse)
+            let goesBack = readingOrder.indices.dropFirst().contains {
+                minus ? readingOrder[$0].start > readingOrder[$0 - 1].start : readingOrder[$0].start < readingOrder[$0 - 1].start
+            }
+            if bothStrands || goesBack { throw ExtractionError.noSingleSpan(feature: annotation.name) }
         }
         // Parts on both strands give no one upstream or downstream side, so a flank would be the wrong bases.
-        let partStrands = Set(readingOrder.map { $0.strand ?? annotation.strand })
-        if partStrands.isSuperset(of: [.forward, .reverse]), flank5Prime > 0 || flank3Prime > 0 {
+        if bothStrands, flank5Prime > 0 || flank3Prime > 0 {
             throw ExtractionError.mixedStrandFlanks
         }
 

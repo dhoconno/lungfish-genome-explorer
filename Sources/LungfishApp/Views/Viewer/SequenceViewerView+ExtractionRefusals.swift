@@ -93,6 +93,14 @@ enum ExtractionRefusalReports {
                 nextStep: LungfishCore.ExtractionError.mixedStrandFlanksNextStep,
                 underlying: error
             )
+        case .noSingleSpan?:
+            // The toggle is the extraction sheet's Concatenate Exons (`ExtractionConfigurationView`).
+            return FailureReport(
+                failedStep: step,
+                whatHappened: error.localizedDescription,
+                nextStep: "Turn on Concatenate Exons to extract its parts.",
+                underlying: error
+            )
         default:
             return nil
         }

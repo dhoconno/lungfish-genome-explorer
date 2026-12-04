@@ -64,6 +64,12 @@ final class ExtractionRefusalWordsTests: XCTestCase {
             "This feature's parts are on both strands, so it has no single upstream or downstream side for a flank."
         )
         XCTAssertEqual(flanks.nextStep, "Set both flanks to 0 to extract its parts, or extract each part with its own flanks.")
+        // EXTRACT-NO-SPAN-REFUSAL. The next step names the sheet's Concatenate Exons toggle.
+        let span = try XCTUnwrap(ExtractionRefusalReports.extractorRefusal(
+            step: "Extract the sequence", error: LungfishCore.ExtractionError.noSingleSpan(feature: "rps12")
+        ))
+        XCTAssertEqual(span.whatHappened, "The feature rps12 has parts on both strands or out of order, so it has no single span.")
+        XCTAssertEqual(span.nextStep, "Turn on Concatenate Exons to extract its parts.")
         XCTAssertNil(ExtractionRefusalReports.extractorRefusal(step: "Extract the sequence", error: CocoaError(.fileReadUnknown)))
         XCTAssertNil(ExtractionRefusalReports.extractorRefusal(
             step: "Extract the sequence", error: LungfishCore.ExtractionError.sequenceNotAvailable("chr1:1-5")

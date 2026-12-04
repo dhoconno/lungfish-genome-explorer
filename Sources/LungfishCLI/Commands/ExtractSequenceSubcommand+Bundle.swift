@@ -70,9 +70,24 @@ extension ExtractSequenceSubcommand {
             events.emitFailed(refusal.message)
             printHumanLine(refusal.message, eventsOn: eventsOn)
             throw CLIExitCode.inputError.exitCode
+        case .failure(let refusal as LungfishCore.ExtractionError) where Self.refusalWords(refusal) != nil:
+            let words = Self.refusalWords(refusal) ?? ""
+            events.emitFailed(words)
+            printHumanLine(words, eventsOn: eventsOn)
+            throw CLIExitCode.inputError.exitCode
         case .failure(let error):
             events.emitFailed(CLIFailureWords.describe(error))
             throw error
+        }
+    }
+
+    /// The words of a feature the extractor refuses, with the option that fixes it, or nil for a failure. A refusal
+    /// exits 3 (EXTRACT-NO-SPAN-REFUSAL, EXTRACT-MIXED-STRAND-FLANKS-PLUS).
+    static func refusalWords(_ error: LungfishCore.ExtractionError) -> String? {
+        switch error {
+        case .noSingleSpan: return (error.errorDescription ?? "") + " Add --concatenate-exons to extract its parts."
+        case .mixedStrandFlanks: return error.errorDescription
+        default: return nil
         }
     }
 
