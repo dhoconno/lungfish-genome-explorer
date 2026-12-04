@@ -125,7 +125,7 @@ package enum STARPlanSubmit {
             if asked < peakMiB {
                 warning = "The job asks for \(asked) MiB of memory, and STAR peaked at "
                     + "\(peakMiB.formatted(.number.locale(Locale(identifier: "en_US")))) MiB on \(manifest.assembly.name) for reads of "
-                    + "this size, so a node may hold the job. LGE took your figure."
+                    + "this size, so the job may be held for using more memory than it asked. LGE took your figure."
             }
         }
         return SalmonPlanSubmit.Figures(

@@ -82,8 +82,8 @@ package enum SalmonPlanSubmit {
             let peakMiB = (peak + 1_048_575) / 1_048_576
             if asked < peakMiB {
                 warning = "The job asks for \(asked) MiB of memory, and salmon peaked at "
-                    + "\(peakMiB.formatted(.number.locale(Locale(identifier: "en_US")))) MiB on \(manifest.assembly.name), so a "
-                    + "node may hold the job. LGE took your figure."
+                    + "\(peakMiB.formatted(.number.locale(Locale(identifier: "en_US")))) MiB on \(manifest.assembly.name), so the "
+                    + "job may be held for using more memory than it asked. LGE took your figure."
             }
         }
         return Figures(memoryMiB: memoryMiB ?? memory ?? 0, cpus: made.threads, diskGiB: diskGiB ?? disk, warning: warning)
