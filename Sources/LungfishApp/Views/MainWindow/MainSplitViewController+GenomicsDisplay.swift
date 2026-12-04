@@ -350,10 +350,12 @@ extension MainSplitViewController {
         }.joined(separator: "\n")
         let sessionStatistics = statisticsCacheURL.flatMap { Self.sessionFASTQStatistics[$0.path] }
             .flatMap { $0.stamp == payloadStamp ? $0.statistics : nil }
-        if let cachedStats = cachedStatisticsMeta?.computedStatistics.flatMap({ $0.isMeasured ? $0 : nil }) ?? sessionStatistics {
-            mainSplitLogger.info("loadFASTQDatasetInBackground: Using cached statistics (\(cachedStats.readCount) reads)")
-            let opened = viewerController.displayFASTQDataset(
-                statistics: Self.fastqPlaceholderScoreCheck(standardizedSourceURL) ? cachedStats.withoutQualities : cachedStats,
+        // The reads are asked whether they carry placeholder scores off the main actor, since every file of a bundle is
+        // read and each `.fastq.gz` starts a gzip child (lane X10-8R). `show` puts up the cards for an answer.
+        let askReads = Self.fastqPlaceholderScoreCheck
+        let show: @MainActor (FASTQDatasetStatistics, Bool) -> Bool = { statistics, placeholders in
+            viewerController.displayFASTQDataset(
+                statistics: placeholders ? statistics.withoutQualities : statistics,
                 records: [],
                 fastqURL: fastqURL,
                 sraRunInfo: displayMeta?.sraRunInfo,
@@ -362,8 +364,21 @@ extension MainSplitViewController {
                 fastqSourceURL: standardizedSourceURL,
                 fastqDerivativeManifest: derivedManifest
             )
-            if !opened { inspectorController.clearSelection() }
-            return nil
+        }
+        if let cachedStats = cachedStatisticsMeta?.computedStatistics.flatMap({ $0.isMeasured ? $0 : nil }) ?? sessionStatistics {
+            mainSplitLogger.info("loadFASTQDatasetInBackground: Using cached statistics (\(cachedStats.readCount) reads)")
+            // The cards hold no quality figure until the answer arrives, and an answer for an earlier selection is dropped.
+            guard show(cachedStats, true) else {
+                inspectorController.clearSelection()
+                return nil
+            }
+            return Task.detached(priority: .userInitiated) {
+                guard !askReads(standardizedSourceURL) else { return }
+                await MainActor.run {
+                    guard isCurrentRequest() else { return }
+                    _ = show(cachedStats, false)
+                }
+            }
         }
 
         inspectorController.clearSelection()
@@ -387,11 +402,9 @@ extension MainSplitViewController {
                 )
                 let statistics = statsResult.statistics
                 try Task.checkCancellation()
+                let placeholders = askReads(standardizedSourceURL)
 
                 // A view writes nothing into the project. The statistics are kept in memory below.
-                let sraRunInfo = displayMeta?.sraRunInfo
-                let enaReadRecord = displayMeta?.enaReadRecord
-                let ingestionMeta = displayMeta?.ingestion
                 DispatchQueue.main.async { [weak self] in
                     MainActor.assumeIsolated {
                         if let key = statisticsCacheURL?.path {
@@ -401,16 +414,7 @@ extension MainSplitViewController {
                         guard let self = self, isCurrentRequest() else { return }
                         self.fastqLoadTask = nil
                         viewerController.hideProgress()
-                        viewerController.displayFASTQDataset(
-                            statistics: Self.fastqPlaceholderScoreCheck(standardizedSourceURL) ? statistics.withoutQualities : statistics,
-                            records: [],
-                            fastqURL: fastqURL,
-                            sraRunInfo: sraRunInfo,
-                            enaReadRecord: enaReadRecord,
-                            ingestionMetadata: ingestionMeta,
-                            fastqSourceURL: standardizedSourceURL,
-                            fastqDerivativeManifest: derivedManifest
-                        )
+                        _ = show(statistics, placeholders)
                         mainSplitLogger.info("loadFASTQDatasetInBackground: Dashboard displayed with \(statistics.readCount) total reads")
                     }
                 }
