@@ -102,6 +102,48 @@ final class AnnotationDrawerMissingTracksLayoutTests: XCTestCase {
         )
     }
 
+    /// The same replacement in a pane as narrow as the walks' (FOOTLINE-NARROW-REPLACEMENT-UNPINNED). The foot line is
+    /// about 431 pt wide in a 455 pt pane, so words that wrap onto more lines there than at 520 pt need a taller label
+    /// than the 1 000 pt test above shows, and the `existing` path of `setMissingTracksNotice` sets only the words.
+    func testTheFootLineGrowsWhenItsWordsAreReplacedInAPaneAsNarrowAsTheWalks() async throws {
+        let (viewer, drawer) = try await showDrawer(of: try oneMissingTrackBundle(), width: 455)
+        defer { viewer.clearBundleDisplay() }
+        let label = try XCTUnwrap(Self.footLabel(of: drawer), "the drawer shows no foot line")
+        XCTAssertLessThan(label.frame.width, 440, "Precondition: the foot line is \(label.frame.width) pt wide, not narrower than 520 pt.")
+        try assertFootLineHasItsHeight(in: drawer, "one missing track, pane 455 pt wide, before the words are replaced")
+        let before = label.frame.height
+
+        let later = [
+            AnnotationTrackInfo(
+                id: "later-1", name: "Phylogenetic conservation score track (phyloP, 100 vertebrate genomes, hg38, v2)",
+                path: "annotations/later-1.bb", databasePath: "annotations/later-1.db"
+            ),
+            AnnotationTrackInfo(
+                id: "later-2", name: "Later Track 2", path: "annotations/later-2.bb", databasePath: "annotations/later-2.db"
+            ),
+            AnnotationTrackInfo(
+                id: "later-3", name: "Later Track 3", path: "annotations/later-3.bb", databasePath: "annotations/later-3.db"
+            ),
+        ]
+        let words = (later.map(AnnotationDrawerIndexHandoff.trackNotInTableLine)
+            + [AnnotationDrawerIndexHandoff.tracksNotInTableRemedy(for: later)]).joined(separator: "\n")
+        AnnotationDrawerIndexHandoff.setMissingTracksNotice(words, in: drawer)
+        viewer.view.layoutSubtreeIfNeeded()
+
+        XCTAssertTrue(Self.footLabel(of: drawer) === label, "the replacement made another label")
+        XCTAssertEqual(label.stringValue, words, "the replacement did not set the words of the three tracks")
+        XCTAssertGreaterThan(
+            Self.neededHeight(of: label, atWidth: label.frame.width), Self.neededHeight(of: label, atWidth: 520),
+            "Precondition: the new words need no more lines at \(label.frame.width) pt than at 520 pt, so this proves nothing."
+        )
+        try assertFootLineHasItsHeight(in: drawer, "after the words of three tracks replace the words, pane 455 pt wide")
+        XCTAssertGreaterThan(
+            label.frame.height, before,
+            "the foot line is \(label.frame.height) pt tall after longer words replaced the words that made it \(before) pt, "
+                + "in a pane 455 pt wide"
+        )
+    }
+
     /// The tie-break may differ by drawer height, so the foot line is read in a drawer taller than the default too.
     func testTheFootLineHasItsTextHeightInATallerDrawer() async throws {
         let taller = AnnotationDrawerSizing.defaultHeight + 120
