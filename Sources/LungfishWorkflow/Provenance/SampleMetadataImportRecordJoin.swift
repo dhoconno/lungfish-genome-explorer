@@ -96,7 +96,7 @@ extension ProvenanceWriter {
             stamp.locale = Locale(identifier: "en_US_POSIX")
             stamp.timeZone = TimeZone(identifier: "UTC")
             stamp.dateFormat = "yyyyMMdd'T'HHmmss'Z'"
-            let keptName = ".lungfish-provenance.unreadable-\(stamp.string(from: Date())).json"
+            let keptName = "\(recordURL.deletingPathExtension().lastPathComponent).unreadable-\(stamp.string(from: Date())).json"
             let keptURL = bundleURL.appendingPathComponent(keptName)
             // Never replaces: a kept file is never written over.
             _ = try PortableRename.exclusive(recordURL, to: keptURL)
