@@ -33,6 +33,10 @@ package enum SalmonPlanSubmit {
         "macaca_fascicularis-Macaca_fascicularis_6.0-ensembl107-lge-cc438ebc517e": [.genome: 5_960_744_960],
     ]
 
+    /// The k of the index the peak was measured on, since the spike built it with `-k 31`. An index of another k holds other
+    /// k-mers, so it takes no peak (SALMON-PLAN-PEAK-KEY-NO-K).
+    package static let measuredK = 31
+
     private static func decoyWords(_ decoys: SalmonIndexDecoys) -> String {
         decoys == .genome ? "genome decoys" : "no decoys"
     }
@@ -55,18 +59,20 @@ package enum SalmonPlanSubmit {
             throw SalmonPlanError("The job asks for \(cpus ?? 0) CPUs and its plan runs salmon with -p \(made.threads). Write the "
                 + "plan with the CPUs the job asks for.")
         }
-        // The peak belongs to one set and one kind of index, so another set on the same assembly holds none
-        // (SALMON-PLAN-PEAK-KEYED-BY-ASSEMBLY-NAME).
-        let peak = measuredPeakBytes[manifest.id]?[made.index.decoys]
+        // The peak belongs to one set and one kind of index at one k, so another set on the same assembly holds none
+        // (SALMON-PLAN-PEAK-KEYED-BY-ASSEMBLY-NAME), nor does an index of another k (SALMON-PLAN-PEAK-KEY-NO-K).
+        let peak = made.index.k == measuredK ? measuredPeakBytes[manifest.id]?[made.index.decoys] : nil
         guard peak != nil || (memoryMiB != nil && cpus != nil && diskGiB != nil) else {
             let missing = [("--request-memory-mib", memoryMiB == nil), ("--request-cpus", cpus == nil), ("--request-disk-gib", diskGiB == nil)]
                 .filter(\.1).map(\.0)
             let measured = measuredPeakBytes.keys.sorted().flatMap { id in
-                measuredPeakBytes[id, default: [:]].keys.sorted { $0.rawValue < $1.rawValue }.map { "\(id) with \(decoyWords($0))" }
+                measuredPeakBytes[id, default: [:]].keys.sorted { $0.rawValue < $1.rawValue }
+                    .map { "\(id) with \(decoyWords($0)) at k \(measuredK)" }
             }
-            throw SalmonPlanError("LGE has no measured figures for salmon on the set \(manifest.id) with \(decoyWords(made.index.decoys)). "
-                + "It has them for \(measured.joined(separator: ", ")) only, and another set or an index with other decoys needs its "
-                + "own: run one sample on a small job and read salmon's own peak memory and the job's disk. "
+            throw SalmonPlanError("LGE has no measured figures for salmon on the set \(manifest.id) with \(decoyWords(made.index.decoys)) "
+                + "at k \(made.index.k). It has them for \(measured.joined(separator: ", ")) only, and another set or an index with "
+                + "other decoys or another k needs its own: run one sample on a small job and read salmon's own peak memory and the "
+                + "job's disk. "
                 + "Give \(missing.joined(separator: ", ")).")
         }
         let plan = made.plan
