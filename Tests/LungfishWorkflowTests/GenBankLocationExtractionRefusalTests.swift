@@ -122,6 +122,52 @@ final class GenBankLocationExtractionRefusalTests: XCTestCase {
         }
     }
 
+    // MARK: - EXTRACT-OUT-OF-ORDER-FLANKS-BOX
+
+    private static let outOfOrderFlankWords = "This feature's parts go back along its strand, so its flanks would not sit at "
+        + "its 5' and 3' ends. Set both flanks to 0 to extract its parts, or extract each part with its own flanks."
+
+    /// N2 (panel decision N, fix (b)). With Concatenate Exons on, `join(30..40,10..20)` and its minus mirror
+    /// `join(complement(10..20),complement(30..40))` on a linear record go back along their strand, so the edges of
+    /// their box are not their 5' and 3' ends. A flank on either is refused. The base build read the plus feature's 5'
+    /// flank as bases 5..9, beside its 3' part, where its upstream is 25..29.
+    func testAFlankOnAOneStrandFeatureWhosePartsGoBackIsRefusedWithWords() throws {
+        let plus = try readFeature("join(30..40,10..20)", circular: false)
+        let minus = try readFeature("join(complement(10..20),complement(30..40))", circular: false)
+        XCTAssertEqual(minus.intervals.map(\.strand), [.reverse, .reverse])
+        let cases = [(plus, 5, 0, false), (plus, 0, 5, true), (minus, 5, 0, true), (minus, 0, 5, false)]
+        for (feature, flank5, flank3, turned) in cases {
+            let label = "\(feature.intervals.map { "\($0.start + 1)..\($0.end)" }) 5' flank \(flank5), 3' flank \(flank3), "
+                + "reverse complement \(turned)"
+            do {
+                let bases = try extract(feature, flank5: flank5, flank3: flank3, reverseComplement: turned, concatenate: true)
+                XCTFail("\(label): returned \(bases) (\(bases.count) bases) with no words")
+            } catch {
+                XCTAssertEqual(String(describing: error), "outOfOrderFlanks", label)
+                XCTAssertEqual(error.localizedDescription, Self.outOfOrderFlankWords, label)
+            }
+        }
+    }
+
+    /// With both flanks 0 the minus mirror extracts its parts as before, RC(10..20) then RC(30..40) when turned. The plus
+    /// feature's parts are pinned in `testAFeatureWithNoSingleSpanExtractsItsPartsWithConcatenateExonsOn`.
+    func testAOneStrandFeatureWhosePartsGoBackWithNoFlanksExtractsItsPartsAsBefore() throws {
+        let minus = try readFeature("join(complement(10..20),complement(30..40))", circular: false)
+        XCTAssertEqual(
+            try extract(minus, flank5: 0, flank3: 0, reverseComplement: true, concatenate: true), "CTTGCATGCTACCTAGGTCAAT"
+        )
+    }
+
+    /// A join that crosses the origin of a circular record once keeps its span, so it keeps its flanks: 2 bases each
+    /// side of `join(91..100,1..5)` are 89..90 and 6..7.
+    func testAJoinThatCrossesTheOriginOnceKeepsItsFlanks() throws {
+        let crossing = try readFeature("join(91..100,1..5)", circular: true)
+        XCTAssertEqual(
+            try extract(crossing, flank5: 2, flank3: 2, reverseComplement: false, concatenate: true, circular: true),
+            "CT" + "AGAGGATCCC" + "ACGGA" + "TC"
+        )
+    }
+
     // MARK: - Helpers
 
     private func extract(
