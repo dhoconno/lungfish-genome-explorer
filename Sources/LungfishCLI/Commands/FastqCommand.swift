@@ -204,7 +204,7 @@ struct FastqDemultiplexSubcommand: AsyncParsableCommand {
     var errorRate: Double = 0.15
 
     @Option(name: .customLong("overlap"),
-            help: "Cutadapt minimum overlap length (default: 20, the platform's value, for an ONT kit other than Fluidigm Access Array, and 3 for any other kit)")
+            help: "Cutadapt minimum overlap length (default: the platform's value for an ONT or PacBio kit, 20 for ONT and 14 for PacBio, cut to the shortest barcode's length less 4; 3 for Fluidigm Access Array and every other kit)")
     var overlap: Int?
 
     /// Cutadapt's `--no-indels`, which a Demux-tab plan writes when Allow indels is off (ruling BIO-DEMUX item 6).
@@ -306,11 +306,10 @@ struct FastqDemultiplexSubcommand: AsyncParsableCommand {
         }
         let demultiplexEngine = requestedEngine ?? .cutadapt
         let effectiveTrimBarcodes = demultiplexEngine == .exactBareBarcode ? false : !noTrim
-        // Without --overlap an ONT kit is searched at its platform's minimum overlap, as plans and Detect search it. At 3,
-        // reads whose ends held only the flank all went to the kit's first barcode (DEMUX-CLI-OVERLAP-DEFAULT-VS-DIALOG).
-        // Fluidigm Access Array, whose outputs stay byte-identical, and every other kit keep 3.
-        let defaultOverlap = barcodeKit.platform == .oxfordNanopore && barcodeKit.kitType != .fluidigmAccessArray
-            ? barcodeKit.platform.recommendedMinimumOverlap : 3
+        // Without --overlap an ONT or PacBio kit is searched at its platform's minimum overlap, as plans and Detect search it,
+        // and Fluidigm Access Array, whose outputs stay byte-identical, and every other kit keep 3
+        // (`BarcodeKitDefinition.defaultMinimumOverlap`, DEMUX-CLI-OVERLAP-DEFAULT-VS-DIALOG, DEMUX-PACBIO-FULL-CONSTRUCT-OVERLAP-3).
+        let defaultOverlap = barcodeKit.defaultMinimumOverlap
         let resolvedOverlap = overlap ?? defaultOverlap
 
         if demultiplexEngine == .cutadapt, barcodeKit.searchesFullPlatformConstruct,

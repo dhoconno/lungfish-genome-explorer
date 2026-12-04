@@ -108,6 +108,16 @@ public struct BarcodeKitDefinition: Codable, Sendable, Equatable, Identifiable {
             && (pairingMode == .symmetric || pairingMode == .singleEnd)
     }
 
+    /// The minimum overlap a `fastq demultiplex` run without `--overlap` searches at, and so a dialog run with Min Overlap
+    /// blank: the platform's value for an ONT or PacBio kit, as plans and Detect search it, which `DemultiplexConfig` cuts to
+    /// the shortest barcode less 4. At 3, reads with no barcode went into samples and some reads went into the wrong sample
+    /// (DEMUX-CLI-OVERLAP-DEFAULT-VS-DIALOG, DEMUX-PACBIO-FULL-CONSTRUCT-OVERLAP-3). Fluidigm Access Array, whose outputs
+    /// stay byte-identical, and every other kit keep 3.
+    public var defaultMinimumOverlap: Int {
+        (platform == .oxfordNanopore || platform == .pacbio) && kitType != .fluidigmAccessArray
+            ? platform.recommendedMinimumOverlap : 3
+    }
+
     /// Returns the platform-specific adapter context for this kit.
     public var adapterContext: any PlatformAdapterContext {
         platform.adapterContext(kitType: kitType)

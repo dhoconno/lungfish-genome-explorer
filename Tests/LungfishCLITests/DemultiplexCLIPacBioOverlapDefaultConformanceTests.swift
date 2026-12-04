@@ -149,7 +149,9 @@ final class DemultiplexCLIPacBioOverlapDefaultConformanceTests: XCTestCase {
               + "recorded --overlap \(recordedOverlap(truth.record) ?? "none")")
         XCTAssertEqual(elsewhere, 0, "true reads in another sample: \(truth.perBarcode)")
         XCTAssertEqual(truth.perBarcode[custom.firstBarcode.id], Self.trueReadCount, "\(truth.perBarcode)")
-        XCTAssertLessThanOrEqual(placed, Self.barcodeFreeBound, "barcode-free reads put in a sample: \(free.perBarcode)")
+        // 16 barcodes give eight times the chance lines of M13's two. This set placed 7 at 13 (PRB5-A's placed 3 at 12), so
+        // the bound is half a percent, against 601 at 3. The chance floor does not check a PacBio kit (PRB5-A item 5, backlog).
+        XCTAssertLessThanOrEqual(placed, 10, "barcode-free reads put in a sample: \(free.perBarcode)")
     }
 
     /// Green before and after: a typed `--overlap 3` on a PacBio kit runs at 3, places PRB5-A's chance matches and says so.
@@ -174,5 +176,26 @@ final class DemultiplexCLIPacBioOverlapDefaultConformanceTests: XCTestCase {
         XCTAssertEqual(recordedOverlap(run.record), "3", "\(run.record.argv)")
         XCTAssertEqual(run.record.options.explicit["overlap"], .integer(3))
         XCTAssertEqual(run.record.options.defaults["overlap"], .integer(3))
+    }
+}
+
+/// The stand-in beside the Conformance class, with no tool run: the overlap a run without `--overlap` takes, per kit, and the
+/// effective overlap `DemultiplexConfig` cuts it to.
+final class DemultiplexCLIPacBioOverlapDefaultTests: XCTestCase {
+    private func kit(_ id: String) throws -> BarcodeKitDefinition { try XCTUnwrap(BarcodeKitRegistry.kit(byID: id), id) }
+
+    func testEveryPacBioKitTakesThePlatformsOverlapAndFluidigmAndIlluminaKeep3() throws {
+        XCTAssertEqual(try kit("m13-universal-primers").defaultMinimumOverlap, 14)
+        XCTAssertEqual(try kit("pacbio-sequel-16-v3").defaultMinimumOverlap, 14, "combinatorialDual moves too (ARCH P4)")
+        XCTAssertEqual(try kit("pacbio-sequel-96-v2").defaultMinimumOverlap, 14)
+        XCTAssertEqual(try kit("ont-nbd114").defaultMinimumOverlap, 20, "the ONT rule of W3C-2 row 1")
+        XCTAssertEqual(try kit("fluidigm-access-array").defaultMinimumOverlap, 3, "Fluidigm keeps 3 (P4b, D6)")
+        XCTAssertEqual(try kit("truseq-single-a").defaultMinimumOverlap, 3, "Illumina keeps 3")
+        let m13 = try kit("m13-universal-primers")
+        let config = DemultiplexConfig(
+            inputURL: URL(fileURLWithPath: "/tmp/reads.fastq"), barcodeKit: m13,
+            outputDirectory: URL(fileURLWithPath: "/tmp/demux"), minimumOverlap: m13.defaultMinimumOverlap
+        )
+        XCTAssertEqual(config.effectiveMinimumOverlap, 13, "17-base primers run at 17 less 4")
     }
 }

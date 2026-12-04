@@ -153,8 +153,8 @@ final class DemultiplexCLIOverlapDefaultTests: XCTestCase {
         let help = FastqDemultiplexSubcommand.helpMessage(columns: 1000)
         XCTAssertTrue(
             help.contains(
-                "Cutadapt minimum overlap length (default: 20, the platform's value, for an ONT kit other than Fluidigm Access Array, "
-                    + "and 3 for any other kit)"
+                "Cutadapt minimum overlap length (default: the platform's value for an ONT or PacBio kit, 20 for ONT and 14 for "
+                    + "PacBio, cut to the shortest barcode's length less 4; 3 for Fluidigm Access Array and every other kit)"
             ),
             help
         )
