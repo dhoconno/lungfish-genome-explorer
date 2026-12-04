@@ -43,6 +43,13 @@ final class GTFPartsNotJoinedWordsTests: XCTestCase {
 
     private let gtfAttributes = ["transcript_id": "T1", "gene_id": "G1"]
 
+    /// GTF-WORDS-TESTS-STOP-AT-FIRST-FAILURE. Only the tests that drive a route stop at their first failed assertion. A
+    /// test of the pure function, the query or the report goes on after one, so its other failures are read and the
+    /// rest of the bundle runs and reports.
+    func testATestThatDrivesNoRouteGoesOnAfterAFailedAssertion() {
+        XCTAssertTrue(continueAfterFailure, "every test of the class stops at its first failed assertion")
+    }
+
     // MARK: - The pure function
 
     /// The ruling's sentence for a transcript, the ruling's for a translation of a CDS, and the three forms of the
