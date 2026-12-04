@@ -13,8 +13,11 @@ public enum GeneiousArchiveToolError: LocalizedError, Sendable, Equatable {
         case .unsafeArchive(let reason):
             return "Unsafe Geneious archive: \(reason)"
         case .unzipFailed(let arguments, let status, let stderr):
-            let command = (["/usr/bin/unzip"] + arguments).joined(separator: " ")
-            return "\(command) failed with exit code \(status): \(stderr)"
+            // GENEIOUS-DAMAGED-ZIP-UNZIP-WORDS. The words lead with what to do, and the tool's own words follow as detail.
+            let name = arguments.first { !$0.hasPrefix("-") }.map { ($0 as NSString).lastPathComponent } ?? "the file"
+            let detail = stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+            return "Lungfish could not open \(name) as a Geneious archive. It may be damaged or incomplete. "
+                + "Export it from Geneious again. (unzip exit code \(status)\(detail.isEmpty ? "" : ": \(detail)"))"
         }
     }
 }
