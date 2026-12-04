@@ -304,11 +304,6 @@ extension MainSplitViewController {
                 self.viewerController.hideProgress()
                 self.multiDocumentLoadTask = nil
 
-                if self.hasActiveSidebarChildViewport {
-                    mainSplitLogger.info("handleMultipleItemsSelected: Skipping collection display — active child viewport already present")
-                    return
-                }
-
                 // Display combined sequences from all documents in the collection view
                 self.displayMultiDocumentCollection(loadedDocs)
                 self.viewerController.sayWhatDidNotRead(unread, anyDocumentRead: !loadedDocs.isEmpty)
