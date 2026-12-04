@@ -35,6 +35,7 @@ final class RNASeqCellMapHandBackWordsTests: XCTestCase {
             let header = String(script.text[..<settings.lowerBound])
             XCTAssertTrue(header.contains("Run as written, it writes no lge-cell-map.tsv"), "\(script.name) header:\n\(header)")
             XCTAssertTrue(header.contains("the line marked \"Add your analysis here\""), "\(script.name) header:\n\(header)")
+            XCTAssertTrue(header.contains("Add your analysis, ending in a reduction such as"), "\(script.name) header:\n\(header)")
             for reduction in script.reductions {
                 XCTAssertTrue(header.contains(reduction), "\(script.name) header names \(reduction):\n\(header)")
             }
@@ -48,6 +49,7 @@ final class RNASeqCellMapHandBackWordsTests: XCTestCase {
             XCTAssertTrue(line.contains("so lge-cell-map.tsv is not written."), line)
             XCTAssertTrue(line.contains("at the line marked 'Add your analysis here' in \(script.name)"), line)
             XCTAssertTrue(line.contains("then run \(script.name) again."), line)
+            XCTAssertTrue(line.contains("Add your analysis, ending in a reduction such as"), line)
             XCTAssertTrue(line.contains("write_lge_cell_map(\(script.object))"), line)
             for reduction in script.reductions {
                 XCTAssertTrue(line.contains(reduction), "\(script.name) message names \(reduction): \(line)")
