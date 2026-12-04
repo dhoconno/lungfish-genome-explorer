@@ -95,6 +95,8 @@ final class ProvenanceInspectorPrimerSchemeAffectedTests: XCTestCase {
         XCTAssertNil(kind(one, try record(one)), "one primer line recounts as 1")
         let designed = try scheme("designed", bed: threePrimers("\r\n"), workflow: "lungfish primers scheme-from-analysis", recorded: 1)
         XCTAssertNil(kind(designed, try record(designed)), "LGE writes a designed scheme's BED file with LF ends")
+        let edited = try scheme("edited", bed: threePrimers("\n"), workflow: importNames[0], recorded: 5)
+        XCTAssertNil(kind(edited, try record(edited)), "a manifest above the recount is not the line-end fault")
         let old = try scheme("old", bed: threePrimers("\r"), workflow: importNames[0], recorded: 1)
         XCTAssertNil(kind(old, nil), "no record")
         XCTAssertEqual(shown(old, try record(old, app: "Lungfish 2026.11.24 (17200)")), [], "a build after the last affected one")
