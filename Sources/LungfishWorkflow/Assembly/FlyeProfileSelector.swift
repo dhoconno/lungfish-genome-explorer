@@ -284,8 +284,10 @@ public enum FlyeProfileSelector {
 
     /// The profile and its recorded basis for every input of a run (ruling BIO-c ASSEMBLY-FIRST-INPUT-ONLY). Each input is
     /// measured as one input is, and the lowest read quality sets the mode, so Nano Raw applies when any input is under
-    /// Q10. With several inputs the basis names the input that set the mode and how many were measured. An input that
-    /// cannot be measured is named and sets nothing. A mode the read type fixes holds for every input.
+    /// Q10. An input with no quality scores (Q2 or below on every base) sets Nano Raw, the mode it gets alone, and the basis
+    /// names it (FLYE-PROFILE-NO-SCORES-IN-MIX). Otherwise the basis names the input that set the mode and how many were
+    /// measured. An input that cannot be measured, reads with a written Q40 among them, is named and sets nothing. A mode
+    /// the read type fixes holds for every input.
     public static func select(forInputURLs inputURLs: [URL], readType: AssemblyReadType?) async -> (profileID: String, basis: String) {
         var measured: [(name: String, quality: Double, selection: FlyeProfileSelection)] = []
         var unmeasured: [String] = []
