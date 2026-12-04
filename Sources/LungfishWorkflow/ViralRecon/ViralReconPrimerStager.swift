@@ -30,6 +30,10 @@ public enum ViralReconPrimerStager {
     ) throws -> ViralReconPrimerSelection {
         let bundle = try PrimerSchemeBundle.load(from: primerBundleURL)
         let resolved = try PrimerSchemeResolver.resolve(bundle: bundle, targetReferenceName: referenceName)
+        // The resolver's temp copy is ours to delete once it is copied into primers/ (PRIMER-BED-CR-IVAR).
+        defer {
+            if resolved.isRewritten { try? FileManager.default.removeItem(at: resolved.bedURL) }
+        }
 
         let primersDirectory = destinationDirectory.appendingPathComponent("primers", isDirectory: true)
         try FileManager.default.createDirectory(at: primersDirectory, withIntermediateDirectories: true)
@@ -76,6 +80,10 @@ public enum ViralReconPrimerStager {
     ) throws -> ViralReconPrimerSelection {
         let bundle = try PrimerSchemeBundle.load(from: primerBundleURL)
         let resolved = try PrimerSchemeResolver.resolve(bundle: bundle, targetReferenceName: referenceName)
+        // The resolver's temp copy is ours to delete once it is copied into primers/ (PRIMER-BED-CR-IVAR).
+        defer {
+            if resolved.isRewritten { try? FileManager.default.removeItem(at: resolved.bedURL) }
+        }
 
         let primersDirectory = destinationDirectory.appendingPathComponent("primers", isDirectory: true)
         try FileManager.default.createDirectory(at: primersDirectory, withIntermediateDirectories: true)
