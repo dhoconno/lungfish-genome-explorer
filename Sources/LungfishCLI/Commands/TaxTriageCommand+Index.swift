@@ -44,6 +44,12 @@ struct TaxTriageResultIndexer: AnalysisResultIndexing {
             step: { request.recordStep($0) },
             cancelRequested: cancelRequested
         )
+        // A resumed finalize can find the database an interrupted attempt built, which the build replaces, so the
+        // steps name its removal first, with the digest it has now, as a forced rebuild of a plain result does
+        // (TT-RESUME-FINALIZE-NO-REPLACED-DB).
+        let replaced = BuildDbCommand.TaxTriageSubcommand.replacedDatabaseRemoval(
+            of: request.resultDirectory.appendingPathComponent("taxtriage.sqlite")
+        )
         do {
             let built = try await BuildDbCommand.TaxTriageSubcommand.buildDatabase(
                 in: request.resultDirectory,
@@ -52,7 +58,7 @@ struct TaxTriageResultIndexer: AnalysisResultIndexing {
                 recordedFiles: request.recordedFiles,
                 events: events
             )
-            let steps = (built.result.record?.steps ?? []) + (built.removal.map { [$0] } ?? [])
+            let steps = (replaced.map { [$0] } ?? []) + (built.result.record?.steps ?? []) + (built.removal.map { [$0] } ?? [])
             return AnalysisResultIndex(
                 outputs: [AnalysisRunOutput(url: built.result.databaseURL, role: .index)],
                 steps: steps
