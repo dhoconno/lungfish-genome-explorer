@@ -93,7 +93,7 @@ public enum AffectedResultKind: String, CaseIterable, Sendable {
     /// A taxa-collection folder whose in-place ingest removed an original and kept no step of its extraction record
     /// (PAIRING-RECORD-LOST). A pair ingested in place is ``fastqIngestLoosePair`` and shows these rows beside its own.
     case fastqIngestDroppedExtractionRecord
-    /// A genotyping result whose record holds the step of a reused sample checkpoint (TTL-ONT-CHECKPOINT-REUSE), a LabKey export.
+    /// A genotyping result whose record holds the step of a reused sample checkpoint (TTL-ONT-CHECKPOINT-REUSE), and the folder `lungfish genotype export-labkey` writes (LABKEY-READS-SUPPORTING-SUBSTRING).
     case genotypeCheckpointReuse, genotypeLabKeyExport
     /// A region bundle that `lungfish extract sequence --bundle` or the window wrote from a source bundle
     /// (ANNOT-EXPORT-MISSING-TRACK, EXTRACT-SAME-SITE-DEDUP), and its narrower kind of a New Bundle of several parts.
