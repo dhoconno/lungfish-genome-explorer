@@ -345,7 +345,8 @@ public final class RNASeqBulkViewController: NSViewController, NSTableViewDataSo
 
     /// Edit > Copy. Puts the selected rows of the count table or the quality table in front on the general pasteboard,
     /// one line a row and its shown cells joined by tabs. The Correlation tab holds no table, so it copies nothing. A
-    /// result that `rnaseq quality` refuses starts the text with the refusal that the count tables show over their captions.
+    /// result that `rnaseq quality` refuses starts the text with the refusal that the count tables show over their captions,
+    /// and a copy made while the quality read still runs starts with the line the quality tabs show, since it may be refused.
     @objc public func copy(_ sender: Any?) {
         guard let item = tabView.selectedTabViewItem else { return }
         let index = tabView.indexOfTabViewItem(item)
@@ -355,6 +356,7 @@ public final class RNASeqBulkViewController: NSViewController, NSTableViewDataSo
             (0..<table.numberOfColumns).map { shownText(tableTag: table.tag, column: $0, row: row) }.joined(separator: "\t")
         }
         if case .failed(let refusal) = model.quality { lines.insert(refusal, at: 0) }
+        if model.quality == .loading { lines.insert(RNASeqBulkWords.reading, at: 0) }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(lines.joined(separator: "\n"), forType: .string)
     }
