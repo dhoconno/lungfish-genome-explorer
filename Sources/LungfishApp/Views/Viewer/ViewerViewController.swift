@@ -827,20 +827,26 @@ public class ViewerViewController: NSViewController {
         }
     }
 
+    /// Whether this viewer answers a request the drawer or the Inspector posts for an annotation (Copy as FASTA, Extract
+    /// Sequence). Every viewer of the window hears it. A viewer under a result viewport draws no sequence of its own, so it
+    /// stays quiet and the viewer its viewport embeds answers, with no alert first that the viewer holds no sequence
+    /// (ANNOT-ROUTE-FALSE-NO-SEQUENCE-ALERT).
+    private var answersAnnotationRequests: Bool { !isNativeBundleViewportInstalled }
+
     @objc private func handleExtractSequenceRequested(_ notification: Notification) {
-        guard ScopedEventFilter.accept(notification, for: windowEventScope) else { return }
+        guard ScopedEventFilter.accept(notification, for: windowEventScope), answersAnnotationRequests else { return }
         guard let annotation = notification.userInfo?["annotation"] as? SequenceAnnotation else { return }
         viewerView?.presentAnnotationSequenceExtractionDialog([annotation])
     }
 
     @objc private func handleCopyAnnotationAsFASTARequested(_ notification: Notification) {
-        guard ScopedEventFilter.accept(notification, for: windowEventScope) else { return }
+        guard ScopedEventFilter.accept(notification, for: windowEventScope), answersAnnotationRequests else { return }
         guard let annotation = notification.userInfo?["annotation"] as? SequenceAnnotation else { return }
         viewerView?.copyAnnotationAsFASTAImpl(annotation)
     }
 
     @objc private func handleCopyTranslationAsFASTARequested(_ notification: Notification) {
-        guard ScopedEventFilter.accept(notification, for: windowEventScope) else { return }
+        guard ScopedEventFilter.accept(notification, for: windowEventScope), answersAnnotationRequests else { return }
         guard let annotation = notification.userInfo?["annotation"] as? SequenceAnnotation else { return }
         viewerView?.copyAnnotationTranslationAsFASTAImpl(annotation)
     }
@@ -852,19 +858,19 @@ public class ViewerViewController: NSViewController {
     }
 
     @objc private func handleCopyAnnotationSequenceRequested(_ notification: Notification) {
-        guard ScopedEventFilter.accept(notification, for: windowEventScope) else { return }
+        guard ScopedEventFilter.accept(notification, for: windowEventScope), answersAnnotationRequests else { return }
         guard let annotation = notification.userInfo?["annotation"] as? SequenceAnnotation else { return }
         viewerView?.copyAnnotationSequenceImpl(annotation)
     }
 
     @objc private func handleCopyAnnotationReverseComplementRequested(_ notification: Notification) {
-        guard ScopedEventFilter.accept(notification, for: windowEventScope) else { return }
+        guard ScopedEventFilter.accept(notification, for: windowEventScope), answersAnnotationRequests else { return }
         guard let annotation = notification.userInfo?["annotation"] as? SequenceAnnotation else { return }
         viewerView?.copyAnnotationReverseComplementImpl(annotation)
     }
 
     @objc private func handleRunFASTAOperationOnAnnotationRequested(_ notification: Notification) {
-        guard ScopedEventFilter.accept(notification, for: windowEventScope) else { return }
+        guard ScopedEventFilter.accept(notification, for: windowEventScope), answersAnnotationRequests else { return }
         guard let annotation = notification.userInfo?["annotation"] as? SequenceAnnotation else { return }
         viewerView?.runAnnotationFASTAOperationImpl(annotation)
     }
