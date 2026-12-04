@@ -226,6 +226,14 @@ private func makeTaxonomyBlastResult(
 @MainActor
 final class TaxonomyViewControllerTests: XCTestCase {
 
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        // Opening the BLAST drawer writes its open state to the host defaults, so it goes back after each test
+        // (TEST-LEAK-TAXA-COLLECTIONS-DRAWER-OPEN).
+        let hostDefaults = HostDefaultsRestorer(keys: ["taxaCollectionsDrawerOpen"])
+        addTeardownBlock { hostDefaults.restore() }
+    }
+
     // MARK: - Configuration
 
     /// VS-TAX review BIO SF-3: a one-sample result keys on its provenance run id, the route a CLI-run classification
