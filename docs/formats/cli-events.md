@@ -224,6 +224,18 @@ With `--reference-bundle` the run then publishes a `.lungfishref` bundle of the 
 
 Before 2.10 the command printed the same lines on standard error behind `--json-events`, and the Reassemble and FASTQ operation rows recorded that switch. It stays as a hidden alias of `--format json`, so a recorded command still replays, and its events now go to standard output too. The summary tables go to standard error while the switch is on.
 
+## Calling variants
+
+`variants call` prints events with `--format json`. Its `complete` line names the variant database, the compressed VCF and the index of that VCF in `outputs`, in that order, and its `message` reads `trackID=<id> trackName=<name>`. The name can hold spaces.
+
+When the run has notes, the message goes on with ` notes=` and a JSON array of strings, one string for each note, as in `trackID=vc-1 trackName=Sample • iVar notes=["Codon merging was off for this run, ..."]`. A note is a sentence the run says about itself, such as iVar's codon merging being off because the annotation database of a track is missing or cannot be read. A run with no notes writes no ` notes=`. The notes are text inside the message and not a key of their own, so a reader parses the line first and then reads the end of the `message` value, from its last ` notes=`, as a JSON array of strings. A message with no ` notes=[`, or with an end that is not an array of strings, has no notes and is read whole. `ViralVariantCallingPipelineResult.splitNotes(fromCompletionMessage:)` does this, and the app adds the notes after `Created variant track <name>.` in the completion detail of its row.
+
+The same notes go to standard error, one line each that starts `warning: `. Like any text on standard error, they never make a run Completed with Warnings.
+
+## Converting sequence files
+
+`convert` keeps its `.result` row and prints no event. With `--format json` it prints one JSON document on standard output, and the app's export reads `sequenceCount` and `leftOutTracks` from it. `leftOutTracks` names the annotation tracks of a bundle that the file lacks, because the database of the track is missing or cannot be read. It is an array of objects in the manifest's order, each with the track's `id` and `name`, and with `madeByNewerVersion` set to true on a track whose database a newer version of LGE made. The key is there only when a track was left out. That needs a `.lungfishref` input, `--include-annotations` and a GenBank or GFF3 output, since a FASTA or FASTQ file holds no annotations and never lacks a track. When a run reads several bundles, each name is followed by its bundle in parentheses, such as `two-parent c (Alpha)`, so two bundles that each lack a track of one name stay two names. Each left-out track also gets one line on standard error that starts `warning: `.
+
 ## Counting RNA-seq reads
 
 `rnaseq quant` keeps its `.result` row and also prints `progress` lines. With `--format json` it prints one `progress` line before the salmon run of each sample, and then its summary document as the last line of standard output. For sample `n` of `count`, counted from 0, the line has the fraction `n / count` and the message `Counting sample <n + 1> of <count>: <sample id>`, so the first line is at 0 and none reaches 1. Each line is flushed as it is written. The summary has no `event` key, so a reader of events skips it, and a reader of the document takes the last line that starts with `{`, as the app's quant runner does. The command prints no `start`, `complete` or `failed` line. The Operations row shows each `progress` line as its bar and its detail. Without `--format json` the command prints no `progress` line. A script that read all of standard output as one JSON value now reads the last line instead.
