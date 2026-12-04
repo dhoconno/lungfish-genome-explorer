@@ -43,7 +43,7 @@ Sources/LungfishApp/Views/Results/Reference/ReferenceBundleViewportController.sw
 Sources/LungfishApp/Views/Sidebar/SidebarProjectScanner.swift 1003
 Sources/LungfishApp/Views/Sidebar/SidebarViewController+MenuDelegate.swift 1135
 Sources/LungfishApp/Views/Sidebar/SidebarViewController+OutlineDataSource.swift 1119
-Sources/LungfishApp/Views/Sidebar/SidebarViewController.swift 2616
+Sources/LungfishApp/Views/Sidebar/SidebarViewController.swift 2637
 Sources/LungfishApp/Views/Viewer/AnnotationTableDrawerView+Columns.swift 1248
 Sources/LungfishApp/Views/Viewer/AnnotationTableDrawerView+Filtering.swift 2268
 Sources/LungfishApp/Views/Viewer/AnnotationTableDrawerView+TableView.swift 1090

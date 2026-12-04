@@ -917,7 +917,10 @@ public class SidebarViewController: NSViewController {
     }
 
     func canWriteSidebarProjectOutputs(workflowName: String, targetURL: URL? = nil) -> Bool {
-        guard projectFilesystemUnavailableReason == nil else { return false }
+        if let reason = projectFilesystemUnavailableReason {
+            presentProjectFolderUnavailable(reason: reason, workflowName: workflowName)
+            return false
+        }
         let resolvedProjectURL = projectURL
             ?? targetURL.flatMap(ProjectTempDirectory.findProjectRoot)
         return AppDelegate.shared?.canWriteProjectOutputs(
@@ -926,6 +929,24 @@ public class SidebarViewController: NSViewController {
             workflowName: workflowName,
             presentingWindow: view.window
         ) ?? true
+    }
+
+    /// The refusal at the action while the project folder is unavailable. The banner keeps its words as well. It uses
+    /// the write gate presenter's alert and its choice of a sheet or an application error.
+    private func presentProjectFolderUnavailable(reason: String, workflowName: String) {
+        let warning = ProjectWriteGatePresenter.Warning(
+            title: "LGE cannot change this project now.",
+            message: "\(reason) Use Retry or Locate… in the sidebar, then try \(workflowName) again."
+        )
+        let window = view.window ?? NSApp.keyWindow
+        guard ProjectWriteGatePresenter.presentationMode(hasPresentationWindow: window != nil) == .sheet, let window else {
+            NSApp.presentError(warning)
+            return
+        }
+        let alert = ProjectWriteGatePresenter.makeAlert(workflowName: workflowName)
+        alert.messageText = warning.title
+        alert.informativeText = warning.message
+        alert.beginSheetModal(for: window)
     }
 
     func windowScopedUserInfo(_ userInfo: [AnyHashable: Any]) -> [AnyHashable: Any] {
