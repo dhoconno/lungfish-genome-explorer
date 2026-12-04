@@ -123,20 +123,29 @@ struct RNASeqImportFooter: View {
                     .accessibilityIdentifier("rnaseq-import-outside-note")
             }
             if let failure = model.failure {
-                // Red is for a refusal, which carries a hint. A cancel, and the line that sends a person to the Operations
-                // panel, read in the secondary colour, since a cancel is Cancelled and not an error (RS-GLUE-UX SF-3).
-                Text(failure)
-                    .foregroundStyle(model.hint == nil ? Color.secondary : Color.red)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
-                    .accessibilityIdentifier("rnaseq-import-failure")
-                if let hint = model.hint {
-                    Text(hint)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("rnaseq-import-hint")
+                // The refusal and its hint scroll whole in what room the panel has, so a long refusal never pushes Import and
+                // Cancel below out of it (RNASEQ-IMPORT-FOOTER-OUTSIDE-SCROLL).
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 8) {
+                        // Red is for a refusal, which carries a hint. A cancel, and the line that sends a person to the
+                        // Operations panel, read in the secondary colour, since a cancel is Cancelled and not an error
+                        // (RS-GLUE-UX SF-3).
+                        Text(failure)
+                            .foregroundStyle(model.hint == nil ? Color.secondary : Color.red)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .textSelection(.enabled)
+                            .accessibilityIdentifier("rnaseq-import-failure")
+                        if let hint = model.hint {
+                            Text(hint)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier("rnaseq-import-hint")
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .frame(maxHeight: 160)
             }
             if model.phase == .running {
                 HStack(spacing: 8) {
