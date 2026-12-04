@@ -141,6 +141,21 @@ final class BuildDbTaxTriageCarriedEarlierDatabaseTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: databaseURL), before, "the database stays as it was")
     }
 
+    // MARK: - TT-NOT-RECOUNTED-WORDS-ONE-CAUSE
+
+    /// A twin of the words check of `BuildDbTaxTriageRebuildKeepsSamplesTests`. A sample is carried when an earlier build
+    /// removed its `top/` folder or when it was renamed since, so the warning names both causes and calls neither usual.
+    func testTheKeptRowsWarningNamesASampleRenameAsACause() throws {
+        let url = root.appendingPathComponent("taxtriage.sqlite")
+        try writeEarlierDatabase(at: url)
+
+        let words = try XCTUnwrap(try Carried.read(from: url, keeping: [rowOfA])).warning(databaseName: url.lastPathComponent)
+
+        XCTAssertTrue(words.contains("Kept the rows of B from the earlier taxtriage.sqlite without recounting them"), words)
+        XCTAssertTrue(words.contains("or the sample may have been renamed since"), words)
+        XCTAssertFalse(words.contains("usually"), words)
+    }
+
     /// A batch of sample SRR12486983, whose organism report holds a row, and sample B, whose organism report holds its
     /// header alone and whose only rows are in `top/B.top_report.tsv` (as `BuildDbTaxTriageRebuildKeepsSamplesTests`).
     private func makeBatch() throws -> URL {
