@@ -265,6 +265,7 @@ struct LabKeyExporter {
                         isOverride: value.source == Self.analystOverrideSource,
                         status: call.status,
                         notes: call.notes,
+                        locusCall: call,
                         sampleCalls: sampleCalls
                     ))
                 }
@@ -281,9 +282,10 @@ struct LabKeyExporter {
         isOverride: Bool,
         status: GenotypeHaplotypeCallStatus,
         notes: String,
+        locusCall: GenotypeHaplotypeLocusCall,
         sampleCalls: [ONTGenotypeCall]
     ) -> [String] {
-        let reads = readsSupporting(haplotype: finalCall, sampleCalls: sampleCalls)
+        let reads = readsSupporting(haplotype: finalCall, locusCall: locusCall, sampleCalls: sampleCalls)
         return [
             sample,
             sample,
@@ -298,18 +300,46 @@ struct LabKeyExporter {
     }
 
     /// "Reads supporting" the called haplotype is the sum of unique reads
-    /// over every observed allele call whose genotype string mentions the
-    /// haplotype token. The token may already be in canonical (`M1A`) or
-    /// raw (`Mafa-A1*063:02_M1A`) form — substring matching handles both.
-    /// Returns 0 for placeholder calls (`-`, `ERR: ...`) and for samples
-    /// missing from the call CSV.
-    private func readsSupporting(haplotype: String, sampleCalls: [ONTGenotypeCall]) -> Int {
-        let trimmed = haplotype.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, trimmed != "-", !trimmed.hasPrefix("ERR") else { return 0 }
+    /// over the sample's allele calls at the row's own locus that name the
+    /// haplotype (`alleleCall(_:names:in:)`). A call's locus is its reference's
+    /// `haplotype_groups`, else its allele name
+    /// (`GenotypeHaplotypeLocusResolver.haplotypeEvidenceLocus(for:)`), so the
+    /// reads of another locus never count (LABKEY-READS-SUPPORTING-SUBSTRING,
+    /// ruling PRB5-D). Returns 0 for a value that names no haplotype (`-`,
+    /// `?`, `ERR: ...`) and for samples missing from the call CSV.
+    private func readsSupporting(
+        haplotype: String,
+        locusCall: GenotypeHaplotypeLocusCall,
+        sampleCalls: [ONTGenotypeCall]
+    ) -> Int {
+        let name = haplotype.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard GenotypeHaplotypeLocusCall.isSingleHaplotypeName(name) else { return 0 }
+        let rowLocus = GenotypeHaplotypeLocusResolver.canonicalLocusName(locusCall.locus)
         return sampleCalls
-            .filter { $0.genotype.contains(trimmed) }
+            .filter {
+                GenotypeHaplotypeLocusResolver.canonicalLocusName(
+                    GenotypeHaplotypeLocusResolver.haplotypeEvidenceLocus(for: $0)
+                ) == rowLocus && Self.alleleCall($0, names: name, in: locusCall)
+            }
             .map { max(0, $0.passedUniqueReads) }
             .reduce(0, +)
+    }
+
+    /// Whether an allele call names the haplotype `name` of `locusCall`, the
+    /// one place the match source lives. The call's reference header lists
+    /// the haplotypes its allele belongs to (`haplotypes=M1,M4`), and `name`
+    /// must be a whole entry, never part of one (`M1` is not in `M10`). An
+    /// entry may be the repertoire token (`M1`) where the definition names
+    /// the haplotype with its locus (`M1A` at MHC-A, `M1DP` at MHC-DP), the
+    /// spelling `GenotypeAlleleHaplotypeEvidenceIndex` resolves too.
+    private static func alleleCall(_ call: ONTGenotypeCall, names name: String, in locusCall: GenotypeHaplotypeLocusCall) -> Bool {
+        let prefix = "haplotypes="
+        guard let field = call.genotype.split(separator: "|").first(where: { $0.hasPrefix(prefix) }) else { return false }
+        let suffix = locusCall.locus.hasPrefix("MHC-") ? String(locusCall.locus.dropFirst("MHC-".count)) : ""
+        return field.dropFirst(prefix.count).split(separator: ",").contains { entry in
+            let entry = entry.trimmingCharacters(in: .whitespacesAndNewlines)
+            return !entry.isEmpty && (entry == name || (!suffix.isEmpty && entry + suffix == name))
+        }
     }
 
     private func statusString(_ status: GenotypeHaplotypeCallStatus) -> String {
