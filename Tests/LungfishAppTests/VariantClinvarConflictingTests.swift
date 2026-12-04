@@ -153,7 +153,8 @@ final class VariantClinvarConflictingTests: XCTestCase {
             XCTAssertNotEqual(older.tokenCacheState[Self.token]?.ready, true, "the open does not read the older table")
             try checkChipRows(older, "older, opened")
             let drawer = makeDrawer(index: openIndex(databaseURL: dbURL))
-            XCTAssertNotEqual(drawer.smartTokenCounts[Self.token], Self.oldMatch.count, "the chip shows no count of the older table")
+            XCTAssertNil(drawer.smartTokenCounts[Self.token], "an older bundle's chip has no count, never a zero or the old count")
+            XCTAssertEqual(drawer.makeSmartTokenChipButton(token: .clinvarPathogenic).title, "ClinVar Path.", "the chip's words on an older bundle")
             XCTAssertEqual(try Data(contentsOf: dbURL), before, "the open wrote nothing")
         }
 
