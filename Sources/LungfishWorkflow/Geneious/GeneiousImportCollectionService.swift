@@ -641,8 +641,10 @@ public struct GeneiousImportCollectionService: Sendable {
         let counts = Dictionary(grouping: kinds, by: { $0 }).mapValues(\.count)
         let named = counts.keys.sorted().map { "\($0) (\(counts[$0] ?? 0))" }.joined(separator: ", ")
         let counted = documentClasses.count == 1 ? "1 Geneious document" : "\(documentClasses.count) Geneious documents"
-        return "Lungfish did not import \(counted) in this export, of these kinds: \(named). "
-            + "Export them from Geneious in another format, such as FASTA for an alignment or Newick for a tree, "
+        let ofKinds = counts.count == 1 ? "of this kind" : "of these kinds"
+        let them = documentClasses.count == 1 ? "it" : "them"
+        return "Lungfish did not import \(counted) in this export, \(ofKinds): \(named). "
+            + "Export \(them) from Geneious in another format, such as FASTA for an alignment or Newick for a tree, "
             + "and import that file."
     }
 

@@ -150,7 +150,7 @@ Sources/LungfishWorkflow/Demultiplex/DemultiplexingPipeline.swift 2603
 Sources/LungfishWorkflow/Engines/AppleContainerRuntime.swift 925
 Sources/LungfishWorkflow/Extraction/ClassifierReadResolver.swift 845
 Sources/LungfishWorkflow/Extraction/ReadExtractionService.swift 1307
-Sources/LungfishWorkflow/Geneious/GeneiousImportCollectionService.swift 982
+Sources/LungfishWorkflow/Geneious/GeneiousImportCollectionService.swift 984
 Sources/LungfishWorkflow/Geneious/GeneiousPackedSequenceExtractor.swift 949
 Sources/LungfishWorkflow/Ingestion/FASTQBatchImporter.swift 2654
 Sources/LungfishWorkflow/Ingestion/FASTQIngestionPipeline.swift 863
