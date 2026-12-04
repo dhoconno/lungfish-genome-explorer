@@ -288,6 +288,18 @@ final class RNASeqQuantPlanCommandTests: XCTestCase {
         XCTAssertTrue(help.contains(sentence), "the --samplesheet help says the same")
     }
 
+    /// SALMON-PLAN-HELP-NAMES-ASSEMBLY. The three request figures are optional only where LGE holds measured figures, so their
+    /// help names STAR's genome and salmon's one set, decoys and k, never the whole macaque genome.
+    func testTheRequestFigureHelpNamesOnlyWhereLGEHoldsMeasuredFigures() {
+        let help = RNASeqCommand.QuantSubcommand.helpMessage(columns: 10_000).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        XCTAssertFalse(help.contains("Optional for Macaca_fascicularis_6.0"), help)
+        let optional = "Optional where LGE holds measured figures: STAR on Macaca_fascicularis_6.0, salmon on its Ensembl 107 set with "
+            + "genome decoys at k 31"
+        XCTAssertTrue(help.contains("Memory each job asks for, in MiB. " + optional), help)
+        XCTAssertTrue(help.contains("STAR (default: 8). " + optional), help)
+        XCTAssertTrue(help.contains("Disk each job asks for, in GiB. " + optional), help)
+    }
+
     /// The facts of a summary, the line `--format json` prints and the app's sheet runs.
     private func facts(_ summary: RNASeqIndexPlanSubcommand.PlanSummary) throws -> [String: Any] {
         try XCTUnwrap(JSONSerialization.jsonObject(with: Data(summary.json.utf8)) as? [String: Any])
