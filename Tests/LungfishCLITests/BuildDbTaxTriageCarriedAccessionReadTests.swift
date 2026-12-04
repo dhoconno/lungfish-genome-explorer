@@ -9,6 +9,7 @@
 // database whose carried sample had no references and said nothing. The batch is the one of
 // `BuildDbTaxTriageRebuildKeepsSamplesTests`, where sample B has only a top report that an older build's cleanup removed.
 
+import ArgumentParser
 import XCTest
 import SQLite3
 import LungfishTestSupport
@@ -57,9 +58,11 @@ final class BuildDbTaxTriageCarriedAccessionReadTests: XCTestCase {
             failure = error
         }
 
-        let words = try XCTUnwrap(
+        let error = try XCTUnwrap(
             failure, "the rebuild went on and published a database whose carried sample B has no accession entries"
-        ).localizedDescription
+        )
+        // Since lane W3A-5 (TT-CARRY-QUERY-FAILED-WORDS) the carry throws a ValidationError whose message holds these words.
+        let words = (error as? ValidationError)?.message ?? error.localizedDescription
         XCTAssertTrue(words.contains("TaxTriage database query failed"), "the words are the database's own, as the rows' are: \(words)")
         XCTAssertTrue(words.contains("accession"), "the words name the accession entries: \(words)")
         XCTAssertEqual(
