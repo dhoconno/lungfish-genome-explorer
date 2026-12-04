@@ -178,6 +178,19 @@ final class DemultiplexMateAssignmentTests: XCTestCase {
         XCTAssertTrue(DemultiplexFragmentCall.call(nil as String?, nil) == (nil, .neitherMateCalled))
     }
 
+    /// DEMUX-MATE-PASS-COUNT-WORDS-NO-STEP (lane W3B-15). The pass's third failure, a count of records written that is not
+    /// the input's, gave no step, where its two siblings do. No input reaches it, so its words are read from a function.
+    func testTheMatePassCountFailureEndsWithTheStepItsSiblingsGive() {
+        let words = DemultiplexingPipeline.matePassCountMismatchWords(written: 7, inputRecords: 8)
+        XCTAssertTrue(words.hasPrefix("placing mates wrote 7 records where the input holds 8. "), words)
+        XCTAssertTrue(
+            words.hasSuffix(
+                "Run it again, and if it stops the same way, check that the input file is complete and that no other program is writing it."
+            ),
+            words
+        )
+    }
+
     // MARK: - cutadapt, physical
 
     func testAPhysicalRunPlacesBothMatesOfEveryFragmentByItsCall() async throws {
