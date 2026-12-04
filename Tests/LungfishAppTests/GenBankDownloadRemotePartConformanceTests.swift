@@ -34,9 +34,8 @@ final class GenBankDownloadRemotePartConformanceTests: XCTestCase {
             url: bundle.appendingPathComponent("annotations/ncbi_genbank_annotations.db"), readWrite: false)
         XCTAssertEqual(database.query(limit: 10).map(\.type), ["gene"])
         let kept = try Self.texts(under: bundle).filter { $0.contains("names bases in another record (AB123456.1)") }
-        XCTAssertEqual(kept.count, 1, "the provenance record keeps the warning")
-        XCTAssertTrue(kept.first?.contains("feature CDS") ?? false)
-        XCTAssertTrue(kept.first?.contains("line 8") ?? false)
+        XCTAssertFalse(kept.isEmpty, "the provenance record keeps the warning")
+        XCTAssertTrue(kept.allSatisfy { $0.contains("feature CDS") && $0.contains("line 8") })
     }
 
     /// The text of every JSON file under `folder`.

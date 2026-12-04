@@ -82,8 +82,16 @@ public final class GenBankDownloadBundleBuilder: Sendable {
 
         progressHandler?(0.12, "Parsing GenBank record \(resolvedAccession)...")
 
-        let reader = try GenBankReader(url: genBankURL)
-        let records = try await reader.readAll()
+        // GENBANK-STRICT-READ-STOPS-ON-ONE-FEATURE. A feature whose location cannot be read is left out with one warning,
+        // in the form `lungfish-cli convert` prints, and the other features are built.
+        let recovery = try await GenBankReader(url: genBankURL).readAllRecoveringAnnotations()
+        warnings += recovery.warnings.map { warning in
+            let context = [warning.recordIdentifier.map { "record \($0)" }, warning.recordFieldKey.map { "field \($0)" },
+                           warning.featureType.map { "feature \($0)" }, warning.sourceLocation.map { "location \($0)" },
+                           warning.lineNumber.map { "line \($0)" }].compactMap { $0 }
+            return context.isEmpty ? warning.message : "\(warning.message) [\(context.joined(separator: ", "))]"
+        }
+        let records = recovery.records
         guard records.count == 1, let record = records.first else {
             throw DatabaseServiceError.parseError(message: "Expected one sequence record for \(accession); NCBI returned \(records.count).")
         }
