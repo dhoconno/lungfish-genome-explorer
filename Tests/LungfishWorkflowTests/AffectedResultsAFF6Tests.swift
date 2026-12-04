@@ -36,9 +36,9 @@ final class AffectedResultsAFF6Tests: XCTestCase {
         let row = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == importRowID }, importRowID)
         XCTAssertEqual(row.kinds, [try kind("primerSchemeImportCounts")])
         XCTAssertEqual(row.firstBuild, 1806, "the first build that recorded a primer scheme import's counts")
-        XCTAssertEqual(row.lastBuild, 15288, "Preview 2026.11.23 lacks cad917aac")
-        XCTAssertEqual(row.fixCommit, "cad917aac", "lane CRLF2's fix")
-        XCTAssertEqual(AffectedResults.fixCommitBuilds["cad917aac"], 17142)
+        XCTAssertEqual(row.lastBuild, 15288, "Preview 2026.11.23 lacks a8f49f835")
+        XCTAssertEqual(row.fixCommit, "a8f49f835", "lane CRLF2's fix")
+        XCTAssertEqual(AffectedResults.fixCommitBuilds["a8f49f835"], 17201)
         XCTAssertEqual(row.sentence, "The version that imported this primer scheme read its BED file, saved on Windows or with old "
             + "Mac line ends, as one line, so the primer and amplicon counts shown here are too low.")
         XCTAssertEqual(row.whatToDo, "The scheme's BED file is complete, so import it again with this version, which counts "
@@ -78,9 +78,9 @@ final class AffectedResultsAFF6Tests: XCTestCase {
         let row = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == viralReconRowID }, viralReconRowID)
         XCTAssertEqual(row.kinds, [try kind("viralReconPrimerBEDWithCR")])
         XCTAssertEqual(row.firstBuild, 1618, "the first build that staged a primer BED for Viral Recon")
-        XCTAssertEqual(row.lastBuild, 15288, "Preview 2026.11.23 lacks fff8d801f and 16e28b355")
-        XCTAssertEqual(row.fixCommit, "fff8d801f", "lane PIV's fix, the last of the two lanes")
-        XCTAssertEqual(AffectedResults.fixCommitBuilds["fff8d801f"], 17150)
+        XCTAssertEqual(row.lastBuild, 15288, "Preview 2026.11.23 lacks 1199cbc64 and 3be48168e")
+        XCTAssertEqual(row.fixCommit, "1199cbc64", "lane PIV's fix, the last of the two lanes")
+        XCTAssertEqual(AffectedResults.fixCommitBuilds["1199cbc64"], 17224)
         XCTAssertEqual(row.sentence, "If this run's primer scheme came from a BED file saved with old Mac line ends, the version "
             + "that ran it had Viral Recon trim only the first primer, and a BED file saved on Windows could do the same or give "
             + "Viral Recon a primer FASTA with only the first primer, so the other primers stayed on the reads behind the "

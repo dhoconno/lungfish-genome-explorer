@@ -307,19 +307,19 @@ extension AffectedResults {
             fixCommit: "ac7e95a78"
         ),
         // Lane AFF6, review CRLF2 row A (PRIMER-IMPORT-CRLF-COUNT). From 1806 a primer scheme import counted its BED file's
-        // lines at "\n" only, which never matches the one Character "\r\n" or a lone "\r", until lane CRLF2's cad917aac. The
+        // lines at "\n" only, which never matches the one Character "\r\n" or a lone "\r", until lane CRLF2's a8f49f835. The
         // import copied the file whole, so the kind is named where a recount differs (``recordedTooFewPrimers(_:bundle:)``).
         AffectedResultRow(
             backlogID: "PRIMER-IMPORT-CRLF-COUNT", kinds: [.primerSchemeImportCounts], firstBuild: 1806, lastBuild: 15288,
             sentence: "The version that imported this primer scheme read its BED file, saved on Windows or with old Mac line "
                 + "ends, as one line, so the primer and amplicon counts shown here are too low.",
             whatToDo: "The scheme's BED file is complete, so import it again with this version, which counts every primer.",
-            fixCommit: "cad917aac"
+            fixCommit: "a8f49f835"
         ),
         // Lane AFF6, reviews CRLF2 row C and PIV (VIRALRECON-PRIMER-BED-CR, from PRIMER-BED-CR-IVAR, PRIMER-REWRITE-CRLF-FIRST-LINE
         // and VIRALRECON-PRIMER-FASTA-CRLF). From 1618 a Viral Recon run staged its scheme's BED file with a lone CR kept, so
         // iVar read one primer, and a CRLF file renamed for another accession, or cut into a primer FASTA, gave one primer, until
-        // lane CRLF2's 6d82c5b71 and 16e28b355 and lane PIV's fff8d801f. The kind is a narrower ``AffectedResultKind/viralRecon``
+        // lane CRLF2's d51dfe25c and 3be48168e and lane PIV's 1199cbc64. The kind is a narrower ``AffectedResultKind/viralRecon``
         // named where the staged copy holds a carriage return or is gone (``stagedAPrimerBEDWithACarriageReturn(_:)``).
         AffectedResultRow(
             backlogID: "VIRALRECON-PRIMER-BED-CR", kinds: [.viralReconPrimerBEDWithCR], firstBuild: 1618, lastBuild: 15288,
@@ -328,7 +328,7 @@ extension AffectedResults {
                 + "a primer FASTA with only the first primer, so the other primers stayed on the reads behind the variant calls, "
                 + "the consensus or the assembly.",
             whatToDo: "If so, run Viral Recon again with this version, which passes every primer.",
-            fixCommit: "fff8d801f"
+            fixCommit: "1199cbc64"
         ),
     ]
 
