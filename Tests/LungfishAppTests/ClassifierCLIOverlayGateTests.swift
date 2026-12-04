@@ -296,6 +296,65 @@ final class ClassifierCLIOverlayGateTests: XCTestCase {
         return words
     }
 
+    // MARK: - RUN-END-HIDES-OTHER-ITEM-PROGRESS (lane W3B-1 of backlog zero wave 3)
+
+    /// The end of a run leaves the overlay that the item the person moved to put up for its own load. The run here
+    /// fails, and its end used to hide that overlay, as a finish and a cancel did.
+    func testTheEndOfARunLeavesTheOverlayOfTheItemThePersonMovedTo() async throws {
+        let made = try ClassifierRouteFixtures.makeProject(in: root)
+        let launch = ClassifierCLIRouteLaunch(
+            tool: .taxTriage,
+            arguments: ["taxtriage", "run", "--format", "json"],
+            title: "TaxTriage run end",
+            firstDetail: "Starting TaxTriage...",
+            sampleIDs: ["sample"],
+            extractsReads: false
+        )
+        let ready = root.appendingPathComponent("ready-\(UUID().uuidString)")
+        let released = root.appendingPathComponent("released-\(UUID().uuidString)")
+        let cli = try standInCLI(
+            trap: "/bin/cat \"$LAST\"; exit 125",
+            body: """
+            /usr/bin/touch '\(ready.path)'
+            while [ ! -f '\(released.path)' ]; do /bin/sleep 0.05; done
+            /bin/cat "$LAST"; exit 64
+            """,
+            files: ["LAST": [#"{"error":"TaxTriage failed.","event":"failed","schemaVersion":2}"#]]
+        )
+        let (split, window) = makeSplit()
+        defer { close(window) }
+        let viewer: ViewerViewController = split.viewerController
+        split.beginDisplayRequest(identity: split.contentSelectionIdentity(url: made.inputs[0], kind: "fastqBundle"))
+        let delegate = makeAppDelegateWithTemporaryState()
+
+        let existing = Set(OperationCenter.shared.items.map(\.id))
+        delegate.runClassifierThroughCLI(
+            launch,
+            viewerController: viewer,
+            routeContext: OperationRouteContext(projectURL: made.project, windowStateScopeID: nil),
+            cliURLOverride: cli
+        )
+        let row = try XCTUnwrap(OperationCenter.shared.items.first { !existing.contains($0.id) })
+        rowIDs.append(row.id)
+        let running = await waitUntil(timeout: .seconds(30)) { FileManager.default.fileExists(atPath: ready.path) }
+        XCTAssertTrue(running, "the stand-in command never started")
+
+        // The person selects a reference, and the reference's own load puts up its overlay.
+        split.beginDisplayRequest(
+            identity: split.contentSelectionIdentity(
+                url: made.project.appendingPathComponent("Reference.lungfishref"),
+                kind: "referenceBundle"
+            )
+        )
+        viewer.showProgress("Loading Reference")
+        FileManager.default.createFile(atPath: released.path, contents: nil)
+
+        let ended = await waitUntil(timeout: .seconds(30)) { self.item(row.id).map { !$0.state.isActive } ?? true }
+        XCTAssertTrue(ended, "the run never ended")
+        XCTAssertFalse(viewer.progressOverlay.isHidden, "the end of a run that started on its input hid the reference's overlay")
+        XCTAssertEqual(viewer.progressOverlay.message, "Loading Reference")
+    }
+
     // MARK: - Helpers
 
     /// A shell script in place of `lungfish-cli`. `files` are written beside it and named in the script by their keys
