@@ -122,6 +122,9 @@ public struct FastpPairedRunOutcome: Sendable {
     /// The adapters a single-read run, or the unpaired step of a mixed run, named in place of fastp's guess, nil when
     /// the caller named its own or the run had no unpaired reads (ruling BIO-PROBES-E).
     public let singleReadAdapters: FastpPairedRunner.SingleReadAdapters?
+    /// The adapters fastp's report names for the pairs of a mixed run, as fastp wrote them, each nil when the report
+    /// holds no such key. Nil for a run that is not mixed (FASTP-MIXED-RECORD-PAIR-ADAPTER-MISSING).
+    public let pairedReadAdapters: (read1: String?, read2: String?)?
 }
 
 /// A fastp run that did not finish, with the message the caller shows.
@@ -328,7 +331,8 @@ public enum FastpPairedRunner {
             return FastpPairedRunOutcome(
                 plan: plan, result: result, nativeArguments: args, stepID: stepID,
                 stepInputs: nil,
-                stepOutputs: nil, extraSteps: [], stagedPairOrder: nil, singleReadAdapters: adapters
+                stepOutputs: nil, extraSteps: [], stagedPairOrder: nil, singleReadAdapters: adapters,
+                pairedReadAdapters: nil
             )
         }
 
@@ -400,18 +404,23 @@ public enum FastpPairedRunner {
         // fastp on the pairs: both mates kept or dropped together.
         let out1 = scratch.appendingPathComponent("out_R1.fastq")
         let out2 = scratch.appendingPathComponent("out_R2.fastq")
+        // A mixed file's record keeps the adapters fastp found for the pairs beside those named for the unpaired reads,
+        // so its pair run writes fastp's report where it can be read before the scratch folder goes
+        // (FASTP-MIXED-RECORD-PAIR-ADAPTER-MISSING).
+        let pairReport = expectedCounts.unpaired > 0 ? scratch.appendingPathComponent("fastp-pairs.json") : nil
         let pairedArgs = fastpArguments(
             inputPath: fastpR1.path,
             mateInputPath: fastpR2.path,
             outputPath: out1.path,
             mateOutputPath: out2.path,
-            options: options,
+            options: pairReport.map { FastpTrimOptions.options(options, writingJSONReportTo: $0.path) } ?? options,
             detectPairedAdapters: detectPairedAdapters
         )
         let pairedResult = try await execute(.fastp, pairedArgs)
         guard pairedResult.isSuccess else {
             throw FastpPairedRunError("\(failureLabel) failed on the mate pairs: \(pairedResult.stderr)")
         }
+        let pairedReadAdapters = pairReport.map(Self.adapters(inReport:))
         let stepInputs = [fastpR1, fastpR2].map { ProvenanceRecorder.fileRecord(url: $0, format: .fastq, role: .input) }
         let stepOutputs = [out1, out2].map { ProvenanceRecorder.fileRecord(url: $0, format: .fastq, role: .output) }
 
@@ -531,8 +540,17 @@ public enum FastpPairedRunner {
             stepOutputs: stepOutputs,
             extraSteps: extraSteps,
             stagedPairOrder: stagedPairOrder,
-            singleReadAdapters: unpairedAdapters
+            singleReadAdapters: unpairedAdapters,
+            pairedReadAdapters: pairedReadAdapters
         )
+    }
+
+    /// The two adapter keys of the fastp JSON report at `url` (`adapter_cutting.read1_adapter_sequence` and
+    /// `read2_adapter_sequence`), as fastp wrote them, each nil when the report or the key is absent.
+    static func adapters(inReport url: URL) -> (read1: String?, read2: String?) {
+        let report = (try? Data(contentsOf: url)).flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
+        let cutting = report?["adapter_cutting"] as? [String: Any]
+        return (cutting?["read1_adapter_sequence"] as? String, cutting?["read2_adapter_sequence"] as? String)
     }
 
     /// Whether a file is at `path` and its size or modification date differs from `earlier`.

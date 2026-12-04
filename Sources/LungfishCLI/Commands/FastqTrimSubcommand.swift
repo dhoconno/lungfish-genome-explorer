@@ -174,6 +174,13 @@ struct FastqTrimSubcommand: AsyncParsableCommand {
                 "fastpLayoutPlan": outcome.plan.provenanceValue,
                 "stagedPairOrder": outcome.stagedPairOrder?.provenanceValue ?? .null,
                 "singleReadAdapters": outcome.singleReadAdapters?.provenanceValue ?? .null,
+                // The adapters fastp's report names for the pairs of a mixed run (FASTP-MIXED-RECORD-PAIR-ADAPTER-MISSING).
+                "pairedReadAdapters": outcome.pairedReadAdapters.map { adapters in
+                    ParameterValue.dictionary([
+                        "read1": adapters.read1.map(ParameterValue.string) ?? .null,
+                        "read2": adapters.read2.map(ParameterValue.string) ?? .null,
+                    ])
+                } ?? .null,
                 "force": .boolean(output.force),
                 "compress": .boolean(output.compress)
             ],
@@ -189,6 +196,7 @@ struct FastqTrimSubcommand: AsyncParsableCommand {
                 "fastpLayoutPlan": FastpReadLayoutPlan.singleEnd.provenanceValue,
                 "stagedPairOrder": .null,
                 "singleReadAdapters": .null,
+                "pairedReadAdapters": .null,
                 "force": .boolean(false),
                 "compress": .boolean(false)
             ],

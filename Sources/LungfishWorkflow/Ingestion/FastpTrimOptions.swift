@@ -111,6 +111,19 @@ public enum FastpTrimOptions {
         return args + extraArguments
     }
 
+    /// `options` with fastp's JSON report written to `path` in place of /dev/null, for a run whose report the caller
+    /// reads (the pair run of a mixed file, FASTP-MIXED-RECORD-PAIR-ADAPTER-MISSING). Options that send no report to
+    /// /dev/null get `--json path` added.
+    public static func options(_ options: [String], writingJSONReportTo path: String) -> [String] {
+        var options = options
+        if let flag = options.indices.dropLast().first(where: { options[$0] == "--json" && options[$0 + 1] == "/dev/null" }) {
+            options[flag + 1] = path
+        } else {
+            options += ["--json", path]
+        }
+        return options
+    }
+
     /// Quality and length filtering stay off (a trim changes bases, never
     /// drops reads by its own rules) and the reports go nowhere.
     private static let reportSuppression = [
