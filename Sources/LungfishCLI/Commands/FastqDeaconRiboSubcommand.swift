@@ -519,13 +519,13 @@ extension FastqDeaconRiboSubcommand {
     /// Refuses a run that would replace a file an earlier run made in the folder. The outputs are named after the dataset,
     /// so a second dataset of one name takes the first one's file name, and its run used to replace that file with no
     /// words (STEM-REFUSAL-WORDS). The words are those of the `fastq demultiplex` refusal without its flag, since this
-    /// command has no flag that deletes a folder.
+    /// command has no flag that deletes a folder. It exits 3, as a refusal does (ADDING-AN-OPERATION.md:185).
     static func refuseExistingOutputs(_ plan: DeaconRiboOutputPlan) throws {
         let held = plan.retainedOutputURLs.filter { FileManager.default.fileExists(atPath: $0.path) }
         guard let first = held.first else { return }
-        throw ValidationError(OutputOptions.folderHoldsWords(
+        throw CLIError.validationFailed(errors: [OutputOptions.folderHoldsWords(
             first.deletingLastPathComponent().path, items: held.map(\.lastPathComponent), replaceFlag: nil
-        ))
+        )])
     }
 }
 
