@@ -154,9 +154,9 @@ public final class ClassifierResultActions: NSObject {
     /// search again from the hits its record kept (BLAST-JUDGE-SAVED-HITS).
     public var installedTaxonomyDirectory: (@Sendable () async -> URL?)?
     /// What the pane says under a search it judged again. The record is not changed, so a table export still reads it as saved.
-    public static let judgedAgainWords = "Judged again with NCBI Taxonomy, from the top 5 hits each read kept when this search was saved. "
-        + "A record tied below the fifth hit is not seen. The saved file still reads Not judged. "
-        + "Run Verify with BLAST… again to judge every hit."
+    public static let judgedAgainWords = "Judged again with NCBI Taxonomy from the top 5 hits each read kept when this search was saved. "
+        + "A record tied below the fifth hit, or one that names this species only in a later title, is not seen. "
+        + "The saved file still reads Not judged. Run Verify with BLAST… again to judge every hit."
     private var selectedBlastRow: BlastSavedSearchRow?
     /// The row the pane is about: the row picked, or the row a person's run was named for until the selection moves.
     /// A search's words and verdict reach the pane only on this row.
