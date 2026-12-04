@@ -103,11 +103,13 @@ extension GenBankWriter {
     /// The location the reader read, when the reader's own parse of it gives `annotation`'s ranges, the strand of
     /// each range and the feature strand, else `rebuilt`. A range with no strand of its own, as a bundle's annotation
     /// database reloads it, has the feature strand (GENBANK-EXPORT-DROPS-PARTIAL-MARKS). The phase is not compared,
-    /// since the reader sets it from `/codon_start` and not from the location.
-    static func featureLocation(of annotation: SequenceAnnotation, rebuilt: String) -> String {
+    /// since the reader sets it from `/codon_start` and not from the location. `circularLength` is the record's length
+    /// when the record is circular, so a span or a site across the origin (`16..5`, `20^1`) parses as the reader read
+    /// it and prints as read, not as the rebuilt join (GENBANK-EXPORT-CIRCULAR-SITE-AS-JOIN).
+    static func featureLocation(of annotation: SequenceAnnotation, rebuilt: String, circularLength: Int? = nil) -> String {
         guard let raw = annotation.qualifier(GenBankReader.rawLocationQualifierKey)?
                 .trimmingCharacters(in: .whitespaces),
-              let parsed = try? GenBankReader.parseLocation(raw, lineNumber: 0),
+              let parsed = try? GenBankReader.parseLocation(raw, lineNumber: 0, circularLength: circularLength),
               parsed.1 == annotation.strand,
               parsed.0.count == annotation.intervals.count,
               zip(parsed.0, annotation.intervals).allSatisfy({ read, held in
@@ -115,6 +117,12 @@ extension GenBankWriter {
               })
         else { return rebuilt }
         return raw
+    }
+
+    /// The length `featureLocation(of:rebuilt:circularLength:)` parses with: the record's length when its LOCUS line
+    /// says circular, as `GenBankReader` reads it, else nil.
+    static func circularLength(of locus: LocusInfo) -> Int? {
+        locus.topology == .circular ? locus.length : nil
     }
 }
 

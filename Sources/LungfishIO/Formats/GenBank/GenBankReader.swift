@@ -1404,7 +1404,7 @@ public final class GenBankWriter: Sendable {
         if !record.annotations.isEmpty {
             lines.append("FEATURES             Location/Qualifiers")
             for annotation in record.annotations {
-                lines.append(contentsOf: formatFeature(annotation))
+                lines.append(contentsOf: formatFeature(annotation, circularLength: Self.circularLength(of: record.locus)))
             }
         }
 
@@ -1468,12 +1468,12 @@ public final class GenBankWriter: Sendable {
         return line
     }
 
-    private func formatFeature(_ annotation: SequenceAnnotation) -> [String] {
+    private func formatFeature(_ annotation: SequenceAnnotation, circularLength: Int?) -> [String] {
         var lines: [String] = []
         // Feature key and location. A key longer than the 15 character column prints whole, which padding would cut.
         let feature = Self.featureLine(of: annotation)
         let featureType = feature.key
-        let location = Self.featureLocation(of: annotation, rebuilt: formatLocation(annotation))
+        let location = Self.featureLocation(of: annotation, rebuilt: formatLocation(annotation), circularLength: circularLength)
         let paddedType = featureType.count < 15 ? featureType.padding(toLength: 15, withPad: " ", startingAt: 0) : featureType
         lines.append("     \(paddedType) \(location)")
 
