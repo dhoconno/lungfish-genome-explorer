@@ -156,24 +156,28 @@ extension BatchTableView {
             report.sortRestored = true
         }
 
-        if !memory.columnFilters.activeFilters.isEmpty || !memory.filterText.isEmpty {
-            if dataChanged {
+        if dataChanged {
+            if !memory.columnFilters.activeFilters.isEmpty || !memory.filterText.isEmpty {
                 report.filtersDropped = true
-            } else {
-                let knownColumns = Set(tableView.tableColumns.map { $0.identifier.rawValue })
-                var usable = memory.columnFilters
-                usable.filters.removeAll { filter in
-                    let identifier = NSUserInterfaceItemIdentifier(filter.columnId)
-                    return !knownColumns.contains(filter.columnId)
-                        && !MetadataColumnController.isMetadataColumn(identifier)
-                }
-                if usable.filters.count < memory.columnFilters.filters.count {
-                    report.filtersDropped = true
-                }
+            }
+        } else {
+            let knownColumns = Set(tableView.tableColumns.map { $0.identifier.rawValue })
+            var usable = memory.columnFilters
+            usable.filters.removeAll { filter in
+                let identifier = NSUserInterfaceItemIdentifier(filter.columnId)
+                return !knownColumns.contains(filter.columnId)
+                    && !MetadataColumnController.isMetadataColumn(identifier)
+            }
+            if usable.filters.count < memory.columnFilters.filters.count {
+                report.filtersDropped = true
+            }
+            // A kept view with no search and no filter, such as the start Reset View hands back, clears the person's.
+            // A table that already holds the kept filters runs no filter pass (RESET-VIEW-LEAVES-LIST-SEARCH).
+            if columnFilterSet != usable || currentFilterText != memory.filterText {
                 columnFilterSet = usable
                 setFilterText(memory.filterText)
-                report.filtersRestored = !usable.activeFilters.isEmpty || !memory.filterText.isEmpty
             }
+            report.filtersRestored = !usable.activeFilters.isEmpty || !memory.filterText.isEmpty
         }
 
         report.selectionTooLarge = memory.selectionTooLarge
