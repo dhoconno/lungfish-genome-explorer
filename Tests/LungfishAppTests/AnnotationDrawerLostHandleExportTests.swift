@@ -32,25 +32,32 @@ enum AnnotationDrawerExportHarness {
         return AnnotationDatabase.LeftOutWords.message("Exported \(rows) to \(fileName)", leftOut: leftOut, notIn: "table")
     }
 
-    /// Begins the annotations export of `drawer` for two rows, written to `genes.tsv` in `folder`, and returns the id and
-    /// the detail of its Operations row once the row has completed.
-    static func export(
-        from drawer: AnnotationTableDrawerView, in folder: URL, tab: AnnotationTableExport.Tab = .annotations
-    ) async throws -> (id: UUID, detail: String) {
-        let output = folder.appendingPathComponent("genes.tsv")
-        let invocation = AnnotationTableExport.invocation(
+    /// The invocation of an annotations export of two rows to `genes.tsv` in `folder`.
+    static func invocation(in folder: URL, tab: AnnotationTableExport.Tab = .annotations) -> ViewerExportInvocation {
+        AnnotationTableExport.invocation(
             bundleURL: folder.appendingPathComponent("Reference.lungfishref", isDirectory: true),
             tab: tab,
             format: .tsv,
             selectionURL: folder.appendingPathComponent(".lungfish-export-inputs/one/selection.json"),
-            outputURL: output,
+            outputURL: folder.appendingPathComponent("genes.tsv"),
             force: true
         )
+    }
+
+    /// Begins the annotations export of `drawer` for two rows, written to `genes.tsv` in `folder`, and returns the id and
+    /// the detail of its Operations row once the row has completed. `openTracks` checks the tracks the index opened, and
+    /// the row begins once that check, off the main actor, has ended (ANNOTATION-EXPORT-TRACK-READ-MAIN-ACTOR).
+    static func export(
+        from drawer: AnnotationTableDrawerView, in folder: URL, tab: AnnotationTableExport.Tab = .annotations,
+        openTracks: @escaping AnnotationQueryContext.TrackOpener = AnnotationQueryContext.openTracksOfReader
+    ) async throws -> (id: UUID, detail: String) {
+        let output = folder.appendingPathComponent("genes.tsv")
         let before = Set(OperationCenter.shared.items.map(\.id))
-        drawer.startAnnotationTableExport(
-            invocation: invocation, rowCount: 2,
-            runner: CLIViewerExportRunner(cliURLOverride: try standInLeaf(in: folder, writing: output))
+        let runner = CLIViewerExportRunner(cliURLOverride: try standInLeaf(in: folder, writing: output))
+        let check = drawer.startAnnotationTableExport(
+            invocation: invocation(in: folder, tab: tab), rowCount: 2, runner: runner, openTracks: openTracks
         )
+        await check?.value
         let id = try XCTUnwrap(
             OperationCenter.shared.items.first { !before.contains($0.id) }?.id, "the export began no Operations row"
         )
@@ -72,6 +79,22 @@ enum AnnotationDrawerExportHarness {
         """.utf8).write(to: script)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
         return script
+    }
+}
+
+/// A stand-in for the reader's opener. It records whether each call ran on the main thread, then opens the tracks with
+/// the real reader, so the words still name a track whose file is gone.
+final class RecordingTrackOpener: @unchecked Sendable {
+    private let lock = NSLock()
+    private var onMainThread: [Bool] = []
+
+    /// For each call, in order, whether it ran on the main thread.
+    var calls: [Bool] { lock.withLock { onMainThread } }
+
+    func open(_ listed: [AnnotationDatabase.ListedTrack]) -> AnnotationDatabase.BundleTracks {
+        let isMain = Thread.isMainThread
+        lock.withLock { onMainThread.append(isMain) }
+        return AnnotationDatabase.openTracks(listed)
     }
 }
 
@@ -140,5 +163,64 @@ final class AnnotationDrawerLostHandleExportTests: XCTestCase {
             detail, AnnotationDrawerExportHarness.words(leftOut: named),
             "the track the index left out and the track lost since are each named, once"
         )
+    }
+
+    /// ANNOTATION-EXPORT-TRACK-READ-MAIN-ACTOR (SWIFT 2: no SQLite open on the main actor). The export's check of the
+    /// tracks the index opened opens their databases off the main thread, and the row's words name what the check found.
+    /// At the base the drawer ran `AnnotationDatabase.openTracks` on the main actor and took no stand-in opener.
+    func testTheExportOpensTheTrackDatabasesOffTheMainThread() async throws {
+        let index = try lostTrackIndex(named: "OffMain")
+        let drawer = AnnotationTableDrawerView(frame: NSRect(x: 0, y: 0, width: 455, height: 300))
+        drawer.searchIndex = index
+        let opener = RecordingTrackOpener()
+
+        let (id, detail) = try await AnnotationDrawerExportHarness.export(from: drawer, in: scratch, openTracks: opener.open)
+        defer { OperationCenter.shared.clearItem(id: id) }
+
+        XCTAssertEqual(opener.calls, [false], "the export opened the track databases once, off the main thread")
+        let lost = AnnotationDatabase.LeftOutTrack(id: "track-1", name: "Repeat Regions")
+        XCTAssertEqual(
+            detail, AnnotationDrawerExportHarness.words(leftOut: [lost]), "the export's words name the track the check found lost"
+        )
+    }
+
+    /// A second export while the check of the first runs is ignored: it begins no check and no row.
+    func testASecondExportWhileTheCheckRunsIsIgnored() async throws {
+        let index = try lostTrackIndex(named: "Twice")
+        let drawer = AnnotationTableDrawerView(frame: NSRect(x: 0, y: 0, width: 455, height: 300))
+        drawer.searchIndex = index
+        let opener = RecordingTrackOpener()
+        let leaf = try AnnotationDrawerExportHarness.standInLeaf(in: scratch, writing: scratch.appendingPathComponent("genes.tsv"))
+        let runner = CLIViewerExportRunner(cliURLOverride: leaf)
+        let invocation = AnnotationDrawerExportHarness.invocation(in: scratch)
+        let before = Set(OperationCenter.shared.items.map(\.id))
+
+        let first = drawer.startAnnotationTableExport(invocation: invocation, rowCount: 2, runner: runner, openTracks: opener.open)
+        let second = drawer.startAnnotationTableExport(invocation: invocation, rowCount: 2, runner: runner, openTracks: opener.open)
+        XCTAssertNotNil(first, "the first export begins its check")
+        XCTAssertNil(second, "a second export while the check runs is ignored")
+        await first?.value
+
+        let begun = OperationCenter.shared.items.filter { !before.contains($0.id) }.map(\.id)
+        defer { begun.forEach { OperationCenter.shared.clearItem(id: $0) } }
+        XCTAssertEqual(begun.count, 1, "one export row began")
+        XCTAssertEqual(opener.calls, [false], "one check ran, off the main thread")
+        let settled = await waitUntil(budget: AnnotationDrawerExportHarness.budget) {
+            begun.allSatisfy { id in OperationCenter.shared.items.first { $0.id == id }?.state == .completed }
+        }
+        XCTAssertTrue(settled, "the export's Operations row did not complete")
+    }
+
+    /// Both databases open with the index, and the second goes after that.
+    private func lostTrackIndex(named name: String) throws -> AnnotationSearchIndex {
+        let bundle = try AnnotationDrawerBundleFixture.makeBundle(
+            in: scratch, named: name, trackNames: ["Genes", "Repeat Regions"], openedCount: 2
+        )
+        let reference = ReferenceBundle(url: bundle, manifest: try BundleManifest.load(from: bundle))
+        let index = AnnotationSearchIndex()
+        index.buildIndex(bundle: reference, chromosomes: [])
+        XCTAssertEqual(index.leftOutAnnotationTracks, [], "Precondition: both databases opened with the index.")
+        try FileManager.default.removeItem(at: bundle.appendingPathComponent("annotations/track-1.db"))
+        return index
     }
 }
