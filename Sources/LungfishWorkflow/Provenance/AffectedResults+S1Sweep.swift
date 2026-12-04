@@ -292,6 +292,9 @@ extension AffectedResults {
         if root == RecordName.fastqDemultiplex, aPlanRowsSecondIndexIsAnotherRowsFirst(envelope, recordFolder: recordFolder) {
             kinds.insert(.fastqDemultiplexPlanStaleThreePrimeCell)
         }
+        if root == RecordName.fastqDemultiplex, searchedAnONTKitAtTheOverlapOf3(envelope, recordFolder: recordFolder) {
+            kinds.insert(.fastqDemultiplexONTOverlapThree)
+        }
         return kinds
     }
 

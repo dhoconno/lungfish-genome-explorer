@@ -357,7 +357,39 @@ extension AffectedResults {
                 + "files.",
             fixCommit: "ded90dc22"
         ),
+        // Lane AFF7 row D, lane W3C-2 row 1 (ruling BIO-D Q6, kind narrowed and words from review W3C-2). From 4de448dfa (354)
+        // `fastq demultiplex` with no `--overlap` searched every kit at 3, until lane W3C-2's 8df5d5e77 moved ONT kits other
+        // than Fluidigm Access Array to the platform's overlap. The `overlap` option names the overlap that ran
+        // (``searchedAnONTKitAtTheOverlapOf3(_:recordFolder:)``).
+        AffectedResultRow(
+            backlogID: "DEMUX-CLI-OVERLAP-DEFAULT-VS-DIALOG", kinds: [.fastqDemultiplexONTOverlapThree], firstBuild: 354,
+            lastBuild: 15288,
+            sentence: "If this run used an ONT kit and did not set Min Overlap, the version that ran it searched barcodes at an "
+                + "overlap of 3 bases, so reads with a chance 3-base match could be put in a sample, most often into the kit's "
+                + "first barcode.",
+            whatToDo: "If so, run Demultiplex Barcodes again with this version, which searches at the kit's own overlap, and redo "
+                + "what was made from its sample files.",
+            fixCommit: "8df5d5e77"
+        ),
     ]
+
+    /// Whether a `lungfish fastq demultiplex` record is a Cutadapt run that no plan started, of an ONT kit other than Fluidigm
+    /// Access Array, at the overlap of 3 with no `--overlap` in its command, which this version searches at the platform's
+    /// overlap (DEMUX-CLI-OVERLAP-DEFAULT-VS-DIALOG, review W3C-2 SF2). Older commands left out `--overlap 3`, so a command
+    /// that holds `--overlap` set it. A plan passes its own overlap. It reads a definition with `recordFolder`.
+    static func searchedAnONTKitAtTheOverlapOf3(_ envelope: ProvenanceEnvelope, recordFolder: URL? = nil) -> Bool {
+        let options = envelope.options.explicit
+        if case .string(let engine)? = options["engine"], engine != "cutadapt" { return false }
+        if let overlap = options["overlap"], overlap != .integer(3) { return false }
+        guard !aDemuxPlanStartedTheRun(envelope),
+              !envelope.argv.contains(where: { $0 == "--overlap" || $0.hasPrefix("--overlap=") }) else { return false }
+        let builtIn = ["resolvedKit", "kit"].lazy.compactMap { key -> BarcodeKitDefinition? in
+            guard case .string(let id)? = options[key] else { return nil }
+            return BarcodeKitRegistry.kit(byID: id)
+        }.first
+        guard let kit = builtIn ?? recordedCustomKit(options, recordFolder: recordFolder) else { return false }
+        return kit.platform == .oxfordNanopore && kit.kitType != .fluidigmAccessArray
+    }
 
     /// Whether a run that Demultiplex… of the Demux tab started, with any engine but Exact Bare Barcode, read a definition in
     /// which one row's second index is another row's first index (DEMUX-NO-I5-STALE-3PRIME-CELL-OTHER-FIRST-INDEX, review
