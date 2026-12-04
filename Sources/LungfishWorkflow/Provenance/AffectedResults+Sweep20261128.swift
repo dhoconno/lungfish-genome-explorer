@@ -171,12 +171,14 @@ extension AffectedResults {
         // Lane AFF3, review W8-1 rows 1 to 4 (ruling 4.2) in one row: DEMUX-FIT-IUPAC-LETTERS (54d367b49),
         // DEMUX-FLOOR-NULL-HOLDS-SET-ASIDE-READS (5cfb2f6f4), DEMUX-PAIRED-AMBIGUOUS-COUNT (8d77b4792) and
         // DEMUX-OFFSET-AHEAD-AT-A-ZERO-END (c579cd0a9). The check (3cc65e2c4) first shipped in Preview 2026.11.13 (13924).
-        // Stable 2026.11.14 (13927), a patch of 2026.11.7, lacks it, and ``patchBuilds`` reads it so.
+        // Stable 2026.11.14 (13927), a patch of 2026.11.7, lacks it, and ``patchBuilds`` reads it so. A single-index run at
+        // Both Ends writes linked lines, which the zero-end case reached too (c579cd0a9), so the words name both.
         AffectedResultRow(
             backlogID: "DEMUX-CHECK-PLACED-READS", kinds: [.fastqDemultiplexPlacedReadsCheck], firstBuild: 13924,
             lastBuild: 15288,
             sentence: "If this run's Custom Definition has barcodes with letters such as R or Y, or the run searched dual "
-                + "indexes with one Distance at 0, or it set aside reads that fit two barcodes equally, the version that ran "
+                + "indexes, or single indexes at Both Ends, with one Distance at 0, or it set aside reads that fit two "
+                + "barcodes equally, the version that ran "
                 + "it could put reads in the wrong sample or in Unassigned, take a real sample for chance matches, or "
                 + "overcount the reads of paired input it sent to Unassigned.",
             whatToDo: "If so, run Demultiplex Barcodes again with this version and redo what was made from its sample "
@@ -728,7 +730,7 @@ extension AffectedResults {
 
     /// Whether a `lungfish fastq demultiplex` record is a Cutadapt run that the check of placed reads read, which alone
     /// records `ambiguousReads` (`FastqCommand.swift:512`), in a case review W8-1 found wrong (ruling 4.2): a definition
-    /// whose barcodes hold an IUPAC letter other than N, or that cannot be read; dual lines (no `ambiguousReadsEnds`) with
+    /// whose barcodes hold an IUPAC letter other than N, or that cannot be read; dual or linked lines (no `ambiguousReadsEnds`) with
     /// one Distance at 0 and the other above; or reads set aside from paired input (`mateCalls`) or from 5' lines, whose
     /// floor measured them. Exact Bare Barcode, Read Names and the Fluidigm kit never reach the check. It reads the
     /// definition with `recordFolder` (``recordedCustomKit(_:recordFolder:)``).
