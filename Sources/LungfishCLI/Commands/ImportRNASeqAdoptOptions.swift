@@ -93,6 +93,14 @@ extension ImportCommand.RNASeqSubcommand {
         let startedAt = Date()
         let dryRun = adoptOptions.dryRun
         let genomes = self.genomes
+        // A note, such as where the per-sample UMI report is, is an info line and never a warning: an info log event with
+        // events on, and a plain line with events off that --quiet drops (RNASEQ-UMI-REPORT-NOTE-AS-WARNING).
+        let infoEvents = CLIEventEmitter(enabled: eventsOn) { printEventLine($0) }
+        let quiet = globalOptions.quiet
+        let note: @Sendable (String) -> Void = { line in
+            infoEvents.emitLog(.info, line)
+            if !eventsOn, !quiet { printHumanLine(line, eventsOn: false) }
+        }
         let outcome = await ImportCancellation.run { () async throws -> String in
             emitter.emitProgress(0.1, message: "Checking \(folder.lastPathComponent)...")
             if dryRun {
@@ -102,7 +110,7 @@ extension ImportCommand.RNASeqSubcommand {
             }
             return try ExecutorRunAdoption.adoptCounts(
                 resultFolder: folder, projectDirectory: projectURL, name: trimmedName, storageRoot: storageRoot, eventsOn: eventsOn, genomes: genomes,
-                warn: { emitter.emitWarning($0) }
+                warn: { emitter.emitWarning($0) }, note: note
             ).path
         }
         switch outcome {

@@ -10,20 +10,22 @@ import LungfishIO
 extension ExecutorRunAdoption {
     /// Adopts a returned folder or batch as one RNA-seq result in the project's `Analyses/` and returns its folder.
     /// `storageRoot` nil reads the configured location. Every refusal comes before any file is written. `warn` takes each
-    /// warning the record keeps, such as reads that do not look unstranded, once the result is written.
+    /// warning the record keeps, such as reads that do not look unstranded, once the result is written. `note` takes each
+    /// line that is no warning, such as where the per-sample UMI report is (RNASEQ-UMI-REPORT-NOTE-AS-WARNING).
     package static func adoptCounts(
         resultFolder: URL, projectDirectory: URL, name: String, storageRoot: URL? = nil, eventsOn: Bool = false,
-        genomes: [String] = [], warn: (String) -> Void = { _ in }
+        genomes: [String] = [], warn: (String) -> Void = { _ in }, note: (String) -> Void = { _ in }
     ) throws -> URL {
         try adoptCounts(
             resultFolder: resultFolder, projectDirectory: projectDirectory, name: name, storageRoot: storageRoot,
-            eventsOn: eventsOn, genomes: genomes, policy: .release, provenanceWriter: ProvenanceWriter(), warn: warn
+            eventsOn: eventsOn, genomes: genomes, policy: .release, provenanceWriter: ProvenanceWriter(), warn: warn, note: note
         )
     }
 
     static func adoptCounts(
         resultFolder: URL, projectDirectory: URL, name: String, storageRoot: URL?, eventsOn: Bool = false, genomes: [String] = [],
-        policy: ExecutorAdoptPolicy, provenanceWriter: ProvenanceWriter, warn: (String) -> Void = { _ in }
+        policy: ExecutorAdoptPolicy, provenanceWriter: ProvenanceWriter, warn: (String) -> Void = { _ in },
+        note: (String) -> Void = { _ in }
     ) throws -> URL {
         let started = Date()
         let root = storageRoot ?? ManagedStorageConfigStore().currentLocation().rootURL
@@ -45,7 +47,7 @@ extension ExecutorRunAdoption {
             warn(ReferenceSetOwner.unrecordedUseWords(of: adoption.setURL, error: error))
         }
         adoption.warnings.forEach(warn)
-        writeUMIReport(adoption, into: resultFolder, warn: warn)
+        writeUMIReport(adoption, into: resultFolder, warn: warn, note: note)
         return resultURL
     }
 
@@ -53,14 +55,17 @@ extension ExecutorRunAdoption {
 
     /// A UMI adopt leaves the per-sample report of `UMIPlanReport`, one row a sample it adopted, in `folder`, the folder the
     /// person adopted from, whose `home` files the rows read (UMI-REPORT-NOT-IN-CLI). It comes after the result, so a
-    /// refused batch and `--dry-run` write none, and a failure of it leaves a true result and warns. `warn` says which file.
-    static func writeUMIReport(_ adoption: ExecutorCountsAdoption, into folder: URL, warn: (String) -> Void) {
+    /// refused batch and `--dry-run` write none, and a failure of it leaves a true result and warns. `note` says which file,
+    /// and `warn` says which file could not be written.
+    static func writeUMIReport(
+        _ adoption: ExecutorCountsAdoption, into folder: URL, warn: (String) -> Void, note: (String) -> Void = { _ in }
+    ) {
         guard adoption.samples[0].umiCounts != nil else { return }
         let url = folder.appendingPathComponent(umiReportName)
         do {
             let rows = try adoption.samples.map { try UMIPlanReport.row(sample: $0.name, result: $0.run.folder) }
             try DurableReplace.replace(Data(UMIPlanReport.tsv(rows).utf8), named: umiReportName, in: folder)
-            warn("The per-sample UMI report is in \(url.path).")
+            note("The per-sample UMI report is in \(url.path).")
         } catch {
             warn("The result was written, but Lungfish could not write the per-sample UMI report \(url.path) (\(error.localizedDescription)).")
         }

@@ -176,7 +176,7 @@ final class ExecutorRunAdoptionUMITests: XCTestCase {
         var said: [String] = []
         let first = try ExecutorRunAdoption.adoptCounts(
             resultFolder: sample, projectDirectory: project, name: "umi", storageRoot: storageRoot, policy: .release,
-            provenanceWriter: ProvenanceWriter(signingProvider: nil), warn: { said.append($0) })
+            provenanceWriter: ProvenanceWriter(signingProvider: nil), note: { said.append($0) })
         let expected = UMIPlanReport.tsv([try UMIPlanReport.row(sample: "S1", result: sample)])
         XCTAssertEqual(try String(contentsOf: table, encoding: .utf8), expected)
         XCTAssertEqual(said.count, 1, "\(said)")
