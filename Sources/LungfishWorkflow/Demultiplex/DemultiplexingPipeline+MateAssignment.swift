@@ -16,6 +16,13 @@ extension DemultiplexingPipeline {
         return listedID
     }
 
+    /// The words of the mate pass's check that it wrote as many records as the input holds. No input reaches the check, so
+    /// a test reads them here. They end with the step the pass's two other failures give (DEMUX-MATE-PASS-COUNT-WORDS-NO-STEP).
+    static func matePassCountMismatchWords(written: Int, inputRecords: Int) -> String {
+        "placing mates wrote \(written) records where the input holds \(inputRecords). "
+            + "Run it again, and if it stops the same way, check that the input file is complete and that no other program is writing it."
+    }
+
     /// How the records of a run's input are laid out for the mate rule.
     ///
     /// FASTA records are single, and so are the reads of a long-read kit,
@@ -206,7 +213,7 @@ struct DemultiplexMatePass {
         }
         guard written == inputRecords else {
             throw DemultiplexError.outputParsingFailed(
-                "placing mates wrote \(written) records where the input holds \(inputRecords)"
+                DemultiplexingPipeline.matePassCountMismatchWords(written: written, inputRecords: inputRecords)
             )
         }
 
