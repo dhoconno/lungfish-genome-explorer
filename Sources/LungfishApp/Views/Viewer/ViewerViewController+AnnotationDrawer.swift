@@ -456,9 +456,15 @@ extension ViewerViewController: AnnotationTableDrawerDelegate {
         }
     }
 
-    /// The words under the title of the delete alert for the rows `names` lists.
+    /// The words under the title of the delete alert for the rows `names` lists. One row is named, as the viewer's own
+    /// alert names its annotation, and several rows, or one with no name, are counted.
     static func deleteAnnotationsDetail(names: [String]) -> String {
-        let what = names.count == 1 ? "1 annotation" : "\(names.count) annotations"
+        let what: String
+        if names.count == 1, !names[0].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            what = "\"\(names[0])\""
+        } else {
+            what = names.count == 1 ? "1 annotation" : "\(names.count) annotations"
+        }
         return "This will permanently remove \(what) from the reference bundle. Empty annotation tracks will also be removed."
     }
 
