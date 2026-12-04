@@ -52,10 +52,10 @@ In the table, `c` marks a part on the minus strand, so `c2..5` is 2..5 on the mi
 
 Flanks, the header and the topology follow the same reading order.
 
-- **Flanks.** The 5' flank is the bases before the 5' end of the first part, on that part's strand. The 3' flank is the bases after the 3' end of the last part, on its strand. On a linear record a flank stops at the record's end, as today. On a circular record a flank runs across the origin and stops where it would reach the feature's own span. A flank shortened either way is named in the header.
+- **Flanks.** The 5' flank is the bases before the 5' end of the feature, on its strand. The 3' flank is the bases after its 3' end, on its strand. A feature whose parts lie on both strands has no single upstream or downstream side, so extraction with either flank above 0 refuses it with the words "This feature's parts are on both strands, so it has no single upstream or downstream side for a flank. Set both flanks to 0 to extract its parts, or extract each part with its own flanks." With both flanks 0 it extracts its parts as before. On a linear record a flank stops at the record's end, as today. On a circular record a flank runs across the origin and stops where it would reach the feature's own span. A flank shortened either way is named in the header.
 - The header of a span across the origin names its two pieces. X1-2 settles the header words with its UX review.
 - The extraction call learns the record's topology from the CLI and app callers (the LOCUS line, or the bundle's sequence record). A record of unknown topology, such as a FASTA file, is linear.
-- Not built in X1-2, each its own row: the refusal of a feature with no single span (it gives today's box), the header naming a shortened flank, a mixed-strand feature's flanks on each part's strand, and the topology on routes other than Copy as FASTA.
+- Not built in X1-2, each its own row: the refusal of a feature with no single span (it gives today's box), the header naming a shortened flank, and the topology on routes other than Copy as FASTA. A mixed-strand feature's flanks are not read on each part's strand. Row EXTRACT-MIXED-STRAND-FLANKS-PLUS refuses them instead, as Flanks says.
 
 One test of lane STR moves as predicted. `SequenceExtractorStrandLabelTests.testAJoinedMinusFeatureAcrossTheOriginNotTurnedKeepsItsStoredOrder` builds c16..20, c1..5 in code with no location text, which the rule above reads as reading order. X1-2 gives that fixture the text `complement(join(16..20,1..5))`, and its expected bases stay.
 

@@ -155,6 +155,14 @@ public enum ExtractionError: Error, LocalizedError {
     case emptyRegion
     case sequenceNotAvailable(String)
     case chromosomeLengthUnknown(String)
+    /// A flank was asked for on a feature whose parts lie on both strands (EXTRACT-MIXED-STRAND-FLANKS-PLUS).
+    case mixedStrandFlanks
+
+    /// Why a mixed-strand feature takes no flank, and what to do, which the app shows as two parts of one alert.
+    public static let mixedStrandFlanksReason =
+        "This feature's parts are on both strands, so it has no single upstream or downstream side for a flank."
+    public static let mixedStrandFlanksNextStep =
+        "Set both flanks to 0 to extract its parts, or extract each part with its own flanks."
 
     public var errorDescription: String? {
         switch self {
@@ -164,6 +172,8 @@ public enum ExtractionError: Error, LocalizedError {
             return "Sequence not available: \(detail)"
         case .chromosomeLengthUnknown(let chrom):
             return "Chromosome length unknown for '\(chrom)'."
+        case .mixedStrandFlanks:
+            return Self.mixedStrandFlanksReason + " " + Self.mixedStrandFlanksNextStep
         }
     }
 }
@@ -326,6 +336,11 @@ public enum SequenceExtractor {
         // to its low part. Its end is lifted by the record's length, so the span still runs from start to end.
         if circular, let wrap = originCrossing(readingOrder, of: annotation) {
             (spanStart, spanEnd) = (wrap.start, wrap.end + chromosomeLength)
+        }
+        // Parts on both strands give no one upstream or downstream side, so a flank would be the wrong bases.
+        let partStrands = Set(readingOrder.map { $0.strand ?? annotation.strand })
+        if partStrands.isSuperset(of: [.forward, .reverse]), flank5Prime > 0 || flank3Prime > 0 {
+            throw ExtractionError.mixedStrandFlanks
         }
 
         // Flanks are specified in feature orientation (5' flank is

@@ -81,4 +81,20 @@ enum ExtractionRefusalReports {
             underlying: firstError
         )
     }
+
+    /// The extractor refused the feature with its own words, which stand as what happened, followed by what the person
+    /// can change in the extraction options. Nil for any other error, which keeps the general failure words.
+    static func extractorRefusal(step: String, error: any Error) -> FailureReport? {
+        switch error as? LungfishCore.ExtractionError {
+        case .mixedStrandFlanks?:
+            return FailureReport(
+                failedStep: step,
+                whatHappened: LungfishCore.ExtractionError.mixedStrandFlanksReason,
+                nextStep: LungfishCore.ExtractionError.mixedStrandFlanksNextStep,
+                underlying: error
+            )
+        default:
+            return nil
+        }
+    }
 }

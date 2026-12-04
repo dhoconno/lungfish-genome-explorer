@@ -4,6 +4,7 @@
 
 import XCTest
 @testable import LungfishApp
+import LungfishCore
 import LungfishKit
 
 /// The ten guard beeps of the extraction actions showed no words. Each refusal is now a `FailureReport`, checked here
@@ -49,6 +50,24 @@ final class ExtractionRefusalWordsTests: XCTestCase {
         XCTAssertTrue(report.whatHappened.contains("\"gene1\", \"gene2\", \"gene3\" and 1 more"), report.whatHappened)
         XCTAssertTrue(report.whatHappened.contains("4 selected annotations"), report.whatHappened)
         XCTAssertNotNil(report.details, "the first error stays behind Show Details")
+    }
+
+    /// EXTRACT-MIXED-STRAND-FLANKS-PLUS. The extractor's own refusal is what happened, and the next step names the
+    /// flanks to change. Any other error keeps the general failure words.
+    func testTheExtractorsOwnRefusalStandsAsWhatHappened() throws {
+        let flanks = try XCTUnwrap(ExtractionRefusalReports.extractorRefusal(
+            step: "Extract the sequence", error: LungfishCore.ExtractionError.mixedStrandFlanks
+        ))
+        XCTAssertEqual(flanks.title, "Could not extract the sequence")
+        XCTAssertEqual(
+            flanks.whatHappened,
+            "This feature's parts are on both strands, so it has no single upstream or downstream side for a flank."
+        )
+        XCTAssertEqual(flanks.nextStep, "Set both flanks to 0 to extract its parts, or extract each part with its own flanks.")
+        XCTAssertNil(ExtractionRefusalReports.extractorRefusal(step: "Extract the sequence", error: CocoaError(.fileReadUnknown)))
+        XCTAssertNil(ExtractionRefusalReports.extractorRefusal(
+            step: "Extract the sequence", error: LungfishCore.ExtractionError.sequenceNotAvailable("chr1:1-5")
+        ))
     }
 
     func testNoExtractionActionBeepsAnymore() throws {

@@ -261,6 +261,7 @@ extension SequenceViewerView {
     /// cut after it was indexed (`IndexedFASTAReader.regionBases`). `step` names the route that failed and starts
     /// with a verb, as `FailureReport.failedStep` asks, such as "Copy the annotation as FASTA".
     private func presentExtractionFailure(step: String, error: any Error) {
+        if let refusal = ExtractionRefusalReports.extractorRefusal(step: step, error: error) { return FailurePresenter.present(refusal, in: window) }
         let readFailed: Bool
         if case LungfishCore.ExtractionError.sequenceNotAvailable = error { readFailed = true } else { readFailed = false }
         FailurePresenter.present(
