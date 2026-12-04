@@ -145,13 +145,16 @@ final class SalmonIndexStageHold: Sendable {
         self.descriptor = Mutex(descriptor)
     }
 
-    static func make(in folder: URL, name: String) throws -> SalmonIndexStageHold {
+    /// `lock` takes the exclusive flock on a stage's descriptor and answers 0 when it holds it. A test passes one that fails.
+    static func make(
+        in folder: URL, name: String, lock: (Int32) -> Int32 = { flock($0, LOCK_EX | LOCK_NB) }
+    ) throws -> SalmonIndexStageHold {
         // A sweep of another build can take a stage between its mkdir and its flock, so a lost stage is made again.
         for _ in 0..<3 {
             let url = folder.appendingPathComponent(".\(name).creating-\(UUID().uuidString)", isDirectory: true)
             try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
             let descriptor = open(url.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
-            if descriptor >= 0, flock(descriptor, LOCK_EX | LOCK_NB) == 0 {
+            if descriptor >= 0, lock(descriptor) == 0 {
                 return SalmonIndexStageHold(url: url, descriptor: descriptor)
             }
             if descriptor >= 0 { close(descriptor) }
