@@ -277,11 +277,11 @@ extension AffectedResults {
         if root == RecordName.rnaSeqExport {
             kinds.formUnion(narrowerKindsOfAnRNASeqExport(envelope, recordFolder: recordFolder))
         }
-        // Lane AFF5: a reference bundle whose record names its own kind and that holds a BED track kept as one line. A bundle
-        // whose record names no kind takes this one from the Inspector (`ProvenanceInspectorViewModel+Affected.swift`).
-        if kind == .sequenceExtractionBundle || kind == .annotationTrackImport || kind == .geneiousReferenceImport,
-           let recordFolder, attachedABEDTrackStoredAsOneLine(recordFolder) {
-            kinds.insert(.annotationBEDTrackOneLine)
+        // Lane AFF5: a reference bundle names the kinds of a BED track kept as one line and of the app's sample metadata
+        // import beside the kind its record names, or the one of them the Inspector names (``referenceBundleKinds``).
+        if referenceBundleKinds.contains(kind) {
+            if let recordFolder, attachedABEDTrackStoredAsOneLine(recordFolder) { kinds.insert(.annotationBEDTrackOneLine) }
+            if madeTheAppsSampleMetadataImportAtAnAffectedBuild(envelope) { kinds.insert(.variantSampleMetadataImport) }
         }
         return kinds
     }

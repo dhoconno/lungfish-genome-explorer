@@ -289,7 +289,50 @@ extension AffectedResults {
             whatToDo: "Remove that track and attach the BED file again with this version, which keeps every feature.",
             fixCommit: "fed2e7ffe"
         ),
+        // Lane AFF5, ruling SV3 Q5. The app's sample metadata import counted a refused update as not updated and committed, so
+        // it could keep part of a file or none of it while the bundle's record listed it, until lane SV3's b8a3e8a85. A record
+        // cannot tell, so the kind is named wherever the app's import step is, read at that step's build
+        // (``madeTheAppsSampleMetadataImportAtAnAffectedBuild(_:)``). The first build is not measured, so it is nil.
+        AffectedResultRow(
+            backlogID: "VARIANT-METADATA-IMPORT-COMMIT-IGNORED", kinds: [.variantSampleMetadataImport], firstBuild: nil,
+            lastBuild: 15288,
+            sentence: "A sample metadata import made in the app by an earlier version could save part of the file or none of it "
+                + "while this record lists it as imported.",
+            whatToDo: "Check the imported columns in the Inspector's Samples section against the file, and import the file again "
+                + "if any value is missing.",
+            fixCommit: "b8a3e8a85"
+        ),
     ]
+
+    /// The kinds a reference bundle names in the Inspector (`ProvenanceInspectorViewModel+Affected.swift`, `.referenceBundle`).
+    /// Beside each, ``narrowerKinds(of:beside:recordFolder:)`` names the two kinds of lane AFF5 that the bundle holds.
+    static let referenceBundleKinds: Set<AffectedResultKind> = [
+        .sequenceExtractionBundle, .annotationTrackImport, .geneiousReferenceImport, .annotationBEDTrackOneLine,
+        .variantSampleMetadataImport,
+    ]
+
+    /// The words after the app's tool name in the argv of its sample metadata import, from the Inspector or the menu
+    /// (`VariantSampleMetadataImportService.swift:184-191`). The command line records `variants import-sample-metadata`.
+    static let appSampleMetadataImportWords = ["variant-sample-metadata", "import"]
+
+    /// Whether `envelope` holds a sample metadata import step the app made at a build VARIANT-METADATA-IMPORT-COMMIT-IGNORED
+    /// may hold. The step joins a standing record as its last step with the build of its own run
+    /// (`SampleMetadataImportRecordJoin.swift:68`), so that build is read, and a step whose build has no number names none. A
+    /// step with no build of its own, as on the import's own record, reads the record's builds (``builds(of:)``).
+    public static func madeTheAppsSampleMetadataImportAtAnAffectedBuild(_ envelope: ProvenanceEnvelope) -> Bool {
+        guard let row = rows.first(where: { $0.backlogID == "VARIANT-METADATA-IMPORT-COMMIT-IGNORED" }) else { return false }
+        return envelope.steps.contains { step in
+            guard Array(step.argv.dropFirst().prefix(2)) == appSampleMetadataImportWords else { return false }
+            let stepBuilds: ClosedRange<Int>?
+            if let own = step.runtimeIdentity?.appVersion {
+                stepBuilds = packagedBuild(in: own).map { $0...$0 }
+            } else {
+                stepBuilds = AffectedResults.builds(of: envelope)
+            }
+            guard let stepBuilds else { return false }
+            return row.mayHold(build: stepBuilds.lowerBound) && row.mayHold(build: stepBuilds.upperBound)
+        }
+    }
 
     /// Whether the reference bundle at `bundle` holds a track attached from a BED file, whose manifest `source` names a
     /// `.bed` file, with a carriage return in a text column of its database. A build up to 15288 read a file with CRLF or
