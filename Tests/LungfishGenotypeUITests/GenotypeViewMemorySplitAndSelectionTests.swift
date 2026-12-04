@@ -71,6 +71,58 @@ final class GenotypeViewMemorySplitAndSelectionTests: GenotypeResultViewportTest
         reopened.detachHostPresentationCallbacks()
     }
 
+    /// A side-by-side divider comes back too, where the viewer's default is a pane width and not a share.
+    func testASideBySideDividerComesBack() async throws {
+        let fixture = try makeFixture()
+        defer { cleanup(fixture) }
+        let first = try await openRemembered(fixture, animals: ["AnimalA", "AnimalB"])
+        var state = first.testingDisplayState
+        state.layout = .listLeading
+        first.applyDisplayState(state)
+        XCTAssertEqual(first.testingDisplayState.layout, .listLeading, "the fixture refused the side-by-side layout")
+        let split = try layOut(first)
+        XCTAssertTrue(split.isVertical, "the side-by-side layout shows a stacked split")
+        let placed = try leadingExtent(of: split)
+        split.setPosition(round(splitExtent(split) * 0.3), ofDividerAt: 0)
+        first.view.layoutSubtreeIfNeeded()
+        let moved = try leadingExtent(of: split)
+        XCTAssertGreaterThan(abs(moved - placed), 2, "the divider did not move in this fixture")
+        first.detachHostPresentationCallbacks()
+
+        let reopened = try await openRemembered(fixture, animals: ["AnimalA", "AnimalB"])
+        let splitAgain = try layOut(reopened)
+
+        XCTAssertEqual(reopened.testingDisplayState.layout, .listLeading, "the kept layout did not come back")
+        XCTAssertEqual(try leadingExtent(of: splitAgain), moved, accuracy: 2, "the divider did not come back")
+        reopened.detachHostPresentationCallbacks()
+    }
+
+    /// Reset View puts a restored divider back where the viewer puts it, and Reset View is then off.
+    func testResetViewReturnsTheDividerToTheDefault() async throws {
+        let fixture = try makeFixture()
+        defer { cleanup(fixture) }
+        let first = try await openRemembered(fixture, animals: ["AnimalA", "AnimalB"])
+        let split = try layOut(first)
+        let placed = try leadingExtent(of: split)
+        let extent = splitExtent(split)
+        split.setPosition(placed > extent / 2 ? round(extent * 0.3) : round(extent * 0.7), ofDividerAt: 0)
+        first.view.layoutSubtreeIfNeeded()
+        first.detachHostPresentationCallbacks()
+
+        let reopened = try await openRemembered(fixture, animals: ["AnimalA", "AnimalB"])
+        let splitAgain = try layOut(reopened)
+        let restored = try leadingExtent(of: splitAgain)
+        XCTAssertGreaterThan(abs(restored - placed), 2, "the divider did not come back")
+        XCTAssertTrue(reopened.viewMemoryDiffersFromStart, "a restored divider did not enable Reset View")
+
+        reopened.resetViewMemory()
+        reopened.view.layoutSubtreeIfNeeded()
+
+        XCTAssertEqual(try leadingExtent(of: splitAgain), placed, accuracy: 2, "Reset View left the kept divider")
+        XCTAssertFalse(reopened.viewMemoryDiffersFromStart, "Reset View left Reset View enabled")
+        reopened.detachHostPresentationCallbacks()
+    }
+
     // MARK: - The selection by animal id (R8)
 
     /// Select an animal, leave, open again, and the same animal is selected in the viewer and the outline.

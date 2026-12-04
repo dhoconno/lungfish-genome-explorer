@@ -553,9 +553,10 @@ extension GenotypeResultViewController {
         let extent = splitView.isVertical ? splitView.bounds.width : splitView.bounds.height
         let layout = displayState.layout
         let minimum = minimumSplitExtents()
-        // Where the coordinator put the divider: the kept share, else the default extent or share within the minimums.
-        let placed = kept.map { CGFloat($0.fractions[0]) * extent } ?? SplitPaneSizing.clampedDividerPosition(
-            proposed: defaultLeadingExtent(for: layout) ?? round(extent * defaultLeadingFraction(for: layout)),
+        // Where the coordinator put the divider: the kept share, else the default, within the minimums.
+        let placed = SplitPaneSizing.clampedDividerPosition(
+            proposed: kept.map { round(CGFloat($0.fractions[0]) * extent) }
+                ?? defaultLeadingExtent(for: layout) ?? round(extent * defaultLeadingFraction(for: layout)),
             containerExtent: max(0, extent - splitView.dividerThickness),
             minimumLeadingExtent: minimum.leading, minimumTrailingExtent: minimum.trailing)
         return abs(CGFloat(current.fractions[0]) * extent - placed) <= 2 ? kept : current
