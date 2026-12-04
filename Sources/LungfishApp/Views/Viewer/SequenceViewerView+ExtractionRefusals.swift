@@ -116,12 +116,26 @@ enum ExtractionRefusalReports {
 
     /// New Bundle runs `extract sequence`, whose argv gives each part's start and end and one `--strand`
     /// (`SequenceExtractionPipeline.regionAndFeatureArguments`), so a feature whose parts lie on both strands would come
-    /// back with every part on one strand (NEW-BUNDLE-MIXED-STRAND-PARTS-ONE-STRAND). Nil for any other source.
+    /// back with every part on one strand (NEW-BUNDLE-MIXED-STRAND-PARTS-ONE-STRAND). The command also rebuilds the feature
+    /// with no location text, so a feature whose parts would then read in another order is refused too
+    /// (NEW-BUNDLE-MINUS-PARTS-GO-BACK-REORDERED). Nil for any other source.
     static func newBundleRefusal(for source: ExtractionRequest.Source) -> FailureReport? {
-        guard case .annotation(let annotation) = source, SequenceExtractor.partsLieOnBothStrands(annotation) else { return nil }
+        guard case .annotation(let annotation) = source else { return nil }
+        let rebuilt = SequenceAnnotation(
+            type: annotation.type, name: annotation.name, chromosome: annotation.chromosome,
+            intervals: annotation.intervals.map { AnnotationInterval(start: $0.start, end: $0.end) }, strand: annotation.strand
+        )
+        let whatHappened: String
+        if SequenceExtractor.partsLieOnBothStrands(annotation) {
+            whatHappened = "This feature's parts are on both strands, and a new bundle cannot keep each part's strand yet, so it would hold the wrong bases."
+        } else if rebuilt.readingOrderIntervals.map({ [$0.start, $0.end] }) != annotation.readingOrderIntervals.map({ [$0.start, $0.end] }) {
+            whatHappened = "This feature's parts go back along its strand, and a new bundle cannot keep their order yet, so it would hold the wrong bases."
+        } else {
+            return nil
+        }
         return FailureReport(
             failedStep: "Create the new bundle",
-            whatHappened: "This feature's parts are on both strands, and a new bundle cannot keep each part's strand yet, so it would hold the wrong bases.",
+            whatHappened: whatHappened,
             nextStep: "Choose Copy as FASTA under Action to copy its bases instead.",
             underlying: nil
         )
