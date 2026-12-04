@@ -153,6 +153,35 @@ final class RNASeqQuantPlanCommandChainTests: XCTestCase {
         }
     }
 
+    /// RNASEQ-STAR-CHAIN-INTERLEAVED-REFUSED-AFTER-INDEX: a bundle that keeps its pairs interleaved in one file is refused on
+    /// every STAR chain in `SalmonPlan.sample`'s own words before the index is read. A set with no adopted STAR index then
+    /// never sends the person to plan and fetch one first, and the refusal exits 3 and writes nothing.
+    func testAnInterleavedBundleOnEachStarChainIsRefusedInItsOwnWordsBeforeTheIndexIsRead() async throws {
+        let (storage, setFolder) = try await RNASeqIndexPlanCommandTests.builtSet(in: root)
+        let id = try ReferenceSetManifest.load(from: setFolder).id, files = try writeImageFiles()
+        let bundle = try InterleavedFASTQFixture.writeBundle(
+            named: "sample1", in: root.appendingPathComponent("interleaved", isDirectory: true), pairCount: 4, naming: .casava).bundleURL
+        for chain in RNASeqQuantPlanChain.allCases where chain.star != nil {
+            let out = root.appendingPathComponent("refused-\(chain.rawValue)")
+            let argv = [bundle.path, "--set", id, "--storage-root", storage.path, "--write-plan", out.path,
+                        "--staging-folder", Self.staging, "--executor-manifest", files.executor.path, "--image", files.image.path,
+                        "--image-tool-manifest", files.tools.path, "--quiet", "--chain", chain.rawValue] + Self.figures
+            let command = try RNASeqCommand.QuantSubcommand.parse(argv)
+            var words = ""
+            do {
+                try await command.run()
+                XCTFail("the plan of \(chain.rawValue) was written")
+            } catch let code as ExitCode {
+                XCTAssertEqual(code, CLIExitCode.inputError.exitCode, chain.rawValue)
+                do { _ = try await command.writePlanFolder() } catch { words = CLIFailureWords.describe(error) }
+            }
+            XCTAssertTrue(words.contains("sample1.lungfishfastq holds its read pairs interleaved in one file"), words)
+            XCTAssertTrue(words.contains("not with the chain \(chain.rawValue)"), words)
+            XCTAssertFalse(words.contains("index-plan") || words.contains("no adopted STAR"), "\(chain.rawValue): \(words)")
+            XCTAssertFalse(FileManager.default.fileExists(atPath: out.path), words)
+        }
+    }
+
     // MARK: - --star-multimap-nmax (milestone 4, F9 of EX-PLAN-STAR-M3-BIO)
 
     /// Writes the plan of `chain` with `extra` after the usual arguments, in a new folder named `name`, and reads `sample1/plan.json`.
