@@ -2049,8 +2049,17 @@ public class ViewerViewController: NSViewController {
         // Remove any result surface that may be showing non-genomics content
         clearSurfaceForNewContent()
 
+        // An edit open in the annotation drawer is committed while its rows are still the old bundle's, and the drawer closes
+        // once the bundle is cleared. A viewer that a viewport embeds keeps its drawer, which the viewport reopens with the
+        // next bundle (ANNOTATION-DRAWER-STAYS-AFTER-FOLDER-CLEAR).
+        if publishesGlobalViewportNotifications, let drawer = annotationDrawerView, let drawerWindow = drawer.window,
+           (drawerWindow.firstResponder as? NSView)?.isDescendant(of: drawer) == true {
+            drawerWindow.endEditing(for: nil)
+        }
+
         // Clear bundle display state (chromosome navigator, data provider)
         clearBundleDisplay()
+        if publishesGlobalViewportNotifications { closeAnnotationDrawer() }
 
         // Clear back button from collection drill-down
         hideCollectionBackButton()
