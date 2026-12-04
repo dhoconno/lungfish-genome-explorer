@@ -150,7 +150,8 @@ final class ReadStyleSectionMeanDepthWordsTests: XCTestCase {
         let model = ReadStyleSectionViewModel()
         model.loadStatistics(from: bundle)
         await model.meanDepthTask?.value
-        XCTAssertEqual(model.meanDepthStatus, "not measured (samtools failed)")
+        // MEAN-DEPTH-SAMTOOLS-FAILED-NO-STEP: a failed figure is not kept, so opening the bundle again measures again.
+        XCTAssertEqual(model.meanDepthStatus, "not measured (samtools failed). Open the bundle again to measure again.")
         XCTAssertNil(model.chromosomeStats.first?.estimatedCoverage)
     }
 
