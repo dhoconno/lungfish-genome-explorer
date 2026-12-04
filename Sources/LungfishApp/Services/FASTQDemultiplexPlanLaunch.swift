@@ -90,9 +90,10 @@ struct DemultiplexPlanDefinition {
             var fields = [output, sequence]
             if hasSecondary {
                 let i5s = kit.barcodes.compactMap { entry in entry.i5Sequence.map { (id: entry.id, sequence: $0) } }
+                let singles = kit.barcodes.filter { $0.i5Sequence == nil }.map { (id: $0.id, sequence: $0.i7Sequence) }
                 let typedLast = try Self.typedSequence(
                     row.reverseSequence, end: "3'", label: label, barcode: barcode, kitSequence: barcode?.i5Sequence,
-                    kitSequences: i5s
+                    kitSequences: i5s, singleFirstIndexes: singles
                 )
                 guard let secondary = typedLast ?? barcode?.i5Sequence else {
                     throw DemultiplexPlanRefusal(words: "\(label) has no second index in \(kit.displayName). Choose one of the kit's barcodes in the table.")
@@ -112,18 +113,23 @@ struct DemultiplexPlanDefinition {
     /// its cell as it is.
     private static func typedSequence(
         _ cell: String?, end: String, label: String, barcode: BarcodeEntry?, kitSequence: String?,
-        kitSequences: [(id: String, sequence: String)]
+        kitSequences: [(id: String, sequence: String)], singleFirstIndexes: [(id: String, sequence: String)] = []
     ) throws -> String? {
         guard let cell = cell?.uppercased(), !cell.isEmpty else { return nil }
         guard let barcode else { return cell }
         // A barcode with no second index has no kit sequence for the 3' cell, and the drawer fills that cell with its first
         // index, so a cell equal to the first index is no sequence the person typed (DEMUX-PLAN-TYPED-CELL-NO-I5). A cell
         // that holds another barcode's second index is that barcode's stale cell, and it refuses, since the run would pair
-        // this barcode's first index with it (DEMUX-NO-I5-STALE-3PRIME-CELL-TYPED, ruling 6 of the W3-3 review).
+        // this barcode's first index with it (DEMUX-NO-I5-STALE-3PRIME-CELL-TYPED, ruling 6 of the W3-3 review). So does a
+        // cell that holds the first index of another barcode with no second index, `singleFirstIndexes`, which the drawer
+        // filled for that barcode (DEMUX-NO-I5-STALE-3PRIME-CELL-OTHER-FIRST-INDEX).
         guard let kitSequence else {
             if cell == barcode.i7Sequence.uppercased() { return nil }
             if kitSequences.contains(where: { $0.sequence.uppercased() == cell }) {
                 throw DemultiplexPlanRefusal(words: "\(label) has the barcode \(barcode.id), which has no second index in the kit, and its \(end) Sequence cell holds \(cell), the second index of another barcode. Clear the cell to use the barcode's first index alone, or choose a barcode with a second index in the table.")
+            }
+            if let other = singleFirstIndexes.first(where: { $0.sequence.uppercased() == cell }) {
+                throw DemultiplexPlanRefusal(words: "\(label) has the barcode \(barcode.id), which has no second index in the kit, and its \(end) Sequence cell holds \(cell), the first index of barcode \(other.id), which has no second index either. Clear the cell to use the barcode's first index alone, or choose a barcode with a second index in the table. To pair \(barcode.id) with \(cell) on purpose, give \(barcode.id) that sequence as its second index in the kit.")
             }
             return cell
         }
