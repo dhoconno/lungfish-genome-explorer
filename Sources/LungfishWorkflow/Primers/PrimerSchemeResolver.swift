@@ -138,19 +138,24 @@ public enum PrimerSchemeResolver {
     /// Lines whose first column does not match `from` (including empty lines
     /// and lines without a tab) are copied through unchanged.
     ///
-    /// Assumes LF line endings; CRLF inputs will pass through col-1
-    /// comparisons but preserve the literal `\r` in the output.
+    /// A line ends at `\n`, at `\r\n` (one Character in Swift, which `\n` does
+    /// not match) or at a lone `\r`, and each line keeps its own end, so every
+    /// primer of a Windows or old-Mac BED is renamed
+    /// (PRIMER-REWRITE-CRLF-FIRST-LINE).
     private static func rewriteBED(source: URL, from: String, to newName: String) throws -> URL {
         let input = try String(contentsOf: source, encoding: .utf8)
-        let rewritten = input
-            .split(separator: "\n", omittingEmptySubsequences: false)
-            .map { line -> String in
-                guard let tab = line.firstIndex(of: "\t") else { return String(line) }
-                let col1 = String(line[..<tab])
-                guard col1 == from else { return String(line) }
-                return newName + line[tab...]
+        let isLineEnd: (Character) -> Bool = { $0 == "\n" || $0 == "\r\n" || $0 == "\r" }
+        var rewritten = ""
+        for line in input.split(omittingEmptySubsequences: false, whereSeparator: isLineEnd) {
+            if let tab = line.firstIndex(of: "\t"), line[..<tab] == from {
+                rewritten += newName + line[tab...]
+            } else {
+                rewritten += line
             }
-            .joined(separator: "\n")
+            if line.endIndex < input.endIndex {
+                rewritten.append(input[line.endIndex])
+            }
+        }
 
         let tmp = FileManager.default.temporaryDirectory
             .appendingPathComponent("primers-\(UUID().uuidString).bed")
