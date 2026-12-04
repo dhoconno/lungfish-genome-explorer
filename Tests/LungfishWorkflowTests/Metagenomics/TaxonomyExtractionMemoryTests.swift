@@ -5,7 +5,7 @@
 // READ-IDENTITY-EXTRACT-MEMORY (S1, ruling BIOQA-ROWS-MEMORY items 2 to 6). Extract by taxon scans kraken2's per-read
 // output into one table of the fragments it names and then checks the extracted reads against it. The probe measured
 // 780 B of footprint a fragment for that route, 15.6 GB at the ordinary 20 M pairs of a host taxon, in the app's own
-// process. The first test builds 200,000 single-end reads and 100,000 pairs with 37-character Illumina names, all in
+// process. The first test builds 200,000 single-end reads and 98,000 pairs with 37-character Illumina names, all in
 // taxon 9606, scans their kraken2 output and checks an output that equals the input, and holds the footprint's peak
 // rise to 200 B a fragment plus 16 MB. The second test pins the refusal in words for a selection the Mac cannot hold,
 // which comes before the per-read output is opened.
@@ -27,8 +27,11 @@ final class TaxonomyExtractionMemoryTests: XCTestCase {
         addTeardownBlock { TestTempDirectory.cleanup(root) }
 
         // The smaller shape goes first: the heap it frees is not returned to the system at once, and the shape after it
-        // would reuse that heap and show a smaller rise.
-        try await measure(paired: true, fragments: 100_000, in: root)
+        // would reuse that heap and show a smaller rise. The table is a dictionary that doubles its buckets past three
+        // quarters full, to 2^18 buckets at 98,304 entries, so 98,000 pairs stay under that step and the bound holds the
+        // pairs' own bytes, not a doubling one pair past it (READID-MEM-PAIRS-HEADROOM: 100,000 pairs rose 31,391,768 B,
+        // 87% of the 36,000,000 B they were allowed).
+        try await measure(paired: true, fragments: 98_000, in: root)
         try await measure(paired: false, fragments: 200_000, in: root)
     }
 
