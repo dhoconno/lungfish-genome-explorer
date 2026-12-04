@@ -264,22 +264,6 @@ extension EsVirituResult {
     }
 }
 
-// MARK: - EsVirituResultLoadError
-
-/// Errors that can occur when loading a persisted EsViritu result.
-public enum EsVirituResultLoadError: Error, LocalizedError, Sendable {
-
-    /// The `esviritu-result.json` sidecar was not found.
-    case sidecarNotFound(URL)
-
-    public var errorDescription: String? {
-        switch self {
-        case .sidecarNotFound(let url):
-            return "No saved EsViritu result in \(url.path)"
-        }
-    }
-}
-
 // MARK: - EsVirituPipeline
 
 /// Actor that orchestrates EsViritu viral detection on FASTQ samples.
