@@ -17,6 +17,8 @@ import LungfishWorkflow
 /// - Poly-G trimming gives Trim Galore's effective `poly_g` from its report, on `trim_galore` steps
 ///   (IMPORT-POLYG-AUTO, ruling R1-BIO of 2026-11-16), and who decided it on `fastp` steps, read from the step's
 ///   recorded argv since fastp's report holds no poly-G setting (FASTP-POLYG-AUTO, X6-8 ruling).
+/// - Recipe steps names the parts of a fused recipe step, such as a dedup and a trim that ran in one fastp call, from
+///   `recipeLogicalComponents`. The dedup's name says which copy fastp keeps (RECIPE-COMPONENTS-NOT-IN-INSPECTOR).
 ///
 /// A line shows only when the step's record holds its field, so a record written before C4 shows as it did, and none
 /// is a warning. Clumpify's memory lines stay in the record and add no line.
@@ -28,6 +30,7 @@ struct ProvenanceStepStorageDisplay: Equatable, Sendable {
         case compressionLevel
         case clumpifyGroups
         case polyGTrimming
+        case recipeSteps
 
         var label: String {
             switch self {
@@ -35,6 +38,7 @@ struct ProvenanceStepStorageDisplay: Equatable, Sendable {
             case .compressionLevel: return "Compression level"
             case .clumpifyGroups: return "Clumpify groups"
             case .polyGTrimming: return "Poly-G trimming"
+            case .recipeSteps: return "Recipe steps"
             }
         }
 
@@ -45,6 +49,7 @@ struct ProvenanceStepStorageDisplay: Equatable, Sendable {
             case .compressionLevel: return "provenance-step-compression-level"
             case .clumpifyGroups: return "provenance-step-clumpify-groups"
             case .polyGTrimming: return "provenance-step-poly-g-trimming"
+            case .recipeSteps: return "provenance-step-recipe-steps"
             }
         }
     }
@@ -53,6 +58,7 @@ struct ProvenanceStepStorageDisplay: Equatable, Sendable {
     let compressionLevel: String?
     let clumpifyGroups: String?
     let polyGTrimming: String?
+    let recipeSteps: String?
 
     /// The lines `step` of `envelope` adds, or nil when its record holds none of their fields.
     init?(_ step: ProvenanceStep, in envelope: ProvenanceEnvelope) {
@@ -77,13 +83,16 @@ struct ProvenanceStepStorageDisplay: Equatable, Sendable {
         let compressionLevel = Self.levelText(level, writer: writer, toolName: toolName, chosen: chosenLevel)
         let clumpifyGroups = toolName == "clumpify.sh" && holdsStorageFields ? Self.groupsText(groups) : nil
         let polyGTrimming = Self.polyGText(toolName: toolName, toolVersion: toolVersion, options: options, argv: argv)
-        guard compressedBy != nil || compressionLevel != nil || clumpifyGroups != nil || polyGTrimming != nil else {
+        let recipeSteps = Self.recipeStepsText(options["recipeLogicalComponents"])
+        guard compressedBy != nil || compressionLevel != nil || clumpifyGroups != nil || polyGTrimming != nil
+            || recipeSteps != nil else {
             return nil
         }
         self.compressedBy = compressedBy
         self.compressionLevel = compressionLevel
         self.clumpifyGroups = clumpifyGroups
         self.polyGTrimming = polyGTrimming
+        self.recipeSteps = recipeSteps
     }
 
     /// The text of `line`, or nil when the line does not show.
@@ -93,7 +102,16 @@ struct ProvenanceStepStorageDisplay: Equatable, Sendable {
         case .compressionLevel: return compressionLevel
         case .clumpifyGroups: return clumpifyGroups
         case .polyGTrimming: return polyGTrimming
+        case .recipeSteps: return recipeSteps
         }
+    }
+
+    /// The recorded names of a fused recipe step's parts, in the record's order and joined by "; ", when the step
+    /// holds two or more. A record written before the dedup's name carried the copy fastp keeps shows the names alone.
+    private static func recipeStepsText(_ value: ParameterValue?) -> String? {
+        guard let components = array(value), components.count >= 2 else { return nil }
+        let names = components.compactMap { dictionary($0).flatMap { string($0["displayName"]) } }
+        return names.isEmpty ? nil : names.joined(separator: "; ")
     }
 
     /// On or Off from a Trim Galore step's `poly_g`, the effective state its report names, and Not recorded for a step
