@@ -7,7 +7,7 @@
 enum SequenceExportPinExpected {
     static let cases: [String: String] = [
         "bundle": #"""
-LOCUS       chrA                     20 bp    DNA  linear <DATE>
+LOCUS       chrA                      20 bp    DNA     linear       <DATE>
 FEATURES             Location/Qualifiers
      gene            1..10
 ORIGIN      

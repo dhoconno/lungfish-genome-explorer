@@ -14,7 +14,7 @@ TTGGCCAA
 
 """#,
         "genbank-file": #"""
-LOCUS       geneB                    30 bp    DNA  linear <DATE>
+LOCUS       geneB                     30 bp    DNA     linear       <DATE>
 DEFINITION  Synthetic record with one gene.
 FEATURES             Location/Qualifiers
      gene            4..21
@@ -48,7 +48,7 @@ TTGGCC
 
 """#,
         "snapshot-genbank": #"""
-LOCUS       segA                     24 bp    DNA  linear <DATE>
+LOCUS       segA                      24 bp    DNA     linear       <DATE>
 DEFINITION  segment A of first
 FEATURES             Location/Qualifiers
      gene            1..9
@@ -57,7 +57,7 @@ FEATURES             Location/Qualifiers
 ORIGIN      
         1 acgtacgtaa acccgggttt acgt
 //
-LOCUS       segB                     16 bp    DNA  linear <DATE>
+LOCUS       segB                      16 bp    DNA     linear       <DATE>
 FEATURES             Location/Qualifiers
      gene            1..9
                      /gene="shared"
@@ -68,7 +68,7 @@ FEATURES             Location/Qualifiers
 ORIGIN      
         1 ttttggggcc ccaaaa
 //
-LOCUS       solo                     16 bp    DNA  linear <DATE>
+LOCUS       solo                      16 bp    DNA     linear       <DATE>
 FEATURES             Location/Qualifiers
      gene            3..8
                      /gene="soloGene"
@@ -78,7 +78,7 @@ ORIGIN
 
 """#,
         "snapshot-mixed": #"""
-LOCUS       segA                     24 bp    DNA  linear <DATE>
+LOCUS       segA                      24 bp    DNA     linear       <DATE>
 DEFINITION  segment A of first
 FEATURES             Location/Qualifiers
      gene            1..9
@@ -87,7 +87,7 @@ FEATURES             Location/Qualifiers
 ORIGIN      
         1 acgtacgtaa acccgggttt acgt
 //
-LOCUS       segB                     16 bp    DNA  linear <DATE>
+LOCUS       segB                      16 bp    DNA     linear       <DATE>
 FEATURES             Location/Qualifiers
      gene            1..9
                      /gene="shared"
@@ -98,21 +98,21 @@ FEATURES             Location/Qualifiers
 ORIGIN      
         1 ttttggggcc ccaaaa
 //
-LOCUS       one                       4 bp    DNA  linear <DATE>
+LOCUS       one                        4 bp    DNA     linear       <DATE>
 ORIGIN      
         1 acgt
 //
-LOCUS       two                       6 bp    DNA  linear <DATE>
+LOCUS       two                        6 bp    DNA     linear       <DATE>
 DEFINITION  described
 ORIGIN      
         1 ttggcc
 //
-LOCUS       alpha                    10 bp    DNA  linear <DATE>
+LOCUS       alpha                     10 bp    DNA     linear       <DATE>
 DEFINITION  first record
 ORIGIN      
         1 acgtacgtac
 //
-LOCUS       beta                     10 bp    DNA  linear <DATE>
+LOCUS       beta                      10 bp    DNA     linear       <DATE>
 ORIGIN      
         1 ttggccaatt
 //
