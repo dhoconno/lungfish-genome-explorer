@@ -162,7 +162,8 @@ final class ClumpifyDiskNeedTests: XCTestCase {
         let verdict = ClumpifyDiskNeed.verdict(inputFiles: [reads], folder: outputDirectory, freeSpace: { _ in nil })
         guard case .unreadable(let logLine) = verdict else { return XCTFail("expected unreadable, got \(verdict)") }
         XCTAssertTrue(logLine.contains(outputDirectory.path), logLine)
-        XCTAssertNil(ClumpifyDiskNeed.volumeFreeSpace(root.appendingPathComponent("no-such-folder")))
+        // The Mac's reader finds the volume of the nearest folder above one that does not exist yet (FREE-SPACE-READER-COPIES).
+        XCTAssertGreaterThan(ClumpifyDiskNeed.volumeFreeSpace(root.appendingPathComponent("no-such-folder")) ?? 0, 0)
         XCTAssertGreaterThan(ClumpifyDiskNeed.volumeFreeSpace(root) ?? 0, 0, "the Mac's reader answers for a real folder")
 
         let progress = Recorder<String>()

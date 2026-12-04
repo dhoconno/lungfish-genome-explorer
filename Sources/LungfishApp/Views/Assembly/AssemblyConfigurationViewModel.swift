@@ -498,23 +498,13 @@ public enum AssemblyRunner {
         }
         let requiredBytes: Int64 = totalInputBytes * 2 + 1_073_741_824
 
-        do {
-            let resourceValues = try outputDirectory.resourceValues(
-                forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey]
-            )
-            // Important usage, else the plain capacity an exFAT drive answers when it reads 0 for important usage.
-            guard let availableBytes = VolumeFreeSpace.bytes(
-                importantUsage: resourceValues.volumeAvailableCapacityForImportantUsage,
-                available: resourceValues.volumeAvailableCapacity.map(Int64.init)
-            ) else {
-                logger.warning("Failed to check disk space: the volume gave no free space")
-                return (true, requiredBytes, 0)
-            }
-            return (availableBytes >= requiredBytes, requiredBytes, availableBytes)
-        } catch {
-            logger.warning("Failed to check disk space: \(error)")
+        // Important usage, else the plain capacity an exFAT drive answers when it reads 0 for important usage
+        // (RunFitPreflight reads through VolumeFreeSpace).
+        guard let availableBytes = RunFitPreflight.volumeFreeSpace(outputDirectory) else {
+            logger.warning("Failed to check disk space: the volume of \(outputDirectory.path, privacy: .public) did not answer")
             return (true, requiredBytes, 0)
         }
+        return (availableBytes >= requiredBytes, requiredBytes, availableBytes)
     }
 
     // MARK: - Alerts

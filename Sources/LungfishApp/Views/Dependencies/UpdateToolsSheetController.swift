@@ -125,18 +125,9 @@ enum UpdateToolsSheetController {
 
     /// Free bytes on the volume that holds `storageRoot`, for the headroom check.
     ///
-    /// Walks up to the nearest existing ancestor because the root itself may not exist yet on
-    /// a first launch, and `URLResourceValues` needs a path that is really there.
+    /// Reads as ``RunFitPreflight/volumeFreeSpace`` does, through a new URL on every call and from the nearest
+    /// existing ancestor, because the root itself may not exist yet on a first launch.
     static func freeSpaceProvider(for storageRoot: URL) -> @Sendable () -> Int64? {
-        let path = storageRoot.standardizedFileURL
-        return {
-            var candidate = path
-            while !FileManager.default.fileExists(atPath: candidate.path) {
-                let parent = candidate.deletingLastPathComponent().standardizedFileURL
-                guard parent != candidate else { return nil }
-                candidate = parent
-            }
-            return VolumeFreeSpace.bytes(at: candidate)
-        }
+        { RunFitPreflight.volumeFreeSpace(storageRoot) }
     }
 }

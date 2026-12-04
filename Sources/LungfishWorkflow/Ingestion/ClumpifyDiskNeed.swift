@@ -41,9 +41,9 @@ public enum ClumpifyDiskNeed {
     /// The Mac's reading of the folder's volume through ``VolumeFreeSpace``: the bytes available for important usage,
     /// which count the space the system can purge, else the plain available capacity, which an exFAT drive answers when
     /// it reads 0 for important usage. nil when the volume does not answer. ``StagingScratchNeed`` reads through it too.
-    public static let volumeFreeSpace: FreeSpaceReader = { folder in
-        VolumeFreeSpace.bytes(at: folder)
-    }
+    /// It is ``RunFitPreflight/volumeFreeSpace``, which reads through a new URL on every call and finds the volume of the
+    /// nearest folder above one that does not exist yet.
+    public static let volumeFreeSpace: FreeSpaceReader = RunFitPreflight.volumeFreeSpace
 
     /// The reader the pipeline consults. A task-local, so a test replaces it for one import without a change to the
     /// batch importer. Nothing outside a test sets it.

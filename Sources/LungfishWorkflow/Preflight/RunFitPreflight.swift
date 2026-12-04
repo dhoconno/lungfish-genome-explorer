@@ -85,6 +85,12 @@ package enum RunFitPreflight {
     /// as the assembly sheet's disk check does, and falls back to the plain capacity through ``VolumeFreeSpace`` when an
     /// exFAT drive reads 0 for it. nil when the volume does not answer.
     /// It reads through a new URL on every call, so a caller that keeps one folder URL never gets an old figure.
+    /// It is the one reader of a volume's free bytes. ``ClumpifyDiskNeed``, the assembly sheet's disk check and the
+    /// tool update sheet read through it.
+    ///
+    /// Call it off the main actor. It calls `fileExists` and `resourceValues`, which can block on a network volume that has
+    /// stopped answering, so a caller on the main actor freezes the window until the volume answers, as
+    /// ``ClumpifyDiskNeed/FreeSpaceReader`` says of its own.
     package static let volumeFreeSpace: FreeSpaceReader = { folder in
         var nearest = folder
         var steps = 0
