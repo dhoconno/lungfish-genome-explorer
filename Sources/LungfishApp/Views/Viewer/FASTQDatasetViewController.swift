@@ -325,6 +325,20 @@ public final class FASTQDatasetViewController: NSViewController {
         }
     }
 
+    /// Shows measured figures on cards that opened without a quality figure, in place, so a drawer the person opened
+    /// stays open (lane X10-8R). A read table loaded, or loading, without the figures loads again, since its Mean Q
+    /// cells follow the dataset's figures.
+    func updateQualityCards(with statistics: FASTQDatasetStatistics) {
+        self.statistics = statistics
+        summaryBar.update(with: statistics)
+        sparklineStrip.update(with: statistics)
+        previewCanvas.update(operation: selectedOperation?.previewKind ?? .none, statistics: statistics)
+        if readPreviewLoaded || readPreviewTask != nil {
+            loadReadPreview()
+        }
+        onStatisticsUpdated?(statistics)
+    }
+
     public func updateOperationStatus(_ line: String) {
         setStatus(line)
     }

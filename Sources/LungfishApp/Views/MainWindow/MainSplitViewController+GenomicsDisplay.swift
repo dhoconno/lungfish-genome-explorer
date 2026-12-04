@@ -372,12 +372,16 @@ extension MainSplitViewController {
                 inspectorController.clearSelection()
                 return nil
             }
+            // A "measured" answer updates the open dashboard's cards in place, so a drawer the person opened stays open.
+            let dashboard = viewerController.fastqDatasetController
+            let showMeasured: @MainActor () -> Void = { [weak dashboard] in
+                guard isCurrentRequest(), let dashboard,
+                      viewerController.fastqDatasetController === dashboard else { return }
+                dashboard.updateQualityCards(with: cachedStats)
+            }
             return Task.detached(priority: .userInitiated) {
                 guard !askReads(standardizedSourceURL) else { return }
-                await MainActor.run {
-                    guard isCurrentRequest() else { return }
-                    _ = show(cachedStats, false)
-                }
+                await showMeasured()
             }
         }
 
