@@ -190,6 +190,23 @@ final class GenotypeViewMemoryCountFilterTests: GenotypeResultViewportTestCase {
 
     // MARK: - Helpers
 
+    /// Showing the ancillary loci hides nothing, so a restored switch alone shows no line.
+    func testARestoredAncillaryLociSwitchAloneShowsNoLine() async throws {
+        let fixture = try makeFixture()
+        defer { cleanup(fixture) }
+        let first = try await openRemembered(fixture)
+        var state = first.testingDisplayState
+        state.showsAncillaryLoci = true
+        first.applyDisplayState(state)
+        first.detachHostPresentationCallbacks()
+
+        let reopened = try await openRemembered(fixture)
+
+        XCTAssertTrue(reopened.testingDisplayState.showsAncillaryLoci, "the switch did not come back")
+        XCTAssertEqual(visibleFilterLines(in: reopened), [], "a line said rows are hidden while nothing is hidden")
+        reopened.detachHostPresentationCallbacks()
+    }
+
     private func visibleFilterLines(in controller: GenotypeResultViewController) -> [String] {
         controller.view.subviews.compactMap { $0 as? ViewMemoryFilterLineView }.filter { !$0.isHidden }.map(\.displayedText)
     }
