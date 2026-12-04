@@ -76,6 +76,11 @@ extension ProvenanceInspectorViewModel {
             guard let envelope else { return nil }
             if let url = item.url, AffectedResults.attachedABEDTrackStoredAsOneLine(url) { return .annotationBEDTrackOneLine }
             return AffectedResults.madeTheAppsSampleMetadataImportAtAnAffectedBuild(envelope) ? .variantSampleMetadataImport : nil
+        case .primerSchemeBundle:
+            // An imported primer scheme whose recorded primer count a recount of its BED file does not match
+            // (PRIMER-IMPORT-CRLF-COUNT). It reads the manifest and `primers.bed` only.
+            guard let url = item.url, let envelope else { return nil }
+            return AffectedResults.recordedTooFewPrimers(envelope, bundle: url) ? .primerSchemeImportCounts : nil
         default: return nil
         }
     }

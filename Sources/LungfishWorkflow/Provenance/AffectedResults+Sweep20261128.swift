@@ -21,6 +21,10 @@ extension AffectedResults.RecordName {
     /// `lungfish rnaseq export`, the record inside the folder it writes (`RNASeqExportFolder.swift:113`), and that of a
     /// single-cell export, which names no comparison (`RNASeqExportCells.swift:52`).
     public static let rnaSeqExport = "RNA-seq export"
+    /// `lungfish primers import` (`PrimerCommand.swift:150`) and the Import Center's primer scheme import
+    /// (`PrimerSchemeImportViewModel.swift:102`), the record each writes in the `.lungfishprimers` bundle it makes.
+    public static let primersImport = "lungfish primers import"
+    public static let importCenterPrimerSchemeImport = "Lungfish Import Center primer scheme import"
 }
 
 extension AffectedResults {
@@ -302,7 +306,29 @@ extension AffectedResults {
                 + "if any value is missing.",
             fixCommit: "ac7e95a78"
         ),
+        // Lane AFF6, review CRLF2 row A (PRIMER-IMPORT-CRLF-COUNT). From 1806 a primer scheme import counted its BED file's
+        // lines at "\n" only, which never matches the one Character "\r\n" or a lone "\r", until lane CRLF2's cad917aac. The
+        // import copied the file whole, so the kind is named where a recount differs (``recordedTooFewPrimers(_:bundle:)``).
+        AffectedResultRow(
+            backlogID: "PRIMER-IMPORT-CRLF-COUNT", kinds: [.primerSchemeImportCounts], firstBuild: 1806, lastBuild: 15288,
+            sentence: "The version that imported this primer scheme read its BED file, saved on Windows or with old Mac line "
+                + "ends, as one line, so the primer and amplicon counts shown here are too low.",
+            whatToDo: "The scheme's BED file is complete, so import it again with this version, which counts every primer.",
+            fixCommit: "cad917aac"
+        ),
     ]
+
+    /// Whether the primer scheme bundle at `bundle`, whose record `envelope` is one of the two primer scheme imports, records
+    /// another primer count than a recount of its own `primers.bed` gives. A build up to 15288 read a BED file with CRLF or
+    /// lone CR line ends as one line (PRIMER-IMPORT-CRLF-COUNT). A file of one primer line or with LF ends recounts equal,
+    /// and a designed scheme, whose BED file LGE writes with LF ends, is never read. It reads the manifest and the file only.
+    public static func recordedTooFewPrimers(_ envelope: ProvenanceEnvelope, bundle: URL) -> Bool {
+        let root = envelope.workflowName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard root == RecordName.primersImport || root == RecordName.importCenterPrimerSchemeImport,
+              let scheme = try? PrimerSchemeBundle.load(from: bundle),
+              let counts = try? PrimerSchemeImportService.parseCounts(bedURL: scheme.bedURL) else { return false }
+        return counts.primerCount != scheme.manifest.primerCount
+    }
 
     /// The kinds a reference bundle names in the Inspector (`ProvenanceInspectorViewModel+Affected.swift`, `.referenceBundle`).
     /// Beside each, ``narrowerKinds(of:beside:recordFolder:)`` names the two kinds of lane AFF5 that the bundle holds.
