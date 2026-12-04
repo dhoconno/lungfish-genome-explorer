@@ -412,6 +412,34 @@ final class RNASeqExportDesignTests: XCTestCase {
         }
     }
 
+    // MARK: RNASEQ-EXPORT-LEVELS-MAKE-NAMES-CLASH (SCR2/rulings/W2-X1-7-F1.md:82,98)
+
+    /// DESeq2 names the levels of a column by R's make.names, which reads CD4+ and CD4- both as CD4., and if as if., the name the
+    /// level if. already has. Such a pair passed the export and deseq2.R stopped in DESeq2's words. The rule is R's own: a number or
+    /// another sign in front gets an X, each sign R cannot read becomes a dot, and a reserved word gets a dot at its end.
+    func testTwoLevelsThatRNamesAlikeAreRefusedInWordsThatNameTheColumnAndBothLevels() {
+        for (first, second, name) in [("CD4+", "CD4-", "CD4."), ("if", "if.", "if."), ("1a", "X1a", "X1a"), ("+a", "X.a", "X.a"), (".2", "X.2", "X.2")] {
+            let samples = RNASeqExportSampleTable(
+                columns: ["sample_id", "celltype"], rows: (1...6).map { ["S\($0)", $0 <= 3 ? first : second] })
+            let chosen = RNASeqExportSettings(design: ["celltype"], contrasts: [.init(factor: "celltype", numerator: first, denominator: second)])
+            XCTAssertThrowsError(try RNASeqExportDesignCheck.check(chosen, samples: samples), "\(first) and \(second)") {
+                XCTAssertTrue($0 is RNASeqExportRefusal, "\($0)")
+                let words = $0.localizedDescription
+                for needle in ["The design column celltype holds the levels \(first) and \(second)", "one name, \(name),",
+                               "Rename one level in the sample sheet, then run the export again."] {
+                    XCTAssertTrue(words.contains(needle), "\(needle) is missing from \(words)")
+                }
+            }
+        }
+        // R keeps these apart: case, an underscore against a dot, a dot in front that no number follows, and an underscore in front.
+        for (first, second) in [("cd4", "CD4"), ("a_b", "a.b"), (".a", "a"), ("_a", "a"), ("in.", "in_")] {
+            let samples = RNASeqExportSampleTable(
+                columns: ["sample_id", "celltype"], rows: (1...6).map { ["S\($0)", $0 <= 3 ? first : second] })
+            let chosen = RNASeqExportSettings(design: ["celltype"], contrasts: [.init(factor: "celltype", numerator: first, denominator: second)])
+            XCTAssertNoThrow(try RNASeqExportDesignCheck.check(chosen, samples: samples), "\(first) and \(second)")
+        }
+    }
+
     // MARK: RNASEQ-EXPORT-BATCH-FACTOR-TIES, RNASEQ-EXPORT-FILTER-LAST-TERM and RNASEQ-EXPORT-BATCH-STEP-EDIT (SCR2/rulings/RNASEQ-S1.md)
 
     /// The contrast tests a, which is not the last design term, as in DATA-R's seed-7 export (`work/row1-trial/counts.tsv`,
