@@ -165,6 +165,11 @@ struct ClassifierAlignmentInspectorCapabilities: Equatable {
         case .referenceMismatch, .consensus:
             if referenceValidation.isValidated { return .available }
             let required = "A validated reference sequence is required."
+            // A FASTA that was replaced, or whose record length or M5 does not match the BAM, says why and what to do
+            // (CLASSIFIER-REFERENCE-UNAVAILABLE-REASON-HIDDEN).
+            if case .unavailable(let reason) = referenceValidation {
+                return .disabled(required + " " + reason + " Put back the FASTA the run used, or run the classification again.")
+            }
             // A TaxTriage result that holds no reference at all may be one an earlier version pruned, so it also gets the
             // step the viewer's "No reference" badge gives (GH40-OLDER-RESULT-STEP). No other workflow or reason changes.
             guard workflow == "TaxTriage", referenceValidation == .absent else { return .disabled(required) }

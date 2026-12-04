@@ -56,8 +56,11 @@ extension TaxTriageRetainedReferenceViewerTests {
         for workflow in ["EsViritu", "NVD"] {
             XCTAssertEqual(capabilities(workflow, .absent).availability(of: .consensus), .disabled(required), workflow)
         }
+        // An unavailable reference gives its own reason and step (CLASSIFIER-REFERENCE-UNAVAILABLE-REASON-HIDDEN), not this one.
         let unreadable = capabilities("TaxTriage", .unavailable("The requested FASTA record is unavailable."))
-        XCTAssertEqual(unreadable.availability(of: .consensus), .disabled(required))
+        XCTAssertEqual(unreadable.availability(of: .consensus), .disabled(
+            required + " The requested FASTA record is unavailable. Put back the FASTA the run used, or run the classification again."
+        ))
         XCTAssertEqual(capabilities("TaxTriage", .structural).availability(of: .consensus), .available)
         XCTAssertEqual(capabilities("TaxTriage", .md5).availability(of: .consensus), .available)
 
