@@ -30,6 +30,8 @@ enum AnnotationTableExportMenuModel {
 private enum ScientificTableExportUIState {
     static var cancellationByDrawer: [ObjectIdentifier: VariantQueryCancellationToken] = [:]
     static var windowCloseObserverByDrawer: [ObjectIdentifier: NSObjectProtocol] = [:]
+    /// The drawers whose export is checking its tracks off the main actor, which ignore a second export until it ends.
+    static var trackCheckByDrawer: Set<ObjectIdentifier> = []
 }
 
 extension AnnotationTableDrawerView {
@@ -71,6 +73,7 @@ extension AnnotationTableDrawerView {
             child.target = self
             child.representedObject = ScientificTableExportMenuRequest(scope: scope, format: format)
             child.isEnabled = enabled && ScientificTableExportUIState.cancellationByDrawer[ObjectIdentifier(self)] == nil
+                && !ScientificTableExportUIState.trackCheckByDrawer.contains(ObjectIdentifier(self))
             submenu.addItem(child)
         }
         item.submenu = submenu
@@ -116,7 +119,8 @@ extension AnnotationTableDrawerView {
     ) {
         guard let window else { return }
         let identity = ObjectIdentifier(self)
-        guard ScientificTableExportUIState.cancellationByDrawer[identity] == nil else { return }
+        guard ScientificTableExportUIState.cancellationByDrawer[identity] == nil,
+              !ScientificTableExportUIState.trackCheckByDrawer.contains(identity) else { return }
         let token = VariantQueryCancellationToken()
         ScientificTableExportUIState.cancellationByDrawer[identity] = token
         ScientificTableExportUIState.windowCloseObserverByDrawer[identity] = NotificationCenter.default.addObserver(
@@ -184,31 +188,43 @@ extension AnnotationTableDrawerView {
 
     /// Begins the export's row. Its end shows the base's words, "Exported N rows to <file>" on the drawer's label,
     /// or "Could not export the table", with the leaf's message behind Show Details. `runner` runs the leaf, and a test
-    /// gives it a stand-in leaf, so the test reaches the hand-off of the left-out tracks with no save panel.
+    /// gives it a stand-in leaf, so the test reaches the hand-off of the left-out tracks with no save panel. `openTracks`
+    /// checks the tracks the index opened, off the main actor, and a test gives it a stand-in. The row begins when the check
+    /// ends, and the returned task ends then. A second export while the check runs is ignored and returns nil.
+    @discardableResult
     func startAnnotationTableExport(
-        invocation: ViewerExportInvocation, rowCount: Int, runner: CLIViewerExportRunner = CLIViewerExportRunner()
-    ) {
+        invocation: ViewerExportInvocation, rowCount: Int, runner: CLIViewerExportRunner = CLIViewerExportRunner(),
+        openTracks: @escaping AnnotationQueryContext.TrackOpener = AnnotationQueryContext.openTracksOfReader
+    ) -> Task<Void, Never>? {
+        let identity = ObjectIdentifier(self)
+        guard !ScientificTableExportUIState.trackCheckByDrawer.contains(identity) else { return nil }
         let fileName = URL(fileURLWithPath: invocation.output).lastPathComponent
         // ANNOT-EXPORT-MISSING-TRACK. The annotations tab reads the index, which holds only the databases that opened,
         // so the words name each track whose database is missing or cannot be read.
         // DRAWER-QUERIES-SKIP-LOST-HANDLE. The drawer's queries skip a database that no longer opens, so a track lost after
         // the index was built is named after the tracks the index left out.
-        let lost = invocation.tab == AnnotationTableExport.Tab.annotations.rawValue
-            ? (searchIndex.map { annotationQueryContext(for: $0).unreadableTracks() } ?? []) : []
-        let leftOut = Self.tableExportLeftOut(
-            tab: invocation.tab, indexLeftOut: searchIndex?.leftOutAnnotationTracks, lostSinceOpen: lost
-        )
-        let words = Self.tableExportCompletionWords(rowCount: rowCount, fileName: fileName, leftOut: leftOut)
-        guard let begun = Self.beginAnnotationTableExportOperation(
-            invocation: invocation, rowCount: rowCount, leftOutTracks: leftOut, runner: runner,
-            routeContext: OperationRouteContext.forWindow(window),
-            onFailure: { [weak self] failure in
-                self?.presentScientificExportError(AnnotationTableExportLeafFailure(message: failure.message))
-            }
-        ) else { return }
-        Task { @MainActor [weak self] in
-            if case .completed = await begun.task.value {
-                self?.showExportCompletionWords(words, namesLeftOutTracks: !leftOut.isEmpty)
+        // ANNOTATION-EXPORT-TRACK-READ-MAIN-ACTOR. The list is built here and its databases open in a detached task.
+        let listed = invocation.tab == AnnotationTableExport.Tab.annotations.rawValue
+            ? (searchIndex.map { AnnotationQueryContext.listedTracks(of: $0) } ?? []) : []
+        let indexLeftOut = searchIndex?.leftOutAnnotationTracks
+        ScientificTableExportUIState.trackCheckByDrawer.insert(identity)
+        return Task { @MainActor [weak self] in
+            let lost = await AnnotationQueryContext.unreadableTracks(listed, openTracks: openTracks)
+            ScientificTableExportUIState.trackCheckByDrawer.remove(identity)
+            guard let self else { return }
+            let leftOut = Self.tableExportLeftOut(tab: invocation.tab, indexLeftOut: indexLeftOut, lostSinceOpen: lost)
+            let words = Self.tableExportCompletionWords(rowCount: rowCount, fileName: fileName, leftOut: leftOut)
+            guard let begun = Self.beginAnnotationTableExportOperation(
+                invocation: invocation, rowCount: rowCount, leftOutTracks: leftOut, runner: runner,
+                routeContext: OperationRouteContext.forWindow(self.window),
+                onFailure: { [weak self] failure in
+                    self?.presentScientificExportError(AnnotationTableExportLeafFailure(message: failure.message))
+                }
+            ) else { return }
+            Task { @MainActor [weak self] in
+                if case .completed = await begun.task.value {
+                    self?.showExportCompletionWords(words, namesLeftOutTracks: !leftOut.isEmpty)
+                }
             }
         }
     }

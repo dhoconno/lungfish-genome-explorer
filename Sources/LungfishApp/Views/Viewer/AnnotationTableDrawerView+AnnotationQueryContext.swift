@@ -91,13 +91,31 @@ struct AnnotationQueryContext: @unchecked Sendable {
         return types.sorted()
     }
 
-    /// The tracks whose database no longer opens, which the three queries here skip with no words. A database lost after the
-    /// drawer opened leaves its rows out of the table and of an export, so the export names the track
-    /// (DRAWER-QUERIES-SKIP-LOST-HANDLE).
-    func unreadableTracks() -> [AnnotationDatabase.LeftOutTrack] {
-        AnnotationDatabase.openTracks(databases.map {
-            AnnotationDatabase.ListedTrack(id: $0.trackId, name: trackNames[$0.trackId] ?? $0.trackId, url: $0.databaseURL)
-        }).leftOut
+    /// Opens the database of each listed track and names each one that could not be read. A test passes a stand-in.
+    typealias TrackOpener = @Sendable ([AnnotationDatabase.ListedTrack]) -> AnnotationDatabase.BundleTracks
+
+    /// The shared reader's opener, which every caller of ``unreadableTracks(_:openTracks:)`` uses unless a test passes one.
+    static let openTracksOfReader: TrackOpener = { AnnotationDatabase.openTracks($0) }
+
+    /// The tracks whose database opened when `index` was built. It reads only the index, so it runs on the main actor.
+    @MainActor
+    static func listedTracks(of index: AnnotationSearchIndex) -> [AnnotationDatabase.ListedTrack] {
+        index.annotationDatabaseHandles.map {
+            AnnotationDatabase.ListedTrack(
+                id: $0.trackId, name: index.annotationTrackName(for: $0.trackId) ?? $0.trackId, url: $0.db.databaseURL
+            )
+        }
+    }
+
+    /// The tracks of `listed` whose database no longer opens, which the three queries here skip with no words. A database
+    /// lost after the drawer opened leaves its rows out of the table and of an export, so the export names the track
+    /// (DRAWER-QUERIES-SKIP-LOST-HANDLE), and so does Go to Gene (ANNOTATION-DB-LOST-AFTER-OPEN-UNNAMED). The databases
+    /// open in a detached utility task, never on the main actor (ANNOTATION-EXPORT-TRACK-READ-MAIN-ACTOR, SWIFT 2).
+    static func unreadableTracks(
+        _ listed: [AnnotationDatabase.ListedTrack], openTracks: @escaping TrackOpener = openTracksOfReader
+    ) async -> [AnnotationDatabase.LeftOutTrack] {
+        guard !listed.isEmpty else { return [] }
+        return await Task.detached(priority: .utility) { openTracks(listed).leftOut }.value
     }
 
     func queryAnnotationsOnly(
