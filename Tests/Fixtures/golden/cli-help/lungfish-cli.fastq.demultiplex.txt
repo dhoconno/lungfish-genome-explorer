@@ -96,7 +96,9 @@ OPTIONS:
   --error-rate <error-rate>
                           Cutadapt maximum error rate for barcode matching
                           (default: 0.15)
-  --overlap <overlap>     Cutadapt minimum overlap length (default: 3)
+  --overlap <overlap>     Cutadapt minimum overlap length (default: 20, the
+                          platform's value, for an ONT kit other than Fluidigm
+                          Access Array, and 3 for any other kit)
   --no-indels             Disallow indels in barcode matching (read-base search
                           only)
   --engine <engine>       Demultiplexing engine: cutadapt, exact-bare or

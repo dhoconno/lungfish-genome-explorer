@@ -53,7 +53,7 @@ final class DemultiplexCLIOverlapDefaultConformanceTests: XCTestCase {
     /// sample: every placed read less the real reads, which all carry the full construct of one barcode.
     private func placedBarcodeFreeReads(
         kitID: String, barcodeFree: [String], overlap: Int?, label: String
-    ) async throws -> (placed: Int, perBarcode: [String: Int]) {
+    ) async throws -> (placed: Int, perBarcode: [String: Int], output: URL) {
         let kit = try XCTUnwrap(BarcodeKitRegistry.kit(byID: kitID))
         let context = kit.adapterContext
         let realBarcode = kit.barcodes[3]
@@ -85,7 +85,7 @@ final class DemultiplexCLIOverlapDefaultConformanceTests: XCTestCase {
         }
         let placed = manifest.barcodes.reduce(0) { $0 + $1.readCount }
         XCTAssertGreaterThanOrEqual(placed, Self.realReadCount, "\(label): the real reads are placed")
-        return (placed - Self.realReadCount, perBarcode)
+        return (placed - Self.realReadCount, perBarcode, output)
     }
 
     private func probe(kitID: String, barcodeFree: [String], name: String) async throws {
@@ -105,6 +105,11 @@ final class DemultiplexCLIOverlapDefaultConformanceTests: XCTestCase {
               + "at --overlap \(platform) \(atPlatform.placed) \(atPlatform.perBarcode.sorted { $0.key < $1.key })")
         XCTAssertEqual(atPlatform.placed, 0, "\(name): --overlap \(platform) places no barcode-free read")
         XCTAssertEqual(atDefault.placed, 0, "\(name): the default places no barcode-free read")
+        // The record of the run without --overlap names the overlap it used and the default it took (ARCH, panel R1).
+        let record = try XCTUnwrap(ProvenanceEnvelopeReader.loadCanonical(from: atDefault.output))
+        XCTAssertEqual(record.options.explicit["overlap"], .integer(platform), "\(name): \(record.options.explicit)")
+        XCTAssertEqual(record.options.defaults["overlap"], .integer(platform), "\(name): \(record.options.defaults)")
+        XCTAssertTrue(record.argv.joined(separator: " ").contains("--overlap \(platform)"), "\(name): \(record.argv)")
     }
 
     /// Native barcoding: each read holds the inner flanks (TTAACCTT ... AAGGTTAA) around random bases, with no barcode.
@@ -133,5 +138,23 @@ final class DemultiplexCLIOverlapDefaultConformanceTests: XCTestCase {
     func testRapidKitDefaultPlacesNoRandomStartRead() async throws {
         let reads = randomSequences(count: 400, length: 300, seed: 19)
         try await probe(kitID: "ont-rbk114-24", barcodeFree: reads, name: "rapid-random")
+    }
+}
+
+/// The stand-in beside the Conformance class, with no tool run: the option is empty when left out, a typed value is
+/// kept, and the help gives the default.
+final class DemultiplexCLIOverlapDefaultTests: XCTestCase {
+    func testTheOptionIsEmptyWhenLeftOutAndTheHelpGivesTheDefault() throws {
+        let base = ["reads.fastq", "--kit", "ont-nbd114", "--output", "demux"]
+        XCTAssertNil(try FastqDemultiplexSubcommand.parse(base).overlap)
+        XCTAssertEqual(try FastqDemultiplexSubcommand.parse(base + ["--overlap", "3"]).overlap, 3)
+        let help = FastqDemultiplexSubcommand.helpMessage(columns: 1000)
+        XCTAssertTrue(
+            help.contains(
+                "Cutadapt minimum overlap length (default: 20, the platform's value, for an ONT kit other than Fluidigm Access Array, "
+                    + "and 3 for any other kit)"
+            ),
+            help
+        )
     }
 }

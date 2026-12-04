@@ -204,8 +204,8 @@ struct FastqDemultiplexSubcommand: AsyncParsableCommand {
     var errorRate: Double = 0.15
 
     @Option(name: .customLong("overlap"),
-            help: "Cutadapt minimum overlap length")
-    var overlap: Int = 3
+            help: "Cutadapt minimum overlap length (default: 20, the platform's value, for an ONT kit other than Fluidigm Access Array, and 3 for any other kit)")
+    var overlap: Int?
 
     /// Cutadapt's `--no-indels`, which a Demux-tab plan writes when Allow indels is off (ruling BIO-DEMUX item 6).
     @Flag(name: .customLong("no-indels"), help: "Disallow indels in barcode matching (read-base search only)")
@@ -306,6 +306,12 @@ struct FastqDemultiplexSubcommand: AsyncParsableCommand {
         }
         let demultiplexEngine = requestedEngine ?? .cutadapt
         let effectiveTrimBarcodes = demultiplexEngine == .exactBareBarcode ? false : !noTrim
+        // Without --overlap an ONT kit is searched at its platform's minimum overlap, as plans and Detect search it. At 3,
+        // reads whose ends held only the flank all went to the kit's first barcode (DEMUX-CLI-OVERLAP-DEFAULT-VS-DIALOG).
+        // Fluidigm Access Array, whose outputs stay byte-identical, and every other kit keep 3.
+        let defaultOverlap = barcodeKit.platform == .oxfordNanopore && barcodeKit.kitType != .fluidigmAccessArray
+            ? barcodeKit.platform.recommendedMinimumOverlap : 3
+        let resolvedOverlap = overlap ?? defaultOverlap
 
         if demultiplexEngine == .cutadapt, barcodeKit.searchesFullPlatformConstruct,
            barcodeLocation != .bothEnds || maxDistanceFrom5Prime != 0 || maxDistanceFrom3Prime != 0 {
@@ -326,7 +332,7 @@ struct FastqDemultiplexSubcommand: AsyncParsableCommand {
                 outputDirectory: outputURL,
                 barcodeLocation: barcodeLocation,
                 errorRate: errorRate,
-                minimumOverlap: overlap,
+                minimumOverlap: resolvedOverlap,
                 maxDistanceFrom5Prime: maxDistanceFrom5Prime,
                 maxDistanceFrom3Prime: maxDistanceFrom3Prime,
                 trimBarcodes: effectiveTrimBarcodes,
@@ -403,9 +409,8 @@ struct FastqDemultiplexSubcommand: AsyncParsableCommand {
             if errorRate != 0.15 {
                 cliArguments += ["--error-rate", String(errorRate)]
             }
-            if overlap != 3 {
-                cliArguments += ["--overlap", String(overlap)]
-            }
+            // Always recorded, since the value left out depends on the kit and older records without it ran at 3.
+            cliArguments += ["--overlap", String(resolvedOverlap)]
             if noIndels {
                 cliArguments.append("--no-indels")
             }
@@ -489,7 +494,7 @@ struct FastqDemultiplexSubcommand: AsyncParsableCommand {
             provenanceParameters["maxDistanceFrom5Prime"] = .integer(maxDistanceFrom5Prime)
             provenanceParameters["maxDistanceFrom3Prime"] = .integer(maxDistanceFrom3Prime)
             provenanceParameters["errorRate"] = .number(errorRate)
-            provenanceParameters["overlap"] = .integer(overlap)
+            provenanceParameters["overlap"] = .integer(resolvedOverlap)
             // Recorded only when given, against a default of false, as the defaults of --no-trim and
             // --discard-unassigned are recorded (ruling BIO-DEMUX item 7).
             if noIndels { provenanceParameters["noIndels"] = .boolean(true) }
@@ -500,7 +505,7 @@ struct FastqDemultiplexSubcommand: AsyncParsableCommand {
             provenanceDefaults["maxDistanceFrom5Prime"] = .integer(0)
             provenanceDefaults["maxDistanceFrom3Prime"] = .integer(0)
             provenanceDefaults["errorRate"] = .number(0.15)
-            provenanceDefaults["overlap"] = .integer(3)
+            provenanceDefaults["overlap"] = .integer(defaultOverlap)
             provenanceDefaults["trimBarcodes"] = .boolean(true)
             provenanceDefaults["threads"] = .integer(4)
         }
