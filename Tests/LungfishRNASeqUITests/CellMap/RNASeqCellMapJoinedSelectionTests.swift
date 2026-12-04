@@ -1,12 +1,12 @@
-// RNASeqCellMapJoinedSelectionTests.swift - A joined selection says why two items are off, and a gutter press lassos (X9-5, CELLMAP-SELECT-JOINED)
+// RNASeqCellMapJoinedSelectionTests.swift - A joined selection says why two items are off, and a gutter press is not a lasso (X9-5, CELLMAP-SELECT-JOINED)
 // Copyright (c) 2026 Lungfish Contributors
 // SPDX-License-Identifier: MIT
 //
 // `rnaseq cell-map select` takes one polygon or the labels of one set, so a selection joined from two lassos, a lasso with
 // a label, or a pick by samples highlights and counts but names no one command (5.5 CM-SELECT-APP finding 2). The two
 // buttons already give the reason in their help tag (S2h). The plot's context menu, where the same two items sit, gives
-// it too. A press in the gutter left of the plot, where cells touch the plot's edge, starts the lasso (SWIFT's F3 ruling,
-// the unit twin: the root's hit test 10 pt left of the plot returns the plot).
+// it too. A press in the gutter left of the plot is not a lasso (UX-a ruling; SWIFT's F3 unit twin: the root's hit test
+// 10 pt left of the plot returns a view other than the plot).
 
 import AppKit
 @testable import LungfishIO
@@ -69,7 +69,7 @@ final class RNASeqCellMapJoinedSelectionTests: XCTestCase {
                        "the buttons already do")
     }
 
-    func testAPressInTheGutterLeftOfThePlotStartsALasso() async throws {
+    func testAPressInTheGutterLeftOfThePlotDoesNotReachThePlot() async throws {
         let (surface, controller) = try await open()
         defer { withExtendedLifetime(surface) {} }
         let plot = controller.plot, view = controller.view
@@ -77,20 +77,6 @@ final class RNASeqCellMapJoinedSelectionTests: XCTestCase {
         // 10 pt left of the plot and well above the rotated y axis label, which sits at the gutter's middle.
         let press = NSPoint(x: -10, y: plot.bounds.height - 30)
         let hit = view.hitTest(view.convert(plot.convert(press, to: view), to: view.superview))
-        XCTAssertTrue(hit === plot, "a press 10 pt left of the plot reaches the plot, and it reached \(String(describing: hit))")
-
-        let width = plot.bounds.width, height = plot.bounds.height
-        let drag = [NSPoint(x: -10, y: -10), NSPoint(x: width + 10, y: -10), NSPoint(x: width + 10, y: height + 10), NSPoint(x: -10, y: height + 10)]
-        func event(_ type: NSEvent.EventType, _ point: NSPoint) throws -> NSEvent {
-            try XCTUnwrap(NSEvent.mouseEvent(with: type, location: plot.convert(point, to: nil), modifierFlags: [], timestamp: 0, windowNumber: 0,
-                                             context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
-        }
-        // AppKit sends the press, the drag and the release to the view the press reached.
-        let target = try XCTUnwrap(hit)
-        target.mouseDown(with: try event(.leftMouseDown, press))
-        for point in drag { target.mouseDragged(with: try event(.leftMouseDragged, point)) }
-        target.mouseUp(with: try event(.leftMouseUp, drag[drag.count - 1]))
-        await settle(controller)
-        XCTAssertEqual(controller.selection?.count, 197, "a lasso begun in the gutter round every drawn cell of UMAP selects them")
+        XCTAssertFalse(hit === plot, "a press outside the plot is not a lasso (UX-a ruling), and it reached \(String(describing: hit))")
     }
 }
