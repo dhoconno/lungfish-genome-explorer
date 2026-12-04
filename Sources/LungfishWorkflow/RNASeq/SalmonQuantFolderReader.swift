@@ -137,6 +137,7 @@ public struct SalmonTx2Gene: Sendable, Equatable {
                 path: name,
                 reason: (one ? "line \(first) has" : "\(noGene.count) lines have") + " NA or no gene_id" + (one ? "" : ", the first on line \(first)")
                     + ". NA is R's missing value, and a gene named NA would sum unrelated transcripts. "
+                    + "A gene really named NA, such as influenza's neuraminidase, needs another id, for example NA_gene. "
                     + "Name a gene for \(one ? "this transcript" : "each of these transcripts"), such as its own id when no gene is known, and import again")
         }
         return SalmonTx2Gene(geneByTranscript: map)
