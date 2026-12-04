@@ -40,6 +40,21 @@ extension AnnotationDatabase {
         }
         return merged
     }
+
+    /// Creates a new annotation database from BED file content.
+    ///
+    /// Parses BED lines (tab-separated) extracting: chromosome (col 0), start (col 1),
+    /// end (col 2), name (col 3), strand (col 5), feature type (col 12 if present),
+    /// and GFF3 attributes (col 13 if present).
+    ///
+    /// - Parameters:
+    ///   - bedURL: URL to the BED file
+    ///   - outputURL: URL for the SQLite database to create
+    /// - Returns: Number of records inserted
+    @discardableResult
+    public static func createFromBED(bedURL: URL, outputURL: URL) throws -> Int {
+        try createFromBED(bedURL: bedURL, outputURL: outputURL, buildPlan: .default)
+    }
 }
 
 struct AnnotationDatabaseBuildPlan {
