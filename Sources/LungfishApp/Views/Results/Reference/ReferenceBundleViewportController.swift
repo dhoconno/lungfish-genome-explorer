@@ -76,6 +76,8 @@ public class ReferenceBundleViewportController: NSViewController, SampleMetadata
     var alignmentActionContextTask: Task<Void, Never>? { didSet { alignmentActionContextTaskDidChange() } }
     /// The task is hashing the row's evidence now. It stays false once the task ends, whether or not it built one.
     private(set) var alignmentEvidenceIsLoading = false
+    /// Why the row's last evidence build failed, nil once one is built or cleared, for a test to read.
+    private(set) var alignmentEvidenceFailure: String?
     /// The running mapping row refresh, `nil` once it finishes. A newer refresh cancels it,
     /// which stops its samtools children, and the ready announcement waits for it.
     var mappingRowsRefreshTask: Task<Void, Never>?
@@ -1624,6 +1626,7 @@ public class ReferenceBundleViewportController: NSViewController, SampleMetadata
             } catch {
                 guard let self, self.alignmentActionContextGeneration == generation else { return }
                 self.alignmentEvidenceIsLoading = false
+                self.alignmentEvidenceFailure = error.localizedDescription
                 self.embeddedViewerController.alignmentActionContext = nil
             }
         }
@@ -1631,6 +1634,7 @@ public class ReferenceBundleViewportController: NSViewController, SampleMetadata
 
     func clearAlignmentActionContext() {
         alignmentEvidenceIsLoading = false
+        alignmentEvidenceFailure = nil
         alignmentActionContextGeneration += 1
         alignmentActionContextTask?.cancel()
         alignmentActionContextTask = nil
