@@ -84,4 +84,23 @@ final class RNASeqIndexFailedBuildExitTests: XCTestCase {
             SIGTERMPinSupport.relativePaths(under: cache).filter { $0.contains(".creating-") }, [],
             "the failed build removed its stage")
     }
+
+    /// RNASEQ-INDEX-OOM-KILL-EXIT-3. A salmon the Mac stops with SIGKILL, as macOS stops a process when memory runs out, is a
+    /// build that failed, so the command exits 64 in the memory words. It exited 3, the code of a refused input.
+    func testASalmonTheMacKillsEndsAsAFailureInTheMemoryWords() async throws {
+        let (storage, set) = try await RNASeqIndexPlanCommandTests.builtSet(in: root)
+        let id = try ReferenceSetManifest.load(from: set).id
+        try Self.requireRoomForABuild(under: storage)
+        try Self.installSalmon(under: storage, script: "#!/bin/sh\nkill -9 $$\n")
+
+        let (words, thrown) = try await runIndex(set: id, storage: storage)
+        XCTAssertEqual(thrown as? ExitCode, CLIExitCode.workflowError.exitCode, "ended with \(String(describing: thrown))\n\(words)")
+        XCTAssertTrue(
+            words.hasPrefix("Error: salmon index stopped before it finished, most likely because the Mac ran out of memory."), words)
+        XCTAssertTrue(words.contains("Close other apps and run the same command again"), words)
+        let cache = storage.appendingPathComponent(SalmonIndexCache.folderName, isDirectory: true)
+        XCTAssertEqual(
+            SIGTERMPinSupport.relativePaths(under: cache).filter { $0.contains(".creating-") }, [],
+            "the killed build removed its stage")
+    }
 }
