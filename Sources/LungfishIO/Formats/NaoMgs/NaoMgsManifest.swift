@@ -58,6 +58,10 @@ public struct NaoMgsManifest: Codable, Sendable {
     /// immediately while the SQLite database loads in the background.
     public var cachedTaxonRows: [NaoMgsTaxonSummaryRow]?
 
+    /// Placed mates, which taxon rows and the viewer's total count, while `hitCount` counts the table's rows (read
+    /// pairs). A manifest written before this field has none, and it decodes as nil (NAOMGS-HITS-COUNT-MATES-WORDS).
+    public let placedReadCount: Int?
+
     /// Creates a new NAO-MGS bundle manifest.
     ///
     /// - Parameters:
@@ -77,8 +81,10 @@ public struct NaoMgsManifest: Codable, Sendable {
         topTaxon: String? = nil,
         topTaxonId: Int? = nil,
         fetchedAccessions: [String] = [],
-        workflowVersion: String? = nil
+        workflowVersion: String? = nil,
+        placedReadCount: Int? = nil
     ) {
+        self.placedReadCount = placedReadCount
         self.formatVersion = "1.0"
         self.sampleName = sampleName
         self.importDate = Date()

@@ -18,6 +18,8 @@ public struct NaoMgsImportResult: Sendable {
     public let createdBAM: Bool
     /// What the import says about the tables, each once (`NaoMgsDatabase.noSecondMateStartWarning`).
     public let warnings: [String]
+    /// Placed mates, which taxon rows count. `totalHitReads` counts the tables' rows, which are read pairs.
+    public let placedReadCount: Int?
 
     public init(
         resultDirectory: URL,
@@ -26,8 +28,10 @@ public struct NaoMgsImportResult: Sendable {
         taxonCount: Int,
         fetchedReferenceCount: Int,
         createdBAM: Bool,
-        warnings: [String] = []
+        warnings: [String] = [],
+        placedReadCount: Int? = nil
     ) {
+        self.placedReadCount = placedReadCount
         self.resultDirectory = resultDirectory
         self.sampleName = sampleName
         self.totalHitReads = totalHitReads

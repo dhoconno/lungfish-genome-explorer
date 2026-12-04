@@ -435,14 +435,18 @@ extension ImportCommand {
 
             importRun.say(formatter.header("NAO-MGS Import"))
             importRun.say("")
-            importRun.say(formatter.keyValueTable([
-                ("Sample", imported.sampleName),
-                ("Total hits", formatNumber(Int64(imported.totalHitReads))),
-                ("Distinct taxa", String(imported.taxonCount)),
-                ("References fetched", String(imported.fetchedReferenceCount)),
-                ("Output", imported.resultDirectory.lastPathComponent),
-            ]))
+            importRun.say(formatter.keyValueTable(
+                [("Sample", imported.sampleName)] + NaoMgsNvdImportWords.naoMgsCountRows(imported) + [
+                    ("Distinct taxa", String(imported.taxonCount)),
+                    ("References fetched", String(imported.fetchedReferenceCount)),
+                    ("Output", imported.resultDirectory.lastPathComponent),
+                ]
+            ))
             importRun.say("")
+            if imported.placedReadCount != nil {
+                importRun.say(NaoMgsNvdImportWords.naoMgsCountUnits)
+                importRun.say("")
+            }
             for warning in imported.warnings {
                 importRun.say(formatter.warning(warning))
             }

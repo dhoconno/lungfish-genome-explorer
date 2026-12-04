@@ -301,6 +301,8 @@ public final class NaoMgsDatabase: @unchecked Sendable {
         public let virusHitsFile: URL
         /// What the import says about the table, each once, such as ``noSecondMateStartWarning``.
         public let warnings: [String]
+        /// Placed mates, which taxon rows and the viewer's total count. `hitCount` counts rows, which are read pairs.
+        public let placedReadCount: Int
     }
 
     // MARK: - Sample Name Normalization

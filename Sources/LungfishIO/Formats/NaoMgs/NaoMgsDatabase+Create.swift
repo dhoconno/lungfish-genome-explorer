@@ -618,7 +618,11 @@ extension NaoMgsDatabase {
                 sampleName: resolvedSampleName,
                 taxonCount: taxonCount,
                 virusHitsFile: tsvURLs[0],
-                warnings: warnings
+                warnings: warnings,
+                // The sum of each row's placed mates (`alignmentCount`), which the taxon rows hold.
+                placedReadCount: accumulators.values.reduce(0) { total, taxa in
+                    taxa.values.reduce(total) { $0 + $1.hitCount }
+                }
             )
         } catch {
             if let db {

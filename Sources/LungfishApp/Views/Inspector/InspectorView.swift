@@ -705,6 +705,13 @@ struct MetagenomicsResultSummarySection: View {
         .font(LungfishInspectorStyle.controlFont.weight(.semibold))
     }
 
+    /// The NAO-MGS block's counts, each named by its unit: `hitCount` counts the table's rows (read pairs), and
+    /// `placedReadCount` the placed mates that taxon rows count, when the manifest has it (NAOMGS-HITS-COUNT-MATES-WORDS).
+    static func naoMgsCountRows(_ manifest: NaoMgsManifest) -> [(label: String, value: String)] {
+        [(label: "Read pairs (rows)", value: "\(manifest.hitCount)")]
+            + (manifest.placedReadCount.map { [(label: "Placed reads (mates)", value: "\($0)")] } ?? [])
+    }
+
     @ViewBuilder
     private func naoMgsSection(_ manifest: NaoMgsManifest) -> some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -713,7 +720,9 @@ struct MetagenomicsResultSummarySection: View {
                 .foregroundStyle(.primary)
 
             metadataRow("Sample", value: manifest.sampleName)
-            metadataRow("Virus Hits", value: "\(manifest.hitCount)")
+            ForEach(Array(Self.naoMgsCountRows(manifest).enumerated()), id: \.offset) { _, row in
+                metadataRow(row.label, value: row.value)
+            }
             metadataRow("Unique Taxa", value: "\(manifest.taxonCount)")
             if let topTaxon = manifest.topTaxon {
                 metadataRow("Top Taxon", value: topTaxon)

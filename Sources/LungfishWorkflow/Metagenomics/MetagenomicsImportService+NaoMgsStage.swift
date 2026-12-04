@@ -15,6 +15,7 @@ struct NaoMgsSingleSampleStageResult {
     let stageInput: NaoMgsStageDatabaseInput
     let materializationSteps: [NaoMgsBamMaterializationStep]
     let warnings: [String]
+    let placedReadCount: Int
 }
 
 extension MetagenomicsImportService {
@@ -116,7 +117,8 @@ extension MetagenomicsImportService {
                 bamIndexRelativePath: indexRelative
             ),
             materializationSteps: materializationSteps,
-            warnings: streamResult.warnings
+            warnings: streamResult.warnings,
+            placedReadCount: streamResult.placedReadCount
         )
     }
 }

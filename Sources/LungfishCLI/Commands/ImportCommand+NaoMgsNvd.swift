@@ -120,9 +120,21 @@ private final class TaskOutcome<Imported: Sendable>: Sendable {
 /// The words the app's NAO-MGS and NVD rows complete with, which the import helper printed before the rows ran
 /// these commands (Phase 2.12 lane 12.05). They stay word for word.
 enum NaoMgsNvdImportWords {
+    /// The rows count the table's rows, which are read pairs (NAOMGS-HITS-COUNT-MATES-WORDS).
     static func naoMgs(_ result: NaoMgsImportResult) -> String {
-        "Imported NAO-MGS result: \(ClassifierResultImportWords.groupedNumber(result.totalHitReads)) reads, \(result.taxonCount) taxa"
+        "Imported NAO-MGS result: \(ClassifierResultImportWords.groupedNumber(result.totalHitReads)) read pairs, \(result.taxonCount) taxa"
     }
+
+    /// The import table's counts, each named by its unit: the table's rows, and the placed mates that taxon rows
+    /// count when the import knows them (NAOMGS-HITS-COUNT-MATES-WORDS).
+    static func naoMgsCountRows(_ result: NaoMgsImportResult) -> [(String, String)] {
+        [("Read pairs (rows)", formatNumber(Int64(result.totalHitReads)))]
+            + (result.placedReadCount.map { [("Placed reads (mates)", formatNumber(Int64($0)))] } ?? [])
+    }
+
+    /// The line under the table that says what LGE counts as a read.
+    static let naoMgsCountUnits = "LGE counts each placed mate as a read, so a pair placed on both mates counts 2. "
+        + "NAO-MGS's own counts are read pairs."
 
     static func nvd(_ result: NvdImportResult) -> String {
         "Imported NVD result: \(ClassifierResultImportWords.groupedNumber(result.hitCount)) hits, \(result.sampleCount) samples"

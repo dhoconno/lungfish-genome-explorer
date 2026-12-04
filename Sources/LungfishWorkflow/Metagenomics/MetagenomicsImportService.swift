@@ -692,6 +692,7 @@ public enum MetagenomicsImportService {
         var totalHitCount = 0
         var totalTaxonCount = 0
         var importWarnings: [String] = []
+        var placedReadCount = 0
         var firstSampleName: String?
         var materializationSteps: [NaoMgsBamMaterializationStep] = []
         let sortedSamples = partition.sampleFiles.keys.sorted()
@@ -712,6 +713,7 @@ public enum MetagenomicsImportService {
             totalHitCount += stageResult.hitCount
             totalTaxonCount += stageResult.taxonCount
             importWarnings += stageResult.warnings.filter { !importWarnings.contains($0) }
+            placedReadCount += stageResult.placedReadCount
             materializationSteps.append(contentsOf: stageResult.materializationSteps)
             // Skip samples where all rows were filtered out (e.g. by minIdentity).
             if stageResult.hitCount > 0 {
@@ -819,7 +821,8 @@ public enum MetagenomicsImportService {
             hitCount: totalHitCount,
             taxonCount: mergedTaxonCount,
             topTaxon: topTaxonInfo?.name,
-            topTaxonId: topTaxonInfo?.taxId
+            topTaxonId: topTaxonInfo?.taxId,
+            placedReadCount: placedReadCount
         )
         try writeNaoMgsManifest(manifest, to: resultDirectory, encoder: encoder)
 
@@ -943,7 +946,8 @@ public enum MetagenomicsImportService {
             taxonCount: mergedTaxonCount,
             fetchedReferenceCount: fetchedAccessions.count,
             createdBAM: copiedBAMCount > 0,
-            warnings: importWarnings
+            warnings: importWarnings,
+            placedReadCount: placedReadCount
         )
         } catch {
             // Clean up staging on failure too.
