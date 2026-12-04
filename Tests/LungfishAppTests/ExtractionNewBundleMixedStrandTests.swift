@@ -130,10 +130,36 @@ final class ExtractionNewBundleMixedStrandTests: XCTestCase {
         XCTAssertEqual(recorder.reports.first?.title, "Could not create the new bundle")
         XCTAssertEqual(
             recorder.reports.first?.whatHappened,
-            "This feature's parts go back along its strand, and a new bundle cannot keep their order yet, so it would hold the wrong bases."
+            "This feature's parts go back along its strand or cross the origin, and a new bundle cannot keep their order yet, so it would hold the wrong bases."
         )
         XCTAssertEqual(recorder.reports.first?.nextStep, "Choose Copy as FASTA under Action to copy its bases instead.")
         _ = window
+    }
+
+    /// N3 panel round (BIO, ARCH). `complement(join(30..40,10..20))` on a linear record and `complement(join(91..100,1..5))`
+    /// across the origin of a circular 100-base record read their written parts in reverse, but the command keeps the
+    /// stored order of parts that are not ascending. Both are refused with the same words.
+    func testNewBundleOfAComplementedJoinWhosePartsGoBackOrCrossTheOriginIsRefused() throws {
+        let linear = SequenceAnnotation(
+            type: .gene, name: "nad5", chromosome: "chr1",
+            intervals: [AnnotationInterval(start: 29, end: 40, strand: .reverse), AnnotationInterval(start: 9, end: 20, strand: .reverse)],
+            strand: .reverse,
+            qualifiers: [SequenceAnnotation.rawGenBankLocationQualifierKey: AnnotationQualifier("complement(join(30..40,10..20))")]
+        )
+        let crossing = SequenceAnnotation(
+            type: .gene, name: "nad7", chromosome: "chr1",
+            intervals: [AnnotationInterval(start: 90, end: 100, strand: .reverse), AnnotationInterval(start: 0, end: 5, strand: .reverse)],
+            strand: .reverse,
+            qualifiers: [SequenceAnnotation.rawGenBankLocationQualifierKey: AnnotationQualifier("complement(join(91..100,1..5))")]
+        )
+        for feature in [linear, crossing] {
+            let report = try XCTUnwrap(ExtractionRefusalReports.newBundleRefusal(for: .annotation(feature)), feature.name)
+            XCTAssertEqual(
+                report.whatHappened,
+                "This feature's parts go back along its strand or cross the origin, and a new bundle cannot keep their order yet, so it would hold the wrong bases.",
+                feature.name
+            )
+        }
     }
 
     /// Features whose rebuilt parts read in the same order are not refused: `complement(join(10..20,30..40))`, the same

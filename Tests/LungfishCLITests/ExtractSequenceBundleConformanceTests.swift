@@ -98,6 +98,36 @@ final class ExtractSequenceBundleConformanceTests: XCTestCase {
         XCTAssertEqual(bases, expected.nucleotideSequence, "the bundle holds the bases the viewer's request extracts")
     }
 
+    /// N3 panel round (ARCH). New Bundle's refusal (`ExtractionRefusalReports.newBundleRefusal`) assumes the command
+    /// rebuilds a feature from its parts with no location text. The app's argv for a minus feature with parts 9..<20 and
+    /// 29..<40 is `chr1:10-20,30-40 --strand -`, and the command reads those ascending parts in reverse: RC(30..40) then
+    /// RC(10..20) when turned and joined.
+    func testTheCommandRebuildsAMinusFeaturesAscendingPartsInReverse() async throws {
+        try await requireTools()
+        let source = try await Self.makeSourceBundle(in: root)
+        let output = root.appendingPathComponent("Extractions/nad1.lungfishref", isDirectory: true)
+        let feature = SequenceAnnotation(
+            type: .gene, name: "nad1", chromosome: "chr1",
+            intervals: [AnnotationInterval(start: 9, end: 20), AnnotationInterval(start: 29, end: 40)], strand: .reverse
+        )
+        let argv = SequenceExtractionPipeline.cliArguments(
+            source: .annotation(feature), flank5Prime: 0, flank3Prime: 0, reverseComplement: true, concatenateExons: true,
+            sourceBundleURL: source, bundleName: nil, sampleFilter: nil, outputBundleURL: output
+        )
+        XCTAssertTrue(argv.contains("chr1:10-20,30-40"), "\(argv)")
+        XCTAssertEqual(argv.firstIndex(of: "--strand").map { argv[$0 + 1] }, "-", "\(argv)")
+
+        try await ExtractSequenceSubcommand.parse(Array(argv.dropFirst(2)) + ["--quiet"]).run()
+
+        let genome = Self.genome
+        let expected = TranslationEngine.reverseComplement(String(genome.dropFirst(29).prefix(11)))
+            + TranslationEngine.reverseComplement(String(genome.dropFirst(9).prefix(11)))
+        let bundle = try await ReferenceBundle(url: output)
+        let chromosome = try XCTUnwrap(bundle.chromosomeNames.first)
+        let bases = try bundle.fetchSequenceSync(region: GenomicRegion(chromosome: chromosome, start: 0, end: expected.count))
+        XCTAssertEqual(bases, expected, "RC(30..40) then RC(10..20)")
+    }
+
     /// With `--next-free-name` the bundle that holds the name `-o` gives stays as it was, and the run
     /// publishes under the next free name, which its manifest identifier and record name
     /// (2.11 A48 M1 review Fix 6, SC5). Without it a typed `-o` replaces, as before.
