@@ -106,7 +106,7 @@ extension ReadStyleSectionViewModel {
             if let measured, let key { Self.keptMeanDepths[key] = measured }
             guard !Task.isCancelled, let self else { return }
             guard let depth = measured else {
-                self.meanDepthStatus = "not measured (samtools failed)"
+                self.meanDepthStatus = "not measured (samtools failed). Open the bundle again to measure again."
                 return
             }
             self.meanDepthStatus = nil
