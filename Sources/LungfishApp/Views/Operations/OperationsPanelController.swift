@@ -27,10 +27,11 @@ final class OperationsPanelController: NSWindowController {
             defer: true
         )
         // A project's panel names its project in its title, which the Window menu lists, and in its subtitle, as the
-        // project window's own title does. The panel of every row keeps the plain title. UI tests match the prefix.
+        // project window's own title does. The panel of every row keeps the plain title and lists every project's rows,
+        // so its subtitle says so. UI tests match the prefix.
         let projectName = scope.projectURL.map { $0.deletingPathExtension().lastPathComponent }
         window.title = projectName.map { "Operations: \($0)" } ?? "Operations"
-        window.subtitle = projectName ?? "No project"
+        window.subtitle = projectName ?? "All projects"
         window.level = .normal
         window.isReleasedWhenClosed = false
         window.isRestorable = false
