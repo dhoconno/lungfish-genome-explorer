@@ -226,7 +226,7 @@ final class RNASeqQuantPlanCommandTests: XCTestCase {
     }
 
     /// SALMON-PLAN-REQUEST-MEMORY-UNDER-PEAK. A `--request-memory-mib` under the peak salmon measured on the genome (5,685 MiB on
-    /// Macaca_fascicularis_6.0) is taken, and the summary says that salmon peaked at that figure and that a node may hold the job.
+    /// Macaca_fascicularis_6.0) is taken, and the summary says that salmon peaked at that figure and that the job may be held.
     func testAMemoryRequestUnderTheMeasuredPeakIsTakenAndTheSummaryWarnsOfIt() async throws {
         let set = try await setWithIndex(), files = try Self.writeImageFiles(in: root)
         try renameAssembly(of: set, to: "Macaca_fascicularis_6.0",
@@ -236,13 +236,14 @@ final class RNASeqQuantPlanCommandTests: XCTestCase {
         let lines = try await RNASeqCommand.QuantSubcommand.parse(try stagedArguments(set: set, out: out, files: files))
             .writePlanFolder().lines
         let warning = try XCTUnwrap(lines.first { $0.hasPrefix("Warning:") && $0.contains("5,685 MiB") }, lines.joined(separator: "\n"))
-        XCTAssertTrue(warning.contains("4096 MiB") && warning.contains("Macaca_fascicularis_6.0") && warning.contains("may hold the job"), warning)
+        XCTAssertTrue(warning.contains("4096 MiB") && warning.contains("Macaca_fascicularis_6.0")
+                      && warning.contains("so the job may be held for using more memory than it asked"), warning)
         XCTAssertEqual(lines.filter { $0.hasPrefix("Warning:") }.count, 1, "one line for the two samples, which ask alike")
         XCTAssertTrue(lines.contains("The job of S1 asks for 4096 MiB of memory, 2 CPUs and 20 GiB of disk."), "the person's figure stands")
     }
 
     /// STAR-PLAN-REQUEST-MEMORY-UNDER-FIT. On a STAR chain a `--request-memory-mib` under STAR's own peak on the genome is taken, and
-    /// the summary prints the same warning line as the salmon route's, naming STAR's peak and that a node may hold the job.
+    /// the summary prints the same warning line as the salmon route's, naming STAR's peak and that the job may be held.
     func testAMemoryRequestUnderSTARsPeakIsTakenAndTheSummaryWarnsOfIt() async throws {
         let set = try await setWithSTARIndex(star: "2.7.3a"), files = try writeSTARImageFiles()
         try renameAssembly(of: set, to: "Macaca_fascicularis_6.0")
@@ -257,7 +258,7 @@ final class RNASeqQuantPlanCommandTests: XCTestCase {
             .writePlanFolder().lines
         let warning = try XCTUnwrap(lines.first { $0.hasPrefix("Warning:") }, lines.joined(separator: "\n"))
         XCTAssertTrue(warning.contains("The job asks for 4096 MiB of memory, and STAR peaked at ") && warning.contains("MiB on Macaca_fascicularis_6.0")
-                      && warning.hasSuffix("so a node may hold the job. LGE took your figure."), warning)
+                      && warning.hasSuffix("so the job may be held for using more memory than it asked. LGE took your figure."), warning)
         XCTAssertTrue(lines.contains("The job of S1 asks for 4096 MiB of memory, 2 CPUs and 20 GiB of disk."), "the person's figure stands")
     }
 
@@ -333,7 +334,8 @@ final class RNASeqQuantPlanCommandTests: XCTestCase {
         let text = try XCTUnwrap(summary.lines.first { $0.hasPrefix("Warning:") }, summary.lines.joined(separator: "\n"))
         let warnings = try XCTUnwrap(try facts(summary)["warnings"] as? [String], summary.json)
         XCTAssertEqual(warnings, [String(text.dropFirst("Warning: ".count))])
-        XCTAssertTrue(warnings.first?.contains("STAR peaked at ") == true && warnings.first?.contains("so a node may hold the job") == true, "\(warnings)")
+        XCTAssertTrue(warnings.first?.contains("STAR peaked at ") == true && warnings.first?.contains("so the job may be held for using more memory than it asked") == true,
+                      "\(warnings)")
     }
 
     // MARK: - Refusals and the dry run

@@ -335,8 +335,8 @@ final class SalmonPlanTests: XCTestCase {
         let under = try SalmonPlanSubmit.figures(for: manifest, made: made, memoryMiB: 4096)
         XCTAssertEqual(under.memoryMiB, 4096)
         let warning = try XCTUnwrap(under.warning)
-        XCTAssertEqual(warning, "The job asks for 4096 MiB of memory, and salmon peaked at 5,685 MiB on Macaca_fascicularis_6.0, so a "
-            + "node may hold the job. LGE took your figure.")
+        XCTAssertEqual(warning, "The job asks for 4096 MiB of memory, and salmon peaked at 5,685 MiB on Macaca_fascicularis_6.0, so the "
+            + "job may be held for using more memory than it asked. LGE took your figure.")
         XCTAssertNotNil(try SalmonPlanSubmit.figures(for: manifest, made: made, memoryMiB: 5_684).warning)
         XCTAssertNil(try SalmonPlanSubmit.figures(for: manifest, made: made, memoryMiB: 5_685).warning, "5,685 MiB holds the peak")
         XCTAssertNil(try SalmonPlanSubmit.figures(for: manifest, made: made, memoryMiB: Int64.max).warning,

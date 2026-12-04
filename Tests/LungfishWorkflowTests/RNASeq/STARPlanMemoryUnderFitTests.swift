@@ -20,7 +20,7 @@ extension STARPlanTests {
         let under = try STARPlanSubmit.figures(for: macaque, made: made, millionPairs: 50, memoryMiB: 4096)
         XCTAssertEqual(under.memoryMiB, 4096, "the person's figure stands")
         XCTAssertEqual(under.warning, "The job asks for 4096 MiB of memory, and STAR peaked at 23,699 MiB on Macaca_fascicularis_6.0 for "
-            + "reads of this size, so a node may hold the job. LGE took your figure.")
+            + "reads of this size, so the job may be held for using more memory than it asked. LGE took your figure.")
         XCTAssertNotNil(try STARPlanSubmit.figures(for: macaque, made: made, millionPairs: 50, memoryMiB: 23_698).warning)
         XCTAssertNil(try STARPlanSubmit.figures(for: macaque, made: made, millionPairs: 50, memoryMiB: 23_699).warning, "23,699 MiB holds the peak")
         XCTAssertNil(try STARPlanSubmit.figures(for: macaque, made: made, millionPairs: 50).warning, "the rule asks 29,696 MiB")
