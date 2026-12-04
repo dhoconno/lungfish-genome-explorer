@@ -29,6 +29,7 @@ extension ViewerViewController {
 
         // Wire BLAST verification callback.
         controller.resultActions.savedBlastSearchProject = { [weak self] in self?.blastSubmitProjectURL() }
+        controller.resultActions.installedTaxonomyDirectory = { await Self.installedNCBITaxonomyDirectory() }
         controller.onBlastVerification = { [weak self, weak controller] summary, readCount, reads in
             let selectedReadCount = min(50, max(1, readCount))
             let taxonName = summary.name.isEmpty ? "Taxid \(summary.taxId)" : summary.name

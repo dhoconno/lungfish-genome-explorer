@@ -75,6 +75,7 @@ extension ViewerViewController {
 
         // Wire BLAST verification callback for EsViritu.
         controller.resultActions.savedBlastSearchProject = { [weak self] in self?.blastSubmitProjectURL() }
+        controller.resultActions.installedTaxonomyDirectory = { await Self.installedNCBITaxonomyDirectory() }
         controller.onBlastVerification = { [weak self, weak controller] detection, readCount, accessions, bamURL, bamIndexURL in
             guard let bamURL else {
                 controller?.showBlastFailure(ClassifierActionWords.alignmentFileMissing)
