@@ -11,20 +11,21 @@ import LungfishKit
 /// install. This is the rule of the window-close warning (``OperationCenter/activeItems(forProjectURL:)``): a row
 /// with no route context belongs to every window, so a missing context never hides a row.
 struct OperationsPanelScope: Equatable {
-    /// The project's standardized URL, or nil for the panel of every row.
+    /// The project's URL with its symlinks resolved, or nil for the panel of every row.
     let projectURL: URL?
 
     /// The panel shown when no project window is open. It lists every row.
     static let allProjects = OperationsPanelScope(projectURL: nil)
 
     init(projectURL: URL?) {
-        self.projectURL = projectURL?.standardizedFileURL
+        self.projectURL = projectURL?.standardizedFileURL.resolvingSymlinksInPath()
     }
 
-    /// Whether the panel lists `item`. Paths are compared, so a trailing slash does not split one project in two.
+    /// Whether the panel lists `item`. Resolved paths are compared, so neither a trailing slash nor a symlink, such as
+    /// one a re-attached search was recorded through, splits one project in two.
     func shows(_ item: OperationCenter.Item) -> Bool {
         guard let projectURL, let itemProjectURL = item.routeContext?.projectURL else { return true }
-        return itemProjectURL.standardizedFileURL.path == projectURL.path
+        return itemProjectURL.standardizedFileURL.resolvingSymlinksInPath().path == projectURL.path
     }
 
     /// The rows of `items` the panel lists, in the center's order.

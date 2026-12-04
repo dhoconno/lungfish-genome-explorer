@@ -267,12 +267,14 @@ final class BlastInFlightMonitor {
 
     /// The project a saved search belongs to, for its row's route context: the open project window whose project
     /// folder holds the search folder, else the project root found above the folder with no window, else nil
-    /// when the folder sits in no project. A row with no project lists in every project's Operations panel.
+    /// when the folder sits in no project. A row with no project lists in every project's Operations panel. Resolved
+    /// paths are compared, so a search recorded through a symlink to the project still finds its window.
     static func routeContext(forSearchFolder folder: URL) -> OperationRouteContext? {
-        let path = folder.standardizedFileURL.path
+        let path = folder.standardizedFileURL.resolvingSymlinksInPath().path
         for window in NSApplication.shared.windows {
             guard let context = (window.windowController as? OperationRouteContextProviding)?.operationRouteContext,
-                  let project = context.projectURL?.path, path.hasPrefix(project + "/") else { continue }
+                  let project = context.projectURL?.standardizedFileURL.resolvingSymlinksInPath().path,
+                  path.hasPrefix(project + "/") else { continue }
             return context
         }
         return ProjectTempDirectory.findProjectRoot(folder).map {
