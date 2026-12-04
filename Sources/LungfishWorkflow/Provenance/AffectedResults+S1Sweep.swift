@@ -289,6 +289,8 @@ extension AffectedResults {
         }
         // Lane AFF6: a Viral Recon run whose staged primer BED holds a carriage return or is gone.
         if kind == .viralRecon, stagedAPrimerBEDWithACarriageReturn(envelope) { kinds.insert(.viralReconPrimerBEDWithCR) }
+        // Lane BEDS: a Viral Recon run whose staged primer BED has a primer line with no strand.
+        if kind == .viralRecon, stagedAStrandlessPrimerBED(envelope) { kinds.insert(.viralReconStrandlessPrimerBED) }
         // Lane AFF7: a flank taken on a feature of several parts.
         if kind == .sequenceExtractionBundle, tookAFlankOnAFeatureOfSeveralParts(envelope) {
             kinds.insert(.sequenceExtractionMixedStrandFlanks)
@@ -331,6 +333,8 @@ extension AffectedResults {
             return .rnaSeqExport
         case RecordName.genotypeExportLabKey:
             return .genotypeLabKeyExport
+        case RecordName.bamPrimerTrim:
+            return trimmedWithAStrandlessScheme(envelope) ? .bamPrimerTrimStrandlessScheme : nil
         default:
             if mergedIngestOfTwoLooseFiles(envelope) { return .fastqIngestLoosePair }
             return kindOfASampleSplitOrAlignmentExtraction(envelope)

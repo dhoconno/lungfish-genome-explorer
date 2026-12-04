@@ -13,7 +13,7 @@ public enum AffectedResultKind: String, CaseIterable, Sendable {
     case naoMgs
     case nvd
     case assembly
-    case viralRecon, viralReconPrimerBEDWithCR
+    case viralRecon, viralReconPrimerBEDWithCR, viralReconStrandlessPrimerBED, bamPrimerTrimStrandlessScheme
     case variantCalls
     case fastqTrim
     /// A FASTQ bundle made by an import that ran a recipe's fastp step.
@@ -619,7 +619,7 @@ public enum AffectedResults {
                 + "read names.",
             fixCommit: "eba5464b1"
         ),
-    ] + loosePairAndImportRows + s1SweepRows + annotationRouteRows + sweep20261128Rows
+    ] + loosePairAndImportRows + s1SweepRows + annotationRouteRows + sweep20261128Rows + strandlessPrimerSchemeRows
 
     /// A published release, its version and the build of the commit it was packaged from.
     public struct PublishedRelease: Equatable, Sendable {
