@@ -135,15 +135,30 @@ final class VariantGeneAliasFilterTests: XCTestCase {
         XCTAssertEqual(typedCount("ANN_Gene=GENEB", in: database), Self.bcftoolsANNGeneGeneB, "ANN_Gene=GENEB")
     }
 
+    /// Of the records with `GENE` added on 400 (GENEC), 500 (GENEB) and 700 (GENEB2), one holds `GENE=GENEB` (500), so
+    /// `INFO/GENE="GENEB"` keeps 1 record.
+    private static let plainGeneKeyAloneGeneB = 1
+
     func testAPlainGeneKeyIsComparedByItsWholeValueAndTheListKeysByTheirMembers() throws {
         let genes = [400: "GENEC", 500: "GENEB", 700: "GENEB2"]
         let database = try VariantDatabase(url: try importDatabase(Self.vcf(plainGeneKeys: genes), name: "plain-gene"))
-        // A typed GENE or Gene is the alias in any case, so a file that holds a GENE key still reads every gene key.
-        for text in ["gene=GENEB", "GENE=GENEB", "Gene=GENEB"] {
+        // A typed gene or Gene is the alias, so a file that holds a GENE key still reads every gene key.
+        for text in ["gene=GENEB", "Gene=GENEB"] {
             XCTAssertEqual(typedCount(text, in: database), Self.bcftoolsThreeKeysGeneB, text)
         }
         XCTAssertEqual(typedCount("gene=GENEC", in: database), Self.bcftoolsThreeKeysGeneC, "gene=GENEC")
         XCTAssertEqual(typedCount("gene=GENEB2", in: database), Self.bcftoolsThreeKeysGeneB2, "gene=GENEB2")
+    }
+
+    /// TYPED-GENE-UPPER-KEY. A `GENE` typed in that exact case names the file's real `GENE` key alone when the file holds
+    /// one beside CSQ_SYMBOL and ANN_Gene, as `CSQ_SYMBOL` typed in full names that key alone.
+    func testAnExactCaseGeneNamesTheRealGeneKeyAloneWhenTheFileHoldsOne() throws {
+        let genes = [400: "GENEC", 500: "GENEB", 700: "GENEB2"]
+        let database = try VariantDatabase(url: try importDatabase(Self.vcf(plainGeneKeys: genes), name: "upper-gene"))
+        XCTAssertEqual(typedCount("GENE=GENEB", in: database), Self.plainGeneKeyAloneGeneB, "GENE=GENEB")
+        // A file with no real GENE key keeps GENE as the alias (testATypedGeneFilterCountsTheVariantsOfEveryGeneKeyTheFileHolds).
+        XCTAssertEqual(VariantDatabase.heldGeneKeys(typed: "GENE", among: ["CSQ_SYMBOL", "ANN_Gene"]), ["ANN_Gene", "CSQ_SYMBOL"])
+        XCTAssertEqual(VariantDatabase.heldGeneKeys(typed: "GENE", among: ["CSQ_SYMBOL", "GENE"]), [], "a real GENE key")
     }
 
     /// Lane V2 (HIGH-IMPACT-NEQ-ANYKEY, the ruling's fixture). `bcftools view -H -e` keeps the records that `-i` drops,
