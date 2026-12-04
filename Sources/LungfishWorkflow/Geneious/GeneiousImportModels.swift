@@ -31,6 +31,9 @@ public struct GeneiousImportItem: Identifiable, Codable, Sendable, Equatable {
     public let sha256: String?
     public let geneiousDocumentClass: String?
     public let geneiousDocumentName: String?
+    /// The number of documents of each Geneious class in this XML file, or nil for a file the scanner did not class.
+    /// `geneiousDocumentClass` keeps only the first class. An `inventory.json` written before this key decodes with nil.
+    public let geneiousDocumentCounts: [String: Int]?
     public let warnings: [String]
 
     public init(
@@ -43,6 +46,7 @@ public struct GeneiousImportItem: Identifiable, Codable, Sendable, Equatable {
         sha256: String? = nil,
         geneiousDocumentClass: String? = nil,
         geneiousDocumentName: String? = nil,
+        geneiousDocumentCounts: [String: Int]? = nil,
         warnings: [String] = []
     ) {
         self.id = id
@@ -54,6 +58,7 @@ public struct GeneiousImportItem: Identifiable, Codable, Sendable, Equatable {
         self.sha256 = sha256
         self.geneiousDocumentClass = geneiousDocumentClass
         self.geneiousDocumentName = geneiousDocumentName
+        self.geneiousDocumentCounts = geneiousDocumentCounts
         self.warnings = warnings
     }
 }

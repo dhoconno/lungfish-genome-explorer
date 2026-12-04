@@ -37,19 +37,19 @@ final class GeneiousPartialImportTests: XCTestCase {
 
         XCTAssertEqual(result.nativeBundleURLs.count, 1, "The reference is still imported.")
         XCTAssertTrue(
-            result.warnings.contains { $0.contains("DefaultAlignmentDocument") },
+            result.warnings.contains { $0.contains("alignment (1)") },
             "The warnings must name the kind the import did not keep: \(result.warnings)"
         )
         XCTAssertTrue(
             result.warnings.contains(
-                "Lungfish did not import 1 Geneious document in this export, of this kind: DefaultAlignmentDocument (1). "
+                "Lungfish did not import 1 Geneious document in this export, of this kind: alignment (1). "
                     + "Export it from Geneious in another format, such as FASTA for an alignment or Newick for a tree, "
                     + "and import that file."
             ),
             "\(result.warnings)"
         )
         let report = try String(contentsOf: result.reportURL, encoding: .utf8)
-        XCTAssertTrue(report.contains("DefaultAlignmentDocument (1)"), "The import report lists the warning too.")
+        XCTAssertTrue(report.contains("alignment (1)"), "The import report lists the warning too.")
     }
 
     func testTheWarningCountsEachKindAndSaysDocumentsForMoreThanOne() async throws {
@@ -65,7 +65,7 @@ final class GeneiousPartialImportTests: XCTestCase {
             dropped,
             [
                 "Lungfish did not import 3 Geneious documents in this export, of these kinds: "
-                    + "DefaultAlignmentDocument (2), DefaultTreeDocument (1). "
+                    + "alignment (2), DefaultTreeDocument (1). "
                     + "Export them from Geneious in another format, such as FASTA for an alignment or Newick for a tree, "
                     + "and import that file."
             ]

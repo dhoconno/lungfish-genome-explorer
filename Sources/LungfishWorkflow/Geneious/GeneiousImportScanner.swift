@@ -137,6 +137,7 @@ public struct GeneiousImportScanner: Sendable {
             sha256: sha256,
             geneiousDocumentClass: metadata?.documentClasses.first,
             geneiousDocumentName: documentName,
+            geneiousDocumentCounts: metadata?.documentCounts,
             warnings: warnings(for: kind)
         )
         return ScannedItem(item: item, geneiousMetadata: metadata)
@@ -180,8 +181,7 @@ public struct GeneiousImportScanner: Sendable {
     }
 
     private func parseGeneiousXMLMetadataIfPresent(url: URL) -> GeneiousXMLMetadata? {
-        let ext = url.pathExtension.lowercased()
-        guard ext == "geneious" || ext == "xml" else { return nil }
+        guard isGeneiousXMLMemberName(url) else { return nil }
         guard let data = try? Data(contentsOf: url), data.count <= Self.maximumXMLBytes else {
             return nil
         }
@@ -252,6 +252,8 @@ private struct GeneiousXMLMetadata: Equatable {
     var version: String?
     var minimumVersion: String?
     var documentClasses: [String] = []
+    /// The number of documents of each class, since one XML holds every document of a real export.
+    var documentCounts: [String: Int] = [:]
     var cacheName: String?
     var overrideCacheName: String?
     var unresolvedURNs: [String] = []
@@ -277,6 +279,9 @@ private final class GeneiousXMLMetadataParser: NSObject, XMLParserDelegate {
             metadata.minimumVersion = attributeDict["minimumVersion"] ?? metadata.minimumVersion
         case "geneiousDocument":
             appendUnique(attributeDict["class"], to: &metadata.documentClasses)
+            if let documentClass = attributeDict["class"] {
+                metadata.documentCounts[documentClass, default: 0] += 1
+            }
         case "excludedDocument":
             if let value = attributeDict["class"], value.hasPrefix("urn:") {
                 appendUnique(value, to: &metadata.unresolvedURNs)

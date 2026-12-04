@@ -116,8 +116,7 @@ struct GeneiousPackedSequenceExtractor {
     }
 
     private func isGeneiousXMLCandidate(_ url: URL) -> Bool {
-        let ext = url.pathExtension.lowercased()
-        guard ext == "geneious" || ext == "xml" else { return false }
+        guard isGeneiousXMLMemberName(url) else { return false }
         guard let data = try? Data(contentsOf: url, options: [.mappedIfSafe]),
               let prefix = String(data: data.prefix(4096), encoding: .utf8) else {
             return false
