@@ -45,6 +45,8 @@ extension SidebarViewController {
         askAboutUncheckedReads: ((String) async -> Bool)? = nil
     ) async {
         guard let item = selectedItems().first, item.type == .referenceBundle, let bundleURL = item.url else { return }
+        // Refuse a held project before the wizard opens, not at Run after the person has filled it in.
+        guard canWriteSidebarProjectOutputs(workflowName: "Reassemble", targetURL: bundleURL) else { return }
         switch await reassemblePlan(forBundleAt: bundleURL, title: item.title) {
         case .open(let inputFiles, let outputDirectory, let initialTool):
             guard let window = view.window else { return }
