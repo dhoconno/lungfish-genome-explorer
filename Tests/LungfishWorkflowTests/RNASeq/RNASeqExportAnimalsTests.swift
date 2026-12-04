@@ -4,7 +4,8 @@
 //
 // A pseudobulk comparison counts animals and not cells (`docs/formats/rnaseq-bundle.md`, Pseudobulk). The export refuses a
 // pseudobulk result whose tested factor has a level with columns of fewer than 3 animals, and a column that holds no animal,
-// before any file is written, and both templates run the same rule before the fit. A bulk result is never held to it.
+// before any file is written, and both templates run the same rule before the fit. A bulk result is held only to one column of
+// each animal in a compared level (`RNASeqExportBulkAnimalsTests`).
 
 import XCTest
 import LungfishIO
@@ -221,12 +222,14 @@ final class RNASeqExportAnimalsTests: RNASeqExportTestCase {
         XCTAssertTrue(text.hasPrefix("The pseudobulk columns c01, c02, c03, c04, c05, c06, c07, c08, c09, c10 and 2 more hold no animal."), text)
     }
 
-    func testABulkResultWithTwoAnimalsAGroupPassesWithNoRuleInTheScriptsOrTheRecord() throws {
+    /// Moved by lane RNX: a bulk result that names animals carries only the one-column rule of `RNASeqExportBulkAnimalsTests`.
+    func testABulkResultWithTwoAnimalsAGroupPassesWithOnlyTheBulkRuleInTheScriptsAndNoMinimumInTheRecord() throws {
         let result = try animalsResult("bulk", animalColumns([("B", ["A1", "A2"]), ("T", ["A1", "A2"])]), kind: .quantified)
         let out = try export([result])
         for name in ["deseq2.R", "edger-limma-dream.R"] {
             let text = try script(name, in: out)
-            XCTAssertFalse(text.contains("check_animals") || text.contains("min_animals"), "\(name) of a bulk result has no animals rule")
+            XCTAssertFalse(text.contains("check_animals(") || text.contains("min_animals"), "\(name) of a bulk result has no pseudobulk rule")
+            XCTAssertTrue(text.contains("check_bulk_animals(coldata, design_terms, contrasts)"), "\(name) of a bulk result with animals holds the bulk rule")
         }
         let record = try XCTUnwrap(try ProvenanceEnvelopeReader.loadCanonical(from: out))
         XCTAssertNil(record.options.resolvedDefaults["minimumAnimals"], "a bulk record is as it was")
