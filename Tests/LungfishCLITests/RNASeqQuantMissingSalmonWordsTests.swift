@@ -56,4 +56,18 @@ final class RNASeqQuantMissingSalmonWordsTests: XCTestCase {
         XCTAssertEqual(thrown as? ExitCode, CLIExitCode.dependency.exitCode, "ended with \(String(describing: thrown))")
         XCTAssertEqual(words, "Error: salmon is not installed. Install the RNA-Seq Analysis pack on the Packs tab of Plugin Manager.\n")
     }
+
+    /// RNASEQ-SALMON-VERSION-UNKNOWN-EXIT. A salmon environment with no conda-meta is a broken install of the pack, so quant
+    /// exits 126 as a missing tool does, and names the pack by its name in Plugin Manager. It exited 3 and named "the RNA-seq
+    /// pack". The version is read before any bundle or the project, so neither is made.
+    func testASalmonWhoseVersionCannotBeReadExitsAsAMissingToolAndNamesThePack() async throws {
+        let (storage, set) = try await RNASeqIndexPlanCommandTests.builtSet(in: root)
+        let id = try ReferenceSetManifest.load(from: set).id
+        try SIGTERMPinSupport.writeExecutable("#!/bin/sh\nexit 0\n", at: storage.appendingPathComponent("conda/envs/salmon/bin/salmon"))
+
+        let (words, thrown) = try await runQuant(set: id, storage: storage)
+        XCTAssertEqual(thrown as? ExitCode, CLIExitCode.dependency.exitCode, "ended with \(String(describing: thrown))\n\(words)")
+        XCTAssertTrue(words.hasPrefix("Error: Lungfish could not read the version of salmon from its environment at "), words)
+        XCTAssertTrue(words.hasSuffix("Install the RNA-Seq Analysis pack again, on the Packs tab of Plugin Manager.\n"), words)
+    }
 }
