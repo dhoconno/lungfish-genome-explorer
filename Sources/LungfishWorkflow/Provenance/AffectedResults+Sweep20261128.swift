@@ -227,8 +227,8 @@ extension AffectedResults {
             fixCommit: "36c663422"
         ),
         // Lane AFF4 row D, RNASEQ-BULK-EXPORT-NO-ANIMALS-RULE (S1, RNX-adjudication). 224e7e981 (13317) wrote a bulk sample's
-        // animal into `samples.tsv` and fitted no animal unless the design named it. Lane RNX ports X1-7F's rule and has no
-        // commit yet, so the row names that rule, d1206913d, until RNX's own last commit replaces it.
+        // animal into `samples.tsv` and fitted no animal unless the design named it. Lane RNX's 7c5cdbd9b (17164) refuses it,
+        // porting X1-7F's rule with the animal-in-design skip.
         AffectedResultRow(
             backlogID: "RNASEQ-BULK-EXPORT-NO-ANIMALS-RULE", kinds: [.rnaSeqBulkExportAnimalTwice], firstBuild: 13317,
             lastBuild: 15288,
@@ -238,7 +238,7 @@ extension AffectedResults {
             whatToDo: "Add animal to the design if you compare levels within each animal, or else use a result with one column of "
                 + "each animal in each level you compare, such as one that holds one tissue or time point, then export again with "
                 + "this version and run the new scripts.",
-            fixCommit: "d1206913d"
+            fixCommit: "7c5cdbd9b"
         ),
         // Lane AFF4, ruling BIO-C rows 1 to 3 (lanes R1 and R3). The record names the comparison from 224e7e981 (13317), and
         // no tag holds a fix. Row 3 holds four rare cases in one "If" sentence, as AFF3 held W8-1's four.
