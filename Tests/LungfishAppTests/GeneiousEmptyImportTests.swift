@@ -120,6 +120,30 @@ final class GeneiousEmptyImportTests: XCTestCase {
         XCTAssertFalse(appWords.contains("--preserve-unsupported"), "The app's words must not change: \(appWords)")
     }
 
+    /// GENEIOUS-NO-REFERENCES-FLAG-WORDS. With `--no-import-references`, an export of only reference FASTA files said
+    /// Lungfish found no Geneious documents it can read. The words must say how many files the flag skipped.
+    func testANoReferencesRefusalNamesTheSkippedFilesAndTheFlag() async throws {
+        let root = try GeneiousRefusalFixtures.scratch(self)
+        let projectURL = try GeneiousRefusalFixtures.project(in: root)
+        let source = root.appendingPathComponent("Source", isDirectory: true)
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+        try ">ref\nACGT\n".write(to: source.appendingPathComponent("reference.fa"), atomically: true, encoding: .utf8)
+
+        do {
+            let result = try await stageTestService().importGeneiousExport(
+                sourceURL: source,
+                projectURL: projectURL,
+                options: GeneiousImportOptions(importStandaloneReferences: false)
+            )
+            XCTFail("An import that makes nothing must fail, not report \(result.collectionURL.lastPathComponent).")
+        } catch {
+            let words = error.localizedDescription
+            XCTAssertTrue(words.hasPrefix("Nothing was imported."), words)
+            XCTAssertTrue(words.contains("1 reference sequence file was skipped"), "The words must count the skipped files: \(words)")
+            XCTAssertTrue(words.contains("--no-import-references"), "The words must name the flag: \(words)")
+        }
+    }
+
     /// The app shows what the command said. A refusal that read nothing must not tell the person to check that the
     /// export is complete and import it again, since the same file fails the same way.
     @MainActor
