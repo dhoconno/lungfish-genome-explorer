@@ -103,7 +103,13 @@ import LungfishWorkflow
                     runClock: runClock
                 )
             } catch {
-                try snapshot.restore()
+                do {
+                    try snapshot.restore()
+                } catch let restoreError {
+                    print(formatter.error(Self.stoppedImportWords(restored: false, metadataURL: metadataURL)))
+                    throw restoreError
+                }
+                print(formatter.info(Self.stoppedImportWords(restored: true, metadataURL: metadataURL)))
                 throw error
             }
 
@@ -124,6 +130,16 @@ import LungfishWorkflow
             } else {
                 print(formatter.warning("No sample IDs matched — metadata stored but not linked"))
             }
+        }
+
+        /// The words after an import stopped, said only once the restore has returned or thrown
+        /// (METADATA-CLI-UNCHANGED-WORDS-BEFORE-RESTORE). A restore that threw names the metadata file it may have left.
+        static func stoppedImportWords(restored: Bool, metadataURL: URL) -> String {
+            guard restored else {
+                return "The result could not be put back as it was. "
+                    + "The metadata file \(metadataURL.path) may be left in it."
+            }
+            return "The result is unchanged."
         }
 
         private func sampleMetadataPublicationArtifacts(bundleURL: URL, metadataURL: URL) -> [URL] {
@@ -199,7 +215,7 @@ import LungfishWorkflow
             } catch {
                 print(TerminalFormatter(useColors: globalOptions.useColors).error(
                     "The metadata was not imported, because the run record of this result could not be read: "
-                        + "\(recordURL.path). The result is unchanged. Run the analysis again to make a new record."
+                        + "\(recordURL.path). Run the analysis again to make a new record."
                 ))
                 throw CLIExitCode.inputError.exitCode
             }
