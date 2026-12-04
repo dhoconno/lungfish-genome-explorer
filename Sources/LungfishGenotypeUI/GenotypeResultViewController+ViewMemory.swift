@@ -455,6 +455,8 @@ extension GenotypeResultViewController {
     private var countFiltersDifferFromDefaults: Bool {
         var defaults = captureViewMemory()
         defaults.takeFilters(from: GenotypeResultDisplayState())
+        // Showing the ancillary loci shows more loci and hides none, so on its own it shows no line.
+        defaults.showsAncillaryLoci = displayState.showsAncillaryLoci
         return defaults.applyingFilters(to: displayState) != displayState
     }
 
