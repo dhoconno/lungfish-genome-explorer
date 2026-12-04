@@ -148,10 +148,9 @@ extension AppDelegate {
                         ?? viewerController.viewerView.activeSequence?.name
                         ?? viewerController.viewerView.sequence?.name
                 ) else {
-                    showAlert(
-                        title: "Gene Not Found",
-                        message: Self.geneNotFoundMessage(query: query, leftOut: searchIndex.leftOutAnnotationTracks)
-                    )
+                    // The search has ended, so the check of the tracks lost since the index opened adds no stall.
+                    let message = await Self.geneNotFoundMessage(query: query, searchIndex: searchIndex)
+                    showAlert(title: "Gene Not Found", message: message)
                     return
                 }
 
@@ -178,6 +177,21 @@ extension AppDelegate {
         let base = "No annotation matching \"\(query)\" was found in the current dataset."
         guard let notSearched = AnnotationDatabase.LeftOutWords.notSearched(leftOut) else { return base }
         return "\(base) \(notSearched)"
+    }
+
+    /// The not-found words for `searchIndex`: each track its build left out, then each track whose database opened with it
+    /// and no longer opens, once. The databases open off the main actor (ANNOTATION-DB-LOST-AFTER-OPEN-UNNAMED).
+    static func geneNotFoundMessage(
+        query: String, searchIndex: AnnotationSearchIndex,
+        openTracks: @escaping AnnotationQueryContext.TrackOpener = AnnotationQueryContext.openTracksOfReader
+    ) async -> String {
+        let indexLeftOut = searchIndex.leftOutAnnotationTracks
+        let lost = await AnnotationQueryContext.unreadableTracks(
+            AnnotationQueryContext.listedTracks(of: searchIndex), openTracks: openTracks
+        )
+        return geneNotFoundMessage(
+            query: query, leftOut: indexLeftOut + lost.filter { track in !indexLeftOut.contains { $0.id == track.id } }
+        )
     }
 
     func preferredGeneSearchResult(

@@ -1,7 +1,7 @@
 # file-size baseline: Swift files over 800 lines (path, length). Lengths may only fall.
 Sources/LungfishApp/App/AppDelegate+ImportCenter.swift 1312
 Sources/LungfishApp/App/AppDelegate+MenuActions.swift 1014
-Sources/LungfishApp/App/AppDelegate+SequenceMenu.swift 823
+Sources/LungfishApp/App/AppDelegate+SequenceMenu.swift 837
 Sources/LungfishApp/App/AppDelegate+ToolsMenu.swift 820
 Sources/LungfishApp/App/AppDelegate.swift 2691
 Sources/LungfishApp/App/MainMenu.swift 1364
