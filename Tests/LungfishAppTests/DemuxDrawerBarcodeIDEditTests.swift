@@ -168,4 +168,61 @@ final class DemuxDrawerBarcodeIDEditTests: XCTestCase {
             XCTAssertTrue(words.contains("clear the cell to use D702's sequence"), words)
         }
     }
+
+    // MARK: - X7-9, ruling R-1: a custom ID keeps the sequence the person typed
+
+    /// DEMUX-DRAWER-ID-EDIT-CLEARS-SEQUENCE. Fixing a typo in a custom ID keeps the sequence typed beside it, at each end.
+    /// Neither custom ID names a barcode of the plan's kit, so the run cannot fill the cell from the kit, and the cell is
+    /// the person's.
+    func testACustomIDTypoFixKeepsTheTypedSequence() throws {
+        let drawer = FASTQMetadataDrawerView()
+        drawer.selectDemuxTab()
+        drawer.applySampleAssignmentsToCurrentStep([FASTQSampleBarcodeAssignment(sampleID: "S1")])
+        try type("acgtacgt", intoColumn: "forwardSequence", of: drawer)
+        try type("custom-5", intoColumn: "forwardBarcodeID", of: drawer)
+        try type("ggttaacc", intoColumn: "reverseSequence", of: drawer)
+        try type("custom-3", intoColumn: "reverseBarcodeID", of: drawer)
+
+        try type("custom-6", intoColumn: "forwardBarcodeID", of: drawer)
+        try type("custom-4", intoColumn: "reverseBarcodeID", of: drawer)
+
+        let row = try firstRow(of: drawer)
+        XCTAssertEqual(row.forwardBarcodeID, "custom-6")
+        XCTAssertEqual(row.forwardSequence, "ACGTACGT", "fixing a typo in the 5' custom ID cleared the sequence the person typed")
+        XCTAssertEqual(row.reverseBarcodeID, "custom-4")
+        XCTAssertEqual(row.reverseSequence, "GGTTAACC", "fixing a typo in the 3' custom ID cleared the sequence the person typed")
+    }
+
+    /// The run's side of the same row. A custom ID that holds no sequence cannot run, and the refusal names the kit the ID
+    /// is not in and the cell to type in, where it used to send the person to choose a barcode the kit does not hold.
+    func testACustomIDWithNoSequenceRefusesAtTheRunNamingTheKitAndTheCell() throws {
+        let kit = try XCTUnwrap(BarcodeKitRegistry.kit(byID: "truseq-single-a"))
+        let step = DemultiplexStep(
+            label: "Plan", barcodeKitID: kit.id, barcodeLocation: .bothEnds, errorRate: 0.15,
+            sampleAssignments: [FASTQSampleBarcodeAssignment(sampleID: "S1", sampleName: "Sample 1", forwardBarcodeID: "custom-6")]
+        )
+
+        XCTAssertThrowsError(try DemultiplexPlanDefinition(step: step, kit: kit)) { error in
+            XCTAssertEqual(
+                (error as? DemultiplexPlanRefusal)?.words,
+                "The sample name Sample 1 has barcode custom-6, which is not in \(kit.displayName), and no sequence. Type its sequence in the 5' Sequence cell, or choose one of the kit's barcodes."
+            )
+        }
+    }
+
+    /// A row with no ID at all keeps the words it had, since there is no ID to say is missing from the kit.
+    func testARowWithNoIDAndNoSequenceKeepsTheOldRefusalWords() throws {
+        let kit = try XCTUnwrap(BarcodeKitRegistry.kit(byID: "truseq-single-a"))
+        let step = DemultiplexStep(
+            label: "Plan", barcodeKitID: kit.id, barcodeLocation: .bothEnds, errorRate: 0.15,
+            sampleAssignments: [FASTQSampleBarcodeAssignment(sampleID: "S1", sampleName: "Sample 1")]
+        )
+
+        XCTAssertThrowsError(try DemultiplexPlanDefinition(step: step, kit: kit)) { error in
+            XCTAssertEqual(
+                (error as? DemultiplexPlanRefusal)?.words,
+                "The sample name Sample 1 has no barcode sequence. Choose its barcode in the table."
+            )
+        }
+    }
 }
