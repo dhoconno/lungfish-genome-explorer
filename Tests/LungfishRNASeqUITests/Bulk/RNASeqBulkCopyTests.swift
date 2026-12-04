@@ -108,4 +108,34 @@ final class RNASeqBulkCopyTests: XCTestCase {
         XCTAssertTrue(controller.tryToPerform(#selector(NSText.copy(_:)), with: nil), "the bulk view has no copy action")
         XCTAssertEqual(NSPasteboard.general.string(forType: .string), words + "\n" + shown(0) + "\n" + shown(2))
     }
+
+    /// RNASEQ-BULK-COPY-WHILE-LOADING-NO-LINE. While the quality read still checks the files, the result may yet be refused,
+    /// so a copy starts with the line that the quality tabs show while they read.
+    @MainActor
+    func testCopyWhileTheQualityReadRunsStartsWithTheReadingLine() async throws {
+        let saved = savedPasteboard()
+        defer { restorePasteboard(saved) }
+        let url = try RNASeqBulkFixtures.writeNamed(into: root)
+        guard case .loaded(let result) = RNASeqResultSurface.read(url) else { return XCTFail("the fixture did not load") }
+        let model = RNASeqBulkModel()
+        // A read that never ends, so the view stays in the state it shows while the files are checked.
+        model.qualityReader = { _ in .loading }
+        let controller = RNASeqBulkViewController(model: model)
+        controller.configure(result: result, bundleURL: url)
+        controller.view.frame = NSRect(x: 0, y: 0, width: 900, height: 700)
+        await controller.model.qualityRead()
+        controller.reloadFromModel()
+        XCTAssertEqual(controller.model.quality, .loading)
+
+        let table = controller.countTables[0]
+        func shown(_ row: Int) -> String {
+            (0..<table.numberOfColumns).map { controller.shownText(tableTag: table.tag, column: $0, row: row) }.joined(separator: "\t")
+        }
+        table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+        NSPasteboard.general.clearContents()
+        XCTAssertTrue(controller.tryToPerform(#selector(NSText.copy(_:)), with: nil), "the bulk view has no copy action")
+        let lines = NSPasteboard.general.string(forType: .string)?.components(separatedBy: "\n") ?? []
+        XCTAssertEqual(lines.first, RNASeqBulkWords.reading, "the copy made during the quality read carries no line")
+        XCTAssertEqual(lines, [RNASeqBulkWords.reading, shown(0)])
+    }
 }
