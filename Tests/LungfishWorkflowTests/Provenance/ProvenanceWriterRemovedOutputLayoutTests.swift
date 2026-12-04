@@ -66,6 +66,19 @@ final class ProvenanceWriterRemovedOutputLayoutTests: XCTestCase {
         XCTAssertEqual(ProvenanceWriter().bundleOutputEntries(from: envelope, relativeTo: bundle).map(\.relativePath), ["annotations/y.bed"])
     }
 
+    /// A pin (reviews/REF.md SF-2): a removal step never excuses the run level. A file the record's run level still names keeps
+    /// its per-file record after a removal step names its path (`RECORDING-PROVENANCE.md:100`).
+    func testAFileThatTheRunLevelStillNamesKeepsItsRecordAfterARemovalStepNamesItsPath() throws {
+        var envelope = ProvenanceEnvelope.fixture()
+        envelope.files = []
+        envelope.output = nil
+        envelope.steps = [step("A", outputs: [file("annotations/x.db")]), removal(["annotations/x.db"])]
+        envelope.outputs = [file("annotations/x.db", digest: "b")]
+        try ProvenanceWriter().write(envelope, to: bundle)
+
+        XCTAssertNotNil(try perFileRecord("annotations/x.db"), "the run level names x.db, so it keeps its record")
+    }
+
     func testAnOutputWrittenAgainAfterTheRemovalKeepsARecordFocusedOnTheLaterStep() throws {
         let rewrite = step("C", outputs: [file("annotations/x.db", digest: "c")])
         _ = try write([step("A", outputs: [file("annotations/x.db")]), removal(["annotations/x.db"]), rewrite])
