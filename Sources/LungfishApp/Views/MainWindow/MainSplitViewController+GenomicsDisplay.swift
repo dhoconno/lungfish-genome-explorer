@@ -353,7 +353,7 @@ extension MainSplitViewController {
         // The reads are asked whether they carry placeholder scores off the main actor, since every file of a bundle is
         // read and each `.fastq.gz` starts a gzip child (lane X10-8R). `show` puts up the cards for an answer.
         let askReads = Self.fastqPlaceholderScoreCheck
-        let show: @MainActor (FASTQDatasetStatistics, Bool) -> Bool = { statistics, placeholders in
+        let show: @MainActor (FASTQDatasetStatistics, Bool, Bool) -> Bool = { statistics, placeholders, checking in
             viewerController.displayFASTQDataset(
                 statistics: placeholders ? statistics.withoutQualities : statistics,
                 records: [],
@@ -362,13 +362,14 @@ extension MainSplitViewController {
                 enaReadRecord: displayMeta?.enaReadRecord,
                 ingestionMetadata: displayMeta?.ingestion,
                 fastqSourceURL: standardizedSourceURL,
-                fastqDerivativeManifest: derivedManifest
+                fastqDerivativeManifest: derivedManifest,
+                fastqQualityCheckPending: checking
             )
         }
         if let cachedStats = cachedStatisticsMeta?.computedStatistics.flatMap({ $0.isMeasured ? $0 : nil }) ?? sessionStatistics {
             mainSplitLogger.info("loadFASTQDatasetInBackground: Using cached statistics (\(cachedStats.readCount) reads)")
             // The cards hold no quality figure until the answer arrives, and an answer for an earlier selection is dropped.
-            guard show(cachedStats, true) else {
+            guard show(cachedStats, true, true) else {
                 inspectorController.clearSelection()
                 return nil
             }
@@ -421,7 +422,7 @@ extension MainSplitViewController {
                         guard let self = self, isCurrentRequest() else { return }
                         self.fastqLoadTask = nil
                         viewerController.hideProgress()
-                        _ = show(statistics, placeholders)
+                        _ = show(statistics, placeholders, false)
                         mainSplitLogger.info("loadFASTQDatasetInBackground: Dashboard displayed with \(statistics.readCount) total reads")
                     }
                 }

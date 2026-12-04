@@ -266,7 +266,9 @@ extension InspectorViewController {
         guard ScopedEventFilter.accept(notification, for: windowStateScope) else { return }
         guard shouldAcceptCurrentContentNotification(notification) else { return }
         guard let stats = notification.userInfo?["statistics"] as? FASTQDatasetStatistics else { return }
-        viewModel.documentSectionViewModel.updateFASTQStatistics(stats)
+        viewModel.documentSectionViewModel.updateFASTQStatistics(
+            stats, qualityCheckPending: notification.userInfo?["fastqQualityCheckPending"] as? Bool ?? false
+        )
 
         let sra = notification.userInfo?["sraRunInfo"] as? SRARunInfo
         let ena = notification.userInfo?["enaReadRecord"] as? ENAReadRecord

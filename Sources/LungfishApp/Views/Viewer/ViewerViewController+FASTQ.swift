@@ -30,7 +30,8 @@ extension ViewerViewController {
         enaReadRecord: ENAReadRecord? = nil,
         ingestionMetadata: IngestionMetadata? = nil,
         fastqSourceURL: URL? = nil,
-        fastqDerivativeManifest: FASTQDerivedBundleManifest? = nil
+        fastqDerivativeManifest: FASTQDerivedBundleManifest? = nil,
+        fastqQualityCheckPending: Bool = false
     ) -> Bool {
         clearSurfaceForNewContent()
         contentMode = .fastq
@@ -132,6 +133,7 @@ extension ViewerViewController {
                 userInfo["bundleURL"] = parentDir
             }
         }
+        if fastqQualityCheckPending { userInfo["fastqQualityCheckPending"] = true }
         NotificationCenter.default.post(
             name: .fastqDatasetLoaded,
             object: self,
