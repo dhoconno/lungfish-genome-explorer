@@ -15,7 +15,7 @@ Sources/LungfishApp/Views/Assembly/AssemblyWizardSheet.swift 1164
 Sources/LungfishApp/Views/DatabaseBrowser/DatabaseBrowserViewController.swift 2453
 Sources/LungfishApp/Views/FASTQ/FASTQImportConfigSheet.swift 1010
 Sources/LungfishApp/Views/FASTQ/FASTQOperationDialogState.swift 2383
-Sources/LungfishApp/Views/FASTQ/FASTQOperationToolPanes.swift 1028
+Sources/LungfishApp/Views/FASTQ/FASTQOperationToolPanes.swift 1029
 Sources/LungfishApp/Views/ImportCenter/ImportCenterViewModel.swift 993
 Sources/LungfishApp/Views/Inspector/InspectorView.swift 892
 Sources/LungfishApp/Views/Inspector/InspectorViewController+MetadataImport.swift 1053
