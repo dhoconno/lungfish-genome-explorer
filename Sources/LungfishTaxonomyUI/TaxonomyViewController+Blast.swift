@@ -10,6 +10,7 @@ import LungfishWorkflow
 import os.log
 
 private let blastVCLogger = Logger(subsystem: LogSubsystem.app, category: "TaxonomyBlast")
+@MainActor private var blastResultsPickKey: UInt8 = 0
 
 // MARK: - TaxonomyViewController BLAST Extension
 
@@ -33,6 +34,7 @@ extension TaxonomyViewController {
         lastBlastResult = nil
         lastBlastRecordURL = nil
         isBlastRunInFlight = true
+        blastPaneHoldsResultsPick = false
         return runID
     }
 
@@ -68,11 +70,16 @@ extension TaxonomyViewController {
     /// (no run in flight, this row still selected, the drawer not already showing its search). A selection that moved on
     /// or a run that began meanwhile drops the result. That check is the stale guard, so no task handle is stored.
     /// A scan that finds no saved search empties a pane that shows another row's verdict (lane ROWPANE).
+    /// A row pick ends a Results pick and looks again, even when the pane shows the row's search. News of a search,
+    /// the `force` form, leaves the pick (BLAST-RESULTS-NEWS-REPLACES-PICK).
     ///
     /// - Returns: The task that scans and applies, which tests await, or `nil` when nothing was scheduled.
     @discardableResult
     func scheduleSavedBlastVerificationRestore(for node: TaxonNode?, force: Bool = false) -> Task<Void, Never>? {
-        guard let node, !blastRunIsActive, force || !blastPaneShowsSearch(of: node) else { return nil }
+        let endsPick = !force && blastPaneHoldsResultsPick
+        if endsPick { blastPaneHoldsResultsPick = false }
+        let force = force || endsPick
+        guard let node, !blastPaneHoldsResultsPick, !blastRunIsActive, force || !blastPaneShowsSearch(of: node) else { return nil }
         guard let directory = blastVerificationDirectoryResolver?(node) else {
             emptyBlastPaneOfOtherRow()
             return nil
@@ -82,6 +89,7 @@ extension TaxonomyViewController {
             let saved = await Self.savedBlastVerificationOffMain(forTaxId: node.taxId, sample: sample, in: directory)
             let live = await Self.liveBlastSearchOffMain(forTaxId: node.taxId, sample: sample, in: directory)
             guard let self,
+                  !self.blastPaneHoldsResultsPick,
                   !self.blastRunIsActive,
                   self.selectedTaxonNode === node,
                   force || !self.blastPaneShowsSearch(of: node) else {
@@ -107,7 +115,8 @@ extension TaxonomyViewController {
 
     /// Shows the saved search in `folder`, as the Operations row's Results asks (GH39). The search's taxon in its
     /// sample is picked as a click picks it, and the drawer opens on BLAST Results with this search, which need not be
-    /// the newest of the taxon. The picked row's own restore then finds the pane showing its search and leaves it.
+    /// the newest of the taxon. The pane then holds this search until the person picks a row or begins a Verify, so the
+    /// news of a newer search leaves it (``blastPaneHoldsResultsPick``).
     ///
     /// - Returns: Whether the search was shown. A folder outside this result's `blast-verifications`, or a taxon this
     ///   view does not list, shows nothing. The caller reads the record off the main actor.
@@ -125,7 +134,15 @@ extension TaxonomyViewController {
         taxonomyTableView.onNodeSelected?(node)
         ensureDrawerOpenOnBlastTab()
         applyRestoredBlastVerification(result, recordURL: recordURL, for: node, from: directory)
+        blastPaneHoldsResultsPick = true
         return true
+    }
+
+    /// Whether the pane holds the search an Operations row's Results picked. Only the person's row pick or a new Verify
+    /// ends the hold. A newer search shows on its own Operations row and when the person picks the row again.
+    var blastPaneHoldsResultsPick: Bool {
+        get { (objc_getAssociatedObject(self, &blastResultsPickKey) as? Bool) ?? false }
+        set { objc_setAssociatedObject(self, &blastResultsPickKey, newValue, .OBJC_ASSOCIATION_RETAIN_NONATOMIC) }
     }
 
     /// The row of `taxId` in `sample`, by the rule the saved-search scan reads a record's sample with: a record or a row
@@ -163,7 +180,8 @@ extension TaxonomyViewController {
         taxaCollectionsDrawerView?.blastResultsTab.showWaiting(search, subjectLine: BlastSearchPaneState.sampleLine(lastBlastSampleId))
     }
 
-    /// A search changed on disk, wherever it began, so the row picked is looked up again.
+    /// A search changed on disk, wherever it began, so the row picked is looked up again, unless a Results pick holds the
+    /// pane.
     @objc func blastSearchNewsArrived() {
         scheduleSavedBlastVerificationRestore(for: selectedTaxonNode, force: true)
     }
