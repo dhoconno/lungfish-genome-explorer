@@ -113,6 +113,42 @@ final class RNASeqCellMapImportTests: XCTestCase {
         XCTAssertEqual(try RNASeqResultBundle.loadManifest(from: map).origin.tool, "Cell Ranger")
     }
 
+    /// The STARsolo cut's run with `--other-counts`, which logs the other-counts note, as the event transcript's run does.
+    private func otherCountsRun(json: Bool) async throws -> ImportStreamCapture.Output {
+        let scratch = try ImportStreamCapture.Scratch()
+        defer { scratch.remove() }
+        let result = try CellMapImportFixture.result(CellMapImportFixture.starsolo, in: scratch.root)
+        let command = try RNASeqCellMapImportSubcommand.parse([
+            result.path, "--coordinates", CellMapImportFixture.projection.path, "--clusters", CellMapImportFixture.clusters.path,
+            "--barcode-suffix", "drop", "--other-counts",
+            "--output", scratch.root.appendingPathComponent("Analyses/once.lungfishrnaseq", isDirectory: true).path,
+        ] + (json ? ["--format", "json"] : []))
+        return try await ImportStreamCapture.capture(in: scratch) {
+            try await command.run()
+            fflush(stdout)
+        }
+    }
+
+    /// With events on, the other-counts note is its `log` event only, and no copy reaches standard error, which the app's
+    /// transport would log again as INFO (OPS-LOG-WARNING-DOUBLED, X9-8 review SF-1).
+    func testAnEventRunLogsTheOtherCountsNoteOnceAndEchoesNoneOnStandardError() async throws {
+        let captured = try await otherCountsRun(json: true)
+        XCTAssertNil(captured.thrown)
+        let logged = try captured.standardOutput.compactMap { line -> String? in
+            let event = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any], line)
+            return event["event"] as? String == "log" ? event["message"] as? String : nil
+        }
+        XCTAssertTrue(logged.contains(RNASeqCellMapImportSubcommand.otherCountsNote), "the run logs the other-counts note: \(logged)")
+        XCTAssertEqual(captured.standardError.filter { logged.contains($0) }, [], "no note is repeated on standard error")
+    }
+
+    /// With events off, a person still reads the other-counts note on standard output.
+    func testARunWithoutEventsPrintsTheOtherCountsNoteOnStandardOutput() async throws {
+        let captured = try await otherCountsRun(json: false)
+        XCTAssertNil(captured.thrown)
+        XCTAssertTrue(captured.standardOutput.contains(RNASeqCellMapImportSubcommand.otherCountsNote), "\(captured.standardOutput)")
+    }
+
     /// P2. The STARsolo cut refuses without the suffix flag in 5.5 I2's words with the count, and with `--barcode-suffix
     /// drop` and `--other-counts` matches all 200, and the record says computed on other counts.
     func testP2TheStarsoloCutNeedsTheSuffixFlagAndOtherCountsThenMatchesAll200() async throws {

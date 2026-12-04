@@ -94,6 +94,45 @@ final class RNASeqPseudobulkNoteLevelTests: XCTestCase {
         XCTAssertEqual(under.logs, ["info: 99 cells of sample \(Self.sample) have no label and are left out."], "99 of 200 is under half")
     }
 
+    /// The `log` messages among the lines of standard output of an event run.
+    func loggedMessages(_ lines: [String]) throws -> [String] {
+        try lines.compactMap { line -> String? in
+            let event = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any], line)
+            return event["event"] as? String == "log" ? event["message"] as? String : nil
+        }
+    }
+
+    /// With events on, each note is its `log` event only. A copy on standard error would reach the Operations log again as
+    /// INFO, since the app's transport logs every standard error line (OPS-LOG-WARNING-DOUBLED, X9-8 review SF-1). The
+    /// closing line stays on standard error.
+    func testAnEventRunLogsEachNoteOnceAndEchoesNoneOnStandardError() async throws {
+        let (result, barcodes) = try makeResult()
+        let labels = try table(barcodes, [("T", 100)], file: "once.tsv")
+        let out = scratch.root.appendingPathComponent("Analyses/once.lungfishrnaseq", isDirectory: true)
+        let command = try RNASeqPseudobulkSubcommand.parse([result.path, "--labels", labels.path, "--output", out.path, "--format", "json"])
+        let captured = try await ImportStreamCapture.capture(in: scratch) { try await command.run() }
+        XCTAssertNil(captured.thrown)
+        let logged = try loggedMessages(captured.standardOutput)
+        XCTAssertFalse(logged.isEmpty, "the run logs its note")
+        XCTAssertEqual(captured.standardError.filter { logged.contains($0) }, [], "no note is repeated on standard error")
+        XCTAssertTrue(captured.standardError.contains { $0.hasPrefix("Summed ") }, "the closing line stays on standard error")
+    }
+
+    /// With events off, a person still reads each note on standard output.
+    func testARunWithoutEventsPrintsEachNoteOnStandardOutput() async throws {
+        let (result, barcodes) = try makeResult()
+        let labels = try table(barcodes, [("T", 100)], file: "plain.tsv")
+        let out = scratch.root.appendingPathComponent("Analyses/plain.lungfishrnaseq", isDirectory: true)
+        let command = try RNASeqPseudobulkSubcommand.parse([result.path, "--labels", labels.path, "--output", out.path])
+        let captured = try await ImportStreamCapture.capture(in: scratch) {
+            try await command.run()
+            fflush(stdout)
+        }
+        XCTAssertNil(captured.thrown)
+        XCTAssertTrue(captured.standardOutput.contains("100 cells of sample \(Self.sample) have no label and are left out." + Self.barcodeStep),
+                      "\(captured.standardOutput)")
+    }
+
     /// The notes, the warnings and the record's `cellsWithNoLabel` give one text, so the person who opens the record reads the step too,
     /// and the command logs the note at warning because its words equal the warning's.
     func testTheRecordAndTheNotesGiveTheWordsOfTheNoteThatWarns() throws {
