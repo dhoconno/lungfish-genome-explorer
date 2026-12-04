@@ -405,8 +405,9 @@ extension STARIndexPlanTests {
     }
 
     /// STAR-INDEX-DAMAGED-RECORD-WORDS: a STARsolo counts adopt reads the record for its `indexRecord` line and goes on
-    /// without one, so removing the file is its next step, and the line then reads Not recorded on this Mac. "Adopt the index
-    /// again" is the step of `index-adopt` and of a plan writer, and those words stay as the test above pins them.
+    /// without one. STAR-COUNTS-ADOPT-WORDS-LOSE-INDEX-LINE: removing the file and running the adopt again alone loses the
+    /// index's line, which then reads Not recorded on this Mac, so the words name `lungfish-cli rnaseq index-adopt` first, as
+    /// the step that keeps the line, and then the bare rerun and what it gives.
     func testADamagedRecordInACountsAdoptIsRefusedInWordsThatSayToRemoveTheFileAndRunTheAdoptAgain() throws {
         let noRun = Self.bulkRecordBytes.replacingOccurrences(of: "\"schemaVersion\" : 1", with: "\"schemaVersion\" : 2")
         for damaged in ["{", "{}", "{\"schemaVersion\": 3}", noRun] {
@@ -414,9 +415,10 @@ extension STARIndexPlanTests {
             let words = refusal { _ = try store.recordLine(setID: "set-0001", key: "star-2.7.11b-sa7-sparse2") }
             XCTAssertTrue(words.contains(target.path), "\(target.path) is missing from: \(words)")
             XCTAssertTrue(
-                words.lowercased().contains("remove that file and run this adopt again. its index record line then reads not recorded on this mac."),
-                "the counts adopt's next step is missing from: \(words) (the record held \(damaged))")
-            XCTAssertFalse(words.contains("adopt the index again"), "index-adopt's step is not a counts adopt's: \(words)")
+                words.lowercased().contains("remove that file and adopt the index again with lungfish-cli rnaseq index-adopt, then run "
+                    + "this adopt again, and its index record line names the new record. if you only remove that file and run this "
+                    + "adopt again, the line reads not recorded on this mac."),
+                "the counts adopt's next steps are missing from: \(words) (the record held \(damaged))")
             XCTAssertEqual(try String(contentsOf: target, encoding: .utf8), damaged, "a refusal leaves the damaged file as it was")
         }
     }
