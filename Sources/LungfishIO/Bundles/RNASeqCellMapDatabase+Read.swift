@@ -299,7 +299,7 @@ public struct RNASeqCellMapDatabase: Sendable {
         var handle: OpaquePointer?
         guard sqlite3_open_v2(url.path, &handle, SQLITE_OPEN_READONLY, nil) == SQLITE_OK, let handle else {
             sqlite3_close(handle)
-            throw RNASeqResultError.unreadableFile(path: RNASeqCellMap.filename, reason: "SQLite could not open it")
+            throw RNASeqResultError.unreadableFile(path: RNASeqCellMap.filename, reason: RNASeqCellsDatabase.openFailure)
         }
         defer { sqlite3_close(handle) }
         return try body(handle)

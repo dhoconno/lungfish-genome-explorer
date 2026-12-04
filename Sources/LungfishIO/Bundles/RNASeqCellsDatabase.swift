@@ -106,7 +106,8 @@ public final class RNASeqCellsDatabase {
     }
 
     /// The reason when SQLite cannot open the file, which a result folder that moved or a volume that went away leaves. It
-    /// follows "The RNA-seq result's file cells.sqlite could not be read:" and says what to do (RNASEQ-SC-SQLITE-WORDS).
+    /// follows "The RNA-seq result's file <name> could not be read:", for cells.sqlite and cellmap.sqlite, and says what to
+    /// do (RNASEQ-SC-SQLITE-WORDS).
     static let openFailure = "it is missing or cannot be opened, as when the result's folder moved. Move the result back, or open it again"
 
     private var db: OpaquePointer?
