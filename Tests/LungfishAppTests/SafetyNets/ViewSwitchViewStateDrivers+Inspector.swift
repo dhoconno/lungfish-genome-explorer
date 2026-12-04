@@ -393,20 +393,15 @@ extension ViewSwitchViewStateTests {
     /// (APPEARANCE-RESET-HELP-TAG-UNPINNED, `AppearanceSection.swift`). SwiftUI builds its nodes while a test spins the
     /// run loop and not while an async test holds the main queue, so this test is not async.
     func testAppearanceSectionResetButtonShowsWord6AsItsHelpTag() throws {
-        let application = NSApplication.shared
-        let enhanced = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
-        application.accessibilitySetValue(true, forAttribute: enhanced)
-        defer { application.accessibilitySetValue(false, forAttribute: enhanced) }
-        let host = NSHostingView(rootView: AppearanceSection(viewModel: AppearanceSectionViewModel()))
-        host.frame = NSRect(x: 0, y: 0, width: 300, height: 320)
-        let window = NSWindow(contentRect: host.frame, styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = host
-        window.orderFront(nil)
+        let window = AccessibilityTreeProbe.host(
+            AppearanceSection(viewModel: AppearanceSectionViewModel()), size: CGSize(width: 300, height: 320))
         defer { window.close() }
         var tags: [String] = []
         let shown = waitUntilOnRunLoop(budget: .lookup) {
-            tags = AppearanceHelpTagReader.buttonHelpTags(in: window)
+            tags = AccessibilityTreeProbe.all(in: window)
+                .filter { AccessibilityTreeProbe.role($0) == NSAccessibility.Role.button.rawValue }
+                .compactMap { AccessibilityTreeProbe.help($0) }
+                .filter { !$0.isEmpty }
             return !tags.isEmpty
         }
         XCTAssertTrue(shown, "the Appearance section shows a button with a help tag")
@@ -472,31 +467,5 @@ extension ViewSwitchViewStateTests {
         let kept = await waitUntil(budget: .lookup, pollInterval: .milliseconds(25)) { !model.samplesExpanded }
         XCTAssertTrue(kept, "the disclosure as left")
         XCTAssertFalse(section.isSamplesExpanded, "the disclosure draws the kept state")
-    }
-}
-
-/// Reads the help tags of the buttons in a hosted SwiftUI view through the accessibility tree, as VoiceOver and the AX API
-/// read them. It has the shape of the reader in `ProvenanceSectionAccessibilityTests`, which keeps its own private.
-@MainActor
-private enum AppearanceHelpTagReader {
-    /// The help tag of each button below `root` that has one.
-    static func buttonHelpTags(in root: NSObject) -> [String] {
-        all(in: root).compactMap { element -> String? in
-            let object = element as AnyObject
-            guard (object.accessibilityRole?() ?? nil) == .button,
-                  let help = (object.accessibilityHelp?() ?? nil), !help.isEmpty
-            else { return nil }
-            return help
-        }
-    }
-
-    private static func all(in root: NSObject) -> [NSObject] {
-        [root] + children(of: root).flatMap { all(in: $0) }
-    }
-
-    private static func children(of element: NSObject) -> [NSObject] {
-        let modern = ((element as AnyObject).accessibilityChildren?() ?? nil) ?? []
-        if !modern.isEmpty { return modern.compactMap { $0 as? NSObject } }
-        return ((element.accessibilityAttributeValue(.children) as? [Any]) ?? []).compactMap { $0 as? NSObject }
     }
 }
