@@ -133,25 +133,38 @@ extension AffectedResults {
     /// The kind is the root run's own: an import step joined to a standing record later (ANNOT-IMPORT-REPLACES-BUNDLE-RECORD)
     /// is written only by a build no annotation row reaches, so it and the files it lists are not read (ruling X1-6B-decide Q4).
     static func importedAGFF3OrGTFFile(_ envelope: ProvenanceEnvelope) -> Bool {
+        importedAnAnnotationFile(envelope, formats: ["gff3", "gff", "gtf"])
+    }
+
+    /// Whether that record lists a GFF3 file or names the format. A GTF line carries no `ID=`, so a track that read a GTF file
+    /// and no GFF3 file keeps no placeholder ID row (AFFECTED-GFF3-ID-DOT-ROW-ON-GTF).
+    static func importedAGFF3File(_ envelope: ProvenanceEnvelope) -> Bool {
+        importedAnAnnotationFile(envelope, formats: ["gff3", "gff"])
+    }
+
+    private static func importedAnAnnotationFile(_ envelope: ProvenanceEnvelope, formats: Set<String>) -> Bool {
         let rootIsAnImport = envelope.workflowName.trimmingCharacters(in: .whitespacesAndNewlines) == RecordName.annotationTrackImport
         let importSteps = envelope.steps.filter { $0.toolName == RecordName.annotationTrackImport }
         let joined = Set((rootIsAnImport ? Array(importSteps.dropFirst()) : importSteps).map(\.id))
         let joinedPaths = Set(envelope.steps.filter { joined.contains($0.id) }.flatMap(\.inputs).map(\.path))
         let inputs = envelope.files.filter { $0.role == .input && !joinedPaths.contains($0.path) }
             + envelope.steps.filter { !joined.contains($0.id) }.flatMap(\.inputs)
-        if inputs.contains(where: { isAGFF3OrGTFPath($0.path) }) { return true }
+        if inputs.contains(where: { formats.contains(fileExtension(of: $0.path)) }) { return true }
         // An `import fasta` record from before 51b7d6a96 names its annotation files only in its command (lane AFF7 row A).
         let root = envelope.workflowName.trimmingCharacters(in: .whitespacesAndNewlines)
-        if root == RecordName.importFasta { return envelope.argv.dropFirst().contains(where: isAGFF3OrGTFPath) }
+        if root == RecordName.importFasta {
+            return envelope.argv.dropFirst().contains(where: { formats.contains(fileExtension(of: $0)) })
+        }
         if case .string(let format)? = envelope.options.explicit["format"] {
-            return ["gff3", "gff", "gtf"].contains(format.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+            return formats.contains(format.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
         }
         return false
     }
 
-    private static func isAGFF3OrGTFPath(_ path: String) -> Bool {
+    /// The extension of `path` in lower case, after a `.gz` one.
+    private static func fileExtension(of path: String) -> String {
         var name = path.lowercased()
         if name.hasSuffix(".gz") { name.removeLast(3) }
-        return [".gff3", ".gff", ".gtf"].contains { name.hasSuffix($0) }
+        return URL(fileURLWithPath: name).pathExtension
     }
 }
