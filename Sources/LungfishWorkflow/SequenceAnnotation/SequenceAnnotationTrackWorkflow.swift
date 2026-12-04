@@ -330,6 +330,7 @@ public enum SequenceAnnotationTrackWorkflow {
             .appendingPathComponent("lungfish-annotate-orfs-rollback-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: rollbackRoot, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: rollbackRoot) }
+        let standing = standingRecord(of: request.bundleURL)
         let provenanceSnapshot = try ProvenanceSnapshot.capture(bundleURL: request.bundleURL, backupRoot: rollbackRoot)
 
         let features: [BEDFeature]
@@ -392,6 +393,7 @@ public enum SequenceAnnotationTrackWorkflow {
                 table: table,
                 inputs: inputDescriptors,
                 outputs: [bedURL, databaseURL, manifestURL],
+                standing: standing,
                 startedAt: runClock.startedAt,
                 completedAt: completedAt
             )
@@ -644,6 +646,7 @@ public enum SequenceAnnotationTrackWorkflow {
         var backupRootSafeToDelete = true
         defer { if backupRootSafeToDelete { try? FileManager.default.removeItem(at: backupRoot) } }
         let payloadBackups = try backupFiles(payloadsToBackup, backupRoot: backupRoot)
+        let standing = standingRecord(of: request.bundleURL)
         let provenanceSnapshot = try ProvenanceSnapshot.capture(bundleURL: request.bundleURL, backupRoot: backupRoot)
         let inputDescriptors = try provenanceInputDescriptors(for: uniqueURLs([databaseURL]))
 
@@ -672,6 +675,7 @@ public enum SequenceAnnotationTrackWorkflow {
                 track: track,
                 inputs: inputDescriptors,
                 outputs: [databaseURL],
+                standing: standing,
                 startedAt: runClock.startedAt,
                 completedAt: completedAt
             )
@@ -717,6 +721,7 @@ public enum SequenceAnnotationTrackWorkflow {
         track: AnnotationTrackInfo,
         inputs: [ProvenanceFileDescriptor],
         outputs: [URL],
+        standing: ProvenanceEnvelopeReader.Reading?,
         startedAt: Date,
         completedAt: Date
     ) throws -> URL {
@@ -759,7 +764,7 @@ public enum SequenceAnnotationTrackWorkflow {
         .step(step)
         .complete(exitStatus: 0, stderr: nil, startedAt: startedAt, endedAt: completedAt)
 
-        return try ProvenanceWriter().write(envelope, to: request.bundleURL)
+        return try writeJoiningTheStandingRecord(envelope, standing: standing, to: request.bundleURL, with: ProvenanceWriter())
     }
 
     private static func resolvedChromosome(
@@ -1078,6 +1083,7 @@ public enum SequenceAnnotationTrackWorkflow {
         table: CodonTable,
         inputs: [ProvenanceFileDescriptor],
         outputs: [URL],
+        standing: ProvenanceEnvelopeReader.Reading?,
         startedAt: Date,
         completedAt: Date
     ) throws -> URL {
@@ -1114,7 +1120,27 @@ public enum SequenceAnnotationTrackWorkflow {
         .step(step)
         .complete(exitStatus: 0, stderr: nil, startedAt: startedAt, endedAt: completedAt)
 
-        return try ProvenanceWriter().write(envelope, to: request.bundleURL)
+        return try writeJoiningTheStandingRecord(envelope, standing: standing, to: request.bundleURL, with: ProvenanceWriter())
+    }
+
+    /// The record that stands at the root of `bundleURL`, which says how the bundle was made. An edit reads it before it writes
+    /// anything, and a bundle with no record, or one that cannot be read, gives nil, so the edit writes its own (c74aef4e7).
+    private static func standingRecord(of bundleURL: URL) -> ProvenanceEnvelopeReader.Reading? {
+        try? ProvenanceEnvelopeReader.read(fromSidecar: bundleURL.appendingPathComponent(ProvenanceWriter.provenanceFilename))
+    }
+
+    /// Writes `run` as the last step of the bundle's standing record (REFERENCE-ROOT-WRITERS-REPLACE-RECORD), as a variant deletion
+    /// does, so the record keeps how the bundle was made and the per-file records of its earlier outputs. The joined record keeps
+    /// only the run's step, so that step carries the run's options. A bundle with no standing record gets the run's own.
+    private static func writeJoiningTheStandingRecord(
+        _ run: ProvenanceEnvelope, standing: ProvenanceEnvelopeReader.Reading?, to bundleURL: URL, with writer: ProvenanceWriter
+    ) throws -> URL {
+        var run = run
+        if standing != nil, let own = run.steps.indices.last {
+            run.steps[own].resolvedOptions = run.options.resolvedDefaults
+                .merging(run.options.defaults) { $1 }.merging(run.options.explicit) { $1 }
+        }
+        return try writer.write(joiningTheStandingRecord(run, standing: standing), to: bundleURL)
     }
 
     private static func writeDeletionProvenance(

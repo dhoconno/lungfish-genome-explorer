@@ -207,8 +207,12 @@ final class ReferenceBundleAnnotationEditsKeepBundleRecordTests: XCTestCase {
     /// The app's annotation edit (`ReferenceBundleManualAnnotationService.updateAnnotation`) reaches the same writer.
     func testTheAppsAnnotationEditKeepsTheBundlesRecord() async throws {
         let bundle = try makeBundle(named: "AppEdit")
-        let standing = standingRecord(AffectedResults.RecordName.extractSequence, in: bundle)
+        let standing = standingRecord(
+            AffectedResults.RecordName.extractSequence, in: bundle,
+            explicit: ["source_bundle": .file(URL(fileURLWithPath: "/p/Source.lungfishref"))]
+        )
         try ProvenanceWriter().write(standing, to: bundle)
+        XCTAssertEqual(AffectedResults.kind(of: standing), .sequenceExtractionBundle)
 
         _ = try await ReferenceBundleManualAnnotationService(toolName: LungfishAppIdentity.recordedToolName).updateAnnotation(
             ReferenceBundleAnnotationRowLocation(trackID: "imported", rowID: try firstRowID(bundle)),

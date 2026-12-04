@@ -524,13 +524,17 @@ final class SequenceAnnotationCommandTests: XCTestCase {
         let envelope = try XCTUnwrap(ProvenanceEnvelopeReader.load(
             fromSidecar: bundleURL.appendingPathComponent(".lungfish-provenance.json")
         ))
-        XCTAssertEqual(envelope.workflowName, "lungfish sequence update-annotation")
-        XCTAssertEqual(envelope.options.resolvedDefaults["track_id"]?.stringValue, "orfs_chr1")
-        XCTAssertEqual(envelope.options.resolvedDefaults["row_id"]?.integerValue, Int(rowID))
-        XCTAssertEqual(envelope.options.resolvedDefaults["name"]?.stringValue, "renamed-orf")
-        // Every option the command was given is an explicit option, the note
+        // The bundle's record is the ORF run's, so the edit joins it as its last
+        // step, which carries the edit's options (REFERENCE-ROOT-WRITERS-REPLACE-RECORD).
+        XCTAssertEqual(envelope.workflowName, "lungfish sequence annotate-orfs")
+        let step = try XCTUnwrap(envelope.steps.last)
+        XCTAssertEqual(step.toolName, "lungfish sequence update-annotation")
+        XCTAssertEqual(step.resolvedOptions["track_id"]?.stringValue, "orfs_chr1")
+        XCTAssertEqual(step.resolvedOptions["row_id"]?.integerValue, Int(rowID))
+        XCTAssertEqual(step.resolvedOptions["name"]?.stringValue, "renamed-orf")
+        // Every option the command was given is on the step, the note
         // included, which the envelope used to leave out (R8).
-        XCTAssertEqual(envelope.options.explicit, [
+        let given: [String: ParameterValue] = [
             "operation": .string("update-annotation"),
             "track_id": .string("orfs_chr1"),
             "row_id": .integer(Int(rowID)),
@@ -538,7 +542,8 @@ final class SequenceAnnotationCommandTests: XCTestCase {
             "type": .string("gene"),
             "strand": .string("-"),
             "note": .string("curated by hand"),
-        ])
+        ]
+        XCTAssertEqual(step.resolvedOptions.filter { given[$0.key] != nil }, given)
     }
 
     func testUpdateAnnotationRejectsUnknownRowIDWithoutMutation() async throws {

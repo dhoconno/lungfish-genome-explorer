@@ -74,20 +74,28 @@ final class SequenceAnnotationProvenanceClockStepTests: XCTestCase {
         }
 
         XCTAssertEqual(result.rowID, rowID)
-        try assertRunTimesStartAtTheWallClockAndTakeNoTime(result.provenanceURL)
+        try assertRunTimesStartAtTheWallClockAndTakeNoTime(result.provenanceURL, joiningTheORFRecord: true)
     }
 
     /// No time passed on the monotonic clock, so the run takes no time and
-    /// starts and ends at the wall-clock reading taken when it began.
+    /// starts and ends at the wall-clock reading taken when it began. An edit
+    /// that joins the bundle's ORF record (REFERENCE-ROOT-WRITERS-REPLACE-RECORD)
+    /// is that record's last step, and the record keeps the ORF run's times.
     private func assertRunTimesStartAtTheWallClockAndTakeNoTime(
         _ provenanceURL: URL,
+        joiningTheORFRecord: Bool = false,
         file: StaticString = #filePath,
         line: UInt = #line
     ) throws {
         let envelope = try XCTUnwrap(try ProvenanceEnvelopeReader.load(fromSidecar: provenanceURL), file: file, line: line)
-        XCTAssertEqual(envelope.createdAt, wallClockStart, file: file, line: line)
-        XCTAssertEqual(envelope.wallTimeSeconds, 0, file: file, line: line)
-        let step = try XCTUnwrap(envelope.steps.first, file: file, line: line)
+        if joiningTheORFRecord {
+            XCTAssertEqual(envelope.workflowName, "lungfish sequence annotate-orfs", file: file, line: line)
+            XCTAssertEqual(envelope.steps.count, 2, file: file, line: line)
+        } else {
+            XCTAssertEqual(envelope.createdAt, wallClockStart, file: file, line: line)
+            XCTAssertEqual(envelope.wallTimeSeconds, 0, file: file, line: line)
+        }
+        let step = try XCTUnwrap(envelope.steps.last, file: file, line: line)
         XCTAssertEqual(step.startedAt, wallClockStart, file: file, line: line)
         XCTAssertEqual(step.completedAt, wallClockStart, file: file, line: line)
         XCTAssertEqual(step.wallTimeSeconds, 0, file: file, line: line)
