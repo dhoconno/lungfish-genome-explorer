@@ -29,15 +29,20 @@ extension AnnotationDatabase {
         /// reason other than a newer schema, so the words say it could not be copied and the fix is to extract again and
         /// not to import again. Nil for every other reason, and absent from the JSON of runs that never wrote it.
         public let copyFailure: String?
+        /// True when the database path leaves the bundle, such as `../shared.db`, so no route reads it and the words say it
+        /// is outside the source bundle (CONVERT-IVAR-REFUSE-ESCAPING-DB-PATH). Nil otherwise, and absent from older JSON.
+        public let outsideBundle: Bool?
 
         public init(
-            id: String, name: String, madeByNewerVersion: Bool? = nil, isVariantTrack: Bool? = nil, copyFailure: String? = nil
+            id: String, name: String, madeByNewerVersion: Bool? = nil, isVariantTrack: Bool? = nil, copyFailure: String? = nil,
+            outsideBundle: Bool? = nil
         ) {
             self.id = id
             self.name = name
             self.madeByNewerVersion = madeByNewerVersion
             self.isVariantTrack = isVariantTrack
             self.copyFailure = copyFailure
+            self.outsideBundle = outsideBundle
         }
 
         /// One line for this track, in the drawer's words (`AnnotationDrawerIndexHandoff.trackNotInTableLine`).
@@ -53,7 +58,8 @@ extension AnnotationDatabase {
             let matter = madeByNewerVersion == true
                 ? "was made by a newer version of Lungfish"
                 : (copyFailure.map { "could not be copied into this \(place) (\($0))" }
-                    ?? (outsideBundle ? "is outside the source bundle and was not read" : "is missing or cannot be read"))
+                    ?? (outsideBundle || self.outsideBundle == true
+                        ? "is outside the source bundle and was not read" : "is missing or cannot be read"))
             return "its \(isVariantTrack == true ? "variant" : "annotation") database \(matter)"
         }
 
@@ -63,7 +69,7 @@ extension AnnotationDatabase {
         public func named(inBundle bundle: String) -> LeftOutTrack {
             LeftOutTrack(
                 id: id, name: "\(name) (\(bundle))", madeByNewerVersion: madeByNewerVersion, isVariantTrack: isVariantTrack,
-                copyFailure: copyFailure
+                copyFailure: copyFailure, outsideBundle: outsideBundle
             )
         }
     }
@@ -123,7 +129,7 @@ extension AnnotationDatabase {
         var leftOut: [LeftOutTrack] = []
         for track in listed {
             guard let url = track.url, FileManager.default.fileExists(atPath: url.path) else {
-                leftOut.append(LeftOutTrack(id: track.id, name: track.name))
+                leftOut.append(LeftOutTrack(id: track.id, name: track.name, outsideBundle: track.url == nil ? true : nil))
                 continue
             }
             do {
@@ -194,8 +200,8 @@ extension AnnotationDatabase {
                 let one = kind.tracks.count == 1
                 let noun = kind.variant ? "variant" : "annotation"
                 let lead = one
-                    ? "1 \(noun) track is not in this \(place), because its \(noun) database \(matter(kind.newer, one))"
-                    : "\(kind.tracks.count) \(noun) tracks are not in this \(place), because their \(noun) databases \(matter(kind.newer, one))"
+                    ? "1 \(noun) track is not in this \(place), because its \(noun) database \(matter(kind.newer, one, outside: kind.outside))"
+                    : "\(kind.tracks.count) \(noun) tracks are not in this \(place), because their \(noun) databases \(matter(kind.newer, one, outside: kind.outside))"
                 return "\(lead): \(names(kind.tracks)). \(kind.variant && !kind.newer ? variantRemedy : fix(kind.newer))"
             }
             parts += [false, true].compactMap { variant -> String? in
@@ -221,18 +227,26 @@ extension AnnotationDatabase {
         /// and, in each, the databases a newer version of Lungfish made after the rest. A kind with no track is left out.
         private static func kinds(
             _ tracks: [AnnotationDatabase.LeftOutTrack]
-        ) -> [(tracks: [AnnotationDatabase.LeftOutTrack], newer: Bool, variant: Bool)] {
-            [(false, false), (false, true), (true, false), (true, true)].map { variant, newer in
-                (
-                    tracks: tracks.filter { ($0.isVariantTrack == true) == variant && ($0.madeByNewerVersion == true) == newer },
-                    newer: newer, variant: variant
-                )
-            }.filter { !$0.tracks.isEmpty }
+        ) -> [(tracks: [AnnotationDatabase.LeftOutTrack], newer: Bool, variant: Bool, outside: Bool)] {
+            // A database outside the bundle comes after the missing ones of its kind and before a newer version's.
+            [false, true].flatMap { variant in [(false, false), (false, true), (true, false)].map { (variant, $0.0, $0.1) } }
+                .map { variant, newer, outside in
+                    (
+                        tracks: tracks.filter {
+                            ($0.isVariantTrack == true) == variant && ($0.madeByNewerVersion == true) == newer
+                                && ($0.outsideBundle == true) == outside
+                        },
+                        newer: newer, variant: variant, outside: outside
+                    )
+                }.filter { !$0.tracks.isEmpty }
         }
 
-        /// What is the matter with the database of one track or of several.
-        public static func matter(_ newer: Bool, _ one: Bool) -> String {
-            newer
+        /// What is the matter with the database of one track or of several. `outside` is a database path that leaves the
+        /// bundle (CONVERT-IVAR-REFUSE-ESCAPING-DB-PATH).
+        public static func matter(_ newer: Bool, _ one: Bool, outside: Bool = false) -> String {
+            outside
+                ? (one ? "is" : "are") + " outside the source bundle"
+                : newer
                 ? (one ? "was" : "were") + " made by a newer version of Lungfish"
                 : (one ? "is" : "are") + " missing or cannot be read"
         }
@@ -270,7 +284,7 @@ extension AnnotationDatabase {
             let parts = kinds(tracks).map { kind -> String in
                 let one = kind.tracks.count == 1
                 let subject = one ? "The annotation database of 1 track" : "The annotation databases of \(kind.tracks.count) tracks"
-                return "\(subject) \(matter(kind.newer, one)): \(names(kind.tracks)). \(fix(kind.newer))"
+                return "\(subject) \(matter(kind.newer, one, outside: kind.outside)): \(names(kind.tracks)). \(fix(kind.newer))"
             }
             return "No annotations could be read from \(sourceName). Nothing was written. " + parts.joined(separator: " ")
         }
@@ -282,8 +296,8 @@ extension AnnotationDatabase {
             return kinds(tracks).map { kind -> String in
                 let one = kind.tracks.count == 1
                 let lead = one
-                    ? "1 annotation track was not searched, because its annotation database \(matter(kind.newer, one))"
-                    : "\(kind.tracks.count) annotation tracks were not searched, because their annotation databases \(matter(kind.newer, one))"
+                    ? "1 annotation track was not searched, because its annotation database \(matter(kind.newer, one, outside: kind.outside))"
+                    : "\(kind.tracks.count) annotation tracks were not searched, because their annotation databases \(matter(kind.newer, one, outside: kind.outside))"
                 return "\(lead): \(names(kind.tracks)). \(fix(kind.newer))"
             }.joined(separator: " ")
         }

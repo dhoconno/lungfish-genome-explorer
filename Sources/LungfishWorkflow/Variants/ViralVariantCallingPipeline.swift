@@ -557,13 +557,13 @@ public struct ViralVariantCallingPipeline: Sendable {
     /// (IVAR-UNREADABLE-TRACK-SKIPPED-SILENT).
     static func codonTracksSkippedNotes(read track: String, skipped: [AnnotationDatabase.LeftOutTrack]) -> [String] {
         let words = AnnotationDatabase.LeftOutWords.self
-        return [false, true].compactMap { newer -> String? in
-            let group = skipped.filter { ($0.madeByNewerVersion == true) == newer }
+        return [(false, false), (false, true), (true, false)].compactMap { newer, outside -> String? in
+            let group = skipped.filter { ($0.madeByNewerVersion == true) == newer && ($0.outsideBundle == true) == outside }
             guard !group.isEmpty else { return nil }
             let one = group.count == 1
             return "\(words.names(group)) \(one ? "is" : "are") listed before \(track), the track the codon and "
                 + "amino-acid changes come from, but \(one ? "its annotation database" : "their annotation databases") "
-                + "\(words.matter(newer, one)), so iVar could not check \(one ? "it" : "them") for CDS features. "
+                + "\(words.matter(newer, one, outside: outside)), so iVar could not check \(one ? "it" : "them") for CDS features. "
                 + "\(words.fix(newer)) Then call variants again."
         }
     }
@@ -576,7 +576,8 @@ public struct ViralVariantCallingPipeline: Sendable {
         let newer = track.madeByNewerVersion == true
         let cause = exportFailed
             ? "the annotations of \(track.name) could not be written for iVar"
-            : "the annotation database of \(track.name) " + AnnotationDatabase.LeftOutWords.matter(newer, true)
+            : "the annotation database of \(track.name) "
+                + AnnotationDatabase.LeftOutWords.matter(newer, true, outside: track.outsideBundle == true)
         let remedy = exportFailed ? "Check that the disk has free space." : AnnotationDatabase.LeftOutWords.fix(newer)
         return "Codon merging was off for this run, because \(cause). "
             + "So the calls of this run carry no codon or amino-acid change. \(remedy) Then call variants again."
