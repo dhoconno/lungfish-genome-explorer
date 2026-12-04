@@ -4,8 +4,10 @@
 //
 // Backlog-zero lane W3A-5. A rebuild keeps the earlier database's rows of each sample that no report of the folder holds
 // (`BuildDbCommand+TaxTriageCarried.swift`). These tests damage one table of that database by renaming a column, which
-// the table check at open lets through, and read what the carry does then (TT-CARRIED-FITTED-BAM-MARK-DROPPED).
+// the table check at open lets through, and read what the carry does then (TT-CARRIED-FITTED-BAM-MARK-DROPPED) and what it
+// says (TT-CARRY-QUERY-FAILED-WORDS).
 
+import ArgumentParser
 import XCTest
 import SQLite3
 import LungfishTestSupport
@@ -86,5 +88,78 @@ final class BuildDbTaxTriageCarriedEarlierDatabaseTests: XCTestCase {
                     + "whose metadata it cannot read"
             )
         } catch {}
+    }
+
+    // MARK: - TT-CARRY-QUERY-FAILED-WORDS
+
+    /// What a failed carry says, an ArgumentParser `ValidationError`'s own message or the error's description.
+    private func words(of error: Error) -> String {
+        (error as? ValidationError)?.message ?? error.localizedDescription
+    }
+
+    /// The words name the samples, the database and the error, say the build kept that database, and say what to do.
+    func testAnEarlierDatabaseWhoseAccessionMapCannotBeReadSaysTheDatabaseWasKept() throws {
+        let url = root.appendingPathComponent("taxtriage.sqlite")
+        try writeEarlierDatabase(at: url)
+        try damage(url, "ALTER TABLE accession_map RENAME COLUMN description TO note")
+
+        XCTAssertThrowsError(try Carried.read(from: url, keeping: [rowOfA])) { error in
+            let words = self.words(of: error)
+            XCTAssertTrue(words.hasPrefix("Lungfish could not read the rows of B from the earlier taxtriage.sqlite: "), words)
+            XCTAssertTrue(words.contains("no such column: description"), words)
+            XCTAssertTrue(words.contains("kept that database unchanged"), words)
+            XCTAssertTrue(words.hasSuffix("Import the original TaxTriage run folder again to rebuild it."), words)
+        }
+    }
+
+    /// The walk's route, `lungfish build-db taxtriage <batch> --force` over a database whose metadata table is damaged.
+    /// The rebuild has no report for B, so it carries B, cannot read the metadata, stops with the words, and leaves the
+    /// database byte for byte as it was.
+    func testARebuildOverAnEarlierDatabaseWhoseMetadataCannotBeReadStopsAndKeepsIt() async throws {
+        let batch = try makeBatch()
+        let databaseURL = batch.appendingPathComponent("taxtriage.sqlite")
+        try await BuildDbCommand.TaxTriageSubcommand.parse([batch.path, "-q"]).run()
+        XCTAssertEqual(try TaxTriageDatabase(at: databaseURL).fetchSamples().map(\.sample).sorted(), ["B", "SRR12486983"])
+        try FileManager.default.removeItem(at: batch.appendingPathComponent("B/top", isDirectory: true))
+        try damage(databaseURL, "ALTER TABLE metadata RENAME COLUMN value TO v")
+        let before = try Data(contentsOf: databaseURL)
+
+        do {
+            try await BuildDbCommand.TaxTriageSubcommand.parse([batch.path, "--force", "-q"]).run()
+            XCTFail("the rebuild replaced a database whose metadata it could not read")
+        } catch {
+            let words = words(of: error)
+            XCTAssertTrue(words.hasPrefix("Lungfish could not read the rows of B from the earlier taxtriage.sqlite: "), words)
+            XCTAssertTrue(words.contains("no such column: value"), words)
+            XCTAssertTrue(
+                words.contains(
+                    "The build stopped and kept that database unchanged. Import the original TaxTriage run folder again to rebuild it."
+                ),
+                words
+            )
+        }
+        XCTAssertEqual(try Data(contentsOf: databaseURL), before, "the database stays as it was")
+    }
+
+    /// A batch of sample SRR12486983, whose organism report holds a row, and sample B, whose organism report holds its
+    /// header alone and whose only rows are in `top/B.top_report.tsv` (as `BuildDbTaxTriageRebuildKeepsSamplesTests`).
+    private func makeBatch() throws -> URL {
+        let batch = root.appendingPathComponent("taxtriage-batch", isDirectory: true)
+        let sampleA = BuildDbStreamCapture.fixturesFolder
+            .appendingPathComponent("taxtriage-odr-3.3.8/SRR12486983", isDirectory: true)
+        try FileManager.default.createDirectory(at: batch, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: sampleA, to: batch.appendingPathComponent("SRR12486983", isDirectory: true))
+
+        let report = try String(contentsOf: sampleA.appendingPathComponent("report/SRR12486983.odr.txt"), encoding: .utf8)
+        let header = try XCTUnwrap(report.components(separatedBy: "\n").first, "the fixture report holds a header")
+        let reportFolder = batch.appendingPathComponent("B/report", isDirectory: true)
+        let topFolder = batch.appendingPathComponent("B/top", isDirectory: true)
+        try FileManager.default.createDirectory(at: reportFolder, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: topFolder, withIntermediateDirectories: true)
+        try Data((header + "\n").utf8).write(to: reportFolder.appendingPathComponent("B.odr.txt"))
+        let top = "abundance\tclade_fragments_covered\tnumber_fragments_assigned\trank\ttaxid\tname\n"
+            + "0.5\t7.0\t7.0\tS\t3052040\tBocaparvovirus primate1\n"
+        try Data(top.utf8).write(to: topFolder.appendingPathComponent("B.top_report.tsv"))
+        return batch
     }
 }
