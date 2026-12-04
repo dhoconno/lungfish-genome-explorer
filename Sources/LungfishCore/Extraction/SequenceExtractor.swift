@@ -160,12 +160,18 @@ public enum ExtractionError: Error, LocalizedError {
     /// With Concatenate Exons off, a feature whose parts lie on both strands or go back along its strand has no span
     /// (EXTRACT-NO-SPAN-REFUSAL). The app and the CLI each add the control that joins its parts.
     case noSingleSpan(feature: String)
+    /// A flank was asked for on a one-strand feature whose parts go back along its strand, other than one crossing of
+    /// the origin (EXTRACT-OUT-OF-ORDER-FLANKS-BOX).
+    case outOfOrderFlanks
 
     /// Why a mixed-strand feature takes no flank, and what to do, which the app shows as two parts of one alert.
     public static let mixedStrandFlanksReason =
         "This feature's parts are on both strands, so it has no single upstream or downstream side for a flank."
+    /// The next step of both flank refusals.
     public static let mixedStrandFlanksNextStep =
         "Set both flanks to 0 to extract its parts, or extract each part with its own flanks."
+    public static let outOfOrderFlanksReason =
+        "This feature's parts go back along its strand, so its flanks would not sit at its 5' and 3' ends."
 
     public var errorDescription: String? {
         switch self {
@@ -177,6 +183,8 @@ public enum ExtractionError: Error, LocalizedError {
             return "Chromosome length unknown for '\(chrom)'."
         case .mixedStrandFlanks:
             return Self.mixedStrandFlanksReason + " " + Self.mixedStrandFlanksNextStep
+        case .outOfOrderFlanks:
+            return Self.outOfOrderFlanksReason + " " + Self.mixedStrandFlanksNextStep
         case .noSingleSpan(let feature):
             return "The feature \(feature) has parts on both strands or out of order, so it has no single span."
         }
@@ -341,21 +349,25 @@ public enum SequenceExtractor {
         // to its low part. Its end is lifted by the record's length, so the span still runs from start to end.
         let partStrands = Set(readingOrder.map { $0.strand ?? annotation.strand })
         let bothStrands = partsLieOnBothStrands(annotation)
-        if circular, let wrap = originCrossing(readingOrder, of: annotation) {
+        // Along its strand, a part that goes back has passed the origin, or the parts are out of order.
+        let minus = partStrands.contains(.reverse)
+        let goesBack = readingOrder.indices.dropFirst().contains {
+            minus ? readingOrder[$0].start > readingOrder[$0 - 1].start : readingOrder[$0].start < readingOrder[$0 - 1].start
+        }
+        let crossing = circular ? originCrossing(readingOrder, of: annotation) : nil
+        if let wrap = crossing {
             (spanStart, spanEnd) = (wrap.start, wrap.end + chromosomeLength)
-        } else if !(annotation.isDiscontinuous && concatenateExons) {
+        } else if !(annotation.isDiscontinuous && concatenateExons), bothStrands || goesBack {
             // Any other span runs from the first part to the last only when the parts keep to one strand and never go
             // back along it. Otherwise the box from the lowest to the highest coordinate is not the feature's bases.
-            let minus = partStrands.contains(.reverse)
-            let goesBack = readingOrder.indices.dropFirst().contains {
-                minus ? readingOrder[$0].start > readingOrder[$0 - 1].start : readingOrder[$0].start < readingOrder[$0 - 1].start
-            }
-            if bothStrands || goesBack { throw ExtractionError.noSingleSpan(feature: annotation.name) }
+            throw ExtractionError.noSingleSpan(feature: annotation.name)
         }
+        let flanked = flank5Prime > 0 || flank3Prime > 0
         // Parts on both strands give no one upstream or downstream side, so a flank would be the wrong bases.
-        if bothStrands, flank5Prime > 0 || flank3Prime > 0 {
-            throw ExtractionError.mixedStrandFlanks
-        }
+        if bothStrands, flanked { throw ExtractionError.mixedStrandFlanks }
+        // Parts that go back on one strand, other than one crossing of the origin, leave the 5' and 3' ends away from the
+        // box's edges, where the flanks are read (EXTRACT-OUT-OF-ORDER-FLANKS-BOX).
+        if goesBack, crossing == nil, flanked { throw ExtractionError.outOfOrderFlanks }
 
         // Flanks are specified in feature orientation (5' flank is
         // upstream of the gene, 3' flank is downstream), not by coordinate. For

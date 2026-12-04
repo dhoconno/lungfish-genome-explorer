@@ -94,6 +94,13 @@ enum ExtractionRefusalReports {
                 nextStep: LungfishCore.ExtractionError.mixedStrandFlanksNextStep,
                 underlying: error
             )
+        case .outOfOrderFlanks?:
+            return FailureReport(
+                failedStep: step,
+                whatHappened: LungfishCore.ExtractionError.outOfOrderFlanksReason,
+                nextStep: LungfishCore.ExtractionError.mixedStrandFlanksNextStep,
+                underlying: error
+            )
         case .noSingleSpan?:
             // The toggle is the extraction sheet's Concatenate Exons (`ExtractionConfigurationView`).
             return FailureReport(
