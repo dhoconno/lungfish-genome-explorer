@@ -605,9 +605,10 @@ public struct BlastVerificationResult: Sendable, Codable {
 extension BlastVerificationResult {
     /// This result judged again against `context` from the top hits each read kept, for a result saved with no NCBI
     /// Taxonomy that reads Not judged (BLAST-JUDGE-SAVED-HITS). Only the marks that set a read against the clade are made
-    /// again, and the verdicts, counts and every other field stay as saved. A tie below the fifth hit and a record's later
-    /// deflines are not kept, so they are not seen. Nil unless `context` is a species lineage, and nil for a result with a
-    /// read pair, whose mates are judged together from hits that were not kept.
+    /// again, and every other field stays as saved, except that a verified read whose 5 kept hits are one tie with no
+    /// clade record turns Ambiguous, as a full run's list that ends in its tie does. A tie below the fifth hit and a
+    /// record's later deflines are not kept, so they are not seen. Nil unless `context` is a species lineage, and nil for a
+    /// result with a read pair, whose mates are judged together from hits that were not kept.
     public func judgedAgain(with context: BlastTaxonomyContext) -> BlastVerificationResult? {
         guard context.basis == .species, !readResults.contains(where: { $0.otherMates != nil }) else { return nil }
         let rows = readResults.map { row -> BlastReadResult in
@@ -618,11 +619,15 @@ extension BlastVerificationResult {
             }
             guard row.verdict != .error,
                   let tie = BlastReadTie(hits: hits, hitListSize: nil, queriedTaxonName: taxonName, context: context) else { return row }
+            // A record keeps 5 hits a read (BlastService+Verdicts.swift:151). Five kept hits that are all one tie with no clade
+            // record may stand for a longer tie, so the read counts neither way, as the full run's rule for a list that ends in
+            // its tie does (BlastService+Verdicts.swift:167-168).
+            let verdict: BlastVerdict = hits.count >= 5 && tie.summary.tied == hits.count && !tie.holdsClade ? .ambiguous : row.verdict
             return BlastReadResult(
-                id: row.id, verdict: row.verdict, topHitOrganism: row.topHitOrganism, topHitAccession: row.topHitAccession,
+                id: row.id, verdict: verdict, topHitOrganism: row.topHitOrganism, topHitAccession: row.topHitAccession,
                 percentIdentity: row.percentIdentity, queryCoverage: row.queryCoverage, eValue: row.eValue,
                 alignmentLength: row.alignmentLength, bitScore: row.bitScore, topHits: row.topHits, querySequence: row.querySequence,
-                hasLCADisagreement: row.verdict == .verified && tie.holdsClade && tie.summary.outside > 0,
+                hasLCADisagreement: verdict == .verified && tie.holdsClade && tie.summary.outside > 0,
                 matchesQueriedTaxon: tie.holdsClade, submittedMate: row.submittedMate,
                 topHitRelation: BlastTaxonMatching.relation(
                     hitOrganism: row.topHitOrganism ?? hits[0].title, hitTaxId: hits[0].taxId, queriedTaxonName: taxonName, context: context
@@ -630,10 +635,11 @@ extension BlastVerificationResult {
                 errorMessage: row.errorMessage, tieSummary: tie.summary
             )
         }
+        let demoted = zip(readResults, rows).filter { $0.verdict == .verified && $1.verdict == .ambiguous }.count
         return BlastVerificationResult(
-            taxonName: taxonName, taxId: taxId, totalReads: totalReads, verifiedCount: verifiedCount, ambiguousCount: ambiguousCount,
-            unverifiedCount: unverifiedCount, errorCount: errorCount, readResults: rows, submittedAt: submittedAt,
-            completedAt: completedAt, rid: rid, blastProgram: blastProgram, database: database,
+            taxonName: taxonName, taxId: taxId, totalReads: totalReads, verifiedCount: verifiedCount - demoted,
+            ambiguousCount: ambiguousCount + demoted, unverifiedCount: unverifiedCount, errorCount: errorCount, readResults: rows,
+            submittedAt: submittedAt, completedAt: completedAt, rid: rid, blastProgram: blastProgram, database: database,
             databaseSequenceCount: databaseSequenceCount, reportedDatabase: reportedDatabase, blastVersion: blastVersion
         ).judged(at: context.basis)
     }
