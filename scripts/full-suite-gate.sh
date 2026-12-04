@@ -34,10 +34,12 @@
 # selection as its own attempt with its own timeout, 15 minutes a class
 # (DEFAULT_CLASS_TIMEOUT_SECONDS in scripts/release/gate_evidence.py) inside a
 # 150-minute budget for the whole run. A class that runs out is killed with its
-# whole process tree and named with the case it hung in (GATE CLASS TIMEOUT), and
-# the next class still runs. A class that would start after the budget is spent
-# is named too (GATE CLASS UNRUN). --class-timeout-seconds gives any serial run
-# the same split.
+# whole process tree and named with the case that was running at the kill and, for
+# an XCTest case the runner timed, the seconds that case had run (GATE CLASS
+# TIMEOUT), so a case that had only just started does not read as a hang. The next
+# class still runs. A class that would start after the budget is spent is named
+# too (GATE CLASS UNRUN). --class-timeout-seconds gives any serial run the same
+# split.
 #
 # The full tier (Phase 3.1 ruling QA-RELEASE-LOOP). --tier full runs each test
 # bundle of FULL_TIER_BUNDLES (below) as its own attempt, in that order, by
