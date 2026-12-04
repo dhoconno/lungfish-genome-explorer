@@ -16,10 +16,10 @@ import XCTest
 final class GTFPartsNotJoinedCDSFrameTests: XCTestCase {
     /// The translation of one piece as the viewer reads it: a row of the old track made an annotation by the database
     /// record, then translated over the piece's own bases.
-    private func translation(phase: String?, bases: String) throws -> TranslationResult {
+    private func translation(phase: String?, bases: String, strand: String = "+") throws -> TranslationResult {
         let attributes = phase.map { "ID=cds1;Name=geneA;lungfish_gff_phase=\($0)" } ?? "ID=cds1;Name=geneA"
         let piece = AnnotationDatabaseRecord(
-            name: "geneA", type: "CDS", chromosome: "chr1", start: 0, end: bases.count, strand: "+", attributes: attributes
+            name: "geneA", type: "CDS", chromosome: "chr1", start: 0, end: bases.count, strand: strand, attributes: attributes
         ).toAnnotation()
         return try XCTUnwrap(
             TranslationEngine.translateCDS(annotation: piece, sequenceProvider: { start, end in
@@ -47,5 +47,12 @@ final class GTFPartsNotJoinedCDSFrameTests: XCTestCase {
             XCTAssertEqual(result.protein, "MKF", "phase \(phase ?? "none")")
             XCTAssertEqual(result.phaseOffset, 0, "phase \(phase ?? "none")")
         }
+    }
+
+    /// A reverse-strand piece. Its coding bases CATGAAATTTGG read from the high end, so the plus strand holds their reverse complement.
+    func testAReverseStrandPieceOfPhaseOneTranslatesInTheFrameItsPhaseGives() throws {
+        let result = try translation(phase: "1", bases: "CCAAATTTCATG", strand: "-")
+        XCTAssertEqual(result.protein, "MKF")
+        XCTAssertEqual(result.phaseOffset, 1)
     }
 }
