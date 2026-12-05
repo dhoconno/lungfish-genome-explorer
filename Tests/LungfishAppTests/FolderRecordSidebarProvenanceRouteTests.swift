@@ -116,4 +116,93 @@ final class FolderRecordSidebarProvenanceRouteTests: XCTestCase {
         XCTAssertEqual(model.folderAffectedWords, [])
         XCTAssertNotEqual(provenance.currentItem?.sidebarType, .folder, "the export's record outlived its row")
     }
+
+    // MARK: - A folder after a bundle (lane STALEBT, ruling STALEBT items 1 and 2)
+
+    /// The Bundle tab tries every document mode, then a bundle's manifest, then FASTQ statistics, and reaches a folder's
+    /// Affected rows last. After a FASTQ bundle, a reference bundle or a primer scheme, the export's Bundle tab shows its
+    /// own row and none of that item's facts.
+    func testTheExportAfterABundleShowsOnlyItsOwnRowInTheBundleTab() async throws {
+        let harness = try ViewSwitchWindowHarness()
+        defer { harness.close() }
+        let folder = try walkExport()
+        let export = RoutingSafetyNetItems.scanned(folder)
+        let model = harness.split.inspectorController.viewModel
+        let document = model.documentSectionViewModel
+        let provenance = model.provenanceSectionViewModel
+        let title = ProvenanceInspectorViewModel.affectedResultsWarningTitle
+        let befores: [(name: String, shown: @MainActor () -> Bool)] = [
+            ("FASTQ", { document.fastqStatistics != nil }),
+            ("Reference", { document.manifest != nil }),
+            ("Status only", { document.primerSchemeDocument != nil }),
+        ]
+
+        for before in befores {
+            harness.select(try await buildRow(of: before.name))
+            let shown = await waitUntil(budget: .lookup) { before.shown() }
+            XCTAssertTrue(shown, "the \(before.name) row never filled the Bundle tab")
+
+            harness.split.sidebarDidSelectItem(export)
+            let found = await waitUntil(budget: .lookup) {
+                provenance.currentItem?.url?.standardizedFileURL == folder.standardizedFileURL && !provenance.isLoading
+                    && provenance.warnings.contains { $0.title == title }
+            }
+            XCTAssertTrue(found, "after \(before.name), no Affected result row; warnings: \(provenance.warnings.map(\.title))")
+            let current = try XCTUnwrap(provenance.currentItem, "after \(before.name), no record")
+            let envelope = try XCTUnwrap(provenance.resolvedEnvelope, "after \(before.name), the lookup found no record")
+            let kind = try XCTUnwrap(ProvenanceInspectorViewModel.affectedResultKind(for: current, envelope: envelope))
+            let rows = AffectedResults.rows(for: envelope, kind: kind, recordFolder: folder)
+            XCTAssertEqual(rows.map(\.backlogID), ["RNASEQ-BULK-EXPORT-NO-ANIMALS-RULE"], "after \(before.name)")
+            XCTAssertEqual(bundleFacts(document), [], "after \(before.name), the export's Bundle tab keeps its facts")
+            XCTAssertEqual(model.folderAffectedWords, rows.map(\.words), "after \(before.name)")
+        }
+    }
+
+    /// A plain folder after a bundle shows "No Bundle Loaded": no bundle facts and no Affected row.
+    func testAPlainFolderAfterABundleShowsNoBundleLoaded() async throws {
+        let harness = try ViewSwitchWindowHarness()
+        defer { harness.close() }
+        let plainURL = root.appendingPathComponent("Imports", isDirectory: true)
+        try FileManager.default.createDirectory(at: plainURL, withIntermediateDirectories: true)
+        let plain = RoutingSafetyNetItems.scanned(plainURL)
+        XCTAssertEqual(plain.type, .folder)
+        let model = harness.split.inspectorController.viewModel
+        let document = model.documentSectionViewModel
+        harness.select(try await buildRow(of: "FASTQ"))
+        let shown = await waitUntil(budget: .lookup) { document.fastqStatistics != nil }
+        XCTAssertTrue(shown, "the FASTQ row never filled the Bundle tab")
+
+        harness.split.sidebarDidSelectItem(plain)
+        let cleared = await waitUntil(budget: .lookup) { harness.split.viewerController.contentMode == .empty }
+
+        XCTAssertTrue(cleared, "the plain folder left the FASTQ bundle on screen")
+        XCTAssertEqual(bundleFacts(document), [], "the plain folder's Bundle tab keeps the FASTQ bundle's facts")
+        XCTAssertEqual(model.folderAffectedWords, [])
+    }
+
+    // MARK: - Helpers
+
+    /// The Bundle tab branches a folder's row sits behind, in the order the tab tries them, that hold a value.
+    private func bundleFacts(_ document: DocumentSectionViewModel) -> [String] {
+        let branches: [(String, Bool)] = [
+            ("mapping", document.mappingDocument != nil), ("assembly", document.assemblyDocument != nil),
+            ("genotype", document.genotypeResultDocument != nil), ("tree", document.phylogeneticTreeDocument != nil),
+            ("MSA", document.multipleSequenceAlignmentDocument != nil),
+            ("MHC reference", document.mhcReferenceBundleDocument != nil),
+            ("primer scheme", document.primerSchemeDocument != nil), ("Viral Recon", document.viralReconDocument != nil),
+            ("RNA-seq result", document.rnaseqResultDocument != nil), ("manifest", document.manifest != nil),
+            ("FASTQ statistics", document.fastqStatistics != nil),
+        ]
+        return branches.filter(\.1).map(\.0)
+    }
+
+    /// The representative routing row of a view-switch kind, built as ContainerRowClearsViewerTests builds it.
+    private func buildRow(of name: String) async throws -> SidebarItem {
+        let kind = try XCTUnwrap(ViewSwitchKinds.all.first { $0.name == name }, "the matrix has no kind \(name)")
+        let row = try XCTUnwrap(ViewSwitchKinds.row(of: kind), "\(name) names no routing row")
+        let kindRoot = try SafetyNetFiles.makeDirectory(
+            root.appendingPathComponent(kind.folder + "-" + UUID().uuidString, isDirectory: true)
+        )
+        return try await row.build(RoutingRowContext(root: kindRoot, paths: SafetyNetPathRenderer(root: kindRoot))).item
+    }
 }
