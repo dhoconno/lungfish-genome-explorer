@@ -1051,10 +1051,10 @@ class SpanBoundWarningTests(unittest.TestCase):
                     mock.patch("olivar_adapter._invoke_tiling", side_effect=tile):
                 results, _, resolution = olivar_adapter.run_olivar(request, stage, {"nativeEvents": []})
             self.assertEqual([len(result["targets"][0]["assays"]) for result in results], [1])
-            native_warnings = resolution["coverageDiagnostics"][INPUT_ID]["nativeWarnings"]
-            self.assertEqual(len(native_warnings), 1, native_warnings)
+            lge_notes = resolution["coverageDiagnostics"][INPUT_ID]["lgeNotes"]
+            self.assertEqual(len(lge_notes), 1, lge_notes)
             for expected in ("scheme_1", "198", "200", "220"):
-                self.assertIn(expected, native_warnings[0])
+                self.assertIn(expected, lge_notes[0])
 
 
 class BlastDatabaseWhitespaceTests(unittest.TestCase):
