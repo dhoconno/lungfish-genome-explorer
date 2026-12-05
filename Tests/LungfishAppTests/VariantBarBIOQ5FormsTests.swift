@@ -126,6 +126,35 @@ final class VariantBarBIOQ5FormsTests: XCTestCase {
         XCTAssertEqual(hgvsName.infoFilters.count, 0, "an HGVS name alone stays a name search")
     }
 
+    // MARK: - Item 6, a FILTER or type value that opens with `!`
+
+    /// BIOQ5 item 6. The FILTER arm took `!PASS` as written, so `filter=!PASS` showed the calls whose FILTER is the text
+    /// "!PASS", 0 rows with no words, on both routes. A type value that opens with `!` was the type "!SNP" the same way.
+    func testAFilterOrTypeValueThatOpensWithABangSaysWhyNot() {
+        let filterWords = "Write filter=<value> naming the FILTER values you want, such as filter=LowQual."
+        let typeWords = "Write type=<list> to show those variant types, such as type=INDEL,MNP."
+        let cases: [(text: String, clause: String, words: String)] = [
+            ("filter=!PASS", "filter=!PASS", filterWords), ("filter = !PASS", "filter=!PASS", filterWords),
+            ("filter=!PASS; qual>=30", "filter=!PASS", filterWords), ("qual>=30; FILTER=!PASS", "FILTER=!PASS", filterWords),
+            ("type=!SNP", "type=!SNP", typeWords), ("variant_type=!SNP", "variant_type=!SNP", typeWords),
+            ("type=!SNP; qual>=30", "type=!SNP", typeWords), ("qual>=30; variant_type=!SNP", "variant_type=!SNP", typeWords),
+        ]
+        for (text, clause, words) in cases {
+            let (query, line) = parsedWithSummary(text)
+            XCTAssertNil(query.filterValue, "\(text) must set no FILTER")
+            XCTAssertNil(query.explicitTypeFilter, "\(text) must set no type")
+            XCTAssertEqual(query.infoFilters.count, 0, "\(text) must not become an INFO filter")
+            XCTAssertEqual(query.nameFilter, "", "\(text) must not become a name search")
+            XCTAssertTrue(line.contains("Rule not applied (\(clause). \(words))"), "\(text) must say why, found \"\(line)\"")
+            if text.contains(";") {
+                XCTAssertEqual(query.minQuality, 30, "the QUAL clause beside \(text) still applies")
+            }
+        }
+        let colon = parsedWithSummary("filter:!PASS")
+        XCTAssertNil(colon.0.filterValue, "filter:!PASS must set no FILTER")
+        XCTAssertTrue(colon.1.contains(filterWords), "filter:!PASS must say why, found \"\(colon.1)\"")
+    }
+
     // MARK: - Helpers
 
     /// A Variants drawer whose viewport is on chromosome NC_1 and whose file's header names the INFO key MQRankSum.
