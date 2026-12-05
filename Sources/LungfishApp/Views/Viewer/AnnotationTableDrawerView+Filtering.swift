@@ -1651,7 +1651,7 @@ extension AnnotationTableDrawerView {
         var query = VariantFilterQuery()
         var nameTokens: [String] = []
 
-        let tokens = VariantSmartFilter.tokens(of: text)
+        let tokens = VariantSmartFilter.tokens(of: text, keys: Set(infoColumnKeys.map { $0.key.lowercased() }))
 
         var idx = 0
         while idx < tokens.count {

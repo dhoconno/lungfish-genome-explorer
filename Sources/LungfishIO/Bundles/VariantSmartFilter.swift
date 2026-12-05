@@ -149,7 +149,8 @@ public struct VariantSmartFilter: Equatable, Sendable {
     /// exception also holds for a word that is a key the bar reads with no header (see `barKeys`), so `DP > 5` is `DP>5`.
     /// A word after a clause that is already whole, such as `<DEL>`, is a token of its own, and so is every word of any
     /// other text, so `rs1 <DEL>` stays two tokens.
-    public static func tokens(of text: String) -> [String] {
+    /// A word in `extraKeys` (lower case, such as the INFO keys of the file's header) opens a clause as a bar key does.
+    public static func tokens(of text: String, keys extraKeys: Set<String> = []) -> [String] {
         var words: [String] = []
         var current = ""
         var index = text.startIndex
@@ -174,7 +175,7 @@ public struct VariantSmartFilter: Equatable, Sendable {
 
         var tokens: [String] = []
         for word in words {
-            if let last = tokens.last, opensSmartClause(last), continuesClause(last, with: word) {
+            if let last = tokens.last, opensSmartClause(last, extraKeys: extraKeys), continuesClause(last, with: word) {
                 tokens[tokens.count - 1] = last + word
             } else {
                 tokens.append(word)
@@ -191,17 +192,19 @@ public struct VariantSmartFilter: Equatable, Sendable {
     /// the file's header.
     private static let barKeys: Set<String> = [
         "chr", "chrom", "chromosome", "pos", "range", "region", "genes", "genelist", "gene_list",
+        "text", "name", "id",
         "type", "variant_type", "filter", "qual", "quality", "sc", "samples", "samplecount",
         "dp", "mq", "af", "impact", "gene", "clnsig", "clinvar", "clinvar_sig",
     ]
 
     /// True when `token` opens a clause the next word may go on: a `Sample[` or `count(` clause, or a key the bar reads that
     /// holds nothing yet or only its operator.
-    private static func opensSmartClause(_ token: String) -> Bool {
+    private static func opensSmartClause(_ token: String, extraKeys: Set<String>) -> Bool {
         let lowered = token.lowercased()
         if ["sample[", "count("].contains(where: { lowered.hasPrefix($0) }) { return true }
         let key = lowered.prefix { !operatorCharacters.contains($0) }
-        return barKeys.contains(String(key)) && lowered[key.endIndex...].allSatisfy { operatorCharacters.contains($0) }
+        return (barKeys.contains(String(key)) || extraKeys.contains(String(key)))
+            && lowered[key.endIndex...].allSatisfy { operatorCharacters.contains($0) }
     }
 
     /// True when `word` is the rest of `clause`: the clause ends at its operator and waits for its value, or it holds no
