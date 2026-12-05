@@ -165,7 +165,11 @@ final class FASTQDashboardQualityCheckTests: XCTestCase {
         for (name, bundle, answer) in [("mixed", mixed, Self.noQualityScores), ("scored", scored, measuredMeanQ)] {
             let task = harness.split.loadFASTQDatasetInBackground(sourceURL: bundle)
             XCTAssertEqual(shownBundle(harness), bundle, "\(name): the cards show at once")
-            XCTAssertEqual(shownMeanQ(harness), Self.noQualityScores, "\(name): Mean Q while the reads are asked")
+            XCTAssertEqual(
+                harness.split.inspectorController.viewModel.documentSectionViewModel
+                    .fastqQualityLine(FASTQStatisticsDisplayRules.meanQualityText),
+                Self.checking, "\(name): the Inspector's Mean Q while the reads are asked"
+            )
             await waitForTheAnswer(task)
             XCTAssertEqual(shownBundle(harness), bundle, "\(name): the cards after the answer")
             XCTAssertEqual(shownMeanQ(harness), answer, "\(name): Mean Q once the answer arrives")
