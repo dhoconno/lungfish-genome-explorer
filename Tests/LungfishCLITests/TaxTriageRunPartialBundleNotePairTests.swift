@@ -129,6 +129,23 @@ final class TaxTriageRunPartialBundleNotePairTests: XCTestCase {
         XCTAssertFalse(text.contains("multi-file bundle"), "a pair that is its whole bundle got a Note: \(text)")
     }
 
+    /// A samplesheet row whose fastq_1 and fastq_2 are every file of one bundle is planned as that bundle, so the run
+    /// reads all of the sample and a Note would say something false.
+    func testASamplesheetRowThatNamesEveryFileOfItsBundleGetsNoNote() async throws {
+        let text = try await standardError { folder in
+            let files = try Self.multiFileBundle("pair", in: folder.appendingPathComponent("Imports", isDirectory: true), chunks: [
+                ("run_0_R1.fastq", ["p1/1", "p2/1"]),
+                ("run_0_R2.fastq", ["p1/2", "p2/2"]),
+            ])
+            let sheet = folder.appendingPathComponent("samples.csv")
+            try "sample,fastq_1,fastq_2,platform\nS1,\(files[0].path),\(files[1].path),ILLUMINA\n"
+                .write(to: sheet, atomically: true, encoding: .utf8)
+            return ["--samplesheet", sheet.path]
+        }
+
+        XCTAssertFalse(text.contains("multi-file bundle"), "a samplesheet row that is its whole bundle got a Note: \(text)")
+    }
+
     /// Runs `operation` with standard error pointed at `file`, and puts it back afterwards.
     private static func capture(_ descriptor: Int32, to file: URL, _ operation: () async throws -> Void) async throws {
         FileManager.default.createFile(atPath: file.path, contents: nil)
