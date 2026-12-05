@@ -126,6 +126,7 @@ final class ToolTimeLimitTests: XCTestCase {
     private static let entries: [Entry] = [
         entry("LungfishApp/StateManagement/ProjectTaskTerminationRegistry.swift", helper: 2, "Quit's waits for annotation saves and project tasks"),
         entry("LungfishApp/Views/DatabaseBrowser/DatabaseBrowserViewModel+SRAWindowDownload.swift", helper: 1, "network request"),
+        entry("LungfishApp/Views/Inspector/Sections/ReadStyleSection+MeanDepth.swift", helper: 1, "Inspector's display-only mean depth lookup (samtools coverage); a hung run must not leave Mean Depth at measuring"),
         entry("LungfishApp/Views/Viewer/ProgressOverlayView.swift", helper: 1, "overlay delay, no tool"),
         entry("LungfishCLI/Commands/DebugCommand.swift", helper: 2, "debug probes"),
         entry("LungfishCLI/Commands/ImportCommand+BAM.swift", helper: 1, "idxstats lookup"),
