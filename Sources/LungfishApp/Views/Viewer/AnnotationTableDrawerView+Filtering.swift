@@ -1543,7 +1543,15 @@ extension AnnotationTableDrawerView {
             var query = VariantFilterQuery()
             var nameTokens: [String] = []
             var smartClauses: [String] = []
-            for var clause in parseSearchClauses(text) {
+            // A clause whose text after a white space opens with a rule the bar reads, such as `chr:7 pos:100-200` or
+            // `chr=7 pos=100-200`, is read as its white-space parts, as with no `;` (VARIANT-BAR-SPACE-JOINED-CLAUSE).
+            let ruleOpenings = knownClausePrefixes + knownClausePrefixes.map { $0.replacingOccurrences(of: ":", with: "=") }
+            let clauseText = text.split(separator: ";").map { segment -> String in
+                let parts = VariantSmartFilter.tokens(of: String(segment), keys: infoKeys)
+                let opensARule = parts.dropFirst().contains { part in ruleOpenings.contains { part.lowercased().hasPrefix($0) } }
+                return opensARule ? parts.joined(separator: ";") : String(segment)
+            }.joined(separator: ";")
+            for var clause in parseSearchClauses(clauseText) {
                 if clause.key == nil, let rewritten = colonClause(clause.value) {
                     clause = rewritten
                 }
