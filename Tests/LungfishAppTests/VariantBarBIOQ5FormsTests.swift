@@ -155,6 +155,33 @@ final class VariantBarBIOQ5FormsTests: XCTestCase {
         XCTAssertTrue(colon.1.contains(filterWords), "filter:!PASS must say why, found \"\(colon.1)\"")
     }
 
+    // MARK: - Item 7, two rules with only a space between them before a `;`
+
+    /// BIOQ5 item 7. With no `;` the bar reads `chr:7 pos:100-200` as two rules. After a `;` the colon rewrite made the
+    /// chromosome "7 pos:100-200", and `chr=7 pos=100-200` made it "7 pos=100-200", 0 rows with no words.
+    func testTwoRulesWithOnlyASpaceBetweenThemBeforeASemicolonAreReadAsTwoRules() throws {
+        let range = try XCTUnwrap(AnnotationTableDrawerView(frame: .zero).parseRange("100-200"))
+        for typed in ["chr:7 pos:100-200", "chr=7 pos=100-200", "chr = 7 pos = 100-200", "chr: 7 pos: 100-200"] {
+            for text in ["\(typed); qual>=30", "qual>=30; \(typed)"] {
+                let (query, line) = parsedWithSummary(text)
+                XCTAssertEqual(query.region?.chromosome, "7", text)
+                XCTAssertEqual(query.region?.start, range.start, text)
+                XCTAssertEqual(query.region?.end, range.end, text)
+                XCTAssertEqual(query.minQuality, 30, "the QUAL clause beside \(text) still applies")
+                XCTAssertEqual(query.nameFilter, "", "\(text) must not become a name search")
+                XCTAssertFalse(line.contains("Rule not applied"), "\(text) applies, found \"\(line)\"")
+            }
+        }
+        let both = parsed("text=rs1 type=SNP; qual>=30")
+        XCTAssertEqual(both.nameFilter, "rs1")
+        XCTAssertEqual(both.explicitTypeFilter, ["SNP"])
+        // A value with a space or a comma list keeps its clause.
+        XCTAssertEqual(parsed("genes=BRCA1, TP53; qual>=30").geneList, ["BRCA1", "TP53"])
+        let words = parsed("CLNDN~Breast cancer; qual>=30")
+        XCTAssertEqual(words.infoFilters.map(\.value), ["Breast cancer"], "a value with a space stays one value")
+        XCTAssertEqual(words.nameFilter, "")
+    }
+
     // MARK: - Helpers
 
     /// A Variants drawer whose viewport is on chromosome NC_1 and whose file's header names the INFO key MQRankSum.
