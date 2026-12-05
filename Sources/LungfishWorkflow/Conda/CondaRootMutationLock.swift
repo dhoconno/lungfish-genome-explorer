@@ -9,7 +9,9 @@ public enum CondaRootMutationLockError: Error, LocalizedError, Sendable {
     public var errorDescription: String? {
         switch self {
         case .readOnlyRoot(let path):
-            return "conda root \(path) is read-only; reinstall as the admin user"
+            // A run that prepares a tool meets this as well as an install (CONDA-ROOT-READONLY-RUN-WORDS).
+            return "Lungfish cannot write to the tool folder \(path), so it cannot install or prepare a tool there. "
+                + "Ask the admin user to install the tool, or choose a storage folder you can write to in Settings."
         case .openFailed(let path, let code):
             return "Could not open conda install lock at \(path): \(String(cString: strerror(code)))"
         case .lockFailed(let path, let code):
