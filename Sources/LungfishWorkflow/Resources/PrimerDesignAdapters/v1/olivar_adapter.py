@@ -572,8 +572,9 @@ def run_olivar(
             )
             targets.append(target)
             if span_warnings:
-                # The shape the viewer already reads for varVAMP, so the card and the CLI show it.
-                coverage_diagnostics[input_id] = {"nativeWarnings": span_warnings}
+                # LGE's own span sentence goes under lgeNotes, which the card and the CLI show as "LGE note: ", as for
+                # varVAMP (W3D-16).
+                coverage_diagnostics[input_id] = {"lgeNotes": span_warnings}
     if request["grouping"] == "combined":
         results = [{"id": request["resultID"], "inputIDs": [item["id"] for item in request["inputs"]], "targets": targets}]
     else:
