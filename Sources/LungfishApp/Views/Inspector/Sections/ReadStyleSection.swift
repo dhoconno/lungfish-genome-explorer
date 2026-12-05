@@ -422,9 +422,36 @@ public final class ReadStyleSectionViewModel {
             return "Showing only \(name(of: trackID)). Choose All Alignments to return to the aggregate view."
         }
         if let trackID = focusedRowTrackID {
-            return "Showing only \(name(of: trackID)), the track of the selected row."
+            return "Showing only \(name(of: trackID)), the track of the selected row. Choose All Alignments to return to the aggregate view."
         }
         return "Showing reads from every alignment track in this bundle."
+    }
+
+    /// The Visible Alignment picker's tag for every track.
+    static let allAlignmentsSelectionID = "__all_alignments__"
+
+    /// How many times the person chose in the Visible Alignment picker. An embedded viewer takes the track when this has
+    /// moved, even when the track is the one last sent, since a focused row changed the viewer's track behind it.
+    @ObservationIgnored private(set) var visibleAlignmentPicks = 0
+
+    /// The Visible Alignment picker's value: a track the person picked, then the focused row's track where the picker lists
+    /// it, then All Alignments. Choosing All Alignments while a row is focused is therefore a change, and it ends the focus
+    /// (MAPPING-ROW-FOCUS-PICKER-READS-ALL).
+    var visibleAlignmentPickerSelection: String {
+        get {
+            if let trackID = selectedVisibleAlignmentTrackID { return trackID }
+            if let trackID = focusedRowTrackID, visibleAlignmentTrackOptions.contains(where: { $0.id == trackID }) {
+                return trackID
+            }
+            return Self.allAlignmentsSelectionID
+        }
+        set {
+            selectedVisibleAlignmentTrackID = newValue == Self.allAlignmentsSelectionID ? nil : newValue
+            // The person's pick stands for the viewer now, so no focused row does.
+            focusedRowTrackID = nil
+            visibleAlignmentPicks += 1
+            onSettingsChanged?()
+        }
     }
 
     /// Clears all statistics (called when bundle is unloaded).
@@ -1768,7 +1795,7 @@ public struct ReadSelectionSection: View {
 /// Alignment-specific visibility controls shown in the View tab.
 public struct AlignmentViewSection: View {
     @Bindable var viewModel: ReadStyleSectionViewModel
-    private let allAlignmentsSelectionID = "__all_alignments__"
+    private let allAlignmentsSelectionID = ReadStyleSectionViewModel.allAlignmentsSelectionID
 
     public init(viewModel: ReadStyleSectionViewModel) {
         self.viewModel = viewModel
@@ -2015,15 +2042,7 @@ public struct AlignmentViewSection: View {
     }
 
     private var visibleAlignmentSelection: Binding<String> {
-        Binding(
-            get: { viewModel.selectedVisibleAlignmentTrackID ?? allAlignmentsSelectionID },
-            set: { newValue in
-                viewModel.selectedVisibleAlignmentTrackID = newValue == allAlignmentsSelectionID ? nil : newValue
-                // The person's pick stands for the viewer now, so no focused row does.
-                viewModel.focusedRowTrackID = nil
-                viewModel.onSettingsChanged?()
-            }
-        )
+        $viewModel.visibleAlignmentPickerSelection
     }
 }
 

@@ -1031,7 +1031,7 @@ final class EmbeddedAlignmentIdentityGate {
 
     /// The block whose person-made changes the gate counts. Weak, since the block holds the closure that holds the gate.
     private weak var block: ReadStyleSectionViewModel?
-    private var lastSent: (track: AnyHashable?, readGroupPicks: Int)?
+    private var lastSent: (track: AnyHashable?, trackPicks: Int, readGroupPicks: Int)?
 
     init(block: ReadStyleSectionViewModel) {
         self.block = block
@@ -1039,20 +1039,25 @@ final class EmbeddedAlignmentIdentityGate {
 
     /// The first payload is passed through whole so the viewport starts from
     /// the Inspector's choice. Later payloads drop the track when it matches
-    /// the last one sent, and drop the read groups unless the person changed
-    /// the list since the last payload. A mapping row owns its groups, and
-    /// Reset View or a restore writes the block's list without sending it, so
-    /// a value compare would send that list with the next change of the block
-    /// (READ-GROUPS-BLOCK-ECHO-CLEARS-ROW).
+    /// the last one sent and the person chose nothing in the picker since, so
+    /// All Alignments chosen while a row is focused still reaches the viewport
+    /// (MAPPING-ROW-FOCUS-PICKER-READS-ALL). They drop the read groups unless
+    /// the person changed the list since the last payload. A mapping row owns
+    /// its groups, and Reset View or a restore writes the block's list without
+    /// sending it, so a value compare would send that list with the next change
+    /// of the block (READ-GROUPS-BLOCK-ECHO-CLEARS-ROW).
     func payload(from full: [AnyHashable: Any]) -> [AnyHashable: Any] {
         var payload = full
         let track = full[Self.trackKey] as? AnyHashable
+        let trackPicks = block?.visibleAlignmentPicks ?? 0
         let readGroupPicks = block?.readGroupPicks ?? 0
         if let lastSent {
-            if track != nil && track == lastSent.track { payload.removeValue(forKey: Self.trackKey) }
+            if track != nil && track == lastSent.track && trackPicks == lastSent.trackPicks {
+                payload.removeValue(forKey: Self.trackKey)
+            }
             if readGroupPicks == lastSent.readGroupPicks { payload.removeValue(forKey: Self.readGroupsKey) }
         }
-        lastSent = (track, readGroupPicks)
+        lastSent = (track, trackPicks, readGroupPicks)
         return payload
     }
 }
