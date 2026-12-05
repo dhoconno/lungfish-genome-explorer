@@ -53,6 +53,11 @@ extension MainSplitViewController {
         guard item.type != .folder && item.type != .project && item.type != .group else {
             viewerController.clearViewport(statusMessage: "No sequence selected")
             inspectorController.beginViewMemoryVisit(for: nil) // nothing shows, so no item keeps a pick
+            // No other dataset stays in the Inspector, as for a QuickLook file, so the Bundle tab of a folder after a
+            // bundle shows the folder's row or "No Bundle Loaded" (STALEBT). The row keeps the name the sidebar gave it.
+            clearInspectorKeepingRowIdentity()
+            inspectorController.viewModel.selectedItem = item.title
+            inspectorController.viewModel.selectedType = item.type.description
             // A folder that holds a record, such as an export, shows it in the Inspector alone, and a folder's record
             // leaves with its row (AFF4-ROUTE).
             let provenance = inspectorController.provenanceSectionViewModel
