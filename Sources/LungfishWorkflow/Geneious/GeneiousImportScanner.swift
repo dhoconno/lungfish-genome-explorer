@@ -374,7 +374,8 @@ public enum GeneiousImportScannerError: LocalizedError, Sendable, Equatable {
             let files = skippedReferences == 1
                 ? "1 reference sequence file was"
                 : "\(skippedReferences) reference sequence files were"
-            let skipped = skippedReferences > 0 ? " \(files) skipped because of --no-import-references." : ""
+            let skipped = skippedReferences > 0
+                ? " \(files) skipped because of --no-import-references. Leave that flag out to import them." : ""
             let keep = rawCopyOnly ? " To keep these files, add --preserve-unsupported." : ""
             return "Nothing was imported. \(found)\(skipped) Export the sequences from Geneious as GenBank or FASTA and import "
                 + "that file.\(keep)"
