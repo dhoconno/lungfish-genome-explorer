@@ -139,7 +139,7 @@ final class ExecutorRunAdoptionRouteIndexRecordTests: XCTestCase {
             try Data("{\"trunc".utf8).write(to: url)
             XCTAssertThrowsError(try recordedLine(sample, as: sample.deletingLastPathComponent().lastPathComponent)) { error in
                 XCTAssertTrue(error is STARIndexError, "\(error)")
-                XCTAssertTrue(error.localizedDescription.contains("Remove that file and run this adopt again"), error.localizedDescription)
+                XCTAssertTrue(error.localizedDescription.contains("Remove that file and adopt the index again"), error.localizedDescription)
             }
             XCTAssertFalse(FileManager.default.fileExists(atPath: project.appendingPathComponent("Analyses").path))
         }
