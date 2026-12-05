@@ -124,7 +124,10 @@ public struct InspectorView: View {
             if let document = viewModel.primerAnalysisDocument {
                 PrimerAnalysisInspectorBundleSection(document: document)
             } else {
-                DocumentSection(viewModel: viewModel.documentSectionViewModel)
+                DocumentSection(
+                    viewModel: viewModel.documentSectionViewModel,
+                    primerSchemeAffectedWords: viewModel.primerSchemeAffectedWords
+                )
                 if let record = viewModel.documentSectionViewModel.projectCopyRecord {
                     Divider().padding(.vertical, 4)
                     MissingSourcesSection(record: record)

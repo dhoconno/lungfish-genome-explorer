@@ -152,6 +152,11 @@ extension MainSplitViewController {
                 statusMessage: "Primer scheme \(bundle.manifest.displayName). Details are in the Inspector."
             )
             inspectorController.updatePrimerSchemeDocument(bundle)
+            // The clear above emptied the provenance model, so the scheme's record and its affected rows load again
+            // (AFF6-ROUTE).
+            inspectorController.updateProvenanceTarget(
+                url: url, sidebarType: .primerSchemeBundle, displayName: bundle.manifest.displayName
+            )
         } catch {
             mainSplitLogger.error(
                 "displayPrimerSchemeBundle: Failed - \(error.localizedDescription, privacy: .public)"

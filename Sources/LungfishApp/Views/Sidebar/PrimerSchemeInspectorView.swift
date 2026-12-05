@@ -11,6 +11,8 @@ import LungfishIO
 /// user can eyeball a scheme before applying it to a BAM.
 struct PrimerSchemeInspectorView: View {
     let bundle: PrimerSchemeBundle
+    /// The Affected result sentences the scheme's record matched, shown under the counts (AFF6-ROUTE).
+    var affectedWords: [String] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -28,6 +30,9 @@ struct PrimerSchemeInspectorView: View {
             Divider()
 
             countsRow
+            ForEach(affectedWords, id: \.self) { words in
+                affectedRow(words)
+            }
             referenceRow
 
             if let organism = bundle.manifest.organism {
@@ -59,6 +64,20 @@ struct PrimerSchemeInspectorView: View {
             metric(value: "\(bundle.manifest.primerCount)", label: "Primers")
             metric(value: "\(bundle.manifest.ampliconCount)", label: "Amplicons")
         }
+    }
+
+    private func affectedRow(_ words: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Label(ProvenanceInspectorViewModel.affectedResultsWarningTitle, systemImage: "exclamationmark.triangle.fill")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.orange)
+            Text(words)
+                .font(.caption)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("primer-scheme-affected-result")
     }
 
     private var referenceRow: some View {

@@ -85,6 +85,8 @@ final class PrimerSchemeSidebarProvenanceRouteTests: XCTestCase {
         let words = AffectedResults.rows(for: envelope, kind: .primerSchemeImportCounts, recordFolder: bundle).map(\.words)
         XCTAssertEqual(provenance.warnings.filter { $0.title == title }.map(\.message), words)
         XCTAssertFalse(words.isEmpty)
+        // Item 4. The Bundle tab shows the same sentences under the counts.
+        XCTAssertEqual(model.primerSchemeAffectedWords, words)
 
         // Item 6. The route leaves the viewport empty, and the match holds under that mode.
         XCTAssertEqual(model.contentMode, .empty)

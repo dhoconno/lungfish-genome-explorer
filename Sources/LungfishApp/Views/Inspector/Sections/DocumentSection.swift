@@ -618,8 +618,12 @@ public struct DocumentSection: View {
     @State private var expandedMetadataGroups: Set<String> = []
     @State private var trackedManifestIdentifier: String?
 
-    public init(viewModel: DocumentSectionViewModel) {
+    /// The Affected result sentences of the primer scheme on show, from its record (AFF6-ROUTE).
+    var primerSchemeAffectedWords: [String] = []
+
+    public init(viewModel: DocumentSectionViewModel, primerSchemeAffectedWords: [String] = []) {
         self.viewModel = viewModel
+        self.primerSchemeAffectedWords = primerSchemeAffectedWords
     }
 
     public var body: some View {
@@ -713,7 +717,7 @@ public struct DocumentSection: View {
         } else if let mhcReferenceBundleDocument = viewModel.mhcReferenceBundleDocument {
             MHCReferenceBundleDocumentSection(state: mhcReferenceBundleDocument)
         } else if let primerSchemeDocument = viewModel.primerSchemeDocument {
-            PrimerSchemeInspectorView(bundle: primerSchemeDocument)
+            PrimerSchemeInspectorView(bundle: primerSchemeDocument, affectedWords: primerSchemeAffectedWords)
         } else if let viralReconDocument = viewModel.viralReconDocument {
             VStack(alignment: .leading, spacing: 16) {
                 ViralReconDocumentSection(state: viralReconDocument)

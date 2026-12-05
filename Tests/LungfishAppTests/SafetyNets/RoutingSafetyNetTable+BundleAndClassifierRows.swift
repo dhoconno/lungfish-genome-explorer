@@ -144,11 +144,14 @@ extension RoutingSafetyNetTable {
                 let bundle = try RoutingSafetyNetFixtures.primerSchemeBundle(
                     in: context.url("Primer Schemes", isDirectory: true)
                 )
+                // The scheme's record loads, so its affected rows can show (AFF6-ROUTE).
                 return RoutingRowFixture(
                     item: RoutingSafetyNetItems.scanned(bundle),
                     expected: RoutingObservation(
                         status: "Primer scheme QIAseq Direct SARS-CoV-2 with Booster A. Details are in the Inspector.",
-                        inspector: ["primerScheme=QIASeqDIRECT-SARS2"]
+                        inspector: ["primerScheme=QIASeqDIRECT-SARS2"],
+                        provenance: "primerSchemeBundle \(context.render(bundle))",
+                        inspectorTab: "empty document of [document, provenance]"
                     )
                 )
             },

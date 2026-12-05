@@ -74,6 +74,9 @@ public final class InspectorViewModel {
         case .genotype:
             return [.bundle, .selectedItem, .annotations, .view, .provenance]
         case .empty, .preview:
+            // A primer scheme leaves the viewport empty and shows its record (AFF6-ROUTE). Only here, since a scheme can
+            // stay in the Document section after a route that shows other content (NET-INSPECTOR-DOCUMENT-STAYS).
+            if documentSectionViewModel.primerSchemeDocument != nil { return [.bundle, .provenance] }
             return [.bundle, .selectedItem]
         }
     }
@@ -259,6 +262,16 @@ public final class InspectorViewModel {
 
     /// View model for generic reproducibility provenance in the Inspector.
     let provenanceSectionViewModel = ProvenanceInspectorViewModel()
+
+    /// The Affected result sentences of the primer scheme on show, which the Bundle tab shows under its counts
+    /// (AFF6-ROUTE). Empty while the provenance model holds another item.
+    var primerSchemeAffectedWords: [String] {
+        guard let scheme = documentSectionViewModel.primerSchemeDocument,
+              provenanceSectionViewModel.currentItem?.url?.standardizedFileURL == scheme.url.standardizedFileURL else { return [] }
+        return provenanceSectionViewModel.warnings
+            .filter { $0.title == ProvenanceInspectorViewModel.affectedResultsWarningTitle }
+            .map(\.message)
+    }
 
     /// Shared AI assistant service for the inspector's AI tab.
     var aiAssistantService: AIAssistantService?
