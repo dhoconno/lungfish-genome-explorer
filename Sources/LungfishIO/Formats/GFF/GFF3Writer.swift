@@ -390,7 +390,9 @@ public final class GFF3Writer {
             let intervalAttributes = attributes
 
             // Convert from 0-based to 1-based coordinates
-            let start = interval.start + 1
+            // An empty interval is a zero-length site, which GFF3 writes as start = end, the site to the right of that base.
+            // A row an older import stored ending before it starts reads as one (GFF3-EXPORT-SWAPPED-LEGACY-ROW).
+            let start = interval.end > interval.start ? interval.start + 1 : interval.start
             let end = interval.end
 
             // Get phase for CDS features; fall back to the interval's own
