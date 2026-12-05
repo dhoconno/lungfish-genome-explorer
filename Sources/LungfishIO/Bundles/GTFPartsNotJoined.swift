@@ -150,9 +150,13 @@ package enum GTFPartsNotJoined {
         return urls
     }
 
-    /// The number of sibling rows of `annotation` in the first of `databaseURLs` that holds any.
-    static func siblingCount(for annotation: SequenceAnnotation, attributes: [String: String], databaseURLs: [URL]) -> Int {
-        guard var part = partType(of: annotation.type), let chromosome = annotation.chromosome else { return 0 }
+    /// What the sibling rows of `annotation` share: the stored part type, the attribute key and its value, and the
+    /// chromosome. Nil when the row has no sibling rows to ask for.
+    static func siblingQuery(
+        for annotation: SequenceAnnotation,
+        attributes: [String: String]
+    ) -> (part: String, key: String, id: String, chromosome: String)? {
+        guard var part = partType(of: annotation.type), let chromosome = annotation.chromosome else { return nil }
         var key = "transcript_id"
         let isMisc = part == miscKind
         var found = isMisc ? nil : transcriptID(in: attributes)
@@ -161,11 +165,17 @@ package enum GTFPartsNotJoined {
             let stored = isMisc ? attributes[GenBankReader.rawFeatureTypeQualifierKey] : nil
             (part, key, found) = (stored ?? annotation.type.rawValue, "ID", id)
         }
-        guard let id = found else { return 0 }
+        guard let id = found else { return nil }
+        return (part, key, id, chromosome)
+    }
+
+    /// The number of sibling rows of `annotation` in the first of `databaseURLs` that holds any.
+    static func siblingCount(for annotation: SequenceAnnotation, attributes: [String: String], databaseURLs: [URL]) -> Int {
+        guard let query = siblingQuery(for: annotation, attributes: attributes) else { return 0 }
         for url in databaseURLs {
             let count = siblingRowCount(
-                in: url, partType: part, chromosome: chromosome, transcriptID: id,
-                excludingStart: annotation.start, excludingEnd: annotation.end, key: key
+                in: url, partType: query.part, chromosome: query.chromosome, transcriptID: query.id,
+                excludingStart: annotation.start, excludingEnd: annotation.end, key: query.key
             )
             if count > 0 { return count }
         }
@@ -248,13 +258,101 @@ extension GTFPartsNotJoined {
 }
 
 extension GTFPartsNotJoined {
-    /// The number of `annotations` whose `words(for:in:route:)` is each sentence (review W3A-10 B1).
+    /// The number of `annotations` whose `words(for:in:route:)` is each sentence (review W3A-10 B1). Asking each record
+    /// opens its track database and reads every row of its chromosome, so a whole-genome extraction from an older track
+    /// would run for hours. Here each track database opens once, and the rows of each part type are read once and kept
+    /// by chromosome and by the `transcript_id` or `ID` pair of their attributes, the pair the one query matches.
     package static func wordsCounts(
         for annotations: [SequenceAnnotation],
         in bundle: LungfishIO.ReferenceBundle,
         route: Route
     ) -> [String: Int] {
-        [:]
+        let tracks = bundle.manifest.annotations.map { (id: $0.id, databasePath: $0.databasePath) }
+        var urlsByTrack: [String?: [URL]] = [:]
+        var openDatabases: [URL: OpaquePointer] = [:]
+        var unreadable: Set<URL> = []
+        var spansByPart: [String: [[UInt8]: [(start: Int, end: Int)]]] = [:]
+        defer { openDatabases.values.forEach { sqlite3_close($0) } }
+
+        func database(at url: URL) -> OpaquePointer? {
+            if let db = openDatabases[url] { return db }
+            guard !unreadable.contains(url) else { return nil }
+            var handle: OpaquePointer?
+            guard sqlite3_open_v2(url.path, &handle, SQLITE_OPEN_READONLY, nil) == SQLITE_OK, let db = handle else {
+                sqlite3_close(handle)
+                unreadable.insert(url)
+                return nil
+            }
+            openDatabases[url] = db
+            return db
+        }
+        func spans(in url: URL, partType: String) -> [[UInt8]: [(start: Int, end: Int)]] {
+            let cacheKey = url.path + "\u{0}" + partType
+            if let cached = spansByPart[cacheKey] { return cached }
+            let read = readSpans(in: database(at: url), partType: partType)
+            spansByPart[cacheKey] = read
+            return read
+        }
+
+        var counts: [String: Int] = [:]
+        for annotation in annotations {
+            var attributes: [String: String] = [:]
+            for (key, qualifier) in annotation.qualifiers {
+                if let value = qualifier.values.first { attributes[key] = value }
+            }
+            let trackID = annotation.qualifiers[GFF3ExportIdentifiers.trackIDKey]?.values.first
+            let urls = urlsByTrack[trackID] ?? databaseURLs(inBundleAt: bundle.url, tracks: tracks, trackID: trackID)
+            urlsByTrack[trackID] = urls
+            // The count `siblingCount(for:attributes:databaseURLs:)` gives: the rows of the first database that holds any,
+            // leaving out each row of the annotation's own span.
+            func siblings() -> Int {
+                guard let query = siblingQuery(for: annotation, attributes: attributes) else { return 0 }
+                let pair = Array(query.chromosome.utf8) + [0] + Array("\(query.key)=\(storedForm(query.id))".utf8)
+                for url in urls {
+                    let count = (spans(in: url, partType: query.part)[pair] ?? [])
+                        .filter { !($0.start == annotation.start && $0.end == annotation.end) }.count
+                    if count > 0 { return count }
+                }
+                return 0
+            }
+            let sentence = words(
+                type: annotation.type, partCount: annotation.intervals.count, attributes: attributes, route: route,
+                siblingCount: siblings()
+            )
+            if let sentence { counts[sentence, default: 0] += 1 }
+        }
+        return counts
+    }
+
+    /// The spans of the rows of `partType` in `db`, by the chromosome's bytes, a 0 byte and the bytes of a `transcript_id`
+    /// or `ID` pair of the row's attributes as stored: the text between two `;` that `siblingRowCount` matches. These are
+    /// the two keys `siblingQuery` asks by. A database that cannot be read holds none.
+    private static func readSpans(in db: OpaquePointer?, partType: String) -> [[UInt8]: [(start: Int, end: Int)]] {
+        guard let db else { return [:] }
+        var statement: OpaquePointer?
+        let sql = "SELECT chromosome, \"start\", \"end\", attributes FROM annotations WHERE lower(type) = lower(?1)"
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            sqlite3_finalize(statement)
+            return [:]
+        }
+        defer { sqlite3_finalize(statement) }
+        sqlite3_bind_text(statement, 1, partType, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self))
+        let keys = ["transcript_id=", "ID="].map { Array($0.utf8) }
+        var spans: [[UInt8]: [(start: Int, end: Int)]] = [:]
+        while sqlite3_step(statement) == SQLITE_ROW {
+            guard let chromosome = sqlite3_column_text(statement, 0) else { continue }
+            let chromosomeBytes = Array(UnsafeBufferPointer(start: chromosome, count: Int(sqlite3_column_bytes(statement, 0))))
+            guard let attributes = sqlite3_column_text(statement, 3) else { continue }
+            let attributeBytes = UnsafeBufferPointer(start: attributes, count: Int(sqlite3_column_bytes(statement, 3)))
+            let span = (start: Int(sqlite3_column_int64(statement, 1)), end: Int(sqlite3_column_int64(statement, 2)))
+            let pairs = attributeBytes.split(separator: UInt8(ascii: ";")).map(Array.init)
+                .filter { pair in keys.contains { pair.starts(with: $0) } }
+            // A row counts once for a pair, as the query's COUNT(*) does, even when its attributes hold the pair twice.
+            for pair in Set(pairs) {
+                spans[chromosomeBytes + [0] + pair, default: []].append(span)
+            }
+        }
+        return spans
     }
 }
 
