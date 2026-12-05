@@ -141,6 +141,7 @@ final class GeneiousEmptyImportTests: XCTestCase {
             XCTAssertTrue(words.hasPrefix("Nothing was imported."), words)
             XCTAssertTrue(words.contains("1 reference sequence file was skipped"), "The words must count the skipped files: \(words)")
             XCTAssertTrue(words.contains("--no-import-references"), "The words must name the flag: \(words)")
+            XCTAssertTrue(words.contains("Leave that flag out to import them."), "The words must name the step: \(words)")
         }
     }
 
