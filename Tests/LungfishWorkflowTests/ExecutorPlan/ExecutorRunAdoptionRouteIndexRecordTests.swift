@@ -130,4 +130,18 @@ final class ExecutorRunAdoptionRouteIndexRecordTests: XCTestCase {
         XCTAssertEqual(try recordedLine(Self.umiSample, as: "umi-S1"), none)
         XCTAssertEqual(try recordedLine(Self.defaultRouteSample("star-salmon-none"), as: "star-salmon-none"), none)
     }
+
+    func testADamagedIndexRecordRefusesTheUMIAndDefaultRouteAdoptsBeforeAnyFolder() async throws {
+        try await buildSet()
+        for sample in [Self.umiSample, Self.defaultRouteSample("star-salmon-none")] {
+            let url = try STARIndexRecordStore(storageRoot: storageRoot).url(setID: ExecutorRunAdoptionSTARTests.setID, key: try indexKey(sample))
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("{\"trunc".utf8).write(to: url)
+            XCTAssertThrowsError(try recordedLine(sample, as: sample.deletingLastPathComponent().lastPathComponent)) { error in
+                XCTAssertTrue(error is STARIndexError, "\(error)")
+                XCTAssertTrue(error.localizedDescription.contains("Remove that file and run this adopt again"), error.localizedDescription)
+            }
+            XCTAssertFalse(FileManager.default.fileExists(atPath: project.appendingPathComponent("Analyses").path))
+        }
+    }
 }
