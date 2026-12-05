@@ -175,7 +175,7 @@ struct BundleExtractAnnotationsSubcommand: AsyncParsableCommand {
               sizes.count >= count, starts.count >= count else { return nil }
         let others = more == 0 ? "" : " \(more) more \(more == 1 ? "feature has" : "features have") a block with a negative start or size."
         for index in 0..<count where record.start + starts[index] < 0 || sizes[index] < 0 {
-            return "Cannot extract \(record.geneName ?? record.name) on \(record.chromosome). Its block \(index + 1) has a negative start or size (start \(starts[index]) and size \(sizes[index]), counted from the feature's start).\(others) Correct \(more == 0 ? "that feature's" : "those features'") block starts and sizes in the annotation track, then run this again."
+            return "Cannot extract \(record.geneName ?? record.name) on \(record.chromosome). Its block \(index + 1) has a negative start or size (start \(starts[index]) and size \(sizes[index]), counted from the feature's start).\(others) Fix \(more == 0 ? "the feature's line" : "the features' lines") in the BED file the track came from, remove the track, attach the BED file again, then run this again."
         }
         return nil
     }
