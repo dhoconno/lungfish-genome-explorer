@@ -44,10 +44,15 @@ final class FreeSpaceReaderCopiesTests: XCTestCase {
     func testTheClumpifyCheckAndTheRunFitCheckAnswerAlike() throws {
         let root = try TestTempDirectory.make(prefix: "free-space-copies-alike")
         defer { TestTempDirectory.cleanup(root) }
+        let runFitBefore = try XCTUnwrap(RunFitPreflight.volumeFreeSpace(root))
         let clumpify = try XCTUnwrap(ClumpifyDiskNeed.volumeFreeSpace(root))
         let runFit = try XCTUnwrap(RunFitPreflight.volumeFreeSpace(root))
-        // Free space moves a little between two reads, so the figures need only be close.
-        XCTAssertLessThan(abs(clumpify - runFit), 64 * 1_048_576, "clumpify \(clumpify) and run-fit \(runFit)")
+        // Free space moves a little between two reads, and the volume can hand back a removed file's blocks between them (the
+        // case before this one removes a 64 MiB filler), so the clumpify figure need only be close to the run-fit read taken
+        // just before it or the one taken just after it.
+        XCTAssertLessThan(
+            min(abs(clumpify - runFitBefore), abs(clumpify - runFit)), 64 * 1_048_576,
+            "clumpify \(clumpify), run-fit \(runFitBefore) before and \(runFit) after")
     }
 
     /// The folder of a clumpify run is often made after the check, so its volume is the one of the nearest folder above it
