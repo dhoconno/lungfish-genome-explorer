@@ -71,7 +71,8 @@ final class AffectedResultsSweep20261128Tests: XCTestCase {
         XCTAssertEqual(AffectedResults.builds(ofVersion: "2026.11.21"), 15189...15190)
         XCTAssertEqual(AffectedResults.builds(ofVersion: "2026.11.22"), 15191...15276, "Preview 2026.11.22")
         XCTAssertEqual(AffectedResults.builds(ofVersion: "2026.11.23"), 15277...15288, "Preview 2026.11.23")
-        XCTAssertNil(AffectedResults.builds(ofVersion: "2026.11.24"), "newer than every published release")
+        XCTAssertEqual(AffectedResults.builds(ofVersion: "2026.11.24"), 15289...17377, "Preview 2026.11.24")
+        XCTAssertNil(AffectedResults.builds(ofVersion: "2026.11.25"), "newer than every published release")
     }
 
     func testAViralReconRecordOfPreview20261122NamesItsBuildAndHoldsTheFix() {

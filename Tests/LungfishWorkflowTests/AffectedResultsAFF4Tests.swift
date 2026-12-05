@@ -108,7 +108,7 @@ final class AffectedResultsAFF4Tests: RNASeqExportTestCase {
             XCTAssertTrue(shown(made).contains(animalRow), app)
             XCTAssertFalse(shown(made).contains(bulkRow), "a pseudobulk export never shows the bulk row, \(app)")
         }
-        for app in ["Lungfish 2026.11.9 (13300)", "Lungfish 2026.11.24 (15400)", "Lungfish 2026.11.23 (dev)"] {
+        for app in ["Lungfish 2026.11.9 (13300)", "Lungfish 2026.11.25 (17400)", "Lungfish 2026.11.23 (dev)"] {
             let made = try exportFolder("out-\(app.hashValue)", app: app, design: ["ct", "cond"], contrasts: ["cond:trt:ctl"],
                                         minimumAnimals: 3, sheet: twoLabelSheet)
             XCTAssertEqual(shown(made), [], app)
@@ -226,7 +226,7 @@ final class AffectedResultsAFF4Tests: RNASeqExportTestCase {
         let pseudobulk = try exportFolder("other-level-pb", design: ["cond"], contrasts: ["cond:trt:ctl"], minimumAnimals: 3,
                                           sheet: otherLevelSheet)
         XCTAssertEqual(shown(pseudobulk), [otherLevelRow], "a pseudobulk record")
-        let later = try exportFolder("other-level-later", app: "Lungfish 2026.11.24 (15400)", design: ["cond"],
+        let later = try exportFolder("other-level-later", app: "Lungfish 2026.11.25 (17400)", design: ["cond"],
                                      contrasts: ["cond:trt:ctl"], sheet: otherLevelSheet)
         XCTAssertEqual(shown(later), [], "a build with the fix")
     }
@@ -289,7 +289,7 @@ final class AffectedResultsAFF4Tests: RNASeqExportTestCase {
                                          batchCorrection: correction, sheet: plainSheet)
             XCTAssertEqual(shown(other), [], correction)
         }
-        let later = try exportFolder("combat-later", app: "Lungfish 2026.11.24 (15400)", design: ["cond"],
+        let later = try exportFolder("combat-later", app: "Lungfish 2026.11.25 (17400)", design: ["cond"],
                                      contrasts: ["cond:trt:ctl"], batch: "b", batchCorrection: "combat-seq", sheet: plainSheet)
         XCTAssertEqual(shown(later), [])
     }
@@ -377,7 +377,7 @@ final class AffectedResultsAFF4Tests: RNASeqExportTestCase {
                 XCTAssertFalse(ids(unverified).contains(blastRow), "\(kind) at \(app) holds no badge")
             }
             var later = ProvenanceEnvelope.fixture()
-            later.runtimeIdentity = ProvenanceRuntimeIdentity(appVersion: "Lungfish 2026.11.24 (15400)")
+            later.runtimeIdentity = ProvenanceRuntimeIdentity(appVersion: "Lungfish 2026.11.25 (17400)")
             XCTAssertFalse(AffectedResults.rows(for: later, kind: kind, recordFolder: verified).map(\.backlogID).contains(blastRow))
         }
     }
