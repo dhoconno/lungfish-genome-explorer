@@ -259,7 +259,7 @@ final class ReadConfidenceAcrossBundlesTests: XCTestCase {
         readStyle.showSecondary = true
         readStyle.showSupplementary = true
         readStyle.selectedReadGroups = ["S1-rg"]
-        readStyle.onSettingsChanged?()
+        readStyle.personChangedReadGroups() // the read group list's toggle
         let firstView = try XCTUnwrap(viewer.referenceBundleViewportController?.testEmbeddedViewerController.viewerView)
         XCTAssertEqual(firstView.consensusMinMapQSetting, 30, "the Inspector's consensus confidence never reached the first viewport")
         XCTAssertEqual(firstView.selectedReadGroupsSetting, ["S1-rg"], "the Inspector's read group filter never reached the first viewport")

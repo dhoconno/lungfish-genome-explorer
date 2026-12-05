@@ -108,6 +108,17 @@ public final class ReadStyleSectionViewModel {
     /// Selected read group IDs to display (empty = show all).
     public var selectedReadGroups: Set<String> = []
 
+    /// How many times the person changed the read group list. An embedded viewer takes the block's list only when this
+    /// has moved since the last settings it took, so a mapping row keeps its own groups through any other change of the
+    /// block, a restore and Reset View, which write the list without sending it (READ-GROUPS-BLOCK-ECHO-CLEARS-ROW).
+    @ObservationIgnored private(set) var readGroupPicks = 0
+
+    /// The read group list calls this once the person checks or unchecks a group.
+    func personChangedReadGroups() {
+        readGroupPicks += 1
+        onSettingsChanged?()
+    }
+
     /// Whether reads are currently visible in the viewer.
     public var showReads: Bool = true
 
@@ -1979,7 +1990,7 @@ public struct AlignmentViewSection: View {
                         } else {
                             viewModel.selectedReadGroups.remove(rg.rgId)
                         }
-                        viewModel.onSettingsChanged?()
+                        viewModel.personChangedReadGroups()
                     }
                 )) {
                     VStack(alignment: .leading, spacing: 0) {

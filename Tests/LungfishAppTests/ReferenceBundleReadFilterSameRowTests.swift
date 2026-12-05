@@ -58,7 +58,7 @@ final class ReferenceBundleReadFilterSameRowTests: XCTestCase {
         let viewport = try XCTUnwrap(viewer.referenceBundleViewportController)
 
         readStyle.selectedReadGroups = ["S1-rg"]
-        readStyle.onSettingsChanged?()
+        readStyle.personChangedReadGroups() // the read group list's toggle
         XCTAssertEqual(viewport.testSelectedReadGroups, ["S1-rg"], "the Inspector's filter never reached the viewport")
         viewport.testEnterFocusedDetailMode()
         XCTAssertEqual(viewport.testSelectedReadGroups, ["S1-rg"], "focus mode took the filter away")

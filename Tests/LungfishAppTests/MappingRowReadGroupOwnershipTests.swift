@@ -61,6 +61,23 @@ final class MappingRowReadGroupOwnershipTests: XCTestCase {
         XCTAssertEqual(viewer.groups, ["RG-A"], "the block's list replaced the focused row's own read groups")
     }
 
+    /// The person's change of the list still reaches the viewer, once, and a later change of the block leaves it.
+    func testThePersonsChangeOfTheListReachesTheViewerOnce() throws {
+        let inspector = InspectorViewController()
+        _ = inspector.view
+        let block = inspector.readStyleSectionViewModel
+        var payloads: [[AnyHashable: Any]] = []
+        inspector.updateMappingAlignmentSection(from: try makeReferenceBundle()) { payloads.append($0) }
+
+        block.selectedReadGroups = ["RG-B"]
+        block.personChangedReadGroups() // the read group list's toggle
+        XCTAssertEqual(payloads.last?[NotificationUserInfoKey.selectedReadGroups] as? Set<String>, ["RG-B"])
+
+        block.readColorMode = try XCTUnwrap(ReadColorMode.allCases.first { $0 != block.readColorMode })
+        block.onSettingsChanged?()
+        XCTAssertNil(payloads.last?[NotificationUserInfoKey.selectedReadGroups], "a colour mode change sent the list again")
+    }
+
     private func makeReferenceBundle() throws -> ReferenceBundle {
         let bundleURL = tempDir.appendingPathComponent("fixture.lungfishref", isDirectory: true)
         let genomeURL = bundleURL.appendingPathComponent("genome", isDirectory: true)

@@ -893,7 +893,7 @@ extension InspectorViewController {
                 self.viewModel.readStyleSectionViewModel.consensusExtractionAvailabilityMessage = updated.unavailableMessage
             }
         }
-        let identityGate = EmbeddedAlignmentIdentityGate()
+        let identityGate = EmbeddedAlignmentIdentityGate(block: viewModel.readStyleSectionViewModel)
         viewModel.readStyleSectionViewModel.onSettingsChanged = { [weak self] in
             guard let self else { return }
             self.viewModel.documentSectionViewModel.visibleAlignmentTrackID =
@@ -994,7 +994,7 @@ extension InspectorViewController {
             split.viewerController.referenceBundleViewportController?.activeSequenceViewerController
                 .presentAlignmentConsensusGeneration()
         }
-        let identityGate = EmbeddedAlignmentIdentityGate()
+        let identityGate = EmbeddedAlignmentIdentityGate(block: viewModel.readStyleSectionViewModel)
         viewModel.readStyleSectionViewModel.onSettingsChanged = { [weak self] in
             guard let self else { return }
             self.viewModel.documentSectionViewModel.visibleAlignmentTrackID =
@@ -1026,28 +1026,33 @@ extension InspectorViewController {
 /// dropped the consensus evidence behind "Extract Consensus…".
 @MainActor
 final class EmbeddedAlignmentIdentityGate {
-    private static let identityKeys: [AnyHashable] = [
-        NotificationUserInfoKey.visibleAlignmentTrackID,
-        NotificationUserInfoKey.selectedReadGroups,
-    ]
+    private static let trackKey: AnyHashable = NotificationUserInfoKey.visibleAlignmentTrackID
+    private static let readGroupsKey: AnyHashable = NotificationUserInfoKey.selectedReadGroups
 
-    private var lastSent: [AnyHashable: AnyHashable]?
+    /// The block whose person-made changes the gate counts. Weak, since the block holds the closure that holds the gate.
+    private weak var block: ReadStyleSectionViewModel?
+    private var lastSent: (track: AnyHashable?, readGroupPicks: Int)?
+
+    init(block: ReadStyleSectionViewModel) {
+        self.block = block
+    }
 
     /// The first payload is passed through whole so the viewport starts from
-    /// the Inspector's choice. Later payloads drop an identity key whose value
-    /// matches the last one sent.
+    /// the Inspector's choice. Later payloads drop the track when it matches
+    /// the last one sent, and drop the read groups unless the person changed
+    /// the list since the last payload. A mapping row owns its groups, and
+    /// Reset View or a restore writes the block's list without sending it, so
+    /// a value compare would send that list with the next change of the block
+    /// (READ-GROUPS-BLOCK-ECHO-CLEARS-ROW).
     func payload(from full: [AnyHashable: Any]) -> [AnyHashable: Any] {
         var payload = full
-        var current: [AnyHashable: AnyHashable] = [:]
-        for key in Self.identityKeys {
-            if let value = full[key] as? AnyHashable { current[key] = value }
-        }
+        let track = full[Self.trackKey] as? AnyHashable
+        let readGroupPicks = block?.readGroupPicks ?? 0
         if let lastSent {
-            for key in Self.identityKeys where current[key] != nil && current[key] == lastSent[key] {
-                payload.removeValue(forKey: key)
-            }
+            if track != nil && track == lastSent.track { payload.removeValue(forKey: Self.trackKey) }
+            if readGroupPicks == lastSent.readGroupPicks { payload.removeValue(forKey: Self.readGroupsKey) }
         }
-        lastSent = current
+        lastSent = (track, readGroupPicks)
         return payload
     }
 }
