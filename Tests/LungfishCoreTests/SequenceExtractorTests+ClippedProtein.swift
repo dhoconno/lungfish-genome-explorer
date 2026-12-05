@@ -57,4 +57,10 @@ extension SequenceExtractorTests {
         XCTAssertEqual(record.header, ">ClippedCDS [chr1:1-30, 1-based] [CDS] [strand: +] [protein]")
         XCTAssertEqual(record.letters, "MAKRWHEFPD")
     }
+
+    /// A CDS that runs past the record's end, with no flank asked, gets no flank tag (W3A-9 review B1).
+    func testACDSClippedByTheSequenceEndWithNoFlankGetsNoFlankTag() throws {
+        let result = try extractTheCDS(chromosomeLength: 20)
+        XCTAssertEqual(result.fastaHeader, "ClippedCDS [chr1:1-20, 1-based] [CDS] [strand: +] [20 bp]")
+    }
 }
