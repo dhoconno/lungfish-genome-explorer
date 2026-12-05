@@ -42,4 +42,37 @@ extension SequenceExtractorTests {
             "Concatenate on, Concatenate off, and a 50 bp flank on each side"
         )
     }
+
+    /// A minus CDS across the origin of a 20 base circular record, complement(join(16..20,1..5)), names its own two
+    /// pieces in the protein header with Concatenate on or off and with a flank (W3A-9 review SF1).
+    func testAMinusCDSAcrossTheOriginNamesItsOwnPiecesInTheProteinHeader() throws {
+        let sequence = "ATAATCCCCCCCCCCATGGC"
+        let cds = SequenceAnnotation(
+            type: .cds, name: "wrapC", chromosome: "chr1",
+            intervals: [AnnotationInterval(start: 15, end: 20), AnnotationInterval(start: 0, end: 5)], strand: .reverse,
+            qualifiers: ["_lf_raw_genbank_location": AnnotationQualifier("complement(join(16..20,1..5))")]
+        )
+        func proteinHeader(concatenateExons: Bool, flank: Int) throws -> String {
+            let result = try SequenceExtractor.extract(
+                request: ExtractionRequest(
+                    source: .annotation(cds), flank5Prime: flank, flank3Prime: flank, reverseComplement: true,
+                    concatenateExons: concatenateExons, isCircular: true
+                ),
+                sequenceProvider: { _, start, end in String(sequence.dropFirst(start).prefix(end - start)) },
+                chromosomeLength: sequence.count
+            )
+            let fasta = try XCTUnwrap(SequenceExtractor.formatProteinFASTA(result))
+            return try XCTUnwrap(fasta.split(separator: "\n").first.map(String.init))
+        }
+        let headers = [
+            try proteinHeader(concatenateExons: true, flank: 0),
+            try proteinHeader(concatenateExons: false, flank: 0),
+            try proteinHeader(concatenateExons: true, flank: 2),
+        ]
+        XCTAssertEqual(Set(headers).count, 1, "\(headers)")
+        XCTAssertTrue(
+            headers[0].hasPrefix(">wrapC [chr1:16-20 and chr1:1-5 across the origin, 1-based] [CDS] [strand: -] [protein]"),
+            headers[0]
+        )
+    }
 }
