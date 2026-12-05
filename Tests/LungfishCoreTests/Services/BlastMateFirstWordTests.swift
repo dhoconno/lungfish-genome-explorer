@@ -40,8 +40,8 @@ final class BlastMateFirstWordTests: XCTestCase {
             eValueThreshold: 1e-10, queriedTaxonName: "Rotavirus A", acceptedTaxonNames: ["Rotavirus A"]
         )
         return BlastVerificationResult(
-            taxonName: "Rotavirus A", taxId: 0, readResults: BlastService.fragmentRows(rows), submittedAt: Date(),
-            completedAt: Date(), rid: "R", blastProgram: "blastn", database: "core_nt"
+            taxonName: "Rotavirus A", taxId: 0, readResults: BlastService.fragmentRows(rows, eValueThreshold: 1e-10),
+            submittedAt: Date(), completedAt: Date(), rid: "R", blastProgram: "blastn", database: "core_nt"
         )
     }
 
