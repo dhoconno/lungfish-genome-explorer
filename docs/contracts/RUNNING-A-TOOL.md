@@ -90,9 +90,9 @@ Every run, from any entry point, keeps these guarantees. Do not rebuild one of t
 
 | Situation | What happens |
 |---|---|
-| SIGINT, SIGTERM or SIGHUP reaches any command | Every tree in `NativeProcessRegistry` stops, with 2 seconds between SIGTERM and SIGKILL. The CLI then gives the signal its default action and sends it again, so a shell sees the signal as the cause. |
+| SIGINT, SIGTERM or SIGHUP reaches a command outside a `SIGTERMCancellation` scope | Every tree in `NativeProcessRegistry` stops, with 2 seconds between SIGTERM and SIGKILL. The CLI then gives the signal its default action and sends it again, so a shell sees the signal as the cause. |
 | A second signal arrives | The CLI ends at once. |
-| `import fastq` or `workflow run` receives the first SIGTERM or SIGINT | `SIGTERMCancellation` in `Sources/LungfishCLI/Support/SIGTERMCancellation.swift` turns it into task cancellation, which reaches `ToolProcess`. The command runs its own cleanup, removes partial output and exits. |
+| A scoped command such as `import fastq` or `workflow run` receives the first SIGTERM or SIGINT | `SIGTERMCancellation` turns it into task cancellation, which reaches `ToolProcess`. The command runs its own cleanup, removes partial output and exits. |
 | A cancelled `workflow run` ends | It exits 125, `CLIExitCode.cancelled`, after writing "Workflow cancelled" to stderr. A cancelled `import fastq` exits 125 as well. After SIGINT (Ctrl-C) both end by SIGINT, status 130 in a shell. |
 
 The app's Cancel button sends SIGTERM to `lungfish-cli` through `CLIRunCancellation`, which keeps the `ToolProcessRun` and cancels it from any thread without waiting behind an actor.
