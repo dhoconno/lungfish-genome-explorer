@@ -128,4 +128,7 @@ public enum AffectedResultKind: String, CaseIterable, Sendable {
     /// A GenBank file `lungfish convert` wrote from a GenBank file whose circular record it may have written as linear
     /// (GENBANK-EXPORT-CIRCULAR-SITE-AS-JOIN).
     case genBankExportCircularRecord
+    /// A Variants table `lungfish bundle export-annotation-table` wrote under filter bar text a released build misread
+    /// (VARIANT-BAR-NEGATED-FILTER-TYPE).
+    case variantTableExportNegatedRule
 }

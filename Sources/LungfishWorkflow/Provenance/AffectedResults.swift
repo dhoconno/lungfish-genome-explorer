@@ -504,6 +504,7 @@ public enum AffectedResults {
         + genBankExportRows
         + naoMgsStreamRows
         + pacBioSingleEndRows
+        + variantTableExportRows
 
     /// A published release, its version and the build of the commit it was packaged from.
     public struct PublishedRelease: Equatable, Sendable {

@@ -59,6 +59,11 @@ extension ProvenanceInspectorViewModel {
             // A GenBank file `lungfish convert` or the app's export wrote reads its kind too (GENBANK-EXPORT-CIRCULAR-SITE-AS-JOIN).
             let kind = envelope.flatMap(AffectedResults.kind(of:))
             return kind == .taxTriageReadExtraction || kind == .genBankExportCircularRecord ? kind : nil
+        case .document:
+            // A loose table, such as the TSV of `bundle export-annotation-table`, reads only the kind of a Variants export
+            // under misread bar text (VARIANT-BAR-NEGATED-FILTER-TYPE), so no other record shows a row it did not show.
+            let kind = envelope.flatMap(AffectedResults.kind(of:))
+            return kind == .variantTableExportNegatedRule ? kind : nil
         case .registeredBundle:
             // A kind registered by data has no sidebar type of its own (`SidebarItem.swift:69-72`), so its record names the kind.
             // Only the adopt of an RNA-seq plan's counts and an RNA-seq import of one count table are read here, so no other

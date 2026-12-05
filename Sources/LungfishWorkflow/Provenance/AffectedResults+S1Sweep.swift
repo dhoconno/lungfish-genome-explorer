@@ -361,6 +361,8 @@ extension AffectedResults {
             return trimmedWithAStrandlessScheme(envelope) ? .bamPrimerTrimStrandlessScheme : nil
         case RecordName.convert:
             return convertedACircularGenBankRecordAsLinear(envelope) ? .genBankExportCircularRecord : nil
+        case RecordName.exportAnnotationTable:
+            return exportedVariantsUnderMisreadBarText(envelope) ? .variantTableExportNegatedRule : nil
         default:
             if mergedIngestOfTwoLooseFiles(envelope) { return .fastqIngestLoosePair }
             return kindOfASampleSplitOrAlignmentExtraction(envelope)
