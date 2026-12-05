@@ -77,13 +77,18 @@ final class RNASeqExportDialogTests: XCTestCase {
 
     /// RNASEQ-EXPORT-BATCH-FACTOR-TIES (RNASEQ-S1 Q2): a contrast may test any design column, so the words no longer say that the
     /// last one is the tested factor. The golden help holds the CLI's words, which the test above pins.
+    /// RNASEQ-EXPORT-NUMERIC-DESIGN-AS-FACTOR (SCR2/rulings/W2-X1-7-F1.md:84): a numeric column such as age enters the model as
+    /// levels, so all three design help strings say so, the CLI's own among them.
     func testTheDesignWordsSayEachContrastNamesTheFactorItTests() {
+        let levels = "Each value of the column is its own level, so a number such as age is not fitted as a slope"
         XCTAssertEqual(
             RNASeqExportDefaults.designHelp,
-            "A column of samples.tsv that enters the model. Repeat it for more columns. Each --contrast names the factor it tests")
+            "A column of samples.tsv that enters the model. Repeat it for more columns. Each --contrast names the factor it tests. \(levels)")
         XCTAssertEqual(
             RNASeqPaneWords.designCaption,
-            "A column of samples.tsv that enters the model. Separate more than one with commas. Each contrast names the factor it tests.")
+            "A column of samples.tsv that enters the model. Separate more than one with commas. Each contrast names the factor it tests. \(levels).")
+        let help = RNASeqExportSubcommand.helpMessage(columns: 400).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        XCTAssertTrue(help.contains("Each --contrast names the factor it tests. \(levels)"), help)
     }
 
     // MARK: begin
