@@ -180,6 +180,45 @@ final class FolderRecordSidebarProvenanceRouteTests: XCTestCase {
         XCTAssertEqual(model.folderAffectedWords, [])
     }
 
+    /// Review STALEBT SF1. A result folder copied in from another project keeps its "Source data not in this project"
+    /// lines in the Bundle tab after a bundle. The sidebar calls the split view and then posts the notice the Inspector
+    /// reads the folder's copy receipt from (`SidebarViewController+OutlineDelegate.swift:249-261`), so the clear of the
+    /// display that follows must not drop it.
+    func testACopiedFolderAfterABundleKeepsItsMissingSourceLines() async throws {
+        let harness = try ViewSwitchWindowHarness()
+        defer { harness.close() }
+        let folder = try walkExport()
+        let link = ProjectItemCopyLink(
+            file: "samples.tsv", keyPath: "reads", originalPath: "/Users/example/Source.lungfish/Reads/s1.lungfishfastq",
+            resolvedPath: nil, role: ProjectItemLinkRewriter.Role.inputReads
+        )
+        try ProjectItemCopyRecord(
+            copiedAt: Date(timeIntervalSince1970: 1_790_000_000), sourceItemPath: "/Users/example/Source.lungfish/E-rrep-old",
+            sourceProjectPath: "/Users/example/Source.lungfish", targetProjectPath: root.path, links: [link]
+        ).save(to: folder)
+        let copied = RoutingSafetyNetItems.scanned(folder)
+        let inspector = harness.split.inspectorController!
+        let document = inspector.viewModel.documentSectionViewModel
+        let provenance = inspector.viewModel.provenanceSectionViewModel
+        harness.select(try await buildRow(of: "FASTQ"))
+        let shown = await waitUntil(budget: .lookup) { document.fastqStatistics != nil }
+        XCTAssertTrue(shown, "the FASTQ row never filled the Bundle tab")
+
+        harness.split.sidebarDidSelectItem(copied)
+        var notice: [AnyHashable: Any] = ["item": copied, "items": [copied]]
+        if let scope = inspector.windowStateScope { notice[NotificationUserInfoKey.windowStateScope] = scope }
+        inspector.testingHandleSidebarSelectionChanged(Notification(name: .sidebarSelectionChanged, object: nil, userInfo: notice))
+        XCTAssertNotNil(document.projectCopyRecord, "the Inspector's notice read no copy receipt")
+        let settled = await waitUntil(budget: .lookup) {
+            harness.split.viewerController.contentMode == .empty && provenance.currentItem?.sidebarType == .folder
+                && !provenance.isLoading
+        }
+
+        XCTAssertTrue(settled, "the copied folder's record never loaded")
+        let record = try XCTUnwrap(document.projectCopyRecord, "the copied folder lost its copy receipt")
+        XCTAssertFalse(record.missingSourceSummaryLines.isEmpty, "the copied folder shows no missing source line")
+    }
+
     // MARK: - Helpers
 
     /// The Bundle tab branches a folder's row sits behind, in the order the tab tries them, that hold a value.
