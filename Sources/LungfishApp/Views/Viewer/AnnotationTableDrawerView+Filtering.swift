@@ -1701,7 +1701,8 @@ extension AnnotationTableDrawerView {
                 idx += 1
                 continue
             }
-            if let value = token.value(after: "type:") ?? token.value(after: "type=") ?? token.value(after: "variant_type:") {
+            if let value = token.value(after: "type:") ?? token.value(after: "type=") ?? token.value(after: "variant_type:")
+                ?? token.value(after: "variant_type=") {
                 let parsedTypes = parseVariantTypesList(value)
                 if !parsedTypes.isEmpty {
                     if let existing = query.explicitTypeFilter {
