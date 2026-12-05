@@ -128,6 +128,25 @@ final class VariantBarNegatedFilterTypeTests: XCTestCase {
         }
     }
 
+    // MARK: - A colon key after a semicolon
+
+    /// Ruling BIOQ3 Q2 (VARIANT-BAR-COLON-AFTER-SEMICOLON). The `;` route has no `:` operator, so `filter:PASS; qual>=30` was a
+    /// name search and showed 0 rows, where `filter:PASS qual>=30` with a space read the FILTER.
+    func testAColonKeyAfterASemicolonIsReadAsThatKeyWithEquals() {
+        for text in ["filter:PASS; qual>=30", "FILTER:PASS; qual>=30"] {
+            let query = parsed(text)
+            XCTAssertEqual(query.filterValue, "PASS", text)
+            XCTAssertEqual(query.minQuality, 30, text)
+            XCTAssertEqual(query.nameFilter, "", text)
+        }
+        let type = parsed("type:SNP; qual>=30")
+        XCTAssertEqual(type.explicitTypeFilter, ["SNP"])
+        XCTAssertEqual(type.nameFilter, "")
+        let chromosome = parsed("chr:7; qual>=30")
+        XCTAssertEqual(chromosome.region?.chromosome, "7", "chr:7 sets the region")
+        XCTAssertEqual(chromosome.nameFilter, "")
+    }
+
     // MARK: - Equality keeps its route
 
     func testEqualityOnFilterTypeQualityAndSampleCountKeepsItsRouteAndShowsNoRefusal() {
