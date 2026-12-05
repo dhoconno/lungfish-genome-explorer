@@ -128,7 +128,7 @@ extension RNASeqExportTemplates {
           # dream's fixed effects are the columns of design_formula, so it tests the column that edgeR and limma tested.
           coef <- contrast_column(with_treatment(model.matrix(design_formula, cd)), unique(model_terms), cn, cd)
           td <- topTable(fit, coef = coef, number = Inf, sort.by = "none")
-          report(data.frame(gene_id = rownames(td), td, not_host = !host[keep], check.names = FALSE), paste0("dream_", label(cn)), "adj.P.Val", "logFC")
+          report(data.frame(gene_id = rownames(td), td, not_host = rownames(td) %in% not_host, check.names = FALSE), paste0("dream_", label(cn)), "adj.P.Val", "logFC")
         }
 
         """
