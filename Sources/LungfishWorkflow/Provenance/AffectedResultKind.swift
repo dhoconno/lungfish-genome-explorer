@@ -111,6 +111,8 @@ public enum AffectedResultKind: String, CaseIterable, Sendable {
     case ontFluidigmSampleSplit
     /// Narrower ``fastqDemultiplex`` kinds (EXACT-BARE-FLUIDIGM-TAGS, then lane AFF7's rows C and D, then lane PBOV's row).
     case fastqDemultiplexExactBareFluidigm, fastqDemultiplexPlanStaleThreePrimeCell, fastqDemultiplexONTOverlapThree, fastqDemultiplexPacBioOverlapThree
+    /// A narrower ``fastqDemultiplex``: Cutadapt with a PacBio single-end kit, searched anywhere in a read (HIFI-PACBIO-SINGLE-END-ANYWHERE).
+    case fastqDemultiplexPacBioSingleEndAnywhere
     /// Reads `lungfish alignment read extraction` took by read group (RG-FILTER-UNTAGGED-RECORDS).
     case alignmentReadGroupExtraction
     /// Narrower ``sequenceExtractionBundle`` kinds (EXTRACT-STRAND-HELP, then two flank kinds of lane AFF7).

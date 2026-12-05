@@ -328,6 +328,9 @@ extension AffectedResults {
         if root == RecordName.fastqDemultiplex, searchedAPacBioKitAtTheOverlapOf3(envelope, recordFolder: recordFolder) {
             kinds.insert(.fastqDemultiplexPacBioOverlapThree)
         }
+        if root == RecordName.fastqDemultiplex, searchedAPacBioSingleEndKitAnywhere(envelope, recordFolder: recordFolder) {
+            kinds.insert(.fastqDemultiplexPacBioSingleEndAnywhere)
+        }
         return kinds
     }
 

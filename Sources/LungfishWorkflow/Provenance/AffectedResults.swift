@@ -503,6 +503,7 @@ public enum AffectedResults {
     ] + loosePairAndImportRows + s1SweepRows + annotationRouteRows + sweep20261128Rows + strandlessPrimerSchemeRows + pacBioOverlapRows
         + genBankExportRows
         + naoMgsStreamRows
+        + pacBioSingleEndRows
 
     /// A published release, its version and the build of the commit it was packaged from.
     public struct PublishedRelease: Equatable, Sendable {

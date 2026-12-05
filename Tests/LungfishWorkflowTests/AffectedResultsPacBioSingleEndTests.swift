@@ -116,6 +116,19 @@ final class AffectedResultsPacBioSingleEndTests: XCTestCase {
         XCTAssertFalse(shown(demux(engine: DemultiplexEngine.exactBareBarcode.rawValue)).contains(rowID), "Exact Bare")
     }
 
+    /// A symmetric PacBio kit is no single-end kit. No built-in kit is one and a definition takes the pairing of the kit its
+    /// line names, so no record can name such a kit, and the kit test is asked itself (HIFI's symmetric probe, case d).
+    func testASymmetricPacBioKitIsNoSingleEndKit() throws {
+        let sequel = try XCTUnwrap(BarcodeKitRegistry.kit(byID: "pacbio-sequel-16-v3"))
+        let symmetric = BarcodeKitDefinition(
+            id: "custom-pacbio-symmetric", displayName: "Custom PacBio symmetric", vendor: "pacbio", platform: .pacbio,
+            pairingMode: .symmetric, barcodes: sequel.barcodes
+        )
+        XCTAssertFalse(AffectedResults.isAPacBioSingleEndKit(symmetric), "a symmetric PacBio kit")
+        XCTAssertFalse(AffectedResults.isAPacBioSingleEndKit(sequel), "a combinatorial PacBio kit")
+        XCTAssertTrue(AffectedResults.isAPacBioSingleEndKit(try XCTUnwrap(BarcodeKitRegistry.kit(byID: "m13-universal-primers"))))
+    }
+
     /// A record that also matches the PBOV overlap-3 row shows both sentences, in table order.
     func testARecordOfTheOverlapThreeRowShowsBothSentences() {
         let both = shown(demux(overlap: 3, argv: [], app: "Lungfish 2026.11.23 (15288)"))
