@@ -35,6 +35,33 @@ final class ProvenanceInspectorLooseFASTQAffectedTests: XCTestCase {
         XCTAssertEqual(demuxWarnings, [], "a loose file reads the extraction kind alone")
     }
 
+    /// GENBANK-EXPORT-CIRCULAR-SITE-AS-JOIN (lane AFF8). A loose GenBank file reads the convert kind of its record too
+    /// (`ProvenanceInspectorViewModel+Affected.swift:61`). The input is gone, so the output's `join(20,1)` decides.
+    func testALooseGenBankFileTakesTheCircularRecordKindOfAnOldConvert() throws {
+        let folder = try TestTempDirectory.make(prefix: "affected-loose-genbank")
+        addTeardownBlock { TestTempDirectory.cleanup(folder) }
+        let genBank = folder.appendingPathComponent("ring-out.gb")
+        try Data(("LOCUS       ring                      20 bp    DNA     linear   SYN 04-DEC-2026\n"
+            + "FEATURES             Location/Qualifiers\n     misc_feature    join(20,1)\n"
+            + "ORIGIN\n        1 acgtacgtac ggttaaccgg\n//\n").utf8).write(to: genBank)
+        var envelope = ProvenanceEnvelope.fixture(workflowName: "lungfish convert", argv: ["lungfish-cli", "convert"])
+        envelope.runtimeIdentity = ProvenanceRuntimeIdentity(appVersion: "Lungfish 2026.11.23 (15288)")
+        envelope.options = ProvenanceOptions(explicit: [
+            "inputFormat": .string("gb"), "toFormat": .string("genbank"), "includeAnnotations": .boolean(true),
+        ])
+        envelope.files = [
+            ProvenanceFileDescriptor(
+                path: folder.appendingPathComponent("gone.gb").path, checksumSHA256: nil, fileSize: 1, format: nil, role: .input
+            ),
+            ProvenanceFileDescriptor(path: genBank.path, checksumSHA256: nil, fileSize: 1, format: nil, role: .output),
+        ]
+        let item = ProvenanceInspectableItem(
+            url: genBank, sidebarType: .sequence, contentMode: .fastq, displayName: genBank.lastPathComponent
+        )
+        XCTAssertEqual(ProvenanceInspectorViewModel.affectedResultKind(for: item, envelope: envelope),
+                       .genBankExportCircularRecord, "a loose GenBank file reads the convert kind of its record")
+    }
+
     /// A loose `reads.fastq` with, beside it, a completed record of `workflow` with `options` and the build of
     /// Stable 2026.11.7, which EXTRACT-SCAN-EXTENDED-ID holds.
     private func looseFASTQ(record workflow: String, options: [String: ParameterValue]) throws -> URL {
