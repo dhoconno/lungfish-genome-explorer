@@ -80,6 +80,71 @@ final class BundleExtractAnnotationsRefusalAndPartsNotesTests: XCTestCase {
         )
     }
 
+    // MARK: - EXTRACT-ANNOTATIONS-PARTS-NOTE-THIN
+
+    /// The window's sentence for a CDS that an older GTF import stored as one row a part, on the extraction route.
+    private static let cdsPartsSentence = "This CDS is one of several parts in a GTF track that an older version stored separately, so this sequence is only part of it. Attach the GTF file again to join the parts, remove the old track, then extract it again."
+
+    /// An older GTF import stored one CDS as three rows, beside a CDS of one part that is whole. The Note counts the 3 part
+    /// records of the 4 written, and the output bundle's source notes hold the same words after "Extracted ...", so the
+    /// bundle says its records are parts once standard error is gone. The base's Note gave no count, and its notes said
+    /// only "Extracted ...".
+    func testTheOutputNotesSayTheRecordsArePartsAndTheNoteCountsThem() async throws {
+        let source = try makeBundle(sequence: String(repeating: "A", count: 500), rows: [
+            ["chr1", "100", "200", "cdsPart1", "0", "+", "100", "200", "0", "1", "100,", "0,", "CDS", "ID=cdsPart1;transcript_id=tx1"],
+            ["chr1", "250", "300", "cdsPart2", "0", "+", "250", "300", "0", "1", "50,", "0,", "CDS", "ID=cdsPart2;transcript_id=tx1"],
+            ["chr1", "350", "400", "cdsPart3", "0", "+", "350", "400", "0", "1", "50,", "0,", "CDS", "ID=cdsPart3;transcript_id=tx1"],
+            ["chr1", "420", "480", "wholeCDS", "0", "+", "420", "480", "0", "1", "60,", "0,", "CDS", "ID=wholeCDS;transcript_id=tx2"],
+        ])
+        let output = root.appendingPathComponent("cds.lungfishref", isDirectory: true)
+        let command = try BundleExtractAnnotationsSubcommand.parse([
+            "--bundle", source.path, "--track", "genes", "--feature-type", "CDS",
+            "--output-bundle", output.path, "--quiet",
+        ])
+
+        let said = try await captureStandardError { try await command.run() }
+
+        let words = Self.cdsPartsSentence + " This applies to 3 of the 4 extracted records."
+        XCTAssertEqual(said.split(separator: "\n").map(String.init).filter { $0.hasPrefix("Note: ") }, ["Note: \(words)"], said)
+        XCTAssertEqual(
+            try BundleManifest.load(from: output).source.notes,
+            "Extracted CDS sequences from Source Reference track Genes. " + words
+        )
+    }
+
+    /// A CDS joined in one row, as a current import writes it, has no parts, so the notes are "Extracted ..." as before.
+    func testAJoinedCDSKeepsTheNotesAsBefore() async throws {
+        let source = try makeBundle(sequence: String(repeating: "A", count: 500), rows: [
+            ["chr1", "100", "400", "joinedCDS", "0", "+", "100", "400", "0", "2", "100,100", "0,200", "CDS", "ID=joinedCDS;transcript_id=tx1"],
+        ])
+        let output = root.appendingPathComponent("joined.lungfishref", isDirectory: true)
+        let command = try BundleExtractAnnotationsSubcommand.parse([
+            "--bundle", source.path, "--track", "genes", "--feature-type", "CDS",
+            "--output-bundle", output.path, "--quiet",
+        ])
+
+        let said = try await captureStandardError { try await command.run() }
+
+        XCTAssertFalse(said.contains("Note: "), said)
+        XCTAssertEqual(try BundleManifest.load(from: output).source.notes, "Extracted CDS sequences from Source Reference track Genes")
+    }
+
+    /// Runs `operation` with standard error pointed at a file and returns what it wrote.
+    private func captureStandardError(_ operation: () async throws -> Void) async throws -> String {
+        let errorFile = root.appendingPathComponent("stderr-\(UUID().uuidString).txt")
+        let descriptor = open(errorFile.path, O_CREAT | O_WRONLY | O_TRUNC, 0o644)
+        guard descriptor >= 0 else { throw CocoaError(.fileWriteUnknown) }
+        let saved = dup(STDERR_FILENO)
+        dup2(descriptor, STDERR_FILENO)
+        close(descriptor)
+        defer {
+            dup2(saved, STDERR_FILENO)
+            close(saved)
+        }
+        try await operation()
+        return (try? String(contentsOf: errorFile, encoding: .utf8)) ?? ""
+    }
+
     // MARK: - Fixtures
 
     /// Rewrites the block lists of one stored row, so the database holds a row that an import from before the refusal stored.
