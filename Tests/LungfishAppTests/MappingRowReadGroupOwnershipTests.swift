@@ -1,0 +1,87 @@
+// MappingRowReadGroupOwnershipTests.swift - A mapping row owns its read groups, and the Inspector's words say so
+// Copyright (c) 2026 Lungfish Contributors
+// SPDX-License-Identifier: MIT
+//
+// READ-GROUPS-BLOCK-ECHO-CLEARS-ROW (S3). A click on a mapping row gives the embedded viewer that row's own read groups
+// without the Inspector knowing. The Inspector's read-style block sent its own group list with any later change of the
+// block once that list differed from the one it last sent, and Reset View writes the block's list without sending it.
+// A colour mode change after Reset View, or the block's echo one pass after it, therefore replaced the row's groups with
+// the block's list. The block now sends its list only when the person changes the list.
+
+import XCTest
+@testable import LungfishApp
+import LungfishCore
+import LungfishIO
+
+@MainActor
+final class MappingRowReadGroupOwnershipTests: XCTestCase {
+    nonisolated(unsafe) private var tempDir: URL!
+
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("mapping_row_read_groups_\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        if let tempDir {
+            try? FileManager.default.removeItem(at: tempDir)
+        }
+        try super.tearDownWithError()
+    }
+
+    /// The groups the embedded viewer filters by, taken as the viewer takes them: a payload with no read group key leaves
+    /// them as they are (`ViewerViewController.applyReadDisplaySettings`).
+    private final class ViewerGroups {
+        var groups: Set<String> = []
+        func take(_ payload: [AnyHashable: Any]) {
+            if let groups = payload[NotificationUserInfoKey.selectedReadGroups] as? Set<String> { self.groups = groups }
+        }
+    }
+
+    func testAColourModeChangeAfterResetViewLeavesTheFocusedRowsOwnGroups() throws {
+        let inspector = InspectorViewController()
+        _ = inspector.view
+        let bundle = try makeReferenceBundle()
+        let block = inspector.readStyleSectionViewModel
+        // The block holds a pick from an earlier visit, which the same bundle keeps across a selection.
+        block.resetConfidenceUnlessSameBundle(at: bundle.url)
+        block.selectedReadGroups = ["RG-B"]
+        let viewer = ViewerGroups()
+        inspector.updateMappingAlignmentSection(from: bundle) { viewer.take($0) }
+        XCTAssertEqual(viewer.groups, ["RG-B"], "the first payload gives the viewer the block's pick")
+
+        viewer.groups = ["RG-A"] // a click on the row gives the viewer the row's own groups (`displaySelectedContig`)
+        // Reset View returns the block to every group, the declared default, and sends the viewer the row's own groups
+        // itself (`resetConsensusDepthAndReadGroups`).
+        block.selectedReadGroups = []
+        block.readColorMode = try XCTUnwrap(ReadColorMode.allCases.first { $0 != block.readColorMode })
+        block.onSettingsChanged?() // the colour mode picker's `.onChange`
+        XCTAssertEqual(viewer.groups, ["RG-A"], "the block's list replaced the focused row's own read groups")
+    }
+
+    private func makeReferenceBundle() throws -> ReferenceBundle {
+        let bundleURL = tempDir.appendingPathComponent("fixture.lungfishref", isDirectory: true)
+        let genomeURL = bundleURL.appendingPathComponent("genome", isDirectory: true)
+        try FileManager.default.createDirectory(at: genomeURL, withIntermediateDirectories: true)
+        let manifest = BundleManifest(
+            formatVersion: "1.0",
+            name: "Fixture",
+            identifier: "org.test.fixture",
+            source: SourceInfo(organism: "Test organism", assembly: "fixture"),
+            genome: GenomeInfo(
+                path: "genome/sequence.fa.gz",
+                indexPath: "genome/sequence.fa.gz.fai",
+                gzipIndexPath: "genome/sequence.fa.gz.gzi",
+                totalLength: 100,
+                chromosomes: [
+                    ChromosomeInfo(name: "chr1", length: 100, offset: 0, lineBases: 80, lineWidth: 81)
+                ]
+            ),
+            annotations: []
+        )
+        try manifest.save(to: bundleURL)
+        return ReferenceBundle(url: bundleURL, manifest: manifest)
+    }
+}
