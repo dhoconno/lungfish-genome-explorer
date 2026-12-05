@@ -47,6 +47,16 @@ final class ProvenanceInspectorVariantTableExportAffectedTests: XCTestCase {
                        "variantTableExportNegatedRule", "one Chromosome rule with no semicolon")
     }
 
+    /// Fix ANNBAR (ANNOTATION-BAR-DROPPED-RULE). A loose Annotations table exported under a rule its bar misread takes the
+    /// kind of its record, as a Variants table does.
+    func testAnAnnotationsExportTakesTheKindOfADroppedRule() throws {
+        let table = try exportedTable(text: "chr=NC_045512", tab: "annotations")
+        let envelope = try XCTUnwrap(ProvenanceEnvelopeReader.load(fromSidecar: ProvenanceRecorder.fileSidecarURL(for: table)))
+        let item = ProvenanceInspectableItem(url: table, sidebarType: .document, contentMode: .preview, displayName: "t.tsv")
+        XCTAssertEqual(ProvenanceInspectorViewModel.affectedResultKind(for: item, envelope: envelope)?.rawValue,
+                       "annotationTableExportDroppedRule", "one Chromosome rule with no semicolon on the Annotations tab")
+    }
+
     /// Review AFF11 SF1. The table writer writes XLSX too (`AnnotationTableExportSnapshot.swift:283-294`), so an `.xlsx`
     /// Variants export, with the sidebar type the sidebar gives the `xlsx` extension, takes the kind of its record.
     func testAnXLSXVariantsExportTakesTheKind() throws {
