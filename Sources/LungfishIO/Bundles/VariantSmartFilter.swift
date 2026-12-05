@@ -145,8 +145,10 @@ public struct VariantSmartFilter: Equatable, Sendable {
     ///
     /// The text is cut at spaces, with two exceptions for a clause that opens with `Sample[` or `count(`, in any letter case.
     /// The text inside `Sample[...]` stays whole, so a sample name with a space is one token. And a space next to the
-    /// comparison operator belongs to the clause, so `Sample[A].DP > 5` is the one token `Sample[A].DP>5`. A word after a
-    /// clause that is already whole, such as `<DEL>`, is a token of its own, and so is every word of any other text.
+    /// comparison operator belongs to the clause, so `Sample[A].DP > 5` is the one token `Sample[A].DP>5`. The second
+    /// exception also holds for a word that is a key the bar reads with no header (see `barKeys`), so `DP > 5` is `DP>5`.
+    /// A word after a clause that is already whole, such as `<DEL>`, is a token of its own, and so is every word of any
+    /// other text, so `rs1 <DEL>` stays two tokens.
     public static func tokens(of text: String) -> [String] {
         var words: [String] = []
         var current = ""
@@ -181,14 +183,28 @@ public struct VariantSmartFilter: Equatable, Sendable {
         return tokens
     }
 
+    private static let operatorCharacters: Set<Character> = ["=", "<", ">", "!"]
+
+    /// The keys the filter bar reads with no VCF header to look at, in lower case. They are the bar's type, FILTER, QUAL and
+    /// sample count keys, and the INFO keys the app names itself (DP and MQ, the Query Builder's call quality fields, and the
+    /// AF, impact, gene and ClinVar aliases the bar resolves). Any other INFO key is known only from the file's header.
+    private static let barKeys: Set<String> = [
+        "type", "variant_type", "filter", "qual", "quality", "sc", "samples", "samplecount",
+        "dp", "mq", "af", "impact", "gene", "clnsig", "clinvar", "clinvar_sig",
+    ]
+
+    /// True when `token` opens a clause the next word may go on: a `Sample[` or `count(` clause, or a key the bar reads that
+    /// holds nothing yet or only its operator.
     private static func opensSmartClause(_ token: String) -> Bool {
-        ["sample[", "count("].contains { token.lowercased().hasPrefix($0) }
+        let lowered = token.lowercased()
+        if ["sample[", "count("].contains(where: { lowered.hasPrefix($0) }) { return true }
+        let key = lowered.prefix { !operatorCharacters.contains($0) }
+        return barKeys.contains(String(key)) && lowered[key.endIndex...].allSatisfy { operatorCharacters.contains($0) }
     }
 
     /// True when `word` is the rest of `clause`: the clause ends at its operator and waits for its value, or it holds no
     /// clause the parser reads yet and the word starts with an operator.
     private static func continuesClause(_ clause: String, with word: String) -> Bool {
-        let operatorCharacters: Set<Character> = ["=", "<", ">", "!"]
         if let last = clause.last, operatorCharacters.contains(last) { return true }
         guard let first = word.first, operatorCharacters.contains(first) else { return false }
         return (try? parse(clause)) == nil
