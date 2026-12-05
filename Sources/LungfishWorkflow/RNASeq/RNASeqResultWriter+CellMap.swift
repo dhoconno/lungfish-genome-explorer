@@ -136,10 +136,14 @@ extension RNASeqResultWriter {
         public var outputs: [Manifest.FileEntry]
     }
 
-    /// The bytes free for important use on the volume that holds `folder`.
+    /// The bytes free on the volume that holds `folder`, by ``VolumeFreeSpace``'s rule: important usage, else the plain
+    /// capacity an exFAT drive answers when it reads 0 for important usage, else 0.
     public static func availableBytes(_ folder: URL) throws -> Int64 {
         let values = try folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey])
-        return values.volumeAvailableCapacityForImportantUsage ?? Int64(values.volumeAvailableCapacity ?? 0)
+        return VolumeFreeSpace.bytes(
+            importantUsage: values.volumeAvailableCapacityForImportantUsage,
+            available: values.volumeAvailableCapacity.map(Int64.init)
+        ) ?? 0
     }
 
     /// Publishes `request` as the cell map `resultURL`, which ends in `.lungfishrnaseq` and does not exist yet.

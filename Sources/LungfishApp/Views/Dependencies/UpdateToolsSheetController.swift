@@ -136,10 +136,7 @@ enum UpdateToolsSheetController {
                 guard parent != candidate else { return nil }
                 candidate = parent
             }
-            let values = try? candidate.resourceValues(
-                forKeys: [.volumeAvailableCapacityForImportantUsageKey]
-            )
-            return values?.volumeAvailableCapacityForImportantUsage
+            return VolumeFreeSpace.bytes(at: candidate)
         }
     }
 }

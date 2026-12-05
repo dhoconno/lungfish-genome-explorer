@@ -38,11 +38,11 @@ public enum ClumpifyDiskNeed {
     /// closure, so it runs wherever the import runs and never on the main actor.
     public typealias FreeSpaceReader = @Sendable (URL) -> Int64?
 
-    /// The Mac's reading: the bytes available for important usage on the folder's volume, which counts the space the
-    /// system can purge, as the assembly sheet's disk check reads it. nil when the volume does not answer.
+    /// The Mac's reading of the folder's volume through ``VolumeFreeSpace``: the bytes available for important usage,
+    /// which count the space the system can purge, else the plain available capacity, which an exFAT drive answers when
+    /// it reads 0 for important usage. nil when the volume does not answer. ``StagingScratchNeed`` reads through it too.
     public static let volumeFreeSpace: FreeSpaceReader = { folder in
-        let values = try? folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
-        return values?.volumeAvailableCapacityForImportantUsage
+        VolumeFreeSpace.bytes(at: folder)
     }
 
     /// The reader the pipeline consults. A task-local, so a test replaces it for one import without a change to the
