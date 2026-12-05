@@ -22,14 +22,21 @@ import LungfishTestSupport
 final class TaxonomyBlastResultsPickTests: XCTestCase {
     private var scratch: URL!
     private var host: NSWindow?
+    /// The drawer's open state and height go to this suite, never the standard defaults.
+    private var drawerDefaults: TestDefaultsSuite?
 
     override func setUpWithError() throws {
         scratch = try TestTempDirectory.make(prefix: "kraken2-results-pick")
+        let suite = TestDefaultsSuite(prefix: "TaxonomyBlastResultsPickTests")
+        drawerDefaults = suite
+        TaxaCollectionsDrawerSeams.defaults = suite.defaults
     }
 
     override func tearDownWithError() throws {
         host?.contentView = nil
         host = nil
+        TaxaCollectionsDrawerSeams.defaults = .standard
+        drawerDefaults = nil
         TestTempDirectory.cleanup(scratch)
     }
 
