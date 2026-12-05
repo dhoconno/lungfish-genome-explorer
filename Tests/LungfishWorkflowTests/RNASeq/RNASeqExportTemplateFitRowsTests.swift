@@ -42,4 +42,15 @@ final class RNASeqExportTemplateFitRowsTests: RNASeqExportTestCase {
         let edger = try lines(of: "edger-limma-dream.R")
         XCTAssertTrue(edger.contains("norm <- cpm(counts[host, , drop = FALSE], log = FALSE)"), "edger-limma-dream.R keeps its host rows")
     }
+
+    func testTheDreamTableJoinsItsNotHostFlagByGeneID() throws {
+        let all = try lines(of: "edger-limma-dream.R")
+        let dream = try XCTUnwrap(all.first { $0.hasPrefix("report(data.frame(gene_id = rownames(td), td,") }, "the dream table is written")
+        XCTAssertTrue(dream.contains("not_host = rownames(td) %in% not_host,"), "dream joins not_host by gene id: \(dream)")
+        XCTAssertFalse(dream.contains("!host[keep]"), "dream does not join not_host by position: \(dream)")
+        for table in ["tt", "tv"] {
+            let line = try XCTUnwrap(all.first { $0.hasPrefix("report(data.frame(gene_id = rownames(\(table)), \(table),") }, table)
+            XCTAssertTrue(line.contains("not_host = !host[keep],"), "edgeR and limma keep sort.by none over the same rows: \(line)")
+        }
+    }
 }
