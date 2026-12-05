@@ -267,7 +267,13 @@ final class ProvenanceExporterGenotypeReplayPathTests: XCTestCase {
     /// hand the aligner `$OUTDIR/clusters.fasta` once for each sample. No source calls `exportBundle` without a
     /// record URL: the CLI passes the sidecar it read, and the app runs the CLI. A pin, so a fix shows here (S3).
     func testARecordExportedInMemoryWithNoRecordURLSpellsEverySamplesClustersAsOneFile() throws {
-        XCTExpectFailure("PATHMAPPER-REPLAY-COLLAPSE, the in-memory route: outputs keep only their file name (S3)")
+        let options = XCTExpectedFailure.Options()
+        // Only the collapse is expected: an assertion on the in-memory route. A thrown error or a failed root check
+        // stays an unexpected failure.
+        options.issueMatcher = { $0.type == .assertionFailure && $0.compactDescription.contains("in memory") }
+        XCTExpectFailure(
+            "PATHMAPPER-REPLAY-COLLAPSE, the in-memory route: outputs keep only their file name (S3)", options: options
+        )
         try assertEachSampleReachesTheAlignment(root: try outsideRoot(), distinctBytes: true, fromSidecar: false)
         try assertEachSampleReachesTheAlignment(root: try temporaryRoot(), distinctBytes: false, fromSidecar: false)
     }
