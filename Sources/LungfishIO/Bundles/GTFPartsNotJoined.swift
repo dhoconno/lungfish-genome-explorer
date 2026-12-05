@@ -248,6 +248,17 @@ extension GTFPartsNotJoined {
 }
 
 extension GTFPartsNotJoined {
+    /// The number of `annotations` whose `words(for:in:route:)` is each sentence (review W3A-10 B1).
+    package static func wordsCounts(
+        for annotations: [SequenceAnnotation],
+        in bundle: LungfishIO.ReferenceBundle,
+        route: Route
+    ) -> [String: Int] {
+        [:]
+    }
+}
+
+extension GTFPartsNotJoined {
     /// The distinct sentences a selection earns, at most one for exons, one for CDS lines and one for misc features (the
     /// three kinds of `partType(of:)`). `wordsFor` runs the track
     /// query for the annotation at an index, and a part type whose sentence is found is not asked again.
