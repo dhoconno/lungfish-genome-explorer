@@ -47,9 +47,9 @@ final class FreeSpaceReaderCopiesTests: XCTestCase {
         let runFitBefore = try XCTUnwrap(RunFitPreflight.volumeFreeSpace(root))
         let clumpify = try XCTUnwrap(ClumpifyDiskNeed.volumeFreeSpace(root))
         let runFit = try XCTUnwrap(RunFitPreflight.volumeFreeSpace(root))
-        // Free space moves a little between two reads, and the volume can hand back a removed file's blocks between them (the
-        // case before this one removes a 64 MiB filler), so the clumpify figure need only be close to the run-fit read taken
-        // just before it or the one taken just after it.
+        // Free space moves between two reads when another test process writes or removes a file at the same time (the
+        // unit tier's failure had the later read exactly 64 MiB lower than the first), so the clumpify figure need only be
+        // close to the run-fit read taken just before it or the one taken just after it.
         XCTAssertLessThan(
             min(abs(clumpify - runFitBefore), abs(clumpify - runFit)), 64 * 1_048_576,
             "clumpify \(clumpify), run-fit \(runFitBefore) before and \(runFit) after")
