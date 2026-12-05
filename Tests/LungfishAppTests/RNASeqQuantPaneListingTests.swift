@@ -24,6 +24,7 @@ final class RNASeqQuantPaneListingTests: XCTestCase {
         let state = OperationsDialogFixtures.fastqState(.rnaSeqQuant)
         let model = state.rnaSeqQuant
         let release = DispatchSemaphore(value: 0)
+        defer { release.signal() }
         model.refreshSets(storageRoot: URL(fileURLWithPath: "/held")) { _ in
             release.wait()
             return Self.held
