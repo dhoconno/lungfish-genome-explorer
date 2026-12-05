@@ -19,6 +19,8 @@ final class MetadataSubcommandRestoreWordsTests: XCTestCase {
 
         XCTAssertFalse(words.lowercased().contains("unchanged"), words)
         XCTAssertTrue(words.contains(metadataURL.path), words)
+        XCTAssertTrue(words.contains("sample_metadata_edits.json"), words)
+        XCTAssertTrue(words.contains("before you use it"), words)
     }
 
     /// A restore that returned says the result is unchanged.
