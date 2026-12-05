@@ -1500,11 +1500,23 @@ extension AnnotationTableDrawerView {
     /// Parses advanced variant syntax:
     /// `chr:7 pos:100-200 DP>20 AF>=0.01 qual>=30 sc>=2 rs123`
     func parseVariantFilterText(_ text: String) -> VariantFilterQuery {
+        let knownClausePrefixes = [
+            "chr:", "chrom:", "pos:", "range:",
+            "type:", "type=", "variant_type:", "variant_type=",
+            "genes=", "genes:", "genelist=", "genelist:", "gene_list=", "gene_list:",
+            "filter=", "filter:"
+        ]
         if text.contains(";") {
             var query = VariantFilterQuery()
             var nameTokens: [String] = []
             var smartClauses: [String] = []
-            for clause in parseSearchClauses(text) {
+            for var clause in parseSearchClauses(text) {
+                // A clause with no operator that opens with a `key:` prefix the bar reads is that key with `=`, as with no
+                // `;`, since the `;` operators hold no `:` (VARIANT-BAR-COLON-AFTER-SEMICOLON).
+                if clause.key == nil,
+                   let prefix = knownClausePrefixes.first(where: { $0.hasSuffix(":") && clause.value.lowercased().hasPrefix($0) }) {
+                    clause = ParsedSearchClause(key: String(prefix.dropLast()), op: "=", value: String(clause.value.dropFirst(prefix.count)))
+                }
                 let rawClause = {
                     if let key = clause.key {
                         return "\(key)\(clause.op)\(clause.value)"
@@ -1637,12 +1649,6 @@ extension AnnotationTableDrawerView {
         var nameTokens: [String] = []
 
         let tokens = VariantSmartFilter.tokens(of: text)
-        let knownClausePrefixes = [
-            "chr:", "chrom:", "pos:", "range:",
-            "type:", "type=", "variant_type:", "variant_type=",
-            "genes=", "genes:", "genelist=", "genelist:", "gene_list=", "gene_list:",
-            "filter=", "filter:"
-        ]
 
         var idx = 0
         while idx < tokens.count {
