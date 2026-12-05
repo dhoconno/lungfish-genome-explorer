@@ -193,6 +193,74 @@ final class VariantBarNegatedFilterTypeTests: XCTestCase {
         }
     }
 
+    // MARK: - Every bar key with every operator
+
+    /// The coordinator's matrix (round 3). Every key of `knownClausePrefixes`, with every operator the bar or
+    /// `VariantSmartFilter` knows, alone, before `qual>=30` and after it, typed close and with spaces. The expected outcome
+    /// follows the rulings, not today's output: these keys apply only with `=` or `:` (the location and gene keys take only
+    /// `=`, review VARBAR blocker 1, `filter` and `type` only `=`, BIOQ item 2, and `:` reads as `=`, BIOQ3 items 3 and 4).
+    /// Every other operator says "Rule not applied" with the clause and sets nothing. No case may become an INFO filter keyed
+    /// by the key's name or a name search, and the QUAL clause beside it always applies.
+    func testEveryBarKeyWithEveryOperatorAppliesAsWrittenOrSaysWhyNot() {
+        let keys: [(key: String, value: String)] = [
+            ("chr", "7"), ("chrom", "7"), ("pos", "100-200"), ("range", "100-200"), ("type", "SNP"),
+            ("variant_type", "SNP"), ("genes", "BRCA1"), ("genelist", "BRCA1"), ("gene_list", "BRCA1"), ("filter", "PASS"),
+        ]
+        for (key, value) in keys {
+            for op in ["=", "!=", ":", "<", "<=", ">", ">=", "~", "!~", "^=", "$="] {
+                let clause = "\(key)\(op)\(value)"
+                for typed in [clause, "\(key) \(op) \(value)"] {
+                    for text in [typed, "\(typed); qual>=30", "qual>=30; \(typed)"] {
+                        let (query, line) = parsedWithSummary(text)
+                        XCTAssertFalse(query.infoFilters.contains { $0.key.lowercased() == key }, "\(text) became an INFO filter")
+                        XCTAssertEqual(query.nameFilter, "", "\(text) became a name search")
+                        if text.contains(";") {
+                            XCTAssertEqual(query.minQuality, 30, "the QUAL clause beside \(text) still applies")
+                        }
+                        if op == "=" || op == ":" {
+                            assertApplied(key: key, query, text)
+                            XCTAssertFalse(line.contains("Rule not applied"), "\(text) applies, found \"\(line)\"")
+                        } else {
+                            XCTAssertNil(query.region, "\(text) must set no region")
+                            XCTAssertNil(query.explicitTypeFilter, "\(text) must set no type")
+                            XCTAssertNil(query.geneList, "\(text) must set no gene list")
+                            XCTAssertNil(query.filterValue, "\(text) must set no FILTER")
+                            XCTAssertTrue(line.contains("Rule not applied (\(clause). "), "\(text) must say why, found \"\(line)\"")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Checks that `query` holds the field `key` means, as `=` sets it.
+    private func assertApplied(key: String, _ query: AnnotationTableDrawerView.VariantFilterQuery, _ text: String) {
+        switch key {
+        case "chr", "chrom":
+            XCTAssertEqual(query.region?.chromosome, "7", text)
+        case "pos", "range":
+            let range = AnnotationTableDrawerView(frame: .zero).parseRange("100-200")
+            XCTAssertEqual(query.region?.chromosome, "NC_1", "\(text) takes the viewport's chromosome")
+            XCTAssertEqual(query.region?.start, range?.start, text)
+            XCTAssertEqual(query.region?.end, range?.end, text)
+        case "type", "variant_type":
+            XCTAssertEqual(query.explicitTypeFilter, ["SNP"], text)
+        case "genes", "genelist", "gene_list":
+            XCTAssertEqual(query.geneList, ["BRCA1"], text)
+        default:
+            XCTAssertEqual(query.filterValue, "PASS", text)
+        }
+    }
+
+    /// The parse of `text` and the chip bar's summary line, from one Variants drawer whose viewport is on chromosome NC_1.
+    private func parsedWithSummary(_ text: String) -> (AnnotationTableDrawerView.VariantFilterQuery, String) {
+        let drawer = AnnotationTableDrawerView(frame: .zero)
+        drawer.viewportRegion = (chromosome: "NC_1", start: 0, end: 1_000)
+        drawer.activeTab = .variants
+        drawer.debugSetVariantFilterText(text)
+        return (drawer.parseVariantFilterText(text), drawer.chipSummaryLabel.stringValue)
+    }
+
     // MARK: - Equality keeps its route
 
     func testEqualityOnFilterTypeQualityAndSampleCountKeepsItsRouteAndShowsNoRefusal() {
