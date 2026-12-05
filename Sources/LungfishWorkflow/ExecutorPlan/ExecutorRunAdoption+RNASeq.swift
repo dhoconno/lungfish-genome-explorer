@@ -95,12 +95,16 @@ extension ExecutorRunAdoption {
                 counts = .star(try starSample(
                     run, setID: set.manifest.id, setGenes: setGenes, indexRecord: try indexRecordLine(run, storageRoot: storageRoot)))
             } else if umi {
-                counts = .umi(try umiSample(run, setID: set.manifest.id, setGenes: setGenes))
+                // The UMI branch maps with STAR, so its lines name the index record too (RNASEQ-ADOPT-DEFAULT-ROUTE-NO-INDEX-RECORD).
+                let umiCounts = try umiSample(run, setID: set.manifest.id, setGenes: setGenes)
+                let indexRecord: [String: ParameterValue] = ["indexRecord": .string(try indexRecordLine(run, storageRoot: storageRoot))]
+                counts = .umi(ExecutorUMICountsSample(
+                    kept: umiCounts.kept, counts: umiCounts.counts, lines: umiCounts.lines.merging(indexRecord) { _, record in record }))
             } else {
                 counts = .salmon(try salmonFolder(run))
             }
             var sample = ExecutorCountsAdoptedSample(run: run, counts: counts, duplicates: state, adapters: try trimAdapters(run))
-            sample.salmonLines = defaultRouteLines(run)
+            sample.salmonLines = try defaultRouteLines(run, storageRoot: storageRoot)
             samples.append(sample)
         }
         let request = try countsRequest(name: name, samples: samples, set: set)
@@ -310,10 +314,15 @@ extension ExecutorRunAdoption {
 
     /// The record's lines of LGE's default route, a salmon route whose plan maps with STAR first: each `home` file of a
     /// step other than salmon's, STAR's `Log.final.out` and `ReadsPerGene.out.tab` among them, as left out, since the
-    /// result keeps salmon's four files only. None for salmon on the reads, whose record has always named none.
-    static func defaultRouteLines(_ run: ExecutorAdoptedCountsRun) -> [String: ParameterValue] {
+    /// result keeps salmon's four files only, and the record line of the STAR index the route's `index` key names. None for
+    /// salmon on the reads, whose record has always named none.
+    static func defaultRouteLines(_ run: ExecutorAdoptedCountsRun, storageRoot: URL) throws -> [String: ParameterValue] {
         guard run.route.tool == salmonToolID, run.plan.steps.contains(where: { $0.tool?.id == starToolID }) else { return [:] }
         let leftOut = run.homeOutputs.filter { !run.countingSteps.contains($0.stepIndex) }.map(\.path)
-        return leftOut.isEmpty ? [:] : [RNASeqImportFacts.filesLeftOutKey: .array(leftOut.map { .string($0) })]
+        // The plan maps with STAR, whose index the route's `index` key names (`STARPlan.defaultRoutePipeline`), so the lines
+        // name its record as the STAR chains do (RNASEQ-ADOPT-DEFAULT-ROUTE-NO-INDEX-RECORD).
+        var lines: [String: ParameterValue] = ["indexRecord": .string(try indexRecordLine(run, storageRoot: storageRoot))]
+        if !leftOut.isEmpty { lines[RNASeqImportFacts.filesLeftOutKey] = .array(leftOut.map { .string($0) }) }
+        return lines
     }
 }
