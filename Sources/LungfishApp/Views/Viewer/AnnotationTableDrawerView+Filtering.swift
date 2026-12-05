@@ -1543,8 +1543,7 @@ extension AnnotationTableDrawerView {
                         }
                     }
                 case "sc", "samples", "samplecount":
-                    if let value = Double(clause.value) {
-                        let count = Int(value.rounded())
+                    if let value = Double(clause.value), let count = sampleCountBound(value) {
                         switch clause.op {
                         case ">", ">=":
                             query.minSampleCount = count
@@ -1645,7 +1644,10 @@ extension AnnotationTableDrawerView {
                 continue
             }
             if let opValue = parseComparisonToken(token, keys: ["sc", "samples", "samplecount"]) {
-                let count = Int(opValue.value.rounded())
+                guard let count = sampleCountBound(opValue.value) else {
+                    idx += 1
+                    continue
+                }
                 if opValue.op == ">" || opValue.op == ">=" {
                     query.minSampleCount = count
                     query.minSampleCountInclusive = opValue.op == ">="
@@ -2160,6 +2162,15 @@ extension AnnotationTableDrawerView {
             }
         }
         return nil
+    }
+
+    /// A typed sample count as an Int bound. NaN gives nil (no bound); a value past the Int range, or an infinity,
+    /// clamps to `Int.max` or `Int.min`. `Double(Int.max)` rounds up to 2^63, so the compare comes before converting.
+    private func sampleCountBound(_ value: Double) -> Int? {
+        if value.isNaN { return nil }
+        if value >= Double(Int.max) { return Int.max }
+        if value <= Double(Int.min) { return Int.min }
+        return Int(value.rounded())
     }
 
     @objc func typeChipToggled(_ sender: NSButton) {
