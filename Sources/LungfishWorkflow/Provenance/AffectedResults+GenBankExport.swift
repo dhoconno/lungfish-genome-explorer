@@ -21,10 +21,10 @@ extension AffectedResults {
         AffectedResultRow(
             backlogID: "GENBANK-EXPORT-CIRCULAR-SITE-AS-JOIN", kinds: [.genBankExportCircularRecord], firstBuild: 8,
             lastBuild: 15288,
-            sentence: "If this GenBank file came from a circular record, the version that wrote it marked it as linear, and a "
-                + "site across the origin, such as 20^1, came out as the two bases join(20,1).",
-            whatToDo: "Convert or export the original file again with this version, which keeps the record circular and "
-                + "writes each feature as it was read.",
+            sentence: "If this GenBank file came from a circular record, the version that wrote it marked it as linear and "
+                + "wrote any site across the origin, such as 20^1, as the two bases join(20,1).",
+            whatToDo: "Convert the original GenBank file again, or open it and export it again, with this version, which "
+                + "keeps the record circular and writes each feature as it was read.",
             fixCommit: "c456bab93"
         ),
     ]
