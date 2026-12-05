@@ -170,11 +170,13 @@ public enum RNASeqExportDesignCheck {
     public static let minimumAnimals = 3
 
     /// The animals rule of a pseudobulk export. Each contrast compares two levels of its own factor, and those are the levels counted,
-    /// in contrast order, the two of one contrast in code-point order, each once. A level no contrast names is not counted, since
-    /// DESeq2's contrast of two levels does not move with a third. With no contrast every level of the last `--design` term is
-    /// counted. A column with no animal is refused first, then each counted level with columns of fewer than `minimumAnimals`
-    /// animals, and a named level that no column holds counts 0. Last, a counted level in which one animal gives two or more
-    /// columns is refused, since two columns of one animal are not two animals. With no design nothing is counted. `deseq2.R` and
+    /// in contrast order, the two of one contrast in code-point order, each once. A level no contrast names is not counted for the
+    /// minimum, since a thin third level does not make a contrast of two others false, but every level of a contrasted factor is
+    /// checked for two columns of one animal, since every column enters the estimate of the noise. With no contrast every level of
+    /// the last `--design` term is counted. A column with no animal is refused first, then each counted level with columns of fewer
+    /// than `minimumAnimals` animals, and a named level that no column holds counts 0. Then a counted level in which one animal
+    /// gives two or more columns is refused, since two columns of one animal are not two animals, and last any other level of a
+    /// contrasted factor in which one animal does (`fitLevels`). With no design nothing is counted. `deseq2.R` and
     /// `edger-limma-dream.R` run the same rule in the same words before the fit.
     public static func checkAnimals(_ settings: RNASeqExportSettings, samples: RNASeqExportSampleTable) throws {
         guard let tested = settings.design.last else { return }
@@ -214,11 +216,13 @@ public enum RNASeqExportDesignCheck {
             let shown = twice.prefix(10).joined(separator: ", and ") + (twice.count > 10 ? ", and \(twice.count - 10) more" : "")
             throw RNASeqExportRefusal(AnimalWords.fill(AnimalWords.twice, ["found": shown]))
         }
+        try refuseRepeatsInOtherLevels(settings, tested: tested, ids: ids, animals: animals, samples: samples)
     }
 
-    /// The animals rule of a bulk export (RNASEQ-BULK-EXPORT-NO-ANIMALS-RULE, ruling RNX-adjudication): only the last step of
-    /// `checkAnimals`, which refuses a compared level in which one animal gives two or more columns. A column with no animal is
-    /// not counted, and there is no minimum. With `animal` a `--design` term the fit holds the animal, so nothing is refused.
+    /// The animals rule of a bulk export (RNASEQ-BULK-EXPORT-NO-ANIMALS-RULE, ruling RNX-adjudication): only the last steps of
+    /// `checkAnimals`, which refuse a compared level, and then any other level of a contrasted factor, in which one animal gives two
+    /// or more columns. A column with no animal is not counted, and there is no minimum. With `animal` a `--design` term the fit
+    /// holds the animal, so nothing is refused.
     /// `deseq2.R` and `edger-limma-dream.R` run the same rule in the same words when a sample names an animal.
     public static func checkBulkAnimals(_ settings: RNASeqExportSettings, samples: RNASeqExportSampleTable) throws {
         guard let tested = settings.design.last, !settings.design.contains("animal"),
@@ -236,7 +240,9 @@ public enum RNASeqExportDesignCheck {
                 ]))
             }
         }
-        guard !twice.isEmpty else { return }
+        guard !twice.isEmpty else {
+            return try refuseRepeatsInOtherLevels(settings, tested: tested, ids: ids, animals: animals, samples: samples)
+        }
         let shown = twice.prefix(10).joined(separator: ", and ") + (twice.count > 10 ? ", and \(twice.count - 10) more" : "")
         throw RNASeqExportRefusal(AnimalWords.fill(AnimalWords.bulkTwice, ["found": shown]))
     }
@@ -255,6 +261,42 @@ public enum RNASeqExportDesignCheck {
             }
         }
         return pairs
+    }
+
+    /// The (factor, level) pairs that enter the fit of each contrast (RNASEQ-EXPORT-REPEATED-COLUMNS-UNCOMPARED-LEVEL): every
+    /// level the columns hold of each contrast's factor, the factors in contrast order, each once, and the levels of one factor in
+    /// code-point order. With no contrast these are `comparedLevels`.
+    static func fitLevels(_ settings: RNASeqExportSettings, tested: String, samples: RNASeqExportSampleTable) -> [(factor: String, level: String)] {
+        guard !settings.contrasts.isEmpty else { return comparedLevels(settings, tested: tested, samples: samples) }
+        var pairs: [(factor: String, level: String)] = []
+        for factor in settings.contrasts.map(\.factor) where !pairs.contains(where: { $0.factor == factor }) {
+            pairs += Array(Set(samples.values(of: factor) ?? [])).sorted().map { (factor: factor, level: $0) }
+        }
+        return pairs
+    }
+
+    /// The last step of both animals rules: `fitLevels` less `comparedLevels`, each level in which one animal gives two or more
+    /// columns, since every column of a contrasted factor enters the scripts' estimate of the noise. A blank animal is not counted.
+    private static func refuseRepeatsInOtherLevels(
+        _ settings: RNASeqExportSettings, tested: String, ids: [String], animals: [String], samples: RNASeqExportSampleTable
+    ) throws {
+        let compared = comparedLevels(settings, tested: tested, samples: samples)
+        var twice: [String] = []
+        for (factor, level) in fitLevels(settings, tested: tested, samples: samples)
+        where !compared.contains(where: { $0.factor == factor && $0.level == level }) {
+            let levels = samples.values(of: factor) ?? []
+            let inside = levels.indices.filter { levels[$0] == level && !animals[$0].isEmpty }
+            for name in Set(inside.map { animals[$0] }).sorted() {
+                let columns = inside.filter { animals[$0] == name }.map { ids[$0] }
+                guard columns.count > 1 else { continue }
+                twice.append(AnimalWords.fill(AnimalWords.gives, [
+                    "animal": name, "count": "\(columns.count)", "columns": columns.joined(separator: ", "), "level": level, "factor": factor,
+                ]))
+            }
+        }
+        guard !twice.isEmpty else { return }
+        let shown = twice.prefix(10).joined(separator: ", and ") + (twice.count > 10 ? ", and \(twice.count - 10) more" : "")
+        throw RNASeqExportRefusal(AnimalWords.fill(AnimalWords.twiceOther, ["found": shown]))
     }
 
     /// The words of the animals rule, one text for Swift and R. A field is written `{name}`. The scripts carry each text as an R
@@ -276,6 +318,10 @@ public enum RNASeqExportDesignCheck {
             + "because two columns of one animal are not two animals and the scripts would report false genes. "
             + "Here {found}. Export a result that holds one tissue or time point at a time, "
             + "or add animal to the design when you compare levels within each animal, such as two tissues."
+        static let twiceOther = "Every level of the factor a comparison tests enters the scripts' estimate of the noise, compared or not, "
+            + "so each animal may give only one column to each level. Two columns of one animal make the noise look smaller than it is, "
+            + "and the scripts would report false genes. Here {found}. Export a result that holds one column of each animal in that "
+            + "level, such as one tissue, time point or library at a time."
 
         /// Each `{field}` filled in one pass, so a value that holds braces is never read as a field.
         static func fill(_ text: String, _ fields: [String: String]) -> String {

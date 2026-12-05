@@ -192,9 +192,35 @@ public enum RNASeqExportTemplates {
 
     """#
 
-    /// The animals rule of a pseudobulk export, in the words of `RNASeqExportDesignCheck.AnimalWords` and on the levels of
-    /// `RNASeqExportDesignCheck.comparedLevels`. Both templates run it right after the files are read, so an export edited down to
-    /// 2 animals in a compared level stops before anything is fitted.
+    /// The last step of both animals rules in R, `RNASeqExportDesignCheck.fitLevels` less the levels checked before it: one animal
+    /// may give one column to each level of a contrasted factor, compared or not. With no contrast it checks nothing more.
+    static var otherLevelsPass: String {
+        typealias Words = RNASeqExportDesignCheck.AnimalWords
+        let twiceOther = rString(Words.rFormat(Words.twiceOther, order: ["found"]))
+        let gives = rString(Words.rFormat(Words.gives, order: ["animal", "count", "columns", "level", "factor"]))
+        return #"""
+              # Every level of a contrasted factor enters the estimate of the noise, compared or not, so each animal may give one column to each.
+              other <- character()
+              for (f in unique(vapply(contrasts, function(cn) cn[1], ""))) {
+                held <- as.character(coldata[[f]])
+                for (l in setdiff(sort(unique(held), method = "radix"), pair_level[pair_factor == f])) {
+                  for (a in sort(unique(animal[which(held == l & animal != "")]), method = "radix")) {
+                    cols <- rownames(coldata)[which(held == l & animal == a)]
+                    if (length(cols) > 1) other <- c(other, sprintf(\#(gives), a, length(cols), paste(cols, collapse = ", "), l, f))
+                  }
+                }
+              }
+              n <- length(other)
+              if (n > 0) {
+                options(warning.length = 8170)
+                stop(sprintf(\#(twiceOther), paste0(paste(other[seq_len(min(n, 10))], collapse = ", and "), if (n > 10) paste0(", and ", n - 10, " more") else "")), call. = FALSE)
+              }
+            """#
+    }
+
+    /// The animals rule of a pseudobulk export, in the words of `RNASeqExportDesignCheck.AnimalWords`, on the levels of
+    /// `RNASeqExportDesignCheck.comparedLevels` and then on the other levels of `fitLevels` (`otherLevelsPass`). Both templates run
+    /// it right after the files are read, so an export edited down to 2 animals in a compared level stops before anything is fitted.
     static var animalsBlock: String {
         typealias Words = RNASeqExportDesignCheck.AnimalWords
         let none = rString(Words.rFormat(Words.none, order: ["columns", "ids", "hold", "sheet"]))
@@ -216,7 +242,7 @@ public enum RNASeqExportTemplates {
             stop(sprintf(\#(none), if (n == 1) "column" else "columns", shown, if (n == 1) "holds" else "hold", "samples.tsv"), call. = FALSE)
           }
           # Each contrast compares two levels of its own factor, counted in contrast order, the two in code-point order, each once.
-          # A level no contrast names is not counted. With no contrast every level of the last design term is counted.
+          # A level no contrast names is not counted for the minimum. With no contrast every level of the last design term is counted.
           if (length(contrasts) > 0) {
             pair_factor <- unlist(lapply(contrasts, function(cn) rep(cn[1], 2)))
             pair_level <- unlist(lapply(contrasts, function(cn) sort(cn[2:3], method = "radix")))
@@ -245,12 +271,13 @@ public enum RNASeqExportTemplates {
             options(warning.length = 8170)   # R cuts an error at 1000 characters, and ten of these run past that
             stop(sprintf(\#(twice), paste0(paste(twice[seq_len(min(n, 10))], collapse = ", and "), if (n > 10) paste0(", and ", n - 10, " more") else "")), call. = FALSE)
           }
+        \#(otherLevelsPass)
         }
         """#
     }
 
     /// The animals rule of a bulk export, `RNASeqExportDesignCheck.checkBulkAnimals` in its words: one animal may give one column
-    /// to each compared level, a column with no animal is not counted, and with `animal` in `design_terms` nothing is checked.
+    /// to each level of a contrasted factor, a column with no animal is not counted, and with `animal` in `design_terms` nothing is checked.
     static var bulkAnimalsBlock: String {
         typealias Words = RNASeqExportDesignCheck.AnimalWords
         let twice = rString(Words.rFormat(Words.bulkTwice, order: ["found"]))
@@ -282,6 +309,7 @@ public enum RNASeqExportTemplates {
             options(warning.length = 8170)   # R cuts an error at 1000 characters, and ten of these run past that
             stop(sprintf(\#(twice), paste0(paste(twice[seq_len(min(n, 10))], collapse = ", and "), if (n > 10) paste0(", and ", n - 10, " more") else "")), call. = FALSE)
           }
+        \#(otherLevelsPass)
         }
         """#
     }
