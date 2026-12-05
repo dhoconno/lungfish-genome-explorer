@@ -127,15 +127,20 @@ OPTIONS:
                           The image's tool manifest, the file image.json pins
                           (default: the app's)
   --request-memory-mib <request-memory-mib>
-                          Memory each job asks for, in MiB. Optional for
-                          Macaca_fascicularis_6.0
+                          Memory each job asks for, in MiB. Optional where LGE
+                          holds measured figures: STAR on
+                          Macaca_fascicularis_6.0, salmon on its Ensembl 107
+                          set with genome decoys at k 31
   --request-cpus <request-cpus>
                           CPUs each job asks for, and the threads of salmon and
-                          STAR (default: 8). Optional for
-                          Macaca_fascicularis_6.0
+                          STAR (default: 8). Optional where LGE holds measured
+                          figures: STAR on Macaca_fascicularis_6.0, salmon on
+                          its Ensembl 107 set with genome decoys at k 31
   --request-disk-gib <request-disk-gib>
-                          Disk each job asks for, in GiB. Optional for
-                          Macaca_fascicularis_6.0
+                          Disk each job asks for, in GiB. Optional where LGE
+                          holds measured figures: STAR on
+                          Macaca_fascicularis_6.0, salmon on its Ensembl 107
+                          set with genome decoys at k 31
   --job-requirements <job-requirements>
                           The machines the jobs may run on, as one HTCondor
                           requirements expression
