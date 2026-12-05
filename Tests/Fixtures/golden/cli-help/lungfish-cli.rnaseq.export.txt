@@ -25,7 +25,8 @@ OPTIONS:
                           columns join samples.tsv
   --design <design>       A column of samples.tsv that enters the model. Repeat
                           it for more columns. Each --contrast names the factor
-                          it tests
+                          it tests. Each value of the column is its own level,
+                          so a number such as age is not fitted as a slope
   --contrast <contrast>   FACTOR:NUMERATOR:DENOMINATOR, such as group:TB:HIV.
                           Repeat it for more contrasts
   --padj-cutoff <padj-cutoff>

@@ -34,7 +34,11 @@ struct RNASeqExportSubcommand: AsyncParsableCommand {
     @Option(name: .customLong("sample-sheet"), help: "A tab-separated sheet with a sample column. Its other columns join samples.tsv")
     var sheetPath: String?
 
-    @Option(name: .customLong("design"), help: "A column of samples.tsv that enters the model. Repeat it for more columns. Each --contrast names the factor it tests")
+    @Option(
+        name: .customLong("design"),
+        help: ArgumentHelp(
+            "A column of samples.tsv that enters the model. Repeat it for more columns. Each --contrast names the factor it tests. "
+                + "Each value of the column is its own level, so a number such as age is not fitted as a slope"))
     var design: [String] = []
 
     @Option(name: .customLong("contrast"), help: "FACTOR:NUMERATOR:DENOMINATOR, such as group:TB:HIV. Repeat it for more contrasts")
