@@ -53,9 +53,10 @@ private func handleTerminationSignal(_ signalNumber: Int32) {
 /// signal and a shell sees why. A second signal ends the CLI at once.
 ///
 /// A command that turns SIGTERM into a cooperative cancel (`import fastq`,
-/// `workflow run`) installs its own SIGTERM handler through
+/// `workflow run`) installs its own SIGTERM and SIGINT handler through
 /// `SIGTERMCancellation`, which takes precedence while it runs and puts this
-/// one back when it ends.
+/// one back when it ends. A run that SIGINT cancelled then ends by SIGINT
+/// through ``end(by:)`` (CLI-SIGINT-NOT-CANCEL).
 enum CLITerminationSignals {
     /// The signals that end the CLI after its tools are stopped.
     static let signals: [Int32] = [SIGINT, SIGTERM, SIGHUP]
@@ -121,7 +122,7 @@ enum CLITerminationSignals {
     }
 
     /// Ends the process by `signalNumber` with its default action.
-    private static func end(by signalNumber: Int32) -> Never {
+    static func end(by signalNumber: Int32) -> Never {
         signal(signalNumber, SIG_DFL)
         var set = sigset_t()
         sigemptyset(&set)

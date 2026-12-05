@@ -146,6 +146,7 @@ public enum LungfishCLIMain {
         } catch let error as CLIError {
             LungfishCLI.exit(withCLIError: error)
         } catch let exitCode as ExitCode {
+            LungfishCLI.endBySIGINTIfItCancelled(exitStatus: exitCode.rawValue)
             Darwin.exit(exitCode.rawValue)
         } catch {
             LungfishCLI.exitWithNormalizedError(error)
@@ -280,7 +281,23 @@ extension LungfishCLI {
         if let missing = error as? MissingToolError, missing.missingToolName != nil {
             exit(withCLIError: .missingTool(reason: error.localizedDescription))
         }
+        endBySIGINTIfItCancelled(exitStatus: exitCode(for: error).rawValue, message: fullMessage(for: error))
         LungfishCLI.exit(withError: error)
+    }
+
+    /// Ends the process by SIGINT when a SIGINT began the run's cancel and the run did not succeed
+    /// (CLI-SIGINT-NOT-CANCEL). The cancel's cleanup is over by the time the command exits. A program that catches
+    /// SIGINT must end by it, so a shell sees status 130 and a loop that runs the command stops. A cancel that SIGTERM
+    /// began keeps its exit status, 125, which the app's Cancel reads. It writes `message` to standard error first,
+    /// and flushes standard output, which an end by signal would not.
+    static func endBySIGINTIfItCancelled(exitStatus: Int32, message: @autoclosure () -> String = "") {
+        guard exitStatus != CLIExitCode.success.rawValue, SIGTERMCancellation.cancellingSignal == SIGINT else { return }
+        let text = message()
+        if !text.isEmpty {
+            FileHandle.standardError.write(Data((text + "\n").utf8))
+        }
+        fflush(stdout)
+        CLITerminationSignals.end(by: SIGINT)
     }
 
     private static func validationCLIError(in error: Error) -> CLIError? {
@@ -310,6 +327,7 @@ extension LungfishCLI {
         if !fullText.isEmpty {
             FileHandle.standardError.write(Data((fullText + "\n").utf8))
         }
+        endBySIGINTIfItCancelled(exitStatus: error.exitCode.rawValue)
         Darwin.exit(error.exitCode.exitCode.rawValue)
     }
 }

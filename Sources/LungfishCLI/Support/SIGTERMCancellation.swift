@@ -11,7 +11,14 @@ import Synchronization
 /// change from inside one.
 private let caughtSIGTERMs = Atomic<Int>(0)
 
-/// Whether a second SIGTERM ends the process at once.
+/// The SIGINTs caught since the current `SIGTERMCancellation` started. Ctrl-C cancels as SIGTERM does
+/// (CLI-SIGINT-NOT-CANCEL).
+private let caughtSIGINTs = Atomic<Int>(0)
+
+/// The first signal the handler caught since the current `SIGTERMCancellation` started, SIGTERM or SIGINT, or 0.
+private let firstCaughtSignal = Atomic<Int32>(0)
+
+/// Whether a second SIGTERM, or a second SIGINT, ends the process at once.
 private let secondSIGTERMEndsProcess = Atomic<Bool>(false)
 
 /// The write end of `SIGTERMPipe`, or -1 while no instance is listening.
@@ -98,11 +105,14 @@ private final class SIGTERMPostLatch: Sendable {
     }
 }
 
-/// Counts the SIGTERM and writes one byte to the pipe. Only
+/// Counts the SIGTERM or SIGINT, notes which came first and writes one byte to the pipe. Only
 /// async-signal-safe calls are made here.
-private func handleSIGTERM(_ signalNumber: Int32) {
+private func handleCancelSignal(_ signalNumber: Int32) {
     let savedErrno = errno
-    let (_, count) = caughtSIGTERMs.add(1, ordering: .sequentiallyConsistent)
+    _ = firstCaughtSignal.compareExchange(expected: 0, desired: signalNumber, ordering: .sequentiallyConsistent)
+    let (_, count) = signalNumber == SIGINT
+        ? caughtSIGINTs.add(1, ordering: .sequentiallyConsistent)
+        : caughtSIGTERMs.add(1, ordering: .sequentiallyConsistent)
     let writeEnd = sigtermPipeWriteEnd.load(ordering: .sequentiallyConsistent)
     if writeEnd >= 0 {
         var byte: UInt8 = 1
@@ -113,8 +123,8 @@ private func handleSIGTERM(_ signalNumber: Int32) {
         // The default action ends the process once this handler returns.
         // The signal goes to the process, because raise() is pthread_kill on
         // this thread and fails with ENOTSUP on a dispatch worker thread.
-        signal(SIGTERM, SIG_DFL)
-        kill(getpid(), SIGTERM)
+        signal(signalNumber, SIG_DFL)
+        kill(getpid(), signalNumber)
     }
     errno = savedErrno
 }
@@ -250,6 +260,15 @@ enum SIGTERMEndTrace {
 /// back to its default action in the tools the command launches, so they
 /// still stop on SIGTERM. An ignored one would stay ignored in them.
 ///
+/// SIGINT, which Ctrl-C in a terminal sends, gets the same cancel while an
+/// instance is active, and the instance notes which signal came first in
+/// ``cancellingSignal`` (CLI-SIGINT-NOT-CANCEL). The CLI ends a run that
+/// SIGINT cancelled by SIGINT once the cleanup is over, so a shell sees status
+/// 130. Only SIGTERM is watched by the kernel's note of posts and drained by
+/// ``end()``. A SIGINT still pending at the end reaches the handler put back,
+/// which in the CLI ends by SIGINT too. Without a pipe a SIGINT is counted but
+/// cancels nothing.
+///
 /// Signal handling is process-wide, so only one instance may be active at a
 /// time.
 final class SIGTERMCancellation {
@@ -257,12 +276,14 @@ final class SIGTERMCancellation {
     /// The SIGTERM handler in place before this one, such as the CLI-wide
     /// one of `CLITerminationSignals`, put back by ``end()``.
     private let previousHandler: sig_t?
+    /// The SIGINT handler in place before this one, put back by ``end()``.
+    private let previousSIGINTHandler: sig_t?
     private var ended = false
 
     /// Starts turning SIGTERM into `cancel()` calls.
     ///
     /// - Parameters:
-    ///   - secondSignalEndsProcess: When true, a second SIGTERM gets the
+    ///   - secondSignalEndsProcess: When true, a second SIGTERM, or a second SIGINT, gets the
     ///     default action back and ends the process at once, so `kill` twice
     ///     or a timeout tool still stops a command whose cleanup hangs.
     ///   - beforeListening: Runs after the handler is in place and before the
@@ -283,10 +304,13 @@ final class SIGTERMCancellation {
         // global is set up lazily on its first use, and that set-up is not
         // async-signal-safe, so it must never first happen inside the handler.
         caughtSIGTERMs.store(0, ordering: .sequentiallyConsistent)
+        caughtSIGINTs.store(0, ordering: .sequentiallyConsistent)
+        firstCaughtSignal.store(0, ordering: .sequentiallyConsistent)
         secondSIGTERMEndsProcess.store(secondSignalEndsProcess, ordering: .sequentiallyConsistent)
         sigtermPipeWriteEnd.store(ends?.write ?? -1, ordering: .sequentiallyConsistent)
-        // signal() fails only for an invalid signal number, never for SIGTERM.
-        previousHandler = signal(SIGTERM, handleSIGTERM)
+        // signal() fails only for an invalid signal number, never for SIGTERM or SIGINT.
+        previousHandler = signal(SIGTERM, handleCancelSignal)
+        previousSIGINTHandler = signal(SIGINT, handleCancelSignal)
         beforeListening()
         if let ends {
             let readSource = DispatchSource.makeReadSource(fileDescriptor: ends.read, queue: queue)
@@ -325,9 +349,17 @@ final class SIGTERMCancellation {
     /// it before anything else runs, and the kernel notes a post at the `kill`, so this is true before
     /// the cancel reaches the task and also before any thread has run the handler. A tool child that
     /// got the same signal can end first, and the command still reads its own SIGTERM as the cancel it
-    /// answers. It stays true after ``end()`` until the next instance starts.
+    /// answers. It stays true after ``end()`` until the next instance starts. A caught SIGINT counts too.
     static var signalCaught: Bool {
         caughtSIGTERMs.load(ordering: .sequentiallyConsistent) > 0 || sigtermPosts.occurred
+            || caughtSIGINTs.load(ordering: .sequentiallyConsistent) > 0
+    }
+
+    /// The first signal the handler caught since the current instance started, SIGTERM or SIGINT, or nil when it
+    /// caught neither. It stays after ``end()`` until the next instance starts, so the CLI reads it as it exits.
+    static var cancellingSignal: Int32? {
+        let signalNumber = firstCaughtSignal.load(ordering: .sequentiallyConsistent)
+        return signalNumber == 0 ? nil : signalNumber
     }
 
     /// Gives SIGTERM back the handler it had before, or its default action.
@@ -364,6 +396,7 @@ final class SIGTERMCancellation {
             SIGTERMPendingPosts.takeAll()
         }
         Self.setAction(previousHandler ?? SIG_DFL)
+        signal(SIGINT, previousSIGINTHandler ?? SIG_DFL)
         sigtermPosts.finish()
         source.cancel()
     }

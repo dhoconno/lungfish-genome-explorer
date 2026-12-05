@@ -90,10 +90,10 @@ Every run, from any entry point, keeps these guarantees. Do not rebuild one of t
 
 | Situation | What happens |
 |---|---|
-| SIGINT, SIGTERM or SIGHUP reaches any command | Every tree in `NativeProcessRegistry` stops, with 2 seconds between SIGTERM and SIGKILL. The CLI then gives the signal its default action and sends it again, so a shell sees the signal as the cause. |
+| SIGINT, SIGTERM or SIGHUP reaches a command while no `SIGTERMCancellation` runs | Every tree in `NativeProcessRegistry` stops, with 2 seconds between SIGTERM and SIGKILL. The CLI then gives the signal its default action and sends it again, so a shell sees the signal as the cause. |
 | A second signal arrives while the tools stop | The CLI ends at once. |
-| `import fastq` or `workflow run` receives the first SIGTERM | `SIGTERMCancellation` in `Sources/LungfishCLI/Support/SIGTERMCancellation.swift` turns it into task cancellation, which reaches `ToolProcess`. The command runs its own cleanup, removes partial output and exits. |
-| A cancelled `workflow run` ends | It exits 125, `CLIExitCode.cancelled`, after writing "Workflow cancelled" to stderr. A cancelled `import fastq` exits 125 as well. |
+| `import fastq`, `workflow run` or another command that scopes `SIGTERMCancellation` receives the first SIGTERM or SIGINT | `SIGTERMCancellation` in `Sources/LungfishCLI/Support/SIGTERMCancellation.swift` turns it into task cancellation, which reaches `ToolProcess`, and records which signal came. The command runs its own cleanup, removes partial output and exits. A second SIGTERM or a second SIGINT, a second Ctrl-C, ends the command at once. |
+| A cancelled `workflow run` ends | After SIGTERM it exits 125, `CLIExitCode.cancelled`, after writing "Workflow cancelled" to stderr. A cancelled `import fastq` exits 125 as well. After SIGINT, which Ctrl-C in a terminal sends, the cleanup runs the same way, and then `exitWithNormalizedError` and the CLI's other exits give SIGINT its default action and send it again, so a shell sees status 130 and a loop that runs the command stops. |
 
 The app's Cancel button sends SIGTERM to `lungfish-cli` through `CLIRunCancellation`, which keeps the `ToolProcessRun` and cancels it from any thread without waiting behind an actor.
 
