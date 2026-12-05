@@ -90,6 +90,7 @@ final class SalmonTx2GeneNAGeneTests: XCTestCase {
             XCTAssertTrue(
                 error.localizedDescription.hasPrefix("tx2gene.tsv could not be read, because line 3 has NA or no gene_id."),
                 error.localizedDescription)
+            XCTAssertFalse(error.localizedDescription.contains("really named NA"), error.localizedDescription)
         }
     }
 }
