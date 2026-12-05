@@ -359,6 +359,16 @@ public enum RNASeqExportDesignCheck {
         let stops = step == .none
             ? "so a batch step set later in deseq2.R or in edger-limma-dream.R would stop on it"
             : "so the batch step of deseq2.R and of edger-limma-dream.R would stop on it"
+        // A lone dot in a model formula stands for every other column, so the batch check that both scripts run before they rename
+        // the columns would read the sheet's other columns in its place (RNASEQ-EXPORT-COMBAT-SINGLETON-BATCH).
+        if name == "." {
+            let misreads = step == .none
+                ? "so a batch step set later in deseq2.R or in edger-limma-dream.R would read those columns in its place"
+                : "so the batch step of deseq2.R and of edger-limma-dream.R would read those columns in its place"
+            throw RNASeqExportRefusal(
+                "The \(role) . is not a name that R can use in a model formula, because R reads a lone dot there as every other column "
+                    + "of samples.tsv, \(misreads). Rename the column in the sample sheet, then pass the new name to \(flag).")
+        }
         // A reserved word already holds only letters, so its words say that R keeps it.
         if reservedWords.contains(name) {
             throw RNASeqExportRefusal(
