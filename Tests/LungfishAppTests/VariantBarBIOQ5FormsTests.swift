@@ -258,6 +258,21 @@ final class VariantBarBIOQ5FormsTests: XCTestCase {
         }
     }
 
+    /// Review VARBAR4 blocker 2. A comparison after a white space before a `;` went into the rule before it, so
+    /// `chr=7 qual>=30; MQRankSum>0` made the chromosome "7 qual>=30", 0 rows with no words.
+    func testAComparisonJoinedByASpaceBeforeASemicolonIsItsOwnRule() {
+        for text in ["chr=7 qual>=30; MQRankSum>0", "MQRankSum>0; chr=7 qual>=30", "chr=7 MQRankSum>0; qual>=30",
+                     "chr=7 sc>=2; qual>=30", "chr=7 Sample[A].DP>5; qual>=30"] {
+            let (query, line) = parsedWithSummary(text)
+            XCTAssertEqual(query.region?.chromosome, "7", text)
+            XCTAssertEqual(query.minQuality, 30, text)
+            XCTAssertFalse(line.contains("Rule not applied"), "\(text) applies, found \"\(line)\"")
+        }
+        XCTAssertEqual(parsed("chr=7 qual>=30; MQRankSum>0").infoFilters.map(\.key), ["MQRankSum"])
+        XCTAssertEqual(parsed("chr=7 Sample[A].DP>5; qual>=30").smartFilter?.predicates.count, 1)
+        XCTAssertEqual(parsed("CLNDN~Breast cancer; qual>=30").infoFilters.map(\.value), ["Breast cancer"])
+    }
+
     // MARK: - Helpers
 
     /// A Variants drawer whose viewport is on chromosome NC_1 and whose file's header names the INFO key MQRankSum.
