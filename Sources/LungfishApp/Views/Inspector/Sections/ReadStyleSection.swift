@@ -427,6 +427,14 @@ public final class ReadStyleSectionViewModel {
         return "Showing reads from every alignment track in this bundle."
     }
 
+    /// The line under the read group list while a mapping row is focused. The list still shows every group checked, but the
+    /// viewer shows only the row's groups (MAPPING-ROW-FOCUS-READ-GROUPS-ALL-CHECKED). Nil while no row is focused.
+    var focusedRowReadGroupsNote: String? {
+        guard let trackID = focusedRowTrackID else { return nil }
+        let name = visibleAlignmentTrackOptions.first(where: { $0.id == trackID })?.name ?? trackID
+        return "The viewer shows only the read groups of \(name), the track of the selected row. Choose All Alignments to show every group."
+    }
+
     /// The Visible Alignment picker's tag for every track.
     static let allAlignmentsSelectionID = "__all_alignments__"
 
@@ -2033,6 +2041,13 @@ public struct AlignmentViewSection: View {
             }
 
             if let note = viewModel.untaggedReadsNote {
+                Text(note)
+                    .font(LungfishInspectorStyle.controlFont)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if let note = viewModel.focusedRowReadGroupsNote {
                 Text(note)
                     .font(LungfishInspectorStyle.controlFont)
                     .foregroundStyle(.secondary)
