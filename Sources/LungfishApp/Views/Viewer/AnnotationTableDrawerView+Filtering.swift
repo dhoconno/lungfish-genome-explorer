@@ -1548,7 +1548,13 @@ extension AnnotationTableDrawerView {
             let ruleOpenings = knownClausePrefixes + knownClausePrefixes.map { $0.replacingOccurrences(of: ":", with: "=") }
             let clauseText = text.split(separator: ";").map { segment -> String in
                 let parts = VariantSmartFilter.tokens(of: String(segment), keys: infoKeys)
-                let opensARule = parts.dropFirst().contains { part in ruleOpenings.contains { part.lowercased().hasPrefix($0) } }
+                // A part that compares qual, sc or an INFO key of the header, or opens a Sample[ or count( clause, opens a
+                // rule too, as in `chr=7 qual>=30` (review VARBAR4 blocker 2).
+                let opensARule = parts.dropFirst().contains { part in
+                    (ruleOpenings + ["sample[", "count("]).contains { part.lowercased().hasPrefix($0) }
+                        || parseComparisonToken(part, keys: ["qual", "quality", "sc", "samples", "samplecount"]) != nil
+                        || VariantDatabase.InfoFilter.parse(part).map { infoKeys.contains($0.key.lowercased()) } == true
+                }
                 return opensARule ? parts.joined(separator: ";") : String(segment)
             }.joined(separator: ";")
             for var clause in parseSearchClauses(clauseText) {
