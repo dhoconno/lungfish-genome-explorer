@@ -1531,6 +1531,17 @@ extension AnnotationTableDrawerView {
                     query.refusedClauseWords.append(words)
                     continue
                 }
+                let lowerKey = rawKeyText.lowercased()
+                let equalsOnlyKeys = ["chr", "chrom", "chromosome", "pos", "range", "region", "genes", "genelist", "gene_list"]
+                if (equalsOnlyKeys.contains(lowerKey) && clause.op != "=")
+                    || (["text", "name", "id"].contains(lowerKey) && !["=", "~"].contains(clause.op)) {
+                    query.refusedClauseWords.append("\(rawClause). Write \(lowerKey)=<value> instead.")
+                    continue
+                }
+                if ["!~", "^=", "$="].contains(clause.op) {
+                    query.refusedClauseWords.append("\(rawClause). Write \(rawKeyText) with =, !=, ~, >, >=, < or <=.")
+                    continue
+                }
                 let rawKey = rawKeyText.lowercased()
                 switch rawKey {
                 case "text", "name", "id":
