@@ -131,4 +131,7 @@ public enum AffectedResultKind: String, CaseIterable, Sendable {
     /// A Variants table `lungfish bundle export-annotation-table` wrote under filter bar text a released build misread
     /// (VARIANT-BAR-NEGATED-FILTER-TYPE).
     case variantTableExportNegatedRule
+    /// An Annotations table `lungfish bundle export-annotation-table` wrote under filter bar text a released build misread
+    /// (ANNOTATION-BAR-DROPPED-RULE).
+    case annotationTableExportDroppedRule
 }

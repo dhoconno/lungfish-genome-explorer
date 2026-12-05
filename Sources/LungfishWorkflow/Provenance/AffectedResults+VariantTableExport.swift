@@ -13,9 +13,12 @@ extension AffectedResults.RecordName {
 extension AffectedResults {
     /// Lane AFF11 row 2 (rulings BIOQ Q1 and BIOQ3 item 7). Up to Preview 2026.11.24 (17377) the Variants filter bar read
     /// some rules as their opposite, such as `filter!=PASS; qual>=30`, or as a filter no variant meets, such as `chr=7` or
-    /// `DP > 5`, with no words, and an export wrote the rows the table showed. The fixes from c88e3e683 to 43a614156 read
+    /// `DP > 5`, with no words, and an export wrote the rows the table showed. The fixes from c88e3e683 to aa9885bac read
     /// each such rule as written or refuse it with words. The export's record keeps the bar text, so the row shows on an
     /// export whose text holds such a rule (``exportedVariantsUnderMisreadBarText(_:)``).
+    ///
+    /// Fix ANNBAR (ruling BIOQ6) adds the Annotations twin: the Annotations bar dropped a region, start or end value it
+    /// could not read, and with no `;` read only `key:` forms (``exportedAnnotationsUnderADroppedRule(_:)``).
     static let variantTableExportRows: [AffectedResultRow] = [
         AffectedResultRow(
             backlogID: "VARIANT-BAR-NEGATED-FILTER-TYPE", kinds: [.variantTableExportNegatedRule], firstBuild: nil,
@@ -23,20 +26,83 @@ extension AffectedResults {
             sentence: "The version that wrote this table misread some filter rules, such as filter!=PASS or a single Chromosome "
                 + "rule, as their opposite or as no rows, so the table may hold the wrong calls or none.",
             whatToDo: "Export the table again with this version.",
-            fixCommit: "43a614156"
+            fixCommit: "aa9885bac"
+        ),
+        AffectedResultRow(
+            backlogID: "ANNOTATION-BAR-DROPPED-RULE", kinds: [.annotationTableExportDroppedRule], firstBuild: nil,
+            lastBuild: 17377,
+            sentence: "The version that wrote this table misread some filter rules, such as region=chr1 after a semicolon or "
+                + "chr=NC_045512 on its own, as no filter or as no rows, so the table may hold annotations from outside the "
+                + "region or none.",
+            whatToDo: "Export the table again with this version.",
+            fixCommit: "aefe0376a"
         ),
     ]
 
-    /// Whether a `bundle export-annotation-table` record wrote the Variants tab under bar text that builds up to 17377
-    /// misread, read from the `text=` entry of its resolved `query` (`AnnotationTableDrawerView+ExportCapture.swift:357`).
-    static func exportedVariantsUnderMisreadBarText(_ envelope: ProvenanceEnvelope) -> Bool {
-        guard case .string(let tab)? = envelope.options.explicit["tab"], tab == AnnotationTableExport.Tab.variants.rawValue,
-              case .array(let query)? = envelope.options.resolvedDefaults["query"] else { return false }
-        let text = query.lazy.compactMap { entry -> String? in
+    /// The bar text a `bundle export-annotation-table` record of the tab `tab` wrote under, read from the `text=` entry of
+    /// its resolved `query` (`AnnotationTableDrawerView+ExportCapture.swift:350`, `:357`), or nil for another tab.
+    static func exportedBarText(_ envelope: ProvenanceEnvelope, tab expected: AnnotationTableExport.Tab) -> String? {
+        guard case .string(let tab)? = envelope.options.explicit["tab"], tab == expected.rawValue,
+              case .array(let query)? = envelope.options.resolvedDefaults["query"] else { return nil }
+        return query.lazy.compactMap { entry -> String? in
             guard case .string(let line) = entry, line.hasPrefix("text=") else { return nil }
             return String(line.dropFirst("text=".count))
         }.first
-        return text.map(olderBuildsMisreadABarRule) ?? false
+    }
+
+    /// Whether a `bundle export-annotation-table` record wrote the Variants tab under bar text that builds up to 17377
+    /// misread.
+    static func exportedVariantsUnderMisreadBarText(_ envelope: ProvenanceEnvelope) -> Bool {
+        exportedBarText(envelope, tab: .variants).map(olderBuildsMisreadABarRule) ?? false
+    }
+
+    /// Whether a `bundle export-annotation-table` record wrote the Annotations tab under bar text f7cfdf6c0 misread.
+    static func exportedAnnotationsUnderADroppedRule(_ envelope: ProvenanceEnvelope) -> Bool {
+        exportedBarText(envelope, tab: .annotations).map(olderBuildsMisreadAnAnnotationsRule) ?? false
+    }
+
+    /// The keys f7cfdf6c0's Annotations bar read, in lower case (`parseAnnotationFilterText`).
+    static let annotationBarKeys: Set<String> = [
+        "text", "name", "id", "type", "chr", "chrom", "chromosome", "strand", "start", "end", "region",
+    ]
+
+    /// Whether f7cfdf6c0's Annotations bar misread `text`, which this version reads or refuses with words (ruling BIOQ6
+    /// items 5 to 8). (a) With a `;`: an unread region, start or end clause beside another non-empty clause it applied. A
+    /// text whose only clauses are dropped ones showed every row, so it is not this row's. (b) With no `;`: a word on a key
+    /// the bar reads written with `=`, since f7cfdf6c0 read only `:` there, or `region:`, `start:` or `end:` with a value it
+    /// could not read. f7cfdf6c0 made each a name search with 0 rows.
+    static func olderBuildsMisreadAnAnnotationsRule(_ text: String) -> Bool {
+        if text.contains(";") { return olderBuildsDroppedAClauseBesideAnother(text, key: { annotationBarKeys.contains($0) }) }
+        return text.split(whereSeparator: \.isWhitespace).contains { word in
+            let token = String(word)
+            if let clause = barClause(token), let key = clause.key, clause.op == "=", annotationBarKeys.contains(key.lowercased()) {
+                return true
+            }
+            guard let colon = token.firstIndex(of: ":") else { return false }
+            let key = token[..<colon].lowercased()
+            return ["region", "start", "end"].contains(key) && !olderBuildsReadAValue(key: key, String(token[token.index(after: colon)...]))
+        }
+    }
+
+    /// Whether a `;` text holds a region, start or end clause whose value f7cfdf6c0 could not read and so dropped, beside
+    /// another non-empty clause that it applied. `isBound` names the keys whose start and end clauses count, so the
+    /// Variants bar, which has no such keys, counts only its region clause (BIOQ6 item 10, aa9885bac).
+    static func olderBuildsDroppedAClauseBesideAnother(_ text: String, key isBound: (String) -> Bool) -> Bool {
+        let clauses = text.split(separator: ";").compactMap { barClause(String($0)) }
+        let dropped = clauses.map { clause -> Bool in
+            guard let key = clause.key?.lowercased(), clause.op == "=", key == "region" || (isBound(key) && ["start", "end"].contains(key))
+            else { return false }
+            return !olderBuildsReadAValue(key: key, clause.value)
+        }
+        return dropped.contains(true) && zip(clauses, dropped).contains { !$1 && !$0.value.isEmpty }
+    }
+
+    /// Whether f7cfdf6c0 read a region value (its `parseRegion`, one `:` and a `start-end` range) or a start or end value
+    /// (`Int`).
+    static func olderBuildsReadAValue(key: String, _ value: String) -> Bool {
+        guard key == "region" else { return Int(value) != nil }
+        let pieces = value.split(separator: ":", maxSplits: 1)
+        return pieces.count == 2 && !pieces[0].isEmpty && barRange(String(pieces[1]))
     }
 
     /// Whether the Variants bar text `text` holds a rule that builds up to 17377 read as its opposite or as a filter no
@@ -44,7 +110,11 @@ extension AffectedResults {
     /// Preview 2026.11.24. A text with a `;` is cut into clauses at each `;`, one without into tokens at its spaces, as its
     /// `parseVariantFilterText` cut them. A rule both builds read alike, such as `chromosome:7`, is not this row's.
     static func olderBuildsMisreadABarRule(_ text: String) -> Bool {
-        if text.contains(";") { return text.split(separator: ";").contains { olderBuildsMisreadAClause(String($0)) } }
+        if text.contains(";") {
+            // An unread region dropped beside a rule f7cfdf6c0 applied is misread too (BIOQ6 item 10, aa9885bac).
+            return text.split(separator: ";").contains { olderBuildsMisreadAClause(String($0)) }
+                || olderBuildsDroppedAClauseBesideAnother(text, key: { _ in false })
+        }
         let words = barWords(text)
         let olderSpans = Set(barTokens(words, anyKey: false).map { $0.span })
         return barTokens(words, anyKey: true).contains { token in
