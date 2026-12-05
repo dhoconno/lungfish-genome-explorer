@@ -287,6 +287,9 @@ extension AffectedResults {
         if referenceBundleKinds.contains(kind) {
             if let recordFolder, attachedABEDTrackStoredAsOneLine(recordFolder) { kinds.insert(.annotationBEDTrackOneLine) }
             if let recordFolder, heldAStaleVariantCount(recordFolder) { kinds.insert(.variantDeletionStaleCount) }
+            if let recordFolder, storedZeroForAGzippedVCF(envelope, bundle: recordFolder) {
+                kinds.insert(.bundleCreateGzipVariantZeroCount)
+            }
             if madeTheAppsSampleMetadataImportAtAnAffectedBuild(envelope) { kinds.insert(.variantSampleMetadataImport) }
         }
         // Lane AFF6: a Viral Recon run whose staged primer BED holds a carriage return or is gone.

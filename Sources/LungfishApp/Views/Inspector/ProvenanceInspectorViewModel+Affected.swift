@@ -78,6 +78,8 @@ extension ProvenanceInspectorViewModel {
             guard let envelope else { return nil }
             if let url = item.url, AffectedResults.attachedABEDTrackStoredAsOneLine(url) { return .annotationBEDTrackOneLine }
             if let url = item.url, AffectedResults.heldAStaleVariantCount(url) { return .variantDeletionStaleCount }
+            // A `bundle create` of a gzipped VCF whose track stores 0 over its rows (VCF-GZ-BUNDLE-CREATE-ZERO-COUNT).
+            if let url = item.url, AffectedResults.storedZeroForAGzippedVCF(envelope, bundle: url) { return .bundleCreateGzipVariantZeroCount }
             return AffectedResults.madeTheAppsSampleMetadataImportAtAnAffectedBuild(envelope) ? .variantSampleMetadataImport : nil
         case .primerSchemeBundle:
             // An imported primer scheme whose recorded primer count a recount of its BED file does not match

@@ -121,4 +121,6 @@ public enum AffectedResultKind: String, CaseIterable, Sendable {
     /// An `RNA-seq export` folder, which no row names, and its narrower kinds, read with its files (lanes AFF4 and AFF9).
     case rnaSeqExport, rnaSeqPseudobulkExportAnimalTwice, rnaSeqBulkExportAnimalTwice, rnaSeqExportComBatSeq
     case rnaSeqExportFilterOnLastTerm, rnaSeqExportNameEdges, rnaSeqExportAnimalTwiceOtherLevel
+    /// A reference bundle `bundle create` made from a gzipped VCF whose track stores a count of 0 (VCF-GZ-BUNDLE-CREATE-ZERO-COUNT).
+    case bundleCreateGzipVariantZeroCount
 }

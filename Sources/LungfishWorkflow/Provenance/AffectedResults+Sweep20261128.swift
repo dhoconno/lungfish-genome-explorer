@@ -27,6 +27,8 @@ extension AffectedResults.RecordName {
     public static let importCenterPrimerSchemeImport = "Lungfish Import Center primer scheme import"
     /// `lungfish genotype export-labkey`, the record in the folder it writes (`GenotypeExportLabKeySubcommand.swift:97`).
     public static let genotypeExportLabKey = "genotype.export.labkey"
+    /// `lungfish-cli bundle create`, the root and step of the record it writes over the builder's (`BundleCreateSubcommand.swift:229-232`).
+    public static let bundleCreate = "lungfish bundle create"
 }
 
 extension AffectedResults {
@@ -333,6 +335,18 @@ extension AffectedResults {
             whatToDo: "Use the count the Variants tab shows, which counts the variants the bundle holds.",
             fixCommit: "96fe4f04e"
         ),
+        // Lane AFF9, ruling VCFGZ items 4 and 5 and Q5. From 09f25cd62 (43) `bundle create` counted a variant file as UTF-8
+        // text, so a gzipped VCF stored 0 over a full database, until the lane's fix. The kind is named where a `bundle create`
+        // record names such a file and a track stores 0 over one or more rows (``storedZeroForAGzippedVCF(_:bundle:)``).
+        AffectedResultRow(
+            backlogID: "VCF-GZ-BUNDLE-CREATE-ZERO-COUNT", kinds: [.bundleCreateGzipVariantZeroCount], firstBuild: 43,
+            lastBuild: 15288,
+            sentence: "The version that made this bundle stored a variant count of 0 for a track it read from a gzipped VCF, so "
+                + "lungfish-cli bundle info shows 0 and the Inspector shows no count, though the track holds all its variants.",
+            whatToDo: "Use the count the Variants tab shows, which counts the variants the track holds, or make the bundle again "
+                + "with this version.",
+            fixCommit: "040c327c7"
+        ),
         // Lane AFF6, review CRLF2 row A (PRIMER-IMPORT-CRLF-COUNT). From 1806 a primer scheme import counted its BED file's
         // lines at "\n" only, which never matches the one Character "\r\n" or a lone "\r", until lane CRLF2's a8f49f835. The
         // import copied the file whole, so the kind is named where a recount differs (``recordedTooFewPrimers(_:bundle:)``).
@@ -553,8 +567,37 @@ extension AffectedResults {
     /// bundle holds.
     static let referenceBundleKinds: Set<AffectedResultKind> = [
         .sequenceExtractionBundle, .annotationTrackImport, .geneiousReferenceImport, .annotationBEDTrackOneLine,
-        .variantSampleMetadataImport, .variantDeletionStaleCount,
+        .variantSampleMetadataImport, .variantDeletionStaleCount, .bundleCreateGzipVariantZeroCount,
     ]
+
+    /// Whether `envelope`, whose root or a step is `lungfish bundle create` or `NativeBundleBuilder.build`, names a `.vcf.gz`
+    /// or `.vcf.bgz` file in its argv or inputs, and the reference bundle at `bundle` holds a variant track that stores
+    /// `variant_count` 0 over a database, opened read only, of one or more rows (VCF-GZ-BUNDLE-CREATE-ZERO-COUNT, ruling VCFGZ
+    /// Q5). From 1757 (da2e78671) `bundle create` writes its own record over the builder's, root and step `lungfish bundle
+    /// create`. The builder's own root (from 1769, d164c5f7a) stays where that write did not happen.
+    public static func storedZeroForAGzippedVCF(_ envelope: ProvenanceEnvelope, bundle: URL) -> Bool {
+        let names = [RecordName.bundleCreate, RecordName.nativeBundleBuild]
+        let steps = envelope.steps.filter { names.contains($0.toolName) }
+        guard names.contains(envelope.workflowName.trimmingCharacters(in: .whitespacesAndNewlines)) || !steps.isEmpty else {
+            return false
+        }
+        let named = envelope.argv + envelope.files.map(\.path) + steps.flatMap { $0.argv + $0.inputs.map(\.path) }
+        guard named.contains(where: { path in [".vcf.gz", ".vcf.bgz"].contains { path.lowercased().hasSuffix($0) } }),
+              let manifest = try? BundleManifest.load(from: bundle) else { return false }
+        return manifest.variants.contains { track in
+            guard track.variantCount == 0, let path = track.databasePath else { return false }
+            var db: OpaquePointer?
+            defer { sqlite3_close(db) }
+            guard sqlite3_open_v2(bundle.appendingPathComponent(path).path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else {
+                return false
+            }
+            var statement: OpaquePointer?
+            defer { sqlite3_finalize(statement) }
+            guard sqlite3_prepare_v2(db, "SELECT COUNT(*) FROM variants", -1, &statement, nil) == SQLITE_OK,
+                  sqlite3_step(statement) == SQLITE_ROW else { return false }
+            return sqlite3_column_int64(statement, 0) > 0
+        }
+    }
 
     /// The words after the app's tool name in the argv of its sample metadata import, from the Inspector or the menu
     /// (`VariantSampleMetadataImportService.swift:184-191`). The command line records `variants import-sample-metadata`.
