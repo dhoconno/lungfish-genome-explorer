@@ -86,7 +86,8 @@ OPTIONS:
                           barcodes may start, on either strand. When reads come
                           from both strands and the bases before the first
                           barcode and after the last differ in number, set both
-                          distances to the larger (default: 0)
+                          distances to the larger. A PacBio single-end kit
+                          searches at least the first 20 bases. (default: 0)
   --max-distance-3prime <max-distance-3prime>
                           Cutadapt max bases from the read's own 3' end where
                           barcodes may end, on either strand. When reads come

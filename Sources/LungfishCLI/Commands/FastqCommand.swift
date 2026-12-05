@@ -192,7 +192,7 @@ struct FastqDemultiplexSubcommand: AsyncParsableCommand {
     var location: String = "bothends"
 
     @Option(name: .customLong("max-distance-5prime"),
-            help: "Cutadapt max bases from the read's own 5' end where barcodes may start, on either strand. When reads come from both strands and the bases before the first barcode and after the last differ in number, set both distances to the larger")
+            help: "Cutadapt max bases from the read's own 5' end where barcodes may start, on either strand. When reads come from both strands and the bases before the first barcode and after the last differ in number, set both distances to the larger. A PacBio single-end kit searches at least the first 20 bases.")
     var maxDistanceFrom5Prime: Int = 0
 
     @Option(name: .customLong("max-distance-3prime"),
