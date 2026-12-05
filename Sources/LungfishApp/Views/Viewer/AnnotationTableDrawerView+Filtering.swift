@@ -1491,6 +1491,9 @@ extension AnnotationTableDrawerView {
         if key == "type" || key == "variant_type", parsed.op != "=" {
             return "\(clause). Write type=<list> to show those variant types, such as type=INDEL,MNP."
         }
+        if let words = variantBangValueRefusal(clause, key: key, value: parsed.value) {
+            return words
+        }
         if unread, key == "qual" || key == "quality" {
             return "\(clause). Write qual with >, >=, <, <= or =, such as qual>=30."
         }
@@ -1498,6 +1501,18 @@ extension AnnotationTableDrawerView {
             return "\(clause). Write sc with >, >=, <, <= or =, such as sc>=2."
         }
         return nil
+    }
+
+    /// The words for a `filter`, `type` or `variant_type` value that opens with `!`, or nil for every other clause. The bar
+    /// read such a value as written, so `filter=!PASS` showed the calls whose FILTER is the text "!PASS", 0 rows with no
+    /// words (VARIANT-BAR-FILTER-BANG).
+    func variantBangValueRefusal(_ clause: String, key: String, value: String) -> String? {
+        guard value.hasPrefix("!") else { return nil }
+        switch key.lowercased() {
+        case "filter": return "\(clause). Write filter=<value> naming the FILTER values you want, such as filter=LowQual."
+        case "type", "variant_type": return "\(clause). Write type=<list> to show those variant types, such as type=INDEL,MNP."
+        default: return nil
+        }
     }
 
     /// Parses advanced variant syntax:
@@ -1748,6 +1763,11 @@ extension AnnotationTableDrawerView {
             }
             if let value = token.value(after: "type:") ?? token.value(after: "type=") ?? token.value(after: "variant_type:")
                 ?? token.value(after: "variant_type=") {
+                if let words = variantBangValueRefusal(token, key: "type", value: value) {
+                    query.refusedClauseWords.append(words)
+                    idx += 1
+                    continue
+                }
                 let parsedTypes = parseVariantTypesList(value)
                 if !parsedTypes.isEmpty {
                     if let existing = query.explicitTypeFilter {
@@ -1787,7 +1807,11 @@ extension AnnotationTableDrawerView {
                 continue
             }
             if let value = token.value(after: "filter=") ?? token.value(after: "filter:") {
-                query.filterValue = value
+                if let words = variantBangValueRefusal(token, key: "filter", value: value) {
+                    query.refusedClauseWords.append(words)
+                } else {
+                    query.filterValue = value
+                }
                 idx += 1
                 continue
             }
