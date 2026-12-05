@@ -156,7 +156,9 @@ final class VariantSampleMetadataImportServiceTests: XCTestCase {
             XCTAssertTrue(error.originalErrorDescription.contains("IntentionalProvenanceFailure"))
             XCTAssertTrue(error.restorationErrorDescription.contains("restoration blocked"))
             let recovery = try XCTUnwrap(error.recoveryURLs.first { $0.lastPathComponent.hasPrefix("variant-provenance-recovery") })
-            XCTAssertEqual(try Data(contentsOf: recovery.appendingPathComponent("artifact-0")), previous)
+            // The variant publication snapshots manifest.json first and then the root record (VDCNT), so the old record is
+            // the second artifact.
+            XCTAssertEqual(try Data(contentsOf: recovery.appendingPathComponent("artifact-1")), previous)
             XCTAssertNil(try VariantDatabase(url: fixture.databaseURL).sampleMetadata(name: "SAMPLE_A")["cohort"])
         }
     }
