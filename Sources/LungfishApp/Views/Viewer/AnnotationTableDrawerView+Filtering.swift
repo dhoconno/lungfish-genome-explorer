@@ -1849,7 +1849,10 @@ extension AnnotationTableDrawerView {
                 idx += 1
                 continue
             }
-            if let parsed = VariantDatabase.InfoFilter.parse(token) {
+            // A `Sample[` or `count(` clause the smart filter reads keeps its route where `InfoFilter.parse` finds no
+            // rule, as in `count(Sample[*].DP>10)>=2`, whose leftmost operator is the inner `>` (review VARBAR4 blocker 1).
+            let smartClause = ["sample[", "count("].contains(where: { token.lowercased().hasPrefix($0) })
+            if smartClause || VariantDatabase.InfoFilter.parse(token) != nil {
                 if (try? VariantSmartFilter.parse(token)) != nil {
                     query.smartFilter = try? VariantSmartFilter.parse(
                         ([query.smartFilter?.predicates.map(\.description).joined(separator: "; "), token]
@@ -1857,7 +1860,7 @@ extension AnnotationTableDrawerView {
                             .filter { !$0.isEmpty })
                             .joined(separator: "; ")
                     )
-                } else {
+                } else if let parsed = VariantDatabase.InfoFilter.parse(token) {
                     query.infoFilters.append(resolveVariantInfoFilter(parsed))
                 }
                 idx += 1
