@@ -383,6 +383,35 @@ final class RNASeqExportDesignTests: XCTestCase {
         }
     }
 
+    /// The scripts say to edit their settings and run them again, so an edit could still put a contrast on the batch under
+    /// combat-seq. Each script stops before ComBat_seq in the export's words, with the settings' names in place of the flags
+    /// (SCR2/rulings/CBC-SEVERITY.md, item 3).
+    func testBothTemplatesStopBeforeComBatSeqOnAContrastOnTheBatchColumn() {
+        let chosen = RNASeqExportSettings(
+            design: ["run", "group"], contrasts: [.init(factor: "group", numerator: "x", denominator: "y")], batch: "run", batchCorrection: .combatSeq)
+        let stop = [
+            #"on_batch <- which(vapply(contrasts, function(contrast) contrast[1], "") == batch_column)"#,
+            #"if (length(on_batch) > 0) {"#,
+            #"stop("combat-seq cannot run with the contrast ", paste(contrasts[[on_batch[1]]], collapse = ":"),"#,
+            #"", which tests the batch column ", batch_column, ". ","#,
+            #""ComBat-seq takes the batch's difference out of the counts before the contrasts test them, ","#,
+            #""so a contrast on the batch column has no batch difference left to test. ","#,
+            #""Leave that contrast out of contrasts, or set batch_column to NULL and batch_step to \"none\" to test ","#,
+            #"batch_column, " with ", batch_column, " in design_terms.", call. = FALSE)"#,
+            "}",
+        ]
+        for (name, text) in [("deseq2.R", RNASeqExportTemplates.deseq2(chosen)), ("edger-limma-dream.R", RNASeqExportTemplates.edgerLimmaDream(chosen))] {
+            let all = lines(text)
+            guard let branch = all.firstIndex(of: #"if (batch_step == "combat-seq") {"#), let at = all.firstIndex(of: stop[0]),
+                  let call = all.firstIndex(where: { $0.contains("ComBat_seq(counts") }) else {
+                XCTFail("\(name) holds no stop on a contrast on the batch column inside its combat-seq branch")
+                continue
+            }
+            XCTAssertEqual(Array(all[at..<min(at + stop.count, all.count)]), stop, name)
+            XCTAssertTrue(branch < at && at < call, "\(name): the stop sits inside the combat-seq branch, before ComBat_seq")
+        }
+    }
+
     // MARK: RNASEQ-EXPORT-BATCH-FACTOR-TIES, RNASEQ-EXPORT-FILTER-LAST-TERM and RNASEQ-EXPORT-BATCH-STEP-EDIT (SCR2/rulings/RNASEQ-S1.md)
 
     /// The contrast tests a, which is not the last design term, as in DATA-R's seed-7 export (`work/row1-trial/counts.tsv`,
