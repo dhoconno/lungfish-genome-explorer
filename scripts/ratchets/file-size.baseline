@@ -17,11 +17,11 @@ Sources/LungfishApp/Views/FASTQ/FASTQImportConfigSheet.swift 1010
 Sources/LungfishApp/Views/FASTQ/FASTQOperationDialogState.swift 2383
 Sources/LungfishApp/Views/FASTQ/FASTQOperationToolPanes.swift 1029
 Sources/LungfishApp/Views/ImportCenter/ImportCenterViewModel.swift 993
-Sources/LungfishApp/Views/Inspector/InspectorView.swift 897
+Sources/LungfishApp/Views/Inspector/InspectorView.swift 901
 Sources/LungfishApp/Views/Inspector/InspectorViewController+MetadataImport.swift 1067
 Sources/LungfishApp/Views/Inspector/InspectorViewController+PublicAPI.swift 996
 Sources/LungfishApp/Views/Inspector/ProvenanceInspectorViewModel.swift 1381
-Sources/LungfishApp/Views/Inspector/Sections/DocumentSection.swift 1835
+Sources/LungfishApp/Views/Inspector/Sections/DocumentSection.swift 1845
 Sources/LungfishApp/Views/Inspector/Sections/ReadStyleSection.swift 2857
 Sources/LungfishApp/Views/Inspector/Sections/SelectionSection.swift 1582
 Sources/LungfishApp/Views/Inspector/Sections/VariantSection.swift 807
@@ -181,7 +181,7 @@ Sources/LungfishWorkflow/PrimerDesign/PrimalScheme3AlleleContract.swift 1231
 Sources/LungfishWorkflow/PrimerDesign/PrimalScheme3CoverageContract.swift 930
 Sources/LungfishWorkflow/PrimerDesign/PrimalScheme3DesignPipeline.swift 1054
 Sources/LungfishWorkflow/Provenance/GUIImportedProvenanceRehydrator.swift 910
-Sources/LungfishWorkflow/Provenance/ProvenanceExporter.swift 1618
+Sources/LungfishWorkflow/Provenance/ProvenanceExporter.swift 1620
 Sources/LungfishWorkflow/Provenance/ProvenancePublicationSnapshot.swift 862
 Sources/LungfishWorkflow/Provenance/ProvenanceWriter.swift 1514
 Sources/LungfishWorkflow/SequenceAnnotation/SequenceAnnotationTrackWorkflow.swift 1374
