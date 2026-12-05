@@ -414,9 +414,9 @@ public enum RNASeqExportTemplates {
           table$deg <- deg
           name <- label(cn)
           write.table(table, sprintf("deseq2-results/%s.tsv", name), sep = "\\t", quote = FALSE, row.names = FALSE)
-          cat(sprintf("%s: %d genes pass padj < %s%s, %d up and %d down, alpha %s, %d genes tested\\n", name, sum(deg), padj_cutoff,
+          cat(sprintf("%s: %d genes pass padj < %s%s, %d up and %d down, alpha %s, %d genes have an adjusted p-value and independent filtering left out %d more\\n", name, sum(deg), padj_cutoff,
                       if (is.null(lfc_bar)) "" else paste0(" and |log2 fold change| >= ", lfc_bar),
-                      sum(deg & table$log2FoldChange > 0), sum(deg & table$log2FoldChange < 0), metadata(res)$alpha, sum(!is.na(table$padj))))
+                      sum(deg & table$log2FoldChange > 0), sum(deg & table$log2FoldChange < 0), metadata(res)$alpha, sum(!is.na(table$padj)), sum(!is.na(table$pvalue) & is.na(table$padj))))
         }
 
         """
