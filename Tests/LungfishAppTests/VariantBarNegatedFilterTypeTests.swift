@@ -233,6 +233,35 @@ final class VariantBarNegatedFilterTypeTests: XCTestCase {
         }
     }
 
+    /// Review VARBAR-3 blocker 1. With no `;`, a spaced ID/Name rule, or a spaced rule on an INFO key the file's header
+    /// names, stayed three name tokens and showed 0 rows with no words, while after a `;` it applied.
+    func testASpacedIDNameOrHeaderInfoRuleJoinsItsClause() {
+        for key in ["text", "name", "id"] {
+            for op in ["=", "~"] {
+                for text in ["\(key) \(op) rs1", "\(key) \(op) rs1; qual>=30", "qual>=30; \(key) \(op) rs1"] {
+                    let (query, line) = parsedWithSummary(text)
+                    XCTAssertEqual(query.nameFilter, "rs1", "\(text) is a name search for rs1")
+                    XCTAssertFalse(line.contains("Rule not applied"), "\(text) applies, found \"\(line)\"")
+                }
+            }
+            for op in ["!=", "<", ">=", "!~", "^=", "$="] {
+                let text = "\(key) \(op) rs1"
+                let (query, line) = parsedWithSummary(text)
+                XCTAssertEqual(query.nameFilter, "", "\(text) must not become a name search")
+                XCTAssertEqual(query.infoFilters.count, 0, "\(text) must not become an INFO filter")
+                XCTAssertTrue(line.contains("Rule not applied (\(key)\(op)rs1. Write \(key)=<value> instead."),
+                              "\(text) must say why, found \"\(line)\"")
+            }
+        }
+        let drawer = AnnotationTableDrawerView(frame: .zero)
+        drawer.infoColumnKeys = [(key: "MQRankSum", type: "Float", description: "Rank sum")]
+        for text in ["MQRankSum > 0", "MQRankSum >= 0", "MQRankSum ~ 0"] {
+            let query = drawer.parseVariantFilterText(text)
+            XCTAssertEqual(query.nameFilter, "", "\(text) must not become a name search")
+            XCTAssertEqual(query.infoFilters.map(\.key), ["MQRankSum"], "\(text) is one INFO filter on MQRankSum")
+        }
+    }
+
     /// Checks that `query` holds the field `key` means, as `=` sets it.
     private func assertApplied(key: String, _ query: AnnotationTableDrawerView.VariantFilterQuery, _ text: String) {
         switch key {
