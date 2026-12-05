@@ -180,6 +180,34 @@ final class FolderRecordSidebarProvenanceRouteTests: XCTestCase {
         XCTAssertEqual(model.folderAffectedWords, [])
     }
 
+    /// A folder copied in from another project keeps its missing-sources banner after a bundle (STALEBT SF1).
+    func testACopiedFolderAfterABundleKeepsItsMissingSourcesBanner() async throws {
+        let harness = try ViewSwitchWindowHarness()
+        defer { harness.close() }
+        let copiedURL = root.appendingPathComponent("Copied", isDirectory: true)
+        try FileManager.default.createDirectory(at: copiedURL, withIntermediateDirectories: true)
+        let link = ProjectItemCopyLink(file: "provenance.json", keyPath: "inputs[0]",
+                                       originalPath: "/elsewhere/reads.lungfishfastq", resolvedPath: nil, role: "Input reads")
+        try ProjectItemCopyRecord(copiedAt: Date(), sourceItemPath: "/elsewhere/Copied", sourceProjectPath: "/elsewhere/Other.lungfish",
+                                  targetProjectPath: root.path, links: [link]).save(to: copiedURL)
+        let copied = RoutingSafetyNetItems.scanned(copiedURL)
+        XCTAssertEqual(copied.type, .folder)
+        let document = harness.split.inspectorController.viewModel.documentSectionViewModel
+        harness.select(try await buildRow(of: "FASTQ"))
+        let shown = await waitUntil(budget: .lookup) { document.fastqStatistics != nil }
+        XCTAssertTrue(shown, "the FASTQ row never filled the Bundle tab")
+
+        // The Inspector's own handler reads the receipt before the debounced display (IN:52), as
+        // ContainerRowClearsViewerTests:58 sets the name.
+        document.updateProjectCopyRecord(for: copiedURL)
+        harness.split.sidebarDidSelectItem(copied)
+        let cleared = await waitUntil(budget: .lookup) { harness.split.viewerController.contentMode == .empty }
+
+        XCTAssertTrue(cleared, "the copied folder left the FASTQ bundle on screen")
+        XCTAssertEqual(bundleFacts(document), [], "the copied folder's Bundle tab keeps the FASTQ bundle's facts")
+        XCTAssertEqual(document.projectCopyRecord?.hasMissingSources, true, "the copied folder lost its missing-sources banner")
+    }
+
     /// Review STALEBT SF1. A result folder copied in from another project keeps its "Source data not in this project"
     /// lines in the Bundle tab after a bundle. The sidebar calls the split view and then posts the notice the Inspector
     /// reads the folder's copy receipt from (`SidebarViewController+OutlineDelegate.swift:249-261`), so the clear of the
@@ -193,7 +221,8 @@ final class FolderRecordSidebarProvenanceRouteTests: XCTestCase {
             resolvedPath: nil, role: ProjectItemLinkRewriter.Role.inputReads
         )
         try ProjectItemCopyRecord(
-            copiedAt: Date(timeIntervalSince1970: 1_790_000_000), sourceItemPath: "/Users/example/Source.lungfish/E-rrep-old",
+            copiedAt: Date(timeIntervalSince1970: 1_790_000_000),
+            sourceItemPath: "/Users/example/Source.lungfish/E-rrep-old",
             sourceProjectPath: "/Users/example/Source.lungfish", targetProjectPath: root.path, links: [link]
         ).save(to: folder)
         let copied = RoutingSafetyNetItems.scanned(folder)
@@ -207,7 +236,9 @@ final class FolderRecordSidebarProvenanceRouteTests: XCTestCase {
         harness.split.sidebarDidSelectItem(copied)
         var notice: [AnyHashable: Any] = ["item": copied, "items": [copied]]
         if let scope = inspector.windowStateScope { notice[NotificationUserInfoKey.windowStateScope] = scope }
-        inspector.testingHandleSidebarSelectionChanged(Notification(name: .sidebarSelectionChanged, object: nil, userInfo: notice))
+        inspector.testingHandleSidebarSelectionChanged(
+            Notification(name: .sidebarSelectionChanged, object: nil, userInfo: notice)
+        )
         XCTAssertNotNil(document.projectCopyRecord, "the Inspector's notice read no copy receipt")
         let settled = await waitUntil(budget: .lookup) {
             harness.split.viewerController.contentMode == .empty && provenance.currentItem?.sidebarType == .folder
