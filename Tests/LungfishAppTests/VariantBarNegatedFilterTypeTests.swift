@@ -115,6 +115,19 @@ final class VariantBarNegatedFilterTypeTests: XCTestCase {
         XCTAssertEqual(parsed("text~rs1; qual>=30").nameFilter, "rs1", "text~ keeps its name search")
     }
 
+    // MARK: - variant_type= with no semicolon
+
+    /// Ruling BIOQ3 Q1 (VARIANT-BAR-VARIANT-TYPE-EQ). The type chain of the route with no `;` read `type:`, `type=` and
+    /// `variant_type:` only, so `variant_type=SNP` became an INFO filter on a key no variant holds and showed 0 rows.
+    func testVariantTypeEqualsWithNoSemicolonIsTheTypeFilter() {
+        for text in ["variant_type=SNP", "VARIANT_TYPE=SNP", "variant_type = SNP"] {
+            let query = parsed(text)
+            XCTAssertEqual(query.explicitTypeFilter, ["SNP"], text)
+            XCTAssertEqual(query.infoFilters.filter { $0.key.lowercased() == "variant_type" }.count, 0,
+                           "\(text) must not become an INFO filter")
+        }
+    }
+
     // MARK: - Equality keeps its route
 
     func testEqualityOnFilterTypeQualityAndSampleCountKeepsItsRouteAndShowsNoRefusal() {
