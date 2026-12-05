@@ -1653,7 +1653,8 @@ extension AnnotationTableDrawerView {
         var idx = 0
         while idx < tokens.count {
             let token = tokens[idx]
-            if let value = token.value(after: "chr:") ?? token.value(after: "chrom:") {
+            if let value = token.value(after: "chr:") ?? token.value(after: "chrom:") ?? token.value(after: "chr=")
+                ?? token.value(after: "chrom=") ?? token.value(after: "chromosome=") {
                 if let region = query.region {
                     query.region = (value, region.start, region.end)
                 } else {
@@ -1662,12 +1663,26 @@ extension AnnotationTableDrawerView {
                 idx += 1
                 continue
             }
-            if let value = token.value(after: "pos:") ?? token.value(after: "range:"),
+            if let value = token.value(after: "pos:") ?? token.value(after: "range:") ?? token.value(after: "pos=")
+                ?? token.value(after: "range="),
                let range = parseRange(value) {
                 let chr = query.region?.chromosome ?? viewportRegion?.chromosome ?? ""
                 if !chr.isEmpty {
                     query.region = (chr, range.start, range.end)
                 }
+                idx += 1
+                continue
+            }
+            if let value = token.value(after: "region=") {
+                if let parsed = parseRegion(value) {
+                    query.region = parsed
+                }
+                idx += 1
+                continue
+            }
+            if let value = token.value(after: "text=") ?? token.value(after: "name=") ?? token.value(after: "id=")
+                ?? token.value(after: "text~") ?? token.value(after: "name~") ?? token.value(after: "id~") {
+                nameTokens.append(value)
                 idx += 1
                 continue
             }
@@ -1756,6 +1771,22 @@ extension AnnotationTableDrawerView {
                 query.refusedClauseWords.append(words)
                 idx += 1
                 continue
+            }
+            if let parsedClause = parseSearchClauses(token).first, let clauseKey = parsedClause.key,
+               !["sample[", "count("].contains(where: { token.lowercased().hasPrefix($0) }) {
+                let lowerKey = clauseKey.lowercased()
+                let equalsOnlyKeys = ["chr", "chrom", "chromosome", "pos", "range", "region", "genes", "genelist", "gene_list"]
+                if (equalsOnlyKeys.contains(lowerKey) && parsedClause.op != "=")
+                    || (["text", "name", "id"].contains(lowerKey) && !["=", "~"].contains(parsedClause.op)) {
+                    query.refusedClauseWords.append("\(token). Write \(lowerKey)=<value> instead.")
+                    idx += 1
+                    continue
+                }
+                if ["!~", "^=", "$="].contains(parsedClause.op) {
+                    query.refusedClauseWords.append("\(token). Write \(clauseKey) with =, !=, ~, >, >=, < or <=.")
+                    idx += 1
+                    continue
+                }
             }
             if let words = variantSmartClauseRefusal(token) {
                 query.refusedClauseWords.append(words)
