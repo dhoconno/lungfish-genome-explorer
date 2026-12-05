@@ -159,10 +159,9 @@ public enum ViralReconSamplesheetBuilder {
     /// written (VIRALRECON-SPACED-NAME-LATE-REFUSALS). It refuses a sample name with whitespace, then in each row the
     /// run neither splits nor stages (`decisions` holds one decision a sample) a read file whose name holds whitespace.
     /// A row of one file is checked too, because a row the run does not split goes to viralrecon as named. A row the
-    /// run splits or stages is left alone, because the run names what it writes. Such a row is also refused for a
-    /// file that is not gzip, whether or not another row needs a split: viralrecon refuses it after launch, and the
-    /// paired samplesheet writer refuses it after the bundle is written
-    /// (VIRALRECON-PLAIN-FASTQ-NO-SPLIT-LATE-REFUSAL).
+    /// run splits or stages is left alone, because the run names what it writes. A row the run neither splits nor
+    /// stages is also refused for a file that is not gzip, whether or not another row needs a split, because
+    /// viralrecon refuses it after launch (VIRALRECON-PLAIN-FASTQ-NO-SPLIT-LATE-REFUSAL).
     public static func refuseRowsViralReconRefuses(
         in samples: [ViralReconSample],
         decisions: [ViralReconReadPairingDecision]
