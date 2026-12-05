@@ -113,7 +113,7 @@ public enum ViralReconInputResolver {
             sampleName: sampleName(for: sourceURL),
             fastqURLs: plansBundle ? [sourceURL] : fastqURLs,
             platform: platform,
-            barcode: try barcode(for: sourceURL),
+            barcode: try barcode(for: sourceURL, platform: platform),
             sequencingSummaryURL: sequencingSummaryURL(in: sourceURL)
         )
     }
@@ -239,12 +239,13 @@ public enum ViralReconInputResolver {
     /// there the first `barcode`, `barcode_id` or `barcode_alias` column (any letter case) that holds a value is read
     /// by its header, and data rows that give two barcodes are refused
     /// (VIRALRECON-METADATA-BARCODE-COLUMN-IGNORED).
-    private static func barcode(for sourceURL: URL) throws -> String? {
+    /// Only a Nanopore barcode names a folder, so an Illumina bundle keeps the key lookup it had before.
+    private static func barcode(for sourceURL: URL, platform: ViralReconPlatform) throws -> String? {
         guard FASTQBundle.isBundleURL(sourceURL),
               let metadata = FASTQBundleCSVMetadata.load(from: sourceURL) else {
             return nil
         }
-        if !metadata.isKeyValue {
+        if platform == .nanopore, !metadata.isKeyValue {
             let headers = metadata.headers.map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
             for key in ["barcode", "barcode_id", "barcode_alias"] {
                 guard let column = headers.firstIndex(of: key) else { continue }
