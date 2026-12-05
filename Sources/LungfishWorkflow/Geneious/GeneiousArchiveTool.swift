@@ -16,8 +16,8 @@ public enum GeneiousArchiveToolError: LocalizedError, Sendable, Equatable {
             // GENEIOUS-DAMAGED-ZIP-UNZIP-WORDS. The words lead with what to do, and the tool's own words follow as detail.
             let name = arguments.first { !$0.hasPrefix("-") }.map { ($0 as NSString).lastPathComponent } ?? "the file"
             let detail = stderr.trimmingCharacters(in: .whitespacesAndNewlines)
-            return "Lungfish could not open \(name) as a Geneious archive. It may be damaged or incomplete. "
-                + "Export it from Geneious again. (unzip exit code \(status)\(detail.isEmpty ? "" : ": \(detail)"))"
+            return "Lungfish could not open \(name) as an archive. It may be damaged or incomplete. Export it again "
+                + "from the program that made it. (unzip exit code \(status)\(detail.isEmpty ? "" : ": \(detail)"))"
         }
     }
 }
