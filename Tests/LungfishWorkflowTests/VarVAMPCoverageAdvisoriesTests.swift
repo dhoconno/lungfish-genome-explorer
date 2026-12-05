@@ -106,6 +106,23 @@ final class VarVAMPCoverageAdvisoriesTests: XCTestCase {
         XCTAssertEqual(elsewhere.schemeAdvisories(for: elsewhereTarget), [], "another input's warning is not this target's")
     }
 
+    /// VARVAMP-LGE-RANK-NOTE-AS-TOOL-WARNING: a line the adapter wrote for LGE (`lgeNotes`) reads as LGE's own,
+    /// at the warning severity varVAMP's lines get, and after them.
+    func testLGENoteReadsAsAnLGENoteNotAsAVarVAMPWarning() {
+        let (document, target) = document(resolution: ["coverageDiagnostics": .object([key: .object([
+            "lgeNotes": .array([.string("x")]),
+        ])])], coveredEnd: 990)
+        XCTAssertEqual(document.schemeAdvisories(for: target), [.init(severity: .warning, message: "LGE note: x")])
+
+        let (both, bothTarget) = self.document(resolution: ["coverageDiagnostics": .object([key: .object([
+            "nativeWarnings": .array([.string("coverage < 70 %. Possible solutions: lower threshold")]),
+            "lgeNotes": .array([.string("x")]),
+        ])])], coveredEnd: 990)
+        XCTAssertEqual(both.schemeAdvisories(for: bothTarget).map(\.message), [
+            "varVAMP warning: coverage < 70 %. Possible solutions: lower threshold", "LGE note: x",
+        ])
+    }
+
     func testSchemeAdvisoriesForVarVAMPAreTheCoverageAdvisories() {
         let (document, target) = document(resolution: recorded([varVAMPSpanWarning]), coveredEnd: 666)
         XCTAssertEqual(document.schemeAdvisories(for: target), document.varVAMPCoverageAdvisories(for: target))
