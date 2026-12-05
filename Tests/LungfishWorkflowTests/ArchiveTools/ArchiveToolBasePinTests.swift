@@ -83,8 +83,8 @@ final class ArchiveToolBasePinTests: XCTestCase {
             )
             XCTAssertEqual(
                 error.localizedDescription,
-                "Lungfish could not open g.zip as a Geneious archive. It may be damaged or incomplete. "
-                    + "Export it from Geneious again. (unzip exit code 9: boom happened)"
+                "Lungfish could not open g.zip as an archive. It may be damaged or incomplete. Export it again "
+                    + "from the program that made it. (unzip exit code 9: boom happened)"
             )
         }
     }
