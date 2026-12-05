@@ -64,6 +64,21 @@ final class BlastUnplacedEValueTests: XCTestCase {
         XCTAssertEqual(result.contradictingCount, 1)
         XCTAssertEqual(result.supportingCount, 0)
         XCTAssertEqual(fragment.otherMates?.count, 1, "both mates stay in the row")
+        XCTAssertEqual(fragment.otherMates?.first?.verdict, .ambiguous, "the short mate itself still reads Ambiguous")
+        XCTAssertFalse(fragment.hasLCADisagreement, "a mate that says nothing is no disagreement")
+    }
+
+    /// Whatever the E-value-weak short mate's best match names, a first word of the row or the row itself, its alignment
+    /// says nothing, as a weak-coverage mate's does (`BlastMateFirstWordTests.testTheOtherPairsKeepTheirRanking`).
+    func testAnEValueWeakShortMateSaysNothingWhateverItsBestMatchNames() throws {
+        for organism in ["Rotavirus C", "Rotavirus A strain X"] {
+            let result = try judgedPair(shortMate(organism, accession: "KX362457.1", evalue: 2e-3))
+            let fragment = try XCTUnwrap(result.readResults.first, organism)
+            XCTAssertEqual(fragment.verdict, .verified, organism)
+            XCTAssertFalse(fragment.matchesQueriedTaxon, organism)
+            XCTAssertEqual(result.contradictingCount, 1, organism)
+            XCTAssertEqual(result.supportingCount, 0, organism)
+        }
     }
 
     /// Pin, green at the base. A short mate that meets the E-value exactly and whose best match shares only the first word
