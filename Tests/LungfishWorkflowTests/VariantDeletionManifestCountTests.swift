@@ -104,6 +104,26 @@ final class VariantDeletionManifestCountTests: XCTestCase {
         )
     }
 
+    func testAFailedManifestSidecarPublicationRemovesTheSidecarAndKeepsTheOldManifest() throws {
+        let (bundleURL, databaseURL) = try makeNineVariantBundle()
+        let manifestURL = bundleURL.appendingPathComponent(BundleManifest.filename)
+        let sidecarURL = bundleURL.appendingPathComponent("provenance/manifest.json.lungfish-provenance.json")
+        let original = try Data(contentsOf: manifestURL)
+        let writer = ProvenanceWriter(publicationMutationDidOccur: { mutation in
+            if mutation.affectedURLs.contains(sidecarURL) { throw IntentionalManifestCountFailure.write }
+        }, signingProvider: nil)
+
+        XCTAssertThrowsError(
+            try VariantDeletionMutationService(toolName: "lungfish-cli", toolKind: "cli", provenanceWriter: writer)
+                .deleteAllVariants(bundleURL: bundleURL, targets: [target(databaseURL)])
+        ) { error in
+            XCTAssertFalse(error is ScientificPublicationRecoveryRequired, "the rollback must finish and rethrow, not ask for recovery: \(error)")
+        }
+        XCTAssertEqual(try Data(contentsOf: manifestURL), original, "a failed edit must leave the old manifest byte for byte")
+        XCTAssertEqual(try VariantDatabase(url: databaseURL).totalCount(), 9)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: sidecarURL.path), "a failed edit must not leave the manifest's sidecar record")
+    }
+
     // MARK: - Fixture
 
     private func target(_ databaseURL: URL) -> VariantDeletionMutationTarget {
