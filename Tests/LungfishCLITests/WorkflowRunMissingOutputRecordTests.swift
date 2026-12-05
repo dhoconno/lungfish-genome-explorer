@@ -29,10 +29,14 @@ final class WorkflowRunMissingOutputRecordTests: XCTestCase {
         let results = root.appendingPathComponent("results", isDirectory: true)
         // The stand-in engine makes the results folder and exits 0, but never writes this file.
         let expected = results.appendingPathComponent("result.txt")
+        // A second expected output that does exist. A failed run gives no output a completed sidecar.
+        let present = root.appendingPathComponent("present.txt")
+        try "kept\n".write(to: present, atomically: true, encoding: .utf8)
         let bundle = root.appendingPathComponent("local.lungfishrun", isDirectory: true)
         let arguments = [
             workflow.path,
             "--results-dir", results.path,
+            "--expected-output", present.path,
             "--expected-output", expected.path,
             "--bundle-path", bundle.path,
             "--quiet",
@@ -63,5 +67,6 @@ final class WorkflowRunMissingOutputRecordTests: XCTestCase {
         let stderrLog = try String(contentsOf: bundle.appendingPathComponent("logs/stderr.log"), encoding: .utf8)
         XCTAssertTrue(stderrLog.contains("Expected workflow output was not created"), stderrLog)
         XCTAssertFalse(FileManager.default.fileExists(atPath: ProvenanceRecorder.fileSidecarURL(for: expected).path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: ProvenanceRecorder.fileSidecarURL(for: present).path))
     }
 }
