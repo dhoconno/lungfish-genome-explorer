@@ -236,6 +236,7 @@ public enum RNASeqExportTemplates {
         let gives = rString(Words.rFormat(Words.gives, order: ["animal", "count", "columns", "level", "factor"]))
         return #"""
         check_animals <- function(coldata, design_terms, contrasts, min_animals) {
+          options(warning.length = 8170)   # R cuts an error at 1000 characters, and each stop below can run past that
           if (length(design_terms) == 0) return(invisible(NULL))
           animal <-if ("animal" %in% colnames(coldata)) trimws(as.character(coldata[["animal"]])) else rep("", nrow(coldata))
           animal[is.na(animal)] <- ""
@@ -274,7 +275,6 @@ public enum RNASeqExportTemplates {
           if (length(found) > 0) stop(sprintf(\#(tooFew), min_animals, paste(found, collapse = ", and ")), call. = FALSE)
           n <- length(twice)
           if (n > 0) {
-            options(warning.length = 8170)   # R cuts an error at 1000 characters, and ten of these run past that
             stop(sprintf(\#(twice), paste0(paste(twice[seq_len(min(n, 10))], collapse = ", and "), if (n > 10) paste0(", and ", n - 10, " more") else "")), call. = FALSE)
           }
         \#(otherLevelsPass)
