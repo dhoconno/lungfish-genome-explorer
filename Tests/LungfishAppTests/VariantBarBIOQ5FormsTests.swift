@@ -247,6 +247,17 @@ final class VariantBarBIOQ5FormsTests: XCTestCase {
         }
     }
 
+    /// Review VARBAR4 blocker 1. The leftmost operator of `count(Sample[*].DP>10)>=2` is the inner `>`, so `InfoFilter.parse`
+    /// found no rule and the clause became a name search, 0 rows with no words. It applied at 0f9ec39c8.
+    func testACountClauseOnANumericSampleFieldKeepsItsSmartRoute() {
+        for text in ["count(Sample[*].DP>10)>=2", "count(Sample[*].DP<5)<=2", "count(Sample[*].DP>10)>=2; qual>=30"] {
+            let (query, line) = parsedWithSummary(text)
+            XCTAssertEqual(query.smartFilter?.predicates.count, 1, "\(text) is one smart count clause")
+            XCTAssertEqual(query.nameFilter, "", "\(text) must not become a name search")
+            XCTAssertFalse(line.contains("Rule not applied"), "\(text) applies, found \"\(line)\"")
+        }
+    }
+
     // MARK: - Helpers
 
     /// A Variants drawer whose viewport is on chromosome NC_1 and whose file's header names the INFO key MQRankSum.
