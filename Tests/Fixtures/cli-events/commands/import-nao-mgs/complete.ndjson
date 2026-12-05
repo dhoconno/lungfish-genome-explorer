@@ -5,4 +5,4 @@
 {"event":"progress","message":"Merging sample databases…","progress":0.62,"schemaVersion":2}
 {"event":"progress","message":"Resolving taxon names…","progress":0.7,"schemaVersion":2}
 {"event":"progress","message":"NAO-MGS import complete","progress":1,"schemaVersion":2}
-{"event":"complete","message":"Imported NAO-MGS result: 5 reads, 1 taxa","output":"\/work\/Project.lungfish\/Imports\/naomgs-S1","outputs":["\/work\/Project.lungfish\/Imports\/naomgs-S1"],"progress":1,"schemaVersion":2}
+{"event":"complete","message":"Imported NAO-MGS result: 5 read pairs, 1 taxa","output":"\/work\/Project.lungfish\/Imports\/naomgs-S1","outputs":["\/work\/Project.lungfish\/Imports\/naomgs-S1"],"progress":1,"schemaVersion":2}
