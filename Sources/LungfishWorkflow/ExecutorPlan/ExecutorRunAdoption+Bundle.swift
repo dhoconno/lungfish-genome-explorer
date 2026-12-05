@@ -121,6 +121,11 @@ extension ExecutorRunAdoption {
                 presetName: recipe.resolution?.preset?.name, switchSettings: recipe.switches.isEmpty ? nil : recipe.switchSettings
             )
         }
+        // The count, size and instrument of the stored reads, from one scan of the stored bytes, as every import records them.
+        try FASTQBatchImporter.recordCount(
+            ofStored: stagedFASTQ, named: fastqName, pairing: pairing, fromMateFiles: inputs.count > 1, in: &metadata,
+            sample: pair.sampleName, bundleURL: bundleURL, projectDirectory: projectDirectory, log: nil
+        )
         FASTQMetadataStore.save(metadata, for: stagedFASTQ)
         // BIO O1: the record's statistics table and Q20 and Q30 counts through the Mac's own parse and count rule.
         let counts = record.steps.first { $0.kind == .qualityCount }?.qualityCounts
