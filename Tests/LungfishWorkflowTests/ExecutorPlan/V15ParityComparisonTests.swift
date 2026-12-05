@@ -40,6 +40,17 @@ final class V15ParityComparisonTests: XCTestCase {
         XCTAssertEqual(two.problems.count, 1, "a Mac record that names two import folders has no one root")
     }
 
+    /// Ruling ADOPT-PARITY step 2: the Mac envelope writes a path under the storage root as `<storage-root>/<relative>`
+    /// whether or not the run sets a storage root, so the Mac roots hold the placeholder with no storage root too, and the
+    /// deacon index strips to the node's plan-relative path (V15-26).
+    func testMacRootsHoldTheStorageRootPlaceholderWithNoStorageRoot() {
+        let found = V15Comparison.routeRoots(project: "/p", returned: "/r", storageRoot: nil, macStrings: [], adoptedStrings: [])
+        XCTAssertEqual(
+            V15Comparison.stripRoot("<storage-root>/databases/deacon-panhuman/panhuman-1.k31w15.idx", roots: found.roots[.mac] ?? []),
+            "databases/deacon-panhuman/panhuman-1.k31w15.idx"
+        )
+    }
+
     /// QV-25: a source rule reads the value of a typed option, so a typed `plan` against a typed `option` passes, a typed
     /// null against a typed number passes the basis rule, and a typed `default` fails.
     func testTypedOptionValuesMeetSourceRules() {
