@@ -112,6 +112,9 @@ extension AnnotationDatabase {
 
                     let content = try String(contentsOf: bedURL, encoding: .utf8)
                     var insertCount = 0
+                    // Every line is checked, so one refusal names the first bad line and counts the rest, and nothing is
+                    // inserted after the first (ANNOTATION-BED-REFUSAL-FIRST-LINE-ONLY).
+                    var firstFault: String? = nil, moreFaults = 0
 
                     // A line ends at "\n", at "\r\n" (one Character in Swift, which "\n" does not match) or at a lone "\r" (Excel
                     // for Mac's text save), so every line is kept and each refusal names its own (ANNOTATION-BED-CRLF-ONE-LINE).
@@ -181,10 +184,12 @@ extension AnnotationDatabase {
                                     : sizes[bad] < 0 ? "has block \(bad + 1) with a size below 0" : "has block \(bad + 1) running past its end"
                             }
                         }
-                        if let fault {
-                            throw AnnotationDatabaseError.createFailed("Feature \"\(name)\" on \(chrom) (line \(index + 1) of "
-                                + "\(bedURL.lastPathComponent)) \(fault), so nothing was stored. Fix the line and try again.")
+                        if let fault, firstFault == nil {
+                            firstFault = "Feature \"\(name)\" on \(chrom) (line \(index + 1) of \(bedURL.lastPathComponent)) \(fault)"
+                        } else if fault != nil {
+                            moreFaults += 1
                         }
+                        guard firstFault == nil else { continue }
 
                         sqlite3_reset(insertStmt)
                         sqlite3_bind_text(insertStmt, 1, (name as NSString).utf8String, -1, annotationDatabaseSQLiteTransient)
@@ -221,6 +226,11 @@ extension AnnotationDatabase {
 
                         try executeSQLiteStep(db, statement: insertStmt, context: "insert annotation \(name)")
                         insertCount += 1
+                    }
+                    if let firstFault {
+                        let more = moreFaults == 0 ? "" : ", and \(moreFaults) more \(moreFaults == 1 ? "line has" : "lines have") a bad start, end or block"
+                        throw AnnotationDatabaseError.createFailed(firstFault + more + ", so nothing was stored. "
+                            + (moreFaults == 0 ? "Fix the line" : "Fix the \(moreFaults + 1) lines") + " and try again.")
                     }
 
                     try createIndexes(in: db, buildPlan: buildPlan)

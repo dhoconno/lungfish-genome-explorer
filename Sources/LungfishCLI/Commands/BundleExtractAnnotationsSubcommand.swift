@@ -82,11 +82,11 @@ struct BundleExtractAnnotationsSubcommand: AsyncParsableCommand {
             print(formatter.error("No \(featureType) features matched the requested filters."))
             throw CLIExitCode.inputError.exitCode
         }
-        for record in records {
-            if let refusal = Self.refusalForStoredBlocks(of: record) {
-                print(formatter.error(refusal))
-                throw CLIExitCode.inputError.exitCode
-            }
+        // One refusal names the first bad feature and counts the rest, as the BED import does (ANNOTATION-BED-REFUSAL-FIRST-LINE-ONLY).
+        let refused = records.filter { Self.refusalForStoredBlocks(of: $0) != nil }
+        if let first = refused.first, let refusal = Self.refusalForStoredBlocks(of: first, more: refused.count - 1) {
+            print(formatter.error(refusal))
+            throw CLIExitCode.inputError.exitCode
         }
 
         // An older GTF import stores a CDS or a transcript as one row a part, which the window says when one is extracted.
@@ -167,13 +167,15 @@ struct BundleExtractAnnotationsSubcommand: AsyncParsableCommand {
     /// The words that refuse a feature with a stored block of a negative start or size, or nil when its blocks are sound.
     /// A hand-made BED12 row can hold such a block, and `toAnnotation()` stops the process on one (`AnnotationInterval.init`),
     /// so the stored text is read here the way `toAnnotation()` reads it, before it runs (EXTRACT-ANNOTATIONS-NEGATIVE-BLOCK-TRAP).
-    private static func refusalForStoredBlocks(of record: AnnotationDatabaseRecord) -> String? {
+    /// `more` is the number of other features refused the same way, which the words count.
+    static func refusalForStoredBlocks(of record: AnnotationDatabaseRecord, more: Int = 0) -> String? {
         guard let count = record.blockCount, count > 1,
               let sizes = record.blockSizes?.split(separator: ",").compactMap({ Int($0) }),
               let starts = record.blockStarts?.split(separator: ",").compactMap({ Int($0) }),
               sizes.count >= count, starts.count >= count else { return nil }
+        let others = more == 0 ? "" : " \(more) more \(more == 1 ? "feature has" : "features have") a block with a negative start or size."
         for index in 0..<count where record.start + starts[index] < 0 || sizes[index] < 0 {
-            return "Cannot extract \(record.geneName ?? record.name) on \(record.chromosome). Its block \(index + 1) has a negative start or size (start \(starts[index]) and size \(sizes[index]), counted from the feature's start). Correct that feature's block starts and sizes in the annotation track, then run this again."
+            return "Cannot extract \(record.geneName ?? record.name) on \(record.chromosome). Its block \(index + 1) has a negative start or size (start \(starts[index]) and size \(sizes[index]), counted from the feature's start).\(others) Correct \(more == 0 ? "that feature's" : "those features'") block starts and sizes in the annotation track, then run this again."
         }
         return nil
     }
