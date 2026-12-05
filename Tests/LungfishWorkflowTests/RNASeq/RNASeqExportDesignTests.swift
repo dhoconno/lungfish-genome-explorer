@@ -322,6 +322,67 @@ final class RNASeqExportDesignTests: XCTestCase {
         }
     }
 
+    // MARK: COMBAT-SEQ-BATCH-CONTRAST-PASSES (SCR2/reviews/W3C-4.md B1)
+
+    /// The samples alternate between the groups x and y, and each takes the batch given in turn from `batches` in the column run.
+    private func alternating(_ batches: [String]) -> RNASeqExportSampleTable {
+        RNASeqExportSampleTable(
+            columns: ["sample_id", "group", "run"],
+            rows: batches.enumerated().map { ["S\($0.offset + 1)", $0.offset % 2 == 0 ? "x" : "y", $0.element] })
+    }
+
+    /// A first contrast on the batch passed, and ComBat-seq's ComBat_seq then stopped inside R in its own words, since it takes
+    /// the batch out of the counts before any contrast tests them (SCR2/reviews/W3C-4.md B1). sva keeps the batch in both of its models and runs.
+    func testAFirstContrastOnTheBatchColumnIsRefusedForCombatSeq() {
+        let samples = alternating(["p", "q", "q", "p", "p", "q"])
+        let contrasts: [RNASeqExportSettings.Contrast] = [
+            .init(factor: "run", numerator: "p", denominator: "q"), .init(factor: "group", numerator: "x", denominator: "y"),
+        ]
+        let combat = RNASeqExportSettings(design: ["run", "group"], contrasts: contrasts, batch: "run", batchCorrection: .combatSeq)
+        XCTAssertThrowsError(try RNASeqExportDesignCheck.check(combat, samples: samples)) {
+            XCTAssertTrue($0 is RNASeqExportRefusal, "\($0)")
+            let words = $0.localizedDescription
+            for needle in ["combat-seq cannot run with the contrast run:p:q", "the batch column run", "no batch difference left to test",
+                           "Leave that contrast out", "leave out --batch and --batch-correction"] {
+                XCTAssertTrue(words.contains(needle), "\(needle) is missing from \(words)")
+            }
+        }
+        let sva = RNASeqExportSettings(design: ["run", "group"], contrasts: contrasts, batch: "run", batchCorrection: .sva)
+        XCTAssertNoThrow(try RNASeqExportDesignCheck.check(sva, samples: samples))
+    }
+
+    /// A later contrast on the batch passed, and it tested counts that ComBat-seq had already taken the batch out of, so its table
+    /// showed a batch effect near zero (SCR2/reviews/W3C-4.md B1). sva keeps the batch in both of its models and runs.
+    func testALaterContrastOnTheBatchColumnIsRefusedForCombatSeq() {
+        let samples = alternating(["p", "q", "q", "p", "p", "q"])
+        let contrasts: [RNASeqExportSettings.Contrast] = [
+            .init(factor: "group", numerator: "x", denominator: "y"), .init(factor: "run", numerator: "p", denominator: "q"),
+        ]
+        let combat = RNASeqExportSettings(design: ["run", "group"], contrasts: contrasts, batch: "run", batchCorrection: .combatSeq)
+        XCTAssertThrowsError(try RNASeqExportDesignCheck.check(combat, samples: samples)) {
+            XCTAssertTrue($0 is RNASeqExportRefusal, "\($0)")
+            let words = $0.localizedDescription
+            for needle in ["combat-seq cannot run with the contrast run:p:q", "the batch column run", "no batch difference left to test",
+                           "Leave that contrast out", "leave out --batch and --batch-correction"] {
+                XCTAssertTrue(words.contains(needle), "\(needle) is missing from \(words)")
+            }
+        }
+        let sva = RNASeqExportSettings(design: ["run", "group"], contrasts: contrasts, batch: "run", batchCorrection: .sva)
+        XCTAssertNoThrow(try RNASeqExportDesignCheck.check(sva, samples: samples))
+    }
+
+    /// sva estimates its surrogate variables with the batch in both of its models, so a contrast on the batch keeps its real
+    /// difference there, first or later, and the refusal is for ComBat-seq only (SCR2/reviews/W3C-4.md, ruling 4).
+    func testAContrastOnTheBatchColumnPassesForSva() {
+        let samples = alternating(["p", "q", "q", "p", "p", "q"])
+        let onBatch = RNASeqExportSettings.Contrast(factor: "run", numerator: "p", denominator: "q")
+        let onGroup = RNASeqExportSettings.Contrast(factor: "group", numerator: "x", denominator: "y")
+        for contrasts in [[onBatch, onGroup], [onGroup, onBatch], [onBatch]] {
+            let sva = RNASeqExportSettings(design: ["run", "group"], contrasts: contrasts, batch: "run", batchCorrection: .sva)
+            XCTAssertNoThrow(try RNASeqExportDesignCheck.check(sva, samples: samples), "\(contrasts.map(\.factor))")
+        }
+    }
+
     // MARK: RNASEQ-EXPORT-BATCH-FACTOR-TIES, RNASEQ-EXPORT-FILTER-LAST-TERM and RNASEQ-EXPORT-BATCH-STEP-EDIT (SCR2/rulings/RNASEQ-S1.md)
 
     /// The contrast tests a, which is not the last design term, as in DATA-R's seed-7 export (`work/row1-trial/counts.tsv`,
