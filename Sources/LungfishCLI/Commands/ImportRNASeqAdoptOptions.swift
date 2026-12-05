@@ -137,7 +137,7 @@ extension ImportCommand.RNASeqSubcommand {
             throw CLIExitCode.workflowError.exitCode
         case .failure(let error):
             emitter.emitFailed(CLIFailureWords.describe(error))
-            let isInput = error is RNASeqImportError || error is ReferenceSetError || error is RNASeqResultWriterError
+            let isInput = error is RNASeqImportError || error is ReferenceSetError || error is RNASeqResultWriterError || error is STARIndexError
             throw (isInput ? CLIExitCode.inputError : CLIExitCode.formatError).exitCode
         }
     }
