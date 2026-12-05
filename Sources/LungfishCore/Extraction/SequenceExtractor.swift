@@ -394,7 +394,9 @@ public enum SequenceExtractor {
         let flankBefore = min(genomicFlank5, circular ? room : spanStart)
         let flankAfter = min(genomicFlank3, circular ? room - flankBefore : chromosomeLength - spanEnd)
         // A flank shortened either way is named in the header, in feature orientation (genbank-locations.md, Flanks).
-        let (taken5, taken3) = isReverseStrand ? (flankAfter, flankBefore) : (flankBefore, flankAfter)
+        // A feature that runs past a linear record's end leaves `flankAfter` below 0, which takes no flank bases.
+        let (taken5, taken3) = isReverseStrand
+            ? (max(0, flankAfter), max(0, flankBefore)) : (max(0, flankBefore), max(0, flankAfter))
         let shortFlanks = [("5'", taken5, flank5Prime), ("3'", taken3, flank3Prime)]
             .filter { $0.1 < $0.2 }.map { "[\($0.0) flank \($0.1) of \($0.2) bp]" }
         let regionStart = spanStart - flankBefore
