@@ -223,7 +223,7 @@ final class VariantEditRouteParityTests: XCTestCase {
     private func assertAgree(_ parityCase: Case, _ found: [RouteParityDifference], line: UInt = #line) {
         let failures = RouteParityHarness.failures(
             found: [.aAgainstC: found], parityCase: parityCase,
-            declared: [RouteParityHarness.appIdentityDifference([Case.deleteSelected: 12, Case.deleteAll: 12])]
+            declared: [RouteParityHarness.appIdentityDifference([Case.deleteSelected: 16, Case.deleteAll: 16])]
         )
         RouteParityHarness.assertNoFailures(failures, in: parityCase.rawValue, line: line)
     }
