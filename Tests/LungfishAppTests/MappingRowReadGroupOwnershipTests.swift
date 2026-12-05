@@ -78,6 +78,44 @@ final class MappingRowReadGroupOwnershipTests: XCTestCase {
         XCTAssertNil(payloads.last?[NotificationUserInfoKey.selectedReadGroups], "a colour mode change sent the list again")
     }
 
+    // MAPPING-ROW-FOCUS-PICKER-READS-ALL (S3). While a mapping row is focused the viewer shows the row's track, but the
+    // Visible Alignment picker read All Alignments, so choosing All Alignments set the same value, the setter that ends
+    // the focus never ran, and nothing gave the way back to the aggregate view.
+
+    func testThePickerReadsTheFocusedRowsTrackAndAllAlignmentsEndsTheFocus() throws {
+        let inspector = InspectorViewController()
+        _ = inspector.view
+        let block = inspector.readStyleSectionViewModel
+        var payloads: [[AnyHashable: Any]] = []
+        inspector.updateMappingAlignmentSection(from: try makeReferenceBundle()) { payloads.append($0) }
+        block.configureVisibleAlignmentTracks([
+            AlignmentFilterTrackOption(id: "t1", name: "Sample A"),
+            AlignmentFilterTrackOption(id: "t2", name: "Sample B"),
+        ])
+        var calls = 0
+        let send = block.onSettingsChanged
+        block.onSettingsChanged = { calls += 1; send?() }
+
+        block.focusedRowTrackID = "t2" // a click on the row (`onFocusedRowTrackChanged`)
+        XCTAssertEqual(block.visibleAlignmentPickerSelection, "t2", "the picker reads All Alignments while the viewer shows the row's track")
+
+        block.visibleAlignmentPickerSelection = ReadStyleSectionViewModel.allAlignmentsSelectionID
+        XCTAssertNil(block.focusedRowTrackID, "choosing All Alignments left the row focused")
+        XCTAssertNil(block.selectedVisibleAlignmentTrackID)
+        XCTAssertEqual(calls, 1, "choosing All Alignments sends the settings once")
+        XCTAssertEqual(
+            payloads.last?[NotificationUserInfoKey.visibleAlignmentTrackID] as? String, "",
+            "All Alignments never reached the viewport, which kept showing the row's track"
+        )
+    }
+
+    func testThePickerReadsAllAlignmentsWhenTheFocusedTrackIsNotListed() {
+        let block = ReadStyleSectionViewModel()
+        block.configureVisibleAlignmentTracks([AlignmentFilterTrackOption(id: "t1", name: "Sample A")])
+        block.focusedRowTrackID = "t9"
+        XCTAssertEqual(block.visibleAlignmentPickerSelection, ReadStyleSectionViewModel.allAlignmentsSelectionID)
+    }
+
     private func makeReferenceBundle() throws -> ReferenceBundle {
         let bundleURL = tempDir.appendingPathComponent("fixture.lungfishref", isDirectory: true)
         let genomeURL = bundleURL.appendingPathComponent("genome", isDirectory: true)

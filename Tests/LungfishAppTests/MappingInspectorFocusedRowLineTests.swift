@@ -29,7 +29,10 @@ final class MappingInspectorFocusedRowLineTests: XCTestCase {
         let model = makeModel()
         model.focusedRowTrackID = "aln-b"
         XCTAssertNil(model.selectedVisibleAlignmentTrackID, "the picker still reads All Alignments")
-        XCTAssertEqual(model.visibleAlignmentSummary, "Showing only Sample B, the track of the selected row.")
+        XCTAssertEqual(
+            model.visibleAlignmentSummary,
+            "Showing only Sample B, the track of the selected row. Choose All Alignments to return to the aggregate view."
+        )
     }
 
     func testAPickedTrackWinsOverTheFocusedRow() {
