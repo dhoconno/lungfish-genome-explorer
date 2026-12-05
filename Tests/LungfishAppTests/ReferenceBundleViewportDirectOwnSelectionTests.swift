@@ -5,8 +5,8 @@
 //
 // Lane W3B-13 of backlog zero 2026-11-29. `viewMemoryOwnSelection` reads a direct bundle's first displayed row with no
 // wait for its rows (`viewMemoryRowsArePending` covers a mapping result only). Opening reference A and then reference B
-// in one viewport must not leave A's row as B's own selection, before B's read lands and in the start B's visit
-// compares with after it. Every store lives under a `TestTempDirectory`.
+// in one viewport must not leave A's row as B's own selection, before B's read lands or after it. The start B's visit
+// compares with is not pinned here (W3B-13 review, row 3 follow-up). Every store lives under a `TestTempDirectory`.
 
 import AppKit
 import XCTest
