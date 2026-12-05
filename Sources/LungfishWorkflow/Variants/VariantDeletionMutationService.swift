@@ -204,6 +204,9 @@ package struct VariantDeletionMutationService {
 
             try publication.checkpoint()
             let updatedTargets = targets.filter { deletedCountsByDatabase[$0.databaseURL.path] != nil }
+            // The manifest's stored counts follow the databases in the step that writes the record, inside the
+            // rollback, so the Inspector and `bundle info` read what each database holds (VDCNT).
+            let manifestOutputs = try publishVariantCounts(of: updatedTargets, bundleURL: bundleURL, publication: publication)
             let databaseOutputs = try updatedTargets.map {
                 try ProvenanceFileDescriptor.file(url: $0.databaseURL, format: .unknown, role: .output)
             }
@@ -216,6 +219,7 @@ package struct VariantDeletionMutationService {
                 contextInputs: contextInputs,
                 databaseInputs: databaseInputs.filter { deletedCountsByDatabase[$0.originPath ?? $0.path] != nil },
                 databaseOutputs: databaseOutputs,
+                manifestOutputs: manifestOutputs,
                 deletedCountsByTrack: deletedCountsByTrack,
                 deletedCountsByDatabase: deletedCountsByDatabase,
                 startedAt: runClock.startedAt,
@@ -248,6 +252,7 @@ package struct VariantDeletionMutationService {
         contextInputs: [ProvenanceFileDescriptor],
         databaseInputs: [ProvenanceFileDescriptor],
         databaseOutputs: [ProvenanceFileDescriptor],
+        manifestOutputs: [ProvenanceFileDescriptor],
         deletedCountsByTrack: [String: Int],
         deletedCountsByDatabase: [String: Int],
         startedAt: Date,
@@ -279,7 +284,7 @@ package struct VariantDeletionMutationService {
             durableReplayArgv: replayArgv,
             reproducibleCommand: replayArgv.map(shellEscape).joined(separator: " "),
             inputs: contextInputs + databaseInputs,
-            outputs: databaseOutputs,
+            outputs: databaseOutputs + manifestOutputs,
             exitStatus: 0,
             wallTimeSeconds: completedAt.timeIntervalSince(startedAt),
             startedAt: startedAt,
@@ -319,8 +324,28 @@ package struct VariantDeletionMutationService {
         for target in targets {
             builder = try builder.output(target.databaseURL, format: .unknown, role: .output)
         }
+        for output in manifestOutputs {
+            builder = try builder.output(URL(fileURLWithPath: output.path), format: .json, role: .output)
+        }
 
         return try builder.complete(exitStatus: 0, startedAt: startedAt, endedAt: completedAt)
+    }
+
+    /// Recounts each edited track's database and saves the counts as the manifest's `variant_count` through the
+    /// publication, so a failed edit restores the old manifest (VDCNT). It returns manifest.json's post-edit descriptor
+    /// when the edit rewrote it, and nothing for a bundle with no readable manifest (the service pins hold `{}`) or
+    /// counts that already match.
+    private func publishVariantCounts(
+        of targets: [VariantDeletionMutationTarget], bundleURL: URL, publication: VariantMutationPublication
+    ) throws -> [ProvenanceFileDescriptor] {
+        guard let manifest = try? BundleManifest.load(from: bundleURL) else { return [] }
+        var counts: [String: Int] = [:]
+        for target in targets { counts[target.trackId] = publication.database(at: target.databaseURL).totalVariantCount() }
+        let updated = manifest.updatingVariantCounts(counts)
+        guard updated.variants.map(\.variantCount) != manifest.variants.map(\.variantCount) else { return [] }
+        try publication.publishManifest(updated)
+        let manifestURL = bundleURL.appendingPathComponent(BundleManifest.filename).standardizedFileURL
+        return [try ProvenanceFileDescriptor.file(url: manifestURL, format: .json, role: .output)]
     }
 
     private func contextInputDescriptors(bundleURL: URL) throws -> [ProvenanceFileDescriptor] {

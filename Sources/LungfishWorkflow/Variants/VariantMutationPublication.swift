@@ -1,14 +1,17 @@
 import Foundation
+import LungfishCore
 import LungfishIO
 
-/// Coordinates SQLite recovery with all bundle provenance artifacts. Databases
-/// are restored through SQLite; their pathnames are never unlinked or replaced.
+/// Coordinates SQLite recovery with all bundle provenance artifacts and the
+/// bundle's manifest.json. Databases are restored through SQLite; their
+/// pathnames are never unlinked or replaced.
 package final class VariantMutationPublication: @unchecked Sendable {
     private let fileManager: FileManager
     private let witnessLock = NSLock()
     private var provenanceWitness: ProvenancePublicationRollbackWitness
     private let provenanceSnapshot: ProvenancePublicationSnapshot
     package let inputDirectory: URL
+    private let manifestURL: URL
     private var databases: [String: VariantDatabase] = [:]
     private var snapshots: [String: URL] = [:]
     private var baselineVersions: [String: Int64] = [:]
@@ -16,8 +19,11 @@ package final class VariantMutationPublication: @unchecked Sendable {
     package init(databaseURLs: [URL], bundleURL: URL, fileManager: FileManager) throws {
         self.fileManager = fileManager
         inputDirectory = bundleURL.appendingPathComponent(".mutation-inputs/\(UUID())", isDirectory: true)
+        manifestURL = bundleURL.appendingPathComponent(BundleManifest.filename)
+        // `bundleRootArtifacts` names only the record, its signature files and the provenance folder, so the edit adds
+        // manifest.json, whose stored variant counts it rewrites (VDCNT). A rollback then puts the old manifest back.
         provenanceSnapshot = try ProvenancePublicationSnapshot(
-            urls: ProvenancePublicationArtifacts.bundleRootArtifacts(for: bundleURL),
+            urls: [manifestURL] + ProvenancePublicationArtifacts.bundleRootArtifacts(for: bundleURL),
             backupNamePrefix: "variant-provenance-recovery", fileManager: fileManager)
         provenanceWitness = try provenanceSnapshot.captureRollbackWitness()
         do {
@@ -60,6 +66,22 @@ package final class VariantMutationPublication: @unchecked Sendable {
 
     package func checkpoint() throws {
         for database in databases.values { try database.checkpointForPublication() }
+    }
+
+    /// Publishes `manifest` as the bundle's manifest.json under the rollback witness, so a failed edit puts the old
+    /// manifest back byte for byte (VDCNT). It is staged in the edit's input folder, on the bundle's volume.
+    package func publishManifest(_ manifest: BundleManifest) throws {
+        try manifest.save(to: inputDirectory)
+        let staged = inputDirectory.appendingPathComponent(BundleManifest.filename)
+        defer { try? fileManager.removeItem(at: staged) }
+        let displaced: URL? = try witnessLock.withLock {
+            let published = try provenanceSnapshot.publishReplacement(
+                from: staged, to: manifestURL, replacingExisting: true, witness: provenanceWitness)
+            provenanceWitness = published.witness
+            return published.displacedURL
+        }
+        // The snapshot holds its own copy of the old manifest for a rollback.
+        if let displaced { try? fileManager.removeItem(at: displaced) }
     }
 
     package func commit(retainConsumedInputs: Bool = true) {
