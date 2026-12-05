@@ -1234,8 +1234,6 @@ public final class NativeBundleBuilder: ObservableObject {
                 )
             }
 
-            let variantCount = try countVariantsInVCF(input.url)
-
             // Create SQLite variant database from VCF for fast region queries
             let dbOutputPath = "variants/\(input.id).db"
             let dbOutputURL = variantsDir.appendingPathComponent("\(input.id).db")
@@ -1255,7 +1253,8 @@ public final class NativeBundleBuilder: ObservableObject {
                 indexPath: indexPath,
                 databasePath: dbRecordCount > 0 ? dbOutputPath : nil,
                 variantType: input.variantType,
-                variantCount: variantCount
+                // The rows of the database just written, as the attach route counts (VCF-GZ-BUNDLE-CREATE-ZERO-COUNT).
+                variantCount: dbRecordCount > 0 ? dbRecordCount : nil
             )
             variantInfos.append(trackInfo)
         }
@@ -1693,16 +1692,6 @@ public final class NativeBundleBuilder: ObservableObject {
 
         let clippedContent = clippedLines.joined(separator: "\n")
         try clippedContent.write(to: bedURL, atomically: true, encoding: .utf8)
-    }
-
-    private func countVariantsInVCF(_ url: URL) throws -> Int {
-        guard let content = try? String(contentsOf: url, encoding: .utf8) else {
-            return 0
-        }
-
-        return content.components(separatedBy: .newlines)
-            .filter { !$0.isEmpty && !$0.hasPrefix("#") }
-            .count
     }
 
     private func validateBundle(at bundleURL: URL) throws {
