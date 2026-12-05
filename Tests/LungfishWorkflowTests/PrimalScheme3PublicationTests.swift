@@ -160,7 +160,7 @@ final class PrimalScheme3PublicationTests: XCTestCase {
   }
 
   func testCoverageRequiresExplicitExecutableBeforeRuntimePreparation() async throws {
-    let fixture = try fixture()
+    let fixture = try fixture(bases: 200)
     defer { try? FileManager.default.removeItem(at: fixture.root) }
     let recorder = CommandRecorder()
     let pipeline = PrimalScheme3DesignPipeline(runner: { command in
@@ -219,7 +219,7 @@ final class PrimalScheme3PublicationTests: XCTestCase {
 
   func testCoverageRequiresValidCapabilityEvidenceFromInjectedRunner() async throws {
     for evidence in [nil, Data("{}".utf8)] {
-      let fixture = try fixture()
+      let fixture = try fixture(bases: 200)
       defer { try? FileManager.default.removeItem(at: fixture.root) }
       let pipeline = PrimalScheme3DesignPipeline(runner: { command in
         var execution = try Self.nativeFixture(command, version: PrimalScheme3DesignPipeline.coverageToolVersion)
@@ -585,16 +585,20 @@ final class PrimalScheme3PublicationTests: XCTestCase {
     let destination: URL
   }
 
-  private func fixture() throws -> Fixture {
+  /// `bases` gives both rows that many bases, past coverage's 150 nt minimum span, so a coverage test reaches the
+  /// refusal it tests and not the short-input refusal (PRIMALSCHEME3-STAGES-RAW-STDERR). The default rows hold 8 bases.
+  private func fixture(bases: Int? = nil) throws -> Fixture {
     let physical = try XCTUnwrap(realpath(FileManager.default.temporaryDirectory.path, nil))
     defer { free(physical) }
     let root = URL(fileURLWithPath: String(cString: physical)).appendingPathComponent(UUID().uuidString)
+    let long = bases.map { String(String(repeating: "ACGT", count: $0 / 4 + 1).prefix($0)) }
     var inputs: [URL] = []
     for index in 0..<2 {
       let parent = root.appendingPathComponent("source-\(index)")
       try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
       let file = parent.appendingPathComponent("same-name.fasta")
-      try Data(">Mafa-A*test:01 original header\naCGT-ACGT\n>row-\(index)\nACGTAACGT\n".utf8).write(to: file)
+      try Data(">Mafa-A*test:01 original header\n\(long ?? "aCGT-ACGT")\n>row-\(index)\n\(long ?? "ACGTAACGT")\n".utf8)
+        .write(to: file)
       inputs.append(file)
     }
     return Fixture(root: root, inputs: inputs, destination: root.appendingPathComponent("result.lungfishprimeranalysis"))

@@ -18,17 +18,19 @@ extension PrimalScheme3DesignError {
     /// Refuses, before the managed tool is prepared or run, a design with an input shorter than the minimum amplicon
     /// span. No amplicon fits in such an input, so the tool stopped on it with its whole stderr and no input named.
     /// The check needs explicit bounds, which the CLI and the app always send, since only then the minimum is a span
-    /// on the reference. It covers the default selection, where the stop was seen, and leaves coverage and allele
-    /// selection to their own checks. An input that cannot be read here is left to the run, which reports it.
+    /// on the reference. Every selection pairs in first-row coordinates, so the span is the first row's bases and not
+    /// the alignment's width (PRIMALSCHEME3-STAGES-RAW-STDERR). An input that cannot be read here is left to the run,
+    /// which reports it.
     static func refuseShortInputs(_ inputs: [URL], options: PrimalScheme3DesignOptions) throws {
-        guard options.ampliconSizeMetric == "reference-span", options.selectionAlgorithm == .legacy else { return }
+        guard options.ampliconSizeMetric == "reference-span" else { return }
         let minimum = options.ampliconSizeMinimum
         var short: [String] = []
         for url in inputs {
             let fasta = Primer3InputLoader.isAlignmentBundle(url)
                 ? url.appendingPathComponent("alignment/primary.aligned.fasta") : Primer3InputLoader.fastaURL(for: url)
             guard let fasta,
-                  let length = (try? Primer3InputLoader.readAlignedRows(at: fasta, allowingRNAU: true))?.first?.sequence.count,
+                  let row = (try? Primer3InputLoader.readAlignedRows(at: fasta, allowingRNAU: true))?.first,
+                  case let length = row.sequence.filter({ $0 != "-" && $0 != "." }).count,
                   length < minimum else { continue }
             short.append("\(url.lastPathComponent) (\(length.formatted()) nt)")
         }
