@@ -510,7 +510,7 @@ final class ExecutorAdoptParityTests: XCTestCase {
         let adoptedRecordStrings = V15Comparison.strings(in: adoptedEnvelope) + V15Comparison.strings(in: adoptedSidecar)
         let found = V15Comparison.routeRoots(
             project: routes.project.path, returned: routes.returned.path,
-            storageRoot: ProcessInfo.processInfo.environment["LUNGFISH_STORAGE_ROOT"],
+            storageRoot: ManagedStorageConfigStore().currentLocation(environment: ProcessInfo.processInfo.environment).rootURL.path,
             macStrings: macStrings,
             adoptedStrings: adoptedRecordStrings
                 + routes.record.steps.flatMap { $0.argv + ($0.storage?.launches ?? []).flatMap(\.argv) }

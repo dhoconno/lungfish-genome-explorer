@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 import Foundation
+import LungfishCore
 import LungfishIO
 @testable import LungfishPortable
 @testable import LungfishWorkflow
@@ -153,7 +154,8 @@ struct V15Comparison {
             let forms = [scratch, "@/" + scratch.dropFirst(project.count + 1)]
             mac += forms + (macSplit.map { split in forms.map { $0 + "/" + split } } ?? [])
         }
-        if let storageRoot, !storageRoot.isEmpty { mac += [storageRoot, "<storage-root>"] }
+        if let storageRoot, !storageRoot.isEmpty { mac.append(storageRoot) }
+        mac.append(PortablePath.storageRootPlaceholder)
         return ([.mac: mac, .adopted: [returned, project] + (adoptedSplit.map { [$0] } ?? [])], problems)
     }
 
