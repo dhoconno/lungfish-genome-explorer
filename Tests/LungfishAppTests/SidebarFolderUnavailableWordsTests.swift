@@ -60,7 +60,7 @@ final class SidebarFolderUnavailableWordsTests: XCTestCase {
         let words = sheetWords(try XCTUnwrap(window.attachedSheet))
         XCTAssertTrue(words.contains("LGE cannot change this project now."), "the sheet's title reads \(words)")
         XCTAssertTrue(
-            words.contains("\(reason) Use Retry or Locate… in the sidebar, then try Rename again."),
+            words.contains("\(reason) Use Retry or Locate… in the sidebar, then try again."),
             "the sheet's message reads \(words)"
         )
     }
