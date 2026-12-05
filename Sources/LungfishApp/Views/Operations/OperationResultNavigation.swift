@@ -147,7 +147,8 @@ enum OperationResultNavigation {
             return "Results could not pick taxon \(search.taxId): sample \(name) is not ticked in the Kraken 2 view. "
                 + "Tick sample \(name) in the Kraken 2 view, then choose Results again."
         }
-        let ofSample = search.sample.map { " of sample \($0)" } ?? ""
+        let label = search.sample.map { id in view?.sampleEntries.first(where: { $0.id == id })?.displayName ?? id }
+        let ofSample = label.map { " of sample \($0)" } ?? ""
         return "Results could not find taxon \(search.taxId)\(ofSample) in the Kraken 2 view. "
             + "Pick the taxon there to see its BLAST Results."
     }
