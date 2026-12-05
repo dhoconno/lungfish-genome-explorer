@@ -53,4 +53,13 @@ final class RNASeqExportTemplateFitRowsTests: RNASeqExportTestCase {
             XCTAssertTrue(line.contains("not_host = !host[keep],"), "edgeR and limma keep sort.by none over the same rows: \(line)")
         }
     }
+
+    func testTheDESeq2CountLineSaysHowManyGenesHaveAnAdjustedPValueAndHowManyMoreIndependentFilteringLeftOut() throws {
+        let all = try lines(of: "deseq2.R")
+        let start = try XCTUnwrap(all.firstIndex { $0.hasPrefix(#"cat(sprintf("%s: %d genes pass padj < %s%s, %d up and %d down, alpha %s, "#) })
+        let call = all[start...(start + 2)].joined(separator: " ")
+        XCTAssertTrue(call.contains(#"alpha %s, %d genes have an adjusted p-value and independent filtering left out %d more\n""#), call)
+        XCTAssertTrue(call.hasSuffix("sum(!is.na(table$padj)), sum(!is.na(table$pvalue) & is.na(table$padj))))"), call)
+        XCTAssertFalse(call.contains("genes tested"), call)
+    }
 }
