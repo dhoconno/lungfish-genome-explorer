@@ -1,0 +1,80 @@
+// VariantBarBIOQ5FormsTests.swift - The Variants bar forms of ruling BIOQ5 apply as written or say why not
+// Copyright (c) 2026 Lungfish Contributors
+// SPDX-License-Identifier: MIT
+//
+// Ruling BIOQ5 (lane VARBAR4). The Variants tab's filter bar showed no variants, or every variant, with no words for forms
+// the manual or the placeholder offers: `key:value` on a key the bar read only with `=` (VARIANT-BAR-COLON-ANY-KEY), a
+// position as one number (VARIANT-BAR-POS-ONE-NUMBER), an INFO value that holds `>` (VARIANT-BAR-INFO-VALUE-GT), a FILTER
+// or type value that opens with `!` (VARIANT-BAR-FILTER-BANG) and two rules with only a space between them before a `;`
+// (VARIANT-BAR-SPACE-JOINED-CLAUSE). Each such form now applies as written or says "Rule not applied" with the form to write.
+
+import XCTest
+@testable import LungfishIO
+@testable import LungfishApp
+
+@MainActor
+final class VariantBarBIOQ5FormsTests: XCTestCase {
+
+    // MARK: - Item 2, a colon on any key the bar reads
+
+    /// BIOQ5 item 2. `text:rs1`, `qual:30`, `sc:2`, `region:chr1:1-100`, `chromosome:7` and a colon on an INFO key of the
+    /// file's header missed every arm, so they were name searches with 0 rows and no words on both routes.
+    func testAColonOnTextQualScRegionChromosomeOrAHeaderInfoKeyIsThatKeyWithEquals() throws {
+        let range = try XCTUnwrap(AnnotationTableDrawerView(frame: .zero).parseRange("1-100"))
+        for suffix in ["", "; DP>=10"] {
+            let name = parsed("text:rs1\(suffix)")
+            XCTAssertEqual(name.nameFilter, "rs1", "text:rs1\(suffix) is a name search for rs1")
+            XCTAssertEqual(name.infoFilters.filter { $0.key.lowercased() == "text:rs1" }.count, 0)
+            let quality = parsed("qual:30\(suffix)")
+            XCTAssertEqual(quality.minQuality, 30, "qual:30\(suffix)")
+            XCTAssertEqual(quality.maxQuality, 30, "qual:30\(suffix)")
+            XCTAssertEqual(quality.nameFilter, "", "qual:30\(suffix) must not become a name search")
+            let count = parsed("sc:2\(suffix)")
+            XCTAssertEqual(count.minSampleCount, 2, "sc:2\(suffix)")
+            XCTAssertEqual(count.maxSampleCount, 2, "sc:2\(suffix)")
+            XCTAssertEqual(count.nameFilter, "", "sc:2\(suffix) must not become a name search")
+            let region = parsed("region:chr1:1-100\(suffix)")
+            XCTAssertEqual(region.region?.chromosome, "chr1", "region:chr1:1-100\(suffix)")
+            XCTAssertEqual(region.region?.start, range.start, "region:chr1:1-100\(suffix)")
+            XCTAssertEqual(region.region?.end, range.end, "region:chr1:1-100\(suffix)")
+            XCTAssertEqual(region.nameFilter, "", "region:chr1:1-100\(suffix) must not become a name search")
+            let chromosome = parsed("chromosome:7\(suffix)")
+            XCTAssertEqual(chromosome.region?.chromosome, "7", "chromosome:7\(suffix)")
+            XCTAssertEqual(chromosome.nameFilter, "", "chromosome:7\(suffix) must not become a name search")
+            let info = parsed("MQRankSum:0\(suffix)")
+            XCTAssertEqual(info.infoFilters.filter { $0.key == "MQRankSum" }.map(\.value), ["0"], "MQRankSum:0\(suffix)")
+            XCTAssertEqual(info.infoFilters.first { $0.key == "MQRankSum" }?.op, .eq, "MQRankSum:0\(suffix)")
+            XCTAssertEqual(info.nameFilter, "", "MQRankSum:0\(suffix) must not become a name search")
+        }
+        // A colon in a name or a locus keeps its name search after a `;` too (review VARBAR-3 SF1 pins them with none).
+        for (text, name) in [("chr7:55249071; qual>=30", "chr7:55249071"), ("NC_045512.2:g.100del; qual>=30", "NC_045512.2:g.100del"),
+                             ("1:12345:A:G; qual>=30", "1:12345:A:G"), ("Note: rs1; qual>=30", "Note: rs1")] {
+            let query = parsed(text)
+            XCTAssertEqual(query.nameFilter, name, "\(text) stays a name search")
+            XCTAssertNil(query.region, text)
+            XCTAssertEqual(query.infoFilters.count, 0, text)
+        }
+    }
+
+    // MARK: - Helpers
+
+    /// A Variants drawer whose viewport is on chromosome NC_1 and whose file's header names the INFO key MQRankSum.
+    private func drawer() -> AnnotationTableDrawerView {
+        let drawer = AnnotationTableDrawerView(frame: .zero)
+        drawer.viewportRegion = (chromosome: "NC_1", start: 0, end: 1_000)
+        drawer.infoColumnKeys = [(key: "MQRankSum", type: "Float", description: "Rank sum")]
+        drawer.activeTab = .variants
+        return drawer
+    }
+
+    private func parsed(_ text: String) -> AnnotationTableDrawerView.VariantFilterQuery {
+        drawer().parseVariantFilterText(text)
+    }
+
+    /// The parse of `text` and the chip bar's summary line, from one drawer of ``drawer()``.
+    private func parsedWithSummary(_ text: String) -> (AnnotationTableDrawerView.VariantFilterQuery, String) {
+        let drawer = drawer()
+        drawer.debugSetVariantFilterText(text)
+        return (drawer.parseVariantFilterText(text), drawer.chipSummaryLabel.stringValue)
+    }
+}
