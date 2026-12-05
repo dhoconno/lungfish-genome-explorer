@@ -57,7 +57,9 @@ extension ExtractReadsSubcommand {
     }
 
     /// The refusal of `option`, an option of `--by-id`, in a region run.
-    static func byIdOptionRefusal(_ option: String) -> String { "\(option) applies to --by-id only." }
+    static func byIdOptionRefusal(_ option: String) -> String {
+        "\(option) applies to --by-id only. A region run takes the reads that overlap its --region, and with --index, --exclude-flags sets the SAM flags it leaves out."
+    }
 
     /// Checks a run given `--index`, which publishes reads of alignment evidence (Phase 2.10 lane A51).
     func validateEvidenceRun() throws {
