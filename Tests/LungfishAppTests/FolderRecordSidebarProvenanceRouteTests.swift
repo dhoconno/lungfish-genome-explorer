@@ -80,6 +80,8 @@ final class FolderRecordSidebarProvenanceRouteTests: XCTestCase {
         XCTAssertEqual(rows.map(\.backlogID), ["RNASEQ-BULK-EXPORT-NO-ANIMALS-RULE"], "row D, animal not in the design")
         XCTAssertEqual(provenance.warnings.filter { $0.title == title }.map(\.message), rows.map(\.words))
         XCTAssertTrue(model.availableTabs.contains(.provenance), "tabs: \(model.availableTabs)")
+        // Item 4. The Bundle tab shows the same sentences.
+        XCTAssertEqual(model.folderAffectedWords, rows.map(\.words))
 
         // Ruling item 10. The Inspector alone shows the row, since a folder has no viewer of its own.
         let viewer = harness.split.viewerController!
@@ -111,6 +113,7 @@ final class FolderRecordSidebarProvenanceRouteTests: XCTestCase {
         XCTAssertNil(AffectedResultsStrip.strip(in: viewer.view), "the plain folder shows a strip")
         XCTAssertEqual(model.availableTabs, [.bundle, .selectedItem])
         XCTAssertFalse(provenance.warnings.contains { $0.title == title }, "the plain folder shows the export's rows")
+        XCTAssertEqual(model.folderAffectedWords, [])
         XCTAssertNotEqual(provenance.currentItem?.sidebarType, .folder, "the export's record outlived its row")
     }
 }

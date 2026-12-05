@@ -620,10 +620,15 @@ public struct DocumentSection: View {
 
     /// The Affected result sentences of the primer scheme on show, from its record (AFF6-ROUTE).
     var primerSchemeAffectedWords: [String] = []
+    /// The Affected result sentences of the folder on show, from its record (AFF4-ROUTE).
+    var folderAffectedWords: [String] = []
 
-    public init(viewModel: DocumentSectionViewModel, primerSchemeAffectedWords: [String] = []) {
+    public init(
+        viewModel: DocumentSectionViewModel, primerSchemeAffectedWords: [String] = [], folderAffectedWords: [String] = []
+    ) {
         self.viewModel = viewModel
         self.primerSchemeAffectedWords = primerSchemeAffectedWords
+        self.folderAffectedWords = folderAffectedWords
     }
 
     public var body: some View {
@@ -742,9 +747,30 @@ public struct DocumentSection: View {
                 }
         } else if let stats = viewModel.fastqStatistics {
             fastqContent(stats)
+        } else if !folderAffectedWords.isEmpty {
+            // A folder, such as an RNA-seq export, has no bundle, so its record's rows stand in its place (AFF4-ROUTE).
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(folderAffectedWords, id: \.self) { words in
+                    folderAffectedRow(words)
+                }
+            }
         } else {
             noDocumentView
         }
+    }
+
+    private func folderAffectedRow(_ words: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Label(ProvenanceInspectorViewModel.affectedResultsWarningTitle, systemImage: "exclamationmark.triangle.fill")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.orange)
+            Text(words)
+                .font(.caption)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("folder-affected-result")
     }
 
     private func expandAllSections(manifest: BundleManifest) {

@@ -77,6 +77,8 @@ public final class InspectorViewModel {
             // A primer scheme leaves the viewport empty and shows its record (AFF6-ROUTE). Only here, since a scheme can
             // stay in the Document section after a route that shows other content (NET-INSPECTOR-DOCUMENT-STAYS).
             if documentSectionViewModel.primerSchemeDocument != nil { return [.bundle, .provenance] }
+            // So does a folder whose record names an affected kind, such as an RNA-seq export (AFF4-ROUTE).
+            if folderRecordNamesAnAffectedKind { return [.bundle, .provenance] }
             return [.bundle, .selectedItem]
         }
     }
@@ -268,6 +270,23 @@ public final class InspectorViewModel {
     var primerSchemeAffectedWords: [String] {
         guard let scheme = documentSectionViewModel.primerSchemeDocument,
               provenanceSectionViewModel.currentItem?.url?.standardizedFileURL == scheme.url.standardizedFileURL else { return [] }
+        return provenanceSectionViewModel.warnings
+            .filter { $0.title == ProvenanceInspectorViewModel.affectedResultsWarningTitle }
+            .map(\.message)
+    }
+
+    /// Whether the provenance model holds a folder whose record names a kind of ``AffectedResults``, such as an RNA-seq
+    /// export, which shows only in the Inspector since a folder has no viewer of its own (AFF4-ROUTE).
+    var folderRecordNamesAnAffectedKind: Bool {
+        guard let item = provenanceSectionViewModel.currentItem, item.sidebarType == .folder,
+              let envelope = provenanceSectionViewModel.resolvedEnvelope else { return false }
+        return ProvenanceInspectorViewModel.affectedResultKind(for: item, envelope: envelope) != nil
+    }
+
+    /// The Affected result sentences of the folder on show, which the Bundle tab shows (AFF4-ROUTE). Empty while the
+    /// provenance model holds another item.
+    var folderAffectedWords: [String] {
+        guard provenanceSectionViewModel.currentItem?.sidebarType == .folder else { return [] }
         return provenanceSectionViewModel.warnings
             .filter { $0.title == ProvenanceInspectorViewModel.affectedResultsWarningTitle }
             .map(\.message)

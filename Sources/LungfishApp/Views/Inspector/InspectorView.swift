@@ -126,7 +126,8 @@ public struct InspectorView: View {
             } else {
                 DocumentSection(
                     viewModel: viewModel.documentSectionViewModel,
-                    primerSchemeAffectedWords: viewModel.primerSchemeAffectedWords
+                    primerSchemeAffectedWords: viewModel.primerSchemeAffectedWords,
+                    folderAffectedWords: viewModel.folderAffectedWords
                 )
                 if let record = viewModel.documentSectionViewModel.projectCopyRecord {
                     Divider().padding(.vertical, 4)

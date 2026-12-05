@@ -52,7 +52,18 @@ extension MainSplitViewController {
         // A container shows nothing of its own and clears the viewer as a selection of containers only does.
         guard item.type != .folder && item.type != .project && item.type != .group else {
             viewerController.clearViewport(statusMessage: "No sequence selected")
-            return inspectorController.beginViewMemoryVisit(for: nil) // nothing shows, so no item keeps a pick
+            inspectorController.beginViewMemoryVisit(for: nil) // nothing shows, so no item keeps a pick
+            // A folder that holds a record, such as an export, shows it in the Inspector alone, and a folder's record
+            // leaves with its row (AFF4-ROUTE).
+            let provenance = inspectorController.provenanceSectionViewModel
+            if item.type == .folder, let url = item.url,
+               FileManager.default.fileExists(atPath: url.appendingPathComponent(ProvenanceRecorder.provenanceFilename).path) {
+                inspectorController.updateProvenanceTarget(url: url, sidebarType: .folder, displayName: item.title)
+            } else if let shown = provenance.currentItem, shown.sidebarType == .folder,
+                      shown.url?.standardizedFileURL != item.url?.standardizedFileURL {
+                provenance.clear()
+            }
+            return
         }
 
         // Batch group items: route directly to the batch aggregated viewer
