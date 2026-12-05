@@ -17,7 +17,7 @@ Sources/LungfishApp/Views/FASTQ/FASTQImportConfigSheet.swift 1010
 Sources/LungfishApp/Views/FASTQ/FASTQOperationDialogState.swift 2383
 Sources/LungfishApp/Views/FASTQ/FASTQOperationToolPanes.swift 1029
 Sources/LungfishApp/Views/ImportCenter/ImportCenterViewModel.swift 993
-Sources/LungfishApp/Views/Inspector/InspectorView.swift 892
+Sources/LungfishApp/Views/Inspector/InspectorView.swift 897
 Sources/LungfishApp/Views/Inspector/InspectorViewController+MetadataImport.swift 1053
 Sources/LungfishApp/Views/Inspector/InspectorViewController+PublicAPI.swift 996
 Sources/LungfishApp/Views/Inspector/ProvenanceInspectorViewModel.swift 1350
@@ -117,7 +117,7 @@ Sources/LungfishIO/Formats/FASTQ/ONTBarcodeData.swift 831
 Sources/LungfishIO/Formats/FASTQ/PacBioBarcodeData.swift 1011
 Sources/LungfishIO/Formats/GenBank/GenBankReader.swift 1561
 Sources/LungfishIO/Formats/Kraken/Kraken2Database.swift 951
-Sources/LungfishIO/Formats/NaoMgs/NaoMgsDatabase+Create.swift 1027
+Sources/LungfishIO/Formats/NaoMgs/NaoMgsDatabase+Create.swift 1056
 Sources/LungfishIO/Formats/Nvd/NvdDatabase.swift 906
 Sources/LungfishIO/Formats/TaxTriage/TaxTriageDatabase.swift 867
 Sources/LungfishIO/Search/ProjectUniversalSearchIndex+Indexers.swift 1246
