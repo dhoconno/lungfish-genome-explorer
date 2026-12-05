@@ -1,0 +1,136 @@
+// VariantBarNegatedFilterTypeTests.swift - A FILTER, type, QUAL or sample count rule the Variants bar cannot apply adds no filter
+// Copyright (c) 2026 Lungfish Contributors
+// SPDX-License-Identifier: MIT
+//
+// Row VARIANT-BAR-NEGATED-FILTER-TYPE (S1, ruling BIOQ Q1). The Variants tab's filter bar read `filter!=PASS` and `type!=SNP`
+// as their opposite. With no `;` the clause became an INFO filter on a key named `filter` or `type`, which no variant holds,
+// so the table showed zero rows with no words. After a `;` the operator was dropped, so the table showed only PASS calls or
+// only SNPs, and a table export wrote that set. The same `;` route read `qual!=30` and `sc!=2` as `qual=30` and `sc=2`.
+//
+// A clause on `filter`, `type` or `variant_type` with any operator but `=` or `:`, and a clause on `qual` or `sc` with `!=`,
+// `~`, `^=`, `$=` or `!~`, now adds no filter of any kind, and the bar's summary line says "Rule not applied" with the
+// clause and the form to write.
+
+import XCTest
+@testable import LungfishIO
+@testable import LungfishApp
+
+@MainActor
+final class VariantBarNegatedFilterTypeTests: XCTestCase {
+
+    private static let filterWords = "Write filter=<value> to show calls with that FILTER, such as filter=LowQual."
+    private static let typeWords = "Write type=<list> to show those variant types, such as type=INDEL,MNP."
+
+    // MARK: - The texts of the ruling
+
+    func testANegatedFilterAloneAddsNoFilterAndShowsTheFilterWords() {
+        for text in ["filter!=PASS", "filter != PASS"] {
+            assertRefused(text, clause: "filter!=PASS", words: Self.filterWords)
+        }
+    }
+
+    func testANegatedTypeAloneAddsNoFilterAndShowsTheTypeWords() {
+        assertRefused("type!=SNP", clause: "type!=SNP", words: Self.typeWords)
+    }
+
+    func testANegatedFilterBeforeASemicolonIsNotReadAsPassAndKeepsTheOtherClause() {
+        let query = assertRefused("filter!=PASS; qual>=30", clause: "filter!=PASS", words: Self.filterWords)
+        XCTAssertEqual(query.minQuality, 30, "the QUAL clause beside it still applies")
+    }
+
+    func testANegatedTypeBeforeASemicolonIsNotReadAsSNPAndKeepsTheOtherClause() {
+        let query = assertRefused("type!=SNP; qual>=30", clause: "type!=SNP", words: Self.typeWords)
+        XCTAssertEqual(query.minQuality, 30, "the QUAL clause beside it still applies")
+    }
+
+    // MARK: - QUAL and sample count after a semicolon
+
+    /// The `default:` arms of the `;` route read any other operator as `=`, so `qual!=30` showed only QUAL 30.
+    func testAQualityClauseWithAnOperatorTheBarCannotApplyAfterASemicolonIsNoEquality() {
+        for op in ["!=", "~", "^=", "$=", "!~"] {
+            let query = assertRefused("DP>=10; qual\(op)30", clause: "qual\(op)30",
+                                      words: "Write qual with >, >=, <, <= or =, such as qual>=30.")
+            XCTAssertNil(query.minQuality, op)
+            XCTAssertNil(query.maxQuality, op)
+            XCTAssertEqual(query.infoFilters.map(\.key), ["DP"], "the DP clause beside it still applies (\(op))")
+        }
+    }
+
+    func testASampleCountClauseWithAnOperatorTheBarCannotApplyAfterASemicolonIsNoEquality() {
+        for op in ["!=", "~", "^=", "$=", "!~"] {
+            let query = assertRefused("DP>=10; sc\(op)2", clause: "sc\(op)2",
+                                      words: "Write sc with >, >=, <, <= or =, such as sc>=2.")
+            XCTAssertNil(query.minSampleCount, op)
+            XCTAssertNil(query.maxSampleCount, op)
+            XCTAssertEqual(query.infoFilters.map(\.key), ["DP"], "the DP clause beside it still applies (\(op))")
+        }
+    }
+
+    // MARK: - Every other operator on FILTER and type
+
+    func testEveryOperatorButEqualsOnFilterOrTypeAddsNoFilterInBothRoutes() {
+        let cases = [("filter", "PASS", Self.filterWords), ("type", "SNP", Self.typeWords), ("variant_type", "SNP", Self.typeWords)]
+        for op in ["!=", "~", "^=", "$=", "!~", ">", "<", ">=", "<="] {
+            for (key, value, words) in cases {
+                assertRefused("\(key)\(op)\(value)", clause: "\(key)\(op)\(value)", words: words)
+                let query = assertRefused("\(key)\(op)\(value); qual>=30", clause: "\(key)\(op)\(value)", words: words)
+                XCTAssertEqual(query.minQuality, 30, "\(key)\(op)\(value)")
+            }
+        }
+    }
+
+    // MARK: - Equality keeps its route
+
+    func testEqualityOnFilterTypeQualityAndSampleCountKeepsItsRouteAndShowsNoRefusal() {
+        for text in ["filter=PASS", "filter:PASS", "filter=PASS; qual>=30", "FILTER=PASS; qual>=30"] {
+            XCTAssertEqual(parsed(text).filterValue, "PASS", text)
+            XCTAssertFalse(summary(of: text).contains("Rule not applied"), text)
+        }
+        for text in ["type=SNP", "type:SNP", "variant_type:SNP", "type=SNP; qual>=30", "variant_type=SNP; qual>=30"] {
+            XCTAssertEqual(parsed(text).explicitTypeFilter, ["SNP"], text)
+            XCTAssertFalse(summary(of: text).contains("Rule not applied"), text)
+        }
+        let quality = parsed("DP>=10; qual=30")
+        XCTAssertEqual(quality.minQuality, 30)
+        XCTAssertEqual(quality.maxQuality, 30)
+        let count = parsed("DP>=10; sc=2")
+        XCTAssertEqual(count.minSampleCount, 2)
+        XCTAssertEqual(count.maxSampleCount, 2)
+        for text in ["DP>=10; qual=30", "DP>=10; sc=2", "qual>=30", "sc<3"] {
+            XCTAssertFalse(summary(of: text).contains("Rule not applied"), text)
+        }
+    }
+
+    // MARK: - Helpers
+
+    private func parsed(_ text: String) -> AnnotationTableDrawerView.VariantFilterQuery {
+        AnnotationTableDrawerView(frame: .zero).parseVariantFilterText(text)
+    }
+
+    /// Checks that `text` adds no FILTER, type, QUAL or sample count filter, no INFO filter on those keys and no name search
+    /// for `clause`, and that the bar's summary line says "Rule not applied" with `clause` and `words`.
+    @discardableResult
+    private func assertRefused(
+        _ text: String, clause: String, words: String, line: UInt = #line
+    ) -> AnnotationTableDrawerView.VariantFilterQuery {
+        let query = parsed(text)
+        XCTAssertNil(query.filterValue, "\(text) must not become a FILTER equality", line: line)
+        XCTAssertNil(query.explicitTypeFilter, "\(text) must not become a type equality", line: line)
+        let barKeys: Set<String> = ["filter", "type", "variant_type", "qual", "quality", "sc"]
+        XCTAssertEqual(query.infoFilters.map(\.key).filter { barKeys.contains($0.lowercased()) }, [],
+                       "\(text) must not become an INFO filter", line: line)
+        XCTAssertEqual(query.nameFilter, "", "\(text) must not become a name search", line: line)
+        let shown = summary(of: text)
+        XCTAssertTrue(shown.contains("Rule not applied (\(clause). \(words))"),
+                      "the bar's line must say why \(clause) was not applied for \(text), found \"\(shown)\"", line: line)
+        return query
+    }
+
+    /// The text of the chip bar's summary line once the Variants tab holds `text` as its filter.
+    private func summary(of text: String) -> String {
+        let drawer = AnnotationTableDrawerView(frame: .zero)
+        drawer.activeTab = .variants
+        drawer.debugSetVariantFilterText(text)
+        return drawer.chipSummaryLabel.stringValue
+    }
+}
