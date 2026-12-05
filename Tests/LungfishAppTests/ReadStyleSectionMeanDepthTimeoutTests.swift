@@ -98,6 +98,6 @@ final class ReadStyleSectionMeanDepthTimeoutTests: XCTestCase {
         model.loadStatistics(from: try makeBundle())
 
         await waitUntil(budget: WaitBudget.standard.raised(to: .seconds(8))) { model.meanDepthStatus != "measuring" }
-        XCTAssertEqual(model.meanDepthStatus, "not measured (samtools failed)")
+        XCTAssertEqual(model.meanDepthStatus, "not measured (samtools failed). Open the bundle again to measure again.")
     }
 }
