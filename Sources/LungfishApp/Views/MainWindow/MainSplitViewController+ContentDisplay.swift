@@ -68,6 +68,8 @@ extension MainSplitViewController {
                       shown.url?.standardizedFileURL != item.url?.standardizedFileURL {
                 provenance.clear()
             }
+            // The folder's own copy receipt, which the clear dropped, lists its missing sources again (STALEBT).
+            inspectorController.viewModel.documentSectionViewModel.updateProjectCopyRecord(for: item.url)
             return
         }
 
