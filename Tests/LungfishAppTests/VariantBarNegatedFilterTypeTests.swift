@@ -262,6 +262,26 @@ final class VariantBarNegatedFilterTypeTests: XCTestCase {
         }
     }
 
+    /// Review VARBAR-3 SF1. Texts that worked before the matrix fix keep their parse: a colon in a name or region search,
+    /// rs IDs and gene lists. Sample clauses are pinned in VariantBarRefusedClauseTests.
+    func testAColonOrNameSearchKeepsItsRouteAfterTheMatrixFix() {
+        for text in ["chr7:55249071", "NC_045512.2:g.100del", "1:12345:A:G", "rs123", "chr7:55249071 rs1", "Note: rs1"] {
+            let (query, line) = parsedWithSummary(text)
+            XCTAssertEqual(query.nameFilter, text, "\(text) stays a name search")
+            XCTAssertNil(query.region, text)
+            XCTAssertEqual(query.infoFilters.count, 0, text)
+            XCTAssertFalse(line.contains("Rule not applied"), text)
+        }
+        let both = parsed("chr:7 pos:100-200")
+        let range = AnnotationTableDrawerView(frame: .zero).parseRange("100-200")
+        XCTAssertEqual(both.region?.chromosome, "7")
+        XCTAssertEqual(both.region?.start, range?.start)
+        XCTAssertEqual(both.region?.end, range?.end)
+        XCTAssertEqual(parsed("region=NC_045512.2:1-100").region?.chromosome, "NC_045512.2")
+        XCTAssertEqual(parsed("genes=BRCA1, TP53").geneList, ["BRCA1", "TP53"])
+        XCTAssertEqual(parsed("genes = BRCA1, TP53").geneList, ["BRCA1", "TP53"])
+    }
+
     /// Checks that `query` holds the field `key` means, as `=` sets it.
     private func assertApplied(key: String, _ query: AnnotationTableDrawerView.VariantFilterQuery, _ text: String) {
         switch key {
