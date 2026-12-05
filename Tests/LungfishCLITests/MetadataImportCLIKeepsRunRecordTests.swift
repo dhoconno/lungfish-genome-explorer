@@ -129,6 +129,31 @@ final class MetadataImportCLIKeepsRunRecordTests: XCTestCase {
         )
     }
 
+    /// METADATA-CLI-UNCHANGED-WORDS-BEFORE-RESTORE. A run record that cannot be read stops the import, and when the restore
+    /// then throws, no line says the result is unchanged and the words name the metadata file left in it. The bundle folder
+    /// is read-only, so the restore cannot remove the record it would put back (`ProvenancePublicationSnapshot.restore`).
+    func testARestoreThatThrowsAfterAnUnreadableRecordNeverSaysTheResultIsUnchanged() throws {
+        try XCTSkipIf(getuid() == 0, "root writes into a read-only folder, so the restore would not throw")
+        try FileManager.default.createDirectory(
+            at: bundleURL.appendingPathComponent("metadata", isDirectory: true),
+            withIntermediateDirectories: true
+        )
+        try Data("{".utf8).write(to: recordURL)
+        let bundlePath = bundleURL.path
+        addTeardownBlock {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: bundlePath)
+        }
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: bundlePath)
+
+        let (output, thrown) = capturingStandardOutput { try runImport() }
+
+        XCTAssertNotNil(thrown, "the import stops")
+        XCTAssertTrue(output.contains("could not be read"), output)
+        XCTAssertFalse(output.contains("unchanged"), output)
+        XCTAssertTrue(output.contains("could not be put back"), output)
+        XCTAssertTrue(output.contains(bundleURL.appendingPathComponent("metadata/sample_metadata.tsv").path), output)
+    }
+
     // MARK: - Fixtures
 
     /// A 12S result with its manifest and sample table, and no run record yet.
@@ -197,5 +222,26 @@ final class MetadataImportCLIKeepsRunRecordTests: XCTestCase {
         let command = try MetadataSubcommand.parse([metadataURL.path, "--bundle", bundleURL.path, "--quiet"])
         try command.run()
         return metadataURL
+    }
+
+    /// Runs `body` with standard output in a file and returns what it printed and what it threw.
+    private func capturingStandardOutput(_ body: () throws -> Void) -> (String, (any Error)?) {
+        let file = projectRoot.appendingPathComponent("stdout-\(UUID().uuidString).txt")
+        FileManager.default.createFile(atPath: file.path, contents: nil)
+        guard let handle = try? FileHandle(forWritingTo: file) else { return ("", CocoaError(.fileWriteUnknown)) }
+        fflush(stdout)
+        let saved = dup(STDOUT_FILENO)
+        dup2(handle.fileDescriptor, STDOUT_FILENO)
+        var thrown: (any Error)?
+        do {
+            try body()
+        } catch {
+            thrown = error
+        }
+        fflush(stdout)
+        dup2(saved, STDOUT_FILENO)
+        close(saved)
+        try? handle.close()
+        return ((try? String(contentsOf: file, encoding: .utf8)) ?? "", thrown)
     }
 }
