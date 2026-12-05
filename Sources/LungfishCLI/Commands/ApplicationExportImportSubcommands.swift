@@ -47,6 +47,11 @@ extension ImportCommand {
                 emitter.emitFailed("Input file not found: \(sourceURL.path)")
                 throw CLIExitCode.inputError.exitCode
             }
+            // A missing project is a refusal too, which exits 3 before any folder exists, in the service's words.
+            guard FileManager.default.fileExists(atPath: projectURL.path) else {
+                emitter.emitFailed(CLIFailureWords.describe(GeneiousImportScannerError.projectFolderMissing(path: projectURL.path)))
+                throw CLIExitCode.inputError.exitCode
+            }
 
             let collectionName = collectionName
             let preserveRawSource = preserveRawSource && !noPreserveRawSource
