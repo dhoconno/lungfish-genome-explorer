@@ -56,6 +56,36 @@ final class VariantBarBIOQ5FormsTests: XCTestCase {
         }
     }
 
+    // MARK: - Item 3, a position as one number
+
+    /// BIOQ5 item 3. `parseRange` needed two numbers, so `pos=100` became an INFO key `pos` with 0 rows alone, and after a
+    /// `;` the rule was dropped and every row showed, with no words either way.
+    func testAPositionAsOneNumberIsOneBaseAndAnUnreadValueSaysWhyNot() throws {
+        let site = try XCTUnwrap(AnnotationTableDrawerView(frame: .zero).parseRange("150-150"))
+        XCTAssertEqual(AnnotationTableDrawerView(frame: .zero).parseRange("150")?.start, site.start, "one number is one base")
+        XCTAssertEqual(AnnotationTableDrawerView(frame: .zero).parseRange("150")?.end, site.end, "one number is one base")
+        for (text, chromosome) in [("pos=150", "NC_1"), ("pos:150", "NC_1"), ("pos = 150", "NC_1"), ("range=150", "NC_1"),
+                                   ("pos=150; qual>=30", "NC_1"), ("qual>=30; pos=150", "NC_1"), ("chr=7; pos=150", "7"),
+                                   ("region=chr1:150", "chr1"), ("region=chr1:150; qual>=30", "chr1")] {
+            let (query, line) = parsedWithSummary(text)
+            XCTAssertEqual(query.region?.chromosome, chromosome, text)
+            XCTAssertEqual(query.region?.start, site.start, text)
+            XCTAssertEqual(query.region?.end, site.end, text)
+            XCTAssertEqual(query.infoFilters.count, 0, "\(text) must not become an INFO filter")
+            XCTAssertEqual(query.nameFilter, "", text)
+            XCTAssertFalse(line.contains("Rule not applied"), "\(text) applies, found \"\(line)\"")
+        }
+        for (text, clause) in [("pos=1,000-2,000", "pos=1,000-2,000"), ("pos=abc; qual>=30", "pos=abc"), ("range=100-", "range=100-"),
+                               ("qual>=30; pos=1,000", "pos=1,000")] {
+            let (query, line) = parsedWithSummary(text)
+            XCTAssertNil(query.region, "\(text) must set no region")
+            XCTAssertEqual(query.infoFilters.count, 0, "\(text) must not become an INFO filter")
+            XCTAssertEqual(query.nameFilter, "", "\(text) must not become a name search")
+            XCTAssertTrue(line.contains("Rule not applied (\(clause). Write pos=<start>-<end>, such as pos=100-200.)"),
+                          "\(text) must say why, found \"\(line)\"")
+        }
+    }
+
     // MARK: - Helpers
 
     /// A Variants drawer whose viewport is on chromosome NC_1 and whose file's header names the INFO key MQRankSum.
