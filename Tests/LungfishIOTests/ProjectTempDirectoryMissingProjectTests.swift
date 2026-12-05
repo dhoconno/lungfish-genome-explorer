@@ -24,7 +24,7 @@ final class ProjectTempDirectoryMissingProjectTests: XCTestCase {
             let words = error.localizedDescription
             XCTAssertTrue(words.contains("does not exist"), words)
             XCTAssertFalse(words.contains("unsafe"), "The path is missing, not unsafe: \(words)")
-            XCTAssertTrue(words.contains("--project"), "The words must say what to check: \(words)")
+            XCTAssertTrue(words.contains("Check the project path"), "The words must say what to check: \(words)")
         }
         XCTAssertFalse(FileManager.default.fileExists(atPath: missing.path), "A missing project must not be made.")
     }
