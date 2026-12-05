@@ -45,24 +45,9 @@ public struct ChromosomeReadStat: Identifiable {
 }
 
 extension ReadStyleSectionViewModel {
-    /// How long the Inspector waits for `samtools coverage` before the run is stopped (SAMTOOLS-COVERAGE-NO-TIMEOUT).
-    /// Tests shorten it.
-    @MainActor static var meanDepthTimeout: TimeInterval = 300
-
-    /// The measurement the Inspector runs, `samtools coverage` through `AlignmentMeanDepth` within `meanDepthTimeout`.
-    /// Tests put a stand-in here.
+    /// The measurement the Inspector runs, `samtools coverage` through `AlignmentMeanDepth`. Tests put a stand-in here.
     @MainActor static var meanDepthMeasure: @Sendable (URL, String) async -> Double? = { url, chromosome in
-        let timeout = await MainActor.run { ReadStyleSectionViewModel.meanDepthTimeout }
-        return await AlignmentMeanDepth.measure(alignmentURL: url, chromosome: chromosome, timeout: timeout)
-    }
-
-    /// The words of a run stopped at `timeout`, "not measured (samtools took longer than 5 minutes)" at the Inspector's 300 s.
-    static func meanDepthTimedOutWords(after timeout: TimeInterval) -> String {
-        let seconds = Int(timeout.rounded())
-        let span = seconds >= 60 && seconds % 60 == 0
-            ? (seconds == 60 ? "1 minute" : "\(seconds / 60) minutes")
-            : (seconds == 1 ? "1 second" : "\(seconds) seconds")
-        return "not measured (samtools took longer than \(span))"
+        await AlignmentMeanDepth.measure(alignmentURL: url, chromosome: chromosome)
     }
 
     /// The mean depths measured this session, keyed by `meanDepthKey` (DEPTH-REMEASURE-EVERY-LOAD).
@@ -79,7 +64,7 @@ extension ReadStyleSectionViewModel {
 
     /// A one-sequence bundle shows its mean depth. It is measured off the main thread, so the row reads "measuring" until
     /// it returns, and "not measured (reason)" where it cannot be measured, for a CRAM, an alignment file that is not found or a
-    /// samtools run that failed or ran past `meanDepthTimeout` (DEPTH-ABSENT-NO-WORDS). `stats` gains the alignment file the figure is measured from, which the
+    /// samtools run that failed (DEPTH-ABSENT-NO-WORDS). `stats` gains the alignment file the figure is measured from, which the
     /// bundle's own resolver gives, so a BAM linked by an absolute path or found by its bookmark is the file measured
     /// (DEPTH-LINKED-BAM-NO-ROW). The run is kept in `meanDepthTask`: a new run cancels the earlier one, and a run that
     /// was cancelled shows nothing. A figure is measured once per unchanged file in a session: a load of a file measured
@@ -115,17 +100,13 @@ extension ReadStyleSectionViewModel {
         }
         meanDepthStatus = "measuring"
         let measure = Self.meanDepthMeasure
-        let timeout = Self.meanDepthTimeout
-        let started = ContinuousClock.now
         meanDepthTask = Task { [weak self] in
             let measured = await measure(alignmentURL, chromosome)
-            // A run that gives no figure once the time is up was stopped by the timeout (SAMTOOLS-COVERAGE-NO-TIMEOUT).
-            let timedOut = measured == nil && ContinuousClock.now - started >= .seconds(timeout)
             // A figure measured in full is kept even when its run was cancelled, so it is not measured again.
             if let measured, let key { Self.keptMeanDepths[key] = measured }
             guard !Task.isCancelled, let self else { return }
             guard let depth = measured else {
-                self.meanDepthStatus = timedOut ? Self.meanDepthTimedOutWords(after: timeout) : "not measured (samtools failed)"
+                self.meanDepthStatus = "not measured (samtools failed)"
                 return
             }
             self.meanDepthStatus = nil
