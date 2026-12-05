@@ -69,7 +69,8 @@ extension BAMCommand {
                 for url in result.leftoverArtifactURLs {
                     let warning = "Could not delete \(url.lastPathComponent), which the bundle no longer names."
                     events.emitLog(.warning, warning)
-                    say("Warning: \(warning)")
+                    // With events on the event alone carries it, so the Operations log shows it once.
+                    if !eventsOn { say("Warning: \(warning)") }
                 }
                 let message = "Removed derived alignment track \"\(result.removedTrack.name)\"."
                 let record = result.recordURL ?? BundleAlignmentTrackRemovalRecord.recordURL(bundleURL: bundleURL, trackID: trackID)
