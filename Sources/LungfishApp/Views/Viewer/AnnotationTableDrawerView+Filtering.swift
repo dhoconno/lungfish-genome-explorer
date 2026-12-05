@@ -1635,6 +1635,11 @@ extension AnnotationTableDrawerView {
                 } else if opValue.op == "<" || opValue.op == "<=" {
                     query.maxQuality = opValue.value
                     query.maxQualityInclusive = opValue.op == "<="
+                } else if opValue.op == "=" {
+                    query.minQuality = opValue.value
+                    query.maxQuality = opValue.value
+                    query.minQualityInclusive = true
+                    query.maxQualityInclusive = true
                 }
                 idx += 1
                 continue
@@ -1647,6 +1652,11 @@ extension AnnotationTableDrawerView {
                 } else if opValue.op == "<" || opValue.op == "<=" {
                     query.maxSampleCount = count
                     query.maxSampleCountInclusive = opValue.op == "<="
+                } else if opValue.op == "=" {
+                    query.minSampleCount = count
+                    query.maxSampleCount = count
+                    query.minSampleCountInclusive = true
+                    query.maxSampleCountInclusive = true
                 }
                 idx += 1
                 continue
@@ -2139,7 +2149,7 @@ extension AnnotationTableDrawerView {
     }
 
     func parseComparisonToken(_ token: String, keys: [String]) -> (op: String, value: Double)? {
-        let operators = [">=", "<=", ">", "<"]
+        let operators = [">=", "<=", ">", "<", "="]
         for key in keys {
             for op in operators {
                 let prefix = "\(key)\(op)"
