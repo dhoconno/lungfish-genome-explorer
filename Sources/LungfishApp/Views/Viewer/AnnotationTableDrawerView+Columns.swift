@@ -303,7 +303,19 @@ extension AnnotationTableDrawerView {
         return "\(count)"
     }
 
+    /// The summary line's part for each clause the parser refused, which adds no filter, with the parser's own words.
+    static func ruleNotAppliedParts(_ refusedClauseWords: [String]) -> [String] {
+        refusedClauseWords.map { "Rule not applied (\($0))" }
+    }
+
     func updateVariantLogicSummary() {
+        if activeTab == .annotations {
+            // The Annotations tab's line shows only the rules its bar refused (ANNOTATION-BAR-DROPPED-RULE).
+            let parts = Self.ruleNotAppliedParts(parseAnnotationFilterText(annotationFilterText).refusedClauseWords)
+            chipSummaryLabel.stringValue = parts.isEmpty ? "" : "Current logic: " + parts.joined(separator: "  •  ")
+            chipSummaryLabel.isHidden = parts.isEmpty
+            return
+        }
         guard activeTab == .variants else {
             chipSummaryLabel.isHidden = true
             return
@@ -311,7 +323,7 @@ extension AnnotationTableDrawerView {
 
         var parts: [String] = []
         // A clause the parser refused adds no filter, so the line says so first, with the parser's own words.
-        parts.append(contentsOf: parseVariantFilterText(variantFilterText).refusedClauseWords.map { "Rule not applied (\($0))" })
+        parts.append(contentsOf: Self.ruleNotAppliedParts(parseVariantFilterText(variantFilterText).refusedClauseWords))
         parts.append(viewportSyncEnabled ? "region follow enabled" : "genome scope")
         if !activeSmartTokens.isEmpty {
             parts.append("tokens: \(activeSmartTokens.map(\.label).sorted().joined(separator: ", "))")

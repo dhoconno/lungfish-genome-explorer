@@ -1090,6 +1090,7 @@ extension AnnotationTableDrawerView {
         switch activeTab {
         case .annotations:
             annotationFilterText = sender.stringValue
+            updateVariantLogicSummary()
             if annotationFilterText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 updateDisplayedAnnotations()
             } else {
@@ -1304,6 +1305,8 @@ extension AnnotationTableDrawerView {
         /// columns); the parser converts them before they reach the overlap tests.
         var start: Int?
         var end: Int?
+        /// The words for each rule the parser refused, which adds no filter (ANNOTATION-BAR-DROPPED-RULE).
+        var refusedClauseWords: [String] = []
     }
 
     struct VariantFilterQuery {
@@ -1402,64 +1405,81 @@ extension AnnotationTableDrawerView {
     /// Parses advanced annotation search syntax:
     /// `type:gene chr:NC_045512 strand:+ region:NC_045512:100-900 myName`
     func parseAnnotationFilterText(_ text: String) -> AnnotationFilterQuery {
-        if text.contains(";") {
-            var query = AnnotationFilterQuery()
-            var freeTokens: [String] = []
-            for clause in parseSearchClauses(text) {
-                guard let rawKey = clause.key?.lowercased() else {
-                    freeTokens.append(clause.value)
-                    continue
+        var query = AnnotationFilterQuery()
+        var freeTokens: [String] = []
+        // Each key reads with `=` or `:` on both routes, a region with no range is the whole chromosome, and a rule the bar
+        // cannot apply adds nothing and says why, where it was dropped or a name search with no words
+        // (ANNOTATION-BAR-DROPPED-RULE).
+        let keys: Set<String> = ["text", "name", "id", "type", "chr", "chrom", "chromosome", "strand", "start", "end", "region"]
+        func apply(_ key: String, _ op: String, _ value: String) {
+            let lowerKey = key.lowercased()
+            guard op == "=" || (op == "~" && ["text", "name", "id"].contains(lowerKey)) else {
+                query.refusedClauseWords.append("\(key)\(op)\(value). Write \(lowerKey)=<value> instead.")
+                return
+            }
+            switch lowerKey {
+            case "text", "name", "id":
+                freeTokens.append(value)
+            case "type":
+                let values = value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+                if !values.isEmpty {
+                    query.typeFilter = Set(values)
                 }
-                switch rawKey {
-                case "text", "name", "id":
-                    freeTokens.append(clause.value)
-                case "type":
-                    let values = clause.value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-                    if !values.isEmpty {
-                        query.typeFilter = Set(values)
-                    }
-                case "chr", "chrom", "chromosome":
-                    query.chromosome = clause.value
-                case "strand":
-                    query.strand = clause.value
-                case "start":
-                    query.start = Int(clause.value).map { GenomicCoordinateDisplay.storedStart(fromDisplay: $0) }
-                case "end":
-                    query.end = Int(clause.value).map { GenomicCoordinateDisplay.storedEnd(fromDisplay: $0) }
-                case "region":
-                    if let parsed = parseRegion(clause.value) {
-                        query.chromosome = parsed.chromosome
-                        query.start = parsed.start
-                        query.end = parsed.end
-                    }
-                default:
+            case "chr", "chrom", "chromosome":
+                query.chromosome = value
+            case "strand":
+                query.strand = value
+            case "start", "end":
+                guard let number = Int(value) else {
+                    query.refusedClauseWords.append("\(lowerKey)=\(value). Write \(lowerKey)=<number>, such as \(lowerKey)=100.")
+                    return
+                }
+                if lowerKey == "start" {
+                    query.start = GenomicCoordinateDisplay.storedStart(fromDisplay: number)
+                } else {
+                    query.end = GenomicCoordinateDisplay.storedEnd(fromDisplay: number)
+                }
+            default:
+                if let parsed = parseRegion(value) {
+                    query.chromosome = parsed.chromosome
+                    query.start = parsed.start
+                    query.end = parsed.end
+                } else if !value.isEmpty, !value.contains(":"), !value.contains(where: \.isWhitespace) {
+                    query.chromosome = value
+                } else {
+                    query.refusedClauseWords.append(
+                        "region=\(value). Write region=<chromosome>:<start>-<end>, such as region=chr1:1-1000.")
+                }
+            }
+        }
+        /// `key:value` on a key the bar reads, with no other operator, is that key with `=`.
+        func colonClause(_ text: String) -> (key: String, value: String)? {
+            guard let colon = text.firstIndex(of: ":") else { return nil }
+            let key = text[..<colon].trimmingCharacters(in: .whitespaces)
+            guard keys.contains(key.lowercased()) else { return nil }
+            return (key, text[text.index(after: colon)...].trimmingCharacters(in: .whitespaces))
+        }
+
+        if text.contains(";") {
+            for clause in parseSearchClauses(text) {
+                if let key = clause.key, keys.contains(key.lowercased()) {
+                    apply(key, clause.op, clause.value)
+                } else if clause.key == nil, let colon = colonClause(clause.value) {
+                    apply(colon.key, "=", colon.value)
+                } else {
                     freeTokens.append(clause.value)
                 }
             }
-            query.nameFilter = freeTokens.joined(separator: " ")
-            return query
-        }
-
-        var query = AnnotationFilterQuery()
-        var freeTokens: [String] = []
-        for tokenSub in text.split(whereSeparator: \.isWhitespace) {
-            let token = String(tokenSub)
-            if let value = token.value(after: "type:") {
-                query.typeFilter = [value]
-            } else if let value = token.value(after: "chr:") ?? token.value(after: "chrom:") {
-                query.chromosome = value
-            } else if let value = token.value(after: "strand:") {
-                query.strand = value
-            } else if let value = token.value(after: "start:"), let parsed = Int(value) {
-                query.start = GenomicCoordinateDisplay.storedStart(fromDisplay: parsed)
-            } else if let value = token.value(after: "end:"), let parsed = Int(value) {
-                query.end = GenomicCoordinateDisplay.storedEnd(fromDisplay: parsed)
-            } else if let value = token.value(after: "region:"), let parsed = parseRegion(value) {
-                query.chromosome = parsed.chromosome
-                query.start = parsed.start
-                query.end = parsed.end
-            } else {
-                freeTokens.append(token)
+        } else {
+            for tokenSub in text.split(whereSeparator: \.isWhitespace) {
+                let token = String(tokenSub)
+                if let clause = parseSearchClauses(token).first, let key = clause.key, keys.contains(key.lowercased()) {
+                    apply(key, clause.op, clause.value)
+                } else if let colon = colonClause(token) {
+                    apply(colon.key, "=", colon.value)
+                } else {
+                    freeTokens.append(token)
+                }
             }
         }
         query.nameFilter = freeTokens.joined(separator: " ")
@@ -1970,6 +1990,7 @@ extension AnnotationTableDrawerView {
     func debugSetAnnotationFilterText(_ text: String) {
         annotationFilterText = text
         annotationFilterField.stringValue = text
+        updateVariantLogicSummary()
     }
 
     var debugAnnotationTrackDisplayState: AnnotationTrackDisplayState {
