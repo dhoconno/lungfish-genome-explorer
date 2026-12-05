@@ -743,7 +743,7 @@ def _run_varvamp(
             "blocks": blocks,
         })
         target_id = deterministic_id(request["resultID"], "target", input_id)
-        target, span_warnings = normalize_varvamp_outputs(
+        target, lge_notes = normalize_varvamp_outputs(
             native_dir,
             mode=request["mode"],
             source_input_id=input_id,
@@ -755,8 +755,9 @@ def _run_varvamp(
             binding_projection_path=map_relative,
         )
         all_targets.append(target)
-        # The viewer and the CLI already show nativeWarnings, so the span warning travels with them.
-        diagnostics_by_input[input_id]["nativeWarnings"].extend(span_warnings)
+        # The span warnings and the qPCR rank reason are LGE's own lines, so they go under lgeNotes, which the viewer
+        # and the CLI show as "LGE note: ". nativeWarnings keeps only the lines varVAMP wrote.
+        diagnostics_by_input[input_id]["lgeNotes"] = lge_notes
     results = [
         {"id": deterministic_id(request["resultID"], "result", target["sourceInputID"]), "inputIDs": [target["sourceInputID"]], "targets": [target]}
         for target in all_targets

@@ -32,12 +32,16 @@ extension PrimerSchemeResultsDocument {
             target.sourceInputID.uuidString.lowercased()]?.advisoryObject
     }
 
-    /// One warning advisory for each line the engine wrote to its own log or the adapter wrote for it.
+    /// One warning advisory for each line the engine wrote to its own log, then one for each line LGE wrote
+    /// itself (`lgeNotes`, such as a qPCR rank reason or a span warning). Schemes saved before `lgeNotes`
+    /// kept LGE's lines in `nativeWarnings`, so they read as before.
     private static func nativeWarningAdvisories(
         _ diagnostics: [String: PrimerSchemeJSONValue]?, engineName: String
     ) -> [PrimerSchemeCoverageAdvisory] {
         (diagnostics?["nativeWarnings"]?.advisoryStrings ?? []).map {
             .init(severity: .warning, message: "\(engineName) warning: \($0)")
+        } + (diagnostics?["lgeNotes"]?.advisoryStrings ?? []).map {
+            .init(severity: .warning, message: "LGE note: \($0)")
         }
     }
 

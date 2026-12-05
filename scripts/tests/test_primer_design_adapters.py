@@ -981,7 +981,7 @@ class SpanBoundWarningTests(unittest.TestCase):
         self.assertEqual(len(target["assays"]), 1)
         self.assertEqual(warnings, [])
 
-    def test_varvamp_run_adds_the_warning_to_the_native_warnings_of_its_input(self):
+    def test_varvamp_run_adds_the_warning_to_the_lge_notes_of_its_input(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             request = base_request(root, engine="varvamp", mode="tiled")
@@ -1011,11 +1011,16 @@ class SpanBoundWarningTests(unittest.TestCase):
                 from varvamp_adapter import run_varvamp
                 results, _, _, _, resolution = run_varvamp(request, stage, {"nativeEvents": []})
             self.assertEqual([len(result["targets"][0]["assays"]) for result in results], [3])
-            native_warnings = resolution["coverageDiagnostics"][INPUT_ID]["nativeWarnings"]
-            self.assertEqual(len(native_warnings), 2, native_warnings)
+            # The span warning is LGE's line (VARVAMP-LGE-RANK-NOTE-AS-TOOL-WARNING), so only varVAMP's log line
+            # stays under nativeWarnings.
+            diagnostics = resolution["coverageDiagnostics"][INPUT_ID]
+            native_warnings = diagnostics["nativeWarnings"]
+            self.assertEqual(len(native_warnings), 1, native_warnings)
             self.assertIn("coverage < 70 %", native_warnings[0])
+            lge_notes = diagnostics["lgeNotes"]
+            self.assertEqual(len(lge_notes), 1, lge_notes)
             for expected in ("varVAMP_48", "354", "varVAMP_63", "444"):
-                self.assertIn(expected, native_warnings[1])
+                self.assertIn(expected, lge_notes[0])
 
     def test_olivar_run_returns_the_warning_in_its_resolution(self):
         with tempfile.TemporaryDirectory() as td:
