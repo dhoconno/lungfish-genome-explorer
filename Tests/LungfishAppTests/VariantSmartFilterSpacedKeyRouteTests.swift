@@ -45,6 +45,13 @@ final class VariantSmartFilterSpacedKeyRouteTests: XCTestCase {
         XCTAssertEqual(query.nameFilter, "")
     }
 
+    func testTheSampleCountKeyWithSpacesIsASampleCountBound() {
+        let query = AnnotationTableDrawerView(frame: .zero).parseVariantFilterText("sc > 2")
+        XCTAssertEqual(query.minSampleCount, 2)
+        XCTAssertFalse(query.minSampleCountInclusive)
+        XCTAssertEqual(query.nameFilter, "")
+    }
+
     func testANameFollowedByAWordThatStartsWithAnOperatorIsStillANameSearch() {
         let query = AnnotationTableDrawerView(frame: .zero).parseVariantFilterText("rs1 <DEL>")
         XCTAssertEqual(query.nameFilter, "rs1 <DEL>")

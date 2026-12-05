@@ -51,6 +51,7 @@ final class VariantSmartFilterSpacedKeyTests: XCTestCase {
             ("filter != PASS", "filter!=PASS"),
             ("sc >= 2", "sc>=2"),
             ("samples < 3", "samples<3"),
+            ("samplecount >= 2", "samplecount>=2"),
             ("MQ >= 40", "MQ>=40"),
             ("AF > 0.05", "AF>0.05"),
             ("impact = HIGH", "impact=HIGH"),
