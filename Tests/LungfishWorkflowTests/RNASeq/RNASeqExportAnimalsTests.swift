@@ -62,6 +62,21 @@ extension RNASeqExportTestCase {
         try RNASeqResultWriter(provenanceWriter: ProvenanceWriter(signingProvider: nil)).write(request, to: url, envelope: envelope)
         return url
     }
+
+    /// RNASEQ-EXPORT-REPEATED-COLUMNS-UNCOMPARED-LEVEL (review W3C-1, row 4): the groups B {A1, A2, A3}, T {A4, A5, A6} and
+    /// C {A7, A8, and A9 as A9_C and A9b_C}. group:T:B compares B and T, and A9 gives two columns to C, which no contrast names.
+    func repeatInALevelNoContrastCompares() -> [RNASeqAnimalsColumn] {
+        animalColumns([("B", ["A1", "A2", "A3"]), ("T", ["A4", "A5", "A6"]), ("C", ["A7", "A8", "A9"])])
+            + [RNASeqAnimalsColumn(id: "A9b_C", animal: "A9", group: "C")]
+    }
+
+    /// The words that refuse two columns of one animal in a level no contrast compares, for a pseudobulk and a bulk export alike.
+    func twiceOtherWords(_ found: String) -> String {
+        "Every level of the factor a comparison tests enters the scripts' estimate of the noise, compared or not, so each animal may "
+            + "give only one column to each level. Two columns of one animal make the noise look smaller than it is, and the scripts "
+            + "would report false genes. Here \(found). Export a result that holds one column of each animal in that level, such as "
+            + "one tissue, time point or library at a time."
+    }
 }
 
 final class RNASeqExportAnimalsTests: RNASeqExportTestCase {
@@ -305,6 +320,28 @@ final class RNASeqExportAnimalsTests: RNASeqExportTestCase {
         XCTAssertNoThrow(try export([six.result], sheet: six.sheet, settings: withinAnimals), "ct:B:T takes one column of each animal in B and in T")
         let one = try labelsOfAnimals(labels: ["T"], name: "one")
         XCTAssertNoThrow(try export([one.result], sheet: one.sheet, settings: byCondition(design: ["cond"]), name: "one-label"), "one label gives one column an animal")
+    }
+
+    /// Every level of the tested factor enters the estimate of the noise, so a level no contrast names is checked too (W3C-1 row 4).
+    func testAnAnimalWithTwoColumnsInALevelNoContrastComparesIsRefused() throws {
+        let text = words([try animalsResult("pb", repeatInALevelNoContrastCompares())])
+        XCTAssertTrue(text.contains("the animal A9 gives 2 columns (A9_C, A9b_C) to the level C of group"), text)
+        XCTAssertEqual(text, twiceOtherWords("the animal A9 gives 2 columns (A9_C, A9b_C) to the level C of group"))
+        try nothingWritten()
+    }
+
+    func testBothScriptsOfEachKindHoldTheRuleForALevelNoContrastComparesBeforeTheFit() throws {
+        let columns = animalColumns([("B", ["A1", "A2", "A3"]), ("T", ["A4", "A5", "A6"])])
+        let kinds: [(String, RNASeqResultManifest.Origin.Kind)] = [("pb", .pseudobulk), ("bulk", .quantified)]
+        for (name, kind) in kinds {
+            let out = try export([try animalsResult(name, columns, kind: kind)], name: "out-\(name)")
+            for (file, fit) in [("deseq2.R", "DESeqDataSetFromMatrix("), ("edger-limma-dream.R", "DGEList(counts)")] {
+                let text = try script(file, in: out)
+                let rule = try XCTUnwrap(text.range(of: twiceOtherWords("%1$s")), "\(file) of the \(name) export holds the words")
+                let fitted = try XCTUnwrap(text.range(of: fit), "\(file) of the \(name) export fits")
+                XCTAssertTrue(rule.lowerBound < fitted.lowerBound, "\(file) of the \(name) export holds the rule before the fit")
+            }
+        }
     }
 
     func testTooFewAnimalsAreRefusedBeforeTwoColumnsOfOneAnimal() throws {

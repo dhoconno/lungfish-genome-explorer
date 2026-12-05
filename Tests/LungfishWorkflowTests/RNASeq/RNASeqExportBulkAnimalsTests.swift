@@ -107,6 +107,15 @@ final class RNASeqExportBulkAnimalsTests: RNASeqExportTestCase {
         try nothingWritten()
     }
 
+    /// Every level of the tested factor enters the estimate of the noise, so a level no contrast names is checked too (W3C-1 row 4).
+    func testAnAnimalWithTwoColumnsInALevelNoContrastComparesIsRefusedForABulkResult() throws {
+        let result = try animalsResult("bulk", repeatInALevelNoContrastCompares(), kind: .quantified)
+        let text = words(result, sheet: nil, settings: settings(["group"], "group", "T", "B"))
+        XCTAssertTrue(text.contains("the animal A9 gives 2 columns (A9_C, A9b_C) to the level C of group"), text)
+        XCTAssertEqual(text, twiceOtherWords("the animal A9 gives 2 columns (A9_C, A9b_C) to the level C of group"))
+        try nothingWritten()
+    }
+
     func testAContrastWithinEachAnimalExportsAndBothScriptsHoldTheBulkRuleBeforeTheFit() throws {
         let out = try export(try sim7Result(), sheet: try sheet(sim7), settings: settings(["ct"], "ct", "B", "T"))
         for (name, fit) in [("deseq2.R", "DESeqDataSetFromMatrix("), ("edger-limma-dream.R", "DGEList(counts)")] {
