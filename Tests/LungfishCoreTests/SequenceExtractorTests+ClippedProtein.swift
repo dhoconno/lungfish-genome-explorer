@@ -44,7 +44,12 @@ extension SequenceExtractorTests {
         let result = try extractTheCDS(chromosomeLength: 20)
         let record = try proteinRecord(of: result)
 
-        XCTAssertTrue(record.header.contains("translated from 20 of 30 coding bases"), record.header)
+        // The protein header names the CDS's annotated span, and the note says how much of it the record held
+        // (TRANSLATION-HEADER-NUCLEOTIDE-TAGS moved it from the bases held, chr1:1-20 with [20 bp]).
+        XCTAssertEqual(
+            record.header,
+            ">ClippedCDS [chr1:1-30, 1-based] [CDS] [strand: +] [protein] [partial: translated from 20 of 30 coding bases, the sequence ends inside this annotation]"
+        )
         XCTAssertEqual(result.proteinSequence, "MAKRWH")
         XCTAssertEqual(record.letters, "MAKRWH", "The letters are those of the bases that were read")
     }
