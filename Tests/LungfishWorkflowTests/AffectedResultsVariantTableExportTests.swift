@@ -17,7 +17,7 @@ import LungfishIO
 /// gives the line of f7cfdf6c0's `+Filtering.swift` (or of its `VariantSmartFilter.swift`, VSF) that read it as written.
 final class AffectedResultsVariantTableExportTests: XCTestCase {
     private let rowID = "VARIANT-BAR-NEGATED-FILTER-TYPE"
-    private let fixCommit = "800936879"
+    private let fixCommit = "73ba77362"
 
     /// A `bundle export-annotation-table` record of `tab` whose query holds `text`, written by `app`.
     private func export(_ text: String?, tab: String = "variants", app: String = "Lungfish 2026.11.24 (17377)") -> ProvenanceEnvelope {
@@ -69,6 +69,20 @@ final class AffectedResultsVariantTableExportTests: XCTestCase {
         ("pos = 100-200", "7ff05cf82"), ("filter : PASS", "7ff05cf82"), ("filter : PASS; qual>=30", "7ff05cf82"),
         // VARBAR-3 blocker 1: a spaced ID/Name rule, or an INFO key of the file's header, which no record names.
         ("text = rs123", "800936879"), ("name ~ rs1", "800936879"), ("MQRankSum > 0", "800936879"),
+        // VARBAR4 (ruling BIOQ5): a colon on a key read only with =, a position as one number or a value parseRange cannot
+        // read, an INFO value with > or < after its operator, a FILTER or type value that opens with !, and two rules with
+        // only a space between them before a `;`.
+        ("chromosome:7", "bc94df5b2"), ("region:chr1:1-100", "bc94df5b2"), ("text:rs1", "bc94df5b2"), ("qual:30", "bc94df5b2"),
+        ("sc:2", "bc94df5b2"), ("name:rs1", "bc94df5b2"), ("id:rs1", "bc94df5b2"), ("quality:30", "bc94df5b2"),
+        ("text : rs1", "bc94df5b2"), ("qual:30; DP>10", "bc94df5b2"), ("region:chr1:1-100; qual>=30", "bc94df5b2"),
+        ("pos=100", "aa5b6c8a0"), ("pos=100; qual>=30", "aa5b6c8a0"), ("chr=7; pos=100", "aa5b6c8a0"),
+        ("pos=1,000-2,000", "aa5b6c8a0"), ("pos:abc", "aa5b6c8a0"),
+        ("HGVS=c.20A>T", "4a7cc9ef1"), ("HGVS=c.20A>T; qual>=30", "4a7cc9ef1"), ("HGVS~c.20A>T", "4a7cc9ef1"),
+        ("HGVS=c.20A<T", "4a7cc9ef1"),
+        ("filter=!PASS", "12ace1cd4"), ("filter=!PASS; qual>=30", "12ace1cd4"), ("type=!SNP", "12ace1cd4"),
+        ("variant_type=!SNP; qual>=30", "12ace1cd4"), ("filter = !PASS", "12ace1cd4"),
+        ("chr:7 pos:100-200; qual>=30", "73ba77362"), ("chr=7 pos=100-200; qual>=30", "73ba77362"),
+        ("qual>=30; chr=7 pos=100-200", "73ba77362"),
     ]
 
     /// Texts f7cfdf6c0 read as written, each with the line that read it.
@@ -84,16 +98,17 @@ final class AffectedResultsVariantTableExportTests: XCTestCase {
         ("BRCA1 TP53", ":1729"),
     ]
 
-    /// Texts both builds read alike, which a new export would read as before, so they are not this row's.
-    private let readAlike = ["chromosome:7", "filter=!PASS", "region:chr1:1-100"]
+    /// Texts both builds read alike, which a new export would read as before, so they are not this row's. An HGVS name is a
+    /// name search alone and an INFO key `NM_000546.6:c.215C` after a `;` in both (BIOQ5 Q3, backlog S3).
+    private let readAlike = ["NM_000546.6:c.215C>G", "NM_000546.6:c.215C>G; qual>=30", "chr7:55249071; qual>=30", "Note: rs1"]
 
     func testTheRowNamesItsKindBuildsFixAndWords() throws {
         let row = try row()
         XCTAssertEqual(row.kinds.map(\.rawValue), ["variantTableExportNegatedRule"])
         XCTAssertNil(row.firstBuild, "the bar read these forms so from before any build a row names")
         XCTAssertEqual(row.lastBuild, 17377, "Preview 2026.11.24")
-        XCTAssertEqual(row.fixCommit, fixCommit, "VARBAR-3 blocker 1, landed as 8009368794ed073360dfae7f2193b867d44c8b46")
-        XCTAssertEqual(AffectedResults.fixCommitBuilds[fixCommit], 18006, "git rev-list --count 800936879 at d597c1463")
+        XCTAssertEqual(row.fixCommit, fixCommit, "VARBAR4 item 7, the last bar fix, 73ba77362b46e8bd52d36ffd353c9bb6d42da91d")
+        XCTAssertEqual(AffectedResults.fixCommitBuilds[fixCommit], 18025, "git rev-list --count 73ba77362 at the VARBAR4 head")
         XCTAssertEqual(row.sentence, "The version that wrote this table misread some filter rules, such as filter!=PASS or a "
             + "single Chromosome rule, as their opposite or as no rows, so the table may hold the wrong calls or none.")
         XCTAssertEqual(row.whatToDo, "Export the table again with this version.")
@@ -117,8 +132,9 @@ final class AffectedResultsVariantTableExportTests: XCTestCase {
         let row = try row()
         XCTAssertTrue(row.mayHold(build: 17377), "Preview 2026.11.24")
         XCTAssertTrue(row.mayHold(build: 18005), "a candidate packaged before 800936879")
-        XCTAssertFalse(row.mayHold(build: 18006), "800936879 is build 18006")
-        XCTAssertEqual(shown(export("filter!=PASS", app: "Lungfish 2026.11.25 (18006)")), [], "the fix build")
+        XCTAssertTrue(row.mayHold(build: 18024), "a candidate packaged before 73ba77362")
+        XCTAssertFalse(row.mayHold(build: 18025), "73ba77362 is build 18025")
+        XCTAssertEqual(shown(export("filter!=PASS", app: "Lungfish 2026.11.25 (18025)")), [], "the fix build")
         XCTAssertEqual(shown(export("filter!=PASS", app: "Lungfish 2026.11.21 (15190)")), [rowID], "Stable 2026.11.21")
     }
 
