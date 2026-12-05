@@ -103,4 +103,72 @@ final class PrimalScheme3ShortInputTests: XCTestCase {
         }
         XCTAssertEqual(calls.withLock { $0 }, 0, "the tool must not run on a panel that cannot succeed")
     }
+
+    // MARK: - PRIMALSCHEME3-STAGES-RAW-STDERR
+    //
+    // The probe (lane W3A-18): the default selection on an aligned FASTA 1,000 columns wide whose first row holds 300
+    // bases reached the tool, which stopped with its progress bars, its usage line and "No valid primerpairs found in
+    // any MSA". The same MSA with its first row ungapped wrote an analysis. The tool pairs in first-row coordinates,
+    // so the span that matters is the first row's bases, not the alignment's width. Coverage and allele selection
+    // pair the same way and were refused only by the tool.
+
+    func testAShortInputIsRefusedUnderTheDefaultSelection() throws {
+        let input = try writeFASTA([("short300", bases(300))], name: "short300.fasta")
+        let words = try XCTUnwrap(refusal([input], .legacy), "300 bases cannot hold a 360 base amplicon")
+        XCTAssertTrue(words.contains("short300.fasta (\(300.formatted()) nt)"), words)
+        XCTAssertTrue(words.contains(360.formatted()), words)
+    }
+
+    func testAShortInputIsRefusedUnderCoverageSelection() throws {
+        let input = try writeFASTA([("short300", bases(300))], name: "short300.fasta")
+        let words = try XCTUnwrap(refusal([input], .coverage),
+                                  "coverage selection pairs on the first row too, so 300 bases hold no 360 base amplicon")
+        XCTAssertTrue(words.contains("short300.fasta (\(300.formatted()) nt)"), words)
+    }
+
+    func testAShortInputIsRefusedUnderAlleleSelection() throws {
+        let input = try writeFASTA([("short300", bases(300))], name: "short300.fasta")
+        let words = try XCTUnwrap(refusal([input], .alleleCoverage),
+                                  "allele selection pairs on the first row too, so 300 bases hold no 360 base amplicon")
+        XCTAssertTrue(words.contains("short300.fasta (\(300.formatted()) nt)"), words)
+    }
+
+    func testAGappedFirstRowIsMeasuredByItsBasesNotTheAlignmentWidth() throws {
+        let full = bases(1_000)
+        let gapped = try writeFASTA([("first_short", String(full.prefix(300)) + String(repeating: "-", count: 700)),
+                                     ("full", full)], name: "gapped.fasta")
+        let words = try XCTUnwrap(refusal([gapped], .legacy),
+                                  "the first row holds 300 bases in 1,000 columns, and the tool pairs on the first row")
+        XCTAssertTrue(words.contains("gapped.fasta (\(300.formatted()) nt)"), words)
+        XCTAssertFalse(words.contains(1_000.formatted()), "the width is not the span: \(words)")
+        let longEnough = try writeFASTA([("first", String(full.prefix(360)) + String(repeating: ".", count: 640)),
+                                         ("full", full)], name: "long-enough.fasta")
+        XCTAssertNil(refusal([longEnough], .legacy), "360 bases of a gapped first row hold a 360 base amplicon")
+    }
+
+    private func writeFASTA(_ rows: [(name: String, sequence: String)], name: String) throws -> URL {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("short-input-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent(name)
+        try Data(rows.map { ">\($0.name)\n\($0.sequence)\n" }.joined().utf8).write(to: url)
+        return url
+    }
+
+    private func bases(_ count: Int) -> String {
+        String(String(repeating: "ACGT", count: count / 4 + 1).prefix(count))
+    }
+
+    private func refusal(_ inputs: [URL], _ selection: PrimalScheme3SelectionAlgorithm) -> String? {
+        let options = PrimalScheme3DesignOptions(ampliconSize: 400, poolCount: 2, ampliconSizeMinimum: 360,
+                                                 ampliconSizeMaximum: 440, selectionAlgorithm: selection)
+        do {
+            try PrimalScheme3DesignError.refuseShortInputs(inputs, options: options)
+            return nil
+        } catch PrimalScheme3DesignError.invalidRequest(let words) {
+            return words
+        } catch {
+            return "unexpected \(error)"
+        }
+    }
 }
