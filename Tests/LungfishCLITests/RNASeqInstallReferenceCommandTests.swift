@@ -68,14 +68,32 @@ final class RNASeqInstallReferenceCommandTests: XCTestCase {
             try await command.execute(eventsOn: true, quiet: true, emit: { lines.all.append($0) }, install: install)
             XCTFail("a refused preflight installed a set")
         } catch let exit as ExitCode {
-            // A failed install exits 64, the contract's failure exit, as `rnaseq index` and `rnaseq quant` do
-            // (RNASEQ-FAILURE-EXIT-TWO-FAMILIES). It exited 1.
-            XCTAssertEqual(exit, CLIExitCode.workflowError.exitCode)
+            // A Mac without the RNA-Seq Analysis pack exits 126, as a missing tool does in `rnaseq index` and `rnaseq quant`.
+            // It exited 1.
+            XCTAssertEqual(exit, CLIExitCode.dependency.exitCode)
         }
         let seen = try events(lines)
         XCTAssertEqual(seen.map { $0["event"] as? String }, ["start", "failed"])
         XCTAssertEqual(seen.last?["error"] as? String, ReferenceSetInstallError.toolsMissing.localizedDescription)
         XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("rnaseq-reference-downloads").path))
+    }
+
+    /// A failed download is a failed install, so the command exits 64, the contract's failure exit
+    /// (RNASEQ-FAILURE-EXIT-TWO-FAMILIES). It exited 1.
+    func testAFailedInstallEndsAsAFailure() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("install-ref-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let command = try RNASeqCommand.InstallReferenceSubcommand.parse(["--default", "mouse/gencode-M39", "--storage-root", root.path])
+        let install = ReferenceSetInstall(storageRoot: root, preflight: { _ in
+            throw ReferenceSetInstallError.download(file: "genome.fa.gz", reason: "The network is offline.")
+        })
+        do {
+            try await command.execute(eventsOn: true, quiet: true, emit: { _ in }, install: install)
+            XCTFail("a failed download installed a set")
+        } catch let exit as ExitCode {
+            XCTAssertEqual(exit, CLIExitCode.workflowError.exitCode)
+        }
     }
 
     // MARK: - The install of a catalog-shaped set (RNASEQ-INSTALL-REFERENCE-REPLAY)
