@@ -377,7 +377,8 @@ extension ViewerViewController: AnnotationTableDrawerDelegate {
 
     public func annotationDrawer(_ drawer: AnnotationTableDrawerView, didDeleteVariants count: Int) {
         annotDrawerLogger.info("annotationDrawer: \(count) variants deleted, clearing cached variants and refreshing")
-        syncVariantCountsToManifest()
+        // VariantDeletionMutationService writes manifest.json's variant_count in the edit's own step (VDCNT). A recount
+        // here, saved later off the main thread, could overwrite the count of a second delete that lands in between.
         // Clear cached variant annotations so the viewer re-fetches from the (now updated) database
         viewerView.clearCachedVariants()
         viewerView.setNeedsDisplay(viewerView.bounds)
@@ -790,39 +791,6 @@ extension ViewerViewController: AnnotationTableDrawerDelegate {
         // Auto-navigate only when the tab bar first appears.
         if !wasVisible, let selected = geneTabBarView.selectedGeneRegion {
             geneTabBar(geneTabBarView, didSelectGene: selected)
-        }
-    }
-
-    /// Recomputes per-track variant counts from the already-open SQLite handles
-    /// and persists them into manifest.json on a background queue.
-    private func syncVariantCountsToManifest() {
-        guard let bundleURL = currentBundleURL,
-              let searchIndex = annotationSearchIndex else { return }
-
-        // Build a snapshot of live counts from the existing read-only handles
-        // (no new DB connections needed — these are already open).
-        let liveCounts = Dictionary(
-            uniqueKeysWithValues: searchIndex.variantDatabaseHandles.map { ($0.trackId, $0.db.totalVariantCount()) }
-        )
-
-        // Dispatch manifest load + save off the main thread to avoid blocking UI.
-        DispatchQueue.global(qos: .utility).async {
-            do {
-                let manifest = try BundleManifest.load(from: bundleURL)
-                let changedCounts = manifest.variants.reduce(into: [String: Int]()) { result, track in
-                    guard let liveCount = liveCounts[track.id], liveCount != track.variantCount else { return }
-                    result[track.id] = liveCount
-                }
-                guard !changedCounts.isEmpty else { return }
-                // `updatingVariantCounts` round-trips every other field (alignments,
-                // warnings, browserSummary, originBundlePath, recordStore, metadata)
-                // unchanged via BundleManifest.copy.
-                let updatedManifest = manifest.updatingVariantCounts(changedCounts)
-                try updatedManifest.save(to: bundleURL)
-                annotDrawerLogger.info("syncVariantCountsToManifest: Persisted updated variant counts")
-            } catch {
-                annotDrawerLogger.error("syncVariantCountsToManifest: \(error.localizedDescription)")
-            }
         }
     }
 }
