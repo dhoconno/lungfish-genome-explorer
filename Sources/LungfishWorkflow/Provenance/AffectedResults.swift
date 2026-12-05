@@ -98,8 +98,8 @@ public enum AffectedResultKind: String, CaseIterable, Sendable {
     /// A region bundle that `lungfish extract sequence --bundle` or the window wrote from a source bundle
     /// (ANNOT-EXPORT-MISSING-TRACK, EXTRACT-SAME-SITE-DEDUP), and its narrower kind of a New Bundle of several parts.
     case sequenceExtractionBundle, sequenceExtractionNewBundleParts
-    /// A GFF3 or GTF import's track or bundle (ANNOT-IMPORT-SAME-SITE-DEDUP), two kinds of lane AFF5, a primer scheme of AFF6.
-    case annotationTrackImport, annotationBEDTrackOneLine, variantSampleMetadataImport, primerSchemeImportCounts
+    /// A GFF3 or GTF import's track or bundle (ANNOT-IMPORT-SAME-SITE-DEDUP), two kinds of AFF5, a primer scheme of AFF6, AFF9's count.
+    case annotationTrackImport, annotationBEDTrackOneLine, variantSampleMetadataImport, primerSchemeImportCounts, variantDeletionStaleCount
     /// A narrower ``variantCalls`` whose iVar step got no annotation file, so codon merging was off (ANNOT-EXPORT-MISSING-TRACK).
     case variantCallsWithoutCodonMerging
     /// A reference bundle a Geneious import decoded from a Geneious document (GENEIOUS-XML-INTERVAL-PLUS-ONE).
@@ -119,9 +119,9 @@ public enum AffectedResultKind: String, CaseIterable, Sendable {
     /// Narrower kinds. The first two are of ``fastqDemultiplex`` (DEMUX-CHECK-PLACED-READS and AFFECTED-IDT-UD-PLANS-12803-12972),
     /// the last is of ``variantCalls``, whose iVar step got an annotation file, so codon merging was on (IVAR-CODON-MERGE-EDGES).
     case fastqDemultiplexPlacedReadsCheck, fastqDemultiplexIDTTablePairs, variantCallsWithCodonMerging
-    /// An `RNA-seq export` folder, which no row names, and its narrower kinds, read with its files (lane AFF4).
+    /// An `RNA-seq export` folder, which no row names, and its narrower kinds, read with its files (lanes AFF4 and AFF9).
     case rnaSeqExport, rnaSeqPseudobulkExportAnimalTwice, rnaSeqBulkExportAnimalTwice, rnaSeqExportComBatSeq
-    case rnaSeqExportFilterOnLastTerm, rnaSeqExportNameEdges
+    case rnaSeqExportFilterOnLastTerm, rnaSeqExportNameEdges, rnaSeqExportAnimalTwiceOtherLevel
 }
 
 /// One fix of an S1 that an earlier build wrote into a result.

@@ -281,10 +281,12 @@ extension AffectedResults {
         if root == RecordName.rnaSeqExport {
             kinds.formUnion(narrowerKindsOfAnRNASeqExport(envelope, recordFolder: recordFolder))
         }
-        // Lane AFF5: a reference bundle names the kinds of a BED track kept as one line and of the app's sample metadata
-        // import beside the kind its record names, or the one of them the Inspector names (``referenceBundleKinds``).
+        // Lanes AFF5 and AFF9: a reference bundle names the kinds of a BED track kept as one line, of a variant count a CLI
+        // delete kept and of the app's sample metadata import beside the kind its record names, or the one of them the
+        // Inspector names (``referenceBundleKinds``).
         if referenceBundleKinds.contains(kind) {
             if let recordFolder, attachedABEDTrackStoredAsOneLine(recordFolder) { kinds.insert(.annotationBEDTrackOneLine) }
+            if let recordFolder, heldAStaleVariantCount(recordFolder) { kinds.insert(.variantDeletionStaleCount) }
             if madeTheAppsSampleMetadataImportAtAnAffectedBuild(envelope) { kinds.insert(.variantSampleMetadataImport) }
         }
         // Lane AFF6: a Viral Recon run whose staged primer BED holds a carriage return or is gone.
