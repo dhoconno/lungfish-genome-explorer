@@ -214,4 +214,15 @@ final class ProvenanceInspectorBEDLineEndAffectedTests: XCTestCase {
         XCTAssertNil(kind(.referenceBundle, nine, nil), "no record")
         XCTAssertNotEqual(kind(.fastqBundle, nine, cliDelete())?.rawValue, "variantDeletionStaleCount", "not a reference bundle")
     }
+
+    // MARK: - VCF-GZ-BUNDLE-CREATE-ZERO-COUNT (ruling VCFGZ Q5)
+
+    func testABundleCreateOfAGzippedVCFThatStoredZeroShowsTheGzipRow() throws {
+        let gz = try variantBundle("gz", stored: 0, rows: 9)
+        var create = record("lungfish bundle create", input: "/data/x.vcf.gz")
+        create.argv = ["lungfish-cli", "bundle", "create", "--fasta", "/data/genome.fasta", "--variant", "/data/x.vcf.gz"]
+        XCTAssertEqual(kind(.referenceBundle, gz, create)?.rawValue, "bundleCreateGzipVariantZeroCount")
+        XCTAssertEqual(shown(gz, create), ["VCF-GZ-BUNDLE-CREATE-ZERO-COUNT"])
+        XCTAssertNil(kind(.referenceBundle, try variantBundle("gz-nine", stored: 9, rows: 9), create), "9 over 9")
+    }
 }

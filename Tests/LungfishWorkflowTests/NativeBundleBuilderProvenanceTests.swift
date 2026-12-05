@@ -326,6 +326,49 @@ final class NativeBundleBuilderProvenanceTests: XCTestCase {
         )
     }
 
+    /// Ruling VCFGZ item 3. From 09f25cd62 (43) the builder counted a variant file by reading it as UTF-8 text, so a `.vcf.gz`
+    /// stored `variant_count` 0 over a database of all its records. The stored count is the row count of the database the
+    /// builder wrote, from `test.vcf.gz` and from `test.vcf` alike. bcftools and samtools are stand-ins, as above.
+    func testAVariantTrackStoresItsDatabaseRowCountFromAGzippedOrAPlainVCF() async throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory
+            .appendingPathComponent("NativeBundleBuilderVCFGZ-\(UUID().uuidString)", isDirectory: true)
+        addTeardownBlock { try? fm.removeItem(at: root) }
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        let fixtures = ConformanceFixtures.sarscov2
+        let home = root.appendingPathComponent("home", isDirectory: true)
+        try writeFakeManagedTool(home: home, environment: "samtools", executable: "samtools", script: """
+        #!/bin/sh
+        if [ "$1" = "--version" ]; then echo "samtools 1.23"; exit 0; fi
+        if [ "$1" = "faidx" ]; then cp '\(fixtures.appendingPathComponent("genome.fasta.fai").path)' "$2.fai"; exit 0; fi
+        exit 2
+        """)
+        try writeFakeManagedTool(home: home, environment: "bcftools", executable: "bcftools", script: """
+        #!/bin/sh
+        if [ "$1" = "--version" ]; then echo "bcftools 1.22"; exit 0; fi
+        if [ "$1" = "index" ]; then printf 'CSI' > "$2.csi"; exit 0; fi
+        while [ $# -gt 0 ]; do if [ "$1" = "-o" ]; then printf 'BCF' > "$2"; exit 0; fi; shift; done
+        exit 2
+        """)
+        for (name, vcf) in [("gzipped", "test.vcf.gz"), ("plain", "test.vcf")] {
+            let bundleURL = try await NativeBundleBuilder(
+                toolRunner: NativeToolRunner(toolsDirectory: nil, homeDirectory: home, appIdentity: .preview)
+            ).build(configuration: BuildConfiguration(
+                name: name,
+                identifier: "org.lungfish.test.vcfgz.\(name)",
+                fastaURL: fixtures.appendingPathComponent("genome.fasta"),
+                variantFiles: [VariantInput(url: fixtures.appendingPathComponent(vcf), name: vcf)],
+                outputDirectory: root,
+                source: SourceInfo(organism: "Test", assembly: "Test"),
+                compressFASTA: false
+            ))
+            let track = try XCTUnwrap(try BundleManifest.load(from: bundleURL).variants.first, vcf)
+            let database = try VariantDatabase(url: bundleURL.appendingPathComponent(try XCTUnwrap(track.databasePath, vcf)))
+            XCTAssertEqual(database.totalCount(), 9, "\(vcf): the database holds the file's 9 records")
+            XCTAssertEqual(track.variantCount, 9, "\(vcf): the stored count is the database's row count")
+        }
+    }
+
     private func writeFakeManagedTool(
         home: URL,
         environment: String,

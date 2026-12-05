@@ -294,4 +294,69 @@ final class AffectedResultsAFF5Tests: XCTestCase {
         XCTAssertFalse(shown(gff3Import(), in: built).contains(staleCountRowID), "a count below the rows is no delete")
         XCTAssertFalse(shown(gff3Import(app: "Lungfish 2026.11.24 (17200)"), in: nine).contains(staleCountRowID), "a fixed build")
     }
+
+    // MARK: - VCF-GZ-BUNDLE-CREATE-ZERO-COUNT (ruling VCFGZ Q5)
+
+    /// From 09f25cd62 (43) `bundle create` counted a variant file as UTF-8 text, so a `.vcf.gz` stored `variant_count` 0 over
+    /// a database of all its records. The kind is named where a `bundle create` record names a gzipped VCF and a track
+    /// stores 0 over a database of one or more rows.
+    private let gzipZeroRowID = "VCF-GZ-BUNDLE-CREATE-ZERO-COUNT"
+
+    /// The record `lungfish-cli bundle create` writes at the bundle's root over the builder's (`BundleCreateSubcommand.swift`),
+    /// its root and step `lungfish bundle create`, naming `--variant`.
+    private func bundleCreate(variant: String = "/data/x.vcf.gz", app: String = "Lungfish 2026.11.23 (15288)") -> ProvenanceEnvelope {
+        let argv = ["lungfish-cli", "bundle", "create", "--fasta", "/data/genome.fasta", "--name", "B", "--output-dir", "/p",
+                    "--variant", variant]
+        var envelope = ProvenanceEnvelope.fixture()
+        envelope.workflowName = "lungfish bundle create"
+        envelope.runtimeIdentity = ProvenanceRuntimeIdentity(appVersion: app)
+        envelope.argv = argv
+        var step = ProvenanceStep(
+            toolName: "lungfish bundle create", toolVersion: app, argv: argv, inputs: [], outputs: [], exitStatus: 0,
+            wallTimeSeconds: 1, stderr: nil, startedAt: Date(timeIntervalSince1970: 0), completedAt: Date(timeIntervalSince1970: 1)
+        )
+        step.runtimeIdentity = ProvenanceRuntimeIdentity(appVersion: app)
+        envelope.steps = [step]
+        return envelope
+    }
+
+    func testTheGzipZeroCountRowNamesItsKindBuildsAndWords() throws {
+        let row = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == gzipZeroRowID }, gzipZeroRowID)
+        let zero = try kind("bundleCreateGzipVariantZeroCount")
+        XCTAssertEqual(row.kinds, [zero])
+        XCTAssertTrue(AffectedResults.referenceBundleKinds.contains(zero), "a reference bundle names it")
+        XCTAssertEqual(row.firstBuild, 43, "09f25cd62 counted a variant file as UTF-8 text")
+        XCTAssertEqual(row.lastBuild, 15288)
+        XCTAssertNotNil(AffectedResults.fixCommitBuilds[row.fixCommit], "the lane's fix commit names its build")
+        XCTAssertEqual(row.sentence, "The version that made this bundle stored a variant count of 0 for a track it read from a "
+            + "gzipped VCF, so lungfish-cli bundle info shows 0 and the Inspector shows no count, though the track holds all its "
+            + "variants.")
+        XCTAssertEqual(row.whatToDo, "Use the count the Variants tab shows, which counts the variants the track holds, or make the "
+            + "bundle again with this version.")
+    }
+
+    func testABundleCreateOfAGzippedVCFThatStoredZeroShowsTheRowAndNoOtherBundleDoes() throws {
+        let zero = try kind("bundleCreateGzipVariantZeroCount")
+        let stale = try kind("variantDeletionStaleCount")
+        let gz = try variantBundle("gz", stored: 0, rows: 9)
+        let kinds = AffectedResults.narrowerKinds(of: bundleCreate(), beside: zero, recordFolder: gz)
+        XCTAssertTrue(kinds.contains(zero), "\(kinds)")
+        XCTAssertFalse(kinds.contains(stale), "a count below the rows is no delete")
+        XCTAssertEqual(AffectedResults.rows(for: bundleCreate(), kind: zero, recordFolder: gz).map(\.backlogID), [gzipZeroRowID])
+        var builderRoot = bundleCreate(variant: "/data/x.VCF.BGZ")
+        builderRoot.workflowName = "NativeBundleBuilder.build"
+        builderRoot.steps = []
+        XCTAssertTrue(AffectedResults.narrowerKinds(of: builderRoot, beside: zero, recordFolder: gz).contains(zero), "the builder's root")
+        let nine = try variantBundle("gz-nine", stored: 9, rows: 9)
+        XCTAssertEqual(AffectedResults.narrowerKinds(of: bundleCreate(), beside: zero, recordFolder: nine), [], "9 over 9")
+        XCTAssertEqual(AffectedResults.narrowerKinds(of: bundleCreate(variant: "/data/x.vcf"), beside: zero, recordFolder: gz), [],
+                       "a plain VCF")
+        XCTAssertEqual(AffectedResults.narrowerKinds(of: cliDelete(), beside: zero, recordFolder: gz), [], "no bundle create")
+        let vdcnt = try variantBundle("vdcnt", stored: 9, rows: 8)
+        let deleted = AffectedResults.narrowerKinds(of: cliDelete(), beside: stale, recordFolder: vdcnt)
+        XCTAssertTrue(deleted.contains(stale), "the VDCNT bundle")
+        XCTAssertFalse(deleted.contains(zero), "the VDCNT bundle shows only its own sentence")
+        let later = bundleCreate(app: "Lungfish 2026.11.24 (17400)")
+        XCTAssertEqual(AffectedResults.rows(for: later, kind: zero, recordFolder: gz).map(\.backlogID), [], "a build with the fix")
+    }
 }
