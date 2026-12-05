@@ -112,6 +112,10 @@ final class MetadataImportCLIKeepsRunRecordTests: XCTestCase {
         XCTAssertTrue(importStep.argv.contains("--bundle"))
         XCTAssertTrue(importStep.outputs.contains { $0.path.hasSuffix("Run.lungfish12s/metadata/sample_metadata.tsv") })
         XCTAssertTrue(after.outputs.contains { $0.path.hasSuffix("Run.lungfish12s/metadata/sample_metadata.tsv") })
+        XCTAssertTrue(
+            importStep.outputs.contains { $0.path.hasSuffix("Run.lungfish12s/metadata/sample_metadata_edits.json") }
+        )
+        XCTAssertTrue(after.outputs.contains { $0.path.hasSuffix("Run.lungfish12s/metadata/sample_metadata_edits.json") })
         let afterEnvelope = try XCTUnwrap(ProvenanceEnvelopeReader.load(from: bundleURL))
         XCTAssertEqual(afterEnvelope.steps.last?.dependsOn, [try XCTUnwrap(beforeEnvelope.steps.last).id])
     }
