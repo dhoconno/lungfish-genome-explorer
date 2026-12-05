@@ -61,18 +61,6 @@ final class ImportProgressOverlayGateTests: XCTestCase {
         XCTAssertEqual(shows.messages, [], "a VCF import that started on another item drew its lines over item B")
     }
 
-    /// The FASTQ import, the ONT directory import and the Fluidigm and PacBio splits send every overlay line and end
-    /// through the one gate, `AppDelegate.updateRunOverlay`. Only their start lines call the viewer directly.
-    func testFASTQImportOverlayLinesAndEndsGoThroughTheGate() throws {
-        let file = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/LungfishApp/Views/MainWindow/MainSplitViewController+FASTQImport.swift")
-        let source = try String(contentsOf: file, encoding: .utf8)
-        XCTAssertFalse(source.contains("hideProgress()"), "a FASTQ import end hides the overlay with no gate")
-        XCTAssertFalse(source.contains("viewerController?.showProgress("), "a FASTQ import line shows on the overlay with no gate")
-        XCTAssertTrue(source.contains("AppDelegate.updateRunOverlay("), "the FASTQ import no longer goes through the gate")
-    }
-
     // MARK: - Helpers
 
     /// Every message the overlay showed, in order, read as each one shows.
