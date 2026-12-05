@@ -51,4 +51,42 @@ final class VariantQueryBuilderOneRuleEqualityTests: XCTestCase {
         XCTAssertTrue(query.maxQualityInclusive)
         XCTAssertNil(query.minQuality)
     }
+
+    // MARK: - Part 2: a Sample Count past the Int range, infinite or NaN must not trap
+
+    func testOneRuleSampleCountPastTheIntRangeClampsToIntMax() {
+        let drawer = AnnotationTableDrawerView(frame: .zero)
+        let query = drawer.parseVariantFilterText("sc>=1e19")
+        XCTAssertEqual(query.minSampleCount, Int.max, "sc>=1e19 asks for more samples than any file has")
+        XCTAssertNil(query.maxSampleCount)
+    }
+
+    func testOneRuleSampleCountEqualsInfinityClampsBothBoundsToIntMax() {
+        let drawer = AnnotationTableDrawerView(frame: .zero)
+        let query = drawer.parseVariantFilterText("sc=inf")
+        XCTAssertEqual(query.minSampleCount, Int.max)
+        XCTAssertEqual(query.maxSampleCount, Int.max)
+    }
+
+    func testOneRuleSampleCountAtLeastMinusInfinityClampsToIntMin() {
+        let drawer = AnnotationTableDrawerView(frame: .zero)
+        let query = drawer.parseVariantFilterText("sc>=-inf")
+        XCTAssertEqual(query.minSampleCount, Int.min)
+        XCTAssertNil(query.maxSampleCount)
+    }
+
+    func testOneRuleSampleCountEqualsNaNSetsNoBound() {
+        let drawer = AnnotationTableDrawerView(frame: .zero)
+        let query = drawer.parseVariantFilterText("sc=nan")
+        XCTAssertNil(query.minSampleCount, "NaN is no number, so it sets no bound")
+        XCTAssertNil(query.maxSampleCount)
+    }
+
+    func testClauseSampleCountPastTheIntRangeClampsToIntMax() {
+        let drawer = AnnotationTableDrawerView(frame: .zero)
+        let query = drawer.parseVariantFilterText("sc>=1e19; qual>=0")
+        XCTAssertEqual(query.minSampleCount, Int.max)
+        XCTAssertNil(query.maxSampleCount)
+        XCTAssertEqual(query.minQuality, 0)
+    }
 }
