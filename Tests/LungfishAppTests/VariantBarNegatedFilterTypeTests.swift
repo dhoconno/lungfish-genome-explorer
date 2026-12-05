@@ -162,6 +162,37 @@ final class VariantBarNegatedFilterTypeTests: XCTestCase {
         XCTAssertEqual(impact.nameFilter, "")
     }
 
+    /// Review VARBAR-2 blocker 1. The Query Builder writes one Chromosome, Region or ID/Name rule with no `;`, and the route
+    /// with no `;` read none of `chr=`, `region=` or `text=`, so each became an INFO key no variant holds and showed 0 rows.
+    /// The operators review VARBAR blocker 1 refuses after a `;` gave 0 rows with no words there too.
+    func testALocationOrNameRuleWithNoSemicolonIsReadAsAfterASemicolon() {
+        let chromosome = parsed("chr=NC_045512")
+        XCTAssertEqual(chromosome.region?.chromosome, "NC_045512", "one Query Builder Chromosome rule sets the region")
+        XCTAssertEqual(chromosome.infoFilters.count, 0, "chr= alone must not become an INFO filter")
+        XCTAssertEqual(parsed("chrom=7").region?.chromosome, "7")
+        XCTAssertEqual(parsed("chromosome=7").region?.chromosome, "7")
+        let region = parsed("region=chr1:100-500")
+        XCTAssertEqual(region.region?.chromosome, "chr1", "one Query Builder Region rule sets the region")
+        XCTAssertEqual(region.infoFilters.count, 0, "region= alone must not become an INFO filter")
+        let name = parsed("text=rs12345")
+        XCTAssertEqual(name.nameFilter, "rs12345", "one Query Builder ID/Name rule is a name search")
+        XCTAssertEqual(name.infoFilters.count, 0, "text= alone must not become an INFO filter")
+        XCTAssertEqual(parsed("id=rs1").nameFilter, "rs1")
+        XCTAssertEqual(parsed("name~rs1").nameFilter, "rs1")
+        for clause in ["chr!=NC_045512", "genes!=BRCA1", "text!=rs123", "region!=chr1:1-100"] {
+            let query = parsed(clause)
+            XCTAssertNil(query.region, clause)
+            XCTAssertNil(query.geneList, clause)
+            XCTAssertEqual(query.infoFilters.count, 0, "\(clause) must not become an INFO filter")
+            XCTAssertTrue(summary(of: clause).contains("Rule not applied (\(clause). Write "), clause)
+        }
+        for op in ["!~", "^=", "$="] {
+            let text = "IMPACT\(op)LOW"
+            XCTAssertEqual(parsed(text).infoFilters.count, 0, text)
+            XCTAssertTrue(summary(of: text).contains("Rule not applied (IMPACT\(op)LOW. Write IMPACT with "), text)
+        }
+    }
+
     // MARK: - Equality keeps its route
 
     func testEqualityOnFilterTypeQualityAndSampleCountKeepsItsRouteAndShowsNoRefusal() {
