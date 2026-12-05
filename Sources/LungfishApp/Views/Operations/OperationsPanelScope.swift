@@ -135,8 +135,13 @@ extension AppDelegate {
         let scope = OperationsPanelScope(projectURL: currentOperationRouteContext(for: controller)?.projectURL)
         guard panel.scope.projectURL?.path != scope.projectURL?.path else { return }
         let wasShown = panel.window?.isVisible == true
+        let frame = panel.window?.frame
         OperationsPanelRegistry.shared.dropPanel(forWindowScopeID: scopeID)
-        if wasShown { operationsPanel(for: controller, keyWindow: nil).showWindow(nil) }
+        guard wasShown else { return }
+        // The new project's panel takes the old one's place and size, and the project window keeps the keyboard.
+        let replacement = operationsPanel(for: controller, keyWindow: nil)
+        if let frame { replacement.window?.setFrame(frame, display: false) }
+        replacement.window?.orderFront(nil)
     }
 
     /// The rows Operations > Clear Completed Operations acts on: those of the Operations panel in front, else those
