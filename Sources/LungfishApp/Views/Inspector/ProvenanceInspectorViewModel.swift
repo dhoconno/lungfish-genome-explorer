@@ -564,10 +564,11 @@ final class ProvenanceInspectorViewModel {
         // A walk that stopped part way holds part of a lineage, and nobody waits for it.
         guard !Task.isCancelled else { return nil }
         // A moved demultiplexing result reads the definition its run kept beside the record (DEMUX-SATURATED-KIT-ROW-NEEDS-
-        // DEFINITION-FILE).
-        let recordFolder = resolved.sidecarURL.deletingLastPathComponent()
+        // DEFINITION-FILE), or in a folder above it, as a sample of a FASTA run does (``keptDefinitionFolder(of:from:)``).
+        var recordFolder = resolved.sidecarURL.deletingLastPathComponent()
         var kind = affectedResultKind(for: item, envelope: envelope)
         if kind == .fastqDemultiplex {
+            recordFolder = keptDefinitionFolder(of: envelope, from: recordFolder)
             kind = AffectedResults.kind(of: envelope, recordFolder: recordFolder)
         }
         return LookupOutcome(
@@ -580,6 +581,36 @@ final class ProvenanceInspectorViewModel {
             affectedResultKind: kind,
             affectedRows: kind.map { AffectedResults.rows(for: envelope, kind: $0, recordFolder: recordFolder) }
         )
+    }
+
+    /// The folder that holds the definition a demultiplexing run kept: `recordFolder`, or the nearest folder above it, up to
+    /// the project root, that holds a file of the kept copy's name. A FASTA run writes a record in each sample bundle, one
+    /// folder below the run folder that keeps the copy (`FastqCommand.swift:392,557-573`). The copy is a `kit` or
+    /// `customBarcodeKit` path in the recorded `output` folder, as `AffectedResults.keptCopy(of:_:in:)` reads it. With no such
+    /// path, no project or no copy found, it is `recordFolder` (AFFECTED-MOVED-FASTA-RUN-SAMPLE-NO-KEPT-COPY).
+    nonisolated private static func keptDefinitionFolder(of envelope: ProvenanceEnvelope, from recordFolder: URL) -> URL {
+        let options = envelope.options.explicit
+        func recorded(_ key: String) -> URL? {
+            switch options[key] {
+            case .file(let url)?: return url
+            case .string(let path)?: return URL(fileURLWithPath: path)
+            default: return nil
+            }
+        }
+        guard let output = recorded("output")?.standardizedFileURL.path else { return recordFolder }
+        let names = ["kit", "customBarcodeKit"].compactMap(recorded)
+            .filter { $0.deletingLastPathComponent().standardizedFileURL.path == output }
+            .map(\.lastPathComponent)
+        guard !names.isEmpty, let project = ProjectTempDirectory.findProjectRoot(recordFolder)?.standardizedFileURL.path
+        else { return recordFolder }
+        var folder = recordFolder.standardizedFileURL
+        while true {
+            if names.contains(where: { FileManager.default.fileExists(atPath: folder.appendingPathComponent($0).path) }) {
+                return folder
+            }
+            if folder.path == project || folder.pathComponents.count <= 1 { return recordFolder }
+            folder = folder.deletingLastPathComponent()
+        }
     }
 
     struct ProvenanceUpstreamRun: Sendable {
