@@ -103,9 +103,10 @@ final class DemultiplexSheetAnchoredTests: XCTestCase {
         "fluidigm-access-array sheet revcomp false": "2ebaa8f32e7d14089fca8f6ca40d1ec6ccccd02d0a7895085afe01c9436296ea",
         "fluidigm-access-array sheet revcomp true": "09dc1df679be03e98c8998b2ad5f2aaf816b6d2026915640f0184773f65d4513",
         "m13-universal-primers revcomp false": "0fad87e7cee87ba7913e9ae940b09da64724516afddbb5a7deb29f8599542600",
-        "m13-universal-primers revcomp true": "ff4c7d50fa248dba3a4ad3f70e0067897e3fe0c849b928228844af2dcbb51809",
+        // Lane HIFI moved M13 with reverse complements on to anchored lines (ruling HIFI-R item 2), so its two files changed.
+        "m13-universal-primers revcomp true": "1a3b6aa7b3922f1b3d58de5e7f2ca206fa25c0cef723468025ca90e9f22e26d6",
         "m13-universal-primers sheet revcomp false": "7e387872c86fb1a71bd6cd2030e0e63020189a9a253d0145e6fdec4192e400a1",
-        "m13-universal-primers sheet revcomp true": "8b9bcdfc373e9c224d3affc64a33834018536cf226c07ca14836e0240f2fe023",
+        "m13-universal-primers sheet revcomp true": "bf359cdebad5d7930d3e5e3903be05f7566b7fe8831012a28f528d0340cd6389",
         "ont-16s114-24 revcomp false": "73ea6adece05004b0f05a0bf5b168c4fbab5e71f2afef1e4b96ea08cf9ccae15",
         "ont-16s114-24 revcomp true": "eba804187e5d8fe5c72fbdf8b2c14c03e76c041521a1b9a14f1d785a9c8b2276",
         "ont-16s114-24 sheet revcomp false": "3904162020178b8bc00559a64da09cac3aafd837c620f45c3b67987669460c2b",

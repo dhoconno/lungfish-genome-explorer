@@ -154,13 +154,15 @@ final class DemultiplexCLIPacBioOverlapDefaultConformanceTests: XCTestCase {
         XCTAssertLessThanOrEqual(placed, 10, "barcode-free reads put in a sample: \(free.perBarcode)")
     }
 
-    /// Green before and after: a typed `--overlap 3` on a PacBio kit runs at 3, places PRB5-A's chance matches and says so.
+    /// A typed `--overlap 3` on a PacBio kit runs at 3 and says so. Until lane HIFI it placed PRB5-A's chance matches (206 of
+    /// 2,000). M13 now searches each primer whole within the first 20 bases of either end (ruling HIFI-R item 2, Q2), so
+    /// the overlap no longer adds end partials and almost no read with no barcode is placed.
     func testATypedOverlapOf3OnAPacBioKitStillRunsAt3() async throws {
         try await requireTools()
         let free = try await demultiplex(barcodeFreeReads, kit: "m13-universal-primers", overlap: 3, label: "m13-typed-3")
         let placed = free.perBarcode.values.reduce(0, +)
         print("PROBE m13 --overlap 3: barcode-free placed \(placed) of \(Self.barcodeFreeReadCount)")
-        XCTAssertGreaterThan(placed, 50, "at 3 the chance matches PRB5-A measured (206) are placed: \(free.perBarcode)")
+        XCTAssertLessThanOrEqual(placed, Self.barcodeFreeBound, "barcode-free reads put in a sample: \(free.perBarcode)")
         XCTAssertEqual(recordedOverlap(free.record), "3", "\(free.record.argv)")
         XCTAssertEqual(free.record.options.explicit["overlap"], .integer(3))
     }

@@ -61,15 +61,31 @@ extension DemultiplexingPipeline {
         Array(0...max(0, min(distance, Self.observedPairLineCap)))
     }
 
+    /// The 5' window of a PacBio single-end kit searched on both strands, whose barcode must start within it on either
+    /// strand: the typed 5' distance or min(20, 6,000 / lines - 1), whichever is larger, and never below 0. A kit of up to
+    /// 285 barcodes searches the first 20 bases, and a larger one a window that fits ``observedPairLineCap``. Nil for every
+    /// other kit, whose lines stay as they were. A bare line placed a barcode found anywhere in a long read
+    /// (HIFI-PACBIO-SINGLE-END-ANYWHERE, ruling HIFI-R item 2).
+    static func pacBioSingleEndWindow(
+        _ kit: BarcodeKitDefinition, searchReverseComplement: Bool, typed: Int, lines: Int
+    ) -> Int? {
+        guard kit.platform == .pacbio, kit.pairingMode == .singleEnd, searchReverseComplement else { return nil }
+        return max(0, typed, min(20, observedPairLineCap / max(1, lines) - 1))
+    }
+
     /// Refuses a run at one end whose Cutadapt lines pass ``observedPairLineCap``, before the adapter file is written and
     /// before Cutadapt starts. A single-index kit, a dual kit at 5' End or 3' End and a sample sheet at one end give a line
     /// for each strand of each barcode and each distance from 0 to the one typed for the end the writer reads, `strands`
     /// strands in all across `barcodes` barcodes (the single-end writer reads the 5' Distance at Both Ends). The distance of
     /// the other end is not read and is not refused. The lines are counted without clamping and are `Int.max` when the count
-    /// overflows, so a typed distance of `Int.max` is refused in words (DEMUX-ONEEND-INTMAX-CRASH).
-    func requireOneEndSearchLinesWithinCap(config: DemultiplexConfig, barcodes: Int, strands: Int) throws {
-        let fromThreePrime = config.barcodeLocation == .threePrime
-        let distance = fromThreePrime ? config.maxDistanceFrom3Prime : config.maxDistanceFrom5Prime
+    /// overflows, so a typed distance of `Int.max` is refused in words (DEMUX-ONEEND-INTMAX-CRASH). `fivePrimeDistance`, when
+    /// given, is the 5' distance the writer reads in place of the typed one, a PacBio single-end kit's window
+    /// (``pacBioSingleEndWindow(_:searchReverseComplement:typed:lines:)``), so the cap counts the lines that are written.
+    func requireOneEndSearchLinesWithinCap(
+        config: DemultiplexConfig, barcodes: Int, strands: Int, fivePrimeDistance: Int? = nil
+    ) throws {
+        let fromThreePrime = fivePrimeDistance == nil && config.barcodeLocation == .threePrime
+        let distance = fivePrimeDistance ?? (fromThreePrime ? config.maxDistanceFrom3Prime : config.maxDistanceFrom5Prime)
         let (cells, cellsOverflowed) = max(0, distance).addingReportingOverflow(1)
         let (product, productOverflowed) = cells.multipliedReportingOverflow(by: strands)
         let lines = (cellsOverflowed || productOverflowed) ? Int.max : product

@@ -1304,6 +1304,13 @@ extension DemultiplexingPipeline {
             guard !lines.isEmpty else {
                 throw DemultiplexError.combinatorialRequiresSampleAssignments
             }
+            // A PacBio single-end kit searches the sheet's barcodes as its kit run does, each within its 5' window on either
+            // strand (HIFI-PACBIO-SINGLE-END-ANYWHERE, ruling HIFI-R item 2).
+            if let window = Self.pacBioSingleEndWindow(
+                config.barcodeKit, searchReverseComplement: useRevcomp, typed: config.maxDistanceFrom5Prime, lines: entries.count
+            ) {
+                return try writePacBioSingleEndLines(entries, window: window, config: config, to: adapterFASTA)
+            }
             // A kit read on one strand searches the sheet's barcodes as its kit run does, anchored at the run's location
             // and distances, and never as `X...rc(X)`, which places only reads that also carry the barcode's reverse
             // complement (DEMUX-ASSIGNMENTS-LINKED-LATENT, ruling BIO-a L3).
@@ -1443,6 +1450,13 @@ extension DemultiplexingPipeline {
             if config.barcodeKit.platform.readsCanBeReverseComplemented {
                 let ctx = config.demuxAdapterContext
                 let useRevcomp = config.searchReverseComplement
+                let barcodes = config.barcodeKit.barcodes
+                if let window = Self.pacBioSingleEndWindow(
+                    config.barcodeKit, searchReverseComplement: useRevcomp, typed: config.maxDistanceFrom5Prime, lines: barcodes.count
+                ) {
+                    let entries = barcodes.map { (name: $0.id, sequence: ctx.fivePrimeSpec(barcodeSequence: $0.i7Sequence)) }
+                    return try writePacBioSingleEndLines(entries, window: window, config: config, to: adapterFASTA)
+                }
                 var lines: [String] = []
                 for barcode in config.barcodeKit.barcodes {
                     let spec = useRevcomp
@@ -1636,6 +1650,23 @@ extension DemultiplexingPipeline {
 
         let content = lines.joined(separator: "\n") + "\n"
         try content.write(to: outputURL, atomically: true, encoding: .utf8)
+    }
+
+    /// Writes `^N{k}X` for each entry and k = 0 to `window` under `-g`, after the line cap counts them, for a PacBio
+    /// single-end kit searched on both strands (``pacBioSingleEndWindow(_:searchReverseComplement:typed:lines:)``).
+    /// `--revcomp` and `--times 2` stay, so a barcode is found within the window of either read end.
+    private func writePacBioSingleEndLines(
+        _ entries: [(name: String, sequence: String)], window: Int, config: DemultiplexConfig, to adapterFASTA: URL
+    ) throws -> AdapterConfiguration {
+        try requireOneEndSearchLinesWithinCap(
+            config: config, barcodes: entries.count, strands: entries.count, fivePrimeDistance: window
+        )
+        try writeSingleEndAdapterFASTA(
+            entries: entries, location: .fivePrime, maxDistanceFrom5Prime: window,
+            maxDistanceFrom3Prime: config.maxDistanceFrom3Prime, to: adapterFASTA
+        )
+        try validateAdapterFASTA(at: adapterFASTA, kitName: config.barcodeKit.displayName)
+        return AdapterConfiguration(adapterFASTA: adapterFASTA, adapterFlag: "-g")
     }
 
     /// The lines of a custom dual-index definition at Both Ends with no sample sheet: `^N{a}i7...i5N{b}$` for the strand

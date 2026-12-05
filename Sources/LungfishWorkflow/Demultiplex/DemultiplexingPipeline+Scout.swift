@@ -160,6 +160,18 @@ extension DemultiplexingPipeline {
                     }
                 }
             }
+        } else if let window = Self.pacBioSingleEndWindow(
+            kit, searchReverseComplement: useRevcomp, typed: 0, lines: kit.barcodes.count
+        ) {
+            // A PacBio single-end kit searches as its run does, each barcode within its 5' window on either strand, so
+            // Detect counts the reads the run splits (HIFI-PACBIO-SINGLE-END-ANYWHERE, ruling HIFI-R item 3).
+            for barcode in kit.barcodes {
+                let fivePrime = ctx.fivePrimeSpec(barcodeSequence: barcode.i7Sequence).uppercased()
+                for offset in Self.offsets(upTo: window) {
+                    lines.append(">\(barcode.id)")
+                    lines.append("^" + (offset > 0 ? "N{\(offset)}" : "") + fivePrime)
+                }
+            }
         } else {
             // Single-end and symmetric kits. A long-read kit searches its 5' construct with --revcomp. A short-read kit
             // searches as its run does, the barcode anchored at the read's 5' end (`writeSingleEndAdapterFASTA`, `.bothEnds`
