@@ -49,6 +49,7 @@ final class OperationsPanelProjectSwitchTests: XCTestCase {
         await window.mainSplitViewController?.externalDocumentLoadTask?.value
         let panelA = app.operationsPanel(for: window, keyWindow: nil)
         panelA.showWindow(nil)
+        let frameA = panelA.window?.frame
         defer { panelA.close() }
         XCTAssertEqual(panelA.scope.projectURL?.path, OperationsPanelScope(projectURL: urlA).projectURL?.path)
 
@@ -62,6 +63,7 @@ final class OperationsPanelProjectSwitchTests: XCTestCase {
                        "The window's panel lists B, the project the window now shows")
         XCTAssertFalse(panelA.window?.isVisible ?? false, "A's panel closes")
         XCTAssertTrue(panel?.window?.isVisible ?? false, "A's panel was shown, so B's panel shows")
+        XCTAssertEqual(panel?.window?.frame, frameA, "B's panel takes A's panel's place")
         panel?.close()
     }
 }
