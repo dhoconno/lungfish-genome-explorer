@@ -23,10 +23,17 @@ final class MSAViewerChromeRoutingTests: XCTestCase {
             XCTAssertTrue(drawer.isHidden)
             viewer.toggleAnnotationDrawer()
             XCTAssertEqual(viewer.isAnnotationDrawerOpen, wasOpen)
+            viewer.clearSurfaceForNewContent()
+            viewer.revealAnnotationDrawerUnlessNativeBundleInstalled()
+            XCTAssertFalse(drawer.isHidden, "leaving the alignment for a bundle left the drawer hidden")
+            XCTAssertEqual(viewer.isAnnotationDrawerOpen, wasOpen, "leaving the alignment for a bundle changed the drawer from what it was before")
 
             viewer.clearViewport()
             XCTAssertFalse(drawer.isHidden)
-            XCTAssertEqual(viewer.isAnnotationDrawerOpen, wasOpen)
+            XCTAssertFalse(viewer.isAnnotationDrawerOpen, "a clear to an empty viewer closes the drawer (ANNOTATION-DRAWER-STAYS-AFTER-FOLDER-CLEAR)")
+            viewer.toggleAnnotationDrawer()
+            XCTAssertTrue(viewer.isAnnotationDrawerOpen)
+            XCTAssertFalse(drawer.isHidden, "Show Drawer after the alignment opened a hidden drawer")
         }
     }
 
