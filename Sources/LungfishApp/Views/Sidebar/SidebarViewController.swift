@@ -936,7 +936,7 @@ public class SidebarViewController: NSViewController {
     private func presentProjectFolderUnavailable(reason: String, workflowName: String) {
         let warning = ProjectWriteGatePresenter.Warning(
             title: "LGE cannot change this project now.",
-            message: "\(reason) Use Retry or Locate… in the sidebar, then try \(workflowName) again."
+            message: "\(reason) Use Retry or Locate… in the sidebar, then try again."
         )
         let window = view.window ?? NSApp.keyWindow
         guard ProjectWriteGatePresenter.presentationMode(hasPresentationWindow: window != nil) == .sheet, let window else {
