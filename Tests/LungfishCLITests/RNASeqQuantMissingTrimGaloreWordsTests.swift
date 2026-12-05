@@ -45,4 +45,23 @@ final class RNASeqQuantMissingTrimGaloreWordsTests: XCTestCase {
         XCTAssertEqual(
             words, "Error: Trim Galore is not installed. Install the Third-Party Tools pack on the Packs tab of Plugin Manager.\n")
     }
+
+    /// RNASEQ-SALMON-VERSION-UNKNOWN-EXIT, Trim Galore's half. A trim_galore environment with no conda-meta is a broken
+    /// install of the Third-Party Tools pack, so quant exits 126 as a missing tool does. It exited 3.
+    func testAQuantWithTrimOnATrimGaloreWithNoReadableVersionExitsAsAMissingTool() async throws {
+        let (storage, set) = try await RNASeqIndexPlanCommandTests.builtSet(in: root)
+        let id = try ReferenceSetManifest.load(from: set).id
+        try RNASeqIndexFailedBuildExitTests.installSalmon(under: storage, script: "#!/bin/sh\nexit 0\n")
+        try RNASeqQuantExitCodeTests.publishIndex(setID: id, storage: storage)
+        try SIGTERMPinSupport.writeExecutable(
+            "#!/bin/sh\nexit 0\n", at: storage.appendingPathComponent("conda/envs/trim_galore/bin/trim_galore"))
+
+        let (words, thrown) = try await RNASeqQuantExitCodeTests.runQuant(
+            root.appendingPathComponent("sample.lungfishfastq", isDirectory: true),
+            project: root.appendingPathComponent("project.lungfish", isDirectory: true), set: id, storage: storage,
+            extra: ["--trim"])
+        XCTAssertEqual(thrown as? ExitCode, CLIExitCode.dependency.exitCode, "ended with \(String(describing: thrown))\n\(words)")
+        XCTAssertTrue(words.hasPrefix("Error: Lungfish could not read the version of trim_galore from its environment at "), words)
+        XCTAssertTrue(words.hasSuffix("Install the Third-Party Tools pack again, on the Packs tab of Plugin Manager.\n"), words)
+    }
 }
