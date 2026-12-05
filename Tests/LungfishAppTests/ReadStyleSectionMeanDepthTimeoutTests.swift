@@ -58,13 +58,14 @@ final class ReadStyleSectionMeanDepthTimeoutTests: XCTestCase {
         return ReferenceBundle(url: bundleURL, manifest: manifest)
     }
 
-    /// The Inspector's measurement runs a stand-in samtools from a home of its own, with the section's timeout set to 1 s.
+    /// The Inspector's measurement runs a stand-in samtools from a home of its own, with the section's timeout set to
+    /// `timeout`, 1 s unless the test names another.
     /// The stand-in is the section's own measurement, `AlignmentMeanDepth.measure` within `meanDepthTimeout`, with a
     /// runner that finds the stand-in, since an App file may not name the runner (native-tool-runner-in-app ratchet).
-    private func useStandInSamtools(script: String) throws {
+    private func useStandInSamtools(script: String, timeout: TimeInterval = 1) throws {
         let home = try ManagedSamtoolsHome.makeStub(rootURL: tempDir, namePrefix: "home", script: script)
         let runner = NativeToolRunner(toolsDirectory: nil, homeDirectory: home.homeURL)
-        ReadStyleSectionViewModel.meanDepthTimeout = 1
+        ReadStyleSectionViewModel.meanDepthTimeout = timeout
         ReadStyleSectionViewModel.meanDepthMeasure = { url, chromosome in
             let timeout = await MainActor.run { ReadStyleSectionViewModel.meanDepthTimeout }
             return await AlignmentMeanDepth.measure(alignmentURL: url, chromosome: chromosome, runner: runner, timeout: timeout)
@@ -92,7 +93,7 @@ final class ReadStyleSectionMeanDepthTimeoutTests: XCTestCase {
 
     /// A samtools that fails before the time is up still reads as a failure, not as a timeout.
     func testASamtoolsThatFailsAtOnceStillSaysFailed() async throws {
-        try useStandInSamtools(script: "#!/bin/sh\nexit 1\n")
+        try useStandInSamtools(script: "#!/bin/sh\nexit 1\n", timeout: 60)
         let model = ReadStyleSectionViewModel()
         model.loadStatistics(from: try makeBundle())
 
