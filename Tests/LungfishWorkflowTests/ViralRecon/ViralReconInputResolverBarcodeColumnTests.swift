@@ -72,6 +72,19 @@ final class ViralReconInputResolverBarcodeColumnTests: XCTestCase {
         }
     }
 
+    // An Illumina run names no barcode folder, so its bundle's barcode rows are neither read nor refused.
+    func testAnIlluminaBundleWhoseRowsGiveTwoBarcodesIsNotRefused() throws {
+        let bundle = try ViralReconWorkflowTestFixtures.writeFastqBundle(
+            named: "Pooled",
+            in: temp,
+            fastqText: "@read1\nACGT\n+\n!!!!\n",
+            metadataCSV: "sample,barcode\nS1,barcode07\nS1,barcode08",
+            sidecarJSON: #"{"sequencingPlatform":"illumina"}"#
+        )
+
+        XCTAssertNoThrow(try ViralReconInputResolver.resolveInputs(from: [bundle]))
+    }
+
     // The key-value form was read before the fix and is read the same way.
     func testTheKeyValueFormIsUnchanged() throws {
         let bundle = try nanoporeBundle(named: "Patient", metadataCSV: "key,value\nsample_name,S1\nbarcode,barcode09")
