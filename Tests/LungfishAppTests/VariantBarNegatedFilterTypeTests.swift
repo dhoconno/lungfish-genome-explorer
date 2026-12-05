@@ -66,6 +66,20 @@ final class VariantBarNegatedFilterTypeTests: XCTestCase {
         }
     }
 
+    /// Review VARBAR SF1. The refusal covers the route with no `;` too, where such a clause became an INFO filter on a key no
+    /// variant holds.
+    func testAQualityOrSampleCountClauseTheBarCannotApplyWithNoSemicolonAddsNoFilter() {
+        for text in ["qual!=30", "quality~30", "sc!=2", "samples^=2", "samplecount!~2"] {
+            let query = parsed(text)
+            XCTAssertNil(query.minQuality, text)
+            XCTAssertNil(query.maxQuality, text)
+            XCTAssertNil(query.minSampleCount, text)
+            XCTAssertNil(query.maxSampleCount, text)
+            XCTAssertEqual(query.infoFilters.count, 0, "\(text) must not become an INFO filter")
+            XCTAssertTrue(summary(of: text).contains("Rule not applied (\(text). Write "), text)
+        }
+    }
+
     // MARK: - Every other operator on FILTER and type
 
     func testEveryOperatorButEqualsOnFilterOrTypeAddsNoFilterInBothRoutes() {
