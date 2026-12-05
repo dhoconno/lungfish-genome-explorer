@@ -156,4 +156,24 @@ final class MappingRowReadGroupOwnershipTests: XCTestCase {
         try manifest.save(to: bundleURL)
         return ReferenceBundle(url: bundleURL, manifest: manifest)
     }
+
+    func testAllAlignmentsCarriesTheBlocksReadGroups() throws {
+        let inspector = InspectorViewController()
+        _ = inspector.view
+        let block = inspector.readStyleSectionViewModel
+        var payloads: [[AnyHashable: Any]] = []
+        inspector.updateMappingAlignmentSection(from: try makeReferenceBundle()) { payloads.append($0) }
+        block.configureVisibleAlignmentTracks([
+            AlignmentFilterTrackOption(id: "t1", name: "Sample A"),
+            AlignmentFilterTrackOption(id: "t2", name: "Sample B"),
+        ])
+        block.selectedReadGroups = ["RG-A"]
+        block.personChangedReadGroups()
+        block.focusedRowTrackID = "t2"
+        block.visibleAlignmentPickerSelection = ReadStyleSectionViewModel.allAlignmentsSelectionID
+        XCTAssertEqual(
+            payloads.last?[NotificationUserInfoKey.selectedReadGroups] as? Set<String>, ["RG-A"],
+            "All Alignments cleared the viewer's groups while the list still shows a group unchecked"
+        )
+    }
 }
