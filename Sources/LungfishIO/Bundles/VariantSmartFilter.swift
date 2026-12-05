@@ -183,7 +183,7 @@ public struct VariantSmartFilter: Equatable, Sendable {
         return tokens
     }
 
-    private static let operatorCharacters: Set<Character> = ["=", "<", ">", "!"]
+    private static let operatorCharacters: Set<Character> = ["=", "<", ">", "!", "~", "^", "$"]
 
     /// The keys the filter bar reads with no VCF header to look at, in lower case. They are the bar's type, FILTER, QUAL and
     /// sample count keys, and the INFO keys the app names itself (DP and MQ, the Query Builder's call quality fields, and the
