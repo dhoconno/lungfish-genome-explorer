@@ -51,7 +51,7 @@ final class CopyProteinExtractionTests: XCTestCase {
     func testCopyProteinOfACDSWhosePartsGoBackIgnoresFlanks() throws {
         let cds = try readCDS("join(25..36,1..9)")
         let noFlanks = try copyProtein(cds, flank5: 0, concatenate: true)
-        XCTAssertFalse(noFlanks.split(separator: "\n").dropFirst().joined().isEmpty)
+        XCTAssertEqual(noFlanks.split(separator: "\n").dropFirst().joined(), "IALTTDP")
         XCTAssertEqual(try copyProtein(cds, flank5: 5, concatenate: true), noFlanks)
     }
 
