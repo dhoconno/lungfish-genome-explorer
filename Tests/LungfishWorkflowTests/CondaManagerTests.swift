@@ -638,9 +638,12 @@ final class CondaManagerTests: XCTestCase {
             try CondaRootMutationLock.withExclusiveLock(root: root, waitMessageWriter: { _ in })
         ) { error in
             // The words name the root, since a shared `LUNGFISH_CONDA_ROOT` is no longer the account's own folder.
+            // They fit a run that prepares a tool as well as an install (CONDA-ROOT-READONLY-RUN-WORDS).
             XCTAssertEqual(
                 error.localizedDescription,
-                "conda root \(root.standardizedFileURL.path) is read-only; reinstall as the admin user"
+                "Lungfish cannot write to the tool folder \(root.standardizedFileURL.path), so it cannot install or "
+                    + "prepare a tool there. Ask the admin user to install the tool, or choose a storage folder you "
+                    + "can write to in Settings."
             )
         }
     }
@@ -661,7 +664,9 @@ final class CondaManagerTests: XCTestCase {
         } catch {
             XCTAssertEqual(
                 error.localizedDescription,
-                "conda root \(root.standardizedFileURL.path) is read-only; reinstall as the admin user"
+                "Lungfish cannot write to the tool folder \(root.standardizedFileURL.path), so it cannot install or "
+                    + "prepare a tool there. Ask the admin user to install the tool, or choose a storage folder you "
+                    + "can write to in Settings."
             )
         }
     }
