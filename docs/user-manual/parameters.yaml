@@ -4790,7 +4790,7 @@ operations:
     entry_points:
       - "Right-click a taxon in the taxonomy viewport > Extract Reads..."
       - "Taxonomy viewport action bar > Extract FASTQ"
-      - "CLI: lungfish-cli extract reads --by-classifier --tool kraken2 --result <run-dir> --taxon <taxid> --source <fastq> --output <fastq>"
+      - "CLI: lungfish-cli extract reads --by-classifier --tool kraken2 --result <run-dir> --taxon <taxid> --output <fastq>"
       - "CLI (older form): lungfish-cli conda extract --kraken-output <kraken> --source <fastq> --output <fastq> --taxid <taxid>"
     gating: []
     sources:
