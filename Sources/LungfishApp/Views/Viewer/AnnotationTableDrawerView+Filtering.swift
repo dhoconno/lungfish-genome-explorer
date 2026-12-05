@@ -1504,21 +1504,28 @@ extension AnnotationTableDrawerView {
             "chr:", "chrom:", "pos:", "range:",
             "type:", "type=", "variant_type:", "variant_type=",
             "genes=", "genes:", "genelist=", "genelist:", "gene_list=", "gene_list:",
-            "filter=", "filter:"
+            "filter=", "filter:",
+            "text:", "name:", "id:", "region:", "qual:", "quality:", "sc:", "chromosome:"
         ]
+        let infoKeys = Set(infoColumnKeys.map { $0.key.lowercased() })
+        // A clause with no operator that opens with a `key:` of `knownClausePrefixes` or of an INFO key of the file's header
+        // is that key with `=`, as the manual says, since the bar's operators hold no `:` (VARIANT-BAR-COLON-AFTER-SEMICOLON,
+        // VARIANT-BAR-COLON-ANY-KEY). A space on either side of the `:` belongs to the clause. A colon in a name or a locus,
+        // such as `chr7:55249071`, keeps its name search.
+        let colonKeys = Set(knownClausePrefixes.filter { $0.hasSuffix(":") }.map { String($0.dropLast()) }).union(infoKeys)
+        func colonClause(_ text: String) -> ParsedSearchClause? {
+            guard let colon = text.firstIndex(of: ":") else { return nil }
+            let key = text[..<colon].trimmingCharacters(in: .whitespaces)
+            guard colonKeys.contains(key.lowercased()) else { return nil }
+            return ParsedSearchClause(key: key, op: "=", value: text[text.index(after: colon)...].trimmingCharacters(in: .whitespaces))
+        }
         if text.contains(";") {
             var query = VariantFilterQuery()
             var nameTokens: [String] = []
             var smartClauses: [String] = []
             for var clause in parseSearchClauses(text) {
-                // A clause with no operator that opens with a `key:` prefix the bar reads is that key with `=`, as with no
-                // `;`, since the `;` operators hold no `:` (VARIANT-BAR-COLON-AFTER-SEMICOLON).
-                // A space on either side of the `:` belongs to the clause.
-                if clause.key == nil, let colon = clause.value.firstIndex(of: ":"),
-                   case let key = clause.value[..<colon].trimmingCharacters(in: .whitespaces),
-                   knownClausePrefixes.contains(key.lowercased() + ":") {
-                    let value = clause.value[clause.value.index(after: colon)...].trimmingCharacters(in: .whitespaces)
-                    clause = ParsedSearchClause(key: key, op: "=", value: value)
+                if clause.key == nil, let rewritten = colonClause(clause.value) {
+                    clause = rewritten
                 }
                 let rawClause = {
                     if let key = clause.key {
@@ -1651,11 +1658,15 @@ extension AnnotationTableDrawerView {
         var query = VariantFilterQuery()
         var nameTokens: [String] = []
 
-        let tokens = VariantSmartFilter.tokens(of: text, keys: Set(infoColumnKeys.map { $0.key.lowercased() }))
+        let tokens = VariantSmartFilter.tokens(of: text, keys: infoKeys)
 
         var idx = 0
         while idx < tokens.count {
-            let token = tokens[idx]
+            var token = tokens[idx]
+            if parseSearchClauses(token).first?.op == "", let rewritten = colonClause(token), let key = rewritten.key,
+               !rewritten.value.isEmpty {
+                token = "\(key)=\(rewritten.value)"
+            }
             if let value = token.value(after: "chr:") ?? token.value(after: "chrom:") ?? token.value(after: "chr=")
                 ?? token.value(after: "chrom=") ?? token.value(after: "chromosome=") {
                 if let region = query.region {
