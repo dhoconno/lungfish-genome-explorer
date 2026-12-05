@@ -354,6 +354,7 @@ public enum RNASeqExportTemplates {
           } else {
             # sva: surrogate variables with the design as the full model and the batch as the null model.
             norm <- counts(estimateSizeFactors(with_treatment(DESeqDataSetFromMatrix(counts, coldata, ~ 1)), controlGenes = which(host)), normalized = TRUE)
+            norm <- norm[host, , drop = FALSE]   # host rows only, as edger-limma-dream.R takes them, so not-host rows make no surrogate variable
             norm <- norm[rowMeans(norm) > 1, , drop = FALSE]
             mod  <- with_treatment(model.matrix(as.formula(paste("~", paste(c(batch_column, design_terms), collapse = " + "))), coldata))
             mod0 <- with_treatment(model.matrix(as.formula(paste("~", batch_column)), coldata))
