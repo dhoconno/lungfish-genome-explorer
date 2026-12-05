@@ -215,4 +215,81 @@ final class AffectedResultsAFF5Tests: XCTestCase {
         record.steps = []
         XCTAssertFalse(shown(record, in: root).contains(metadataRowID), "no import")
     }
+
+    // MARK: - VARIANTS-DELETE-STALE-COUNT (ruling AFF9)
+
+    /// From 073615a3b (8614) `lungfish-cli variants delete` left a track's manifest `variant_count` as it was, while the app's
+    /// delete recounted it (review VDCNT), until 96fe4f04e. The kind is named where the stored count differs from a recount
+    /// of the track's database, opened read only (ruling AFF9 item 4).
+    private let staleCountRowID = "VARIANTS-DELETE-STALE-COUNT"
+
+    /// A reference bundle with one variant track whose manifest says `stored` over a database of `rows` variants.
+    private func variantBundle(_ name: String, stored: Int?, rows: Int) throws -> URL {
+        let bundle = root.appendingPathComponent("\(name).lungfishref", isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: bundle.appendingPathComponent("variants", isDirectory: true), withIntermediateDirectories: true
+        )
+        var db: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(bundle.appendingPathComponent("variants/calls.db").path, &db), SQLITE_OK)
+        let inserts = (0..<rows).map { "INSERT INTO variants (chromosome, position) VALUES ('chr1', \($0 * 10 + 1));" }
+        let sql = "CREATE TABLE variants (id INTEGER PRIMARY KEY, chromosome TEXT, position INTEGER);" + inserts.joined()
+        XCTAssertEqual(sqlite3_exec(db, sql, nil, nil, nil), SQLITE_OK)
+        sqlite3_close(db)
+        let track = VariantTrackInfo(
+            id: "calls", name: "calls", path: "variants/calls.vcf.gz", indexPath: "variants/calls.vcf.gz.tbi",
+            databasePath: "variants/calls.db", variantCount: stored
+        )
+        try BundleManifest(
+            name: name, identifier: "org.lungfish.test.\(name)",
+            source: SourceInfo(organism: "Test organism", assembly: "Test assembly"), variants: [track], recordStore: nil
+        ).save(to: bundle)
+        return bundle
+    }
+
+    /// The record a 2026.11.23 `lungfish-cli variants delete` wrote at the bundle's root in place of the standing one, with
+    /// one step of the command line (`v2026.11.23:Sources/LungfishWorkflow/Variants/VariantDeletionMutationService.swift`).
+    private func cliDelete(app: String = "Lungfish 2026.11.23 (15288)") -> ProvenanceEnvelope {
+        let argv = ["lungfish-cli", "variants", "delete", "/p/B.lungfishref", "--variant-ids", "calls:9"]
+        var envelope = ProvenanceEnvelope.fixture()
+        envelope.workflowName = "Variant deletion"
+        envelope.runtimeIdentity = ProvenanceRuntimeIdentity(appVersion: app)
+        envelope.argv = argv
+        envelope.steps = [ProvenanceStep(
+            toolName: "lungfish-cli", toolVersion: "2026.11.23", argv: argv, inputs: [], outputs: [], exitStatus: 0,
+            wallTimeSeconds: 1, stderr: nil, startedAt: Date(timeIntervalSince1970: 0), completedAt: Date(timeIntervalSince1970: 1)
+        )]
+        return envelope
+    }
+
+    func testTheStaleCountRowNamesItsKindBuildsFixAndWords() throws {
+        let row = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == staleCountRowID }, staleCountRowID)
+        let stale = try kind("variantDeletionStaleCount")
+        XCTAssertEqual(row.kinds, [stale])
+        XCTAssertTrue(AffectedResults.referenceBundleKinds.contains(stale), "a reference bundle names it")
+        XCTAssertEqual(row.firstBuild, 8614, "073615a3b added variants delete")
+        XCTAssertEqual(row.lastBuild, 15288, "Preview 2026.11.23 lacks 96fe4f04e")
+        XCTAssertEqual(row.fixCommit, "96fe4f04e")
+        XCTAssertEqual(row.sentence, "The variant count stored with this bundle is not the number of variants it holds, because an "
+            + "earlier version kept the old count after a deletion with lungfish-cli, so the count shown here and by lungfish-cli "
+            + "bundle info is wrong.")
+        XCTAssertEqual(row.whatToDo, "Use the count the Variants tab shows, which counts the variants the bundle holds.")
+        let ids = AffectedResults.rows.map(\.backlogID)
+        XCTAssertEqual(ids.firstIndex(of: staleCountRowID), ids.firstIndex(of: metadataRowID).map { $0 + 1 }, "after the metadata row")
+    }
+
+    func testABundleWhoseCountADeleteLeftShowsTheRowAndOneThatAgreesNone() throws {
+        let stale = try kind("variantDeletionStaleCount")
+        let nine = try variantBundle("nine", stored: 9, rows: 8)
+        XCTAssertTrue(AffectedResults.narrowerKinds(of: cliDelete(), beside: stale, recordFolder: nine).contains(stale))
+        XCTAssertEqual(AffectedResults.rows(for: cliDelete(), kind: stale, recordFolder: nine).map(\.backlogID), [staleCountRowID])
+        XCTAssertTrue(shown(gff3Import(), in: nine).contains(staleCountRowID), "beside a GFF3 import's rows")
+        let emptied = try variantBundle("emptied", stored: 9, rows: 0)
+        XCTAssertTrue(AffectedResults.narrowerKinds(of: cliDelete(), beside: stale, recordFolder: emptied).contains(stale), "Delete All")
+        let eight = try variantBundle("eight", stored: 8, rows: 8)
+        XCTAssertEqual(AffectedResults.narrowerKinds(of: cliDelete(), beside: stale, recordFolder: eight), [], "counts agree")
+        XCTAssertFalse(shown(gff3Import(), in: eight).contains(staleCountRowID))
+        let none = try variantBundle("no-count", stored: nil, rows: 8)
+        XCTAssertFalse(shown(gff3Import(), in: none).contains(staleCountRowID), "no stored count")
+        XCTAssertFalse(shown(gff3Import(app: "Lungfish 2026.11.24 (17200)"), in: nine).contains(staleCountRowID), "a fixed build")
+    }
 }

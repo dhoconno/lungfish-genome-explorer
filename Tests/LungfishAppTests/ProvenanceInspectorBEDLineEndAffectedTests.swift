@@ -149,4 +149,69 @@ final class ProvenanceInspectorBEDLineEndAffectedTests: XCTestCase {
         joined.steps = [metadataImport(app: "Lungfish 2026.11.23 (15288)")]
         XCTAssertNil(kind(.fastqBundle, plain, joined), "not a reference bundle")
     }
+
+    // MARK: - VARIANTS-DELETE-STALE-COUNT (ruling AFF9)
+
+    private let staleCountRowID = "VARIANTS-DELETE-STALE-COUNT"
+
+    /// A reference bundle with one variant track whose manifest says `stored` over a database of `rows` variants, the bundle
+    /// a 2026.11.23 `lungfish-cli variants delete` left (review VDCNT, "1 track (9 variants)" over 8).
+    private func variantBundle(_ name: String, stored: Int, rows: Int) throws -> URL {
+        let bundle = root.appendingPathComponent("\(name).lungfishref", isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: bundle.appendingPathComponent("variants", isDirectory: true), withIntermediateDirectories: true
+        )
+        var db: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(bundle.appendingPathComponent("variants/calls.db").path, &db), SQLITE_OK)
+        let inserts = (0..<rows).map { "INSERT INTO variants (chromosome, position) VALUES ('chr1', \($0 * 10 + 1));" }
+        let sql = "CREATE TABLE variants (id INTEGER PRIMARY KEY, chromosome TEXT, position INTEGER);" + inserts.joined()
+        XCTAssertEqual(sqlite3_exec(db, sql, nil, nil, nil), SQLITE_OK)
+        sqlite3_close(db)
+        let track = VariantTrackInfo(
+            id: "calls", name: "calls", path: "variants/calls.vcf.gz", indexPath: "variants/calls.vcf.gz.tbi",
+            databasePath: "variants/calls.db", variantCount: stored
+        )
+        try BundleManifest(
+            name: name, identifier: "org.lungfish.test.\(name)",
+            source: SourceInfo(organism: "Test organism", assembly: "Test assembly"), variants: [track], recordStore: nil
+        ).save(to: bundle)
+        return bundle
+    }
+
+    /// The record the 2026.11.23 delete wrote at the bundle's root, with one step of the command line.
+    private func cliDelete(app: String = "Lungfish 2026.11.23 (15288)") -> ProvenanceEnvelope {
+        var envelope = record("Variant deletion", app: app, input: "/p/B.lungfishref/manifest.json")
+        envelope.argv = ["lungfish-cli", "variants", "delete", "/p/B.lungfishref", "--variant-ids", "calls:9"]
+        envelope.steps = [ProvenanceStep(
+            toolName: "lungfish-cli", toolVersion: "2026.11.23", argv: envelope.argv, inputs: [], outputs: [], exitStatus: 0,
+            wallTimeSeconds: 1, stderr: nil, startedAt: Date(timeIntervalSince1970: 0), completedAt: Date(timeIntervalSince1970: 1)
+        )]
+        return envelope
+    }
+
+    func testABundleWhoseCLIDeleteLeftItsCountShowsTheStaleCountRow() throws {
+        let nine = try variantBundle("nine", stored: 9, rows: 8)
+        XCTAssertEqual(kind(.referenceBundle, nine, cliDelete())?.rawValue, "variantDeletionStaleCount")
+        XCTAssertEqual(shown(nine, cliDelete()), [staleCountRowID])
+        XCTAssertEqual(shown(nine, cliDelete(app: "Lungfish 2026.11.21 (15190)")), [staleCountRowID], "Stable 2026.11.21")
+        let crlf = try bundle("crlf", source: "/data/sites.bed", strand: "+' || char(13) || char(10) || 'chr1")
+        let both = try variantBundle("both", stored: 9, rows: 8)
+        try FileManager.default.copyItem(at: crlf.appendingPathComponent("annotations"), to: both.appendingPathComponent("annotations"))
+        var manifest = try BundleManifest.load(from: both)
+        manifest = BundleManifest(
+            name: manifest.name, identifier: manifest.identifier, source: manifest.source,
+            annotations: try BundleManifest.load(from: crlf).annotations, variants: manifest.variants, recordStore: nil
+        )
+        try manifest.save(to: both)
+        XCTAssertEqual(shown(both, cliDelete()), [rowID, staleCountRowID], "both rows, in table order")
+    }
+
+    func testABundleWhoseCountAgreesOrAFixedBuildShowsNoStaleCountRow() throws {
+        let eight = try variantBundle("eight", stored: 8, rows: 8)
+        XCTAssertNil(kind(.referenceBundle, eight, cliDelete()), "counts agree")
+        let nine = try variantBundle("nine", stored: 9, rows: 8)
+        XCTAssertEqual(shown(nine, cliDelete(app: "Lungfish 2026.11.24 (17200)")), [], "a build with the fix")
+        XCTAssertNil(kind(.referenceBundle, nine, nil), "no record")
+        XCTAssertNotEqual(kind(.fastqBundle, nine, cliDelete())?.rawValue, "variantDeletionStaleCount", "not a reference bundle")
+    }
 }

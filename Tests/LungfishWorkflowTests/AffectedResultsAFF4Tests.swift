@@ -187,6 +187,64 @@ final class AffectedResultsAFF4Tests: RNASeqExportTestCase {
         XCTAssertEqual(shown(before), [])
     }
 
+    // MARK: - RNASEQ-EXPORT-REPEATED-COLUMNS-UNCOMPARED-LEVEL (ruling AFF9)
+
+    /// Ruling AFF9 Q3. The scripts let every column into the estimate of the noise, so an animal that gives two or more columns
+    /// to a level no contrast compares makes the gene lists hold false genes, which rows A and D, reading compared levels only,
+    /// never showed (lane RREP's 87f791ec3). The kind is named only where neither row A nor row D is.
+    private let otherLevelRow = "RNASEQ-EXPORT-REPEATED-COLUMNS-UNCOMPARED-LEVEL"
+
+    /// ctl A1 to A4, trt A5 to A8, and four columns of O3 in `oth`, which `cond:trt:ctl` does not compare (ruling AFF9 Q3).
+    private let otherLevelSheet: [[String]] = [["sample_id", "animal", "cond"]]
+        + (1...8).map { ["s\($0)", "A\($0)", $0 <= 4 ? "ctl" : "trt"] } + (9...12).map { ["s\($0)", "O3", "oth"] }
+
+    func testTheUncomparedLevelRowNamesItsKindBuildsFixAndWords() throws {
+        let row = try row(otherLevelRow)
+        XCTAssertEqual(row.kinds, [try kind("rnaSeqExportAnimalTwiceOtherLevel")])
+        XCTAssertEqual(row.firstBuild, 13317, "224e7e981 wrote the animal into samples.tsv with no repeat rule")
+        XCTAssertEqual(row.lastBuild, 15288, "Preview 2026.11.23 lacks 87f791ec3")
+        XCTAssertEqual(row.fixCommit, "87f791ec3")
+        XCTAssertEqual(row.sentence, "An animal gives two or more columns to a level that no comparison of this export names, and "
+            + "the version that wrote these R scripts let those columns into its estimate of the noise, so the gene lists they make "
+            + "can hold many false genes.")
+        XCTAssertEqual(row.whatToDo, "Use a result with one column of each animal in each level of the factor you compare, such as "
+            + "one tissue or time point, then export again with this version and run the new scripts.")
+        let ids = AffectedResults.rows.map(\.backlogID)
+        XCTAssertEqual(ids.firstIndex(of: otherLevelRow), ids.firstIndex(of: bulkRow).map { $0 + 1 }, "right after row D")
+    }
+
+    func testFourColumnsOfOneAnimalInAnUncomparedLevelShowTheRowAndNotRowD() throws {
+        let made = try exportFolder("other-level", design: ["cond"], contrasts: ["cond:trt:ctl"], sheet: otherLevelSheet)
+        let kinds = AffectedResults.narrowerKindsOfAnRNASeqExport(made.envelope, recordFolder: made.folder)
+        XCTAssertTrue(kinds.contains(try kind("rnaSeqExportAnimalTwiceOtherLevel")), "\(kinds)")
+        XCTAssertFalse(kinds.contains(.rnaSeqBulkExportAnimalTwice))
+        XCTAssertEqual(shown(made), [otherLevelRow])
+        let inDesign = try exportFolder("other-level-animal", design: ["animal", "cond"], contrasts: ["cond:trt:ctl"],
+                                        sheet: otherLevelSheet)
+        XCTAssertEqual(AffectedResults.narrowerKindsOfAnRNASeqExport(inDesign.envelope, recordFolder: inDesign.folder), [],
+                       "animal in the design holds neither kind")
+        let pseudobulk = try exportFolder("other-level-pb", design: ["cond"], contrasts: ["cond:trt:ctl"], minimumAnimals: 3,
+                                          sheet: otherLevelSheet)
+        XCTAssertEqual(shown(pseudobulk), [otherLevelRow], "a pseudobulk record")
+        let later = try exportFolder("other-level-later", app: "Lungfish 2026.11.24 (15400)", design: ["cond"],
+                                     contrasts: ["cond:trt:ctl"], sheet: otherLevelSheet)
+        XCTAssertEqual(shown(later), [], "a build with the fix")
+    }
+
+    func testAnExportShowsAtMostOneAnimalSentenceAndACleanOneNone() throws {
+        let both = try exportFolder("other-and-d", design: ["cond"], contrasts: ["cond:trt:ctl"],
+                                    sheet: otherLevelSheet + [["s13", "A1", "ctl"]])
+        XCTAssertEqual(shown(both), [bulkRow], "row D alone where a compared level holds A1 twice")
+        let compared = try exportFolder("other-compared", design: ["cond"], contrasts: ["cond:trt:ctl", "cond:oth:ctl"],
+                                        sheet: otherLevelSheet)
+        XCTAssertEqual(shown(compared), [bulkRow], "oth is compared, so row D")
+        let once = otherLevelSheet.enumerated().map { index, line in index > 9 ? [line[0], "O\(index)", line[2]] : line }
+        let clean = try exportFolder("other-once", design: ["cond"], contrasts: ["cond:trt:ctl"], sheet: once)
+        XCTAssertEqual(shown(clean), [], "one column of each animal in oth")
+        let blank = otherLevelSheet.enumerated().map { index, line in index > 8 ? [line[0], "", line[2]] : line }
+        XCTAssertEqual(shown(try exportFolder("other-blank", design: ["cond"], contrasts: ["cond:trt:ctl"], sheet: blank)), [])
+    }
+
     // MARK: - The R1 and R3 rows (ruling BIO-C)
 
     func testTheThreeScriptRowsNameTheirKindsBuildsFixesAndWords() throws {
