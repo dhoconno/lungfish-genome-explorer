@@ -1527,6 +1527,13 @@ extension AnnotationTableDrawerView {
         ]
         // A position value `parseRange` cannot read, such as `pos=1,000-2,000`, adds no filter (VARIANT-BAR-POS-ONE-NUMBER).
         let positionWords = "Write pos=<start>-<end>, such as pos=100-200."
+        // A region with no range is the whole chromosome, as `chr=` reads it, and any other value `parseRegion` cannot read,
+        // such as `chr1:1,000-2,000`, adds no filter, where both showed every row with no words (fix REGION).
+        let regionWords = "Write region=<chromosome>:<start>-<end>, such as region=chr1:1-1000."
+        func wholeChromosome(_ value: String) -> (chromosome: String, start: Int, end: Int)? {
+            guard !value.isEmpty, !value.contains(":"), !value.contains(where: \.isWhitespace) else { return nil }
+            return (chromosome: value, start: 0, end: Int.max)
+        }
         let infoKeys = Set(infoColumnKeys.map { $0.key.lowercased() })
         // A clause with no operator that opens with a `key:` of `knownClausePrefixes` or of an INFO key of the file's header
         // is that key with `=`, as the manual says, since the bar's operators hold no `:` (VARIANT-BAR-COLON-AFTER-SEMICOLON,
@@ -1619,8 +1626,10 @@ extension AnnotationTableDrawerView {
                         query.refusedClauseWords.append("\(rawClause). \(positionWords)")
                     }
                 case "region":
-                    if let parsed = parseRegion(clause.value) {
+                    if let parsed = parseRegion(clause.value) ?? wholeChromosome(clause.value) {
                         query.region = parsed
+                    } else {
+                        query.refusedClauseWords.append("region=\(clause.value). \(regionWords)")
                     }
                 case "qual", "quality":
                     if let value = Double(clause.value) {
@@ -1727,8 +1736,10 @@ extension AnnotationTableDrawerView {
                 continue
             }
             if let value = token.value(after: "region=") {
-                if let parsed = parseRegion(value) {
+                if let parsed = parseRegion(value) ?? wholeChromosome(value) {
                     query.region = parsed
+                } else {
+                    query.refusedClauseWords.append("region=\(value). \(regionWords)")
                 }
                 idx += 1
                 continue
