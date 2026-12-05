@@ -47,6 +47,18 @@ final class ProvenanceInspectorVariantTableExportAffectedTests: XCTestCase {
                        "variantTableExportNegatedRule", "one Chromosome rule with no semicolon")
     }
 
+    /// Review AFF11 SF1. The table writer writes XLSX too (`AnnotationTableExportSnapshot.swift:283-294`), so an `.xlsx`
+    /// Variants export, with the sidebar type the sidebar gives the `xlsx` extension, takes the kind of its record.
+    func testAnXLSXVariantsExportTakesTheKind() throws {
+        let table = try exportedTable(text: "chr=7")
+        let envelope = try XCTUnwrap(ProvenanceEnvelopeReader.load(fromSidecar: ProvenanceRecorder.fileSidecarURL(for: table)))
+        let url = URL(fileURLWithPath: "/p/t.xlsx")
+        let (sidebarType, _) = SidebarProjectScanner.detectFileType(url: url)
+        let item = ProvenanceInspectableItem(url: url, sidebarType: sidebarType, contentMode: .preview, displayName: "t.xlsx")
+        XCTAssertEqual(ProvenanceInspectorViewModel.affectedResultKind(for: item, envelope: envelope),
+                       .variantTableExportNegatedRule, "an xlsx export reads its record as a tsv export does")
+    }
+
     /// A loose `variants.tsv` with, beside it, the record of a `bundle export-annotation-table` run of `tab` under the bar
     /// text `text`, written by Preview 2026.11.24, which VARIANT-BAR-NEGATED-FILTER-TYPE holds.
     private func exportedTable(text: String, tab: String = "variants") throws -> URL {
