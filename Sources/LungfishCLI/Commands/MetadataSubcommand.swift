@@ -137,7 +137,8 @@ import LungfishWorkflow
         static func stoppedImportWords(restored: Bool, metadataURL: URL) -> String {
             guard restored else {
                 return "The result could not be put back as it was. "
-                    + "The metadata file \(metadataURL.path) may be left in it."
+                    + "The metadata file \(metadataURL.path) and the sample_metadata_edits.json beside it "
+                    + "may be left in it. Check its metadata folder and run record before you use it."
             }
             return "The result is unchanged."
         }
