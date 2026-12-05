@@ -440,6 +440,29 @@ final class RNASeqExportDesignTests: XCTestCase {
         }
     }
 
+    // MARK: RNASEQ-EXPORT-COMBAT-SINGLETON-BATCH, the column named . (SCR2/rulings/W2-X1-7-F1.md:107)
+
+    /// R reads a lone dot in a model formula as every other column of the sheet, so a batch column named . misled the batch check
+    /// that both scripts run before they rename the columns. A design column named . would be read the same way in that check.
+    func testAColumnNamedDotIsRefusedInWordsThatNameIt() {
+        let samples = RNASeqExportSampleTable(
+            columns: ["sample_id", "group", "."],
+            rows: ["p", "q", "q", "p", "p", "q"].enumerated().map { ["S\($0.offset + 1)", $0.offset % 2 == 0 ? "x" : "y", $0.element] })
+        for step in [Step.combatSeq, .sva] {
+            let chosen = RNASeqExportSettings(
+                design: ["group"], contrasts: [.init(factor: "group", numerator: "x", denominator: "y")], batch: ".", batchCorrection: step)
+            XCTAssertThrowsError(try RNASeqExportDesignCheck.check(chosen, samples: samples), step.rawValue) {
+                let words = $0.localizedDescription
+                for needle in ["The batch column . is not a name that R can use", "R reads a lone dot there as every other column", "--batch"] {
+                    XCTAssertTrue(words.contains(needle), "\(needle) is missing from \(words)")
+                }
+            }
+        }
+        XCTAssertThrowsError(try RNASeqExportDesignCheck.check(RNASeqExportSettings(design: ["."]), samples: sheet(["."]))) {
+            XCTAssertTrue($0.localizedDescription.contains("The design column . is not a name that R can use"), $0.localizedDescription)
+        }
+    }
+
     // MARK: RNASEQ-EXPORT-BATCH-FACTOR-TIES, RNASEQ-EXPORT-FILTER-LAST-TERM and RNASEQ-EXPORT-BATCH-STEP-EDIT (SCR2/rulings/RNASEQ-S1.md)
 
     /// The contrast tests a, which is not the last design term, as in DATA-R's seed-7 export (`work/row1-trial/counts.tsv`,
