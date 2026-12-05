@@ -86,6 +86,46 @@ final class VariantBarBIOQ5FormsTests: XCTestCase {
         }
     }
 
+    // MARK: - Item 4, an INFO value that holds `>`
+
+    /// BIOQ5 item 4. `InfoFilter.parse` and `parseSearchClauses` took the first operator of their lists, not the leftmost,
+    /// so the Query Builder rule `HGVS=c.20A>T` was a name search alone and an INFO key `HGVS=c.20A` after a `;`, 0 rows.
+    func testAnInfoValueThatHoldsAGreaterThanSignKeepsTheOperatorThatStartsLeftmost() {
+        let cases: [(typed: String, op: VariantDatabase.InfoFilter.ComparisonOp)] = [("HGVS=c.20A>T", .eq), ("HGVS~c.20A>T", .like)]
+        for (typed, op) in cases {
+            for text in [typed, "\(typed); qual>=30"] {
+                let query = parsed(text)
+                XCTAssertEqual(query.infoFilters.map(\.key), ["HGVS"], "\(text) is one INFO filter on HGVS")
+                XCTAssertEqual(query.infoFilters.first?.value, "c.20A>T", text)
+                XCTAssertEqual(query.infoFilters.first?.op, op, text)
+                XCTAssertEqual(query.nameFilter, "", "\(text) must not become a name search")
+            }
+            let info = VariantDatabase.InfoFilter.parse(typed)
+            XCTAssertEqual(info?.key, "HGVS", typed)
+            XCTAssertEqual(info?.value, "c.20A>T", typed)
+            let clause = AnnotationTableDrawerView(frame: .zero).parseSearchClauses(typed).first
+            XCTAssertEqual(clause?.key, "HGVS", typed)
+            XCTAssertEqual(clause?.value, "c.20A>T", typed)
+        }
+        // The forms the ruling names keep their parse.
+        let depth = VariantDatabase.InfoFilter.parse("DP>=20")
+        XCTAssertEqual(depth?.key, "DP")
+        XCTAssertEqual(depth?.op, .gte)
+        XCTAssertEqual(depth?.value, "20")
+        let drawer = AnnotationTableDrawerView(frame: .zero)
+        for (text, key, op, value) in [("DP>=20", "DP", ">=", "20"), ("filter!=PASS", "filter", "!=", "PASS"),
+                                       ("IMPACT!~HIGH", "IMPACT", "!~", "HIGH"), ("type<=SNP", "type", "<=", "SNP")] {
+            let clause = drawer.parseSearchClauses(text).first
+            XCTAssertEqual(clause?.key, key, text)
+            XCTAssertEqual(clause?.op, op, text)
+            XCTAssertEqual(clause?.value, value, text)
+        }
+        XCTAssertEqual(parsed("DP>=20").infoFilters.map(\.key), ["DP"])
+        let hgvsName = parsed("NM_000546.6:c.215C>G")
+        XCTAssertEqual(hgvsName.nameFilter, "NM_000546.6:c.215C>G", "an HGVS name alone stays a name search")
+        XCTAssertEqual(hgvsName.infoFilters.count, 0, "an HGVS name alone stays a name search")
+    }
+
     // MARK: - Helpers
 
     /// A Variants drawer whose viewport is on chromosome NC_1 and whose file's header names the INFO key MQRankSum.
