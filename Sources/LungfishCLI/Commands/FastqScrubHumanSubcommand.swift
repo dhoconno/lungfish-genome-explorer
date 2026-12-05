@@ -98,7 +98,9 @@ struct FastqScrubHumanSubcommand: AsyncParsableCommand {
                 outputs: [.init(url: tmp, format: .fastq, role: .output)]
             ))
             guard pigzResult.isSuccess else {
-                throw FastqDeaconRiboSubcommand.toolFailure(step: "Decompressing the input", tool: "pigz", stderr: pigzResult.stderr)
+                throw FastqDeaconRiboSubcommand.toolFailure(
+                    step: "Decompressing the input", tool: "pigz", stderr: pigzResult.stderr, exitCode: pigzResult.exitCode
+                )
             }
             scrubInputURL = tmp
             decompressedInput = tmp
@@ -180,7 +182,9 @@ struct FastqScrubHumanSubcommand: AsyncParsableCommand {
                 outputs: [.init(url: outputURL, format: .fastq, role: .output)]
             ))
             guard compressionResult.isSuccess else {
-                throw FastqDeaconRiboSubcommand.toolFailure(step: "Compressing the output", tool: "pigz", stderr: compressionResult.stderr)
+                throw FastqDeaconRiboSubcommand.toolFailure(
+                    step: "Compressing the output", tool: "pigz", stderr: compressionResult.stderr, exitCode: compressionResult.exitCode
+                )
             }
         }
 
@@ -415,7 +419,8 @@ extension FastqScrubHumanSubcommand {
         )
         guard result.isSuccess else {
             throw FastqDeaconRiboSubcommand.toolFailure(
-                step: "Splitting the interleaved reads into R1 and R2", tool: "BBTools reformat", stderr: result.stderr
+                step: "Splitting the interleaved reads into R1 and R2", tool: "BBTools reformat", stderr: result.stderr,
+                exitCode: result.exitCode
             )
         }
         return record
@@ -449,7 +454,8 @@ extension FastqScrubHumanSubcommand {
         )
         guard result.isSuccess else {
             throw FastqDeaconRiboSubcommand.toolFailure(
-                step: "Joining the filtered mates into one file", tool: "BBTools reformat", stderr: result.stderr
+                step: "Joining the filtered mates into one file", tool: "BBTools reformat", stderr: result.stderr,
+                exitCode: result.exitCode
             )
         }
         return record
@@ -486,7 +492,9 @@ extension FastqScrubHumanSubcommand {
             outputs: [.init(url: outputFASTQ, format: .fastq, role: .output)]
         )
         guard result.isSuccess else {
-            throw FastqDeaconRiboSubcommand.toolFailure(step: "The human read filter", tool: "Deacon", stderr: result.stderr)
+            throw FastqDeaconRiboSubcommand.toolFailure(
+                step: "The human read filter", tool: "Deacon", stderr: result.stderr, exitCode: result.exitCode
+            )
         }
         return record
     }
@@ -530,7 +538,9 @@ extension FastqScrubHumanSubcommand {
             ]
         )
         guard result.isSuccess else {
-            throw FastqDeaconRiboSubcommand.toolFailure(step: "The human read filter", tool: "Deacon", stderr: result.stderr)
+            throw FastqDeaconRiboSubcommand.toolFailure(
+                step: "The human read filter", tool: "Deacon", stderr: result.stderr, exitCode: result.exitCode
+            )
         }
         return record
     }

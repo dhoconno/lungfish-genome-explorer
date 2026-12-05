@@ -53,6 +53,18 @@ final class FastqToolMemoryStopWordsTests: XCTestCase {
         XCTAssertTrue(reason.hasSuffix(ToolProcessMemoryStop.defaultNextStep), reason)
     }
 
+    /// The shared function itself, as the four deacon-ribo steps call it.
+    func testToolFailureWithExit137AndNoMessageGivesTheMemoryReason() {
+        guard case let .conversionFailed(reason) = FastqDeaconRiboSubcommand.toolFailure(
+            step: "The ribosomal RNA filter", tool: "Deacon", stderr: "", exitCode: 137
+        ) else {
+            return XCTFail("expected a conversion failure")
+        }
+
+        XCTAssertTrue(reason.hasPrefix("The ribosomal RNA filter stopped before it finished. \(Self.memoryWords)"), reason)
+        XCTAssertTrue(reason.hasSuffix(ToolProcessMemoryStop.defaultNextStep), reason)
+    }
+
     /// Any other end with no message keeps the bare words, since nothing says why it stopped.
     func testAFilterStepThatExits1WithNoMessageKeepsTheBareWords() async throws {
         let reason = try await filterStepReason(script: "#!/bin/sh\nexit 1\n")

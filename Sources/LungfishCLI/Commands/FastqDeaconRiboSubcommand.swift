@@ -1,5 +1,6 @@
 import ArgumentParser
 import Foundation
+import LungfishCore
 import LungfishIO
 import LungfishWorkflow
 import LungfishPortable
@@ -132,7 +133,8 @@ struct FastqDeaconRiboSubcommand: AsyncParsableCommand {
                 invocations.append(record)
                 guard record.exitCode == 0 else {
                     throw Self.toolFailure(
-                        step: "Splitting the interleaved reads into R1 and R2", tool: "BBTools reformat", stderr: record.stderr
+                        step: "Splitting the interleaved reads into R1 and R2", tool: "BBTools reformat", stderr: record.stderr,
+                        exitCode: record.exitCode
                     )
                 }
                 deaconInputURLs = [inputR1, inputR2]
@@ -157,7 +159,9 @@ struct FastqDeaconRiboSubcommand: AsyncParsableCommand {
                     )
                     invocations.append(deaconRecord)
                     guard deaconRecord.exitCode == 0 else {
-                        throw Self.toolFailure(step: "The ribosomal RNA filter", tool: "Deacon", stderr: deaconRecord.stderr)
+                        throw Self.toolFailure(
+                            step: "The ribosomal RNA filter", tool: "Deacon", stderr: deaconRecord.stderr, exitCode: deaconRecord.exitCode
+                        )
                     }
                     let joinRecord = try await Self.reformatPairs(
                         arguments: BBToolsPairArguments.interleave(
@@ -167,7 +171,8 @@ struct FastqDeaconRiboSubcommand: AsyncParsableCommand {
                     invocations.append(joinRecord)
                     guard joinRecord.exitCode == 0 else {
                         throw Self.toolFailure(
-                            step: "Joining the filtered mates into one file", tool: "BBTools reformat", stderr: joinRecord.stderr
+                            step: "Joining the filtered mates into one file", tool: "BBTools reformat", stderr: joinRecord.stderr,
+                            exitCode: joinRecord.exitCode
                         )
                     }
                 } else {
@@ -180,7 +185,9 @@ struct FastqDeaconRiboSubcommand: AsyncParsableCommand {
                     )
                     invocations.append(record)
                     guard record.exitCode == 0 else {
-                        throw Self.toolFailure(step: "The ribosomal RNA filter", tool: "Deacon", stderr: record.stderr)
+                        throw Self.toolFailure(
+                            step: "The ribosomal RNA filter", tool: "Deacon", stderr: record.stderr, exitCode: record.exitCode
+                        )
                     }
                 }
             }
@@ -534,7 +541,9 @@ extension FastqDeaconRiboSubcommand {
     /// The tool's whole standard error used to be the words, which for a Java tool is a command line and a stack trace.
     /// The words say which step stopped and quote the one line of the message that says why, as `fastq interleave` does
     /// since lane W4-5. The last lines of the message go to standard error ahead of them, which an app run keeps in its log.
-    static func toolFailure(step: String, tool: String, stderr: String) -> CLIError {
+    /// A tool that said nothing and ended by exit 137 or SIGKILL gets the words of a memory stop and their next step
+    /// (DEACON-RIBO-STOP-NO-REASON). `exitCode` is the tool's status, which is 9 for a launch SIGKILL ended.
+    static func toolFailure(step: String, tool: String, stderr: String, exitCode: Int32? = nil) -> CLIError {
         // A stack frame carries no message, and the lines before the frames are the message.
         let lines = stderr.split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }
@@ -551,6 +560,10 @@ extension FastqDeaconRiboSubcommand {
         let named = lines.firstIndex { $0.contains("Exception") }.flatMap { lines.indices.contains($0 + 1) ? lines[$0 + 1] : nil }
         if let found = root ?? errorLine ?? named ?? lines.last {
             words += " \(tool) said \"\(found.trimmingCharacters(in: CharacterSet(charactersIn: ". ")))\"."
+        } else if let exitCode, let stop = ToolProcessMemoryStop(
+            tool: tool, exitCode: exitCode == SIGKILL ? ToolProcessMemoryStop.killedExitCode : exitCode
+        ) {
+            words += " \(stop.message())"
         }
         return .conversionFailed(reason: words)
     }
