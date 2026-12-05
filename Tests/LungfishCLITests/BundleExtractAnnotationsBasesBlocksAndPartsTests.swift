@@ -130,7 +130,8 @@ final class BundleExtractAnnotationsBasesBlocksAndPartsTests: XCTestCase {
 
         let said = try await captureStandardError { try await command.run() }
 
-        XCTAssertEqual(notes(in: said), ["Note: \(Self.cdsPartsSentence)"], said)
+        // The Note counts the part records (EXTRACT-ANNOTATIONS-PARTS-NOTE-THIN, lane W3A-10).
+        XCTAssertEqual(notes(in: said), ["Note: \(Self.cdsPartsSentence) This applies to 3 of the 3 extracted records."], said)
         let extracted = try await ReferenceBundle(url: output)
         let names = try XCTUnwrap(extracted.manifest.genome?.chromosomes).map(\.name).sorted()
         XCTAssertEqual(names, ["cdsPart1", "cdsPart2", "cdsPart3"], "each part is still written as its own record")

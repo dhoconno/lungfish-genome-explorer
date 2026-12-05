@@ -96,7 +96,15 @@ struct BundleExtractAnnotationsSubcommand: AsyncParsableCommand {
         let partsWords = GTFPartsNotJoined.sentences(forTypes: annotations.map(\.type)) { index in
             GTFPartsNotJoined.words(for: annotations[index], in: referenceBundle, route: .extraction)
         }
-        for words in partsWords {
+        // Each sentence counts the records it holds for, and the output bundle's notes keep the same words
+        // (EXTRACT-ANNOTATIONS-PARTS-NOTE-THIN). Each record is asked only when a sentence is shown.
+        let recordWords = partsWords.isEmpty ? [] : annotations.map {
+            GTFPartsNotJoined.words(for: $0, in: referenceBundle, route: .extraction)
+        }
+        let partsNotes = partsWords.map { words in
+            "\(words) This applies to \(recordWords.filter { $0 == words }.count) of the \(records.count) extracted records."
+        }
+        for words in partsNotes {
             FileHandle.standardError.write(Data("Note: \(words)\n".utf8))
         }
 
@@ -116,6 +124,7 @@ struct BundleExtractAnnotationsSubcommand: AsyncParsableCommand {
             sourceURL: sourceBundleURL,
             downloadDate: Date(),
             notes: "Extracted \(featureType) sequences from \(manifest.name) track \(track.name)"
+                + (partsNotes.isEmpty ? "" : ". " + partsNotes.joined(separator: " "))
         )
         let configuration = BuildConfiguration(
             name: outputName,
