@@ -116,6 +116,23 @@ final class MappingRowReadGroupOwnershipTests: XCTestCase {
         XCTAssertEqual(block.visibleAlignmentPickerSelection, ReadStyleSectionViewModel.allAlignmentsSelectionID)
     }
 
+    // MAPPING-ROW-FOCUS-READ-GROUPS-ALL-CHECKED (S3). While a mapping row is focused the read group list shows every group
+    // checked though the viewer shows only the row's groups. A line under the list says so, with no new state.
+
+    func testALineUnderTheReadGroupListNamesTheFocusedRowsTrack() {
+        let block = ReadStyleSectionViewModel()
+        block.configureVisibleAlignmentTracks([
+            AlignmentFilterTrackOption(id: "t1", name: "Sample A"),
+            AlignmentFilterTrackOption(id: "t2", name: "Sample B"),
+        ])
+        XCTAssertNil(block.focusedRowReadGroupsNote, "no row is focused, so no line shows")
+        block.focusedRowTrackID = "t2"
+        XCTAssertEqual(
+            block.focusedRowReadGroupsNote,
+            "The viewer shows only the read groups of Sample B, the track of the selected row. Choose All Alignments to show every group."
+        )
+    }
+
     private func makeReferenceBundle() throws -> ReferenceBundle {
         let bundleURL = tempDir.appendingPathComponent("fixture.lungfishref", isDirectory: true)
         let genomeURL = bundleURL.appendingPathComponent("genome", isDirectory: true)
