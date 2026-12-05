@@ -165,6 +165,12 @@ public enum RNASeqExportTemplates {
     }
     """#
 
+    /// The line both scripts run before they read batch_step. The batch block takes any value but none and combat-seq for sva, so
+    /// an edit to a value the export never writes, such as combat, stops here (RNASEQ-EXPORT-BATCH-STEP-TYPO-RUNS-SVA).
+    static let unknownBatchStepStop = #"""
+    if (!batch_step %in% c("none", "combat-seq", "sva")) stop(sprintf("batch_step is \"%s\", which this script does not know. Use \"none\", \"combat-seq\" or \"sva\".", batch_step), call. = FALSE)
+    """#
+
     /// The end of the batch branch of both scripts. The export sets batch_column only with a batch step, so batch_column set with
     /// batch_step "none" and the batch out of design_terms comes from an edit, and the scripts stop on it as the export refuses it.
     static let unusedBatchStop = #"""
@@ -326,6 +332,7 @@ public enum RNASeqExportTemplates {
         let batch = """
         \(checkBlock)
         \(overlapBlock)
+        \(unknownBatchStepStop)
         if (batch_step != "none") {
           check_batch_design(coldata, design_terms, batch_column, batch_step)
           check_batch_overlap(coldata, design_terms, batch_column, contrasts, batch_step)

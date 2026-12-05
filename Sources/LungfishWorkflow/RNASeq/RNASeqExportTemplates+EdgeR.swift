@@ -14,6 +14,7 @@ extension RNASeqExportTemplates {
         let batch = """
         \(checkBlock)
         \(overlapBlock)
+        \(unknownBatchStepStop)
         if (batch_step != "none") {
           check_batch_design(coldata, design_terms, batch_column, batch_step)
           check_batch_overlap(coldata, design_terms, batch_column, contrasts, batch_step)
