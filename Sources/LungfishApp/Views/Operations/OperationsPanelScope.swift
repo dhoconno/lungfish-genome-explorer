@@ -4,6 +4,7 @@
 
 import AppKit
 import LungfishKit
+import os
 
 /// The project an Operations panel lists, or none for the panel of every row.
 ///
@@ -18,15 +19,27 @@ struct OperationsPanelScope: Equatable {
     static let allProjects = OperationsPanelScope(projectURL: nil)
 
     init(projectURL: URL?) {
-        self.projectURL = projectURL?.standardizedFileURL.resolvingSymlinksInPath()
+        self.projectURL = projectURL.map { Self.resolvedURL(of: $0) }
     }
 
     /// Whether the panel lists `item`. Resolved paths are compared, so neither a trailing slash nor a symlink, such as
     /// one a re-attached search was recorded through, splits one project in two.
     func shows(_ item: OperationCenter.Item) -> Bool {
         guard let projectURL, let itemProjectURL = item.routeContext?.projectURL else { return true }
-        return itemProjectURL.standardizedFileURL.resolvingSymlinksInPath().path == projectURL.path
+        return Self.resolvedURL(of: itemProjectURL).path == projectURL.path
     }
+
+    /// `url` standardized with its symlinks resolved, remembered by its standardized path. A panel filters every row
+    /// on every row change, so each project folder is resolved once, not once per row per change.
+    static func resolvedURL(of url: URL) -> URL {
+        let key = url.standardizedFileURL.path
+        if let known = resolvedURLs.withLock({ $0[key] }) { return known }
+        let resolved = url.standardizedFileURL.resolvingSymlinksInPath()
+        resolvedURLs.withLock { $0[key] = resolved }
+        return resolved
+    }
+
+    private static let resolvedURLs = OSAllocatedUnfairLock(initialState: [String: URL]())
 
     /// The rows of `items` the panel lists, in the center's order.
     func items(in items: [OperationCenter.Item]) -> [OperationCenter.Item] {

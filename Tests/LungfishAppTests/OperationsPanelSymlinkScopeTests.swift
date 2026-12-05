@@ -45,5 +45,6 @@ final class OperationsPanelSymlinkScopeTests: XCTestCase {
         let other = OperationsPanelScope(projectURL: root.appendingPathComponent("Other.lungfish", isDirectory: true))
         XCTAssertFalse(other.shows(realItem), "Another project's panel still leaves the row out")
         XCTAssertFalse(other.shows(linkItem))
+        XCTAssertEqual(OperationsPanelScope.resolvedURL(of: link).path, OperationsPanelScope.resolvedURL(of: real).path, "A link and its folder resolve to one path")
     }
 }
