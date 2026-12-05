@@ -198,20 +198,24 @@ extension VariantDatabase {
         /// Returns nil if the string doesn't match any recognized pattern.
         public static func parse(_ text: String) -> InfoFilter? {
             let trimmed = text.trimmingCharacters(in: .whitespaces)
-            // Try operators longest first to avoid ">" matching before ">="
-            for op in [ComparisonOp.gte, .lte, .neq, .gt, .lt, .eq, .like] {
-                if let range = trimmed.range(of: op.rawValue) {
-                    let key = String(trimmed[trimmed.startIndex..<range.lowerBound]).trimmingCharacters(in: .whitespaces)
-                    let value = String(trimmed[range.upperBound...]).trimmingCharacters(in: .whitespaces)
-                    guard !key.isEmpty, !value.isEmpty else { return nil }
-                    // Numeric operators require a numeric RHS; invalid numeric tokens are not filters.
-                    if op == .gt || op == .gte || op == .lt || op == .lte {
-                        guard Double(value) != nil else { return nil }
-                    }
-                    return InfoFilter(key: key, op: op, value: value)
-                }
+            // The operator that starts leftmost, the longest on a tie so ">=" wins over ">", so a value may hold one, as the
+            // HGVS value of `HGVS=c.20A>T` does (VARIANT-BAR-INFO-VALUE-GT).
+            let found = [ComparisonOp.gte, .lte, .neq, .gt, .lt, .eq, .like].compactMap { op in
+                trimmed.range(of: op.rawValue).map { (op: op, range: $0) }
             }
-            return nil
+            guard let match = found.min(by: { a, b in
+                a.range.lowerBound != b.range.lowerBound
+                    ? a.range.lowerBound < b.range.lowerBound : a.op.rawValue.count > b.op.rawValue.count
+            }) else { return nil }
+            let op = match.op
+            let key = String(trimmed[trimmed.startIndex..<match.range.lowerBound]).trimmingCharacters(in: .whitespaces)
+            let value = String(trimmed[match.range.upperBound...]).trimmingCharacters(in: .whitespaces)
+            guard !key.isEmpty, !value.isEmpty else { return nil }
+            // Numeric operators require a numeric RHS; invalid numeric tokens are not filters.
+            if op == .gt || op == .gte || op == .lt || op == .lte {
+                guard Double(value) != nil else { return nil }
+            }
+            return InfoFilter(key: key, op: op, value: value)
         }
 
         /// SQL condition fragment for an EXISTS subquery on variant_info.

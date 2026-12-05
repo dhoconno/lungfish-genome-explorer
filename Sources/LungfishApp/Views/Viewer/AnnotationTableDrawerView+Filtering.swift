@@ -1362,15 +1362,18 @@ extension AnnotationTableDrawerView {
         return text.split(separator: ";").compactMap { segment in
             let token = String(segment).trimmingCharacters(in: .whitespacesAndNewlines)
             guard !token.isEmpty else { return nil }
-            for op in operators {
-                if let range = token.range(of: op) {
-                    let key = String(token[..<range.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
-                    let value = String(token[range.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
-                    if key.isEmpty {
-                        return ParsedSearchClause(key: nil, op: op, value: String(value))
-                    }
-                    return ParsedSearchClause(key: String(key), op: op, value: String(value))
+            // The operator that starts leftmost, the longest on a tie, so a value may hold one, such as the `>` of
+            // `HGVS=c.20A>T` (VARIANT-BAR-INFO-VALUE-GT).
+            let found = operators.compactMap { op in token.range(of: op).map { (op: op, range: $0) } }
+            if let match = found.min(by: { a, b in
+                a.range.lowerBound != b.range.lowerBound ? a.range.lowerBound < b.range.lowerBound : a.op.count > b.op.count
+            }) {
+                let key = String(token[..<match.range.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+                let value = String(token[match.range.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+                if key.isEmpty {
+                    return ParsedSearchClause(key: nil, op: match.op, value: String(value))
                 }
+                return ParsedSearchClause(key: String(key), op: match.op, value: String(value))
             }
             return ParsedSearchClause(key: nil, op: "", value: token)
         }
