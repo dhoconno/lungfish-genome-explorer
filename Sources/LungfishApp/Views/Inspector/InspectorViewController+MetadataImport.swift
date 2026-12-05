@@ -1055,7 +1055,11 @@ final class EmbeddedAlignmentIdentityGate {
             if track != nil && track == lastSent.track && trackPicks == lastSent.trackPicks {
                 payload.removeValue(forKey: Self.trackKey)
             }
-            if readGroupPicks == lastSent.readGroupPicks { payload.removeValue(forKey: Self.readGroupsKey) }
+            // All Alignments clears the viewer's groups unless the payload names them, so it carries the block's list.
+            let sendsAllAlignments = payload[Self.trackKey] as? String == ""
+            if readGroupPicks == lastSent.readGroupPicks && !sendsAllAlignments {
+                payload.removeValue(forKey: Self.readGroupsKey)
+            }
         }
         lastSent = (track, trackPicks, readGroupPicks)
         return payload
