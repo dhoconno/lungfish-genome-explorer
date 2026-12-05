@@ -290,6 +290,8 @@ final class AffectedResultsAFF5Tests: XCTestCase {
         XCTAssertFalse(shown(gff3Import(), in: eight).contains(staleCountRowID))
         let none = try variantBundle("no-count", stored: nil, rows: 8)
         XCTAssertFalse(shown(gff3Import(), in: none).contains(staleCountRowID), "no stored count")
+        let built = try variantBundle("built-from-gz", stored: 0, rows: 8)
+        XCTAssertFalse(shown(gff3Import(), in: built).contains(staleCountRowID), "a count below the rows is no delete")
         XCTAssertFalse(shown(gff3Import(app: "Lungfish 2026.11.24 (17200)"), in: nine).contains(staleCountRowID), "a fixed build")
     }
 }
