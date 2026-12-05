@@ -97,12 +97,12 @@ struct BundleExtractAnnotationsSubcommand: AsyncParsableCommand {
             GTFPartsNotJoined.words(for: annotations[index], in: referenceBundle, route: .extraction)
         }
         // Each sentence counts the records it holds for, and the output bundle's notes keep the same words
-        // (EXTRACT-ANNOTATIONS-PARTS-NOTE-THIN). Each record is asked only when a sentence is shown.
-        let recordWords = partsWords.isEmpty ? [] : annotations.map {
-            GTFPartsNotJoined.words(for: $0, in: referenceBundle, route: .extraction)
-        }
+        // (EXTRACT-ANNOTATIONS-PARTS-NOTE-THIN). The count runs only when a sentence is shown, and reads each part type of
+        // each track once rather than once a record (review W3A-10 B1).
+        let counts = partsWords.isEmpty
+            ? [:] : GTFPartsNotJoined.wordsCounts(for: annotations, in: referenceBundle, route: .extraction)
         let partsNotes = partsWords.map { words in
-            "\(words) This applies to \(recordWords.filter { $0 == words }.count) of the \(records.count) extracted records."
+            "\(words) This applies to \(counts[words] ?? 0) of the \(records.count) extracted records."
         }
         for words in partsNotes {
             FileHandle.standardError.write(Data("Note: \(words)\n".utf8))
