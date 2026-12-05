@@ -56,8 +56,9 @@ public enum FileTypeUtility {
             map[ext] = .index
         }
 
-        // Document formats
-        for ext in ["pdf", "txt", "text", "md", "markdown", "rtf", "rtfd", "csv", "tsv"] {
+        // Document formats. An XLSX is one, as the TSV and CSV a table export writes are, so its record's affected rows show
+        // in the Inspector (review AFF11 SF1).
+        for ext in ["pdf", "txt", "text", "md", "markdown", "rtf", "rtfd", "csv", "tsv", "xlsx"] {
             map[ext] = .document
         }
 
