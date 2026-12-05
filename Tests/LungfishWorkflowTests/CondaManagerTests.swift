@@ -642,7 +642,7 @@ final class CondaManagerTests: XCTestCase {
             XCTAssertEqual(
                 error.localizedDescription,
                 "Lungfish cannot write to the tool folder \(root.standardizedFileURL.path), so it cannot install or "
-                    + "prepare a tool there. Ask the admin user to install the tool, or choose a storage folder you "
+                    + "prepare a tool there. Ask the admin user to install the tool, or choose a storage location you "
                     + "can write to in Settings."
             )
         }
@@ -665,7 +665,7 @@ final class CondaManagerTests: XCTestCase {
             XCTAssertEqual(
                 error.localizedDescription,
                 "Lungfish cannot write to the tool folder \(root.standardizedFileURL.path), so it cannot install or "
-                    + "prepare a tool there. Ask the admin user to install the tool, or choose a storage folder you "
+                    + "prepare a tool there. Ask the admin user to install the tool, or choose a storage location you "
                     + "can write to in Settings."
             )
         }

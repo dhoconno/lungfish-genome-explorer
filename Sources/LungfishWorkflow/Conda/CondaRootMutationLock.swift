@@ -11,7 +11,7 @@ public enum CondaRootMutationLockError: Error, LocalizedError, Sendable {
         case .readOnlyRoot(let path):
             // A run that prepares a tool meets this as well as an install (CONDA-ROOT-READONLY-RUN-WORDS).
             return "Lungfish cannot write to the tool folder \(path), so it cannot install or prepare a tool there. "
-                + "Ask the admin user to install the tool, or choose a storage folder you can write to in Settings."
+                + "Ask the admin user to install the tool, or choose a storage location you can write to in Settings."
         case .openFailed(let path, let code):
             return "Could not open conda install lock at \(path): \(String(cString: strerror(code)))"
         case .lockFailed(let path, let code):
