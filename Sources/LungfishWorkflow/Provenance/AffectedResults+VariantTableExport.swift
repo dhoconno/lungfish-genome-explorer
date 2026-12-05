@@ -13,7 +13,7 @@ extension AffectedResults.RecordName {
 extension AffectedResults {
     /// Lane AFF11 row 2 (rulings BIOQ Q1 and BIOQ3 item 7). Up to Preview 2026.11.24 (17377) the Variants filter bar read
     /// some rules as their opposite, such as `filter!=PASS; qual>=30`, or as a filter no variant meets, such as `chr=7` or
-    /// `DP > 5`, with no words, and an export wrote the rows the table showed. The fixes from c88e3e683 to 800936879 read
+    /// `DP > 5`, with no words, and an export wrote the rows the table showed. The fixes from c88e3e683 to 73ba77362 read
     /// each such rule as written or refuse it with words. The export's record keeps the bar text, so the row shows on an
     /// export whose text holds such a rule (``exportedVariantsUnderMisreadBarText(_:)``).
     static let variantTableExportRows: [AffectedResultRow] = [
@@ -23,7 +23,7 @@ extension AffectedResults {
             sentence: "The version that wrote this table misread some filter rules, such as filter!=PASS or a single Chromosome "
                 + "rule, as their opposite or as no rows, so the table may hold the wrong calls or none.",
             whatToDo: "Export the table again with this version.",
-            fixCommit: "800936879"
+            fixCommit: "73ba77362"
         ),
     ]
 
@@ -61,6 +61,20 @@ extension AffectedResults {
     static let barColonKeys: Set<String> = [
         "chr", "chrom", "pos", "range", "type", "variant_type", "genes", "genelist", "gene_list", "filter",
     ]
+    /// The keys this version reads with a `:` as with `=` beyond `barColonKeys`, where f7cfdf6c0 made the text a name search
+    /// (VARIANT-BAR-COLON-ANY-KEY, bc94df5b2).
+    static let barColonKeysAdded: Set<String> = ["text", "name", "id", "region", "qual", "quality", "sc", "chromosome"]
+    /// The operators of f7cfdf6c0's `InfoFilter.parse` in the order it looked for them, the first found anywhere.
+    static let infoOperators = [">=", "<=", "!=", ">", "<", "=", "~"]
+
+    /// Whether f7cfdf6c0 cut `text` at the first of `operators` found, in their order, where another starts further left.
+    /// This version takes the leftmost, so a value may hold `>` or `<`, such as `HGVS=c.20A>T` (VARIANT-BAR-INFO-VALUE-GT,
+    /// 4a7cc9ef1).
+    static func olderBuildsCutAfterTheLeftmostOperator(_ text: String, operators: [String]) -> Bool {
+        let starts = operators.compactMap { text.range(of: $0)?.lowerBound }
+        guard let first = starts.first, let leftmost = starts.min() else { return false }
+        return leftmost < first
+    }
 
     /// A clause as the bar splits it: the text before its operator (nil when empty or when it has none), the operator and
     /// the text after it, each trimmed. Nil for an empty clause.
@@ -93,11 +107,23 @@ extension AffectedResults {
     /// `filter:PASS` or `filter : PASS`, was a name search (2343a141c, 7ff05cf82). A `Sample[` or `count(` clause kept its route.
     static func olderBuildsMisreadAClause(_ text: String) -> Bool {
         guard let clause = barClause(text) else { return false }
+        // A second rule after a white space went into the first rule's value, such as `chr=7 pos=100-200`
+        // (VARIANT-BAR-SPACE-JOINED-CLAUSE, 73ba77362).
+        let colonKeys = barColonKeys.union(barColonKeysAdded)
+        if barTokens(barWords(text), anyKey: true).dropFirst().contains(where: { token in
+            colonKeys.contains { token.text.lowercased().hasPrefix($0 + ":") || token.text.lowercased().hasPrefix($0 + "=") }
+        }) { return true }
         guard let key = clause.key else {
             guard let colon = clause.value.firstIndex(of: ":") else { return false }
-            return barColonKeys.contains(clause.value[..<colon].trimmingCharacters(in: .whitespaces).lowercased())
+            return colonKeys.contains(clause.value[..<colon].trimmingCharacters(in: .whitespaces).lowercased())
         }
-        return !opensASampleClause(key) && olderBuildsMisread(key: key.lowercased(), op: clause.op)
+        guard !opensASampleClause(key) else { return false }
+        let lowered = key.lowercased()
+        // A FILTER or type value that opens with `!` (12ace1cd4), and a position `parseRange` could not read, which the
+        // clause dropped so every row showed (aa5b6c8a0).
+        if ["filter", "type", "variant_type"].contains(lowered), clause.op == "=", clause.value.hasPrefix("!") { return true }
+        if ["pos", "range"].contains(lowered), clause.op == "=", !barRange(clause.value) { return true }
+        return olderBuildsMisread(key: lowered, op: clause.op) || olderBuildsCutAfterTheLeftmostOperator(text, operators: barOperators)
     }
 
     /// Whether f7cfdf6c0 misread a token of a text with no `;` that it cut as this version does. It read `chr=`, `chrom=`,
@@ -113,13 +139,22 @@ extension AffectedResults {
         if after(["chr=", "chrom=", "chromosome="]) != nil { return true }
         if let range = after(["pos:", "range:"]), barRange(range) { return false }
         if let range = after(["pos=", "range="]), barRange(range) { return true }
+        // A position f7cfdf6c0's `parseRange` could not read, such as one number, was an INFO key `pos` or a name search
+        // (aa5b6c8a0).
+        if after(["pos:", "range:", "pos=", "range="]) != nil { return true }
         if after(["region=", "text=", "name=", "id=", "text~", "name~", "id~"]) != nil { return true }
+        // A colon on a key f7cfdf6c0 read only with `=` was a name search (bc94df5b2).
+        if let colon = token.firstIndex(of: ":"), barClause(token)?.op == "", token.index(after: colon) < token.endIndex,
+           barColonKeysAdded.contains(token[..<colon].lowercased()) { return true }
         if barComparison(token) { return false }
         if after(["variant_type="]) != nil { return true }
+        // A FILTER or type value that opens with `!` was read as that text (12ace1cd4).
+        if let value = after(["type:", "type=", "variant_type:", "filter=", "filter:"]), value.hasPrefix("!") { return true }
         if after(["type:", "type=", "variant_type:", "genes=", "genelist=", "gene_list=", "genes:", "genelist:", "gene_list:",
                   "filter=", "filter:"]) != nil { return false }
         guard !opensASampleClause(token), let clause = barClause(token), let key = clause.key else { return false }
         return olderBuildsMisread(key: key.lowercased(), op: clause.op)
+            || olderBuildsCutAfterTheLeftmostOperator(token, operators: infoOperators)
     }
 
     /// Whether this version reads `token` as a rule, a refusal with words or a name search of a value, and not as a name
@@ -128,7 +163,7 @@ extension AffectedResults {
         let lowered = token.lowercased()
         let rules = ["chr:", "chrom:", "chr=", "chrom=", "chromosome=", "region=", "text=", "name=", "id=", "text~", "name~", "id~",
                      "type:", "type=", "variant_type:", "variant_type=", "genes=", "genelist=", "gene_list=", "genes:", "genelist:",
-                     "gene_list:", "filter=", "filter:"]
+                     "gene_list:", "filter=", "filter:"] + barColonKeysAdded.map { $0 + ":" }
         if rules.contains(where: lowered.hasPrefix) || opensASampleClause(token) || barComparison(token) { return true }
         if let prefix = ["pos:", "range:", "pos=", "range="].first(where: lowered.hasPrefix),
            barRange(String(token.dropFirst(prefix.count))) { return true }
