@@ -23,5 +23,16 @@ extension AffectedResults {
                 + "this result.",
             fixCommit: "ca9caec1c"
         ),
+        // W3D-2, cf06a7016 (build 17666). The stream took one identity and one score a row, from the first mate, and
+        // added them once for each placed mate. A file derives its identity from the edit distance unless it gives pident,
+        // so the shape is common, and every pair with both mates placed scored the second mate as the first (ruling BIOQ Q2).
+        AffectedResultRow(
+            backlogID: "NAOMGS-STREAM-MATE-SCORES-SHARED", kinds: [.naoMgs], firstBuild: nil, lastBuild: 17377,
+            sentence: "The version that imported this result gave each second mate its first mate's identity and score, so "
+                + "Avg Identity and Avg Bit Score can differ from the mates' own values and from lungfish-cli nao-mgs summary.",
+            whatToDo: "Import the original results file again, which makes a second result beside this one, then remove "
+                + "this result.",
+            fixCommit: "cf06a7016"
+        ),
     ]
 }

@@ -104,7 +104,7 @@ final class ProvenanceInspectorAffectedTests: XCTestCase {
             .union(rowsOfM2)
             .union(["NFCORE-STAGED-COPY-CASE-ONLY-CLASH", "TAXTRIAGE-CONTROL-PARTIAL-RESULT", "DEMUX-SHARED-NAME-CASE-FOLD"])
             // Lane AFF10's NAO-MGS stream rows hold every NAO-MGS build up to 17377 (`AffectedResultsNaoMgsStreamTests`).
-            .union(["NAOMGS-STREAM-R2-NO-REV-START-DUPLICATE"])
+            .union(["NAOMGS-STREAM-R2-NO-REV-START-DUPLICATE", "NAOMGS-STREAM-MATE-SCORES-SHARED"])
     }
 
     /// The rows of lane AFFECTED-S1 m2, which also hold every build up to 14223.
