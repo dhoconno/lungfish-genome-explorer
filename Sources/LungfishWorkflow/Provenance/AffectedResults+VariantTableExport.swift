@@ -13,7 +13,7 @@ extension AffectedResults.RecordName {
 extension AffectedResults {
     /// Lane AFF11 row 2 (rulings BIOQ Q1 and BIOQ3 item 7). Up to Preview 2026.11.24 (17377) the Variants filter bar read
     /// some rules as their opposite, such as `filter!=PASS; qual>=30`, or as a filter no variant meets, such as `chr=7` or
-    /// `DP > 5`, with no words, and an export wrote the rows the table showed. The fixes from c88e3e683 to 73ba77362 read
+    /// `DP > 5`, with no words, and an export wrote the rows the table showed. The fixes from c88e3e683 to 43a614156 read
     /// each such rule as written or refuse it with words. The export's record keeps the bar text, so the row shows on an
     /// export whose text holds such a rule (``exportedVariantsUnderMisreadBarText(_:)``).
     static let variantTableExportRows: [AffectedResultRow] = [
@@ -23,7 +23,7 @@ extension AffectedResults {
             sentence: "The version that wrote this table misread some filter rules, such as filter!=PASS or a single Chromosome "
                 + "rule, as their opposite or as no rows, so the table may hold the wrong calls or none.",
             whatToDo: "Export the table again with this version.",
-            fixCommit: "73ba77362"
+            fixCommit: "43a614156"
         ),
     ]
 
