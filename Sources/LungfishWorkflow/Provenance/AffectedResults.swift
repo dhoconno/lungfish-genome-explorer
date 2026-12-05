@@ -501,6 +501,7 @@ public enum AffectedResults {
             fixCommit: "eba5464b1"
         ),
     ] + loosePairAndImportRows + s1SweepRows + annotationRouteRows + sweep20261128Rows + strandlessPrimerSchemeRows + pacBioOverlapRows
+        + genBankExportRows
 
     /// A published release, its version and the build of the commit it was packaged from.
     public struct PublishedRelease: Equatable, Sendable {

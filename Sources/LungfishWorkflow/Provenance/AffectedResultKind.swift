@@ -123,4 +123,7 @@ public enum AffectedResultKind: String, CaseIterable, Sendable {
     case rnaSeqExportFilterOnLastTerm, rnaSeqExportNameEdges, rnaSeqExportAnimalTwiceOtherLevel
     /// A reference bundle `bundle create` made from a gzipped VCF whose track stores a count of 0 (VCF-GZ-BUNDLE-CREATE-ZERO-COUNT).
     case bundleCreateGzipVariantZeroCount
+    /// A GenBank file `lungfish convert` wrote from a GenBank file whose circular record it may have written as linear
+    /// (GENBANK-EXPORT-CIRCULAR-SITE-AS-JOIN).
+    case genBankExportCircularRecord
 }

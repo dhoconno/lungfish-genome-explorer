@@ -356,6 +356,8 @@ extension AffectedResults {
             return .genotypeLabKeyExport
         case RecordName.bamPrimerTrim:
             return trimmedWithAStrandlessScheme(envelope) ? .bamPrimerTrimStrandlessScheme : nil
+        case RecordName.convert:
+            return convertedACircularGenBankRecordAsLinear(envelope) ? .genBankExportCircularRecord : nil
         default:
             if mergedIngestOfTwoLooseFiles(envelope) { return .fastqIngestLoosePair }
             return kindOfASampleSplitOrAlignmentExtraction(envelope)
