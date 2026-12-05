@@ -18,11 +18,11 @@ Sources/LungfishApp/Views/FASTQ/FASTQOperationDialogState.swift 2383
 Sources/LungfishApp/Views/FASTQ/FASTQOperationToolPanes.swift 1029
 Sources/LungfishApp/Views/ImportCenter/ImportCenterViewModel.swift 993
 Sources/LungfishApp/Views/Inspector/InspectorView.swift 897
-Sources/LungfishApp/Views/Inspector/InspectorViewController+MetadataImport.swift 1053
+Sources/LungfishApp/Views/Inspector/InspectorViewController+MetadataImport.swift 1063
 Sources/LungfishApp/Views/Inspector/InspectorViewController+PublicAPI.swift 996
 Sources/LungfishApp/Views/Inspector/ProvenanceInspectorViewModel.swift 1350
 Sources/LungfishApp/Views/Inspector/Sections/DocumentSection.swift 1835
-Sources/LungfishApp/Views/Inspector/Sections/ReadStyleSection.swift 2812
+Sources/LungfishApp/Views/Inspector/Sections/ReadStyleSection.swift 2857
 Sources/LungfishApp/Views/Inspector/Sections/SelectionSection.swift 1582
 Sources/LungfishApp/Views/Inspector/Sections/VariantSection.swift 807
 Sources/LungfishApp/Views/MainWindow/MainSplitViewController+ClassifierDisplay.swift 1343
