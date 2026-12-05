@@ -46,6 +46,15 @@ final class CopyProteinExtractionTests: XCTestCase {
         XCTAssertEqual(try copyProtein(cds, flank5: 5, concatenate: false), noFlanks)
     }
 
+    /// A one-strand CDS whose parts go back, `join(25..36,1..9)`, refuses a flank with Concatenate Exons on
+    /// (EXTRACT-OUT-OF-ORDER-FLANKS-BOX). Copy Protein with a 5' flank of 5 still copies the protein of both flanks 0.
+    func testCopyProteinOfACDSWhosePartsGoBackIgnoresFlanks() throws {
+        let cds = try readCDS("join(25..36,1..9)")
+        let noFlanks = try copyProtein(cds, flank5: 0, concatenate: true)
+        XCTAssertFalse(noFlanks.split(separator: "\n").dropFirst().joined().isEmpty)
+        XCTAssertEqual(try copyProtein(cds, flank5: 5, concatenate: true), noFlanks)
+    }
+
     /// Copy as FASTA of the same CDS still refuses a flank and Concatenate Exons off, since its bases would be wrong.
     func testCopyAsFASTAOfAMixedStrandCDSStillRefuses() throws {
         let cds = try readCDS("join(complement(1..12),20..31)")
