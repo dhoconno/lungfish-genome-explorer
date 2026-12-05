@@ -245,9 +245,8 @@ extension SequenceViewerView {
                 chromosomeLength: chromLength
             )
             let fasta = SequenceExtractor.formatFASTA(result)
-            let pasteboard = copyPasteboard
-            pasteboard.clearContents()
-            pasteboard.setString(fasta, forType: .string)
+            copyPasteboard.clearContents()
+            copyPasteboard.setString(fasta, forType: .string)
             extractionLogger.info("Copied visible-region FASTA (\(result.nucleotideSequence.count) bp) to clipboard")
         } catch {
             extractionLogger.error("Failed to extract visible region for FASTA: \(error.localizedDescription)")
