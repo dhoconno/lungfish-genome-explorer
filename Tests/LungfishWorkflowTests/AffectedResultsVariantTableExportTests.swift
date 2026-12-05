@@ -17,7 +17,7 @@ import LungfishIO
 /// gives the line of f7cfdf6c0's `+Filtering.swift` (or of its `VariantSmartFilter.swift`, VSF) that read it as written.
 final class AffectedResultsVariantTableExportTests: XCTestCase {
     private let rowID = "VARIANT-BAR-NEGATED-FILTER-TYPE"
-    private let fixCommit = "43a614156"
+    private let fixCommit = "aa9885bac"
 
     /// A `bundle export-annotation-table` record of `tab` whose query holds `text`, written by `app`.
     private func export(_ text: String?, tab: String = "variants", app: String = "Lungfish 2026.11.24 (17377)") -> ProvenanceEnvelope {
@@ -84,6 +84,8 @@ final class AffectedResultsVariantTableExportTests: XCTestCase {
         ("chr:7 pos:100-200; qual>=30", "73ba77362"), ("chr=7 pos=100-200; qual>=30", "73ba77362"),
         ("qual>=30; chr=7 pos=100-200", "73ba77362"),
         ("chr=7 qual>=30; DP>1", "43a614156"), ("chr=7 MQRankSum>0; qual>=30", "43a614156"),
+        // Fix ANNBAR, the Variants twin of BIOQ6 item 10: an unread region dropped beside a rule f7cfdf6c0 applied.
+        ("qual>=30; region=chr1:1,000-2,000", "aa9885bac"), ("type=SNP; region=chr1", "aa9885bac"),
     ]
 
     /// Texts f7cfdf6c0 read as written, each with the line that read it.
@@ -101,15 +103,17 @@ final class AffectedResultsVariantTableExportTests: XCTestCase {
 
     /// Texts both builds read alike, which a new export would read as before, so they are not this row's. An HGVS name is a
     /// name search alone and an INFO key `NM_000546.6:c.215C` after a `;` in both (BIOQ5 Q3, backlog S3).
-    private let readAlike = ["NM_000546.6:c.215C>G", "NM_000546.6:c.215C>G; qual>=30", "chr7:55249071; qual>=30", "Note: rs1"]
+    /// An unread region that is the only clause showed every row (S2, words and no row): `region=chr1;` and its comma form.
+    private let readAlike = ["NM_000546.6:c.215C>G", "NM_000546.6:c.215C>G; qual>=30", "chr7:55249071; qual>=30", "Note: rs1",
+                             "region=chr1;", "region=chr1:1,000-2,000;"]
 
     func testTheRowNamesItsKindBuildsFixAndWords() throws {
         let row = try row()
         XCTAssertEqual(row.kinds.map(\.rawValue), ["variantTableExportNegatedRule"])
         XCTAssertNil(row.firstBuild, "the bar read these forms so from before any build a row names")
         XCTAssertEqual(row.lastBuild, 17377, "Preview 2026.11.24")
-        XCTAssertEqual(row.fixCommit, fixCommit, "review VARBAR4 blocker 2, the last bar fix, 43a6141564368aec5921ce792882e808311ce3d1")
-        XCTAssertEqual(AffectedResults.fixCommitBuilds[fixCommit], 18034, "git rev-list --count 43a614156")
+        XCTAssertEqual(row.fixCommit, fixCommit, "fix REGION, the last Variants bar fix, aa9885bac10383acd6b3e9837bfd4a35c9f4a65c")
+        XCTAssertEqual(AffectedResults.fixCommitBuilds[fixCommit], 18038, "git rev-list --count aa9885bac")
         XCTAssertEqual(row.sentence, "The version that wrote this table misread some filter rules, such as filter!=PASS or a "
             + "single Chromosome rule, as their opposite or as no rows, so the table may hold the wrong calls or none.")
         XCTAssertEqual(row.whatToDo, "Export the table again with this version.")
@@ -135,8 +139,9 @@ final class AffectedResultsVariantTableExportTests: XCTestCase {
         XCTAssertTrue(row.mayHold(build: 18005), "a candidate packaged before 800936879")
         XCTAssertTrue(row.mayHold(build: 18024), "a candidate packaged before 73ba77362")
         XCTAssertTrue(row.mayHold(build: 18033), "a candidate packaged before 43a614156")
-        XCTAssertFalse(row.mayHold(build: 18034), "43a614156 is build 18034")
-        XCTAssertEqual(shown(export("filter!=PASS", app: "Lungfish 2026.11.25 (18034)")), [], "the fix build")
+        XCTAssertTrue(row.mayHold(build: 18037), "a candidate packaged before aa9885bac")
+        XCTAssertFalse(row.mayHold(build: 18038), "aa9885bac is build 18038")
+        XCTAssertEqual(shown(export("filter!=PASS", app: "Lungfish 2026.11.25 (18038)")), [], "the fix build")
         XCTAssertEqual(shown(export("filter!=PASS", app: "Lungfish 2026.11.21 (15190)")), [rowID], "Stable 2026.11.21")
     }
 
