@@ -59,6 +59,27 @@ final class BundleExtractAnnotationsRefusalAndPartsNotesTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: output.path), "no bundle is written")
     }
 
+    // MARK: - EXTRACT-ANNOTATIONS-REFUSAL-STEP-NOT-DOABLE
+
+    /// The refusal's step is one the person can take: a stored block cannot be edited in the annotation track, so the words
+    /// say to fix the line in the BED file, remove the track, attach the BED file again and run again. The base said to
+    /// correct the blocks "in the annotation track".
+    func testTheNegativeBlockRefusalGivesAStepThePersonCanTake() {
+        let record = AnnotationDatabaseRecord(
+            name: "badGene", type: "gene", chromosome: "chr1", start: 100, end: 400, strand: "+",
+            blockCount: 2, blockSizes: "100,-50", blockStarts: "0,200"
+        )
+        let fault = "Cannot extract badGene on chr1. Its block 2 has a negative start or size (start 200 and size -50, counted from the feature's start)."
+        XCTAssertEqual(
+            BundleExtractAnnotationsSubcommand.refusalForStoredBlocks(of: record),
+            fault + " Fix the feature's line in the BED file the track came from, remove the track, attach the BED file again, then run this again."
+        )
+        XCTAssertEqual(
+            BundleExtractAnnotationsSubcommand.refusalForStoredBlocks(of: record, more: 2),
+            fault + " 2 more features have a block with a negative start or size. Fix the features' lines in the BED file the track came from, remove the track, attach the BED file again, then run this again."
+        )
+    }
+
     // MARK: - Fixtures
 
     /// Rewrites the block lists of one stored row, so the database holds a row that an import from before the refusal stored.
