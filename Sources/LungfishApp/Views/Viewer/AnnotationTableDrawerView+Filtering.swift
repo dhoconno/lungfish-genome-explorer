@@ -1325,7 +1325,8 @@ extension AnnotationTableDrawerView {
         var geneList: [String]?
         /// Per-sample genotype/depth/frequency predicates that must be executed in SQL.
         var smartFilter: VariantSmartFilter?
-        /// The parser's own words for each `Sample[` clause it refused. A refused clause adds no filter.
+        /// The words for each clause refused: the parser's own words for a `Sample[` clause, and the words of
+        /// `variantFieldClauseRefusal(_:)` for a FILTER, type, QUAL or sample count clause. A refused clause adds no filter.
         var refusedClauseWords: [String] = []
 
         var hasPostFilters: Bool {
@@ -1474,6 +1475,28 @@ extension AnnotationTableDrawerView {
         }
     }
 
+    /// The words for a clause the bar cannot apply as typed, or nil for every other clause, which keeps its route. A clause on
+    /// `filter`, `type` or `variant_type` takes only `=` (or `:` with no `;`), and one on `qual` or `sc` takes no `!=`, `~`,
+    /// `^=`, `$=` or `!~`. The bar read such a clause as an equality or as an INFO key no variant holds, so it now adds no
+    /// filter (VARIANT-BAR-NEGATED-FILTER-TYPE).
+    func variantFieldClauseRefusal(_ clause: String) -> String? {
+        guard let parsed = parseSearchClauses(clause).first, let key = parsed.key?.lowercased() else { return nil }
+        let unread = ["!=", "~", "^=", "$=", "!~"].contains(parsed.op)
+        if key == "filter", parsed.op != "=" {
+            return "\(clause). Write filter=<value> to show calls with that FILTER, such as filter=LowQual."
+        }
+        if key == "type" || key == "variant_type", parsed.op != "=" {
+            return "\(clause). Write type=<list> to show those variant types, such as type=INDEL,MNP."
+        }
+        if unread, key == "qual" || key == "quality" {
+            return "\(clause). Write qual with >, >=, <, <= or =, such as qual>=30."
+        }
+        if unread, ["sc", "samples", "samplecount"].contains(key) {
+            return "\(clause). Write sc with >, >=, <, <= or =, such as sc>=2."
+        }
+        return nil
+    }
+
     /// Parses advanced variant syntax:
     /// `chr:7 pos:100-200 DP>20 AF>=0.01 qual>=30 sc>=2 rs123`
     func parseVariantFilterText(_ text: String) -> VariantFilterQuery {
@@ -1502,6 +1525,10 @@ extension AnnotationTableDrawerView {
                     } else {
                         nameTokens.append(clause.value)
                     }
+                    continue
+                }
+                if let words = variantFieldClauseRefusal(rawClause) {
+                    query.refusedClauseWords.append(words)
                     continue
                 }
                 let rawKey = rawKeyText.lowercased()
@@ -1704,6 +1731,11 @@ extension AnnotationTableDrawerView {
             }
             if let value = token.value(after: "filter=") ?? token.value(after: "filter:") {
                 query.filterValue = value
+                idx += 1
+                continue
+            }
+            if let words = variantFieldClauseRefusal(token) {
+                query.refusedClauseWords.append(words)
                 idx += 1
                 continue
             }
