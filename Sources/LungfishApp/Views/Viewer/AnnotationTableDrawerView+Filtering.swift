@@ -1507,6 +1507,8 @@ extension AnnotationTableDrawerView {
             "filter=", "filter:",
             "text:", "name:", "id:", "region:", "qual:", "quality:", "sc:", "chromosome:"
         ]
+        // A position value `parseRange` cannot read, such as `pos=1,000-2,000`, adds no filter (VARIANT-BAR-POS-ONE-NUMBER).
+        let positionWords = "Write pos=<start>-<end>, such as pos=100-200."
         let infoKeys = Set(infoColumnKeys.map { $0.key.lowercased() })
         // A clause with no operator that opens with a `key:` of `knownClausePrefixes` or of an INFO key of the file's header
         // is that key with `=`, as the manual says, since the bar's operators hold no `:` (VARIANT-BAR-COLON-AFTER-SEMICOLON,
@@ -1581,6 +1583,8 @@ extension AnnotationTableDrawerView {
                         if !chr.isEmpty {
                             query.region = (chr, range.start, range.end)
                         }
+                    } else {
+                        query.refusedClauseWords.append("\(rawClause). \(positionWords)")
                     }
                 case "region":
                     if let parsed = parseRegion(clause.value) {
@@ -1678,11 +1682,14 @@ extension AnnotationTableDrawerView {
                 continue
             }
             if let value = token.value(after: "pos:") ?? token.value(after: "range:") ?? token.value(after: "pos=")
-                ?? token.value(after: "range="),
-               let range = parseRange(value) {
-                let chr = query.region?.chromosome ?? viewportRegion?.chromosome ?? ""
-                if !chr.isEmpty {
-                    query.region = (chr, range.start, range.end)
+                ?? token.value(after: "range=") {
+                if let range = parseRange(value) {
+                    let chr = query.region?.chromosome ?? viewportRegion?.chromosome ?? ""
+                    if !chr.isEmpty {
+                        query.region = (chr, range.start, range.end)
+                    }
+                } else {
+                    query.refusedClauseWords.append("\(token). \(positionWords)")
                 }
                 idx += 1
                 continue
@@ -2226,9 +2233,10 @@ extension AnnotationTableDrawerView {
     /// Parses a user-typed `start-end` range. Input is 1-based closed, the
     /// convention the Start/End and Position columns show and Go to Location
     /// accepts; the result is stored 0-based half-open so it can be compared
-    /// directly against indexed rows. `100-100` is a valid single-base range.
+    /// directly against indexed rows. `100-100` is a valid single-base range, and so is one whole number, `100`, which a
+    /// position rule such as `pos=100` asks for (VARIANT-BAR-POS-ONE-NUMBER).
     func parseRange(_ text: String) -> (start: Int, end: Int)? {
-        let parts = text.split(separator: "-", maxSplits: 1).map(String.init)
+        let parts = text.contains("-") ? text.split(separator: "-", maxSplits: 1).map(String.init) : [text, text]
         guard parts.count == 2, let displayStart = Int(parts[0]), let displayEnd = Int(parts[1]) else { return nil }
         guard displayStart >= 1, displayEnd >= displayStart else { return nil }
         return (
