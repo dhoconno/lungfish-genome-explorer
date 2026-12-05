@@ -102,6 +102,16 @@ public enum RNASeqExportDesignCheck {
         guard !settings.design.isEmpty else {
             throw RNASeqExportRefusal("--batch-correction \(step.rawValue) needs --design, so the correction can leave the tested difference alone.")
         }
+        // ComBat-seq takes the batch out of the counts before any contrast tests them. A first contrast on the batch stopped sva's
+        // ComBat_seq in its own words, and a later one passed and its table showed a batch effect near zero (SCR2/reviews/W3C-4.md B1).
+        // sva keeps the batch in both of its models and runs (RNASEQ-EXPORT-COMBAT-SINGLETON-BATCH).
+        if step == .combatSeq, let tested = settings.contrasts.first(where: { $0.factor == batch }) {
+            throw RNASeqExportRefusal(
+                "combat-seq cannot run with the contrast \(tested.factor):\(tested.numerator):\(tested.denominator), which tests the batch column \(batch). "
+                    + "ComBat-seq takes the batch's difference out of the counts before the contrasts test them, "
+                    + "so a contrast on the batch column has no batch difference left to test. "
+                    + "Leave that contrast out, or leave out --batch and --batch-correction to test \(batch) with \(batch) in --design.")
+        }
         let model = "~ \(batch) + \(settings.design.joined(separator: " + "))"
         let batchLevels = Array(Set(batches)).sorted()
         guard batchLevels.count > 1 else {
