@@ -95,7 +95,7 @@ final class AffectedResultsLoosePairAndImportTests: XCTestCase {
         XCTAssertEqual(AffectedResults.builds(ofVersion: "2026.11.15"), 13925...14072)
         XCTAssertEqual(AffectedResults.builds(ofVersion: "2026.11.16"), 14073...14223)
         XCTAssertEqual(AffectedResults.builds(ofVersion: "2026.11.24"), 15289...17377)
-        XCTAssertEqual(AffectedResults.builds(ofVersion: "2026.11.25"), nil)
+        XCTAssertEqual(AffectedResults.builds(ofVersion: "9999.12.1"), nil, "newer than every published release")
         var stable = ProvenanceEnvelope.fixture()
         stable.runtimeIdentity = ProvenanceRuntimeIdentity(appVersion: "Lungfish 2026.11.14 (13927)")
         XCTAssertEqual(AffectedResults.builds(of: stable), 13927...13927)

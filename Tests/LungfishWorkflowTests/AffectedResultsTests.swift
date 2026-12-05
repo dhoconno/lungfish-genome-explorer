@@ -600,7 +600,7 @@ final class AffectedResultsTests: XCTestCase {
         XCTAssertEqual(AffectedResults.builds(ofVersion: "2026.10.29"), 11808...12045, "after 2026.10.28, up to its own")
         XCTAssertEqual(AffectedResults.builds(ofVersion: "2026.8.1"), 4192...4192, "the first published release")
         XCTAssertEqual(AffectedResults.builds(ofVersion: "2026.9.5"), 4363...4440, "never published, between 9.4 and 9.6")
-        for text in ["2026.11.25", "2026.7.30", "Lungfish 2026.10.29 (12045)", "2026.10.29.1", "dev", ""] {
+        for text in ["9999.12.1", "2026.7.30", "Lungfish 2026.10.29 (12045)", "2026.10.29.1", "dev", ""] {
             XCTAssertNil(AffectedResults.builds(ofVersion: text), text)
         }
         var fixture = ProvenanceEnvelope.fixture()
