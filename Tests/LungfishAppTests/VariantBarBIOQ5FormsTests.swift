@@ -216,6 +216,9 @@ final class VariantBarBIOQ5FormsTests: XCTestCase {
         applied += [("pos=100", oneSite), ("pos = 100", oneSite), ("chr:7 pos:100-200", twoRules), ("chr=7 pos=100-200", twoRules),
                     ("HGVS=c.20A>T", info(.eq, "c.20A>T")), ("HGVS~c.20A>T", info(.like, "c.20A>T")),
                     ("HGVS=c.20A<T", info(.eq, "c.20A<T"))]
+        // Fix REGION: a region with no range is the whole chromosome.
+        let wholeChromosome: (Query) -> Bool = { $0.region?.chromosome == "chr1" && $0.region?.start == 0 && $0.region?.end == Int.max }
+        applied += [("region=chr1", wholeChromosome), ("region:chr1", wholeChromosome), ("region = chr1", wholeChromosome)]
         for (typed, check) in applied {
             for text in [typed, "\(typed); qual>=30", "qual>=30; \(typed)"] {
                 let (query, line) = parsedWithSummary(text)
@@ -229,6 +232,7 @@ final class VariantBarBIOQ5FormsTests: XCTestCase {
         let refused: [(typed: String, clause: String)] = [
             ("filter=!LowQual", "filter=!LowQual"), ("filter = !LowQual", "filter=!LowQual"), ("type=!SNP", "type=!SNP"),
             ("type = !SNP", "type=!SNP"), ("variant_type=!SNP", "variant_type=!SNP"),
+            ("region=chr1:1,000-2,000", "region=chr1:1,000-2,000"), ("region=chr1:abc", "region=chr1:abc"),
         ]
         for (typed, clause) in refused {
             for text in [typed, "\(typed); qual>=30", "qual>=30; \(typed)"] {
@@ -271,6 +275,39 @@ final class VariantBarBIOQ5FormsTests: XCTestCase {
         XCTAssertEqual(parsed("chr=7 qual>=30; MQRankSum>0").infoFilters.map(\.key), ["MQRankSum"])
         XCTAssertEqual(parsed("chr=7 Sample[A].DP>5; qual>=30").smartFilter?.predicates.count, 1)
         XCTAssertEqual(parsed("CLNDN~Breast cancer; qual>=30").infoFilters.map(\.value), ["Breast cancer"])
+    }
+
+    /// Fix REGION (review VARBAR4 backlog line 1, S2). A region value `parseRegion` could not read added no filter and said
+    /// nothing, so every row showed, as for `region=chr1` and `region=chr1:1,000-2,000`. A region with no range is now the
+    /// whole chromosome, as `chr=` reads it, and any other unread value says why. `parseRange` reads no commas.
+    func testARegionWithNoRangeIsTheWholeChromosomeAndAnUnreadRegionSaysWhyNot() {
+        let words = "Write region=<chromosome>:<start>-<end>, such as region=chr1:1-1000."
+        for (text, chromosomeText) in [("region=chr1", "chr=chr1"), ("region:chr1", "chr=chr1"), ("region = chr1", "chr=chr1"),
+                                       ("region=chr1; qual>=30", "chr=chr1; qual>=30"), ("qual>=30; region:chr1", "qual>=30; chr=chr1")] {
+            let (query, line) = parsedWithSummary(text)
+            let chromosome = parsed(chromosomeText)
+            XCTAssertEqual(query.region?.chromosome, "chr1", text)
+            XCTAssertEqual(query.region?.start, chromosome.region?.start, "\(text) gives the rows of \(chromosomeText)")
+            XCTAssertEqual(query.region?.end, chromosome.region?.end, "\(text) gives the rows of \(chromosomeText)")
+            XCTAssertEqual(query.infoFilters.count, 0, text)
+            XCTAssertEqual(query.nameFilter, "", text)
+            XCTAssertFalse(line.contains("Rule not applied"), "\(text) applies, found \"\(line)\"")
+            if text.contains(";") {
+                XCTAssertEqual(query.minQuality, 30, "the QUAL clause beside \(text) still applies")
+            }
+        }
+        for (text, value) in [("region=chr1:1,000-2,000", "chr1:1,000-2,000"), ("region=chr1:1,000-2,000; qual>=30", "chr1:1,000-2,000"),
+                              ("region:chr1:1,000-2,000", "chr1:1,000-2,000"), ("qual>=30; region=chr1:abc", "chr1:abc"),
+                              ("region=chr1:200-100", "chr1:200-100")] {
+            let (query, line) = parsedWithSummary(text)
+            XCTAssertNil(query.region, "\(text) must set no region")
+            XCTAssertEqual(query.infoFilters.count, 0, "\(text) must not become an INFO filter")
+            XCTAssertEqual(query.nameFilter, "", "\(text) must not become a name search")
+            XCTAssertTrue(line.contains("Rule not applied (region=\(value). \(words))"), "\(text) must say why, found \"\(line)\"")
+            if text.contains(";") {
+                XCTAssertEqual(query.minQuality, 30, "the QUAL clause beside \(text) still applies")
+            }
+        }
     }
 
     // MARK: - Helpers
