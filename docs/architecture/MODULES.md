@@ -2158,7 +2158,7 @@ None.
 
 - `AdvancedCommandLineOptions` enum, `Sources/LungfishWorkflow/Native/ShellUtilities.swift`
 - `AdvancedCommandLineOptionsError` enum, `Sources/LungfishWorkflow/Native/ShellUtilities.swift`
-- `AffectedResultKind` enum, `Sources/LungfishWorkflow/Provenance/AffectedResults.swift`
+- `AffectedResultKind` enum, `Sources/LungfishWorkflow/Provenance/AffectedResultKind.swift`
 - `AffectedResultRow` struct, `Sources/LungfishWorkflow/Provenance/AffectedResults.swift`
 - `AffectedResults` enum, `Sources/LungfishWorkflow/Provenance/AffectedResults.swift`
 - `AIHaplotypingAlleleRecord` struct, `Sources/LungfishWorkflow/ONTGenotyping/AIHaplotypingKnowledgePack.swift`
