@@ -257,8 +257,8 @@ public enum SequenceExtractor {
 
     /// Formats an extraction result as a protein FASTA string.
     /// Returns nil if no protein sequence is available. When the sequence end clipped the CDS, the header says
-    /// how many of its coding bases the protein was translated from. The letters never change, and the header of
-    /// a CDS read whole is byte for byte what it was.
+    /// how many of its coding bases the protein was translated from. The letters never change, and one CDS gives one
+    /// protein header whatever its flanks, Concatenate Exons and Reverse complement.
     public static func formatProteinFASTA(_ result: ExtractionResult, lineWidth: Int = 70) -> String? {
         guard let protein = result.proteinSequence else { return nil }
         // The protein follows the CDS strand whatever the bases do, so it drops every tag of their orientation
