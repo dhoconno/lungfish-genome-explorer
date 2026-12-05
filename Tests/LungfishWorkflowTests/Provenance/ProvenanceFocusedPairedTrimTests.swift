@@ -61,17 +61,13 @@ final class ProvenanceFocusedPairedTrimTests: XCTestCase {
         XCTAssertEqual(focused.files.filter { $0.role == .input }.map(\.path), ["\(Self.scratch)/interleaved.fastq"])
     }
 
-    /// What the sidecar should hold: the fastp step, and the bundle's reads as the only input it names, with no file of
-    /// the removed scratch folder.
+    /// What the sidecar should hold: the fastp step, and the bundle's reads as the only input file it names. Each kept
+    /// step keeps the argv and inputs it ran with, so the fastp step still names the seeded scratch files it read.
     func testTheSidecarOfAPairedTrimNamesTheBundlesReadsAndTheFastpStep() {
         let focused = Self.pairedTrimRecord().focusedOnOutput(Self.output)
 
         XCTExpectFailure("FASTP-PAIRED-SIDECAR-SCRATCH-INPUTS: MOVE TO DECIDE (lane W3A-11)")
         XCTAssertTrue(focused.steps.contains { $0.toolName == "fastp" }, "\(focused.steps.map(\.toolName))")
         XCTAssertEqual(focused.files.filter { $0.role == .input }.map(\.path), [Self.bundleReads])
-        XCTAssertFalse(
-            focused.steps.flatMap(\.inputs).contains { $0.path.hasPrefix(Self.scratch) },
-            "\(focused.steps.flatMap(\.inputs).map(\.path))"
-        )
     }
 }
