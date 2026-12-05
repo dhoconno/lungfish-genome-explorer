@@ -98,6 +98,10 @@ final class VariantDeletionManifestCountTests: XCTestCase {
         }
         XCTAssertEqual(try Data(contentsOf: manifestURL), original, "a failed edit must leave the old manifest byte for byte")
         XCTAssertEqual(try VariantDatabase(url: databaseURL).totalCount(), 9)
+        XCTAssertFalse(
+            FileManager.default.fileExists(atPath: bundleURL.appendingPathComponent("provenance/manifest.json.lungfish-provenance.json").path),
+            "a failed edit must not leave the manifest's sidecar record"
+        )
     }
 
     // MARK: - Fixture
