@@ -3481,8 +3481,9 @@ features:
       refusal shows in the command's own words on the Operations row. A
       pseudobulk result needs columns of at least 3 animals in each
       compared level, and no animal may give two or more columns to one
-      compared level. A bulk result is held only to that last rule, for
-      the columns that name an animal, unless animal is a design column.
+      level of a factor a comparison tests, compared or not. A bulk
+      result is held only to that last rule, for the columns that name
+      an animal, unless animal is a design column.
       A cancel ends the
       command and leaves no folder and no stage.
   rnaseq.pseudobulk:
