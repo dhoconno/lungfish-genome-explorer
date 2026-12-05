@@ -11,6 +11,9 @@ enum ProjectTaskTerminationRegistry {
     /// shortens it, since the wait ends on this deadline when an edit stays unsaved.
     static var annotationSaveTimeout: Duration = .seconds(15)
 
+    /// How long Quit waits for the cancelled project tasks to end (QUIT-ANYWAY-NO-DEADLINE). A test shortens it.
+    static var projectTaskDrainTimeout: Duration = .seconds(15)
+
     static var hasPendingTasks: Bool { !tasks.isEmpty || GenotypeResultViewController.isSavingAnnotationEdits }
 
     static func start(
