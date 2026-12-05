@@ -182,6 +182,71 @@ final class VariantBarBIOQ5FormsTests: XCTestCase {
         XCTAssertEqual(words.nameFilter, "")
     }
 
+    // MARK: - The matrix of BIOQ5's forms
+
+    /// The sibling of `testEveryBarKeyWithEveryOperatorAppliesAsWrittenOrSaysWhyNot` for BIOQ5's forms: the keys of item 2
+    /// under `:` and a spaced `:`, `pos=N`, `filter=!X`, `type=!X` and `variant_type=!X`, a space-joined pair of rules, and
+    /// `KEY=a>b`, `KEY~a>b` and `KEY=a<b` on an INFO key. Each, alone, before `; qual>=30` and after `qual>=30;`, applies as
+    /// written, or says "Rule not applied" with its clause and sets nothing. The QUAL clause beside it always applies.
+    func testEveryBIOQ5FormAppliesAsWrittenOrSaysWhyNot() throws {
+        let probe = AnnotationTableDrawerView(frame: .zero)
+        let site = try XCTUnwrap(probe.parseRange("100-100"))
+        let pair = try XCTUnwrap(probe.parseRange("100-200"))
+        let locus = try XCTUnwrap(probe.parseRange("1-100"))
+        typealias Query = AnnotationTableDrawerView.VariantFilterQuery
+        func info(_ op: VariantDatabase.InfoFilter.ComparisonOp, _ value: String) -> (Query) -> Bool {
+            { query in query.infoFilters.contains { $0.key == "HGVS" && $0.op == op && $0.value == value } }
+        }
+        let colonKeys: [(key: String, value: String, check: (Query) -> Bool)] = [
+            ("text", "rs1", { $0.nameFilter == "rs1" }), ("name", "rs1", { $0.nameFilter == "rs1" }),
+            ("id", "rs1", { $0.nameFilter == "rs1" }),
+            ("region", "chr1:1-100", { $0.region?.chromosome == "chr1" && $0.region?.start == locus.start && $0.region?.end == locus.end }),
+            ("qual", "40", { $0.maxQuality == 40 && $0.maxQualityInclusive }),
+            ("quality", "40", { $0.maxQuality == 40 && $0.maxQualityInclusive }),
+            ("sc", "2", { $0.minSampleCount == 2 && $0.maxSampleCount == 2 }),
+            ("chromosome", "7", { $0.region?.chromosome == "7" }),
+            ("MQRankSum", "0", { $0.infoFilters.contains { $0.key == "MQRankSum" && $0.op == .eq && $0.value == "0" } }),
+        ]
+        var applied: [(typed: String, check: (Query) -> Bool)] = []
+        for (key, value, check) in colonKeys {
+            applied += [("\(key):\(value)", check), ("\(key) : \(value)", check)]
+        }
+        let oneSite: (Query) -> Bool = { $0.region?.chromosome == "NC_1" && $0.region?.start == site.start && $0.region?.end == site.end }
+        let twoRules: (Query) -> Bool = { $0.region?.chromosome == "7" && $0.region?.start == pair.start && $0.region?.end == pair.end }
+        applied += [("pos=100", oneSite), ("pos = 100", oneSite), ("chr:7 pos:100-200", twoRules), ("chr=7 pos=100-200", twoRules),
+                    ("HGVS=c.20A>T", info(.eq, "c.20A>T")), ("HGVS~c.20A>T", info(.like, "c.20A>T")),
+                    ("HGVS=c.20A<T", info(.eq, "c.20A<T"))]
+        for (typed, check) in applied {
+            for text in [typed, "\(typed); qual>=30", "qual>=30; \(typed)"] {
+                let (query, line) = parsedWithSummary(text)
+                XCTAssertTrue(check(query), "\(text) applies as written")
+                XCTAssertFalse(line.contains("Rule not applied"), "\(text) applies, found \"\(line)\"")
+                if text.contains(";") && !typed.hasPrefix("qual") {
+                    XCTAssertEqual(query.minQuality, 30, "the QUAL clause beside \(text) still applies")
+                }
+            }
+        }
+        let refused: [(typed: String, clause: String)] = [
+            ("filter=!LowQual", "filter=!LowQual"), ("filter = !LowQual", "filter=!LowQual"), ("type=!SNP", "type=!SNP"),
+            ("type = !SNP", "type=!SNP"), ("variant_type=!SNP", "variant_type=!SNP"),
+        ]
+        for (typed, clause) in refused {
+            for text in [typed, "\(typed); qual>=30", "qual>=30; \(typed)"] {
+                let (query, line) = parsedWithSummary(text)
+                XCTAssertNil(query.region, "\(text) must set no region")
+                XCTAssertNil(query.explicitTypeFilter, "\(text) must set no type")
+                XCTAssertNil(query.geneList, "\(text) must set no gene list")
+                XCTAssertNil(query.filterValue, "\(text) must set no FILTER")
+                XCTAssertEqual(query.infoFilters.count, 0, "\(text) must not become an INFO filter")
+                XCTAssertEqual(query.nameFilter, "", "\(text) must not become a name search")
+                XCTAssertTrue(line.contains("Rule not applied (\(clause). "), "\(text) must say why, found \"\(line)\"")
+                if text.contains(";") {
+                    XCTAssertEqual(query.minQuality, 30, "the QUAL clause beside \(text) still applies")
+                }
+            }
+        }
+    }
+
     // MARK: - Helpers
 
     /// A Variants drawer whose viewport is on chromosome NC_1 and whose file's header names the INFO key MQRankSum.
