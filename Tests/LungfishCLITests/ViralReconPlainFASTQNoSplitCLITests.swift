@@ -97,6 +97,7 @@ final class ViralReconPlainFASTQNoSplitCLITests: XCTestCase {
             FileManager.default.fileExists(atPath: runBundleURL.appendingPathComponent("inputs").path),
             "no pairing record was written"
         )
+        XCTAssertFalse(FileManager.default.fileExists(atPath: runBundleURL.path), "no run bundle folder was made")
     }
 
     // VIRALRECON-METADATA-BARCODE-COLUMN-IGNORED, review R1. The data rows of a Nanopore bundle's metadata.csv give two
