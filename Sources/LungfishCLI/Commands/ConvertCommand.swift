@@ -119,7 +119,7 @@ struct ConvertCommand: AsyncParsableCommand {
         if outputAlreadyExists, !force {
             throw CLIError.outputWriteFailed(
                 path: outputFile,
-                reason: "File already exists. Use --force to overwrite."
+                reason: OutputOptions.alreadyExistsWords(nil)  // The error names the path, so the words do not.
             )
         }
         let outputIdentity = try? FileManager.default.attributesOfItem(atPath: outputURL.resolvingSymlinksInPath().path)

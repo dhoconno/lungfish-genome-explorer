@@ -117,7 +117,7 @@ extension MSACommand {
             do {
                 for candidate in [outputURL, windowsURL, jsonURL]
                 where FileManager.default.fileExists(atPath: candidate.path) && force == false {
-                    throw ValidationError("Output file already exists: \(candidate.path). Use --force to overwrite.")
+                    throw ValidationError(OutputOptions.alreadyExistsWords(candidate.path))
                 }
                 guard exclusions != nil || exclusionSequencesPath != nil else {
                     throw ValidationError(

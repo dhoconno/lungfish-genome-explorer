@@ -327,7 +327,7 @@ struct GenotypeExportSubcommand: AsyncParsableCommand {
         }
 
         if FileManager.default.fileExists(atPath: outputURL.path), !force {
-            throw ValidationError("Output file already exists: \(outputURL.path). Use --force to overwrite.")
+            throw ValidationError(OutputOptions.alreadyExistsWords(outputURL.path))
         }
 
         try beforeAnnotationSnapshot?()
@@ -544,7 +544,7 @@ struct GenotypeExportSubcommand: AsyncParsableCommand {
 
         if !force, fileManager.fileExists(atPath: outputURL.path) {
             throw ValidationError(
-                "Output file already exists: \(outputURL.path). Use --force to overwrite."
+                OutputOptions.alreadyExistsWords(outputURL.path)
             )
         }
         let protectedURLs = [outputURL]

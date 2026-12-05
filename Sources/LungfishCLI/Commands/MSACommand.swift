@@ -536,7 +536,7 @@ extension MSACommand {
                     throw ValidationError("Unsupported MSA export format '\(outputFormat)'. Supported formats: \(supportedAlignmentExportFormats.sorted().joined(separator: ", ")).")
                 }
                 if FileManager.default.fileExists(atPath: outputURL.path), force == false {
-                    throw ValidationError("Output file already exists: \(outputURL.path). Use --force to overwrite.")
+                    throw ValidationError(OutputOptions.alreadyExistsWords(outputURL.path))
                 }
 
                 emitter.emitProgress(actionID: actionID, progress: 0.15, message: "Loading MSA bundle.")
@@ -722,7 +722,7 @@ extension MSACommand {
                     throw ValidationError("MSA consensus reference output requires --gap-policy omit.")
                 }
                 if FileManager.default.fileExists(atPath: outputURL.path), force == false {
-                    throw ValidationError("Output file already exists: \(outputURL.path). Use --force to overwrite.")
+                    throw ValidationError(OutputOptions.alreadyExistsWords(outputURL.path, noun: outputKind == "fasta" ? "file" : "bundle"))
                 }
 
                 emitter.emitProgress(actionID: actionID, progress: 0.15, message: "Loading MSA bundle.")
@@ -905,7 +905,7 @@ extension MSACommand {
                     throw ValidationError("Unsupported MSA extraction output kind '\(outputKind)'. Supported values: fasta, msa, reference.")
                 }
                 if FileManager.default.fileExists(atPath: outputURL.path), force == false {
-                    throw ValidationError("Output already exists: \(outputURL.path). Use --force to overwrite.")
+                    throw ValidationError(OutputOptions.alreadyExistsWords(outputURL.path, noun: outputKind == "fasta" ? "file" : "bundle"))
                 }
                 // Do NOT delete an existing output here. When --force is set,
                 // the publication snapshot below backs up the existing output
@@ -1194,7 +1194,7 @@ extension MSACommand {
             let existedBeforeBuild = FileManager.default.fileExists(atPath: outputURL.path)
             do {
                 if existedBeforeBuild, force == false {
-                    throw ValidationError("Output already exists: \(outputURL.path). Use --force to overwrite.")
+                    throw ValidationError(OutputOptions.alreadyExistsWords(outputURL.path, noun: "bundle"))
                 }
                 // Do NOT delete an existing output here. With
                 // --force, the new bundle is built at a fresh sibling path
@@ -1584,7 +1584,7 @@ extension MSACommand {
                 }
                 let existedBeforeBuild = FileManager.default.fileExists(atPath: outputURL.path)
                 if existedBeforeBuild, force == false {
-                    throw ValidationError("Output already exists: \(outputURL.path). Use --force to overwrite.")
+                    throw ValidationError(OutputOptions.alreadyExistsWords(outputURL.path, noun: "bundle"))
                 }
                 // Do NOT delete an existing output here. With
                 // --force, the new bundle is built at a fresh sibling path

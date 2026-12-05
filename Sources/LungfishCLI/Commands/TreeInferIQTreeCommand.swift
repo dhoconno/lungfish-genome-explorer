@@ -174,7 +174,7 @@ extension TreeCommand {
                 try validateOutputNameLength(outputURL)
                 let outputExisted = FileManager.default.fileExists(atPath: outputURL.path)
                 if outputExisted, force == false {
-                    throw ValidationError("Output tree bundle already exists: \(outputURL.path). Use --force to overwrite.")
+                    throw ValidationError(OutputOptions.alreadyExistsWords(outputURL.path, noun: "tree bundle"))
                 }
 
                 // Rulings C5, C6 and C7: every check that can fail runs before anything is staged.

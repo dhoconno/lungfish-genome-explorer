@@ -52,7 +52,8 @@ final class OverwriteRefusalWordsTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: output, encoding: .utf8), "earlier\n", "the earlier file is kept")
     }
 
-    /// `convert` keeps its write failure, which exits as an output error, with the words as its reason.
+    /// `convert` keeps its write failure, which exits as an output error, with the words as its reason. The error names
+    /// the path, so the reason leaves it out and the line holds it once.
     func testConvertRefusesAnExistingOutputSayingNothingWasWritten() async throws {
         let input = root.appendingPathComponent("input.fa")
         try ">a\nACGT\n".write(to: input, atomically: true, encoding: .utf8)
@@ -64,8 +65,14 @@ final class OverwriteRefusalWordsTests: XCTestCase {
             XCTFail("an existing output must be refused without --force")
         } catch CLIError.outputWriteFailed(let path, let reason) {
             XCTAssertEqual(path, output.path)
-            XCTAssertEqual(reason, Self.words(output.path))
-            XCTAssertEqual(CLIError.outputWriteFailed(path: path, reason: reason).exitCode, .outputError)
+            XCTAssertEqual(
+                reason,
+                "Output file already exists, so nothing was written. Choose a different output file to keep it. "
+                    + "To replace it, add --force on the command line."
+            )
+            let line = CLIError.outputWriteFailed(path: path, reason: reason)
+            XCTAssertEqual(line.errorDescription?.components(separatedBy: output.path).count, 2, "the path once")
+            XCTAssertEqual(line.exitCode, .outputError)
         }
         XCTAssertEqual(try String(contentsOf: output, encoding: .utf8), "earlier\n", "the earlier file is kept")
     }

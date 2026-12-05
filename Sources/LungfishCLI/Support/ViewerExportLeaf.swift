@@ -85,7 +85,7 @@ enum ViewerExportLeaf {
             throw ViewerExportRefusal("No folder at \(folder.path) to write the output in. Create it or choose another output file.")
         }
         if FileManager.default.fileExists(atPath: outputURL.path), !force {
-            throw ViewerExportRefusal("Output file already exists: \(outputURL.path). Use --force to overwrite.")
+            throw ViewerExportRefusal(OutputOptions.alreadyExistsWords(outputURL.path))
         }
     }
 

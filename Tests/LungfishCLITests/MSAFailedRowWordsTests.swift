@@ -93,12 +93,13 @@ final class MSAFailedRowWordsTests: XCTestCase {
             try command.executeForTesting { lines.append($0) }
             XCTFail("an output file that exists must refuse the export without --force")
         } catch let error as ValidationError {
-            XCTAssertTrue(error.message.hasPrefix("Output file already exists: "), error.message)
+            XCTAssertTrue(error.message.hasPrefix("Output file "), error.message)
         }
 
         let message = try Self.failedMessage(in: lines)
-        XCTAssertTrue(message.hasPrefix("Output file already exists: "), message)
-        XCTAssertTrue(message.hasSuffix("Use --force to overwrite."), message)
+        XCTAssertTrue(message.hasPrefix("Output file "), message)
+        XCTAssertTrue(message.contains("already exists, so nothing was written."), message)
+        XCTAssertTrue(message.hasSuffix("add --force on the command line."), message)
         XCTAssertTrue(message.contains("selected.fa"), message)
         XCTAssertFalse(message.contains("be completed"), message)
     }

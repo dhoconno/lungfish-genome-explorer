@@ -933,7 +933,7 @@ final class GenotypeExportSubcommandTests: XCTestCase {
                 })
             XCTFail("expected exclusive publication to reject late output")
         } catch {
-            XCTAssertTrue(String(describing: error).contains("Output file already exists"), "unexpected error: \(error)")
+            XCTAssertTrue(String(describing: error).contains("already exists, so nothing was written"), "unexpected error: \(error)")
         }
         XCTAssertEqual(try Data(contentsOf: output), late)
         XCTAssertFalse(FileManager.default.fileExists(atPath: output.appendingPathExtension("lungfish-provenance.json").path))

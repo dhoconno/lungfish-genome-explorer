@@ -75,7 +75,7 @@ extension MSACommand {
                     throw ValidationError("Unsupported --order value '\(order)'. Supported values: \(MSADistanceOrder.allCases.map(\.rawValue).joined(separator: ", ")).")
                 }
                 if FileManager.default.fileExists(atPath: outputURL.path), force == false {
-                    throw ValidationError("Output file already exists: \(outputURL.path). Use --force to overwrite.")
+                    throw ValidationError(OutputOptions.alreadyExistsWords(outputURL.path))
                 }
 
                 emitter.emitProgress(actionID: actionID, progress: 0.15, message: "Loading MSA bundle.")

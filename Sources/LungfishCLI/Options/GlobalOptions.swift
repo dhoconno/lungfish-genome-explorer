@@ -381,10 +381,7 @@ struct OutputOptions: ParsableArguments {
 
         // Check if file exists
         if FileManager.default.fileExists(atPath: output) && !force {
-            throw ValidationError(
-                "Output file \(output) already exists, so nothing was written. Choose a different output file to keep it. "
-                    + "To replace it, add --force on the command line."
-            )
+            throw ValidationError(alreadyExistsWords(output))
         }
 
         // Check if parent directory exists
@@ -392,6 +389,17 @@ struct OutputOptions: ParsableArguments {
         if !FileManager.default.fileExists(atPath: parentDir.path) {
             throw ValidationError("Output directory does not exist: \(parentDir.path)")
         }
+    }
+
+    /// The refusal for an output that already exists, which every writer of one output shares
+    /// (FORCE-REFUSAL-WORDS-OTHER-COMMANDS). It says that nothing was written and leads with another output, which a
+    /// person in the window can act on, and `--force` comes last, for the command line. `noun` names what the output
+    /// is, such as "bundle" or "tree bundle", so a folder is not called a file. `path` is nil for an error that names
+    /// the path itself, so the line holds it once.
+    static func alreadyExistsWords(_ path: String?, noun: String = "file") -> String {
+        let named = path.map { " \($0)" } ?? ""
+        return "Output \(noun)\(named) already exists, so nothing was written. Choose a different output \(noun) to keep it. "
+            + "To replace it, add --force on the command line."
     }
 
     /// The refusal for an output folder that already holds files (STEM-REFUSAL-WORDS). It says what the folder holds and

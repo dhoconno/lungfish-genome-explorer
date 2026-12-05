@@ -127,7 +127,7 @@ struct TreeCommand: AsyncParsableCommand {
                         throw ValidationError("Input tree bundle not found: \(bundleURL.path)")
                     }
                     if FileManager.default.fileExists(atPath: outputURL.path), force == false {
-                        throw ValidationError("Output file already exists: \(outputURL.path). Use --force to overwrite.")
+                        throw ValidationError(OutputOptions.alreadyExistsWords(outputURL.path))
                     }
 
                     emitter.emitProgress(0.18, message: "Loading tree bundle.")
