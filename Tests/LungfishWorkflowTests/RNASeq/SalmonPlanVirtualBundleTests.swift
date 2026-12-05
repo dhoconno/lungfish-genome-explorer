@@ -55,5 +55,17 @@ final class SalmonPlanVirtualBundleTests: XCTestCase {
             XCTAssertTrue(words.contains("single-trim.lungfishfastq holds no read file of its own"), words)
             XCTAssertTrue(words.contains("Materialize the bundle first"), words)
         }
+        // RNASEQ-STAR-CHAIN-INTERLEAVED-REFUSED-AFTER-INDEX: the STAR chains' pre-check refuses it in the same words before
+        // any index is read.
+        do {
+            try await SalmonPlan.checkLayout(
+                bundles: [trimmed], scratch: root.appendingPathComponent("scratch-check", isDirectory: true),
+                chain: "star-2.7.11b-genecounts", pairsOnly: false)
+            XCTFail("the STAR pre-check passed a virtual bundle")
+        } catch {
+            let words = (error as? LocalizedError)?.errorDescription ?? "\(error)"
+            XCTAssertTrue(words.contains("single-trim.lungfishfastq holds no read file of its own"), words)
+            XCTAssertTrue(words.contains("Materialize the bundle first"), words)
+        }
     }
 }
