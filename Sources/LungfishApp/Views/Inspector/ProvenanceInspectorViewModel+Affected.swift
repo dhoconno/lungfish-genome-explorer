@@ -70,7 +70,7 @@ extension ProvenanceInspectorViewModel {
             // before. Only variant tracks are Inspector sources, so the record of an annotation import is read on the bundle.
             // Any other bundle with a record names the kind of a BED track an older build kept as one line, when it holds
             // one (ANNOTATION-BED-CRLF-ONE-LINE), which reads the manifest and the track's database read only, or else that
-            // of a variant count that differs from its database's rows (VARIANTS-DELETE-STALE-COUNT), read the same way, as
+            // of a variant count above its database's rows (VARIANTS-DELETE-STALE-COUNT), read the same way, as
             // under the record a 2026.11.23 `lungfish-cli variants delete` wrote, or else that of the app's sample metadata
             // import (VARIANT-METADATA-IMPORT-COMMIT-IGNORED). The rows add the others.
             let kind = envelope.flatMap(AffectedResults.kind(of:))

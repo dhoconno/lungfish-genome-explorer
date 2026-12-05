@@ -604,11 +604,12 @@ extension AffectedResults {
         }
     }
 
-    /// Whether the reference bundle at `bundle` holds a variant track whose manifest `variant_count` differs from the rows of
+    /// Whether the reference bundle at `bundle` holds a variant track whose manifest `variant_count` exceeds the rows of
     /// its database's `variants` table, the count the Variants tab and a delete of a fixed build read
     /// (`VariantDatabase.totalCount()`). A build up to 15288 kept the count after `lungfish-cli variants delete`
     /// (VARIANTS-DELETE-STALE-COUNT). Each database is opened read only, and a track with no count or database, or a manifest
     /// or database that cannot be read, holds none.
+    /// A count below the rows is no delete's, such as the 0 `NativeBundleBuilder` stored for a .vcf.gz (`countVariantsInVCF`).
     public static func heldAStaleVariantCount(_ bundle: URL) -> Bool {
         guard let manifest = try? BundleManifest.load(from: bundle) else { return false }
         return manifest.variants.contains { track in
@@ -622,7 +623,7 @@ extension AffectedResults {
             defer { sqlite3_finalize(statement) }
             guard sqlite3_prepare_v2(db, "SELECT COUNT(*) FROM variants", -1, &statement, nil) == SQLITE_OK,
                   sqlite3_step(statement) == SQLITE_ROW else { return false }
-            return sqlite3_column_int64(statement, 0) != Int64(stored)
+            return sqlite3_column_int64(statement, 0) < Int64(stored)
         }
     }
 
