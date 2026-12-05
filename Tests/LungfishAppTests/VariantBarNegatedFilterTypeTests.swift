@@ -79,6 +79,28 @@ final class VariantBarNegatedFilterTypeTests: XCTestCase {
         }
     }
 
+    // MARK: - Location, name and INFO keys after a semicolon
+
+    /// Review VARBAR blocker 1. The location, gene and name arms of the `;` route never looked at the operator, so
+    /// `chr!=NC_045512; qual>=30` showed only NC_045512, and an INFO key with `!~`, `^=` or `$=` became an equality.
+    func testAnOperatorTheLocationNameOrInfoArmsCannotApplyAfterASemicolonAddsNoFilter() {
+        for clause in ["chr!=NC_045512", "genes!=BRCA1", "text!=rs123", "region!=NC_045512:1-100"] {
+            let text = "\(clause); qual>=30"
+            let query = parsed(text)
+            XCTAssertNil(query.region, text)
+            XCTAssertNil(query.geneList, text)
+            XCTAssertEqual(query.nameFilter, "", text)
+            XCTAssertEqual(query.minQuality, 30, "the QUAL clause beside it still applies (\(text))")
+            XCTAssertTrue(summary(of: text).contains("Rule not applied (\(clause). Write "), text)
+        }
+        for op in ["!~", "^=", "$="] {
+            let text = "IMPACT\(op)LOW; qual>=30"
+            XCTAssertEqual(parsed(text).infoFilters.count, 0, text)
+            XCTAssertTrue(summary(of: text).contains("Rule not applied (IMPACT\(op)LOW. Write IMPACT with "), text)
+        }
+        XCTAssertEqual(parsed("text~rs1; qual>=30").nameFilter, "rs1", "text~ keeps its name search")
+    }
+
     // MARK: - Equality keeps its route
 
     func testEqualityOnFilterTypeQualityAndSampleCountKeepsItsRouteAndShowsNoRefusal() {
