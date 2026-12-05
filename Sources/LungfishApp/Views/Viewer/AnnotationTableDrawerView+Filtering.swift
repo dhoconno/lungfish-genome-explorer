@@ -1513,9 +1513,12 @@ extension AnnotationTableDrawerView {
             for var clause in parseSearchClauses(text) {
                 // A clause with no operator that opens with a `key:` prefix the bar reads is that key with `=`, as with no
                 // `;`, since the `;` operators hold no `:` (VARIANT-BAR-COLON-AFTER-SEMICOLON).
-                if clause.key == nil,
-                   let prefix = knownClausePrefixes.first(where: { $0.hasSuffix(":") && clause.value.lowercased().hasPrefix($0) }) {
-                    clause = ParsedSearchClause(key: String(prefix.dropLast()), op: "=", value: String(clause.value.dropFirst(prefix.count)))
+                // A space on either side of the `:` belongs to the clause.
+                if clause.key == nil, let colon = clause.value.firstIndex(of: ":"),
+                   case let key = clause.value[..<colon].trimmingCharacters(in: .whitespaces),
+                   knownClausePrefixes.contains(key.lowercased() + ":") {
+                    let value = clause.value[clause.value.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+                    clause = ParsedSearchClause(key: key, op: "=", value: value)
                 }
                 let rawClause = {
                     if let key = clause.key {

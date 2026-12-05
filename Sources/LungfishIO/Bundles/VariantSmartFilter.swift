@@ -183,12 +183,14 @@ public struct VariantSmartFilter: Equatable, Sendable {
         return tokens
     }
 
-    private static let operatorCharacters: Set<Character> = ["=", "<", ">", "!", "~", "^", "$"]
+    private static let operatorCharacters: Set<Character> = ["=", "<", ">", "!", "~", "^", "$", ":"]
 
-    /// The keys the filter bar reads with no VCF header to look at, in lower case. They are the bar's type, FILTER, QUAL and
-    /// sample count keys, and the INFO keys the app names itself (DP and MQ, the Query Builder's call quality fields, and the
-    /// AF, impact, gene and ClinVar aliases the bar resolves). Any other INFO key is known only from the file's header.
+    /// The keys the filter bar reads with no VCF header to look at, in lower case. They are the bar's location, gene list,
+    /// type, FILTER, QUAL and sample count keys, and the INFO keys the app names itself (DP and MQ, the Query Builder's call
+    /// quality fields, and the AF, impact, gene and ClinVar aliases the bar resolves). Any other INFO key is known only from
+    /// the file's header.
     private static let barKeys: Set<String> = [
+        "chr", "chrom", "chromosome", "pos", "range", "region", "genes", "genelist", "gene_list",
         "type", "variant_type", "filter", "qual", "quality", "sc", "samples", "samplecount",
         "dp", "mq", "af", "impact", "gene", "clnsig", "clinvar", "clinvar_sig",
     ]
