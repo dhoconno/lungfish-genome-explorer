@@ -60,6 +60,57 @@ final class AnnotationFilterBarDroppedRuleTests: XCTestCase {
         }
     }
 
+    // MARK: - The Annotations matrix
+
+    /// Every key `parseAnnotationFilterText` reads, with `=`, `:` and `!=`, alone, before `; type=gene` and after
+    /// `type=gene;`. The outcome follows the rules: `=` and `:` apply the key as written, and `!=`, which the bar read as
+    /// `=`, says "Rule not applied" with the clause and sets nothing. No known key may become a name search or be dropped,
+    /// and the type rule beside it always applies.
+    func testEveryAnnotationKeyWithEqualsColonAndNotEqualsAppliesOrSaysWhyNot() throws {
+        let probe = AnnotationTableDrawerView(frame: .zero)
+        let locus = try XCTUnwrap(probe.parseRange("1-100"))
+        let bounds = try XCTUnwrap(probe.parseRange("100-200"))
+        typealias Query = AnnotationTableDrawerView.AnnotationFilterQuery
+        let keys: [(key: String, value: String, check: (Query) -> Bool)] = [
+            ("text", "geneX", { $0.nameFilter == "geneX" }), ("name", "geneX", { $0.nameFilter == "geneX" }),
+            ("id", "geneX", { $0.nameFilter == "geneX" }), ("type", "gene", { $0.typeFilter == ["gene"] }),
+            ("chr", "NC_1", { $0.chromosome == "NC_1" }), ("chrom", "NC_1", { $0.chromosome == "NC_1" }),
+            ("chromosome", "NC_1", { $0.chromosome == "NC_1" }), ("strand", "+", { $0.strand == "+" }),
+            ("start", "100", { $0.start == bounds.start }), ("end", "200", { $0.end == bounds.end }),
+            ("region", "NC_1:1-100", { $0.chromosome == "NC_1" && $0.start == locus.start && $0.end == locus.end }),
+            ("region", "NC_1", { $0.chromosome == "NC_1" && $0.start == nil && $0.end == nil }),
+        ]
+        for (key, value, check) in keys {
+            for op in ["=", ":", "!="] {
+                let clause = "\(key)\(op)\(value)"
+                for text in [clause, "\(clause); type=gene", "type=gene; \(clause)"] {
+                    let (query, line) = parsedWithSummary(text)
+                    let paired = text.contains(";")
+                    if paired {
+                        XCTAssertEqual(query.typeFilter, ["gene"], "the type rule beside \(text) still applies")
+                    }
+                    if op == "!=" {
+                        XCTAssertTrue(line.contains("Rule not applied (\(clause). "), "\(text) must say why, found \"\(line)\"")
+                        XCTAssertEqual(query.nameFilter, "", "\(text) must not become a name search")
+                        XCTAssertNil(query.chromosome, "\(text) must set no chromosome")
+                        XCTAssertNil(query.strand, "\(text) must set no strand")
+                        XCTAssertNil(query.start, "\(text) must set no start")
+                        XCTAssertNil(query.end, "\(text) must set no end")
+                        if !paired {
+                            XCTAssertNil(query.typeFilter, "\(text) must set no type")
+                        }
+                    } else {
+                        XCTAssertTrue(check(query), "\(text) applies as written")
+                        XCTAssertFalse(line.contains("Rule not applied"), "\(text) applies, found \"\(line)\"")
+                        if !["text", "name", "id"].contains(key) {
+                            XCTAssertEqual(query.nameFilter, "", "\(text) became a name search")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // MARK: - Helpers
 
     private func parsed(_ text: String) -> AnnotationTableDrawerView.AnnotationFilterQuery {
