@@ -64,7 +64,7 @@ package struct STARIndexRecordStore: Sendable {
                 + "\(STARIndexRecord.currentSchemaVersion). Read it with the LGE that wrote it"
                 + (forCounts ? ", and run this adopt with that LGE. " : ". ")
                 + "Removing that file also removes the index from that LGE's plans, and "
-                + (forCounts ? "this adopt run again with this build then gives Not recorded on this Mac as its index record line."
+                + (forCounts ? "if you run this adopt again with this build, its index record line reads Not recorded on this Mac."
                     : "only then can this build adopt the index again."))
         }
         let record: STARIndexRecord
