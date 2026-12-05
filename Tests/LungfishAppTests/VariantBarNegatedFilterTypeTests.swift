@@ -147,6 +147,21 @@ final class VariantBarNegatedFilterTypeTests: XCTestCase {
         XCTAssertEqual(chromosome.nameFilter, "")
     }
 
+    // MARK: - A spaced tilde with no semicolon
+
+    /// Ruling BIOQ3 Q3 (VARIANT-BAR-SPACED-TILDE). `~` did not join a clause, so `filter ~ PASS` stayed three name tokens and
+    /// showed 0 rows with no words. A spaced `~`, `^=` or `$=` now joins its clause, as a spaced `!=` does.
+    func testASpacedTildeJoinsItsClause() {
+        assertRefused("filter ~ PASS", clause: "filter~PASS", words: Self.filterWords)
+        assertRefused("type ~ SNP", clause: "type~SNP", words: Self.typeWords)
+        assertRefused("filter ^= PASS", clause: "filter^=PASS", words: Self.filterWords)
+        assertRefused("type $= SNP", clause: "type$=SNP", words: Self.typeWords)
+        let impact = parsed("IMPACT ~ HIGH")
+        XCTAssertEqual(impact.infoFilters.count, 1, "IMPACT ~ HIGH is one INFO filter")
+        XCTAssertEqual(impact.infoFilters.first?.op, .like)
+        XCTAssertEqual(impact.nameFilter, "")
+    }
+
     // MARK: - Equality keeps its route
 
     func testEqualityOnFilterTypeQualityAndSampleCountKeepsItsRouteAndShowsNoRefusal() {
