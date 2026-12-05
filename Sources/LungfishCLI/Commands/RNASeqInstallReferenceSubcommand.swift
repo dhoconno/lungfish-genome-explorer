@@ -98,7 +98,9 @@ extension RNASeqCommand {
                 }
                 events.emitFailed(error.localizedDescription)
                 FileHandle.standardError.write(Data("Error: \(error.localizedDescription)\n".utf8))
-                // A failed install exits 64, the contract's failure exit (ADDING-AN-OPERATION.md), as `rnaseq index` does.
+                // A Mac without the RNA-Seq Analysis pack exits 126, as a missing tool does. Any other failed install exits 64,
+                // the contract's failure exit (ADDING-AN-OPERATION.md), as `rnaseq index` does.
+                if case .toolsMissing? = error as? ReferenceSetInstallError { throw CLIExitCode.dependency.exitCode }
                 throw CLIExitCode.workflowError.exitCode
             }
         }
