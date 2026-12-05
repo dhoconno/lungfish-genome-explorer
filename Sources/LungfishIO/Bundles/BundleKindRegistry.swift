@@ -260,7 +260,7 @@ extension BundleKindRegistry {
     ///   `.viewstate.json` in a reference bundle.
     ///
     /// Nothing else is dropped. A manifest stays an output, because a reference manifest decides which
-    /// tracks the bundle shows. A typed record such as `retained-demux-genotyping-provenance.json` or
+    /// tracks the bundle shows. A record file such as `retained-demux-genotyping-provenance.json` or
     /// `<name>.xlsx.provenance.json` stays an output, because the genotype roll-up cites its digest.
     /// A folder of a kind with a frozen record format drops nothing, because the writer-wide rule never
     /// applies to it. A folder whose extension names no kind follows the rule with no app state.
