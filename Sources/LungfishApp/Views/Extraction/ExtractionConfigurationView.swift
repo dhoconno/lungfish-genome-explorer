@@ -23,6 +23,34 @@ enum ExtractionOutputMode: String, CaseIterable, Identifiable {
         case .newBundle: return "New Bundle"
         }
     }
+
+    /// Extracts `request` for this mode. Copy Protein reads its protein from the CDS alone, which takes no flank and
+    /// joins its parts whatever the sheet says. So a Copy Protein request refused for a flank on parts on both strands,
+    /// or for no single span, is extracted again with both flanks 0 and Concatenate Exons on (EMS SF2). A request that
+    /// is not refused, and every other mode, keeps its bytes.
+    func extract(
+        request: ExtractionRequest,
+        sequenceProvider: SequenceExtractor.SequenceProvider,
+        chromosomeLength: Int
+    ) throws -> LungfishCore.ExtractionResult {
+        do {
+            return try SequenceExtractor.extract(
+                request: request, sequenceProvider: sequenceProvider, chromosomeLength: chromosomeLength
+            )
+        } catch let error as LungfishCore.ExtractionError where self == .clipboardProtein {
+            switch error {
+            case .mixedStrandFlanks, .noSingleSpan: break
+            default: throw error
+            }
+            let joined = ExtractionRequest(
+                source: request.source, reverseComplement: request.reverseComplement, concatenateExons: true,
+                isCircular: request.isCircular
+            )
+            return try SequenceExtractor.extract(
+                request: joined, sequenceProvider: sequenceProvider, chromosomeLength: chromosomeLength
+            )
+        }
+    }
 }
 
 // MARK: - Extraction Configuration

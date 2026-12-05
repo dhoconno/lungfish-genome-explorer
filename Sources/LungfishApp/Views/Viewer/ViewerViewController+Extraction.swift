@@ -449,7 +449,7 @@ extension SequenceViewerView {
         )
 
         do {
-            let result = try SequenceExtractor.extract(
+            let result = try config.outputMode.extract(
                 request: request,
                 sequenceProvider: provider,
                 chromosomeLength: chromLength
