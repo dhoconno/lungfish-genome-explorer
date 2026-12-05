@@ -31,6 +31,8 @@ extension SalmonPlanTests {
         }
         let (annotation, transcripts) = (try object("annotation", in: manifest), try object("transcripts", in: object("derived", in: manifest)))
         XCTAssertEqual(try text("tool", in: transcripts), "gffread")
+        XCTAssertEqual(try text("version", in: transcripts), ManagedToolLock.bundled.packTool(packID: "rna-seq", id: "gffread")?.version,
+                       "a set built with the locked gffread makes its id with that version, so a lock raise moves the measured set's id and its peak key must move too")
         XCTAssertEqual(try text("kind", in: object("layout", in: manifest)), "lge")
         let id = ReferenceSetID.make(
             species: try text("species", in: manifest), assembly: try text("name", in: object("assembly", in: manifest)),
