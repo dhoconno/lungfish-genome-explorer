@@ -275,8 +275,18 @@ extension AnnotationDatabase {
         chromosomeSizes: [(String, Int64)]? = nil,
         buildPlan: AnnotationDatabaseBuildPlan,
         repeatedLinesSkipped: (Int) -> Void = { _ in },
-        importWarnings: ([String]) -> Void = { _ in }
+        importWarnings: ([String]) -> Void = { _ in },
+        isCircularSequence: (String) -> Bool = { _ in false },
+        endsPastSequence: ([EndPastSequence]) -> Void = { _ in }
     ) async throws -> Int {
+        // A sequence's topology is asked for only when a feature runs past its end, and once (R-BIO item 3).
+        var circularBySeqid: [String: Bool] = [:]
+        func isCircular(_ seqid: String) -> Bool {
+            if circularBySeqid[seqid] == nil { circularBySeqid[seqid] = isCircularSequence(seqid) }
+            return circularBySeqid[seqid] ?? false
+        }
+        var endsPast: [EndPastSequence] = []
+
         // Transcript-level types whose children get aggregated into blocks
         let transcriptTypes: Set<String> = [
             "mRNA", "transcript", "lnc_RNA", "Lnc_RNA", "rRNA", "tRNA", "snRNA", "snoRNA",
@@ -546,11 +556,6 @@ extension AnnotationDatabase {
                             let allEnds = siblingFeatures.map { $0.end }
                             var mergedStart = allStarts.min()!
                             var mergedEnd = allEnds.max()!
-                            // Clip to chromosome boundaries
-                            if let chromSize = chromSizeMap?[feature.seqid] {
-                                mergedStart = max(0, min(mergedStart, Int(chromSize)))
-                                mergedEnd = max(mergedStart, min(mergedEnd, Int(chromSize)))
-                            }
                             // Build BED12 blocks from sorted intervals. A line that repeats an interval gives one block. A transcript
                             // whose exons name its ID as their Parent has its blocks from them, as on one line, whatever its own
                             // lines cover (GFF3-MRNA-SPLIT-ID-NO-BLOCKS). One with fewer than two distinct exons keeps its lines as
@@ -564,9 +569,19 @@ extension AnnotationDatabase {
                                 .reduce(into: [(start: Int, end: Int)]()) { kept, next in
                                     if kept.last?.start != next.start || kept.last?.end != next.end { kept.append(next) }
                                 }
+                            // Clip to chromosome boundaries. On a circular sequence the parts past its end go on across the
+                            // origin instead (R-BIO item 3), and on any other a cut end is named in the bundle's warnings.
+                            var acrossOrigin: [(start: Int, end: Int)]?
+                            if let chromSize = chromSizeMap?[feature.seqid] {
+                                (mergedStart, mergedEnd, acrossOrigin) = placed(
+                                    span: (mergedStart, mergedEnd), parts: sortedIntervals, length: Int(chromSize),
+                                    circular: { isCircular(feature.seqid) },
+                                    feature: (feature.name, feature.featureType, feature.seqid), endsPast: &endsPast
+                                )
+                            }
 
                             var clippedBlocks: [(size: Int, start: Int)] = []
-                            for interval in sortedIntervals {
+                            for interval in acrossOrigin ?? sortedIntervals {
                                 let clippedStart = max(interval.start, mergedStart)
                                 let clippedEnd = min(interval.end, mergedEnd)
                                 if clippedEnd > clippedStart {
@@ -601,7 +616,7 @@ extension AnnotationDatabase {
                             where feature.strand == "-" ? sibling.end > fivePrime.end : sibling.start < fivePrime.start {
                                 fivePrime = sibling
                             }
-                            let lost = feature.strand != "-" ? 0 : sortedIntervals.reduce(0) { total, interval in
+                            let lost = feature.strand != "-" || acrossOrigin != nil ? 0 : sortedIntervals.reduce(0) { total, interval in
                                 total + (interval.end - interval.start)
                                     - max(0, min(interval.end, mergedEnd) - max(interval.start, mergedStart))
                             }
@@ -631,15 +646,25 @@ extension AnnotationDatabase {
                         // ── Transcript-level features: aggregate child exons into blocks ──
                         var chromStart = feature.start - 1
                         var chromEnd = feature.end
+                        // On a circular sequence a line past its end goes on across the origin as two parts (R-BIO item 3),
+                        // and on any other its cut end is named in the bundle's warnings.
+                        var acrossOrigin: (parts: [(start: Int, end: Int)], length: Int)?
                         if let chromSize = chromSizeMap?[feature.seqid] {
-                            chromStart = max(0, min(chromStart, Int(chromSize)))
-                            chromEnd = max(chromStart, min(chromEnd, Int(chromSize)))
+                            let placement = placed(
+                                span: (chromStart, chromEnd), parts: [(chromStart, chromEnd)], length: Int(chromSize),
+                                circular: { isCircular(feature.seqid) },
+                                feature: (feature.name, feature.featureType, feature.seqid), endsPast: &endsPast
+                            )
+                            (chromStart, chromEnd) = (placement.start, placement.end)
+                            acrossOrigin = placement.acrossOrigin.map { ($0, Int(chromSize)) }
                         }
 
                         // A reverse CDS line that the clip cut at its 5' end keeps the phase of its first stored base
-                        // (BIO ruling on lane 13.65 R2). A line the clip left whole reads its own column 8.
+                        // (BIO ruling on lane 13.65 R2). A line the clip left whole, or moved across the origin, reads its
+                        // own column 8.
                         var lineAttributes = feature.attributes
-                        let lineLost = feature.strand == "-" ? (feature.end - feature.start + 1) - (chromEnd - chromStart) : 0
+                        let lineLost = feature.strand == "-" && acrossOrigin == nil
+                            ? (feature.end - feature.start + 1) - (chromEnd - chromStart) : 0
                         if lineLost > 0, let phase = cdsPhase(feature.attributes, losing: lineLost) {
                             lineAttributes[GFF3ExportIdentifiers.cdsPhaseKey] = String(phase)
                         }
@@ -673,8 +698,17 @@ extension AnnotationDatabase {
                                         if kept.last?.start != next.start || kept.last?.end != next.end { kept.append(next) }
                                     }
 
+                                // A transcript across the origin moves its children's parts past the end with it, each cut
+                                // first to the transcript's own line as the clip cuts them.
+                                let blockParts = acrossOrigin.map { wrap in
+                                    partsAcrossOrigin(sortedIntervals.compactMap { exon in
+                                        let start = max(exon.start, feature.start - 1), end = min(exon.end, feature.end)
+                                        return end > start ? (start: start, end: end) : nil
+                                    }, length: wrap.length) ?? []
+                                } ?? sortedIntervals
+
                                 var clippedBlocks: [(size: Int, start: Int)] = []
-                                for exon in sortedIntervals {
+                                for exon in blockParts {
                                     let clippedStart = max(exon.start, chromStart)
                                     let clippedEnd = min(exon.end, chromEnd)
                                     if clippedEnd > clippedStart {
@@ -688,6 +722,12 @@ extension AnnotationDatabase {
                                     blockStartsStr = clippedBlocks.map { "\($0.start)" }.joined(separator: ",")
                                 }
                             }
+                        }
+                        // A line across the origin with no blocks from its children keeps its own two parts as blocks.
+                        if blockCount == nil, let parts = acrossOrigin?.parts, parts.count > 1 {
+                            blockCount = parts.count
+                            blockSizesStr = parts.map { "\($0.end - $0.start)" }.joined(separator: ",")
+                            blockStartsStr = parts.map { "\($0.start - chromStart)" }.joined(separator: ",")
                         }
 
                         // Deduplicate
@@ -723,7 +763,8 @@ extension AnnotationDatabase {
         try publishBuiltAnnotationDatabase(stagingURL: stagingURL, to: outputURL)
         dbLogger.info("Created GFF3 annotation database with \(insertCount) records at \(outputURL.lastPathComponent)")
         repeatedLinesSkipped(repeatedLines)
-        importWarnings(exonsElsewhereWarnings(transcriptsWithExonsElsewhere))
+        importWarnings(exonsElsewhereWarnings(transcriptsWithExonsElsewhere) + endPastSequenceMessages(endsPast))
+        endsPastSequence(endsPast)
         return insertCount
     }
 

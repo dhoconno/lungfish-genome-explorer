@@ -191,13 +191,28 @@ public final class NativeBundleBuilder: ObservableObject {
 
             try checkCancellation()
 
+            // The record store goes in before the annotations, so the builder reads each record's topology through the
+            // one reader every extraction route uses, and a feature past the end of a circular record is stored across
+            // its origin, where those routes read it as crossing (GFF3-BED-END-PAST-CIRCULAR-LENGTH-CLIPPED).
+            let recordStoreInfo = try embedReferenceRecordStore(
+                from: configuration.referenceRecordStoreURL,
+                in: stagingBundleURL,
+                chromosomes: genomeInfo.chromosomes
+            )
+            let topology = BundleManifest(
+                name: configuration.name, identifier: configuration.identifier, source: configuration.source,
+                genome: genomeInfo, metadata: configuration.metadata, recordStore: recordStoreInfo
+            )
+
             // Step 5: Convert annotations
-            let annotationInfos = try await processAnnotationsWithNativeTools(
+            let (annotationInfos, annotationWarnings) = try await processAnnotationsWithNativeTools(
                 configuration: configuration,
                 bundleURL: stagingBundleURL,
                 chromosomeSizes: genomeInfo.chromosomes.map { ($0.name, $0.length) },
+                isCircularRecord: { topology.isCircularRecord(named: $0, inBundleAt: stagingBundleURL) },
                 progressHandler: progressHandler
             )
+            let warnings = configuration.warnings + annotationWarnings
 
             try checkCancellation()
 
@@ -219,12 +234,6 @@ public final class NativeBundleBuilder: ObservableObject {
 
             try checkCancellation()
 
-            let recordStoreInfo = try embedReferenceRecordStore(
-                from: configuration.referenceRecordStoreURL,
-                in: stagingBundleURL,
-                chromosomes: genomeInfo.chromosomes
-            )
-
             // Step 8: Generate manifest
             try await executeStep(.generatingManifest, progressHandler: progressHandler) {
                 let manifest = BundleManifest(
@@ -236,7 +245,7 @@ public final class NativeBundleBuilder: ObservableObject {
                     variants: variantInfos,
                     tracks: signalInfos,
                     metadata: configuration.metadata,
-                    warnings: configuration.warnings,
+                    warnings: warnings,
                     recordStore: recordStoreInfo
                 )
 
@@ -256,7 +265,8 @@ public final class NativeBundleBuilder: ObservableObject {
                 publishedBundleURL: publishedBundleURL,
                 runID: provenanceRunID,
                 wallTime: buildClock.elapsed,
-                nativeToolSteps: fastaProcessingResult.provenanceSteps
+                nativeToolSteps: fastaProcessingResult.provenanceSteps,
+                warnings: warnings
             )
 
             try publishBundle(from: stagingBundleURL, to: publishedBundleURL)
@@ -351,7 +361,8 @@ public final class NativeBundleBuilder: ObservableObject {
         publishedBundleURL: URL,
         runID: UUID,
         wallTime: TimeInterval,
-        nativeToolSteps: [NativeBuildToolProvenanceStep]
+        nativeToolSteps: [NativeBuildToolProvenanceStep],
+        warnings: [BundleWarning]
     ) async throws {
         let workflowName = provenanceWorkflowName(for: configuration)
         let inputRecords = provenanceInputURLs(for: configuration).map {
@@ -380,7 +391,7 @@ public final class NativeBundleBuilder: ObservableObject {
             outputs: outputRecords,
             exitCode: 0,
             wallTime: wallTime,
-            stderr: warningsStderr(configuration.warnings)
+            stderr: warningsStderr(warnings)
         )
         func record(_ url: URL, _ role: FileRole) -> FileRecord {
             provenanceFileRecord(for: url, stagingBundleURL: stagingBundleURL, publishedBundleURL: publishedBundleURL, role: role)
@@ -1029,11 +1040,13 @@ public final class NativeBundleBuilder: ObservableObject {
         configuration: BuildConfiguration,
         bundleURL: URL,
         chromosomeSizes: [(String, Int64)],
+        isCircularRecord: (String) -> Bool,
         progressHandler: (@Sendable (BuildStep, Double, String) -> Void)?
-    ) async throws -> [AnnotationTrackInfo] {
+    ) async throws -> (tracks: [AnnotationTrackInfo], warnings: [BundleWarning]) {
         guard !configuration.annotationFiles.isEmpty else {
-            return []
+            return ([], [])
         }
+        var warnings: [BundleWarning] = []
 
         logger.info("Processing \(configuration.annotationFiles.count) annotation files with native tools")
 
@@ -1089,11 +1102,13 @@ public final class NativeBundleBuilder: ObservableObject {
                     }
                 }
 
-                let (dbRecordCount, repeatedLines, _) = try await AnnotationDatabase.createFromGFF3(
+                let (dbRecordCount, repeatedLines, endsPast) = try await AnnotationDatabase.createFromGFF3(
                     countingRepeatsIn: gffInput,
                     outputURL: dbOutputURL,
-                    chromosomeSizes: chromosomeSizes
+                    chromosomeSizes: chromosomeSizes,
+                    isCircularSequence: isCircularRecord
                 )
+                warnings += endPastSequenceWarnings(endsPast)
                 for tempURL in temporaryInputs {
                     try? FileManager.default.removeItem(at: tempURL)
                 }
@@ -1117,7 +1132,9 @@ public final class NativeBundleBuilder: ObservableObject {
                     to: bedURL
                 )
 
-                try clipBEDCoordinates(bedURL: bedURL, chromosomeSizes: chromosomeSizes)
+                warnings += endPastSequenceWarnings(
+                    try clipBEDCoordinates(bedURL: bedURL, chromosomeSizes: chromosomeSizes, isCircular: isCircularRecord)
+                )
 
                 let dbRecordCount = try AnnotationDatabase.createFromBED(bedURL: bedURL, outputURL: dbOutputURL)
                 logger.info("Created annotation database with \(dbRecordCount) records for \(input.name)")
@@ -1157,7 +1174,26 @@ public final class NativeBundleBuilder: ObservableObject {
             progressHandler
         )
 
-        return annotationInfos
+        return (annotationInfos, warnings)
+    }
+
+    /// The bundle's warnings for the features of one annotation file whose end ran past the end of their sequence: the
+    /// first five by name, with their sequence and type, then one that counts the rest (R-BIO item 3, UX 1).
+    private func endPastSequenceWarnings(_ features: [AnnotationDatabase.EndPastSequence]) -> [BundleWarning] {
+        let code = "feature_end_past_sequence"
+        var warnings = features.prefix(AnnotationDatabase.endPastSequenceNamedLimit).map { feature in
+            BundleWarning(
+                category: "annotation.import", code: code, message: AnnotationDatabase.endPastSequenceWords(feature),
+                recordIdentifier: feature.sequence, featureType: feature.type
+            )
+        }
+        if features.count > AnnotationDatabase.endPastSequenceNamedLimit {
+            warnings.append(BundleWarning(
+                category: "annotation.import", code: code,
+                message: AnnotationDatabase.endPastSequenceMoreWords(features.count - AnnotationDatabase.endPastSequenceNamedLimit)
+            ))
+        }
+        return warnings
     }
 
     private func annotationDescription(for input: AnnotationInput, featureCount: Int, repeatedLines: Int = 0) -> String? {
@@ -1596,19 +1632,27 @@ public final class NativeBundleBuilder: ObservableObject {
         return entries.count
     }
 
-    /// Clips BED coordinates to chromosome boundaries before SQLite import.
-    func clipBEDCoordinates(bedURL: URL, chromosomeSizes: [(String, Int64)]) throws {
+    /// Clips BED coordinates to chromosome boundaries before SQLite import. On a record `isCircular` names, a line whose
+    /// end runs past the record's length goes on across the origin as two parts, `start..len` and `1..end-len`, which
+    /// the topology reader reads as crossing (ruling R-BIO item 3). Returns the lines whose end ran past the length of
+    /// any other record and were cut there, for the bundle's warnings.
+    @discardableResult
+    func clipBEDCoordinates(
+        bedURL: URL, chromosomeSizes: [(String, Int64)], isCircular: (String) -> Bool = { _ in false }
+    ) throws -> [AnnotationDatabase.EndPastSequence] {
         var chromSizeMap: [String: Int64] = [:]
         for (name, size) in chromosomeSizes where chromSizeMap.updateValue(size, forKey: name) != nil {
             throw BundleBuildError.duplicateSequenceName(name)
         }
 
         guard let content = try? String(contentsOf: bedURL, encoding: .utf8) else {
-            return
+            return []
         }
 
         var clippedLines: [String] = []
         var clippedCount = 0
+        var endsPast: [AnnotationDatabase.EndPastSequence] = []
+        var circularByName: [String: Bool] = [:]  // asked only for a line past the end, and once a record
 
         for line in content.components(separatedBy: .newlines) {
             if line.isEmpty || line.hasPrefix("#") {
@@ -1624,6 +1668,21 @@ public final class NativeBundleBuilder: ObservableObject {
                   let end = Int64(fields[2]) else {
                 clippedLines.append(line)
                 continue
+            }
+
+            if end > chromSize {
+                let circular = circularByName[chrom] ?? isCircular(chrom)
+                circularByName[chrom] = circular
+                if circular, let parts = AnnotationDatabase.partsAcrossOrigin(
+                    Self.bedIntervals(fields, start: Int(start), end: Int(end)), length: Int(chromSize)
+                ) {
+                    clippedLines.append(Self.bedFields(fields, across: parts).joined(separator: "\t"))
+                    continue
+                }
+                let type = fields.count > 12 ? String(fields[12]) : "gene"  // named as `createFromBED` names a row
+                let name = fields.count > 3 && !fields[3].isEmpty ? String(fields[3]) : "\(type):\(chrom):\(start)-\(end)"
+                endsPast.append((name: name, type: type, sequence: chrom, end: Int(end), length: Int(chromSize),
+                                 basesLeftOut: Int(max(1, end - max(start, chromSize)))))
             }
 
             // Clip coordinates to chromosome boundaries
@@ -1686,12 +1745,45 @@ public final class NativeBundleBuilder: ObservableObject {
             clippedLines.append(newFields.joined(separator: "\t"))
         }
 
-        if clippedCount > 0 {
-            logger.info("Clipped \(clippedCount) BED features to chromosome boundaries")
+        // A line whose end ran past its record is returned for the bundle's warnings. Any other clip, of a start below 0
+        // or of a thick end, is logged.
+        if clippedCount > endsPast.count {
+            logger.info("Clipped \(clippedCount - endsPast.count) BED features at a start below 0 or a thick end")
         }
 
         let clippedContent = clippedLines.joined(separator: "\n")
         try clippedContent.write(to: bedURL, atomically: true, encoding: .utf8)
+        return endsPast
+    }
+
+    /// The parts of a BED line (0-based, end exclusive): its blocks when the line has a whole BED12 block list, each cut
+    /// to the line's span, and otherwise its span.
+    static func bedIntervals(_ fields: [Substring], start: Int, end: Int) -> [(start: Int, end: Int)] {
+        guard fields.count >= 12, let count = Int(fields[9]), count > 0 else { return [(start: start, end: end)] }
+        let sizes = fields[10].split(separator: ",").compactMap { Int($0) }
+        let offsets = fields[11].split(separator: ",").compactMap { Int($0) }
+        guard sizes.count >= count, offsets.count >= count else { return [(start: start, end: end)] }
+        return (0..<count).map { index in
+            (start: max(start, start + offsets[index]), end: min(end, start + offsets[index] + sizes[index]))
+        }
+    }
+
+    /// The BED line's fields with its parts across the origin as a BED12 block list, padded to 12 columns with the
+    /// values `createFromBED` reads for a missing column, and every later column kept. A thick span across the origin
+    /// cannot be written, so it is the whole span, which `createFromBED` does not read.
+    static func bedFields(_ fields: [Substring], across parts: [(start: Int, end: Int)]) -> [String] {
+        var newFields = fields.map(String.init)
+        let missing = ["", "", "", "", "0", ".", "", "", "0", "", "", ""]
+        while newFields.count < 12 { newFields.append(missing[newFields.count]) }
+        let start = parts[0].start, end = parts.map(\.end).max() ?? parts[0].end
+        newFields[1] = String(start)
+        newFields[2] = String(end)
+        newFields[6] = String(start)
+        newFields[7] = String(end)
+        newFields[9] = String(parts.count)
+        newFields[10] = parts.map { String($0.end - $0.start) }.joined(separator: ",") + ","
+        newFields[11] = parts.map { String($0.start - start) }.joined(separator: ",") + ","
+        return newFields
     }
 
     private func validateBundle(at bundleURL: URL) throws {
