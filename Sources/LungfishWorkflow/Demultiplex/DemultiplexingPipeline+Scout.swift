@@ -83,6 +83,15 @@ extension DemultiplexingPipeline {
         )
         defer { try? fm.removeItem(at: workDir) }
 
+        // A Custom Definition of dual indexes at Both Ends on reads in pairs is counted by the run's own paired search when
+        // the run would take it, so Detect counts the reads the run splits (DETECT-INLINE-DUAL, R-DUAL DET-1).
+        if let counted = try await scoutPairedKey(
+            inputURL: inputURL, inputFASTQ: inputFASTQ, kit: kit, adapterContext: adapterContext,
+            sourcePlatform: sourcePlatform, errorRate: errorRate, minimumOverlap: minimumOverlap, useNoIndels: useNoIndels,
+            readLimit: readLimit, workDir: workDir, acceptThreshold: acceptThreshold, rejectThreshold: rejectThreshold,
+            runClock: runClock, progress: progress
+        ) { return counted }
+
         // Step 1: Extract first N reads to a temp file
         progress(0.0, "Extracting first \(readLimit) reads for scouting...")
         let subsetFile = workDir.appendingPathComponent("scout-subset.fastq.gz")
