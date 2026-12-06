@@ -5,7 +5,7 @@ import LungfishKit
 
 @MainActor
 final class MappingInspectorProvenanceTests: XCTestCase {
-    private func makeMappingResult(variants: [VariantTrackInfo]) throws -> (result: URL, viewer: URL) {
+    private func makeMappingResult(variants: [VariantTrackInfo], alignments: [AlignmentTrackInfo] = []) throws -> (result: URL, viewer: URL) {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("mapping-provenance-\(UUID().uuidString)")
         let resultURL = root.appendingPathComponent("minimap2-2026-09-25T00-00-00")
@@ -15,7 +15,7 @@ final class MappingInspectorProvenanceTests: XCTestCase {
         let manifest = BundleManifest(
             name: "GRCh38", identifier: "test.grch38",
             source: SourceInfo(organism: "Homo sapiens", assembly: "GRCh38"),
-            variants: variants, recordStore: nil)
+            variants: variants, alignments: alignments, recordStore: nil)
         try manifest.save(to: viewerURL)
         addTeardownBlock { try? FileManager.default.removeItem(at: root) }
         return (resultURL, viewerURL)
@@ -50,6 +50,29 @@ final class MappingInspectorProvenanceTests: XCTestCase {
         inspector.updateMappingProvenanceSources(resultURL: resultURL, viewerBundleURL: viewerURL, viewerBundleManifest: try? BundleManifest.load(from: viewerURL))
         XCTAssertLessThanOrEqual(inspector.viewModel.provenanceSectionViewModel.sources.count, 1)
         inspector.viewModel.provenanceSectionViewModel.clear()
+    }
+
+    /// A mapping result whose viewer bundle holds a BAM and no variant track still offers the BAM in the Source picker, so
+    /// a primer-trimmed alignment's record can be selected (AFFECTED-ALIGNMENT-TRACK-NO-ROUTE, lane C-AFFTRACK).
+    func testMappingResultWithABAMAndNoVariantTrackOffersTheBAMAsProvenanceSource() throws {
+        let bam = AlignmentTrackInfo(
+            id: "m", name: "HG002 reads", sourcePath: "alignments/m.bam", indexPath: "alignments/m.bam.bai")
+        let (resultURL, viewerURL) = try makeMappingResult(variants: [], alignments: [bam])
+        try FileManager.default.createDirectory(
+            at: viewerURL.appendingPathComponent("alignments"), withIntermediateDirectories: true)
+        try Data("bam".utf8).write(to: viewerURL.appendingPathComponent("alignments/m.bam"))
+        let inspector = InspectorViewController()
+        inspector.updateProvenanceTarget(url: resultURL, sidebarType: .analysisResult, displayName: "minimap2")
+        inspector.updateMappingProvenanceSources(resultURL: resultURL, viewerBundleURL: viewerURL, viewerBundleManifest: try? BundleManifest.load(from: viewerURL))
+
+        let model = inspector.viewModel.provenanceSectionViewModel
+        XCTAssertEqual(model.sources.map(\.name), ["Mapping", "HG002 reads"])
+        model.selectSource(id: model.sources[1].id)
+        XCTAssertEqual(model.currentItem?.url?.standardizedFileURL,
+                       viewerURL.appendingPathComponent("alignments/m.bam").standardizedFileURL)
+        model.selectSource(id: model.sources[0].id)
+        XCTAssertEqual(model.currentItem?.url?.standardizedFileURL, resultURL.standardizedFileURL)
+        model.clear()
     }
 
     /// First selection after opening a project changes the viewport content
