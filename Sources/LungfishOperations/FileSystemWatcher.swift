@@ -497,6 +497,19 @@ public final class FileSystemWatcher {
         return logicalName.hasPrefix(".universal-search.db")
     }
 
+    /// Whether `path` lies in the watched root's own `.lungfish` folder or in its `._.lungfish` twin, matched by the
+    /// first path part under the root. One prefix covers each file there, its `.<name>.lungfish-stage-<UUID>` stage,
+    /// a `.lungfish-swap-` tombstone, a `._` twin and `project.lock.replace`. A `.lungfish` folder deeper in the
+    /// tree is not the root's own and still counts.
+    nonisolated static func isInWatchedRootsLungfishFolder(_ path: String, watchedRootPath: String?) -> Bool {
+        guard let watchedRootPath, !watchedRootPath.isEmpty else { return false }
+        let rootPrefix = watchedRootPath.hasSuffix("/") ? watchedRootPath : watchedRootPath + "/"
+        let canonical = URL(fileURLWithPath: path).standardizedFileURL.path
+        guard canonical.hasPrefix(rootPrefix) else { return false }
+        let firstPart = canonical.dropFirst(rootPrefix.count).prefix { $0 != "/" }
+        return firstPart == ".lungfish" || firstPart == "._.lungfish"
+    }
+
     // MARK: - FSEvents Callback
 
     private nonisolated static let fsEventsCallback: FSEventStreamCallback = {
@@ -574,6 +587,11 @@ public final class FileSystemWatcher {
                 || (index < paths.count && URL(fileURLWithPath: paths[index]).standardizedFileURL.path == watchedRootPath
                     && flag & kFSEventStreamEventFlagItemRemoved != 0) {
                 return .rootChanged
+            }
+            // The root's own `.lungfish/` holds app state (the lock, the saved Operations list) that the sidebar
+            // never lists, so its writes and a large Clear count toward neither a reload nor the burst threshold.
+            if index < paths.count, isInWatchedRootsLungfishFolder(paths[index], watchedRootPath: watchedRootPath) {
+                continue
             }
             if flag & kFSEventStreamEventFlagMustScanSubDirs != 0 {
                 mustScanSubDirs = true
