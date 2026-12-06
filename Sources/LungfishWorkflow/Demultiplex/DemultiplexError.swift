@@ -105,6 +105,14 @@ public enum DemultiplexError: Error, LocalizedError, Sendable {
     /// (EXACT-BARE-FLUIDIGM-CLAUSE-OTHER-KIT).
     case exactBareFluidigmTagsOtherKit(tagged: Int, read: Int, barcodeID: String)
 
+    /// The sentences of ``noBarcodeAboveChance(kitName:readsSecondaryBothWays:engine:location:pairedReadsSearchedApart:)``
+    /// for pairs searched one read at a time: why no row matched, and the search that splits such a library (R-DUAL item 9,
+    /// section B). A Custom Definition at Both Ends with no sample sheet and Distance 0 searches the pairs as pairs.
+    static let pairedApartWords = " The reads are in pairs, and each read is searched on its own, so a row with two barcodes "
+        + "matches only a read that holds both. This search cannot split a library whose second barcode sits at the start of "
+        + "the second read of each pair. To split it, use a Custom Definition at Both Ends with no sample sheet and Distance "
+        + "0, or split the pairs with Cutadapt outside Lungfish (-g, -G and --pair-adapters) and import each sample."
+
     public var errorDescription: String? {
         switch self {
         case .exactBareFluidigmTagsOtherKit(let tagged, let read, let barcodeID):
@@ -157,12 +165,13 @@ public enum DemultiplexError: Error, LocalizedError, Sendable {
         case .noReadNameIndex(let kitName):
             return "No read name carried an index of \(kitName), so Demultiplex Barcodes made no sample files. The reads may carry no index in their names, the index may belong to another kit, or the reads may already be split into one file per sample. Choose the kit the library was made with, search the read sequences with Cutadapt, or import this file as one sample."
         case .noBarcodeAboveChance(let kitName, let readsSecondaryBothWays, let engine, let location, let pairedReadsSearchedApart):
-            let apart = pairedReadsSearchedApart
-                ? " The reads are in pairs, and each read is searched on its own, so a row with two barcodes matches only a read that holds both. Demultiplex Barcodes cannot split a library whose second barcode sits at the start of the second read of each pair." : ""
+            // A run that searched pairs one read at a time is told the one search that splits such a library, and no
+            // Distance, since a Distance above 0 keeps the pairs apart (R-DUAL item 9).
+            let apart = pairedReadsSearchedApart ? Self.pairedApartWords : ""
             let form = readsSecondaryBothWays
                 ? " The run looked for the secondary sequence of each row both as written and reverse complemented, so the way the secondary sequences are written is not the cause." : ""
             var distance = ""
-            if let engine, engine != .headerIndex {
+            if let engine, engine != .headerIndex, !pairedReadsSearchedApart {
                 switch location {
                 case .fivePrime:
                     distance = " If your barcodes sit some bases in from the start of the read, set 5' Distance to that many bases (on the command line, --max-distance-5prime)."

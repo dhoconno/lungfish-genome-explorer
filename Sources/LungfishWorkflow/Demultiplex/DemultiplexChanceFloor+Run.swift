@@ -328,4 +328,93 @@ extension DemultiplexingPipeline {
             fastqURL: fastqURL, patterns: patterns, errorRate: errorRate, allowsIndels: allowsIndels, paired: paired
         )
     }
+
+    /// ``requireBarcodesAboveChance(config:adapterFASTA:counts:readsSearched:unassigned:paired:unassignedReadsURL:)`` for a
+    /// paired-key run, with ``DemultiplexChanceFloor/evaluatePairedKey(rows:counts:readsSearched:unassigned:errorRate:allowsIndels:unassignedStarts:)``.
+    /// Its pairs were searched as pairs, so a refusal names no pair searched apart (R-DUAL RUN-2).
+    func requirePairedKeyAboveChance(
+        config: DemultiplexConfig, rows: [PairedKeyRun.Row], counts: [String: Int], readsSearched: Int, unassigned: Int,
+        unassignedReadsURL: URL?
+    ) async throws -> DemultiplexChanceFloor.Outcome? {
+        guard readsSearched > 0 else { return nil }
+        let sides = rows.map { (name: $0.name, first: $0.first.uppercased(), second: $0.second.uppercased()) }
+        let tallies = try await unassignedStartTallies(
+            readsURL: unassignedReadsURL, patterns: DemultiplexChanceFloor.pairedKeyPatterns(sides),
+            errorRate: config.effectiveErrorRate, allowsIndels: !config.useNoIndels, paired: true
+        )
+        let outcome = DemultiplexChanceFloor.evaluatePairedKey(
+            rows: sides, counts: counts, readsSearched: readsSearched, unassigned: unassigned,
+            errorRate: config.effectiveErrorRate, allowsIndels: !config.useNoIndels, unassignedStarts: tallies
+        )
+        guard outcome.anyBarcodeBeatsTheFloor else {
+            throw DemultiplexError.noBarcodeAboveChance(
+                kitName: config.barcodeKit.displayName, engine: config.engine ?? .cutadapt, location: config.barcodeLocation,
+                pairedReadsSearchedApart: false
+            )
+        }
+        return outcome
+    }
+}
+
+extension DemultiplexChanceFloor {
+    /// The floor of a paired-key run (DETECT-INLINE-DUAL, R-DUAL RUN-2). A pair is placed in a row only when one mate starts
+    /// with the row's barcode 1 and the other with its barcode 2, so a row's chance share is the product of its two
+    /// `^`-anchored sides, each taken on the start composition of the mate it sits at, summed over the two orientations
+    /// the route searches. Side 1 of the first search takes read 1's composition and side 2 read 2's, measured on the
+    /// unassigned pairs (`unassignedStarts`, one tally a mate), and each side's share is scaled by the decoy margin and never
+    /// falls below its uniform share, as a single side is (`evaluateCore`). With no measured null, both sides take uniform
+    /// random bases. The chance unit is the pair, and counts and ceilings are in reads, two a pair.
+    public static func evaluatePairedKey(
+        rows: [(name: String, first: String, second: String)],
+        counts: [String: Int],
+        readsSearched: Int,
+        unassigned: Int,
+        errorRate: Double,
+        allowsIndels: Bool,
+        unassignedStarts: [StartTally]
+    ) -> Outcome {
+        let measured = measuredNull(
+            patterns: pairedKeyPatterns(rows), errorRate: errorRate, allowsIndels: allowsIndels, unit: 2,
+            tallies: unassignedStarts
+        )
+        let margin = measured?.margin ?? 1
+        func side(_ barcode: String, mate: Int) -> (plain: Double, scaled: Double) {
+            let line = ["^\(barcode)"]
+            let uniform = chanceProbability(ofLines: line, errorRate: errorRate, allowsIndels: allowsIndels)
+            guard let composition = measured?.compositions[mate] else { return (uniform, uniform) }
+            let plain = chanceProbability(ofLines: line, errorRate: errorRate, allowsIndels: allowsIndels, composition: composition)
+            return (plain, min(1, max(uniform, margin * plain)))
+        }
+        let shares = rows.map { row -> (id: String, scaled: Double, plain: Double) in
+            let forward = (side(row.first, mate: 0), side(row.second, mate: 1))
+            let swapped = (side(row.second, mate: 0), side(row.first, mate: 1))
+            return (
+                row.name,
+                min(1, forward.0.scaled * forward.1.scaled + swapped.0.scaled * swapped.1.scaled),
+                min(1, forward.0.plain * forward.1.plain + swapped.0.plain * swapped.1.plain)
+            )
+        }
+        let tail = kitTail / Double(max(1, rows.count))
+        let kitShare = shares.reduce(0) { $0 + $1.plain }
+        let searchedPairs = readsSearched / 2
+        let trials = kitShare >= 1
+            ? searchedPairs
+            : min(searchedPairs, Int((Double(unassigned / 2) / (1 - kitShare)).rounded(.up)))
+        let barcodes = shares.map { share in
+            BarcodeCount(
+                barcodeID: share.id, readCount: counts[share.id] ?? 0,
+                chanceCeiling: 2 * chanceCeiling(trials: trials, probability: share.scaled, tail: tail)
+            )
+        }
+        return Outcome(
+            readsSearched: readsSearched, chanceTrials: trials * 2, barcodes: barcodes,
+            null: measured == nil ? .randomBases : .startComposition, margin: margin, compositionReads: measured?.windows ?? 0
+        )
+    }
+
+    /// Each row's two sides as `^`-anchored lines, the patterns the unassigned tallies and the decoys of a paired-key run
+    /// are built on.
+    static func pairedKeyPatterns(_ rows: [(name: String, first: String, second: String)]) -> [String: [String]] {
+        Dictionary(rows.map { ($0.name, ["^\($0.first)", "^\($0.second)"]) }, uniquingKeysWith: +)
+    }
 }

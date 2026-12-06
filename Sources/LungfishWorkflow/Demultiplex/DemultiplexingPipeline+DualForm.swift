@@ -29,6 +29,9 @@ extension DemultiplexingPipeline {
         public let disputed: Int
         /// The rows that carry the chosen form, 0 when no row carries a form and the run reads the column as written.
         public let rowsCarrying: Int
+        /// The paired-key route's rows, steps and counts when the pairs were searched as pairs, barcode 2 at the start of
+        /// read 2 (DETECT-INLINE-DUAL, R-DUAL RUN-1). Its votes then count pairs, and `readsRead` stays in records.
+        public var pairedKey: PairedKeyRun?
 
         public init(
             form: SecondaryForm, readsRead: Int, asWritten: Int, reverseComplemented: Int, disputed: Int, rowsCarrying: Int
@@ -49,24 +52,41 @@ extension DemultiplexingPipeline {
                 reverseComplemented: votes["reverseComplemented"] ?? 0, disputed: votes["disputed"] ?? 0,
                 rowsCarrying: votes["rowsCarrying"] ?? 0
             )
+            if votes["pairedKeyPairs"] != nil {
+                var run = PairedKeyRun(rows: [])
+                run.pairsPlaced = votes["pairedKeyPairsPlaced"] ?? 0
+                run.pairsPlacedSwapped = votes["pairedKeyPairsPlacedSwapped"] ?? 0
+                run.singleReads = votes["pairedKeySingleReads"] ?? 0
+                pairedKey = run
+            }
         }
 
-        /// The record's `secondaryFormVotes`.
+        /// The record's `secondaryFormVotes`. A paired-key run adds the pairs its split wrote, the pairs each search placed
+        /// and the single reads it sent to Unassigned (R-DUAL items 6 and 8).
         public var votes: [String: Int] {
-            [
+            var votes = [
                 "readsRead": readsRead, "asWritten": asWritten, "reverseComplemented": reverseComplemented,
                 "disputed": disputed, "rowsCarrying": rowsCarrying,
             ]
+            if let pairedKey {
+                votes["pairedKeyPairs"] = pairedKey.steps.first?.pairCount ?? 0
+                votes["pairedKeyPairsJoined"] = pairedKey.steps.dropFirst().first?.pairCount ?? 0
+                votes["pairedKeyPairsPlaced"] = pairedKey.pairsPlaced
+                votes["pairedKeyPairsPlacedSwapped"] = pairedKey.pairsPlacedSwapped
+                votes["pairedKeySingleReads"] = pairedKey.singleReads
+            }
+            return votes
         }
 
         public var description: String {
             "\(form.rawValue) readsRead \(readsRead) asWritten \(asWritten) reverseComplemented \(reverseComplemented) "
-                + "disputed \(disputed) rowsCarrying \(rowsCarrying)"
+                + "disputed \(disputed) rowsCarrying \(rowsCarrying)" + (pairedKey == nil ? "" : " pairedKey")
         }
 
         /// The line of the Operations Panel row, its Log and the command's log, a line of information and no warning
         /// (UX-WORDS-2 section 3 (c)).
         public var line: String {
+            if pairedKey != nil { return pairedKeyLine }
             let first = "of the first \(DemultiplexError.grouped(readsRead)) reads"
             guard rowsCarrying > 0 else {
                 return "The run read each secondary sequence as written, since too few \(first) carry a barcode pair to tell "
@@ -78,6 +98,24 @@ extension DemultiplexingPipeline {
                     + "carry it that way."
             case .reverseComplemented:
                 return "The run read each secondary sequence reverse complemented, as the i5 primer's barcode, since "
+                    + "\(DemultiplexError.grouped(reverseComplemented)) \(first) carry it that way."
+            }
+        }
+
+        /// The line of a paired-key run, which counts pairs (DETECT-INLINE-DUAL).
+        private var pairedKeyLine: String {
+            let first = "of the first \(DemultiplexError.grouped(readsRead / 2)) pairs"
+            let searched = "The run searched barcode 1 at the start of one read of each pair and barcode 2 at the start of the other"
+            guard rowsCarrying > 0 else {
+                return searched + ", reading each secondary sequence as written, since too few \(first) carry a barcode pair "
+                    + "to tell which way it is written."
+            }
+            switch form {
+            case .asWritten:
+                return searched + ", reading each secondary sequence as written, since \(DemultiplexError.grouped(asWritten)) "
+                    + "\(first) carry it that way."
+            case .reverseComplemented:
+                return searched + ", reading each secondary sequence reverse complemented, as the i5 primer's barcode, since "
                     + "\(DemultiplexError.grouped(reverseComplemented)) \(first) carry it that way."
             }
         }
@@ -107,19 +145,20 @@ extension DemultiplexingPipeline {
     /// ``DemultiplexError/dualFormUndecided(kitName:rows:)`` with more. Rows carrying both forms throw
     /// ``DemultiplexError/dualFormMixed(kitName:asWritten:reverseComplemented:)``. It returns nil when the input gives no
     /// record as FASTQ, as at the preflight of a FASTA input, whose run reads the FASTQ made from it.
+    ///
+    /// With `readsInPairs`, on a file that holds mates, at 5' and 3' Distance 0 (R-DUAL item 5), a vote in which no row
+    /// carries a form is followed by the vote of ``choosePairedKeyForm(of:config:)``, and the run takes the paired-key route
+    /// with its choice. A library whose reads hold both barcodes keeps the route it had.
     func chooseSecondaryForm(
-        of entries: [(name: String, first: String, second: String)], config: DemultiplexConfig
+        of entries: [(name: String, first: String, second: String)], config: DemultiplexConfig, readsInPairs: Bool = false
     ) async throws -> SecondaryFormChoice? {
         let rows = entries.map { DualFormRow(first: $0.first, second: $0.second, errorRate: config.effectiveErrorRate) }
         let fivePrime = max(0, config.maxDistanceFrom5Prime)
         let threePrime = max(0, config.maxDistanceFrom3Prime)
-        var readsRead = 0, asWritten = 0, reverseComplemented = 0, disputed = 0
-        var writtenVotes = [Int](repeating: 0, count: rows.count)
-        var reverseVotes = [Int](repeating: 0, count: rows.count)
-        var disputedRows = Set<Int>()
+        var tally = DualFormTally(rows: rows.count)
         do {
             for try await record in FASTQReader(validateSequence: false).records(from: resolveInputFASTQ(config.inputURL)) {
-                readsRead += 1
+                tally.readsRead += 1
                 let read = Array(record.sequence.uppercased().utf8)
                 var written: [Int] = []
                 var reversed: [Int] = []
@@ -128,27 +167,71 @@ extension DemultiplexingPipeline {
                     if placed.asWritten { written.append(index) }
                     if placed.reverseComplemented { reversed.append(index) }
                 }
-                if written == reversed {
-                    // No row, or the same rows both ways, as for a secondary sequence that is its own reverse complement.
-                } else if reversed.isEmpty {
-                    asWritten += 1
-                    written.forEach { writtenVotes[$0] += 1 }
-                } else if written.isEmpty {
-                    reverseComplemented += 1
-                    reversed.forEach { reverseVotes[$0] += 1 }
-                } else {
-                    disputed += 1
-                    disputedRows.formUnion(written)
-                    disputedRows.formUnion(reversed)
-                }
-                if readsRead >= Self.secondaryFormReadLimit { break }
+                tally.add(written: written, reversed: reversed)
+                if tally.readsRead >= Self.secondaryFormReadLimit { break }
             }
         } catch {
-            guard readsRead > 0 else { return nil }
+            guard tally.readsRead > 0 else { return nil }
         }
+        let single = try decideSecondaryForm(of: entries, tally: tally, config: config)
+        guard readsInPairs, single.rowsCarrying == 0, fivePrime == 0, threePrime == 0 else { return single }
+        return try await choosePairedKeyForm(of: entries, config: config) ?? single
+    }
+
+    /// The vote of the paired-key route on the first records of a file that holds mates (R-DUAL RUN-1). Each pair votes for
+    /// the form whose barcode 2 sits at the start of one mate while barcode 1 sits at the start of the other, so a pair in
+    /// either orientation votes. The votes count pairs, `readsRead` counts records, and the rules of the choice are those
+    /// of ``chooseSecondaryForm(of:config:readsInPairs:)``. Detect Barcodes calls the same vote (R-DUAL DET-1).
+    func choosePairedKeyForm(
+        of entries: [(name: String, first: String, second: String)], config: DemultiplexConfig
+    ) async throws -> SecondaryFormChoice? {
+        let rows = entries.map { DualFormRow(first: $0.first, second: $0.second, errorRate: config.effectiveErrorRate) }
+        var tally = DualFormTally(rows: rows.count)
+        var pending: FASTQRecord?
+        func header(_ record: FASTQRecord) -> String {
+            record.description.map { "\(record.identifier) \($0)" } ?? record.identifier
+        }
+        do {
+            for try await record in FASTQReader(validateSequence: false).records(from: resolveInputFASTQ(config.inputURL)) {
+                tally.readsRead += 1
+                if let first = pending, FASTQReadLayoutClassifier.areMates(header(first), header(record)) {
+                    pending = nil
+                    let mates = (Array(first.sequence.uppercased().utf8), Array(record.sequence.uppercased().utf8))
+                    var written: [Int] = []
+                    var reversed: [Int] = []
+                    for (index, row) in rows.enumerated() {
+                        let placed = row.placesPair(mates.0, mates.1)
+                        if placed.asWritten { written.append(index) }
+                        if placed.reverseComplemented { reversed.append(index) }
+                    }
+                    tally.add(written: written, reversed: reversed)
+                } else {
+                    pending = record
+                }
+                if tally.readsRead >= Self.secondaryFormReadLimit { break }
+            }
+        } catch {
+            guard tally.readsRead > 0 else { return nil }
+        }
+        var choice = try decideSecondaryForm(of: entries, tally: tally, config: config)
+        choice.pairedKey = PairedKeyRun(rows: choice.oriented(entries).map {
+            PairedKeyRun.Row(name: $0.name, first: $0.first, second: $0.second)
+        })
+        return choice
+    }
+
+    /// The choice the votes of `tally` give, or the refusal of rows that carry both forms or of disputed reads with no row
+    /// carrying a form.
+    private func decideSecondaryForm(
+        of entries: [(name: String, first: String, second: String)], tally: DualFormTally, config: DemultiplexConfig
+    ) throws -> SecondaryFormChoice {
+        let (readsRead, asWritten, reverseComplemented, disputed) = (
+            tally.readsRead, tally.asWritten, tally.reverseComplemented, tally.disputed
+        )
+        let disputedRows = tally.disputedRows
         let threshold = Self.secondaryFormRowThreshold
-        let carryWritten = writtenVotes.indices.filter { writtenVotes[$0] > threshold }
-        let carryReverse = reverseVotes.indices.filter { reverseVotes[$0] > threshold }
+        let carryWritten = tally.writtenVotes.indices.filter { tally.writtenVotes[$0] > threshold }
+        let carryReverse = tally.reverseVotes.indices.filter { tally.reverseVotes[$0] > threshold }
         let kitName = config.barcodeKit.displayName
         func names(_ indices: [Int]) -> [String] { indices.sorted().map { entries[$0].name } }
         let form: SecondaryForm
@@ -186,6 +269,14 @@ extension DemultiplexingPipeline {
         paired: Bool, unassignedReadsURL: URL?, secondaryForm: SecondaryFormChoice?
     ) async throws -> DemultiplexChanceFloor.Outcome? {
         do {
+            // The paired-key route searched each pair as a pair, so its floor judges a row by both of its sides
+            // (R-DUAL RUN-2).
+            if let pairedKey = secondaryForm?.pairedKey {
+                return try await requirePairedKeyAboveChance(
+                    config: config, rows: pairedKey.rows, counts: counts, readsSearched: readsSearched, unassigned: unassigned,
+                    unassignedReadsURL: unassignedReadsURL
+                )
+            }
             return try await requireBarcodesAboveChance(
                 config: config, adapterFASTA: adapterFASTA, counts: counts, readsSearched: readsSearched,
                 unassigned: unassigned, paired: paired, unassignedReadsURL: unassignedReadsURL
@@ -271,6 +362,18 @@ private struct DualFormRow {
         return (asWritten, reverseComplemented)
     }
 
+    /// Whether a pair holds this row's barcode 1 at the start of one mate and its secondary sequence, as written or reverse
+    /// complemented, at the start of the other, each at offset 0 within its budget, the lines of the paired-key route.
+    func placesPair(_ mate1: [UInt8], _ mate2: [UInt8]) -> (asWritten: Bool, reverseComplemented: Bool) {
+        let firstAt = (Self.matches(first, firstErrors, mate1, at: 0), Self.matches(first, firstErrors, mate2, at: 0))
+        guard firstAt.0 || firstAt.1 else { return (false, false) }
+        func secondAt(_ barcode: [UInt8]) -> Bool {
+            (firstAt.0 && Self.matches(barcode, secondErrors, mate2, at: 0))
+                || (firstAt.1 && Self.matches(barcode, secondErrors, mate1, at: 0))
+        }
+        return (secondAt(second), secondAt(reverseSecond))
+    }
+
     private static func pairs(
         _ start: Int, _ frontLength: Int, back: [UInt8], _ errors: Int, _ read: [UInt8], _ distance: Int
     ) -> Bool {
@@ -301,5 +404,38 @@ private struct DualFormRow {
             if found > errors { return false }
         }
         return true
+    }
+}
+
+/// The votes of the choice of form, each read or pair one vote.
+private struct DualFormTally {
+    var readsRead = 0
+    var asWritten = 0
+    var reverseComplemented = 0
+    var disputed = 0
+    var writtenVotes: [Int]
+    var reverseVotes: [Int]
+    var disputedRows = Set<Int>()
+
+    init(rows: Int) {
+        writtenVotes = [Int](repeating: 0, count: rows)
+        reverseVotes = writtenVotes
+    }
+
+    /// One vote, from the rows the secondary sequence as written places and the rows it reverse complemented places.
+    mutating func add(written: [Int], reversed: [Int]) {
+        if written == reversed {
+            // No row, or the same rows both ways, as for a secondary sequence that is its own reverse complement.
+        } else if reversed.isEmpty {
+            asWritten += 1
+            written.forEach { writtenVotes[$0] += 1 }
+        } else if written.isEmpty {
+            reverseComplemented += 1
+            reversed.forEach { reverseVotes[$0] += 1 }
+        } else {
+            disputed += 1
+            disputedRows.formUnion(written)
+            disputedRows.formUnion(reversed)
+        }
     }
 }

@@ -37,8 +37,8 @@ public final class DemultiplexingPipeline: @unchecked Sendable {
     private let cutadaptVersionOverride: String?
     /// Reads the root files a run rebuilds its virtual barcode bundles from.
     let rootRecordSource: VirtualRootRecordSource
-    private static let observedForwardOrientationSuffix = "__lge_forward"
-    private static let observedReverseComplementOrientationSuffix = "__lge_reverse_complement"
+    static let observedForwardOrientationSuffix = "__lge_forward"
+    static let observedReverseComplementOrientationSuffix = "__lge_reverse_complement"
     /// The most cutadapt lines a dual-index run at Both Ends with no sample sheet may give, on both routes: a custom dual-index
     /// definition counts `(o5 + 1) x (o3 + 1) x 2` a pair, and the built-in dual route counts the lines its writer writes
     /// (BIO-DUAL-ANCHOR item 5, DEMUX-BUILTIN-DUAL-LINES). It admits 96 pairs at 3/3 and 4/4 and one pair at 52/47.
@@ -144,9 +144,13 @@ public final class DemultiplexingPipeline: @unchecked Sendable {
 
         // Step 1: Generate adapter FASTA (5% progress)
         progress(0.0, "Generating adapter sequences...")
-        let adapterConfig = try await createAdapterConfiguration(
+        // A file that holds mates is read again beside cutadapt's outputs to
+        // place both mates of each fragment, so its outputs stay plain (A9, D6).
+        let readLayout = try demultiplexReadLayout(config: config, inputFASTQ: inputFASTQ)
+        let placesMates = readLayout.isPaired
+        var adapterConfig = try await createAdapterConfiguration(
             for: config,
-            workDirectory: workDir
+            workDirectory: workDir, readsInPairs: placesMates
         )
         if let choice = adapterConfig.secondaryForm { progress(0.02, choice.line) }
 
@@ -159,10 +163,6 @@ public final class DemultiplexingPipeline: @unchecked Sendable {
         try fm.createDirectory(at: demuxOutputDir, withIntermediateDirectories: true)
 
         let usesPlainTemporaryOutputs = try writesPlainCutadaptOutputs(config, adapterFASTA: adapterConfig.adapterFASTA)
-        // A file that holds mates is read again beside cutadapt's outputs to
-        // place both mates of each fragment, so its outputs stay plain (A9, D6).
-        let readLayout = try demultiplexReadLayout(config: config, inputFASTQ: inputFASTQ)
-        let placesMates = readLayout.isPaired
         let temporaryFASTQExtension = usesPlainTemporaryOutputs || placesMates ? "fastq" : "fastq.gz"
         let outputPattern = demuxOutputDir
             .appendingPathComponent("{name}.\(temporaryFASTQExtension)").path
@@ -207,13 +207,11 @@ public final class DemultiplexingPipeline: @unchecked Sendable {
         // Step 3: Run cutadapt (70% progress)
         progress(0.10, "Running cutadapt demultiplexing...")
 
-        let result = try await runner.run(
-            .cutadapt,
-            arguments: args,
-            workingDirectory: workDir,
-            timeout: AnalysisTimeLimit.launchTimeout
-        )
-
+        // The paired-key route searches read 1 and read 2 in step and joins each sample's mates (DETECT-INLINE-DUAL).
+        let result = try await adapterConfig.secondaryForm?.pairedKey == nil
+            ? runner.run(.cutadapt, arguments: args, workingDirectory: workDir, timeout: AnalysisTimeLimit.launchTimeout)
+            : runPairedKeySearch(&args, &adapterConfig.secondaryForm, config: config, input: inputFASTQ, outputs: demuxOutputDir,
+                                 infoFile: infoFilePath, workDirectory: workDir, progress: progress)
         guard result.isSuccess else {
             throw DemultiplexError.cutadaptFailed(
                 exitCode: result.exitCode,
@@ -1274,7 +1272,7 @@ extension DemultiplexingPipeline {
     func createAdapterConfiguration(
         for config: DemultiplexConfig,
         workDirectory: URL,
-        readsSecondaryForm: Bool = true
+        readsSecondaryForm: Bool = true, readsInPairs: Bool = false
     ) async throws -> AdapterConfiguration {
         let adapterFASTA = workDirectory.appendingPathComponent("adapters.fasta")
 
@@ -1508,7 +1506,8 @@ extension DemultiplexingPipeline {
                 // before cutadapt starts (BIO-DUAL-ANCHOR item 5, Q3).
                 try requireSearchLinesWithinCap(config: config, pairs: entries.count, strands: 2 * entries.count)
                 // The first reads choose which way the secondary sequence is read (DEMUX-DUAL-FORM, BIO-DUAL-FORM item 2).
-                let choice = readsSecondaryForm ? try await chooseSecondaryForm(of: entries, config: config) : nil
+                let choice = readsSecondaryForm ? try await chooseSecondaryForm(of: entries, config: config, readsInPairs: readsInPairs) : nil
+                if let choice, choice.pairedKey != nil { return try writePairedKeyAdapters(choice, to: adapterFASTA) }
                 try writeObservedLinkedAdapterFASTA(
                     entries: choice?.oriented(entries) ?? entries,
                     maxDistanceFrom5Prime: config.maxDistanceFrom5Prime,
@@ -2091,7 +2090,7 @@ extension DemultiplexingPipeline {
     }
 
     /// Builds the cutadapt argument array.
-    private func buildCutadaptArguments(
+    func buildCutadaptArguments(
         config: DemultiplexConfig,
         adapterFASTA: URL,
         adapterFlag: String,
