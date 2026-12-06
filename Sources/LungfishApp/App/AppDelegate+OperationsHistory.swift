@@ -15,10 +15,12 @@ extension AppDelegate {
     }
 
     /// The quit's backstop cancel, then the save of every project's rows while each lease is still held (plan H8). A
-    /// row still running or cancelling takes "Stopped when Lungfish quit" and the quit time as its finish time.
+    /// row still running or cancelling takes "Stopped when Lungfish quit" and the quit time as its finish time. The
+    /// saved BLAST searches are named before the cancel can end their viewer runs, and their records are forgotten.
     func cancelAllAndSaveOperationsForQuit() {
+        let searches = ProjectOperationsRestore.shared?.savedSearches()
         OperationCenter.shared.cancelAll()
-        ProjectOperationsRestore.shared?.flushForQuit()
+        ProjectOperationsRestore.shared?.flushForQuit(leaving: searches)
     }
 
     /// Before the closing windows' leases are released: saves the rows of each project that no other window keeps

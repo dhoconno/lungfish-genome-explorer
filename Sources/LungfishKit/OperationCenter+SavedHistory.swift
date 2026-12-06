@@ -127,16 +127,32 @@ public final class OperationHistoryRecorder: NSObject {
     /// Stamps each running or cancelling row of `projectRoot`, or of every project at a quit, with `date` as its
     /// finish time and `reason` as its mark, and queues its record (H8, R2-b). The caller then calls
     /// ``flushSynchronously()`` while it still holds the lease.
-    public func stampFlush(reason: PersistedOperationRecord.StopMark, projectRoot: URL? = nil, at date: Date = Date()) {
+    ///
+    /// A row of `goesOn`, such as a saved BLAST search that NCBI still holds, is not stamped. Its record and any write
+    /// of it still pending are forgotten, and the recorder stops writing it, whether it still runs or a quit's cancel
+    /// already ended it. Its monitor makes the row again at the next open, so no row reads "Stopped" beside it.
+    public func stampFlush(reason: PersistedOperationRecord.StopMark, projectRoot: URL? = nil, at date: Date = Date(),
+                           leaving goesOn: Set<UUID> = []) {
         let only = projectRoot.map(OperationHistoryStore.canonicalKey)
+        var left: [RowKey] = []
         for (key, recordID) in recordIDs where only == nil || key.root == only {
-            guard let row = rows[key.liveID], let item = center.items.first(where: { $0.id == key.liveID }),
-                  item.state.isActive else { continue }
+            guard let row = rows[key.liveID] else { continue }
+            if goesOn.contains(key.liveID) {
+                heldBegins.remove(key.liveID)
+                store.forget(recordIDs: [recordID], projectRoot: row.projectRoot)
+                left.append(key)
+                continue
+            }
+            guard let item = center.items.first(where: { $0.id == key.liveID }), item.state.isActive else { continue }
             heldBegins.remove(key.liveID)
             let folder = center.trackedAnalysisDirectories(for: key.liveID).first ?? row.trackedFolder
             var fields = PersistedOperationRecord.Fields(item: item, recordID: recordID, trackedAnalysisDirectory: folder)
             fields.stampStop(reason, at: date)
             store.recordBegan(fields, projectRoot: row.projectRoot)
+        }
+        for key in left {
+            rows[key.liveID] = nil
+            recordIDs[key] = nil
         }
     }
 
@@ -195,23 +211,25 @@ public final class OperationHistoryRecorder: NSObject {
     }
 
     /// F1: a run that tracked its folder after its begin was saved, and then crashed, left a record with no folder.
-    /// Such a run (no outcome, another process, in the row's project) takes the restored row reading "Stopped when
-    /// Lungfish quit unexpectedly" with no folder text that began last before the run. A saved start is rounded to
-    /// the millisecond, so a row may begin up to one second after the run's record.
+    /// Such a run (no outcome, another process, in the row's project) takes the one restored row reading "Stopped when
+    /// Lungfish quit unexpectedly", with no folder text, that began within 15 minutes before the run's record. When no
+    /// row or more than one row could own the run, discovery lists it as its own row, so no row takes another run's
+    /// folder (H-RESTORE review SF1).
     private func crashRowIndex(for run: OperationCenter.InterruptedAnalysisRun) -> (UUID, Int)? {
         guard let record = run.record, record.outcome == nil, record.processIdentifier != getpid(),
               let projectURL = run.projectURL else { return nil }
         let root = OperationHistoryStore.canonicalKey(projectURL)
-        var best: (id: UUID, index: Int, startedAt: Date)?
+        // `AnalysisRunRecord` saves whole seconds, so the run began in [record.startedAt, +1 s). Its row began before
+        // that and within 15 minutes of it.
+        let window = record.startedAt.addingTimeInterval(-900)..<record.startedAt.addingTimeInterval(1)
+        var found: [(id: UUID, index: Int)] = []
         for (id, row) in rows where row.root == root && row.restoredFolderText == nil {
             guard let index = adoptableIndex(of: id), center.items[index].state == .interrupted,
-                  center.items[index].detail == PersistedOperationRecord.stoppedByCrashWords else { continue }
-            let startedAt = center.items[index].startedAt
-            guard startedAt <= record.startedAt.addingTimeInterval(1),
-                  startedAt > (best?.startedAt ?? .distantPast) else { continue }
-            best = (id, index, startedAt)
+                  center.items[index].detail == PersistedOperationRecord.stoppedByCrashWords,
+                  window.contains(center.items[index].startedAt) else { continue }
+            found.append((id, index))
         }
-        return best.map { ($0.id, $0.index) }
+        return found.count == 1 ? (found[0].id, found[0].index) : nil
     }
 
     private func adopt(_ run: OperationCenter.InterruptedAnalysisRun, into id: UUID, at index: Int) -> Bool {

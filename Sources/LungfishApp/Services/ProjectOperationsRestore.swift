@@ -70,7 +70,11 @@ final class ProjectOperationsRestore: NSObject {
         }
         let recorder = self.recorder
         let task = Task { @MainActor in
-            _ = await recorder.restoreSavedRows(for: projectURL, routeContext: routeContext)
+            let ids = await recorder.restoreSavedRows(for: projectURL, routeContext: routeContext)
+            // The row actions learn the recorder that holds the saved logs and which rows came back, and check
+            // what each still has on disk (H-ROWS W1).
+            RestoredRowFacts.shared.recorder = recorder
+            RestoredRowFacts.shared.noteRestored(ids, items: recorder.center.items)
         }
         restoresInFlight[root] = task
         await task.value
@@ -88,17 +92,24 @@ final class ProjectOperationsRestore: NSObject {
 
     // MARK: - Quit and close
 
+    /// The rows that are saved BLAST searches. Each goes on at NCBI after a close or a quit, so the close list and the
+    /// quit list leave it out (`BlastInFlightMonitor` `closeList`, `quitList`), and the save forgets its record.
+    func savedSearches() -> Set<UUID> {
+        Set(center.items.map(\.id).filter { BlastInFlightMonitor.shared.isSavedSearch(row: $0) })
+    }
+
     /// The quit's save, before any project's lease is released: each running or cancelling row takes the quit
-    /// mark and `date` as its finish time, and the writer queue is joined (H8).
-    func flushForQuit(at date: Date = Date()) {
-        recorder.stampFlush(reason: .quit, at: date)
+    /// mark and `date` as its finish time, and the writer queue is joined (H8). `searches` are the saved BLAST
+    /// searches named before the quit's cancel, or nil to name them now.
+    func flushForQuit(at date: Date = Date(), leaving searches: Set<UUID>? = nil) {
+        recorder.stampFlush(reason: .quit, at: date, leaving: searches ?? savedSearches())
         recorder.flushSynchronously()
     }
 
     /// A project close's save, before its lease is released (R2-b). Each running or cancelling row of the project
-    /// takes "Stopped when the project closed" and `date` as its finish time.
+    /// takes "Stopped when the project closed" and `date` as its finish time. A saved BLAST search is left out.
     func flushBeforeClose(projectRoot: URL, at date: Date = Date()) {
-        recorder.stampFlush(reason: .projectClose, projectRoot: projectRoot, at: date)
+        recorder.stampFlush(reason: .projectClose, projectRoot: projectRoot, at: date, leaving: savedSearches())
         recorder.flushSynchronously()
     }
 
