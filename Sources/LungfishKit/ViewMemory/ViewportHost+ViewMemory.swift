@@ -165,10 +165,13 @@ extension ViewportHost {
     /// (HOST-LINE-VOICEOVER-READS-LINE-LAST). Each view is added above the one before it, so the order an assistive
     /// reader takes from the subviews is the surface, the strip, then the line, the reverse. Only the views of that
     /// stack change places, the surface and each view hung from the one above it, and every other subview keeps its own
-    /// place. A container with nothing above its surface gets its default order back. The viewer calls it after it
+    /// place. A container with nothing above its surface reports AppKit's default order. The viewer calls it after it
     /// places or removes its strip. Whether VoiceOver then reads in this order stays an owner walk row (HL-5).
+    ///
+    /// Only a ``ViewportContainerView`` takes the order, and any other container keeps AppKit's default. The host never
+    /// sets a list with `setAccessibilityChildren`, since AppKit keeps nil as no children at all (SMOKEAX).
     package func orderAccessibilityChildren() {
-        guard let containerView else { return }
+        guard let containerView = containerView as? ViewportContainerView else { return }
         var stack: [NSView] = []
         if let surface = activeViewport?.viewController.view, surface.superview === containerView {
             var view = surface
@@ -182,13 +185,13 @@ extension ViewportHost {
             }
         }
         guard stack.count > 1 else {
-            containerView.setAccessibilityChildren(nil)
+            containerView.orderedAccessibilityChildren = nil
             return
         }
         var children = containerView.subviews
         let slots = children.indices.filter { slot in stack.contains { $0 === children[slot] } }
         for (slot, view) in zip(slots, stack.reversed()) { children[slot] = view }
-        containerView.setAccessibilityChildren(children)
+        containerView.orderedAccessibilityChildren = children
     }
 
     /// The top constraint the host gave the installed surface, at the container's edge or at its safe-area top. The
@@ -226,6 +229,21 @@ extension ViewportHost {
     func startViewMemory() {
         windowCloseObserver = ViewMemoryWindowCloseObserver(host: self)
         ViewMemoryQuit.register(self)
+    }
+}
+
+/// The view a host installs its surfaces in when what stands above the surface should be read first, as the viewer's is
+/// (HOST-LINE-VOICEOVER-READS-LINE-LAST). It reports the host's order while a line or a strip stands above the surface,
+/// and AppKit's default otherwise, which follows the subviews as they come and go. AppKit keeps any list given to
+/// `setAccessibilityChildren`, and nil as no children at all, so with nil every viewer read as empty to VoiceOver and to
+/// the XCUI smoke p25-2 (SMOKEAX). The order lives here instead, and the default is never replaced.
+@MainActor
+package final class ViewportContainerView: NSView {
+    /// The host's order of the subviews while something stands above the surface, nil for AppKit's default.
+    var orderedAccessibilityChildren: [NSView]?
+
+    package override func accessibilityChildren() -> [Any]? {
+        orderedAccessibilityChildren ?? super.accessibilityChildren()
     }
 }
 

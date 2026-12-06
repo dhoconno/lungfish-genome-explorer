@@ -428,7 +428,7 @@ public class ViewerViewController: NSViewController {
     // MARK: - Lifecycle
 
     public override func loadView() {
-        let containerView = NSView()
+        let containerView = ViewportContainerView()
         containerView.translatesAutoresizingMaskIntoConstraints = false
 
         // Create enhanced ruler view with mini-map and navigation
