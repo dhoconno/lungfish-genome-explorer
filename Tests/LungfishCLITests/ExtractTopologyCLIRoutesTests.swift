@@ -112,6 +112,23 @@ final class ExtractTopologyCLIRoutesTests: XCTestCase {
         XCTAssertEqual(linear.nucleotideSequence, String(Self.bases.prefix(10)), "a flank stops at a linear record's start")
     }
 
+    /// R-BIO item 2: three ascending parts that reach both ends of a circular bundle's record keep no order across the
+    /// origin, so the run refuses them with words that name the feature, and exits 3 on them.
+    func testThreeAscendingPartsAtBothEndsOfACircularBundleAreRefusedWithWords() async throws {
+        let bundle = try makeBundle()
+        do {
+            _ = try await bundleExtraction([
+                bundle.path, "topo:1-10,100-200,4990-5000", "--bundle", "--feature-name", "geneB", "--feature-type", "gene",
+                "-o", output,
+            ])
+            XCTFail("the order of the parts across the origin is not stored")
+        } catch let error as LungfishCore.ExtractionError {
+            let words = ExtractSequenceSubcommand.refusalWords(error) ?? "no refusal words for \(error)"
+            XCTAssertTrue(words.contains("geneB"), words)
+            XCTAssertTrue(words.contains("order of its parts across the origin is not stored"), words)
+        }
+    }
+
     // MARK: - A FASTA with its GenBank source document
 
     /// The route of a viewer that shows a GenBank file and no bundle: the FASTA it staged and the document it shows,

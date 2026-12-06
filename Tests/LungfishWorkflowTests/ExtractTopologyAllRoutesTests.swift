@@ -121,6 +121,104 @@ final class ExtractTopologyAllRoutesTests: XCTestCase {
         XCTAssertEqual(linear.headerRegion, "topo:4991-5000")
     }
 
+    // MARK: - Ascending parts with no location text (R-BIO items 1 and 2)
+
+    /// The gene as a GFF3 or BED import keeps it: two ascending parts and no location text.
+    static func ascendingGene(_ name: String, _ parts: [(Int, Int)], strand: Strand = .forward, type: AnnotationType = .gene) -> SequenceAnnotation {
+        SequenceAnnotation(
+            type: type, name: name, chromosome: "topo",
+            intervals: parts.map { AnnotationInterval(start: $0.0, end: $0.1) }, strand: strand
+        )
+    }
+
+    /// R-BIO item 1. On a circular record, two ascending parts of one strand, one at base 1 and one at the last base, are
+    /// the INSDC `join(4990..5000,1..10)`: the last 11 bases and then the first 10, on either strand and joined or not. On
+    /// a linear record they stay the box.
+    func testTwoAscendingPartsAtBothEndsOfACircularRecordCrossTheOrigin() throws {
+        let gene = Self.ascendingGene("geneA", [(0, 10), (4989, 5000)])
+        let result = try SequenceExtractor.extract(
+            request: .defaultAnnotationRequest(for: gene, isCircular: true), sequenceProvider: Self.provider, chromosomeLength: 5000
+        )
+        XCTAssertEqual(result.nucleotideSequence, Self.acrossTheOrigin)
+        XCTAssertEqual(result.headerRegion, "topo:4990-10")
+
+        let joined = try SequenceExtractor.extract(
+            request: ExtractionRequest(source: .annotation(gene), concatenateExons: true, isCircular: true),
+            sequenceProvider: Self.provider, chromosomeLength: 5000
+        )
+        XCTAssertEqual(joined.nucleotideSequence, Self.acrossTheOrigin, "joined, the part at the last base comes first")
+
+        // The reverse complement of the bases across the origin, read by `python3 -I` (lane C-TOPO report).
+        let minus = try SequenceExtractor.extract(
+            request: .defaultAnnotationRequest(for: Self.ascendingGene("geneA", [(0, 10), (4989, 5000)], strand: .reverse), isCircular: true),
+            sequenceProvider: Self.provider, chromosomeLength: 5000
+        )
+        XCTAssertEqual(minus.nucleotideSequence, "TCACACGTTGGGCGCGCTAAC")
+
+        let cds = try SequenceExtractor.extract(
+            request: .defaultAnnotationRequest(for: Self.ascendingGene("cdsA", [(0, 10), (4989, 5000)], type: .cds), isCircular: true),
+            sequenceProvider: Self.provider, chromosomeLength: 5000
+        )
+        XCTAssertEqual(cds.proteinSequence, "VSAPNV*")
+
+        let linear = try SequenceExtractor.extract(
+            request: .defaultAnnotationRequest(for: gene), sequenceProvider: Self.provider, chromosomeLength: 5000
+        )
+        XCTAssertEqual(linear.nucleotideSequence, Self.bases, "on a linear record the parts span the record")
+    }
+
+    /// R-BIO item 2. Three or more such parts keep no order across the origin, so the extraction is refused with words
+    /// that name the feature, joined or not. A feature whose location text keeps the order is read as it says.
+    func testThreeAscendingPartsAtBothEndsOfACircularRecordAreRefusedWithTheFeaturesName() throws {
+        let gene = Self.ascendingGene("geneB", [(0, 10), (99, 200), (4989, 5000)])
+        for concatenate in [false, true] {
+            let request = ExtractionRequest(source: .annotation(gene), concatenateExons: concatenate, isCircular: true)
+            XCTAssertThrowsError(
+                try SequenceExtractor.extract(request: request, sequenceProvider: Self.provider, chromosomeLength: 5000)
+            ) { error in
+                let words = (error as? LocalizedError)?.errorDescription ?? "\(error)"
+                XCTAssertTrue(words.contains("geneB"), words)
+                XCTAssertTrue(words.contains("order of its parts across the origin is not stored"), words)
+            }
+        }
+        var stored = gene
+        stored.qualifiers[SequenceAnnotation.rawGenBankLocationQualifierKey] = AnnotationQualifier("join(1..10,100..200,4990..5000)")
+        XCTAssertNoThrow(try SequenceExtractor.extract(
+            request: .defaultAnnotationRequest(for: stored, isCircular: true), sequenceProvider: Self.provider, chromosomeLength: 5000
+        ), "a location text keeps the order")
+    }
+
+    /// R-BIO item 4. A GenBank import keeps no Record group, so the reader takes each record's LOCUS topology from the
+    /// bundle's record store, per record and never per bundle.
+    func testTheReaderTakesEachRecordsTopologyFromTheBundlesRecordStore() async throws {
+        let text = root.appendingPathComponent("two.gb")
+        try (Self.genBankText() + Self.genBankText(topology: "linear  ").replacingOccurrences(of: "topo", with: "line"))
+            .write(to: text, atomically: true, encoding: .utf8)
+        let records = try await GenBankReader(url: text).readAllRecoveringAnnotations().records
+        XCTAssertEqual(records.count, 2)
+        let bundle = root.appendingPathComponent("Imported.lungfishref", isDirectory: true)
+        let metadata = bundle.appendingPathComponent("metadata", isDirectory: true)
+        try FileManager.default.createDirectory(at: metadata, withIntermediateDirectories: true)
+        _ = try GenBankRecordDatabase.create(records: records, at: metadata.appendingPathComponent("genbank_records.sqlite"))
+        let chromosomes = [
+            ChromosomeInfo(name: "topo", length: 5000, offset: 6, lineBases: 5000, lineWidth: 5001),
+            ChromosomeInfo(name: "line", length: 5000, offset: 5013, lineBases: 5000, lineWidth: 5001),
+        ]
+        let manifest = BundleManifest(
+            formatVersion: "1.0", name: "Imported", identifier: "org.lungfish.tests.topology-store",
+            source: SourceInfo(organism: "Test organism", assembly: "two"),
+            genome: GenomeInfo(path: "genome/sequence.fa", indexPath: "genome/sequence.fa.fai", totalLength: 10000, chromosomes: chromosomes),
+            // A Record group of a bundle of two records is not read: it would set every record's topology.
+            metadata: [MetadataGroup(name: "Record", items: [MetadataItem(label: "Topology", value: "circular")])],
+            recordStore: ReferenceRecordStoreInfo(
+                schemaVersion: 1, format: "genbank-sqlite", databasePath: "metadata/genbank_records.sqlite", recordCount: 2
+            )
+        )
+        XCTAssertTrue(manifest.isCircularRecord(named: "topo", inBundleAt: bundle))
+        XCTAssertFalse(manifest.isCircularRecord(named: "line", inBundleAt: bundle))
+        XCTAssertFalse(manifest.isCircularRecord(named: "absent", inBundleAt: bundle), "a record the store lacks is linear")
+    }
+
     // MARK: - The bundle builder's tracks
 
     /// The extracted bundle of the gene across the origin keeps the source features of both pieces, at the new
