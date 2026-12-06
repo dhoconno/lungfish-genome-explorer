@@ -166,34 +166,39 @@ extension SequenceExtractionBundleBuilder {
                     sourceBundleChromosomes: request.sourceBundleChromosomes,
                     annotationChromosomes: sourceDB.allChromosomes()
                 )
+                // A span across the origin of a circular record is read as its two pieces on the source.
+                let pieces = Self.sourcePieces(of: result)
                 var queried: [AnnotationDatabaseRecord] = []
                 for queryChromosome in queryChromosomes {
-                    // Use a large cap for extraction paths so full-region content is preserved.
-                    queried += sourceDB.queryByRegion(
-                        chromosome: queryChromosome,
-                        start: result.effectiveStart,
-                        end: result.effectiveEnd,
-                        limit: 1_000_000
-                    )
+                    for piece in pieces {
+                        // Use a large cap for extraction paths so full-region content is preserved.
+                        queried += sourceDB.queryByRegion(
+                            chromosome: queryChromosome, start: piece.queryStart, end: piece.queryEnd, limit: 1_000_000
+                        )
+                    }
                 }
                 let sourceRecords = Self.distinctSourceRecords(queried)
+                let extractionSpan = pieces.reduce(0) { $0 + $1.queryEnd - $1.queryStart }
 
                 let transformed = sourceRecords.compactMap { record -> AnnotationDatabaseRecord? in
                     // Skip "region" annotations that span the entire extraction. They mark
                     // chromosome or contig bounds and mean nothing in an extracted sub-sequence.
                     if record.type == "region" {
                         let span = record.end - record.start
-                        let extractionSpan = result.effectiveEnd - result.effectiveStart
                         if span >= Int(Double(extractionSpan) * 0.90) {
                             return nil
                         }
                     }
-                    return record.transformed(
-                        extractionStart: result.effectiveStart,
-                        extractionEnd: result.effectiveEnd,
-                        isReverseComplement: result.isReverseComplement,
-                        newChromosome: newChromName
-                    )
+                    // Each piece maps its part of the record to the new sequence, and a record on both pieces, such as
+                    // a gene across the origin, stays one record.
+                    return Self.joinedAcrossOrigin(pieces.compactMap { piece in
+                        record.transformed(
+                            extractionStart: piece.extractionStart,
+                            extractionEnd: piece.extractionEnd,
+                            isReverseComplement: result.isReverseComplement,
+                            newChromosome: newChromName
+                        )
+                    }, junction: result.isReverseComplement ? result.effectiveEnd : extractionSpan - result.effectiveEnd)
                 }
 
                 guard !transformed.isEmpty else { continue }
@@ -253,6 +258,15 @@ extension SequenceExtractionBundleBuilder {
             let dbFilename = "variants_\(trackIndex)_\(trackID).db"
             // The copy creates this file before it fills it, so a copy that fails leaves it partial (EXTRACT-VARIANT-PARTIAL-DB-LISTED).
             let dbURL = variantsDir.appendingPathComponent(dbFilename)
+            // A variant copy reads one range, so a span across the origin of a circular record leaves the track out with
+            // words, never with the calls of one piece only (CIRCULAR-SPAN-AND-FLANKS-LINEAR-BOX).
+            guard Self.sourcePieces(of: result).count == 1 else {
+                copyFailed.append(AnnotationDatabase.LeftOutTrack(
+                    id: sourceTrack.id, name: sourceTrack.name, isVariantTrack: true,
+                    copyFailure: "the extracted span runs across the origin of a circular sequence, and a variant track is copied for one range only"
+                ))
+                continue
+            }
             var opened = false
             do {
                 let sourceDB = try VariantDatabase(url: sourceTrack.databaseURL)
@@ -370,6 +384,49 @@ extension SequenceExtractionBundleBuilder {
         }
 
         return ordered.filter { $0 != sourceChromosome }
+    }
+
+    /// The pieces of the source an extraction read, each with the range to query and the extraction range that maps it to
+    /// the new sequence through `AnnotationDatabaseRecord.transformed`. A span across the origin of a circular record ends
+    /// at or below its start (`ExtractionResult.effectiveEnd`) and is two pieces: from its start to the record's end, at the
+    /// new sequence's start, and from the record's start to its end, after it. Mapping the low piece through the range that
+    /// ends at its end and starts the sequence's length before it puts it after the high piece, turned or not.
+    static func sourcePieces(of result: LungfishCore.ExtractionResult) -> [(queryStart: Int, queryEnd: Int, extractionStart: Int, extractionEnd: Int)] {
+        let start = result.effectiveStart, end = result.effectiveEnd, total = result.nucleotideSequence.count
+        guard end <= start, total > 0 else { return [(start, end, start, end)] }
+        let recordLength = total + start - end
+        return [(start, recordLength, start, start + total), (0, end, end - total, end)]
+    }
+
+    /// One record from the parts of one source record that each piece kept, at the new sequence's coordinates, with a
+    /// block that ends at `junction`, where the pieces meet, joined to the block that starts there. Nil when no piece kept
+    /// a part.
+    static func joinedAcrossOrigin(_ parts: [AnnotationDatabaseRecord], junction: Int) -> AnnotationDatabaseRecord? {
+        guard let first = parts.first else { return nil }
+        guard parts.count > 1 else { return first }
+        func blocks(_ record: AnnotationDatabaseRecord) -> [(start: Int, end: Int)] {
+            guard let count = record.blockCount, count > 1, let sizes = record.blockSizes, let starts = record.blockStarts
+            else { return [(record.start, record.end)] }
+            return zip(starts.split(separator: ",").compactMap { Int($0) }, sizes.split(separator: ",").compactMap { Int($0) })
+                .prefix(count).map { (record.start + $0.0, record.start + $0.0 + $0.1) }
+        }
+        var joined: [(start: Int, end: Int)] = []
+        for block in parts.flatMap(blocks).sorted(by: { $0.start < $1.start }) {
+            if let last = joined.last, last.end == junction, block.start == junction {
+                joined[joined.count - 1].end = block.end
+            } else {
+                joined.append(block)
+            }
+        }
+        let start = joined[0].start, end = joined.map(\.end).max() ?? joined[0].end
+        return AnnotationDatabaseRecord(
+            name: first.name, type: first.type, chromosome: first.chromosome, start: start, end: end, strand: first.strand,
+            attributes: first.attributes,
+            blockCount: joined.count > 1 ? joined.count : nil,
+            blockSizes: joined.count > 1 ? joined.map { "\($0.end - $0.start)" }.joined(separator: ",") + "," : nil,
+            blockStarts: joined.count > 1 ? joined.map { "\($0.start - start)" }.joined(separator: ",") + "," : nil,
+            geneName: first.geneName
+        )
     }
 
     /// The source rows of one track that the region holds, each once and in the order the queries gave them. A row that
