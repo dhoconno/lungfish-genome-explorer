@@ -321,6 +321,22 @@ final class OperationHistoryStoreDurabilityTests: XCTestCase {
         } + [newerName]).sorted(), "The orphan log and the stage go; a newer log and the saved row stay")
     }
 
+    func testAHiddenNameThatBeginsWithTheStageOrSwapInfixIsLeftAloneAndNeverCrashes() async throws {
+        _ = await saveOneFinishedRow()
+        let folder = OperationHistoryTestFiles.folder(projectA)
+        let strays = [DurableReplace.stageInfix + "x", PortableRename.swapTombstoneInfix + "x",
+                      "." + DurableReplace.stageInfix + "x"]
+        for name in strays { try Data("keep".utf8).write(to: folder.appendingPathComponent(name)) }
+
+        let (center, recorder) = launch()
+        let rows = await recorder.restoreSavedRows(for: projectA, routeContext: route(projectA))
+
+        XCTAssertEqual(rows.count, 1, "The open reaches the saved row")
+        XCTAssertEqual(center.items.first?.title, "Fetch SRR1")
+        let names = OperationHistoryTestFiles.names(projectA)
+        for name in strays { XCTAssertTrue(names.contains(name), "\(name) is not ours and stays") }
+    }
+
     func testARowRunningAtTheQuitFlushLoadsInterruptedWithTheFlushTime() async throws {
         let (center, recorder) = launch()
         await recorder.restoreSavedRows(for: projectA, routeContext: route(projectA))
