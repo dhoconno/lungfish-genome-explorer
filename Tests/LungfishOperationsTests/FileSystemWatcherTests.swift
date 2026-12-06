@@ -710,6 +710,83 @@ final class FileSystemWatcherTests: XCTestCase {
         )
     }
 
+    /// The saved Operations list writes into the root's own `.lungfish/` (docs/formats/operations-history.md). No
+    /// write there, and no Clear of many rows on an exFAT disk, may reload the sidebar.
+    func testEveryPathUnderTheRootsLungfishFolderCausesNoReload() {
+        let root = "/Volumes/LAB/proj.lungfish"
+        let id = "0F6E4C1A-8B7D-4E35-9C2A-5D1E7B3F9A60"
+        let paths = [
+            "\(root)/.lungfish",
+            "\(root)/.lungfish/operations",
+            "\(root)/.lungfish/operations/\(id).json",
+            "\(root)/.lungfish/operations/\(id).log.json",
+            "\(root)/.lungfish/operations/.\(id).json.lungfish-stage-5B2D9E40-1C7A-4F63-8E15-A9D04B6C3F72",
+            "\(root)/.lungfish/operations/.\(id).json.lungfish-swap-7C41E2A9-3D58-4B06-91FA-28E6D0B5C1A3",
+            "\(root)/.lungfish/._operations",
+            "\(root)/.lungfish/operations/._\(id).json",
+            "\(root)/.lungfish/project.lock",
+            "\(root)/.lungfish/project.lock.replace",
+            "\(root)/._.lungfish",
+        ]
+        for policy in [FileSystemWatcher.StreamPolicy.nativeVolume, .foreignVolume] {
+            XCTAssertEqual(
+                FileSystemWatcher.classify(paths: paths, flags: Array(repeating: 0, count: paths.count), watchedRootPath: root, policy: policy),
+                .none
+            )
+        }
+
+        let clear = (0 ..< 600).map { _ in "\(root)/.lungfish/operations/\(UUID().uuidString).json" }
+        let removed = Array(repeating: kFSEventStreamEventFlagItemRemoved, count: clear.count)
+        XCTAssertEqual(
+            FileSystemWatcher.classify(paths: clear, flags: removed, watchedRootPath: root, policy: .foreignVolume),
+            .none,
+            "a Clear of 600 rows is past the burst threshold of 500 and still no reload"
+        )
+        XCTAssertEqual(
+            FileSystemWatcher.classify(
+                paths: ["\(root)/.lungfish/operations"],
+                flags: [kFSEventStreamEventFlagMustScanSubDirs],
+                watchedRootPath: root,
+                policy: .foreignVolume
+            ),
+            .none
+        )
+
+        let reads = "\(root)/Imports/reads.fastq"
+        let mixed = FileSystemWatcher.classify(
+            paths: clear + [reads],
+            flags: removed + [0],
+            watchedRootPath: root + "/",
+            policy: .foreignVolume
+        )
+        guard case .paths(let changed) = mixed else { return XCTFail("expected per-path delivery, got \(mixed)") }
+        XCTAssertEqual(changed.all.map(\.path), [reads])
+    }
+
+    func testANestedLungfishFolderStillReloads() {
+        let root = "/Volumes/LAB/proj.lungfish"
+        let nested = [
+            "\(root)/Analyses/run-1/.lungfish/project.lock",
+            "\(root)/Imports/Other.lungfish/.lungfish/operations/x.json",
+            "\(root)/.lungfishX/notes.txt",
+            "/Volumes/LAB/proj.lungfish2/.lungfish/operations/x.json",
+        ]
+        let delivery = FileSystemWatcher.classify(
+            paths: nested,
+            flags: Array(repeating: 0, count: nested.count),
+            watchedRootPath: root,
+            policy: .nativeVolume
+        )
+        guard case .paths(let changed) = delivery else { return XCTFail("expected per-path delivery, got \(delivery)") }
+        XCTAssertEqual(changed.all.map(\.path), nested)
+
+        let burst = (0 ..< 600).map { "\(root)/Analyses/run-\($0)/.lungfish/project.lock" }
+        XCTAssertEqual(
+            FileSystemWatcher.classify(paths: burst, flags: Array(repeating: 0, count: burst.count), watchedRootPath: root, policy: .foreignVolume),
+            .fullReload(reason: "burst of 600 changes")
+        )
+    }
+
     func testSidecarFilterIdentifiesMetaJSON() {
         let metaURL = URL(fileURLWithPath: "/project/Downloads/SRR123.fastq.gz.lungfish-meta.json")
         XCTAssertTrue(FileSystemWatcher.isSidecarPath(metaURL))
