@@ -185,6 +185,18 @@ final class AnnotationEndPastSequenceTests: XCTestCase {
         }
     }
 
+    /// A transcript across the origin takes its blocks from its exons, moved with it, and the whole reads as crossing.
+    func testAnMRNAEndingPastACircularRecordsLengthTakesItsExonsAcrossTheOrigin() async throws {
+        let text = "##gff-version 3\ntopo\ttest\tmRNA\t4990\t5010\t.\t+\t.\tID=tx1;Name=tx1\n"
+            + "topo\ttest\texon\t4990\t5000\t.\t+\t.\tID=ex1;Parent=tx1\ntopo\ttest\texon\t5001\t5010\t.\t+\t.\tID=ex2;Parent=tx1\n"
+        let bundle = try await build("mrna.gff3", text, circular: true)
+        let stored = try record("tx1", in: bundle)
+        XCTAssertEqual([stored.start, stored.end], [0, 5000])
+        XCTAssertEqual([stored.blockSizes, stored.blockStarts], ["10,11", "0,4989"])
+        XCTAssertEqual(try extract("tx1", in: bundle).nucleotideSequence, ExtractTopologyAllRoutesTests.acrossTheOrigin)
+        XCTAssertEqual(try BundleManifest.load(from: bundle).warnings, [])
+    }
+
     // MARK: - Features inside the record
 
     /// A feature that ends inside the record is stored as before, whatever the record's topology.
