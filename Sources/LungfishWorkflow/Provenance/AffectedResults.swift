@@ -500,8 +500,8 @@ public enum AffectedResults {
                 + "read names.",
             fixCommit: "eba5464b1"
         ),
-    ] + loosePairAndImportRows + s1SweepRows + annotationRouteRows + sweep20261128Rows + strandlessPrimerSchemeRows + pacBioOverlapRows
-        + genBankExportRows
+    ] + loosePairAndImportRows + s1SweepRows + annotationRouteRows + sweep20261128Rows + strandlessPrimerSchemeRows + primerRewriteCRRows
+        + pacBioOverlapRows + genBankExportRows
         + naoMgsStreamRows
         + pacBioSingleEndRows
         + variantTableExportRows

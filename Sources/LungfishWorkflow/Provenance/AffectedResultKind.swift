@@ -13,6 +13,9 @@ public enum AffectedResultKind: String, CaseIterable, Sendable {
     case nvd
     case assembly
     case viralRecon, viralReconPrimerBEDWithCR, viralReconStrandlessPrimerBED, bamPrimerTrimStrandlessScheme
+    /// A BAM primer trim whose scheme's BED file has old Mac line ends, or Windows ones on a trim that renamed the reference,
+    /// so iVar trimmed only the first primer (PRIMER-REWRITE-CRLF-FIRST-LINE, PRIMER-BED-CR-IVAR, review PIV row B).
+    case bamPrimerTrimPrimerBEDWithCR
     case variantCalls
     case fastqTrim
     /// A FASTQ bundle made by an import that ran a recipe's fastp step.

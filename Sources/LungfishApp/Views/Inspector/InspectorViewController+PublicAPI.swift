@@ -47,13 +47,13 @@ extension InspectorViewController {
             )
             if let item = viewModel.provenanceSectionViewModel.currentItem {
                 viewModel.provenanceSectionViewModel.configureVariantSources(
-                    bundleItem: item, tracks: manifest?.variants ?? []
+                    bundleItem: item, tracks: manifest?.variants ?? [], alignments: manifest?.alignments ?? []
                 )
             }
         }
     }
 
-    /// Offers a mapping result's variant tracks in the Provenance Source picker.
+    /// Offers a mapping result's variant and alignment tracks in the Provenance Source picker.
     ///
     /// The tracks live in the result's embedded viewer bundle, so their paths
     /// resolve against that bundle while the mapping record stays the default.
@@ -64,8 +64,8 @@ extension InspectorViewController {
               let item = model.currentItem,
               item.url?.standardizedFileURL == resultURL.standardizedFileURL else { return }
         model.configureVariantSources(
-            bundleItem: item,
-            tracks: manifest.variants,
+            bundleItem: item, tracks: manifest.variants,
+            alignments: manifest.alignments,
             trackRootURL: viewerBundleURL,
             bundleSourceName: "Mapping"
         )

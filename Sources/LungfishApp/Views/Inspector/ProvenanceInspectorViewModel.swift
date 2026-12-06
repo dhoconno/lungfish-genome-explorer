@@ -305,25 +305,25 @@ final class ProvenanceInspectorViewModel {
     /// continue to use the same audited provenance resolver as sidebar selections.
     ///
     /// - Parameters:
+    ///   - alignments: The bundle's alignment tracks, offered after `tracks` by the same
+    ///     route (``trackSources(variants:alignments:root:contentMode:)``), so a trimmed
+    ///     BAM shows the Affected rows of its primer trim record (AFFECTED-ALIGNMENT-TRACK-NO-ROUTE).
     ///   - trackRootURL: The bundle whose manifest lists `tracks`. Defaults to the
     ///     selected item itself; a mapping result passes its embedded viewer bundle.
     ///   - bundleSourceName: The picker label for the selected item's own record.
     func configureVariantSources(
         bundleItem: ProvenanceInspectableItem,
         tracks: [VariantTrackInfo],
+        alignments: [AlignmentTrackInfo] = [],
         trackRootURL: URL? = nil,
         bundleSourceName: String = "Bundle"
     ) {
-        guard let bundleURL = bundleItem.url, !tracks.isEmpty else { return }
+        guard let bundleURL = bundleItem.url else { return }
         let itemID = bundleURL.standardizedFileURL.path
         let root = (trackRootURL ?? bundleURL).standardizedFileURL
-        let trackSources: [ProvenanceSource] = tracks.compactMap { track in
-            let url = root.appendingPathComponent(track.path).standardizedFileURL
-            guard url.path.hasPrefix(root.path + "/") else { return nil }
-            return ProvenanceSource(id: url.path, name: track.name, item: .init(
-                url: url, sidebarType: nil, contentMode: bundleItem.contentMode, displayName: track.name
-            ))
-        }
+        let trackSources = Self.trackSources(
+            variants: tracks, alignments: alignments, root: root, contentMode: bundleItem.contentMode
+        )
         guard !trackSources.isEmpty else { return }
         sources = [ProvenanceSource(id: itemID, name: bundleSourceName, item: bundleItem)] + trackSources
         selectedSourceID = itemID
@@ -579,7 +579,7 @@ final class ProvenanceInspectorViewModel {
             sidecarText: sidecarText(at: resolved.sidecarURL, for: envelope),
             reading: resolved.reading, toolRoot: PortablePath.defaultManagedRoots.toolRoot,
             affectedResultKind: kind,
-            affectedRows: kind.map { AffectedResults.rows(for: envelope, kind: $0, recordFolder: recordFolder) }
+            affectedRows: affectedRows(for: item, envelope: envelope, kind: kind, recordFolder: recordFolder)
         )
     }
 

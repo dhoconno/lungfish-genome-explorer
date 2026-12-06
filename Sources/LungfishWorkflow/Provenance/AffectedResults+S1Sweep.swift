@@ -309,6 +309,10 @@ extension AffectedResults {
         if kind == .viralRecon, stagedAPrimerBEDWithACarriageReturn(envelope) { kinds.insert(.viralReconPrimerBEDWithCR) }
         // Lane BEDS: a Viral Recon run whose staged primer BED has a primer line with no strand.
         if kind == .viralRecon, stagedAStrandlessPrimerBED(envelope) { kinds.insert(.viralReconStrandlessPrimerBED) }
+        // Lane C-AFFTRACK: a strandless trim whose scheme's BED file iVar also read as one primer.
+        if kind == .bamPrimerTrimStrandlessScheme, trimmedWithACarriageReturnBED(envelope) {
+            kinds.insert(.bamPrimerTrimPrimerBEDWithCR)
+        }
         // Lane AFF7: a flank taken on a feature of several parts.
         if kind == .sequenceExtractionBundle, tookAFlankOnAFeatureOfSeveralParts(envelope) {
             kinds.insert(.sequenceExtractionMixedStrandFlanks)
@@ -358,7 +362,9 @@ extension AffectedResults {
         case RecordName.genotypeExportLabKey:
             return .genotypeLabKeyExport
         case RecordName.bamPrimerTrim:
-            return trimmedWithAStrandlessScheme(envelope) ? .bamPrimerTrimStrandlessScheme : nil
+            // A strandless trim names its BED file's carriage return beside it (``narrowerKinds``), any other trim that alone.
+            if trimmedWithAStrandlessScheme(envelope) { return .bamPrimerTrimStrandlessScheme }
+            return trimmedWithACarriageReturnBED(envelope) ? .bamPrimerTrimPrimerBEDWithCR : nil
         case RecordName.convert:
             return convertedACircularGenBankRecordAsLinear(envelope) ? .genBankExportCircularRecord : nil
         case RecordName.exportAnnotationTable:

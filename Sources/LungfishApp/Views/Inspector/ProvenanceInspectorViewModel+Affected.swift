@@ -51,7 +51,8 @@ extension ProvenanceInspectorViewModel {
             }
             return affectedResultKind(forTool: tool)
         case .fastqBundle, .folder, nil:
-            // A demultiplexed sample reads its run folder's record, and a track source the record of its track.
+            // A demultiplexed sample reads its run folder's record, and a track source the record of its track: a variant
+            // track its call's record, and an alignment track the record beside its BAM, such as a primer trim's.
             return envelope.flatMap(AffectedResults.kind(of:))
         case .sequence:
             // A loose file, such as the FASTQ of `lungfish extract reads -o`, reads only the extraction kind of its sidecar
@@ -74,7 +75,8 @@ extension ProvenanceInspectorViewModel {
         case .referenceBundle:
             // A region bundle an extraction wrote, a bundle whose own record is the import of a GFF3 or GTF track and a bundle
             // a Geneious import decoded name their kind in that record. No other reference bundle shows a row it did not show
-            // before. Only variant tracks are Inspector sources, so the record of an annotation import is read on the bundle.
+            // before. Variant and alignment tracks are Inspector sources, an annotation track is not, so the record of an
+            // annotation import is read on the bundle.
             // Any other bundle with a record names the kind of a BED track an older build kept as one line, when it holds
             // one (ANNOTATION-BED-CRLF-ONE-LINE), which reads the manifest and the track's database read only, or else that
             // of a variant count above its database's rows (VARIANTS-DELETE-STALE-COUNT), read the same way, as
@@ -128,7 +130,8 @@ extension ProvenanceInspectorViewModel {
         if let envelope = resolvedEnvelope, let kind {
             rows = found ?? AffectedResults.rows(for: envelope, kind: kind)
         } else {
-            rows = []
+            // A variant track whose call no row names keeps the rows of the primer trim behind it (``affectedRows(for:envelope:kind:recordFolder:)``).
+            rows = resolvedEnvelope == nil ? [] : found ?? []
         }
         let shownBefore = warnings.count
         warnings.removeAll { $0.title == Self.affectedResultsWarningTitle }
