@@ -289,6 +289,13 @@ final class ProvenanceExporterSameNameResultTests: XCTestCase {
         XCTAssertTrue(text.contains("$OUTDIR/samples/S1/clusters.fasta"), text)
     }
 
+    /// Snakemake deletes a rule's existing outputs before the rule runs, so no rule names a project file as one (SMKLOSS).
+    func testSnakemakeNamesNoProjectFileAsAnOutputForResultsInsideAProject() throws {
+        let text = try script(output: "/Users/someone/Study.lungfish/Analyses/mhc-out", format: .snakemake)
+        let outputs = text.components(separatedBy: "    output:\n").dropFirst().map { $0.components(separatedBy: "    log:")[0] }
+        XCTAssertFalse(outputs.isEmpty || outputs.contains { $0.contains("project(") }, "a project file is an output: \(outputs)\n\(text)")
+    }
+
     // MARK: - (c) The temporary folder, absolute and as `<workspace>`
 
     func testShellKeepsEachSampleFolderForResultsInTheTemporaryFolder() throws {

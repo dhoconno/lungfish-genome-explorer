@@ -265,7 +265,23 @@ final class ProvenanceExporterKraken2BatchSnakemakeTests: XCTestCase {
             XCTAssertFalse(output.contains("project("), "a project file is an output, which Snakemake deletes first: \(output)")
         }
         let bracken = try XCTUnwrap(rules.first { $0.name.hasPrefix("bracken_") }, snakefile)
+        XCTAssertTrue(bracken.shell.contains("-i \\\"{input.classification_kreport}\\\""), bracken.shell)
         XCTAssertTrue(snakefile.contains("        classification_kreport=\"results/Analyses/kraken2-1/classification.kreport\",\n    output:"),
                       "Bracken reads the report kraken2 wrote: \(bracken)\n\(snakefile)")
+    }
+
+    /// The one Snakemake renderer serves every pipeline. Each family with an export fixture names no project file as an
+    /// output: EsViritu, genotyping and variant calling (TaxTriage, NAO-MGS and RNA-seq have no Snakemake export test).
+    func testEveryFamilyFixtureNamesNoProjectFileAsAnOutput() {
+        let families: [(String, WorkflowRun)] = [
+            ("EsViritu", ProvenanceMethodsSentenceTests.esVirituRun()),
+            ("genotyping", ProvenanceMethodsSentenceTests.genotypeMappingRun()),
+            ("variants", ProvenanceMethodsSentenceTests.variantCallerRun()),
+        ]
+        for (family, run) in families {
+            let snakefile = ProvenanceExporter(signingProvider: nil).exportSnakemake(run)
+            let outputs = rules(of: snakefile).flatMap(\.outputs)
+            XCTAssertFalse(outputs.isEmpty || outputs.contains { $0.contains("project(") }, "\(family): \(outputs)\n\(snakefile)")
+        }
     }
 }

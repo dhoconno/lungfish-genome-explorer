@@ -28,11 +28,11 @@ def project(relative):
 
 rule all:
     input:
-        project("Reference Sequences/reference.lungfishref/genome/sequence.fa.gz.fai"),
-        project("Reference Sequences/reference.lungfishref/genome/sequence.fa.gz.gzi"),
-        project("Analyses/minimap2/reads.sorted.bam.bai"),
-        project("Analyses/minimap2/mapping-result.json"),
-        project("Reference Sequences/reference.lungfishref/manifest.json"),
+        "results/Reference Sequences/reference.lungfishref/genome/sequence.fa.gz.fai",
+        "results/Reference Sequences/reference.lungfishref/genome/sequence.fa.gz.gzi",
+        "results/Analyses/minimap2/reads.sorted.bam.bai",
+        "results/Analyses/minimap2/mapping-result.json",
+        "results/Reference Sequences/reference.lungfishref/manifest.json",
 
 
 # Step 1: lungfish import fasta v2026.9.52 (1)
@@ -41,7 +41,7 @@ rule lungfish_import_fasta_1:
     input:
         reference_fasta=project(config["reference_fasta"]),
     output:
-        sequence_fa_gz=project("Reference Sequences/reference.lungfishref/genome/sequence.fa.gz"),
+        sequence_fa_gz="results/Reference Sequences/reference.lungfishref/genome/sequence.fa.gz",
     log:
         "logs/lungfish_import_fasta_1.log"
     shell:
@@ -61,10 +61,10 @@ rule bgzip_2:
 # Original wall time: 0.1s
 rule samtools_3:
     input:
-        sequence_fa_gz=project("Reference Sequences/reference.lungfishref/genome/sequence.fa.gz"),
+        sequence_fa_gz="results/Reference Sequences/reference.lungfishref/genome/sequence.fa.gz",
     output:
-        sequence_fa_gz_fai=project("Reference Sequences/reference.lungfishref/genome/sequence.fa.gz.fai"),
-        sequence_fa_gz_gzi=project("Reference Sequences/reference.lungfishref/genome/sequence.fa.gz.gzi"),
+        sequence_fa_gz_fai="results/Reference Sequences/reference.lungfishref/genome/sequence.fa.gz.fai",
+        sequence_fa_gz_gzi="results/Reference Sequences/reference.lungfishref/genome/sequence.fa.gz.gzi",
     log:
         "logs/samtools_3.log"
     shell:
@@ -77,7 +77,7 @@ rule clumpifysh_4:
         reads_r1_fastq_gz=project(config["reads_r1_fastq_gz"]),
         reads_r2_fastq_gz=project(config["reads_r2_fastq_gz"]),
     output:
-        reads_fastq_gz=project("Imports/reads.lungfishfastq/reads.fastq.gz"),
+        reads_fastq_gz="results/Imports/reads.lungfishfastq/reads.fastq.gz",
     log:
         "logs/clumpifysh_4.log"
     shell:
@@ -98,10 +98,10 @@ rule lungfish_import_fastq_5:
 # Original wall time: 0.7s
 rule minimap2_6:
     input:
-        reads_fastq_gz=project("Imports/reads.lungfishfastq/reads.fastq.gz"),
-        sequence_fa_gz=project("Reference Sequences/reference.lungfishref/genome/sequence.fa.gz"),
+        reads_fastq_gz="results/Imports/reads.lungfishfastq/reads.fastq.gz",
+        sequence_fa_gz="results/Reference Sequences/reference.lungfishref/genome/sequence.fa.gz",
     output:
-        reads_raw_sam=project("Analyses/minimap2/reads.raw.sam"),
+        reads_raw_sam="results/Analyses/minimap2/reads.raw.sam",
     log:
         "logs/minimap2_6.log"
     conda:
@@ -113,9 +113,9 @@ rule minimap2_6:
 # Original wall time: 0.7s
 rule samtools_7:
     input:
-        reads_raw_sam=project("Analyses/minimap2/reads.raw.sam"),
+        reads_raw_sam="results/Analyses/minimap2/reads.raw.sam",
     output:
-        reads_filtered_bam=project("Analyses/minimap2/reads.filtered.bam"),
+        reads_filtered_bam="results/Analyses/minimap2/reads.filtered.bam",
     log:
         "logs/samtools_7.log"
     shell:
@@ -125,9 +125,9 @@ rule samtools_7:
 # Original wall time: 0.1s
 rule samtools_8:
     input:
-        reads_filtered_bam=project("Analyses/minimap2/reads.filtered.bam"),
+        reads_filtered_bam="results/Analyses/minimap2/reads.filtered.bam",
     output:
-        reads_sorted_bam=project("Analyses/minimap2/reads.sorted.bam"),
+        reads_sorted_bam="results/Analyses/minimap2/reads.sorted.bam",
     log:
         "logs/samtools_8.log"
     shell:
@@ -137,9 +137,9 @@ rule samtools_8:
 # Original wall time: 0.0s
 rule samtools_9:
     input:
-        reads_sorted_bam=project("Analyses/minimap2/reads.sorted.bam"),
+        reads_sorted_bam="results/Analyses/minimap2/reads.sorted.bam",
     output:
-        reads_sorted_bam_bai=project("Analyses/minimap2/reads.sorted.bam.bai"),
+        reads_sorted_bam_bai="results/Analyses/minimap2/reads.sorted.bam.bai",
     log:
         "logs/samtools_9.log"
     shell:
@@ -149,10 +149,10 @@ rule samtools_9:
 # Original wall time: 0.0s
 rule samtools_10:
     input:
-        reads_sorted_bam=project("Analyses/minimap2/reads.sorted.bam"),
+        reads_sorted_bam="results/Analyses/minimap2/reads.sorted.bam",
     output:
-        mapping_result_json=project("Analyses/minimap2/mapping-result.json"),
-        manifest_json=project("Reference Sequences/reference.lungfishref/manifest.json"),
+        mapping_result_json="results/Analyses/minimap2/mapping-result.json",
+        manifest_json="results/Reference Sequences/reference.lungfishref/manifest.json",
     log:
         "logs/samtools_10.log"
     shell:

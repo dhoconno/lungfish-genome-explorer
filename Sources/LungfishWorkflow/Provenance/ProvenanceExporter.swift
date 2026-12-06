@@ -1108,10 +1108,13 @@ public struct ProvenanceExporter: Sendable {
         s += "rule all:\n"
         s += "    input:\n"
         for output in graph.finalOutputPaths {
-            s += "        \(snakemakeExpression(output, parameterNames: [:])),\n"
+            s += "        \(snakemakeExpression(belowResults(output, plan), parameterNames: [:])),\n"
         }
         s += "\n\n"
 
+        // Snakemake deletes a job's existing outputs before the job runs, so a file a rule makes is never a project
+        // path: it is spelt below results/ wherever a rule names it, from its producer on (PMWALK item 2).
+        var made = Set<ProvenanceExportPlan.MappedPath>()
         for node in graph.nodes {
             let step = node.step
             let ruleName = node.snakemakeRuleName
@@ -1138,10 +1141,12 @@ public struct ProvenanceExporter: Sendable {
                 s += "    input:\n"
                 for (path, key) in zip(node.inputPaths, inputKeys) {
                     let isParameter = graph.source(of: path.filename, before: node).isParameter
-                    let expression = snakemakeExpression(path, parameterNames: isParameter ? parameterNames : [:])
+                    let spelt = made.contains(path) ? belowResults(path, plan) : path
+                    let expression = snakemakeExpression(spelt, parameterNames: isParameter ? parameterNames : [:])
                     s += "        \(key)=\(expression),\n"
                 }
             }
+            made.formUnion(node.outputPaths)
 
             // A step never produces its own input, and a file several steps
             // record as their output belongs to the earliest rule only.
@@ -1149,7 +1154,7 @@ public struct ProvenanceExporter: Sendable {
             if !node.uniqueOutputPaths.isEmpty {
                 s += "    output:\n"
                 for (path, key) in zip(node.uniqueOutputPaths, outputKeys) {
-                    s += "        \(key)=\(snakemakeExpression(path, parameterNames: [:])),\n"
+                    s += "        \(key)=\(snakemakeExpression(belowResults(path, plan), parameterNames: [:])),\n"
                 }
             }
 
@@ -1170,8 +1175,9 @@ public struct ProvenanceExporter: Sendable {
             for (path, key) in zip(node.uniqueOutputPaths, outputKeys) { placeholders[path] = "{output.\(key)}" }
             let command = plan.commandLine(
                 for: step,
-                spell: { path in
-                    if let placeholder = placeholders[path] { return Self.snakemakePlaceholderMarker + placeholder + Self.snakemakePlaceholderMarker }
+                spell: { recorded in
+                    if let placeholder = placeholders[recorded] { return Self.snakemakePlaceholderMarker + placeholder + Self.snakemakePlaceholderMarker }
+                    let path = made.contains(recorded) ? belowResults(recorded, plan) : recorded
                     switch path {
                     case .project(let tail):
                         let root = Self.snakemakePlaceholderMarker + "{config[project]}" + Self.snakemakePlaceholderMarker
@@ -1190,6 +1196,18 @@ public struct ProvenanceExporter: Sendable {
     }
 
     private static let snakemakePlaceholderMarker = "\u{2}"
+
+    /// A project path spelt below results/, where the sh and py formats' OUTDIR is: the replay's own output word for
+    /// it when the record's rule moves it (``ProvenanceReplayArguments``), else its place in the project.
+    private func belowResults(_ path: ProvenanceExportPlan.MappedPath, _ plan: ProvenanceExportPlan) -> ProvenanceExportPlan.MappedPath {
+        guard case .project(let tail) = path else { return path }
+        let fresh = ProvenanceReplayArguments.freshFolder
+        if let project = replay?.project,
+           let word = replay?.arguments([tail.isEmpty ? project : project + "/" + tail]).first, word.hasPrefix(fresh) {
+            return plan.map(word)
+        }
+        return plan.map(tail.isEmpty ? fresh : fresh + "/" + tail)
+    }
 
     /// A shell token for a Snakemake rule: literal braces doubled, Snakemake
     /// placeholders kept, and a token that expands the project path quoted

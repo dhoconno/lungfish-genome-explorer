@@ -213,7 +213,10 @@ struct ProvenanceExportFidelityTests {
         #expect(mpileup.count == 2, "one mpileup rule: \(script)")
         #expect(mpileup[1].components(separatedBy: "\n")[0].contains(" | bcftools call "), "mpileup pipes into call: \(script)")
         #expect(script.contains("config[\"aln_1_bam\"]"), "the BAM is a parameter read through config: \(script)")
-        #expect(script.contains("project(\"Analyses/minimap2-1/ref.lungfishref/variants/vc-1.vcf.gz\")"), Comment(rawValue: script))
+        // The VCF the run made in the project is made below results/: Snakemake deletes a rule's outputs first (SMKLOSS).
+        #expect(script.contains("\"results/Analyses/minimap2-1/ref.lungfishref/variants/vc-1.vcf.gz\""), Comment(rawValue: script))
+        let outputs = script.components(separatedBy: "    output:\n").dropFirst().map { $0.components(separatedBy: "    log:")[0] }
+        #expect(!outputs.contains { $0.contains("project(") }, "a project file is an output: \(script)")
         #expect(script.contains("gzip -dc"), "the decompression is a real command: \(script)")
     }
 
