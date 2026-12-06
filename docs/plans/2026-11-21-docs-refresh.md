@@ -1,5 +1,7 @@
 # Docs refresh, the user manual brought up to Phases 1 to 5
 
+Status: active. The job has been paused since 2026-11-26 and is not finished; a fresh session starts from the pick-up section below.
+
 Plan of the docs-refresh job for the Lungfish Genome Explorer (LGE) user manual, written 2026-11-21. Program worktree `.claude/worktrees/sc-embed-plan-847ab2`, branch `claude/docs-refresh-2a62c1`, base `e62b1dd62` on that branch, where every repo citation below was read. The branch's `features.yaml` refresh and `ARCHITECTURE.md` scopes reach main with the first chapter batch, since `docs/user-manual` needs unit-tier evidence and this plan does not. SCR is `~/lungfish-phase-records/docs-refresh/`, which holds the inventories, briefs, lane reports, decision logs and pilot results. This is a documentation job. The plan shape of `docs/contracts/SCOPE-AND-DELIVERY.md:44-49` binds, and its lane rules for code do not.
 
 ## Pick-up for the next session (written 2026-11-26)
