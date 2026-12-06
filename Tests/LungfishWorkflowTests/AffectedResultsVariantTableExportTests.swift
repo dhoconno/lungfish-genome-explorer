@@ -17,7 +17,7 @@ import LungfishIO
 /// gives the line of f7cfdf6c0's `+Filtering.swift` (or of its `VariantSmartFilter.swift`, VSF) that read it as written.
 final class AffectedResultsVariantTableExportTests: XCTestCase {
     private let rowID = "VARIANT-BAR-NEGATED-FILTER-TYPE"
-    private let fixCommit = "aa9885bac"
+    private let fixCommit = "82df74f91"
 
     /// A `bundle export-annotation-table` record of `tab` whose query holds `text`, written by `app`.
     private func export(_ text: String?, tab: String = "variants", app: String = "Lungfish 2026.11.24 (17377)") -> ProvenanceEnvelope {
@@ -86,6 +86,13 @@ final class AffectedResultsVariantTableExportTests: XCTestCase {
         ("chr=7 qual>=30; DP>1", "43a614156"), ("chr=7 MQRankSum>0; qual>=30", "43a614156"),
         // Fix ANNBAR, the Variants twin of BIOQ6 item 10: an unread region dropped beside a rule f7cfdf6c0 applied.
         ("qual>=30; region=chr1:1,000-2,000", "aa9885bac"), ("type=SNP; region=chr1", "aa9885bac"),
+        // Fix INDELPRESET (ruling BIOQ10 item 5): a type list naming Indel in any case, SNV in any case or SNP in another
+        // case, which f7cfdf6c0 compared as written and no database stores, so those calls were dropped. The built-in
+        // Indels Only preset writes the first two, with its Filter rule and without it, and the refusal words the third.
+        ("type=Indel; filter=PASS", "82df74f91"), ("type=Indel", "82df74f91"), ("type=INDEL,MNP", "82df74f91"),
+        ("type=indel", "82df74f91"), ("type:Indel", "82df74f91"), ("variant_type:indel", "82df74f91"),
+        ("filter=PASS; type=SNP,INDEL", "82df74f91"), ("qual>=30; variant_type=SNP|indel", "82df74f91"),
+        ("type=SNV", "82df74f91"), ("type=snp; filter=PASS", "82df74f91"),
     ]
 
     /// Texts f7cfdf6c0 read as written, each with the line that read it.
@@ -97,8 +104,8 @@ final class AffectedResultsVariantTableExportTests: XCTestCase {
         ("Sample[A].DP > 5", "VSF :175"), ("count(Sample[*].GT=1/1)>=2", ":1715"),
         ("IMPACT=HIGH", ":1715"), ("IMPACT!=HIGH; DP>10", ":1583"), ("type:SNP", ":1666"), ("filter:PASS", ":1705"),
         ("variant_type:SNP", ":1666"), ("chr=7; qual>=30", ":1511"), ("text~rs1; qual>=30", ":1509"),
-        ("BRCA1, TP53", ":2111, a gene list"), ("filter=PASS; type=SNP,INDEL", ":1561, :1572"), ("AF<0.05", ":1715"),
-        ("BRCA1 TP53", ":1729"),
+        ("BRCA1, TP53", ":2111, a gene list"), ("filter=PASS; type=SNP,INS,DEL", ":1561, :1572"), ("AF<0.05", ":1715"),
+        ("BRCA1 TP53", ":1729"), ("type=DEL", ":1666"), ("type=MNP; filter=PASS", ":1572, :1561"),
     ]
 
     /// Texts both builds read alike, which a new export would read as before, so they are not this row's. An HGVS name is a
@@ -112,8 +119,8 @@ final class AffectedResultsVariantTableExportTests: XCTestCase {
         XCTAssertEqual(row.kinds.map(\.rawValue), ["variantTableExportNegatedRule"])
         XCTAssertNil(row.firstBuild, "the bar read these forms so from before any build a row names")
         XCTAssertEqual(row.lastBuild, 17377, "Preview 2026.11.24")
-        XCTAssertEqual(row.fixCommit, fixCommit, "fix REGION, the last Variants bar fix, aa9885bac10383acd6b3e9837bfd4a35c9f4a65c")
-        XCTAssertEqual(AffectedResults.fixCommitBuilds[fixCommit], 18038, "git rev-list --count aa9885bac")
+        XCTAssertEqual(row.fixCommit, fixCommit, "fix INDELPRESET, the last Variants bar fix, 82df74f91e27779777c06366fcc7a6ba01296085")
+        XCTAssertEqual(AffectedResults.fixCommitBuilds[fixCommit], 18063, "git rev-list --count 82df74f91")
         XCTAssertEqual(row.sentence, "The version that wrote this table misread some filter rules, such as filter!=PASS or a "
             + "single Chromosome rule, as their opposite or as no rows, so the table may hold the wrong calls or none.")
         XCTAssertEqual(row.whatToDo, "Export the table again with this version.")
@@ -149,8 +156,12 @@ final class AffectedResultsVariantTableExportTests: XCTestCase {
         XCTAssertTrue(row.mayHold(build: 18024), "a candidate packaged before 73ba77362")
         XCTAssertTrue(row.mayHold(build: 18033), "a candidate packaged before 43a614156")
         XCTAssertTrue(row.mayHold(build: 18037), "a candidate packaged before aa9885bac")
-        XCTAssertFalse(row.mayHold(build: 18038), "aa9885bac is build 18038")
-        XCTAssertEqual(shown(export("filter!=PASS", app: "Lungfish 2026.11.25 (18038)")), [], "the fix build")
+        XCTAssertTrue(row.mayHold(build: 18038), "aa9885bac, a candidate packaged before 82df74f91")
+        XCTAssertTrue(row.mayHold(build: 18062), "a candidate packaged before 82df74f91")
+        XCTAssertFalse(row.mayHold(build: 18063), "82df74f91 is build 18063")
+        XCTAssertEqual(shown(export("filter!=PASS", app: "Lungfish 2026.11.25 (18063)")), [], "the fix build")
+        XCTAssertEqual(shown(export("type=Indel; filter=PASS", app: "Lungfish 2026.11.25 (18062)")), [rowID],
+                       "the Indels Only preset in a candidate before the fix")
         XCTAssertEqual(shown(export("filter!=PASS", app: "Lungfish 2026.11.21 (15190)")), [rowID], "Stable 2026.11.21")
     }
 
