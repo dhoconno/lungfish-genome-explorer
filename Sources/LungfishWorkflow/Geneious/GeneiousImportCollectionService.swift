@@ -476,12 +476,14 @@ public struct GeneiousImportCollectionService: Sendable {
         var featureIndex = 1
 
         for (record, sequenceName) in zip(sequenceSet.records, sequenceNames) {
+            // `String.count` walks the whole sequence, so read it once per record, and only where a cut can apply.
+            let cutLength = record.isCircular == true ? record.sequence.count : 0
             for annotation in record.annotations where !annotation.intervals.isEmpty {
                 let annotationID = "geneious-\(featureIndex)"
                 let featureType = Self.gff3FeatureType(annotation.type)
                 let parts = Self.intervalsOnTheSequence(
                     annotation.intervals,
-                    length: record.sequence.count,
+                    length: cutLength,
                     isCircular: record.isCircular == true
                 )
                 for (partIndex, interval) in parts.enumerated() {
