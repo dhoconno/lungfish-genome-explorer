@@ -1394,9 +1394,10 @@ extension AnnotationTableDrawerView {
         }
     }
 
-    /// The variant types a `type=` list names. `Indel` in any letter case names the Indel chip's types, and `SNV` or `SNP`
-    /// in any case the SNV chip's, so a rule and its chip find the same rows. No database stores `Indel`, so the built-in
-    /// `Indels Only` preset and the example `type=INDEL,MNP` found no indel (INDELPRESET, ruling BIOQ10).
+    /// The variant types a `type=` list names. `Indel` in any letter case names the Indel chip's types, and `SNV` in any
+    /// case or `SNP` in another case the SNV chip's, so a rule and its chip find the same rows. No database stores `Indel`,
+    /// so the built-in `Indels Only` preset and the example `type=INDEL,MNP` found no indel (INDELPRESET, ruling BIOQ10).
+    /// `SNP` as stored keeps its one name, which finds the same rows.
     func parseVariantTypesList(_ raw: String) -> Set<String> {
         Set(
             raw.split(whereSeparator: { $0 == "," || $0 == "|" })
@@ -1405,7 +1406,8 @@ extension AnnotationTableDrawerView {
                 .flatMap { name -> Set<String> in
                     switch name.lowercased() {
                     case "indel": return Set([SmartToken.indel]).composeFilters(infoKeys: []).typeRestrictions
-                    case "snv", "snp": return Set([SmartToken.snv]).composeFilters(infoKeys: []).typeRestrictions
+                    case "snv", "snp" where name != "SNP":
+                        return Set([SmartToken.snv]).composeFilters(infoKeys: []).typeRestrictions
                     default: return [name]
                     }
                 }
