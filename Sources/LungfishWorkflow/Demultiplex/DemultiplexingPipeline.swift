@@ -1023,6 +1023,7 @@ public final class DemultiplexingPipeline: @unchecked Sendable {
             config: demuxConfig,
             progress: progress
         )
+        try requireSheetPlacesPairs(config, inputFASTQ, placed: demuxResult.sampleResults.reduce(0) { $0 + $1.readIDs.count })
 
         progress(0.80, "Creating virtual bundles...")
 

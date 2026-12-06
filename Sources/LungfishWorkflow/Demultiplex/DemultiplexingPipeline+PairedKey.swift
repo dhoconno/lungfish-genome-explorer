@@ -295,6 +295,20 @@ extension DemultiplexingPipeline {
     }
 }
 
+extension DemultiplexingPipeline {
+    /// A sample sheet of dual rows on reads in pairs (DETECT-INLINE-DUAL, C-DUAL-RUN F1, BIO review B1). The exact matcher
+    /// reads each record on its own and needs both barcodes of a row in one read, so on a library whose second barcode sits
+    /// at the start of read 2 it places nothing. It stops with the words of pairs searched one read at a time and writes no
+    /// file.
+    func requireSheetPlacesPairs(_ config: DemultiplexConfig, _ inputFASTQ: URL, placed: Int) throws {
+        guard placed == 0, try demultiplexReadLayout(config: config, inputFASTQ: inputFASTQ).isPaired else { return }
+        throw DemultiplexError.noBarcodeAboveChance(
+            kitName: config.barcodeKit.displayName, engine: config.engine ?? .cutadapt, location: config.barcodeLocation,
+            pairedReadsSearchedApart: true
+        )
+    }
+}
+
 /// A plain file written through a buffer.
 struct PairedKeyWriter {
     private let handle: FileHandle
