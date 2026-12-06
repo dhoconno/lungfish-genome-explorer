@@ -122,6 +122,19 @@ final class PortablePathShareableTextTests: XCTestCase {
         )
     }
 
+    func testOptionsNamedAfterAToolOrServiceAreRedacted() {
+        XCTAssertEqual(
+            shareable(
+                "tool --ncbi-api-key 0123456789abcdef --github-token t0k3n --openai-api-key=abc --client-secret s3 "
+                    + "--credential c --aws-secret-access-key q/w+e --aws-session-token st --max-output-tokens 4096 "
+                    + "--token-file creds.txt"
+            ),
+            "tool --ncbi-api-key <redacted> --github-token <redacted> --openai-api-key=<redacted> --client-secret <redacted> "
+                + "--credential <redacted> --aws-secret-access-key <redacted> --aws-session-token <redacted> "
+                + "--max-output-tokens 4096 --token-file creds.txt"
+        )
+    }
+
     func testKnownTokenPrefixesAreRedacted() {
         XCTAssertEqual(
             shareable(
@@ -142,8 +155,12 @@ final class PortablePathShareableTextTests: XCTestCase {
                 "samtools view x.bam 2>\(NSHomeDirectory())/Documents/Grant/err.txt >\(project.path)/Imports/out.sam "
                     + "&>/dev/null; echo `/Volumes/LabDisk/run1/a.txt` <b>/Users/someone/c.txt"
             ),
-            "samtools view x.bam 2><external>/err.txt >@/Imports/out.sam "
+            "samtools view x.bam 2><external>/err.txt > @/Imports/out.sam "
                 + "&>/dev/null; echo `<volume>/run1/a.txt` <b><external>/c.txt"
+        )
+        XCTAssertEqual(
+            PortablePath.resolve(text: shareable(">\(project.path)/Imports/out.sam"), context: context()),
+            "> \(project.path)/Imports/out.sam"
         )
     }
 
@@ -192,6 +209,21 @@ final class PortablePathShareableTextTests: XCTestCase {
         let shared = shareable(command)
         XCTAssertEqual(shared, "lungfish-cli import @/Imports/reads.lungfishfastq --output @/Analyses/out")
         XCTAssertEqual(PortablePath.resolve(text: shared, context: context()), command)
+    }
+
+    func testAProjectOnADiskWhoseNameHasASpaceStillBecomesAtSlash() {
+        let onDisk = PortablePath.Context(
+            projectURL: URL(fileURLWithPath: "/Volumes/Samsung T7/Study.lungfish", isDirectory: true),
+            accountName: "someone"
+        )
+        XCTAssertEqual(
+            PortablePath.sanitize(
+                shareableText: "Wrote /Volumes/Samsung T7/Study.lungfish/Analyses/out.bam (no space left on /Volumes/LabDisk)",
+                context: onDisk,
+                hostNames: ["lab-mac-07"]
+            ),
+            "Wrote @/Analyses/out.bam (no space left on <volume>)"
+        )
     }
 
     func testAnAccountNameInsideAnotherWordStays() {
