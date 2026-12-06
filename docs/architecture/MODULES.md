@@ -21,7 +21,7 @@ The map holds no file counts, no line counts and no line numbers, so a lane rege
 | LungfishExecutor | executable | Sources/LungfishExecutor | 0 | CLungfishExecutor, LungfishPortable |
 | LungfishGenotypeUI | library | Sources/LungfishGenotypeUI | 59 | LungfishCore, LungfishIO, LungfishKit, LungfishWorkflow |
 | LungfishIO | library | Sources/LungfishIO | 689 | LungfishCore |
-| LungfishKit | library | Sources/LungfishKit | 197 | LungfishCore, LungfishIO, LungfishWorkflow |
+| LungfishKit | library | Sources/LungfishKit | 200 | LungfishCore, LungfishIO, LungfishWorkflow |
 | LungfishNaoMgsUI | library | Sources/LungfishNaoMgsUI | 4 | LungfishCore, LungfishIO, LungfishKit, LungfishWorkflow |
 | LungfishNvdUI | library | Sources/LungfishNvdUI | 3 | LungfishCore, LungfishIO, LungfishKit, LungfishWorkflow |
 | LungfishOperations | library | Sources/LungfishOperations | 17 | LungfishCore, LungfishIO, LungfishWorkflow |
@@ -33,7 +33,7 @@ The map holds no file counts, no line counts and no line numbers, so a lane rege
 | LungfishTwelveSUI | library | Sources/LungfishTwelveSUI | 16 | LungfishCore, LungfishIO, LungfishKit, LungfishWorkflow, LungfishWorkflowTwelveS |
 | LungfishWorkflow | library | Sources/LungfishWorkflow | 1629 | LungfishCore, LungfishIO |
 | LungfishWorkflowTwelveS | library | Sources/LungfishWorkflowTwelveS | 38 | LungfishCore, LungfishIO, LungfishWorkflow |
-| LungfishKitTestSupport | library | Tests/Support/LungfishKitTestSupport | 15 | LungfishCore, LungfishKit, LungfishTestSupport, LungfishWorkflow |
+| LungfishKitTestSupport | library | Tests/Support/LungfishKitTestSupport | 18 | LungfishCore, LungfishKit, LungfishTestSupport, LungfishWorkflow |
 | LungfishTestObserverBootstrap | library | Tests/Support/LungfishTestObserverBootstrap | 0 | none |
 | LungfishTestSupport | library | Tests/Support/LungfishTestSupport | 88 | LungfishCore, LungfishIO, LungfishPortable, LungfishTestObserverBootstrap, LungfishWorkflow |
 
@@ -1735,6 +1735,9 @@ None.
 - `OperationCenter` class, `Sources/LungfishKit/OperationCenter.swift`
 - `OperationCenterCLIBridge` enum, `Sources/LungfishKit/OperationCenterCLIBridge.swift`
 - `OperationFailureReportStore` class, `Sources/LungfishKit/OperationFailureReportStore.swift`
+- `OperationHistoryRecorder` class, `Sources/LungfishKit/OperationCenter+SavedHistory.swift`
+- `OperationHistorySaveState` enum, `Sources/LungfishKit/OperationHistoryStore.swift`
+- `OperationHistoryStore` class, `Sources/LungfishKit/OperationHistoryStore.swift`
 - `OperationLogEntry` struct, `Sources/LungfishKit/OperationCenter.swift`
 - `OperationLogLevel` enum, `Sources/LungfishKit/OperationCenter.swift`
 - `OperationProgressEvidence` struct, `Sources/LungfishKit/OperationProgressEvidence.swift`
@@ -3851,6 +3854,9 @@ None.
 ### Public types
 
 - `KitTestStateChecks` class, `Tests/Support/LungfishKitTestSupport/KitTestStateChecks.swift`
+- `OperationHistoryLeaseSwitch` class, `Tests/Support/LungfishKitTestSupport/TemporaryOperationHistoryStore.swift`
+- `OperationHistoryTestFiles` enum, `Tests/Support/LungfishKitTestSupport/TemporaryOperationHistoryStore.swift`
+- `OperationHistoryWriteEvents` class, `Tests/Support/LungfishKitTestSupport/TemporaryOperationHistoryStore.swift`
 - `RecordingOperationReporter` class, `Tests/Support/LungfishKitTestSupport/RecordingOperationReporter.swift`
 - `RouteParityCancel` struct, `Tests/Support/LungfishKitTestSupport/RouteParityHarness+Cancel.swift`
 - `RouteParityCancelObservation` struct, `Tests/Support/LungfishKitTestSupport/RouteParityHarness+Cancel.swift`
