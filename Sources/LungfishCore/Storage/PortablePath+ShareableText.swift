@@ -19,7 +19,7 @@ import SystemConfiguration
 /// | a scratch path on this Mac | `<workspace>/<relative>`, or `<workspace>/<file name>` when it holds the account name |
 /// | a scratch path from another Mac | `<workspace>/<file name>` |
 /// | any other path | `<external>/<file name>` |
-/// | a disk under `/Volumes` the path pass cannot see | `<volume>` |
+/// | a disk named on its own (`/Volumes/<name>`), or one the path pass cannot see | `<volume>` |
 /// | the account name, as a whole word | `<account>` |
 /// | this Mac's host and computer names, with the `.local` form | `<host>` |
 ///
@@ -40,8 +40,9 @@ extension PortablePath {
     ///
     /// 1. secret shapes on the raw text, so a token or key body holding `/` is redacted whole
     ///    before the path pass could split it;
-    /// 2. `sanitize(text:context:)`, with another Mac's `/var/folders` paths left for pass 4 and a
-    ///    bare `/Volumes/<name>` (a disk, never a project) named first;
+    /// 2. `sanitize(text:context:)`, with another Mac's `/var/folders` paths left for pass 4, a
+    ///    bare `/Volumes/<name>` (a disk, never a project) named first, and a path right after a
+    ///    `>` (a shell redirect such as `2>/path`) read as a path;
     /// 3. any `/Volumes/<name>` left becomes `<volume>`;
     /// 4. any `/private/var/folders/...` or `/var/folders/...` left becomes `<workspace>/<file name>`;
     /// 5. the host names, then `context.accountName`, as whole words.
@@ -56,7 +57,7 @@ extension PortablePath {
         guard !text.isEmpty else { return text }
         var result = ShareableText.redactingSecrets(in: text)
         result = ShareableText.replacingVolumes(in: result, rootsOnly: true)
-        result = sanitize(text: result, context: ShareableText.pathContext(from: context))
+        result = ShareableText.sanitizingPaths(in: result, context: context)
         result = ShareableText.replacingVolumes(in: result, rootsOnly: false)
         result = ShareableText.replacingLeftoverTemporaryPaths(in: result)
         return ShareableText.replacingNames(in: result, hostNames: hostNames, accountName: context.accountName)
@@ -109,6 +110,34 @@ enum ShareableText {
     // MARK: - Pass 2, paths
 
     private static let foldersRoots = ["/var/folders", "/private/var/folders"]
+
+    /// The path pass. `sanitize(text:)` starts a path only after a space, `=`, a quote or a
+    /// bracket, never after `>`, so that its own `<external>/x` is left alone on a second pass. A
+    /// redirect target (`2>/path`, `>/path`) is a path all the same, so the text is cut after each
+    /// such `>` and every piece starts with its path. A `>` that closes a placeholder is not cut.
+    static func sanitizingPaths(in text: String, context: PortablePath.Context) -> String {
+        let pathContext = pathContext(from: context)
+        guard text.contains(">/") else { return PortablePath.sanitize(text: text, context: pathContext) }
+        var pieces: [String] = []
+        var current = ""
+        for character in text {
+            if character == "/", current.hasSuffix(">"), !closesPlaceholder(current) {
+                pieces.append(current)
+                current = ""
+            }
+            current.append(character)
+        }
+        pieces.append(current)
+        return pieces.map { PortablePath.sanitize(text: $0, context: pathContext) }.joined()
+    }
+
+    private static let placeholderWords = [
+        "external", "workspace", "tool-root", "storage-root", "bundle", "volume", "account", "host", "redacted",
+    ]
+
+    private static func closesPlaceholder(_ text: String) -> Bool {
+        placeholderWords.contains { text.hasSuffix("<" + $0 + ">") }
+    }
 
     /// The context for the path pass. The generic `/var/folders` roots would turn another Mac's
     /// scratch path into `<workspace>/<its per-user folders>/...`, so they are preserved here and
@@ -198,7 +227,9 @@ enum ShareableText {
 
     /// The sanitizer's own words. An account or host name that spells one inside its brackets
     /// (`root` in `<tool-root>`, `host` in `<host>`) is left alone.
-    static let placeholderPattern = compile("<(?:external|workspace|tool-root|storage-root|bundle|volume|account|host|redacted)>")
+    static let placeholderPattern = compile(
+        "<(?:" + placeholderWords.map(NSRegularExpression.escapedPattern(for:)).joined(separator: "|") + ")>"
+    )
 
     /// Replaces each host name (and its `.local` form) with `<host>` and the account name with
     /// `<account>`, as whole words in any case. A letter, digit or `_` beside a match keeps it.

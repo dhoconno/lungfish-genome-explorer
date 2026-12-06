@@ -47,12 +47,14 @@ final class PortablePathShareableTextTests: XCTestCase {
             + "\(home)/Desktop/notes.txt /Volumes/LabDisk/run1/reads.fq "
             + "--scratch /private/var/folders/ab/cd/T/x.tmp "
             + "-H 'Authorization: Bearer abc.def' "
-            + "-o \(project.path)/Imports/reads.lungfishfastq 2>/Volumes/LabDisk/run1/err.txt"
+            + "-o \(project.path)/Imports/reads.lungfishfastq 2>/Volumes/LabDisk/run1/err.txt "
+            + "(no space left on /Volumes/LabDisk)"
         let expected = "Run by <account> on <host>: NCBI_API_KEY=<redacted> lungfish-cli import "
             + "<external>/notes.txt <external>/reads.fq "
             + "--scratch <workspace>/x.tmp "
             + "-H 'Authorization: Bearer <redacted>' "
-            + "-o @/Imports/reads.lungfishfastq 2><volume>/run1/err.txt"
+            + "-o @/Imports/reads.lungfishfastq 2><external>/err.txt "
+            + "(no space left on <volume>)"
 
         XCTAssertEqual(PortablePath.sanitize(shareableText: line, context: context()), expected)
     }
@@ -129,6 +131,19 @@ final class PortablePathShareableTextTests: XCTestCase {
             ),
             "<redacted> <redacted> <redacted> <redacted> <redacted> <redacted> <redacted> "
                 + "task-0123456789abcdefghij sk-short"
+        )
+    }
+
+    // MARK: - Paths the path pass reads
+
+    func testARedirectTargetIsAPath() {
+        XCTAssertEqual(
+            shareable(
+                "samtools view x.bam 2>\(NSHomeDirectory())/Documents/Grant/err.txt >\(project.path)/Imports/out.sam "
+                    + "&>/dev/null; echo `/Volumes/LabDisk/run1/a.txt` <b>/Users/someone/c.txt"
+            ),
+            "samtools view x.bam 2><external>/err.txt >@/Imports/out.sam "
+                + "&>/dev/null; echo `<volume>/run1/a.txt` <b><external>/c.txt"
         )
     }
 
