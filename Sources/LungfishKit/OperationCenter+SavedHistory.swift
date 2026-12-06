@@ -167,27 +167,59 @@ public final class OperationHistoryRecorder: NSObject {
         rows[id]?.logPending ?? false
     }
 
-    /// The adopt call of H7: when `run`'s standardized folder, written as `@/` text under a restored Interrupted row's
-    /// root, equals that row's saved folder, the row takes the run's folder and scratch folders, which Remove Partial
-    /// Output acts on. The caller then skips `registerInterruptedAnalysisRun`.
+    /// The adopt call of H7: when `run`'s standardized folder, written as `@/` text under a restored Interrupted,
+    /// Failed or Cancelled row's root, equals that row's saved folder, the row takes the run's folder and scratch
+    /// folders, which Remove Partial Output acts on (H-STORE F2). Failing that, a run whose producer crashed takes the
+    /// restored crash row that saved no folder (``crashRowIndex(for:)``, F1). The caller then skips
+    /// `registerInterruptedAnalysisRun`.
     /// - Returns: Whether a restored row took the run.
     @discardableResult
     public func adoptInterruptedRun(_ run: OperationCenter.InterruptedAnalysisRun) -> Bool {
         let path = run.directory.standardizedFileURL.path
         for (id, row) in rows {
-            guard let saved = row.restoredFolderText,
-                  let index = center.items.firstIndex(where: { $0.id == id }),
-                  center.items[index].state == .interrupted,
-                  center.items[index].interruptedRunDirectory == nil else { continue }
+            guard let saved = row.restoredFolderText, let index = adoptableIndex(of: id) else { continue }
             let context = PortablePath.Context(projectURL: row.projectRoot.standardizedFileURL)
             guard PortablePath.sanitize(path: path, context: context) == saved else { continue }
-            center.items[index].interruptedRunDirectory = run.directory
-            center.items[index].interruptedRunScratchDirectories = run.scratchDirectories
-            rows[id]?.restoredFolderText = nil
-            center.changes.send(.updated(id: id, index: index))
-            return true
+            return adopt(run, into: id, at: index)
         }
-        return false
+        guard let (id, index) = crashRowIndex(for: run) else { return false }
+        return adopt(run, into: id, at: index)
+    }
+
+    /// The index of a restored row that may take a run: Interrupted, Failed or Cancelled, and holding none yet.
+    private func adoptableIndex(of id: UUID) -> Int? {
+        guard let index = center.items.firstIndex(where: { $0.id == id }),
+              [.interrupted, .failed, .cancelled].contains(center.items[index].state),
+              center.items[index].interruptedRunDirectory == nil else { return nil }
+        return index
+    }
+
+    /// F1: a run that tracked its folder after its begin was saved, and then crashed, left a record with no folder.
+    /// Such a run (no outcome, another process, in the row's project) takes the restored row reading "Stopped when
+    /// Lungfish quit unexpectedly" with no folder text that began last before the run. A saved start is rounded to
+    /// the millisecond, so a row may begin up to one second after the run's record.
+    private func crashRowIndex(for run: OperationCenter.InterruptedAnalysisRun) -> (UUID, Int)? {
+        guard let record = run.record, record.outcome == nil, record.processIdentifier != getpid(),
+              let projectURL = run.projectURL else { return nil }
+        let root = OperationHistoryStore.canonicalKey(projectURL)
+        var best: (id: UUID, index: Int, startedAt: Date)?
+        for (id, row) in rows where row.root == root && row.restoredFolderText == nil {
+            guard let index = adoptableIndex(of: id), center.items[index].state == .interrupted,
+                  center.items[index].detail == PersistedOperationRecord.stoppedByCrashWords else { continue }
+            let startedAt = center.items[index].startedAt
+            guard startedAt <= record.startedAt.addingTimeInterval(1),
+                  startedAt > (best?.startedAt ?? .distantPast) else { continue }
+            best = (id, index, startedAt)
+        }
+        return best.map { ($0.id, $0.index) }
+    }
+
+    private func adopt(_ run: OperationCenter.InterruptedAnalysisRun, into id: UUID, at index: Int) -> Bool {
+        center.items[index].interruptedRunDirectory = run.directory
+        center.items[index].interruptedRunScratchDirectories = run.scratchDirectories
+        rows[id]?.restoredFolderText = nil
+        center.changes.send(.updated(id: id, index: index))
+        return true
     }
 
     /// The project's save state, for the panel.

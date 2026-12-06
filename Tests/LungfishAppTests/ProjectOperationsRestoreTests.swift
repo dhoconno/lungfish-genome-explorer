@@ -277,10 +277,34 @@ final class ProjectOperationsRestoreTests: XCTestCase {
             // The run makes and tracks its folder after the begin was saved, then Lungfish is killed.
             center.trackAnalysisOutput(try SavedOperationsFixture.makeRun(in: projectA), for: id)
         }
+        let run = try XCTUnwrap(AnalysesFolder.incompleteAnalysisRuns(in: projectA).first?.directory)
         let (center, restore) = SavedOperationsFixture.launch(lease: lease)
         let listed = await restore.restoreThenDiscover(projectURL: projectA, routeContext: route(projectA))
 
         XCTAssertEqual(listed, [], "No second row from discovery (walk row W4)")
         XCTAssertEqual(center.items.map(\.detail), [PersistedOperationRecord.stoppedByCrashWords])
+        XCTAssertEqual(center.items.first?.interruptedRunDirectory?.standardizedFileURL.path, run.standardizedFileURL.path,
+                       "The crash row takes the run by its start time, so Remove Partial Output acts on it")
+    }
+
+    func testAFailedOrCancelledRunWhoseFolderRemainsShowsOnceAfterARelaunch() async throws {
+        let run = try SavedOperationsFixture.makeRun(in: projectA)
+        do {
+            let (center, restore) = SavedOperationsFixture.launch(lease: lease)
+            await restore.restore(projectURL: projectA, routeContext: route(projectA))
+            let id = SavedOperationsFixture.beginTrackedRow(center, restore, in: projectA, run: run)
+            center.cancel(id: id) // a person's Stop, not a quit
+            _ = center.acknowledgeCancellation(id: id)
+            restore.recorder.flushSynchronously()
+        }
+        XCTAssertEqual(AnalysisRunRecord.load(from: run)?.outcome, .cancelled)
+        let (center, restore) = SavedOperationsFixture.launch(lease: lease)
+        let listed = await restore.restoreThenDiscover(projectURL: projectA, routeContext: route(projectA))
+
+        XCTAssertEqual(listed, [], "No \"Cancelled run\" row beside the restored row (H-STORE F2)")
+        XCTAssertEqual(center.items.map(\.state), [.cancelled], "One run gives one row")
+        XCTAssertEqual(center.items.first?.interruptedRunDirectory?.standardizedFileURL.path, run.standardizedFileURL.path)
+        XCTAssertTrue(InterruptedAnalysisRunDiscovery.keepsPartialOutput(try XCTUnwrap(center.items.first)),
+                      "Clear Completed keeps it while its partial output is on disk (vote V1)")
     }
 }

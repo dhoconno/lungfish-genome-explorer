@@ -77,44 +77,13 @@ final class ProjectOperationsRestore: NSObject {
         restoresInFlight[root] = nil
     }
 
-    /// The runs of `runs` that no restored row stands for. A run whose folder a restored Interrupted row saved is
-    /// adopted by that row. Then a run whose producer crashed before its row saved the folder, which happens when
-    /// the run tracks its folder more than about a second after it begins, is matched to a restored row that a
-    /// crash left (``crashStandIns(for:projectURL:)``).
+    /// The runs of `runs` that no restored row stands for. Each goes to the adopt call (H7): a restored Interrupted,
+    /// Failed or Cancelled row whose saved folder matches takes it, and so does the restored crash row of a run that
+    /// tracked its folder after its begin was saved (H-STORE F1, walk row W4).
     func runsLeftToList(
         _ runs: [OperationCenter.InterruptedAnalysisRun], projectURL: URL
     ) -> [OperationCenter.InterruptedAnalysisRun] {
-        let left = runs.filter { !recorder.adoptInterruptedRun($0) }
-        let taken = crashStandIns(for: left, projectURL: projectURL)
-        return left.filter { !taken.contains($0.directory.standardizedFileURL.path) }
-    }
-
-    /// The folders of `runs` that a restored row left by a crash stands for. Such a row reads "Stopped when Lungfish
-    /// quit unexpectedly" and holds no run folder, and only a restored row is Interrupted with no folder. A run
-    /// pairs with it when the run has no outcome (a crash records none), another process recorded it, and it began
-    /// after the row did. Each run takes the row that began last before it, and each row stands for one run.
-    func crashStandIns(for runs: [OperationCenter.InterruptedAnalysisRun], projectURL: URL) -> Set<String> {
-        let root = OperationHistoryStore.canonicalKey(projectURL)
-        var rows = center.items.filter { item in
-            guard item.state == .interrupted, item.interruptedRunDirectory == nil,
-                  item.detail == PersistedOperationRecord.stoppedByCrashWords,
-                  let url = item.routeContext?.projectURL else { return false }
-            return OperationHistoryStore.canonicalKey(url) == root
-        }
-        let ownPID = getpid()
-        let orphans = runs.compactMap { run -> (path: String, startedAt: Date)? in
-            guard let record = run.record, record.outcome == nil, record.processIdentifier != ownPID else { return nil }
-            return (run.directory.standardizedFileURL.path, record.startedAt)
-        }.sorted { $0.startedAt < $1.startedAt }
-        var taken: Set<String> = []
-        for orphan in orphans {
-            // A row's saved start is rounded to the millisecond, so allow one second either way.
-            let candidates = rows.enumerated().filter { $0.element.startedAt <= orphan.startedAt.addingTimeInterval(1) }
-            guard let pick = candidates.max(by: { $0.element.startedAt < $1.element.startedAt }) else { continue }
-            rows.remove(at: pick.offset)
-            taken.insert(orphan.path)
-        }
-        return taken
+        runs.filter { !recorder.adoptInterruptedRun($0) }
     }
 
     // MARK: - Quit and close

@@ -117,11 +117,13 @@ enum InterruptedAnalysisRunDiscovery {
         return merge(runs).compactMap { center.registerInterruptedAnalysisRun($0) }
     }
 
-    /// Whether `item` is an Interrupted row whose partial output is still on disk, by the test Remove Partial Output
+    /// Whether `item` is a row holding a run whose partial output is still on disk, by the test Remove Partial Output
     /// runs (``OperationRowAction/removePartialOutput`` and ``removePartialOutput(itemID:center:scratchProcessInspector:)``).
-    /// Clear and Clear Completed skip such a row, and it clears once its folder is gone (vote V1).
+    /// It is an Interrupted row, or a restored Failed or Cancelled row that took its run (H-STORE F2). Clear and Clear
+    /// Completed skip such a row, and it clears once its folder is gone (vote V1).
     static func keepsPartialOutput(_ item: OperationCenter.Item) -> Bool {
-        guard item.state == .interrupted, let directory = item.interruptedRunDirectory else { return false }
+        guard [.interrupted, .failed, .cancelled].contains(item.state),
+              let directory = item.interruptedRunDirectory else { return false }
         return AnalysisRunRecord.isIncomplete(directory)
     }
 
@@ -154,7 +156,7 @@ enum InterruptedAnalysisRunDiscovery {
         }
     ) throws {
         guard let item = center.items.first(where: { $0.id == itemID }),
-              item.state == .interrupted,
+              [.interrupted, .failed, .cancelled].contains(item.state), // a restored row took the run (H-STORE F2)
               let directory = item.interruptedRunDirectory else {
             throw RemovalError.notInterrupted
         }
