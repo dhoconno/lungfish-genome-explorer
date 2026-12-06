@@ -1,0 +1,68 @@
+// AffectedResultsPreview20261125Tests.swift - Preview 2026.11.25 in the published releases of the Affected Results table
+// Copyright (c) 2026 Lungfish Contributors
+// SPDX-License-Identifier: MIT
+
+import XCTest
+import LungfishCore
+@testable import LungfishWorkflow
+
+/// Lane AFF12. Preview 2026.11.25 was published on 2026-12-06 from e57eb791b, build 18076
+/// (`git rev-list --count v2026.11.25`). Until `AffectedResults.publishedReleases` holds it, a record written by it names a
+/// version with no build range, so the matcher reads the record as naming no build, and a record of a candidate packaged
+/// under that version (17378 to 18075, never published) cannot show the rows its build lacks the fix of.
+final class AffectedResultsPreview20261125Tests: XCTestCase {
+    private let variantsRowID = "VARIANT-BAR-NEGATED-FILTER-TYPE"
+    private let annotationsRowID = "ANNOTATION-BAR-DROPPED-RULE"
+
+    /// A `bundle export-annotation-table` record of `tab` whose query holds `text`, written by `app`.
+    private func export(_ text: String, tab: String, app: String) -> ProvenanceEnvelope {
+        var envelope = ProvenanceEnvelope.fixture()
+        envelope.workflowName = "lungfish bundle export-annotation-table"
+        envelope.runtimeIdentity = ProvenanceRuntimeIdentity(appVersion: app)
+        envelope.argv = ["lungfish-cli", "bundle", "export-annotation-table", "/p/b.lungfishref", "--tab", tab]
+        envelope.options = ProvenanceOptions(
+            explicit: ["tab": .string(tab), "outputFormat": .string("tsv")],
+            resolvedDefaults: ["query": .array(["columnFilters=", "sort=database-default:ascending", "text=\(text)", "types=SNP"]
+                .map(ParameterValue.string)), "rowCount": .integer(0)]
+        )
+        return envelope
+    }
+
+    private func shown(_ envelope: ProvenanceEnvelope) -> [String] {
+        guard let kind = AffectedResults.kind(of: envelope) else { return [] }
+        return AffectedResults.rows(for: envelope, kind: kind).map(\.backlogID)
+    }
+
+    func testTheReleaseIsPublishedAtBuild18076AndNamesTheBuildsBeforeIt() {
+        XCTAssertTrue(AffectedResults.publishedReleases.contains(.init("2026.11.25", 18076)), "git rev-list --count v2026.11.25")
+        XCTAssertEqual(AffectedResults.publishedReleases.last?.version, "2026.11.25", "the newest release")
+        XCTAssertEqual(AffectedResults.builds(ofVersion: "2026.11.24"), 15289...17377, "Preview 2026.11.24 is unchanged")
+        XCTAssertEqual(AffectedResults.builds(ofVersion: "2026.11.25"), 17378...18076, "Preview 2026.11.25")
+        XCTAssertNil(AffectedResults.builds(ofVersion: "2026.11.26"), "newer than every published release")
+    }
+
+    /// The release's own build holds the fix of every row. Both rows of the export (Variants and Annotations) show nothing
+    /// on a record of 18076, and so does every other row of the table, since none has a fault open in that build.
+    func testARecordOfPreview20261125ShowsNoRowWhoseFixIsInIt() {
+        let variants = export("filter!=PASS", tab: "variants", app: "Lungfish 2026.11.25 (18076)")
+        XCTAssertEqual(AffectedResults.builds(of: variants), 18076...18076)
+        XCTAssertEqual(shown(variants), [], "82df74f91 is build 18063")
+        let annotations = export("chr=NC_045512", tab: "annotations", app: "Lungfish 2026.11.25 (18076)")
+        XCTAssertEqual(AffectedResults.builds(of: annotations), 18076...18076)
+        XCTAssertEqual(shown(annotations), [], "2f92ac554 is build 18054")
+        XCTAssertEqual(AffectedResults.rows.filter { $0.mayHold(build: 18076) }.map(\.backlogID), [], "no fault is open in 18076")
+    }
+
+    /// A candidate packaged under 2026.11.25 before the fix is not the release, and lacks the fix.
+    func testACandidateBetweenPreview20261124AndTheFixStillShowsTheRow() {
+        let variants = export("filter!=PASS", tab: "variants", app: "Lungfish 2026.11.25 (17400)")
+        XCTAssertEqual(AffectedResults.builds(of: variants), 17400...17400)
+        XCTAssertEqual(shown(variants), [variantsRowID], "17400 lacks 82df74f91")
+        let annotations = export("chr=NC_045512", tab: "annotations", app: "Lungfish 2026.11.25 (17400)")
+        XCTAssertEqual(shown(annotations), [annotationsRowID], "17400 lacks 2f92ac554")
+        let beforeVariantsFix = export("filter!=PASS", tab: "variants", app: "Lungfish 2026.11.25 (18062)")
+        XCTAssertEqual(shown(beforeVariantsFix), [variantsRowID], "the build before 82df74f91")
+        let fix = export("filter!=PASS", tab: "variants", app: "Lungfish 2026.11.25 (18063)")
+        XCTAssertEqual(shown(fix), [], "82df74f91 is build 18063")
+    }
+}
