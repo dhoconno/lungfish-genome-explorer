@@ -257,10 +257,10 @@ extension SequenceViewerView {
     /// cut after it was indexed (`IndexedFASTAReader.regionBases`). `step` names the route that failed and starts
     /// with a verb, as `FailureReport.failedStep` asks, such as "Copy the annotation as FASTA".
     private func presentExtractionFailure(step: String, error: any Error) {
-        if let refusal = ExtractionRefusalReports.extractorRefusal(step: step, error: error) { return FailurePresenter.present(refusal, in: window) }
+        if let refusal = ExtractionRefusalReports.extractorRefusal(step: step, error: error) { return ViewerRefusalSeam.present(refusal, in: window) }
         let readFailed: Bool
         if case LungfishCore.ExtractionError.sequenceNotAvailable = error { readFailed = true } else { readFailed = false }
-        FailurePresenter.present(
+        ViewerRefusalSeam.present(
             FailureReport(
                 failedStep: step,
                 whatHappened: readFailed
@@ -276,9 +276,9 @@ extension SequenceViewerView {
     }
 
     /// Shows words in place of a beep when an extraction is refused before it starts, since the viewer holds no
-    /// sequence, no region or no translation to work from (UWORDS, FASTAREAD review backlog item 8).
-    private func presentExtractionRefusal(_ report: FailureReport) {
-        FailurePresenter.present(report, in: window)
+    /// sequence, no region or no translation to work from (UWORDS, FASTAREAD review backlog item 8). Through the seam, so a
+    /// test reads the words and a viewer with no window never runs an application-modal alert that no one answers.
+    private func presentExtractionRefusal(_ report: FailureReport) { ViewerRefusalSeam.present(report, in: window)
     }
 
     /// Tells the person which annotations a multi-annotation extraction left out, then runs `proceed` (review of
