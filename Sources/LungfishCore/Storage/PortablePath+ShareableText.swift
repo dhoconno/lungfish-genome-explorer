@@ -129,7 +129,12 @@ enum ShareableText {
             current.append(character)
         }
         pieces.append(current)
-        return pieces.map { PortablePath.sanitize(text: $0, context: pathContext) }.joined()
+        var cleaned = pieces.map { PortablePath.sanitize(text: $0, context: pathContext) }
+        // `resolve` starts an `@/` path only after a space, `=` or a quote, never after `>`.
+        for index in cleaned.indices.dropFirst() where cleaned[index].hasPrefix(PortablePath.projectPrefix) {
+            cleaned[index] = " " + cleaned[index]
+        }
+        return cleaned.joined()
     }
 
     private static let placeholderWords = [
