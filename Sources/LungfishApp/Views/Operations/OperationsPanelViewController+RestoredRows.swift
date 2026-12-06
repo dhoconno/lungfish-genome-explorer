@@ -30,8 +30,9 @@ enum OperationCommandGuard {
 
     private enum Quote { case none, single, double }
 
-    /// True when the text holds no control character and no unquoted `;`, `|`, `&`, backtick, `$(`, `<`, `>`, `(`
-    /// or `)`, and every quote closes. An angle bracket that starts a placeholder is part of that word.
+    /// True when the text holds no control character, no unquoted `;`, `|`, `&`, backtick, `<`, `>`, `(` or `)`, no
+    /// `$` that is neither escaped nor inside single quotes, and every quote closes. An angle bracket that starts a
+    /// placeholder is part of that word.
     static func isSafeToPaste(_ command: String) -> Bool {
         let characters = Array(command.unicodeScalars)
         var quote = Quote.none
@@ -50,7 +51,7 @@ enum OperationCommandGuard {
                     if let next, isControl(next) { return false }
                     index += 1
                 case "`": return false
-                case "$": if next == "(" { return false }
+                case "$": return false // an unescaped $ can start ${(e)...} (zsh) or ${v@P} (bash 4.4+), which run text again
                 default: break
                 }
             case .none:
@@ -61,7 +62,7 @@ enum OperationCommandGuard {
                     if let next, isControl(next) { return false }
                     index += 1
                 case ";", "|", "&", "`", "(", ")": return false
-                case "$", "=": if next == "(" { return false }
+                case "$": return false // no variable, substitution or expansion flag outside single quotes; `=(` is refused by `(`
                 case "<", ">":
                     guard let placeholder = placeholders.first(where: { startsWith(characters, at: index, $0) }) else { return false }
                     index += placeholder.unicodeScalars.count - 1
