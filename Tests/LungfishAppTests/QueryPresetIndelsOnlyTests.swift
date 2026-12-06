@@ -136,6 +136,19 @@ final class QueryPresetIndelsOnlyTests: XCTestCase {
         }
     }
 
+    // MARK: - The Type pop-up (ruling BIOQ10 item 4, S3)
+
+    /// The Type pop-up lists the file's stored types, which never hold `Indel`, so it showed a blank for the preset. It
+    /// now lists the rule's value too when that value is not among them, as the field pop-up does.
+    func testTheTypePopUpShowsTheValueOfTheIndelsOnlyPreset() throws {
+        let typeRule = try XCTUnwrap(try indelsOnly().rules.first { $0.field == "Type" })
+        XCTAssertEqual(VariantQueryBuilderView.typeChoices(available: ["DEL", "SNP"], keeping: typeRule.value),
+                       ["Indel", "DEL", "SNP"], "the preset's value is a choice")
+        XCTAssertEqual(VariantQueryBuilderView.typeChoices(available: ["DEL", "SNP"], keeping: "DEL"), ["DEL", "SNP"])
+        XCTAssertEqual(VariantQueryBuilderView.typeChoices(available: ["DEL", "SNP"], keeping: ""), ["DEL", "SNP"],
+                       "Any is its own item")
+    }
+
     /// A rule and its chip give one count.
     func testTheRuleAndItsChipFindTheSameRows() throws {
         let database = try makeDatabase()
