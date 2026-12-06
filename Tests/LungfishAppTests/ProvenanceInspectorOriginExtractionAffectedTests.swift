@@ -36,14 +36,16 @@ final class ProvenanceInspectorOriginExtractionAffectedTests: XCTestCase {
     }
 
     /// The record of `lungfish extract sequence` from `source` for `region`, naming the feature `geneA` when `feature` is true,
-    /// made by Preview 2026.11.25. `fasta` is its output file.
-    private func extractionRecord(source: URL, fasta: URL, region: String, feature: Bool = true) -> ProvenanceEnvelope {
+    /// made by `app`, Preview 2026.11.25 unless given. `fasta` is its output file.
+    private func extractionRecord(
+        source: URL, fasta: URL, region: String, feature: Bool = true, app: String = "Lungfish 2026.11.25 (18076)"
+    ) -> ProvenanceEnvelope {
         var envelope = ProvenanceEnvelope.fixture(
             workflowName: "lungfish extract sequence",
             argv: ["lungfish-cli", "extract", "sequence", source.path, region, "--bundle"]
                 + (feature ? ["--feature-name", "geneA", "--feature-type", "gene"] : []) + ["-o", fasta.path]
         )
-        envelope.runtimeIdentity = ProvenanceRuntimeIdentity(appVersion: "Lungfish 2026.11.25 (18076)")
+        envelope.runtimeIdentity = ProvenanceRuntimeIdentity(appVersion: app)
         envelope.options = ProvenanceOptions(explicit: ["source_bundle": .file(source)])
         envelope.files = [ProvenanceFileDescriptor(path: fasta.path, checksumSHA256: nil, fileSize: 1, format: nil, role: .output)]
         return envelope
@@ -53,9 +55,11 @@ final class ProvenanceInspectorOriginExtractionAffectedTests: XCTestCase {
         ProvenanceInspectableItem(url: url, sidebarType: .sequence, contentMode: .fastq, displayName: url.lastPathComponent)
     }
 
-    /// R-BIO Q-B4 item 8 and the brief's red test: a FASTA that a CLI extraction wrote with its own record, whose record names
-    /// a feature of ascending parts at both ends of a circular source, reads the extraction kind. A loose file shows that
-    /// row alone and not the rows of the extraction bundle, which speak of a bundle.
+    /// R-BIO Q-B4 item 8 and the brief's red test: a loose file whose record names a feature of ascending parts at both ends
+    /// of a circular source reads the extraction kind, and shows that row alone and not the rows of the extraction bundle,
+    /// which speak of a bundle. No shipped route writes such a record beside a loose FASTA today: `--bundle` writes only a
+    /// `.lungfishref`, and the FASTA route refuses `--feature-name` (`ExtractCommand.swift:215-221`). The wiring stays so that
+    /// a loose file with such a record is never hidden, and the record the FASTA route writes shows nothing (the next test).
     func testAnOldCLIFASTAOfAFeatureAcrossTheOriginShowsTheRow() throws {
         let folder = try TestTempDirectory.make(prefix: "affected-origin-fasta")
         addTeardownBlock { TestTempDirectory.cleanup(folder) }
@@ -68,6 +72,31 @@ final class ProvenanceInspectorOriginExtractionAffectedTests: XCTestCase {
             "a loose file reads the kind of a feature across the origin"
         )
         XCTAssertEqual(AffectedResults.rows(for: envelope, kind: kind).map(\.backlogID), [extractionRow])
+    }
+
+    /// The record `lungfish extract sequence <fasta> <region> -o <file>` writes (`ExtractCommand.swift:366-433`): the input
+    /// FASTA, one region that never wraps, no feature and no source bundle. Even a FASTA read from inside a circular bundle
+    /// names no kind, so the `.sequence` wiring shows no line on a file the FASTA route wrote.
+    func testTheRecordOfTheCLIFASTARouteShowsNoRow() throws {
+        let folder = try TestTempDirectory.make(prefix: "affected-origin-fasta-route")
+        addTeardownBlock { TestTempDirectory.cleanup(folder) }
+        let source = try makeSource(in: folder)
+        let input = source.appendingPathComponent("genome/sequence.fa")
+        let fasta = folder.appendingPathComponent("end.fasta")
+        try Data(">topo\nACGT\n".utf8).write(to: fasta)
+        var envelope = ProvenanceEnvelope.fixture(
+            workflowName: "lungfish extract sequence",
+            argv: ["lungfish-cli", "extract", "sequence", input.path, "topo:4990-5000"]
+        )
+        envelope.runtimeIdentity = ProvenanceRuntimeIdentity(appVersion: "Lungfish 2026.11.25 (18076)")
+        envelope.options = ProvenanceOptions(explicit: [
+            "input": .file(input), "output": .file(fasta), "region": .string("topo:4990-5000"), "chromosome": .string("topo"),
+        ])
+        envelope.files = [
+            ProvenanceFileDescriptor(path: input.path, checksumSHA256: nil, fileSize: 1, format: nil, role: .input),
+            ProvenanceFileDescriptor(path: fasta.path, checksumSHA256: nil, fileSize: 1, format: nil, role: .output),
+        ]
+        XCTAssertNil(ProvenanceInspectorViewModel.affectedResultKind(for: looseItem(fasta), envelope: envelope))
     }
 
     func testALooseFASTAOfAnotherExtractionShowsNoRow() throws {
@@ -89,7 +118,10 @@ final class ProvenanceInspectorOriginExtractionAffectedTests: XCTestCase {
         addTeardownBlock { TestTempDirectory.cleanup(folder) }
         let source = try makeSource(in: folder)
         let out = folder.appendingPathComponent("Out.lungfishref", isDirectory: true)
-        let envelope = extractionRecord(source: source, fasta: out, region: "topo:1-10,4990-5000")
+        // A record of 14223, which EXTRACT-SAME-SITE-DEDUP (last build 14223) and the new row both hold.
+        let envelope = extractionRecord(
+            source: source, fasta: out, region: "topo:1-10,4990-5000", app: "Lungfish 2026.11.16 (14223)"
+        )
         let item = ProvenanceInspectableItem(url: out, sidebarType: .referenceBundle, contentMode: .genomics, displayName: "Out")
         let kind = try XCTUnwrap(ProvenanceInspectorViewModel.affectedResultKind(for: item, envelope: envelope))
         XCTAssertEqual(kind, .sequenceExtractionBundle, "the bundle's kind is unchanged")

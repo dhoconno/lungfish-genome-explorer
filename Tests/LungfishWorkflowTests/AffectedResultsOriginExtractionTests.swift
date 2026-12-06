@@ -75,7 +75,9 @@ final class AffectedResultsOriginExtractionTests: XCTestCase {
         let source = try makeSource("circular")
         let ids = shown(record(source: source, region: "topo:1-10,4990-5000"))
         XCTAssertTrue(ids.contains(rowID), "ascending parts at both ends of a circular source: \(ids)")
-        XCTAssertTrue(ids.contains(bundleRowID), "the rows of the extraction bundle still show beside it: \(ids)")
+        // EXTRACT-SAME-SITE-DEDUP ends at 14223, so a record of that build holds both rows.
+        let older = shown(record(source: source, region: "topo:1-10,4990-5000", app: "Lungfish 2026.11.16 (14223)"))
+        XCTAssertTrue(older.contains(rowID) && older.contains(bundleRowID), "the bundle's rows still show beside it: \(older)")
     }
 
     /// The app's New Bundle runs the command (`ViewerViewController+Extraction.swift:522`), so its record is the command's
@@ -110,8 +112,11 @@ final class AffectedResultsOriginExtractionTests: XCTestCase {
     func testAnOldExtractionFromALinearSourceShowsNoRow() throws {
         let region = "topo:1-10,4990-5000"
         for (name, topology) in [("a linear record", "linear"), ("a bundle that keeps no topology", nil)] as [(String, String?)] {
-            let ids = shown(record(source: try makeSource(topology, name: "Linear"), region: region))
-            XCTAssertFalse(ids.contains(rowID), "\(name): \(ids)")
+            let source = try makeSource(topology, name: "Linear")
+            XCTAssertFalse(shown(record(source: source, region: region)).contains(rowID), name)
+            // A record of 14223, which EXTRACT-SAME-SITE-DEDUP holds, keeps that row and shows no new one.
+            let ids = shown(record(source: source, region: region, app: "Lungfish 2026.11.16 (14223)"))
+            XCTAssertFalse(ids.contains(rowID), "\(name) at 14223: \(ids)")
             XCTAssertTrue(ids.contains(bundleRowID), "\(name) keeps the rows of the extraction bundle: \(ids)")
         }
         let gone = root.appendingPathComponent("Gone.lungfishref", isDirectory: true)
