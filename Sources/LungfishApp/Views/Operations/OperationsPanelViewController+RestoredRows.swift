@@ -98,12 +98,16 @@ enum OperationCommandGuard {
         return isSafeToPaste(resolved) ? resolved : command
     }
 
-    /// ``replaceLine`` when the item offers Copy CLI Command and what it would copy still holds a placeholder.
+    /// ``replaceLine`` when the item offers Copy CLI Command and its stored text holds `<external>` or `<redacted>`.
+    ///
+    /// The drawer asks on every refresh, on the main actor, so this reads the stored text alone. Nothing on this Mac
+    /// resolves those two words, so every copy still holds them. Resolving the paths first would read the storage
+    /// config from disk and check the files of a `<workspace>/` span (SWIFT SF1).
     @MainActor
     static func replaceLine(for item: OperationCenter.Item) -> String? {
         guard OperationRowAction.copyCLICommand.isAvailable(for: item), let command = item.cliCommand else { return nil }
-        let copied = copyableCommand(command, projectURL: item.routeContext?.projectURL)
-        return placeholders.contains(where: { copied.contains($0) }) ? replaceLine : nil
+        let neverResolve = [PortablePath.externalPlaceholder, PortablePath.redactedPlaceholder]
+        return neverResolve.contains(where: { command.contains($0) }) ? replaceLine : nil
     }
 }
 
