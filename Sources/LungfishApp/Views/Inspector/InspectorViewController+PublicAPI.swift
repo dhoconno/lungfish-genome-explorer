@@ -64,7 +64,8 @@ extension InspectorViewController {
               let item = model.currentItem,
               item.url?.standardizedFileURL == resultURL.standardizedFileURL else { return }
         model.configureVariantSources(
-            bundleItem: item, tracks: manifest.variants,
+            bundleItem: item,
+            tracks: manifest.variants,
             alignments: manifest.alignments,
             trackRootURL: viewerBundleURL,
             bundleSourceName: "Mapping"
