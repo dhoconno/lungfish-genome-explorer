@@ -28,7 +28,9 @@ public enum AnnotationDatabaseGFFExporter {
     /// ribosomal-frameshift CDS such as SARS-CoV-2 ORF1ab) is expanded into
     /// one GFF3 line per block, all sharing the record's `ID`, with each
     /// block's phase computed from the cumulative CDS length in
-    /// transcription order via `CDSSegmentPhases`. Collapsing those blocks
+    /// transcription order via `CDSSegmentPhases`. A `start_range` pair stays only on the line of the
+    /// record's lowest start and an `end_range` pair only on the line of its highest end, as NCBI writes them
+    /// (`GFF3Writer.rangeKeysLeftOut`). Collapsing those blocks
     /// into a single start..end span (the prior behaviour) silently changes
     /// the reading frame iVar uses for every downstream SNP.
     ///
@@ -42,8 +44,14 @@ public enum AnnotationDatabaseGFFExporter {
         var buffer = "##gff-version 3\n"
         for record in records {
             let attributes = columnNine(for: record, fallbackID: identifiers.rowKeyID(rowID: record.rowID ?? 0))
-            for (gffStart, gffEnd, phase) in segmentLines(for: record) {
-                buffer += "\(record.chromosome)\t.\t\(record.type)\t\(gffStart)\t\(gffEnd)\t.\t\(record.strand)\t\(phase)\t\(attributes)\n"
+            let lines = segmentLines(for: record)
+            let (featureStart, featureEnd) = (lines.map(\.start).min() ?? 0, lines.map(\.end).max() ?? 0)
+            for (gffStart, gffEnd, phase) in lines {
+                let leftOut = GFF3Writer.rangeKeysLeftOut(
+                    partStart: gffStart, partEnd: gffEnd, featureStart: featureStart, featureEnd: featureEnd
+                )
+                let partAttributes = leftOut.isEmpty ? attributes : pairs(of: attributes, leavingOut: leftOut)
+                buffer += "\(record.chromosome)\t.\t\(record.type)\t\(gffStart)\t\(gffEnd)\t.\t\(record.strand)\t\(phase)\t\(partAttributes)\n"
             }
         }
         try buffer.write(to: url, atomically: true, encoding: .utf8)
@@ -94,6 +102,15 @@ public enum AnnotationDatabaseGFFExporter {
             else { return text }
             return String(text[...equals]) + GFF3Writer.encodeAttributeValue(decoded, forKey: key)
         }.joined(separator: ";")
+    }
+
+    /// `column` without the pairs whose key is in `keys`, every other pair byte for byte and in its place, or `.` when
+    /// nothing is left. A part line of a record written on several lines leaves out the range pair that names a coordinate
+    /// another line holds (`GFF3Writer.rangeKeysLeftOut`, GENBANK-EXPORT-GFF3-MULTILINE-PARTIAL-MARKS-LOST).
+    private static func pairs(of column: String, leavingOut keys: Set<String>) -> String {
+        let kept = column.split(separator: ";", omittingEmptySubsequences: false).filter { !keys.contains(attributeKey(of: $0) ?? "") }
+        guard kept.contains(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) else { return "." }
+        return kept.joined(separator: ";")
     }
 
     /// Whether a record that keeps `kept` writes its row-key ID before them: it writes more than one line and its kept

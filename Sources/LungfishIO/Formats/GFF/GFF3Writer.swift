@@ -309,6 +309,19 @@ public final class GFF3Writer {
             .joined(separator: ",")
     }
 
+    /// The range attributes that one part line of a feature written on several lines leaves out, so each range stays on
+    /// the line of the coordinate it names, as NCBI writes a partial feature of several lines
+    /// (GENBANK-EXPORT-GFF3-MULTILINE-PARTIAL-MARKS-LOST): `start_range` on a line that holds the feature's lowest start
+    /// and `end_range` on a line that holds its highest end. A reader that reads each line alone then marks no inner
+    /// end, and the import keeps each range from the line of its coordinate (`AnnotationDatabase.mergedRangeAttributes`).
+    /// A feature on one line keeps both. Both writers call it, each with its own coordinates for part and feature.
+    public static func rangeKeysLeftOut(partStart: Int, partEnd: Int, featureStart: Int, featureEnd: Int) -> Set<String> {
+        var leftOut: Set<String> = []
+        if partStart != featureStart { leftOut.insert("start_range") }
+        if partEnd != featureEnd { leftOut.insert("end_range") }
+        return leftOut
+    }
+
     private func annotationToFeatures(_ annotation: SequenceAnnotation, identifiers: GFF3ExportIdentifiers) -> [GFF3Feature] {
         var features: [GFF3Feature] = []
 
@@ -386,8 +399,15 @@ public final class GFF3Writer {
         // `_N`-suffixed ID and a `Parent` pointing at an ID that this writer
         // never emits, producing a dangling reference and splitting one CDS
         // into unrelated features on re-import).
+        let featureStart = annotation.intervals.map(\.start).min() ?? 0
+        let featureEnd = annotation.intervals.map(\.end).max() ?? 0
         for interval in annotation.intervals {
-            let intervalAttributes = attributes
+            var intervalAttributes = attributes
+            for key in Self.rangeKeysLeftOut(
+                partStart: interval.start, partEnd: interval.end, featureStart: featureStart, featureEnd: featureEnd
+            ) {
+                intervalAttributes[key] = nil
+            }
 
             // Convert from 0-based to 1-based coordinates
             // An empty interval is a zero-length site, which GFF3 writes as start = end, the site to the right of that base.
