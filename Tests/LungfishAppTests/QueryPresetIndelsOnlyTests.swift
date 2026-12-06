@@ -8,8 +8,9 @@
 // MNP, INS, DEL, SV, REF, OTHER and COMPLEX). So the preset showed 0 rows on every file, with no words. The same held for
 // the refusal words' example `type=INDEL,MNP`, which dropped every indel.
 //
-// `Indel` in any letter case now names the Indel chip's types, and `SNV` or `SNP` in any case the SNV chip's
-// (`SmartFilterTokens.swift:236,239`), so a rule and its chip find the same rows.
+// `Indel` in any letter case now names the Indel chip's types, and `SNV` in any case or `SNP` in another case the SNV
+// chip's (`SmartFilterTokens.swift:236,239`), so a rule and its chip find the same rows. `SNP` as stored keeps its one
+// name, which finds the same rows.
 
 import XCTest
 @testable import LungfishCore
