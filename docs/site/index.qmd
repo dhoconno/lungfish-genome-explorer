@@ -37,6 +37,14 @@ I started building LGE in February 2026 in Swift and AppKit with the help of cod
 
 One of my favorite things about LGE is that a project is just a folder. If there’s a mapper I want to try that LGE doesn’t include, I can give Claude Code or Codex the project path and ask it to run the mapper on the reads there. I can then bring the alignment back into LGE and look at it. If there’s something you’d like the app itself to do, I hope you’ll fork it and try adding it.
 
+## What you can do with LGE
+
+Most of my work starts with a pile of FASTQ files. In LGE I can check the quality of a sequencing run, trim adapters, or map the reads to a reference with minimap2. Then I can zoom in on the alignment, look at the individual reads, and see what supports a variant called with bcftools.
+
+Sometimes the question is what’s in the sample. I can use EsViritu or TaxTriage and look through the results in LGE. I can also assemble reads into contigs, align sequences with MAFFT, or build a tree with IQ-TREE.
+
+When I come back to a result later, I want to know exactly what I ran. LGE keeps the command, tool version, settings, and inputs with the result. I can check them in the app or export the record when I’m writing up the methods.
+
 ## Where to go next
 
 If you’re curious about sequence analysis and haven’t known where to start, try one of the demo projects. In LGE, choose **Help > Demo Projects…** and click **Download & Open** beside **Human Mapping and Variants (with results)**. The [Your first project](videos.html#B01-first-project) video shows you where to find the reads, the results, and the Operations panel in under two minutes.
