@@ -195,6 +195,17 @@ final class GenBankGFF3PartialExportTests: XCTestCase {
         XCTAssertEqual(placed, ["1..25 S", "31..45 ", "51..60 E"])
     }
 
+    /// `start_range` on a line that does not hold the row's lowest start marks nothing, so no `<` appears mid-join; the
+    /// `end_range` on the line of the highest end is kept.
+    func testARangeOnALineThatDoesNotHoldItsCoordinateMarksNothing() async throws {
+        let export = try await exportFromBundle([
+            "probe1\tprobe\tCDS\t1\t25\t.\t+\t1\tID=cdsx;Name=cdsx;partial=true",
+            "probe1\tprobe\tCDS\t31\t60\t.\t+\t0\tID=cdsx;Name=cdsx;start_range=.,31;end_range=60,.;partial=true",
+        ], rows: 1)
+        XCTAssertEqual(export.locations, ["join(1..25,31..>60)"], export.text)
+        XCTAssertEqual(export.codonStarts, ["2"], export.text)
+    }
+
     // MARK: - Rows the change leaves alone
 
     /// A row that holds no phase and no partial marks prints the feature lines it printed before the lane, byte for
