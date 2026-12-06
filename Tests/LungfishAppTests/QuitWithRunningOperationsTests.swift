@@ -2,6 +2,7 @@ import XCTest
 import AppKit
 import LungfishKit
 import LungfishKitTestSupport
+import LungfishTestSupport
 @testable import LungfishApp
 
 /// Found live with Computer Use: after the user chose
@@ -64,5 +65,55 @@ final class QuitWithRunningOperationsTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(10))
         }
         XCTAssertEqual(replies, [false])
+    }
+
+    // MARK: - The saved Operations list across a quit and a crash (issue 37, plan H8, walk row W4)
+
+    func testARowRunningAtQuitComesBackInterruptedOnce() async throws {
+        let scratch = try TestTempDirectory.make(prefix: "QuitSavedOperations")
+        defer { TestTempDirectory.cleanup(scratch) }
+        let project = try OperationHistoryTestFiles.makeProject("A.lungfish", in: scratch)
+        let lease = OperationHistoryLeaseSwitch()
+        let quitAt = Date(timeIntervalSince1970: 1_800_000_000)
+        let run = try SavedOperationsFixture.makeRun(in: project)
+        do {
+            let (center, restore) = SavedOperationsFixture.launch(lease: lease)
+            await restore.restore(projectURL: project, routeContext: SavedOperationsFixture.route(project))
+            _ = SavedOperationsFixture.beginTrackedRow(center, restore, in: project, run: run)
+            center.cancelAll() // the quit's cancel leaves the row cancelling
+            restore.flushForQuit(at: quitAt)
+        }
+        let (center, restore) = SavedOperationsFixture.launch(lease: lease)
+        let listed = await restore.restoreThenDiscover(projectURL: project, routeContext: SavedOperationsFixture.route(project))
+
+        XCTAssertEqual(listed, [], "No second row from discovery")
+        XCTAssertEqual(center.items.count, 1)
+        let item = try XCTUnwrap(center.items.first)
+        XCTAssertEqual(item.state, .interrupted)
+        XCTAssertEqual(item.detail, "Stopped when Lungfish quit")
+        XCTAssertEqual(item.finishedAt, quitAt, "The quit time is the finish time")
+        XCTAssertEqual(item.interruptedRunDirectory?.standardizedFileURL.path, run.standardizedFileURL.path)
+    }
+
+    func testARowLeftRunningByACrashReadsQuitUnexpectedly() async throws {
+        let scratch = try TestTempDirectory.make(prefix: "CrashSavedOperations")
+        defer { TestTempDirectory.cleanup(scratch) }
+        let project = try OperationHistoryTestFiles.makeProject("A.lungfish", in: scratch)
+        let lease = OperationHistoryLeaseSwitch()
+        let run = try SavedOperationsFixture.makeRun(in: project)
+        do {
+            // The begin is saved with the folder its run tracks, and then Lungfish is killed: no quit, no flush stamp.
+            let (center, restore) = SavedOperationsFixture.launch(lease: lease)
+            await restore.restore(projectURL: project, routeContext: SavedOperationsFixture.route(project))
+            _ = SavedOperationsFixture.beginTrackedRow(center, restore, in: project, run: run)
+        }
+        let (center, restore) = SavedOperationsFixture.launch(lease: lease)
+        let listed = await restore.restoreThenDiscover(projectURL: project, routeContext: SavedOperationsFixture.route(project))
+
+        XCTAssertEqual(listed, [])
+        XCTAssertEqual(center.items.map(\.detail), ["Stopped when Lungfish quit unexpectedly"])
+        XCTAssertEqual(center.items.first?.state, .interrupted)
+        XCTAssertNil(center.items.first?.finishedAt, "A crash records no finish time")
+        XCTAssertEqual(center.items.first?.interruptedRunDirectory?.standardizedFileURL.path, run.standardizedFileURL.path)
     }
 }

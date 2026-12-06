@@ -236,4 +236,42 @@ final class SidebarIncompleteAnalysisTests: XCTestCase {
         let names = try SidebarProjectScanner.directoryEntries(in: folder).map(\.url.lastPathComponent)
         XCTAssertEqual(names, ["run.lungfishgenotype"])
     }
+
+    // MARK: - Saved rows first, then discovery (issue 37, lane H-RESTORE)
+
+    func testRestoreFinishesBeforeDiscovery() async throws {
+        let lease = OperationHistoryLeaseSwitch()
+        let run = try await SavedOperationsFixture.saveRunCancelledByAQuit(in: projectURL, lease: lease)
+        let (center, restore) = SavedOperationsFixture.launch(lease: lease)
+        ProjectOperationsRestore.shared = restore
+        defer { ProjectOperationsRestore.shared = nil }
+
+        // The entry point the sidebar's project open calls.
+        await ProjectOperationsRestore.restoreThenDiscover(projectURL: projectURL,
+                                                           routeContext: SavedOperationsFixture.route(projectURL))
+
+        XCTAssertEqual(center.items.count, 1, "Discovery ran after the restore, so it found the run taken")
+        XCTAssertEqual(center.items.first?.detail, PersistedOperationRecord.stoppedByQuitWords)
+        XCTAssertEqual(center.items.first?.interruptedRunDirectory?.standardizedFileURL.path, run.standardizedFileURL.path)
+    }
+
+    func testARestoredRowAdoptsItsRunAndDiscoveryAddsNoSecondRow() async throws {
+        let lease = OperationHistoryLeaseSwitch()
+        let run = try SavedOperationsFixture.makeRun(in: projectURL)
+        do {
+            let (center, restore) = SavedOperationsFixture.launch(lease: lease)
+            await restore.restore(projectURL: projectURL, routeContext: SavedOperationsFixture.route(projectURL))
+            _ = SavedOperationsFixture.beginTrackedRow(center, restore, in: projectURL, run: run)
+        }
+        let (center, restore) = SavedOperationsFixture.launch(lease: lease)
+        let listed = await restore.restoreThenDiscover(projectURL: projectURL,
+                                                       routeContext: SavedOperationsFixture.route(projectURL))
+        XCTAssertEqual(listed, [])
+        XCTAssertEqual(center.items.first?.interruptedRunDirectory?.standardizedFileURL.path, run.standardizedFileURL.path)
+
+        // A later scan, such as another window's, matches the adopted folder and adds nothing.
+        let again = await InterruptedAnalysisRunDiscovery.registerInterruptedRuns(in: projectURL, center: center)
+        XCTAssertEqual(again, [])
+        XCTAssertEqual(center.items.count, 1)
+    }
 }
