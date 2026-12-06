@@ -15,7 +15,7 @@ import LungfishIO
 /// one with no `;` cut at its spaces, reading only `type:`, `chr:`, `chrom:`, `strand:`, `start:`, `end:` and `region:`.
 final class AffectedResultsAnnotationTableExportTests: XCTestCase {
     private let rowID = "ANNOTATION-BAR-DROPPED-RULE"
-    private let fixCommit = "aefe0376a"
+    private let fixCommit = "2f92ac554"
 
     /// A `bundle export-annotation-table` record of `tab` whose query holds `text`, written by `app`.
     private func export(_ text: String?, tab: String = "annotations", app: String = "Lungfish 2026.11.24 (17377)") -> ProvenanceEnvelope {
@@ -69,8 +69,8 @@ final class AffectedResultsAnnotationTableExportTests: XCTestCase {
         XCTAssertEqual(row.kinds.map(\.rawValue), ["annotationTableExportDroppedRule"])
         XCTAssertNil(row.firstBuild, "the bar read these forms so from before any build a row names")
         XCTAssertEqual(row.lastBuild, 17377, "Preview 2026.11.24")
-        XCTAssertEqual(row.fixCommit, fixCommit, "the ANNBAR bar fix, aefe0376a0021fd30c13e2aebaf86d1829bc8564")
-        XCTAssertEqual(AffectedResults.fixCommitBuilds[fixCommit], 18042, "git rev-list --count aefe0376a")
+        XCTAssertEqual(row.fixCommit, fixCommit, "the ANNBAR3 bar fix, 2f92ac5547805e83ddb2653740acc58477506044")
+        XCTAssertEqual(AffectedResults.fixCommitBuilds[fixCommit], 18054, "git rev-list --count 2f92ac554")
         XCTAssertEqual(row.sentence, "The version that wrote this table misread some filter rules, such as region=chr1 after a "
             + "semicolon or chr=NC_045512 on its own, as no filter or as no rows, so the table may hold annotations from outside "
             + "the region or none.")
@@ -101,8 +101,9 @@ final class AffectedResultsAnnotationTableExportTests: XCTestCase {
         let row = try row()
         XCTAssertTrue(row.mayHold(build: 17377), "Preview 2026.11.24")
         XCTAssertTrue(row.mayHold(build: 18041), "a candidate packaged before aefe0376a")
-        XCTAssertFalse(row.mayHold(build: 18042), "aefe0376a is build 18042")
-        XCTAssertEqual(shown(export("chr=NC_045512", app: "Lungfish 2026.11.25 (18042)")), [], "the fix build")
+        XCTAssertTrue(row.mayHold(build: 18053), "a candidate packaged before 2f92ac554")
+        XCTAssertFalse(row.mayHold(build: 18054), "2f92ac554 is build 18054")
+        XCTAssertEqual(shown(export("chr=NC_045512", app: "Lungfish 2026.11.25 (18054)")), [], "the fix build")
         XCTAssertEqual(shown(export("chr=NC_045512", app: "Lungfish 2026.11.21 (15190)")), [rowID], "Stable 2026.11.21")
     }
 }
