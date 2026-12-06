@@ -161,6 +161,17 @@ final class AnnotationEndPastSequenceTests: XCTestCase {
         XCTAssertTrue(warnings[5].message.hasPrefix("2 more features end past the end of their sequence"), warnings[5].message)
     }
 
+    // MARK: - Parts across the origin
+
+    /// Parts that stay and parts that move across the origin must meet there, since the stored parts keep no order across it. An
+    /// intron across the origin has no such reading, so the parts are not moved and the feature keeps the cut and the warning.
+    func testPartsThatDoNotMeetAtTheOriginAreNotMovedAcrossIt() {
+        XCTAssertNil(AnnotationDatabase.partsAcrossOrigin([(start: 4899, end: 4950), (start: 5010, end: 5020)], length: 5000))
+        XCTAssertNil(AnnotationDatabase.partsAcrossOrigin([(start: 4000, end: 4500), (start: 5000, end: 5010)], length: 5000))
+        let met = AnnotationDatabase.partsAcrossOrigin([(start: 4989, end: 5000), (start: 5000, end: 5010)], length: 5000)
+        XCTAssertEqual(met?.map { [$0.start, $0.end] }, [[0, 10], [4989, 5000]])
+    }
+
     // MARK: - Features inside the record
 
     /// A feature that ends inside the record is stored as before, whatever the record's topology.
