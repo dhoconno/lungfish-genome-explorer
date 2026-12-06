@@ -150,7 +150,8 @@ public struct VariantSmartFilter: Equatable, Sendable {
     /// A word after a clause that is already whole, such as `<DEL>`, is a token of its own, and so is every word of any
     /// other text, so `rs1 <DEL>` stays two tokens.
     /// A word in `extraKeys` (lower case, such as the INFO keys of the file's header) opens a clause as a bar key does.
-    public static func tokens(of text: String, keys extraKeys: Set<String> = []) -> [String] {
+    /// `includeBarKeys` false opens a clause at `extraKeys` alone, for a bar with other keys, such as the Annotations bar.
+    public static func tokens(of text: String, keys extraKeys: Set<String> = [], includeBarKeys: Bool = true) -> [String] {
         var words: [String] = []
         var current = ""
         var index = text.startIndex
@@ -175,7 +176,8 @@ public struct VariantSmartFilter: Equatable, Sendable {
 
         var tokens: [String] = []
         for word in words {
-            if let last = tokens.last, opensSmartClause(last, extraKeys: extraKeys), continuesClause(last, with: word) {
+            if let last = tokens.last, opensSmartClause(last, extraKeys: extraKeys, includeBarKeys: includeBarKeys),
+               continuesClause(last, with: word) {
                 tokens[tokens.count - 1] = last + word
             } else {
                 tokens.append(word)
@@ -199,11 +201,11 @@ public struct VariantSmartFilter: Equatable, Sendable {
 
     /// True when `token` opens a clause the next word may go on: a `Sample[` or `count(` clause, or a key the bar reads that
     /// holds nothing yet or only its operator.
-    private static func opensSmartClause(_ token: String, extraKeys: Set<String>) -> Bool {
+    private static func opensSmartClause(_ token: String, extraKeys: Set<String>, includeBarKeys: Bool) -> Bool {
         let lowered = token.lowercased()
         if ["sample[", "count("].contains(where: { lowered.hasPrefix($0) }) { return true }
         let key = lowered.prefix { !operatorCharacters.contains($0) }
-        return (barKeys.contains(String(key)) || extraKeys.contains(String(key)))
+        return ((includeBarKeys && barKeys.contains(String(key))) || extraKeys.contains(String(key)))
             && lowered[key.endIndex...].allSatisfy { operatorCharacters.contains($0) }
     }
 

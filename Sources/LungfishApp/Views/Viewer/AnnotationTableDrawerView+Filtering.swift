@@ -1471,8 +1471,9 @@ extension AnnotationTableDrawerView {
                 }
             }
         } else {
-            for tokenSub in text.split(whereSeparator: \.isWhitespace) {
-                let token = String(tokenSub)
+            // A space next to a key's operator belongs to its rule, so `type = gene` is `type=gene`, as the Variants bar reads
+            // it (ANNOTATION-BAR-SPACED-RULE). Only this bar's keys open a rule, so other words keep their name search.
+            for token in VariantSmartFilter.tokens(of: text, keys: keys, includeBarKeys: false) {
                 if let clause = parseSearchClauses(token).first, let key = clause.key, keys.contains(key.lowercased()) {
                     apply(key, clause.op, clause.value)
                 } else if let colon = colonClause(token) {
