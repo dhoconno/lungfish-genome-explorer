@@ -101,4 +101,25 @@ final class AnnotationDatabaseGFFExporterPhaseTests: XCTestCase {
         XCTAssertEqual(lines.map { [$0[3], $0[4]] }, [["10", "60"], ["61", "140"]])
         XCTAssertEqual(lines.map { $0[8] }, Array(repeating: "ID=lungfish-row-\(rowID);codon_start=1;gene=orf1;product=p", count: 2))
     }
+
+    /// Lane C-GFF3-IMPORT (BIO ruling 3 item 3 of the C-GFF3 review). NCBI writes a partial CDS of two parts with
+    /// `start_range` on the line of the low end and `end_range` on the line of the high end. The import's merged row
+    /// keeps both, and the leaf writes each on the line of the coordinate it names, so a reader that reads each line
+    /// alone marks no inner end. Every other pair stays on both lines, and the phases are those of the 5' phase 1.
+    func testATwoLinePartialCDSWritesEachRangeOnTheLineOfItsCoordinate() async throws {
+        let gff = folder.appendingPathComponent("partial-\(UUID().uuidString).gff3")
+        try ("##gff-version 3\n"
+            + "chrP\tprobe\tCDS\t1\t25\t.\t+\t1\tID=cdsm;Name=cdsm;start_range=.,1;partial=true\n"
+            + "chrP\tprobe\tCDS\t31\t60\t.\t+\t0\tID=cdsm;Name=cdsm;end_range=60,.;partial=true\n")
+            .write(to: gff, atomically: true, encoding: .utf8)
+        let url = folder.appendingPathComponent("partial-\(UUID().uuidString).db")
+        _ = try await AnnotationDatabase.createFromGFF3(gffURL: gff, outputURL: url)
+
+        let lines = try exportedLines(try AnnotationDatabase(url: url))
+
+        XCTAssertEqual(lines.map { [$0[3], $0[4], $0[7], $0[8]] }, [
+            ["1", "25", "1", "ID=cdsm;Name=cdsm;partial=true;start_range=.%2C1"],
+            ["31", "60", "0", "ID=cdsm;Name=cdsm;end_range=60%2C.;partial=true"],
+        ])
+    }
 }

@@ -6,6 +6,9 @@
 // `partial=true` and phase 1 exported as `CDS 1..25` with no `<` and no `/codon_start`, so the export read in frame 1
 // (`DESLA*RI`) where the GFF3 CDS reads in frame 2 (`MKAWRNGF`). The three CDS lines are the probe's `cds.gff3`, on its
 // 100-base `probe1`.
+//
+// Lane C-GFF3-IMPORT (BIO ruling 3 of the C-GFF3 review) adds a CDS on several GFF3 lines of one ID, whose import merge
+// had dropped `start_range` and `end_range`, since the lines differ on them.
 
 import Foundation
 import XCTest
@@ -97,6 +100,81 @@ final class GenBankGFF3PartialExportTests: XCTestCase {
         XCTAssertEqual(export.reread.first?.readingOrderIntervals.first?.phase, 1, "the reader puts it back on 8..14")
     }
 
+    // MARK: - A CDS on several GFF3 lines (lane C-GFF3-IMPORT, BIO ruling 3 of the C-GFF3 review)
+
+    /// NCBI writes a CDS of several parts as lines of one ID, with `start_range` on the line of the low end and
+    /// `end_range` on the line of the high end. A part of 25 bases with phase 1 leaves 24 bases, 8 whole codons, so the
+    /// next part has phase 0.
+    private static let twoLinePlus = [
+        "probe1\tprobe\tCDS\t1\t25\t.\t+\t1\tID=cdsm;Name=cdsm;start_range=.,1;partial=true",
+        "probe1\tprobe\tCDS\t31\t60\t.\t+\t0\tID=cdsm;Name=cdsm;end_range=60,.;partial=true",
+    ]
+
+    /// The same shape on minus, in NCBI's order (the 5' part, the high one, first). The 5' part of 32 bases with phase 2
+    /// leaves 30 bases, 10 whole codons, so the 3' part has phase 0. The marks follow coordinates and not ends.
+    private static let twoLineMinus = [
+        "probe1\tprobe\tCDS\t69\t100\t.\t-\t2\tID=cdsr;Name=cdsr;end_range=100,.;partial=true",
+        "probe1\tprobe\tCDS\t31\t60\t.\t-\t0\tID=cdsr;Name=cdsr;start_range=.,31;partial=true",
+    ]
+
+    /// The merged row keeps `start_range` from the line of its low end and `end_range` from the line of its high end, so
+    /// the export marks both, and keeps the 5' line's phase 1 as `/codon_start=2`.
+    func testATwoLinePartialCDSKeepsTheMarkOfEachLine() async throws {
+        let export = try await exportFromBundle(Self.twoLinePlus, rows: 1)
+        XCTAssertEqual(export.locations, ["join(<1..25,31..>60)"], "each line's mark survives the merge:\n\(export.text)")
+        XCTAssertEqual(export.codonStarts, ["2"], "phase 1 of the 5' line is codon_start 2:\n\(export.text)")
+        XCTAssertEqual(translate(try XCTUnwrap(export.reread.first)), "MKAWRNGFMGHHQGEPFD", "the export reads as the GFF3 CDS")
+    }
+
+    /// On minus the low line holds `start_range` and the high line, the 5' one, holds `end_range` and phase 2.
+    func testATwoLineMinusPartialCDSKeepsTheMarkOfEachLine() async throws {
+        let export = try await exportFromBundle(Self.twoLineMinus, rows: 1)
+        XCTAssertEqual(export.locations, ["complement(join(<31..60,69..>100))"], "each line's mark survives:\n\(export.text)")
+        XCTAssertEqual(export.codonStarts, ["3"], "phase 2 of the 5' line is codon_start 3:\n\(export.text)")
+        XCTAssertEqual(translate(try XCTUnwrap(export.reread.first)), "MQFGKLWRNYVERFTLVMAH", "the export reads as the GFF3 CDS")
+    }
+
+    /// A CDS of two lines with no range attribute merges as before the lane, byte for byte: the lines agree on ID and
+    /// Name, join their Dbxref values, drop the exon_number and column-8 phase they differ on, and store the 5' phase.
+    func testATwoLineCDSWithNoRangesMergesAsBefore() async throws {
+        let rows = try await importRows([
+            "probe1\tprobe\tCDS\t1\t25\t.\t+\t1\tID=cdsb;Name=cdsb;Dbxref=GeneID:1;exon_number=1",
+            "probe1\tprobe\tCDS\t31\t60\t.\t+\t0\tID=cdsb;Name=cdsb;Dbxref=GeneID:2;exon_number=2",
+        ])
+        XCTAssertEqual(rows.count, 1)
+        let row = try XCTUnwrap(rows.first)
+        XCTAssertEqual(row.attributes, "Dbxref=GeneID:1%2CGeneID:2;ID=cdsb;Name=cdsb;lungfish_cds_phase=1")
+        XCTAssertEqual([row.start, row.end, row.blockCount], [0, 60, 2])
+        XCTAssertEqual([row.blockSizes, row.blockStarts], ["25,30", "0,30"])
+    }
+
+    /// The GFF3 export of a merged row (`GFF3Writer`, the route of `lungfish-cli bundle export-gff3`) writes one line a
+    /// part and puts each range on the line of the coordinate it names, as NCBI wrote it, and the file imports back to
+    /// the same marks. A range on every part line would tell a reader that reads each line alone that the inner ends
+    /// are partial too.
+    func testTheGFF3ExportOfAMergedPartialCDSPutsEachRangeOnItsLine() async throws {
+        let rows = try await importRows(Self.twoLinePlus + Self.twoLineMinus)
+        XCTAssertEqual(rows.count, 2)
+        let url = folder.appendingPathComponent("export.gff3")
+        try await GFF3Writer.write(rows.map { $0.toAnnotation() }, to: url)
+        let lines = try String(contentsOf: url, encoding: .utf8).components(separatedBy: "\n")
+            .filter { !$0.isEmpty && !$0.hasPrefix("#") }
+            .map { $0.components(separatedBy: "\t") }
+        func rangeKeys(_ line: [String]) -> [String] {
+            line[8].components(separatedBy: ";").compactMap { $0.components(separatedBy: "=").first }
+                .filter { $0 == "start_range" || $0 == "end_range" }.sorted()
+        }
+        let placed = lines.map { "\($0[3])..\($0[4]) \($0[6]) " + rangeKeys($0).joined(separator: ",") }.sorted()
+        XCTAssertEqual(placed, [
+            "1..25 + start_range", "31..60 + end_range", "31..60 - start_range", "69..100 - end_range",
+        ], lines.map { $0.joined(separator: "\t") }.joined(separator: "\n"))
+
+        let database = folder.appendingPathComponent("reimport.db")
+        _ = try await AnnotationDatabase.createFromGFF3(gffURL: url, outputURL: database)
+        let reread = try AnnotationDatabase(url: database).query(limit: Int.max).map { $0.toAnnotation() }
+        XCTAssertEqual(try exportAndReread(reread).locations, ["join(<1..25,31..>60)", "complement(join(<31..60,69..>100))"])
+    }
+
     // MARK: - Rows the change leaves alone
 
     /// A row that holds no phase and no partial marks prints the feature lines it printed before the lane, byte for
@@ -180,12 +258,18 @@ final class GenBankGFF3PartialExportTests: XCTestCase {
     /// The export of `lines` as a reference bundle stores them, the route of `lungfish-cli bundle create` and then
     /// `lungfish-cli convert <bundle> --to-format genbank --include-annotations`: the annotation database
     /// `createFromGFF3` builds, `AnnotationDatabaseRecord.toAnnotation()` and `GenBankWriter`.
-    private func exportFromBundle(_ lines: [String]) async throws -> Export {
+    /// `rows` is the number of rows the database holds, one a line unless lines of one ID merge.
+    private func exportFromBundle(_ lines: [String], rows count: Int? = nil) async throws -> Export {
+        let rows = try await importRows(lines)
+        XCTAssertEqual(rows.count, count ?? lines.count)
+        return try exportAndReread(rows.map { $0.toAnnotation() })
+    }
+
+    /// The rows the annotation database that `createFromGFF3` builds from `lines` holds.
+    private func importRows(_ lines: [String]) async throws -> [AnnotationDatabaseRecord] {
         let database = folder.appendingPathComponent("\(UUID().uuidString).db")
         _ = try await AnnotationDatabase.createFromGFF3(gffURL: try writeGFF3(lines), outputURL: database)
-        let rows = try AnnotationDatabase(url: database).query(limit: Int.max)
-        XCTAssertEqual(rows.count, lines.count)
-        return try exportAndReread(rows.map { $0.toAnnotation() })
+        return try AnnotationDatabase(url: database).query(limit: Int.max)
     }
 
     private func format(_ annotations: [SequenceAnnotation]) throws -> String {
