@@ -259,6 +259,13 @@ struct VariantQueryBuilderView: View {
         storedLogic == .matchAny ? .matchAll : storedLogic
     }
 
+    /// The Type pop-up's items after Any: the file's stored types, led by the rule's value when it is not among them, as
+    /// the field pop-up keeps its value. The built-in `Indels Only` preset's `Indel` is never a stored type, so the pop-up
+    /// showed a blank (INDELPRESET, ruling BIOQ10).
+    static func typeChoices(available: [String], keeping value: String) -> [String] {
+        value.isEmpty || available.contains(value) ? available : [value] + available
+    }
+
     private func removeRule(_ id: UUID) {
         rules.removeAll { $0.id == id }
         if rules.isEmpty {
@@ -477,7 +484,7 @@ private struct RuleRowView: View {
         } else if rule.category == .identity && rule.field == "Type" {
             Picker("", selection: $rule.value) {
                 Text("Any").tag("")
-                ForEach(availableVariantTypes, id: \.self) { type in
+                ForEach(VariantQueryBuilderView.typeChoices(available: availableVariantTypes, keeping: rule.value), id: \.self) { type in
                     Text(type).tag(type)
                 }
             }
