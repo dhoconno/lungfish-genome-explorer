@@ -90,6 +90,7 @@ final class ProjectOperationsRestoreTests: XCTestCase {
     }
 
     override func tearDown() async throws {
+        RestoredRowFacts.shared.reset() // a restore tells the row actions which rows came back (H-ROWS W1)
         if let scratch { TestTempDirectory.cleanup(scratch) }
         scratch = nil
         try await super.tearDown()
@@ -204,6 +205,10 @@ final class ProjectOperationsRestoreTests: XCTestCase {
         await restore.restoreThenDiscover(projectURL: projectA, routeContext: route(projectA))
         let before = OperationHistoryTestFiles.digest(projectA)
 
+        let kept = try XCTUnwrap(center.items.first)
+        XCTAssertFalse(OperationRowAction.clear.isAvailable(for: kept), "The row's Clear is hidden for it (H-ROWS, V1)")
+        XCTAssertFalse(OperationsPanelScope(projectURL: projectA).hasFinishedRow(in: center),
+                       "and Clear Completed, footer and menu, has nothing to clear (H-ROWS W3)")
         OperationsPanelScope(projectURL: projectA).clearCompleted(in: center)
         restore.recorder.flushSynchronously()
         XCTAssertEqual(center.items.count, 1, "The row stays while its partial output is on disk (vote V1)")
@@ -306,5 +311,159 @@ final class ProjectOperationsRestoreTests: XCTestCase {
         XCTAssertEqual(center.items.first?.interruptedRunDirectory?.standardizedFileURL.path, run.standardizedFileURL.path)
         XCTAssertTrue(InterruptedAnalysisRunDiscovery.keepsPartialOutput(try XCTUnwrap(center.items.first)),
                       "Clear Completed keeps it while its partial output is on disk (vote V1)")
+    }
+
+    // MARK: - Review fixes and the wiring to H-ROWS (fix H-RESTORE-INT)
+
+    /// A viewer's BLAST run of `project` whose search is saved in its folder, as `BlastInFlightMonitor` knows it.
+    private func beginSavedSearch(_ center: OperationCenter, in project: URL) throws -> (id: UUID, folder: URL) {
+        let folder = project.appendingPathComponent("contig_1 BLAST", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("{}".utf8).write(to: folder.appendingPathComponent(BlastSearchFile.fileName))
+        let id = center.begin(title: "BLAST: contig_1", detail: "Sent", operationType: .blastVerification,
+                              cliCommand: "lungfish-cli blast resume", routeContext: route(project), onCancel: {}).rowID
+        BlastInFlightMonitor.shared.viewerRunBegan(output: folder, row: id)
+        return (id, folder)
+    }
+
+    func testASavedBlastSearchRunningAtACloseOrAQuitIsNotSavedAsStopped() async throws {
+        // The close list and the quit list leave a saved search out, since it goes on at NCBI (BlastInFlightMonitor
+        // closeList, quitList), and the monitor makes its row again at the next open. So must the stamp (review B1).
+        var folders: [URL] = []
+        defer { for folder in folders { BlastInFlightMonitor.shared.viewerRunEnded(output: folder) } }
+        do {
+            let (center, restore) = SavedOperationsFixture.launch(lease: lease)
+            await restore.restore(projectURL: projectA, routeContext: route(projectA))
+            let search = try beginSavedSearch(center, in: projectA)
+            folders.append(search.folder)
+            restore.recorder.flushSynchronously()
+            XCTAssertEqual(OperationHistoryTestFiles.names(projectA), [PersistedOperationRecord.fileName(for: search.id)],
+                           "The search's begin is saved while it runs")
+            restore.flushBeforeClose(projectRoot: projectA) // the close leaves the search at work
+            XCTAssertEqual(OperationHistoryTestFiles.names(projectA), [], "A close keeps no record of a search that goes on")
+            lease.isHeld = false
+            restore.unloadAfterClose(projectRoot: projectA)
+            lease.isHeld = true
+        }
+        do {
+            let (center, restore) = SavedOperationsFixture.launch(lease: lease)
+            await restore.restore(projectURL: projectB, routeContext: route(projectB))
+            let search = try beginSavedSearch(center, in: projectB)
+            folders.append(search.folder)
+            restore.recorder.flushSynchronously()
+            center.cancelAll() // the quit's backstop cancel, which may end the row before the save
+            _ = center.acknowledgeCancellation(id: search.id)
+            restore.flushForQuit()
+            XCTAssertEqual(OperationHistoryTestFiles.names(projectB), [], "A quit keeps no record of a search that goes on")
+        }
+        let (center, restore) = SavedOperationsFixture.launch(lease: lease)
+        await restore.restoreThenDiscover(projectURL: projectA, routeContext: route(projectA))
+        await restore.restoreThenDiscover(projectURL: projectB, routeContext: route(projectB))
+        XCTAssertEqual(center.items.map(\.detail), [], "No row reads Stopped beside the row the BLAST monitor makes again")
+    }
+
+    func testTwoCrashedRowsThatCouldOwnARunLeaveItToDiscovery() async throws {
+        do {
+            let (center, restore) = SavedOperationsFixture.launch(lease: lease)
+            await restore.restore(projectURL: projectA, routeContext: route(projectA))
+            let first = SavedOperationsFixture.beginTrackedRow(center, restore, in: projectA, run: nil)
+            _ = SavedOperationsFixture.beginTrackedRow(center, restore, in: projectA, run: nil)
+            // Two runs began within a second. The first made and tracked its folder late, then Lungfish was killed.
+            center.trackAnalysisOutput(try SavedOperationsFixture.makeRun(in: projectA), for: first)
+        }
+        let (center, restore) = SavedOperationsFixture.launch(lease: lease)
+        let listed = await restore.restoreThenDiscover(projectURL: projectA, routeContext: route(projectA))
+
+        XCTAssertEqual(listed.count, 1, "Either crash row could own the run, so discovery lists it as its own row (review SF1)")
+        XCTAssertEqual(center.items.count, 3)
+        XCTAssertEqual(center.items.filter { $0.interruptedRunDirectory != nil }.count, 1,
+                       "Remove Partial Output is offered once, on the discovery row")
+        XCTAssertTrue(center.items.filter { $0.detail == PersistedOperationRecord.stoppedByCrashWords }
+            .allSatisfy { $0.interruptedRunDirectory == nil }, "Neither crash row takes another run's folder")
+    }
+
+    func testARestoreTellsTheRowActionsWhichRowsCameBack() async throws {
+        do {
+            let (center, restore) = SavedOperationsFixture.launch(lease: lease)
+            await restore.restore(projectURL: projectA, routeContext: route(projectA))
+            let id = center.begin(title: "Trim reads", detail: "Starting", operationType: .workflow,
+                                  cliCommand: "lungfish-cli fastq trim x", routeContext: route(projectA)).rowID
+            _ = center.fail(id: id, detail: "Trim failed", errorMessage: "bad quality encoding", errorDetail: "stderr")
+            restore.recorder.flushSynchronously()
+        }
+        let (center, restore) = SavedOperationsFixture.launch(lease: lease)
+        await restore.restoreThenDiscover(projectURL: projectA, routeContext: route(projectA))
+        let item = try XCTUnwrap(center.items.first)
+
+        XCTAssertTrue(RestoredRowFacts.shared.recorder === restore.recorder, "The row actions ask the recorder that restored the rows")
+        XCTAssertEqual(RestoredRowFacts.shared.restoredIDs, [item.id], "and know which rows came back (H-ROWS W1)")
+        XCTAssertTrue(OperationRowAction.viewLog.isAvailable(for: item), "The row's saved log can be opened before it is read")
+        let report = try XCTUnwrap(item.failureReportURL)
+        try? FileManager.default.removeItem(at: report) // the Logs folder keeps 50 reports, and this one was pruned
+        RestoredRowFacts.shared.refresh(items: center.items) // as the panel does at a reload
+        await RestoredRowFacts.shared.waitForChecks()
+        XCTAssertFalse(OperationRowAction.revealFailureReport.isAvailable(for: item), "so Reveal Failure Report is not offered")
+    }
+
+    func testRemovePartialOutputOnARestoredFailedOrCancelledRowRemovesItsFolder() async throws {
+        let endings: [(URL, (OperationCenter, UUID) -> Void)] = [
+            (projectA, { center, id in center.cancel(id: id); _ = center.acknowledgeCancellation(id: id) }),
+            (projectB, { center, id in _ = center.fail(id: id, detail: "Classify failed", errorMessage: "exit 1", errorDetail: "stderr") }),
+        ]
+        for (project, end) in endings {
+            let run = try SavedOperationsFixture.makeRun(in: project)
+            do {
+                let (center, restore) = SavedOperationsFixture.launch(lease: lease)
+                await restore.restore(projectURL: project, routeContext: route(project))
+                end(center, SavedOperationsFixture.beginTrackedRow(center, restore, in: project, run: run))
+                restore.recorder.flushSynchronously()
+            }
+            let (center, restore) = SavedOperationsFixture.launch(lease: lease)
+            await restore.restoreThenDiscover(projectURL: project, routeContext: route(project))
+            XCTAssertEqual(center.items.count, 1, "One row for one run")
+            let item = try XCTUnwrap(center.items.first)
+            XCTAssertTrue(OperationRowAction.removePartialOutput.isAvailable(for: item), "A restored \(item.state) row offers it (H-ROWS)")
+
+            try InterruptedAnalysisRunDiscovery.removePartialOutput(itemID: item.id, center: center) // H-ROWS W2
+            restore.recorder.flushSynchronously()
+            XCTAssertFalse(FileManager.default.fileExists(atPath: run.path), "The \(item.state) row's partial output is removed")
+            XCTAssertEqual(center.items.count, 0, "and its row is cleared")
+            XCTAssertEqual(OperationHistoryTestFiles.names(project), [], "and forgotten")
+        }
+    }
+
+    // MARK: - Nothing written (UX review SF-2)
+
+    func testRestoreAndDiscoveryChangeNoByteOfTheProject() async throws {
+        await SavedOperationsFixture.saveFinishedRow(in: projectA, title: "Fetch SRR1", lease: lease)
+        _ = try await SavedOperationsFixture.saveRunCancelledByAQuit(in: projectA, lease: lease)
+        let before = OperationHistoryTestFiles.digest(projectA)
+
+        let (center, restore) = SavedOperationsFixture.launch(lease: lease)
+        await restore.restoreThenDiscover(projectURL: projectA, routeContext: route(projectA))
+        restore.recorder.flushSynchronously()
+
+        XCTAssertEqual(center.items.count, 2, "Both rows came back")
+        XCTAssertEqual(OperationHistoryTestFiles.digest(projectA), before, "An open changes no byte of the project")
+    }
+
+    func testAProjectWhoseLeaseIsNotHeldWritesNothingAcrossRunQuitAndClose() async throws {
+        lease.isHeld = false // a read-only open, or another process holds the project
+        let before = OperationHistoryTestFiles.digest(projectA)
+        let (center, restore) = SavedOperationsFixture.launch(lease: lease)
+        await restore.restoreThenDiscover(projectURL: projectA, routeContext: route(projectA))
+        let done = center.begin(title: "Fetch SRR1", detail: "Starting", operationType: .download,
+                                cliCommand: "lungfish-cli fetch x", routeContext: route(projectA)).rowID
+        _ = center.complete(id: done, detail: "Done")
+        OperationsPanelScope(projectURL: projectA).clearCompleted(in: center)
+        _ = SavedOperationsFixture.beginTrackedRow(center, restore, in: projectA, run: nil)
+        restore.flushForQuit()
+        restore.flushBeforeClose(projectRoot: projectA)
+        restore.unloadAfterClose(projectRoot: projectA)
+        restore.recorder.flushSynchronously()
+
+        XCTAssertEqual(OperationHistoryTestFiles.digest(projectA), before, "No byte changes and no file appears")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: projectA.appendingPathComponent(".lungfish").path),
+                       "No .lungfish folder is made")
     }
 }

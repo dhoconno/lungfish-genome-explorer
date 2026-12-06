@@ -116,4 +116,22 @@ final class QuitWithRunningOperationsTests: XCTestCase {
         XCTAssertNil(center.items.first?.finishedAt, "A crash records no finish time")
         XCTAssertEqual(center.items.first?.interruptedRunDirectory?.standardizedFileURL.path, run.standardizedFileURL.path)
     }
+
+    /// No test runs the app's launch, quit and close with a store attached, and a lease release is a switch in the
+    /// fixture, so the order of the saves is pinned in the source (H-RESTORE review SF2). A call moved below a lease
+    /// release would drop the history with no error.
+    func testTheQuitAndTheCloseSaveTheOperationsListBeforeAnyLeaseIsReleased() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(contentsOf: root.appendingPathComponent("Sources/LungfishApp/App/AppDelegate.swift"), encoding: .utf8)
+        func order(_ first: String, before second: String, in function: String) throws -> Bool {
+            let body = source[try XCTUnwrap(source.range(of: function), function).upperBound...]
+            return try XCTUnwrap(body.range(of: first), first).lowerBound < XCTUnwrap(body.range(of: second), second).lowerBound
+        }
+        XCTAssertTrue(try order("attachOperationsHistory()", before: "showMainWindowWithProject(", in: "func applicationDidFinishLaunching"),
+                      "attach before any open")
+        XCTAssertTrue(try order("cancelAllAndSaveOperationsForQuit()", before: "projectSession.closeProject()", in: "func applicationWillTerminate"),
+                      "the quit saves while each lease is held")
+        XCTAssertTrue(try order("saveOperations(beforeClosing:", before: "projectSession.closeProject()", in: "func windowWillClose"),
+                      "the close saves before its lease is released")
+    }
 }
