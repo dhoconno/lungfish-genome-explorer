@@ -72,16 +72,35 @@ extension AffectedResults {
     /// the bar reads written with `=`, since f7cfdf6c0 read only `:` there, or `region:`, `start:` or `end:` with a value it
     /// could not read. f7cfdf6c0 made each a name search with 0 rows.
     static func olderBuildsMisreadAnAnnotationsRule(_ text: String) -> Bool {
-        if text.contains(";") { return olderBuildsDroppedAClauseBesideAnother(text, key: { annotationBarKeys.contains($0) }) }
+        if text.contains(";") {
+            return olderBuildsDroppedAClauseBesideAnother(text, key: { annotationBarKeys.contains($0) })
+                || text.split(separator: ";").contains { olderBuildsMisreadAnAnnotationsClause(String($0)) }
+        }
         return text.split(whereSeparator: \.isWhitespace).contains { word in
             let token = String(word)
-            if let clause = barClause(token), let key = clause.key, clause.op == "=", annotationBarKeys.contains(key.lowercased()) {
+            // `=` or `!=` on a key the bar reads (review ANNBAR SF2).
+            if let clause = barClause(token), let key = clause.key, clause.op == "=" || clause.op == "!=",
+               annotationBarKeys.contains(key.lowercased()) {
                 return true
             }
             guard let colon = token.firstIndex(of: ":") else { return false }
             let key = token[..<colon].lowercased()
+            // `chromosome:`, `text:`, `name:` or `id:` with any value, which f7cfdf6c0 made a name search (review ANNBAR SF2).
+            if ["chromosome", "text", "name", "id"].contains(key) { return true }
             return ["region", "start", "end"].contains(key) && !olderBuildsReadAValue(key: key, String(token[token.index(after: colon)...]))
         }
+    }
+
+    /// Whether f7cfdf6c0's `;` route misread one Annotations clause: any operator on a key it reads that this version refuses
+    /// (anything but `=`, and `~` on text, name or id), which it applied as `=` (f7cfdf6c0 `+Filtering.swift:1401-1432`), or
+    /// `key:value` on such a key, which it made a name search with 0 rows (review ANNBAR SF2, BIOQ7 item 6).
+    static func olderBuildsMisreadAnAnnotationsClause(_ raw: String) -> Bool {
+        guard let clause = barClause(raw) else { return false }
+        if let key = clause.key?.lowercased(), annotationBarKeys.contains(key) {
+            return clause.op != "=" && !(clause.op == "~" && ["text", "name", "id"].contains(key))
+        }
+        guard clause.key == nil, let colon = clause.value.firstIndex(of: ":") else { return false }
+        return annotationBarKeys.contains(clause.value[..<colon].trimmingCharacters(in: .whitespaces).lowercased())
     }
 
     /// Whether a `;` text holds a region, start or end clause whose value f7cfdf6c0 could not read and so dropped, beside
