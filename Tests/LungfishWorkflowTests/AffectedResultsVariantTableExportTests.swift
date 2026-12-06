@@ -119,6 +119,15 @@ final class AffectedResultsVariantTableExportTests: XCTestCase {
         XCTAssertEqual(row.whatToDo, "Export the table again with this version.")
     }
 
+    /// Review ANNBAR ruling R1. With no `;`, f7cfdf6c0's Variants bar had no region arm, so `region=chr1` became an INFO
+    /// filter on a key `region` that no variant holds: 0 rows, no words (f7cfdf6c0 `+Filtering.swift:1700-1724`,
+    /// `VariantDatabase+Query.swift:199-211`). aa9885bac reads it as the whole chromosome. A region clause alone after a
+    /// `;` was dropped, so every row showed and the record is not this row's.
+    func testABareRegionWithNoSemicolonIsMisreadAndARegionClauseAloneIsNot() {
+        XCTAssertEqual(shown(export("region=chr1")), [rowID], "f7cfdf6c0 showed 0 rows for region=chr1 with no ;")
+        XCTAssertEqual(shown(export("region=chr1;")), [], "a region clause alone after a ; showed every row")
+    }
+
     /// The oracle table. Every misread text shows the row on an export of 17377, and no read-right text does.
     func testTheOracleTableOfF7cfdf6c0() {
         for (text, fixedBy) in misread {
