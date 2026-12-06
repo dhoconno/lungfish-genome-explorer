@@ -278,6 +278,44 @@ final class OperationResultNavigationTests: XCTestCase {
             "a routeless result whose project has no open window went to another project's window"
         )
     }
+
+    /// A saved Operations row travels with a copy of its project, and its result opens inside the copy (issue 37 item 6).
+    func testARestoredRowsResultsOpenInsideACopy() async throws {
+        let parent = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let original = parent.appendingPathComponent("Original.lungfish", isDirectory: true)
+        let copy = parent.appendingPathComponent("Copy.lungfish", isDirectory: true)
+        try FileManager.default.createDirectory(at: original, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: parent) }
+        func route(_ project: URL) -> OperationRouteContext {
+            OperationRouteContext(projectURL: project, windowStateScopeID: nil)
+        }
+
+        let first = OperationCenter()
+        first.failureReportStore = .temporaryForTesting()
+        let saver = OperationHistoryRecorder(center: first, store: .temporaryForTesting(), captureDelay: 3_600)
+        await saver.restoreSavedRows(for: original, routeContext: route(original))
+        let id = first.begin(
+            title: "Build reference", detail: "Starting", operationType: .download, cliCommand: nil, routeContext: route(original)
+        ).rowID
+        _ = first.complete(
+            id: id, detail: "Done", bundleURLs: [original.appendingPathComponent("Analyses/Result.lungfishref", isDirectory: true)]
+        )
+        saver.flushSynchronously()
+
+        try FileManager.default.copyItem(at: original, to: copy)
+        let result = copy.appendingPathComponent("Analyses/Result.lungfishref", isDirectory: true)
+        try FileManager.default.createDirectory(at: result, withIntermediateDirectories: true)
+
+        let center = OperationCenter()
+        center.failureReportStore = .temporaryForTesting()
+        let recorder = OperationHistoryRecorder(center: center, store: .temporaryForTesting(), captureDelay: 3_600)
+        await recorder.restoreSavedRows(for: copy, routeContext: route(copy))
+        let item = try XCTUnwrap(center.items.first, "the saved row travelled with the copy")
+        XCTAssertEqual(item.state, .completed)
+        XCTAssertFalse(item.bundleURLs.contains { $0.path.hasPrefix(original.standardizedFileURL.path) }, "no path leads to the original")
+        XCTAssertEqual(OperationResultNavigation.resultURL(for: item), result.standardizedFileURL, "the result is the copy's own")
+        XCTAssertTrue(OperationResultNavigation.canNavigate(to: item))
+    }
 }
 
 private extension NSView {

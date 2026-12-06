@@ -117,28 +117,38 @@ enum OperationRowAction: String, CaseIterable, RowCommand, Sendable {
         command(for: selector)
     }
 
+    /// The states whose row may hold the folder of a run that stopped (adopted from a run found on disk).
+    private static let statesThatKeepARunFolder: Set<OperationCenter.Item.State> = [.interrupted, .failed, .cancelled]
+
     /// Whether the command applies to the item right now.
+    ///
+    /// A restored row's disk-bound commands wait on ``RestoredRowFacts``, which checks the disk off the main actor
+    /// and caches the answer, so this never touches the disk. A row with no entry there behaves as a live row does.
     @MainActor
     func isAvailable(for item: OperationCenter.Item) -> Bool {
+        let restored = RestoredRowFacts.shared
         switch self {
         case .removePartialOutput, .revealInterruptedRun:
-            return item.state == .interrupted && item.interruptedRunDirectory != nil
+            return Self.statesThatKeepARunFolder.contains(item.state) && item.interruptedRunDirectory != nil
         case .revealOutputs:
-            return !item.outputURLs.isEmpty || !item.bundleURLs.isEmpty
+            return (!item.outputURLs.isEmpty || !item.bundleURLs.isEmpty) && restored.facts(for: item.id)?.outputsExist != false
         case .runAgain:
             return WorkflowOperationsWindowController.replaySourceBundleURL(for: item) != nil
+                && restored.facts(for: item.id)?.replaySourceExists != false
         case .copyCLICommand:
-            return item.cliCommand?.hasPrefix(CLICommandIdentity.executableName + " ") ?? false // V1-7: no Terminal runs other words
+            guard let command = item.cliCommand, command.hasPrefix(CLICommandIdentity.executableName + " ") else { return false } // V1-7
+            return OperationCommandGuard.isSafeToPaste(command) // SWIFT O1: no shell word hides behind the prefix
         case .copyLog, .viewLog, .revealLog:
-            return !item.logEntries.isEmpty
+            return !item.logEntries.isEmpty || restored.hasSavedLog(item.id)
         case .copyFailureReport, .openGitHubIssue:
             return item.state == .failed
         case .revealFailureReport:
-            return item.state == .failed && item.failureReportURL != nil
+            return item.state == .failed && item.failureReportURL != nil && restored.facts(for: item.id)?.reportExists != false
         case .cancel:
             return item.isCancellable
         case .clear:
-            return !item.isCancellable && !item.state.isActive
+            // Vote V1: an Interrupted row stays while its partial output is on disk, the test Remove Partial Output runs.
+            return !item.isCancellable && !item.state.isActive && !(item.state == .interrupted && item.interruptedRunDirectory != nil)
         }
     }
 

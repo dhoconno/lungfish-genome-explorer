@@ -25,14 +25,14 @@ final class OperationsPanelViewController: NSViewController, NSTableViewDataSour
     var pasteboard: NSPasteboard = .general
 
     private let scrollView = NSScrollView()
-    private let tableView = NSTableView()
+    let tableView = NSTableView()
     private let footerView = NSView()
     private let splitView = NSSplitView()
-    private let inspector = OperationsLogInspector(frame: .zero)
+    let inspector = OperationsLogInspector(frame: .zero)
     private var cancellables = Set<AnyCancellable>()
     private nonisolated(unsafe) var elapsedRefreshTimer: Timer?
 
-    private var items: [OperationCenter.Item] = []
+    var items: [OperationCenter.Item] = []
     var scope = OperationsPanelScope.allProjects
     private var drawerIsOpen = false
     private var drawerHeight: CGFloat = 349
@@ -105,6 +105,7 @@ final class OperationsPanelViewController: NSViewController, NSTableViewDataSour
         if !items.isEmpty { tableView.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false) }
         refreshInspector()
         updateElapsedRefreshTimer()
+        connectRestoredRowFacts()
 
         OperationCenter.shared.changes
             .receive(on: DispatchQueue.main)
@@ -178,7 +179,8 @@ final class OperationsPanelViewController: NSViewController, NSTableViewDataSour
         tableView.reloadData(forRowIndexes: IndexSet(integersIn: 0..<items.count), columnIndexes: IndexSet(integer: 0))
     }
 
-    private func refreshInspector() {
+    func refreshInspector() {
+        updateCommandNote(for: selectedItem)
         inspector.retainOperations(Set(items.map(\.id)))
         guard tableView.selectedRow >= 0, tableView.selectedRow < items.count else {
             inspector.display(nil)
@@ -254,6 +256,7 @@ final class OperationsPanelViewController: NSViewController, NSTableViewDataSour
             pendingRowReloadTask = nil
             pendingRowReloadIDs.removeAll()
             items = latestItems
+            RestoredRowFacts.shared.refresh(items: latestItems)
             reloadDataPreservingSelection(selectedIDs)
         }
 
@@ -320,7 +323,7 @@ final class OperationsPanelViewController: NSViewController, NSTableViewDataSour
         if tableView.selectedRow == row { refreshInspector() }
     }
 
-    private func reloadRows(for ids: Set<UUID>) {
+    func reloadRows(for ids: Set<UUID>) {
         guard items.count == tableView.numberOfRows else {
             reloadDataPreservingSelection(selectedOperationIDs())
             return
@@ -517,7 +520,7 @@ final class OperationsPanelViewController: NSViewController, NSTableViewDataSour
     /// An interrupted run's partial output is only ever deleted here, after
     /// the user confirms. Nothing removes it automatically.
     private func confirmRemovePartialOutput(for item: OperationCenter.Item) {
-        guard item.state == .interrupted, let directory = item.interruptedRunDirectory else { return }
+        guard OperationRowAction.removePartialOutput.isAvailable(for: item), let directory = item.interruptedRunDirectory else { return }
         let alert = NSAlert()
         alert.messageText = "Remove Partial Output?"
         alert.informativeText = Self.removePartialOutputMessage(for: item, directory: directory)
@@ -554,6 +557,7 @@ final class OperationsPanelViewController: NSViewController, NSTableViewDataSour
     /// accessibility custom actions.
     func perform(_ action: OperationRowAction, on item: OperationCenter.Item) {
         guard action.isAvailable(for: item) else { return }
+        if deferForSavedLog(action, on: item) { return }
         switch action {
         case .removePartialOutput:
             confirmRemovePartialOutput(for: item)
@@ -566,9 +570,7 @@ final class OperationsPanelViewController: NSViewController, NSTableViewDataSour
             guard let source = WorkflowOperationsWindowController.replaySourceBundleURL(for: item) else { return }
             WorkflowOperationsWindowController.showPreviousRun(at: source, routeContext: item.routeContext)
         case .copyCLICommand:
-            guard let cmd = item.cliCommand else { return }
-            pasteboard.clearContents()
-            pasteboard.setString(cmd, forType: .string)
+            copyCLICommand(for: item)
         case .copyLog:
             let logText = formatLogEntries(item.logEntries)
             pasteboard.clearContents()
@@ -647,12 +649,9 @@ final class OperationsPanelViewController: NSViewController, NSTableViewDataSour
         }.joined(separator: "\n")
     }
 
-    /// Builds a structured failure report containing CLI command, error message,
-    /// error detail, and full log — suitable for pasting into a bug report.
-    ///
-    /// Composition lives in ``OperationFailureReportStore`` beside the data it
-    /// reads, so the report the user copies is byte-identical to the one
-    /// already written to disk when the operation failed.
+    /// Builds the structured failure report (command, error, detail and log) for a bug report. It is composed in
+    /// ``OperationFailureReportStore`` from the row's own text, so it has the sections of the file written when the
+    /// operation failed. A restored row's report holds its saved, sanitized text, and the file may differ from it.
     private func buildFailureReport(for item: OperationCenter.Item) -> String {
         OperationFailureReportStore.buildFailureReport(for: item)
     }
@@ -870,7 +869,7 @@ final class OperationsPanelViewController: NSViewController, NSTableViewDataSour
                 return btn
             }()
 
-            removeButton.isHidden = item.state != .interrupted
+            removeButton.isHidden = !OperationRowAction.removePartialOutput.isAvailable(for: item)
             switch item.state {
             case .running, .waiting:
                 cancelButton.isHidden = !item.isCancellable
@@ -880,7 +879,7 @@ final class OperationsPanelViewController: NSViewController, NSTableViewDataSour
                 issueButton.isHidden = true
             case .failed:
                 cancelButton.isHidden = true
-                issueButton.isHidden = false
+                issueButton.isHidden = !removeButton.isHidden // Remove… takes the slot, and Issue stays in the menus
             case .completed, .cancelled, .interrupted:
                 cancelButton.isHidden = true
                 issueButton.isHidden = true

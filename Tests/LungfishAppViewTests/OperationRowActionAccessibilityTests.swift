@@ -484,6 +484,132 @@ extension OperationRowActionAccessibilityTests {
     }
 }
 
+// MARK: - Restored rows that need the panel's restored-row facts
+
+extension OperationRowActionAccessibilityTests {
+    private func completing() -> (OperationCenter, UUID) -> Void {
+        { center, id in _ = center.complete(id: id, detail: "Done") }
+    }
+
+    func testARestoredRowWithASavedLogOffersViewLog() async throws {
+        let project = try makeProject()
+        await saveRow(in: project, title: "Done row", finish: completing())
+        await saveRow(in: project, title: "Quit row", finish: nil)
+        let (recorder, items) = await relaunch(project)
+        defer {
+            recorder.unloadSavedRows(for: project)
+            RestoredRowFacts.shared.reset()
+        }
+        let done = try XCTUnwrap(items.first { $0.title == "Done row" })
+        let quit = try XCTUnwrap(items.first { $0.title == "Quit row" })
+        XCTAssertTrue(done.logEntries.isEmpty, "a saved log is read when a person asks for it")
+        RestoredRowFacts.shared.recorder = recorder
+        RestoredRowFacts.shared.noteRestored(items.map(\.id))
+        for action in [OperationRowAction.viewLog, .copyLog, .revealLog] {
+            XCTAssertTrue(action.isAvailable(for: done), "\(action) is on for a row with a saved log")
+            XCTAssertFalse(action.isAvailable(for: quit), "\(action) is off for a row saved with no log")
+        }
+    }
+
+    func testAFailedRowWhoseReportIsGoneHidesRevealFailureReport() async throws {
+        let project = try makeProject()
+        await saveRow(in: project, finish: { center, id in
+            _ = center.fail(id: id, detail: "Trim failed", errorMessage: "bad quality encoding", errorDetail: "stderr")
+        })
+        let (recorder, items) = await relaunch(project)
+        defer {
+            recorder.unloadSavedRows(for: project)
+            RestoredRowFacts.shared.reset()
+        }
+        let item = try XCTUnwrap(items.first)
+        let report = try XCTUnwrap(item.failureReportURL, "the record keeps the report's file name")
+        XCTAssertTrue(OperationRowAction.revealFailureReport.isAvailable(for: item), "no check has run, so the row offers it as before")
+        try? FileManager.default.removeItem(at: report) // the Logs folder keeps 50 reports, and this one was pruned
+        RestoredRowFacts.shared.noteRestored(items.map(\.id))
+        await RestoredRowFacts.shared.waitForChecks()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: report.path), "the report is not in this Mac's Logs folder")
+        XCTAssertFalse(OperationRowAction.revealFailureReport.isAvailable(for: item))
+        XCTAssertTrue(OperationRowAction.copyFailureReport.isAvailable(for: item), "the copy is built from the saved text")
+
+        try FileManager.default.createDirectory(at: report.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("report".utf8).write(to: report)
+        defer { try? FileManager.default.removeItem(at: report) }
+        RestoredRowFacts.shared.refresh()
+        await RestoredRowFacts.shared.waitForChecks()
+        XCTAssertTrue(OperationRowAction.revealFailureReport.isAvailable(for: item), "the next check turns it on again")
+    }
+
+    func testCopyCLICommandResolvesProjectPathsOnThisMac() async throws {
+        let project = try makeProject("Original")
+        let command = "lungfish-cli fastq trim \(project.path)/Inputs/reads.fq --output \(project.path)/Analyses/out.fq"
+        await saveRow(in: project, command: command, finish: completing())
+        let copy = project.deletingLastPathComponent().appendingPathComponent("Copy.lungfish", isDirectory: true)
+        try FileManager.default.copyItem(at: project, to: copy)
+        let (recorder, items) = await relaunch(copy)
+        defer { recorder.unloadSavedRows(for: copy) }
+        let item = try XCTUnwrap(items.first, "the saved row travelled with the copy")
+        XCTAssertEqual(item.cliCommand, "lungfish-cli fastq trim @/Inputs/reads.fq --output @/Analyses/out.fq")
+
+        let (controller, viewController, _) = try makePanel()
+        defer { controller.close() }
+        viewController.perform(.copyCLICommand, on: item)
+        let root = copy.standardizedFileURL.path
+        XCTAssertEqual(pasteboard.string(forType: .string), "lungfish-cli fastq trim \(root)/Inputs/reads.fq --output \(root)/Analyses/out.fq")
+        XCTAssertNil(OperationCommandGuard.replaceLine(for: item), "nothing is left to replace, so no line")
+    }
+
+    func testRowClearOnARestoredRowStaysGoneInANewCenter() async throws {
+        let project = try makeProject()
+        await saveRow(in: project, finish: completing())
+        let (recorder, items) = await relaunch(project)
+        defer { recorder.unloadSavedRows(for: project) }
+        let item = try XCTUnwrap(items.first)
+        let (controller, viewController, _) = try makePanel()
+        defer { controller.close() }
+        XCTAssertTrue(OperationRowAction.clear.isAvailable(for: item))
+        viewController.perform(.clear, on: item)
+        XCTAssertFalse(OperationCenter.shared.items.contains { $0.id == item.id }, "the row is gone from the list")
+        recorder.flushSynchronously()
+
+        let next = OperationCenter()
+        next.failureReportStore = .temporaryForTesting()
+        let relaunched = OperationHistoryRecorder(center: next, store: .temporaryForTesting(), captureDelay: 3_600)
+        let restored = await relaunched.restoreSavedRows(for: project, routeContext: route(project))
+        XCTAssertEqual(restored, [], "Clear forgot the row, so a new launch does not bring it back")
+        XCTAssertEqual(OperationHistoryTestFiles.names(project), [], "its files are deleted")
+    }
+
+    func testCopyFailureReportOnARestoredRowReturnsTheSavedContent() async throws {
+        let project = try makeProject()
+        await saveRow(in: project, finish: { center, id in
+            center.log(id: id, level: .error, message: "cannot read /Users/another-person/Desktop/reads.fq")
+            _ = center.fail(id: id, detail: "Trim failed", errorMessage: "bad quality encoding",
+                            errorDetail: "stderr from /Users/another-person/Desktop/reads.fq")
+        })
+        let (recorder, items) = await relaunch(project)
+        defer {
+            recorder.unloadSavedRows(for: project)
+            RestoredRowFacts.shared.reset()
+        }
+        let item = try XCTUnwrap(items.first)
+        XCTAssertTrue(item.logEntries.isEmpty, "the saved log is unread")
+        RestoredRowFacts.shared.recorder = recorder
+        RestoredRowFacts.shared.noteRestored(items.map(\.id))
+
+        let (controller, viewController, _) = try makePanel()
+        defer { controller.close() }
+        pasteboard.clearContents()
+        viewController.perform(.copyFailureReport, on: item)
+        await RestoredRowFacts.shared.savedLogAction?.value
+        let report = try XCTUnwrap(pasteboard.string(forType: .string), "the copy waited for the saved log")
+        XCTAssertTrue(report.hasPrefix("=== Lungfish Operation Failure Report ==="), report)
+        XCTAssertTrue(report.contains("Error: bad quality encoding"), report)
+        XCTAssertTrue(report.contains("stderr from <external>/reads.fq"), report)
+        XCTAssertTrue(report.contains("[ERROR] cannot read <external>/reads.fq"), "the saved log lines are in the report")
+        XCTAssertFalse(report.contains("another-person"), "private details stay out of the copy")
+    }
+}
+
 private extension Array {
     subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }
