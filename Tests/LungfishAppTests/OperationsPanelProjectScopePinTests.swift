@@ -62,40 +62,49 @@ final class OperationsPanelProjectScopePinTests: XCTestCase {
         XCTAssertEqual(panelOfNoProject.count, shared.items.count, "The panel with no project lists every row")
     }
 
-    /// GH37-TRIM-PIN, moved by GH37-TRIM-PER-PROJECT. The trim keeps every
-    /// running row and each project's 20 newest finished rows
-    /// (`OperationCenter+TrimPolicy.swift`). Starting a 21st row drops nothing;
-    /// finishing it drops the oldest finished row with no row, log line or
-    /// words. The only trace is the panel's `.removed(ids:)` change at that
-    /// completion, which deletes its row, so no stale row is left.
-    func testTwentyFirstFinishedItemDropsTheOldestWithNoTrace() {
+    /// GH37-TRIM-PIN, flipped by issue 37's saved history (plan H10). A
+    /// project's rows are saved and stay until a person clears them, so 21
+    /// finished rows of one project are all kept. Rows of no project are never
+    /// saved and keep the cap of 20 (`OperationCenter+TrimPolicy.swift`).
+    /// Starting a 21st such row drops nothing, and finishing it drops the
+    /// oldest one with no row, log line or words. The only trace is the
+    /// panel's `.removed(ids:)` change at that completion.
+    func testTwentyOneFinishedProjectRowsStayAndRowsOfNoProjectKeepTwenty() {
         let center = OperationCenter()
         let box = ChangeBox()
         let token = center.changes.sink { box.changes.append($0) }
         defer { token.cancel() }
         let start = Date(timeIntervalSince1970: 1_800_000_000)
-        var ids: [UUID] = []
-        for index in 0..<20 {
+        let route = OperationRouteContext(
+            projectURL: URL(fileURLWithPath: "/tmp/gh37-pin/A.lungfish"), windowStateScopeID: nil)
+        func finish(_ index: Int, route: OperationRouteContext?) -> UUID {
             let id = center.begin(title: "GH37 trim \(index)", detail: "", operationType: .download,
-                                  startedAt: start, cliCommand: nil).rowID
+                                  startedAt: start, cliCommand: nil, routeContext: route).rowID
             center.complete(id: id, detail: "done", finishedAt: start.addingTimeInterval(Double(index + 1)))
-            ids.append(id)
+            return id
         }
-        XCTAssertEqual(center.items.count, 20)
+        let projectIDs = (0..<21).map { finish($0, route: route) }
+        XCTAssertEqual(Set(center.items.map(\.id)), Set(projectIDs), "21 finished rows of a project are all kept")
+        XCTAssertFalse(box.changes.contains {
+            if case .removed = $0 { return true } else { return false }
+        }, "No project row is trimmed")
+
+        let ids = (0..<20).map { finish(100 + $0, route: nil) }
+        XCTAssertEqual(center.items.count, 41)
         let logCounts = Dictionary(uniqueKeysWithValues: center.items.map { ($0.id, $0.logEntryCount) })
         box.changes.removeAll()
 
-        let newest = center.begin(title: "GH37 trim 20", detail: "", operationType: .download,
+        let newest = center.begin(title: "GH37 trim 120", detail: "", operationType: .download,
                                   startedAt: start, cliCommand: nil).rowID
-        XCTAssertEqual(center.items.count, 21, "A running row pushes no finished row out")
+        XCTAssertEqual(center.items.count, 42, "A running row pushes no finished row out")
         XCTAssertTrue(box.changes.allSatisfy {
             if case .removed = $0 { return false } else { return true }
-        }, "Starting the 21st row removes nothing")
-        center.complete(id: newest, detail: "done", finishedAt: start.addingTimeInterval(21))
+        }, "Starting the 21st row of no project removes nothing")
+        center.complete(id: newest, detail: "done", finishedAt: start.addingTimeInterval(121))
 
-        XCTAssertEqual(center.items.count, 20)
-        XCTAssertEqual(Set(center.items.map(\.id)), Set(ids.dropFirst() + [newest]),
-                       "The oldest finished row is gone and no row replaces it")
+        XCTAssertEqual(center.items.count, 41)
+        XCTAssertEqual(Set(center.items.map(\.id)), Set(projectIDs + ids.dropFirst() + [newest]),
+                       "The oldest row of no project is gone, no row replaces it, and every project row stays")
         for item in center.items where item.id != newest {
             XCTAssertEqual(item.logEntryCount, logCounts[item.id], "No kept row gains a log line")
         }
