@@ -99,7 +99,7 @@ final class ProvenanceInspectorPrimerSchemeAffectedTests: XCTestCase {
         XCTAssertNil(kind(edited, try record(edited)), "a manifest above the recount is not the line-end fault")
         let old = try scheme("old", bed: threePrimers("\r"), workflow: importNames[0], recorded: 1)
         XCTAssertNil(kind(old, nil), "no record")
-        XCTAssertEqual(shown(old, try record(old, app: "Lungfish 2026.11.25 (17400)")), [], "a build after the last affected one")
+        XCTAssertEqual(shown(old, try record(old, app: "Lungfish 2026.11.26 (17400)")), [], "a build after the last affected one")
         XCTAssertEqual(shown(old, try record(old, app: "Lungfish dev")), [], "a build with no number")
         let item = ProvenanceInspectableItem(url: old, sidebarType: .referenceBundle, contentMode: .genomics, displayName: "scheme")
         XCTAssertNil(ProvenanceInspectorViewModel.affectedResultKind(for: item, envelope: try record(old)), "another sidebar type")

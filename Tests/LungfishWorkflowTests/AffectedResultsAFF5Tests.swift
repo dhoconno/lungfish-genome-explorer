@@ -124,7 +124,7 @@ final class AffectedResultsAFF5Tests: XCTestCase {
         let gff3 = try bundle("gff3", tracks: [(source: "/data/genes.gff3", stored: crlfStrand)])
         XCTAssertFalse(shown(gff3Import(), in: gff3).contains(rowID), "a GFF3 track is no BED track")
         let crlf = try bundle("crlf", tracks: [(source: "/data/sites.bed", stored: crlfStrand)])
-        for app in ["Lungfish 2026.11.25 (17400)", "Lungfish 2026.11.23 (dev)"] {
+        for app in ["Lungfish 2026.11.26 (17400)", "Lungfish 2026.11.23 (dev)"] {
             XCTAssertFalse(shown(gff3Import(app: app), in: crlf).contains(rowID), app)
         }
         XCTAssertEqual(AffectedResults.rows(for: gff3Import(), kind: .annotationTrackImport).map(\.backlogID).contains(rowID), false,
@@ -206,7 +206,7 @@ final class AffectedResultsAFF5Tests: XCTestCase {
 
     func testAFixedBuildTheCommandLineOrNoImportShowsNoMetadataRow() {
         var record = gff3Import()
-        record.steps = [metadataImport(app: "Lungfish 2026.11.25 (17400)")]
+        record.steps = [metadataImport(app: "Lungfish 2026.11.26 (17400)")]
         XCTAssertFalse(shown(record, in: root).contains(metadataRowID), "a step joined by a build with the fix")
         record.steps = [metadataImport(app: "Lungfish 2026.11.23 (dev)")]
         XCTAssertFalse(shown(record, in: root).contains(metadataRowID), "a step with no build number")
@@ -292,7 +292,7 @@ final class AffectedResultsAFF5Tests: XCTestCase {
         XCTAssertFalse(shown(gff3Import(), in: none).contains(staleCountRowID), "no stored count")
         let built = try variantBundle("built-from-gz", stored: 0, rows: 8)
         XCTAssertFalse(shown(gff3Import(), in: built).contains(staleCountRowID), "a count below the rows is no delete")
-        XCTAssertFalse(shown(gff3Import(app: "Lungfish 2026.11.25 (17400)"), in: nine).contains(staleCountRowID), "a fixed build")
+        XCTAssertFalse(shown(gff3Import(app: "Lungfish 2026.11.26 (17400)"), in: nine).contains(staleCountRowID), "a fixed build")
     }
 
     // MARK: - VCF-GZ-BUNDLE-CREATE-ZERO-COUNT (ruling VCFGZ Q5)
@@ -356,7 +356,7 @@ final class AffectedResultsAFF5Tests: XCTestCase {
         let deleted = AffectedResults.narrowerKinds(of: cliDelete(), beside: stale, recordFolder: vdcnt)
         XCTAssertTrue(deleted.contains(stale), "the VDCNT bundle")
         XCTAssertFalse(deleted.contains(zero), "the VDCNT bundle shows only its own sentence")
-        let later = bundleCreate(app: "Lungfish 2026.11.25 (17400)")
+        let later = bundleCreate(app: "Lungfish 2026.11.26 (17400)")
         XCTAssertEqual(AffectedResults.rows(for: later, kind: zero, recordFolder: gz).map(\.backlogID), [], "a build with the fix")
     }
 }
