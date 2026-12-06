@@ -44,13 +44,18 @@ final class AffectedResultsAnnotationTableExportTests: XCTestCase {
     private let misread = [
         "type=gene; region=chr1", "type=gene; region=chr1:1,000-2,000", "chr=chr1; start=1,000", "chr=NC_045512",
         "region=NC_045512:1-100", "type=gene", "text=geneX", "region:chr1", "start:1,000",
+        // Review ANNBAR SF2: f7cfdf6c0's `;` arm applied `!=` as `=` (the opposite set) and made `key:value` a name search,
+        // and with no `;` it read `!=`, `chromosome:`, `text:`, `name:` and `id:` as name searches with 0 rows.
+        "type!=gene; chr=NC_045512", "type!=gene;", "chr:NC_1; type=gene", "chromosome:NC_1", "text:geneX", "type!=gene",
+        // BIOQ7 item 6: f7cfdf6c0's `;` arm applied every operator on a key it reads as `=`, so `end>2000` set end=2000.
+        "end>2000; chr=NC_1", "type~gene; chr=NC_1",
     ]
 
     /// BIOQ6 item 8: texts not this row's. A dropped rule alone showed every row (S2, words and no row), and the rest
-    /// f7cfdf6c0 read as written.
+    /// f7cfdf6c0 read as written. f7cfdf6c0 read `~` on text as a name search, as this version does (review ANNBAR SF2).
     private let notThisRow = [
         "region=chr1;", "region=chr1:1,000-2,000;", "type=gene; region=NC_045512:1-100", "chr:NC_045512", "geneX",
-        "type:gene", "region:NC_045512:100-900",
+        "type:gene", "region:NC_045512:100-900", "text~geneX; type=gene",
     ]
 
     func testTheRowNamesItsKindBuildsFixAndWords() throws {
