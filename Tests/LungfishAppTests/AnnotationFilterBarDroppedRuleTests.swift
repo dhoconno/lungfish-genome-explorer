@@ -60,6 +60,38 @@ final class AnnotationFilterBarDroppedRuleTests: XCTestCase {
         }
     }
 
+    // MARK: - A spaced rule with no semicolon
+
+    /// Fix ANNBAR3 ruling 2 (ANNOTATION-BAR-SPACED-RULE). With no `;` the bar split at white space before it read a rule, so
+    /// `type = gene`, `text ~ geneX` or `chr = NC_045512` searched names for the literal text, 0 rows with no words, and
+    /// `type= gene` set an empty type and searched names for "gene". A spaced rule on a key the bar reads now reads as the
+    /// Variants bar reads one, and applies or says "Rule not applied".
+    func testASpacedRuleWithNoSemicolonIsReadAsTheRule() {
+        for text in ["type = gene", "type= gene", "type =gene", "type : gene", "type: gene", "type :gene"] {
+            let (query, line) = parsedWithSummary(text)
+            XCTAssertEqual(query.typeFilter, ["gene"], text)
+            XCTAssertEqual(query.nameFilter, "", "\(text) must not become a name search")
+            XCTAssertFalse(line.contains("Rule not applied"), "\(text) applies, found \"\(line)\"")
+        }
+        XCTAssertEqual(parsed("text ~ geneX").nameFilter, "geneX")
+        XCTAssertEqual(parsed("chr = NC_045512").chromosome, "NC_045512")
+        XCTAssertEqual(parsed("chr = NC_045512").nameFilter, "")
+        let both = parsed("chr = NC_045512 type = gene")
+        XCTAssertEqual(both.chromosome, "NC_045512")
+        XCTAssertEqual(both.typeFilter, ["gene"])
+        XCTAssertEqual(both.nameFilter, "")
+        for (text, clause) in [("chr != NC_045512", "chr!=NC_045512"), ("start > 100", "start>100")] {
+            let (query, line) = parsedWithSummary(text)
+            XCTAssertNil(query.chromosome, text)
+            XCTAssertNil(query.start, text)
+            XCTAssertEqual(query.nameFilter, "", "\(text) must not become a name search")
+            XCTAssertTrue(line.contains("Rule not applied (\(clause). Write "), "\(text) must say why, found \"\(line)\"")
+        }
+        // Words that are no key of this bar keep their name search, as before.
+        XCTAssertEqual(parsed("my gene = x").nameFilter, "my gene = x")
+        XCTAssertEqual(parsed("geneX").nameFilter, "geneX")
+    }
+
     // MARK: - The Annotations matrix
 
     /// Every key `parseAnnotationFilterText` reads, with `=`, `:` and `!=`, alone, before `; type=gene` and after
