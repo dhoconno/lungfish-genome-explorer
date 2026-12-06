@@ -433,6 +433,48 @@ extension OperationRowActionAccessibilityTests {
         }
     }
 
+    /// A shell reads one character at a time, but Swift joins a combining mark to the character before it. A quote,
+    /// `;`, `|`, `&` or backtick followed by U+0301 is one `Character`, which equals none of the guard's cases, while
+    /// the shell still sees the operator (H-ROWS-SWIFT B1, probes cluster-single and cluster-double).
+    func testAShellOperatorBehindACombiningMarkIsRefused() {
+        let refused = [
+            "lungfish-cli x ''\u{301}; echo hi ''\u{301}",
+            "lungfish-cli x \"\"\u{301}; echo hi \"\"\u{301}",
+            "lungfish-cli x ;\u{301} echo hi",
+            "lungfish-cli x |\u{301} sh",
+            "lungfish-cli x `\u{301}echo hi`",
+        ]
+        for command in refused {
+            XCTAssertFalse(OperationRowAction.copyCLICommand.isAvailable(for: plainItem(.completed, command: command)), command)
+        }
+        XCTAssertTrue(
+            OperationCommandGuard.isSafeToPaste("lungfish-cli import --name 'Caf\u{65}\u{301}' --note \"re\u{301}sume\u{301}\""),
+            "a combining mark inside a word or a quoted argument is no operator"
+        )
+    }
+
+    /// zsh runs the text of `${(e)...}` a second time and bash 4.4 and later runs `${v@P}`, so a `$` that is neither
+    /// escaped nor inside single quotes is refused (H-ROWS-SWIFT B2, probes eflag-double and eflag-single).
+    func testAnUnescapedDollarOutsideSingleQuotesIsRefused() {
+        let refused = [
+            "lungfish-cli x \"${(e):-\\$(echo hi)}\"",
+            "lungfish-cli x \"$HOME\"",
+            "lungfish-cli x $HOME",
+            "lungfish-cli x ${HOME}",
+        ]
+        for command in refused {
+            XCTAssertFalse(OperationRowAction.copyCLICommand.isAvailable(for: plainItem(.completed, command: command)), command)
+        }
+        let offered = [
+            "lungfish-cli x '${(e):-\\$(echo hi)}'",
+            "lungfish-cli x \\$HOME",
+            "lungfish-cli x \"\\$HOME\"",
+        ]
+        for command in offered {
+            XCTAssertTrue(OperationRowAction.copyCLICommand.isAvailable(for: plainItem(.completed, command: command)), command)
+        }
+    }
+
     func testAQuotedPipeInsideAnArgumentIsStillOffered() {
         let offered = [
             "lungfish-cli search --pattern 'a|b' --label \"x;y\" --note \"a & b\" --mark '<x>' --cmd '$(not run)'",
@@ -481,6 +523,26 @@ extension OperationRowActionAccessibilityTests {
         let insideRow = try XCTUnwrap(OperationCenter.shared.items.firstIndex { $0.id == inside.id })
         table.selectRowIndexes(IndexSet(integer: insideRow), byExtendingSelection: false)
         XCTAssertTrue(note.isHidden, "a command with project paths only shows no line")
+    }
+
+    /// The drawer asks for its line on every selection and on every update of the selected row, on the main actor. A
+    /// copy always holds `<external>` and `<redacted>`, since nothing on this Mac can resolve them, so the line is
+    /// decided from the stored text alone. Resolving the text instead reads the storage config from disk and stats
+    /// the files of a `<workspace>/` span (H-ROWS-SWIFT SF1).
+    func testTheDrawerLineIsDecidedFromTheStoredTextAlone() throws {
+        let project = try makeProject()
+        func line(_ command: String) -> String? {
+            var item = plainItem(.completed, command: command)
+            item.routeContext = route(project)
+            return OperationCommandGuard.replaceLine(for: item)
+        }
+        XCTAssertEqual(line("lungfish-cli fastq trim <external>/reads.fq --output @/Analyses/out.fq"), Self.replaceLine)
+        XCTAssertEqual(line("lungfish-cli import --key <redacted>"), Self.replaceLine)
+        XCTAssertNil(line("lungfish-cli fastq trim @/Inputs/a.fq --output @/Analyses/out.fq"), "project paths resolve, so nothing is left to replace")
+        XCTAssertNil(line("lungfish-cli fastq trim <workspace>/a.fq --in <bundle>/b.fq"), "the line is decided without resolving anything")
+        var refused = plainItem(.completed, command: "lungfish-cli x <external>/reads.fq; y")
+        refused.routeContext = route(project)
+        XCTAssertNil(OperationCommandGuard.replaceLine(for: refused), "a row that offers no copy shows no line")
     }
 }
 
@@ -607,6 +669,39 @@ extension OperationRowActionAccessibilityTests {
         XCTAssertTrue(report.contains("stderr from <external>/reads.fq"), report)
         XCTAssertTrue(report.contains("[ERROR] cannot read <external>/reads.fq"), "the saved log lines are in the report")
         XCTAssertFalse(report.contains("another-person"), "private details stay out of the copy")
+    }
+
+    /// The row's own Issue button is the visible way to file an issue. It goes through `perform` like the menus, so a
+    /// restored Failed row loads its saved log before the report and the issue are built (H-ROWS-UX SF1).
+    func testTheIssueButtonOnARestoredFailedRowLoadsTheSavedLogFirst() async throws {
+        let project = try makeProject()
+        await saveRow(in: project, finish: { center, id in
+            _ = center.fail(id: id, detail: "Trim failed", errorMessage: "bad quality encoding", errorDetail: "stderr")
+        })
+        let (recorder, items) = await relaunch(project)
+        var opened: [URL] = []
+        GitHubIssueOpener.openForTesting = { opened.append($0) }
+        defer {
+            GitHubIssueOpener.openForTesting = nil
+            recorder.unloadSavedRows(for: project)
+            RestoredRowFacts.shared.reset()
+        }
+        let item = try XCTUnwrap(items.first)
+        XCTAssertTrue(item.logEntries.isEmpty, "the saved log is unread")
+        RestoredRowFacts.shared.recorder = recorder
+        RestoredRowFacts.shared.noteRestored(items.map(\.id))
+
+        let (controller, _, table) = try makePanel()
+        defer { controller.close() }
+        let button = try XCTUnwrap(actionButton("operations-open-github-issue-button", for: item.id, in: table))
+        XCTAssertFalse(button.isHidden, "a Failed row with no run folder shows Issue")
+        XCTAssertTrue(recorder.hasUnreadSavedLog(id: item.id))
+        button.performClick(nil)
+        await RestoredRowFacts.shared.savedLogAction?.value
+        XCTAssertFalse(recorder.hasUnreadSavedLog(id: item.id), "the click loaded the saved log before it built the issue")
+        let loaded = try XCTUnwrap(OperationCenter.shared.items.first { $0.id == item.id })
+        XCTAssertFalse(loaded.logEntries.isEmpty, "the row holds the saved log lines")
+        XCTAssertEqual(opened.count, 1, "the issue opens once, after the log is loaded")
     }
 }
 

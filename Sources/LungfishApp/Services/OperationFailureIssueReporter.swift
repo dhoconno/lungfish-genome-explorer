@@ -206,7 +206,14 @@ enum OperationFailureIssueReporter {
 
 @MainActor
 enum GitHubIssueOpener {
+    /// Takes the URL in place of the browser. A unit test sets it so that none opens one.
+    static var openForTesting: ((URL) -> Void)?
+
     static func open(_ url: URL) {
+        if let openForTesting {
+            openForTesting(url)
+            return
+        }
         let uiTestConfiguration = AppUITestConfiguration.current
         if uiTestConfiguration.isEnabled {
             uiTestConfiguration.appendEvent("githubIssueOpened: \(url.absoluteString)")
