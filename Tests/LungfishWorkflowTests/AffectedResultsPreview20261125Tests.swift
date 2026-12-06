@@ -41,8 +41,8 @@ final class AffectedResultsPreview20261125Tests: XCTestCase {
         XCTAssertNil(AffectedResults.builds(ofVersion: "2026.11.26"), "newer than every published release")
     }
 
-    /// The release's own build holds the fix of every row. Both rows of the export (Variants and Annotations) show nothing
-    /// on a record of 18076, and so does every other row of the table, since none has a fault open in that build.
+    /// The release's own build holds the fix of both rows of the export (Variants and Annotations), which show nothing on a
+    /// record of 18076. Only the two rows of lane C-TOPO-AFF have a fault open in that build, since their fixes came after it.
     func testARecordOfPreview20261125ShowsNoRowWhoseFixIsInIt() {
         let variants = export("filter!=PASS", tab: "variants", app: "Lungfish 2026.11.25 (18076)")
         XCTAssertEqual(AffectedResults.builds(of: variants), 18076...18076)
@@ -50,7 +50,11 @@ final class AffectedResultsPreview20261125Tests: XCTestCase {
         let annotations = export("chr=NC_045512", tab: "annotations", app: "Lungfish 2026.11.25 (18076)")
         XCTAssertEqual(AffectedResults.builds(of: annotations), 18076...18076)
         XCTAssertEqual(shown(annotations), [], "2f92ac554 is build 18054")
-        XCTAssertEqual(AffectedResults.rows.filter { $0.mayHold(build: 18076) }.map(\.backlogID), [], "no fault is open in 18076")
+        XCTAssertEqual(
+            Set(AffectedResults.rows.filter { $0.mayHold(build: 18076) }.map(\.backlogID)),
+            ["GENBANK-EXPORT-GFF3-PARTIAL-AS-COMPLETE", "CIRCULAR-SPAN-AND-FLANKS-LINEAR-BOX"],
+            "only the faults fixed after 18076 (423642d75 and 0d594e5cc) are open in 18076"
+        )
     }
 
     /// A candidate packaged under 2026.11.25 before the fix is not the release, and lacks the fix.

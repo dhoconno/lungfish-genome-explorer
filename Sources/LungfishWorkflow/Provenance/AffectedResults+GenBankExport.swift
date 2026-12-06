@@ -35,8 +35,9 @@ extension AffectedResults {
             sentence: "If this GenBank file was made from a bundle whose annotations came from a GFF3 or GTF file, a CDS that "
                 + "is partial at one end was written as complete, and a CDS whose first whole codon starts at its second or "
                 + "third base was written without /codon_start, so it reads in the wrong frame.",
-            whatToDo: "Export the bundle to GenBank again with this version. If a CDS has several lines in the GFF3 file, "
-                + "import the GFF3 file again first.",
+            // Ruling 4's two sentences joined into one, as the table's rule asks (AffectedResultsTests.testTheTableIsWellFormed).
+            whatToDo: "Export the bundle to GenBank again with this version, after you import the GFF3 file again if a CDS has "
+                + "several lines in that file.",
             fixCommit: "423642d75"
         ),
     ]
