@@ -189,6 +189,18 @@ public enum ExtractionError: Error, LocalizedError {
     /// A flank was asked for on a one-strand feature whose parts go back along its strand, other than one crossing of
     /// the origin (EXTRACT-OUT-OF-ORDER-FLANKS-BOX).
     case outOfOrderFlanks
+    /// On a circular record, a one-strand feature of three or more ascending parts with no location text, which reach
+    /// the record's first and last bases, keeps no order of its parts across the origin (R-BIO item 2).
+    case originOrderNotStored(feature: String)
+
+    /// Why a feature of `originOrderNotStored` is refused, without the next step.
+    public static func originOrderNotStoredReason(feature: String) -> String {
+        "The feature \(feature) has parts at both ends of a circular sequence, and the order of its parts across the "
+            + "origin is not stored, so its bases cannot be read without a guess."
+    }
+    /// The next step of the origin-order refusal.
+    public static let originOrderNotStoredNextStep =
+        "Extract each part as its own region, or import the feature from a GenBank file whose location gives the order."
 
     /// Why a mixed-strand feature takes no flank, and what to do, which the app shows as two parts of one alert.
     public static let mixedStrandFlanksReason =
@@ -213,6 +225,8 @@ public enum ExtractionError: Error, LocalizedError {
             return Self.outOfOrderFlanksReason + " " + Self.mixedStrandFlanksNextStep
         case .noSingleSpan(let feature):
             return "The feature \(feature) has parts on both strands or out of order, so it has no single span."
+        case .originOrderNotStored(let feature):
+            return Self.originOrderNotStoredReason(feature: feature) + " " + Self.originOrderNotStoredNextStep
         }
     }
 }
@@ -376,6 +390,14 @@ public enum SequenceExtractor {
         let chromosome = annotation.chromosome ?? ""
         guard !annotation.intervals.isEmpty else { throw ExtractionError.emptyRegion }
         let circular = isCircular && chromosomeLength > 0
+        // Ascending parts with no location text at both ends of a circular record (R-BIO items 1 and 2).
+        if circular, let joined = try originJoinOfAscendingParts(annotation, length: chromosomeLength) {
+            return try extractAnnotation(
+                annotation: joined, flank5Prime: flank5Prime, flank3Prime: flank3Prime, reverseComplement: reverseComplement,
+                concatenateExons: concatenateExons, isCircular: isCircular, sequenceProvider: sequenceProvider,
+                chromosomeLength: chromosomeLength
+            )
+        }
 
         let genomicOrderIntervals = annotation.intervals.sorted { $0.start < $1.start }
         var spanStart = genomicOrderIntervals.first!.start
@@ -571,6 +593,30 @@ public enum SequenceExtractor {
     /// cannot carry each part's strand (NEW-BUNDLE-MIXED-STRAND-PARTS-ONE-STRAND).
     public static func partsLieOnBothStrands(_ annotation: SequenceAnnotation) -> Bool {
         Set(annotation.intervals.map { $0.strand ?? annotation.strand }).isSuperset(of: [.forward, .reverse])
+    }
+
+    /// R-BIO items 1 and 2 (CIRCULAR-SPAN-AND-FLANKS-LINEAR-BOX). A GFF3 or BED import keeps a feature across the origin
+    /// of a circular record as ascending parts with no location text, one at the record's first base and one at its last,
+    /// so the order of its parts is lost and they read as the box. Two parts of one strand have one reading across the
+    /// origin, the INSDC `join(high..len,1..low)`, which comes back as the feature with that location text, so every
+    /// reader of the reading order, the translation's too, takes it. Three or more are refused with words, since a guess
+    /// would give wrong bases. Nil for any other feature.
+    private static func originJoinOfAscendingParts(_ annotation: SequenceAnnotation, length: Int) throws -> SequenceAnnotation? {
+        let parts = annotation.intervals
+        let strands = Set(parts.map { $0.strand ?? annotation.strand })
+        guard parts.count > 1, strands.count == 1,
+              annotation.qualifier(SequenceAnnotation.rawGenBankLocationQualifierKey) == nil,
+              zip(parts, parts.dropFirst()).allSatisfy({ $0.start <= $1.start }),
+              parts[0].start == 0, parts.contains(where: { $0.end == length }) else { return nil }
+        guard parts.count == 2 else { throw ExtractionError.originOrderNotStored(feature: annotation.name) }
+        let (low, high) = (parts[0], parts[1])
+        guard low.end <= high.start, high.end == length else { return nil }
+        let location = "join(\(high.start + 1)..\(high.end),\(low.start + 1)..\(low.end))"
+        var joined = annotation
+        joined.intervals = [high, low]
+        joined.qualifiers[SequenceAnnotation.rawGenBankLocationQualifierKey] =
+            AnnotationQualifier(strands.first == .reverse ? "complement(\(location))" : location)
+        return joined
     }
 
     /// The span of a one-strand feature whose parts, in reading order, cross the origin once: from the start of its

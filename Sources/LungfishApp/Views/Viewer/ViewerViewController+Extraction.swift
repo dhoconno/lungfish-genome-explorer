@@ -258,8 +258,8 @@ extension SequenceViewerView {
     /// with a verb, as `FailureReport.failedStep` asks, such as "Copy the annotation as FASTA".
     private func presentExtractionFailure(step: String, error: any Error) {
         if let refusal = ExtractionRefusalReports.extractorRefusal(step: step, error: error) { return ViewerRefusalSeam.present(refusal, in: window) }
-        let readFailed: Bool
-        if case LungfishCore.ExtractionError.sequenceNotAvailable = error { readFailed = true } else { readFailed = false }
+        if case LungfishCore.ExtractionError.originOrderNotStored(let name) = error { return ViewerRefusalSeam.present(FailureReport(failedStep: step, whatHappened: LungfishCore.ExtractionError.originOrderNotStoredReason(feature: name), nextStep: LungfishCore.ExtractionError.originOrderNotStoredNextStep, underlying: error), in: window) }
+        let readFailed: Bool = { if case LungfishCore.ExtractionError.sequenceNotAvailable = error { return true } else { return false } }()
         ViewerRefusalSeam.present(
             FailureReport(
                 failedStep: step,

@@ -86,7 +86,7 @@ extension ExtractSequenceSubcommand {
     static func refusalWords(_ error: LungfishCore.ExtractionError) -> String? {
         switch error {
         case .noSingleSpan: return (error.errorDescription ?? "") + " Add --concatenate-exons to extract its parts."
-        case .mixedStrandFlanks, .outOfOrderFlanks: return error.errorDescription
+        case .mixedStrandFlanks, .outOfOrderFlanks, .originOrderNotStored: return error.errorDescription
         default: return nil
         }
     }

@@ -178,6 +178,27 @@ final class ExtractTopologyAppRoutesTests: XCTestCase {
         XCTAssertTrue(clipboard.hasPrefix(">geneA [\(Self.acrossTheOriginHeader), 1-based]"), clipboard)
     }
 
+    /// R-BIO items 1 and 2 on the app, for a feature as a GFF3 or BED import keeps it, ascending parts and no location
+    /// text: two parts at both ends of the circular record give the bases across the origin, and three are refused with
+    /// words that name the feature, never the box.
+    func testAscendingPartsAtBothEndsCrossTheOriginOrAreRefusedWithTheFeaturesName() throws {
+        let viewer = try makeViewer()
+        func gene(_ name: String, _ parts: [(Int, Int)]) -> SequenceAnnotation {
+            SequenceAnnotation(
+                type: .gene, name: name, chromosome: "topo",
+                intervals: parts.map { AnnotationInterval(start: $0.0, end: $0.1) }, strand: .forward
+            )
+        }
+        let (two, twoReports) = run(viewer) { $0.copyAnnotationAsFASTAImpl(gene("geneA", [(0, 10), (4989, 5000)])) }
+        XCTAssertEqual(bases(ofFASTA: two), Self.acrossTheOrigin)
+        XCTAssertEqual(twoReports.count, 0)
+
+        let (three, threeReports) = run(viewer) { $0.copyAnnotationAsFASTAImpl(gene("geneB", [(0, 10), (99, 200), (4989, 5000)])) }
+        XCTAssertEqual(three, "", "nothing is copied")
+        let words = threeReports.map(\.whatHappened).joined(separator: " | ")
+        XCTAssertTrue(words.contains("geneB") && words.contains("order of its parts across the origin is not stored"), words)
+    }
+
     /// An open GenBank file whose LOCUS line says circular, with no bundle, on the dialog.
     func testTheDialogOfAnOpenCircularSequenceGivesTheBasesAcrossTheOrigin() throws {
         let controller = ViewerViewController()
