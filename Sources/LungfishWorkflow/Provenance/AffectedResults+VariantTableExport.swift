@@ -35,7 +35,7 @@ extension AffectedResults {
                 + "chr=NC_045512 on its own, as no filter or as no rows, so the table may hold annotations from outside the "
                 + "region or none.",
             whatToDo: "Export the table again with this version.",
-            fixCommit: "aefe0376a"
+            fixCommit: "2f92ac554"
         ),
     ]
 
@@ -69,18 +69,21 @@ extension AffectedResults {
     /// Whether f7cfdf6c0's Annotations bar misread `text`, which this version reads or refuses with words (ruling BIOQ6
     /// items 5 to 8). (a) With a `;`: an unread region, start or end clause beside another non-empty clause it applied. A
     /// text whose only clauses are dropped ones showed every row, so it is not this row's. (b) With no `;`: a word on a key
-    /// the bar reads written with `=`, since f7cfdf6c0 read only `:` there, or `region:`, `start:` or `end:` with a value it
-    /// could not read. f7cfdf6c0 made each a name search with 0 rows.
+    /// the bar reads written with any operator, since f7cfdf6c0 read only `:` there, or `region:`, `start:` or `end:` with a
+    /// value it could not read. f7cfdf6c0 made each a name search with 0 rows. So it did with white space between a key and
+    /// its operator or value, which it cut into name words and this version reads as one rule (ANNOTATION-BAR-SPACED-RULE).
     static func olderBuildsMisreadAnAnnotationsRule(_ text: String) -> Bool {
         if text.contains(";") {
             return olderBuildsDroppedAClauseBesideAnother(text, key: { annotationBarKeys.contains($0) })
                 || text.split(separator: ";").contains { olderBuildsMisreadAnAnnotationsClause(String($0)) }
         }
-        return text.split(whereSeparator: \.isWhitespace).contains { word in
-            let token = String(word)
-            // `=` or `!=` on a key the bar reads (review ANNBAR SF2).
-            if let clause = barClause(token), let key = clause.key, clause.op == "=" || clause.op == "!=",
-               annotationBarKeys.contains(key.lowercased()) {
+        // This version cuts the text as its bar does (2f92ac554), so a spaced rule on a key it reads is one token.
+        let tokens = VariantSmartFilter.tokens(of: text, keys: annotationBarKeys, includeBarKeys: false)
+        if tokens.count < text.split(whereSeparator: \.isWhitespace).count { return true }
+        return tokens.contains { token in
+            // Any operator on a key the bar reads. f7cfdf6c0's no-`;` route read only `key:` and made every other form a
+            // name search with 0 rows (review ANNBAR SF2, review ANNBAR2 SF1).
+            if let clause = barClause(token), let key = clause.key, annotationBarKeys.contains(key.lowercased()) {
                 return true
             }
             guard let colon = token.firstIndex(of: ":") else { return false }
