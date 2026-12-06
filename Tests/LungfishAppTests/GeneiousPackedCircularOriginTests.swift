@@ -105,7 +105,8 @@ final class GeneiousPackedCircularOriginTests: XCTestCase {
         XCTAssertEqual(imported.recordTopology, "linear")
         XCTAssertEqual(imported.warnings, (1...5).map { index in
             Self.notMarkedCircularWords("f\(index)", "misc_feature", "pLin", end: 20 + index, leftOut: index)
-        } + ["2 more features end past the end of their sequence, and their bases past the end were left out too."])
+        } + ["For 2 more features that end past the end of their sequence, the bases past the end were left out too."],
+            "The import lists its warnings sorted, and the count sorts after the five it names.")
     }
 
     static func notMarkedCircularWords(_ name: String, _ type: String, _ sequence: String, end: Int, leftOut: Int) -> String {

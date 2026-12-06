@@ -7,8 +7,9 @@ struct GeneiousPackedSequenceExtractor {
         self.fileManager = fileManager
     }
 
-    /// Decodes the packed `fileData.N` sequences of each sequence list and, GENEIOUS-INLINE-SEQUENCES-REFUSED (ruling
-    /// R-GENEIOUS), the inline residues of each nucleotide sequence document (DefaultNucleotideSequence and
+    /// Decodes the packed `fileData.N` sequences of each sequence list, each with the circular flag of its
+    /// `nucleotideSequence/fields/isCircular` (GENEIOUS-PACKED-CIRCULAR-ORIGIN-FEATURE), and,
+    /// GENEIOUS-INLINE-SEQUENCES-REFUSED (ruling R-GENEIOUS), the inline residues of each nucleotide sequence document (DefaultNucleotideSequence and
     /// GenBankNucleotideSequence) with its circular flag and features. `inlineDocumentCounts` gets, keyed by the relative
     /// path of each Geneious XML file, the documents of each class that keep residues inline and are not decoded: the
     /// alignments, trees and any other kind, whose rows and tips never become sequences.
@@ -66,7 +67,8 @@ struct GeneiousPackedSequenceExtractor {
                         name: record.displayName,
                         sequence: sequence,
                         sidecarRelativePath: normalizedRelativePath(fileDataPath, xmlRelativePath: candidate.relativePath),
-                        annotations: annotations
+                        annotations: annotations,
+                        isCircular: record.isCircular
                     ))
                     decodedSidecars.insert(normalizedRelativePath(fileDataPath, xmlRelativePath: candidate.relativePath))
                 } catch {
@@ -702,6 +704,17 @@ private final class GeneiousPackedSequenceXMLParser: NSObject, XMLParserDelegate
         return fields ? elementStack.count == depth + 2 && directParentIs("fields") : elementStack.count == depth + 1
     }
 
+    /// GENEIOUS-PACKED-CIRCULAR-ORIGIN-FEATURE. Whether the element just started is a child of the `fields` of the packed
+    /// sequence being read. A sequence list writes each sequence as an inline document writes its root, with the circular
+    /// flag in its own `fields`, and only its residues, and maybe its features, go to a `fileData.N` file, whose header
+    /// holds no flag (the encoding, the packed length and the bases, `decodePackedNucleotideSequence`).
+    private func isPackedRecordField() -> Bool {
+        guard inSequenceListDocument, inlineRecordDepth == nil, currentRecord != nil, elementStack.count >= 3 else {
+            return false
+        }
+        return directParentIs("fields") && elementStack[elementStack.count - 3] == "nucleotideSequence"
+    }
+
     func parser(
         _ parser: XMLParser,
         didStartElement elementName: String,
@@ -734,7 +747,7 @@ private final class GeneiousPackedSequenceXMLParser: NSObject, XMLParserDelegate
             beginCapture(.inlineResidues)
             return
         }
-        if elementName == "isCircular", isInlineRecordChild(fields: true) {
+        if elementName == "isCircular", isInlineRecordChild(fields: true) || isPackedRecordField() {
             beginCapture(.circularFlag)
             return
         }

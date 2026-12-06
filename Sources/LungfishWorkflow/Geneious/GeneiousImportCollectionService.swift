@@ -186,7 +186,8 @@ public struct GeneiousImportCollectionService: Sendable {
                     sequenceSet,
                     sequenceNames: sequenceNames,
                     preferredName: preferredName,
-                    outputDirectory: annotationRoot
+                    outputDirectory: annotationRoot,
+                    warnings: &warnings
                 ) {
                     _ = try await annotationImporter(gffURL, result.bundleURL)
                 }
@@ -470,22 +471,27 @@ public struct GeneiousImportCollectionService: Sendable {
         _ sequenceSet: GeneiousDecodedSequenceSet,
         sequenceNames: [String],
         preferredName: String,
-        outputDirectory: URL
+        outputDirectory: URL,
+        warnings: inout [String]
     ) throws -> URL? {
         var lines = ["##gff-version 3"]
         var featureIndex = 1
+        var featuresPastTheEnd: [FeaturePastTheEnd] = []
 
         for (record, sequenceName) in zip(sequenceSet.records, sequenceNames) {
-            // `String.count` walks the whole sequence, so read it once per record, and only where a cut can apply.
-            let cutLength = record.isCircular == true ? record.sequence.count : 0
+            // The residues are ASCII, so `utf8.count` is the number of bases, read once per record and without the walk
+            // of the whole sequence that `String.count` makes.
+            let length = record.sequence.utf8.count
+            let isCircular = record.isCircular == true
             for annotation in record.annotations where !annotation.intervals.isEmpty {
                 let annotationID = "geneious-\(featureIndex)"
                 let featureType = Self.gff3FeatureType(annotation.type)
-                let parts = Self.intervalsOnTheSequence(
-                    annotation.intervals,
-                    length: cutLength,
-                    isCircular: record.isCircular == true
-                )
+                let parts = Self.intervalsOnTheSequence(annotation.intervals, length: length, isCircular: isCircular)
+                if let cut = Self.featurePastTheEnd(
+                    annotation, parts: parts, sequence: sequenceName, length: length, isCircular: isCircular
+                ) {
+                    featuresPastTheEnd.append(cut)
+                }
                 for (partIndex, interval) in parts.enumerated() {
                     let start = min(interval.minimumIndex, interval.maximumIndex) + 1
                     let end = max(interval.minimumIndex, interval.maximumIndex) + 1
@@ -528,6 +534,8 @@ public struct GeneiousImportCollectionService: Sendable {
             }
         }
 
+        // GENEIOUS-PACKED-CIRCULAR-ORIGIN-FEATURE: the bundle cuts a feature past the last base, so the import says so.
+        warnings.append(contentsOf: Self.featuresPastTheEndMessages(featuresPastTheEnd))
         guard lines.count > 1 else { return nil }
         let gffURL = try uniqueFileURL(
             baseName: "\(preferredName.isEmpty ? "Geneious Sequences" : preferredName) annotations",
@@ -682,33 +690,6 @@ public struct GeneiousImportCollectionService: Sendable {
         return "\(counted.list) in \(documentPath) \(was) not imported because the file stores \(them) inline, a layout "
             + "Lungfish cannot read yet. Export \(them) from Geneious in another format, \(formatForEachKind), and "
             + "import that file."
-    }
-
-    /// GENEIOUS-INLINE-SEQUENCES-REFUSED (BIO, ruling R-GENEIOUS item 4). Geneious writes a feature across the origin of
-    /// a circular sequence as one interval whose end passes the sequence's last base, as GFF3 does, and the bundle clips
-    /// each feature to its sequence. So on a circular sequence such an interval is cut at the origin into the part up to
-    /// the last base and the part from the first, and one wholly past the end is moved back by the length. Every other
-    /// interval, and every interval of a linear sequence, is kept as written.
-    static func intervalsOnTheSequence(
-        _ intervals: [GeneiousDecodedAnnotationInterval],
-        length: Int,
-        isCircular: Bool
-    ) -> [GeneiousDecodedAnnotationInterval] {
-        guard isCircular, length > 0 else { return intervals }
-        return intervals.flatMap { interval -> [GeneiousDecodedAnnotationInterval] in
-            let low = min(interval.minimumIndex, interval.maximumIndex)
-            let high = max(interval.minimumIndex, interval.maximumIndex)
-            guard high >= length, high - low < length, low < 2 * length else { return [interval] }
-            if low >= length {
-                return [GeneiousDecodedAnnotationInterval(
-                    minimumIndex: low - length, maximumIndex: high - length, direction: interval.direction
-                )]
-            }
-            return [
-                GeneiousDecodedAnnotationInterval(minimumIndex: low, maximumIndex: length - 1, direction: interval.direction),
-                GeneiousDecodedAnnotationInterval(minimumIndex: 0, maximumIndex: high - length, direction: interval.direction),
-            ]
-        }
     }
 
     private func warning(forPreservedItem item: GeneiousImportItem) -> String {
