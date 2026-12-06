@@ -62,14 +62,23 @@ struct OperationsPanelScope: Equatable {
     /// Whether the panel lists a finished row, one Clear Completed would clear.
     @MainActor
     func hasFinishedRow(in center: OperationCenter = .shared) -> Bool {
-        center.items.contains { $0.state.hasEnded && shows($0) }
+        center.items.contains(where: clearsOnClearCompleted)
     }
 
     /// Clears the finished rows the panel lists, finished rows of no project among them, and no other project's row.
+    /// The panel of every row clears only rows of no project, so it changes no project's saved list (SWIFT O4). Each
+    /// row goes through `clearItem`, which forgets a saved row (vote V2), and an Interrupted row whose partial output
+    /// is still on disk stays (vote V1).
     @MainActor
     func clearCompleted(in center: OperationCenter = .shared) {
-        guard projectURL != nil else { return center.clearCompleted() }
-        for item in center.items where item.state.hasEnded && shows(item) { center.clearItem(id: item.id) }
+        for item in center.items where clearsOnClearCompleted(item) { center.clearItem(id: item.id) }
+    }
+
+    /// Whether Clear Completed in this panel clears `item`.
+    @MainActor
+    func clearsOnClearCompleted(_ item: OperationCenter.Item) -> Bool {
+        guard item.state.hasEnded, !InterruptedAnalysisRunDiscovery.keepsPartialOutput(item) else { return false }
+        return projectURL == nil ? item.routeContext?.projectURL == nil : shows(item)
     }
 }
 

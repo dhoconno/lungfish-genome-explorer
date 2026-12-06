@@ -180,6 +180,7 @@ public class AppDelegate: NSObject, NSApplicationDelegate,
         // Bring managed tools and databases in line with the bundled manifest, a no-op when this machine matches it.
         scheduleDependencyReconciliation()
         startLaunchMonitors()
+        attachOperationsHistory()
 
         // Clean up stale temp files from previous sessions, and sweep scratch whose creator is gone
         cleanUpTemporaryFiles(retentionHours: AppSettings.shared.tempFileRetentionHours, atLaunch: true)
@@ -828,15 +829,13 @@ public class AppDelegate: NSObject, NSApplicationDelegate,
         storageCoordinators.forEach { $0.invalidate() }
         projectStorageBindingGenerations.removeAll()
 
-        // Ensure app-managed imports/workflows and any native tool descendants
-        // are stopped before AppKit tears down the process. By the time
-        // applicationWillTerminate runs, applicationShouldTerminate's
-        // running-operations sheet has already been confirmed and
-        // OperationCenter.cancelAll() already called once, so this is
-        // normally a fast no-op backstop; terminateAll terminates
-        // every registered root concurrently rather than serially, so N
-        // stragglers still cost about one grace period total, not N.
-        OperationCenter.shared.cancelAll()
+        // Ensure app-managed imports/workflows and any native tool descendants are stopped before AppKit tears down
+        // the process. By now applicationShouldTerminate's running-operations sheet has been confirmed and
+        // OperationCenter.cancelAll() called once, so the cancel is normally a fast no-op backstop. Each project's
+        // Operations rows are then saved while its lease is still held (AppDelegate+OperationsHistory.swift).
+        // terminateAll terminates every registered root concurrently rather than serially, so N stragglers still
+        // cost about one grace period total, not N.
+        cancelAllAndSaveOperationsForQuit()
         NativeProcessRegistry.shared.terminateAll(gracePeriod: 0.5)
 
         // Save application state
@@ -2151,6 +2150,7 @@ public class AppDelegate: NSObject, NSApplicationDelegate,
         guard !isTerminating else { return }
 
         let affectedProjectURLs = Set(closedControllers.compactMap { $0.projectSession.projectURL })
+        saveOperations(beforeClosing: closedControllers, sessionsOf: projectSessionRegistry.sessions(forProjectURL:))
         for controller in closedControllers {
             controller.mainSplitViewController?.invalidateDisplayRequest()
             controller.mainSplitViewController?.sidebarController?.closeProject()
@@ -2176,10 +2176,9 @@ public class AppDelegate: NSObject, NSApplicationDelegate,
         // only to the just-closed window.
         ProjectStore.flushDeferredCleanup()
         for projectURL in affectedProjectURLs {
-            if projectSessionRegistry
-                .sessions(forProjectURL: projectURL)
-                .isEmpty {
+            if projectSessionRegistry.sessions(forProjectURL: projectURL).isEmpty {
                 stopAutomaticProjectStorageCleanup(for: projectURL)
+                unloadOperations(afterClosing: projectURL)
             }
             refreshProjectWindowTitles(forProjectURL: projectURL)
         }

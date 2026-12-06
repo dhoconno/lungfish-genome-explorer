@@ -42,6 +42,8 @@ enum InterruptedAnalysisRunDiscovery {
 
     /// Scans the project and registers its interrupted runs.
     ///
+    /// - Parameter merge: Given the runs to list, returns those no restored row stands for
+    ///   (``ProjectOperationsRestore/runsLeftToList(_:projectURL:)``, which adopts each run a restored row saved).
     /// - Returns: IDs of the rows added (already-listed runs are skipped).
     @discardableResult
     static func registerInterruptedRuns(
@@ -51,7 +53,8 @@ enum InterruptedAnalysisRunDiscovery {
         processProbe: @escaping AnalysisRunRecord.ProcessProbe = AnalysisRunRecord.probeProcess,
         scratchProcessInspector: @escaping AnalysisRunScratch.ProcessInspector = {
             try OwnedProcessIdentity.inspect(processIdentifier: $0)
-        }
+        },
+        merge: ([OperationCenter.InterruptedAnalysisRun]) -> [OperationCenter.InterruptedAnalysisRun] = { $0 }
     ) async -> [UUID] {
         let candidates = await Task.detached(priority: .utility) {
             // A replace on an ExFAT drive that a crash interrupted can leave a
@@ -85,7 +88,7 @@ enum InterruptedAnalysisRunDiscovery {
 
         let ownPID = getpid()
         let ownStart = AnalysisRunRecord.startTime(ofProcess: ownPID)
-        var registered: [UUID] = []
+        var runs: [OperationCenter.InterruptedAnalysisRun] = []
         for candidate in candidates {
             guard !center.isTrackingAnalysisOutput(candidate.directory) else { continue }
             if let record = candidate.record {
@@ -101,19 +104,25 @@ enum InterruptedAnalysisRunDiscovery {
                     break
                 }
             }
-            let run = OperationCenter.InterruptedAnalysisRun(
+            runs.append(OperationCenter.InterruptedAnalysisRun(
                 directory: candidate.directory,
                 record: candidate.record,
                 sizeOnDiskBytes: candidate.sizeOnDiskBytes,
                 projectURL: projectURL,
                 scratchDirectories: candidate.scratchDirectories,
                 scratchSizeOnDiskBytes: candidate.scratchSizeOnDiskBytes
-            )
-            if let id = center.registerInterruptedAnalysisRun(run) {
-                registered.append(id)
-            }
+            ))
         }
-        return registered
+        // A run a restored row stands for is adopted or skipped first, and only the rest is registered (plan H7).
+        return merge(runs).compactMap { center.registerInterruptedAnalysisRun($0) }
+    }
+
+    /// Whether `item` is an Interrupted row whose partial output is still on disk, by the test Remove Partial Output
+    /// runs (``OperationRowAction/removePartialOutput`` and ``removePartialOutput(itemID:center:scratchProcessInspector:)``).
+    /// Clear and Clear Completed skip such a row, and it clears once its folder is gone (vote V1).
+    static func keepsPartialOutput(_ item: OperationCenter.Item) -> Bool {
+        guard item.state == .interrupted, let directory = item.interruptedRunDirectory else { return false }
+        return AnalysisRunRecord.isIncomplete(directory)
     }
 
     enum RemovalError: LocalizedError {

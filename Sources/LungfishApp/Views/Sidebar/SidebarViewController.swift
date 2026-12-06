@@ -1036,8 +1036,8 @@ public class SidebarViewController: NSViewController {
 
         // Runs that never finished stay out of the sidebar. List them in the
         // Operations Panel so they can be reviewed and removed.
-        Task { @MainActor in
-            await InterruptedAnalysisRunDiscovery.registerInterruptedRuns(in: url)
+        Task { @MainActor [windowStateScope] in // the saved rows first, then discovery (ProjectOperationsRestore)
+            await ProjectOperationsRestore.restoreThenDiscover(projectURL: url, routeContext: .init(projectURL: url, windowStateScope: windowStateScope))
         }
     }
 
