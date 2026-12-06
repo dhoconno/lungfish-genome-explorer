@@ -13,8 +13,9 @@ import LungfishKit
 /// A saved list travels in a copy of the project, so a row can come from another person and its command text can be
 /// crafted. The `lungfish-cli ` prefix alone lets `lungfish-cli x; curl ... | sh` through. This guard reads the
 /// command the way a shell does, with single quotes, double quotes and backslashes, and refuses the first thing
-/// outside quotes that makes the shell run or write something else. It is a pure function of the text, so it is the
-/// same for every surface that asks ``OperationRowAction/copyCLICommand``.
+/// outside quotes that makes the shell run or write something else. It reads the text by Unicode scalar, as a shell
+/// does, because a combining mark would otherwise join a quote into one `Character`. It is a pure function of the
+/// text, so it is the same for every surface that asks ``OperationRowAction/copyCLICommand``.
 enum OperationCommandGuard {
     /// The words the sanitizer leaves where it removed a private detail. A placeholder is no redirect, so its angle
     /// brackets pass. The guard reads them as one word.
@@ -32,7 +33,7 @@ enum OperationCommandGuard {
     /// True when the text holds no control character and no unquoted `;`, `|`, `&`, backtick, `$(`, `<`, `>`, `(`
     /// or `)`, and every quote closes. An angle bracket that starts a placeholder is part of that word.
     static func isSafeToPaste(_ command: String) -> Bool {
-        let characters = Array(command)
+        let characters = Array(command.unicodeScalars)
         var quote = Quote.none
         var index = 0
         while index < characters.count {
@@ -63,7 +64,7 @@ enum OperationCommandGuard {
                 case "$", "=": if next == "(" { return false }
                 case "<", ">":
                     guard let placeholder = placeholders.first(where: { startsWith(characters, at: index, $0) }) else { return false }
-                    index += placeholder.count - 1
+                    index += placeholder.unicodeScalars.count - 1
                 default: break
                 }
             }
@@ -73,13 +74,14 @@ enum OperationCommandGuard {
     }
 
     /// A line break or any other control character but a tab, which a terminal would take as input or as a key.
-    private static func isControl(_ character: Character) -> Bool {
-        character.isNewline || character.unicodeScalars.contains { ($0.value < 0x20 && $0 != "\t") || $0.value == 0x7F }
+    private static func isControl(_ scalar: Unicode.Scalar) -> Bool {
+        (scalar.value < 0x20 && scalar != "\t") || scalar.value == 0x7F || scalar.value == 0x85
+            || scalar == "\u{2028}" || scalar == "\u{2029}"
     }
 
-    private static func startsWith(_ characters: [Character], at index: Int, _ literal: String) -> Bool {
-        let wanted = Array(literal)
-        return index + wanted.count <= characters.count && Array(characters[index ..< index + wanted.count]) == wanted
+    private static func startsWith(_ scalars: [Unicode.Scalar], at index: Int, _ literal: String) -> Bool {
+        let wanted = Array(literal.unicodeScalars)
+        return index + wanted.count <= scalars.count && Array(scalars[index ..< index + wanted.count]) == wanted
     }
 
     /// The command as the clipboard gets it: its `@/` paths turned into this Mac's paths for the row's project. A
