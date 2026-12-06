@@ -56,7 +56,7 @@ extension PortablePath {
     ) -> String {
         guard !text.isEmpty else { return text }
         var result = ShareableText.redactingSecrets(in: text)
-        result = ShareableText.replacingVolumes(in: result, rootsOnly: true)
+        result = ShareableText.replacingVolumes(in: result, rootsOnly: true, keeping: ShareableText.volumeRoots(of: context))
         result = ShareableText.sanitizingPaths(in: result, context: context)
         result = ShareableText.replacingVolumes(in: result, rootsOnly: false)
         result = ShareableText.replacingLeftoverTemporaryPaths(in: result)
@@ -150,20 +150,40 @@ enum ShareableText {
         return copy
     }
 
+    /// The folders of `context` that sit on a disk (`/Volumes/<name>/...`), longest first, as characters.
+    static func volumeRoots(of context: PortablePath.Context) -> [[Character]] {
+        var urls = [context.projectURL, context.bundleURL, context.toolRootURL, context.storageRootURL].compactMap { $0 }
+        urls += context.workspaceURLs
+        urls += context.temporaryRootURLs
+        var seen = Set<String>()
+        return urls.map { $0.standardizedFileURL.path }
+            .filter { $0.hasPrefix("/Volumes/") && seen.insert($0).inserted }
+            .sorted { $0.count > $1.count }
+            .map { Array($0) }
+    }
+
     // MARK: - Pass 3, volumes
 
     private static let volumesMarker = Array("/Volumes/")
 
     /// Replaces `/Volumes/<name>` with `<volume>`. With `rootsOnly`, only a path that ends at the
-    /// disk itself is replaced. Such a path is never inside a project, so naming it before the
-    /// path pass keeps the disk's name out of `<external>/<name>`.
-    static func replacingVolumes(in text: String, rootsOnly: Bool) -> String {
+    /// disk itself is replaced. Naming it before the path pass keeps the disk's name out of
+    /// `<external>/<name>`. A folder in `roots` (a project or scratch folder of the context that
+    /// sits on a disk) is passed on whole, because its disk name may hold a space.
+    static func replacingVolumes(in text: String, rootsOnly: Bool, keeping roots: [[Character]] = []) -> String {
         guard text.contains("/Volumes/") else { return text }
         let characters = Array(text)
         var output = ""
         output.reserveCapacity(text.utf8.count)
         var index = 0
         while index < characters.count {
+            // A project or scratch folder on a disk whose name holds a space (`/Volumes/My Passport/...`)
+            // goes to the path pass whole. Read alone, its first word would pass for the whole disk name.
+            if rootsOnly, let kept = roots.first(where: { starts(characters, at: index, with: $0) }) {
+                output += String(kept)
+                index += kept.count
+                continue
+            }
             if starts(characters, at: index, with: volumesMarker) {
                 let nameStart = index + volumesMarker.count
                 var end = nameStart
