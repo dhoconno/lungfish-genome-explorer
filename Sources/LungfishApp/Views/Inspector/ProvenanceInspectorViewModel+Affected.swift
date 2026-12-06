@@ -57,14 +57,16 @@ extension ProvenanceInspectorViewModel {
         case .sequence:
             // A loose file, such as the FASTQ of `lungfish extract reads -o`, reads only the extraction kind of its sidecar
             // record, so no other record shows a row on a loose file it did not show (EXTRACT-LOOSE-FASTQ-NO-AFFECTED-SENTENCE).
-            // A GenBank file `lungfish convert` or the app's export wrote reads its kind too (GENBANK-EXPORT-CIRCULAR-SITE-AS-JOIN).
+            // A GenBank file `lungfish convert` or the app's export wrote reads its kind too (GENBANK-EXPORT-CIRCULAR-SITE-AS-JOIN,
+            // and GENBANK-EXPORT-GFF3-PARTIAL-AS-COMPLETE for a bundle's export).
             // A file whose extraction record took a feature across the origin of a circular source reads that narrower kind
             // alone, so it shows that row and not the rows of a bundle (CIRCULAR-SPAN-AND-FLANKS-LINEAR-BOX, R-BIO Q-B4 item 8).
             let kind = envelope.flatMap(AffectedResults.kind(of:))
             if kind == .sequenceExtractionBundle, envelope.map(AffectedResults.tookAFeatureAcrossTheOrigin) == true {
                 return .sequenceExtractionFeatureAcrossOrigin
             }
-            return kind == .taxTriageReadExtraction || kind == .genBankExportCircularRecord ? kind : nil
+            return kind == .taxTriageReadExtraction || kind == .genBankExportCircularRecord || kind == .genBankExportGFF3Partial
+                ? kind : nil
         case .document:
             // A loose table, such as the TSV of `bundle export-annotation-table`, reads only the kind of a Variants export
             // under misread bar text (VARIANT-BAR-NEGATED-FILTER-TYPE), or of an Annotations export under a dropped rule

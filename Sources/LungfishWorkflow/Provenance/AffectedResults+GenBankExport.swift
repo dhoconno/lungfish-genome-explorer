@@ -27,7 +27,22 @@ extension AffectedResults {
                 + "keeps the record circular and writes each feature as it was read.",
             fixCommit: "c456bab93"
         ),
+        // Review C-GFF3 ruling 4. Up to 18076, `lungfish convert` of a bundle to GenBank, which the app's sequence export runs
+        // too, wrote a GFF3 CDS partial at one end as complete and one of phase 1 or 2 with no /codon_start, until 423642d75.
+        // The first build is unsettled (``convertedAGFF3PartialCDSAsComplete(_:)``).
+        AffectedResultRow(
+            backlogID: gff3PartialExportRowID, kinds: [.genBankExportGFF3Partial], firstBuild: nil, lastBuild: 18076,
+            sentence: "If this GenBank file was made from a bundle whose annotations came from a GFF3 or GTF file, a CDS that "
+                + "is partial at one end was written as complete, and a CDS whose first whole codon starts at its second or "
+                + "third base was written without /codon_start, so it reads in the wrong frame.",
+            whatToDo: "Export the bundle to GenBank again with this version. If a CDS has several lines in the GFF3 file, "
+                + "import the GFF3 file again first.",
+            fixCommit: "423642d75"
+        ),
     ]
+
+    /// The id of the row of a GFF3 CDS partial at one end that a bundle's GenBank export wrote as complete.
+    static let gff3PartialExportRowID = "GENBANK-EXPORT-GFF3-PARTIAL-AS-COMPLETE"
 
     /// The extensions by which `convert` reads a GenBank file (`ConvertCommand.swift:395`), and the formats by which it writes one.
     static let convertGenBankInputFormats: Set<String> = ["gb", "gbk", "genbank", "gbff"]
@@ -120,6 +135,75 @@ extension AffectedResults {
             }
         }
         return records
+    }
+
+    /// Whether a `lungfish convert` record of a bundle to GenBank with annotations wrote a GFF3 CDS partial at one end as
+    /// complete (review C-GFF3 ruling 4). The old file keeps the GFF3 attribute names `partial`, `start_range` and
+    /// `end_range` as qualifiers of the CDS, with no `<` or `>` in its location (`P-GFF3.md`), so an output file that holds
+    /// such a CDS decides (``heldAPartialCDSWithNoMark(_:)``). A record whose first build holds the fix reads no file, and a
+    /// gzipped or gone output reads as nothing. The frame fault alone leaves no trace in the file, and ruling 4's first step,
+    /// the input bundle's annotation database, is not read yet.
+    static func convertedAGFF3PartialCDSAsComplete(_ envelope: ProvenanceEnvelope) -> Bool {
+        func text(_ key: String) -> String? {
+            guard case .string(let value)? = envelope.options.explicit[key] ?? envelope.options.resolvedDefaults[key] else {
+                return nil
+            }
+            return value.lowercased()
+        }
+        let annotations = envelope.options.explicit["includeAnnotations"] ?? envelope.options.resolvedDefaults["includeAnnotations"]
+        // A command of several inputs records their formats joined by commas (`ConvertCommand.swift:173`).
+        guard text("inputFormat")?.split(separator: ",").contains("lungfishref") == true,
+              text("toFormat").map(convertGenBankOutputFormats.contains) == true, annotations == .boolean(true),
+              let recordBuilds = builds(of: envelope),
+              genBankExportRows.first(where: { $0.backlogID == gff3PartialExportRowID })?.mayHold(build: recordBuilds.lowerBound) == true
+        else { return false }
+        return envelope.files.contains { output in
+            guard output.role == .output, let data = FileManager.default.contents(atPath: output.path) else { return false }
+            return heldAPartialCDSWithNoMark(data)
+        }
+    }
+
+    /// Whether the GenBank file `data` holds a CDS with a `/partial`, `/start_range` or `/end_range` qualifier and no `<` or
+    /// `>` in its location. A feature line has its key at column 6, its location runs to its first qualifier line, and a
+    /// line that starts with `/` while no quote is open starts a qualifier. A gzipped file holds none.
+    static func heldAPartialCDSWithNoMark(_ data: Data) -> Bool {
+        guard !data.starts(with: [0x1F, 0x8B]) else { return false }
+        let partialQualifiers: Set<Substring> = ["partial", "start_range", "end_range"]
+        var inFeatures = false, inLocation = false, quoteOpen = false, flagged = false
+        var key: Substring = "", location = ""
+        func unmarkedPartialCDS() -> Bool { key == "CDS" && flagged && !location.contains("<") && !location.contains(">") }
+        for line in String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline) {
+            if line.hasPrefix("FEATURES") {
+                inFeatures = true
+                continue
+            }
+            if !line.hasPrefix(" ") {
+                // ORIGIN, the end of a record or the next LOCUS ends the feature in hand.
+                if unmarkedPartialCDS() { return true }
+                (inFeatures, inLocation, quoteOpen, flagged, key) = (false, false, false, false, "")
+                continue
+            }
+            guard inFeatures, line.hasPrefix("     ") else { continue }
+            let body = line.dropFirst(5)
+            if !quoteOpen, body.first != " " {
+                if unmarkedPartialCDS() { return true }
+                let words = body.split(separator: " ", maxSplits: 1)
+                key = words.first ?? ""
+                location = words.dropFirst().first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
+                (inLocation, flagged) = (true, false)
+                continue
+            }
+            let rest = body.trimmingCharacters(in: .whitespaces)
+            if !quoteOpen, rest.hasPrefix("/") {
+                inLocation = false
+                if partialQualifiers.contains(rest.dropFirst().prefix { $0 != "=" }) { flagged = true }
+            } else if inLocation {
+                location += rest
+                continue
+            }
+            if rest.filter({ $0 == "\"" }).count % 2 == 1 { quoteOpen.toggle() }
+        }
+        return unmarkedPartialCDS()
     }
 
     /// The pairs of numbers on either side of `separator` in the location `location`, with no partial mark kept.

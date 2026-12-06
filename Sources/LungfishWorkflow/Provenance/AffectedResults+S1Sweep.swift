@@ -370,7 +370,9 @@ extension AffectedResults {
             if trimmedWithAStrandlessScheme(envelope) { return .bamPrimerTrimStrandlessScheme }
             return trimmedWithACarriageReturnBED(envelope) ? .bamPrimerTrimPrimerBEDWithCR : nil
         case RecordName.convert:
-            return convertedACircularGenBankRecordAsLinear(envelope) ? .genBankExportCircularRecord : nil
+            // A GenBank input names the circular kind, a bundle input the kind of a GFF3 partial CDS written as complete.
+            if convertedACircularGenBankRecordAsLinear(envelope) { return .genBankExportCircularRecord }
+            return convertedAGFF3PartialCDSAsComplete(envelope) ? .genBankExportGFF3Partial : nil
         case RecordName.exportAnnotationTable:
             if exportedVariantsUnderMisreadBarText(envelope) { return .variantTableExportNegatedRule }
             return exportedAnnotationsUnderADroppedRule(envelope) ? .annotationTableExportDroppedRule : nil
