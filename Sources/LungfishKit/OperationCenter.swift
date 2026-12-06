@@ -269,12 +269,12 @@ public final class OperationCenter: ObservableObject {
         /// The total number of log entries ever recorded for this operation,
         /// including ones ``appendLogEntryCapped(_:)`` has since elided from
         /// ``logEntries``. Also supports pending-line counts in the log inspector.
-        fileprivate var totalLogEntryCount = 0
+        internal var totalLogEntryCount = 0
         /// Lifetime count, including entries omitted from the bounded preview.
         public var logEntryCount: Int { max(totalLogEntryCount, logEntries.count) }
         public var latestLogEntry: OperationLogEntry? { logEntries.last }
         /// Outcome evidence is retained independently of the preview cap.
-        public private(set) var warningCount = 0
+        public internal(set) var warningCount = 0
 
         /// Entries kept from the start of the log when the cap is exceeded.
         fileprivate static let keepFirstLogEntries = 100
