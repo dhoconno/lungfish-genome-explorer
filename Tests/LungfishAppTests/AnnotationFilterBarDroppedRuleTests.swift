@@ -152,9 +152,11 @@ final class AnnotationFilterBarDroppedRuleTests: XCTestCase {
     /// never drops a rule. The export row flags exactly the texts where f7cfdf6c0's parse, modelled from its code in
     /// ``olderFilter(_:)``, sets a different filter than the head applies.
     func testTheFullMatrixAppliesOrRefusesEveryCaseAndTheRowFlagsExactlyWhereF7cfdf6c0Differs() throws {
-        let probe = AnnotationTableDrawerView(frame: .zero)
-        let locus = try XCTUnwrap(probe.parseRange("1-100"))
-        let bounds = try XCTUnwrap(probe.parseRange("100-200"))
+        // One drawer for all 1452 cases, since a drawer per case is slow and the parse reads only the text.
+        let drawer = AnnotationTableDrawerView(frame: .zero)
+        drawer.activeTab = .annotations
+        let locus = try XCTUnwrap(drawer.parseRange("1-100"))
+        let bounds = try XCTUnwrap(drawer.parseRange("100-200"))
         typealias Query = AnnotationTableDrawerView.AnnotationFilterQuery
         let keys: [(key: String, value: String, check: (Query) -> Bool)] = [
             ("text", "geneX", { $0.nameFilter == "geneX" }), ("name", "geneX", { $0.nameFilter == "geneX" }),
@@ -164,6 +166,10 @@ final class AnnotationFilterBarDroppedRuleTests: XCTestCase {
             ("start", "100", { $0.start == bounds.start }), ("end", "200", { $0.end == bounds.end }),
             ("region", "NC_1:1-100", { $0.chromosome == "NC_1" && $0.start == locus.start && $0.end == locus.end }),
         ]
+        func parsedWithSummary(_ text: String) -> (Query, String) {
+            drawer.debugSetAnnotationFilterText(text)
+            return (drawer.parseAnnotationFilterText(text), drawer.chipSummaryLabel.stringValue)
+        }
         for (key, value, check) in keys {
             let besideSemicolon = key == "type" ? "strand=+" : "type=gene"
             let besideColon = key == "type" ? "strand:+" : "type:gene"
@@ -196,7 +202,7 @@ final class AnnotationFilterBarDroppedRuleTests: XCTestCase {
                                 XCTAssertNil(query.typeFilter, "\(text) must set no type")
                             }
                         }
-                        let differs = olderFilter(text) != Filter(query)
+                        let differs = olderFilter(text, probe: drawer) != Filter(query)
                         XCTAssertEqual(flaggedByTheExportRow(text), differs,
                                        "\(text): f7cfdf6c0 \(differs ? "set a different filter" : "set the same filter")")
                     }
@@ -227,8 +233,7 @@ final class AnnotationFilterBarDroppedRuleTests: XCTestCase {
     /// the first operator of its list found anywhere, key and value trimmed. Its `;` arm switches on the key alone, so every
     /// operator reads as `=`. A text with no `;` is cut at white space and reads only `type:`, `chr:`, `chrom:`, `strand:`,
     /// `start:`, `end:` and `region:`. Its `parseRange` reads two numbers only (`:2135-2143`).
-    private func olderFilter(_ text: String) -> Filter {
-        let probe = AnnotationTableDrawerView(frame: .zero)
+    private func olderFilter(_ text: String, probe: AnnotationTableDrawerView) -> Filter {
         func region(_ value: String) -> (chromosome: String, start: Int, end: Int)? {
             let pieces = value.split(separator: ":", maxSplits: 1).map(String.init)
             guard pieces.count == 2, !pieces[0].isEmpty, pieces[1].contains("-"), let range = probe.parseRange(pieces[1]) else { return nil }
