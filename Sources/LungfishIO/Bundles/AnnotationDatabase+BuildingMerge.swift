@@ -41,6 +41,20 @@ extension AnnotationDatabase {
         return merged
     }
 
+    /// The partial marks of a row merged from several lines, given each line's 1-based start, end and attributes
+    /// (GENBANK-EXPORT-GFF3-MULTILINE-PARTIAL-MARKS-LOST, BIO ruling 3 of the C-GFF3 review). NCBI puts `start_range` on
+    /// the line of the low end and `end_range` on the line of the high end, so the lines differ on both and
+    /// `mergedPartAttributes` drops them. Each is kept from a line that holds the coordinate it names, the lowest start
+    /// or the highest end, on either strand, since INSDC marks coordinates and not ends. A range on a line that does not
+    /// hold its coordinate marks nothing, and lines that hold no range give nothing, so such a row merges as before.
+    static func mergedRangeAttributes(_ lines: [(start: Int, end: Int, attributes: [String: String])]) -> [String: String] {
+        guard let low = lines.map(\.start).min(), let high = lines.map(\.end).max() else { return [:] }
+        var ranges: [String: String] = [:]
+        ranges["start_range"] = lines.lazy.filter { $0.start == low }.compactMap { $0.attributes["start_range"] }.first
+        ranges["end_range"] = lines.lazy.filter { $0.end == high }.compactMap { $0.attributes["end_range"] }.first
+        return ranges
+    }
+
     /// Creates a new annotation database from BED file content.
     ///
     /// Parses BED lines (tab-separated) extracting: chromosome (col 0), start (col 1),

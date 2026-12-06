@@ -594,6 +594,8 @@ extension AnnotationDatabase {
                             // base in transcription order: the 5'-most line's phase less the bases the clip cut from
                             // the 5' end, which only a reverse CDS loses (BIO ruling on lane 13.65 R1 and R2).
                             var mergedAttributes = mergedPartAttributes(siblingFeatures.map(\.attributes))
+                            // Each partial range from the line of the coordinate it names (`mergedRangeAttributes`).
+                            mergedAttributes.merge(mergedRangeAttributes(siblingFeatures.map { ($0.start, $0.end, $0.attributes) })) { $1 }
                             var fivePrime = siblingFeatures[0]
                             for sibling in siblingFeatures.dropFirst()
                             where feature.strand == "-" ? sibling.end > fivePrime.end : sibling.start < fivePrime.start {
