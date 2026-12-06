@@ -204,6 +204,41 @@ final class OperationHistoryStoreDurabilityTests: XCTestCase {
         XCTAssertEqual(recorder.saveState(for: projectB), .readOnly)
     }
 
+    func testARecordOverItsCapIsSkippedAndALogOverItsCapIsNeitherReadNorRemoved() async throws {
+        let keptID = await saveOneFinishedRow()
+        let bigID = await saveOneFinishedRow(title: "Fetch SRR2")
+        let folder = OperationHistoryTestFiles.folder(projectA)
+        let orphan = UUID()
+        try PersistedOperationLog(recordID: orphan, entries: [], totalEntryCount: 0).encodedJSON()
+            .write(to: folder.appendingPathComponent(PersistedOperationRecord.logFileName(for: orphan)))
+        // Each file stays valid JSON of the current version and grows by spaces to one byte over its cap, so its size
+        // is the only reason to leave it out.
+        let overCap: [(name: String, limit: Int)] = [
+            (PersistedOperationRecord.fileName(for: bigID), PersistedOperationRecord.maximumEncodedBytes),
+            (PersistedOperationRecord.logFileName(for: keptID), PersistedOperationLog.maximumEncodedBytes),
+            (PersistedOperationRecord.logFileName(for: orphan), PersistedOperationLog.maximumEncodedBytes),
+        ]
+        for (name, limit) in overCap {
+            let url = folder.appendingPathComponent(name)
+            var bytes = try Data(contentsOf: url)
+            bytes.append(Data(repeating: 0x20, count: limit + 1 - bytes.count))
+            try bytes.write(to: url)
+        }
+        let before = OperationHistoryTestFiles.names(projectA)
+
+        let (center, recorder) = launch()
+        let rows = await recorder.restoreSavedRows(for: projectA, routeContext: route(projectA))
+
+        XCTAssertEqual(rows.count, 1, "The record over 64 KB is skipped and the rest of the list loads")
+        XCTAssertEqual(center.items.map(\.title), ["Fetch SRR1"])
+        let rowID = try XCTUnwrap(rows.first)
+        XCTAssertTrue(recorder.hasUnreadSavedLog(id: rowID), "The row names a saved log")
+        let loaded = await recorder.loadSavedLog(id: rowID)
+        XCTAssertFalse(loaded, "A log over its 2 MB cap is not read")
+        XCTAssertEqual(OperationHistoryTestFiles.names(projectA), before,
+                       "A file over its cap is never deleted, not even an orphan log")
+    }
+
     func testAnEndAfterTheLeaseIsGoneWritesNothing() async throws {
         let (center, recorder) = launch()
         await recorder.restoreSavedRows(for: projectA, routeContext: route(projectA))
