@@ -21,7 +21,7 @@ The map holds no file counts, no line counts and no line numbers, so a lane rege
 | LungfishExecutor | executable | Sources/LungfishExecutor | 0 | CLungfishExecutor, LungfishPortable |
 | LungfishGenotypeUI | library | Sources/LungfishGenotypeUI | 59 | LungfishCore, LungfishIO, LungfishKit, LungfishWorkflow |
 | LungfishIO | library | Sources/LungfishIO | 689 | LungfishCore |
-| LungfishKit | library | Sources/LungfishKit | 194 | LungfishCore, LungfishIO, LungfishWorkflow |
+| LungfishKit | library | Sources/LungfishKit | 197 | LungfishCore, LungfishIO, LungfishWorkflow |
 | LungfishNaoMgsUI | library | Sources/LungfishNaoMgsUI | 4 | LungfishCore, LungfishIO, LungfishKit, LungfishWorkflow |
 | LungfishNvdUI | library | Sources/LungfishNvdUI | 3 | LungfishCore, LungfishIO, LungfishKit, LungfishWorkflow |
 | LungfishOperations | library | Sources/LungfishOperations | 17 | LungfishCore, LungfishIO, LungfishWorkflow |
@@ -1749,6 +1749,9 @@ None.
 - `OutlineExpandCollapseActions` protocol, `Sources/LungfishKit/Accessibility/ResultRowMenuActions.swift`
 - `PasteboardWriting` protocol, `Sources/LungfishKit/PasteboardWriting.swift`
 - `PerfSignpost` struct, `Sources/LungfishKit/PerfSignpost.swift`
+- `PersistedOperationLog` struct, `Sources/LungfishKit/PersistedOperationLog.swift`
+- `PersistedOperationRecord` struct, `Sources/LungfishKit/PersistedOperationRecord.swift`
+- `PersistedOperationRecordError` enum, `Sources/LungfishKit/PersistedOperationRecord.swift`
 - `PhylumPalette` enum, `Sources/LungfishKit/TaxonomyPhylumPalette.swift`
 - `PinchZoom` enum, `Sources/LungfishKit/PinchZoomFactor.swift`
 - `ReadResultItem` class, `Sources/LungfishKit/BlastResultsDrawerTab.swift`
