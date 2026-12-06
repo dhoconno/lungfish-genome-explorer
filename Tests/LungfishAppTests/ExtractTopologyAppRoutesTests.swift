@@ -1,0 +1,198 @@
+// ExtractTopologyAppRoutesTests.swift - Every app extraction route takes the record's topology
+// Copyright (c) 2026 Lungfish Contributors
+// SPDX-License-Identifier: MIT
+//
+// CIRCULAR-SPAN-AND-FLANKS-LINEAR-BOX (S1), the app cases. Only Copy as FASTA read the topology of a downloaded bundle's
+// record, so on a circular record a feature across the origin was refused or read as the linear box on the Extract
+// Sequence dialog, the FASTA/FASTQ operation, Copy Translation and the sheet. Each case drives the real route. The
+// expected bases were read from the same 5,000-base record written as FASTA, with `python3 -I` (lane C-TOPO report).
+
+import AppKit
+import XCTest
+import LungfishCore
+import LungfishIO
+import LungfishKit
+@testable import LungfishApp
+
+@MainActor
+final class ExtractTopologyAppRoutesTests: XCTestCase {
+    @MainActor
+    private final class WordsRecorder: ViewerRefusalPresenting {
+        private(set) var reports: [FailureReport] = []
+        func present(_ report: FailureReport, in window: NSWindow?) { reports.append(report) }
+    }
+
+    private var root: URL!
+    private var retainedController: ViewerViewController?
+    private var dialogRecords: [[String]] = []
+    private var operationRecords: [[String]] = []
+
+    override func setUpWithError() throws {
+        root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("extract-topology-app-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        retainedController = nil
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    /// The 5,000 bases of `topo`: x = (x * 1103515245 + 12345) mod 2^31 from 37, each base "ACGT"[(x >> 16) & 3].
+    private static let bases: String = {
+        var x: UInt64 = 37
+        let letters = Array("ACGT")
+        return String((0..<5000).map { _ -> Character in
+            x = (x &* 1_103_515_245 &+ 12_345) % 2_147_483_648
+            return letters[Int((x >> 16) & 3)]
+        })
+    }()
+
+    /// Bases 4,990 to 5,000 and then 1 to 10.
+    private static let acrossTheOrigin = "GTTAGCGCGCCCAACGTGTGA"
+    private static let acrossTheOriginHeader = "topo:4990-5000 and topo:1-10 across the origin"
+
+    /// The feature at `join(4990..5000,1..10)` as the viewer reads it from a downloaded bundle's track.
+    private func feature(_ type: AnnotationType) -> SequenceAnnotation {
+        SequenceAnnotation(
+            type: type, name: "geneA", chromosome: "topo",
+            intervals: [AnnotationInterval(start: 4989, end: 5000), AnnotationInterval(start: 0, end: 10)], strand: .forward,
+            qualifiers: [SequenceAnnotation.rawGenBankLocationQualifierKey: AnnotationQualifier("join(4990..5000,1..10)")]
+        )
+    }
+
+    /// A viewer that shows a downloaded bundle of the record, whose Record group says circular, with the two dialogs
+    /// counted and not shown.
+    private func makeViewer() throws -> SequenceViewerView {
+        let bundleURL = root.appendingPathComponent("Topo.lungfishref", isDirectory: true)
+        let genome = bundleURL.appendingPathComponent("genome", isDirectory: true)
+        try FileManager.default.createDirectory(at: genome, withIntermediateDirectories: true)
+        try ">topo\n\(Self.bases)\n".write(to: genome.appendingPathComponent("sequence.fa"), atomically: true, encoding: .utf8)
+        try "topo\t5000\t6\t5000\t5001\n".write(to: genome.appendingPathComponent("sequence.fa.fai"), atomically: true, encoding: .utf8)
+        let manifest = BundleManifest(
+            formatVersion: "1.0", name: "Topo", identifier: "org.lungfish.tests.topology-app",
+            source: SourceInfo(organism: "Test organism", assembly: "topo"),
+            genome: GenomeInfo(
+                path: "genome/sequence.fa", indexPath: "genome/sequence.fa.fai", totalLength: 5000,
+                chromosomes: [ChromosomeInfo(name: "topo", length: 5000, offset: 6, lineBases: 5000, lineWidth: 5001)]
+            ),
+            metadata: [MetadataGroup(name: "Record", items: [MetadataItem(label: "Topology", value: "circular")])],
+            recordStore: nil
+        )
+        try manifest.save(to: bundleURL)
+        let controller = ViewerViewController()
+        controller.loadView()
+        retainedController = controller
+        controller.fastaSequenceExtractionDialogPresenterForTesting = { [weak self] records, _, _ in
+            self?.dialogRecords.append(records)
+        }
+        controller.fastaOperationDialogPresenterForTesting = { [weak self] records, _, _, _, _ in
+            self?.operationRecords.append(records)
+        }
+        let viewer = try XCTUnwrap(controller.viewerView)
+        viewer.viewController = controller
+        viewer.setReferenceBundle(ReferenceBundle(url: bundleURL, manifest: manifest))
+        return viewer
+    }
+
+    /// The text a route puts on the clipboard and the reports it shows, with the clipboard put back as it was.
+    private func run(_ viewer: SequenceViewerView, _ route: (SequenceViewerView) -> Void) -> (clipboard: String, reports: [FailureReport]) {
+        let recorder = WordsRecorder()
+        let board = NSPasteboard.general
+        let kept: [[(NSPasteboard.PasteboardType, Data)]] = (board.pasteboardItems ?? []).map { item in
+            item.types.compactMap { type in item.data(forType: type).map { (type, $0) } }
+        }
+        board.clearContents()
+        defer {
+            board.clearContents()
+            _ = board.writeObjects(kept.map { entries -> NSPasteboardItem in
+                let item = NSPasteboardItem()
+                for (type, data) in entries { _ = item.setData(data, forType: type) }
+                return item
+            })
+        }
+        ViewerRefusalSeam.$presenter.withValue(recorder) { route(viewer) }
+        return (board.string(forType: .string) ?? "", recorder.reports)
+    }
+
+    /// The bases of one FASTA record, its header line dropped and its lines joined.
+    private func bases(ofFASTA text: String) -> String {
+        text.split(separator: "\n").dropFirst().joined()
+    }
+
+    private func sheet(_ mode: ExtractionOutputMode) -> ExtractionConfiguration {
+        ExtractionConfiguration(
+            flank5Prime: 0, flank3Prime: 0, reverseComplement: false, concatenateExons: false, outputMode: mode,
+            bundleName: "geneA"
+        )
+    }
+
+    // MARK: - Routes
+
+    /// The one route that read the topology at the base, kept as the control.
+    func testCopyAsFASTAOfADownloadedCircularBundleGivesTheBasesAcrossTheOrigin() throws {
+        let viewer = try makeViewer()
+        let (clipboard, reports) = run(viewer) { $0.copyAnnotationAsFASTAImpl(self.feature(.gene)) }
+        XCTAssertEqual(bases(ofFASTA: clipboard), Self.acrossTheOrigin)
+        XCTAssertEqual(reports.count, 0)
+    }
+
+    func testTheExtractSequenceDialogGivesTheBasesAcrossTheOrigin() throws {
+        let viewer = try makeViewer()
+        let (_, reports) = run(viewer) { $0.presentAnnotationSequenceExtractionDialog([self.feature(.gene)]) }
+        XCTAssertEqual(reports.map(\.whatHappened), [], "the dialog leaves nothing out")
+        XCTAssertEqual(dialogRecords.count, 1, "the dialog opens")
+        XCTAssertEqual(dialogRecords.first.map { $0.map(bases(ofFASTA:)) }, [Self.acrossTheOrigin])
+    }
+
+    func testTheFASTAOperationGivesTheBasesAcrossTheOrigin() throws {
+        let viewer = try makeViewer()
+        let (_, reports) = run(viewer) { $0.runAnnotationFASTAOperationImpl(self.feature(.gene)) }
+        XCTAssertEqual(reports.map(\.whatHappened), [])
+        XCTAssertEqual(operationRecords.first.map { $0.map(bases(ofFASTA:)) }, [Self.acrossTheOrigin])
+    }
+
+    func testCopyTranslationNamesTheSpanAcrossTheOrigin() throws {
+        let viewer = try makeViewer()
+        let (clipboard, reports) = run(viewer) { $0.copyAnnotationTranslationAsFASTAImpl(self.feature(.cds)) }
+        XCTAssertEqual(reports.count, 0)
+        XCTAssertTrue(clipboard.hasPrefix(">geneA [\(Self.acrossTheOriginHeader), 1-based]"), clipboard)
+        XCTAssertTrue(bases(ofFASTA: clipboard).hasPrefix("VSAPNV"), clipboard)
+    }
+
+    func testTheSheetsCopyAsFASTAGivesTheBasesAcrossTheOrigin() throws {
+        let viewer = try makeViewer()
+        let (clipboard, reports) = run(viewer) {
+            $0.performExtraction(source: .annotation(self.feature(.gene)), config: self.sheet(.clipboardNucleotide))
+        }
+        XCTAssertEqual(reports.map(\.whatHappened), [])
+        XCTAssertEqual(bases(ofFASTA: clipboard), Self.acrossTheOrigin)
+    }
+
+    func testTheSheetsCopyProteinNamesTheSpanAcrossTheOrigin() throws {
+        let viewer = try makeViewer()
+        let (clipboard, reports) = run(viewer) {
+            $0.performExtraction(source: .annotation(self.feature(.cds)), config: self.sheet(.clipboardProtein))
+        }
+        XCTAssertEqual(reports.map(\.whatHappened), [])
+        XCTAssertTrue(clipboard.hasPrefix(">geneA [\(Self.acrossTheOriginHeader), 1-based]"), clipboard)
+    }
+
+    /// An open GenBank file whose LOCUS line says circular, with no bundle, on the dialog.
+    func testTheDialogOfAnOpenCircularSequenceGivesTheBasesAcrossTheOrigin() throws {
+        let controller = ViewerViewController()
+        controller.loadView()
+        retainedController = controller
+        controller.fastaSequenceExtractionDialogPresenterForTesting = { [weak self] records, _, _ in
+            self?.dialogRecords.append(records)
+        }
+        let viewer = try XCTUnwrap(controller.viewerView)
+        viewer.viewController = controller
+        var sequence = try LungfishCore.Sequence(name: "topo", alphabet: .dna, bases: Self.bases)
+        sequence.isCircular = true
+        viewer.sequence = sequence
+        let (_, reports) = run(viewer) { $0.presentAnnotationSequenceExtractionDialog([self.feature(.gene)]) }
+        XCTAssertEqual(reports.map(\.whatHappened), [])
+        XCTAssertEqual(dialogRecords.first.map { $0.map(bases(ofFASTA:)) }, [Self.acrossTheOrigin])
+    }
+}
