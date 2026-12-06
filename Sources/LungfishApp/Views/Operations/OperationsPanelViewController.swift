@@ -547,7 +547,7 @@ final class OperationsPanelViewController: NSViewController, NSTableViewDataSour
     @objc private func openGitHubIssueFromButton(_ sender: NSButton) {
         let row = tableView.row(for: sender)
         guard row >= 0, row < items.count else { return }
-        openGitHubIssue(for: items[row])
+        perform(.openGitHubIssue, on: items[row])
     }
 
     // MARK: - Row Actions
