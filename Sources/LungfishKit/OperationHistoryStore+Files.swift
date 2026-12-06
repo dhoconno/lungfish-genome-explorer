@@ -104,8 +104,12 @@ extension OperationHistoryStore {
 
     /// The record or log name a stage or tombstone stands for, `.<name><infix><UUID>`, when it is one of ours.
     static func leftoverTarget(_ name: String, infix: String) -> String? {
-        guard name.hasPrefix("."), let range = name.range(of: infix) else { return nil }
-        let target = String(name[name.index(after: name.startIndex)..<range.lowerBound])
+        guard name.hasPrefix(".") else { return nil }
+        // The search starts after the leading dot, so a name that begins with the infix itself finds no match and no
+        // range can start before the target does.
+        let rest = name.dropFirst()
+        guard let range = rest.range(of: infix) else { return nil }
+        let target = String(rest[rest.startIndex..<range.lowerBound])
         let valid = recordID(fileName: target, suffix: ".log.json") != nil
             || recordID(fileName: target, suffix: ".json") != nil
         return valid ? target : nil
