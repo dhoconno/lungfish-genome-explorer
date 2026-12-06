@@ -49,6 +49,12 @@ final class AffectedResultsAnnotationTableExportTests: XCTestCase {
         "type!=gene; chr=NC_045512", "type!=gene;", "chr:NC_1; type=gene", "chromosome:NC_1", "text:geneX", "type!=gene",
         // BIOQ7 item 6: f7cfdf6c0's `;` arm applied every operator on a key it reads as `=`, so `end>2000` set end=2000.
         "end>2000; chr=NC_1", "type~gene; chr=NC_1",
+        // Review ANNBAR2 SF1: with no `;`, f7cfdf6c0 read only `key:` and made any other operator a name search, 0 rows.
+        "type~gene", "text~geneX", "end>2000",
+        // ANNBAR3 ruling 1, widened to every other operator, and ruling 2: white space between a key and its operator or
+        // value, which f7cfdf6c0 split into name words (ANNOTATION-BAR-SPACED-RULE).
+        "type!~gene", "end<2000", "start>=1", "end<=2000", "chr^=NC_1", "chr$=NC_1", "chr~NC_045512",
+        "type = gene", "text ~ geneX", "chr = NC_045512", "type= gene", "type : gene",
     ]
 
     /// BIOQ6 item 8: texts not this row's. A dropped rule alone showed every row (S2, words and no row), and the rest
