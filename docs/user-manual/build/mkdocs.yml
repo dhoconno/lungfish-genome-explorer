@@ -12,9 +12,7 @@ exclude_docs: |
 theme:
   name: material
   custom_dir: ../overrides
-  font:
-    text: Inter
-    code: IBM Plex Mono
+  font: false
   palette:
     - scheme: default
       primary: custom
@@ -47,6 +45,8 @@ plugins:
       enabled_if_env: ENABLE_PDF_EXPORT
 
 extra_css:
+  # Lab web tokens v2026.12.1 from dholab/lab-design-system at 0a2e4da.
+  - css/lab-tokens.css
   - css/extra.css
 
 markdown_extensions:
