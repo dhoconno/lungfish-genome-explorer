@@ -82,8 +82,9 @@ enum ShareableText {
             + #"(?!(?:bearer|basic|token|digest|negotiate)(?:[ \t]|$))("[^"]*"|[^\s"'<]+)"#, "$1<redacted>"),
         // A bearer token without the header name.
         (#"(?i)((?<![A-Za-z0-9])bearer[ \t]+)[A-Za-z0-9._~+/\-]{8,}=*"#, "$1<redacted>"),
-        // `--api-key value` and `--api-key=value`, with the token and password options.
-        (#"((?<![A-Za-z0-9_\-])--(?:api[-_]key|token|password|passwd|secret|access[-_]token|auth[-_]token))(=|[ \t]+)"#
+        // `--api-key value` and `--api-key=value`, with the token, password, secret and credential options,
+        // also behind a word (`--ncbi-api-key`, `--github-token`, `--client-secret`, `--aws-secret-access-key`).
+        (#"((?<![A-Za-z0-9_\-])--(?:[A-Za-z0-9]+[-_])*(?:api[-_]?key|token|password|passwd|passphrase|secret|credentials?|access[-_]key))(=|[ \t]+)"#
             + value, "$1$2<redacted>"),
         // An environment assignment: an UPPER_SNAKE name, or an upper-case name that holds a secret word.
         (#"((?<![A-Za-z0-9_.\-/])(?:[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+|[A-Z0-9]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD)[A-Z0-9]*))="#
