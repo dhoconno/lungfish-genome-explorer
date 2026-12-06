@@ -5,6 +5,7 @@
 import XCTest
 @testable import LungfishKit
 import LungfishKitTestSupport
+import LungfishTestSupport
 
 /// Tests for the query helpers added so `applicationShouldTerminate`
 /// and `windowShouldClose` can check for running operations before quitting
@@ -115,5 +116,26 @@ final class OperationCenterActiveItemsTests: XCTestCase {
 
         let all = Set(center.activeItems(forProjectURL: nil).map(\.id))
         XCTAssertEqual(all, [op1, op2])
+    }
+
+    /// Issue 37: a row saved as running comes back Interrupted, so no restored row is active, raises a quit or close
+    /// alert or holds a bundle lock.
+    func testARowSavedAsRunningComesBackInterruptedAndNotActive() async throws {
+        let scratch = try TestTempDirectory.make(prefix: "OperationActiveRestore")
+        defer { TestTempDirectory.cleanup(scratch) }
+        let project = try OperationHistoryTestFiles.makeProject("P.lungfish", in: scratch)
+        let store = OperationHistoryStore.temporaryForTesting()
+        let running = OperationCenter.Item(title: "Run", detail: "Running", progress: 0, state: .running,
+                                           operationType: .download, cliCommand: nil)
+        store.recordBegan(.init(item: running, recordID: UUID()), projectRoot: project)
+        store.flushSynchronously()
+
+        let recorder = OperationHistoryRecorder(center: center, store: store, captureDelay: 3_600)
+        let rows = await recorder.restoreSavedRows(
+            for: project, routeContext: OperationRouteContext(projectURL: project, windowStateScopeID: nil))
+        XCTAssertEqual(rows.count, 1)
+        XCTAssertEqual(center.items.first?.state, .interrupted)
+        XCTAssertTrue(center.activeItems.isEmpty)
+        XCTAssertTrue(center.activeItems(forProjectURL: project).isEmpty)
     }
 }

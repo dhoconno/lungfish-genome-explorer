@@ -1,0 +1,268 @@
+// OperationCenter+SavedHistory.swift - The recorder that saves each project's Operations rows and brings them back
+// Copyright (c) 2026 Lungfish Contributors
+// SPDX-License-Identifier: MIT
+
+import Foundation
+import LungfishCore
+
+extension Notification.Name {
+    /// Posted by ``OperationCenter/clearItem(id:)`` once a person cleared a row, so a recorder forgets it. A trim, Clear
+    /// Completed and a project close never post it (vote V2).
+    static let operationItemCleared = Notification.Name("operationItemCleared")
+}
+
+extension OperationCenter {
+    /// `clearItem`'s one removal change, which also tells a recorder that the person cleared the row (vote V2). With
+    /// no recorder attached nothing hears it, so nothing is written.
+    func sendClearedItemRemoval(id: UUID) {
+        changes.send(.removed(ids: [id]))
+        NotificationCenter.default.post(name: .operationItemCleared, object: self, userInfo: ["operationID": id])
+    }
+}
+
+/// Saves the Operations rows of each open project through an ``OperationHistoryStore`` and brings them back at the
+/// next open (docs/formats/operations-history.md). The app holds one, and a test makes its own. With none attached,
+/// nothing is written.
+///
+/// It observes `.operationStateChanged` of its center. A row enters its map only when it begins running with the
+/// route of a project the recorder opened, so a discovery row, a refused row and a row of no project are never
+/// written (plan R2-c, H10). The map is keyed by the canonical project root and the row's live id, and gives the row's
+/// record id (H6). The recorder copies a row's `Sendable` fields and hands them to the store, whose queue sanitizes
+/// and writes them, so nothing is sanitized or encoded on the main actor.
+@MainActor
+public final class OperationHistoryRecorder: NSObject {
+    /// The key of the map (H6): the canonical root, as `ProjectSessionRegistry.canonicalProjectURL` gives it, and the
+    /// row's live id.
+    struct RowKey: Hashable {
+        let root: String
+        let liveID: UUID
+    }
+
+    /// What the recorder keeps of a mapped row beside its record id.
+    struct Row {
+        let root: String
+        /// The project root as the session opened it, which the files are written under.
+        let projectRoot: URL
+        /// The analysis folder the run tracks, taken while the row runs, since its end settles the tracking first.
+        var trackedFolder: URL?
+        /// A restored row's `@/` folder text, which a run found on disk is matched against (H7).
+        var restoredFolderText: String?
+        /// A restored row whose log is saved and not yet read.
+        var logPending: Bool
+    }
+
+    public let center: OperationCenter
+    public let store: OperationHistoryStore
+    /// How long a begun row waits before its record is handed to the store, so the analysis folder its run tracks
+    /// right after it begins is in the record a crash leaves.
+    let captureDelay: TimeInterval
+    private(set) var recordIDs: [RowKey: UUID] = [:]
+    private var rows: [UUID: Row] = [:]
+    /// The roots whose rows are written: opened by ``restoreSavedRows(for:routeContext:)`` and not unloaded.
+    private var attachedRoots: Set<String> = []
+    private var heldBegins: Set<UUID> = []
+    private var heldBeginsTask: Task<Void, Never>?
+
+    public init(center: OperationCenter, store: OperationHistoryStore, captureDelay: TimeInterval = 1) {
+        self.center = center
+        self.store = store
+        self.captureDelay = captureDelay
+        super.init()
+        let notifications = NotificationCenter.default
+        notifications.addObserver(self, selector: #selector(stateChanged(_:)), name: .operationStateChanged, object: center)
+        notifications.addObserver(self, selector: #selector(itemCleared(_:)), name: .operationItemCleared, object: center)
+    }
+
+    // MARK: - Open and close
+
+    /// Brings back the saved rows of the project at `projectRoot`, once a root a process until it is unloaded, and
+    /// writes the root's new rows from now on. Each row gets a fresh live id and `routeContext`, the opening session's,
+    /// since the trim groups rows by it. A record whose id is already live and a waiting BLAST row, which the BLAST
+    /// monitor makes again, are skipped. It reads the disk off the main actor.
+    /// - Returns: The live ids of the rows it added.
+    @discardableResult
+    public func restoreSavedRows(for projectRoot: URL, routeContext: OperationRouteContext?) async -> [UUID] {
+        let root = OperationHistoryStore.canonicalKey(projectRoot)
+        guard attachedRoots.insert(root).inserted else { return [] }
+        let records = await store.load(projectRoot: projectRoot)
+        let live = Set(recordIDs.filter { $0.key.root == root }.values)
+        let context = PortablePath.Context(projectURL: projectRoot.standardizedFileURL)
+        let route = routeContext ?? OperationRouteContext(projectURL: projectRoot, windowStateScopeID: nil)
+        var restored: [OperationCenter.Item] = []
+        for record in records where record.state != .waiting && !live.contains(record.recordID) {
+            var item = record.makeItem(projectContext: context,
+                                       reportsDirectory: center.failureReportStore.reportsDirectory)
+            item.routeContext = route
+            recordIDs[RowKey(root: root, liveID: item.id)] = record.recordID
+            rows[item.id] = Row(root: root, projectRoot: projectRoot, trackedFolder: nil,
+                                restoredFolderText: record.trackedAnalysisFolder, logPending: record.hasSavedLog)
+            restored.append(item)
+        }
+        guard !restored.isEmpty else { return [] }
+        center.items = OperationCenter.trimmedItems(center.items + restored)
+        center.changes.send(.reloaded)
+        return restored.map(\.id)
+    }
+
+    /// Takes the ended rows of a closed project out of memory without forgetting them, and stops writing the root's
+    /// new rows, so the next open brings them back. A row still running keeps its map entry, so its end is tried and
+    /// the store's gate refuses it once the lease is gone (R2-b). It is never ``OperationCenter/clearItem(id:)``.
+    public func unloadSavedRows(for projectRoot: URL) {
+        let root = OperationHistoryStore.canonicalKey(projectRoot)
+        attachedRoots.remove(root)
+        let ended = center.items.filter { item in
+            guard item.state.hasEnded, let url = item.routeContext?.projectURL else { return false }
+            return OperationHistoryStore.canonicalKey(url) == root
+        }.map(\.id)
+        guard !ended.isEmpty else { return }
+        let removed = Set(ended)
+        center.items.removeAll { removed.contains($0.id) }
+        for id in ended {
+            rows[id] = nil
+            recordIDs[RowKey(root: root, liveID: id)] = nil
+        }
+        center.changes.send(.removed(ids: ended))
+    }
+
+    /// Stamps each running or cancelling row of `projectRoot`, or of every project at a quit, with `date` as its
+    /// finish time and `reason` as its mark, and queues its record (H8, R2-b). The caller then calls
+    /// ``flushSynchronously()`` while it still holds the lease.
+    public func stampFlush(reason: PersistedOperationRecord.StopMark, projectRoot: URL? = nil, at date: Date = Date()) {
+        let only = projectRoot.map(OperationHistoryStore.canonicalKey)
+        for (key, recordID) in recordIDs where only == nil || key.root == only {
+            guard let row = rows[key.liveID], let item = center.items.first(where: { $0.id == key.liveID }),
+                  item.state.isActive else { continue }
+            heldBegins.remove(key.liveID)
+            let folder = center.trackedAnalysisDirectories(for: key.liveID).first ?? row.trackedFolder
+            var fields = PersistedOperationRecord.Fields(item: item, recordID: recordID, trackedAnalysisDirectory: folder)
+            fields.stampStop(reason, at: date)
+            store.recordBegan(fields, projectRoot: row.projectRoot)
+        }
+    }
+
+    /// Hands every held begin to the store and joins its queue. It encodes and sanitizes nothing on the main actor.
+    public func flushSynchronously() {
+        handOffHeldBegins()
+        store.flushSynchronously()
+    }
+
+    // MARK: - Restored rows
+
+    /// Reads a restored row's saved log, when a person opens it, and gives the row its lines and report texts.
+    /// - Returns: Whether the row took a saved log.
+    @discardableResult
+    public func loadSavedLog(id: UUID) async -> Bool {
+        guard let row = rows[id], row.logPending,
+              let recordID = recordIDs[RowKey(root: row.root, liveID: id)] else { return false }
+        rows[id]?.logPending = false
+        guard let log = await store.loadLog(recordID: recordID, projectRoot: row.projectRoot),
+              let index = center.items.firstIndex(where: { $0.id == id }) else { return false }
+        log.apply(to: &center.items[index])
+        center.changes.send(.updated(id: id, index: index))
+        return true
+    }
+
+    /// Whether the row is a restored row whose saved log has not been read yet.
+    public func hasUnreadSavedLog(id: UUID) -> Bool {
+        rows[id]?.logPending ?? false
+    }
+
+    /// The adopt call of H7: when `run`'s standardized folder, written as `@/` text under a restored Interrupted row's
+    /// root, equals that row's saved folder, the row takes the run's folder and scratch folders, which Remove Partial
+    /// Output acts on. The caller then skips `registerInterruptedAnalysisRun`.
+    /// - Returns: Whether a restored row took the run.
+    @discardableResult
+    public func adoptInterruptedRun(_ run: OperationCenter.InterruptedAnalysisRun) -> Bool {
+        let path = run.directory.standardizedFileURL.path
+        for (id, row) in rows {
+            guard let saved = row.restoredFolderText,
+                  let index = center.items.firstIndex(where: { $0.id == id }),
+                  center.items[index].state == .interrupted,
+                  center.items[index].interruptedRunDirectory == nil else { continue }
+            let context = PortablePath.Context(projectURL: row.projectRoot.standardizedFileURL)
+            guard PortablePath.sanitize(path: path, context: context) == saved else { continue }
+            center.items[index].interruptedRunDirectory = run.directory
+            center.items[index].interruptedRunScratchDirectories = run.scratchDirectories
+            rows[id]?.restoredFolderText = nil
+            center.changes.send(.updated(id: id, index: index))
+            return true
+        }
+        return false
+    }
+
+    /// The project's save state, for the panel.
+    public func saveState(for projectRoot: URL) -> OperationHistorySaveState {
+        store.saveState(projectRoot: projectRoot)
+    }
+
+    // MARK: - Observing the center
+
+    @objc private func stateChanged(_ notification: Notification) {
+        guard let id = notification.userInfo?["operationID"] as? UUID,
+              let raw = notification.userInfo?["operationState"] as? String,
+              let state = OperationCenter.Item.State(rawValue: raw) else { return }
+        switch state {
+        case .running:
+            if rows[id] == nil { mapBegunRow(id) } else { holdBegin(id) }
+        case .waiting:
+            guard let row = rows[id], let recordID = recordIDs[RowKey(root: row.root, liveID: id)],
+                  let item = center.items.first(where: { $0.id == id }) else { return }
+            heldBegins.remove(id)
+            store.recordBegan(.init(item: item, recordID: recordID, trackedAnalysisDirectory: row.trackedFolder),
+                              projectRoot: row.projectRoot)
+        case .completed, .failed, .cancelled:
+            guard let row = rows[id], let recordID = recordIDs[RowKey(root: row.root, liveID: id)],
+                  let item = center.items.first(where: { $0.id == id }) else { return }
+            heldBegins.remove(id)
+            store.recordEnded(.init(item: item, recordID: recordID, trackedAnalysisDirectory: row.trackedFolder),
+                              projectRoot: row.projectRoot)
+        case .cancelling, .interrupted:
+            return
+        }
+    }
+
+    @objc private func itemCleared(_ notification: Notification) {
+        guard let id = notification.userInfo?["operationID"] as? UUID, let row = rows.removeValue(forKey: id),
+              let recordID = recordIDs.removeValue(forKey: RowKey(root: row.root, liveID: id)) else { return }
+        heldBegins.remove(id)
+        store.forget(recordIDs: [recordID], projectRoot: row.projectRoot)
+    }
+
+    /// Maps a row that began running with the route of an attached project. A new row's record id is its live id.
+    private func mapBegunRow(_ id: UUID) {
+        guard let url = center.items.first(where: { $0.id == id })?.routeContext?.projectURL else { return }
+        let root = OperationHistoryStore.canonicalKey(url)
+        guard attachedRoots.contains(root) else { return }
+        recordIDs[RowKey(root: root, liveID: id)] = id
+        rows[id] = Row(root: root, projectRoot: url, trackedFolder: nil, restoredFolderText: nil, logPending: false)
+        holdBegin(id)
+    }
+
+    private func holdBegin(_ id: UUID) {
+        heldBegins.insert(id)
+        guard heldBeginsTask == nil else { return }
+        let delay = captureDelay
+        heldBeginsTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled else { return }
+            self?.handOffHeldBegins()
+        }
+    }
+
+    /// Hands each held begin of a row still running or waiting to the store, with the folder its run tracks now.
+    private func handOffHeldBegins() {
+        heldBeginsTask?.cancel()
+        heldBeginsTask = nil
+        let held = heldBegins
+        heldBegins.removeAll()
+        for id in held {
+            guard let row = rows[id], let recordID = recordIDs[RowKey(root: row.root, liveID: id)],
+                  let item = center.items.first(where: { $0.id == id }),
+                  item.state.isActive || item.state == .waiting else { continue }
+            let folder = center.trackedAnalysisDirectories(for: id).first ?? row.trackedFolder
+            rows[id]?.trackedFolder = folder
+            store.recordBegan(.init(item: item, recordID: recordID, trackedAnalysisDirectory: folder),
+                              projectRoot: row.projectRoot)
+        }
+    }
+}

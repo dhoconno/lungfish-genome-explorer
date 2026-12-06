@@ -1099,7 +1099,7 @@ public final class OperationCenter: ObservableObject {
         let shouldRemove = items.contains { $0.id == id && $0.state.hasEnded }
         items.removeAll { $0.id == id && $0.state.hasEnded }
         if shouldRemove {
-            changes.send(.removed(ids: [id]))
+            sendClearedItemRemoval(id: id) // OperationCenter+SavedHistory.swift, vote V2
         }
     }
 
@@ -1183,7 +1183,7 @@ public final class OperationCenter: ObservableObject {
     }
 
     /// The analysis directories an operation is still tracking, in path order.
-    private func trackedAnalysisDirectories(for id: UUID) -> [URL] {
+    func trackedAnalysisDirectories(for id: UUID) -> [URL] {
         analysisOutputs.values
             .filter { $0.pending.contains(id) }
             .map(\.directory)
