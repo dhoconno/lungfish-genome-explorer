@@ -147,9 +147,10 @@ struct FastqDemultiplexSubcommand: AsyncParsableCommand {
             be written as it appears at the end of the read or as the i5 primer's
             barcode, since the run reads it the way the first 10,000 reads carry
             it, and the run's log says which.
-            In paired reads each read is searched on its own, so both barcodes
-            of a row must be in the same read. A second barcode at the start of
-            the second read is not matched.
+            In paired reads with --location bothends, no sample sheet and both
+            --max-distance options at 0, a row also matches a pair that holds its
+            first barcode at the start of one read and its second at the start of
+            the other. Any other run searches each read of a pair on its own.
 
             For the built-in ONT kits (native, rapid, PCR and 16S barcoding, and Fluidigm
             Access Array) and M13 Universal Primers, Cutadapt searches for barcodes at
