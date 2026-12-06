@@ -176,6 +176,34 @@ final class OperationHistoryStoreDurabilityTests: XCTestCase {
         XCTAssertNotNil(try? record(savedID, in: projectA))
     }
 
+    func testAnUnwritableProjectFolderReadsReadOnlyAndChangesNoByte() async throws {
+        try XCTSkipIf(geteuid() == 0, "root writes through a locked folder")
+        _ = await saveOneFinishedRow()
+        // A holds its folders and one saved row, B holds none. The lease stays held, so the folder's own permission is
+        // the only reason to refuse: A must not change, and B must not get a .lungfish folder.
+        XCTAssertEqual(chmod(projectA.path, 0o555), 0)
+        XCTAssertEqual(chmod(projectB.path, 0o555), 0)
+        defer {
+            chmod(projectA.path, 0o755)
+            chmod(projectB.path, 0o755)
+        }
+        let before = OperationHistoryTestFiles.digest(scratch)
+
+        let (center, recorder) = launch()
+        let restored = await recorder.restoreSavedRows(for: projectA, routeContext: route(projectA))
+        await recorder.restoreSavedRows(for: projectB, routeContext: route(projectB))
+        for project in [projectA!, projectB!] {
+            let id = begin(center, "Fetch", in: project)
+            center.complete(id: id, detail: "Done")
+        }
+        recorder.flushSynchronously()
+
+        XCTAssertEqual(restored.count, 1, "A locked project still reads its list")
+        XCTAssertEqual(OperationHistoryTestFiles.digest(scratch), before, "No byte changed and no folder appeared")
+        XCTAssertEqual(recorder.saveState(for: projectA), .readOnly)
+        XCTAssertEqual(recorder.saveState(for: projectB), .readOnly)
+    }
+
     func testAnEndAfterTheLeaseIsGoneWritesNothing() async throws {
         let (center, recorder) = launch()
         await recorder.restoreSavedRows(for: projectA, routeContext: route(projectA))
