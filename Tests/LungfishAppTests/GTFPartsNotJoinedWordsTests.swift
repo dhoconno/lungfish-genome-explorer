@@ -331,7 +331,7 @@ final class GTFPartsNotJoinedWordsTests: XCTestCase {
     }
 
     func testAnExtractionCallsTheWords() throws {
-        let text = try body(from: "private func performExtraction(", upTo: "func createExtractionBundle(")
+        let text = try body(from: "func performExtraction(", upTo: "func createExtractionBundle(")
         XCTAssertTrue(
             text.contains("presentGTFPartsNotJoinedWords(for: request, route: GTFPartsNotJoined.route(for: config.outputMode))"),
             "the extraction's words do not take the route of its output mode"
