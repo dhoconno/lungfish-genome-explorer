@@ -175,6 +175,26 @@ final class GenBankGFF3PartialExportTests: XCTestCase {
         XCTAssertEqual(try exportAndReread(reread).locations, ["join(<1..25,31..>60)", "complement(join(<31..60,69..>100))"])
     }
 
+    /// A CDS of three lines, the common shape of a multi-exon CDS: the middle line holds neither range, the merge keeps
+    /// both ends, and `GFF3Writer` writes `start_range` on the first line, `end_range` on the last and neither on the middle one.
+    func testAThreeLinePartialCDSKeepsBothMarksAndTheMiddleLineWritesNone() async throws {
+        let lines = [
+            "probe1\tprobe\tCDS\t1\t25\t.\t+\t1\tID=cdst;Name=cdst;start_range=.,1;partial=true",
+            "probe1\tprobe\tCDS\t31\t45\t.\t+\t0\tID=cdst;Name=cdst;partial=true",
+            "probe1\tprobe\tCDS\t51\t60\t.\t+\t0\tID=cdst;Name=cdst;end_range=60,.;partial=true",
+        ]
+        let export = try await exportFromBundle(lines, rows: 1)
+        XCTAssertEqual(export.locations, ["join(<1..25,31..45,51..>60)"], export.text)
+        XCTAssertEqual(export.codonStarts, ["2"], export.text)
+        let url = folder.appendingPathComponent("three-line.gff3")
+        try await GFF3Writer.write(try await importRows(lines).map { $0.toAnnotation() }, to: url)
+        let placed = try String(contentsOf: url, encoding: .utf8).components(separatedBy: "\n")
+            .filter { !$0.isEmpty && !$0.hasPrefix("#") }.map { $0.components(separatedBy: "\t") }
+            .map { "\($0[3])..\($0[4]) " + ($0[8].contains("start_range") ? "S" : "") + ($0[8].contains("end_range") ? "E" : "") }
+            .sorted()
+        XCTAssertEqual(placed, ["1..25 S", "31..45 ", "51..60 E"])
+    }
+
     // MARK: - Rows the change leaves alone
 
     /// A row that holds no phase and no partial marks prints the feature lines it printed before the lane, byte for
