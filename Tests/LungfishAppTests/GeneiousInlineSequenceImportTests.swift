@@ -72,6 +72,43 @@ final class GeneiousInlineSequenceImportTests: XCTestCase {
         XCTAssertEqual(imported.recordTopology, "linear")
     }
 
+    // MARK: - SF-3 of the C-GENEIOUS review: a mixed set and a missing circular flag
+
+    func testAMixedSetListsEachTopologyAndLeavesTheRecordGroupOut() async throws {
+        let xml = Self.export([
+            Self.sequenceDocument(genBank: false, name: "pCirc", circular: true, bases: Self.circularBases, features: []),
+            Self.sequenceDocument(genBank: false, name: "pLin", circular: false, bases: Self.circularBases, features: []),
+        ])
+
+        let imported = try await importRecording(xml: xml)
+
+        XCTAssertEqual(imported.topology, ["pCirc": "circular", "pLin": "linear"])
+        XCTAssertNil(imported.recordTopology, "The topologies differ, so the Record group is left out.")
+    }
+
+    /// GENEIOUS-PACKED-CIRCULAR-ORIGIN-FEATURE. A sequence with no circular flag has no known topology, so a feature past
+    /// its end is written as Geneious gave it and the bundle cuts it at the end, and the import now says so.
+    func testASequenceWithoutACircularFlagIsNotListedAndWarnsThatItsFeaturePastTheEndWasCut() async throws {
+        let xml = Self.export([
+            Self.sequenceDocument(
+                genBank: false, name: "pNone", circular: true, bases: Self.circularBases,
+                features: [("promoter", "Across origin", 18, 23, "leftToRight")]
+            ).replacingOccurrences(of: "<isCircular>true</isCircular>", with: ""),
+        ])
+
+        let imported = try await importRecording(xml: xml)
+
+        XCTAssertNil(imported.topology["pNone"])
+        XCTAssertNil(imported.recordTopology)
+        XCTAssertEqual(
+            imported.gff3Rows.map { [$0[0], $0[2], $0[3], $0[4], $0[6]] }, [["pNone", "promoter", "18", "23", "+"]],
+            "one row, as written"
+        )
+        XCTAssertEqual(imported.warnings, [
+            GeneiousPackedCircularOriginTests.notMarkedCircularWords("Across origin", "promoter", "pNone", end: 23, leftOut: 3),
+        ])
+    }
+
     // MARK: - Item 3: alignment and tree documents are never turned into reference sequences
 
     func testInlineAlignmentAndTreeDocumentsAreRefusedByKindWithTheFormatForEach() async throws {
