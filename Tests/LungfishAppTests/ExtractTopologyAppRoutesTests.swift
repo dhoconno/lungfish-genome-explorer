@@ -199,6 +199,21 @@ final class ExtractTopologyAppRoutesTests: XCTestCase {
         XCTAssertTrue(words.contains("geneB") && words.contains("order of its parts across the origin is not stored"), words)
     }
 
+    /// The Extract Sequence dialog of three ascending parts at both ends of the circular record, as a GFF3 or BED import
+    /// keeps them. The feature is left out, and the words name it and say that the order across the origin is not stored,
+    /// where the general words of a left-out annotation gave no reason (C-TOPO review SF-1).
+    func testTheDialogRefusesThreeAscendingPartsAtBothEndsWithTheReason() throws {
+        let viewer = try makeViewer()
+        let geneB = SequenceAnnotation(
+            type: .gene, name: "geneB", chromosome: "topo",
+            intervals: [(0, 10), (99, 200), (4989, 5000)].map { AnnotationInterval(start: $0.0, end: $0.1) }, strand: .forward
+        )
+        let (_, reports) = run(viewer) { $0.presentAnnotationSequenceExtractionDialog([geneB]) }
+        XCTAssertEqual(dialogRecords.count, 0, "the dialog does not open")
+        let words = reports.map(\.whatHappened).joined(separator: " | ")
+        XCTAssertTrue(words.contains("geneB") && words.contains("order of its parts across the origin is not stored"), words)
+    }
+
     /// An open GenBank file whose LOCUS line says circular, with no bundle, on the dialog.
     func testTheDialogOfAnOpenCircularSequenceGivesTheBasesAcrossTheOrigin() throws {
         let controller = ViewerViewController()

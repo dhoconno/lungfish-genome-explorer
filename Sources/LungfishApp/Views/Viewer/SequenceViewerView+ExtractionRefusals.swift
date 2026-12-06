@@ -64,6 +64,12 @@ enum ExtractionRefusalReports {
                 underlying: nil
             )
         }
+        // One annotation whose parts at both ends of a circular record keep no order across the origin: the extractor's own
+        // words name it and say what to do, where the general words below would give no reason (C-TOPO review SF-1).
+        if leftOut.count == 1, case .originOrderNotStored? = firstError as? LungfishCore.ExtractionError,
+           let refusal = extractorRefusal(step: step, error: firstError) {
+            return refusal
+        }
         let readFailed = leftOut.allSatisfy { entry -> Bool in
             if case LungfishCore.ExtractionError.sequenceNotAvailable = entry.error { return true }
             return false
@@ -107,6 +113,13 @@ enum ExtractionRefusalReports {
                 failedStep: step,
                 whatHappened: error.localizedDescription,
                 nextStep: "Turn on Concatenate Exons to extract its parts.",
+                underlying: error
+            )
+        case .originOrderNotStored(let feature)?:
+            return FailureReport(
+                failedStep: step,
+                whatHappened: LungfishCore.ExtractionError.originOrderNotStoredReason(feature: feature),
+                nextStep: LungfishCore.ExtractionError.originOrderNotStoredNextStep,
                 underlying: error
             )
         default:
