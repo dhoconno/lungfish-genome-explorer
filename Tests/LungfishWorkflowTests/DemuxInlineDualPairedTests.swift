@@ -1,0 +1,286 @@
+// DemuxInlineDualPairedTests.swift - A custom dual key whose second barcode sits at the start of read 2
+// Copyright (c) 2026 Lungfish Contributors
+// SPDX-License-Identifier: MIT
+
+import CryptoKit
+import XCTest
+import LungfishTestSupport
+@testable import LungfishIO
+@testable import LungfishWorkflow
+
+/// DETECT-INLINE-DUAL (S2), ruling R-DUAL items 5 to 9, lane C-DUAL-RUN. This class runs no tool: the words of a refusal for
+/// pairs searched one read at a time. ``DemuxInlineDualPairedConformanceTests`` runs the managed Cutadapt on P-DUAL's shape.
+final class DemuxInlineDualPairedTests: XCTestCase {
+    /// The try-next sentence of R-DUAL section B, with the sentence it follows.
+    static let tryNext = "This search cannot split a library whose second barcode sits at the start of the second read of each pair. "
+        + "To split it, use a Custom Definition at Both Ends with no sample sheet and Distance 0, or split the pairs with "
+        + "Cutadapt outside Lungfish (-g, -G and --pair-adapters) and import each sample."
+    static let distance = "If your barcodes sit some bases in"
+
+    /// Pairs searched one read at a time keep the refusal, lose the Distance sentence and gain the try-next sentence. Every
+    /// other run keeps its words. Red at the base, whose words held the Distance sentence and no try-next sentence.
+    func testThePairedRefusalNamesTheSearchThatSplitsItAndNoDistance() throws {
+        for location in [BarcodeLocation.bothEnds, .fivePrime, .threePrime] {
+            let words = try XCTUnwrap(DemultiplexError.noBarcodeAboveChance(
+                kitName: "K", engine: .cutadapt, location: location, pairedReadsSearchedApart: true
+            ).errorDescription)
+            XCTAssertTrue(words.contains(Self.tryNext), words)
+            XCTAssertFalse(words.contains(Self.distance), words)
+            XCTAssertFalse(words.contains("\u{2014}") || words.contains(";") || words.contains(":"), words)
+            XCTAssertTrue(words.hasSuffix(" Choose the kit the library was made with, check the barcode sequences and the end of the read you chose for a Custom Definition, or import this file as one sample."), words)
+        }
+        let single = try XCTUnwrap(DemultiplexError.noBarcodeAboveChance(
+            kitName: "K", engine: .cutadapt, location: .bothEnds, pairedReadsSearchedApart: false
+        ).errorDescription)
+        XCTAssertTrue(single.contains(Self.distance), single)
+        XCTAssertFalse(single.contains("To split it"), single)
+    }
+}
+
+/// The runs of R-DUAL section C with the managed Cutadapt, on P-DUAL's shape (`SCR/scratch/P-DUAL/gen.py`): rows A and B,
+/// barcode 1 at the start of read 1 and barcode 2 at the start of read 2, 100 pairs each, 1,000 barcode-free pairs and 20
+/// each of hopAB, half1A and half2B, from a fixed seed. Each read's name carries its label. Red at the base, which refused
+/// every run with `noBarcodeAboveChance` and wrote no file.
+final class DemuxInlineDualPairedConformanceTests: XCTestCase {
+    var project: URL!
+    var dir: URL!
+
+    override func setUpWithError() throws {
+        project = FileManager.default.temporaryDirectory
+            .appendingPathComponent("DemuxInlineDualPairedConformanceTests-\(UUID().uuidString).lungfish", isDirectory: true)
+        dir = project.appendingPathComponent("workspace", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    }
+
+    override func tearDown() {
+        if let project { try? FileManager.default.removeItem(at: project) }
+    }
+
+    static let rows: [(name: String, first: String, second: String)] = [
+        ("A", "ACGATCGTAG", "GATCGATTCA"), ("B", "TGCTAGCATC", "CTAGCTAAGT"),
+    ]
+
+    struct Seeded {
+        var state: UInt64 = 20_261_206
+        mutating func next(_ bound: Int) -> Int {
+            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return Int((state >> 33) % UInt64(bound))
+        }
+        mutating func bases(_ count: Int) -> String { String((0..<count).map { _ in Array("ACGT")[next(4)] }) }
+    }
+
+    /// One record of the input: a pair's two mates or a single read.
+    enum Item { case pair(label: String, r1: String, r2: String), single(label: String, read: String) }
+
+    /// P-DUAL's pairs, `swapped` more pairs a row with barcode 2 at the start of read 1, and `singles` single reads, shuffled.
+    static func items(swapped: Int = 0, singles: Int = 0) -> [Item] {
+        var rng = Seeded()
+        var items: [Item] = []
+        for row in rows { for _ in 0..<100 { items.append(.pair(label: row.name, r1: row.first + rng.bases(90), r2: row.second + rng.bases(90))) } }
+        for _ in 0..<1000 { items.append(.pair(label: "free", r1: rng.bases(100), r2: rng.bases(100))) }
+        for _ in 0..<20 { items.append(.pair(label: "hopAB", r1: rows[0].first + rng.bases(90), r2: rows[1].second + rng.bases(90))) }
+        for _ in 0..<20 { items.append(.pair(label: "half1A", r1: rows[0].first + rng.bases(90), r2: rng.bases(100))) }
+        for _ in 0..<20 { items.append(.pair(label: "half2B", r1: rng.bases(100), r2: rows[1].second + rng.bases(90))) }
+        for row in rows { for _ in 0..<swapped { items.append(.pair(label: row.name + "sw", r1: row.second + rng.bases(90), r2: row.first + rng.bases(90))) } }
+        for index in 0..<singles { items.append(.single(label: "single", read: (index % 3 == 0 ? rows[0].first : "") + rng.bases(index % 3 == 0 ? 90 : 100))) }
+        for index in stride(from: items.count - 1, to: 0, by: -1) { items.swapAt(index, rng.next(index + 1)) }
+        return items
+    }
+
+    func write(_ items: [Item], gzip: Bool = false) throws -> URL {
+        let url = dir.appendingPathComponent("reads-\(UUID().uuidString).fastq" + (gzip ? ".gz" : ""))
+        var sink = AppendingFASTQSink(url: url, gzip: gzip ? try GzipChunkDeflater() : nil)
+        func add(_ name: String, _ sequence: String, _ number: Int) throws {
+            let lines = ["@" + name, sequence, "+", String(repeating: "I", count: sequence.count)].map { Array($0.utf8) }
+            try sink.append(try RawFASTQRecord(lines: lines, file: url.lastPathComponent, number: number), flushThreshold: 1 << 20)
+        }
+        for (index, item) in items.enumerated() {
+            switch item {
+            case .pair(let label, let r1, let r2):
+                try add("p\(index)_\(label)/1", r1, index)
+                try add("p\(index)_\(label)/2", r2, index)
+            case .single(let label, let read):
+                try add("s\(index)_\(label)", read, index)
+            }
+        }
+        try sink.finish()
+        return url
+    }
+
+    func kit() throws -> BarcodeKitDefinition {
+        let csv = dir.appendingPathComponent("dual.csv")
+        try ("id,sequence,secondary_sequence,sample_name\n" + Self.rows.map { "\($0.name),\($0.first),\($0.second),\($0.name)\n" }.joined())
+            .write(to: csv, atomically: true, encoding: .utf8)
+        return try BarcodeKitRegistry.loadCustomKit(from: csv, name: "dual")
+    }
+
+    struct Run {
+        let result: DemultiplexResult?
+        let error: Error?
+        let output: URL
+        let lines: [String]
+        var published: Bool {
+            ((try? FileManager.default.contentsOfDirectory(atPath: output.path)) ?? []).contains { $0.hasSuffix(".\(FASTQBundle.directoryExtension)") }
+        }
+    }
+
+    final class Lines: @unchecked Sendable {
+        private let lock = NSLock()
+        private var stored: [String] = []
+        func add(_ line: String) { lock.lock(); stored.append(line); lock.unlock() }
+        var all: [String] { lock.lock(); defer { lock.unlock() }; return stored }
+    }
+
+    func run(
+        _ input: URL, kit: BarcodeKitDefinition? = nil, distance: Int = 0, sheet: [FASTQSampleBarcodeAssignment] = [],
+        engine: DemultiplexEngine = .cutadapt
+    ) async throws -> Run {
+        guard await NativeToolRunner.shared.isToolAvailable(.cutadapt) else {
+            try ToolAvailability.skipOrFail("managed cutadapt is not installed")
+        }
+        let output = dir.appendingPathComponent("demux-\(UUID().uuidString)", isDirectory: true)
+        let config = DemultiplexConfig(
+            inputURL: input, barcodeKit: try kit ?? self.kit(), outputDirectory: output, barcodeLocation: .bothEnds,
+            errorRate: 0.15, maxDistanceFrom5Prime: distance, maxDistanceFrom3Prime: distance, trimBarcodes: true, threads: 1,
+            engine: engine, sampleAssignments: sheet
+        )
+        let lines = Lines()
+        do {
+            let result = try await DemultiplexingPipeline().run(config: config, progress: { _, line in lines.add(line) })
+            return Run(result: result, error: nil, output: output, lines: lines.all)
+        } catch {
+            return Run(result: nil, error: error, output: output, lines: lines.all)
+        }
+    }
+
+    /// The names of the records of each sample, and of Unassigned under `unassigned`, in file order.
+    func names(_ run: Run) async throws -> [String: [String]] {
+        let result = try XCTUnwrap(run.result, "\(String(describing: run.error))")
+        var names: [String: [String]] = [:]
+        var bundles = result.manifest.barcodes.map { ($0.barcodeID, run.output.appendingPathComponent($0.bundleRelativePath)) }
+        if let unassigned = result.unassignedBundleURL { bundles.append(("unassigned", unassigned)) }
+        for (sample, bundle) in bundles {
+            let fastq = try XCTUnwrap(FASTQBundle.resolvePrimaryFASTQURL(for: bundle), sample)
+            for try await record in FASTQReader(validateSequence: false).records(from: fastq) { names[sample, default: []].append(record.identifier) }
+        }
+        return names
+    }
+
+    static func label(_ name: String) -> String {
+        let stem = name.split(separator: "/").first.map(String.init) ?? name
+        return stem.split(separator: "_", maxSplits: 1).last.map(String.init) ?? stem
+    }
+
+    static func labels(_ names: [String]) -> [String: Int] {
+        names.reduce(into: [:]) { $0[label($1), default: 0] += 1 }
+    }
+
+    /// Both mates of every pair sit side by side, read 1 first, and the pairs keep input order.
+    func assertMatesInInputOrder(_ names: [String], _ sample: String, file: StaticString = #filePath, line: UInt = #line) {
+        let pairs = stride(from: 0, to: names.count - 1, by: 2).map { (names[$0], names[$0 + 1]) }
+        XCTAssertEqual(pairs.count * 2, names.count, sample, file: file, line: line)
+        XCTAssertTrue(pairs.allSatisfy { $0.0.hasSuffix("/1") && $0.1.hasSuffix("/2") && $0.0.dropLast(2) == $0.1.dropLast(2) }, sample, file: file, line: line)
+        let order = pairs.map { Int($0.0.dropFirst().prefix { $0.isNumber }) ?? -1 }
+        XCTAssertEqual(order, order.sorted(), "\(sample) is not in input order", file: file, line: line)
+    }
+
+    func testTwoCustomDualRowsWithBarcode2AtTheStartOfRead2SplitEveryPair() async throws {
+        let run = try await run(try write(Self.items()))
+        let names = try await names(run)
+        XCTAssertEqual(Self.labels(names["A"] ?? []), ["A": 200], "\(Self.labels(names["A"] ?? []))")
+        XCTAssertEqual(Self.labels(names["B"] ?? []), ["B": 200], "\(Self.labels(names["B"] ?? []))")
+        assertMatesInInputOrder(names["A"] ?? [], "A")
+        assertMatesInInputOrder(names["B"] ?? [], "B")
+        let placedFree = names.filter { $0.key != "unassigned" }.values.joined().filter { Self.label($0) == "free" }.count
+        XCTAssertLessThanOrEqual(placedFree, 20, "at most 10 barcode-free pairs placed (E1: 0)")
+        XCTAssertEqual(Self.labels(names["unassigned"] ?? []), ["free": 2000, "hopAB": 40, "half1A": 40, "half2B": 40])
+        let floor = try XCTUnwrap(run.result?.chanceFloor)
+        print("C-DUAL-RUN floor null=\(floor.null.rawValue) margin=\(floor.margin) compositionReads=\(floor.compositionReads) "
+              + "trials=\(floor.chanceTrials) " + floor.barcodes.map { "\($0.barcodeID)=\($0.readCount)/\($0.chanceCeiling)" }.joined(separator: " "))
+    }
+
+    func testGzippedInterleavedInputGivesTheSameSamples() async throws {
+        func digests(_ run: Run) async throws -> [String: String] {
+            var digests: [String: String] = [:]
+            for barcode in try XCTUnwrap(run.result, "\(String(describing: run.error))").manifest.barcodes {
+                let fastq = try XCTUnwrap(FASTQBundle.resolvePrimaryFASTQURL(for: run.output.appendingPathComponent(barcode.bundleRelativePath)))
+                var text = ""
+                for try await record in FASTQReader(validateSequence: false).records(from: fastq) { text += "\(record.identifier)\n\(record.sequence)\n" }
+                digests[barcode.barcodeID] = SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
+            }
+            return digests
+        }
+        let plain = try await digests(try await run(try write(Self.items())))
+        let gzipped = try await digests(try await run(try write(Self.items(), gzip: true)))
+        XCTAssertEqual(plain.keys.sorted(), ["A", "B"])
+        XCTAssertEqual(plain, gzipped)
+    }
+
+    func testPairsInSwappedOrientationLandInTheirRow() async throws {
+        let run = try await run(try write(Self.items(swapped: 50)))
+        let names = try await names(run)
+        XCTAssertEqual(Self.labels(names["A"] ?? []), ["A": 200, "Asw": 100], "\(Self.labels(names["A"] ?? []))")
+        XCTAssertEqual(Self.labels(names["B"] ?? []), ["B": 200, "Bsw": 100], "\(Self.labels(names["B"] ?? []))")
+        let a = Set(names["A"] ?? []), b = Set(names["B"] ?? [])
+        XCTAssertTrue(a.isDisjoint(with: b), "a pair sits in two samples")
+        XCTAssertEqual(((names["A"] ?? []).count + (names["B"] ?? []).count) / 2, 300)
+        assertMatesInInputOrder(names["A"] ?? [], "A")
+        XCTAssertEqual(run.result?.secondaryForm?.votes["pairedKeyPairsPlacedSwapped"], 100)
+    }
+
+    func testMixedFileSendsSingleReadsToUnassignedAndSaysSo() async throws {
+        let run = try await run(try write(Self.items(singles: 30)))
+        let names = try await names(run)
+        XCTAssertEqual(Self.labels(names["A"] ?? []), ["A": 200])
+        XCTAssertEqual(Self.labels(names["unassigned"] ?? [])["single"], 30)
+        XCTAssertEqual(run.result?.manifest.mateCalls?.singleReads, 30)
+        XCTAssertEqual(run.result?.secondaryForm?.votes["pairedKeySingleReads"], 30)
+        XCTAssertTrue(run.lines.contains { $0.contains("30 reads have no mate") && $0.contains("Unassigned") }, "\(run.lines)")
+    }
+
+    func testCountsAreReadsAndTheRecordHoldsPairs() async throws {
+        let run = try await run(try write(Self.items()))
+        let result = try XCTUnwrap(run.result, "\(String(describing: run.error))")
+        XCTAssertEqual(Dictionary(uniqueKeysWithValues: result.manifest.barcodes.map { ($0.barcodeID, $0.readCount) }), ["A": 200, "B": 200])
+        XCTAssertEqual(result.manifest.unassigned.readCount, 2120)
+        let calls = try XCTUnwrap(result.manifest.mateCalls)
+        XCTAssertEqual([calls.pairs, calls.bothMatesAgree, calls.neitherMateCalled, calls.singleReads], [1260, 200, 1060, 0])
+        let votes = try XCTUnwrap(result.secondaryForm?.votes)
+        XCTAssertEqual(votes["pairedKeyPairs"], 1260, "the split's pairs")
+        XCTAssertEqual(votes["pairedKeyPairsJoined"], 1260, "the join's pairs")
+        XCTAssertEqual(votes["pairedKeyPairsPlaced"], 200)
+        XCTAssertEqual(votes["readsRead"], 2520)
+    }
+
+    func testInputsOutOfScopeStillStopWithWords() async throws {
+        let input = try write(Self.items())
+        let sheet = Self.rows.map {
+            FASTQSampleBarcodeAssignment(sampleID: $0.name, forwardSequence: $0.first, reverseSequence: $0.second)
+        }
+        let cases: [(String, Run)] = [
+            ("sample sheet", try await run(input, sheet: sheet)),
+            ("Distance 5", try await run(input, distance: 5)),
+            ("built-in dual kit", try await run(input, kit: BarcodeKitRegistry.truseqHTDual)),
+        ]
+        for (label, run) in cases {
+            let words = (run.error as? LocalizedError)?.errorDescription ?? String(describing: run.error)
+            let samples = (run.result?.manifest.barcodes ?? []).map { "\($0.barcodeID)=\($0.readCount)" }
+            print("C-DUAL-RUN out-of-scope \(label): error=\(String(describing: run.error)) samples=\(samples) "
+                  + "unassigned=\(String(describing: run.result?.manifest.unassigned.readCount))")
+            // A sample sheet runs the exact matcher of `runExactBarcodeDemux`, outside this lane's files. On these pairs it
+            // places no read, writes only Unassigned and exits 0 with no words (finding C-DUAL-RUN F1, S2).
+            func check() {
+                XCTAssertNotNil(run.error, "\(label) finished with \(samples)")
+                XCTAssertTrue(samples.isEmpty, "\(label) wrote sample files \(samples)")
+                XCTAssertFalse(words.contains(DemuxInlineDualPairedTests.distance), "\(label): \(words)")
+                XCTAssertTrue(words.contains("To split it, use a Custom Definition at Both Ends"), "\(label): \(words)")
+            }
+            if label == "sample sheet" {
+                XCTAssertTrue(samples.isEmpty, "the sample sheet placed reads: \(samples)")
+                XCTExpectFailure("C-DUAL-RUN F1: a sample sheet on these pairs places nothing and stops with no words", failingBlock: check)
+            } else {
+                check()
+            }
+        }
+    }
+}

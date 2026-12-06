@@ -26,10 +26,12 @@ final class DemultiplexPairedDualWordsTests: XCTestCase {
         if let dir { try? FileManager.default.removeItem(at: dir) }
     }
 
-    /// The sentence the refusal gains, with one leading space (rulings/W2-X1-13.md section 2 (c)).
+    /// The sentences the refusal gains, with one leading space (rulings/W2-X1-13.md section 2 (c)), with the try-next
+    /// sentence of R-DUAL item 9 in place of the Distance sentence (DETECT-INLINE-DUAL, lane C-DUAL-RUN).
     static let sentence = " The reads are in pairs, and each read is searched on its own, so a row with two barcodes matches "
-        + "only a read that holds both. Demultiplex Barcodes cannot split a library whose second barcode sits at the start of "
-        + "the second read of each pair."
+        + "only a read that holds both. This search cannot split a library whose second barcode sits at the start of "
+        + "the second read of each pair. To split it, use a Custom Definition at Both Ends with no sample sheet and Distance "
+        + "0, or split the pairs with Cutadapt outside Lungfish (-g, -G and --pair-adapters) and import each sample."
 
     /// No em dash, semicolon or colon inside a sentence (`AffectedResultsTests.swift:107`).
     func assertProse(_ words: String, _ label: String) {
@@ -48,7 +50,7 @@ final class DemultiplexPairedDualWordsTests: XCTestCase {
             kitName: "K", engine: .cutadapt, location: .bothEnds, pairedReadsSearchedApart: false
         ).errorDescription)
         let causes = DemultiplexDistanceWordsTests.causes, steps = DemultiplexDistanceWordsTests.steps
-        XCTAssertEqual(with, causes + Self.sentence + DemultiplexDistanceWordsTests.bothEnds + steps)
+        XCTAssertEqual(with, causes + Self.sentence + steps)
         XCTAssertEqual(without, causes + DemultiplexDistanceWordsTests.bothEnds + steps)
         assertProse(with, "with the sentence")
         let both = try XCTUnwrap(DemultiplexError.noBarcodeAboveChance(
@@ -96,7 +98,7 @@ final class DemultiplexPairedDualWordsTests: XCTestCase {
         for engine in [DemultiplexEngine.cutadapt, nil] {
             let words = try await floorRefusal(paired: true, engine: engine)
             XCTAssertTrue(
-                words.contains("to stand above chance." + Self.sentence + " If your barcodes sit some bases in"),
+                words.contains("to stand above chance." + Self.sentence + " Choose the kit"),
                 "paired, engine \(String(describing: engine)): \(words)"
             )
             assertProse(words, "paired")
@@ -258,23 +260,19 @@ final class DemultiplexPairedDualWordsConformanceTests: XCTestCase {
     }
 
     /// 40 interleaved pairs, i7 at the start of each first mate and i5 at the start of each second mate. No read holds
-    /// both barcodes of a row, so the run refuses, makes no sample file, and its words say why. Red at the base, whose
-    /// words held four causes and none of them this one.
-    func testPairsWithEachBarcodeInItsOwnMateRefuseAndTheWordsSayWhy() async throws {
+    /// both barcodes of a row. The run refused them until the paired-key route searched each pair as a pair, and now it
+    /// places 20 pairs in each sample (DETECT-INLINE-DUAL, lane C-DUAL-RUN).
+    func testPairsWithEachBarcodeInItsOwnMateSplitTwentyAndTwenty() async throws {
         guard await NativeToolRunner.shared.isToolAvailable(.cutadapt) else {
             try ToolAvailability.skipOrFail("managed cutadapt is not installed")
         }
         let attempt = try await attempt(try write(Self.pairs(), interleaved: true))
-        XCTAssertNil(attempt.result, "the run placed reads: \(String(describing: attempt.result?.manifest.barcodes.map(\.barcodeID)))")
-        let error = try XCTUnwrap(attempt.error)
-        guard case .noBarcodeAboveChance = error else { return XCTFail("\(error)") }
-        let words = try XCTUnwrap(error.errorDescription)
-        XCTAssertTrue(
-            words.contains("to stand above chance." + DemultiplexPairedDualWordsTests.sentence + " If your barcodes sit some bases in"),
-            words
-        )
-        XCTAssertFalse(words.contains("\u{2014}") || words.contains(";") || words.contains(":"), words)
-        XCTAssertFalse(attempt.published, "the refusal made a sample file")
+        XCTAssertNil(attempt.error, "\(String(describing: attempt.error?.errorDescription))")
+        let result = try XCTUnwrap(attempt.result)
+        let counts = try await placed(result, in: attempt.output)
+        XCTAssertEqual(counts["S1"], 40, "\(counts)")
+        XCTAssertEqual(counts["S2"], 40, "\(counts)")
+        XCTAssertEqual(result.manifest.unassigned.readCount, 0)
     }
 
     /// The control: 40 single reads that hold both barcodes in one read route 20 and 20 with no refusal and no change.
