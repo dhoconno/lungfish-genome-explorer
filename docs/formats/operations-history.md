@@ -116,6 +116,18 @@ A restored row gets a fresh live id, and the session that opens the project give
 
 A project opens read-only when another process holds its lock or a project file is not writable (`Sources/LungfishApp/StateManagement/ProjectSession.swift:45-62`). A read-only open reads the records and writes nothing, not even the folder. The panel says the list is not saved.
 
+## What a store refuses
+
+A store reads and writes only while every row of this table holds. When one fails, it keeps the rows in memory, writes nothing, logs one line and tells the panel that the list is not saved.
+
+| Check | What the store does |
+| --- | --- |
+| The project is writable, its volume is present and this process holds the writer lease (`ProjectStore.swift:404-410`), read before each write | An end that arrives after the project closed or the lease went writes nothing |
+| `.lungfish` and `operations/` are real folders | The store checks each with `lstat` and neither reads from nor writes into a symbolic link |
+| The project root exists | The store never calls `createDirectory` on the root or above it, and makes `.lungfish/operations/` only under a root whose lease it holds |
+| A file holds the `formatVersion` this build reads | A file of a newer version is never overwritten or deleted. A log is an orphan only when no `<recordID>.json` file exists, whatever that file's version, so a log beside a record this build cannot read stays |
+| A record is within its 64 KB cap | A record over it is skipped with one log line, and the rest of the list loads |
+
 ## Versions
 
 This page describes version 1. A file of another version, or a file with no whole-number `formatVersion`, reads as empty, and a writer never overwrites or deletes it. `PersistedOperationRecord.formatVersion(in:)` reads the version alone. Readers ignore unknown keys, so version 1 can add an optional key later. A new required key, or a new value of `state`, `stopMark` or a log level, needs version 2. The frozen version 1 files are in `Tests/LungfishKitTests/PersistedOperationRecordTests.swift`.
