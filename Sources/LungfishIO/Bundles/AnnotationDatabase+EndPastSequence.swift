@@ -24,8 +24,9 @@ extension AnnotationDatabase {
     /// the end is cut there and goes on from base 1, so `start..end` becomes `start..len` and `1..end-len`, and a part
     /// wholly past the end moves back by the length. The parts come back ascending with exact repeats dropped, so the
     /// topology reader takes two parts at base 1 and at the last base as crossing the origin. Nil when a part starts below
-    /// 0, is empty or runs past twice the length, or when the moved bases would reach the parts that stay, since a feature
-    /// longer than its sequence has no one reading. The caller then cuts the feature and warns.
+    /// 0, is empty or runs past twice the length, or when the moved bases would reach the parts that stay, or when parts
+    /// stay and parts move but do not meet at the origin, since a feature longer than its sequence has no one reading. The
+    /// caller then cuts the feature and warns.
     package static func partsAcrossOrigin(_ intervals: [(start: Int, end: Int)], length: Int) -> [(start: Int, end: Int)]? {
         guard length > 0 else { return nil }
         var staying: [(start: Int, end: Int)] = []
@@ -42,6 +43,9 @@ extension AnnotationDatabase {
             }
         }
         guard let lastMoved = moved.map(\.end).max(), lastMoved < (staying.map(\.start).min() ?? length) else { return nil }
+        // Parts that stay and parts that move must meet at the origin, the moved ones from base 1 and the staying ones to the
+        // last base. Otherwise the stored parts keep no order across the origin, and the reader would take them ascending.
+        if !staying.isEmpty, moved.map(\.start).min() != 0 || staying.map(\.end).max() != length { return nil }
         return (moved + staying).sorted { ($0.start, $0.end) < ($1.start, $1.end) }
             .reduce(into: [(start: Int, end: Int)]()) { kept, next in
                 if kept.last?.start != next.start || kept.last?.end != next.end { kept.append(next) }
