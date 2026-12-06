@@ -283,4 +283,72 @@ final class DemuxInlineDualPairedConformanceTests: XCTestCase {
             }
         }
     }
+
+    // MARK: - Detect Barcodes (R-DUAL DET-1, DET-3, lane C-DUAL-DETECT)
+
+    /// Detect Barcodes on `input` with the drawer's defaults and the run's error rate.
+    func detect(_ input: URL, readLimit: Int) async throws -> BarcodeScoutResult {
+        guard await NativeToolRunner.shared.isToolAvailable(.cutadapt) else {
+            try ToolAvailability.skipOrFail("managed cutadapt is not installed")
+        }
+        return try await DemultiplexingPipeline().scout(
+            inputURL: input, kit: try kit(), errorRate: 0.15, readLimit: readLimit, progress: { _, _ in }
+        )
+    }
+
+    static func counts(_ result: BarcodeScoutResult) -> [String: Int] {
+        Dictionary(uniqueKeysWithValues: result.detections.map { ($0.barcodeID, $0.hitCount) })
+    }
+
+    /// Detect on the head of RUN-3's file, its first 1,000 pairs as in P-DUAL's E3, equals the split of the same pairs, in
+    /// reads, two a pair. A head that would end inside a pair is read in whole pairs. Red at the base, whose Detect searched
+    /// each mate on its own and found no row, while the split places every barcoded pair (the S1 class of
+    /// `BIO-DETECT-BASES-UNDERCOUNT.md:3`).
+    func testDetectCountsEqualTheSplitInReads() async throws {
+        let items = Self.items()
+        let head = Array(items.prefix(1000))
+        var expected: [String: Int] = [:]
+        for case let .pair(label, _, _) in head where label == "A" || label == "B" { expected[label, default: 0] += 2 }
+        let input = try write(items)
+        let detected = try await detect(input, readLimit: 2000)
+        let run = try await run(try write(head))
+        let result = try XCTUnwrap(run.result, "\(String(describing: run.error))")
+        let split = Dictionary(uniqueKeysWithValues: result.manifest.barcodes.map { ($0.barcodeID, $0.readCount) })
+        print("C-DUAL-DETECT head of 1,000 pairs: labels \(expected) Detect \(Self.counts(detected)) split \(split) "
+              + "Detect unassigned \(detected.unassignedCount) split unassigned \(result.manifest.unassigned.readCount)")
+        XCTAssertEqual(Self.counts(detected), split, "Detect and the split of the same pairs differ")
+        XCTAssertEqual(Self.counts(detected), expected, "every barcoded pair of the head counts two reads in its row")
+        XCTAssertEqual(detected.readsScanned, 2000)
+        XCTAssertEqual(detected.unassignedCount, result.manifest.unassigned.readCount)
+        XCTAssertEqual(detected.readsScanned, split.values.reduce(0, +) + result.manifest.unassigned.readCount)
+        XCTAssertTrue(detected.detections.allSatisfy { $0.disposition == .accepted }, "\(detected.detections)")
+        XCTAssertEqual(detected.countSource, nil)
+
+        let odd = try await detect(input, readLimit: 2001)
+        XCTAssertEqual(odd.readsScanned, 2000, "the 2,001st record is read 1 of a pair, so the head stops before it")
+        XCTAssertEqual(Self.counts(odd), split)
+        XCTAssertEqual(odd.unassignedCount, detected.unassignedCount)
+    }
+
+    /// A Custom Definition of dual indexes on single reads that hold both barcodes keeps Detect's result of the base
+    /// `f9b899064` (R-DUAL DET-3): every field but the random detection ids and the elapsed time, pinned as measured there.
+    func testDetectOnASingleReadCustomDualIsUnchanged() async throws {
+        var rng = Seeded()
+        var items: [Item] = []
+        for row in Self.rows { for _ in 0..<100 { items.append(.single(label: row.name, read: row.first + rng.bases(80) + row.second)) } }
+        for _ in 0..<1000 { items.append(.single(label: "free", read: rng.bases(100))) }
+        for index in stride(from: items.count - 1, to: 0, by: -1) { items.swapAt(index, rng.next(index + 1)) }
+        let result = try await detect(try write(items), readLimit: 10_000)
+        let summary = "readsScanned \(result.readsScanned) unassigned \(result.unassignedCount) kits \(result.scoutedKitIDs) "
+            + "source \(String(describing: result.countSource)) indexed \(String(describing: result.indexedReadCount)) | "
+            + result.detections.map {
+                "\($0.barcodeID) \($0.kitID) \($0.hitCount) \($0.hitPercentage) \(String(describing: $0.matchedEnds)) "
+                    + "\(String(describing: $0.meanEditDistance)) \($0.disposition.rawValue) \(String(describing: $0.sampleName))"
+            }.sorted().joined(separator: " | ")
+        print("C-DUAL-DETECT single-read Detect: \(summary)")
+        XCTAssertEqual(summary, Self.singleReadDetectAtBase)
+    }
+
+    static let singleReadDetectAtBase = "readsScanned 1200 unassigned 1000 kits [\"custom-dual\"] source nil indexed nil | "
+        + "A custom-dual 100 8.333333333333332 unknown nil accepted nil | B custom-dual 100 8.333333333333332 unknown nil accepted nil"
 }
