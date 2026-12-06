@@ -172,6 +172,19 @@ final class AnnotationEndPastSequenceTests: XCTestCase {
         XCTAssertEqual(met?.map { [$0.start, $0.end] }, [[0, 10], [4989, 5000]])
     }
 
+    /// Three parts across the origin keep no order in the stored row, so the one reader refuses them with words and does not
+    /// guess (R-BIO item 2). The build stores them ascending: 1..10, 4,900..4,950 and 4,990..5,000.
+    func testAMergedFeatureOfThreePartsAcrossTheOriginIsStoredAndRefusedByTheReaderWithWords() async throws {
+        let text = "##gff-version 3\ntopo\ttest\tCDS\t4900\t4950\t.\t+\t0\tID=cds3;Name=cds3\ntopo\ttest\tCDS\t4990\t5010\t.\t+\t0\tID=cds3;Name=cds3\n"
+        let bundle = try await build("three.gff3", text, circular: true)
+        let stored = try record("cds3", in: bundle)
+        XCTAssertEqual([stored.blockSizes, stored.blockStarts], ["10,51,11", "0,4899,4989"])
+        XCTAssertThrowsError(try extract("cds3", in: bundle)) { error in
+            guard case .originOrderNotStored(let name)? = error as? LungfishCore.ExtractionError else { return XCTFail("\(error)") }
+            XCTAssertEqual(name, "cds3")
+        }
+    }
+
     // MARK: - Features inside the record
 
     /// A feature that ends inside the record is stored as before, whatever the record's topology.
