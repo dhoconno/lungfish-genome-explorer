@@ -47,7 +47,7 @@ final class GeneiousMultiDocumentImportTests: XCTestCase {
         XCTAssertEqual(result.warnings, [Self.leftOutLine])
     }
 
-    // MARK: - (c) an all-inline .partial export is refused for its inline sequences, not for its name
+    // MARK: - (c) an all-inline .partial export imports its inline sequence, whatever its name
 
     func testAnAllInlinePartialExportIsRefusedWithTheInlineWords() async throws {
         let root = try GeneiousRefusalFixtures.scratch(self)
@@ -60,17 +60,11 @@ final class GeneiousMultiDocumentImportTests: XCTestCase {
         try runZip(workingDirectory: source, archiveURL: archiveURL, entries: ["29751.geneious.partial"])
 
         do {
-            _ = try await stageTestService()
+            let result = try await stageTestService()
                 .importGeneiousExport(sourceURL: archiveURL, projectURL: projectURL, options: appOptions)
-            XCTFail("An export whose only sequences are inline imports nothing, so it must be refused.")
-        } catch let error as GeneiousImportScannerError {
-            XCTAssertEqual(error, .onlyInlineSequences(count: 1))
-            let words = error.errorDescription ?? ""
-            XCTAssertTrue(
-                words.hasPrefix("Nothing was imported. Lungfish found 1 sequence stored inline in this Geneious export"),
-                words
-            )
-            XCTAssertFalse(words.contains("found no Geneious documents"), words)
+            XCTAssertEqual(result.nativeBundleURLs.count, 1, "The inline sequence in the .partial file is imported.")
+        } catch {
+            XCTFail("An all-inline .partial export imports its sequence (GENEIOUS-INLINE-SEQUENCES-REFUSED): \(error)")
         }
     }
 

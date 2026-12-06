@@ -9,8 +9,8 @@ import LungfishWorkflow
 /// GENEIOUS-PLAIN-XML-UNZIP-WORDS. The scanner took every `.geneious` path for a zip archive, so a plain XML export
 /// with that name failed with the words of `unzip`, which do not say what to try.
 final class GeneiousPlainXMLSourceTests: XCTestCase {
-    /// A plain XML file whose only sequences are inline is read as a plain export, so it gets the inline refusal
-    /// that says what to do, as the same XML does inside a folder.
+    /// A plain XML file whose only sequence is inline is read as a plain export, so its sequence is imported,
+    /// as the same XML is inside a folder (GENEIOUS-INLINE-SEQUENCES-REFUSED).
     func testAPlainXMLFileNamedDotGeneiousIsReadAsAPlainExport() async throws {
         let root = try GeneiousRefusalFixtures.scratch(self)
         let projectURL = try GeneiousRefusalFixtures.project(in: root)
@@ -19,9 +19,9 @@ final class GeneiousPlainXMLSourceTests: XCTestCase {
 
         do {
             let result = try await stageTestService().importGeneiousExport(sourceURL: file, projectURL: projectURL)
-            XCTFail("An export of only inline sequences must be refused, not report \(result.collectionURL.lastPathComponent).")
+            XCTAssertEqual(result.nativeBundleURLs.count, 1, "The inline sequence of a plain export is imported.")
         } catch let error as GeneiousImportScannerError {
-            XCTAssertEqual(error, .onlyInlineSequences(count: 1))
+            XCTFail("A plain export of one inline sequence imports it: \(error.localizedDescription)")
         } catch {
             XCTFail("A plain XML file must be read as a plain export, not handed to unzip: \(error.localizedDescription)")
         }

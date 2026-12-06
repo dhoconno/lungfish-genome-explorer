@@ -157,8 +157,8 @@ enum AppFailureReports {
         if error.localizedDescription.contains("stored inline in this Geneious export") {
             return FailureReport(
                 failedStep: "Import the Geneious export",
-                whatHappened: "Lungfish found sequences stored inline in this Geneious export, a layout it cannot read yet, so nothing was added to the project.",
-                nextStep: "Export the sequences from Geneious as GenBank and import that file.",
+                whatHappened: "Lungfish found documents stored inline in this Geneious export, a layout it cannot read yet, so nothing was added to the project.",
+                nextStep: "Export them from Geneious as GenBank for sequences, FASTA for an alignment or Newick for a tree, and import those files.",
                 underlying: error
             )
         }
@@ -167,7 +167,7 @@ enum AppFailureReports {
             return FailureReport(
                 failedStep: "Import the Geneious export",
                 whatHappened: "Lungfish could not read any document in this Geneious export, so nothing was added to the project.",
-                nextStep: "Export the sequences from Geneious as GenBank or FASTA and import that file.",
+                nextStep: "Export them from Geneious as GenBank for sequences, FASTA for an alignment or Newick for a tree, and import those files.",
                 underlying: error
             )
         }

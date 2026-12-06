@@ -7,19 +7,22 @@ struct GeneiousPackedSequenceExtractor {
         self.fileManager = fileManager
     }
 
-    /// `inlineSequenceCounts` gets the number of sequences each Geneious XML file holds inline in `<charSequence>`,
-    /// keyed by its relative path. Only packed `fileData.N` sequences are decoded, so the caller says these were not.
+    /// Decodes the packed `fileData.N` sequences of each sequence list and, GENEIOUS-INLINE-SEQUENCES-REFUSED (ruling
+    /// R-GENEIOUS), the inline residues of each nucleotide sequence document (DefaultNucleotideSequence and
+    /// GenBankNucleotideSequence) with its circular flag and features. `inlineDocumentCounts` gets, keyed by the relative
+    /// path of each Geneious XML file, the documents of each class that keep residues inline and are not decoded: the
+    /// alignments, trees and any other kind, whose rows and tips never become sequences.
     func extractSequenceSets(
         rootURL: URL,
-        inlineSequenceCounts: inout [String: Int]
+        inlineDocumentCounts: inout [String: [String: Int]]
     ) throws -> [GeneiousDecodedSequenceSet] {
         let candidates = try geneiousXMLCandidates(rootURL: rootURL)
         var decodedSets: [GeneiousDecodedSequenceSet] = []
 
         for candidate in candidates {
             let parsed = try parseSequenceDocument(candidate.url)
-            if parsed.inlineSequenceCount > 0 {
-                inlineSequenceCounts[candidate.relativePath] = parsed.inlineSequenceCount
+            if !parsed.undecodedInlineDocumentCounts.isEmpty {
+                inlineDocumentCounts[candidate.relativePath] = parsed.undecodedInlineDocumentCounts
             }
             guard !parsed.records.isEmpty else { continue }
 
@@ -28,6 +31,16 @@ struct GeneiousPackedSequenceExtractor {
             var warnings = parsed.warnings.map { "In \(candidate.relativePath), \($0)" }
 
             for record in parsed.records {
+                if let residues = record.inlineResidues {
+                    records.append(GeneiousDecodedSequenceRecord(
+                        name: record.displayName,
+                        sequence: residues,
+                        sidecarRelativePath: candidate.relativePath,
+                        annotations: record.inlineAnnotations,
+                        isCircular: record.isCircular
+                    ))
+                    continue
+                }
                 guard let fileDataPath = record.charSequenceFileData else { continue }
                 guard let length = record.length else {
                     warnings.append("\(candidate.relativePath) sequence \(record.displayName) does not declare a packed sequence length.")
@@ -71,7 +84,8 @@ struct GeneiousPackedSequenceExtractor {
                     normalizedRelativePath($0, xmlRelativePath: candidate.relativePath)
                 }),
                 hasInlineAnnotations: parsed.hasInlineAnnotations,
-                warnings: warnings
+                warnings: warnings,
+                decodedDocumentCounts: parsed.decodedInlineDocumentCounts
             ))
         }
 
@@ -319,8 +333,11 @@ private struct ParsedGeneiousSequenceDocument: Equatable {
     var records: [ParsedGeneiousSequenceRecord] = []
     var annotationSidecarPaths: [String] = []
     var hasInlineAnnotations = false
-    /// The `<charSequence>` elements, of any document class, whose residues sit inline in the XML.
-    var inlineSequenceCount = 0
+    /// The documents, keyed by class, that keep residues inline in `<charSequence>` which the import does not decode:
+    /// every kind but a nucleotide sequence document and Geneious's operation record.
+    var undecodedInlineDocumentCounts: [String: Int] = [:]
+    /// The nucleotide sequence documents, keyed by class, whose inline residues gave a record.
+    var decodedInlineDocumentCounts: [String: Int] = [:]
     var warnings: [String] = []
 }
 
@@ -331,6 +348,10 @@ private struct ParsedGeneiousSequenceRecord: Equatable {
     var annotationFileData: String?
     var length: Int?
     var inlineAnnotations: [GeneiousDecodedAnnotation] = []
+    /// The residues of a nucleotide sequence document that keeps them inline, or nil for a packed sequence.
+    var inlineResidues: String?
+    /// The document's `fields/isCircular`, or nil when it gives none.
+    var isCircular: Bool?
 
     var displayName: String {
         let candidate = name ?? cacheName ?? charSequenceFileData ?? "Geneious Sequence"
@@ -663,6 +684,23 @@ private final class GeneiousPackedSequenceXMLParser: NSObject, XMLParserDelegate
     private var activeText = ""
     private var inInlineCharSequence = false
     private var inlineCharSequenceHasResidues = false
+    private var documentClass = ""
+    private var documentHasUndecodedInlineResidues = false
+    /// The depth of the root element of the nucleotide sequence document being read, or nil outside one.
+    private var inlineRecordDepth: Int?
+
+    /// GENEIOUS-INLINE-SEQUENCES-REFUSED. The two classes whose inline residues are one sequence. An alignment or tree
+    /// also keeps residues inline, for its rows and tips, and is never read as a sequence (ruling R-GENEIOUS item 3).
+    private static func isNucleotideSequenceDocument(_ documentClass: String) -> Bool {
+        let kind = documentClass.split(separator: ".").last.map(String.init) ?? documentClass
+        return kind == "DefaultNucleotideSequence" || kind == "GenBankNucleotideSequence"
+    }
+
+    /// Whether the element just started is a direct child of the inline record's root, or of its `fields`.
+    private func isInlineRecordChild(fields: Bool = false) -> Bool {
+        guard let depth = inlineRecordDepth else { return false }
+        return fields ? elementStack.count == depth + 2 && directParentIs("fields") : elementStack.count == depth + 1
+    }
 
     func parser(
         _ parser: XMLParser,
@@ -674,7 +712,9 @@ private final class GeneiousPackedSequenceXMLParser: NSObject, XMLParserDelegate
         elementStack.append(elementName)
 
         if elementName == "geneiousDocument" {
-            inSequenceListDocument = (attributeDict["class"] ?? "").contains("DefaultSequenceListDocument")
+            documentClass = attributeDict["class"] ?? ""
+            inSequenceListDocument = documentClass.contains("DefaultSequenceListDocument")
+            documentHasUndecodedInlineResidues = false
         }
 
         if elementName == "charSequence", attributeDict["xmlFileData"] == nil {
@@ -682,9 +722,26 @@ private final class GeneiousPackedSequenceXMLParser: NSObject, XMLParserDelegate
             inlineCharSequenceHasResidues = false
         }
 
-        guard inSequenceListDocument else { return }
+        // A nucleotide sequence document keeps its one sequence in the root element of its original element: the name,
+        // `fields/isCircular`, the features and the residues inline in `<charSequence>`.
+        if inlineRecordDepth == nil, currentRecord == nil, elementName == "XMLSerialisableRootElement",
+           directParentIs("originalElement"), Self.isNucleotideSequenceDocument(documentClass) {
+            currentRecord = ParsedGeneiousSequenceRecord()
+            inlineRecordDepth = elementStack.count
+            return
+        }
+        if elementName == "charSequence", attributeDict["xmlFileData"] == nil, isInlineRecordChild() {
+            beginCapture(.inlineResidues)
+            return
+        }
+        if elementName == "isCircular", isInlineRecordChild(fields: true) {
+            beginCapture(.circularFlag)
+            return
+        }
 
-        if elementName == "nucleotideSequence" {
+        guard inSequenceListDocument || inlineRecordDepth != nil else { return }
+
+        if elementName == "nucleotideSequence", inSequenceListDocument {
             currentRecord = ParsedGeneiousSequenceRecord()
             return
         }
@@ -701,13 +758,15 @@ private final class GeneiousPackedSequenceXMLParser: NSObject, XMLParserDelegate
                 appendUnique(fileData, to: &document.annotationSidecarPaths)
             } else {
                 currentRecord?.inlineAnnotations = []
-                document.hasInlineAnnotations = true
+                // An inline document's empty `<sequenceAnnotations/>` holds no feature, so only a feature marks it.
+                if inlineRecordDepth == nil { document.hasInlineAnnotations = true }
             }
             return
         }
 
         if currentRecord != nil, elementName == "annotation" {
             currentAnnotation = ParsedAnnotationBuilder()
+            if inlineRecordDepth != nil { document.hasInlineAnnotations = true }
             return
         }
 
@@ -732,7 +791,7 @@ private final class GeneiousPackedSequenceXMLParser: NSObject, XMLParserDelegate
         }
 
         if currentRecord != nil {
-            if elementName == "name", directParentIs("nucleotideSequence") {
+            if elementName == "name", directParentIs("nucleotideSequence") || isInlineRecordChild() {
                 beginCapture(.sequenceName)
             } else if currentAnnotation != nil, elementName == "description", directParentIs("annotation") {
                 beginCapture(.annotationDescription)
@@ -778,10 +837,21 @@ private final class GeneiousPackedSequenceXMLParser: NSObject, XMLParserDelegate
         }
 
         if elementName == "charSequence", inInlineCharSequence {
-            if inlineCharSequenceHasResidues {
-                document.inlineSequenceCount += 1
+            // The residues of the inline record's own `<charSequence>` are decoded. Any others are not.
+            let isRecordResidues = inlineRecordDepth.map { elementStack.count == $0 + 1 } ?? false
+            if inlineCharSequenceHasResidues, !isRecordResidues {
+                documentHasUndecodedInlineResidues = true
             }
             inInlineCharSequence = false
+        }
+
+        if elementName == "XMLSerialisableRootElement", let depth = inlineRecordDepth, elementStack.count == depth {
+            if let record = currentRecord, let residues = record.inlineResidues, !residues.isEmpty {
+                document.records.append(record)
+                document.decodedInlineDocumentCounts[documentClass, default: 0] += 1
+            }
+            currentRecord = nil
+            inlineRecordDepth = nil
         }
 
         if elementName == "interval", let currentInterval {
@@ -812,7 +882,7 @@ private final class GeneiousPackedSequenceXMLParser: NSObject, XMLParserDelegate
             self.currentAnnotation = nil
         }
 
-        if elementName == "nucleotideSequence", let currentRecord {
+        if elementName == "nucleotideSequence", inlineRecordDepth == nil, let currentRecord {
             if currentRecord.charSequenceFileData != nil {
                 document.records.append(currentRecord)
             }
@@ -820,7 +890,14 @@ private final class GeneiousPackedSequenceXMLParser: NSObject, XMLParserDelegate
         }
 
         if elementName == "geneiousDocument" {
+            let kind = documentClass.split(separator: ".").last.map(String.init) ?? documentClass
+            if documentHasUndecodedInlineResidues, kind != "OperationRecordDocument" {
+                document.undecodedInlineDocumentCounts[documentClass, default: 0] += 1
+            }
             inSequenceListDocument = false
+            documentClass = ""
+            currentRecord = nil
+            inlineRecordDepth = nil
         }
 
         if !elementStack.isEmpty {
@@ -864,6 +941,14 @@ private final class GeneiousPackedSequenceXMLParser: NSObject, XMLParserDelegate
             currentQualifier?.name = value
         case .qualifierValue:
             currentQualifier?.value = value
+        case .inlineResidues:
+            currentRecord?.inlineResidues = value.filter { !$0.isWhitespace }
+        case .circularFlag:
+            switch value.lowercased() {
+            case "true": currentRecord?.isCircular = true
+            case "false": currentRecord?.isCircular = false
+            default: break
+            }
         }
     }
 
@@ -888,6 +973,8 @@ private final class GeneiousPackedSequenceXMLParser: NSObject, XMLParserDelegate
         case intervalDirection
         case qualifierName
         case qualifierValue
+        case inlineResidues
+        case circularFlag
     }
 }
 

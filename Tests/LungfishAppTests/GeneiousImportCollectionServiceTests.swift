@@ -390,7 +390,7 @@ final class GeneiousImportCollectionServiceTests: XCTestCase {
         try fileManager.createDirectory(at: projectURL, withIntermediateDirectories: true)
         let source = root.appendingPathComponent("inline-source", isDirectory: true)
         try fileManager.createDirectory(at: source, withIntermediateDirectories: true)
-        try Self.inlineGenBankDocumentsXML(names: ["pT7 L", "pT7 M"])
+        try Self.inlineAlignmentDocumentsXML(count: 2)
             .write(to: source.appendingPathComponent("Plasmids.geneious"), atomically: true, encoding: .utf8)
         let archiveURL = root.appendingPathComponent("Plasmids.geneious")
         try runZip(workingDirectory: source, archiveURL: archiveURL, entries: ["Plasmids.geneious"])
@@ -399,10 +399,10 @@ final class GeneiousImportCollectionServiceTests: XCTestCase {
             let result = try await makeService().importGeneiousExport(sourceURL: archiveURL, projectURL: projectURL)
             XCTFail("An import that makes nothing must refuse, not report \(result.collectionURL.lastPathComponent).")
         } catch let error as GeneiousImportScannerError {
-            XCTAssertEqual(error, .onlyInlineSequences(count: 2))
+            XCTAssertEqual(error, .onlyInlineDocuments(documentKinds: [Self.alignmentClass: 2]))
             let words = error.localizedDescription
             XCTAssertTrue(
-                words.contains("found 2 sequences stored inline"),
+                words.contains("found 2 alignments stored inline"),
                 "The count is of the inline sequences found, not of every sequence: \(words)"
             )
             XCTAssertTrue(words.contains("GenBank"), "The refusal must say what to do: \(words)")
@@ -428,7 +428,7 @@ final class GeneiousImportCollectionServiceTests: XCTestCase {
         try writePackedGeneiousSequenceXML(to: source.appendingPathComponent("Example.geneious"))
         try writePackedGeneiousSequence("ACGTACGT", to: source.appendingPathComponent("fileData.0"))
         try writePackedGeneiousSequence("ACGTAC", to: source.appendingPathComponent("fileData.1"))
-        try Self.inlineGenBankDocumentsXML(names: ["pT7 S"])
+        try Self.inlineAlignmentDocumentsXML(count: 1)
             .write(to: source.appendingPathComponent("Inline.geneious"), atomically: true, encoding: .utf8)
         let archiveURL = root.appendingPathComponent("Mixed.geneious")
         try runZip(
@@ -442,7 +442,7 @@ final class GeneiousImportCollectionServiceTests: XCTestCase {
         XCTAssertTrue(imported.fasta.contains(">Seq_One"), "The packed sequences must still import.")
         let skipped = imported.warnings.filter { $0.contains("Inline.geneious") && $0.contains("inline") }
         XCTAssertEqual(skipped.count, 1, "The warnings must name the inline sequences once: \(imported.warnings)")
-        XCTAssertTrue(skipped.first?.contains("1 sequence ") == true, "The warning must give the count: \(skipped)")
+        XCTAssertTrue(skipped.first?.contains("1 alignment ") == true, "The warning must give the count: \(skipped)")
         XCTAssertTrue(skipped.first?.contains("GenBank") == true, "The warning must say what to do: \(skipped)")
     }
 
@@ -657,6 +657,21 @@ final class GeneiousImportCollectionServiceTests: XCTestCase {
               </XMLSerialisableRootElement></originalElement>
             </geneiousDocument>
             """
+        }
+        return #"<?xml version="1.0" encoding="UTF-8"?>"# + "\n<geneious version=\"2023.2.1\" minimumVersion=\"7.1\">\n"
+            + documents.joined(separator: "\n") + "\n</geneious>\n"
+    }
+
+    static let alignmentClass = "com.biomatters.geneious.publicapi.implementations.DefaultAlignmentDocument"
+
+    /// One Geneious XML file of alignment documents whose rows keep their residues inline, which the import never
+    /// reads as sequences (GENEIOUS-INLINE-SEQUENCES-REFUSED).
+    private static func inlineAlignmentDocumentsXML(count: Int) -> String {
+        let documents = (0..<count).map { index in
+            "<geneiousDocument class=\"\(alignmentClass)\" version=\"1.3-11\"><hiddenFields><cache_name>Aln \(index)"
+                + "</cache_name></hiddenFields><originalElement><XMLSerialisableRootElement><nucleotideSequence>"
+                + "<name>Row</name><charSequence>ACGT-ACGT</charSequence></nucleotideSequence>"
+                + "</XMLSerialisableRootElement></originalElement></geneiousDocument>"
         }
         return #"<?xml version="1.0" encoding="UTF-8"?>"# + "\n<geneious version=\"2023.2.1\" minimumVersion=\"7.1\">\n"
             + documents.joined(separator: "\n") + "\n</geneious>\n"

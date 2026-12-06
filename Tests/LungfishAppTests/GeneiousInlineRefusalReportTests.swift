@@ -12,7 +12,7 @@ import LungfishWorkflow
 @MainActor
 final class GeneiousInlineRefusalReportTests: XCTestCase {
     func testTheReportOfAnInlineRefusalSaysToExportGenBankAndNotToImportAgain() {
-        let refusal = GeneiousImportScannerError.onlyInlineSequences(count: 3).localizedDescription
+        let refusal = GeneiousImportScannerError.onlyInlineDocuments(documentKinds: ["com.biomatters.geneious.publicapi.implementations.DefaultAlignmentDocument": 3]).localizedDescription
         let report = AppFailureReports.importGeneiousExport(CLIApplicationExportImportRunner.RunError.failedEvent(refusal))
 
         XCTAssertFalse(

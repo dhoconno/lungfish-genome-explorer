@@ -65,15 +65,17 @@ public struct GeneiousImportCollectionService: Sendable {
         defer { materialized.cleanup() }
 
         progress?(0.16, "Decoding Geneious sequence payloads...")
-        var inlineSequenceCounts: [String: Int] = [:]
+        var inlineDocumentCounts: [String: [String: Int]] = [:]
         let decodedSequenceSets = try GeneiousPackedSequenceExtractor()
-            .extractSequenceSets(rootURL: materialized.rootURL, inlineSequenceCounts: &inlineSequenceCounts)
+            .extractSequenceSets(rootURL: materialized.rootURL, inlineDocumentCounts: &inlineDocumentCounts)
 
         // GENEIOUS-INLINE-SEQUENCE-IMPORTS-NOTHING. The import refuses before it makes any output folder when it would
-        // make nothing: no packed sequence, no standalone reference it imports and no artifact it keeps. It says why,
-        // by the inline sequences it found, or else by the kinds of document it could not read
-        // (GENEIOUS-EMPTY-IMPORT-EXITS-0).
-        let inlineSequenceTotal = inlineSequenceCounts.values.reduce(0, +)
+        // make nothing: no decoded sequence, no standalone reference it imports and no artifact it keeps. It says why,
+        // by the kinds of document it found stored inline, or else by the kinds of document it could not read
+        // (GENEIOUS-EMPTY-IMPORT-EXITS-0, GENEIOUS-INLINE-SEQUENCES-REFUSED).
+        let inlineDocumentTotals = inlineDocumentCounts.values.reduce(into: [String: Int]()) { totals, counts in
+            totals.merge(counts, uniquingKeysWith: +)
+        }
         let importsAReference = options.importStandaloneReferences
             && scannedInventory.items.contains { $0.kind == .standaloneReferenceSequence }
         let keepsAnArtifact = options.preserveUnsupportedArtifacts && !scannedInventory.items.isEmpty
@@ -85,10 +87,12 @@ public struct GeneiousImportCollectionService: Sendable {
             let skippedReferences = options.importStandaloneReferences
                 ? 0
                 : scannedInventory.items.filter { $0.kind == .standaloneReferenceSequence }.count
-            throw inlineSequenceTotal > 0
-                ? GeneiousImportScannerError.onlyInlineSequences(count: inlineSequenceTotal)
+            let documentCounts = scannedInventory.items.compactMap(\.geneiousDocumentCounts)
+                .reduce(into: [String: Int]()) { totals, counts in totals.merge(counts, uniquingKeysWith: +) }
+            throw !inlineDocumentTotals.isEmpty
+                ? GeneiousImportScannerError.onlyInlineDocuments(documentKinds: inlineDocumentTotals)
                 : GeneiousImportScannerError.nothingReadable(
-                    documentKinds: scannedInventory.documentClasses,
+                    documentKinds: documentCounts,
                     rawCopyOnly: rawCopyOnly,
                     skippedReferences: skippedReferences
                 )
@@ -148,8 +152,10 @@ public struct GeneiousImportCollectionService: Sendable {
         var processedItems: [GeneiousImportItem] = []
         var decodedDestinations: [String: String] = [:]
 
-        for (documentPath, count) in inlineSequenceCounts {
-            appendUnique(Self.inlineSequenceWarning(count: count, documentPath: documentPath), to: &warnings)
+        // The inline documents of an XML that gave a bundle are counted with the documents left out beside it.
+        let decodedPaths = Set(decodedSequenceSets.map(\.documentRelativePath))
+        for (documentPath, counts) in inlineDocumentCounts where !decodedPaths.contains(documentPath) {
+            appendUnique(Self.inlineDocumentsWarning(counts: counts, documentPath: documentPath), to: &warnings)
         }
         if !decodedSequenceSets.isEmpty {
             let decodedFASTARoot = stagingURL.appendingPathComponent("Decoded FASTA", isDirectory: true)
@@ -186,7 +192,8 @@ public struct GeneiousImportCollectionService: Sendable {
                 }
                 try rehydrateGeneiousBundleManifest(
                     bundleURL: result.bundleURL,
-                    sourceURL: sourceURL
+                    sourceURL: sourceURL,
+                    topologies: zip(sequenceSet.records, sequenceNames).map { ($1, $0.isCircular) }
                 )
                 try ReferenceBundleImportProvenanceRehydrator.rehydrateSidecar(
                     bundleURL: result.bundleURL,
@@ -260,8 +267,11 @@ public struct GeneiousImportCollectionService: Sendable {
         // Operations row ends Completed with Warnings (GeneiousImportCollectionService+LeftOutDocuments.swift).
         warnings.append(contentsOf: Self.leftOutDocumentsWarnings(
             items: processedItems,
-            decodedPaths: Set(decodedSequenceSets.map(\.documentRelativePath)),
-            inlinePaths: Set(inlineSequenceCounts.keys)
+            decodedDocumentCounts: Dictionary(
+                decodedSequenceSets.map { ($0.documentRelativePath, $0.decodedDocumentCounts) },
+                uniquingKeysWith: { first, _ in first }
+            ),
+            inlineDocumentCounts: inlineDocumentCounts
         ))
 
         let inventory = GeneiousImportInventory(
@@ -469,7 +479,12 @@ public struct GeneiousImportCollectionService: Sendable {
             for annotation in record.annotations where !annotation.intervals.isEmpty {
                 let annotationID = "geneious-\(featureIndex)"
                 let featureType = Self.gff3FeatureType(annotation.type)
-                for (partIndex, interval) in annotation.intervals.enumerated() {
+                let parts = Self.intervalsOnTheSequence(
+                    annotation.intervals,
+                    length: record.sequence.count,
+                    isCircular: record.isCircular == true
+                )
+                for (partIndex, interval) in parts.enumerated() {
                     let start = min(interval.minimumIndex, interval.maximumIndex) + 1
                     let end = max(interval.minimumIndex, interval.maximumIndex) + 1
                     guard start > 0, end >= start else { continue }
@@ -477,7 +492,7 @@ public struct GeneiousImportCollectionService: Sendable {
                     var attributes: [(String, String)] = [
                         ("ID", annotationID),
                     ]
-                    if annotation.intervals.count > 1 {
+                    if parts.count > 1 {
                         attributes.append(("part", "\(partIndex + 1)"))
                     }
                     if !annotation.description.isEmpty {
@@ -521,9 +536,30 @@ public struct GeneiousImportCollectionService: Sendable {
         return gffURL
     }
 
-    private func rehydrateGeneiousBundleManifest(bundleURL: URL, sourceURL: URL) throws {
+    /// `topologies` names each sequence of the bundle with its Geneious circular flag. The bundle keeps each known
+    /// topology in the group `Sequence topology`, and, when every sequence has the same one, in the `Record` group's
+    /// `Topology`, which the viewer reads when it copies a feature (GENEIOUS-INLINE-SEQUENCES-REFUSED, BIO).
+    private func rehydrateGeneiousBundleManifest(
+        bundleURL: URL,
+        sourceURL: URL,
+        topologies: [(name: String, isCircular: Bool?)] = []
+    ) throws {
         guard let manifest = try? BundleManifest.load(from: bundleURL) else {
             return
+        }
+        var metadata = manifest.metadata ?? []
+        let known = topologies.compactMap { entry in entry.isCircular.map { (entry.name, $0 ? "circular" : "linear") } }
+        if !known.isEmpty {
+            metadata.removeAll { $0.name == "Sequence topology" }
+            metadata.append(MetadataGroup(
+                name: "Sequence topology",
+                items: known.map { MetadataItem(label: $0.0, value: $0.1) }
+            ))
+            let values = Set(known.map(\.1))
+            if known.count == topologies.count, values.count == 1, let value = values.first,
+               !metadata.contains(where: { $0.name == "Record" }) {
+                metadata.append(MetadataGroup(name: "Record", items: [MetadataItem(label: "Topology", value: value)]))
+            }
         }
 
         let source = SourceInfo(
@@ -566,7 +602,7 @@ public struct GeneiousImportCollectionService: Sendable {
             variants: manifest.variants,
             tracks: manifest.tracks,
             alignments: manifest.alignments,
-            metadata: manifest.metadata,
+            metadata: metadata.isEmpty ? manifest.metadata : metadata,
             browserSummary: manifest.browserSummary
         )
         try updated.save(to: bundleURL)
@@ -635,12 +671,42 @@ public struct GeneiousImportCollectionService: Sendable {
         }
     }
 
-    /// The warning for the sequences one Geneious XML file holds inline, which the import does not decode yet.
-    private static func inlineSequenceWarning(count: Int, documentPath: String) -> String {
-        let counted = count == 1 ? "1 sequence in \(documentPath) was" : "\(count) sequences in \(documentPath) were"
-        let them = count == 1 ? "it" : "them"
-        return "\(counted) not imported because the file stores \(them) inline, a layout Lungfish cannot read yet. "
-            + "Export \(them) from Geneious as GenBank and import that file."
+    /// The warning for the documents one Geneious XML file keeps inline that the import does not decode, such as
+    /// alignments and trees (GENEIOUS-INLINE-SEQUENCES-REFUSED).
+    private static func inlineDocumentsWarning(counts: [String: Int], documentPath: String) -> String {
+        let counted = countedDocumentKinds(counts)
+        let was = counted.total == 1 ? "was" : "were"
+        let them = counted.total == 1 ? "it" : "them"
+        return "\(counted.list) in \(documentPath) \(was) not imported because the file stores \(them) inline, a layout "
+            + "Lungfish cannot read yet. Export \(them) from Geneious in another format, \(formatForEachKind), and "
+            + "import that file."
+    }
+
+    /// GENEIOUS-INLINE-SEQUENCES-REFUSED (BIO, ruling R-GENEIOUS item 4). Geneious writes a feature across the origin of
+    /// a circular sequence as one interval whose end passes the sequence's last base, as GFF3 does, and the bundle clips
+    /// each feature to its sequence. So on a circular sequence such an interval is cut at the origin into the part up to
+    /// the last base and the part from the first, and one wholly past the end is moved back by the length. Every other
+    /// interval, and every interval of a linear sequence, is kept as written.
+    static func intervalsOnTheSequence(
+        _ intervals: [GeneiousDecodedAnnotationInterval],
+        length: Int,
+        isCircular: Bool
+    ) -> [GeneiousDecodedAnnotationInterval] {
+        guard isCircular, length > 0 else { return intervals }
+        return intervals.flatMap { interval -> [GeneiousDecodedAnnotationInterval] in
+            let low = min(interval.minimumIndex, interval.maximumIndex)
+            let high = max(interval.minimumIndex, interval.maximumIndex)
+            guard high >= length, high - low < length, low < 2 * length else { return [interval] }
+            if low >= length {
+                return [GeneiousDecodedAnnotationInterval(
+                    minimumIndex: low - length, maximumIndex: high - length, direction: interval.direction
+                )]
+            }
+            return [
+                GeneiousDecodedAnnotationInterval(minimumIndex: low, maximumIndex: length - 1, direction: interval.direction),
+                GeneiousDecodedAnnotationInterval(minimumIndex: 0, maximumIndex: high - length, direction: interval.direction),
+            ]
+        }
     }
 
     private func warning(forPreservedItem item: GeneiousImportItem) -> String {

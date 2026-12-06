@@ -79,7 +79,7 @@ final class GeneiousEmptyImportTests: XCTestCase {
         } catch {
             let words = error.localizedDescription
             XCTAssertTrue(words.hasPrefix("Nothing was imported."), words)
-            XCTAssertTrue(words.contains("DefaultAlignmentDocument"), "The words must name the kinds: \(words)")
+            XCTAssertTrue(words.contains("alignment (1)"), "The words must name the kinds: \(words)")
             XCTAssertTrue(words.contains("DefaultTreeDocument"), "The words must name the kinds: \(words)")
             XCTAssertTrue(words.contains("GenBank"), "The words must say what to do: \(words)")
         }
@@ -115,7 +115,7 @@ final class GeneiousEmptyImportTests: XCTestCase {
             XCTAssertTrue(words.contains("--preserve-unsupported"), "The words must name the flag that keeps the files: \(words)")
         }
         let appWords = GeneiousImportScannerError.nothingReadable(
-            documentKinds: ["com.biomatters.geneious.publicapi.documents.sequence.DefaultAlignmentDocument"]
+            documentKinds: ["com.biomatters.geneious.publicapi.documents.sequence.DefaultAlignmentDocument": 1]
         ).localizedDescription
         XCTAssertFalse(appWords.contains("--preserve-unsupported"), "The app's words must not change: \(appWords)")
     }
@@ -151,15 +151,15 @@ final class GeneiousEmptyImportTests: XCTestCase {
     func testTheReportOfAnImportThatReadNothingSaysWhatToDo() {
         let refusals = [
             GeneiousImportScannerError.nothingReadable(
-                documentKinds: ["com.biomatters.geneious.publicapi.documents.sequence.DefaultAlignmentDocument"]
+                documentKinds: ["com.biomatters.geneious.publicapi.documents.sequence.DefaultAlignmentDocument": 1]
             ).localizedDescription,
-            GeneiousImportScannerError.nothingReadable(documentKinds: []).localizedDescription,
+            GeneiousImportScannerError.nothingReadable(documentKinds: [:]).localizedDescription,
         ]
         for refusal in refusals {
             let report = AppFailureReports.importGeneiousExport(CLIApplicationExportImportRunner.RunError.failedEvent(refusal))
 
             XCTAssertFalse(report.nextStep.contains("complete Geneious export"), "\(refusal) gave: \(report.nextStep)")
-            XCTAssertTrue(report.nextStep.contains("GenBank or FASTA"), "The step must say what to do: \(report.nextStep)")
+            XCTAssertTrue(report.nextStep.contains("FASTA for an alignment"), "The step must say what to do: \(report.nextStep)")
         }
     }
 }

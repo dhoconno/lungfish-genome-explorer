@@ -22,7 +22,7 @@ final class GeneiousInlineImportCLITests: XCTestCase {
         let lines = output.standardOutput + output.standardError
         XCTAssertEqual(output.thrown as? ExitCode, CLIExitCode.workflowError.exitCode, "\(String(describing: output.thrown))")
         XCTAssertTrue(
-            lines.contains { $0.hasPrefix("Error: Nothing was imported. Lungfish found 2 sequences stored inline") },
+            lines.contains { $0.hasPrefix("Error: Nothing was imported. Lungfish found 2 alignments stored inline") },
             "\(lines)"
         )
         XCTAssertFalse(lines.contains { $0.hasPrefix("Imported ") }, "\(lines)")
@@ -42,7 +42,7 @@ final class GeneiousInlineImportCLITests: XCTestCase {
         XCTAssertNil(output.thrown, "\(lines)")
         XCTAssertTrue(
             lines.contains {
-                $0.hasPrefix("Warning: 2 sequences in Plasmids.geneious were not imported because the file stores them inline")
+                $0.hasPrefix("Warning: 2 alignments in Plasmids.geneious were not imported because the file stores them inline")
             },
             "\(lines)"
         )
@@ -54,7 +54,7 @@ final class GeneiousInlineImportCLITests: XCTestCase {
     private static func inlineSource(_ scratch: ImportStreamCapture.Scratch) throws -> URL {
         let documents = ["pT7 L", "pT7 M"].map { name in
             """
-            <geneiousDocument class="com.biomatters.plugins.ncbi.documents.GenBankNucleotideSequence" version="1.3-11">
+            <geneiousDocument class="com.biomatters.geneious.publicapi.implementations.DefaultAlignmentDocument" version="1.3-11">
               <hiddenFields><cache_name>\(name)</cache_name></hiddenFields>
               <originalElement><XMLSerialisableRootElement>
                 <name>\(name)</name>

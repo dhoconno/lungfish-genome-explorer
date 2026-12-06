@@ -346,15 +346,16 @@ private final class GeneiousXMLMetadataParser: NSObject, XMLParserDelegate {
 
 public enum GeneiousImportScannerError: LocalizedError, Sendable, Equatable {
     case temporaryDirectoryRequired
-    /// Every sequence of the export sits inline in its XML, which the import does not decode yet, so it would make
-    /// nothing (GENEIOUS-INLINE-SEQUENCE-IMPORTS-NOTHING).
-    case onlyInlineSequences(count: Int)
+    /// The export decoded no sequence, and its documents keep residues inline that the import does not decode, such
+    /// as alignments and trees, so it would make nothing (GENEIOUS-INLINE-SEQUENCE-IMPORTS-NOTHING,
+    /// GENEIOUS-INLINE-SEQUENCES-REFUSED). `documentKinds` counts those documents by Geneious class.
+    case onlyInlineDocuments(documentKinds: [String: Int])
     /// The export holds nothing the import reads, so it would make no bundle and keep no artifact
-    /// (GENEIOUS-EMPTY-IMPORT-EXITS-0). `documentKinds` are the Geneious document classes the scan found.
+    /// (GENEIOUS-EMPTY-IMPORT-EXITS-0). `documentKinds` counts the Geneious documents the scan found by class.
     /// `rawCopyOnly` says the command asked to keep the raw source but not the files it cannot read, so the words name
     /// the flag that keeps them (GENEIOUS-RAW-SOURCE-REFUSAL-NO-FLAG). Only the CLI sets it. `skippedReferences` counts
     /// the reference sequence files that `--no-import-references` left out (GENEIOUS-NO-REFERENCES-FLAG-WORDS).
-    case nothingReadable(documentKinds: [String], rawCopyOnly: Bool = false, skippedReferences: Int = 0)
+    case nothingReadable(documentKinds: [String: Int], rawCopyOnly: Bool = false, skippedReferences: Int = 0)
     /// The project folder the import was told to write into is not there (GENEIOUS-MISSING-PROJECT-WORDS).
     case projectFolderMissing(path: String)
 
@@ -362,23 +363,27 @@ public enum GeneiousImportScannerError: LocalizedError, Sendable, Equatable {
         switch self {
         case .temporaryDirectoryRequired:
             return "Scanning a Geneious archive requires a project-local temporary directory."
-        case .onlyInlineSequences(let count):
-            let found = count == 1 ? "1 sequence" : "\(count) sequences"
-            return "Nothing was imported. Lungfish found \(found) stored inline in this Geneious export, a layout it "
-                + "cannot read yet. Export the sequences from Geneious as GenBank and import that file."
+        case .onlyInlineDocuments(let documentKinds):
+            // The app matches `stored inline in this Geneious export` (AppDelegate+FailureReports.swift).
+            let counted = GeneiousImportCollectionService.countedDocumentKinds(documentKinds)
+            let them = counted.total == 1 ? "it" : "them"
+            return "Nothing was imported. Lungfish found \(counted.list) stored inline in this Geneious export, a layout "
+                + "it cannot read yet. Export \(them) from Geneious in another format, "
+                + "\(GeneiousImportCollectionService.formatForEachKind), and import that file."
         case .nothingReadable(let documentKinds, let rawCopyOnly, let skippedReferences):
-            let kinds = documentKinds.map { String($0.split(separator: ".").last ?? Substring($0)) }
+            let kinds = GeneiousImportCollectionService.namedDocumentKinds(documentKinds)
             let found = kinds.isEmpty
                 ? "Lungfish found no Geneious documents it can read in this export."
-                : "Lungfish could not read these kinds of Geneious documents: \(kinds.joined(separator: ", "))."
+                : "Lungfish cannot read these kinds of Geneious documents yet: \(kinds)."
             let files = skippedReferences == 1
                 ? "1 reference sequence file was"
                 : "\(skippedReferences) reference sequence files were"
             let skipped = skippedReferences > 0
                 ? " \(files) skipped because of --no-import-references. Leave that flag out to import them." : ""
             let keep = rawCopyOnly ? " To keep these files, add --preserve-unsupported." : ""
-            return "Nothing was imported. \(found)\(skipped) Export the sequences from Geneious as GenBank or FASTA and import "
-                + "that file.\(keep)"
+            let them = kinds.isEmpty ? "the documents" : "them"
+            return "Nothing was imported. \(found)\(skipped) Export \(them) from Geneious in another format, "
+                + "\(GeneiousImportCollectionService.formatForEachKind), and import that file.\(keep)"
         case .projectFolderMissing(let path):
             return "The project folder \(path) does not exist. Create the project first, or give the path of an existing project."
         }
