@@ -267,20 +267,11 @@ final class DemuxInlineDualPairedConformanceTests: XCTestCase {
             let samples = (run.result?.manifest.barcodes ?? []).map { "\($0.barcodeID)=\($0.readCount)" }
             print("C-DUAL-RUN out-of-scope \(label): error=\(String(describing: run.error)) samples=\(samples) "
                   + "unassigned=\(String(describing: run.result?.manifest.unassigned.readCount))")
-            // A sample sheet runs the exact matcher of `runExactBarcodeDemux`, outside this lane's files. On these pairs it
-            // places no read, writes only Unassigned and exits 0 with no words (finding C-DUAL-RUN F1, S2).
-            func check() {
-                XCTAssertNotNil(run.error, "\(label) finished with \(samples)")
-                XCTAssertTrue(samples.isEmpty, "\(label) wrote sample files \(samples)")
-                XCTAssertFalse(words.contains(DemuxInlineDualPairedTests.distance), "\(label): \(words)")
-                XCTAssertTrue(words.contains("To split it, use a Custom Definition at Both Ends"), "\(label): \(words)")
-            }
-            if label == "sample sheet" {
-                XCTAssertTrue(samples.isEmpty, "the sample sheet placed reads: \(samples)")
-                XCTExpectFailure("C-DUAL-RUN F1: a sample sheet on these pairs places nothing and stops with no words", failingBlock: check)
-            } else {
-                check()
-            }
+            XCTAssertNotNil(run.error, "\(label) finished with \(samples)")
+            XCTAssertTrue(samples.isEmpty, "\(label) wrote sample files \(samples)")
+            XCTAssertFalse(run.published, "\(label) wrote a sample file")
+            XCTAssertFalse(words.contains(DemuxInlineDualPairedTests.distance), "\(label): \(words)")
+            XCTAssertTrue(words.contains("To split it, use a Custom Definition at Both Ends"), "\(label): \(words)")
         }
     }
 
