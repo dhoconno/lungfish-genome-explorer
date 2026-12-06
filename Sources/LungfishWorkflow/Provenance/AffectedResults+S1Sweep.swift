@@ -323,6 +323,10 @@ extension AffectedResults {
         if kind == .sequenceExtractionBundle, madeANewBundleOfAFeatureOfSeveralParts(envelope) {
             kinds.insert(.sequenceExtractionNewBundleParts)
         }
+        // Lane C-TOPO-AFF: a feature across the origin of a circular source, read as the box (reads the source's manifest).
+        if kind == .sequenceExtractionBundle, tookAFeatureAcrossTheOrigin(envelope) {
+            kinds.insert(.sequenceExtractionFeatureAcrossOrigin)
+        }
         if root == RecordName.fastqDemultiplex, aPlanRowsSecondIndexIsAnotherRowsFirst(envelope, recordFolder: recordFolder) {
             kinds.insert(.fastqDemultiplexPlanStaleThreePrimeCell)
         }

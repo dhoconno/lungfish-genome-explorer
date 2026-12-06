@@ -137,4 +137,10 @@ public enum AffectedResultKind: String, CaseIterable, Sendable {
     /// An Annotations table `lungfish bundle export-annotation-table` wrote under filter bar text a released build misread
     /// (ANNOTATION-BAR-DROPPED-RULE).
     case annotationTableExportDroppedRule
+    /// A narrower ``sequenceExtractionBundle``: the extraction of a feature whose ascending parts touch the first and the last
+    /// base of a circular source record, which a released build read as the box (CIRCULAR-SPAN-AND-FLANKS-LINEAR-BOX).
+    case sequenceExtractionFeatureAcrossOrigin
+    /// A GenBank file `lungfish convert` wrote from a bundle with its annotations, holding a GFF3 CDS partial at one end that
+    /// a released build wrote as complete (GENBANK-EXPORT-GFF3-PARTIAL-AS-COMPLETE).
+    case genBankExportGFF3Partial
 }
