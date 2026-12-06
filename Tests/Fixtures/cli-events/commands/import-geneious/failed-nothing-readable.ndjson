@@ -1,4 +1,4 @@
 {"event":"start","message":"Started geneious-export import via lungfish-cli","progress":0,"schemaVersion":2}
 {"event":"progress","message":"Scanning Geneious export...","progress":0.02,"schemaVersion":2}
 {"event":"progress","message":"Decoding Geneious sequence payloads...","progress":0.16,"schemaVersion":2}
-{"error":"Nothing was imported. Lungfish could not read these kinds of Geneious documents: NucleotideSequenceDocument. 1 reference sequence file was skipped because of --no-import-references. Leave that flag out to import them. Export the sequences from Geneious as GenBank or FASTA and import that file.","event":"failed","schemaVersion":2}
+{"error":"Nothing was imported. Lungfish cannot read these kinds of Geneious documents yet: NucleotideSequenceDocument (1). 1 reference sequence file was skipped because of --no-import-references. Leave that flag out to import them. Export them from Geneious in another format, such as GenBank for a sequence, FASTA for an alignment or Newick for a tree, and import that file.","event":"failed","schemaVersion":2}
