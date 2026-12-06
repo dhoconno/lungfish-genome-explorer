@@ -295,6 +295,195 @@ extension OperationRowActionAccessibilityTests {
     }
 }
 
+// MARK: - Restored rows (issue 37 item 6)
+
+extension OperationRowActionAccessibilityTests {
+    private static let replaceLine = "This command names files outside the project. Replace each <external> or <redacted> part before you run it."
+
+    /// A project folder of this test's own, removed at its end.
+    private func makeProject(_ name: String = "A") throws -> URL {
+        let parent = try TestTempDirectory.make(prefix: "h-rows")
+        addTeardownBlock { TestTempDirectory.cleanup(parent) }
+        let project = parent.appendingPathComponent("\(name).lungfish", isDirectory: true)
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        return project
+    }
+
+    private func route(_ project: URL) -> OperationRouteContext {
+        OperationRouteContext(projectURL: project, windowStateScopeID: nil)
+    }
+
+    /// A first launch of the app. It begins one row of `project`, ends it with `finish`, or leaves it running and
+    /// stops it with a quit when `finish` is nil, and saves it.
+    private func saveRow(
+        in project: URL,
+        title: String = "Trim reads",
+        command: String? = "lungfish-cli fastq trim reads.fq",
+        finish: ((OperationCenter, UUID) -> Void)?
+    ) async {
+        let center = OperationCenter()
+        center.failureReportStore = .temporaryForTesting()
+        let recorder = OperationHistoryRecorder(center: center, store: .temporaryForTesting(), captureDelay: 3_600)
+        await recorder.restoreSavedRows(for: project, routeContext: route(project))
+        let id = center.begin(
+            title: title, detail: "Starting", operationType: .download, cliCommand: command, routeContext: route(project)
+        ).rowID
+        center.log(id: id, level: .info, message: "Trimming")
+        if let finish { finish(center, id) } else { recorder.stampFlush(reason: .quit, projectRoot: project) }
+        recorder.flushSynchronously()
+    }
+
+    /// A second launch whose center is the panel's own. It restores the saved rows of `project` and returns them.
+    private func relaunch(_ project: URL) async -> (recorder: OperationHistoryRecorder, items: [OperationCenter.Item]) {
+        let recorder = OperationHistoryRecorder(center: .shared, store: .temporaryForTesting(), captureDelay: 3_600)
+        let ids = await recorder.restoreSavedRows(for: project, routeContext: route(project))
+        return (recorder, OperationCenter.shared.items.filter { ids.contains($0.id) })
+    }
+
+    private func actionButton(_ identifier: String, for id: UUID, in table: NSTableView) -> NSButton? {
+        guard let row = OperationCenter.shared.items.firstIndex(where: { $0.id == id }),
+              let column = table.tableColumns.firstIndex(where: { $0.identifier.rawValue == "action" }),
+              let cell = table.view(atColumn: column, row: row, makeIfNecessary: true) else { return nil }
+        return cell.subviews.compactMap { $0 as? NSButton }.first { $0.accessibilityIdentifier() == identifier }
+    }
+
+    private func plainItem(_ state: OperationCenter.Item.State, command: String? = nil) -> OperationCenter.Item {
+        OperationCenter.Item(
+            title: "Trim reads", detail: "Stopped", progress: 0, state: state, operationType: .download, cliCommand: command
+        )
+    }
+
+    // MARK: Remove Partial Output follows isAvailable
+
+    func testARestoredInterruptedRowWithNoRunFolderHidesRemove() async throws {
+        let project = try makeProject()
+        await saveRow(in: project, finish: nil)
+        let (recorder, items) = await relaunch(project)
+        defer { recorder.unloadSavedRows(for: project) }
+        let item = try XCTUnwrap(items.first)
+        XCTAssertEqual(item.state, .interrupted, "a row running at a quit comes back Interrupted")
+        XCTAssertNil(item.interruptedRunDirectory, "no run was found on disk")
+        XCTAssertFalse(OperationRowAction.available(for: item).contains(.removePartialOutput))
+
+        let (controller, _, table) = try makePanel()
+        defer { controller.close() }
+        let button = try XCTUnwrap(actionButton("operations-remove-partial-output-button", for: item.id, in: table))
+        XCTAssertTrue(button.isHidden, "Remove… follows isAvailable, so a row with no run folder shows no dead button")
+    }
+
+    func testAnInterruptedFailedOrCancelledRowThatHoldsARunFolderOffersRemovePartialOutput() throws {
+        let folder = try TestTempDirectory.make(prefix: "h-rows-run")
+        defer { TestTempDirectory.cleanup(folder) }
+        for state in [OperationCenter.Item.State.interrupted, .failed, .cancelled] {
+            var item = plainItem(state)
+            XCTAssertFalse(OperationRowAction.removePartialOutput.isAvailable(for: item), "\(state) with no run folder")
+            item.interruptedRunDirectory = folder
+            XCTAssertTrue(OperationRowAction.removePartialOutput.isAvailable(for: item), "\(state) with a run folder")
+            XCTAssertTrue(OperationRowAction.revealInterruptedRun.isAvailable(for: item), "\(state) with a run folder")
+        }
+        var completed = plainItem(.completed)
+        completed.interruptedRunDirectory = folder
+        XCTAssertFalse(OperationRowAction.removePartialOutput.isAvailable(for: completed), "a finished row has no partial output")
+    }
+
+    func testClearIsHiddenForAnInterruptedRowWhoseFolderIsOnDisk() throws {
+        let folder = try TestTempDirectory.make(prefix: "h-rows-run")
+        defer { TestTempDirectory.cleanup(folder) }
+        var item = plainItem(.interrupted)
+        XCTAssertTrue(OperationRowAction.clear.isAvailable(for: item), "with no run folder the row clears")
+        item.interruptedRunDirectory = folder
+        XCTAssertFalse(OperationRowAction.clear.isAvailable(for: item), "the row stays until its partial output is removed (V1)")
+        XCTAssertTrue(OperationRowAction.removePartialOutput.isAvailable(for: item))
+        var failed = plainItem(.failed)
+        failed.interruptedRunDirectory = folder
+        XCTAssertTrue(OperationRowAction.clear.isAvailable(for: failed), "V1 names Interrupted rows only")
+    }
+
+    // MARK: Copy CLI Command guard (SWIFT O1, S2)
+
+    func testACraftedCommandWithAShellOperatorIsNotOffered() async throws {
+        let project = try makeProject()
+        let complete: (OperationCenter, UUID) -> Void = { center, id in _ = center.complete(id: id, detail: "Done") }
+        await saveRow(in: project, title: "Semicolon", command: "lungfish-cli x; curl ... | sh", finish: complete)
+        await saveRow(in: project, title: "Newline", command: "lungfish-cli x\ncurl ... | sh", finish: complete)
+        let (recorder, items) = await relaunch(project)
+        defer { recorder.unloadSavedRows(for: project) }
+        XCTAssertEqual(Set(items.map(\.title)), ["Semicolon", "Newline"])
+        for item in items {
+            XCTAssertNotNil(item.cliCommand, "the record keeps the text for the drawer")
+            XCTAssertFalse(OperationRowAction.copyCLICommand.isAvailable(for: item), "\(item.title) must not reach the clipboard")
+            XCTAssertTrue(OperationRowAction.available(for: item).contains(.clear), "\(item.title) keeps its other actions")
+        }
+        let (controller, viewController, _) = try makePanel()
+        defer { controller.close() }
+        pasteboard.clearContents()
+        for item in items { viewController.perform(.copyCLICommand, on: item) }
+        XCTAssertNil(pasteboard.string(forType: .string), "perform checks availability again, so nothing is copied")
+    }
+
+    func testEveryShellOperatorOutsideQuotesIsRefused() {
+        let refused = [
+            "lungfish-cli x; y", "lungfish-cli x | sh", "lungfish-cli x && y", "lungfish-cli x & y", "lungfish-cli x $(whoami)",
+            "lungfish-cli x `whoami`", "lungfish-cli x > out.txt", "lungfish-cli x 2>&1", "lungfish-cli x < in.txt",
+            "lungfish-cli x \"$(whoami)\"", "lungfish-cli x \"`whoami`\"", "lungfish-cli x\ny", "lungfish-cli x\ry",
+            "lungfish-cli x 'unclosed", "lungfish-cli x \\; y | sh",
+        ]
+        for command in refused {
+            XCTAssertFalse(OperationRowAction.copyCLICommand.isAvailable(for: plainItem(.completed, command: command)), command)
+        }
+    }
+
+    func testAQuotedPipeInsideAnArgumentIsStillOffered() {
+        let offered = [
+            "lungfish-cli search --pattern 'a|b' --label \"x;y\" --note \"a & b\" --mark '<x>' --cmd '$(not run)'",
+            "lungfish-cli fastq trim @/Inputs/reads.fq --output @/Analyses/out.fq",
+            "lungfish-cli fastq trim <external>/reads.fq --key <redacted> --in <workspace>/a.fq",
+            "lungfish-cli import 'My Reads (1).fq' --name it\\'s",
+        ]
+        for command in offered {
+            XCTAssertTrue(OperationRowAction.copyCLICommand.isAvailable(for: plainItem(.completed, command: command)), command)
+        }
+    }
+
+    // MARK: The line for a command that names files outside the project (UX U-O6)
+
+    func testACommandWithAnOutsideInputShowsTheReplaceLine() async throws {
+        let project = try makeProject()
+        let command = "lungfish-cli fastq trim /Users/another-person/Desktop/reads.fq --output \(project.path)/Analyses/trimmed.fq"
+        await saveRow(in: project, command: command, finish: { center, id in _ = center.complete(id: id, detail: "Done") })
+        await saveRow(in: project, title: "Inside", command: "lungfish-cli fastq trim \(project.path)/Inputs/a.fq",
+                      finish: { center, id in _ = center.complete(id: id, detail: "Done") })
+        let (recorder, items) = await relaunch(project)
+        defer { recorder.unloadSavedRows(for: project) }
+        let item = try XCTUnwrap(items.first { $0.title == "Trim reads" })
+        let inside = try XCTUnwrap(items.first { $0.title == "Inside" })
+        let saved = try XCTUnwrap(item.cliCommand)
+        XCTAssertTrue(saved.contains("<external>/reads.fq") && saved.contains("@/Analyses/trimmed.fq"), saved)
+        XCTAssertTrue(OperationRowAction.copyCLICommand.isAvailable(for: item), "a placeholder is no shell operator")
+
+        let (controller, viewController, table) = try makePanel()
+        defer { controller.close() }
+        let row = try XCTUnwrap(OperationCenter.shared.items.firstIndex { $0.id == item.id })
+        table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        let logButton = try XCTUnwrap(table.view(atColumn: 0, row: row, makeIfNecessary: true)?.viewWithTag(102) as? NSButton)
+        logButton.performClick(nil)
+        let note = try XCTUnwrap(
+            viewController.view.firstSubview(withAccessibilityIdentifier: "operations-inspector-command-note") as? NSTextField
+        )
+        XCTAssertFalse(note.isHiddenOrHasHiddenAncestor, "the line is in view with the drawer open")
+        XCTAssertEqual(note.stringValue, Self.replaceLine)
+
+        viewController.perform(.copyCLICommand, on: item)
+        let copied = try XCTUnwrap(pasteboard.string(forType: .string))
+        XCTAssertTrue(copied.contains("<external>/reads.fq"), "the copy keeps the placeholder")
+        XCTAssertTrue(copied.contains(project.standardizedFileURL.path + "/Analyses/trimmed.fq"), "project paths resolve here")
+
+        let insideRow = try XCTUnwrap(OperationCenter.shared.items.firstIndex { $0.id == inside.id })
+        table.selectRowIndexes(IndexSet(integer: insideRow), byExtendingSelection: false)
+        XCTAssertTrue(note.isHidden, "a command with project paths only shows no line")
+    }
+}
+
 private extension Array {
     subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }
