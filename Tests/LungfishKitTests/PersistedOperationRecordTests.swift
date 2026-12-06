@@ -435,6 +435,38 @@ final class PersistedOperationRecordTests: XCTestCase {
         XCTAssertLessThanOrEqual(message.utf8.count, PersistedOperationLog.maximumMessageBytes)
     }
 
+    func testARecordTextOverItsCapIsCutAndNoPathIsCut() throws {
+        var item = row(.failed, detail: "Failed")
+        item.cliCommand = String(repeating: "c", count: 20_000)
+        item.errorMessage = String(repeating: "m", count: 6_000)
+        let tail = String(repeating: "d", count: 150)
+        item.outputURLs = (0 ..< 400).map {
+            projectURL.appendingPathComponent("Analyses/run-\($0)/\(tail)", isDirectory: true)
+        }
+        let record = PersistedOperationRecord(
+            fields: PersistedOperationRecord.Fields(item: item, recordID: UUID()),
+            context: context,
+            sanitize: { $0 }
+        )
+        let command = try XCTUnwrap(record.cliCommand)
+        XCTAssertTrue(command.hasSuffix("… (cut)"))
+        XCTAssertLessThanOrEqual(command.utf8.count, 16_384)
+        let message = try XCTUnwrap(record.errorMessage)
+        XCTAssertTrue(message.hasSuffix("… (cut)"))
+        XCTAssertLessThanOrEqual(message.utf8.count, 4_096)
+
+        XCTAssertFalse(record.outputs.isEmpty)
+        XCTAssertLessThan(record.outputs.count, 400, "a path past the 24,576-byte budget is left out")
+        XCTAssertLessThanOrEqual(record.outputs.reduce(0) { $0 + $1.utf8.count + 3 }, 24_576)
+        for path in record.outputs {
+            XCTAssertTrue(path.hasPrefix("@/Analyses/run-"), path)
+            XCTAssertTrue(path.hasSuffix(tail), "a path is never cut")
+        }
+        let data = try record.encodedJSON()
+        XCTAssertLessThanOrEqual(data.count, PersistedOperationRecord.maximumEncodedBytes)
+        XCTAssertEqual(try PersistedOperationRecord.decode(data), record)
+    }
+
     func testALogOverItsByteCapKeepsItsEndsAndCountsTheRest() throws {
         var item = row(.failed, detail: "Failed")
         item.logEntries = (0 ..< 2_000).map { index in
