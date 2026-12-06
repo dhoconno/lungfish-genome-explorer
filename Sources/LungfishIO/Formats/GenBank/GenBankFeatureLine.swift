@@ -9,7 +9,8 @@ import LungfishCore
 /// section 3). A feature that ``GenBankReader`` read keeps the key and the location of its source line while they
 /// still describe the annotation, so `CDS`, the partial markers `<` and `>` and `order()` survive a read and a
 /// write. A feature whose type, ranges or strand changed after the read, and one the reader never read, print the
-/// INSDC key of the type (row KL-177 GENBANK-KEY-CASE) and a location rebuilt from the ranges.
+/// INSDC key of the type (row KL-177 GENBANK-KEY-CASE) and a location rebuilt from the ranges, with the partial marks
+/// and the `/codon_start` a GFF3 row holds (`partialMarks(of:)`, `codonStart(of:)`).
 extension GenBankWriter {
     /// The key of the feature line `annotation` prints (`featureLine(of:)`).
     static func featureKey(of annotation: SequenceAnnotation) -> String {
@@ -123,6 +124,34 @@ extension GenBankWriter {
     /// says circular, as `GenBankReader` reads it, else nil.
     static func circularLength(of locus: LocusInfo) -> Int? {
         locus.topology == .circular ? locus.length : nil
+    }
+
+    /// Whether a rebuilt location marks its low coordinate with `<` and its high coordinate with `>`, from the GFF3
+    /// attributes of a partial feature (GENBANK-EXPORT-GFF3-PARTIAL-AS-COMPLETE). `start_range=.,<start>` says the
+    /// feature runs on past its low coordinate and `end_range=<end>,.` past its high one. Both name coordinates and not
+    /// ends, as INSDC's marks do, so a minus CDS partial at its 5' end has `end_range` and prints `complement(a..>b)`.
+    /// A bundle's database row holds each range as one value, and `GFF3Reader` splits it at the comma. A bare
+    /// `partial=true` names no end and marks nothing.
+    static func partialMarks(of annotation: SequenceAnnotation) -> (low: Bool, high: Bool) {
+        func fields(_ key: String) -> [String] {
+            (annotation.qualifiers[key]?.values ?? []).joined(separator: ",")
+                .split(separator: ",", omittingEmptySubsequences: false)
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+        }
+        let start = fields("start_range"), end = fields("end_range")
+        return (start.count == 2 && start[0] == ".", end.count == 2 && end[1] == ".")
+    }
+
+    /// The `/codon_start` of a CDS that holds none of its own, its 5' phase plus 1, so GFF3 phase 0, 1 and 2 print 1, 2
+    /// and 3 (GENBANK-EXPORT-GFF3-PARTIAL-AS-COMPLETE). The 5' phase is the one `TranslationEngine` reads, on the first
+    /// part in reading order. A CDS that `GenBankReader` read keeps its own `/codon_start`, and a CDS with no phase
+    /// prints none, as before.
+    static func codonStart(of annotation: SequenceAnnotation) -> Int? {
+        guard annotation.type == .cds, annotation.qualifiers["codon_start"] == nil,
+              let phase = annotation.readingOrderIntervals.first(where: { $0.length > 0 })?.phase,
+              (0...2).contains(phase)
+        else { return nil }
+        return phase + 1
     }
 }
 

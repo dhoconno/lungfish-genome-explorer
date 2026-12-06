@@ -82,6 +82,21 @@ final class GenBankGFF3PartialExportTests: XCTestCase {
         XCTAssertEqual(export.reread.map(translate), ["MKAWRNGF", "MGHHQGEPFD", "MQFGKLWRNY"])
     }
 
+    /// A two-part minus CDS marks its lowest start and its highest end, whichever part holds each, and prints the phase
+    /// of its 5' part, the high one on minus.
+    func testATwoPartMinusCDSMarksItsOuterCoordinates() throws {
+        let cds = SequenceAnnotation(
+            type: .cds, name: "j", chromosome: "probe1",
+            intervals: [AnnotationInterval(start: 1, end: 5), AnnotationInterval(start: 7, end: 14, phase: 1)],
+            strand: .reverse,
+            qualifiers: ["start_range": AnnotationQualifier(".,2"), "end_range": AnnotationQualifier("14,.")]
+        )
+        let export = try exportAndReread([cds])
+        XCTAssertEqual(export.locations, ["complement(join(<2..5,8..>14))"], export.text)
+        XCTAssertEqual(export.codonStarts, ["2"], export.text)
+        XCTAssertEqual(export.reread.first?.readingOrderIntervals.first?.phase, 1, "the reader puts it back on 8..14")
+    }
+
     // MARK: - Rows the change leaves alone
 
     /// A row that holds no phase and no partial marks prints the feature lines it printed before the lane, byte for

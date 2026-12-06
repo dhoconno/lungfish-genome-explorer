@@ -1494,8 +1494,15 @@ public final class GenBankWriter: Sendable {
         for (key, value) in feature.qualifiers {
             qualifiers[key] = AnnotationQualifier((qualifiers[key]?.values ?? []) + [value])
         }
+        // A CDS with a phase and no `codon_start` of its own prints its frame in key order, a bare number as INSDC
+        // writes it (`codonStart(of:)`).
+        var codonStart = Self.codonStart(of: annotation).map { "                     /codon_start=\($0)" }
         for (key, qualifier) in qualifiers.sorted(by: { $0.key < $1.key })
             where !key.hasPrefix("_lf_") && !GFF3ExportIdentifiers.internalKeys.contains(key) {
+            if key > "codon_start", let line = codonStart {
+                lines.append(line)
+                codonStart = nil
+            }
             for value in qualifier.values {
                 if value.isEmpty {
                     lines.append("                     /\(key)")
@@ -1504,28 +1511,34 @@ public final class GenBankWriter: Sendable {
                 }
             }
         }
+        if let codonStart { lines.append(codonStart) }
 
         return lines
     }
 
     private func formatLocation(_ annotation: SequenceAnnotation) -> String {
         let intervals = annotation.intervals
+        // A GFF3 partial feature marks its lowest start with `<` and its highest end with `>` (`partialMarks(of:)`).
+        let marks = Self.partialMarks(of: annotation)
+        let lowIndex = marks.low ? intervals.indices.min(by: { intervals[$0].start < intervals[$1].start }) : nil
+        let highIndex = marks.high ? intervals.indices.max(by: { intervals[$0].end < intervals[$1].end }) : nil
 
         // Format intervals (convert from 0-based to 1-based)
-        let formatInterval: (AnnotationInterval) -> String = { interval in
-            let start = interval.start + 1
-            let end = interval.end
-            if start == end {
+        let formatInterval: (Int) -> String = { index in
+            let start = intervals[index].start + 1
+            let end = intervals[index].end
+            let low = index == lowIndex ? "<" : "", high = index == highIndex ? ">" : ""
+            if start == end && low.isEmpty && high.isEmpty {
                 return "\(start)"
             }
-            return "\(start)..\(end)"
+            return "\(low)\(start)..\(high)\(end)"
         }
 
         var location: String
         if intervals.count == 1 {
-            location = formatInterval(intervals[0])
+            location = formatInterval(0)
         } else {
-            let parts = intervals.map(formatInterval)
+            let parts = intervals.indices.map(formatInterval)
             location = "join(\(parts.joined(separator: ",")))"
         }
 
