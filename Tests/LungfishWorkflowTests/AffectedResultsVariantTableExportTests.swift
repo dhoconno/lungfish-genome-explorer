@@ -160,8 +160,8 @@ final class AffectedResultsVariantTableExportTests: XCTestCase {
         XCTAssertTrue(row.mayHold(build: 18062), "a candidate packaged before 82df74f91")
         XCTAssertFalse(row.mayHold(build: 18063), "82df74f91 is build 18063")
         XCTAssertEqual(shown(export("filter!=PASS", app: "Lungfish 2026.11.25 (18063)")), [], "the fix build")
-        XCTAssertEqual(shown(export("type=Indel; filter=PASS", app: "Lungfish 2026.11.25 (18062)")), [rowID],
-                       "the Indels Only preset in a candidate before the fix")
+        XCTAssertEqual(shown(export("type=Indel; filter=PASS", app: "Lungfish 2026.11.21 (15190)")), [rowID],
+                       "the Indels Only preset in Stable 2026.11.21")
         XCTAssertEqual(shown(export("filter!=PASS", app: "Lungfish 2026.11.21 (15190)")), [rowID], "Stable 2026.11.21")
     }
 

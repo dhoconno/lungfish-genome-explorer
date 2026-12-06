@@ -13,7 +13,7 @@ extension AffectedResults.RecordName {
 extension AffectedResults {
     /// Lane AFF11 row 2 (rulings BIOQ Q1 and BIOQ3 item 7). Up to Preview 2026.11.24 (17377) the Variants filter bar read
     /// some rules as their opposite, such as `filter!=PASS; qual>=30`, or as a filter no variant meets, such as `chr=7` or
-    /// `DP > 5`, with no words, and an export wrote the rows the table showed. The fixes from c88e3e683 to aa9885bac read
+    /// `DP > 5`, with no words, and an export wrote the rows the table showed. The fixes from c88e3e683 to 82df74f91 read
     /// each such rule as written or refuse it with words. The export's record keeps the bar text, so the row shows on an
     /// export whose text holds such a rule (``exportedVariantsUnderMisreadBarText(_:)``).
     ///
@@ -26,7 +26,7 @@ extension AffectedResults {
             sentence: "The version that wrote this table misread some filter rules, such as filter!=PASS or a single Chromosome "
                 + "rule, as their opposite or as no rows, so the table may hold the wrong calls or none.",
             whatToDo: "Export the table again with this version.",
-            fixCommit: "aa9885bac"
+            fixCommit: "82df74f91"
         ),
         AffectedResultRow(
             backlogID: "ANNOTATION-BAR-DROPPED-RULE", kinds: [.annotationTableExportDroppedRule], firstBuild: nil,
@@ -214,6 +214,7 @@ extension AffectedResults {
         // A FILTER or type value that opens with `!` (12ace1cd4), and a position `parseRange` could not read, which the
         // clause dropped so every row showed (aa5b6c8a0).
         if ["filter", "type", "variant_type"].contains(lowered), clause.op == "=", clause.value.hasPrefix("!") { return true }
+        if ["type", "variant_type"].contains(lowered), clause.op == "=", olderBuildsDroppedATypeName(clause.value) { return true }
         if ["pos", "range"].contains(lowered), clause.op == "=", !barRange(clause.value) { return true }
         return olderBuildsMisread(key: lowered, op: clause.op) || olderBuildsCutAfterTheLeftmostOperator(text, operators: barOperators)
     }
@@ -242,11 +243,22 @@ extension AffectedResults {
         if after(["variant_type="]) != nil { return true }
         // A FILTER or type value that opens with `!` was read as that text (12ace1cd4).
         if let value = after(["type:", "type=", "variant_type:", "filter=", "filter:"]), value.hasPrefix("!") { return true }
+        if let value = after(["type:", "type=", "variant_type:"]), olderBuildsDroppedATypeName(value) { return true }
         if after(["type:", "type=", "variant_type:", "genes=", "genelist=", "gene_list=", "genes:", "genelist:", "gene_list:",
                   "filter=", "filter:"]) != nil { return false }
         guard !opensASampleClause(token), let clause = barClause(token), let key = clause.key else { return false }
         return olderBuildsMisread(key: key.lowercased(), op: clause.op)
             || olderBuildsCutAfterTheLeftmostOperator(token, operators: infoOperators)
+    }
+
+    /// Whether a type list names `Indel` or `SNV` in any letter case, or `SNP` in another case. f7cfdf6c0 compared each
+    /// name as written and no database stores one, so the list dropped those calls, and the built-in `Indels Only` preset
+    /// showed 0 rows with no words. 82df74f91 reads each as its chip's types (INDELPRESET, ruling BIOQ10 item 5).
+    static func olderBuildsDroppedATypeName(_ value: String) -> Bool {
+        value.split(whereSeparator: { $0 == "," || $0 == "|" }).contains { raw in
+            let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            return ["indel", "snv"].contains(name.lowercased()) || (name.lowercased() == "snp" && name != "SNP")
+        }
     }
 
     /// Whether this version reads `token` as a rule, a refusal with words or a name search of a value, and not as a name
