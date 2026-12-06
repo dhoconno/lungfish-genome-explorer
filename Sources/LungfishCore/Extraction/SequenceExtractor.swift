@@ -15,6 +15,22 @@ public struct ExtractionRequest: Sendable {
         case region(chromosome: String, start: Int, end: Int)
         /// An annotation (may be discontiguous).
         case annotation(SequenceAnnotation)
+
+        /// The sequence the source lies on, whose topology the extraction routes read.
+        public var chromosome: String {
+            switch self {
+            case .region(let chromosome, _, _): return chromosome
+            case .annotation(let annotation): return annotation.chromosome ?? ""
+            }
+        }
+    }
+
+    /// The same request on a record of the topology the route read (`BundleManifest+Topology.swift`).
+    public func onRecord(circular: Bool) -> ExtractionRequest {
+        ExtractionRequest(
+            source: source, flank5Prime: flank5Prime, flank3Prime: flank3Prime, reverseComplement: reverseComplement,
+            concatenateExons: concatenateExons, isCircular: circular
+        )
     }
 
     /// Where to extract from.
@@ -124,8 +140,12 @@ public struct ExtractionResult: Sendable {
     public static let headerCoordinateSystem = GenomicRegion.displayCoordinateSystem
 
     /// The effective span in the 1-based inclusive form written into `fastaHeader`.
+    /// A span across the origin of a circular record ends below its start, as `chr:4990-10`.
     public var headerRegion: String {
-        GenomicRegion.plainDisplayString(chromosome: chromosome, start: effectiveStart, end: effectiveEnd)
+        guard effectiveEnd <= effectiveStart, !nucleotideSequence.isEmpty else {
+            return GenomicRegion.plainDisplayString(chromosome: chromosome, start: effectiveStart, end: effectiveEnd)
+        }
+        return "\(chromosome):\(effectiveStart + 1)-\(effectiveEnd)"
     }
 
     public init(
@@ -229,6 +249,7 @@ public enum SequenceExtractor {
                 flank5Prime: request.flank5Prime,
                 flank3Prime: request.flank3Prime,
                 reverseComplement: request.reverseComplement,
+                isCircular: request.isCircular,
                 sequenceProvider: sequenceProvider,
                 chromosomeLength: chromosomeLength,
                 sourceName: GenomicRegion.plainDisplayString(chromosome: chromosome, start: start, end: end)
@@ -292,21 +313,25 @@ public enum SequenceExtractor {
         flank5Prime: Int,
         flank3Prime: Int,
         reverseComplement: Bool,
+        isCircular: Bool,
         sequenceProvider: SequenceProvider,
         chromosomeLength: Int,
         sourceName: String
     ) throws -> ExtractionResult {
         guard end > start else { throw ExtractionError.emptyRegion }
+        let circular = isCircular && chromosomeLength > 0
 
-        // Apply flanking, clamped to chromosome bounds
-        let effectiveStart = max(0, start - flank5Prime)
-        let effectiveEnd = min(chromosomeLength, end + flank3Prime)
-
-        guard let rawSequence = sequenceProvider(chromosome, effectiveStart, effectiveEnd) else {
-            throw ExtractionError.sequenceNotAvailable(
-                "\(chromosome):\(effectiveStart)-\(effectiveEnd)"
-            )
-        }
+        // A flank stops at a linear record's ends, and on a circular one runs across the origin until it would reach
+        // the region itself.
+        let room = max(0, chromosomeLength - (end - start))
+        let flankBefore = min(flank5Prime, circular ? room : start)
+        let flankAfter = min(flank3Prime, circular ? room - flankBefore : chromosomeLength - end)
+        let (effectiveStart, effectiveEnd) = onRecord(
+            start - flankBefore, end + flankAfter, circular: circular, length: chromosomeLength
+        )
+        let rawSequence = try readAcrossOrigin(
+            chromosome, start - flankBefore, end + flankAfter, circular: circular, length: chromosomeLength, sequenceProvider
+        )
 
         let nucleotideSequence: String
         if reverseComplement {
@@ -322,7 +347,8 @@ public enum SequenceExtractor {
             end: effectiveEnd,
             length: nucleotideSequence.count,
             reverseComplement: reverseComplement,
-            concatenated: false
+            concatenated: false,
+            circularLength: circular ? chromosomeLength : nil
         )
 
         return ExtractionResult(
@@ -403,27 +429,14 @@ public enum SequenceExtractor {
         let regionEnd = spanEnd + flankAfter
         // Plus-strand bases, read across the origin of a circular record.
         func read(_ start: Int, _ end: Int) throws -> String {
-            var pieces = [(start, end)]
-            if circular {
-                let first = (start % chromosomeLength + chromosomeLength) % chromosomeLength
-                let last = first + end - start
-                pieces = last <= chromosomeLength ? [(first, last)] : [(first, chromosomeLength), (0, last - chromosomeLength)]
-            }
-            return try pieces.map { piece in
-                guard let bases = sequenceProvider(chromosome, piece.0, piece.1) else {
-                    throw ExtractionError.sequenceNotAvailable("\(chromosome):\(piece.0)-\(piece.1)")
-                }
-                return bases
-            }.joined()
+            try readAcrossOrigin(chromosome, start, end, circular: circular, length: chromosomeLength, sequenceProvider)
         }
 
         let finalSequence: String
         let isConcatenated: Bool
         // A span or flank across the origin ends below its start (`ExtractionResult.effectiveEnd`).
         func onRecord(_ start: Int, _ end: Int) -> (start: Int, end: Int) {
-            guard circular else { return (start, end) }
-            return ((start % chromosomeLength + chromosomeLength) % chromosomeLength,
-                    ((end - 1) % chromosomeLength + chromosomeLength) % chromosomeLength + 1)
+            Self.onRecord(start, end, circular: circular, length: chromosomeLength)
         }
         let (effectiveStart, effectiveEnd) = onRecord(regionStart, regionEnd)
 
@@ -527,6 +540,30 @@ public enum SequenceExtractor {
             proteinBasesAnnotated: proteinBasesAnnotated,
             featureHeader: proteinSequence == nil ? nil : header(featureSpan.start, featureSpan.end, shortFlanks: [])
         )
+    }
+
+    /// Plus-strand bases from `start` to `end`, read across the origin of a circular record.
+    private static func readAcrossOrigin(
+        _ chromosome: String, _ start: Int, _ end: Int, circular: Bool, length: Int, _ sequenceProvider: SequenceProvider
+    ) throws -> String {
+        var pieces = [(start, end)]
+        if circular {
+            let first = (start % length + length) % length
+            let last = first + end - start
+            pieces = last <= length ? [(first, last)] : [(first, length), (0, last - length)]
+        }
+        return try pieces.map { piece in
+            guard let bases = sequenceProvider(chromosome, piece.0, piece.1) else {
+                throw ExtractionError.sequenceNotAvailable("\(chromosome):\(piece.0)-\(piece.1)")
+            }
+            return bases
+        }.joined()
+    }
+
+    /// A span on the record. Across the origin of a circular record it ends at or below its start.
+    private static func onRecord(_ start: Int, _ end: Int, circular: Bool, length: Int) -> (start: Int, end: Int) {
+        guard circular else { return (start, end) }
+        return ((start % length + length) % length, ((end - 1) % length + length) % length + 1)
     }
 
     /// Whether a feature's parts lie on both strands, each part read on its own strand or else on the feature's. Such a

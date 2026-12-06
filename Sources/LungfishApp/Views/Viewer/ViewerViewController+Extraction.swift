@@ -91,11 +91,7 @@ extension SequenceViewerView {
         }
 
         let chromLength = chromosomeLengthForAnnotation(annotation)
-        // The topology of a downloaded bundle's record or of the open sequence. Unknown is linear.
-        let topology = currentReferenceBundle.map { bundle in
-            bundle.manifest.metadata?.first { $0.name == "Record" }?.items.first { $0.label == "Topology" }?.value
-        } ?? (sequence?.isCircular == true ? "circular" : nil)
-        let request = ExtractionRequest.defaultAnnotationRequest(for: annotation, isCircular: topology == "circular")
+        let request = ExtractionRequest.defaultAnnotationRequest(for: annotation, isCircular: recordIsCircular(annotation.chromosome))
 
         do {
             let result = try SequenceExtractor.extract(
@@ -128,7 +124,7 @@ extension SequenceViewerView {
         let records = annotations.compactMap { annotation -> String? in
             guard let provider = makeSequenceProvider(for: annotation) else { return nil }
             let chromLength = chromosomeLengthForAnnotation(annotation)
-            let request = ExtractionRequest.defaultAnnotationRequest(for: annotation)
+            let request = ExtractionRequest.defaultAnnotationRequest(for: annotation, isCircular: recordIsCircular(annotation.chromosome))
             do {
                 let result = try SequenceExtractor.extract(
                     request: request,
@@ -166,7 +162,7 @@ extension SequenceViewerView {
         }
 
         let chromLength = chromosomeLengthForAnnotation(annotation)
-        let request = ExtractionRequest.defaultAnnotationRequest(for: annotation)
+        let request = ExtractionRequest.defaultAnnotationRequest(for: annotation, isCircular: recordIsCircular(annotation.chromosome))
 
         do {
             let result = try SequenceExtractor.extract(
@@ -199,7 +195,7 @@ extension SequenceViewerView {
 
         let chromLength = chromosomeLengthForAnnotation(annotation)
 
-        let request = ExtractionRequest.defaultAnnotationRequest(for: annotation)
+        let request = ExtractionRequest.defaultAnnotationRequest(for: annotation, isCircular: recordIsCircular(annotation.chromosome))
 
         do {
             let result = try SequenceExtractor.extract(
@@ -421,7 +417,7 @@ extension SequenceViewerView {
 
     // MARK: - Extraction Execution
 
-    private func performExtraction(source: ExtractionRequest.Source, config: ExtractionConfiguration) {
+    func performExtraction(source: ExtractionRequest.Source, config: ExtractionConfiguration) {
         let provider: SequenceExtractor.SequenceProvider
         let chromLength: Int
 
@@ -445,7 +441,7 @@ extension SequenceViewerView {
             flank5Prime: config.flank5Prime,
             flank3Prime: config.flank3Prime,
             reverseComplement: config.reverseComplement,
-            concatenateExons: config.concatenateExons
+            concatenateExons: config.concatenateExons, isCircular: recordIsCircular(source.chromosome)
         )
 
         do {
@@ -783,6 +779,10 @@ extension SequenceViewerView {
         }
         return { _, _, _ in nil }
     }
+
+    /// Whether the record an extraction reads is circular (`BundleManifest+Topology.swift`). Unknown is linear.
+    func recordIsCircular(_ chromosome: String?) -> Bool { BundleManifest.isCircularRecord(named: chromosome ?? "",
+        bundleURL: currentReferenceBundle?.url, manifest: currentReferenceBundle?.manifest, openSequenceIsCircular: sequence?.isCircular == true) }
 
     /// Returns the chromosome length for an annotation.
     func chromosomeLengthForAnnotation(_ annotation: SequenceAnnotation) -> Int {

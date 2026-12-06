@@ -317,7 +317,10 @@ struct ExtractSequenceSubcommand: AsyncParsableCommand {
             )
         }
         guard start0 < end0 else {
-            throw CLIError.conversionFailed(reason: "Start must be less than end")
+            // A region never wraps, even on a circular sequence, so the words name the two pieces to ask for.
+            let name = targetSequence.name, length = targetSequence.length
+            throw CLIError.conversionFailed(reason: "Start must be less than end. A region cannot wrap across the origin "
+                + "of a circular sequence, so extract \(name):\(parsed.start)-\(length) and \(name):1-\(parsed.end) instead.")
         }
 
         // Calculate flanking

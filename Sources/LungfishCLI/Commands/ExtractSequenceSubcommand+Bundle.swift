@@ -265,7 +265,7 @@ extension ExtractSequenceSubcommand {
     /// The request for the region or the feature of the FASTA sequence the region names, and that
     /// sequence, found by its exact name and then without case. A region without a name reads the
     /// file's one sequence, as the FASTA output does.
-    private func fastaRequest(in sequences: [LungfishCore.Sequence]) throws -> (ExtractionRequest, LungfishCore.Sequence) {
+    func fastaRequest(in sequences: [LungfishCore.Sequence]) throws -> (ExtractionRequest, LungfishCore.Sequence) {
         let available = sequences.map(\.name).joined(separator: ", ")
         var named = region
         if !region.contains(":") {
@@ -284,15 +284,29 @@ extension ExtractSequenceSubcommand {
             ?? sequences.first(where: { $0.name.lowercased() == chromosome.lowercased() }) else {
             throw CLIError.conversionFailed(reason: "Sequence '\(chromosome)' not found. Available: \(available)")
         }
-        guard case .region(_, let start, let end) = request.source else { return (request, sequence) }
+        // A FASTA keeps no topology, so the LOCUS line of the GenBank document it was written from gives it.
+        let circular = sourceDocument.map { Self.locusSaysCircular(URL(fileURLWithPath: $0), sequence: sequence.name) } ?? false
+        guard case .region(_, let start, let end) = request.source else { return (request.onRecord(circular: circular), sequence) }
         guard end <= sequence.length else {
             throw CLIError.conversionFailed(reason: "End position \(end) exceeds sequence length \(sequence.length)")
         }
         let region = ExtractionRequest(
             source: .region(chromosome: sequence.name, start: start, end: end),
-            flank5Prime: request.flank5Prime, flank3Prime: request.flank3Prime, reverseComplement: request.reverseComplement
+            flank5Prime: request.flank5Prime, flank3Prime: request.flank3Prime, reverseComplement: request.reverseComplement,
+            isCircular: circular
         )
         return (region, sequence)
+    }
+
+    /// Whether a GenBank document's LOCUS line for `sequence`, or its one LOCUS line, says circular, read with the token
+    /// rule of `GenBankReader`'s LOCUS parse. Any other document, or one that cannot be read, is linear.
+    static func locusSaysCircular(_ url: URL, sequence: String) -> Bool {
+        guard isGenBank(url), url.pathExtension.lowercased() != "gz",
+              let text = try? String(contentsOf: url, encoding: .utf8) else { return false }
+        let loci = text.split(whereSeparator: \.isNewline).filter { $0.hasPrefix("LOCUS") }
+            .map { $0.dropFirst(5).split(separator: " ").map { $0.lowercased() } }
+        let locus = loci.first { $0.first == sequence.lowercased() } ?? (loci.count == 1 ? loci.first : nil)
+        return locus?.contains("circular") == true
     }
 
     /// The viewer's provider over a sequence it holds whole, clamped to its length.
@@ -320,7 +334,7 @@ extension ExtractSequenceSubcommand {
 
     /// The viewer's request for the region, or for the feature `--feature-name` names, whose parts
     /// the region lists 1-based and inclusive in their stored order.
-    private func extractionRequest(region: String) throws -> ExtractionRequest {
+    func extractionRequest(region: String) throws -> ExtractionRequest {
         guard let colon = region.lastIndex(of: ":"), colon != region.startIndex else {
             throw ExtractSequenceBundleRefusal("--bundle needs a region with its sequence name, such as chr1:1000-2000.")
         }
@@ -368,7 +382,7 @@ extension ExtractSequenceSubcommand {
     }
 
     /// Extracts `request` from the bundle's genome, clamped to the chromosome as the viewer reads it.
-    private func extractionResult(request: ExtractionRequest, from source: ReferenceBundle) throws -> LungfishCore.ExtractionResult {
+    func extractionResult(request: ExtractionRequest, from source: ReferenceBundle) throws -> LungfishCore.ExtractionResult {
         let chromosome: String
         switch request.source {
         case .region(let name, _, _): chromosome = name
@@ -378,9 +392,9 @@ extension ExtractSequenceSubcommand {
             let available = source.chromosomeNames.joined(separator: ", ")
             throw ExtractSequenceBundleRefusal("Sequence '\(chromosome)' is not in the bundle. Available: \(available)")
         }
-        // The one reader of reference bases for extraction (review A48-M2 Fix 8).
+        // The one reader of reference bases for extraction (review A48-M2 Fix 8), on the record's topology.
         return try SequenceExtractor.extract(
-            request: request,
+            request: request.onRecord(circular: source.manifest.isCircularRecord(named: chromosome, inBundleAt: source.url)),
             sequenceProvider: ClampedSequenceProvider(bundle: source).extractionProvider,
             chromosomeLength: Int(info.length)
         )
