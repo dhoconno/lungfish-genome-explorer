@@ -146,7 +146,7 @@ final class AffectedResultsGFF3PartialExportTests: XCTestCase {
         XCTAssertFalse(shown(try convertRecord(output: genBank(markOnTheSecondLine))), "the mark is in the wrapped location")
         let unmarkedWrapped = cds(["join(1..25,", "31..60)"], partial)
         XCTAssertTrue(shown(try convertRecord(output: genBank(unmarkedWrapped))), "no mark on either line of the location")
-        let note = cds(["1..25"], ["/note=\"a first line", "/partial is only text\""])
+        let note = cds(["1..25"], ["/note=\"a first line", "/partial=\"true\" is only text\""])
         XCTAssertFalse(shown(try convertRecord(output: genBank(note))), "a name inside a quoted note is text")
         let twoCDS = cds(["<1..25"], partial) + cds(["31..60"], partial)
         XCTAssertTrue(shown(try convertRecord(output: genBank(twoCDS))), "the second CDS is unmarked though the first is marked")
