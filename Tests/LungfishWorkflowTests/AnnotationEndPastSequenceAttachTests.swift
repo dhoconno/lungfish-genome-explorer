@@ -160,6 +160,24 @@ final class AnnotationEndPastSequenceAttachTests: XCTestCase {
         [row.type, String(row.start), String(row.end), row.strand, row.blockSizes ?? "", row.blockStarts ?? "", row.attributes ?? ""]
     }
 
+    /// A BED file with one line past the end is rewritten whole by the clip, and its lines that end inside still import as
+    /// `createFromBED` makes them of the file itself (C-CLIP-ROUTES review SF-2).
+    func testInsideLinesOfABEDFileWithOneLinePastTheEndStayByteEqual() async throws {
+        let inside = "topo\t99\t200\tgeneIn\t0\t-\ntopo\t299\t420\tcdsIn\t0\t+\t299\t420\t0\t2\t21,21,\t0,100,\n"
+        let plain = root.appendingPathComponent("plain-mixed.bed")
+        try inside.write(to: plain, atomically: true, encoding: .utf8)
+        let plainDB = root.appendingPathComponent("plain-mixed.db")
+        _ = try AnnotationDatabase.createFromBED(bedURL: plain, outputURL: plainDB)
+        let base = try AnnotationDatabase(url: plainDB)
+        for circular in [true, false] {
+            let (bundle, _) = try await attach("mixed.bed", inside + "topo\t4989\t5010\tgeneOut\t0\t+\n", circular: circular)
+            for name in ["geneIn", "cdsIn"] {
+                let a = try record(name, in: bundle), b = try XCTUnwrap(base.query(nameFilter: name).first { $0.name == name })
+                XCTAssertEqual(Self.fields(a), Self.fields(b), "\(circular ? "circular" : "linear") \(name)")
+            }
+        }
+    }
+
     // MARK: - The words
 
     /// The warning shows only where the reader did not take the sequence as circular, so it says that this bundle does
