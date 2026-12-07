@@ -17,7 +17,7 @@
 #   - Lungfish Creamsicle: #EE8B4F
 #   - Peach: #F6B088
 #   - Deep Ink: #1F1A17
-#   - Cream: #FAF4EA
+#   - White: #FFFFFF for cartoon backgrounds
 #   - Warm Grey: #8A847A
 
 version: 0
@@ -43,7 +43,7 @@ chapters:
           macaque MHC genotyping, designing primers). Chapters are
           small rounded boxes with their nav titles. Lungfish
           Creamsicle for the trunk, Peach for the branches, Deep Ink
-          for text and arrows, Cream background.
+          for text and arrows, white background.
 
   01-foundations/01-what-is-a-genome:
     illustrations:
@@ -54,16 +54,14 @@ chapters:
           Side-by-side schematic contrasting a linear chromosome labelled 5'
           and 3' with a circular genome marked at position 1.
       - id: position-coordinates
-        target_dimensions: 1400x300
+        target_dimensions: 1400x600
         asset: assets/illustrations-imagegen/01-foundations/01-what-is-a-genome/position-coordinates.png
         status: redraw
         brief: >
-          A horizontal backbone for the record NG_000007.3 with
-          position ticks at 1, 20000, 40000, 60000, 70613, 81706.
-          Above the backbone, a callout showing total length 81,706
-          bases, and a second callout marking the HBB gene span
-          70545 to 72152. Use IBM Plex Mono for the numbers and
-          Lungfish Creamsicle for the backbone.
+          A horizontal scale for the SARS-CoV-2 reference sequence
+          NC_045512.2. Mark positions 1, 10,000, 20,000, and 29,903.
+          Label the count 1-based. Use a Creamsicle backbone and
+          Deep Ink labels on a white background.
       # No chapter lists variant-notation after the 2026-09 revision. Keep the
       # asset until a chapter uses it again or the owner retires it.
       - id: variant-notation
@@ -144,7 +142,7 @@ chapters:
           dropping below a dotted line at depth 10 and touching 0
           for a few positions. Annotate the trough 'below 10 reads,
           too thin to call' with a Peach highlight. Use a Lungfish
-          Creamsicle area fill on a Cream background, IBM Plex Mono
+          Creamsicle area fill on a white background, IBM Plex Mono
           for the numbers.
       - id: pileup-view
         target_dimensions: 1000x700
@@ -234,7 +232,7 @@ chapters:
           labelled 'copied at mapping time'. A caption line names
           the copy 'the reference bundle inside the mapping result'.
           Lungfish Creamsicle for folders, Peach for the tracks,
-          Deep Ink for labels and arrows, Cream background.
+          Deep Ink for labels and arrows, white background.
       - id: where-derived-references-land
         target_dimensions: 1400x600
         asset: assets/illustrations-imagegen/01-foundations/06-the-lungfish-project/where-derived-references-land.png
@@ -250,7 +248,7 @@ chapters:
           a mapping result and a primer-design export bundle. A
           footer line reads 'Any of these works wherever a dialog
           asks for a reference.' Lungfish Creamsicle for folders,
-          Deep Ink for text, Cream background.
+          Deep Ink for text, white background.
 
   01-foundations/08-provenance-and-reproducibility:
     illustrations:
@@ -414,7 +412,7 @@ chapters:
           test slice. A small note under the Remove duplicates box
           reads 'skip for amplicon runs'. Lungfish Creamsicle
           boxes on the main chain, Peach dashed boxes for side
-          branches, Deep Ink labels and arrows, Cream background.
+          branches, Deep Ink labels and arrows, white background.
 
   04-alignments/02-reading-an-alignment:
     illustrations:
@@ -433,7 +431,7 @@ chapters:
           matching bases as dots and one alternate base in its
           colour. A thin Lungfish Creamsicle bracket at the left
           of each thumbnail names the tier (coverage, bars,
-          bases). Cream background, IBM Plex Mono for the bp/px
+          bases). White background, IBM Plex Mono for the bp/px
           labels.
 
   04-alignments/04-alignment-quality:
@@ -443,7 +441,7 @@ chapters:
         asset: assets/illustrations-imagegen/04-alignments/04-alignment-quality/duplicates-shotgun-vs-amplicon.png
         status: commission
         brief: >
-          Two panels side by side on a Cream background. Left, a
+          Two panels side by side on a white background. Left, a
           shotgun library, reads drawn as bars scattered at random
           start positions along a reference line, with two reads
           that start and end at exactly the same bases outlined in
@@ -464,7 +462,7 @@ chapters:
         asset: assets/illustrations-imagegen/04-alignments/05-viral-recon-wizard/viral-recon-flow.png
         status: commission
         brief: >
-          A left-to-right pipeline flow on a Cream background.
+          A left-to-right pipeline flow on a white background.
           Boxes in order, joined by Deep Ink arrows, read 'FASTQ
           reads', 'Bowtie2 maps', 'iVar trims primers', 'iVar
           calls variants (AF 0.25 or more)', 'bcftools writes the
@@ -484,7 +482,7 @@ chapters:
         asset: assets/illustrations-imagegen/05-variants/02-reading-the-variant-browser/lofreq-af-histogram.png
         status: commission
         brief: >
-          Two histograms side by side on a Cream background, x
+          Two histograms side by side on a white background, x
           axis allele frequency from 0 to 1, y axis number of
           calls. Left, the HG002 LoFreq track's 862 calls, with
           one peak near 0.5 (heterozygous sites, one changed copy
@@ -503,7 +501,7 @@ chapters:
         asset: assets/illustrations-imagegen/05-variants/05-consensus-and-lineage/pileup-consensus-column.png
         status: commission
         brief: >
-          An alignment drawn as a grid on a Cream background, the
+          An alignment drawn as a grid on a white background, the
           reference sequence along the top row and eight or ten
           reads as rows beneath it, each column one reference
           position. Three columns are outlined in Lungfish
@@ -550,7 +548,7 @@ chapters:
           ID, NAO-MGS, NVD) for results someone ran elsewhere.
           Every path that ends at a call carries a small arrow to
           BLAST Verification. Deep Ink labels, Creamsicle for the
-          leaves, Cream background.
+          leaves, white background.
 
   06-classification/02-running-kraken2:
     illustrations:
@@ -577,7 +575,7 @@ chapters:
           tree and the Direct count as a small filled segment, so
           the reader sees that Reads sums everything below and
           Direct counts only the reads that stopped at that node.
-          Deep Ink text, Creamsicle bars, Cream background.
+          Deep Ink text, Creamsicle bars, white background.
 
   06-classification/03-running-esviritu:
     illustrations:
@@ -617,7 +615,7 @@ chapters:
           0.35', written the way Freyja's lineages and abundances
           lines read. Lineage names are placeholders, A and B.
           Deep Ink ticks and labels, Creamsicle bars for A, Peach
-          bars for B, Cream background.
+          bars for B, white background.
 
   06-classification/09-novel-virus-detection:
     illustrations:
@@ -636,7 +634,7 @@ chapters:
           bases shaded near one end, labelled 'most of the contig
           matches nothing the database knows'. Under each bar
           print Length and Aln Length as the NVD table names them.
-          Deep Ink labels, Cream background.
+          Deep Ink labels, white background.
 
   06-human-germline-variants/04-reference-packs:
     illustrations:

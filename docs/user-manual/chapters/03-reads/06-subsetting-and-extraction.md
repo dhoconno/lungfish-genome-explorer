@@ -1,5 +1,5 @@
 ---
-title: Subsetting and Extraction
+title: Subsetting and Extracting Reads
 chapter_id: 03-reads/06-subsetting-and-extraction
 audience: bench-scientist
 prereqs: [03-reads/01-importing-fastq]
@@ -34,13 +34,13 @@ lead_approved: false
 
 ## What it is
 
-Subsetting means making a smaller read bundle out of a larger one. A [bundle](../../GLOSSARY.md#bundle) is a folder Lungfish Genome Explorer (LGE) treats as one item, as [What bundle means](../01-foundations/06-the-lungfish-project.md#what-bundle-means) explains. A bundle of reads has a name ending in `.lungfishfastq`. Every operation in this chapter reads one bundle and writes a new one. The bundle you started from is never altered, so a subset that turns out wrong costs you nothing but the time it took.
+A subset is a smaller set of reads taken from an existing bundle. Lungfish Genome Explorer (LGE) saves the result as a separate `.lungfishfastq` read bundle. A [bundle](../../GLOSSARY.md#bundle) is a folder LGE treats as one item, as [What bundle means](../01-foundations/06-the-lungfish-project.md#what-bundle-means) explains.
 
-There are two reasons to make a smaller bundle, and LGE keeps them apart because they call for different tools.
+In this chapter we’ll make two kinds of subsets. One is a random sample. The other contains reads that match something you specify.
 
-The first reason is size. You want fewer reads, and you do not care which ones, so long as the smaller set still looks like the larger one. That is [subsampling](../../GLOSSARY.md#subsampling), drawing reads at random. A random draw keeps the composition of the original, because every read has the same chance of being picked. Subsample by Proportion keeps a fraction of the reads, and Subsample by Count keeps a fixed number.
+If you need a smaller set with a similar mix of reads, [subsampling](../../GLOSSARY.md#subsampling) draws reads at random. The mix can vary from one draw to the next. Subsample by Proportion keeps a fraction of the reads, and Subsample by Count keeps a fixed number.
 
-The second reason is identity. You want particular reads, and you can say what makes them particular, either something in the read's name line or something in its bases. Every read in a [FASTQ](../../GLOSSARY.md#fastq) file starts with a name line, the line beginning with `@` that identifies that read. One from this chapter's example data looks like this.
+If you want particular reads, look for something in their names or sequences. Every entry in a [FASTQ](../../GLOSSARY.md#fastq) file starts with a line beginning with `@` that gives the read’s name. Here’s a name line from the HG002 practice data.
 
 ```
 @HISEQ1:93:H2YHMBCXX:1:1101:1457:14988
@@ -66,25 +66,27 @@ Three situations account for most subsetting.
 
 The first is testing. A full run can take hours to assemble or classify. Cutting it to ten thousand reads first tells you in minutes whether the pipeline runs and whether the output has the shape you expected.
 
-The second is fair comparison. [Depth](../../GLOSSARY.md#depth) is how many reads cover the thing you are measuring. A measure that grows with depth favors the deeper sample for a reason that has nothing to do with biology. Cutting both to the same number of reads with Subsample by Count removes that bias.
+The second is comparing samples. [Depth](../../GLOSSARY.md#depth) is the number of reads that cover a position. Some measures increase with depth even when the samples are otherwise similar. Subsample by Count can give two bundles the same number of stored reads. Their coverage can still differ.
 
 The third is asking a direct question of the reads, such as whether the library picked up the primer we designed. The three extraction operations answer by handing you the matching reads.
 
-This chapter works on the HG002 chromosome 20 slice. HG002 is a human genome from the Genome in a Bottle project whose true sequence is already known. The bundle holds 91,148 reads in 45,574 read pairs, up to 250 bases long, and every count in this chapter is measured against that number. The reads came off two instruments, which name themselves in every read name as `HISEQ1` and `D00360`, so Extract Reads by ID has something real to sort on. Being human, the reads are full of [Alu elements](../../GLOSSARY.md#alu-element), the most abundant repeat in the human genome, which gives Extract Reads by Motif a genuine target. And a small number of reads run into the sequencing adapter. That happens when a DNA fragment is shorter than 250 bases, so the instrument reads past its end and into the adapter attached during library preparation.
+You can read the examples below without opening LGE or downloading the data. We’ll use HG002 reads from a region of human chromosome 20. <a href="https://www.nist.gov/programs-projects/genome-bottle" target="_blank" rel="noopener noreferrer">Genome in a Bottle</a> provides benchmark variant calls for HG002 in defined regions. The practice bundle starts with 91,148 reads in 45,574 pairs, and the reads are up to 250 bases long. Their name lines give two instrument identifiers, `HISEQ1` and `D00360`, which the Extract Reads by ID example uses. Being human, the reads are full of [Alu elements](../../GLOSSARY.md#alu-element), the most abundant repeat in the human genome, which gives Extract Reads by Motif a genuine target. And a small number of reads run into the sequencing adapter. That happens when a DNA fragment is shorter than 250 bases, so the instrument reads past its end and into the adapter attached during library preparation.
+
+LGE displays the read count the same way in an already-open human result and a separate, already-open SARS-CoV-2 result. The provenance record identifies the source of the result.
 
 ## Before you start
 
 You need a project open, as [The Lungfish Genome Explorer Project](../01-foundations/06-the-lungfish-project.md#procedure) shows.
 
-Open the Human Reads demo project with **Help > Demo Projects…**, as [Demo projects](../01-foundations/06-the-lungfish-project.md#demo-projects) explains. It already holds the `HG002.chr20.10.0-10.5Mb` bundle this section imports, so go straight to the procedure. To import the pair yourself instead, follow the rest of this section.
+Open the Human Reads demo project with **Help > Demo Projects…**, as [Demo projects](../01-foundations/06-the-lungfish-project.md#demo-projects) explains. For the exercise, use the `HG002.chr20.10.0-10.5Mb` bundle already under `Imports/` in the demo. If you want to repeat the import, the demo also contains the original FASTQ pair under `Practice Data/hg002-chr20/`.
 
-This chapter uses the hg002-chr20 fixture. Download `HG002.chr20.10.0-10.5Mb_R1.fastq.gz` and `HG002.chr20.10.0-10.5Mb_R2.fastq.gz` from the [hg002-chr20 fixture folder](https://github.com/dhoconno/lungfish-genome-explorer/tree/v2026.9.39/docs/user-manual/fixtures/hg002-chr20), as [Practice data for this manual](../01-foundations/06-the-lungfish-project.md#practice-data-for-this-manual) explains.
+You can also download `HG002.chr20.10.0-10.5Mb_R1.fastq.gz` and `HG002.chr20.10.0-10.5Mb_R2.fastq.gz` from the [hg002-chr20 fixture folder](https://github.com/dhoconno/lungfish-genome-explorer/tree/v2026.9.39/docs/user-manual/fixtures/hg002-chr20), as [Practice data for this manual](../01-foundations/06-the-lungfish-project.md#practice-data-for-this-manual) explains.
 
-Import the pair following [Importing Sequencing Reads](01-importing-fastq.md), so it becomes the bundle `HG002.chr20.10.0-10.5Mb`, which holds 91,148 reads. The counts in this chapter come from the bundle's own file, run from the command line, and a run from the Tools menu gives the same counts. On a paired bundle every operation keeps or drops the two [mates](../../GLOSSARY.md#mate) of a pair together, the two reads taken from opposite ends of one DNA fragment, so each count is even.
+If you start with the two FASTQ files, follow [Importing Sequencing Reads](01-importing-fastq.md) to import them into one bundle. The result, `HG002.chr20.10.0-10.5Mb`, holds 91,148 reads. The counts shown here came from running the commands on the file in that bundle. The Tools menu gives the same counts for this example. On a paired bundle every operation keeps or drops the two [mates](../../GLOSSARY.md#mate) of a pair together, the two reads taken from opposite ends of one DNA fragment, so each count is even.
 
 These operations use seqkit, reformat, and bbduk. Each arrives with the [Required Setup pack](../../GLOSSARY.md#required-setup-pack), which the Welcome window offers to install the first time you open LGE.
 
-The result is a new read bundle under `Analyses/`, as [Where results land](../01-foundations/06-the-lungfish-project.md#where-results-land) describes. Subsampling the bundle by count gives you `HG002.chr20.10.0-10.5Mb-subsampleCount.lungfishfastq`.
+The result is a new read bundle under `Analyses/`, as [Where results land](../01-foundations/06-the-lungfish-project.md#where-results-land) describes. For the HG002 exercise, look for `HG002.chr20.10.0-10.5Mb-subsampleCount` in the sidebar. The bundle’s name on disk is `HG002.chr20.10.0-10.5Mb-subsampleCount.lungfishfastq`.
 
 ## Procedure
 
@@ -92,11 +94,11 @@ All five operations work the same way. Select the read bundle in the [sidebar](.
 
 <!-- SHOT: search-subsetting-menu -->
 
-Follow these steps to make a ten-thousand-read test slice, the most common of the five jobs.
+For this exercise, take 10,000 reads from the HG002 bundle. That’s 5,000 read pairs.
 
-1. Click the `HG002.chr20.10.0-10.5Mb` bundle in the sidebar to select it.
+1. Under `Imports/` in the sidebar, select `HG002.chr20.10.0-10.5Mb`.
 2. Choose **Tools > Search & Subsetting > Subsample by Count…** from the menu bar.
-3. Type `10000` into the **Count** field under Primary settings. While the field is empty, **Run** stays disabled and the readiness line reads "Enter a positive read count." The message only asks for the missing number.
+3. Under **Primary settings**, enter `10000` in **Count**. When the field is blank or the count is invalid, **Run** is disabled and the readiness line reads “Enter a positive read count.”
 4. Leave **Output Strategy** on Per Input, which writes one bundle for the one bundle you selected.
 5. Click **Run**.
 
@@ -187,9 +189,9 @@ The two halves add up, which makes a useful check. On the fixture, keeping match
 
 ## Reading the results
 
-Click the bundle to open the FASTQ viewport, whose summary cards [Quality Control for Reads](03-quality-control.md#reading-the-results) explains card by card. The cards on a result are measured over the result, not over its parent, the bundle it was made from. Look at Reads first, which answers what the operation did.
+Select the result bundle in the sidebar to see its FASTQ summary. The parent bundle is the input the subset came from. Compare **Reads** on the two bundles to see how many reads the result kept. [Quality Control for Reads](03-quality-control.md#reading-the-results) explains the other cards.
 
-Here is what each operation returned on the bundle's 91,148 reads.
+The human HG002 bundle starts with 91,148 reads. The table gives the recorded result counts and the share of those input reads each result kept.
 
 | Operation and setting | Reads out | Share of the input |
 |---|---|---|
@@ -201,13 +203,13 @@ Here is what each operation returned on the bundle's 91,148 reads.
 
 The first two rows are requests, and they say only that the sampler did what it was told. The last three are findings about the data. The third says 21,244 reads, 10,622 read pairs, came off the `HISEQ1` instrument and the remaining 69,904 reads came off `D00360`. The fourth counts whole pairs, and the 1,067 reads that carry the motif themselves make about one read in eighty-five carrying this stretch of an Alu element, which fits a human shotgun library. The fifth says about half of one percent of pairs, 259 of 45,574 read pairs, had a read that ran into the adapter. A read reaches the adapter only when its DNA fragment, the [insert](../../GLOSSARY.md#insert-size), is shorter than the read, so the same library shows a larger share with long reads than with short ones. A small share fits fragments that mostly run longer than the reads. A figure in the tens of percent would mean much of the library was shorter than the read length, and the thing to check then is the fragment size the library was built to.
 
-### Virtual bundles
+### What a virtual bundle stores {#virtual-bundles}
 
-A result from the **Tools > Search & Subsetting** menu holds its reads as an ordinary compressed FASTQ file inside the bundle, so it can be copied or shared on its own like any other read bundle.
+The results made with **Tools > Search & Subsetting** in this chapter each store a compressed FASTQ of the selected reads. Those reads travel with a copy of the bundle.
 
-Some read bundles are a lighter kind, a [virtual bundle](../../GLOSSARY.md#virtual-bundle). Demultiplexing a run into one bundle per barcode, which [Demultiplexing by Barcode](09-demultiplexing-barcodes.md) covers, writes virtual bundles, and it is the only operation in this part that does. A virtual bundle stores a recipe for its reads rather than a copy. The recipe is a list of the chosen read names, `read-ids.txt`, plus a manifest naming the parent bundle. Beside the recipe sits `preview.fastq`, the first thousand or so reads, which is what the viewport draws. For paired reads, the list names both mates of every pair. If you choose **Show in Finder** on a virtual bundle and find `preview.fastq` as its only FASTQ file, that is correct, not a truncated result. The Reads card still shows the real count, taken from the manifest.
+A [virtual bundle](../../GLOSSARY.md#virtual-bundle) refers to reads stored in a source bundle. [Demultiplexing by Barcode](09-demultiplexing-barcodes.md) describes one example. Its manifest names the parent bundle and the original bundle that holds the reads. The file `read-ids.txt` identifies which reads belong to the result, including the mates of retained pairs. LGE uses `preview.fastq` to display a preview of about 1,000 reads or fewer. If **Show in Finder** reveals only `preview.fastq` among its FASTQ files, the file holds just the preview. The **Reads** card uses the count stored in the manifest for the full result.
 
-No reads are lost by this arrangement. Every read the virtual bundle names is still in the parent, so the barcode bundles of one run cost about as much disk as the run alone. Only demultiplexed bundles are light. A subset from the five operations of this chapter is a real compressed FASTQ file that takes disk space in proportion to its reads. The catch with a virtual bundle is that it means nothing without its parent. Copying it alone to another computer carries the recipe without the reads.
+The virtual bundle takes up space for the read list, preview, and supporting files. The full read data stay in the source bundle. A virtual bundle copied to another computer still depends on that source.
 
 When a later step needs the actual reads, LGE performs [materialization](../../GLOSSARY.md#materialization). It rebuilds the full reads from the parent as the first step of that job and clears them away at the end. The rebuilt reads sit in the project's own temporary folder while the job runs. LGE does not state how much space that takes, and for a large run it can be many gigabytes, so leave free disk space. There is no button for it, so a virtual bundle can be selected for mapping or classification exactly like any other.
 
@@ -229,7 +231,7 @@ Check that an extraction returned a plausible number. Zero reads usually means t
 
 Check the search before trusting an absence. Finding no reads with your primer is evidence the primer is absent only if the search would have found it. Run the same search first for something you know is present, a positive control. On human data the Alu motif in this chapter serves, since a human shotgun library should return a steady share of its reads, which was 1,780 of 91,148 reads, about 2 percent, on this fixture. If the Alu search also comes back empty, the problem is the search, not your primer. Extract Reads by Motif demands a letter-for-letter match, so a single sequencing error hides a read from it. Prefer Select Reads by Sequence, which allows some mismatches, when a negative result would change your conclusion.
 
-LGE records every subset in the new bundle's [provenance](../../GLOSSARY.md#provenance), including the random seed of a subsample, as [Provenance and Reproducibility](../01-foundations/08-provenance-and-reproducibility.md#reading-the-results) shows.
+The new bundle’s [provenance](../../GLOSSARY.md#provenance) records which input and settings produced the subset. A subsampling record includes the random seed, the number used to initialize the sampling. [Provenance and Reproducibility](../01-foundations/08-provenance-and-reproducibility.md#reading-the-results) shows where to find the record.
 
 ## On the command line
 

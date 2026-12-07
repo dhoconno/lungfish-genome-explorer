@@ -39,30 +39,30 @@ lead_approved: false
 
 ## What it is
 
-A genotyping run takes the sequencing reads from one or more animals, one read bundle per animal, and reports which catalogued [MHC](../../GLOSSARY.md#mhc) alleles each animal carries. Lungfish Genome Explorer (LGE) compares every [read](../../GLOSSARY.md#read) against an allele library, a file of known allele sequences, and counts which entries the reads match. Allele names follow the scheme [How allele names are built](01-what-is-mhc-genotyping.md#how-allele-names-are-built) explains. A [retained read](../../GLOSSARY.md#retained-read) matches an [allele target](../../GLOSSARY.md#allele-target), one entry of the allele library, from its first base to its last with no substituted base, the rule [What Is MHC Genotyping](01-what-is-mhc-genotyping.md#what-counts-as-a-supporting-read) sets out.
+A genotyping run takes one read bundle per animal and reports which catalogued [MHC](../../GLOSSARY.md#mhc) alleles the reads support. In the short-amplicon workflow, Lungfish Genome Explorer (LGE) compares every [read](../../GLOSSARY.md#read) with an allele library, a file of known allele sequences. The result counts the reads that support each library entry in each sample. [How to read an allele name](01-what-is-mhc-genotyping.md#how-allele-names-are-built) explains the naming scheme. A [retained read](../../GLOSSARY.md#retained-read) matches an [allele target](../../GLOSSARY.md#allele-target), one entry in the allele library, from its first base to its last with no substituted base, the rule [What Is MHC Genotyping](01-what-is-mhc-genotyping.md#what-counts-as-a-supporting-read) sets out.
 
-The output is a [genotype result bundle](../../GLOSSARY.md#genotype-result-bundle), a `.lungfishgenotype` folder LGE shows as one item. It holds the counts as CSV tables, an Excel workbook, and a [BAM](../../GLOSSARY.md#bam) alignment file of the retained reads.
+The output is a [genotype result bundle](../../GLOSSARY.md#genotype-result-bundle), a `.lungfishgenotype` folder LGE shows as one item. The bundle contains the counts in CSV tables and an Excel workbook, plus a [BAM](../../GLOSSARY.md#bam) file of alignments for retained reads.
 
 LGE offers two genotyping operations, and the length of your reads decides which you use. The MiSeq amplicon operation handles short amplicons, reads of a few hundred bases or less, as Illumina [paired-end](../../GLOSSARY.md#paired-end) reads or as short reads from Oxford Nanopore Technologies ([ONT](../../GLOSSARY.md#ont)). The full-length ONT operation handles long [Nanopore](../../GLOSSARY.md#nanopore-sequencing) reads, typically well over a thousand bases, that each span a whole allele, and it first groups near-identical reads into [consensus sequences](../../GLOSSARY.md#consensus-sequence), one cleaned-up sequence standing for each group. Both sit under **Tools > Genotyping** and write the same shape of result.
 
-Either operation can also assign [haplotypes](../../GLOSSARY.md#haplotype) from the allele calls when you give it haplotype definitions, and this chapter's run does. A haplotype definition set is a small [JSON](../../GLOSSARY.md#json) file, structured text that lists, for each region, the haplotypes of one population and the diagnostic alleles that mark each one. [Where haplotype definitions come from](#where-haplotype-definitions-come-from) shows how a set reaches a project.
+Either operation can also assign [haplotypes](../../GLOSSARY.md#haplotype) from the allele calls when you give it haplotype definitions, and this chapter's run does. A haplotype definition set is a small [JSON](../../GLOSSARY.md#json) file, a text file with named fields. For each region, it lists the haplotypes of one population and the diagnostic alleles, the alleles that help tell those haplotypes apart. [Where haplotype definitions come from](#where-haplotype-definitions-come-from) shows how a set reaches a project.
 
 ## Why you would do this
 
-A colony is genotyped before a study starts, for the reasons [What Is MHC Genotyping](01-what-is-mhc-genotyping.md#why-you-would-do-this) gives. The ordinary scale of the work is one plate (the samples prepared together in one multi-well plate and sequenced together), one allele library, and one table at the end.
+Researchers often genotype a colony before a study, as [What Is MHC Genotyping](01-what-is-mhc-genotyping.md#why-you-would-do-this) explains. A typical run compares the samples prepared and sequenced together from one multi-well plate against one allele library and gives you a table of the results.
 
-This chapter runs the MHC Genotyping demo project, two simulated [MCM](../../GLOSSARY.md#mcm) samples, A and B, against a three-allele library that carries an MCM haplotype definition set. The reads were generated error-free from the library, so every number the run reports can be checked against the truth, and the run finishes in seconds. The MHC MiSeq cohort project described in [What Is MHC Genotyping](01-what-is-mhc-genotyping.md#why-you-would-do-this), 30 rhesus macaques matched against the [IPD-MHC](../../GLOSSARY.md#ipd-mhc) Mamu library, supplies the "At scale" figures, the numbers a real plate gives.
+The MHC Genotyping demo project contains two simulated [MCM](../../GLOSSARY.md#mcm) samples, A and B, and a three-allele library with an MCM haplotype definition set. The simulated reads were generated from the library without sequencing errors. You can compare the allele counts in the result with the counts used to generate the reads. The demo run finishes in seconds. The MHC MiSeq cohort project described in [What Is MHC Genotyping](01-what-is-mhc-genotyping.md#why-you-would-do-this) supplies the figures under "At scale". Those figures come from 30 rhesus macaques matched against the [IPD-MHC](../../GLOSSARY.md#ipd-mhc) Mamu library.
 
 ## Before you start
 
-You need a project open, as [The Lungfish Genome Explorer Project](../01-foundations/06-the-lungfish-project.md#procedure) shows. Open the MHC Genotyping demo project with **Help > Demo Projects…**, as [Demo projects](../01-foundations/06-the-lungfish-project.md#demo-projects) explains. It holds everything the run needs, as the table lists.
+You need a project open, as [The Lungfish Genome Explorer Project](../01-foundations/06-the-lungfish-project.md#procedure) shows. Open the MHC Genotyping demo project from **Help > Demo Projects…**, as [Demo projects](../01-foundations/06-the-lungfish-project.md#demo-projects) explains. The walkthrough uses the two simulated read bundles and the MHC reference bundle in the first two rows. The demo already includes those inputs. You’ll create the genotype result in the procedure.
 
 | Item | Where it sits | What it is |
 |---|---|---|
-| `SIMULATED-MHC-A-pairs`, `SIMULATED-MHC-B-pairs` | `Imports/` | One read bundle per sample, each holding Illumina read pairs that were not merged at import |
-| `SIMULATED-MHC-MCM-teaching.lungfishmhcref` | `Reference allele databases/` | The three-allele library with the MCM haplotype definitions built in |
-| `SIMULATED-MHC-annotated-reference` | `Reference Sequences/` | The same three alleles as an ordinary reference bundle, with no definitions |
-| `mhc-simulated-mcm-teaching.lungfishhaplotypedef.json` | `Haplotype Definitions/` | The definition set on its own |
+| `SIMULATED-MHC-A-pairs`, `SIMULATED-MHC-B-pairs` | `Imports/` | One read bundle per simulated sample, with the Illumina pairs still unmerged |
+| `SIMULATED-MHC-MCM-teaching.lungfishmhcref` | `Reference allele databases/` | The three-allele library with Mauritian cynomolgus macaque (MCM) haplotype definitions included |
+| `SIMULATED-MHC-annotated-reference` | `Reference Sequences/` | An optional reference bundle for browsing the same three allele sequences or running genotyping only |
+| `mhc-simulated-mcm-teaching.lungfishhaplotypedef.json` | `Haplotype Definitions/` | An optional copy of the bundled haplotype definitions for use on its own |
 
 The files come from the [mhc-simulated fixture folder](https://github.com/dhoconno/lungfish-genome-explorer/tree/v2026.9.53/docs/user-manual/fixtures/mhc-simulated), whose README records how the reads were generated and which public records the three alleles and their haplotypes come from, as [Fixture files](../01-foundations/06-the-lungfish-project.md#fixture-files) explains.
 
@@ -74,7 +74,7 @@ Install the `read-mapping` [plugin pack](../../GLOSSARY.md#plugin-pack), a theme
 
 The procedure runs the MiSeq amplicon workflow on the demo project with haplotyping on. [What changes on the full-length ONT route](#6-what-changes-on-the-full-length-ont-route) covers the other workflow.
 
-### Select the samples you want to genotype
+### Select the two simulated samples {#select-the-samples-you-want-to-genotype}
 
 Click `SIMULATED-MHC-A-pairs` in the project sidebar, then Cmd-click `SIMULATED-MHC-B-pairs` to add it. Cmd-click adds one row to the selection and Shift-click extends it over a range. A plate is normally read as one [cohort](../../GLOSSARY.md#cohort), a set of samples genotyped and compared together, which gives one table with one column per animal.
 
@@ -88,9 +88,9 @@ Every sample keeps its own read counts and its own column. When you select sever
 
 <!-- SHOT: genotyping-run-dialog -->
 
-### Read the mode caption and leave the merge alone
+### Platform detection and automatic read merging {#read-the-mode-caption-and-leave-the-merge-alone}
 
-Under **Threads** and **Minimum supporting reads** in the **Run Parameters** group sits a line of gray text. For the demo samples it reads **Illumina sample bundles**, and on a Nanopore plate it reads **ONT sample bundles**. The caption reports what LGE decided from the platform recorded in each bundle's metadata, or from the read lengths when none is recorded, and the dialog has no control to change it. If it names the wrong platform, correct the recorded one as [Correcting a platform label](../03-reads/01-importing-fastq.md#correcting-a-platform-label) describes, or choose the right **Platform** on the import sheet and reimport those reads.
+Under **Threads** and **Minimum supporting reads** in the **Run Parameters** group sits a line of gray text. For the demo samples it reads **Illumina sample bundles**, and on a Nanopore plate it reads **ONT sample bundles**. The caption reports what LGE decided from the platform recorded in each bundle's metadata, or from the read lengths when none is recorded, and the dialog has no control to change it. If it names the wrong platform, correct the recorded one as [Checking and correcting the platform label](../03-reads/01-importing-fastq.md#correcting-a-platform-label) describes, or choose the right **Platform** on the import sheet and reimport those reads.
 
 One step happens automatically here, and without it a whole locus goes quietly missing. Before [mapping](../../GLOSSARY.md#mapping), the step that places each read against the allele library, LGE joins the two [mates](../../GLOSSARY.md#mate) of each read pair into one longer fragment wherever they overlap, using [BBMerge](../../GLOSSARY.md#bbmerge). This is [read merging](../../GLOSSARY.md#read-merging), and there is nothing to click. Reads imported with the Illumina Amplicon Merge recipe arrive already merged and are mapped as they are, which is the route [What Is MHC Genotyping](01-what-is-mhc-genotyping.md#choosing-a-tool) advises, since retained fractions compare only between runs whose reads were merged the same way. LGE merges on its own only when it sees the reads as pairs, so pairs imported as single-end files, or whose mates do not overlap, stay unmerged. A bundle of pairs is read whole, meaning every read it holds is genotyped, including a merge bundle that holds merged reads beside the pairs that did not merge. A [virtual bundle](../../GLOSSARY.md#virtual-bundle), which lists its reads rather than holding them, is [materialized](../../GLOSSARY.md#materialization) first, so the run maps every read it lists rather than the short preview it keeps. That holds on the full-length ONT route too, including a virtual bundle of one barcode that [demultiplexing](../../GLOSSARY.md#demultiplex) split out of a pooled run.
 
@@ -108,7 +108,7 @@ Everything else already holds a sensible value, as [Settings](#settings) lists. 
 
 <!-- SHOT: genotyping-advanced-options -->
 
-### Run it and watch the Operations Panel
+### Run genotyping and check the Operations Panel {#run-it-and-watch-the-operations-panel}
 
 Click **Run**. Watch the run in the [Operations Panel](../01-foundations/06-the-lungfish-project.md#the-operations-panel), which opens with **Operations > Show Operations Panel** (Cmd-Shift-P). The row's message moves through validating the inputs, resolving the reference and tools, merging the read pairs, and mapping with [minimap2](../../GLOSSARY.md#minimap2). It then filters the alignments down to the retained reads, writes the summaries, applies the haplotype definition, and writes the workbook. The demo run takes a few seconds.
 
@@ -207,15 +207,15 @@ Each control is documented once, with a note of which workflow shows it. Every f
 
 ## Reading the results
 
-The run's own numbers tell you whether it worked before you look at one allele call. They live in the bundle's statistics file, `simulated-mhc.retained-demux-stats.json` on the demo, and the workbook. To reach them, right-click the bundle in the project sidebar and choose **Show Package Contents**.
+The saved bundle includes allele counts and run statistics. In the demo bundle, the workbook and `simulated-mhc.retained-demux-stats.json` both report run statistics. To reach them, right-click the bundle in the project sidebar and choose **Show Package Contents**.
 
-### The demo run
+### Simulated macaque results {#the-demo-run}
 
-Read the retained fraction first, the share of input reads that passed the end-to-end, zero-substitution test. The demo run, on simulated reads, reports 376 of 376 fragments retained, 100 percent, and each sample 100 percent retained, 204 retained reads for A and 172 for B. The run merges the two mates of each pair into one fragment before matching, so it counts its input in fragments, one per pair, rather than in the 752 records the two mates made up. The **Run Summary** section of the Inspector's **Bundle** tab says so, reading **Total Fragments** and **Retained % of Fragments** on a run that counts fragments, as every MiSeq workflow run on per-animal sample bundles does, and **Total Reads** and **Retained %** on a result that counted reads, such as one from an older version of LGE. If the input count comes out as zero, the run still finishes, and its Operations Panel row warns that the retained percentage is not available and that the genotypes are unaffected.
+The retained fraction is the share of input reads that passed the end-to-end, zero-substitution test. The recorded demo run retained 376 of 376 simulated macaque fragments (100 percent). Both samples show 100 percent retained, with 204 retained reads for A and 172 for B. The run merges the two mates of each pair before matching. The input count therefore uses one fragment per pair. Counting the two mates separately would give 752 records. The **Run Summary** section of the Inspector's **Bundle** tab says so, reading **Total Fragments** and **Retained % of Fragments** on a run that counts fragments, as every MiSeq workflow run on per-animal sample bundles does, and **Total Reads** and **Retained %** on a result that counted reads, such as one from an older version of LGE. If the input count comes out as zero, the run still finishes, and its Operations Panel row warns that the retained percentage is not available and that the genotypes are unaffected.
 
-The run also reports why the other reads were dropped, as four counts of alignments, in `simulated-mhc.retained-demux-stats.json`, where "demux" is left over from an older barcode-splitting mode. An alignment is one read placed against one allele target, so a read that landed on several targets counts several times, and a read that found no place still has a record, marked unmapped, in the output of the mapping step, though the bundle's BAM keeps only the retained reads. On the demo run only the passed count appears, 376 alignments, because the reads were generated from the library without errors and nothing was dropped. On real data the other three, unmapped, not spanning the target, and spanning it with a mismatch, carry most of the reads, as the MiSeq cohort figures below show.
+The file `simulated-mhc.retained-demux-stats.json` reports four categories of alignments, including the passed count and the reasons for excluding the others. The name uses "demux" from an older barcode-splitting mode. An alignment is one read placed against one allele target, so a read that landed on several targets counts several times, and a read that found no place still has a record, marked unmapped, in the output of the mapping step, though the bundle's BAM keeps only the retained reads. On the demo run only the passed count appears, 376 alignments, because the reads were generated from the library without errors and nothing was dropped. On real data the other three, unmapped, not spanning the target, and spanning it with a mismatch, carry most of the reads, as the MiSeq cohort figures below show.
 
-Each sample's retained reads spread across the three allele targets as the simulation intended.
+For both samples, the count for each of the three allele targets matches the simulation record.
 
 | Allele target | Record | Locus | Sample A | Sample B |
 |---|---|---|---|---|
@@ -223,32 +223,32 @@ Each sample's retained reads spread across the three allele targets as the simul
 | `Mafa-DRB_W001:03:01:01` | OR823568 | MHC-DRB | 80 | 60 |
 | `Mafa-DPA1_07:02:01:01` | OR823525 | MHC-DPA1 | 4 | 100 |
 
-In the result each allele target's full name carries its record after a vertical bar, as in `Mafa-G_02:31:01:01|OR823640`, the public accession the allele came from.
+Each target's full name ends with the public accession of its source record after a vertical bar. For example, the result shows `Mafa-G_02:31:01:01|OR823640`.
 
-The haplotype calls sit in `simulated-mhc.haplotype-analysis.json` and in the **Haplotype Calls** view of the genotype result window. Both samples get the same three calls, M4 in the MHC-A region, M7 in MHC-DR, and M1 in MHC-DP, each written with a dash in the second slot, which here means only that the teaching definitions list one haplotype per region, and the status called. [Reading the Genotype Comparison](03-reading-the-genotype-comparison.md#haplotype-calls) explains the dash.
+The saved file `simulated-mhc.haplotype-analysis.json` contains the haplotype calls shown in the genotype result window's **Haplotype Calls** view. For both samples the view shows M4 in MHC-A, M7 in MHC-DR, and M1 in MHC-DP, each with status **called**. The dash in the second slot reflects that this teaching set defines one haplotype per region. [Reading the Genotype Comparison](03-reading-the-genotype-comparison.md#haplotype-calls) explains the dash.
 
 **Minimum supporting reads** is the one setting that changes these calls. Rerun with it at 5 and sample A's MHC-DP call becomes `ERR: NO HAP`, meaning no haplotype could be called, because A's only DP allele has 4 reads, below the new floor. Every other call stays the same, and the allele rows and counts do not change, because the setting affects only which alleles count as haplotype evidence.
 
-### At scale, the MiSeq cohort plate
+### At scale with the MiSeq cohort {#at-scale-the-miseq-cohort-plate}
 
 The MiSeq cohort plate shows what the same figures look like on 30 real animals. Its Run Summary reads 1,427,046 under **Total Fragments**, one fragment per read pair, and 682,925 under **Retained Reads**, so **Retained % of Fragments** reads 47.86%. A reproduction on three of its samples retained 47.1 percent of 252,764 fragments. On the whole plate 682,926 alignments passed (45.1 percent of the 1,515,825 counted), 224,134 were unmapped (14.8 percent), 311,892 did not span their allele target end to end (20.6 percent), and 296,873 spanned it with at least one mismatch (19.6 percent). The counts add up to more than the fragments because a fragment that matched several allele targets counts once for each. A large unmapped share points at off-target amplification, PCR copying something other than the intended gene, or at the wrong library. A large not-spanned share points at reads that are too short, which on a MiSeq plate usually means merging did not happen.
 
-Samples produced between 2 and 117 allele rows each, 2,108 in all, for the reason [Duplicated genes and many rows per locus](01-what-is-mhc-genotyping.md#duplicated-genes-and-many-rows-per-locus) gives. Many rows are normal, and the lowest counts probably belong to Low Support samples. The 30-sample run took 415 seconds of [wall time](../../GLOSSARY.md#wall-time), real elapsed time, on one Apple Silicon Mac whose model and memory the manual does not record, and the three-sample reproduction 56 seconds, so read both as orders of magnitude.
+Samples produced between 2 and 117 allele rows each, 2,108 in all, for the reason [Why one locus label can have many allele rows](01-what-is-mhc-genotyping.md#duplicated-genes-and-many-rows-per-locus) gives. Many rows are normal, and the lowest counts probably belong to Low Support samples. The 30-sample run took 415 seconds of [wall time](../../GLOSSARY.md#wall-time), real elapsed time, on one Apple Silicon Mac whose model and memory the manual does not record, and the three-sample reproduction 56 seconds, so read both as orders of magnitude.
 
-### The files in the bundle
+### Files saved in the genotype bundle {#the-files-in-the-bundle}
 
-The bundle holds these files, where `<name>` is the Report Name.
+The saved bundle contains these files. In the filenames, `<name>` is the value entered in **Report Name**.
 
-| File | What it holds |
+| File | Contents |
 |---|---|
 | `<name>.retained-demux-genotypes.csv` | One row per sample and allele, with its read counts |
 | `<name>.retained-demux-samples.csv` | One row per sample, with its retained read count and percentage |
 | `<name>.retained-demux-stats.json` | The drop counts and the retained totals |
-| `<name>.haplotype-analysis.json` | The haplotype calls, present only when the run carried haplotyping |
+| `<name>.haplotype-analysis.json` | The haplotype calls from runs that included haplotyping |
 | `<name>.xlsx` | The workbook of genotype tables and run statistics |
 | `<name>.retained.demuxed.bam` | The retained reads, sorted, with a `.bai` index beside it |
 
-A full-length ONT run writes its per-allele table as `<name>.full-length-ont-mhc-genotypes.csv` instead. The bundle also keeps copies of some CSV files with underscores in place of hyphens, which hold the same tables, so open the hyphenated names listed above.
+A full-length ONT run writes its per-allele table as `<name>.full-length-ont-mhc-genotypes.csv` instead. Some CSV files also appear under names with underscores in place of hyphens. They contain the same tables, so open the hyphenated names listed above.
 
 Three columns in the per-allele tables mark calls that need a second look. When the allele library holds identical sequences, read in either direction, LGE maps against one representative of each group, the first in the file, and the `ambiguous_with` column of both tables lists every member of the group, separated by semicolons. On the full-length route the column also lists every reference that tied for a cluster's best hit. The full-length table adds `indel_bases`, the inserted plus deleted bases in the supporting hit, the largest among the clusters behind the call, and `review_flag`, which reads `indel` when that count is above zero. A full-length hit with no substitutions stays a known call even when it carries indels, because Nanopore reads often gain or lose a base by chance. In the genotype comparison, selecting such a call's cell makes the Inspector's Selected Item tab show a **Review flag** row and a **Shares reads with** row.
 

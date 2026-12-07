@@ -31,13 +31,13 @@ lead_approved: false
 
 ## What it is
 
-A bulk RNA-seq result in Lungfish Genome Explorer (LGE) is one folder whose name ends in `.lungfishrnaseq`. It holds the counts of one experiment, with one row per gene and one column per sample, and it records how those counts were made. [Counting Bulk RNA-seq Reads](02-counting-bulk-reads.md) shows how a result is made. This chapter covers the next two steps, reading the result and handing its counts to statistics software.
+A bulk RNA-seq result in Lungfish Genome Explorer (LGE) is one folder whose name ends in `.lungfishrnaseq`. The folder contains the count tables and a record of how the counts were made. Each count table has sample counts in columns and one feature per row, such as a gene, a transcript, or a spike-in sequence. [Counting Bulk RNA-seq Reads](02-counting-bulk-reads.md) shows how the result is made. Here you'll read and export it.
 
-When you select a bulk result in the sidebar, LGE opens it in its own viewer. A header names the result and says how it was counted. Below the header, one tab shows each count table, a **Quality** tab lists quality numbers for each sample, and a **Correlation** tab compares every pair of samples. The viewer shows what the result's files hold, plus the sums, shares, and correlations that LGE works out from them when the result opens. It counts no reads and changes no file.
+A bulk result opens from the sidebar. Its header gives the result name and the counting method. Each count table has its own tab. **Quality** lists measurements for each sample, and **Correlation** shows how closely the expression profiles of each pair of samples track one another. LGE reads the saved result and calculates its display summaries and correlations when you open it.
 
-The quality numbers tell you whether each sample's [library](../../GLOSSARY.md#library), the prepared fragments that were sequenced, worked well enough to compare. They give its size in reads or read pairs, the percent of them that the counting program could place, a form of [mapping](../../GLOSSARY.md#mapping), and the share that landed on [ribosomal RNA](../../GLOSSARY.md#ribosomal-rna). [Read counts, library size, CPM, and TPM](01-what-is-rna-seq.md#read-counts-library-size-cpm-and-tpm) introduces library size and CPM.
+The **Quality** tab helps you compare each sample's [library](../../GLOSSARY.md#library), the prepared fragments that were sequenced. It reports library size in reads or read pairs and the [mapping](../../GLOSSARY.md#mapping) rate when that value was recorded. With the appropriate gene annotation, it also shows what share of the counts came from [ribosomal RNA](../../GLOSSARY.md#ribosomal-rna) genes. [Read counts, library size, CPM, and TPM](01-what-is-rna-seq.md#read-counts-library-size-cpm-and-tpm) introduces library size and CPM.
 
-The usual goal of a bulk experiment is to find differential expression, a difference in a gene's expression between groups of samples that is larger than the spread among samples within each group. LGE does not test for it. **Export Counts and Analysis Scripts…** writes the counts, a table of samples, and scripts for DESeq2, edgeR, and limma, three packages for R, a free language for statistics. You run the scripts in R, and R runs the test. [Before you start](#before-you-start) says where to get R.
+A common goal of a bulk experiment is to find differential expression, a difference in a gene's expression between groups of samples. A statistical test assesses the difference in light of the variation among samples. **Export Counts and Analysis Scripts…** writes the counts, a table of samples, and scripts for <a href="https://bioconductor.org/packages/release/bioc/html/DESeq2.html" target="_blank" rel="noopener noreferrer">DESeq2</a>, edgeR, and limma, three packages for R, a free language for statistics. You run the scripts in R, and R runs the test. [Before you start](#before-you-start) says where to get R.
 
 So check the **Quality** and **Correlation** tabs first, then export, and run the statistics in R.
 
@@ -47,17 +47,17 @@ A statistics package needs to know how your samples are arranged before it can c
 
 A contrast names one comparison within the design. LGE writes it as `FACTOR:NUMERATOR:DENOMINATOR`, so `group:B:A` compares level B of the `group` column with level A. For each gene, the scripts report a log2 fold change, the base-2 logarithm of the ratio between the two levels. A value of 1 means twice as much in the numerator level, -1 means half as much, and 0 means no change. Swapping the two levels flips the sign.
 
-Each gene also gets a p-value, roughly the chance of a difference at least this large if the two levels did not truly differ. Testing thousands of genes produces some small p-values by chance, so the packages adjust each one for the number of tests. The adjusted p-value is a false discovery rate, the expected share of false calls among the genes you call changed, which DESeq2, edgeR, and limma all work out by default with the Benjamini-Hochberg method ([Benjamini and Hochberg 1995](https://doi.org/10.1111/j.2517-6161.1995.tb02031.x)). For example, if 200 genes pass an adjusted p-value cutoff of 0.05, about 10 of them, 5 percent of 200, may be false calls.
+For each gene the software tests, it reports a p-value. This is the probability of a result at least as extreme as the observed one if the two levels truly did not differ and the model assumptions held. When you test thousands of genes, some p-values will be small by chance. By default, DESeq2, edgeR, and limma adjust them with the Benjamini-Hochberg method ([Benjamini and Hochberg 1995](https://doi.org/10.1111/j.2517-6161.1995.tb02031.x)). With this method, a cutoff of 0.05 on the adjusted p-values aims to control the false discovery rate at 5 percent. The false discovery rate is the average share of false positives among the genes called changed across repetitions of the study, under the method's assumptions.
 
 A batch effect is a difference between samples caused by how or when they were processed, such as the day of library preparation or the sequencing run, rather than by the biology you study. If every group A sample was prepared on one day and every group B sample on another, no method can tell the day from the group. A batch that crosses the groups is one in which each batch holds samples of every group, such as three treated and three control samples sequenced in two runs, with both kinds in each run. For that layout, a sound first choice is to name the batch column ahead of the group column in the design, as `batch, group`. The [DESeq2 documentation](https://bioconductor.org/packages/release/bioc/vignettes/DESeq2/inst/doc/DESeq2.html) does the same with `~ batch + condition`, which measures the condition while controlling for batch differences, and it advises putting the variable of interest last. [Choosing a tool](#choosing-a-tool) compares the extra correction steps that LGE offers.
 
 ## Why you would do this
 
-A comparison is only as good as its samples. A failed library, a swapped label, or one sample processed apart from the rest can create differences that the biology does not have. The **Quality** and **Correlation** tabs show such problems before you spend time in R.
+A failed library, a swapped label, or a sample processed separately can produce a difference that has little to do with the biology. The **Quality** and **Correlation** tabs can help you spot samples that need a closer look before you compare the groups in R.
 
-The `rnaseq-bulk` [fixture](../../GLOSSARY.md#fixture), a small public data set kept with this manual, shows both steps on human RNA. It holds counts from salmon, a counting program, for six libraries of the SEQC project, a public study in the Gene Expression Omnibus (GEO series GSE47774). Three are Universal Human Reference RNA, group A, and three are Human Brain Reference RNA, group B. Each library was counted against the 92 ERCC [spike-in controls](../../GLOSSARY.md#spike-in-control) only, synthetic RNAs added in known amounts, and A and B carry different mixes of them.
+The `rnaseq-bulk` [fixture](../../GLOSSARY.md#fixture) contains salmon counts for six human RNA libraries from the SEQC study in the Gene Expression Omnibus (GEO series GSE47774). Three libraries come from Universal Human Reference RNA, group A. Three come from Human Brain Reference RNA, group B. The saved counts cover only the 92 ERCC [spike-in controls](../../GLOSSARY.md#spike-in-control), synthetic RNAs added in known amounts. A and B contain different mixes of the controls.
 
-The three libraries of each group came from one commercial RNA, so they are technical replicates rather than biological ones, as [Biological replicates and the not-host share](01-what-is-rna-seq.md#biological-replicates-and-the-not-host-share) explains. A study of people or macaques needs samples from separate individuals.
+Each group's three libraries were prepared from the same commercial RNA preparation. They are technical replicates, which repeat the measurement of the same source material, as [Replicates, pseudobulk, and the not-host share](01-what-is-rna-seq.md#biological-replicates-and-the-not-host-share) explains. A study of people or macaques needs samples from separate individuals.
 
 ## Choosing a tool
 
@@ -84,7 +84,7 @@ This chapter runs DESeq2 on the fixture with the design `group`, the contrast `g
 
 ## Before you start
 
-You need a project that holds the fixture's counts as one result. Import the six folders of `salmon-seqc-ercc/` from the `rnaseq-bulk` fixture with the **Existing Bulk RNA-seq Counts** card, as [Import salmon folders or a count table with the Existing Bulk RNA-seq Counts card](02-counting-bulk-reads.md#import-salmon-folders-or-a-count-table-with-the-existing-bulk-rna-seq-counts-card) shows. Choose the fixture's `samples.tsv` as the sample sheet and its `tx2gene.tsv` as the **Transcript-to-gene table**, and name the result "SEQC A and B on ERCC92 genes". The transcript-to-gene table adds the gene counts that the export needs. [Fixture files](../01-foundations/06-the-lungfish-project.md#fixture-files) explains where the fixture folders live, and the fixture's `README.md` gives its source, license, and citation.
+The export exercise uses one project result with saved ERCC spike-in counts from all six human SEQC libraries. Import the six folders of `salmon-seqc-ercc/` from the `rnaseq-bulk` fixture with the **Existing Bulk RNA-seq Counts** card, as [Import existing bulk counts](02-counting-bulk-reads.md#import-salmon-folders-or-a-count-table-with-the-existing-bulk-rna-seq-counts-card) shows. Choose the fixture's `samples.tsv` as the sample sheet and its `tx2gene.tsv` as the **Transcript-to-gene table**, and name the result "SEQC A and B on ERCC92 genes". The transcript-to-gene table adds the gene counts that the export needs. [Fixture files](../01-foundations/06-the-lungfish-project.md#fixture-files) explains where the fixture folders live, and the fixture's `README.md` gives its source, license, and citation.
 
 For your own samples, the **Design** and **Contrasts** fields name columns of the sample table, which has one row per sample. The result's own table holds `group` when the [sample sheet](02-counting-bulk-reads.md#import-salmon-folders-or-a-count-table-with-the-existing-bulk-rna-seq-counts-card) you gave at import has a `group` column. A column it lacks, such as `batch`, comes from a second sheet that you choose in **Sample sheet (optional)** at export. Save it from a spreadsheet as tab-separated text, with a first row of column names and one row for each sample, named as the **Sample** column of the **Quality** tab names them. For six samples, three treated and three control, in two batches that each hold both groups, it reads as follows.
 
@@ -99,7 +99,7 @@ For your own samples, the **Design** and **Contrasts** fields name columns of th
 
 The first column may be called `sample` or `sample_id`. The sheet may leave out `group` when the result holds it, and where both hold a value, the sheet's value wins. It must name every sample of the result and no other, or the export refuses and lists the difference. Keep all six libraries in one result, since a batch is a column of the sheet and not a second result, and one counting route covers both sequencing runs.
 
-Reading and exporting need no plugin pack, since **Export Counts and Analysis Scripts…** is a core tool of LGE. Running the scripts is optional and needs R and three packages, since LGE runs no script itself. R comes from [CRAN](https://cran.r-project.org/bin/macosx/), R's main download site, and its installer normally adds `Rscript`, the command that runs a script. The packages come from Bioconductor, a library of R tools for biology, through [its install page](https://bioconductor.org/install/). Start R by typing `R` in [Terminal](../../GLOSSARY.md#terminal), the app where you type commands, and enter these two lines.
+LGE can read the counts and use **Export Counts and Analysis Scripts…** as installed. The exported files are ready to inspect or share. To run the scripts outside LGE, you’ll need R and three packages. R comes from [CRAN](https://cran.r-project.org/bin/macosx/), R's main download site, and its installer normally adds `Rscript`, the command that runs a script. The packages come from Bioconductor, a library of R tools for biology, through [its install page](https://bioconductor.org/install/). Start R by typing `R` in [Terminal](../../GLOSSARY.md#terminal), the app where you type commands, and enter these two lines.
 
 ```r
 if (!require("BiocManager", quietly = TRUE)) install.packages("BiocManager")
@@ -120,7 +120,7 @@ Install `sva` for a batch step and `variancePartition` for dream the same way, w
 
 <!-- SHOT: rnaseq-bulk-view -->
 
-### Export counts with Export Counts and Analysis Scripts
+### Export count tables and R scripts {#export-counts-with-export-counts-and-analysis-scripts}
 
 1. Choose **Tools > RNA-seq > Export Counts and Analysis Scripts…**. The **Workflow Operations** window opens on the **Export Counts and Analysis Scripts** row.
 2. Under **Inputs**, in **RNA-seq results**, click **Choose…**.
@@ -165,7 +165,7 @@ The pane has no advanced settings. **RNA-seq results** and **Sample sheet (optio
 
 ## Reading the results
 
-The header over every RNA-seq result shows the facts that its [manifest](../../GLOSSARY.md#manifest), the result's own description file `rnaseq-result.json`, records. For the fixture it reads as follows.
+The RNA-seq result header shows fields from its [manifest](../../GLOSSARY.md#manifest), the description file `rnaseq-result.json`. The table shows those fields for the SEQC fixture.
 
 | Line | What it says | On the fixture |
 |---|---|---|
@@ -175,17 +175,17 @@ The header over every RNA-seq result shows the facts that its [manifest](../../G
 | **Route** | The counting route, meaning the tool, its version, and every setting that changes counts, shown by its id, tool, and version | imported-salmon, salmon 2.11.0 |
 | **Samples** | How many samples the result holds | 6 |
 
-### The count table tabs of the bulk view
+### Bulk count tables {#the-count-table-tabs-of-the-bulk-view}
 
-Each count table of the result has a tab, titled **Genes** or **Transcripts**. The fixture's result has both, since the import kept salmon's transcript counts and added the gene sums. A reference set that masks features, such as rRNA genes, adds a tab such as **Genes, masked**. A line over each table names its file, unit, and size.
+Each saved count table gets its own tab. The SEQC fixture shows **Genes** for the gene totals and **Transcripts** for the transcript counts imported from salmon. A reference set that masks features, such as rRNA genes, adds a tab such as **Genes, masked**. A line over each table names its file, unit, and size.
 
-The columns are **Gene**, **Name**, **Biotype**, **Extra sequence**, and then one column per sample. A biotype is the kind of gene, such as protein-coding or rRNA. **Extra sequence** says whether a row belongs to the reference set's extra sequences and not to the species studied. Each count reads exactly as the file holds it, in the unit the line above names. For the fixture that unit is estimated counts, salmon's estimates of read pairs, which can hold fractions. **Name**, **Biotype**, and **Extra sequence** come from the result's `genes.tsv` and read **Not recorded** where that file is empty, as they do on every row of the fixture.
+The columns are **Gene**, **Name**, **Biotype**, **Extra sequence**, and then one column per sample. A biotype is the kind of gene, such as protein-coding or rRNA. **Extra sequence** says whether a row belongs to the reference set's extra sequences and not to the species studied. The viewer displays each count as recorded, in the unit listed above the table. For this fixture the unit is estimated counts. Salmon estimates the number of read pairs and can report fractions. **Name**, **Biotype**, and **Extra sequence** come from the result's `genes.tsv` and read **Not recorded** where that file is empty, as they do on every row of the fixture.
 
 The search field keeps the rows whose gene id or name contains what you type, in any case, in every count tab at once.
 
 LGE remembers each result's view on this Mac. When you come back, the result reopens on the tab you left, with your gene search and the genes you selected in each count table. If the result's files have changed since your last visit, for example after a rerun, the search is cleared and a line that begins "The data changed since your last visit" names what was not restored.
 
-### The Quality tab of the bulk view
+### Sample metrics in the Quality tab {#the-quality-tab-of-the-bulk-view}
 
 The **Quality** tab shows one row per sample, with the same cells that `lungfish-cli rnaseq quality` prints. Before it shows a number, LGE checks every file of the result against the SHA-256 checksum that the manifest lists. If a file has changed since LGE wrote it, the tab names the file in place of the numbers.
 
@@ -197,17 +197,17 @@ The **Quality** tab shows one row per sample, with the same cells that `lungfish
 | **Mapping rate (%)** | The percent of processed reads or pairs that the counting tool placed on its index, as the tool reported it | 0.943 for A_1, 1.426 for B_1 |
 | **Library type** | How the reads sit on the RNA, in the counting tool's code | IU in every sample |
 | **Counted** | The sum of the sample's column in the count table, which each share below divides | 9430 for A_1, 14260 for B_1 |
-| **On rRNA genes (%)** | The percent of **Counted** on host genes whose biotype is rRNA or Mt_rRNA | no rRNA genes annotated |
+| **On annotated rRNA genes (%)** | The percent of **Counted** on host genes whose biotype is rRNA or Mt_rRNA | Not recorded |
 | **On extra sequences (%)** | The percent of **Counted** on the extra sequences of the reference set | Not recorded |
 | **On globin genes (%)** | The percent of **Counted** on globin genes | Not recorded, since LGE names no globin genes |
 
-Read **Library size**, **Counted**, and **Mapping rate (%)** together. For each fixture library, salmon processed the 1,000,000 read pairs that the fixture cut from the run but placed only about 1 percent of them, since its index, the lookup table of sequences it matches reads against, holds only the 92 spike-in sequences. So **Counted** is 9,430 estimated counts for A_1, and **Mapping rate (%)** reads 0.943, which is already a percent and means less than 1 percent of pairs, not 94 percent. The whole runs of A_1 and B_1, counted against the human transcripts and the spike-ins, mapped 84.3 and 85.8 percent of their pairs, as the fixture's `README.md` records.
+Read **Library size**, **Counted**, and **Mapping rate (%)** together. Salmon processed 1,000,000 read pairs from each fixture library. Its index contains only the 92 ERCC spike-in sequences, so about 1 percent of pairs were assigned. For A_1, **Counted** is 9,430 estimated counts and **Mapping rate (%)** reads 0.943 percent. That is below 1 percent. At 94 percent, nearly all pairs would have mapped. The fixture's `README.md` records separate counts from the whole runs of A_1 and B_1 against human transcripts and spike-ins. There, 84.3 and 85.8 percent of their pairs mapped, respectively.
 
 A library type of IU, in salmon's code, means [paired-end](../../GLOSSARY.md#paired-end) reads that face each other from an unstranded library, one that does not record which strand of the DNA each RNA was copied from ([salmon's guide to library types](https://salmon.readthedocs.io/en/latest/library_type.html)).
 
-**On rRNA genes (%)** sums only host genes, the genes of the species studied, whose biotype in `genes.tsv` is rRNA or Mt_rRNA. Those are the names that Ensembl, GENCODE, and RefSeq give ribosomal RNA genes, and rRNA that the annotation does not list as a gene is left out. The fixture's genes have no biotypes, so the cell reads "no rRNA genes annotated". **On extra sequences (%)** needs a reference set that marks its extra sequences, which an import lacks, so it reads **Not recorded**.
+**On annotated rRNA genes (%)** sums only host genes, the genes of the species studied, whose biotype in `genes.tsv` is rRNA or Mt_rRNA. Those are the names that Ensembl, GENCODE, and RefSeq give ribosomal RNA genes, and rRNA that the annotation does not list as a gene is left out. In this imported fixture, both the rRNA share and **On extra sequences (%)** read **Not recorded** because the import has no reference set.
 
-### The Correlation tab of the bulk view
+### Sample correlations {#the-correlation-tab-of-the-bulk-view}
 
 Sample correlation measures how alike two samples' expression profiles are. LGE reports Pearson r, a number from -1 to 1 that says how closely two lists of values rise and fall together, where 1 is a perfect straight-line match. The lists are each sample's log2(CPM + 1) values, counts per million on a log scale. They cover the features that are not marked not host and that have a count above 0 in at least one sample. The caption over the plot names the measure and how many features it used.
 
@@ -217,9 +217,9 @@ The plot has one square per pair of samples, six by six for the fixture, with 1 
 
 Read the values as well as the shade by clicking squares and comparing their numbers. One sample that went wrong tends to show a paler row and column of squares, since every pair that holds it reads lower than the pairs without it. A batch effect shows when two samples of one batch read higher together than two samples of one group from different batches, so compare pairs that share a group with pairs that share a batch. If the batch pairs read as high as the group pairs, name the batch in the design. These are patterns to look for, and neither LGE nor this manual sets a value of r that marks a bad sample.
 
-### The RNA-seq export folder
+### Exported files and R results {#the-rna-seq-export-folder}
 
-The export writes a plain folder, not a result, for software outside LGE. [The RNA-seq export folder](../appendices/file-formats.md#the-rna-seq-export-folder) in the file formats appendix describes the format in full. The fixture's export holds these files.
+The saved export is a regular folder of input tables, analysis scripts, and provenance for use outside LGE. The R scripts write their own result tables if run. [The RNA-seq export folder](../appendices/file-formats.md#the-rna-seq-export-folder) describes the file formats. The fixture's export contains these files.
 
 | File | What it holds |
 |---|---|
@@ -230,7 +230,7 @@ The export writes a plain folder, not a result, for software outside LGE. [The R
 | `edger-limma-dream.R` | The script for edgeR, limma voom, and dream |
 | `.lungfish-provenance.json` | The [provenance](../../GLOSSARY.md#provenance) record of the export, which names each file with its checksum and the result it came from. Finder hides it, since its name starts with a dot, and you need not open it |
 
-A `counts.masked.tsv` joins them when the results hold masked counts.
+The folder also contains `counts.masked.tsv` when the source result includes masked counts.
 
 Near its top, each script holds a block of settings that repeats what you chose in the pane, so you can change a cutoff or a contrast there and run the script again without a new export. Running one is optional. In Terminal, type `cd` and a space, drag the `rnaseq-export` folder from Finder onto the Terminal window to paste its path ([Apple's guide](https://support.apple.com/guide/terminal/drag-items-into-a-terminal-window-trml106/mac)), and press Return. Then type these lines, which print R's version and run the DESeq2 script.
 
@@ -246,14 +246,14 @@ Run `edger-limma-dream.R` the same way.
 | `deseq2.R` | `deseq2-results/`, with `size_factors.tsv` and one table per contrast named after it, such as `group_B_A.tsv` |
 | `edger-limma-dream.R` | `edger-limma-dream-results/`, with one table per method and contrast, such as `edger_group_B_A.tsv`, `limma_voom_group_B_A.tsv`, and `dream_group_B_A.tsv` |
 
-`size_factors.tsv` lists each sample's size factor, the number DESeq2 divides that sample's counts by so that deeper and shallower libraries compare fairly. A DESeq2 table has one row per gene, while an edgeR, limma voom, or dream table has one row for each gene that kept enough counts to test, plus every not-host row. The packages name the columns differently, as the table shows, and the pages of [DESeq2](https://bioconductor.org/packages/DESeq2), [edgeR](https://bioconductor.org/packages/edgeR), and [limma](https://bioconductor.org/packages/limma) document them.
+`size_factors.tsv` gives the normalization factor DESeq2 used to divide each sample's counts and account for differences in library size. A DESeq2 table has one row per gene, while an edgeR, limma voom, or dream table has one row for each gene that kept enough counts to test, plus every not-host row. The packages name the columns differently, as the table shows, and the pages of [DESeq2](https://bioconductor.org/packages/DESeq2), [edgeR](https://bioconductor.org/packages/edgeR), and [limma](https://bioconductor.org/packages/limma) document them.
 
 | What it holds | `deseq2.R` | `edger-limma-dream.R` |
 |---|---|---|
 | Average expression over all samples | `baseMean` | `logCPM` for edgeR, `AveExpr` for limma voom and dream |
 | The log2 fold change, numerator over denominator | `log2FoldChange` | `logFC` |
 | The p-value | `pvalue` | `PValue` for edgeR, `P.Value` for limma voom and dream |
-| The adjusted p-value, a false discovery rate | `padj` | `FDR` for edgeR, `adj.P.Val` for limma voom and dream |
+| The adjusted p-value | `padj` | `FDR` for edgeR, `adj.P.Val` for limma voom and dream |
 | A more cautious fold change for genes with few counts | `log2FoldChange_shrunk` | none |
 | The test's own working numbers | `lfcSE`, `stat` | `F` for edgeR, `t` and `B` for limma voom and dream |
 | Added by the export | `shrink_type`, `not_host`, `deg` | `not_host`, `deg` |

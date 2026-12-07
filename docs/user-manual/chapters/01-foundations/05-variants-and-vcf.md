@@ -14,11 +14,11 @@ shots:
     caption: "The HG002 bcftools variant track as a table, one row per VCF row, with the Variant Track and Caller Settings columns LGE adds ahead of the Chrom, Position, Ref, Alt, Quality, and Filter columns taken straight from the file."
 illustrations:
   - id: vcf-row-anatomy
-    brief: "One real bcftools VCF row from the HG002 fixture laid out as a table with the ten columns labelled CHROM, POS, ID, REF, ALT, QUAL, FILTER, INFO, FORMAT, HG002. The data row reads chr20_10.0-10.5Mb, 250527, ., C, T, 222.235, ., an abbreviated INFO string ending DP4=8,12,16,17;MQ=59, the FORMAT keys GT:PL:AD, and the sample payload 0/1:255,0,255:20,33. Below each column header, a short caption explaining what it means. Use Lungfish Creamsicle for column headers, IBM Plex Mono for the data row, Deep Ink for the captions."
+    brief: "A fictional VCF record with all ten columns labeled. Use a white background with orange highlights for the REF and ALT fields."
   - id: allele-frequency-haploid-vs-diploid
     brief: "Side-by-side schematic. Left: human diploid sample with two copies of a chromosome, AF=0.5 means one of two alleles carries the variant. Right: viral haploid sample with one genome copy per virion but many virion copies in the sample, AF=0.5 means half the read evidence supports the variant. Use Deep Ink for chromosomes, Lungfish Creamsicle for variant alleles."
   - id: filter-flag-cartoon
-    brief: "Three FILTER values as they really appear in the HG002 fixture, stacked as a table with the FILTER column highlighted. Row one, FILTER=PASS with a Deep Ink check mark, annotated 'LoFreq, cleared every filter'. Row two, FILTER=. with a Warm Grey dash, annotated 'bcftools default, no filter was applied'. Row three, FILTER=min_snvqual_73 with a Peach warning mark, annotated 'LoFreq, QUAL below the threshold named in the flag'. Below the table, a short line naming two more real LoFreq flags, min_dp_10 and sb_fdr. Use IBM Plex Mono for the flag names."
+    brief: "Three fictional VCF rows showing a passing row and two flagged rows. Highlight the FILTER column in orange on a white background."
   - id: variant-calling-routes
     brief: "A decision tree read top to bottom, Deep Ink boxes and connecting lines on Cream, each leaf a Lungfish Creamsicle box naming a route and the chapter title that covers it in IBM Plex Mono. First branch: 'Already have a VCF from elsewhere?' yes leads to 'Import it (Importing Existing VCFs)'. Otherwise branch on 'What is the question?': 'Which named MHC alleles does a macaque carry?' leads to 'MHC allele genotyping (What Is MHC Genotyping)', and 'Which mix of viral lineages is in the sample?' leads to 'Freyja (Running Freyja)'. The positional-variant branch splits on instrument: 'Nanopore reads' leads to 'Clair3 or Medaka (Nanopore Variant Calling)'. Short reads split on ploidy. 'Two copies (human or macaque)' splits on scale: 'one sample, a first look' leads to 'bcftools (Calling Variants)', 'publishable or a cohort' leads to 'HaplotypeCaller and joint genotyping (Reference Files for GATK)'. 'Many copies or a mixture (virus, mitochondria, tumour)' splits on library: 'SARS-CoV-2 amplicons' leads to 'Viral Recon (The Viral Recon Wizard)', 'other amplicon virus' leads to 'primer trim, then iVar (Calling Variants)', 'shotgun, deep, mixed' leads to 'LoFreq (Calling Variants)'. Nine leaves in all."
 glossary_refs: [variant, snv, indel, vcf, bcf, ref-alt, qual, allele-frequency, allele, depth, filter, info, format, genotype, ploidy, genotype-based-calling, frequency-based-calling, variant-caller, variant-track, track, pileup, benchmark-vcf, csi, tabix, heterozygous, homozygous, phred-score, strand-bias, amplicon, table-drawer, demo-project, fixture, consensus-sequence, hard-filter]
@@ -30,59 +30,63 @@ lead_approved: false
 
 ## What it is
 
-A [variant](../../GLOSSARY.md#variant) is a position where a sample's sequence differs from the reference genome. The disagreement might be a single-base substitution, where the reference `C` is read as `T` in your sample, called an [SNV](../../GLOSSARY.md#snv), short for single-nucleotide variant. It might be an insertion of bases the reference lacks, or a deletion of bases the reference has, and the two together are called [indels](../../GLOSSARY.md#indel). Whatever its shape, a variant is described by three things. They are a coordinate on the reference, the base or bases the reference holds there, and the base or bases the reads support instead.
+A [variant](../../GLOSSARY.md#variant) is a difference between a sample’s sequence and a reference. If the reference has `C` and the sample has `T` at that position, that’s a single-nucleotide variant, or [SNV](../../GLOSSARY.md#snv). The sample can also have extra or missing bases relative to the reference. These insertions and deletions are [indels](../../GLOSSARY.md#indel). When you read a variant record, find the position, the reference bases, and the alternate bases the record reports.
 
-A [VCF](../../GLOSSARY.md#vcf) is a tab-separated file with one row per position where the sample differs from the reference. The name stands for Variant Call Format. A [variant caller](../../GLOSSARY.md#variant-caller) is the program that writes one. It reads a BAM alignment file, the format [Alignment Files](04-alignment-files.md) describes, moves along the reference one position at a time, and examines the [pileup](../../GLOSSARY.md#pileup) there, the stack of read bases over that position. Wherever the evidence clears its thresholds, such as a minimum number of reads backing the change, it writes a row. When this chapter says "variant", it means one row of a VCF.
+[VCF](../../GLOSSARY.md#vcf) stands for <a href="https://samtools.github.io/hts-specs/VCFv4.5.pdf" target="_blank" rel="noopener noreferrer">Variant Call Format</a>. A VCF is a text file with tabs between columns. A row describes a site and can list several alternate alleles, or versions of the sequence at that site. A [variant caller](../../GLOSSARY.md#variant-caller) can infer variants from aligned reads in a BAM and report them in a VCF. [Alignment Files](04-alignment-files.md) describes BAM. Some callers use the [pileup](../../GLOSSARY.md#pileup), the stack of read bases at a position. Others also compare how the reads fit longer stretches of sequence.
 
-The chapter covers the eight standard VCF columns and the per-sample columns that can follow them, genotype notation, what one chromosome copy or two means for a call, the three things `AF` can mean, the [FILTER](../../GLOSSARY.md#filter) flags real callers write, and which variant-calling route fits which data. One caution runs through all of it. The meaning of each key in a VCF is declared in that file's own header, and two callers can write the same key and mean slightly different things by it. Read the header when a number surprises you.
+We’ll start with the eight required columns. If the file also has sample data, a FORMAT column describes what’s in each sample column. We’ll look at how genotypes report which alleles a caller assigned to a sample, what `AF` can mean, and how to read the [FILTER](../../GLOSSARY.md#filter) field. Check the VCF header to see how the file defines a field such as `AF`. Lungfish Genome Explorer (LGE) displays the standard VCF fields the same way for a human or SARS-CoV-2 reference.
 
 ## Why you would do this
 
-Most questions you ask of sequencing data are about difference. Where does this sample depart from the reference, and can that departure be trusted? A VCF is the file that answers them, and steps such as filtering a call set, comparing samples, and clinical interpretation of a change read the VCF rather than the reads. A consensus sequence, one corrected sequence for the sample, can be built either way, from the VCF or straight from the reads, as [Pileup consensus versus variants-applied consensus](../05-variants/05-consensus-and-lineage.md#pileup-consensus-versus-variants-applied-consensus) explains.
+A VCF lets you review, filter, or compare reported variants across samples. It can also tell you how strongly the data support a call. A consensus is one sequence that summarizes the sample. It can come from applying the variants in a VCF to a reference or from the aligned reads. [Pileup consensus versus variants-applied consensus](../05-variants/05-consensus-and-lineage.md#pileup-consensus-versus-variants-applied-consensus) explains the two approaches.
 
-This chapter works from the HG002 chromosome 20 slice. HG002 is the human reference sample that [Sequencing Reads](02-sequencing-reads.md#why-you-would-do-this) introduces, and its true variants are already known, so an answer key exists. The fixture's reads are Illumina [paired-end](02-sequencing-reads.md#paired-end-reads) reads 250 bases long, and its reference is a 500,001-base slice of human chromosome 20.
+We’ll use the chromosome 20 example from the HG002 dataset. [Sequencing Reads](02-sequencing-reads.md#why-you-would-do-this) introduces HG002, a human reference sample from <a href="https://www.nist.gov/programs-projects/genome-bottle" target="_blank" rel="noopener noreferrer">Genome in a Bottle</a>. The fixture pairs a 500,001-base region of chromosome 20 with Illumina [paired-end](02-sequencing-reads.md#paired-end-reads) reads of about 250 bases per read.
 
-The fixture carries three VCFs, and the contrast between them is the point. Two hold calls made from the fixture's own reads, one by bcftools and one by LoFreq, two widely used variant callers. The third is the Genome in a Bottle [benchmark VCF](../../GLOSSARY.md#benchmark-vcf) for HG002, produced independently by the US National Institute of Standards and Technology (NIST) and used here only as the answer key.
+We’ll compare three VCFs. The bcftools and LoFreq files come from the same fixture reads. The third is the independent Genome in a Bottle [benchmark VCF](../../GLOSSARY.md#benchmark-vcf) for HG002. The consortium that produced it is hosted by the US National Institute of Standards and Technology (NIST). At each site we discuss, we’ll compare the callers’ results with the benchmark.
 
 ## Before you start
 
-This chapter is reading only, and nothing in it has to be run in Lungfish Genome Explorer (LGE). To see the calls on screen, open the Human Mapping and Variants (with results) [demo project](../../GLOSSARY.md#demo-project) as [The Lungfish Genome Explorer Project](06-the-lungfish-project.md#demo-projects) showed.
+To inspect the variant calls in LGE, open the Human Mapping and Variants (with results) [demo project](../../GLOSSARY.md#demo-project) as described in [The Lungfish Genome Explorer Project](06-the-lungfish-project.md#demo-projects).
 
-That project already holds the three call sets as [variant tracks](../../GLOSSARY.md#variant-track), named `HG002 bcftools`, `HG002 LoFreq`, and `HG002.chr20.10.0-10.5Mb.benchmark.vcf`. They sit in the reference bundle inside the mapping result, the `minimap2-2026-09-25T00-00-00` row of the Analyses group, and [Reading the Variants Table](../05-variants/02-reading-the-variant-browser.md) shows how to open them. The chapter's one screenshot shows the bcftools track there. The rows quoted below come from the `hg002-chr20` fixture's own VCF files, `expected/variants/bcftools/HG002.bcftools.vcf.gz`, `expected/variants/lofreq/HG002.lofreq.vcf.gz`, and `HG002.chr20.10.0-10.5Mb.benchmark.vcf.gz`, listed in [Fixture files](06-the-lungfish-project.md#fixture-files). A VCF is plain text once uncompressed, so they can be read in any text editor.
+Under **Analyses**, look for the `minimap2-2026-09-25T00-00-00` mapping result. Its reference bundle contains three [variant tracks](../../GLOSSARY.md#variant-track), named `HG002 bcftools`, `HG002 LoFreq`, and `HG002.chr20.10.0-10.5Mb.benchmark.vcf`. [Reading the Variants Table](../05-variants/02-reading-the-variant-browser.md) shows how to open them. The screenshot in this chapter shows the bcftools track.
+
+The example rows come from `expected/variants/bcftools/HG002.bcftools.vcf.gz`, `expected/variants/lofreq/HG002.lofreq.vcf.gz`, and `HG002.chr20.10.0-10.5Mb.benchmark.vcf.gz`. [Fixture files](06-the-lungfish-project.md#fixture-files) describes the `hg002-chr20` fixture. You can read an uncompressed VCF in a text editor.
 
 ## What a VCF file looks like
 
-A VCF has two parts, a header at the top and then one row per variant. Header lines begin with `##` and carry facts about the file. They give the format version, the reference used, the contigs and their lengths, the caller's command line, and one declaration for every `INFO`, `FORMAT`, and `FILTER` key the file uses. A contig is one continuous reference sequence, which for human data usually means one chromosome. A single line beginning with one `#` names the columns, and every line below it is a variant.
+Open an uncompressed VCF in a text editor. The first line begins with `##fileformat` and gives the VCF version. The other `##` lines can name the reference, list its contigs and their lengths, record the caller’s command line, or define the fields and filters. A contig here is a named reference sequence, which can be a whole chromosome in a human assembly. The line beginning with `#CHROM` names the columns. Below it, each tab-separated row is a record and can list several alternate alleles.
 
-Headers are shorter than people expect. The fixture's bcftools VCF has 29 header lines above 1,056 variant rows, and its LoFreq VCF has 18 above 862. The benchmark is the exception at 235 header lines above 961 rows, because it records how the answer key was assembled.
+In the HG002 practice data, the bcftools VCF has 29 header lines and 1,056 variant rows. The LoFreq VCF has 18 header lines and 862 rows. The benchmark VCF has 235 header lines and 961 rows.
 
-A VCF is normally stored compressed, as a `.vcf.gz` beside a small index file. The compression is `bgzip`, which packs the file into small blocks that a reader can open one at a time. That lets a viewer show one gene out of a whole-genome VCF without unpacking everything in front of it. The index is usually a [tabix](../../GLOSSARY.md#tabix) `.tbi` file, and a [CSI](../../GLOSSARY.md#csi) index does the same job for a reference sequence longer than about 512 million bases, which no human chromosome reaches. Treat the data file and its index as one unit and move them together. A [BCF](../../GLOSSARY.md#bcf) is the same content in a compact binary form that only programs read.
+You’ll often see a `.vcf.gz` file beside its index. The `bgzip` program compresses the VCF in blocks. To display a region, such as one gene, the viewer uses the index to find which blocks to read. A [tabix](../../GLOSSARY.md#tabix) index ending in `.tbi` can handle reference sequences up to about 512 Mbp (2^29 bases) each. All human chromosomes fit within that limit. A [CSI](../../GLOSSARY.md#csi) index supports longer sequences. When you move a compressed VCF, keep its index with it. A [BCF](../../GLOSSARY.md#bcf) stores the same kinds of records in binary form for programs to read.
 
-In LGE the rows appear on the **Variants** tab of the [table drawer](../../GLOSSARY.md#table-drawer), which [Reading the Variants Table](../05-variants/02-reading-the-variant-browser.md#what-it-is) covers. Each row of the table is one row of the file, and its Chrom, Position, ID, Ref, Alt, Quality, and Filter columns are the VCF columns described next.
+In LGE, open the **Variants** tab of the [table drawer](../../GLOSSARY.md#table-drawer). Each row represents a VCF record. You can see its chromosome, position, ID, reference and alternate alleles, quality, and filter status. [Reading the Variants Table](../05-variants/02-reading-the-variant-browser.md#what-it-is) shows where to find them.
 
 <!-- SHOT: variants-tab-hg002-bcftools -->
 
 ## The eight standard columns, and what may follow them
 
-Every VCF row carries the same fields in the same order. The first eight describe the variant. A ninth column, `FORMAT`, appears only when the file holds per-sample data, and one sample column follows it for each sample.
+Every VCF record starts with the same eight columns in the same order. If the file includes data for individual samples, it adds a ninth column, `FORMAT`, followed by one column for each sample.
 
-![One real bcftools row from the HG002 fixture with all ten columns labelled](../../assets/illustrations-imagegen/01-foundations/05-variants-and-vcf/vcf-row-anatomy.png)
+![Illustrated VCF row with all ten columns labeled](../../assets/illustrations-imagegen/01-foundations/05-variants-and-vcf/vcf-row-anatomy.png)
 
-The first five columns place the variant.
+The first five columns tell you where to look on the reference and which alleles are listed there.
 
 | Column | What it carries | Example |
 |---|---|---|
-| `CHROM` | The reference contig name, which must match the reference FASTA | `chr20_10.0-10.5Mb` |
-| `POS` | The position on `CHROM` where the variant starts, counting the first base as 1 | `250527` |
-| `ID` | A database identifier such as a dbSNP number, or `.` if none | `.` |
-| `REF` | The [reference base](../../GLOSSARY.md#ref-alt) or bases at this position | `C` |
-| `ALT` | The [alternate base](../../GLOSSARY.md#ref-alt) or bases the reads support | `T` |
+| `CHROM` | The name of the sequence in the reference FASTA | `chr20_10.0-10.5Mb` |
+| `POS` | The position of the first base in `REF` on that sequence, counting from 1 | `250527` |
+| `ID` | An identifier such as a dbSNP number, or `.` if the record has none | `.` |
+| `REF` | The [reference base](../../GLOSSARY.md#ref-alt) or sequence beginning at `POS` | `C` |
+| `ALT` | The [alternate base](../../GLOSSARY.md#ref-alt) or sequence listed for the record. Multiple alleles are separated by commas | `T` |
 
-The other three carry the caller's verdict and its supporting numbers. [`QUAL`](../../GLOSSARY.md#qual) is a [Phred-scaled](02-sequencing-reads.md#phred-quality-scores) confidence that the variant is real, so 20 means a 1 percent chance the call is wrong and 30 means 0.1 percent. A `QUAL` of `.` means the caller did not score the row. `FILTER` holds `PASS`, or a semicolon-separated list of the named filters the row failed, or `.` when no filter was applied. [`INFO`](../../GLOSSARY.md#info) holds semicolon-separated `KEY=VALUE` pairs of facts about the row, and every key is declared in the header.
+At a variant site, [`QUAL`](../../GLOSSARY.md#qual) is the caller’s confidence that a variant is present, expressed on a [Phred scale](02-sequencing-reads.md#phred-quality-scores). A score of 20 means an estimated 1 percent chance the variant call is wrong. At 30 that chance is 0.1 percent. A `.` means the score is missing.
 
-One detail about insertions and deletions repays attention. For those, `POS` names the base just before the change, and that anchor base appears at the front of both `REF` and `ALT`. A real row from the bcftools VCF shows the shape. At position 5,839, `REF` reads `CTTTTT` and `ALT` reads `CTTTTTT`. The leading `C` is the anchor, and after it `REF` holds five `T` bases while `ALT` holds six. The change is one extra `T`.
+In `FILTER`, `PASS` means the record passed all applied filters and `.` means filters haven’t been applied. A record that failed lists the filters by name, separated by semicolons. [`INFO`](../../GLOSSARY.md#info) uses semicolons to separate annotations for the whole record. Many annotations have the form `KEY=VALUE`. A flag is present just by listing its key. Look in the header for the definitions.
 
-The ninth column, [`FORMAT`](../../GLOSSARY.md#format), lists colon-separated keys, and each sample column after it holds the values in the same order. Which keys appear is the caller's choice. bcftools writes `GT:PL:AD` and one sample column, and keeps its depth counts in `INFO`. LoFreq writes no `FORMAT` column and no sample column at all, and reports depth and frequency as `INFO` keys instead. A file with no sample column is still a valid VCF.
+For a simple insertion or deletion, look for a base shared by `REF` and `ALT` that anchors the change to the reference. This is usually the base before the change. At position 5,839 in the bcftools VCF, `REF` is `CTTTTT` and `ALT` is `CTTTTTT`. Both start with the anchor `C`. After it, there are five `T` bases in `REF` and six in `ALT`, so the alternate allele has one extra `T`.
+
+When a record has sample columns, [`FORMAT`](../../GLOSSARY.md#format) names the values in each of those columns and tells you what order they’re in. Colons separate the keys and the values in their respective columns. In the practice data, bcftools writes `GT:PL:AD` and one sample column, with the record’s depth in `INFO`. In the LoFreq file, depth and allele frequency are in `INFO`, and the file ends at that eighth column.
 
 [`GT`](../../GLOSSARY.md#genotype) is the genotype, which alleles the sample carries. `0` means the reference allele, `1` the first `ALT` allele, `2` the second, and a slash joins the copies. A [genotype](../../GLOSSARY.md#genotype) of `0/1` means one of the two chromosome copies carries the change and `1/1` means both do, the two states called [heterozygous](../../GLOSSARY.md#heterozygous) and [homozygous](../../GLOSSARY.md#homozygous). `1/2` means each copy carries a different alternate allele. For a virus or a bacterium, which carries one copy of its genome, a caller can write the single haploid value `1`, and LGE's iVar calls do exactly that. [One copy or two](#one-copy-or-two) explains why the number of copies matters.
 
@@ -132,21 +136,21 @@ Use the wrong style and the output misleads. A genotype-based caller told a viru
 
 ## What AF means
 
-The letters `AF` appear in many VCFs, and they stand for three different quantities. Check the header's `INFO` declaration before you compare or filter on them.
+When a VCF record has `AF` in its `INFO` column, look up the field in the header. A frequency written as a fraction, such as 0.5, is the same as 50%. To know what that percentage refers to, check what the caller or annotation source counted.
 
-| Sense | Written by | What it measures | At position 250,527 |
+| Sense | Where you see it | What it measures | At position 250,527 |
 |---|---|---|---|
-| Read share | LoFreq and iVar as `AF`, and LGE's Minimum Allele Frequency setting | The share of reads at the position carrying the alternate base | `AF=0.571429` in the LoFreq row |
-| Genotype fraction | GATK as `AF`, bcftools as `AC` divided by `AN` | The share of the sample's chromosome copies carrying the alternate base | `AC=1;AN=2`, so 0.5, in the bcftools row |
-| Population frequency | Catalogues such as gnomAD, often as `gnomAD_AF` | The share of chromosomes in a population that carry the allele | Not in these files |
+| Variant allele fraction (read share) | LoFreq reports `AF`. iVar reports `ALT_FREQ`, which LGE stores in the VCF’s sample fields. LGE’s **Minimum Allele Frequency** setting uses read share. | The fraction of counted reads at the site that support the alternate allele | `AF=0.571429` in the LoFreq row |
+| Allele frequency in called genotypes | GATK can report it as `AF`. In the bcftools row, divide `AC` by `AN`. | The number of copies of the alternate allele divided by the total number of alleles in called genotypes | `AC=1;AN=2`, so 0.5, in the bcftools row |
+| Population allele frequency | A catalogue such as gnomAD. A VCF annotated with those data may label the field `gnomAD_AF`. | The fraction of chromosome copies in the catalogue’s group that carry the allele, among copies with a call at that position | No population annotation |
 
-This manual writes "allele frequency" for the read share, the first row, and says which of the others it means whenever one appears. The genotype fraction moves only in steps, 0.5 or 1 for a single diploid sample, while the read share can take any value. The population frequency, the figure a genetics course means by allele frequency, says nothing about your own sample and comes only from an outside catalogue.
+In the human example, LoFreq reports `T` in 36 of 63 counted reads, or about 57%. The bcftools genotype says `T` is on one of the sample’s two chromosome copies. The two numbers answer different questions about the same site. This manual uses “allele frequency” for the read share unless it specifies a genotype or population frequency.
 
 ## FILTER, and the flags callers actually write
 
 The `FILTER` column is the caller's most direct verdict. `PASS` means the row cleared every filter that was applied. A named flag means it failed that filter. A bare `.` means no filter was applied at all, which is not the same as passing.
 
-![Three real FILTER values from the HG002 fixture, PASS, an unset dot, and a LoFreq quality flag](../../assets/illustrations-imagegen/01-foundations/05-variants-and-vcf/filter-flag-cartoon.png)
+![Illustrated FILTER examples for a passing row and two flagged rows](../../assets/illustrations-imagegen/01-foundations/05-variants-and-vcf/filter-flag-cartoon.png)
 
 The fixture makes the difference concrete. Every one of the 1,056 rows in the bcftools VCF has `.` in `FILTER`, because a default bcftools run applies no filter and leaves the column for you to judge. Every one of the 862 rows in the LoFreq VCF says `PASS`, because LoFreq applies its filters during the call and writes out only the rows that survive. Read `.` as "not judged", and look at `QUAL` and `DP` yourself. Filtering the bcftools track to `PASS` rows empties it, a lesson [Reading the Variants Table](../05-variants/02-reading-the-variant-browser.md) walks through.
 

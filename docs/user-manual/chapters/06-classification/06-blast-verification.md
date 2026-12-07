@@ -34,6 +34,8 @@ A [read](../../GLOSSARY.md#read) is a short stretch of DNA sequence from a seque
 
 Lungfish Genome Explorer (LGE) draws a small sample of reads the classifier assigned to a [taxon](../../GLOSSARY.md#taxon), a named group of organisms. LGE sends the reads to NCBI, checks whether their best matches belong to the selected group, and summarizes the evidence in one verdict when it can look up the selected group's species, as [Before you start](#before-you-start) explains. Use the verdict as a second check. The source organism may be missing from NCBI's collection, and a draw of twenty reads can miss a small group with different matches.
 
+In a saved verification, the **Read / Accession** column shows the read ID on the main row. When that row is expanded, the rows beneath it show the accessions of matching database records in the same column.
+
 ## Why you would do this
 
 Verify a taxon when the answer could change your next step. An unexpected organism in a familiar sample may share sequence with a source missing from the classifier's database. BLAST can find a closer match if NCBI's collection includes sequences from the source. Shared sequences can still match several organisms equally well.
@@ -135,17 +137,17 @@ LGE limits new submissions to 50 reads per rolling hour, the last 60 minutes. Th
 
 ## Reading the results
 
-Start with the rows under the summary bar. Check the label for each read's match. Verified means the best match is close enough across enough of the read to count for or against the selected taxon. Check which way each Verified read counts. Use those counts to interpret the batch verdict. The example figures below come from an earlier run on the cornea sample, before LGE asked NCBI for 500 records per read, so a run today can differ.
+The **BLAST Results** drawer shows the per-read table below the summary bar. Check the label for each read's match. Verified means the best match is close enough across enough of the read to count for or against the selected taxon. Check which way each Verified read counts. Use those counts to interpret the batch verdict. The example figures below come from an earlier run on the cornea sample, before LGE asked NCBI for 500 records per read, so a run today can differ.
 
 <!-- SHOT: blast-results-drawer -->
 
-### The per-read table
+### Per-read columns and status icons {#the-per-read-table}
 
-The main row for each read shows its best record. To compare other matches, click the small arrow on the left. It reveals up to four more records in score order, for at most five per read. Six columns show by default.
+The main row for each read shows its best record. To compare other matches, click the small arrow on the left. It reveals up to four more records in score order, for at most five per read. The verification view shows six columns by default.
 
 | Default column | What it shows |
 |---|---|
-| Status | Verified is a filled circle with a checkmark. Unverified is a filled circle with a cross. Ambiguous is a triangle with an exclamation mark. Error is an octagon with an exclamation mark. |
+| Status icon (no text header) | Verified is a filled circle with a checkmark. Unverified is a filled circle with a cross. Ambiguous is a triangle with an exclamation mark. Error is an octagon with an exclamation mark. |
 | **Read / Accession** | The read identifier on the main row and the NCBI accession on an expanded row. |
 | **Organism** | The source of the matched record. |
 | **Identity**, **E-value**, and **Bit Score** | The match statistics explained below. |

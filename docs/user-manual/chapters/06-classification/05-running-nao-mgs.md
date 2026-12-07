@@ -31,7 +31,7 @@ lead_approved: true
 
 ## What it is
 
-Lungfish Genome Explorer (LGE) imports a finished NAO-MGS table so you can review the reads behind each match by sample. A [read](../../GLOSSARY.md#read) is a sequence recorded by the sequencer.
+An imported NAO-MGS report opens in Lungfish Genome Explorer (LGE) with a taxon table and a detail pane. The table lists taxa by sample, and the detail pane shows information for the selected row. A [read](../../GLOSSARY.md#read) is a sequence recorded by the sequencer.
 
 [NAO-MGS](../../GLOSSARY.md#nao-mgs) is a metagenomic surveillance pipeline built by SecureBio. A pipeline is a chain of programs that run in order. [Metagenomics](../../GLOSSARY.md#metagenomics) sequences genetic material from a mixed sample. Surveillance uses repeated sampling, here of wastewater, to track what circulates in a population and sometimes detect pathogens before cases are reported.
 
@@ -49,7 +49,7 @@ Before acting on a match, check how many reads support it and where they align. 
 
 LGE needs an open project to save the result. If you see **No Project Open**, open a project and try again. See [The Lungfish Genome Explorer Project](../01-foundations/06-the-lungfish-project.md#procedure) for setup. This import needs no plugin pack, a set of tools LGE installs on request.
 
-The NAO-MGS wastewater fixture is a practice data set with five samples in one combined table. A demo project is a ready-made example project LGE downloads for you. Download Pathogen Detection through **Help > Demo Projects…**, as shown in the [demo projects guide](../01-foundations/06-the-lungfish-project.md#demo-projects). The file is `virus_hits_final.tsv.gz` in `~/Documents/LGE Demo Projects/Pathogen Detection.lungfish/Practice Data/naomgs` by default, where `~` is your home folder. You can also download it from the [Tests/Fixtures/naomgs](https://github.com/dhoconno/lungfish-genome-explorer/tree/v2026.9.40/Tests/Fixtures/naomgs) folder.
+The saved NAO-MGS practice report contains data for five samples in one table. A demo project is a ready-made example project LGE downloads for you. Download Pathogen Detection through **Help > Demo Projects…**, as shown in the [demo projects guide](../01-foundations/06-the-lungfish-project.md#demo-projects). The file is `virus_hits_final.tsv.gz` in `~/Documents/LGE Demo Projects/Pathogen Detection.lungfish/Practice Data/naomgs` by default, where `~` is your home folder. You can also download it from the [Tests/Fixtures/naomgs](https://github.com/dhoconno/lungfish-genome-explorer/tree/v2026.9.40/Tests/Fixtures/naomgs) folder.
 
 The import needs an internet connection to fetch references from the US National Center for Biotechnology Information (NCBI). For each taxon in each sample, LGE downloads the reference sequences for the five records with the most unique reads. The first import on a Mac also downloads NCBI's taxonomy names.
 
@@ -101,9 +101,9 @@ The **NAO-MGS Import** sheet has no settings. The Import Center always downloads
 
 ## Reading the results
 
-Use the table to compare samples and the detail pane to inspect reads.
+A saved NAO-MGS result shows a summary bar above the taxon table and detail pane.
 
-### The summary bar and the sample filter
+### Summary cards and sample filter {#the-summary-bar-and-the-sample-filter}
 
 **Samples** counts the samples in view, including controls, samples run alongside the others to check the laboratory work. Four of the fixture's samples are named for wastewater sites. The fifth, ending in `Water_20260323`, is named like a water blank, a control that uses water in place of a sample. **Taxa** counts each distinct taxon once across the samples in view. The fixture shows 5 samples and 4 taxa, with more rows because the table lists a taxon once per sample where it appears.
 
@@ -115,9 +115,9 @@ To focus on particular samples, click **All Samples** or the current count, such
 
 **Hits** and **Unique Reads** count individual reads. A [mate](../../GLOSSARY.md#mate) is one of the two reads in a pair.
 
-| Column | What it holds |
+| Column | What it shows |
 |---|---|
-| **Sample** | The sample the row belongs to |
+| **Sample** | The sample name for the row |
 | **Taxon** | The organism name, or `Taxid N` when NCBI's taxonomy names file has no name for that number |
 | **Hits** | Aligned reads assigned to the taxon in that sample |
 | **Unique Reads** | Reads left after probable PCR copies are set aside |
@@ -131,11 +131,11 @@ In the fixture, IL_CHI_StickneyWS has 12 Rotavirus A hits from 8 unique reads, s
 
 Sequencing depth here means the total number of reads from a sample. LGE lacks the original totals needed to adjust for depth. The action bar, the row of buttons along the bottom of the viewport, shows the selected row's share of all hits in view as a percentage of raw counts. More hits can reflect deeper sequencing. Wastewater dilution and differences in how much genetic material is recovered during sample preparation can also affect the counts.
 
-To narrow the table, type in **Filter taxa…**. A column header's menu sorts or filters that column. Sample metadata, information you attach to describe a sample, appears in extra columns. See [Editing sample metadata](../03-reads/01-importing-fastq.md#editing-sample-metadata) for how to add it.
+To narrow the table, type in **Filter taxa…**. A column header's menu sorts or filters that column. Sample metadata, information you attach to describe a sample, appears in extra columns. See [Sample metadata for bundles, folders, and projects](../03-reads/01-importing-fastq.md#editing-sample-metadata) for how to add it.
 
-### The detail pane
+### Overview and selected-taxon details {#the-detail-pane}
 
-With no taxon selected, **Total Hits** adds the hits for the samples in view, **Unique Taxa** counts distinct taxa, and a third card names or counts the samples. The **Top Taxa by Read Count** chart shows up to fifteen bars sized by **Hits**. Click a bar to select its taxon.
+With no taxon selected, **Total Hits** adds the hits for the samples in view and **Unique Taxa** counts distinct taxa. **Sample** names the single sample in view. **Samples** gives the count when more than one is shown. The **Top Taxa by Read Count** chart shows up to fifteen bars sized by **Hits**. Click a bar to select its taxon.
 
 To inspect a match in one sample, select its row. The line below the name gives its taxonomy identifier, read counts and accession count. For Rotavirus A in CA_LosAngeles_County it reads `Taxid: 28875  •  26 unique / 28 total reads  •  7 accessions`.
 
@@ -155,7 +155,7 @@ A reverse-strand note under **miniBAM Panels** warns of false mismatches when st
 
 ### The action bar
 
-A classifier assigns reads to taxa. The shared classifier action bar has **Verify with BLAST…**, **Export**, **Extract Reads…**, and **BLAST Results**. See [The action bar](02-running-kraken2.md#the-action-bar-and-the-provenance-popover) for details on the controls. The information button opens **NAO-MGS Pipeline Info** for import details.
+A classifier assigns reads to taxa. The shared classifier action bar has **Verify with BLAST…**, **Export**, **Extract Reads…**, and **BLAST Results**. See [The action bar](02-running-kraken2.md#the-action-bar-and-the-provenance-popover) for details on the controls. The information button in the action bar opens the **NAO-MGS Pipeline Info** popover with the import details.
 
 To check whether the best matches support the name on a row, choose **Verify with BLAST…**. LGE sends reads to NCBI for [BLAST](../../GLOSSARY.md#blast). Choose how many reads to send, 20 by default. LGE sends the first reads that lack duplicate marks, up to that count, from the taxon's five accessions with the most unique reads. BLAST searches all of `core_nt`, a version of NCBI's general DNA sequence collection, without filtering by organism.
 

@@ -26,23 +26,19 @@ lead_approved: false
 
 ## What it is
 
-Before any sequencing, somebody turned a tube of extracted DNA or RNA into a form the instrument can read. That bench procedure is the [library prep](../../GLOSSARY.md#library-prep), and it decides where on the genome your reads land, which changes how the rest of the analysis has to work.
+[Library prep](../../GLOSSARY.md#library-prep) turns the DNA or RNA in a sample into a collection of molecules the sequencer can read. How the lab prepares that collection helps explain which parts of the sample show up in the reads.
 
-Two preparations cover most of what you will meet. In [shotgun](../../GLOSSARY.md#shotgun) sequencing the DNA is broken into short pieces at random places, so every read starts wherever a break happened to fall. In [amplicon](../../GLOSSARY.md#amplicon) sequencing a chosen stretch of the genome is first copied many times by [PCR](../../GLOSSARY.md#pcr), the laboratory reaction that makes millions of copies of one stretch of DNA. Short laboratory-made pieces of DNA called [primers](../../GLOSSARY.md#primer) bind at two known positions and mark out what gets copied, so every read from an amplicon library starts and ends at those same designed positions.
+[Shotgun](../../GLOSSARY.md#shotgun) sequencing samples fragments that can come from across the genome. Some regions can still get more reads than others. In amplicon sequencing, the lab chooses which regions to copy in advance. An [amplicon](../../GLOSSARY.md#amplicon) is the DNA product of polymerase chain reaction, or [PCR](../../GLOSSARY.md#pcr). Short pieces of DNA called [primers](../../GLOSSARY.md#primer) define the ends of the region that gets copied.
 
-[FASTQ](../../GLOSSARY.md#fastq) stores each read as four lines, a name, the bases, a separator, and one quality character per base. Every preparation writes those same four lines, and nothing inside the file says which preparation made it. You have to know or find out, because amplicon data needs a cleanup step that shotgun data does not.
+A [FASTQ](../../GLOSSARY.md#fastq) record has the same layout for human reads and SARS-CoV-2 reads. It gives you a read name, the sequence, a separator, and one quality character per base. The lab’s notes or the archive’s run record usually say how the library was prepared.
 
-That step is primer trimming. The first and last stretch of every amplicon read is primer, not sample. A [variant caller](../../GLOSSARY.md#variant-caller), the program that reports where your sample differs from the reference, will report that primer sequence as a mutation unless the primer bases are set aside first. Lungfish Genome Explorer (LGE) can trim primers at two stages of a workflow, and this chapter explains why the step exists and which stage to prefer.
-
-Before you call a single variant, find out which library prep made your sample, and if it was amplicon, find its primer scheme too.
+A [variant caller](../../GLOSSARY.md#variant-caller) compares the bases in reads with a reference sequence. In amplicon data, some bases in a read can come from a primer. To learn which base was in the sample, you need evidence from a read that copied the sample at that position.
 
 ## Why you would do this
 
-The manual's practice data sit on both sides of this line.
+The HG002 shotgun reads come from the human reference sample introduced in [Sequencing Reads](02-sequencing-reads.md#why-you-would-do-this). The fixture has 45,574 Illumina read pairs from a 500,001-base stretch of chromosome 20. Each pair comes from one DNA fragment read from both ends, as [Paired-end reads](02-sequencing-reads.md#paired-end-reads) explains.
 
-The HG002 chromosome 20 slice is shotgun. HG002 is the human reference sample that [Sequencing Reads](02-sequencing-reads.md#why-you-would-do-this) introduces. The slice holds 45,574 Illumina read pairs over a 500,001-base stretch of chromosome 20, each pair one fragment read from both ends, as [Paired-end reads](02-sequencing-reads.md#paired-end-reads) explains.
-
-Mapped back to the reference, the HG002 reads reach a mean [depth](../../GLOSSARY.md#depth), the number of reads over one position, of about 45. They cover 99.99% of the slice, a share called [coverage breadth](../../GLOSSARY.md#coverage-breadth). [Coverage and the coverage track](04-alignment-files.md#coverage-and-the-coverage-track) explains both numbers and how much depth is enough. Shotgun depth rises and falls gently along the slice rather than jumping at fixed points, because nobody chose where the fragments would break.
+After you map the reads, count how many cover each position. That count is the [depth](../../GLOSSARY.md#depth). The fixture alignment averages 44.7 reads per position, or about 45. [Coverage breadth](../../GLOSSARY.md#coverage-breadth) is the percentage of positions with at least one aligned read. Here it’s 99.99% of the slice. The shotgun fragments start and end at many positions, so some bases have fewer reads than others. For a variant at one position, check the depth there. [Coverage and the coverage track](04-alignment-files.md#coverage-and-the-coverage-track) shows how to read both measures.
 
 Two amplicon data sets follow it through the manual. The first is a simulated macaque panel, the `mhc-simulated` fixture, built for teaching from real cynomolgus macaque sequences of the [MHC](../../GLOSSARY.md#mhc), the immune-system gene region. It has three amplicons, 156, 244, and 173 bases long, each on a different MHC gene, and two samples. Sample A carries 120, 80, and 4 read pairs from the three amplicons, and sample B carries 12, 60, and 100. Every read sits on one of those three stretches, and the rest of the macaque genome is absent. The second is SRR36291587, a SARS-CoV-2 run from a clinical swab prepared with the QIAseq Direct SARS-CoV-2 with Booster A kit, 85,199 read pairs whose amplicons tile the whole 29,903-base virus genome. It is the run [Primer Trimming an Alignment](../04-alignments/03-primer-trimming.md) trims.
 
@@ -56,7 +52,7 @@ This chapter is reading only, and nothing in it has to be run. To see the amplic
 
 In a shotgun prep the DNA in the tube is broken into short pieces, by an enzyme or by physical [shearing](../../GLOSSARY.md#shearing). Short synthetic sequences called [adapters](../../GLOSSARY.md#adapter), which the instrument needs in order to read a fragment at all, are then attached to both ends of every piece. Where a read lands depends on where the break happened, and for every purpose in this manual that placement is random.
 
-![Shotgun reads scattered randomly compared with tiled overlapping amplicons at fixed positions](../../assets/illustrations-imagegen/01-foundations/03-amplicon-vs-shotgun/amplicon-vs-shotgun.png)
+![Shotgun reads spread across a sequence and amplicon reads grouped at selected regions](../../assets/illustrations-imagegen/01-foundations/03-amplicon-vs-shotgun/amplicon-vs-shotgun.png)
 
 The gain is that shotgun sees whatever was in the tube. It assumes nothing about what sequence you expect, so an unexpected organism or a rearranged chromosome still produces reads. The cost is that shotgun spends reads in proportion to what is present. If your target is one part in ten thousand of the DNA, roughly one read in ten thousand lands on it, so you have to sequence very deeply.
 
@@ -100,11 +96,11 @@ Trimming before mapping uses sequence matching. It looks for the primer's letter
 
 ## How to tell which prep your sample had
 
-Three places usually hold the answer, in order of how far to trust them. The person who prepared the library is the authoritative record, so ask first. Next comes the submission record for a public dataset. The [SRA](../../GLOSSARY.md#sra) and the [ENA](../../GLOSSARY.md#ena) are the two public archives where raw sequencing reads are deposited, and each run there has a page whose library strategy field reads, for example, AMPLICON or WGS, short for whole-genome sequencing. Last, the protocol or paper the sample came from usually names the kit and its version.
+If you received FASTQ files from another lab, ask for the library preparation record. For public reads, open the experiment record in the [SRA](../../GLOSSARY.md#sra) or [ENA](../../GLOSSARY.md#ena) and look for **Library Strategy**. This field records the type of sequencing the submitter reported. `AMPLICON` means the library contains PCR products from selected regions. `WGS` stands for whole-genome sequencing. If you need the kit name or details of how the library was made, look in the study’s methods or ask the lab that prepared it.
 
-Failing all three, the data itself gives hints. Amplicon depth steps up and down at fixed coordinates and repeats that shape in every sample prepared the same way. Many amplicon reads also begin at exactly the same position, the primer's, so their ends line up in an alignment view. Shotgun depth is smoother and does not repeat its bumps from sample to sample. Read length alone does not tell you, because an untrimmed Illumina run writes every read at the run's full length whichever prep made it.
+In an alignment, reads from an amplicon library can share start positions because they come from the same amplified region. Shotgun reads usually start at more positions, though both kinds of library can have uneven depth. Both can also produce Illumina reads of the same length.
 
-A hint is not proof. Trimming against a guessed scheme is worse than not trimming, because it clips real sample bases at the wrong places and leaves the true primer bases in.
+If all you have are those patterns, record the library strategy as unknown.
 
 ## Target enrichment, the third route
 

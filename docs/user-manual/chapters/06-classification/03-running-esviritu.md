@@ -47,7 +47,7 @@ A [reference genome](../../GLOSSARY.md#reference-genome) is a genome sequence us
 
 [Mapping](../../GLOSSARY.md#mapping) lines up a read where it fits on a reference. That placement is its [alignment](../../GLOSSARY.md#alignment). EsViritu maps against the whole collection with [minimap2](../../GLOSSARY.md#minimap2), a program it runs for you. A [classifier](../../GLOSSARY.md#classifier) assigns reads to named groups. [Kraken 2](../../GLOSSARY.md#kraken2) does this by looking up short stretches of each read. Mapping takes longer and gives each alignment a position. Two hundred reads spread along a 30,000-base genome give stronger evidence for a virus than two hundred stacked on one 300-base stretch. Reads from a virus missing from the collection may match a conserved region, a stretch shared by related viruses.
 
-Lungfish Genome Explorer (LGE) labels the tool **EsViritu** and opens results in its [viewport](../../GLOSSARY.md#viewport), the main area that shows one result. Beside each detection, a [sparkline](../../GLOSSARY.md#sparkline) charts [depth](../../GLOSSARY.md#depth), the number of reads covering a position. The run saves a detection table, an alignment file of read placements, and a coverage file with depth in 100 equal windows, or slices, of each reference. It also saves a [consensus sequence](../../GLOSSARY.md#consensus-sequence), a sequence summary built from aligned reads, for each virus found.
+Lungfish Genome Explorer (LGE) labels the tool **EsViritu**. Saved results appear under **Analyses** in the project sidebar. The EsViritu [viewport](../../GLOSSARY.md#viewport) shows a detection table and a detail pane. With no row selected, the detail pane shows **Detected Viruses Overview**. When coverage data are available, the table's **Coverage** column shows a [sparkline](../../GLOSSARY.md#sparkline) of [depth](../../GLOSSARY.md#depth), the number of reads covering a position. The run saves a detection table, an alignment file of read placements, and a coverage file with depth in 100 equal windows, or slices, of each reference. It also saves a [consensus sequence](../../GLOSSARY.md#consensus-sequence), a sequence summary built from aligned reads, for each virus found.
 
 ## Why you would do this
 
@@ -91,7 +91,7 @@ The EsViritu example takes about six minutes on a Mac with 14 processor cores, a
 
 ### Survey the reads with Kraken 2
 
-Use the **Viral** database to see which viruses draw reads before you check genome coverage. [What Is Read Classification](01-what-is-classification.md#what-this-parts-examples-use) explains the survey's role.
+Use the **Viral** database to see which viruses draw reads before you check genome coverage. [Read Classification](01-what-is-classification.md#what-this-parts-examples-use) explains the survey's role.
 
 1. Select the `SRR36291587` [bundle](../../GLOSSARY.md#bundle) under `Imports` in the sidebar. A bundle is a folder LGE treats as one item. This one holds both mates of each pair.
 2. Choose **Tools > Classification > Kraken2…**.
@@ -165,7 +165,7 @@ Import a colleague's EsViritu output folder to review it in the same viewport as
 
 LGE's command-line program, `lungfish-cli`, runs app tasks from typed commands. LGE runs `lungfish-cli import esviritu` on the Operations Panel row **EsViritu Import**. It takes the sample name from the part before `.detected_virus.info` and copies the whole folder to `Analyses/esviritu-<name>`. For the folder name, LGE drops the last dot and what follows, replaces characters other than letters, digits, hyphens or underscores with underscores, joins repeated underscores and strips them from both ends. For example, `My Run.v2` becomes `Analyses/esviritu-My_Run`. An existing `esviritu-` prefix stays as is. A second import of the same name adds `-2`.
 
-If the imported folder lacks an alignment file, [The detail pane](#the-detail-pane) shows summary values in place of the viewer.
+If the imported folder lacks an alignment file, [Report overview and row details](#the-detail-pane) shows summary values in place of the viewer.
 
 ### Check EsViritu's input layout
 
@@ -198,6 +198,8 @@ For an interleaved file, LGE checks again at run start that the reads EsViritu w
 
 ## Settings
 
+**Run Mode.** For multiple inputs, this label shows **Run separately per bundle**. Each bundle keeps its own sample identity in the results.
+
 The **Sample** field appears only when you select one sample. In a batch, each sample takes its bundle's name. **Threads** and **Extra arguments** are under **Advanced Settings**.
 
 **Sample.** Names the sample in EsViritu's output files and viewport. The default uses the bundle's name to keep the label tied to the input, replacing characters other than letters, digits, hyphens or underscores with underscores for file names, so `Patient.07` becomes `Patient_07`. Change it for a different report label and keep it filled in to make **Run** available. On the command line this is `--sample`.
@@ -222,7 +224,7 @@ An unclosed quotation mark in **Extra arguments** grays out **Run** and shows "C
 
 ## Reading the results
 
-The EsViritu viewport lists detections and shows details for the selected row. The [Inspector](../../GLOSSARY.md#inspector) is the pane on the right that shows details of the selection. Open it with **View > Show Inspector** (Cmd-Opt-I). Use **Panel Layout** to put the table and detail pane side by side or one above the other. [Comparing the result views](01-what-is-classification.md#comparing-the-result-views) shows both layouts.
+A saved EsViritu report opens in the main viewer with a table and a detail pane. The [Inspector](../../GLOSSARY.md#inspector) opens on the right. Choose **View > Show Inspector** (Cmd-Opt-I) to show it. On its **Summary** tab, use **Panel Layout** to arrange the table and the detail pane. [Where results open and what they display](01-what-is-classification.md#comparing-the-result-views) describes the layout choices.
 
 The columns are **Sample**, **Virus Name**, **Family**, **Reads**, **Unique Reads**, **RPKMF**, **Coverage**, **Identity**, and **Segment**. Narrow the table with **Filter viruses...**. Both count columns use reads, with each mate counting as one read.
 
@@ -240,7 +242,7 @@ Dividing by kilobases offsets the extra reads a longer genome draws at the same 
 
 A segment is one of the separate pieces in some viral genomes, such as influenza's. Each segment has a row under the virus's summary row. The summary **RPKMF** and **Coverage** include every segment, even those with no reads.
 
-LGE remembers each result's view on this Mac. When you come back, the **Filter viruses...** text, the sort, the selected rows and the summary rows you collapsed are as you left them. The Inspector's sample choice comes back only until you quit LGE. A changed result or a new sample list clears what no longer applies, with a line that begins "The data changed since your last visit".
+When you reopen a report on this Mac, LGE restores the sort order and brings back selected and collapsed rows that still exist. It restores the **Filter viruses...** text if the report data is unchanged. The Inspector’s sample selection is restored only in the same LGE session. If saved choices have to be dropped after the data changes, LGE displays a notice beginning "The data changed since your last visit".
 
 [Coverage breadth](../../GLOSSARY.md#coverage-breadth) is the share of positions with at least one read. Use the sparkline to judge the overall spread. It shows depth by window and draws empty stretches as flat valleys. A window can have some depth even if individual bases in it have no reads. For the exact breadth, divide the export's **Covered Bases** by **Assembly Length**. To compare detections by mean depth, sort **Coverage**. A column header's menu can also limit rows to a value or range. Before you filter **Coverage** that way, see [EsViritu Coverage filter](../appendices/troubleshooting.md#defect-esviritu-coverage-filter).
 
@@ -273,7 +275,7 @@ A window at zero has no coverage. A window averaging 13 reads per position would
 
 <!-- ILLUSTRATION: coverage-sparklines -->
 
-### The detail pane
+### Report overview and row details {#the-detail-pane}
 
 With no selected row, **Detected Viruses Overview** counts the detected assemblies, families and species and charts the top viruses. A selected row opens the alignment viewer when an alignment file is available. Otherwise, the pane shows the virus name and five labeled boxes for **Reads**, **RPKMF**, **Coverage**, **Identity**, and **Family**.
 
@@ -281,7 +283,7 @@ A segmented virus without an alignment file also shows a grid. Each cell shows a
 
 ### Auditing a detection against its reads
 
-Use the alignment to check where the reads supporting a detection landed. If a row reports two thousand reads, placements spread along the reference give stronger support than a stack in one stretch. An indexed [BAM](../../GLOSSARY.md#bam) file in the result folder stores the alignments. Its index lets the viewer jump to a position. The viewer samples deep stacks for drawing, as [The read stack and the sample banner](../04-alignments/02-reading-an-alignment.md#the-read-stack-and-the-sample-banner) explains.
+Use the alignment to check where the reads supporting a detection landed. If a row reports two thousand reads, placements spread along the reference give stronger support than a stack in one stretch. An indexed [BAM](../../GLOSSARY.md#bam) file in the result folder stores the alignments. Its index lets the viewer jump to a position. The viewer samples deep stacks for drawing, as [Displayed reads and the sampling banner](../04-alignments/02-reading-an-alignment.md#the-read-stack-and-the-sample-banner) explains.
 
 1. Click the detection row to open the alignment viewer.
 2. Read the coverage track at the top. With duplicate-marked reads hidden by default, the track in the example run peaks at about 77x. Look for empty stretches between peaks.
@@ -316,7 +318,7 @@ The action bar shares **Verify with BLAST…**, **Export**, **Extract Reads…**
 
 Right-click a row for **Extract Reads…** or **Verify with BLAST…**. Under **Look Up on NCBI**, choose **Open GenBank Record**, **Open Assembly Record**, **Search PubMed**, or **Open Taxonomy on NCBI**. The menu also offers **Copy Name**, **Copy Accession**, **Copy Row as TSV**, **Expand All**, and **Collapse All**.
 
-The batch sample picker narrows the table to the samples you select. [Sample metadata](../../GLOSSARY.md#sample-metadata) is information recorded about a sample. To update it, follow [Editing sample metadata](../03-reads/01-importing-fastq.md#editing-sample-metadata) for reads.
+The batch sample picker narrows the table to the samples you select. [Sample metadata](../../GLOSSARY.md#sample-metadata) is information recorded about a sample. To update it, follow [Sample metadata for bundles, folders, and projects](../03-reads/01-importing-fastq.md#editing-sample-metadata) for reads.
 
 ## What good looks like
 

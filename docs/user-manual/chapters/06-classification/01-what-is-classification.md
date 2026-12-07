@@ -1,5 +1,5 @@
 ---
-title: What Is Read Classification
+title: Read Classification
 chapter_id: 06-classification/01-what-is-classification
 audience: bench-scientist
 prereqs: [01-foundations/02-sequencing-reads, 01-foundations/07-plugin-packs, 03-reads/01-importing-fastq]
@@ -24,7 +24,7 @@ illustrations:
   - id: classification-question
     brief: "Schematic showing a FASTQ bundle on the left, a classifier box in the middle labeled with a reference database, and a sunburst diagram on the right with reads assigned to taxonomic groups (host, bacteria, virus, unclassified). Use Lungfish Creamsicle for the classifier box and Deep Ink for the labels."
   - id: classifier-decision-flowchart
-    brief: "A left-to-right decision flowchart for choosing a classification route. First branch, sample type: a clinical swab or tissue from a person or macaque, wastewater, an environmental or diet sample, or a library you only want to check. Second branch, organism class you expect: anything (no hypothesis), a virus, a bacterium, a vertebrate species, or a SARS-CoV-2 lineage mix. Third branch, library prep: shotgun or amplicon, with short reads under 100 bases marked. Leaves name the tool and its chapter: Kraken 2 with Bracken (Running Kraken 2) for no hypothesis or a library check, EsViritu (Running EsViritu) for a virus in reads of 100 bases or more, Kraken 2 with the Viral database followed by TaxTriage for a virus in reads under 100 bases, TaxTriage (Running TaxTriage) for a clinical batch with controls where bacteria matter, 12S Amplicon Matching (12S Amplicon Metabarcoding) for a vertebrate roster from a 12S amplicon, Freyja (Running Freyja) for a SARS-CoV-2 lineage mix, and a side box of imports (CZ ID, NAO-MGS, NVD) for results someone ran elsewhere. Every path that ends at a call from Kraken 2, EsViritu, TaxTriage, NAO-MGS, or NVD carries a small arrow to BLAST Verification, the 12S leaf carries one marked unresolved clusters only, and Freyja and the CZ ID import carry none. Deep Ink labels, Creamsicle for the leaves, Cream background."
+    brief: "A left-to-right decision flowchart for choosing a classification route. First branch, sample type: a clinical swab or tissue from a person or macaque, wastewater, an environmental or diet sample, or a library you only want to check. Second branch, organism class you expect: anything (no hypothesis), a virus, a bacterium, a vertebrate species, or a SARS-CoV-2 lineage mix. Third branch, library prep: shotgun or amplicon, with short reads under 100 bases marked. Leaves name the tool and its chapter: Kraken 2 with Bracken (Running Kraken 2) for no hypothesis or a library check, EsViritu (Running EsViritu) for a virus in reads of 100 bases or more, Kraken 2 with the Viral database followed by TaxTriage for a virus in reads under 100 bases, TaxTriage (Running TaxTriage) for a clinical batch with controls where bacteria matter, 12S Amplicon Matching (12S Amplicon Metabarcoding) for a vertebrate roster from a 12S amplicon, Freyja (Running Freyja) for a SARS-CoV-2 lineage mix, and a side box of imports (CZ ID, NAO-MGS, NVD) for results someone ran elsewhere. Every path that ends at a call from Kraken 2, EsViritu, TaxTriage, NAO-MGS, or NVD carries a small arrow to BLAST Verification, the 12S leaf carries one marked unresolved clusters only, and Freyja and the CZ ID import carry none. Deep Ink labels, Creamsicle for the leaves, white background."
 glossary_refs: [minimizer, fastq, read, fragment, mate, read-pair, alignment, taxon, taxonomic-rank, lowest-common-ancestor, read-classification, metagenomics, mapping, kraken2, esviritu, taxtriage, cz-id, nao-mgs, nvd, freyja, lineage, plugin-pack, k-mer, blast, container, docker, terminal, nextflow, host-depletion, import-center, operations-panel, amplicon, pcr, accession, shotgun, paired-end, coverage, contig, rpkmf, reads-per-billion, reads-per-million, workflow-library, bracken, minimap2, coverage-breadth, demixing, allele-frequency, sensitivity, specificity, precision, consensus-sequence, tass-score, negative-control, abundance, relative-abundance, false-positive, false-negative, contamination, unclassified-reads, unique-reads, confidence-kraken-2, twelve-s, bundle, project, ncbi, depth, library, kreport, taxon-report, inspector, barcode]
 features_refs: [classify.kraken2, classify.esviritu, classify.taxtriage, classify.twelve-s, variants.freyja-demix, classify.nao-mgs, import.nvd, import.czid, viewport.taxonomy-browser, classify.blast-verify, classify.extract-reads]
 fixtures_refs: [kraken-protocol-cornea, sarscov2-srr36291587, primate-12s]
@@ -34,9 +34,9 @@ lead_approved: true
 
 ## What it is
 
-[Read classification](../../GLOSSARY.md#read-classification) uses sequencing reads to look for evidence of which organisms were in a sample. A DNA [fragment](../../GLOSSARY.md#fragment) is one piece of the sample's DNA as it went onto the sequencer. A [read](../../GLOSSARY.md#read) records the bases the sequencer reads from a fragment. [FASTQ](../../GLOSSARY.md#fastq) is a plain-text format that stores each read's bases and a quality score for each base. A classifier compares reads with a reference database, a collection of known sequences. A genome is an organism's full set of genetic material. [Kraken 2](../../GLOSSARY.md#kraken2) and [EsViritu](../../GLOSSARY.md#esviritu) are classifiers that use reference databases stored on your Mac.
+[Read classification](../../GLOSSARY.md#read-classification) uses sequencing reads to look for evidence of which organisms were in a sample. A DNA [fragment](../../GLOSSARY.md#fragment) is a piece of DNA in the material being sequenced. A [read](../../GLOSSARY.md#read) records the sequence measured from all or part of a fragment. A [FASTQ](../../GLOSSARY.md#fastq) file records that sequence and a quality score for each base as plain text. A classifier compares reads with a reference database, a collection of known sequences. A genome is an organism's full set of genetic material. [Kraken 2](../../GLOSSARY.md#kraken2) and [EsViritu](../../GLOSSARY.md#esviritu) are classifiers that use reference databases stored on your Mac.
 
-A classifier assigns a read to a [taxon](../../GLOSSARY.md#taxon), a named group on the tree of life, when the sequence supports an assignment. A [taxonomic rank](../../GLOSSARY.md#taxonomic-rank) is a level in that hierarchy. The table shows the main ranks in order.
+A classifier can assign a read to a [taxon](../../GLOSSARY.md#taxon), a named group of organisms. A [taxonomic rank](../../GLOSSARY.md#taxonomic-rank) is a level in the hierarchy, such as genus or species. For people, *Homo* is the genus and *Homo sapiens* is the species. The table goes from the broadest group to the most specific.
 
 | Rank | Human example |
 |---|---|
@@ -53,17 +53,19 @@ A genus-level assignment can be useful when the read fits more than one species.
 
 ![A reads file feeding a classifier box, producing a sunburst that splits the reads among virus, bacteria, and host](../../assets/illustrations-imagegen/06-classification/01-what-is-classification/classification-question.png)
 
-In [metagenomics](../../GLOSSARY.md#metagenomics), you study the nucleic acid from a mixed sample together. Lungfish Genome Explorer (LGE) offers a broad survey with Kraken 2 and more focused tools for specific groups. A Kraken 2 summary gives the share assigned to each taxon and the share of [unclassified reads](../../GLOSSARY.md#unclassified-reads), which received no assignment at any rank. Use those shares to decide which names to check.
+In [metagenomics](../../GLOSSARY.md#metagenomics), you study the nucleic acid from a mixed sample together. Lungfish Genome Explorer (LGE) offers a broad survey with Kraken 2 and more focused tools for specific groups. A Kraken 2 summary reports counts assigned directly to a taxon and counts that also include its subgroups. It also reports the share of [unclassified reads](../../GLOSSARY.md#unclassified-reads), which received no assignment at any rank. Use those shares to decide which names to check.
 
-### Counts, shares, and normalized figures
+### Counts, percentages, and normalised abundance {#counts-shares-and-normalized-figures}
 
-An [abundance](../../GLOSSARY.md#abundance) figure describes how much sequence supports a taxon. A raw count can tally reads, [read pairs](../../GLOSSARY.md#read-pair), or [alignments](../../GLOSSARY.md#alignment). A read pair holds the two reads from opposite ends of one fragment. An alignment records where a read fits a reference. A count of 2,000 reads means something different in a run of one million reads than in a run of fifty million.
+An [abundance](../../GLOSSARY.md#abundance) figure describes how much of the sequencing data the report attributes to a taxon. The unit of a raw count can be reads, [read pairs](../../GLOSSARY.md#read-pair), or [alignments](../../GLOSSARY.md#alignment). A read pair consists of two reads from opposite ends of one fragment. An alignment records where a read fits a reference. A count of 2,000 reads means something different in a run of one million reads than in a run of fifty million.
 
-A [relative abundance](../../GLOSSARY.md#relative-abundance) expresses a count as a share of a total. That total, called the denominator, might be all reads, only classified reads, or only reads from one virus. To compare shares, check that the tools count the same kind of item and use the same rule for what goes into the total.
+A [relative abundance](../../GLOSSARY.md#relative-abundance) expresses an abundance as a share of a total, called the denominator. Depending on the report, it can include all reads, only classified reads, or only reads assigned to one virus. To compare shares, check that the tools count the same kind of item and use the same rule for what goes into the total.
 
-A [library](../../GLOSSARY.md#library) is the DNA prepared for sequencing. Here, library size means the number of reads from that DNA. A normalized abundance adjusts the count for library size so you can compare runs with different totals. Reads per million ([RPM](../../GLOSSARY.md#reads-per-million)) and reads per billion ([RPB](../../GLOSSARY.md#reads-per-billion)) express counts on those respective scales. EsViritu's reads per kilobase of reference per million filtered reads ([RPKMF](../../GLOSSARY.md#rpkmf)) also adjusts for genome length. A kilobase is a thousand bases, and filtered reads are those that survived quality filtering.
+A [library](../../GLOSSARY.md#library) is the material prepared for sequencing. In these reports, library size comes from counting reads. A normalized abundance puts counts from libraries of different sizes on the same scale. Reads per million ([RPM](../../GLOSSARY.md#reads-per-million)) and reads per billion ([RPB](../../GLOSSARY.md#reads-per-billion)) express counts on those respective scales. EsViritu's reads per kilobase of reference per million filtered reads ([RPKMF](../../GLOSSARY.md#rpkmf)) also adjusts for genome length. A kilobase is a thousand bases, and filtered reads are the reads that passed quality filtering.
 
 Compare samples using the same tool's normalized figure, and check the raw count to see how many observations support it. The [result comparison tables](#comparing-the-result-views) show the units and denominators for each tool.
+
+A saved human sample report and a saved SARS-CoV-2 report can both have a **Reads** column. A percentage also depends on which reads the report counts in its total.
 
 ## Why you would do this
 
@@ -75,7 +77,7 @@ Classify reads when you are unsure what the sample holds. A nasal or throat swab
 
 A targeted assay looks for targets chosen in advance. It can address the last question if the suspected virus is among them. A broad survey can also check wastewater or a culture for unexpected DNA. [Contamination](../../GLOSSARY.md#contamination) is DNA that entered the sample from outside it.
 
-Classify the original library if you want to estimate the host share. [Host depletion](../../GLOSSARY.md#host-depletion) removes the sampled organism's reads from a copy, which you can use for mapping or sharing. A host index is a lookup built from the host genome that helps find those reads. LGE ships a host index for human only. See [Decontamination](../03-reads/05-decontamination.md) for the procedure.
+Classify the original library if you want to estimate the host share. [Host depletion](../../GLOSSARY.md#host-depletion) removes the sampled organism's reads from a copy, which you can use for mapping or sharing. A host index is a lookup built from the host genome that helps find those reads. LGE ships a host index for human only. See [Decontaminating Sequencing Reads](../03-reads/05-decontamination.md) for the procedure.
 
 ## Choosing a tool
 
@@ -167,9 +169,9 @@ The 12S Metabarcoding demo project holds a simulated mixture of human, rhesus ma
 
 For your own shotgun reads, start with Kraken 2 when you need a broad survey. If you already have a specific question, use the tool table to choose a focused route. Find tool citations in the [Tool Bibliography](../appendices/bibliography.md#tools-installed-by-a-plugin-pack), including [pinned external pipelines](../appendices/bibliography.md#pinned-external-pipelines) for TaxTriage and [imported classification results](../appendices/bibliography.md#imported-classification-results) for CZ ID, NAO-MGS, and NVD.
 
-## Why a classifier reports things that are not there
+## Why a classifier can report false positives {#why-a-classifier-reports-things-that-are-not-there}
 
-A [false positive](../../GLOSSARY.md#false-positive) is a reported name for something absent. A [false negative](../../GLOSSARY.md#false-negative) is something present that the tool missed. Three sources of false positives follow.
+A read assignment is the taxon label a classifier gives a read. The assigned-read count tallies the reads given that label. A [false positive](../../GLOSSARY.md#false-positive) occurs when the classifier reports an organism that was absent from the original sample. A [false negative](../../GLOSSARY.md#false-negative) occurs when it misses one that was present. False positives can arise in several ways.
 
 **A match to a relative.** Related organisms share stretches of DNA. Reads from a species missing from the database can match a relative that is present. A mapping tool such as EsViritu puts the read on whichever reference fits best. In the corneal run, 28 read pairs went to chimpanzee herpesvirus, a relative of HSV-1 in the same genus, *Simplexvirus*, beside 886,221 pairs assigned to HSV-1. Those 28 pairs could be HSV-1 reads that fit the relative slightly better, or they could have another cause. See [Small hits beside a big one](02-running-kraken2.md#small-hits-beside-a-big-one) for the results.
 
@@ -191,7 +193,7 @@ Before reporting a name, ask five questions. Each tool chapter's What good looks
 
 Write your review rule before looking at results so you apply the same standard to each call. Kraken 2's table answers the count question. EsViritu, TaxTriage, NAO-MGS, and NVD add coverage and a unique-read count, with a full run needed for NVD's unique reads. Sequence a blank in the same run and compare it using the same tool and database. In TaxTriage, the **Negative Control** role marks which sample is the blank and lets the tool compare it with the rest of the batch.
 
-## What LGE runs and what it only imports
+## Analyses LGE runs and results it imports {#what-lge-runs-and-what-it-only-imports}
 
 Start from your reads with Kraken 2, EsViritu, or TaxTriage in the app, or use 12S Amplicon Matching once you turn it on. Freyja runs only with `lungfish-cli freyja`. [Running Freyja](07-running-freyja.md) shows the command in use. CZ ID, NAO-MGS, and NVD run elsewhere. LGE can import their results so you can browse and export them.
 
@@ -219,16 +221,16 @@ Kraken 2 and TaxTriage use an installed Kraken 2 database. Choose one in the dia
 
 Click **Run** at the bottom of the dialog to start the selected classifier. To follow its progress, open **Operations > Show Operations Panel** (Cmd-Shift-P). Open the finished result from its new folder under `Analyses` in the sidebar.
 
-## Comparing the result views
+## Where results open and what they display {#comparing-the-result-views}
 
-Use the first table to find your result and its view. CZ ID goes under `Classifications`. A viewport is the panel in the middle of the window that shows a result. A sunburst is a ring chart with one ring per rank. A [kreport](../../GLOSSARY.md#kreport) is the Kraken 2 summary report, with one row per taxon.
+Find your result in the project sidebar. The first table shows the folder to look in and the view that opens. CZ ID goes under `Classifications`. The viewport is the main area of the window where the result opens. In the Taxonomy viewport, each ring of the sunburst chart represents a taxonomic rank. A [kreport](../../GLOSSARY.md#kreport) is the Kraken 2 summary report, with one row per taxon.
 
 | Tool | Where it lands | Result view |
 |---|---|---|
 | Kraken 2 | `Analyses/kraken2-<timestamp>/`, or `Analyses/classification-<name>/` when imported from a kreport | Taxonomy viewport, a sunburst beside a table of taxa |
 | EsViritu | `Analyses/esviritu-<timestamp>/`, or `Analyses/esviritu-<name>/` when imported | EsViritu viewport, a detection table |
 | TaxTriage | `Analyses/taxtriage-batch-<timestamp>/`, or `Analyses/taxtriage-<name>/` when imported | TaxTriage viewport, an organism table |
-| 12S Amplicon Matching | `Analyses/12S amplicon results/<name>.lungfish12s` | 12S viewport, with a species table. The **Unresolved** view holds reads with no reference match or matches to several species with no clear winner. See [Alternates and the abundance rule](10-twelve-s-metabarcoding.md#alternates-and-the-abundance-rule) for how 12S handles those reads. |
+| 12S Amplicon Matching | `Analyses/12S amplicon results/<name>.lungfish12s` | 12S viewport, with a species table. The **Unresolved** tab lists reads with no reference match or matches to several species with no clear winner. See [Alternates and the abundance rule](10-twelve-s-metabarcoding.md#alternates-and-the-abundance-rule) for how 12S handles those reads. |
 | Freyja | The folder you name with `--output-dir` | Text file of lineages and their shares |
 | CZ ID | `Classifications/<sample>.lungfishtax` | Taxonomy viewport |
 | NAO-MGS | `Analyses/naomgs-<name>/` | NAO-MGS viewport, a taxon table |
@@ -251,7 +253,7 @@ The `core_nt` collection is a version of NCBI's general nucleotide collection. S
 
 **Unique Reads** means the same thing in all four views that carry it. In a shotgun library, a small share is a reason to check whether many reads came from copies of the same fragments. A primer is a short piece of DNA that binds a chosen position and starts DNA synthesis there. In an amplicon library, copies of a region can share endpoints because the same primers set the ends. That design can yield a small share of unique reads. See [Running EsViritu](03-running-esviritu.md#reading-the-results) for how the library affects this count.
 
-The Kraken 2, EsViritu, TaxTriage, NAO-MGS, and NVD views share **Panel Layout** on the Inspector's **Summary** tab. The choices are **Detail | List**, **List | Detail**, and **List Over Detail**. The default is **Detail | List**, with detail on the left and the table on the right. Changing the choice applies it to all five views.
+To rearrange a saved result on screen, open the Inspector's **Summary** tab and find **Panel Layout**. **Detail | List** is the default, with the detail pane on the left and the table on the right. **List | Detail** puts the table on the left. **List Over Detail** puts it above the detail pane. The Kraken 2, EsViritu, TaxTriage, NAO-MGS, and NVD views all use this setting.
 
 | Where it appears | What it means |
 |---|---|

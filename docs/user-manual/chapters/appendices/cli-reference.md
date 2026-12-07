@@ -784,7 +784,7 @@ lungfish-cli import cz-id [<options>] <input-path> --project <project> --sample-
 
 ## Sample metadata
 
-These commands read and write the per-sample table that [Editing sample metadata](../03-reads/01-importing-fastq.md#editing-sample-metadata) edits in the window. Each `.lungfishfastq` bundle keeps its own values in a `metadata.csv` file inside it, and a folder of bundles can also carry a shared `samples.csv` at its top. Field names follow the PHA4GE and NCBI [BioSample](../../GLOSSARY.md#biosample) conventions, written in lower case with underscores, such as `sample_type` and `collection_date`.
+These commands read and write the per-sample table that [Sample metadata for bundles, folders, and projects](../03-reads/01-importing-fastq.md#editing-sample-metadata) edits in the window. Each `.lungfishfastq` bundle keeps its own values in a `metadata.csv` file inside it, and a folder of bundles can also carry a shared `samples.csv` at its top. Field names follow the PHA4GE and NCBI [BioSample](../../GLOSSARY.md#biosample) conventions, written in lower case with underscores, such as `sample_type` and `collection_date`.
 
 This sets one field on the HG002 read bundle of the Human Reads demo project and prints the bundle's metadata back.
 
@@ -1353,7 +1353,7 @@ lungfish-cli universal-search [<options>] <project-path>
 
 ## Read processing
 
-The window runs these operations from the FASTQ/FASTA Operations window, which [Trimming and Filtering Reads](../03-reads/04-trimming-and-filtering.md), [Decontamination](../03-reads/05-decontamination.md), [Subsetting and Extraction](../03-reads/06-subsetting-and-extraction.md), and [Read Processing](../03-reads/08-read-processing.md) work through. [FASTQ](../../GLOSSARY.md#fastq) stores each read as four lines, a name, the bases, a separator, and one quality character per base. The flags below also use [Phred scores](../../GLOSSARY.md#phred-score), [k-mers](../../GLOSSARY.md#k-mer), [interleaved](../../GLOSSARY.md#interleaved-fastq) files that hold both [mates](../../GLOSSARY.md#paired-end) of each pair, [Shannon entropy](../../GLOSSARY.md#shannon-entropy), and [optical duplicates](../../GLOSSARY.md#optical-duplicate), each defined in the Glossary. Most of these commands read one FASTQ and write another. They share `-o` or `--output` for the output path and `--force` to overwrite an existing output, so those two are not repeated in every table below. Most write plain FASTQ and refuse `--compress` before they write any file or record. `fastq merge`, `fastq materialize` and `fastq scrub-human` take `--compress` to gzip their output, and their entries say so.
+The window runs these operations from the FASTQ/FASTA Operations window, which [Trimming and Filtering Reads](../03-reads/04-trimming-and-filtering.md), [Decontaminating Sequencing Reads](../03-reads/05-decontamination.md), [Subsetting and Extracting Reads](../03-reads/06-subsetting-and-extraction.md), and [Read Processing](../03-reads/08-read-processing.md) work through. [FASTQ](../../GLOSSARY.md#fastq) stores each read as four lines, a name, the bases, a separator, and one quality character per base. The flags below also use [Phred scores](../../GLOSSARY.md#phred-score), [k-mers](../../GLOSSARY.md#k-mer), [interleaved](../../GLOSSARY.md#interleaved-fastq) files that hold both [mates](../../GLOSSARY.md#paired-end) of each pair, [Shannon entropy](../../GLOSSARY.md#shannon-entropy), and [optical duplicates](../../GLOSSARY.md#optical-duplicate), each defined in the Glossary. Most of these commands read one FASTQ and write another. They share `-o` or `--output` for the output path and `--force` to overwrite an existing output, so those two are not repeated in every table below. Most write plain FASTQ and refuse `--compress` before they write any file or record. `fastq merge`, `fastq materialize` and `fastq scrub-human` take `--compress` to gzip their output, and their entries say so.
 
 A `.lungfishfastq` bundle given as the input is read as its reads, the same reads the window's operations see. A bundle of one file is read in place, a bundle of several files is read as every file joined in the bundle's own order, and a [virtual bundle](../../GLOSSARY.md#virtual-bundle) is first written out from its recipe. One file of a multi-file bundle, such as one chunk of a nanopore import, is one part of a sample, so the command reads the whole bundle instead and prints a note that says so. Any other file inside a bundle is read in place as the file you named, except the preview file of a virtual bundle, which previews the sample rather than holding it, so the command reads that bundle and prints a note saying so.
 
@@ -1371,7 +1371,7 @@ lungfish-cli fastq trim "$PROJECT/Imports/HG002.chr20.10.0-10.5Mb.lungfishfastq"
 
 ### `fastq subsample`
 
-Keeps a random share or a fixed number of reads. Give `--proportion` or `--count`. Explained in [Subsetting and Extraction](../03-reads/06-subsetting-and-extraction.md).
+Keeps a random share or a fixed number of reads. Give `--proportion` or `--count`. Explained in [Subsetting and Extracting Reads](../03-reads/06-subsetting-and-extraction.md).
 
 ```text
 lungfish-cli fastq subsample <input> [--proportion <proportion>] [--count <count>] [--seed <seed>] [--pairing <pairing>] --output <output> [--force]
@@ -1493,7 +1493,7 @@ lungfish-cli fastq primer-remove <input> [--literal <literal>] [--ref <ref>] [--
 
 ### `fastq contaminant-filter`
 
-Removes reads matching the PhiX control genome or a FASTA you supply, using bbduk. Explained in [Decontamination](../03-reads/05-decontamination.md).
+Removes reads matching the PhiX control genome or a FASTA you supply, using bbduk. Explained in [Decontaminating Sequencing Reads](../03-reads/05-decontamination.md).
 
 ```text
 lungfish-cli fastq contaminant-filter <input> [--mode <mode>] [--ref <ref>] [--kmer <kmer>] [--hdist <hdist>] [--pairing <pairing>] --output <output> [--force]
@@ -1512,7 +1512,7 @@ The `phix` mode uses the PhiX reference that ships with BBTools.
 
 ### `fastq entropy-filter`
 
-Removes low-complexity reads, such as long single-base runs or short repeats, whose sequence entropy falls below a threshold. Explained in [Decontamination](../03-reads/05-decontamination.md).
+Removes low-complexity reads, such as long single-base runs or short repeats, whose sequence entropy falls below a threshold. Explained in [Decontaminating Sequencing Reads](../03-reads/05-decontamination.md).
 
 ```text
 lungfish-cli fastq entropy-filter <input> [--entropy <entropy>] [--window <window>] [--kmer <kmer>] [--pairing <pairing>] --output <output> [--force]
@@ -1530,7 +1530,7 @@ It runs 4 bbduk threads unless the global `-t, --threads` sets another count.
 
 ### `fastq scrub-human`
 
-Removes human reads with Deacon, using a managed human database. Explained in [Decontamination](../03-reads/05-decontamination.md).
+Removes human reads with Deacon, using a managed human database. Explained in [Decontaminating Sequencing Reads](../03-reads/05-decontamination.md).
 
 ```text
 lungfish-cli fastq scrub-human <input> --output <output> [--force] [--compress] --database-id <database-id> [--remove-reads] [--pairing <pairing>] [--time-limit <minutes>]
@@ -1549,7 +1549,7 @@ lungfish-cli fastq scrub-human <input> --output <output> [--force] [--compress] 
 
 ### `fastq deacon-ribo`
 
-Finds ribosomal RNA reads with Deacon and removes them, keeps them, or keeps both classes. Explained in [Decontamination](../03-reads/05-decontamination.md).
+Finds ribosomal RNA reads with Deacon and removes them, keeps them, or keeps both classes. Explained in [Decontaminating Sequencing Reads](../03-reads/05-decontamination.md).
 
 ```text
 lungfish-cli fastq deacon-ribo <inputs> ... [--retain <retain>] [--database-id <database-id>] [--absolute-threshold <absolute-threshold>] [--relative-threshold <relative-threshold>] [--pairing <pairing>] --output <output>
@@ -1568,7 +1568,7 @@ It takes one FASTA or FASTQ file, or an R1 and R2 pair. The global `--threads` s
 
 ### `fastq ribodetector`
 
-Finds ribosomal RNA reads with RiboDetector, a deep-learning classifier, in its CPU mode, and removes them, keeps them, or keeps both classes. The window's rRNA filter uses Deacon, so this command is the command-line route to the second method. Explained in [Decontamination](../03-reads/05-decontamination.md).
+Finds ribosomal RNA reads with RiboDetector, a deep-learning classifier, in its CPU mode, and removes them, keeps them, or keeps both classes. The window's rRNA filter uses Deacon, so this command is the command-line route to the second method. Explained in [Decontaminating Sequencing Reads](../03-reads/05-decontamination.md).
 
 ```text
 lungfish-cli fastq ribodetector <inputs> ... [--retain <retain>] [--ensure <ensure>] [--read-length <read-length>] [--pairing <pairing>] --output <output>
@@ -1587,7 +1587,7 @@ It takes one FASTA or FASTQ file, or an R1 and R2 pair. The global `--threads` s
 
 ### `fastq sequence-filter`
 
-Removes reads containing a given sequence, or keeps only those reads with `--keep-matched`. Explained in [Subsetting and Extraction](../03-reads/06-subsetting-and-extraction.md).
+Removes reads containing a given sequence, or keeps only those reads with `--keep-matched`. Explained in [Subsetting and Extracting Reads](../03-reads/06-subsetting-and-extraction.md).
 
 ```text
 lungfish-cli fastq sequence-filter <input> --output <output> [--force] [--sequence <sequence>] [--fasta-path <fasta-path>] [--search-end <search-end>] [--min-overlap <min-overlap>] [--error-rate <error-rate>] [--keep-matched] [--search-rc] [--pairing <pairing>]
@@ -1624,7 +1624,7 @@ lungfish-cli fastq error-correct <input> [--kmer <kmer>] --output <output> [--fo
 
 ### `fastq deduplicate`
 
-Removes duplicate reads with clumpify. Explained in [Decontamination](../03-reads/05-decontamination.md).
+Removes duplicate reads with clumpify. Explained in [Decontaminating Sequencing Reads](../03-reads/05-decontamination.md).
 
 ```text
 lungfish-cli fastq deduplicate <input> [--subs <subs>] [--optical] [--dupedist <dupedist>] [--pairing <pairing>] --output <output> [--force]
@@ -1740,7 +1740,7 @@ Frames 4 to 6 are the reverse-complement frames and print as `_frame-1`, `_frame
 
 ### `fastq search-text`
 
-Keeps reads whose name or description matches a query. Explained in [Subsetting and Extraction](../03-reads/06-subsetting-and-extraction.md).
+Keeps reads whose name or description matches a query. Explained in [Subsetting and Extracting Reads](../03-reads/06-subsetting-and-extraction.md).
 
 ```text
 lungfish-cli fastq search-text <input> --output <output> [--force] --query <query> [--field <field>] [--regex] [--pairing <pairing>]
@@ -1756,7 +1756,7 @@ lungfish-cli fastq search-text <input> --output <output> [--force] --query <quer
 
 ### `fastq search-motif`
 
-Keeps reads containing a sequence motif. Explained in [Subsetting and Extraction](../03-reads/06-subsetting-and-extraction.md).
+Keeps reads containing a sequence motif. Explained in [Subsetting and Extracting Reads](../03-reads/06-subsetting-and-extraction.md).
 
 ```text
 lungfish-cli fastq search-motif <input> --output <output> [--force] --pattern <pattern> [--regex] [--pairing <pairing>]
@@ -1857,7 +1857,7 @@ With no option it prints, for each bundle, the platform and read type it records
 
 ### `extract reads`
 
-Pulls reads out by one of four routes, and exactly one of `--by-id`, `--by-region`, `--by-db`, or `--by-classifier` must be given. `--by-classifier` uses the same code as the window's extraction dialog, so both produce identical files for the same selection. Explained in [Subsetting and Extraction](../03-reads/06-subsetting-and-extraction.md) and [Reading an Alignment](../04-alignments/02-reading-an-alignment.md).
+Pulls reads out by one of four routes, and exactly one of `--by-id`, `--by-region`, `--by-db`, or `--by-classifier` must be given. `--by-classifier` uses the same code as the window's extraction dialog, so both produce identical files for the same selection. Explained in [Subsetting and Extracting Reads](../03-reads/06-subsetting-and-extraction.md) and [Reading an Alignment](../04-alignments/02-reading-an-alignment.md).
 
 ```text
 lungfish-cli extract reads [<options>] --output <output>
@@ -2606,7 +2606,7 @@ lungfish-cli gatk joint-genotype [--execute] [--dry-run] --reference <reference>
 
 ### `gatk filter`
 
-Builds a GATK VariantFiltration command using a hard-filter preset. Explained in [Filtering, Selecting, and Metrics](../06-human-germline-variants/03-filtering-selecting-and-metrics.md).
+Builds a GATK VariantFiltration command using a hard-filter preset. Explained in [Filtering, Selecting, and Summarising Variant Calls](../06-human-germline-variants/03-filtering-selecting-and-metrics.md).
 
 ```text
 lungfish-cli gatk filter [--execute] [--dry-run] --vcf <vcf> [--preset <preset>] --output <output> [--extra-args <extra-args>]
@@ -2621,7 +2621,7 @@ lungfish-cli gatk filter [--execute] [--dry-run] --vcf <vcf> [--preset <preset>]
 
 ### `gatk select`
 
-Builds a GATK SelectVariants command. Explained in [Filtering, Selecting, and Metrics](../06-human-germline-variants/03-filtering-selecting-and-metrics.md).
+Builds a GATK SelectVariants command. Explained in [Filtering, Selecting, and Summarising Variant Calls](../06-human-germline-variants/03-filtering-selecting-and-metrics.md).
 
 ```text
 lungfish-cli gatk select [--execute] [--dry-run] --vcf <vcf> [--sample <sample>] [--type <type>] [--intervals <intervals>] --output <output> [--extra-args <extra-args>]
@@ -2638,7 +2638,7 @@ lungfish-cli gatk select [--execute] [--dry-run] --vcf <vcf> [--sample <sample>]
 
 ### `gatk variants-to-table`
 
-Builds a GATK VariantsToTable command that flattens a VCF into a TSV. Explained in [Filtering, Selecting, and Metrics](../06-human-germline-variants/03-filtering-selecting-and-metrics.md).
+Builds a GATK VariantsToTable command that flattens a VCF into a TSV. Explained in [Filtering, Selecting, and Summarising Variant Calls](../06-human-germline-variants/03-filtering-selecting-and-metrics.md).
 
 ```text
 lungfish-cli gatk variants-to-table [--execute] [--dry-run] --vcf <vcf> [--fields <fields>] --output <output> [--extra-args <extra-args>]
@@ -2710,7 +2710,7 @@ lungfish-cli gatk validate-sam [--execute] [--dry-run] --bam <bam> [--output <ou
 
 ### `gatk leftalign`
 
-Builds a GATK LeftAlignAndTrimVariants command. Explained in [Filtering, Selecting, and Metrics](../06-human-germline-variants/03-filtering-selecting-and-metrics.md).
+Builds a GATK LeftAlignAndTrimVariants command. Explained in [Filtering, Selecting, and Summarising Variant Calls](../06-human-germline-variants/03-filtering-selecting-and-metrics.md).
 
 ```text
 lungfish-cli gatk leftalign [--execute] [--dry-run] --reference <reference> --vcf <vcf> --output <output> [--intervals <intervals>] [--split-multi-allelics] [--max-indel-length <max-indel-length>] [--max-leading-bases <max-leading-bases>] [--extra-args <extra-args>]
@@ -2729,7 +2729,7 @@ lungfish-cli gatk leftalign [--execute] [--dry-run] --reference <reference> --vc
 
 ### `gatk collect-metrics`
 
-Builds a Picard CollectVariantCallingMetrics command. Explained in [Filtering, Selecting, and Metrics](../06-human-germline-variants/03-filtering-selecting-and-metrics.md).
+Builds a Picard CollectVariantCallingMetrics command. Explained in [Filtering, Selecting, and Summarising Variant Calls](../06-human-germline-variants/03-filtering-selecting-and-metrics.md).
 
 ```text
 lungfish-cli gatk collect-metrics [--execute] [--dry-run] --vcf <vcf> --output-prefix <output-prefix> --dbsnp <dbsnp> [--sequence-dictionary <sequence-dictionary>] [--gvcf-input] [--extra-args <extra-args>]
@@ -2746,7 +2746,7 @@ lungfish-cli gatk collect-metrics [--execute] [--dry-run] --vcf <vcf> --output-p
 
 ## Classification
 
-The window covers this ground under **Tools > Classification**, which [What Is Read Classification](../06-classification/01-what-is-classification.md) and the chapters after it work through. [Running Freyja](../06-classification/07-running-freyja.md) covers `freyja demix`, the last command in this group. Kraken 2 runs through `kraken2 classify`, which is also spelled `conda classify`, and its databases are managed with `conda db`, which [Tool packs, databases, and managed tools](#tool-packs-databases-and-managed-tools) lists. Kraken 2 matches reads by [k-mers](../../GLOSSARY.md#k-mer) and [minimizers](../../GLOSSARY.md#minimizer), defined in the Glossary. Seven one-letter codes name taxonomic ranks in these commands, `D` for domain, `P` for phylum, `C` for class, `O` for order, `F` for family, `G` for genus, and `S` for species.
+The window covers this ground under **Tools > Classification**, which [Read Classification](../06-classification/01-what-is-classification.md) and the chapters after it work through. [Running Freyja](../06-classification/07-running-freyja.md) covers `freyja demix`, the last command in this group. Kraken 2 runs through `kraken2 classify`, which is also spelled `conda classify`, and its databases are managed with `conda db`, which [Tool packs, databases, and managed tools](#tool-packs-databases-and-managed-tools) lists. Kraken 2 matches reads by [k-mers](../../GLOSSARY.md#k-mer) and [minimizers](../../GLOSSARY.md#minimizer), defined in the Glossary. Seven one-letter codes name taxonomic ranks in these commands, `D` for domain, `P` for phylum, `C` for class, `O` for order, `F` for family, `G` for genus, and `S` for species.
 
 Run this from the folder holding the human-mito practice data, after downloading the Standard-8 database. Almost every read should come back as Homo sapiens, which makes it a quick check that classification works.
 
@@ -4230,7 +4230,7 @@ Name exactly one selection, which is one primer (`--target-id` and `--primer-id`
 
 ## MHC genotyping
 
-The window covers this ground in [Running Amplicon MHC Genotyping](../09-genotyping/02-running-genotyping.md), [Reading the Genotype Comparison](../09-genotyping/03-reading-the-genotype-comparison.md), and [Exporting Genotypes](../09-genotyping/04-haplotype-definitions-and-export.md). Allele names follow the scheme [How allele names are built](../09-genotyping/01-what-is-mhc-genotyping.md#how-allele-names-are-built) explains. The `--haplotype-*` percent filters hide rows from the matrix and workbook views and never delete evidence from the report.
+The window covers this ground in [Running Amplicon MHC Genotyping](../09-genotyping/02-running-genotyping.md), [Reading the Genotype Comparison](../09-genotyping/03-reading-the-genotype-comparison.md), and [Exporting Genotypes](../09-genotyping/04-haplotype-definitions-and-export.md). Allele names follow the scheme [How to read an allele name](../09-genotyping/01-what-is-mhc-genotyping.md#how-allele-names-are-built) explains. The `--haplotype-*` percent filters hide rows from the matrix and workbook views and never delete evidence from the report.
 
 This lists the haplotype definition sets a project holds.
 

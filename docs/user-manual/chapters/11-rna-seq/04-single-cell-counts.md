@@ -34,21 +34,21 @@ lead_approved: false
 
 ## What it is
 
-Single-cell RNA sequencing measures the RNA of many cells in one run and keeps each cell's counts apart. Lungfish Genome Explorer (LGE) works with the [count matrix](../../GLOSSARY.md#count-matrix) of such a run, a table with one row per gene and one column per cell. It imports the matrices that [Cell Ranger](../../GLOSSARY.md#cell-ranger), the 10x Genomics counting program, or [STARsolo](../../GLOSSARY.md#starsolo), the single-cell mode of STAR, a program that places reads on a genome, already made. For 10x reads that nobody has counted yet, it writes a plan that runs STARsolo on a Linux machine.
+Single-cell RNA sequencing measures RNA from many cells in one run and reports counts separately for each cell. In Lungfish Genome Explorer (LGE), the gene [count matrix](../../GLOSSARY.md#count-matrix) has one row per gene and one column per barcode the counting program associated with a cell. It imports the matrices that [Cell Ranger](../../GLOSSARY.md#cell-ranger), the 10x Genomics counting program, or [STARsolo](../../GLOSSARY.md#starsolo), the single-cell mode of STAR, a program that places reads on a genome, already made. For 10x reads that nobody has counted yet, it writes a plan that runs STARsolo on a Linux machine.
 
-An imported result opens in its own view, which shows how many cells the run kept and how many molecules each cell holds. From there you can sum the cells of each group into a bulk-style table, or hand the counts to Seurat or Scanpy, single-cell analysis packages for R and Python, two programming languages. [What Is RNA-seq](01-what-is-rna-seq.md) explains genes, counts, and how bulk and single-cell libraries differ. [The Cell Map](05-the-cell-map.md) places the cells on an embedding, a flat plot that puts cells with similar counts near one another.
+An imported result opens in a view that shows how many cells the count matrix includes and the number of UMIs counted for each cell. From there you can sum the cells of each group into a bulk-style table, or hand the counts to Seurat or Scanpy, single-cell analysis packages for R and Python, two programming languages. [What Is RNA-seq](01-what-is-rna-seq.md) explains genes, counts, and how bulk and single-cell libraries differ. [The Cell Map](05-the-cell-map.md) shows the cells on an embedding, a plot where cells with similar expression patterns tend to appear near one another.
 
 ### Cells, barcodes, and UMIs
 
-In a 10x Genomics [library](../../GLOSSARY.md#library), the prepared material that goes on the sequencer, each cell is caught in a tiny droplet with a bead that carries DNA tags. The tags on one bead share a [cell barcode](../../GLOSSARY.md#cell-barcode), a short sequence that marks the droplet, and each tag also carries a [UMI](../../GLOSSARY.md#umi), or unique molecular identifier, a random tag that differs from molecule to molecule. 10x's 3' v3 kit, version 3 of its kit that reads the 3' end of each RNA, gives read pairs, two reads from one fragment. Read 1 starts with the 16-base barcode, followed by a 12-base UMI, and read 2 holds the [cDNA](../../GLOSSARY.md#cdna), the DNA copy of the captured RNA.
+In a 10x Genomics [library](../../GLOSSARY.md#library), the material prepared for sequencing, cells and beads carrying DNA tags are captured in droplets. The tags on one bead share a [cell barcode](../../GLOSSARY.md#cell-barcode), a short sequence that identifies the droplet. Each tag also carries a [UMI](../../GLOSSARY.md#umi), or unique molecular identifier, a short random sequence that helps distinguish the molecules captured there. 10x's 3' v3 kit, version 3 of its kit that reads the 3' end of each RNA, gives read pairs, two reads from one fragment. Read 1 starts with the 16-base barcode, followed by a 12-base UMI, and read 2 reports the [cDNA](../../GLOSSARY.md#cdna) sequence, the DNA copy of the captured RNA.
 
-The counting program uses the barcode to learn which droplet a read came from and the UMI to tell molecules apart. Reads that share a barcode, a UMI, and a gene are copies of one molecule made during amplification, so they count once. A single-cell count is therefore a count of UMIs, which stand for molecules, not a count of reads.
+The counting program uses the barcode to group reads from the same droplet. Within that group, reads assigned to the same gene and UMI count together as evidence for one captured RNA molecule. The count for one gene in one cell is the number of UMIs assigned to that gene and cell.
 
 Most droplets hold a bead and no cell. The 10x 3' v3 barcode list holds 6,794,880 barcodes, far more than the cells of any run, so the counting program decides which barcodes held a cell, a step called cell calling. Put simply, it keeps the barcodes with many UMIs, though both programs use more involved rules, which 10x's [Gene Expression algorithm page](https://www.10xgenomics.com/support/software/cell-ranger/latest/algorithms-overview/cr-gex-algorithm) and the [STARsolo manual](https://github.com/alexdobin/STAR/blob/master/docs/STARsolo.md) describe. The kept barcodes form the filtered matrix, `filtered_feature_bc_matrix` in a Cell Ranger `outs` folder and `Solo.out/Gene/filtered` in a STARsolo run folder. The raw matrix beside it holds every barcode the run saw. LGE imports only the filtered matrix's counts and reads the raw one only to build an ambient pool, which the next section explains.
 
-Both programs write the matrix as [Matrix Market](../../GLOSSARY.md#matrix-market) text, three files that make one table. `matrix.mtx` lists only the entries that are not zero, `features.tsv` names the genes in row order, and `barcodes.tsv` names the cells in column order. Most entries are zero, since each cell expresses only some genes and the method captures only part of their RNA. In the fixture's STARsolo cut, about 6.5 percent of the entries are not zero.
+Both programs save the counts in [Matrix Market](../../GLOSSARY.md#matrix-market) format. The matrix is sparse, which means most entries are zero. The file lists the entries with nonzero counts. `matrix.mtx` lists those entries, `features.tsv` names the genes in row order, and `barcodes.tsv` names the cell barcodes in column order. A zero can reflect a gene with little or no expression, or RNA the method did not capture. In the human blood cell fixture's STARsolo subset, about 6.5 percent of entries have a count above zero.
 
-The two programs write a barcode in two forms. STARsolo writes it bare, as `AAACCCAAGGAGAGTA`, and Cell Ranger adds a suffix, as `AAACCCAAGGAGAGTA-1`. A table of barcodes that you match to a result must use that result's form.
+The two saved versions of the fixture use different forms of the same barcode. STARsolo writes it bare, as `AAACCCAAGGAGAGTA`, and Cell Ranger adds a suffix, as `AAACCCAAGGAGAGTA-1`. A table of barcodes that you match to a result must use that result's form.
 
 ### Ambient RNA and the not-host flags
 
@@ -62,7 +62,7 @@ A cell is flagged when it holds at least 2 not-host UMIs and more than the ambie
 
 Blood holds many kinds of cells, and a change in one kind can vanish in a bulk count of the whole sample. Single-cell counts let you check each cell's quality and compare groups of cells between animals, groups that you name in Seurat, Scanpy, or on the cell map.
 
-The fixture, `rnaseq-single-cell`, holds 200 cells of the 10x Genomics data set "1k PBMCs from a Healthy Donor (v3 chemistry)". PBMCs, or peripheral blood mononuclear cells, are white blood cells with a single unlobed nucleus, mainly lymphocytes and monocytes. Cell Ranger and STARsolo counted the same 200 cells on the same 1,353 genes, which are every 25th gene of 10x's human reference and every mitochondrial gene.
+The `rnaseq-single-cell` fixture contains counts for 200 cells from the 10x Genomics data set "1k PBMCs from a Healthy Donor (v3 chemistry)". PBMCs, or peripheral blood mononuclear cells, are white blood cells with a single unlobed nucleus, mainly lymphocytes and monocytes. Cell Ranger and STARsolo counted the same 200 cells on the same 1,353 genes, which are every 25th gene of 10x's human reference and every mitochondrial gene.
 
 A labels table that comes with the fixture splits the cells into groups of 9, 10, 100, and 51 cells and leaves 30 cells with no label, which shows how pseudobulk, the sum of each group's counts, treats small groups. The group names `nine`, `ten`, `T`, and `B` are not cell types, so read no biology into them.
 
@@ -96,7 +96,7 @@ This chapter imports the fixture's STARsolo cut and checks it against its Cell R
 
 You need an open [project](../../GLOSSARY.md#project), since an import writes into the project's `Analyses` folder. Without one, the card shows "No Project Open" after you choose the folders, so make one first with **File > New Project**. The import, the pseudobulk, and the export need no [plugin pack](../../GLOSSARY.md#plugin-pack) and no container runtime, a program such as Docker that runs packaged tools.
 
-The STARsolo plan asks more of the Linux side, and it needs the command line, since its index steps are `lungfish-cli` commands.
+The import exercise uses the saved STARsolo or Cell Ranger counts in the fixture. The Linux prerequisites below apply when you plan a new STARsolo count. Its index steps use `lungfish-cli`.
 
 - Each library's reads in the staging folder, the folder on the Linux machine that holds the jobs' inputs, with a list giving each read file's size and [checksum](../../GLOSSARY.md#checksum), a fingerprint of its bytes, and a sample sheet that names each library's read files. [Plan reads that are already on the Linux machine](../08-workflows/04-running-on-a-linux-machine.md#plan-reads-that-are-already-on-the-linux-machine) shows how to make both.
 - A reference set whose STAR index an earlier Linux run built. Plan that index with `lungfish-cli rnaseq index-plan`, run it, and record it with `lungfish-cli rnaseq index-adopt`.
@@ -104,14 +104,14 @@ The STARsolo plan asks more of the Linux side, and it needs the command line, si
 
 Your reads stay on your Mac or a facility drive until someone copies them, so ask your core facility or research computing to stage them and to name the machine, pool, and tool image you may use.
 
-To run the export's scripts, you need R with the Matrix and Seurat packages, or Python with numpy, scipy, pandas, and Scanpy. `seurat.R` was checked on Seurat 5.5.1 with SeuratObject 5.4.0 and R 4.5.3, and on no other Seurat version.
+To run the exported scripts as an optional step, you need R with the Matrix and Seurat packages, or Python with numpy, scipy, pandas, and Scanpy. `seurat.R` was checked on Seurat 5.5.1 with SeuratObject 5.4.0 and R 4.5.3, and on no other Seurat version.
 
-The fixture is the [rnaseq-single-cell fixture folder](https://github.com/dhoconno/lungfish-genome-explorer/tree/main/docs/user-manual/fixtures/rnaseq-single-cell), whose README gives its source, its CC BY 4.0 license for the 10x Genomics data, and its citation. To get it, choose **Code** and then **Download ZIP** on the repository page. The whole set is about 1.0 MB, and its README records no run time.
+The fixture is the [rnaseq-single-cell fixture folder](https://github.com/dhoconno/lungfish-genome-explorer/tree/main/docs/user-manual/fixtures/rnaseq-single-cell), whose README gives its source, its CC BY 4.0 license for the 10x Genomics data, and its citation. To get it, choose **Code** and then **Download ZIP** on the repository page. The whole set is about 1.0 MB, and its README records no run time. The saved STARsolo and Cell Ranger count tables cover the same 200 cells and 1,353 genes from one human peripheral blood mononuclear cell (PBMC) sample.
 
 | Fixture folder | Use in this chapter |
 |---|---|
-| `starsolo-pbmc_1k_v3/` | The STARsolo run folder you import |
-| `cellranger-pbmc_1k_v3/outs/` | The Cell Ranger cut of the same cells |
+| `starsolo-pbmc_1k_v3/` | The STARsolo run folder with saved counts |
+| `cellranger-pbmc_1k_v3/outs/` | Saved Cell Ranger counts for the same cells and genes |
 | `pseudobulk-pbmc_1k_v3/` | A labels table for each cut, and the expected sums |
 | `solo-plan/` | Three plan files to read, one per preset |
 
@@ -250,15 +250,15 @@ A single-cell export uses four controls, which follow. It leaves five at their d
 
 ## Reading the results
 
-### The single-cell view
+### Single-cell result summary and quality {#the-single-cell-view}
 
-Select a single-cell result under **Analyses** to open it. A header lists five facts from the result's manifest, the file that describes it. They are **Name**, **Modality**, **Origin**, **Route**, and **Samples**. **Route** names the counting route, the tool and every setting that changes counts, and for the STARsolo cut reads `starsolo-gene-filtered-matrix, STARsolo Not recorded`, since a STARsolo folder states no version.
+Select a single-cell result under **Analyses** to open it. The header shows five fields from the saved result's manifest, its description file. The fields are **Name**, **Modality**, **Origin**, **Route**, and **Samples**. **Route** identifies the counting route. For the STARsolo cut, it reads `starsolo-gene-filtered-matrix, STARsolo Not recorded` because the imported files do not specify the tool version.
 
-Below the header, the top pane holds the summary and the plots, and the bottom pane holds the cells table. The view computes no number itself, and opening the result changes nothing in it.
+The summary and plots appear above the cells table.
 
 <!-- SHOT: single-cell-view -->
 
-**Cell summary** comes first, with each sample's **Cells**, **Features** (genes), and **Entries** (the values of the matrix that are not zero), then the **Tool**, its **Version**, and the total **Cells**. Its last line leads to [Import an embedding with Import Embedding](05-the-cell-map.md#import-an-embedding-with-import-embedding).
+For each sample, **Cell summary** lists **Cells**, **Features** (genes), and **Entries** (nonzero values in the count matrix). Below these are **Tool**, **Version**, and the result’s total **Cells**. Its last line leads to [Import an embedding with Import Embedding](05-the-cell-map.md#import-an-embedding-with-import-embedding).
 
 | Row | STARsolo cut | Cell Ranger cut |
 |---|---|---|
@@ -269,7 +269,7 @@ Below the header, the top pane holds the summary and the plots, and the bottom p
 | Tool | STARsolo | Cell Ranger |
 | Version | Not recorded | The version its matrix states |
 
-**Quality** shows the counting program's own summary as written, `Solo.out/Gene/Summary.csv` for STARsolo and `metrics_summary.csv` for Cell Ranger, with one row per metric and one column per sample. Its numbers describe the whole run of about 1,200 cells, not the 200 cells of the cut. STARsolo writes shares as fractions and Cell Ranger as percents, and a value the file leaves empty reads **Not recorded**.
+**Quality** shows the counting program's own summary as written, `Solo.out/Gene/Summary.csv` for STARsolo and `metrics_summary.csv` for Cell Ranger, with one row per metric and one column per sample. The quality summaries describe the original runs of about 1,200 cells. The saved matrices contain the 200-cell cuts. STARsolo writes shares as fractions and Cell Ranger as percents, and a value the file leaves empty reads **Not recorded**.
 
 | What it measures | STARsolo row | Value | Cell Ranger row | Value |
 |---|---|---|---|---|
@@ -282,9 +282,9 @@ Compare **Estimated Number of Cells** with the number of cells the lab aimed to 
 
 The histograms **UMIs per cell** and **Genes per cell** count the cells in each bin, with the tallest bar's count of cells at the top left. **Not-host UMIs per cell** comes next. The fixture was imported with no reference set, so it reads "This result holds no not-host counts. To count them, import the folder again with a reference set and a not-host BAM for each sample."
 
-### The rank plot of cells by UMIs
+### Cells ranked by UMIs {#the-rank-plot-of-cells-by-umis}
 
-The [rank plot](../../GLOSSARY.md#rank-plot), headed **Cells ranked by UMIs**, puts each cell's rank on the horizontal **Rank** axis, starting at rank 1 for the cell with the most UMIs, and its UMIs on the vertical **UMIs** axis. Both axes are logarithmic, so each tick is ten times the one before and the fixture's 200 cells span the ticks 1, 10, 100, and 1000 along **Rank**. Each flat step is a run of cells that hold the same number of UMIs.
+The **Cells ranked by UMIs** [rank plot](../../GLOSSARY.md#rank-plot) shows rank along the horizontal **Rank** axis and UMI count along the vertical **UMIs** axis. The cell with the most UMIs is rank 1. Both axes use a logarithmic scale. The **Rank** ticks are 1, 10, 100, and 1000, with the last plotted cell at rank 200. A flat step groups consecutive cells with the same UMI count.
 
 Cell Ranger's own rank plot also draws the barcodes that are not cells, as a long tail after a steep drop, and 10x's guide reads that cliff and knee as the sign of a good sample. LGE's plot leaves the tail out, since the result keeps no list of those barcodes, as the info button beside the heading says. So it ends at the last cell, whose rank should match **Estimated Number of Cells** for a whole run.
 
@@ -353,7 +353,7 @@ While a single-cell result is open, the [Inspector](../../GLOSSARY.md#inspector)
 Check these before you trust a result.
 
 - **The cell count fits the experiment.** The fixture's data set is named for 1,000 cells, and the two programs called 1,224 and 1,222 cells in the whole run.
-- **The two programs agree on the same cells.** On the fixture's 200 cells, STARsolo holds 17,692 entries and 212,629 UMIs, and Cell Ranger holds 17,708 entries and 212,733 UMIs, about 0.05 percent more.
+- **The two programs agree on the same cells.** On the fixture's 200 cells, the STARsolo matrix has 17,692 entries and 212,629 UMIs, and the Cell Ranger matrix has 17,708 entries and 212,733 UMIs, about 0.05 percent more.
 - **Depth suits the cells.** The whole run's median is about 6,600 UMIs and 1,900 genes per cell, while the cut averages about 1,060 UMIs per cell because it keeps 1,353 of 33,538 genes.
 - **The histograms have one main peak.** A second peak, a separate hill near the left edge at very few UMIs, often means that the cell call kept empty or broken droplets, and a few cells far above the rest may be two cells caught in one droplet.
 - **A pseudobulk adds up.** The kept groups, the group left out, and the cells with no label together hold the whole result. For the STARsolo cut they hold 172,079, 9,130, and 31,420 UMIs, which sum to 212,629. Read each kept group's total in the **Counted** column of the pseudobulk result's **Quality** tab, in the bulk view. The record keeps the other two totals as `groupsLeftOut` and `cellsWithNoLabel`.

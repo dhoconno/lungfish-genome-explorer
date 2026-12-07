@@ -32,11 +32,13 @@ lead_approved: true
 
 ## What it is
 
-[Quality control](../../GLOSSARY.md#quality-control), or QC, means checking whether your reads are fit to analyze. A [read](../../GLOSSARY.md#read) records the sequence of all or part of a DNA fragment. A base call is the sequencer's choice of A, C, G, or T at a position. A [Phred score](../../GLOSSARY.md#phred-score) estimates the chance that the call is wrong. The score is written with a Q, so Q30 means a score of 30. A reference genome is the sequence you compare your sample with. A variant is a difference between your sample and that reference. A sequencing error can look like a variant.
+[Quality control](../../GLOSSARY.md#quality-control), or QC, helps you judge whether the reads are suitable for the analysis you plan to run. A [read](../../GLOSSARY.md#read) reports the bases from all or part of a fragment. The sequencing software calls a base at each position and assigns a [Phred score](../../GLOSSARY.md#phred-score) based on how likely that call is to be wrong. Q30 means a Phred score of 30. A sequencing error can look like a variant, a difference between the sample and the reference genome.
 
-In Lungfish Genome Explorer (LGE), the [viewport](../../GLOSSARY.md#viewport) is the central pane that shows the selected item. [FASTQ](../../GLOSSARY.md#fastq) is a format that stores each read's name, bases, and a quality score for every base. A [bundle](../../GLOSSARY.md#bundle) is a folder that LGE treats as one item. A read bundle holds one sample's reads. Select the bundle in the [sidebar](../../GLOSSARY.md#sidebar), the left-hand pane, to open its FASTQ viewport.
+In Lungfish Genome Explorer (LGE), choose a read [bundle](../../GLOSSARY.md#bundle) in the [sidebar](../../GLOSSARY.md#sidebar). The bundle opens in the [viewport](../../GLOSSARY.md#viewport), the main pane. It contains the [FASTQ](../../GLOSSARY.md#fastq) records for a sample. Each record gives the read’s name and sequence, along with a quality score for each base.
 
-The nine summary cards give bundle-wide figures. The three charts below them show how read lengths and quality scores vary. Below the charts, open **Reads** for individual records. It sits beside **Operations**. Import fills the cards and usually fills the charts. To recalculate the summary, choose **Tools > QC & Reporting > Refresh QC Summary…**.
+The nine cards summarize the bundle, and the three charts below them show how read lengths and quality scores vary. Open **Reads** next to **Operations** to see individual records. LGE shows the same cards and chart labels for a saved human QC summary and a separate saved SARS-CoV-2 summary. In either display, the **Reads** card counts records in the selected bundle.
+
+Import fills the cards and usually fills the charts. To recalculate the summary, choose **Tools > QC & Reporting > Refresh QC Summary…**.
 
 Adapters can go unnoticed in the summary. [Library preparation](../../GLOSSARY.md#library-prep) is the lab work that gets DNA ready for sequencing. An [adapter](../../GLOSSARY.md#adapter) is a short piece of synthetic DNA attached to a fragment end during that work. A raw Illumina read keeps its length when it runs into an adapter. If you suspect adapters, use **Adapter Removal…** under **Tools > Trimming & Filtering**. Compare the new and original **Bases** cards to see how much sequence the operation removed.
 
@@ -44,17 +46,17 @@ Single-end sequencing reads each fragment from one end only. For these reads, th
 
 ## Why you would do this
 
-Check read quality before [mapping](../../GLOSSARY.md#mapping), also called alignment, which places reads on a reference genome. Poor reads can lead to poor alignments and affect variant calling, the step that reports differences from the reference. Checking now can save you from repeating later steps.
+Before [mapping](../../GLOSSARY.md#mapping) the reads to a reference genome, check their quality. Reads with more errors can map poorly and affect variant calling, the step that reports differences from the reference. Finding a problem at this point can save you from repeating later steps.
 
-The summary helps you check that you imported the intended files. [Read length](../../GLOSSARY.md#read-length) is the number of bases in a read. Illumina reads from an untrimmed run cluster near the configured length because the instrument runs the same number of cycles for each fragment, adding and photographing one base per cycle. Lengths from Oxford Nanopore can vary with the lengths of the DNA molecules sequenced. [GC content](../../GLOSSARY.md#gc-content) is the percentage of bases that are G or C. Use unexpected lengths or GC as a reason to check the files and what you expected to sequence.
+The summary gives you a way to check that you opened the intended bundle. [Read length](../../GLOSSARY.md#read-length) is the number of bases in a read. In untrimmed Illumina data, most reads are close to the run’s configured length. Oxford Nanopore reads can vary in length because the DNA molecules vary in length. [GC content](../../GLOSSARY.md#gc-content) is the percentage of bases that are G or C. Use unexpected lengths or GC as a reason to check the files and what you expected to sequence.
 
-The HG002 chromosome 20 [fixture](../../GLOSSARY.md#fixture) is the practice data set for this chapter. HG002 is a human genome that the Genome in a Bottle project characterized so labs can check their methods. The fixture holds Illumina reads from a 500 kb window of chromosome 20, or 500,000 bases. A [paired-end](../../GLOSSARY.md#paired-end) run reads each fragment from both ends. Each of the two reads is a [mate](../../GLOSSARY.md#mate). The fixture was sequenced as 2x250, meaning two reads of 250 bases per fragment.
+In this chapter, we’ll read the QC summary for the HG002 chromosome 20 [fixture](../../GLOSSARY.md#fixture). HG002 is a human reference sample that <a href="https://www.nist.gov/programs-projects/genome-bottle" target="_blank" rel="noopener noreferrer">Genome in a Bottle</a> characterized so labs could compare their results. The fixture contains Illumina reads from a 500,001-base region of chromosome 20. They come from a [paired-end](../../GLOSSARY.md#paired-end) run, which reads each fragment from both ends. Each read in a pair is a [mate](../../GLOSSARY.md#mate). The run used 2×250 sequencing, with the instrument set to read 250 bases from each end.
 
 ## Before you start
 
-A [project](../../GLOSSARY.md#project) is a folder ending in `.lungfish` that holds the reads, results, and records of an analysis. Use **File > Open Project Folder…** (Cmd-O) to open an existing one. See [The Lungfish Genome Explorer Project](../01-foundations/06-the-lungfish-project.md#procedure) for project setup.
+You can read the examples below without opening LGE or downloading the data. To follow the procedure in LGE, open **Help > Demo Projects…** and choose Human Reads. It includes the `HG002.chr20.10.0-10.5Mb` bundle with its saved QC summary. With the demo open, you can start at the procedure below. See [Demo projects](../01-foundations/06-the-lungfish-project.md#demo-projects) for help opening it.
 
-A demo project is a ready-made practice project you can download from **Help > Demo Projects…**. The Human Reads demo project already holds the `HG002.chr20.10.0-10.5Mb` bundle. [Quality binning](../../GLOSSARY.md#quality-binning) rounds scores to a small set of values to save space. The demo bundle was imported with **Quality Binning** set to **None (keep every score)**. If you use the demo, go straight to the procedure. See [Demo projects](../01-foundations/06-the-lungfish-project.md#demo-projects) for help opening it.
+If you already imported these reads into another [project](../../GLOSSARY.md#project), open that project with **File > Open Project Folder…** (Cmd-O). [The Lungfish Genome Explorer Project](../01-foundations/06-the-lungfish-project.md#procedure) explains project setup. [Quality binning](../../GLOSSARY.md#quality-binning) rounds scores to a small set of values to save space. The demo bundle was imported with **Quality Binning** set to **None (keep every score)**.
 
 To import the pair yourself, download `HG002.chr20.10.0-10.5Mb_R1.fastq.gz` and `HG002.chr20.10.0-10.5Mb_R2.fastq.gz` from the [hg002-chr20 fixture folder](https://github.com/dhoconno/lungfish-genome-explorer/tree/v2026.9.39/docs/user-manual/fixtures/hg002-chr20). Click each file's name, then click **Download raw file**. Leave the `.gz` files compressed. LGE reads them directly, as [Practice data for this manual](../01-foundations/06-the-lungfish-project.md#practice-data-for-this-manual) explains.
 
@@ -64,29 +66,29 @@ To match the demo's quality charts, keep the original scores. Open **File > Impo
 
 ## Procedure
 
-Use steps 1 through 3 to read the summary saved at import. Use steps 4 and 5 if a chart says **Click to Compute** or if you need the charts to cover every read in a bundle with more than 100,000 reads. For a single stored file, the import charts cover up to its first 100,000 reads. The demo has 91,148 reads, so you can use its existing charts and treat the refresh as practice.
+For the HG002 exercise, follow steps 1 through 3. The demo already has saved charts for all 91,148 reads. You can try the refresh in steps 4 and 5 to see how it works. For a single stored file, import builds charts from up to the first 100,000 reads. Use the refresh if a chart says **Click to Compute** or if you need charts based on every read in a larger bundle.
 
-1. Click the `HG002.chr20.10.0-10.5Mb` bundle under `Imports/` in the sidebar. The `_R1` and `_R2` files hold read 1 and read 2, the two mates of each pair. Import joined them under the name they share, so one row opens the FASTQ viewport.
+1. In the sidebar, open `Imports/` and click `HG002.chr20.10.0-10.5Mb`. The bundle takes its name from the part the `_R1` and `_R2` filenames share. The viewport includes both mates from each pair.
 
     <!-- SHOT: fastq-viewport-summary-cards -->
 
-2. Start with **Mean Q (error rate)**, the bundle's average base quality, and **Q20** and **Q30**, the shares of bases that meet those cutoffs. **GC** shows the share of G and C bases. **Reads** and **Bases** count records and bases. **Mean Length** gives the average and **Median Length** gives the middle length after sorting. **N50** is the length at which reads that long or longer account for at least half of all bases. The card table in [Reading the results](#reading-the-results) shows the fixture values.
+2. In the summary cards, start with **Mean Q (error rate)** for average base quality. **Q20** and **Q30** show the shares of bases that meet their respective cutoffs. **GC** shows the share of G and C bases. **Reads** and **Bases** count records and bases. **Mean Length** gives the average and **Median Length** gives the middle length after sorting. **N50** is the length at which reads that long or longer account for at least half of all bases. The card table in [Reading the results](#reading-the-results) shows the fixture values.
 
-3. Check the three [sparkline](../../GLOSSARY.md#sparkline) charts below the cards. A sparkline is a small chart drawn without axes. Click **Length Dist.**, **Q / Position**, or **Q Score Dist.** to open it full size in a popover, a panel that closes when you click elsewhere. For the full-size quality chart, see [The FASTQ viewport's sparkline charts](#the-fastq-viewports-sparkline-charts) below.
+3. Below the cards, find the three [sparkline](../../GLOSSARY.md#sparkline) charts. These small charts have no axes. Click **Length Dist.**, **Q / Position**, or **Q Score Dist.** to open a full-size chart. Click elsewhere to close it. [Quality charts in the FASTQ viewport](#the-fastq-viewports-sparkline-charts) shows how to read the full-size quality chart.
 
-4. Keep the bundle selected and choose **Tools > QC & Reporting > Refresh QC Summary…**. [FASTA](../../GLOSSARY.md#fasta) is a format that holds bases without quality scores. The **FASTQ/FASTA Operations** dialog opens with **Refresh QC Summary** selected. It shows an **Inputs** section that names the bundle and an **Output** section with the **Output Strategy** control, and its foot holds a status line and the **Cancel** and **Run** buttons. [Operation dialogs](../01-foundations/06-the-lungfish-project.md#operation-dialogs) describes the layout the operations share.
+4. Keep the bundle selected and choose **Tools > QC & Reporting > Refresh QC Summary…**. The **FASTQ/FASTA Operations** dialog opens on **Refresh QC Summary**. The dialog’s name refers to both FASTQ and [FASTA](../../GLOSSARY.md#fasta), which stores sequences without quality scores. Check the bundle under **Inputs**. **Output** shows **Output Strategy**, and the status line, **Cancel**, and **Run** are along the bottom. [Operation dialogs](../01-foundations/06-the-lungfish-project.md#operation-dialogs) describes the shared layout.
 
     <!-- WAIT ux-text TV-SHELL -->
 
     <!-- SHOT: refresh-qc-summary-dialog -->
 
-5. Click **Run**. To watch the job, open the [Operations Panel](../01-foundations/06-the-lungfish-project.md#the-operations-panel), the separate window that lists running jobs, with **Operations > Show Operations Panel** (Cmd-Shift-P). The row is titled `FASTQ: FASTQ QC Summary`. It reads **Elapsed** during the run, then **Took**, and turns red if the run fails. After a successful refresh, check the updated cards and charts in the same viewport. The refresh rewrites the bundle's stored summary.
+5. Click **Run**. To follow the refresh, choose **Operations > Show Operations Panel** (Cmd-Shift-P) and look for `FASTQ: FASTQ QC Summary` in the [Operations Panel](../01-foundations/06-the-lungfish-project.md#the-operations-panel). The row shows **Elapsed** while the refresh runs and **Took** when it finishes. It turns red if the refresh fails. After a successful refresh, the updated cards and charts appear in the same viewport. LGE saves the new summary in the bundle.
 
 If a card surprises you, click **Reads** below the charts to inspect individual records. Then use the four checks in [What good looks like](#what-good-looks-like) to decide whether to proceed.
 
-If import could not read the reads it copies for the charts, up to the first 100,000 of the stored file, the summary can lack data for **Q / Position** and **Q Score Dist.** Clicking **Click to Compute** on either chart opens the **FASTQ/FASTA Operations** dialog on **QC & Reporting**. The refresh starts when you click **Run**. It fills in both charts and records the change in the bundle's [provenance](../../GLOSSARY.md#provenance), the automatic record of how it was made.
+If import couldn’t collect the chart data from the first 100,000 reads of the stored file, **Q / Position** and **Q Score Dist.** can show **Click to Compute**. Click either chart to open **FASTQ/FASTA Operations** on **QC & Reporting**, then click **Run**. The refresh fills in both charts and adds a [provenance](../../GLOSSARY.md#provenance) record to the bundle.
 
-The [Inspector](../../GLOSSARY.md#inspector) is the right-hand pane that describes the selection. Its **Quality Report** row under **Dataset Statistics** reads **Cached** when the chart data are saved with the bundle and **Not Computed** before that. Use **View > Show Inspector** (Cmd-Opt-I) if the pane is hidden. The **Provenance** tab shows the record of the refresh.
+To check whether the quality charts are saved, look for **Quality Report** under **Dataset Statistics** in the [Inspector](../../GLOSSARY.md#inspector). **Cached** means the bundle has saved chart data. **Not Computed** indicates there’s no usable chart data for the quality report. Open the pane with **View > Show Inspector** (Cmd-Opt-I) if needed. The **Provenance** tab shows the record of the refresh.
 
 ## Settings
 
@@ -98,39 +100,39 @@ Refresh QC Summary has no tool-specific controls. The **FASTQ/FASTA Operations**
 
 ## Reading the results
 
-The cards show measurements from the reads. In the table, K means thousand, Mb means million bases, and bp counts bases.
+These cards describe the reads stored in the selected bundle. **Reads** counts each mate separately. **Bases** counts all sequence letters across those reads. K means thousands, Mb means millions of bases, and bp is a count of bases.
 
 | Card | What it measures | This fixture |
 |---|---|---|
-| **Reads** | How many read records the bundle holds, both mates counted | 91.1K (91,148) |
-| **Bases** | The total number of bases across every read | 22.66 Mb (22,662,846) |
-| **Mean Length** | The average read length, rounded to a whole base | 249 bp |
-| **Median Length** | The length of the middle read once every read is sorted by length | 250 bp |
-| **N50** | The length at which reads that long or longer hold at least half of all bases | 250 bp |
-| **Mean Q (error rate)** | The average base quality on the Phred scale, averaged through error probabilities | 25.3 |
+| **Reads** | Number of read records, with each mate counted separately | 91.1K (91,148) |
+| **Bases** | Number of bases across all the reads | 22.66 Mb (22,662,846) |
+| **Mean Length** | Average read length, rounded to a whole base | 249 bp |
+| **Median Length** | The middle value when read lengths are sorted from shortest to longest | 250 bp |
+| **N50** | A length such that reads at least that long account for at least half the bases | 250 bp |
+| **Mean Q (error rate)** | The mean estimated error probability expressed as a Phred score | 25.3 |
 | **Q20** | The percentage of bases scoring 20 or higher | 94.6% |
 | **Q30** | The percentage of bases scoring 30 or higher | 91.3% |
 | **GC** | The percentage of bases that are G or C | 39.4% |
 
-In the Inspector, **Dataset Statistics** gives the exact **Read Count**. **Base Count** is rounded, to 22.7 Mb on this fixture. **Min Length** and **Max Length** give the shortest and longest reads. Hold the pointer over its **Mean Q (error rate)** row for a short note on which average the figure is.
+Open **Dataset Statistics** in the Inspector for the exact **Read Count**. **Base Count** is rounded there too, to 22.7 Mb in this example. **Min Length** and **Max Length** give the lengths of the shortest and longest reads. Point to **Mean Q (error rate)** for the definition of the average.
 
 ### The Reads and Bases cards
 
-The fixture's 91,148 reads are 45,574 pairs counted one mate at a time. To compare **Reads** with a delivery count quoted in pairs, double the provider's figure. If **Reads** is far below what you expect, check that you imported all the files. Providers can also quote gigabases. One gigabase is a billion bases.
+The 45,574 pairs in the fixture account for 91,148 reads because **Reads** counts each mate. For a delivery count quoted in pairs, double the pair count and add any unpaired reads before comparing it with **Reads**. If **Reads** is far below what you expect, check that you imported all the files. Providers can also quote gigabases. One gigabase is a billion bases.
 
-Use **Bases** to estimate whether you sequenced enough for your goal. [Depth](../../GLOSSARY.md#depth), also called coverage, is the number of reads covering a position. Before mapping, divide **Bases** by the genome's total length for a whole-genome run, or by the size of the region you aimed to sequence for a targeted run. Treat the result as an upper bound, the highest average depth you could get. Duplicate reads, or reads that repeat the same original fragment, add to **Bases** without adding depth where you need it. So do reads outside the target and reads that do not map.
+Use **Bases** to estimate whether you sequenced enough for your goal. [Depth](../../GLOSSARY.md#depth), also called coverage, is the number of reads covering a position. Before mapping, divide **Bases** by the genome's total length for a whole-genome run, or by the size of the region you aimed to sequence for a targeted run. Treat the result as an upper bound, the highest average depth you could get. Reads outside the target and reads that do not map contribute to **Bases** without covering the region. Duplicate reads can increase measured depth while repeating evidence from the same original fragment.
 
-The fixture's reads were taken from a whole-genome run after they aligned to its 500,000-base window, so here 22,662,846 bases over the window give about 45x, read as 45 times. An average across a region can hide positions with few reads. After mapping, check the depth at the positions you plan to analyze.
+The fixture contains reads selected from a whole-genome run by alignment to a chromosome 20 window. Dividing 22,662,846 sequenced bases by the window’s 500,001 bases gives about 45x, read as 45 times. An average across a region can hide positions with few reads. After mapping, check the depth at the positions you plan to analyze.
 
 ### Mean Length, Median Length, and N50
 
-Use the mean and median to compare typical read lengths. To find [N50](../../GLOSSARY.md#n50), add the lengths from longest to shortest. N50 is the length of the read that first brings the total to at least half of all bases. Take four reads of 100, 200, 300, and 400 bases, totaling 1,000. The two longest total 700, so N50 is 300. The mean and median are both 250.
+The mean gives the average length per read. The median tells you the length in the middle when you sort the reads by length. [N50](../../GLOSSARY.md#n50) counts bases instead. Add the read lengths from longest to shortest until you reach half the total number of bases. The length of the read that takes you to that point is N50. For reads of 100, 200, 300, and 400 bases, the total is 1,000. Adding the 400-base read and the 300-base read takes you past 500, so N50 is 300. The mean and median are both 250.
 
-In this fixture, the mean, median, and N50 are 249, 250, and 250 bases on the cards. In the Inspector, the mean is 248.6 against a median of 250, a gap of under two bases. Use **Length Dist.** to see how many reads are full length and how far the shorter reads extend.
+For the fixture, the cards read 249 bp for the mean and 250 bp for both the median and N50. The Inspector shows the mean to one decimal place, 248.6 bp. The **Length Dist.** chart shows how many reads fall at each length, including the shorter reads those three figures can hide.
 
 ### Q20 and Q30
 
-Use **Q20** and **Q30** to see what share of bases meets each cutoff. This fixture reads 94.6 percent and 91.3 percent. The Phred scale is logarithmic, meaning an increase of 10 points divides the estimated chance of error by ten.
+**Q20** and **Q30** count the share of bases at or above each score. In the fixture, 94.6 percent of bases score at least 20 and 91.3 percent score at least 30. The Phred scale is logarithmic. An increase of 10 points divides the estimated chance of an error by ten.
 
 | Phred score | Estimated chance of a wrong base call |
 |---|---|
@@ -141,28 +143,28 @@ Use **Q20** and **Q30** to see what share of bases meets each cutoff. This fixtu
 
 ### The GC card
 
-The **GC** card measures the reads in the bundle. This fixture reads 39.4 percent for its 500 kb window. Human DNA averages about 41 percent GC across the whole genome, and GC varies by region. Compare the card with the region you sequenced when you know its expected GC.
+In this chromosome 20 window, 39.4 percent of the read bases are G or C. The entire human genome averages about 41 percent, but regions differ. Compare the **GC** card with the region you sequenced when you know its expected GC.
 
-### Mean Q (error rate)
+### How LGE calculates Mean Q (error rate) {#mean-q-error-rate}
 
-**Mean Q (error rate)** reports average base quality for the bundle. In this fixture it reads 25.3, an estimated error rate of about 0.3 percent, or about one wrong base in 340. LGE averages the error probabilities across all bases in all the files, then converts that average back to a Phred score.
+LGE converts each stored Phred score to an estimated error probability, averages those probabilities, and converts the average back to a Phred score. The stored HG002 bundle shows Q25.3, or about a 0.3 percent estimated error rate. Across the two original files, the same calculation gives about Q25.4. In this import, BBTools stored the ambiguous N bases at Q0 instead of their input Q2. Both scores are below Q20, so Q20 and Q30 still round to 94.6% and 91.3%.
 
 !!! note "Why Mean Q sits below most of the scores"
     Q30 represents an error probability of 1 in 1,000 and Q10 represents 1 in 10. Averaging the scores gives Q20. Averaging the probabilities, 0.001 and 0.1, gives 0.0505, or about Q13. One Q10 base contributes as many expected errors as a hundred Q30 bases.
 
-LGE averages probabilities for the card, the **Mean Q** column on the **Reads** tab, and `lungfish-cli fastq qc-summary`. The method matches AvgQual in `seqkit`. The mean triangles in **Q / Position** average the scores directly. If another program gives you a different mean quality, check which average it used.
+The **Mean Q (error rate)** card, the **Mean Q** column on the **Reads** tab, and `lungfish-cli fastq qc-summary` use this average. It is the figure `seqkit` calls AvgQual. The triangles in **Q / Position** use an ordinary average of the scores at each position. The two averages answer different questions.
 
-Some reads, including FASTA records, lack quality scores. Some files carry one placeholder score for every base. Examples include some Oxford Nanopore files and reads converted from FASTA. The Sequence Read Archive is a public archive of raw sequencing reads. NCBI, the U.S. center that hosts public sequence databases, delivers reads from that archive in a format called SRA Lite. In that format, every base that passed the run's filter reads 30. A single bar in **Q Score Dist.** is the sign.
+FASTA records have no quality scores. Some other files use fixed values instead of a confidence estimate for each base. For example, SRA Lite uses one quality score across a read, 30 if the read passed the filter and 3 if it failed. A file that uses the same score for every base shows one bar in **Q Score Dist.**. Check the run’s provenance to see how the file was made.
 
-Depending on the bundle, the cards can read **No quality scores**, **Mean Q (error rate)** 0.0, or **Mean Q (error rate)** 2.0. If the scores are missing or you know they are placeholders, use checks that do not depend on them.
+LGE can show **No quality scores** when scores are missing or when it recognizes placeholders. If the scores are missing or you know they are placeholders, use checks that do not depend on them.
 
-### The FASTQ viewport's sparkline charts
+### Quality charts in the FASTQ viewport {#the-fastq-viewports-sparkline-charts}
 
 The cards summarize all reads. The charts summarize every read after Refresh QC Summary. At import, short-read files can be reordered unless you clear **Optimize storage**, although mates stay together. The import charts use the start of the stored file, so refresh if you need to see whether a pattern holds across the bundle. With 91,148 reads, this fixture is below the 100,000-read limit and the import charts cover every read. To save an image, right-click a full-size chart and choose **Copy Chart as PNG** to copy it to the clipboard.
 
-**Length Dist.** counts reads at each length and opens as **Read Length Distribution**. The fixture has one spike at the right end. In the fixture, 71.1 percent of reads are exactly 250 bases long. The 249- and 250-base reads together account for 91.0 percent, with the shortest reads at 35 bases. A pair can have a 250-base mate and a 249-base mate, as [Paired-end reads](../01-foundations/02-sequencing-reads.md#paired-end-reads) explains. A second hump to the left shows a group of shorter reads.
+**Length Dist.** opens as **Read Length Distribution**. Each bar counts reads of a given length. In this example, 71.1 percent are exactly 250 bases long. The 249- and 250-base reads together account for 91.0 percent, and the shortest reads are 35 bases. The two mates can have different lengths, as [Paired-end reads](../01-foundations/02-sequencing-reads.md#paired-end-reads) explains. A separate group of shorter reads shows up as a second cluster to the left.
 
-**Q / Position** shows where quality changes along the read. The sparkline shows the median score at each position over shaded bands for scores of 20 and 30. The full chart, **Per-Position Quality Scores**, shows the spread for each position. When there are too many positions to show separately, it groups neighboring positions in one box and labels the span. In this fixture's 250-base reads, each box covers two positions, as in 113-114.
+**Q / Position** compares the scores at the same position across reads. The miniature chart shows the median at each position against shaded bands at Q20 and Q30. The full chart, **Per-Position Quality Scores**, shows the spread too. If there is room for one box per position, each box describes that position. Otherwise LGE groups nearby positions and averages their plotted summaries. In the fixture view shown here, one box can span 113-114.
 
 | Mark in the full chart | What it shows |
 |---|---|
@@ -171,7 +173,7 @@ The cards summarize all reads. The charts summarize every read after Refresh QC 
 | Triangle | The mean, or plain average of the scores |
 | Whiskers | The 10th and 90th percentiles, about a tenth and nine tenths of the way through the sorted scores |
 
-In this fixture, mean quality falls toward the 3' end, the end the instrument sequenced last. No box has a mean below Q20.
+In this fixture, mean quality falls in the last few positions, at the 3′ end of the reads. Even the last box has a mean above Q20.
 
 | Box, counted from the right edge | Fixture mean |
 |---|---|
@@ -179,25 +181,25 @@ In this fixture, mean quality falls toward the 3' end, the end the instrument se
 | The third and second boxes from the right, covering positions 245-246 and 247-248 | Just below Q30 (29.9 and 29.7) |
 | The last box, covering positions 249-250 | About Q26 |
 
-The axis prints a label under only some boxes, such as 225-226, so count boxes from the right edge.
+The axis labels only some boxes, such as 225-226. In the two-position view shown here, count from the right to match the last boxes to the positions in the table.
 
 <!-- SHOT: fastq-sparkline-popover -->
 
 **Q Score Dist.** counts bases at each stored score and opens as **Quality Score Distribution**. The import sheet's **Compression Tool** defaults to **BBTools clumpify**, which groups reads that share sequence so they take up less space. On every sequencing platform, the **Q5 steps (8-level)** default applies when import uses **BBTools clumpify** or when **Optimize storage** is cleared. The other **Compression Tool** choice, **Trim Galore --clumpify**, trims adapters and poor read ends as it stores the reads. With **Trim Galore --clumpify**, no binning runs. See the settings in [Importing Sequencing Reads](01-importing-fastq.md#settings) for details.
 
-Binning can produce a few tall spikes because many bases share a stored score. The spikes reflect how the scores were stored, by the instrument or at import. Many Illumina instruments, including the NovaSeq 6000, the NextSeq 500 and the HiSeq X, write only a few distinct scores, so their files show a few spikes even with **None (keep every score)**. Binning leaves the base calls as they were.
+A tall bar means many bases share one stored quality score. That can happen because the instrument used a small range of scores or because scores were grouped at import. The NovaSeq 6000, NextSeq 500, and HiSeq X can show a small number of tall bars even with **None (keep every score)**. Binning changes the recorded scores while the sequence letters stay the same.
 
-With **None (keep every score)**, the fixture shows a spread of bars. Q40 accounts for 42.6 percent of bases and Q39 for 25.0 percent. If import used **BBTools clumpify** or **Optimize storage** was off, look for the **Quality Binning** row in the Inspector's **Ingestion** group. The row is absent when every score was kept.
+With **None (keep every score)**, the fixture shows a spread of bars. Q40 accounts for 42.6 percent of bases and Q39 for 25.0 percent. If import used **BBTools clumpify** or **Optimize storage** was off, look for the **Quality Binning** row in the Inspector’s **Ingestion** group. The row is absent when the import applied no binning.
 
-### The FASTQ viewport's Reads tab
+### Inspect individual reads in the Reads tab {#the-fastq-viewports-reads-tab}
 
-To inspect the reads behind a surprising summary, open **Reads**. The table shows a row number and the **Read ID**, **Length**, **Mean Q**, and **Sequence** columns. **Read ID** comes from the first line of the FASTQ record. **Mean Q** uses the same average as the card, for just that read. Compare **Length** and **Mean Q** to see whether an individual short read also scores low.
+Open **Reads** to look at individual records behind the summary. Each row has a number, **Read ID**, **Length**, **Mean Q**, and **Sequence**. **Read ID** comes from the name on the first line of the FASTQ record. **Mean Q** uses the same average as the card, restricted to that read. Reading **Length** beside **Mean Q** shows whether a short read also has a low mean score.
 
 <!-- SHOT: fastq-viewport-reads-tab -->
 
 For the fields in an Illumina read name such as `D00360:94:H2YT5BCXX:1:1101:1582:14700`, see [The four-line FASTQ record](../01-foundations/02-sequencing-reads.md#the-four-line-fastq-record) for a breakdown. A run of `N` characters in **Sequence** marks positions with no base call. Most are bases the instrument could not call as A, C, G, or T. Runs of N at the ends of many reads can also be adapter bases that the provider's conversion software, which writes the instrument's calls into FASTQ files, masked by replacing them with N. Ask your provider which it is if many reads show this pattern.
 
-The table loads the first 1,000 records in stored order, which import may have changed. Use the table for examples and the summary cards to compare whole bundles.
+The table shows the first 1,000 records in stored order. That order can differ from the order in the files you received. The rows give you examples of individual reads. The summary cards describe the whole bundle.
 
 ### Read sets made by an operation
 
@@ -222,9 +224,9 @@ A flow cell is the consumable chip that holds the sample while the instrument re
 | Illumina 2x250 on the [NovaSeq 6000 with v1.5 reagents](https://www.illumina.com/systems/sequencing-platforms/novaseq/specifications.html) | Illumina's specification minimum, Q30 of at least 75% |
 | Oxford Nanopore simplex | Depends on the flow cell and the basecalling model. Oxford Nanopore publishes the expected accuracy for each pairing. |
 
-The fixture's reads come from HiSeq 2500 runs in Rapid mode, the instrument's faster run mode. The older instrument's 2x250 minimum was also a Q30 of 75 percent. The reads were kept because they aligned to the window, so the fixture's figures can sit above what its whole runs showed.
+The fixture’s reads come from HiSeq 2500 runs in Rapid mode. The reads were selected because they aligned to the chromosome 20 window. The fixture’s Q30 describes that subset of the original runs.
 
-Oxford Nanopore quotes modal read accuracy, the accuracy most reads reach. **Mean Q (error rate)** averages error probabilities over every base, so it usually reads lower than that figure. A Mean Q far below the figure for your flow cell and model is worth raising with whoever ran the sequencing.
+Oxford Nanopore quotes modal read accuracy, the most common read accuracy in its measurements. **Mean Q (error rate)** averages estimated error probabilities across the bases in the bundle. Ask your sequencing provider how your bundle’s summary compares with their run report for that flow cell and model.
 
 **Check where quality drops.** Open **Q / Position** at full size and compare the mean triangles with a Phred score of 20. The fixture's mean dips under Q30 over its last six bases. Inspect the boxes and lower whiskers to see how much the scores vary. If quality drops in the middle, check whether it recovers before the end. Trimming the ends can leave an internal low-quality stretch in place. If quality is low throughout, ask your provider about the run.
 
@@ -234,17 +236,17 @@ Oxford Nanopore quotes modal read accuracy, the accuracy most reads reach. **Mea
 
 If poor quality clusters at the ends, try **fastp Adapter & Quality Trim…** under **Tools > Trimming & Filtering**. It uses [fastp](../../GLOSSARY.md#fastp), a program that cuts adapters and low-quality ends. Trimming writes a new bundle. Before mapping, compare **Reads** to see how many whole records you retained and **Bases** to see how much sequence you retained. Check **Mean Length**, **Mean Q (error rate)**, **Q20**, and **Q30** to see how the retained reads compare.
 
-[PhiX](../../GLOSSARY.md#phix) is the small genome of a virus that infects bacteria. Illumina sells it as a control that sequencing centers often mix into a run, so a few reads can come from it. If classification points to an unwanted sequence, [Decontamination](05-decontamination.md) covers ways to remove human sequence, ribosomal RNA (the RNA in ribosomes), PhiX, or a sequence you can supply as a file. For an intentionally mixed sample, continue with classification.
+[PhiX](../../GLOSSARY.md#phix) is the small genome of a virus that infects bacteria. Illumina sells it as a control that sequencing centers often mix into a run, so a few reads can come from it. If classification points to an unwanted sequence, [Decontaminating Sequencing Reads](05-decontamination.md) covers ways to remove human sequence, ribosomal RNA (the RNA in ribosomes), PhiX, or a sequence you can supply as a file. For an intentionally mixed sample, continue with classification.
 
-## Where LGE shows the facts about your reads
+## Where to find read statistics and metadata {#where-lge-shows-the-facts-about-your-reads}
 
-Read length, platform, and library strategy, or how the DNA was prepared for sequencing, help you choose how to analyze the reads. To assemble a genome from scratch, piece the reads together without a reference. See [Know your reads before you choose a tool](../01-foundations/02-sequencing-reads.md#know-your-reads-before-you-choose-a-tool) for how those facts affect tool choices.
+Read length, platform, and library strategy help you choose how to analyze the reads. Library strategy describes how the library was prepared for sequencing. See [Know your reads before you choose a tool](../01-foundations/02-sequencing-reads.md#know-your-reads-before-you-choose-a-tool) for how those facts affect tool choices.
 
-A popup is a menu that opens when you click it. Polymerase chain reaction (PCR) makes many copies of a DNA region. Amplicon reads come from PCR copies of selected regions. Shotgun sequencing cuts DNA at random and sequences the fragments without targeting a region. The [Sequence Read Archive (SRA)](../../GLOSSARY.md#sra) is a public archive of raw sequencing reads. The [European Nucleotide Archive (ENA)](../../GLOSSARY.md#ena) is the European archive that mirrors it.
+Amplicon reads come from selected regions copied by polymerase chain reaction (PCR). Shotgun sequencing samples fragments across the material in the library. The [Sequence Read Archive (SRA)](../../GLOSSARY.md#sra) is a public archive of raw sequencing reads. The [European Nucleotide Archive (ENA)](../../GLOSSARY.md#ena) is the European archive that mirrors it.
 
 | Fact | Where LGE shows it |
 |---|---|
-| Platform | The **Platform** control on the **Import FASTQ** sheet records the instrument, such as Illumina or Oxford Nanopore. The **Read Type** popup under **Sample Metadata** in the Inspector sets assembly defaults. It offers **Auto**, **Illumina short reads**, **ONT reads**, and **PacBio HiFi/CCS**. ONT stands for Oxford Nanopore Technologies. With **Auto**, the gray line below gives the type LGE detected |
+| Platform | The **Platform** control on the **Import FASTQ** sheet records the sequencing platform, such as Illumina or Oxford Nanopore. The **Read Type** popup under **Sample Metadata** in the Inspector sets assembly defaults. It offers **Auto**, **Illumina short reads**, **ONT reads**, and **PacBio HiFi/CCS**. ONT stands for Oxford Nanopore Technologies. With **Auto**, the gray line below gives the type LGE detected |
 | Read length | The **Mean Length**, **Median Length**, and **N50** cards, plus **Min Length** and **Max Length** under **Dataset Statistics** |
 | Single, paired, or merged | The **Pairing** row under **Ingestion** in the Inspector shows how the reads are stored. See the labels below |
 | Library strategy, amplicon or shotgun | For a run from SRA or ENA, the **Strategy** row in **SRA Metadata** or **ENA Metadata** |
@@ -290,4 +292,4 @@ In this fixture, read 2 scores lower by 3.0 points of Mean Q and 5.3 points of Q
 
 ## Next
 
-Continue to [Trimming and Filtering Reads](04-trimming-and-filtering.md) to clean up reads and measure how much sequence you retain. If an unexpected GC value makes you suspect contamination, use [Running Kraken 2](../06-classification/02-running-kraken2.md) to check what organisms may be present. If you find unwanted sequence, follow [Decontamination](05-decontamination.md) for removal options. See [the order of read preparation](01-importing-fastq.md#the-order-of-read-preparation) for the rest of the workflow.
+Continue to [Trimming and Filtering Reads](04-trimming-and-filtering.md) to clean up reads and measure how much sequence you retain. If an unexpected GC value makes you suspect contamination, use [Running Kraken 2](../06-classification/02-running-kraken2.md) to check what organisms may be present. If you find unwanted sequence, follow [Decontaminating Sequencing Reads](05-decontamination.md) for removal options. See [the order of read preparation](01-importing-fastq.md#the-order-of-read-preparation) for the rest of the workflow.

@@ -25,7 +25,7 @@ shots:
     caption: "The BLAST Results drawer opens below the outline and above the action bar."
 illustrations:
   - id: contig-alignment-length
-    brief: "Draw two stacked bars of equal width on a Cream background to compare the share of each contig in one BLAST alignment. Outline each bar in Warm Grey and fill the approximate aligned share in Creamsicle, with no specific position implied. Use Deep Ink for the labels. Label the upper bar NODE_1_length_500_cov_10.0 with Length of 500 bases and Aln Length of 498 bases. Label the lower bar Hypothetical contig with Length of 5,000 bases and Aln Length of 400 bases."
+    brief: "Draw two stacked bars of equal width on a white background to compare the share of each contig in one BLAST alignment. Outline each bar in Warm Grey and fill the approximate aligned share in Creamsicle, with no specific position implied. Use Deep Ink for the labels. Label the upper bar NODE_1_length_500_cov_10.0 with Length of 500 bases and Aln Length of 498 bases. Label the lower bar Hypothetical contig with Length of 5,000 bases and Aln Length of 400 bases."
 glossary_refs: [nvd, contig, blast, e-value, percent-identity, bit-score, accession, taxon, read, fastq, bam, bundle, provenance, checksum, reads-per-billion, inspector, operations-panel, pileup, unique-reads, primary-alignment, mate, viewport, tsv, relative-abundance, fasta, csv, secondary-alignment, working-directory, sample-metadata, pipeline, mapper, command-line-flag, reference-bundle, k-mer, taxonomic-rank]
 features_refs: [import.nvd]
 fixtures_refs: [nvd-demo]
@@ -35,7 +35,7 @@ lead_approved: true
 
 ## What it is
 
-[Novel Virus Diagnostics](../../GLOSSARY.md#nvd) (NVD) is a [pipeline](../../GLOSSARY.md#pipeline), a series of programs that pass results from one to the next. It was built for wastewater viral surveillance, which uses sequences from sewage to track viruses in a community. Lungfish Genome Explorer (LGE) imports the files from a finished NVD run.
+[Novel Virus Diagnostics](../../GLOSSARY.md#nvd) (NVD) is a [pipeline](../../GLOSSARY.md#pipeline), a series of programs that pass results from one to the next. It was built for wastewater viral surveillance, which uses sequences from sewage to track viruses in a community. Lungfish Genome Explorer (LGE) displays imported results from a completed NVD run in an expandable contig table with a detail pane.
 
 A [read](../../GLOSSARY.md#read) is a sequence reported by a sequencing instrument. Illumina makes sequencing instruments. A read classifier looks for the organism that each read came from. NVD assembles overlapping reads into [contigs](../../GLOSSARY.md#contig), longer stretches of sequence. It searches each contig for similar sequences using [BLAST](../../GLOSSARY.md#blast), a program from the National Center for Biotechnology Information (NCBI).
 
@@ -100,7 +100,7 @@ NCBI Taxonomy is NCBI's catalog of named groups of organisms. It is an optional 
 
 2. To open the NVD viewport, click the result row once. LGE saves the result as `nvd-<experiment>` in the project's `Analyses` folder. The sidebar is the list along the side of the window. When the import finishes, the **Analyses** group at the top of the sidebar shows the result, `nvd-100` for the demo, with its date underneath.
 
-### Walk the NVD viewport
+### The NVD result view {#walk-the-nvd-viewport}
 
 Four summary cards repeat the preview counts under **Experiment**, **Samples**, **Contigs**, and **Hits**. The outline is a table whose rows expand to show more rows. Each contig row shows its best BLAST match. The detail pane shows information about the selected row.
 
@@ -144,7 +144,7 @@ Three controls above the outline change what you see. For `lungfish-cli nvd expo
 
 ## Reading the results
 
-The outline has fourteen columns, six of which also appear as detail badges. NVD's taxonomy adjustment is the pipeline's own step that sets the organism name shown in **Classification**.
+The contig outline has fourteen columns. The detail pane repeats six of those fields as badges. NVD's taxonomy adjustment is the pipeline's own step that sets the organism name shown in **Classification**.
 
 | Column | What it holds |
 |---|---|
@@ -207,7 +207,7 @@ The NVD action bar has **Verify with BLAST…**, **Export**, **Extract Reads…*
 
 **Export** becomes available once the result opens and at least one sample is checked. If you clear every sample, its tooltip reads "Pick a sample to export." **Extract Reads…** needs BAM files and saves each read behind the selected rows once in a new [FASTQ](../../GLOSSARY.md#fastq) [bundle](../../GLOSSARY.md#bundle). FASTQ stores reads with their quality scores, and a bundle groups related files. Follow the steps for [the Extract Reads dialog](02-running-kraken2.md#the-extract-reads-dialog) to use it.
 
-The information button opens **NVD Pipeline Info**, which lists the experiment, import date, format version, counts, source directory, and BLAST database version if recorded. To attach metadata, use the [Inspector](../../GLOSSARY.md#inspector), the pane at the right of the window. Under **Samples & Metadata**, click **Import Metadata…** while the result has no metadata.
+The information button opens **NVD Pipeline Info**, which shows **Experiment**, **Import Date**, **Format Version**, **Samples**, **Contigs**, **Hits**, and **Source Directory**. **BLAST DB Version** and **Snakemake Run ID** appear when recorded. To attach metadata, use the [Inspector](../../GLOSSARY.md#inspector), the pane at the right of the window. Under **Samples & Metadata**, click **Import Metadata…** while the result has no metadata.
 
 Right-click a contig row for **Extract Reads…** and the sequence commands below. The sequence commands require the sample's contig FASTA file.
 

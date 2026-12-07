@@ -47,7 +47,7 @@ Designing such an assay means choosing two [primers](../../GLOSSARY.md#primer) a
 
 <!-- ILLUSTRATION: probe-geometry -->
 
-Lungfish Genome Explorer (LGE) designs these assays two ways. Primer3 has two qPCR presets, one for an [intercalating dye](../../GLOSSARY.md#intercalating-dye) and one for a [hydrolysis probe](../../GLOSSARY.md#hydrolysis-probe), and designs on a single template. varVAMP has a qPCR mode that designs primers and a probe together from a [consensus sequence](../../GLOSSARY.md#consensus-sequence) of an [alignment](../../GLOSSARY.md#msa), related sequences lined up so that matching positions share a column, so one assay can cover several related sequences. Neither is a dPCR optimizer, because a dPCR assay uses the same primers and probe, and the varVAMP dialog says so.
+In Lungfish Genome Explorer (LGE), the menu items for this chapter are **Primer3…** and **varVAMP…** under **Tools > PCR Primer Design**. Primer3 has two qPCR presets, one for an [intercalating dye](../../GLOSSARY.md#intercalating-dye) and one for a [hydrolysis probe](../../GLOSSARY.md#hydrolysis-probe), and designs on a single template. varVAMP has a qPCR mode that designs primers and a probe together from a [consensus sequence](../../GLOSSARY.md#consensus-sequence) of an [alignment](../../GLOSSARY.md#msa), related sequences lined up so that matching positions share a column, so one assay can cover several related sequences. Neither is a dPCR optimizer, because a dPCR assay uses the same primers and probe, and the varVAMP dialog says so.
 
 This chapter designs a detection assay, tests it against the sequences it must not detect, and finds that it detects the whole gene family. Then it finds the columns that do separate the target, and designs an assay around one of them.
 
@@ -87,7 +87,7 @@ None of the three produces a lineage-specific assay by itself, because all three
 
 ## Before you start
 
-Open the Primer Design demo project, as [Demo projects](../01-foundations/06-the-lungfish-project.md#demo-projects) explains. This chapter uses two of its three [reference bundles](../../GLOSSARY.md#reference-bundle), the folders in which LGE keeps sequences. `mamu-a1-001-lineage` holds the four *Mamu-A1\*001* alleles the assay must detect, and `mamu-class-i-exclusion` holds the eighteen sequences it must not detect. The same records are in the [mhc-primer-design fixture folder](https://github.com/dhoconno/lungfish-genome-explorer/tree/v2026.9.53/docs/user-manual/fixtures/mhc-primer-design), whose notes file lists every accession, allele and length.
+Open the Primer Design demo project, as [Demo projects](../01-foundations/06-the-lungfish-project.md#demo-projects) explains. Under `Reference Sequences`, the demo already includes three [reference bundles](../../GLOSSARY.md#reference-bundle), the folders LGE uses to store sequences. This chapter uses two of those bundles. `mamu-a1-001-lineage` holds the four *Mamu-A1\*001* alleles the assay must detect, and `mamu-class-i-exclusion` holds the eighteen sequences it must not detect. The same records are in the [mhc-primer-design fixture folder](https://github.com/dhoconno/lungfish-genome-explorer/tree/v2026.9.53/docs/user-manual/fixtures/mhc-primer-design), whose notes file lists every accession, allele and length.
 
 Install the Multiple Sequence Alignment and PCR Primer Design [plugin packs](../../GLOSSARY.md#plugin-pack) from **Tools > Plugin Manager…**, as [Plugin Packs](../01-foundations/07-plugin-packs.md#procedure) shows.
 
@@ -179,7 +179,7 @@ The Discriminating Sites section of an alignment's Inspector, which [Find the co
 
 ## Reading the results
 
-LGE opens `Mamu-A1 001 qPCR varVAMP` when the run ends, and it also sits under `Analyses` in the sidebar, as [Open a saved analysis](05-reviewing-and-ordering-primers.md#open-a-saved-analysis) shows. A saved analysis has three views, **Overview**, **Results** and [**Binding inspection**](05-reviewing-and-ordering-primers.md#inspect-binding-against-the-alignment), chosen with the control at the top of the viewport. A varVAMP qPCR analysis reports several independent assays rather than one scheme, so read it assay by assay.
+When the run finishes, LGE opens `Mamu-A1 001 qPCR varVAMP`. The saved analysis also appears under `Analyses` in the sidebar, as [Open a saved analysis](05-reviewing-and-ordering-primers.md#open-a-saved-analysis) shows. The selector at the top of the viewer offers **Overview**, **Results**, and [**Binding inspection**](05-reviewing-and-ordering-primers.md#inspect-binding-against-the-alignment). A varVAMP qPCR analysis reports several independent assays rather than one scheme, so read it assay by assay.
 
 <!-- SHOT: qpcr-varvamp-overview -->
 

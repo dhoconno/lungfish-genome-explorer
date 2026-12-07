@@ -40,6 +40,8 @@ TaxTriage combines evidence from mapping into a [TASS score](../../GLOSSARY.md#t
 
 LGE uses TaxTriage release v3.3.8. A [pinned](../../GLOSSARY.md#pinned) release is a fixed version of the workflow code. TaxTriage fetches references from NCBI, the United States National Center for Biotechnology Information, on each run and records which it used. Each step runs in a [container](../../GLOSSARY.md#container), a package with the program and what it needs to run. [Docker Desktop](../../GLOSSARY.md#docker) runs those containers on your Mac. Nextflow comes in the [Required Setup pack](../../GLOSSARY.md#required-setup-pack), the set of tools the Welcome window offers to install the first time you open LGE. TaxTriage needs no additional [plugin pack](../../GLOSSARY.md#plugin-pack), a group of tools LGE installs on request.
 
+The saved TaxTriage result appears under **Analyses** in the project sidebar. In a batch result, the **Batch**, **Samples**, and **Organisms** summary cards appear above the organism table.
+
 ## Why you would do this
 
 Use TaxTriage to compare evidence for organism calls across samples. Two rows can have the same read count even when one has reads spread across the genome and the other has reads piled on a short stretch. A stretch that resembles the DNA of other organisms, such as a gene many species share, can collect their reads by mistake. [Coverage breadth](../../GLOSSARY.md#coverage-breadth) is the share of the reference reached by reads. Mean [depth](../../GLOSSARY.md#depth) is the average number of reads per position, including positions with no reads. Compare both measures to see whether the count comes from reads that reach much of the reference or from repeated coverage of a small part.
@@ -92,7 +94,7 @@ The message leaves **Run** available. If both files belong to one sample, click 
 
 1. Read each **Sample ID** field. It starts with the bundle's full name, with an ending such as `_1` or `_R1` kept, and the pipeline reports the sample under it. When you run several samples, leave each Sample ID as LGE filled it in. In a run of several samples, typing an ID or using a bundle name with a dot, such as `Pt.7`, triggers **TaxTriage Cannot Run These Samples**. LGE uses bundle names to match samples to results in a batch. A typed ID would break that match, and LGE drops everything after the last dot when it names samples. Rename such a bundle in the sidebar before you open the dialog.
 
-2. Leave the role picker at the right of each row on **Clinical Sample**, because both samples are patient specimens. Sample metadata is information stored about a sample. LGE sets the picker from the bundle's sample metadata and uses **Clinical Sample** when there is no recorded role. See [Editing sample metadata](../03-reads/01-importing-fastq.md#editing-sample-metadata) for how to record a role.
+2. Leave the role picker at the right of each row on **Clinical Sample**, because both samples are patient specimens. Sample metadata is information stored about a sample. LGE sets the picker from the bundle's sample metadata and uses **Clinical Sample** when there is no recorded role. See [Sample metadata for bundles, folders, and projects](../03-reads/01-importing-fastq.md#editing-sample-metadata) for how to record a role.
 
     For your own samples, choose **Negative Control** for a tube without sample DNA or **Extraction Blank** for one carried through extraction without specimen material. Either role marks the sample as a negative control. Whatever the picker shows, either role recorded in the bundle's metadata also marks it as a negative control. The other control roles are **Positive Control** and **Environmental Control**.
 
@@ -104,7 +106,7 @@ The message leaves **Run** available. If both files belong to one sample, click 
 
 Choose **Standard-16** in the **Kraken2 Database** picker, or **Standard-8** if your Mac has less than 16 GB of memory. If you see "No Kraken2 databases installed", download a database from the **Databases** tab in **Tools > Plugin Manager…** and reopen the dialog.
 
-The sequencing runs' SRA records name an Illumina NextSeq 550, an instrument that reads short pieces of DNA. Leave **Sequencing Platform** on **Illumina** for the example. A bundle that already records its platform runs on that platform whatever **Sequencing Platform** shows, so the setting matters only when a bundle records no platform TaxTriage can use, as [How LGE decides the platform](../03-reads/01-importing-fastq.md#how-lge-decides-the-platform) explains.
+The sequencing runs' SRA records name an Illumina NextSeq 550, an instrument that reads short pieces of DNA. Leave **Sequencing Platform** on **Illumina** for the example. A bundle that already records its platform runs on that platform whatever **Sequencing Platform** shows, so the setting matters only when a bundle records no platform TaxTriage can use, as [How LGE infers the sequencing platform](../03-reads/01-importing-fastq.md#how-lge-decides-the-platform) explains.
 
 Assembly joins overlapping reads into longer sequences without a reference. TaxTriage can classify and score organisms without it, so leave **Skip assembly (faster)** checked. The line under it reads "Classification and confidence scoring only. Significantly faster."
 
@@ -169,7 +171,7 @@ The numeric controls in **Advanced Settings** accept these values:
 
 **Kraken2 Database.** Sets the collection Kraken 2 compares reads against. The default is the first installed Kraken 2 database, so check that it covers the organisms you want to find. Choose **Viral** for viruses only, **Standard-8** or **Standard-16** for a broad survey on an 8 GB or 16 GB Mac, or **PlusPF** for fungi and protozoa, as [Sensitivity, precision, and the database](01-what-is-classification.md#sensitivity-precision-and-the-database) explains. On the command line this is `--db`.
 
-**Sequencing Platform.** Tells the pipeline what read lengths and errors to expect from **Illumina**, **Oxford Nanopore**, or **PacBio**. The default is **Illumina** for short reads, while **Oxford Nanopore** and **PacBio** are long-read platforms. If the bundle records no platform TaxTriage can use, choose the instrument on your sequencing run sheet, as [How LGE decides the platform](../03-reads/01-importing-fastq.md#how-lge-decides-the-platform) describes. On the command line this is `--platform`.
+**Sequencing Platform.** Tells the pipeline what read lengths and errors to expect from **Illumina**, **Oxford Nanopore**, or **PacBio**. The default is **Illumina** for short reads, while **Oxford Nanopore** and **PacBio** are long-read platforms. If the bundle records no platform TaxTriage can use, choose the instrument on your sequencing run sheet, as [How LGE infers the sequencing platform](../03-reads/01-importing-fastq.md#how-lge-decides-the-platform) describes. On the command line this is `--platform`.
 
 **Skip assembly (faster).** Skips de novo assembly, which joins overlapping reads without using a reference. The default is on because classification and scoring can run without assembly. Turn it off if you need assembled sequences and can allow hours more. On the command line this is `--no-skip-assembly`.
 
@@ -189,17 +191,17 @@ The numeric controls in **Advanced Settings** accept these values:
 
 ## Reading the results
 
-Use the summary cards to see what is in view and the organism table and alignment pane to assess each call. The default **Detail | List** layout puts the pane beside the table. The Inspector's **Panel Layout** also offers **List | Detail** and **List Over Detail**, with the pane below the table in the latter. See [Comparing the result views](01-what-is-classification.md#comparing-the-result-views) for both layouts.
+A saved TaxTriage result opens with summary cards above the organism table and alignment pane. The default **Detail | List** layout shows the pane to the left of the table. Under **Panel Layout** on the Inspector’s **Summary** tab, **List | Detail** puts the table on the left, and **List Over Detail** puts the table above the pane. [Where results open and what they display](01-what-is-classification.md#comparing-the-result-views) describes the shared layout choices.
 
 In this example the cards show **Batch** TaxTriage, **Samples** 2, and **Organisms** 193. **Organisms** counts rows, including one per sample for organisms found in both. A note above the table can tell you when a control did not run, as [Recognizing the pathogen](#recognizing-the-pathogen) explains. The figures here come from one run. A rerun can give slightly different numbers, such as 1,480,825 aligned reads for HSV-1 where this run gave 1,481,003.
 
 LGE uses a small database behind the viewport to display the results. To rebuild it from the command line, run `lungfish-cli build-db taxtriage` with the result folder and `--force`.
 
-### Choosing which samples to show
+### Viewing individual samples and the batch {#choosing-which-samples-to-show}
 
 The table starts with every row of both samples, SRR12486983 first. The table is wider than the pane, so **Coverage Breadth**, **Coverage Depth**, and **Abundance** sit to the right of **Confidence**, and you scroll sideways to reach them.
 
-Above the table, **All Samples** comes first, then one button per sample. For batches of more than six samples, use the pop-up menu. Click SRR12486983 to read that sample alone, which leaves 130 rows. SRR12486989 alone has 63. **View > Next Sample** (Cmd-right bracket) and **View > Previous Sample** (Cmd-left bracket) step from one sample to the next.
+The row above the table starts with **All Samples**, followed by buttons labeled with the sample IDs. For batches of more than six samples, use the pop-up menu. Click SRR12486983 to read that sample alone, which leaves 130 rows. SRR12486989 alone has 63. **View > Next Sample** (Cmd-right bracket) and **View > Previous Sample** (Cmd-left bracket) step from one sample to the next.
 
 **Top hits** caps each rank of the starting list, and organisms Kraken 2 found on TaxTriage's pathogen list join it, so the result can have many more rows than the **Top hits** number. For SRR12486983 the pipeline downloaded 983 reference sequences, and the sample has 130 rows. One genome can span several sequences, such as chromosomes and plasmids.
 
@@ -209,7 +211,7 @@ The **Filter organisms…** field at the right end of the row of sample buttons 
 
 <!-- SHOT: taxtriage-batch-overview -->
 
-To compare an organism across samples, click **All Samples** or choose **View > All Samples**. The overview grid puts each organism on one row across the batch. Its first columns give the number of samples the organism appears in, its mean TASS score, and the range of its read counts, and one column per sample follows. A control above the grid switches the sample columns between **TASS Score**, **Total Reads**, **Unique Reads**, and **Coverage**, and a double-click on a value opens that sample's list with the organism selected. Click **All Samples** again to return to the list.
+To compare an organism across samples, click **All Samples** or choose **View > All Samples**. The overview grid puts each organism on one row across the batch. After **Organism**, the grid shows **# Samples**, **Mean TASS**, and **Reads (min-max)**, followed by one column per sample. A control above the grid switches the sample columns between **TASS Score**, **Total Reads**, **Unique Reads**, and **Coverage**, and a double-click on a value opens that sample's list with the organism selected. Click **All Samples** again to return to the list.
 
 ### The organism table
 
@@ -311,7 +313,7 @@ To see where reads land along a reference, select an organism row. The alignment
 
 <!-- SHOT: taxtriage-result-table -->
 
-The pane works out its own covered share and mean depth from the alignment file, so its figures can differ a little from the table's. The HSV-1 pile, 733.3 deep on average, runs deeper than 500, the most reads the pane draws over one position by default, so the pane draws a subset of its reads, as [The read stack and the sample banner](../04-alignments/02-reading-an-alignment.md#the-read-stack-and-the-sample-banner) explains, while the table's figures come from TaxTriage's report.
+The pane works out its own covered share and mean depth from the alignment file, so its figures can differ a little from the table's. The HSV-1 pile, 733.3 deep on average, runs deeper than 500, the most reads the pane draws over one position by default, so the pane draws a subset of its reads, as [Displayed reads and the sampling banner](../04-alignments/02-reading-an-alignment.md#the-read-stack-and-the-sample-banner) explains, while the table's figures come from TaxTriage's report.
 
 LGE reads each sample's reads from that sample's own alignment file in the result's `minimap2` folder, named `<sample>.bam` or `<sample>.<sample>.dwnld.references.bam`. If neither file is present, LGE loads the file whose name fits. If the action bar and the Inspector's `BAM note:` warn it may belong to another sample, confirm its identity before using the alignment.
 

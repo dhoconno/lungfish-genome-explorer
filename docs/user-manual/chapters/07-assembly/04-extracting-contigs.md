@@ -29,11 +29,11 @@ lead_approved: false
 
 ## What it is
 
-A [contig](../../GLOSSARY.md#contig) is one continuous stretch of sequence an assembler rebuilt from overlapping reads. An assembler writes every contig it could build. On a clean sample one is the contig you want and the rest are short fragments it could not extend. On the HG002 mitochondrial reads, HG002 being a human reference sample, the assembler MEGAHIT produced three contigs. One is 16,711 bases and holds the [mitochondrial genome](../../GLOSSARY.md#mitochondrial-genome) end to end, and the other two are 362 and 332 bases.
+A [contig](../../GLOSSARY.md#contig) is a continuous stretch of assembled sequence with no gaps. In the recorded example, MEGAHIT produced three contigs from the HG002 human mitochondrial reads. The 16,711-base contig spans the [mitochondrial genome](../../GLOSSARY.md#mitochondrial-genome) end to end. The other two are 362 and 332 bases long.
 
 The same clicks work on any assembly, such as a bacterial isolate with a chromosome contig and two small ones. A small contig may be a real plasmid, a small circular DNA molecule some bacteria carry beside their chromosome, so [BLAST](../../GLOSSARY.md#blast) it, as the Procedure shows, since BLAST searches a sequence against NCBI's collection of known sequences. After mapping, a plasmid's [depth](../../GLOSSARY.md#depth), the number of reads covering one position, often differs from the chromosome's, and a name such as SKESA's `[topology=circular]` marks a circle.
 
-Extraction picks contigs from an assembly and makes a new [reference bundle](../../GLOSSARY.md#reference-bundle) holding copies of just those contigs. A [bundle](../../GLOSSARY.md#bundle) is a folder Lungfish Genome Explorer (LGE) treats as one item, as [What bundle means](../01-foundations/06-the-lungfish-project.md#what-bundle-means) explains, and a reference bundle carries the extension `.lungfishref`. Extraction writes a [FASTA](../../GLOSSARY.md#fasta) file of the selected contigs, a [FASTA index](../../GLOSSARY.md#fai) beside it so tools can jump to any position, and a record of where the sequence came from, as [The reference bundle](../appendices/file-formats.md#the-reference-bundle) lists.
+Extraction makes a new [reference bundle](../../GLOSSARY.md#reference-bundle) with copies of the selected contigs. A [bundle](../../GLOSSARY.md#bundle) is a folder Lungfish Genome Explorer (LGE) treats as one item, as [What bundle means](../01-foundations/06-the-lungfish-project.md#what-bundle-means) explains, and a reference bundle carries the extension `.lungfishref`. The bundle contains the selected contigs as named sequences in a [FASTA](../../GLOSSARY.md#fasta) file. It also contains a [FASTA index](../../GLOSSARY.md#fai) that lets tools look up a region by coordinate, and a record of where the sequences came from. See [The reference bundle](../appendices/file-formats.md#the-reference-bundle) for the files it contains.
 
 ## Why you would do this
 
@@ -41,7 +41,7 @@ The clearest case is using your own assembly as a reference. You want to map rea
 
 Know what to expect before you map. The reads that built a contig agree with it almost everywhere, so mapping them back and calling variants should give few or no calls, and an empty variant track is success. A cluster of calls marks a stretch the assembler got wrong. Optional reading. A contig holds only the majority base, so a mixture such as mitochondrial heteroplasmy is hidden in it.
 
-The second case is looking at a contig as a sequence. The assembly viewport, the screen that opens when you click an assembly under `Analyses/`, lists contigs but does not open one in the sequence viewport, where you can move along a sequence by coordinate or search it. A reference bundle made from the contig opens there.
+An assembly under `Analyses/` opens in the assembly viewport with a contig list. A reference bundle made from a contig opens in the sequence viewport, where you can move by coordinate or search the sequence.
 
 Extraction never changes the source assembly. You can extract from it again as often as you like.
 
@@ -49,7 +49,7 @@ Extraction never changes the source assembly. You can extract from it again as o
 
 You need a project open, as [The Lungfish Genome Explorer Project](../01-foundations/06-the-lungfish-project.md#procedure) shows.
 
-These steps start from a finished assembly, so with one of your own, such as a bacterial isolate's, skip to the Procedure. To follow along, open the Long Reads and Assembly demo project with **Help > Demo Projects…**, as [Demo projects](../01-foundations/06-the-lungfish-project.md#demo-projects) explains. It already holds the `HG002.chrM` bundle, and the last paragraph of this section says how to assemble it.
+These steps start from a finished assembly, so with one of your own, such as a bacterial isolate's, skip to the Procedure. To follow along, open the Long Reads and Assembly demo project with **Help > Demo Projects…**, as [Demo projects](../01-foundations/06-the-lungfish-project.md#demo-projects) explains. The demo already has the paired `HG002.chrM` read bundle under `Imports`. There is no finished assembly in the demo. The last paragraph of this section shows which assembly to run. If you want to import the reads yourself, use the fixture files below.
 
 This chapter uses the human-mito fixture. Download `HG002.chrM_R1.fastq.gz` and `HG002.chrM_R2.fastq.gz` from [the human-mito fixture folder](https://github.com/dhoconno/lungfish-genome-explorer/tree/v2026.9.53/docs/user-manual/fixtures/human-mito), as [Practice data for this manual](../01-foundations/06-the-lungfish-project.md#practice-data-for-this-manual) explains.
 
@@ -98,13 +98,13 @@ Each action first checks that the contigs file is still the one the viewport ope
 
 ## Reading the results
 
-A successful extraction is quiet. The `Create Reference Bundle` row finishes and the bundle appears under `Reference Sequences/`, as [Where results land](../01-foundations/06-the-lungfish-project.md#where-results-land) lists. If a name is already taken, LGE adds a space and a counter, so a second `k141_1` shows as `k141_1 2`.
+When the `Create Reference Bundle` row in the Operations Panel completes, the bundle appears under `Reference Sequences/`. [Where results land](../01-foundations/06-the-lungfish-project.md#where-results-land) shows where that folder sits in the project. If a name is already taken, LGE adds a space and a counter, so a second `k141_1` shows as `k141_1 2`.
 
 <!-- SHOT: derived-bundle-in-sidebar -->
 
-Open the new bundle and check that it holds the sequences you meant to pick, at the lengths the contig table showed. Extracting the long MEGAHIT contig gives one sequence of 16,711 bases at 44.3% [GC](../../GLOSSARY.md#gc-content), the share of bases that are G or C, against 44.6% for all three contigs together. The SPAdes contig gives 16,697 bases at 44.4% GC. Extracting the MEGAHIT contig with the 362-base fragment gives two sequences totaling 17,073 bases. A length that does not match means you selected a different row.
+Open the new bundle and check that it holds the sequences you meant to pick, at the lengths the contig table showed. In the recorded HG002 example, the longest MEGAHIT contig gives a bundle with one sequence of 16,711 bases and 44.3% [GC](../../GLOSSARY.md#gc-content), the share of bases that are G or C. Across all three MEGAHIT contigs, GC is 44.6%. The SPAdes contig gives one sequence of 16,697 bases at 44.4% GC. The bundle with the longest MEGAHIT contig and the 362-base fragment has two sequences totaling 17,073 bases. A length that does not match means you selected a different row.
 
-Select the bundle and open the [Inspector](../../GLOSSARY.md#inspector), the pane on the right of the window, with **View > Show Inspector** (Cmd-Opt-I) if it is hidden. It shows a **Derived Subset** block with **Assembler**, **Source Assembly**, **Selected Contigs**, **Contigs**, **Total Length**, and **GC Content** rows. The window may hand the extraction only the contigs file, and then **Assembler** reads `Unknown`, which is not an error. The command below, given the run folder, records `MEGAHIT 1.2.9`.
+Select the bundle and open the [Inspector](../../GLOSSARY.md#inspector), the pane on the right of the window, with **View > Show Inspector** (Cmd-Opt-I) if it is hidden. Under **Derived Subset**, the Inspector lists **Assembler**, **Source Assembly**, **Selected Contigs**, **Contigs**, **Total Length**, and **GC Content**. If the app passes only the contigs file to extraction, **Assembler** reads `Unknown`. The command below, given the run folder, records `MEGAHIT 1.2.9`.
 
 Renaming the derived bundle is safe. Right-click it in the sidebar and choose **Rename…**. Moving, renaming, or copying the source assembly is safe too, since the bundle holds its own copy of the sequence, and extracting again from the new location makes a new bundle whose record names the new place, while the old bundle keeps its old record.
 
@@ -114,7 +114,7 @@ If extraction fails, LGE shows an alert headed "Reference Bundle Creation Failed
 
 Apply the length, GC, and count checks in [What good looks like](01-when-to-assemble.md#what-good-looks-like) of When to Assemble to the extracted bundle. Two points are particular to extraction.
 
-The extracted contig is as long as the assembler made it, overlap and all. The human mitochondrial genome is 16,569 bases in NCBI record `NC_012920.1`, the MEGAHIT contig is 16,711, and the SPAdes contig 16,697. The extra 142 or 128 bases are the join of a circular genome written twice, as [Circular genomes, trimmed, overlapped, or walked twice](01-when-to-assemble.md#circular-genomes-trimmed-overlapped-or-walked-twice) explains, and extraction copies them along. About twice the expected length is a doubled contig, which [From a doubled contig to a reference](03-running-flye-or-hifiasm.md#from-a-doubled-contig-to-a-reference) fixes. For a bacterial chromosome, compare its length with your species' genome size.
+Extraction preserves the assembler's sequence and its length. The human mitochondrial reference, NCBI record `NC_012920.1`, is 16,569 bases. The recorded MEGAHIT contig is 16,711 bases, 142 longer than the reference. The saved SPAdes contig is 16,697 bases, which is 128 bases longer than the reference. The exact overlap between its two ends is 127 bases. [Circular genomes, trimmed, overlapped, or walked twice](01-when-to-assemble.md#circular-genomes-trimmed-overlapped-or-walked-twice) describes how circular genomes can acquire an overlap when written as a line. About twice the expected length is a doubled contig, which [From a doubled contig to a reference](03-running-flye-or-hifiasm.md#from-a-doubled-contig-to-a-reference) fixes. For a bacterial chromosome, compare its length with your species' genome size.
 
 Check the contig's share of the assembly, its length as a percentage of all assembled bases. The long MEGAHIT contig is 96.01% of its assembly, with the fragments at 2.08% and 1.91%, and the SPAdes contig is 100%. Add up all the contig lengths and compare the total with the genome size you expect. A total near it, split over contigs of similar share, means one genome that broke into pieces, and a total well above it means more than one organism. A bacterium with plasmids should give one long contig with most of the bases and a few short ones with small shares. That is a good assembly.
 

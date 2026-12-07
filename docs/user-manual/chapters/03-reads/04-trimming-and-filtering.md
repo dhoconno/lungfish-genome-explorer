@@ -28,17 +28,17 @@ lead_approved: false
 
 ## What it is
 
-Trimming means cutting bases off the ends of reads. Filtering means throwing whole reads away. Both remove sequence that came from the laboratory rather than from the organism, and both happen before you [map](../../GLOSSARY.md#mapping) the reads, meaning before you match each read to the spot in a reference genome it came from.
+Trimming shortens a read by removing bases from one or both ends. Filtering keeps or removes whole reads. In the human example in this chapter, both operations run before you [map](../../GLOSSARY.md#mapping) the reads. Mapping places reads along a reference sequence.
 
-Reads arrive carrying four kinds of unwanted sequence. The first is low-quality bases. The [base caller](../../GLOSSARY.md#basecaller), the instrument software that turns raw signal into letters, writes a [Phred score](../../GLOSSARY.md#phred-score) beside every base, a number saying how likely that letter is wrong, as [Quality Control for Reads](03-quality-control.md#q20-and-q30) explains. On Illumina reads the scores fall toward the end of the read.
+We’ll look at four problems that show up in reads. The first is low-quality base calls. A [base caller](../../GLOSSARY.md#basecaller) uses the instrument’s signal to work out which base to report. It assigns a [Phred score](../../GLOSSARY.md#phred-score) to each call. A lower score means a higher estimated chance of error. Illumina scores can fall toward the end of a read, as [Quality Control for Reads](03-quality-control.md#q20-and-q30) explains.
 
-The second is adapter. [Library preparation](../../GLOSSARY.md#library-prep), the bench steps that turn extracted DNA into machine-ready fragments, attaches a short synthetic [adapter](../../GLOSSARY.md#adapter) to each end of every fragment. When a fragment is shorter than the [read length](../../GLOSSARY.md#read-length), the instrument reads past the end of the fragment and into the adapter, so adapter letters land in your data.
+The second is adapter sequence. [Library preparation](../../GLOSSARY.md#library-prep), the bench steps that turn extracted DNA into machine-ready fragments, attaches a short synthetic [adapter](../../GLOSSARY.md#adapter) to each end of every fragment. When a fragment is shorter than the [read length](../../GLOSSARY.md#read-length), the instrument reads past the end of the fragment and into the adapter, so adapter letters land in your data.
 
 The third is [primer](../../GLOSSARY.md#primer) sequence, the short synthetic DNA that started each PCR product, which appears only in libraries built by PCR. The fourth is reads too short to place on a genome with confidence.
 
-Lungfish Genome Explorer (LGE) gives each problem its own operation. Eight operations sit under **Tools > Trimming & Filtering**, and this chapter covers the first six. They are fastp Adapter & Quality Trim, Quality Trim, Adapter Removal, Primer Trimming, Trim Fixed Bases, and Filter by Read Length. The last two, Remove Low-Complexity Reads and Remove Duplicate Reads, drop whole reads rather than trimming them, so [Decontamination](05-decontamination.md) covers them. Neither belongs in a standard clean-up before mapping. Low-complexity reads are those made almost entirely of one repeated unit, and removing them is optional. Duplicates are better marked after mapping when you will map the reads, and an amplicon run keeps them on purpose, as [Decontamination](05-decontamination.md#duplicates-before-or-after-mapping) explains. Remove host or contaminant reads only when the sample carries reads you must not analyze or share, such as a patient's own genome in a sample from another organism.
+Lungfish Genome Explorer (LGE) gives each problem its own operation. Eight operations sit under **Tools > Trimming & Filtering**, and this chapter covers the first six. They are fastp Adapter & Quality Trim, Quality Trim, Adapter Removal, Primer Trimming, Trim Fixed Bases, and Filter by Read Length. The last two, Remove Low-Complexity Reads and Remove Duplicate Reads, drop whole reads rather than trimming them, so [Decontaminating Sequencing Reads](05-decontamination.md) covers them. Neither belongs in a standard clean-up before mapping. Low-complexity reads are those made almost entirely of one repeated unit, and removing them is optional. Duplicates are better marked after mapping when you will map the reads, and an amplicon run keeps them on purpose, as [Decontaminating Sequencing Reads](05-decontamination.md#duplicates-before-or-after-mapping) explains. Remove host or contaminant reads only when the sample carries reads you must not analyze or share, such as a patient's own genome in a sample from another organism.
 
-Each operation reads a [FASTQ](../../GLOSSARY.md#fastq) bundle and writes a new one. The input is never changed, so a trim you regret costs disk space and nothing else. Four programs do the work behind the six operations, which is why the settings change from one pane to the next.
+Each operation reads a [FASTQ](../../GLOSSARY.md#fastq) bundle and writes its result to a separate bundle. Four programs run the six operations, and each program has its own controls.
 
 | Program | Menu items it runs behind |
 |---|---|
@@ -51,11 +51,13 @@ Trim only what quality control showed you was there, then measure what the trim 
 
 ## Why you would do this
 
-A read that ends in adapter may fail to map, or may map to the wrong place because the adapter happens to resemble some stretch of the genome. A low-quality tail produces false variant calls, because a [variant caller](../../GLOSSARY.md#variant-caller), the program that lists where a sample differs from the reference, counts a miscalled base as evidence just as readily as a real one. An untrimmed primer hides real variation, because primer sequence is synthetic and matches the reference whatever the sample carries at those positions.
+A read that ends in adapter may fail to map, or may map to the wrong place because the adapter happens to resemble some stretch of the genome. A [variant caller](../../GLOSSARY.md#variant-caller) uses reads to infer where a sample differs from the reference. Sequencing errors can contribute to false variant calls. The bases from a retained primer reflect the synthetic primer sequence.
 
 Length filtering solves a different problem. Trimming shortens reads, and a very short read can match many places on a large genome equally well. Dropping those reads before mapping is cheaper than untangling ambiguous alignments afterwards.
 
-This chapter works on a half-million-base slice of chromosome 20 from HG002, a human genome from the Genome in a Bottle project whose true sequence is already known. The reads are already good, which is deliberate. You need to know what a trim costs on clean data before you can recognize one that has gone wrong on bad data.
+You can read the examples below without opening LGE or downloading the data. The examples use reads from HG002, a human reference sample. The reads come from a region of chromosome 20 about half a million bases long. The <a href="https://www.nist.gov/programs-projects/genome-bottle" target="_blank" rel="noopener noreferrer">Genome in a Bottle</a> project provides benchmark variant calls for HG002 in defined regions. The practice reads scored well in the quality check, and the examples show how the read and base counts change.
+
+The read count tells you how many records are in the output. The base count adds up their lengths. Mean read length divides the base count by the read count. LGE displays these same measures for an existing human result and a separate, already-open SARS-CoV-2 result.
 
 ## Choosing a tool
 
@@ -78,7 +80,7 @@ For human or macaque whole-genome data headed for germline variant calling, a de
 
 ### Primers
 
-**bbduk**, the Literal Sequence choice, breaks the one primer you type into short words, finds the primer at the start of each read, and cuts it off with every base before it. A second bbduk pass then removes the copy of a primer that a read runs into at its 3' end, which happens when the fragment is shorter than the read. It cuts a pair where its two mates overlap, so each mate ends where its partner's primer began, and it cuts a single read where the primer's reverse complement ends within the read's last bases. A read that either pass leaves shorter than 10 bases, such as a [primer dimer](../../GLOSSARY.md#primer-dimer), two primers joined with no sample DNA between them, is dropped together with its mate. When the primers of a [tiled scheme](../../GLOSSARY.md#tiling), overlapping amplicons that together cover the target, are given as a file on the command line, the second pass can also cut real bases from a single read whose last bases happen to hold the reverse complement of another amplicon's primer. Pairs escape this. Because it matches by sequence, a primer can slip through, as [When a trim goes wrong](#when-a-trim-goes-wrong) explains.
+**bbduk**, the Literal Sequence choice, breaks the one primer you type into short words, finds the primer at the start of each read, and cuts it off with every base before it. A second bbduk pass then removes the copy of a primer that a read runs into at its 3' end, which happens when the fragment is shorter than the read. It cuts a pair where its two mates overlap, so each mate ends where its partner's primer began, and it cuts a single read where the primer's reverse complement ends within the read's last bases. A read that either pass leaves shorter than 10 bases, such as a [primer dimer](../../GLOSSARY.md#primer-dimer), two primers joined with no sample DNA between them, is dropped together with its mate. When the primers of a [tiled scheme](../../GLOSSARY.md#tiling), overlapping amplicons that together cover the target, are given as a file on the command line, the second pass can also cut real bases from a single read whose last bases happen to hold the reverse complement of another amplicon's primer. Pairs escape this. Because it matches by sequence, a primer can slip through, as [Troubleshooting trimming results](#when-a-trim-goes-wrong) explains.
 
 **Cutadapt**, the Reference FASTA choice, finds primers by alignment that tolerates wrong, missing, or extra bases, up to an error rate of 0.12, which is 12 percent of the matched bases, with a match of at least 12 bases. LGE runs it in linked mode, which means looking for the forward and reverse primer of one amplicon on the same read. It pairs primers by name, so the names must end in `_F` and `_R` or a variant that the [Primer Trimming settings](#primer-trimming) list, and it discards every read in which no primer pair was found. Because a read must hold both primers of an amplicon to stay, this choice suits reads that span a whole amplicon, such as full-length Nanopore amplicon reads. Short reads of a longer amplicon rarely reach both primers, so most of them are dropped.
 
@@ -108,7 +110,7 @@ A fastp trim of read pairs writes work files beside its output, and they need fr
 
 ## Procedure
 
-This chapter's example runs the combined fastp pass on the imported bundle, then filters the result by length. The dialog follows the layout [Operation dialogs](../01-foundations/06-the-lungfish-project.md#operation-dialogs) describes, and one window, titled FASTQ/FASTA Operations, serves all six operations. The readiness line at the foot of the window, beside **Run**, says what the run still needs before it can start. [What good looks like](#what-good-looks-like) says what to expect from your own reads.
+Start with the imported HG002 shotgun reads. First trim them with fastp, then filter the trimmed reads by length. Each step writes its own bundle. The dialog follows the layout [Operation dialogs](../01-foundations/06-the-lungfish-project.md#operation-dialogs) describes, and one window, titled FASTQ/FASTA Operations, serves all six operations. The readiness line at the foot of the window, beside **Run**, says what the run still needs before it can start. [What good looks like](#what-good-looks-like) says what to expect from your own reads.
 
 For paired Illumina reads, run the operations in this order, each on the bundle the one before wrote. The length filter goes last because every other operation can shorten reads and so change which reads fall below your minimum.
 
@@ -118,11 +120,11 @@ For paired Illumina reads, run the operations in this order, each on the bundle 
 | 2 | Primer Trimming | Primers, only if your library was built with them |
 | 3 | Filter by Read Length | Reads left too short |
 
-For an amplicon library you will call variants from, skip step 2, map first, and trim the primers with iVar, as [Primer Trimming an Alignment](../04-alignments/03-primer-trimming.md) teaches. [The length filter](#the-length-filter) ends with how to carry the cleaned bundle into the mapping dialog.
+For an amplicon library you will call variants from, skip step 2, map first, and trim the primers with iVar, as [Primer Trimming an Alignment](../04-alignments/03-primer-trimming.md) teaches. [Filter the trimmed HG002 reads by length](#the-length-filter) ends with how to carry the cleaned bundle into the mapping dialog.
 
-### The combined adapter and quality trim
+### Trim the HG002 reads with fastp {#the-combined-adapter-and-quality-trim}
 
-1. Click the `HG002.chr20.10.0-10.5Mb` bundle in the sidebar. This one bundle holds both mates, so you never select the R1 and R2 files separately.
+1. In the sidebar, open `Imports/` and select `HG002.chr20.10.0-10.5Mb`. That bundle holds both mates from the imported R1 and R2 files.
 
 2. Choose **Tools > Trimming & Filtering > fastp Adapter & Quality Trim…**.
 
@@ -134,11 +136,11 @@ For an amplicon library you will call variants from, skip step 2, map first, and
 
 5. Click **Run**.
 
-Watch the run in the [Operations Panel](../01-foundations/06-the-lungfish-project.md#the-operations-panel), which opens with **Operations > Show Operations Panel** (Cmd-Shift-P). The result lands as a new bundle straight in `Analyses/`, a group in the sidebar, as [Where results land](../01-foundations/06-the-lungfish-project.md#where-results-land) describes. This run writes a bundle named `HG002.chr20.10.0-10.5Mb-fastpTrim`, the input's name with the operation added.
+Watch the run in the [Operations Panel](../01-foundations/06-the-lungfish-project.md#the-operations-panel), which opens with **Operations > Show Operations Panel** (Cmd-Shift-P). When the run finishes, open `Analyses/` in the sidebar and look for `HG002.chr20.10.0-10.5Mb-fastpTrim`. LGE adds `-fastpTrim` to the input bundle’s name. [Where results land](../01-foundations/06-the-lungfish-project.md#where-results-land) describes where LGE puts new bundles.
 
-### The length filter
+### Filter the trimmed HG002 reads by length {#the-length-filter}
 
-1. Click the new `HG002.chr20.10.0-10.5Mb-fastpTrim` bundle under `Analyses/` in the sidebar. The original bundle stays under `Imports/`.
+1. Under `Analyses/`, select the trimmed bundle, `HG002.chr20.10.0-10.5Mb-fastpTrim`. The original reads are under `Imports/`.
 
 2. Choose **Tools > Trimming & Filtering > Filter by Read Length…**.
 
@@ -148,7 +150,7 @@ Watch the run in the [Operations Panel](../01-foundations/06-the-lungfish-projec
 
 4. Click **Run**.
 
-The result, `HG002.chr20.10.0-10.5Mb-fastpTrim-lengthFilter`, also lands under `Analyses/`. On data that needed trimming, this is the bundle you would hand to a mapper. To do that, click it under `Analyses/` in the sidebar and choose **Tools > Mapping > minimap2…**, as [Mapping Reads to a Reference](../04-alignments/01-mapping-reads-to-a-reference.md#map-the-hg002-reads-with-minimap2) does for the imported bundle. The mapping dialog works on the bundle you selected, and the one bundle holds both mates. This manual maps the untrimmed `HG002.chr20.10.0-10.5Mb` bundle instead, because these reads are clean, so treat the two bundles you made here as practice.
+Look under `Analyses/` for `HG002.chr20.10.0-10.5Mb-fastpTrim-lengthFilter`. The last part of the name, `-lengthFilter`, identifies the result of filtering the trimmed bundle. On data that needed trimming, this is the bundle you would hand to a mapper. To do that, click it under `Analyses/` in the sidebar and choose **Tools > Mapping > minimap2…**, as [Mapping Reads to a Reference](../04-alignments/01-mapping-reads-to-a-reference.md#map-the-hg002-reads-with-minimap2) does for the imported bundle. The mapping dialog works on the bundle you selected, and the one bundle holds both mates. The mapping exercise uses the original `HG002.chr20.10.0-10.5Mb` bundle under `Imports/`. Use the two results here to compare what the trim and the length filter removed.
 
 ### Trimming a fixed number of bases
 
@@ -170,9 +172,9 @@ Reference FASTA runs Cutadapt in linked mode on a FASTA file of primers, which y
 
 Both choices keep the mates of a pair together. In a bundle of pairs, a pair is kept or dropped whole, and in a bundle that mixes pairs with merged reads, the pairs are trimmed as pairs and the merged reads on their own.
 
-The HG002 reads are shotgun data with no primers in them, so this chapter has no worked primer-trimming result.
+There are no primers to remove from the HG002 shotgun reads, so this exercise has no primer-trimming result to inspect.
 
-### Quality trimming and adapter removal on their own
+### Quality Trim and Adapter Removal {#quality-trimming-and-adapter-removal-on-their-own}
 
 The combined operation does both jobs in one fastp pass and is the right first choice. **Tools > Trimming & Filtering > Quality Trim…** trims quality and leaves adapters alone, and it is the only one of the six panes with an **Extra arguments** field. **Tools > Trimming & Filtering > Adapter Removal…** removes adapters and leaves quality alone.
 
@@ -221,7 +223,7 @@ Reference FASTA pairs each forward primer with its reverse primer by name. A nam
 
 **Primer Sequence.** Holds the primer bbduk removes, written in A, C, G, and T. bbduk stops the run with an error on an IUPAC ambiguity letter such as R or S, the letters a primer order sheet uses for a position that can hold more than one base. A primer with such a position cannot go through Literal Sequence, so use primer trimming after mapping, which matches by position. It starts empty, and while it is empty the readiness line reads "Enter a literal primer sequence or switch to reference mode." Type the primer exactly as your primer order sheet gives it. On the command line this is `--literal`.
 
-**k.** Sets the length of the exact-match word bbduk uses to spot the primer. The default is 15, since four possible bases at fifteen positions give about a billion different words, so a chance match is unlikely, while the word is still short enough to fit inside most primers. Shorten it when short primers are being missed, which [When a trim goes wrong](#when-a-trim-goes-wrong) shows how to spot, and lengthen it when non-primer sequence is being trimmed. It may not be longer than the primer, and a longer value stops the run before bbduk starts, with a message that names the primer's length. On the command line this is `--kmer`, which also defaults to 15.
+**k.** Sets the length of the exact-match word bbduk uses to spot the primer. The default is 15, since four possible bases at fifteen positions give about a billion different words, so a chance match is unlikely, while the word is still short enough to fit inside most primers. Shorten it when short primers are being missed, which [Troubleshooting trimming results](#when-a-trim-goes-wrong) shows how to spot, and lengthen it when non-primer sequence is being trimmed. It may not be longer than the primer, and a longer value stops the run before bbduk starts, with a message that names the primer's length. On the command line this is `--kmer`, which also defaults to 15.
 
 **mink.** Sets the shortest word bbduk still matches when only part of a primer sits at the edge of a read, so a primer that runs off the edge is still caught. The default is 11, comfortably below k, so partial primers are found without letting very short chance matches through. Lower it toward 8 when partial primers survive at read ends. On the command line this is `--mink`.
 
@@ -255,9 +257,9 @@ Only the Quality Trim pane shows Extra arguments. The combined pane has no such 
 
 ## Reading the results
 
-Click the bundle to open the FASTQ viewport, whose summary cards [Quality Control for Reads](03-quality-control.md#reading-the-results) explains card by card. LGE computes the new bundle's summary as it writes the bundle, so the cards are filled when the bundle appears. Three cards matter here. Reads is how many records the bundle holds, and each mate of a pair counts as one read, so 91,148 reads are 45,574 pairs. Bases is the total number of letters across them, and Mean Length is Bases divided by Reads.
+Select the output bundle to see its FASTQ summary. LGE calculates the counts as it writes the bundle. **Reads** counts individual records, so the 45,574 HG002 pairs give 91,148 reads. **Bases** adds up the lengths of all the reads. **Mean Length** gives the average number of bases per read. [Quality Control for Reads](03-quality-control.md#reading-the-results) explains the rest of the cards.
 
-[Quality Control for Reads](03-quality-control.md) judged these reads fine, so the trim here is practice. The table gives the figures for the procedure's two steps on the paired bundle. They come from a run of the same fastp and bbduk commands the window runs, on the bundle's own file.
+The HG002 input in [Quality Control for Reads](03-quality-control.md) already had a high share of bases at Q30 or above. The table records how the read counts and lengths changed in the two steps, using the same fastp and bbduk commands that LGE runs.
 
 | Measure | Imported bundle | After fastp Adapter & Quality Trim | After Filter by Read Length, minimum 50 |
 |---|---|---|---|
@@ -267,13 +269,11 @@ Click the bundle to open the FASTQ viewport, whose summary cards [Quality Contro
 | Mean read length | 248.6 bases | 223.5 bases | 229.6 bases |
 | Shortest read | 35 bases | 1 base | 50 bases |
 
-Read the table from left to right. The trim kept 90,556 of 91,148 reads, which is 99.35 percent, so it removed 296 whole pairs outright. fastp judges the two mates of a pair together, so when trimming leaves one mate with nothing its partner goes with it, and every read that survives still sits next to its mate. Bases fell to 89.3 percent of the original, so the trim cost about a tenth of the sequence while costing almost no reads.
+The combined trim kept 90,556 of 91,148 reads, or 99.35 percent, with both mates of each retained pair. It removed 296 pairs. The remaining reads contain 89.3 percent of the input bases. Their mean length fell from 248.6 to 223.5 bases, so most of the change came from shortening reads.
 
-The gap between those two survival figures is the sign of a healthy trim. Reads kept and bases kept differ by about ten percentage points, so the trim took a tail off many reads rather than removing many reads. The mean length says the same thing, since the average read lost about 25 bases.
+The shortest retained read after the trim is 1 base, compared with 35 bases before it. A read can be cut to one base and kept, because LGE switches off fastp's own length filter. That is why the length filter exists and why it runs after the trim. In this recorded run, the 50-base minimum removed 4,146 reads, or 2,073 pairs. Because the filter drops a pair when either mate is too short, the output still contains complete pairs. It retains 95.42 percent of the trimmed reads and 94.8 percent of the original 91,148 reads.
 
-The shortest read shows the cost. It falls from 35 bases to 1. A one-base read is a read whose quality collapsed near its start, cut back to almost nothing and kept, because LGE switches off fastp's own length filter. That is why the length filter exists and why it runs after the trim. At a 50-base minimum it removed 4,146 reads, 2,073 whole pairs, because it drops both mates when either one is too short. It kept 95.42 percent of the reads it was given and 94.8 percent of the original 91,148.
-
-Four more runs on the same bundle show what the settings do.
+These runs each started from the same imported HG002 bundle.
 
 | Operation and setting | Reads kept | Bases kept |
 |---|---|---|
@@ -282,13 +282,15 @@ Four more runs on the same bundle show what the settings do.
 | Quality Trim, Threshold 30 | 87,834 | 16,595,750 |
 | Trim Fixed Bases, 5' Trim of 10 | 91,148 | 21,751,366 |
 
-Adapter Removal kept every read and removed 21,561 bases of adapter from 829 reads, under 1 percent of the reads. [Subsetting and Extraction](06-subsetting-and-extraction.md#select-reads-by-sequence) finds a similar share, 518 reads, when it searches the reads for the Illumina TruSeq adapter directly. So these reads do carry adapter, at a frequency too low to matter for mapping. Quality Trim alone kept 102 more reads than the combined operation and about 29,000 more bases, mostly the adapter the combined pass also took. Ten more points of threshold, Q30 instead of Q20, cost a further 3.67 million bases of real human sequence, 18 percent of what the Q20 trim had left. Trim Fixed Bases removed exactly 911,480 bases, ten bases times 91,148 reads, and kept every read.
+Adapter Removal kept all the reads and removed 21,561 bases across 829 reads, under 1 percent of the input reads. The direct search for the Illumina TruSeq adapter in [Subsetting and Extracting Reads](06-subsetting-and-extraction.md#select-reads-by-sequence) found 518 reads. These are counts from two different checks, so they need not match.
 
-Each run's row in the Operations Panel ran a `lungfish-cli fastq` command. Seeing it is optional and useful only for repeating a run later. To see it, right-click the row and choose **Copy CLI Command**, as [The Operations Panel](../01-foundations/06-the-lungfish-project.md#the-operations-panel) describes.
+Quality Trim alone at Q20 kept 102 more reads and about 29,000 more bases than the combined trim. The Q30 run kept 3.67 million fewer bases than the Q20 run, about 18 percent fewer. Trim Fixed Bases kept all the reads and removed 911,480 bases, ten from each of the 91,148 records.
+
+The Operations Panel gives each run a row with its `lungfish-cli fastq` command. To copy the exact command, right-click the row and choose **Copy CLI Command**. See [The Operations Panel](../01-foundations/06-the-lungfish-project.md#the-operations-panel).
 
 ## What good looks like
 
-Compare the trimmed bundle's cards and charts against the input's. The viewport shows one bundle at a time, so note the input's figures first, then click the output. Apply these checks in order.
+Note the input bundle’s counts, then select the trimmed bundle to compare the cards and charts.
 
 **The quality chart.** The chart labeled Q / Position, one of the small charts below the cards as [Quality Control for Reads](03-quality-control.md#the-fastq-viewports-sparkline-charts) shows, plots quality along the read. After a trim at a Threshold of 20 it should no longer dip below Q20 at the read end, where Q20 is the same Phred score of 20.
 
@@ -296,11 +298,11 @@ Compare the trimmed bundle's cards and charts against the input's. The viewport 
 
 **Bases against reads.** Reads surviving while bases fall is a trim working correctly. Reads and bases falling together in similar proportion means whole reads are being discarded, so lower the Threshold.
 
-**The output location.** The trimmed bundle sits under `Analyses/`, named for its input and the operation.
+**The output location.** Look under `Analyses/` for the new bundle. Its name identifies the input and the operation.
 
-LGE records every trim in the new bundle's [provenance](../../GLOSSARY.md#provenance), as [Provenance and Reproducibility](../01-foundations/08-provenance-and-reproducibility.md#reading-the-results) shows.
+In the new bundle’s **Provenance** tab, open **Files & Outputs** to check the input and output files and **Invocation & Options** for the command and resolved options. The bundle’s [provenance](../../GLOSSARY.md#provenance) records which operation made it. See [Provenance and Reproducibility](../01-foundations/08-provenance-and-reproducibility.md#reading-the-results).
 
-### When a trim goes wrong
+### Troubleshooting trimming results {#when-a-trim-goes-wrong}
 
 **Too few reads survive.** When survival after quality trimming falls below about 70 percent, the Q20 floor is probably too harsh. Re-run at a Threshold of 15, which accepts bases expected to be wrong about once in 32, since the error probability is 10^(-15/10), about 0.032, and compare the two. On this fixture Threshold 15 kept 91,112 reads and 21,817,532 bases. Long reads sit far lower on the Phred scale by nature and should never be trimmed against an Illumina threshold. When survival drops sharply after the length filter instead, the Min Length is too high for a run that made short reads on purpose, so lower it or skip the filter.
 
@@ -338,4 +340,4 @@ The trim and the length filter give the window's numbers, because the window's r
 
 ## Next
 
-Continue to [Decontamination](05-decontamination.md) to remove host and ribosomal reads, the next step in [the order of read preparation](01-importing-fastq.md#the-order-of-read-preparation). Human reads in a human study need no host removal, so the reads in this chapter need none, and [Mapping Reads to a Reference](../04-alignments/01-mapping-reads-to-a-reference.md) maps the untrimmed `HG002.chr20.10.0-10.5Mb` bundle.
+Continue to [Decontaminating Sequencing Reads](05-decontamination.md) to remove host and ribosomal reads, the next step in [the order of read preparation](01-importing-fastq.md#the-order-of-read-preparation). Human reads in a human study need no host removal, so the reads in this chapter need none, and [Mapping Reads to a Reference](../04-alignments/01-mapping-reads-to-a-reference.md) maps the untrimmed `HG002.chr20.10.0-10.5Mb` bundle.

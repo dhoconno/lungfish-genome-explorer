@@ -37,19 +37,19 @@ lead_approved: false
 
 ## What it is
 
-This chapter helps you decide whether a sample needs assembling and which of the five assemblers in Lungfish Genome Explorer (LGE) fits your reads. The chapters after it run one end to end.
+This chapter explains what an assembly can tell you and how the five assemblers in Lungfish Genome Explorer (LGE) differ. The next chapters work through short-read and long-read examples.
 
-[De novo assembly](../../GLOSSARY.md#de-novo-assembly) rebuilds a sample's sequence from its own [reads](../../GLOSSARY.md#read), with no reference genome in the calculation. A read is one short stretch of sequence the instrument produced. On their own the reads are a heap of fragments in no order. "De novo" is Latin for "from new", because the assembler is told nothing about what the sample should look like.
+[De novo assembly](../../GLOSSARY.md#de-novo-assembly) reconstructs sequence from a sample's [reads](../../GLOSSARY.md#read). Each read records a stretch of sequence measured by the instrument. The assembler uses the reads to work out how those stretches fit together without using an existing genome as a reference. That is what *de novo*, or anew, means here.
 
-An assembler works in three moves. It finds places where the end of one read matches the start of another. It records every such overlap in an [assembly graph](../../GLOSSARY.md#assembly-graph), a network of pieces joined by their overlaps. Then it traces paths through that network and writes out the long stretches those paths spell. A [contig](../../GLOSSARY.md#contig) is one continuous stretch of sequence an assembler rebuilt from overlapping reads.
+An [assembly graph](../../GLOSSARY.md#assembly-graph) represents connections between pieces of sequence. A path through the graph represents one possible sequence. A [contig](../../GLOSSARY.md#contig) is a continuous stretch of assembled sequence with no gaps.
 
-Both words have already appeared in this manual with a second meaning, as [The two senses of assembly](../01-foundations/01-what-is-a-genome.md#the-two-senses-of-assembly) warned. Foundations used "contig" for any named sequence in a reference and "assembly" for a released build such as GRCh38. In this part a contig is a stretch an assembler rebuilt, and an assembly is both the computing step and the set of contigs it writes. Once you turn a contig into a reference bundle, as [Extracting Contigs](04-extracting-contigs.md) shows, it becomes a contig in the first sense too, a named sequence that reads are mapped against.
+[The two senses of assembly](../01-foundations/01-what-is-a-genome.md#the-two-senses-of-assembly) introduced *assembly* as a published genome build such as GRCh38. Here it also means the work of reconstructing a sequence and the set of contigs that work produces. A reference can list these contigs as named sequences. [Extracting Contigs](04-extracting-contigs.md) shows how a contig from an assembly becomes one of those named sequences in a reference bundle.
 
-Mapping asks a different question. It starts from a genome you have already named and asks where on it each read belongs. Assembly starts from nothing and asks what sequence the sample must carry for these reads to make sense. The two work well together. A common pattern is to assemble to find out what a sample holds, then map against what the assembly turned up.
+Mapping places reads along a reference sequence. Assembly uses the reads to infer a sequence that explains them. The two work well together. A common pattern is to assemble to find out what a sample holds, then map against what the assembly turned up.
 
 ![Mapping with a reference contrasted against de novo assembly from read overlaps into contigs](../../assets/illustrations-imagegen/07-assembly/01-when-to-assemble/assembly-vs-mapping.png)
 
-An assembly rarely comes back as one sequence per chromosome. The reason is repeats, stretches of sequence that occur more than once in the genome. At the end of a repeat the assembler finds two reads matching equally well, one from each copy, so it stops rather than guess. A read long enough to span the whole repeat settles the question, and a shorter read cannot, so the contig breaks there. A good assembly of a large genome still holds many contigs. A small, deeply sequenced genome such as the 16,569-base human [mitochondrial genome](../../GLOSSARY.md#mitochondrial-genome) can come back whole, and this chapter shows one that does.
+An assembly can have several contigs for one chromosome. Repeats are one reason. A repeat is a stretch of sequence that occurs more than once in the genome. If the reads cannot distinguish the copies, the assembly can break into separate contigs at a repeat. A large genome can yield many contigs even in a good assembly. The human [mitochondrial genome](../../GLOSSARY.md#mitochondrial-genome) reference is 16,569 bases long. In the recorded example later in this chapter, a single contig spans it end to end.
 
 ## Why you would do this
 
@@ -105,7 +105,7 @@ Flye borrows from both families. It joins rough overlaps into draft pieces, buil
 
 ### Choices for some common samples
 
-A macaque stool sample sequenced on Illumina for its viruses is a community, and many of its viruses have no close reference. The answer is SPAdes with the Meta profile, or MEGAHIT if it completes on your Mac. LGE ships no macaque host index, and its human index removes only some macaque reads, as [Decontamination](../03-reads/05-decontamination.md) explains.
+A macaque stool sample sequenced on Illumina for its viruses is a community, and many of its viruses have no close reference. The answer is SPAdes with the Meta profile, or MEGAHIT if it completes on your Mac. LGE ships no macaque host index, and its human index removes only some macaque reads, as [Decontaminating Sequencing Reads](../03-reads/05-decontamination.md) explains.
 
 A virus grown in cell culture from a macaque sample and sequenced on a nanopore instrument is one organism with long reads. If its reads sit close to a published genome, such as the SIVmac239 clone, map instead. Otherwise choose Flye, since a virus has one copy and gains nothing from hifiasm's haplotype separation.
 
@@ -117,15 +117,15 @@ The human-mito fixture is Illumina reads from one small circular genome, so [Sho
 
 ## Before you start
 
-The five assemblers arrive in one pack. Install the `assembly` [plugin pack](../../GLOSSARY.md#plugin-pack), a themed group of tools LGE installs on request, as [Plugin Packs](../01-foundations/07-plugin-packs.md#procedure) shows. The Plugin Manager lists it as Genome Assembly. If it is missing, the line beside **Run** at the foot of the assembly sheet names what is absent.
+The five assemblers arrive in one pack. Install the `assembly` [plugin pack](../../GLOSSARY.md#plugin-pack), a themed group of tools LGE installs on request, as [Plugin Packs](../01-foundations/07-plugin-packs.md#procedure) shows. Look for **Genome Assembly** in the Plugin Manager. If the pack is missing, look beside **Run** at the bottom of the assembly sheet. That line names what is missing.
 
-The versions are pinned, so a run today and a run next year use the same code. This release ships SPAdes 4.3.0, MEGAHIT 1.2.9, SKESA 2.5.1, Flye 2.9.6, and hifiasm 0.25.0. Menus write the last one as Hifiasm, which is the same tool.
+The versions are pinned, so a run today and a run next year use the same code. This release ships SPAdes 4.3.0, MEGAHIT 1.2.9, SKESA 2.5.1, Flye 2.9.6, and hifiasm 0.25.0. In the menus, hifiasm appears as **Hifiasm**.
 
 The comparison later in this chapter uses the human-mito fixture. Download `HG002.chrM_R1.fastq.gz` and `HG002.chrM_R2.fastq.gz` from [the human-mito fixture folder](https://github.com/dhoconno/lungfish-genome-explorer/tree/v2026.9.53/docs/user-manual/fixtures/human-mito), as [Practice data for this manual](../01-foundations/06-the-lungfish-project.md#practice-data-for-this-manual) explains. You only need it if you want to repeat the comparison. The Long Reads and Assembly demo project, which **Help > Demo Projects…** opens as [Demo projects](../01-foundations/06-the-lungfish-project.md#demo-projects) explains, already holds these reads as the `HG002.chrM` bundle.
 
-## How the sheet decides what you may run
+## Read type and assembler compatibility {#how-the-sheet-decides-what-you-may-run}
 
-LGE puts each assembler under **Tools > Assembly** as its own item, SPAdes..., MEGAHIT..., SKESA..., Flye..., and Hifiasm.... Each opens one shared sheet with that tool already chosen. Select the FASTQ bundle in the sidebar first, because the sheet takes whatever is selected and offers no file picker. A paired-end sample is one row, since LGE keeps both mates in one bundle.
+Under **Tools > Assembly**, look for **SPAdes…**, **MEGAHIT…**, **SKESA…**, **Flye…**, and **Hifiasm…**. Each item opens the same assembly sheet with that assembler selected. Select the FASTQ bundle in the sidebar first, because the sheet takes whatever is selected and offers no file picker. A paired-end sample is one row, since LGE keeps both mates in one bundle.
 
 <!-- SHOT: assembly-submenu -->
 
@@ -141,27 +141,25 @@ The sheet works out which class of instrument produced the reads and preselects 
 
 The sheet takes one read class per run, since LGE offers no hybrid assembly. A selection that mixes short and long reads shows a warning and asks you to choose the read class that every input is assembled as. [Choosing a tool](#choosing-a-tool) explains how to pick among the assemblers it offers.
 
-## Two assemblers on the same human reads
+## SPAdes and SKESA on HG002 mitochondrial reads {#two-assemblers-on-the-same-human-reads}
 
-The human-mito fixture holds Illumina reads from the mitochondrial chromosome of [HG002](../../GLOSSARY.md#hg002), a benchmark human genome characterized by many independent methods. The reads were thinned at random to about 300-fold coverage, leaving 9,958 read pairs. That is far more than assembly needs, which is part of why the fixture assembles cleanly. The published sequence is NCBI [accession](../../GLOSSARY.md#accession) `NC_012920.1`, 16,569 bases and circular, so there is a known answer to check against.
+The human-mito fixture contains Illumina reads from the mitochondrial chromosome of [HG002](../../GLOSSARY.md#hg002), a benchmark sample characterized by several independent methods. The downsampled fixture contains 9,958 read pairs, with enough sequence for about 300-fold coverage of the mitochondrial reference. The published human mitochondrial reference is NCBI [accession](../../GLOSSARY.md#accession) `NC_012920.1`, a circular sequence of 16,569 bases.
 
-SPAdes returned one contig of 16,697 bases, with an N50 of 16,697 and an L50 of 1. SKESA returned one contig of 16,570 bases, with the same N50 and L50. Both have 44.4% [GC content](../../GLOSSARY.md#gc-content), the share of bases that are G or C. Both rebuilt the genome end to end.
+The recorded SPAdes result has one contig of 16,697 bases, so its N50 is 16,697 bases. SKESA also produced one contig, of 16,570 bases, so its N50 is 16,570 bases. Both have an L50 of 1 and 44.4% [GC content](../../GLOSSARY.md#gc-content), the share of bases that are G or C. The recorded comparison shows that each contig spans the mitochondrial genome.
 
-SKESA is one base over the published length, and SPAdes is 128 bases over, about 0.8 percent. That excess is the overlap an assembler can write twice where it cuts a circle open, not a real insertion, as [Circular genomes, trimmed, overlapped, or walked twice](#circular-genomes-trimmed-overlapped-or-walked-twice) explains below. Run times differed too, but a run time says nothing about which answer is better.
+The SKESA contig is one base longer than the published reference. The SPAdes contig is 128 bases longer, about 0.8 percent, and the first and last 127 bases match exactly in the saved sequence. [Circular genomes, trimmed, overlapped, or walked twice](#circular-genomes-trimmed-overlapped-or-walked-twice) describes the effect of repeated ends on the reported length.
 
-Two assemblers given identical reads give different answers because they make different assumptions. The difference is informative. Match the assumption to your sample.
+## N50 and L50 {#what-the-numbers-mean}
 
-## What the numbers mean
+N50 and L50 describe assembly contiguity, the extent to which the assembled sequence is in longer contigs.
 
-Two statistics dominate every assembly report, and both are easy to misread.
+[N50](../../GLOSSARY.md#n50) is a length. LGE adds contig lengths from longest to shortest until the running total reaches at least half of all assembled bases. The length of the contig that takes the total to that point is the N50.
 
-[N50](../../GLOSSARY.md#n50) is a length. It is the contig length at which contigs that long or longer hold half of all assembled bases. To find it, sort the contigs longest first, add up their lengths from the top, and stop at the first contig where the running total reaches half the assembly's total length. That contig's length is the N50. LGE computes it exactly this way.
+[L50](../../GLOSSARY.md#l50) is the number of contigs counted to reach that same point.
 
-[L50](../../GLOSSARY.md#l50) is a count. It is how many contigs you walked through to reach that halfway point.
+In this example, five contigs add up to 100 kilobases (kb, thousands of bases).
 
-Here is the walk on a small made-up assembly of five contigs.
-
-| Contig | Length | Running total | Past half of 100 kb? |
+| Contig | Length | Running total | At least half of 100 kb? |
 |---|---|---|---|
 | 1 | 40 kb | 40 kb | no |
 | 2 | 30 kb | 70 kb | yes, stop here |
@@ -169,27 +167,27 @@ Here is the walk on a small made-up assembly of five contigs.
 | 4 | 10 kb | 95 kb | |
 | 5 | 5 kb | 100 kb | |
 
-The total is 100 kilobases (kb, thousands of bases), so half is 50 kb. The running total first passes 50 kb at contig 2, so the N50 is 30 kb and the L50 is 2.
+The second contig takes the running total to 70 kb, past the halfway point of 50 kb. That contig is 30 kb long, so the N50 is 30 kb and the L50 is 2.
 
 <!-- ILLUSTRATION: n50-stacked-bar -->
 
-On the SPAdes result above, the single contig is the whole assembly, so the N50 is its full 16,697 bases and the L50 is 1.
+The SPAdes assembly has only one contig. Its N50 is that contig's full 16,697 bases, and its L50 is 1.
 
-N50 beats an average contig length because it is weighted by length. Every assembly picks up a scatter of short contigs, which barely move the N50 but drag an average down. A genuinely fragmented assembly drags the N50 down hard. N50 going up and L50 going down are the same good news said two ways.
+A short contig counts as much as a long one in an average contig length. In N50 and L50, what matters is how quickly the longer contigs account for half the assembled bases. Across assemblies, N50 and L50 can change independently because the total length and distribution of contig lengths can both change.
 
-No single N50 separates good from bad across all genomes. Compare against the genome you were trying to assemble. An N50 near the full length of a small circular genome means it came back whole. An N50 of 50 kb on a 5 Mb bacterial chromosome is an ordinary short-read result. The same 50 kb on a genome expected to be 30 kb needs review, since the assembler may have duplicated sequence or the reads may hold a different organism.
+Read N50 and L50 alongside the total assembly length and the expected genome size. An N50 near the expected length of a small circular genome is consistent with one nearly full-length contig. The value alone cannot establish that the contig spans the genome correctly. An N50 of 50 kb has a different meaning for a 5 Mb bacterial chromosome than for a genome expected to be 30 kb. For the smaller genome, the value calls for checking whether the contig includes repeated sequence or comes from a different organism.
 
 ## Circular genomes, trimmed, overlapped, or walked twice
 
-Many of the genomes people assemble are circles. The human mitochondrial genome is one, and so are most bacterial chromosomes and the plasmids beside them. [Linear, circular, and segmented genomes](../01-foundations/01-what-is-a-genome.md#linear-circular-and-segmented-genomes) showed that a reference opens a circle at the curators' chosen start and lays it out as a line. An assembler has the same problem with no curator to help. A contig is a line with two ends, and a circle has none, so the assembler must cut the circle somewhere to write it out. It does that in one of three ways, and the length of the contig tells you which.
+Many of the genomes people assemble are circles. The human mitochondrial genome is one, and so are most bacterial chromosomes and the plasmids beside them. [Linear, circular, and segmented genomes](../01-foundations/01-what-is-a-genome.md#linear-circular-and-segmented-genomes) showed that a reference opens a circle at the curators' chosen start and lays it out as a line. An assembler has the same problem with no curator to help. A contig is a line with two ends, and a circle has none, so the assembler must cut the circle somewhere to write it out. The human mitochondrial results below illustrate three ways contig length can differ from the reference.
 
 <!-- ILLUSTRATION: circular-genome-three-ways -->
 
-A contig slightly short of the known size is a trimmed join. The assembler stopped each end just before the point where the circle closes. Flye has returned one contig of 16,359 bases from the hg002-long-reads Nanopore reads, 210 bases or 1.3 percent under the 16,569-base reference, and marked it circular. The whole genome is there except a short stretch at the join.
+A contig slightly short of the known size is a trimmed join. The assembler stopped each end just before the point where the circle closes. One recorded Flye run returned a contig of 16,359 bases from the hg002-long-reads Nanopore reads, 210 bases or 1.3 percent under the 16,569-base reference, and marked it circular. The whole genome is there except a short stretch at the join.
 
-A contig slightly over the known size is the overlap written twice. The assembler kept the stretch where the two ends meet on both ends of the line. SPAdes wrote 16,697 bases from the human-mito reads, 128 over, and MEGAHIT wrote 16,711, 142 over. SKESA wrote 16,570, one over, and named its contig with `Circ` to say it recognized the circle. An overshoot of a few dozen to a few hundred bases on a circular genome is this overlap, not an insertion in the sample.
+SPAdes and MEGAHIT produced contigs of 16,697 and 16,711 bases from the human-mito reads, 128 and 142 bases longer than the reference. The saved SPAdes contig has 127 identical bases at its two ends, consistent with a repeated join. SKESA wrote 16,570 bases, one above the reference length, and used `Circ` in the contig name to mark it as circular.
 
-A contig about twice the known size is the circle walked twice. The assembler found no end in its graph at which to stop, went round a second time, and reported both passes as one contig. Hifiasm wrote one contig of 33,140 bases from the HiFi reads, and 33,140 divided by 16,569 is 2.0001. Flye has done the same on the Nanopore reads, writing 32,690 bases. Each half holds the whole genome, so reads mapped to it split between two identical copies, which halves the depth and doubles every position. [Long-Read Assembly (Flye, hifiasm)](03-running-flye-or-hifiasm.md#from-a-doubled-contig-to-a-reference) shows how to cut one copy out.
+A contig about twice the known size is the circle walked twice. The assembler found no end in its graph at which to stop, went round a second time, and reported both passes as one contig. Hifiasm wrote one contig of 33,140 bases from the HiFi reads, and 33,140 divided by 16,569 is 2.0001. Flye has done the same on the Nanopore reads, writing 32,690 bases. [Long-Read Assembly (Flye, hifiasm)](03-running-flye-or-hifiasm.md#from-a-doubled-contig-to-a-reference) shows how to cut one copy out.
 
 Nothing in LGE flags any of the three. The N50 and L50 of a doubled contig look perfect. The check is to know roughly how big the genome should be and compare the contig's length with it.
 

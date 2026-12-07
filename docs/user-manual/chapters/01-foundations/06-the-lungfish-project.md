@@ -47,9 +47,9 @@ shots:
     caption: "A failure alert whose title names the step that failed, with its details area open to the error text LGE received."
 illustrations:
   - id: mapping-result-layout
-    brief: "Two folder trees side by side inside one project folder. On the left, Reference Sequences/ holds GRCh38.chr20.10.0-10.5Mb.lungfishref with only its sequence, labeled 'untouched'. On the right, Analyses/minimap2-<timestamp>/ holds the run's records and a copy of the same reference bundle, and inside that copy an alignments folder with the HG002 minimap2 track and a variants folder with the HG002 bcftools and HG002 LoFreq tracks. An arrow from the left bundle to the copy is labeled 'copied at mapping time'. A caption line names the copy 'the reference bundle inside the mapping result'. Lungfish Creamsicle for folders, Peach for the tracks, Deep Ink for labels and arrows, Cream background."
+    brief: "Two folder trees side by side inside one project folder. On the left, Reference Sequences/ holds GRCh38.chr20.10.0-10.5Mb.lungfishref with only its sequence, labeled 'untouched'. On the right, Analyses/minimap2-<timestamp>/ holds the run's records and a copy of the same reference bundle, and inside that copy an alignments folder with the HG002 minimap2 track and a variants folder with the HG002 bcftools and HG002 LoFreq tracks. An arrow from the left bundle to the copy is labeled 'copied at mapping time'. A caption line names the copy 'the reference bundle inside the mapping result'. Lungfish Creamsicle for folders, Peach for the tracks, Deep Ink for labels and arrows, white background."
   - id: where-derived-references-land
-    brief: "Four labeled project folders in a row, each holding one example .lungfishref bundle and a one-line note of how it got there. Reference Sequences/ holds GRCh38.chr20.10.0-10.5Mb (imported by you) and contig_1 (extracted from an assembly). Downloads/ holds NC_012920.1 (fetched from NCBI). Extractions/ holds a region cut out of a reference. Analyses/ holds the reference copy inside a mapping result and a primer-design export bundle. A footer line reads 'Any of these works wherever a dialog asks for a reference.' Lungfish Creamsicle for folders, Deep Ink for text, Cream background."
+    brief: "Four labeled project folders in a row, each holding one example .lungfishref bundle and a one-line note of how it got there. Reference Sequences/ holds GRCh38.chr20.10.0-10.5Mb (imported by you) and contig_1 (extracted from an assembly). Downloads/ holds NC_012920.1 (fetched from NCBI). Extractions/ holds a region cut out of a reference. Analyses/ holds the reference copy inside a mapping result and a primer-design export bundle. A footer line reads 'Any of these works wherever a dialog asks for a reference.' Lungfish Creamsicle for folders, Deep Ink for text, white background."
 glossary_refs: [project, project-store, bundle, reference-bundle, track, alignment-track, variant-track, primer-scheme, extraction, project-lock, inspector, operations-panel, sidebar, provenance, provenance-sidecar, checksum, import-center, plugin-pack, required-setup-pack, metagenomics, paired-end, phred-score, fixture, terminal, shell, command-line-flag, path, home-folder, fastq, bam, vcf, mate, docker]
 features_refs: [project.demo-projects, app.welcome, view.layout, window.set-size, sidebar.item-actions, sidebar.copy-name, sidebar.copy-path, project.copy-item, project.storage, viewer.export-image, operations.panel, help.menu]
 fixtures_refs: [hg002-chr20]
@@ -59,72 +59,70 @@ lead_approved: false
 
 ## What it is
 
-A Lungfish Genome Explorer (LGE) [project](../../GLOSSARY.md#project) is one folder that holds everything you bring in and everything LGE makes from it. The project folder ends in `.lungfish`, and Finder shows it as an ordinary folder you can open and browse. Open it in LGE with **File > Open Project Folder…** rather than by double-clicking it in Finder.
+A Lungfish Genome Explorer (LGE) [project](../../GLOSSARY.md#project) is a folder for your data and the results you make from it. New project folders end in `.lungfish`. You can browse the folder in Finder. To open it in LGE, choose **File > Open Project Folder…**.
 
-Two files inside that folder belong to LGE, and you never edit either. The first is `.project.db`, a hidden database file that this manual calls the [project store](../../GLOSSARY.md#project-store). It keeps the project's catalog of sequences and its edit history. The second is `metadata.json`, a small text file holding the project's name and format version. LGE writes both for you.
+Inside the project folder, the hidden `.project.db` is the [project store](../../GLOSSARY.md#project-store). It catalogs sequences and keeps track of edits. The `metadata.json` file records the project’s name and format version.
 
-LGE writes a [provenance](../../GLOSSARY.md#provenance) record beside every result, holding the command, the tool version, and a [checksum](../../GLOSSARY.md#checksum) of each file, and [Provenance and Reproducibility](08-provenance-and-reproducibility.md#reading-the-results) shows how to read it.
+LGE writes a [provenance](../../GLOSSARY.md#provenance) record with a result so you can see how it was made. The record lists the command, tool version, and details about the files. You can compare a file’s recorded [checksum](../../GLOSSARY.md#checksum) with the checksum of your copy. [Provenance and Reproducibility](08-provenance-and-reproducibility.md#reading-the-results) shows where to read it.
 
-Open a project and one window appears with three panes. The [sidebar](../../GLOSSARY.md#sidebar) runs down the left and lists the project's contents as a folder tree. The viewport fills the center and shows whatever you select, such as a sequence, an alignment of reads, or a table of results. The [Inspector](../../GLOSSARY.md#inspector) runs down the right and holds details and actions for the current selection. A separate window, the [Operations Panel](../../GLOSSARY.md#operations-panel), reports every analysis while it runs.
+Open a project and you’ll see three panes. The [sidebar](../../GLOSSARY.md#sidebar) lists the project’s contents on the left. Click an item and the viewport in the center shows it, whether it’s a sequence, an alignment, or a result. The [Inspector](../../GLOSSARY.md#inspector) on the right shows details and actions for the item you selected. The [Operations Panel](../../GLOSSARY.md#operations-panel) opens in a separate window. It shows operations for that project and app-wide work such as tool installs.
 
-This chapter is the manual's first stop and its reference for the parts of the window that every other chapter assumes. Menu shortcuts are written the way [How a shortcut is written here](../appendices/keyboard-shortcuts.md#how-a-shortcut-is-written-here) explains. Read the chapter once now, then come back to the section you need whenever a later chapter points here.
+The rest of the manual uses menu shortcuts as described in [How a shortcut is written here](../appendices/keyboard-shortcuts.md#how-a-shortcut-is-written-here).
 
 ## Why you would do this
 
-Every later chapter tells you where something lands. Reads you bring in land under `Imports/`, references under `Reference Sequences/`, and results under `Analyses/`. Those sentences only help once you know that the project is one folder on disk and that the sidebar is a picture of that folder.
+When a later chapter says to find something under `Imports/`, `Reference Sequences/`, or `Analyses/`, look for that group in the sidebar. Those groups correspond to folders on disk. `Imports/` is where you’ll find files brought in from your Mac. `Downloads/` lists items LGE obtained from public archives such as the National Center for Biotechnology Information (NCBI). A [provenance sidecar](../../GLOSSARY.md#provenance-sidecar) records where and when the item was downloaded.
 
-The layout also records where a file came from. A file under `Imports/` came off your own disk. A file under `Downloads/` came from a public archive such as the National Center for Biotechnology Information (NCBI), and it arrived with a [provenance sidecar](../../GLOSSARY.md#provenance-sidecar), a small file naming the source and the time of the download.
-
-This chapter's procedure opens the Human Mapping and Variants (with results) demo project. It holds human reads from the Genome in a Bottle reference sample HG002, a half-megabase slice of human chromosome 20 to map them against, and three finished results made from them, so every kind of folder described here has something in it.
+We’ll open the Human Mapping and Variants (with results) demo project. It contains reads from the <a href="https://www.nist.gov/programs-projects/genome-bottle" target="_blank" rel="noopener noreferrer">Genome in a Bottle</a> sample HG002, a half-megabase region of human chromosome 20, and the finished mapping and variant tracks. The same sidebar and Inspector display an existing human reference or an existing SARS-CoV-2 reference. The reference itself appears in the center pane, and its details appear on the right.
 
 ## Before you start
 
-You need a Mac that meets the requirements in [System requirements](#system-requirements), and an internet connection for the first download. The demo project is about 26 MB to download. Opening it and looking around runs no analysis tool, so no [plugin pack](../../GLOSSARY.md#plugin-pack) is involved. The first operation on your own reads does need one, the [Required Setup pack](../../GLOSSARY.md#required-setup-pack), which holds `fastp`, the program that trims reads, and which [First launch and the Welcome window](#first-launch-and-the-welcome-window) offers to install. [Docker](../../GLOSSARY.md#docker) is a separate application, Docker Desktop, that runs the tools of a few pipelines inside isolated containers, and nothing in this chapter needs it.
+You’ll need a Mac that meets the [System requirements](#system-requirements) and an internet connection for the demo project download, which is about 26 MB. You can open and browse the demo before installing a [plugin pack](../../GLOSSARY.md#plugin-pack). Later task chapters use the [Required Setup pack](../../GLOSSARY.md#required-setup-pack), which includes the read-trimming tool `fastp`. [First launch and the Welcome window](#first-launch-and-the-welcome-window) shows how to install it. [Docker](../../GLOSSARY.md#docker) Desktop runs some pipelines in containers. You can follow this chapter before installing it.
 
-## Getting LGE
+## Installing and updating LGE {#getting-lge}
 
-LGE is a free application for Apple Silicon Macs.
+LGE is free for Apple Silicon Macs.
 
 ### System requirements
 
-LGE runs on macOS 26 Tahoe or later, on Macs with Apple Silicon, the M-series processors Apple has used since 2020. It needs 16 GB of memory as a minimum and recommends 32 GB for metagenomics and assembly. [Metagenomics](../../GLOSSARY.md#metagenomics) is the study of all the DNA in a mixed sample at once, and it needs the most memory because a classifier such as Kraken 2 loads its whole reference database into memory before reading a single sequence. LGE also recommends 100 GB of free disk for tools, databases, and projects. The **About Lungfish Genome Explorer** window, the first item in the application menu, lists the same requirements.
+LGE requires macOS 26 Tahoe or later, an Apple Silicon Mac, and at least 16 GB of memory. It recommends 32 GB for [metagenomics](../../GLOSSARY.md#metagenomics) and assembly, and 100 GB of free disk space for tools, databases, and projects. Metagenomics studies genetic material from a mixed sample. A classifier such as Kraken 2 may need extra memory to work with a large reference database. You can find these requirements in **About Lungfish Genome Explorer**, the first item in the application menu beside the Apple menu.
 
-Your Mac reports its processor and memory in **Apple menu > About This Mac**, and **System Settings > General > Storage** reports its free space. The application menu is the menu named after the app, at the left of the menu bar beside the Apple menu.
+Check your processor and memory in **Apple menu > About This Mac** and your available disk space in **System Settings > General > Storage**.
 
-### Release channels
+### Stable and Preview channels {#release-channels}
 
-LGE is published in two release channels, two parallel series of releases that you can install side by side. Stable is the one to install for your own work. Preview gets new features first and changes more often, so a feature can be incomplete or change between releases.
+LGE has two release channels you can install side by side. Use Stable for your own work. Preview gets new features first and changes more often, so some features can be incomplete or change between releases.
 
 | Channel | Application | Named on screen | Storage folder |
 |---|---|---|---|
 | Stable | `Lungfish.app` | Lungfish Genome Explorer | `~/.lungfish-stable` |
 | Preview | `Lungfish Preview.app` | Lungfish Genome Explorer Preview | `~/.lungfish` |
 
-Both channels download from the [LGE website](https://dhoconno.github.io/lungfish-genome-explorer/) or from the [releases page](https://github.com/dhoconno/lungfish-genome-explorer/releases) of the LGE repository on GitHub, where Preview releases are marked as pre-releases. Each download is a disk image, a file ending in `.dmg` that opens like a small drive. Double-click it, then drag the app into your Applications folder. The app is signed and checked by Apple, so macOS opens it without a warning about an unknown developer.
+Download either channel from the [LGE website](https://dhoconno.github.io/lungfish-genome-explorer/) or the GitHub [releases page](https://github.com/dhoconno/lungfish-genome-explorer/releases), where Preview versions are marked as pre-releases. The download is a disk image, a file ending in `.dmg`. Double-click it, then drag the app into Applications. The app is signed and carries Apple notarization.
 
-The storage folder is explained in [Where LGE keeps its tools](#where-lge-keeps-its-tools). Because each channel has its own, installing Preview never disturbs the tools and databases Stable uses.
+Each channel has its own storage folder. [Where LGE keeps its tools](#where-lge-keeps-its-tools) explains which one each app uses.
 
-### First launch and the Welcome window
+### The Welcome window and required tools {#first-launch-and-the-welcome-window}
 
-Open LGE from your Applications folder. With no project open, the Welcome window appears.
+Open LGE from Applications. If no project is open, you’ll see the Welcome window.
 
 <!-- SHOT: welcome-window -->
 
-The Create Project card makes a new empty project at a location you pick, and the Open Project card opens an existing one. The Recent Projects item in the Welcome window's sidebar lists up to ten projects you opened lately, and a click on any row reopens it. The same list appears inside an open project as **File > Open Recent**.
+Use **Create Project** to make an empty project where you want it, or **Open Project** to open one you already have. **Recent Projects** lists up to ten recent projects. Click one to reopen it. You can also find that list under **File > Open Recent**.
 
-Below the cards sits a card titled Third-Party Tools, for the [Required Setup pack](../../GLOSSARY.md#required-setup-pack) of everyday tools such as `samtools` and `bcftools` that most analyses need. The first time you open LGE, the card offers an **Install** button, and nothing is installed until you click it. Click it now if you plan to follow the task chapters, because read operations such as trimming run its tools. The install downloads a few gigabytes, about 2.7 GB by the figure in [Plugin Packs](07-plugin-packs.md#before-you-start), and you can keep reading and opening projects while it runs. A card whose tools need repair offers **Reinstall** instead, and a link below it, "Need more space? Choose another storage location…", lets you put the tools on a larger drive before you install. [Plugin Packs](07-plugin-packs.md) covers this pack and the optional ones.
+The **Third-Party Tools** card below them is the [Required Setup pack](../../GLOSSARY.md#required-setup-pack). It includes `samtools`, `bcftools`, and other tools used in the task chapters. The card offers **Install** on first launch or **Reinstall** if the tools need repair. The download is about 2.7 GB, as [Plugin Packs](07-plugin-packs.md#before-you-start) explains. You can keep reading or open a project while it installs. If you need to use a larger drive, click **Need more space? Choose another storage location…** before installing. [Plugin Packs](07-plugin-packs.md) covers this pack and the optional ones.
 
-You can open projects and use the built-in viewers before installing anything. An action that needs a tool you have not installed says which pack to install when you reach it.
+The built-in viewers work before you install the pack. If an action needs a tool you haven’t installed, LGE names the pack to install.
 
 ### Updating LGE
 
-Choose **Check for Updates…** from the application menu to look for a newer release of the channel you installed. LGE downloads the update, installs it when you agree, and restarts itself. A Stable copy only ever updates to newer Stable releases, and a Preview copy to newer Preview releases.
+Choose **Check for Updates…** in the application menu. LGE looks for an update in the channel you installed, downloads it, and restarts the app after you agree to install it.
 
-Each release of LGE expects a particular set of tool versions. When an update expects newer tools than the ones on your Mac, a sheet titled "Update tools to" followed by the name of the new tool set lists what will change and the download size, and its **Update** button fetches them.
+Each release expects a particular set of tools. When the new release needs different versions, the **Update tools to** sheet names the new tool set and shows what will change and how much will download. Click **Update** to fetch them.
 
 ### Where LGE keeps its tools
 
-Analysis tools and reference databases do not live inside a project. LGE keeps them in one hidden folder in your home folder, the folder named after your account, which this manual writes as `~`. A Stable copy uses `~/.lungfish-stable` and a Preview copy uses `~/.lungfish`. The tools sit in its `conda` folder and the databases in its `databases` folder, and LGE manages both, so you never need to open them. Every project on the Mac shares them, so you install a pack once and every project sees it, and a project stays small enough to copy or share. [Plugin Packs](07-plugin-packs.md) shows how to move the storage folder to another drive.
+LGE stores tools and reference databases outside your project, in a hidden folder in your home folder. The `~` in a path means your home folder. By default Stable uses `~/.lungfish-stable` and Preview uses `~/.lungfish`. In each storage folder, tools go under `conda` and databases under `databases`. Projects you open in the same copy of LGE use that copy’s installed packs. [Plugin Packs](07-plugin-packs.md) shows how to move the storage folder to another drive.
 
 ## Procedure
 
@@ -134,15 +132,15 @@ Analysis tools and reference databases do not live inside a project. LGE keeps t
 
 3. Choose **Help > Demo Projects…**. A sheet lists the demo projects with their sizes. Click **Download & Open** beside Human Mapping and Variants (with results). LGE downloads it, checks it, unpacks it into `~/Documents/LGE Demo Projects`, and opens it in a new window.
 
-4. Look at the window that opens. The window title carries the project name. The sidebar on the left shows the folder tree with four groups, `Analyses`, `Imports`, `Practice Data`, and `Reference Sequences`, and a `README.md` file. The viewport in the center and the Inspector on the right stay empty until you select something.
+4. Look at the window that opens. The window title shows the project name. The sidebar on the left shows the folder tree with four groups, `Analyses`, `Imports`, `Practice Data`, and `Reference Sequences`, and a `README.md` file. The viewport in the center and the Inspector on the right stay empty until you select something.
 
     <!-- SHOT: empty-project-window -->
 
-5. Open the Operations Panel with **Operations > Show Operations Panel** (Cmd-Shift-P). It opens in a window of its own and lists the demo project's download. Nothing else appears there until you run something, because a downloaded project carries no history of the runs that made its results. Leave it open while you read the rest of this chapter.
+5. Open the Operations Panel with **Operations > Show Operations Panel** (Cmd-Shift-P). It opens in a separate window and lists the demo download, along with any other app-wide operations such as tool installs. You can read how the demo’s finished results were made in their provenance records. Leave the panel open while you read the rest of this chapter.
 
-To make an empty project of your own instead, click Create Project in the Welcome window, pick a folder, type a name, and click Save. From an open window, **File > New Project** (Cmd-N) and **File > Open Project Folder…** (Cmd-O) do the same two jobs. A new project shows fewer folders, because most folders appear only the first time something lands in them.
+To make an empty project of your own, click **Create Project** in the Welcome window, pick a folder, type a name, and click **Save**. From an open window, **File > New Project** (Cmd-N) and **File > Open Project Folder…** (Cmd-O) do the same two jobs. A new project shows fewer folders. Most appear when LGE first puts data in them.
 
-The five steps below carry you from a fresh install to a first result you can show at a lab meeting. Each line names the section that holds the detail.
+These chapters take you from installing LGE to exporting your first result.
 
 1. Install LGE and its Required Setup pack, as [Getting LGE](#getting-lge) describes.
 2. Open a demo project, as steps 1 to 4 above do. The [Human Reads demo project](#demo-projects) suits practice with an import and a first operation.
@@ -152,25 +150,25 @@ The five steps below carry you from a fresh install to a first result you can sh
 
 ## Arranging the window
 
-The **View** menu shows, hides, and sizes the parts of the window, so a pane that has gone missing comes back from here. The table lists its items, and [the keyboard shortcuts appendix](../appendices/keyboard-shortcuts.md) gives every shortcut.
+If you can’t see a pane, look in the **View** menu. It also controls the viewport zoom and the size of the text. The table lists the menu items, and [the keyboard shortcuts appendix](../appendices/keyboard-shortcuts.md) lists the shortcuts.
 
 | View menu item | What it does |
 |---|---|
 | **Show Sidebar** (Ctrl-Cmd-S), **Show Inspector** (Cmd-Opt-I) | Shows a hidden side pane. Each item reads Hide while its pane is showing |
 | **Focus Viewer** (Cmd-Opt-F), **Restore Side Panes** (Ctrl-Cmd-Opt-F) | Hides both side panes so a wide result gets the whole window, then brings them back |
-| **Document Inspector**, **Provenance Inspector** (Cmd-Opt-V) | Shows the Inspector on its Bundle tab, which holds the selected bundle's descriptive metadata, or on its Provenance tab |
+| **Document Inspector**, **Provenance Inspector** (Cmd-Opt-V) | Opens the Inspector on the Bundle tab for descriptive information about the selection, or on the Provenance tab |
 | **Show Drawer** (Ctrl-Cmd-B), **Make Drawer Taller**, **Make Drawer Shorter** | Shows the table drawer under the viewport and changes its height |
 | **Content Text Size** | Its **Larger**, **Smaller**, and **Default** items change the size of text across LGE, apart from the viewport's zoom |
 | **Zoom In**, **Zoom Out**, **Zoom to Fit**, **Zoom Reset (10kb)** | Change the scale of the viewport |
-| **Show as RNA (U instead of T)** (Cmd-Shift-U) | Writes U in place of T in the sequences on screen |
-| **Reset View** | Puts the view on show back the way it started, including its annotation height, spacing, visibility, and filters, and is dimmed when nothing has changed |
+| **Show as RNA (U instead of T)** (Cmd-Shift-U) | Displays U in place of T in the sequences on screen |
+| **Reset View** | Restores the current view’s original annotation height, spacing, visibility, and filters. The menu item dims when the view is already at its starting settings |
 | **Enter Full Screen** (Ctrl-Cmd-F) | Fills the screen with the window |
 
-**Window > New Window for Current Project** (Cmd-Opt-N) opens a second window on the same project. To give a window an exact size, open the **Window** menu, choose **Set Size…** from its **Move & Resize** submenu, type a **Width** and a **Height** in points, the unit macOS uses for sizes on screen, and click **Set**. [Settings](#settings) describes both boxes.
+**Window > New Window for Current Project** (Cmd-Opt-N) opens another window on the same project. For an exact window size, choose **Window > Move & Resize > Set Size…**. Enter the **Width** and **Height** in points, the units macOS uses for the screen, and click **Set**. [Settings](#settings) describes both fields.
 
 ## A tour of the sidebar
 
-The sidebar is the authoritative view of the project, so when it and Finder disagree, trust the sidebar. Some folders are created with the project and others appear the first time something lands in them.
+The sidebar lists the project’s contents. You’ll see some folders as soon as you create the project. Others appear after the first import or result that uses them. To see the files on disk, open the project folder in Finder.
 
 <!-- SHOT: sidebar-folder-conventions -->
 
@@ -178,48 +176,48 @@ The sidebar is the authoritative view of the project, so when it and Finder disa
 |---|---|
 | `Imports/` | Files you brought in from your own disk, such as [FASTQ](../../GLOSSARY.md#fastq) files, the text files a sequencer writes its reads into, and reads fetched from the Sequence Read Archive (SRA) |
 | `Downloads/` | Reference records LGE fetched from NCBI, each with a provenance sidecar |
-| `Reference Sequences/` | Reference bundles, each ending in `.lungfishref`, that you keep on purpose |
+| `Reference Sequences/` | Imported or saved reference bundles ending in `.lungfishref` |
 | `Primer Schemes/` | Primer-scheme bundles ending in `.lungfishprimers`, which list where each short PCR primer binds on a target. The folder appears when you save the first scheme |
 | `Extractions/` | Reads and reference regions pulled out into new bundles by an extraction |
 | `Haplotype Definitions/` | Files listing which alleles travel together on one chromosome, used by the MHC genotyping chapters |
 | `Reference allele databases/` | Allele libraries for MHC genotyping, each ending in `.lungfishmhcref` |
 | `Phylogenetic Trees/` | Imported tree bundles ending in `.lungfishtree`, and trees built by earlier releases of LGE |
 | `Classifications/` | Classification results imported from the CZ ID service |
-| `Geneious Imports/`, `Application Exports/` | Collections imported from Geneious and other sequence applications, one folder for each import, as [Importing Application Exports](../02-sequences/06-importing-application-exports.md) shows |
+| `Geneious Imports/`, `Application Exports/` | Collections imported from Geneious and other sequence applications, one folder for each import, as [Importing Exports from Other Apps](../02-sequences/06-importing-application-exports.md) shows |
 | `Practice Data/` | In a demo project only, copies of the fixture files the chapters ask you to import or read |
 | `Analyses/` | Every analysis result, described in [Where results land](#where-results-land) |
 
-The Analyses group at the top of the sidebar is read from the project's `Analyses/` folder, with runs that have not finished left out. An empty project shows no Analyses group at all, and one appears as soon as the first result lands. Each run shows as one row, named after its folder, with the date and time it was made underneath. A Kraken 2, EsViritu, or CZ ID row shows the kind of result there instead.
+After the first finished analysis, the sidebar shows an **Analyses** group. Each row takes its name from the result folder and usually shows the run’s date and time below it. A Kraken 2, EsViritu, or CZ ID row shows the kind of result there instead.
 
 ### Sidebar commands
 
-Right-click an item in the sidebar for the commands that apply to it. The same commands sit in the menu bar under **Selection > Sidebar Item**, in the **Selection** menu between **Sequence** and **Tools**, which shows their shortcuts.
+Right-click an item in the sidebar to see the commands for it. With the sidebar active, you can also open **Selection > Sidebar Item**. The **Selection** menu sits between **Sequence** and **Tools**.
 
 | Command | What it does | Shortcut |
 |---|---|---|
-| **New Folder…** | Makes a new folder, and also works from a right-click on an empty part of the sidebar | Cmd-Shift-N |
+| **New Folder…** | Creates a folder. Right-click an empty part of the sidebar to create it at the top level of the project | Cmd-Shift-N |
 | **Rename…**, **Duplicate**, **Move to Trash** | Rename the selected item, copy it, or move it to the Trash, as in Finder | Cmd-D for Duplicate, Cmd-Delete for Move to Trash |
 | **Select Siblings** | Selects every item in the same folder as the selected one | Cmd-Shift-A |
-| **Show in Finder**, **Copy Name**, **Copy Path** | Show the item on disk, or copy its name or full path, one line for each selected item | Cmd-C for Copy Name |
-| **Show in Inspector** | Shows the selected item in the Inspector, from the item at the foot of the **Selection** menu | Cmd-Opt-S |
+| **Show in Finder**, **Copy Name**, **Copy Path** | Show the item on disk, or copy its name or full path. Copying several items gives one line per item | **Edit > Copy** (Cmd-C) copies names when the sidebar is active |
+| **Show in Inspector** | Opens the selected item’s details. Find this command directly under **Selection** | Cmd-Opt-S |
 
-The menu also holds commands for one kind of item, such as **Export as FASTQ…** for a read bundle, and the chapter for that kind describes them. **Selection > Table Row** does the same for a selected row of a results table.
+Some commands appear only for certain items. For example, a read bundle has **Export as FASTQ…**. For a selected row in a results table, open **Selection > Table Row**.
 
-### Where results land
+### Where to find analysis results {#where-results-land}
 
-An analysis never changes the files you gave it. Most analyses write a new result under `Analyses/`. A few add a new [track](../../GLOSSARY.md#track), a file drawn under the sequence in the viewport, to the reference bundle they were run on, as the table below shows. The command-line `lungfish-cli markdup` writes its marked copy beside the input BAM unless you pass `--in-place`, which overwrites it.
+Look under `Analyses/` for most results. Some operations save a new [track](../../GLOSSARY.md#track) in a reference bundle. A track holds data such as an alignment that LGE displays alongside the reference sequence. The table below shows which operations use each location. The command-line `lungfish-cli markdup` writes its marked copy beside the input BAM unless you pass `--in-place`, which overwrites it.
 
-A result appears in the sidebar only when its run finishes. While an analysis runs, its folder already exists on disk, but LGE leaves it out of the sidebar so you cannot open a half-written result. Follow the run in the [Operations Panel](#the-operations-panel) instead. Once the row reads **Completed**, its **Results** button selects the result in the sidebar, which for most runs is a row in the `Analyses` group. A run that completes with warnings counts as finished, and its result appears like any other. A run that fails, is canceled, or stops because LGE or the Mac quit never appears in the sidebar. The same holds for a run started from `lungfish-cli`.
+While a run is in progress, follow it in the [Operations Panel](#the-operations-panel). Its folder is already on disk. The sidebar lists the result after the run completes. When the row reads **Completed**, click **Results** to select the result, usually in the `Analyses` group. Completed runs with warnings appear there too. Failed, canceled, and interrupted runs stay out of the sidebar. The same rules apply to runs started from `lungfish-cli`.
 
-A run by a named tool, such as a mapper, an assembler, or a classifier, gets its own folder named `<tool>-<timestamp>`. The angle brackets stand for values LGE fills in, so a real folder is named something like `minimap2-2026-09-25T00-00-00`, the tool name followed by the date, a `T`, and the time on a 24-hour clock. A batch run adds the word `batch`, and a second run in the same second adds a counter such as `-2`. You never type these names yourself.
+A run by a named tool, such as a mapper, an assembler, or a classifier, gets its own folder named `<tool>-<timestamp>`. The angle brackets show which parts LGE fills in. In the human mapping demo, `minimap2-2026-09-25T00-00-00` gives the tool, the date, and the 24-hour time after the `T`. A batch run adds the word `batch`, and a second run in the same second adds a counter such as `-2`. You never type these names yourself.
 
-A read operation, such as trimming or removing human reads, writes one new read bundle straight into `Analyses/`. Its name joins the input's name to the operation's name, so trimming the `HG002.chr20.10.0-10.5Mb` reads with fastp produces `HG002.chr20.10.0-10.5Mb-fastpTrim`. Run the same operation on the same input again and LGE adds a counter, giving `HG002.chr20.10.0-10.5Mb-fastpTrim-2`, so an earlier result is never overwritten. Two selected bundles that share a name get the same treatment, and the second one's output takes the `-2`.
+A read operation, such as trimming or removing human reads, writes one new read bundle straight into `Analyses/`. Its name combines the input and the operation. The fastp result for the `HG002.chr20.10.0-10.5Mb` reads is `HG002.chr20.10.0-10.5Mb-fastpTrim`. A second run on the same input gets `HG002.chr20.10.0-10.5Mb-fastpTrim-2` so both results stay in the project. Two selected bundles that share a name get the same treatment, and the second one's output takes the `-2`.
 
-A mapping result needs one more sentence, because every alignment and variant chapter builds on it. Mapping reads writes a folder such as `Analyses/minimap2-<timestamp>/` that holds the run's records and a copy of the reference bundle you mapped to, with the alignment attached to the copy as a track. The bundle you picked under `Reference Sequences/` is left exactly as it was. This manual calls the copy **the reference bundle inside the mapping result**, and every later step on the alignment, such as calling variants, adds its tracks to it. In the demo project the result is the row `minimap2-2026-09-25T00-00-00` under Analyses, which opens the mapping viewport when you click it. [Mapping Reads to a Reference](../04-alignments/01-mapping-reads-to-a-reference.md) covers the run itself.
+In the human demo, click `minimap2-2026-09-25T00-00-00` under **Analyses** to open the alignment. The mapping folder, `Analyses/minimap2-<timestamp>/`, holds the run’s records and a copy of the reference bundle. The alignment is a track in that copy. In this manual, **the reference bundle inside the mapping result** means that copy. Later tracks, such as variant calls based on the alignment, go there too. To open the original reference, look in `Reference Sequences/`. [Mapping Reads to a Reference](../04-alignments/01-mapping-reads-to-a-reference.md) covers the run itself.
 
 <!-- ILLUSTRATION: mapping-result-layout -->
 
-Other results have a fixed home of their own. Each chapter names the exact folder its result uses, and this table gathers them.
+Use this table to look up where each kind of result appears.
 
 | Operation | Where the result lands |
 |---|---|
@@ -232,31 +230,31 @@ Other results have a fixed home of their own. Each chapter names the exact folde
 | Multiple sequence alignment | `Analyses/Multiple Sequence Alignments/` |
 | Tree built with IQ-TREE, or derived from one by rerooting or extracting a subtree | `Analyses/Phylogenetic Trees/` |
 | Classification run (Kraken 2, EsViritu, TaxTriage) | `Analyses/<tool>-<timestamp>/` |
-| Imported Kraken 2, EsViritu, TaxTriage, NVD, or NAO-MGS results | `Analyses/`, in a folder named `classification-`, `esviritu-`, `taxtriage-`, `nvd-`, or `naomgs-` followed by a name taken from what you imported, as [Comparing the result views](../06-classification/01-what-is-classification.md#comparing-the-result-views) lists |
+| Imported Kraken 2, EsViritu, TaxTriage, NVD, or NAO-MGS results | `Analyses/`, in a folder named `classification-`, `esviritu-`, `taxtriage-`, `nvd-`, or `naomgs-` followed by a name taken from what you imported, as [Where results open and what they display](../06-classification/01-what-is-classification.md#comparing-the-result-views) lists |
 | RNA-seq counts, counted in LGE or imported | `Analyses/`, in a result folder ending in `.lungfishrnaseq` |
 | Demultiplex Barcodes | A `demux/` folder inside the source read bundle, one read bundle per barcode. A rerun writes `demux-2/`, then `demux-3/`, and keeps the earlier runs |
 
 A CZ ID import, a saved primer scheme, and an imported tree land in the folders that the table at the start of [A tour of the sidebar](#a-tour-of-the-sidebar) names. An Oxford Nanopore run folder lands in `Imports/<run name>/`, one read bundle per barcode, and primer design results land in `Analyses/`.
 
-### What "bundle" means
+### Bundles and tracks {#what-bundle-means}
 
-Every time this manual says [bundle](../../GLOSSARY.md#bundle), it means a folder with an extension that LGE treats as one item. A reference bundle ends in `.lungfishref`, a read bundle ends in `.lungfishfastq`, a multiple sequence alignment ends in `.lungfishmsa`, and a tree bundle ends in `.lungfishtree`. Finder shows a reference, multiple alignment, or tree bundle as a single icon, while a read bundle and the project itself appear as ordinary folders.
+A [bundle](../../GLOSSARY.md#bundle) is a folder that LGE opens as one item. The filename extension identifies its contents. Reference bundles use `.lungfishref`, read bundles use `.lungfishfastq`, multiple sequence alignments use `.lungfishmsa`, and trees use `.lungfishtree`. In Finder, reference, alignment, and tree bundles appear as packages. You can open the project folder and read bundles as ordinary folders.
 
-A track is an alignment file ([BAM](../../GLOSSARY.md#bam)) or a variant file ([VCF](../../GLOSSARY.md#vcf)) attached inside a reference bundle and drawn under its sequence in the viewport. Mapped reads are therefore not a bundle of their own. They are an [alignment track](../../GLOSSARY.md#alignment-track) inside a reference bundle, and the calls made from them are a [variant track](../../GLOSSARY.md#variant-track) in the same bundle. In the demo project, the reference bundle inside the mapping result carries the alignment track `HG002 minimap2` and the variant tracks `HG002 bcftools` and `HG002 LoFreq`.
+In the human demo, open the reference bundle inside the mapping result. **HG002 minimap2** is a [BAM](../../GLOSSARY.md#bam) file that LGE displays as an [alignment track](../../GLOSSARY.md#alignment-track). **HG002 bcftools** and **HG002 LoFreq** show calls from [VCF](../../GLOSSARY.md#vcf) files, one [variant track](../../GLOSSARY.md#variant-track) for each caller. All three tracks appear alongside the same reference sequence.
 
-A bundle takes its name from the file it was made from, and each sequence inside keeps the name on its FASTA header line. The fixture file `GRCh38.chr20.10.0-10.5Mb.fasta` becomes the bundle `GRCh38.chr20.10.0-10.5Mb`, and its one sequence is named `chr20_10.0-10.5Mb`. Some pickers and the coordinate box in the viewport show the sequence name, so expect to see both.
+On import, LGE takes the bundle name from the FASTA filename and the sequence names from the FASTA headers. The file `GRCh38.chr20.10.0-10.5Mb.fasta` becomes the bundle `GRCh38.chr20.10.0-10.5Mb`. It contains one sequence, `chr20_10.0-10.5Mb`. Look for that sequence name in the viewer’s coordinate box and in sequence pickers.
 
 A [reference bundle](../../GLOSSARY.md#reference-bundle) can sit in four places in a project. `Reference Sequences/` holds the references you keep on purpose, whether you imported them or made them from a result, such as contigs extracted from an assembly. `Downloads/` holds records fetched from NCBI. `Extractions/` holds regions cut out of another reference. `Analyses/` holds what a run produced, including the reference bundle inside a mapping result and the bundles a primer design exports. A reference bundle works wherever a dialog asks for a reference, whichever folder it sits in, and the folder only tells you how it got there.
 
 <!-- ILLUSTRATION: where-derived-references-land -->
 
-Bundles travel as a unit. Copy a `.lungfishref` into another project and the sequence, its index, its annotations, its tracks, and its provenance all move together, so an index can never be separated from the file it belongs to. The files inside each kind of bundle are listed in [The reference bundle](../appendices/file-formats.md#the-reference-bundle) and the sections after it.
+Copy the whole `.lungfishref` bundle to take its sequence, index, annotations, tracks, and provenance with it. [The reference bundle](../appendices/file-formats.md#the-reference-bundle) and the sections that follow list the files inside each kind of bundle.
 
 ### Copying items between projects
 
 Any bundle or analysis result can be copied from one project into another. Open both projects, each in its own window, and drag the item from one sidebar onto the other, or from Finder into a project window. LGE copies the item whole and keeps the folder it had in the old project, or uses the folder its kind belongs in, so a reference bundle lands under `Reference Sequences/`, a read bundle under `Imports/`, and a Kraken 2 or mapping result under `Analyses/`. If the new project already holds an item of the same name, the copy gets a counter and nothing is overwritten. Each copy runs `lungfish-cli project copy-item` behind an Operations Panel row, which offers **Cancel**, and a canceled copy leaves no partial item in the project. The item's provenance records which project it came from and when.
 
-A ZIP file that holds one LGE bundle can be dropped on the sidebar too, and LGE unpacks the bundle into the project. A ZIP that LGE cannot import opens a sheet titled "Could not import" followed by the file's name, which gives the reason.
+You can also drag a ZIP containing one LGE bundle onto the sidebar. LGE unpacks the bundle into the project. If the import fails, the sheet titled “Could not import” gives the filename and the reason.
 
 A result remembers the data it was made from, such as the reads a classifier ran on or the reference a mapper aligned to. Those links can point at files that exist only in the old project. That never blocks the copy or the view, because the result opens from its own files. A strip above a copied Kraken 2 table says which source data is not in this project, and the Inspector lists each missing item under the heading Source Data Not In This Project. Actions that need the missing data, such as **Extract Reads…** or **Verify with BLAST…**, are switched off, and hovering over them explains why. Copy the source reads into the same project first, and the links that can be found there are repaired when the result is copied.
 
@@ -268,17 +266,17 @@ Almost every analysis starts from the **Tools** menu. Its submenus follow the or
 |---|---|---|
 | QC & Reporting | Refresh QC Summary… | [Quality Control for Reads](../03-reads/03-quality-control.md) |
 | Demultiplexing | Demultiplex Barcodes…, ONT Fluidigm Sample Split… | [Demultiplexing by Barcode](../03-reads/09-demultiplexing-barcodes.md) and [Oxford Nanopore Runs](../03-reads/07-ont-runs.md) |
-| Trimming & Filtering | fastp Adapter & Quality Trim…, which is the everyday first trim, and seven more trimming and filtering items | [Trimming and Filtering Reads](../03-reads/04-trimming-and-filtering.md), with Remove Low-Complexity Reads… and Remove Duplicate Reads… in [Decontamination](../03-reads/05-decontamination.md) |
-| Decontamination | Remove Human Reads…, Remove Ribosomal RNA Reads…, Remove Contaminants… | [Decontamination](../03-reads/05-decontamination.md) |
+| Trimming & Filtering | fastp Adapter & Quality Trim…, which is the everyday first trim, and seven more trimming and filtering items | [Trimming and Filtering Reads](../03-reads/04-trimming-and-filtering.md), with Remove Low-Complexity Reads… and Remove Duplicate Reads… in [Decontaminating Sequencing Reads](../03-reads/05-decontamination.md) |
+| Decontamination | Remove Human Reads…, Remove Ribosomal RNA Reads…, Remove Contaminants… | [Decontaminating Sequencing Reads](../03-reads/05-decontamination.md) |
 | Read Processing | Merge Overlapping Pairs…, Repair Paired-End Files…, and four more | [Read Processing](../03-reads/08-read-processing.md) |
-| Search & Subsetting | Subsample by Proportion…, Subsample by Count…, and three extraction items | [Subsetting and Extraction](../03-reads/06-subsetting-and-extraction.md) |
+| Search & Subsetting | Subsample by Proportion…, Subsample by Count…, and three extraction items | [Subsetting and Extracting Reads](../03-reads/06-subsetting-and-extraction.md) |
 | Mapping | minimap2…, BWA-MEM2…, Bowtie2…, BBMap… | [Mapping Reads to a Reference](../04-alignments/01-mapping-reads-to-a-reference.md) |
 | Variant Calling | Call Variants…, Viral Recon (SARS-CoV-2)… | [Calling Variants](../05-variants/01-calling-variants-from-amplicons.md) and [The Viral Recon Wizard](../04-alignments/05-viral-recon-wizard.md) |
 | Assembly | SPAdes…, MEGAHIT…, SKESA…, Flye…, Hifiasm… | [Short-Read Assembly (SPAdes, MEGAHIT, SKESA)](../07-assembly/02-running-spades.md) and [Long-Read Assembly (Flye, hifiasm)](../07-assembly/03-running-flye-or-hifiasm.md) |
 | Clustering | Savont Clustering…, pbAA Amplicon Clustering… | [Running Amplicon MHC Genotyping](../09-genotyping/02-running-genotyping.md) |
-| Classification | Kraken2…, EsViritu…, TaxTriage…, 12S Amplicon Matching… | [What Is Read Classification](../06-classification/01-what-is-classification.md) and [12S Amplicon Metabarcoding](../06-classification/10-twelve-s-metabarcoding.md) |
+| Classification | Kraken2…, EsViritu…, TaxTriage…, 12S Amplicon Matching… | [Read Classification](../06-classification/01-what-is-classification.md) and [12S Amplicon Metabarcoding](../06-classification/10-twelve-s-metabarcoding.md) |
 | Genotyping | MiSeq Amplicon MHC Genotyping…, Full-Length ONT MHC Genotyping…, MHC Haplotype Definitions… | [Running Amplicon MHC Genotyping](../09-genotyping/02-running-genotyping.md) |
-| RNA-seq | Count Reads per Gene…, Export Counts and Analysis Scripts…, Pseudobulk RNA-seq Cells…, Import Embedding… | [Where the RNA-seq tools live](../11-rna-seq/01-what-is-rna-seq.md#where-the-rna-seq-tools-live) |
+| RNA-seq | Count Reads per Gene…, Export Counts and Analysis Scripts…, Pseudobulk RNA-seq Cells…, Import Embedding… | [RNA-seq menus and results](../11-rna-seq/01-what-is-rna-seq.md#where-the-rna-seq-tools-live) |
 | Alignment & Phylogenetics | MAFFT…, Build Tree with IQ-TREE… | [Aligning Sequences](../02-sequences/04-aligning-sequences.md) and [Building Trees](../02-sequences/05-building-trees.md) |
 | PCR Primer Design | Primer3…, PrimalScheme…, Olivar…, varVAMP… | [What Is Primer Design](../10-primer-design/01-what-is-primer-design.md) and the rest of the Primer Design part |
 | Workflows | One item for each workflow package you link, then Workflow Library… | [Running External Workflows](../08-workflows/03-running-external-workflows.md) |
@@ -290,7 +288,7 @@ A workflow that is switched off reads Enable before its name, such as Enable 12S
 
 The [Import Center](../../GLOSSARY.md#import-center) is the window that brings files into the open project. Open it with **File > Import Center…** (Cmd-Shift-I). A list of six tabs runs down its left side, and the right side shows one card per kind of file. Every card has an **Import…** button and is also a drop target, so dragging files from Finder onto a card imports them the same way. Most cards open a file chooser. The NAO-MGS Results, NVD Results, CZ-ID Results, and Primer Scheme cards open a short setup sheet first, which their chapters describe. A note at the foot of the tab list reads "Imports are routed into the current project."
 
-For your lab's FASTQ files, open the Sequencing Reads tab and click **Import…** on the **Sequencing Read Files** card, the everyday card for reads. A paired-end run gives two files per sample, an R1 file and an R2 file, which hold the first and second [mate](../../GLOSSARY.md#mate) of each fragment. Choose both in the file chooser by clicking one and Command-clicking the other, then click **Open**, or drag both onto the card. LGE pairs them by name, as [How LGE decides two files are a pair](../03-reads/01-importing-fastq.md#how-lge-decides-two-files-are-a-pair) explains.
+For your lab's FASTQ files, open the Sequencing Reads tab and click **Import…** on the **Sequencing Read Files** card, the everyday card for reads. A paired-end run gives two files per sample, an R1 file and an R2 file, which hold the first and second [mate](../../GLOSSARY.md#mate) of each fragment. Choose both in the file chooser by clicking one and Command-clicking the other, then click **Open**, or drag both onto the card. LGE pairs them by name, as [How LGE recognizes paired reads](../03-reads/01-importing-fastq.md#how-lge-decides-two-files-are-a-pair) explains.
 
 | Tab | Cards on it |
 |---|---|
@@ -307,7 +305,7 @@ Each card is explained in the chapter that uses what it imports. Reads are cover
 
 Most analyses in LGE start from one dialog layout, so learning it once covers the mapping, trimming, assembly, classification, and alignment chapters. Choose an operation from a submenu of the **Tools** menu, such as **Tools > Trimming & Filtering**, or click a FASTQ or FASTA bundle and use the operations list the viewport shows beside it, as the first figure in [The Inspector](#the-inspector) shows. [Trimming and Filtering Reads](../03-reads/04-trimming-and-filtering.md#procedure) runs a first trim on the default settings. Either way the FASTQ/FASTA Operations dialog opens with that operation already chosen. Workflows that combine several tools, such as the 12S amplicon workflow, open the Workflow Operations dialog, which has the same layout.
 
-The dialog has three parts. A tool sidebar runs down the left. Its top line names the dialog, FASTQ/FASTA Operations, and the line under it, the dataset line, shows the project path of the one bundle you selected, or says how many, such as 2 FASTQ datasets. Below those, each operation in the group has a card, and a card you cannot use yet shows a short reason on its right, such as a missing pack. The right side holds the chosen operation's settings. The foot of the dialog holds the readiness line, a short status that says whether the dialog can run, and the **Cancel** and **Run** buttons.
+In FASTQ/FASTA Operations, look at the line just below the title on the left. It shows the path to the selected bundle or a count such as 2 FASTQ datasets. The operation cards are below it. An unavailable card gives the reason on the right, such as a missing pack. The selected operation’s settings are on the right side of the dialog. The readiness line along the bottom tells you whether you can run it. That’s also where you’ll find **Cancel** and **Run**.
 
 For the read operations, such as trimming, filtering, and subsampling, the settings side is divided into sections in this order:
 
@@ -326,13 +324,13 @@ Three settings appear in many operation dialogs and work the same way in all of 
 
 **Threads.** Sets how many of the Mac's processor cores, its independent calculating units, the tool uses at once. Leave it unless you want to keep cores free for other work, and the chapter for each operation names its default.
 
-**Extra arguments.** Passes text straight to the tool without LGE checking it, for an option the dialog does not show.
+**Extra arguments.** Takes command-line options for the tool that the dialog has no controls for.
 
 The **Output** section is absent when an operation can only produce one kind of output. A classification, for example, always writes one batch result for every selected sample, and the readiness line then reads "Output is fixed for this tool."
 
 ## Practice data for this manual
 
-Every task chapter works on a small, public practice data set, which the manual calls a [fixture](../../GLOSSARY.md#fixture). There are two ways to get one. A demo project is a ready-made LGE project that already holds the fixture files a group of chapters asks for, imported and waiting. The fixture files themselves are also on GitHub for readers who want to do the imports by hand.
+A [fixture](../../GLOSSARY.md#fixture) is one of the small, public data sets used in the manual’s exercises. Open a demo project when you want the files already imported. Use the fixture files from GitHub when you want to practice importing them yourself.
 
 ### Demo projects
 
@@ -340,7 +338,7 @@ LGE offers ten demo projects, each built for a group of chapters. Choose **Help 
 
 The **Save to** line at the top of the sheet names the folder projects download into, `~/Documents/LGE Demo Projects` unless you change it, which means the `LGE Demo Projects` folder inside your Documents folder. [Settings](#settings) explains how to change it. **Reveal in Finder** shows a downloaded project's folder. After you have worked in a demo project, **Replace with a Fresh Copy…** downloads it again and moves your old copy, with every change you made, to the Trash once the new copy has passed its checks.
 
-Nine of the demo projects hold inputs only. The reads, references, and practice files a chapter's `## Before you start` section asks for are already imported, but no analysis has been run, so every result in the project is one you make. The tenth, Human Mapping and Variants (with results), also holds finished results, so the chapters that read results rather than make them have something to read from the start. Each project folder holds a `README.md` that lists what is inside, where the data came from, and how to cite it.
+Nine demo projects start with the inputs from each chapter’s `## Before you start` section. You make the results as you follow the exercises. Human Mapping and Variants (with results) also includes finished results for the chapters that teach you how to read them. Each project’s `README.md` lists the files, where they came from, and how to cite them.
 
 | Demo project | What it holds | Chapters it covers |
 |---|---|---|
@@ -349,8 +347,8 @@ Nine of the demo projects hold inputs only. The reads, references, and practice 
 | Human Mapping and Variants | HG002 reads, the chromosome 20 reference slice, the benchmark variant file, and reads from HG002's parents, HG003 and HG004 | [Alignment Files](04-alignment-files.md), [Variants and VCF Files](05-variants-and-vcf.md), [Mapping Reads to a Reference](../04-alignments/01-mapping-reads-to-a-reference.md), [Calling Variants](../05-variants/01-calling-variants-from-amplicons.md), and the Human Germline Variants (Experimental) part |
 | Human Mapping and Variants (with results) | The same HG002 inputs plus a finished minimap2 mapping and bcftools, LoFreq, and benchmark variant tracks | [The Lungfish Genome Explorer Project](06-the-lungfish-project.md), [Provenance and Reproducibility](08-provenance-and-reproducibility.md), [Exporting as Nextflow or Snakemake](../08-workflows/02-exporting-as-nextflow-or-snakemake.md), [File Formats](../appendices/file-formats.md), [Shared Projects and Bundle Migration](../appendices/shared-projects.md), [The AI Assistant](../appendices/ai-assistant.md) |
 | Long Reads and Assembly | HG002 mitochondrial reads from three instruments with the human mitochondrial reference, and a barcoded Oxford Nanopore run | [Oxford Nanopore Runs](../03-reads/07-ont-runs.md), [Nanopore Variant Calling](../05-variants/04-nanopore-variant-calling.md), and the Assembly part from [When to Assemble](../07-assembly/01-when-to-assemble.md) to [Extracting Contigs](../07-assembly/04-extracting-contigs.md) |
-| SARS-CoV-2 Amplicons | The amplicon run SRR36291587 and the SARS-CoV-2 reference | [Decontamination](../03-reads/05-decontamination.md), [Primer Trimming an Alignment](../04-alignments/03-primer-trimming.md), [The Viral Recon Wizard](../04-alignments/05-viral-recon-wizard.md), [Running EsViritu](../06-classification/03-running-esviritu.md), [Running Freyja](../06-classification/07-running-freyja.md) |
-| Pathogen Detection | Two corneal tissue metagenomes and result files from NVD, NAO-MGS, and CZ ID | [What Is Read Classification](../06-classification/01-what-is-classification.md), [Running Kraken 2](../06-classification/02-running-kraken2.md), [Running TaxTriage](../06-classification/04-running-taxtriage.md), and the BLAST, CZ ID, NAO-MGS, and NVD chapters of the Classification part |
+| SARS-CoV-2 Amplicons | The amplicon run SRR36291587 and the SARS-CoV-2 reference | [Decontaminating Sequencing Reads](../03-reads/05-decontamination.md), [Primer Trimming an Alignment](../04-alignments/03-primer-trimming.md), [The Viral Recon Wizard](../04-alignments/05-viral-recon-wizard.md), [Running EsViritu](../06-classification/03-running-esviritu.md), [Running Freyja](../06-classification/07-running-freyja.md) |
+| Pathogen Detection | Two corneal tissue metagenomes and result files from NVD, NAO-MGS, and CZ ID | [Read Classification](../06-classification/01-what-is-classification.md), [Running Kraken 2](../06-classification/02-running-kraken2.md), [Running TaxTriage](../06-classification/04-running-taxtriage.md), and the BLAST, CZ ID, NAO-MGS, and NVD chapters of the Classification part |
 | MHC Genotyping | Two simulated macaque MHC amplicon samples, their allele library, and a small haplotype definition set | [What Is MHC Genotyping](../09-genotyping/01-what-is-mhc-genotyping.md) and the rest of the Genotyping part |
 | 12S Metabarcoding | Human 12S amplicon reads, a simulated human and macaque 12S mixture, and a primate 12S reference | [12S Amplicon Metabarcoding](../06-classification/10-twelve-s-metabarcoding.md) |
 | Primer Design | Rhesus macaque Mamu-A1 alleles, the Mamu-A1\*001 lineage, and its near relatives and paralogs | [What Is Primer Design](../10-primer-design/01-what-is-primer-design.md) and the rest of the Primer Design part |
@@ -363,14 +361,14 @@ Without the menu, download a project as a zip file from the [demo-projects relea
 
 ### Fixture files
 
-The fixtures live in the LGE repository on GitHub, a public website that stores the project's files. No GitHub account is needed to download them.
+The fixtures are in the LGE repository on GitHub. You can download them without a GitHub account.
 
 | Fixture | What it is | Folder |
 |---|---|---|
 | `hbb-gene` | The human beta-globin (HBB) gene region as one GenBank record | [hbb-gene](https://github.com/dhoconno/lungfish-genome-explorer/tree/v2026.9.53/docs/user-manual/fixtures/hbb-gene) |
 | `human-mito` | The human mitochondrial reference and paired Illumina reads from the Genome in a Bottle sample HG002 | [human-mito](https://github.com/dhoconno/lungfish-genome-explorer/tree/v2026.9.53/docs/user-manual/fixtures/human-mito) |
-| `hg002-chr20` | A 500,001-base slice of human chromosome 20 with matching HG002 reads and a benchmark variant file | [hg002-chr20](https://github.com/dhoconno/lungfish-genome-explorer/tree/v2026.9.39/docs/user-manual/fixtures/hg002-chr20) |
-| `giab-trio-chr20` | Benchmark variant files for HG002's father HG003 and mother HG004 over the same slice, whose reads come in the Human Mapping and Variants demo project | [giab-trio-chr20](https://github.com/dhoconno/lungfish-genome-explorer/tree/v2026.9.53/docs/user-manual/fixtures/giab-trio-chr20) |
+| `hg002-chr20` | A 500,001-base region of human chromosome 20 with matching HG002 reads and a benchmark variant file | [hg002-chr20](https://github.com/dhoconno/lungfish-genome-explorer/tree/v2026.9.39/docs/user-manual/fixtures/hg002-chr20) |
+| `giab-trio-chr20` | Benchmark variant files for HG002’s father HG003 and mother HG004 over the same region. Their reads are in the Human Mapping and Variants demo project | [giab-trio-chr20](https://github.com/dhoconno/lungfish-genome-explorer/tree/v2026.9.53/docs/user-manual/fixtures/giab-trio-chr20) |
 | `hg002-long-reads` | HG002 mitochondrial reads from PacBio HiFi and Oxford Nanopore instruments | [hg002-long-reads](https://github.com/dhoconno/lungfish-genome-explorer/tree/v2026.9.39/docs/user-manual/fixtures/hg002-long-reads) |
 | `nrg1-ont-barcoded` | A small barcoded Oxford Nanopore run folder and its barcode sheet | [nrg1-ont-barcoded](https://github.com/dhoconno/lungfish-genome-explorer/tree/v2026.9.53/docs/user-manual/fixtures/nrg1-ont-barcoded) |
 | `primate-mito` | Mitochondrial genomes of human, chimpanzee, gorilla, and two macaques | [primate-mito](https://github.com/dhoconno/lungfish-genome-explorer/tree/v2026.9.53/docs/user-manual/fixtures/primate-mito) |
@@ -394,33 +392,33 @@ Click the link beside the name you need and ignore the version in it. Each link 
 
 The reads for `sarscov2-srr36291587` and `kraken-protocol-cornea` are not stored on GitHub. They are fetched from the Sequence Read Archive inside LGE, as [Downloading Reads from the SRA](../03-reads/02-downloading-from-sra.md) shows.
 
-## Sharing a project and moving it forward
+## Sharing, moving, and migrating a project {#sharing-a-project-and-moving-it-forward}
 
-A project on shared storage can be opened by more than one person, so LGE records who holds it. A project another copy of LGE holds opens read only, which is for looking, as [Shared Projects and Bundle Migration](../appendices/shared-projects.md#reading-the-windows-read-only-state) explains.
+When you open a project on a shared drive, LGE checks for another session’s write lock. If it finds one, choose **Open Read-Only** to browse while the other session keeps editing. The window title then shows “(Read Only)”. [Shared Projects and Bundle Migration](../appendices/shared-projects.md#reading-the-windows-read-only-state) explains what the window shows.
 
-If you move or rename an open project's folder in Finder, the sidebar shows "Project unavailable." with **Retry** and **Locate…** buttons. **Locate…** asks for the folder in its new place and reopens the project there, as [When an open project's folder moves](../appendices/shared-projects.md#when-an-open-projects-folder-moves) explains.
+If you move or rename an open project in Finder, the sidebar shows “Project unavailable.” and offers **Retry** and **Locate…**. Click **Retry** when the drive reconnects or the folder is back in its original location. Choose **Locate…** if the original folder now has a different name or location. [When an open project's folder moves](../appendices/shared-projects.md#when-an-open-projects-folder-moves) explains how LGE checks that you chose the same folder.
 
-A newer LGE usually opens a project written by an older one. When only the project's database is older, LGE shows an alert titled **Project Migration Required** and offers **Migrate and Open**, which keeps the original database files inside the project, or **Keep Browsing Files**. [Migrating older bundles](../appendices/shared-projects.md#migrating-older-bundles) covers that alert and the `project migrate` report.
+An older project database can trigger **Project Migration Required**. Choose **Migrate and Open** to update the database. LGE keeps the original database files and the migration’s provenance record in `.lungfish/migrations` inside the project. **Keep Browsing Files** leaves the project open read only. [Migrating older bundles](../appendices/shared-projects.md#migrating-older-bundles) explains the difference between the alert and the `project migrate` report.
 
-## Saving and exporting
+## Saving, project storage, and exports {#saving-and-exporting}
 
-LGE saves for you, and there is no Save command to look for. A change is stored when the import or edit that made it finishes, so check the Operations Panel for work that is still running or has failed. A few editing tools, the manual haplotype editor in a genotype view among them, hold unfinished changes as a draft and ask what to do with it before you leave. The sample metadata fields at the bottom of the Inspector are not one of them, since they save themselves half a second after you stop typing. **File > About Saving…** explains this in LGE.
+LGE saves imports and most edits when the operation finishes. Check the Operations Panel to see whether a job is still running or has failed. Some editors, including the manual haplotype editor, keep a draft and ask what to do when you leave. Sample metadata in the Inspector saves half a second after you stop typing. See **File > About Saving…**.
 
-A project can sit on an external drive formatted ExFAT or FAT, or on a network share, and saves there work the same way. If a save of a record or manifest is cut off, for example because the drive was unplugged, LGE puts it back the next time it opens the project.
+You can keep a project on an ExFAT or FAT32 drive or on an SMB network share. If a drive disconnects while LGE is replacing a project record or bundle manifest, reopen the project after reconnecting. LGE can restore a missing or empty file when it finds a saved copy.
 
-**File > Manage Project Storage…** scans the project and lists what it holds on disk, by category. Tick the entries you no longer need, such as the temporary files a stopped run left behind, and LGE moves them to the Trash and keeps a receipt that **Reveal Receipt** shows. Only entries LGE can prove are safe to remove get a checkbox, it never offers the temporary files of a job that is still running, and the disk space comes back when you empty the Trash.
+Choose **File > Manage Project Storage…** to see how much space the project uses. Checkboxes mark files LGE can move to the Trash, such as temporary files no running job needs. **Reveal Receipt** shows what was moved. To reclaim the space, empty the Trash.
 
 <!-- SHOT: file-export-menu -->
 
-Exports write separate files and never change the project. The **File > Export** submenu offers **Sequences (FASTA/GenBank)…**, **Annotations (GFF3)…**, **FASTQ…**, and **Project Sample Metadata (CSV)…**, then **12S Result…** and **Distance Matrix (TSV)…**, which work only while a 12S result or an alignment is showing, then **Image (PNG)…** and **Image (PDF)…**, with a **Provenance** submenu underneath. If you have selected an item in the sidebar, that item is what gets exported. If you have selected nothing, LGE exports whatever the viewport currently shows. An annotation export with several sources selected asks you to choose one, and it never merges annotations from different sources. To hand a run to someone else as a script or a workflow, see [Exporting as Nextflow or Snakemake](../08-workflows/02-exporting-as-nextflow-or-snakemake.md#procedure).
+An export writes a separate output. In **File > Export**, choose **Sequences (FASTA/GenBank)…**, **Annotations (GFF3)…**, **FASTQ…**, or **Project Sample Metadata (CSV)…**. **12S Result…** and **Distance Matrix (TSV)…** are available when the corresponding viewer is active. The same menu has **Image (PNG)…**, **Image (PDF)…**, and **Provenance**. For an export that takes a data item, LGE uses the sidebar selection or, when there is none, the item open in the viewport. If you select several sources for an annotation export, LGE asks you to choose one. To hand a run to someone else as a script or a workflow, see [Exporting as Nextflow or Snakemake](../08-workflows/02-exporting-as-nextflow-or-snakemake.md#procedure).
 
-Most results tables have no **File > Export** item, because a table is exported from inside its own viewer. A classification viewer for Kraken 2, EsViritu, or TaxTriage has an **Export** button in the action bar along the bottom, and its menu offers **Export as CSV…** and **Export as TSV…**, as [The action bar and the provenance popover](../06-classification/02-running-kraken2.md#the-action-bar-and-the-provenance-popover) describes. The variant table has a square button with an arrow at the right of the drawer's tab row, with the tooltip "Export table data", and its menus write Excel Workbook, CSV, TSV, or JSON files, as [Export the rows you kept](../05-variants/02-reading-the-variant-browser.md#export-the-rows-you-kept) describes. Either control opens a save sheet where you name the file and pick a folder. A CSV or TSV file is plain text with commas or tabs between the columns, and any spreadsheet program opens it.
+For most results tables, use the export control in the viewer. A classification viewer for Kraken 2, EsViritu, or TaxTriage has an **Export** button in the action bar along the bottom, and its menu offers **Export as CSV…** and **Export as TSV…**, as [The action bar and the provenance popover](../06-classification/02-running-kraken2.md#the-action-bar-and-the-provenance-popover) describes. The variant table has a square button with an arrow at the right of the drawer's tab row, with the tooltip "Export table data", and its menus write Excel Workbook, CSV, TSV, or JSON files, as [Export the rows you kept](../05-variants/02-reading-the-variant-browser.md#export-the-rows-you-kept) describes. Both controls open a save sheet where you name the file and choose a folder. Spreadsheet apps can open CSV and TSV files, which use commas or tabs between columns.
 
-These viewer exports run as Operations Panel rows with a `lungfish-cli` command behind them, and a failed export says why in an alert. The variant table export also leaves a hidden `.lungfish-export-inputs` folder beside the file it writes, which you never need to open.
+These exports appear in the Operations Panel with the `lungfish-cli` command they ran. If an export fails, an alert gives the reason. A variant table export also saves the selection it used in a hidden `.lungfish-export-inputs` folder beside the output. The recorded command uses that selection when you run it again.
 
 ### Exporting an image
 
-**Image (PNG)…** and **Image (PDF)…** save a picture of what the viewport shows, for a slide or a figure. To make one, follow these steps.
+**Image (PNG)…** and **Image (PDF)…** save an image of the viewport.
 
 1. Show the picture you want in the viewport. For a sequence, select its reference bundle in the sidebar and move to the region you want. For a table, select the result and set its filters and sort order first.
 2. Choose **File > Export > Image (PNG)…**, or **Image (PDF)…** for a PDF.
@@ -430,118 +428,116 @@ These viewer exports run as Operations Panel rows with a `lungfish-cli` command 
 
 <!-- SHOT: image-export-sheet -->
 
-For a reference bundle, LGE does not copy the screen. It draws the image again from the bundle's own files by running `lungfish-cli bundle export-graphic` behind an Operations Panel row, so the picture stays sharp and its provenance records how it was made. Any other view, such as a classification result, is captured from the screen as it looks.
+For a reference bundle, LGE renders the image from the bundle’s files. The Operations Panel row records the `lungfish-cli bundle export-graphic` command, and the image has a provenance record. For other views, such as result tables, LGE captures what the viewport displays.
 
 ## Searching the project
 
-A search field sits at the top of the sidebar. Type into it and LGE searches the whole project as you type, matching datasets, references, annotations, variant tracks, classification results, and analyses. Anything you import can be found as soon as the import finishes. While a search runs, a "Searching project…" label appears below the field, and clearing the field brings back the full folder tree.
+Start typing in the search field at the top of the sidebar. LGE searches across the project, including datasets, references, annotations, variant tracks, classification results, and analyses. A newly imported item appears in the search after the import finishes. During a search, the field shows “Searching project…” below it. Clear the field to see the folder tree again.
 
 To find one kind of classification result, type `type:` followed by the tool, such as `type:kraken2` or `type:nao-mgs`. Capital letters and hyphens do not matter.
 
-For a structured search, click the filter button to the right of the field to open the Advanced Search popover. Its Scope menu narrows the search to one kind of data, such as FASTQ Datasets or one classifier's results, and its fields filter by keyword, organism name, sample, read counts, and a date range. Apply runs the search, and Clear empties the field and closes the popover.
+Click the filter button to the right of the field to open **Advanced Search**. **Scope** narrows the search to a type of data. You can also filter by keyword, organism name, sample, read counts, or date range. **Apply** runs the search. **Clear** empties the field and closes the popover.
 
 ## The Inspector
 
-The Inspector is the right-hand pane, and its contents change the moment you change what is selected in the sidebar or the viewport. An empty Inspector means nothing is selected. Open the [Inspector](../../GLOSSARY.md#inspector) with **View > Show Inspector** (Cmd-Opt-I) if it is hidden, and **Selection > Show in Inspector** (Cmd-Opt-S) shows the selected sidebar item or table row there.
+The Inspector shows details for the item you select in the sidebar or viewport. Open the [Inspector](../../GLOSSARY.md#inspector) with **View > Show Inspector** (Cmd-Opt-I). **Selection > Show in Inspector** (Cmd-Opt-S) opens the details for the selected sidebar item or table row.
 
 <!-- SHOT: inspector-fastq-selected -->
 
-Select the `HG002.chr20.10.0-10.5Mb` read bundle under `Imports/` in the demo project and the Inspector shows the read count, the mean read length, a quality summary, and buttons that start an analysis on those reads. A [paired-end](../../GLOSSARY.md#paired-end) run reads each fragment from both ends, and LGE stores the two mates of a sample together in one bundle. The quality summary reports [Phred scores](../../GLOSSARY.md#phred-score), a per-base quality on a logarithmic scale, where 20 means one wrong base in a hundred and 30 means one in a thousand.
+Select the `HG002.chr20.10.0-10.5Mb` read bundle under `Imports/` in the demo project and the Inspector shows the read count, the mean read length, a quality summary, and buttons that start an analysis on those reads. A [paired-end](../../GLOSSARY.md#paired-end) run reads each fragment from both ends, and LGE stores the two mates of a sample together in one bundle. The quality summary reports [Phred scores](../../GLOSSARY.md#phred-score). For a base scored Q20, the estimated chance of an incorrect call is one in a hundred. At Q30, it is one in a thousand.
 
-Select the mapping result under `Analyses/` and the Inspector switches to the run's inputs, its settings, and its alignment statistics. Click a row in a results table and it shows that row's details. The chapter for each kind of data explains its own Inspector content.
+Select the mapping result under `Analyses/` to see its inputs, settings, and alignment statistics. Select a table row to see the details for that row. Each data chapter explains what to look for in its Inspector.
 
 <!-- SHOT: inspector-fastq-detail -->
 
-The read-bundle Inspector shows the shape that repeats for every selection. The top names the item and gives its size. Summary statistics follow, then the settings recorded when the file was imported, then the steps that produced this exact dataset with the tool, the command, and the time each took. Editable sample metadata sits at the bottom.
+The read-bundle Inspector shows the item’s name and size above its summary statistics and import settings. Editable sample metadata is at the bottom. Open **Provenance** to see the steps that produced the dataset, including each recorded tool, command, and run time.
 
-The Inspector's Bundle tab lists the descriptive metadata of the selected bundle, such as its source, organism, and assembly. **View > Document Inspector** opens the Inspector on that tab, and it has no shortcut because macOS keeps Cmd-Opt-D for showing and hiding the Dock.
+On the **Bundle** tab, look for details such as the source, organism, and assembly. **View > Document Inspector** opens the Inspector directly on that tab.
 
 ## The Operations Panel
 
-The Operations Panel tracks every long-running job as it happens, such as a download, a mapping, a variant call, or a classification. Open it with **Operations > Show Operations Panel** (Cmd-Shift-P). It opens in a window of its own.
+Open the Operations Panel with **Operations > Show Operations Panel** (Cmd-Shift-P). It opens in its own window and lists background jobs such as downloads, mapping runs, variant calls, and classifications.
 
-Each job gets a row with its title, a detail line, and the latest line of its log. A status symbol and a word give its state, such as **Running**, **Waiting**, **Completed**, **Completed with Warnings**, **Failed**, **Cancelled**, or **Interrupted**. **Completed with Warnings** means the run finished but its log holds a warning, so read the detail line and the log before you trust the result. An example is a merge of amplicon read pairs that drops the pairs whose mates do not overlap, as [Importing Sequencing Reads](../03-reads/01-importing-fastq.md#processing-recipes) describes. A progress bar appears only when LGE can measure progress, and the time reads Elapsed while the job runs, Took once it completes, and Ran after it fails or stops. A running job also shows an estimate of the time left when LGE can make one.
+Each job gets a row with its title, a detail line, and the latest line of its log. A status symbol and a word give its state, such as **Running**, **Waiting**, **Completed**, **Completed with Warnings**, **Failed**, **Cancelled**, or **Interrupted**. **Completed with Warnings** means the run finished and recorded a warning. Read the detail line and log to see what the warning affects. An example is a merge of amplicon read pairs that drops the pairs whose mates do not overlap, as [Importing Sequencing Reads](../03-reads/01-importing-fastq.md#processing-recipes) describes. A progress bar appears only when LGE can measure progress, and the time reads Elapsed while the job runs, Took once it completes, and Ran after it fails or stops. A running job also shows an estimate of the time left when LGE can make one.
 
 Buttons at the right of a row act on it. **Results** selects what the job made in the sidebar of its project window, such as a mapping result under `Analyses`, a finished Call Variants run, or a BLAST search, and stays grayed out until the job has saved something LGE can show. A running row also offers **Cancel**, a failed row **Issue**, and an interrupted row **Remove…**, all described below.
 
-Most jobs run a `lungfish-cli` command, which in turn runs an established tool such as minimap2 or Kraken 2. Click the **Log** button at the right of a row to open the details pane below the list. The pane shows that command under **Command**, then the log as the tool writes it, with a **Follow latest** checkbox that keeps the newest line in view. The **A−** and **A+** buttons beside it change the text size, and scrolling back through the log pauses the live view until you click **Resume live log**. The row's button then reads **Hide Log**, and clicking it closes the pane.
+Click **Log** on a row to see the details below the list. For a job that runs through `lungfish-cli`, **Command** shows what LGE ran. **Follow latest** keeps the newest log line in view. Use **A−** or **A+** to change the text size. Scrolling back pauses the live view. **Resume live log** returns to the latest output, and **Hide Log** closes the details.
 
 <!-- SHOT: operations-panel-row -->
 
-The panel covers the current session, with two exceptions. A run that never finished comes back as an **Interrupted** row the next time you open its project, as described below. A BLAST search that NCBI is still holding keeps its row after you quit and reopen LGE, as [Follow a search that NCBI holds](../06-classification/06-blast-verification.md#follow-a-search-that-ncbi-holds) explains. **Clear Completed** at the foot of the panel, also in the **Operations** menu, removes finished rows. **Operations > Cancel All Operations** stops every running job after asking you to confirm. The lasting record of a finished run is its provenance, which outlives both the row and a relaunch.
+The panel lists the current session’s jobs. When you reopen a project, LGE can also list an unfinished run as **Interrupted**. A BLAST search that NCBI is still holding keeps its row after you quit and reopen LGE, as [Follow a search that NCBI holds](../06-classification/06-blast-verification.md#follow-a-search-that-ncbi-holds) explains. **Clear Completed** at the foot of the panel, also in the **Operations** menu, removes finished rows. **Operations > Cancel All Operations** stops every running job after asking you to confirm. The provenance record stays with the result after the Operations Panel row is cleared or LGE relaunches.
 
-Right-click any row to act on it. The menu is built from what that row supports, so a running row and a failed one do not offer the same items, and a missing item never means something is broken. The same commands sit in the details pane's **Actions** menu and in **Operations > Selected Operation**, where **Copy CLI Command** is Cmd-Opt-C, **View Log** is Cmd-Opt-L, and **Reveal Output Files** is Cmd-Opt-O.
+Right-click a row to see the actions available for that job and status. You can also use **Actions** in the details pane or **Operations > Selected Operation**. The shortcuts are Cmd-Opt-C for **Copy CLI Command**, Cmd-Opt-L for **View Log**, and Cmd-Opt-O for **Reveal Output Files**.
 
 <!-- SHOT: operations-panel-right-click-menu -->
 
-**Reveal Output Files** comes first on a row whose job wrote files, and shows them in Finder. **Run Again…** follows it when LGE still holds enough of the original request to repeat it, which is true for runs started from the Workflow Operations dialog. **Copy CLI Command** copies the `lungfish-cli` command that ran, which is the fastest way to repeat a run by hand or to include it in a bug report. A row whose work ran inside LGE itself has no `lungfish-cli` command, so it does not offer the item. While a run from the FASTQ/FASTA Operations dialog is going, its command shows `<derived>` where the output path belongs, and a Grouped Result keeps it, because its outputs have no single command. **Copy Log** puts the log text on the clipboard, **View Log** opens it, and **Reveal Log in Finder** opens the folder that holds it. At the bottom, a running row offers **Cancel** and a finished one offers **Clear**.
+**Reveal Output Files** comes first on a row whose job wrote files, and shows them in Finder. **Run Again…** follows it when LGE still holds enough of the original request to repeat it, which is true for runs started from the Workflow Operations dialog. **Copy CLI Command** copies the recorded `lungfish-cli` command for use in Terminal or a bug report. The action is available for jobs with a recorded `lungfish-cli` command. While a run from the FASTQ/FASTA Operations dialog is going, its command shows `<derived>` where the output path belongs, and a Grouped Result keeps it, because its outputs have no single command. **Copy Log** puts the log text on the clipboard, **View Log** opens it, and **Reveal Log in Finder** opens the folder that holds it. At the bottom, a running row offers **Cancel** and a finished one offers **Clear**.
 
 **Cancel** asks every program the job started to stop, and ends any that are still running a few seconds later. The row reads **Cancelling** while LGE removes the partial output, then **Cancelled** with "Cancelled by user" on its detail line, so treat **Cancelled** as the sign that the tidying is done. A Kraken2 or EsViritu run is the exception. It keeps its partial folder, hidden from the sidebar, and the next time you open the project the panel lists it as a Cancelled run, as the next paragraph describes.
 
 An analysis that never finished leaves a partial folder that the sidebar does not show. LGE finds such folders each time you open the project and lists each one in the panel as a row that reads **Interrupted**. This happens when LGE crashed, was quit, or was stopped during a run. A Kraken2 or EsViritu run that failed or that you canceled is listed the same way, as a Failed run or a Cancelled run, because LGE keeps its folder and its record for review. The row names the analysis, the date and time it started, and how much disk space its partial output takes, which includes the temporary files the run left in the project's hidden `.tmp` folder and can be far larger than the result folder itself. LGE never deletes that output by itself. Click **Remove…** on the row, or right-click it and choose **Remove Partial Output…**, and confirm to delete the folder together with those temporary files. Temporary files that a job still running is using are never removed. **Reveal in Finder** shows the folder instead. A run started on another Mac never gets such a row, because LGE cannot tell whether it is still running.
 
-A failed row shows the error on its detail line and adds three more items. **Copy Failure Report** gathers the job's title, command, error, and log into one block ready to paste. **Open GitHub Issue** opens a pre-filled bug report in your browser, which you review and submit yourself, and the row's **Issue** button does the same. **Reveal Failure Report in Finder** points at the report file LGE saved when the job failed. [Start here, at the failed row](../appendices/troubleshooting.md#start-here-at-the-failed-row) explains what to copy from a failed row and in what order.
+On a failed row, read the error in the detail line first. **Copy Failure Report** copies the job title, command, error, and log together. **Open GitHub Issue** and the row’s **Issue** button open a draft in the browser for you to review and submit. **Reveal Failure Report in Finder** opens the location of the saved report. [Start here, at the failed row](../appendices/troubleshooting.md#start-here-at-the-failed-row) explains what to copy.
 
-## Alerts and messages
-
-When LGE cannot do what you asked, it tells you why. Three kinds of message recur across the manual.
+## Alerts and status messages {#alerts-and-messages}
 
 With no project open, an item of the **Tools** menu shows an alert titled **No Project Open** in place of its dialog. For Kraken2 it reads "Open or create a project before running Kraken2. LGE saves its results in the project's Analyses folder." Imports and primer design show an alert with the same title and a message of their own. Nothing has started, so open or create a project and choose the item again.
 
 <!-- SHOT: no-project-open-alert -->
 
-When a step fails outside the Operations Panel, such as an import, an export, opening a project, or saving an annotation edit, LGE shows a failure alert. Its title starts with "Could not" and names the step, as in "Could not import the Kraken2 database", and its text says what happened and what to try next. Click **Show Details** to read the error text LGE received, which you can select and copy into a bug report, and **Hide Details** to fold it away.
+When a step fails outside the Operations Panel, such as an import, an export, opening a project, or saving an annotation edit, LGE shows a failure alert. A title such as “Could not import the Kraken2 database” names the step that failed. The message explains what happened. Click **Show Details** to read the error text LGE received, which you can select and copy into a bug report, and **Hide Details** to fold it away.
 
 <!-- SHOT: failure-alert-details -->
 
-Shorter messages appear in the status bar along the bottom of the viewport, such as why a file cannot be opened. A message too long for the bar shows in full when you hover over it.
+Look at the bottom of the viewport for short status messages, including why LGE could not open a file. Hover over a message that is cut off to read it in full.
 
-## Finding this manual inside the app
+## Finding help and reporting issues {#finding-this-manual-inside-the-app}
 
-The manual ships inside LGE. **Help > Lungfish Genome Explorer Help** opens it in the macOS Help Viewer, the system window that shows an application's built-in help, or in a window of LGE's own when the Help Viewer is unavailable. Below it sit **Getting Started**, **Demo Projects…**, which the [Demo projects](#demo-projects) section covers, and two shorter guides, **VCF Variants Guide** and **AI Assistant Guide**. Below those, **Documentation** and **Release Notes** open this manual and the release notes on the web. **Help > Report an Issue…** opens a pre-filled bug report carrying LGE's version, which suits a problem that is not tied to one job. For a failed job, the row's own **Open GitHub Issue** is faster because it includes the command and the log.
+Choose **Help > Lungfish Genome Explorer Help** to read the built-in manual in macOS Help Viewer. LGE uses its own help window if Help Viewer is unavailable. The same menu has **Getting Started**, **Demo Projects…**, described in [Demo projects](#demo-projects), and the **VCF Variants Guide** and **AI Assistant Guide**. **Documentation** and **Release Notes** open the web versions. **Help > Report an Issue…** opens a draft with your version of LGE. For a failed operation, use **Open GitHub Issue** on the row if you want the command and log included.
 
-The **About Lungfish Genome Explorer** window shows the version and build number to quote in a bug report, the system requirements, and a **Third-Party Licenses** link.
+For a bug report, copy the version and build number from **About Lungfish Genome Explorer**. That window also shows system requirements and a link to **Third-Party Licenses**.
 
 ## Settings
 
-Three small windows in this chapter have settings of their own. They are the Demo Projects sheet, the save sheet of an image export, and the Set Window Size panel.
+These settings appear in the Demo Projects sheet, the image export save sheet, and the Set Window Size panel.
 
-**Save to.** Chooses the folder that each demo project downloads into, as a folder named for the project that ends in `.lungfish`. The default is `~/Documents/LGE Demo Projects`, the folder that the On the command line blocks of this manual name in their first line when they work inside a demo project. Click **Change…** to pick another folder when your Documents folder is short of space or synced to a cloud service, and **Use Default** to go back. On the command line this is `--dest`.
+**Save to.** Sets the destination for each demo project, which is a folder named for the project and ending in `.lungfish`. The default is `~/Documents/LGE Demo Projects`, the path used in the manual’s command-line examples. Click **Change…** to select a different folder or **Use Default** to switch back. On the command line this is `--dest`.
 
 **Scope.** Chooses how much of the view the image holds. The default is **Tracks**, which leaves out the coordinate ruler, or **Full Viewer Pane** for a view that offers only that, such as a classification result. Choose **Ruler and Tracks** when a reader of the figure needs the coordinates, or **Selected Region**, which appears only after you select a region yourself, to draw only that stretch. On the command line this is `--include-ruler`.
 
 **Format.** Chooses the image file type, where PDF is a vector format, drawn from shapes so it stays sharp at any size, and PNG, JPEG, and TIFF are bitmaps made of pixels. **Image (PNG)…** starts on PNG and offers all four, while **Image (PDF)…** offers PDF alone. Choose PDF for a figure in a paper or a poster and PNG for a slide or a web page. On the command line this is `--output-format`.
 
-**Bitmap Scale.** Sets how many pixels a bitmap draws for each point of the view, so at 2x a view 1,000 points wide becomes an image 2,000 pixels wide and 4x makes an image four times as wide and four times as tall as 1x, and it is grayed out for PDF. The default is 2x, a middle course between a small file and a sharp one. Choose 4x for a printed figure and 1x to keep the file small. On the command line this is `--scale`.
+**Bitmap Scale.** Sets how many image pixels LGE draws per point on screen. The default is 2x, so a view 1,000 points wide becomes a 2,000-pixel image. At 4x it is four times as wide and four times as tall in pixels as at 1x. The control is grayed out for PDF. On the command line this is `--scale`.
 
-**Width.** Sets the width of the window's content area in points, and a value below the window's minimum width is raised to that minimum. The default is the window's current width, so the panel opens on the size you already have. Change it when screenshots must match earlier ones exactly. This setting has no command-line flag.
+**Width.** Sets the width of the window’s content area in points. It starts with the window’s current width. If you enter a value below the minimum, LGE uses the minimum. This setting has no command-line flag.
 
-**Height.** Sets the height of the window's content area in points while the window keeps its top edge in place, and a value below the minimum height is raised to it. The default is the window's current height, for the same reason as **Width**. Set it together with **Width** for screenshots of a fixed size. This setting has no command-line flag.
+**Height.** Sets the height of the content area in points, keeping the top edge in place. It starts at the current height, and a value below the minimum is raised to the minimum. Set **Width** and **Height** together when screenshots need to match. This setting has no command-line flag.
 
 ## Reading an On the command line block {#reading-a-command-line-block}
 
-Every task chapter ends with a section called On the command line. It repeats the chapter's procedure as commands you could type instead of clicking, for readers who want to automate a run or repeat it on many samples. You can skip every one of these sections, and so this one, and still follow the whole manual in the app's windows.
+Use **On the command line** to repeat a task in Terminal or run it on several samples. The main procedure uses the app.
 
-The commands are typed into Terminal, the macOS application in the Utilities folder inside Applications that shows a text window where you type commands instead of clicking. A command is one line of text that runs one program, and Terminal runs it when you press Return. The program behind every LGE command is `lungfish-cli`, which ships inside the app, and [Finding the program](../appendices/cli-reference.md#finding-the-program) shows how to make the name work in Terminal for your channel. A long command is split over several lines with a backslash, `\`, at the end of each line but the last, and Terminal reads the pieces as one line.
+Open Terminal in **Applications > Utilities**, type a command, and press Return to run it. LGE’s command-line program is `lungfish-cli`, included with the app. [Finding the program](../appendices/cli-reference.md#finding-the-program) explains how to call it from Terminal for your release channel. A long command may wrap across several lines in the manual. A backslash, `\`, at the end of each line except the last tells the shell to read them as one command.
 
-A word that follows the program's name is an argument. An argument that starts with two hyphens, such as `--project`, is a [flag](../../GLOSSARY.md#command-line-flag), a named option, and the word after it is usually the flag's value. A [path](../../GLOSSARY.md#path) is the address of a file or folder, written as folder names joined by `/`. Folder names in LGE projects often contain spaces, so every path with a space in it sits inside double quotation marks, which keep the spaces together. Inside quotation marks, `$HOME` stands for your home folder, the one `~` names outside them.
+An argument is a value you pass to a program. A named option such as `--project` is a [flag](../../GLOSSARY.md#command-line-flag) and may take a value after it. A [path](../../GLOSSARY.md#path) names a file or folder, with `/` between folder names. Put paths that include spaces in double quotation marks so the shell reads the whole path as one argument. In a quoted path, `$HOME` stands for your home folder. Outside quotes, `~` can stand for it too.
 
-Most blocks that work inside a project follow one path convention. The first line of such a block stores the location of the chapter's demo project in a variable named `PROJECT`, a name Terminal remembers until you close the window, and every later path inside the project starts from `$PROJECT`, which Terminal replaces with that stored location.
+Most examples set a variable named `PROJECT` to the path of a demo project. The shell keeps that value for the current Terminal session. In later commands it replaces `$PROJECT` with the saved path.
 
 ```bash
 PROJECT="$HOME/Documents/LGE Demo Projects/Human Mapping and Variants (with results).lungfish"
 ls "$PROJECT/Reference Sequences"
 ```
 
-The first line sets `PROJECT` to the folder **Help > Demo Projects…** downloaded, and the second lists the folder's contents with `ls`, a standard macOS command. If you moved the demo projects folder or work in a project of your own, change only the first line.
+The first line sets `PROJECT` to the folder from **Help > Demo Projects…**. The second uses the macOS command `ls` to list what is inside its Reference Sequences folder. If your project is elsewhere, put its path in the first line.
 
-A line in a block that starts with `#` is a comment, a note for the reader rather than a command. Terminal's [shell](../../GLOSSARY.md#shell), zsh, does not skip a comment you paste. It prints an error that ends in `command not found: #` and goes on to the next line, so a comment on a line of its own does no harm. A comment typed after a command on the same line is different, because zsh passes it to the command and the command can fail or leave a variable unset. Paste only the command lines, or type `setopt interactive_comments` once in the Terminal window first, which makes zsh skip comments.
+Lines beginning with `#` explain the commands. In an interactive zsh [shell](../../GLOSSARY.md#shell) with comments disabled, a standalone comment can produce `command not found: #`. A comment after a command can be passed to the program as extra arguments. Paste only the command lines, or type `setopt interactive_comments` once in that Terminal window to let zsh skip the comments.
 
 ## What good looks like
 
-Four checks tell you a project is set up the way you think. The window title carries the project name without "(Read Only)" after it. The sidebar shows the folders you expect, remembering that a folder appears only once something has landed in it. A file sits in the folder that matches where it came from, so a downloaded reference is under `Downloads/` and not `Imports/`. And a finished run left a row in the Operations Panel and a new result under `Analyses/` or a new track in the bundle it ran on, with its input unchanged.
+Start with the project name in the window title. If you plan to make changes, check for “(Read Only)”. In the sidebar, folders appear as items arrive, so a project may have no Downloads folder until the first download. A downloaded reference goes under `Downloads/`, while an imported file goes under `Imports/`. When an operation finishes, look for its row in the Operations Panel and its output under `Analyses/` or in the bundle where it added a track.
 
-When one of those disagrees, look at the project folder first, because a folder made outside LGE or a lock left behind by a crashed run can make a feature look missing.
+If something is missing, check that you opened the intended project folder. If the title shows “(Read Only)” unexpectedly, check any alert LGE showed when you opened the project.
 
 ## On the command line
 

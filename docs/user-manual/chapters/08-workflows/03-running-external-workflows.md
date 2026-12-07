@@ -31,13 +31,13 @@ lead_approved: false
 
 ## What it is
 
-This chapter runs a pipeline somebody else wrote against data in your project. [Exporting as Nextflow or Snakemake](02-exporting-as-nextflow-or-snakemake.md) went the other way, writing a run from Lungfish Genome Explorer (LGE) out as a pipeline. Pipeline and workflow mean the same thing here, a recorded series of analysis steps.
+This chapter covers a pipeline written outside Lungfish Genome Explorer (LGE) that runs on data in your project. [Exporting as Nextflow or Snakemake](02-exporting-as-nextflow-or-snakemake.md) shows how LGE writes a pipeline from a recorded run. Here, *pipeline* and *workflow* both mean a series of analysis steps.
 
-A [workflow engine](../../GLOSSARY.md#workflow-engine) is a program that reads a description of an analysis, works out which step must come before which, and runs them in that order. LGE speaks to two. [Nextflow](../../GLOSSARY.md#nextflow) describes an analysis as processes joined by the files that flow between them. [Snakemake](../../GLOSSARY.md#snakemake) describes it as rules, each naming the files it reads, the files it writes, and the command between. LGE installs both itself and keeps each at one fixed version, which [Tool Versions](../appendices/tool-versions.md) lists as Nextflow 26.04.6 and Snakemake 9.25.2.
+A [workflow engine](../../GLOSSARY.md#workflow-engine) reads the steps in a pipeline, works out which steps depend on others, and runs them in the required order. LGE supports two engines. [Nextflow](../../GLOSSARY.md#nextflow) describes an analysis as processes joined by the files that flow between them. [Snakemake](../../GLOSSARY.md#snakemake) describes it as rules, each naming the files it reads, the files it writes, and the command between. LGE installs both itself and keeps each at one fixed version, which [Tool Versions](../appendices/tool-versions.md) lists as <a href="https://www.nextflow.io/" target="_blank" rel="noopener noreferrer">Nextflow</a> 26.04.6 and <a href="https://snakemake.github.io/" target="_blank" rel="noopener noreferrer">Snakemake</a> 9.25.2.
 
-A [workflow package](../../GLOSSARY.md#workflow-package) is a folder ending in `.lungfishflowpkg` that holds a pipeline file and a `manifest.json`, a plain text file of labeled values in the [JSON](../../GLOSSARY.md#json) format. The manifest names the pipeline and declares its engine, inputs, and outputs, and LGE shows the package's name, version, inputs, outputs, and runtime from it. A reference bundle, `.lungfishref`, holds a genome sequence, and a read bundle, `.lungfishfastq`, holds one sample's sequencing reads.
+A [workflow package](../../GLOSSARY.md#workflow-package) is a folder ending in `.lungfishflowpkg`. It contains the pipeline file and `manifest.json`, a plain-text [JSON](../../GLOSSARY.md#json) file. The manifest tells LGE which engine runs the pipeline, which inputs it accepts, what it produces, and whether it needs a software environment or container. LGE uses the manifest to show the package's name and version alongside these details. A reference bundle, `.lungfishref`, contains reference sequences. A read bundle, `.lungfishfastq`, contains a sample's sequencing reads.
 
-Two windows matter, and both sit under **Tools > Workflows**. The [Workflow Library](../../GLOSSARY.md#workflow-library), at **Tools > Workflows > Workflow Library…**, lists each package as a boxed entry called a card, and it is where a package is linked and switched on, but it runs nothing. The **Workflow Operations** window is where a run is set up and started. Every linked package gets its own item in **Tools > Workflows**, named after the package, and an enabled package's item opens that window with the package selected. The command line, where you type commands into [Terminal](../../GLOSSARY.md#terminal), reaches the same engines with `lungfish-cli workflow run`, which takes the pipeline file itself instead of a package.
+Both workflow windows are under **Tools > Workflows**. The [Workflow Library](../../GLOSSARY.md#workflow-library), at **Tools > Workflows > Workflow Library…**, lists each package as a boxed entry called a card, and it is where a package is linked and switched on, but it runs nothing. The **Workflow Operations** window is where a run is set up and started. Every linked package gets its own item in **Tools > Workflows**, named after the package, and an enabled package's item opens that window with the package selected. The command line, where you type commands into [Terminal](../../GLOSSARY.md#terminal), reaches the same engines with `lungfish-cli workflow run`, which takes the pipeline file itself instead of a package.
 
 In practice, link a package once, switch it on, and run it from its own item in **Tools > Workflows**, so every run leaves a record of what ran.
 
@@ -53,7 +53,7 @@ LGE uses the word workflow for three things, and this chapter is about the third
 
 A workflow package has to be linked first, and the Procedure below starts there.
 
-## What a workflow package holds
+## Workflow package files and manifest {#what-a-workflow-package-holds}
 
 The two examples name their pipeline file `main.nf` for Nextflow and `Snakefile` for Snakemake. [The workflow bundles](../appendices/file-formats.md#the-workflow-bundles) describes the folder, and the table lists every field a runnable package uses except `schemaVersion`, which must be `1`, and the descriptive `maturity` and `template`.
 
@@ -87,7 +87,7 @@ Run through LGE, it leaves a record. Every run writes a [run bundle](../../GLOSS
 
 ## Before you start
 
-You need a project open, as [The Lungfish Genome Explorer Project](../01-foundations/06-the-lungfish-project.md#procedure) shows. The Workflow Operations window draws its pickers from the open project. To use your lab's own data, import the reads as [Importing Sequencing Reads](../03-reads/01-importing-fastq.md) shows and the genome as [Importing and Viewing a Sequence](../02-sequences/01-importing-and-viewing.md) shows.
+You need a project open, as [The Lungfish Genome Explorer Project](../01-foundations/06-the-lungfish-project.md#procedure) shows. In **Workflow Operations**, the **Project Reference** menu lists reference bundles from the open project. **FASTQ Bundles** shows the read bundle selected in the sidebar. To use your lab's own data, import the reads as [Importing Sequencing Reads](../03-reads/01-importing-fastq.md) shows and the genome as [Importing and Viewing a Sequence](../02-sequences/01-importing-and-viewing.md) shows.
 
 Nextflow and Snakemake come with the [Required Setup pack](../../GLOSSARY.md#required-setup-pack), Third-Party Tools in the Plugin Manager, about 2.7 GB, which the Welcome window offers to install the first time you open LGE.
 
@@ -95,7 +95,7 @@ This chapter uses the two example packages in the LGE source, `hello-world-nextf
 
 Each package runs one step and does not use its inputs to compute anything, so the Nextflow one is a safe first test. The Nextflow package writes a four-base [FASTA](../../GLOSSARY.md#fasta) file and wraps it as a `.lungfishref` reference bundle with an index, a companion file that lets a program jump to a position. The Snakemake package writes the same FASTA and a near-empty manifest, and the command-line block at the end of the chapter runs it. Neither needs a container runtime, the software that runs packaged tools in isolation, or a Python install.
 
-Select one reference bundle from `Reference Sequences/` and one read bundle from `Imports/` in the sidebar, Cmd-clicking the second, before you open the run window, because the window fills its pickers from the selection. The Human Mapping and Variants demo project, opened from **Help > Demo Projects…** as [Demo projects](../01-foundations/06-the-lungfish-project.md#demo-projects) explains, holds a pair you already know from earlier chapters, the `GRCh38.chr20.10.0-10.5Mb` reference and the `HG002.chr20.10.0-10.5Mb` reads.
+Select one reference bundle from `Reference Sequences/` and one read bundle from `Imports/` in the sidebar, Cmd-clicking the second, before you open the run window, because the window fills its pickers from the selection. The Human Mapping and Variants demo project already includes both inputs. Open it from **Help > Demo Projects…**, as [Demo projects](../01-foundations/06-the-lungfish-project.md#demo-projects) explains. The reference bundle is `GRCh38.chr20.10.0-10.5Mb`, and the read bundle is `HG002.chr20.10.0-10.5Mb`.
 
 ## Procedure
 
@@ -105,7 +105,7 @@ Choose **Tools > Workflows > Workflow Library…**. Find the **User Workflows** 
 
 Select `hello-world-nextflow.lungfishflowpkg` and click **Link Workflow**. A card appears under User Workflows in the category its manifest declares, **Examples** for both example packages. A badge beside the name gives the engine, Nextflow or Snakemake, and the line below it is the manifest's description. The **Enabled** switch sits at the card's top right.
 
-The **Execution** row reads **Runnable** or **Catalog only** by the rule in [What a workflow package holds](#what-a-workflow-package-holds), and hovering over Catalog Only at the card's top right shows why. Both examples read Runnable.
+The **Execution** row reads **Runnable** or **Catalog only** by the rule in [Workflow package files and manifest](#what-a-workflow-package-holds), and hovering over Catalog Only at the card's top right shows why. Both examples read Runnable.
 
 <!-- SHOT: workflow-library-linked-package -->
 
@@ -117,7 +117,7 @@ Turn on the card's **Enabled** switch. Until you do, the package's item in **Too
 
 If a card's **Dependency** row reads Needs install, click **Install Dependencies** on the card, which installs the pack and then enables the workflow.
 
-### Open the workflow and set its inputs
+### Open Workflow Operations and check the inputs {#open-the-workflow-and-set-its-inputs}
 
 With the two bundles still selected in the sidebar, or selected again if you clicked elsewhere, choose **Tools > Workflows > Hello World Nextflow…**. The **Workflow Operations** window opens with **Hello World Nextflow** already selected in its list of workflows, its default **Output Name**, and the reference you selected in the sidebar.
 
@@ -159,13 +159,13 @@ Every linked package shows these same settings, so another package differs only 
 
 ## Reading the results
 
-Every run writes a `.lungfishrun` bundle named after the pipeline file, such as `main.lungfishrun`, and a taken name becomes `main-2.lungfishrun`, then `main-3.lungfishrun`, so a repeat never overwrites an earlier run bundle. A window run puts it in a `Workflow Runs` folder inside the Directory, `Analyses/Workflow Runs/` by default, and the sidebar hides it, so right-click the finished row in the Operations Panel and choose **Reveal Output Files** to select it in Finder. A command-line run puts it in the folder `--bundle-root` names, or else in the [working directory](../../GLOSSARY.md#working-directory), the folder Terminal is sitting in.
+LGE names the `.lungfishrun` bundle after the pipeline file, as in `main.lungfishrun`. Repeat runs get the next available name, such as `main-2.lungfishrun` and `main-3.lungfishrun`. For a run from the app, the saved bundle is in a `Workflow Runs` folder inside the chosen **Directory**, `Analyses/Workflow Runs/` by default. The Operations Panel links to the bundle. Right-click the finished row and choose **Reveal Output Files** to select it in Finder. A command-line run puts it in the folder `--bundle-root` names, or else in the [working directory](../../GLOSSARY.md#working-directory), the folder Terminal is sitting in.
 
-LGE does not display the bundle's contents, so open the `.lungfishrun` folder in Finder, choosing **Show Package Contents** from its right-click menu if it shows as one item, and open its files in TextEdit. It holds `manifest.json`, `logs/`, `provenance/`, empty `reports/` and `outputs/` folders, and `.lungfish-provenance.json`, which Finder hides because its name starts with a dot, so press Cmd-Shift-Period in that window to see it.
+LGE does not display the bundle's contents, so open the `.lungfishrun` folder in Finder, choosing **Show Package Contents** from its right-click menu if it shows as one item, and open its files in TextEdit. The bundle contains `manifest.json`, `logs/`, and `provenance/`. The `reports/` and `outputs/` folders are empty in this example. The bundle also contains `.lungfish-provenance.json`. Finder hides files whose names start with a dot, so press Cmd-Shift-Period in that window to show it.
 
-`manifest.json` records the run. `engine` names Nextflow or Snakemake but not its version, which the run bundle's provenance record identifies by the engine program's SHA-256 [checksum](../../GLOSSARY.md#checksum) under `runtimeExecutableSHA256`. `executionStatus` is `prepared`, `running`, `completed`, `failed`, or `cancelled`, and `exitCode` is the engine's exit status, 0 for success. If the engine exits 0 but does not write an expected output, the run reads `failed` with `exitCode` 0, and the last line of `logs/stderr.log` names the missing file. `commandPreview` is the exact engine command LGE launched, and `params` lists the named values handed to the pipeline plus the core count. `statusHistory` lists each state with its time, and the last one is the outcome.
+`manifest.json` describes the run. Its `engine` field names Nextflow or Snakemake. When available, the bundle's provenance records a SHA-256 [checksum](../../GLOSSARY.md#checksum) of the engine executable under `runtimeExecutableSHA256`. `executionStatus` is `prepared`, `running`, `completed`, `failed`, or `cancelled`, and `exitCode` is the engine's exit status, 0 for success. If the engine exits 0 but does not write an expected output, the run reads `failed` with `exitCode` 0, and the last line of `logs/stderr.log` names the missing file. `commandPreview` shows the engine command as text, and `params` lists the named values for the pipeline, including the core count when recorded. `statusHistory` lists each state with its timestamp. The last entry records the outcome.
 
-The `logs/` folder holds `stdout.log`, the engine's ordinary messages, and `stderr.log`, its [standard error](../../GLOSSARY.md#standard-error), the channel for warnings, errors, and progress notes, so a non-empty `stderr.log` is not always a failure, and the folder is the first place to look when a run fails. The Nextflow example's `stdout.log` ends `[SUCCESS] completed=1 failed=0 cached=0`, where cached counts steps skipped because their result already existed.
+The `logs/` folder contains `stdout.log` for the engine's ordinary messages and `stderr.log` for its [standard error](../../GLOSSARY.md#standard-error) stream. Warnings and progress notes can also appear in `stderr.log`. The log folder is the first place to look when a run fails. The Nextflow example's `stdout.log` ends `[SUCCESS] completed=1 failed=0 cached=0`, where cached counts steps skipped because their result already existed.
 
 `replayIdentity` inside the manifest makes Run Again possible. It records a SHA-256 checksum and size for every file in the package and in each input bundle, so a repeat can confirm the same pipeline and inputs, but it stores no copies, so keep the package folder beside the project.
 

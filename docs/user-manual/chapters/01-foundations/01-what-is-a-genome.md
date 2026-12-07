@@ -5,7 +5,7 @@ audience: bench-scientist
 prereqs: []
 estimated_reading_min: 9
 task: Understand what a genome and a reference genome are, how a reference is stored, how a position on a reference is named, and why the same base gets different numbers on different references.
-tags: [foundations, genome, reference, coordinates, annotation, hbb]
+tags: [foundations, genome, reference, coordinates, annotation, hbb, sars-cov-2]
 tools: []
 parameters_refs: []
 entry_points: []
@@ -16,7 +16,8 @@ illustrations:
   - id: linear-vs-circular-genomes
     brief: "Side-by-side schematic showing a linear chromosome (with two ends labelled 5' and 3') above a circular genome (closed loop, position 1 marked at the top). Use Lungfish Creamsicle for the genome backbone, Deep Ink labels."
   - id: position-coordinates
-    brief: "A horizontal backbone for the record NG_000007.3 with position ticks at 1, 20000, 40000, 60000, 70613, 81706. Above the backbone, a callout showing total length 81,706 bases, and a second callout marking the HBB gene span 70545 to 72152. Use IBM Plex Mono for the numbers and Lungfish Creamsicle for the backbone."
+    brief: "Draw a horizontal coordinate scale for the SARS-CoV-2 reference NC_045512.2. Mark positions 1, 10,000, 20,000, and 29,903. Use a Creamsicle backbone and Deep Ink labels on a white background."
+    caption: "Coordinates on this SARS-CoV-2 reference start at 1."
 glossary_refs: [genome, reference-genome, assembly, de-novo-assembly, coordinate, contig-reference, accession, refseqgene, codon, cds, exon, fasta, genbank, gff, bed, zero-based, demo-project, mitochondrial-genome]
 features_refs: []
 fixtures_refs: [hbb-gene]
@@ -26,43 +27,43 @@ lead_approved: false
 
 ## What it is
 
-A [genome](../../GLOSSARY.md#genome) is the complete set of genetic instructions an organism carries, written in DNA as a string of four bases, A, C, G, and T. A human genome is about 3.1 billion bases long. It is split across 23 pairs of chromosomes, the long DNA molecules a cell packs its genome into, with one copy of each pair inherited from each parent. Lungfish Genome Explorer (LGE) is a macOS application for reading and comparing this kind of data.
+A [genome](../../GLOSSARY.md#genome) is all the genetic material of an organism. In humans, that material is DNA. We write a DNA sequence with four letters, A, C, G, and T, one for each base. One set of 23 human chromosomes adds up to about 3 billion bases. Most cells with a nucleus have two sets, one from each parent. Some viruses use RNA as their genetic material. The [SARS-CoV-2 reference sequence](https://www.nature.com/articles/s41588-020-0700-8) is 29,903 nucleotides long, all on one RNA molecule. We’ll use a human reference and the SARS-CoV-2 reference in this chapter. Lungfish Genome Explorer (LGE) displays both as sequences you can read on a Mac.
 
-No two people have exactly the same genome, so there is no single human sequence to read positions off. Instead, the field agrees on a [reference genome](../../GLOSSARY.md#reference-genome), one specific sequence that everyone measures against. A sample is then described by where its sequence differs from the reference. The human reference is published as an [assembly](../../GLOSSARY.md#assembly), a complete reconstruction of the genome released under a numbered name by the Genome Reference Consortium. The current one is GRCh38.
+Human genomes vary from person to person. To describe a difference in a sample, choose a [reference genome](../../GLOSSARY.md#reference-genome) and report where the sample differs from it. GRCh38 is a human genome [assembly](../../GLOSSARY.md#assembly), a named, versioned build from the <a href="https://www.ncbi.nlm.nih.gov/grc/human" target="_blank" rel="noopener noreferrer">Genome Reference Consortium</a>.
 
-A reference is a set of named sequences. In a human assembly each chromosome is one named sequence. Tools call each named sequence a [contig](../../GLOSSARY.md#contig-reference), short for contiguous sequence, and the name matters because every later file points back to it.
+A reference lists sequences by name. A human assembly, for example, has a separate sequence for each chromosome. In many file formats these sequence names are called [contig](../../GLOSSARY.md#contig-reference) names. A file uses the contig name to say which reference sequence a gene or variant is on.
 
-A [coordinate](../../GLOSSARY.md#coordinate) is a position on one of those named sequences, written as the name, a colon, and a number, such as `chr11:5227002`. Positions here are 1-based, meaning the first base is position 1 rather than 0. A range such as `NG_000007.3:70613-70615` is inclusive, so it holds both end positions and everything between. That is three bases, the end minus the start plus one. A few file formats count from 0 instead, the [BED](../../GLOSSARY.md#bed) table of regions being the one you will meet most, as [Counting from one and from zero](../02-sequences/03-extracting-and-comparing.md#counting-from-one-and-from-zero) explains. If a start position in a table ever looks one lower than the record says, a count from 0 is the likeliest reason.
+A [coordinate](../../GLOSSARY.md#coordinate) tells you which sequence to use and where to count along it. Read `chr11:5227002` as position 5227002 on chromosome 11. Here, the first base is at position 1. The range `NG_000007.3:70613-70615` includes both endpoints. Subtract 70613 from 70615 and add 1 to get three bases. Read the viral example `NC_045512.2:100` the same way. It means position 100 on that SARS-CoV-2 reference sequence.
 
-In practice, read every position as a sequence name and a number together, and never as a number alone.
+[BED](../../GLOSSARY.md#bed) files list regions of a reference and count start positions from 0. If a BED start is one lower than the start you see on screen, check how each one counts. See [Counting from one and from zero](../02-sequences/03-extracting-and-comparing.md#counting-from-one-and-from-zero).
 
 ### The two senses of assembly
 
-This chapter uses "assembly" in the reference sense, one named and versioned build of a genome such as GRCh38. Later chapters, starting with [When to Assemble](../07-assembly/01-when-to-assemble.md), also use the word for a computing step, [de novo assembly](../../GLOSSARY.md#de-novo-assembly), which rebuilds long sequences from a sample's own overlapping reads with no reference at all. The result of that step is called an assembly too, so read the word by its context.
+Here, an assembly is a named reference such as GRCh38. In [When to Assemble](../07-assembly/01-when-to-assemble.md), you’ll meet [de novo assembly](../../GLOSSARY.md#de-novo-assembly), which builds longer sequences from overlapping reads without a reference. The sequences it produces are also called an assembly.
 
 ## Why you would do this
 
-This chapter follows one human gene, HBB, and a single-base change in it that causes sickle cell disease. HBB encodes beta-globin, one of the two kinds of protein chain in hemoglobin, the molecule that carries oxygen in red blood cells.
+We’ll follow one base in HBB, the gene on chromosome 11 that encodes beta-globin. Beta-globin is one of the protein chains in hemoglobin, which carries oxygen in red blood cells. A change at that base can cause sickle cell disease. We’ll find the same base on several reference sequences and see why its position number changes.
 
-The example in this chapter uses the NCBI record `NG_000007.3`. An [accession](../../GLOSSARY.md#accession) is the permanent identifier a database gives a record, and the `.3` after the dot is its version, which rises each time a curator revises the sequence. This record is a [RefSeqGene](../../GLOSSARY.md#refseqgene), a curated slice of a chromosome with its own positions starting at 1. It holds 81,706 bases of chromosome 11 covering the whole beta-globin cluster, eight genes side by side, including HBE1, HBG2, HBG1, HBD, and HBB. HBB occupies positions 70545 to 72152 of the record.
+We’ll start with the NCBI [RefSeqGene](../../GLOSSARY.md#refseqgene) record `NG_000007.3`. Its [accession](../../GLOSSARY.md#accession) is `NG_000007`, and the `3` after the dot is the sequence version. The reference sequence spans an 81,706-base region of chromosome 11 and numbers its first base 1. NCBI annotates eight genes in that region, including HBE1, HBG2, HBG1, HBD, and HBB. The HBB gene is annotated at positions 70545 through 72152 in this record.
+
+The SARS-CoV-2 reference has its own accession and version, `NC_045512.2`. The `.2` identifies the version, just as `.3` does for the HBB record.
 
 <!-- ILLUSTRATION: position-coordinates -->
 
 <!-- SHOT: hbb-record-in-sequence-viewport -->
 
-The picture shows the record open in LGE, with the bases in one strip and the gene features drawn beneath them.
+In the screenshot, LGE displays the DNA sequence above the gene annotations.
 
 ## Before you start
 
-This chapter is reading only, and nothing in it has to be run. To look at the HBB record on screen, open the Genes and Sequences [demo project](../../GLOSSARY.md#demo-project) as [The Lungfish Genome Explorer Project](06-the-lungfish-project.md#demo-projects) showed, and click `NG_000007.3` under `Reference Sequences`. Importing the record yourself and jumping to a coordinate on it is the subject of [Importing and Viewing a Sequence](../02-sequences/01-importing-and-viewing.md).
+The examples show the bases and coordinates used in this chapter. To see the record in LGE, open the Genes and Sequences [demo project](../../GLOSSARY.md#demo-project) as described in [The Lungfish Genome Explorer Project](06-the-lungfish-project.md#demo-projects), then click `NG_000007.3` under **Reference Sequences**. [Importing and Viewing a Sequence](../02-sequences/01-importing-and-viewing.md) shows how to import the record yourself and jump to a position. The same sequence viewer displays the sequence and any annotations for a viral reference.
 
-## Finding the sickle cell codon on paper
+## Finding the sickle cell codon in the HBB record {#finding-the-sickle-cell-codon-on-paper}
 
-A gene is rarely one unbroken run of coding bases. The [CDS](../../GLOSSARY.md#cds), short for coding sequence, is the part of a gene translated into protein. In HBB it is split across three [exons](../../GLOSSARY.md#exon), separated by introns, which are stretches cut out of the gene's message before the protein is made. The record writes the CDS as `join(70595..70686,70817..71039,71890..72018)`, three ranges stitched together in order.
+The [coding sequence](../../GLOSSARY.md#cds), or CDS, is the part of a gene translated into protein. In HBB it spans three [exons](../../GLOSSARY.md#exon). The cell removes the stretches between them, called introns, from the RNA before translation. In the GenBank record, `join(70595..70686,70817..71039,71890..72018)` lists the three ranges that make up the coding sequence, in order.
 
-A [codon](../../GLOSSARY.md#codon) is three consecutive bases that together specify one amino acid. Translation starts at the first base of the CDS, position 70595, and reads three bases at a time. Codon number n therefore starts at 70595 plus 3 times (n minus 1). The first exon's coding part ends at 70686, which leaves room for 30 whole codons, so the first few codons need no jump across an intron.
-
-The table lists the first seven codons, with the bases the record holds at each.
+A [codon](../../GLOSSARY.md#codon) is a group of three bases. The first HBB codon starts at 70595. To find codon *n* in this part of the coding sequence, add three times (*n* minus 1) to 70595. You can count the first 30 whole codons before you reach an intron.
 
 | Codon | Positions in the record | Bases | Amino acid | Number in the mature protein |
 |---|---|---|---|---|
@@ -74,41 +75,41 @@ The table lists the first seven codons, with the bases the record holds at each.
 | 6 | `70610-70612` | CCT | proline | 5 |
 | 7 | `70613-70615` | GAG | glutamate | 6 |
 
-The cell cuts the starting methionine off the finished protein, so the mature chain begins at valine and every amino acid number drops by one. That is why the classic description of sickle cell disease, a change at amino acid 6, lands on codon 7 of the CDS.
+Codon 7 specifies amino acid 6 of the mature protein. The numbers differ because the cell removes the first amino acid, methionine. To find codon 7 on the reference sequence, add 18 to 70595. That brings you to 70613. The sickle cell variant changes the middle base, at 70614, from A to T. `GAG` becomes `GTG`, and the beta-globin chain of hemoglobin S has valine at that position in place of glutamate.
 
-Codon 7 starts at 70595 plus 18, which is 70613, and reads `GAG`, the codon for glutamate. The sickle cell change replaces its middle base, the A at position 70614, with a T. The codon becomes `GTG`, which specifies valine, and the protein becomes hemoglobin S. A person with the change on both copies of chromosome 11 has sickle cell disease. A person with it on one copy carries sickle cell trait and is usually healthy.
+People who inherit two copies of the hemoglobin S variant have a form of sickle cell disease. Those who inherit one copy of the variant and one copy that makes hemoglobin A have sickle cell trait and usually have no symptoms of the disease. Keep 70614 handy. [Why reference choice matters](#why-reference-choice-matters) shows how to find that same base on other references.
 
-That one base gives the rest of the chapter something concrete to count. The same base carries a different number on each reference you count along, and the sections after the next one show why.
+The distinction applies to viral genes too. A CDS annotation gives the coordinates of the coding sequence on the viral reference. An amino acid number counts positions in the protein.
 
 ## How a reference is stored
 
-A reference reaches you as a file, and three formats cover nearly every one you will meet. They differ in whether they hold the bases, the features, or both.
+Open a FASTA file and you’ll see a header with the sequence name, followed by lines of DNA letters. A GenBank record includes the sequence and annotations that mark where features such as genes and exons start and end. In GFF3, each annotation is a row that names a reference sequence and gives the feature’s coordinates.
 
-| Format | What it holds | Usual file endings |
+| Format | What you see | Usual file endings |
 |---|---|---|
-| [FASTA](../../GLOSSARY.md#fasta) | Bases only, one record per named sequence | `.fa`, `.fasta`, `.fna` |
-| [GenBank](../../GLOSSARY.md#genbank) | Bases and features together, with curator notes, in one record | `.gb`, `.gbk`, `.genbank`, `.gbff` |
-| [GFF3](../../GLOSSARY.md#gff) | Features only, one per line, pointing at a sequence stored elsewhere | `.gff`, `.gff3` |
+| [FASTA](../../GLOSSARY.md#fasta) | A `>` header and lines of sequence letters for each record | `.fa`, `.fasta`, `.fna` |
+| [GenBank](../../GLOSSARY.md#genbank) | Sequence letters, feature locations, and curator notes in one record | `.gb`, `.gbk`, `.genbank`, `.gbff` |
+| [GFF3](../../GLOSSARY.md#gff) | One row per feature, with a sequence name and coordinates | `.gff`, `.gff3` |
 
-A FASTA record is a header line that starts with `>` followed by the bases on the lines below it. The first word after the `>` is the sequence name, so a record that opens `>NG_000007.3` creates a sequence named `NG_000007.3`, and that name becomes the contig name every later file points back to. A FASTA file can hold one record or thousands, such as one per chromosome.
+In FASTA, the first word after `>` names the sequence. You might see `>NG_000007.3` for the HBB reference or `>NC_045512.2` for the SARS-CoV-2 reference. In either case, look for that same sequence name in the annotation file. One FASTA file can list a single sequence or thousands of separate entries.
 
-A GenBank record carries the same bases together with a list of features, each with a type such as gene, exon, or CDS and a location on the sequence. The `join(70595..70686,70817..71039,71890..72018)` above is GenBank's way of writing a feature that comes in pieces. The `NG_000007.3` record in the demo project arrived as GenBank, which is why its genes and exons appear beneath the bases.
+In GenBank, the feature type tells you what was annotated, such as a gene, an exon, or a coding sequence. The `join(...)` above gives the location of the HBB coding sequence. The demo project’s `NG_000007.3` came from GenBank, so its annotations appear beneath the sequence in LGE.
 
-A GFF3 file is a table of features with nine tab-separated columns, among them the sequence name, the feature type, its start and end counted from 1 and inclusive, and its strand. It holds no bases, so it only means something beside the FASTA whose sequence names it uses. LGE turns an imported GenBank record into a FASTA with an annotation track of its features, and it can attach a GFF3 file you bring to a FASTA you already have, as [Importing and Viewing a Sequence](../02-sequences/01-importing-and-viewing.md) shows.
+Each GFF3 feature row has nine tab-separated columns, including the sequence name, feature type, start, end, and strand. Start and end are 1-based and inclusive, so both endpoints are part of the feature. The sequences usually come from a separate FASTA file, though GFF3 can include FASTA records after the annotation rows. LGE imports GenBank as FASTA with an annotation track and can attach GFF3 annotations to an existing reference, as [Importing and Viewing a Sequence](../02-sequences/01-importing-and-viewing.md) shows.
 
 ## Linear, circular, and segmented genomes
 
-Genomes come in different physical shapes. Human chromosomes are linear, with two ends, and the HBB record is a slice of one. The human mitochondrial genome, the small separate DNA inside the mitochondria that supply a cell's energy, is circular. Its reference, `NC_012920.1`, is 16,569 bases long, and position 1 sits wherever the curators chose to start counting around the loop. Bacterial chromosomes and many virus genomes are circular too. Some viruses, influenza A among them, split their genome into several separate molecules called segments, and each segment is its own named sequence with its own positions starting at 1.
+Human chromosomes and the SARS-CoV-2 RNA genome are linear, with two ends. The human mitochondrial genome is a circular DNA molecule, so the reference curators chose where to assign position 1. That reference, `NC_012920.1`, is 16,569 bases long. Many bacterial chromosomes are circular too. Some viruses have segmented genomes, with each segment on a separate molecule. When you give a coordinate on a segmented genome, include the segment name.
 
 ![Side-by-side schematic contrasting a linear chromosome and a circular genome](../../assets/illustrations-imagegen/01-foundations/01-what-is-a-genome/linear-vs-circular-genomes.png)
 
-Analysis tools treat every reference as linear. LGE, like the programs it runs to line reads up against a reference and report differences, opens a circular genome at the curators' chosen start and lays it out as a line. This is a simplification of the real molecule. A read that crosses the join between the last base and base 1 therefore appears as two pieces, one at the far end and one at the start. The effect matters mostly for circular genomes such as the mitochondrial genome and bacterial chromosomes. An assembler meets the same join from the other side and can return a circular genome trimmed, overlapped, or walked twice, as [When to Assemble](../07-assembly/01-when-to-assemble.md#circular-genomes-trimmed-overlapped-or-walked-twice) explains.
+LGE displays a circular reference as a line from the first base to the last. A read can cross the junction between those two bases. If the mapper reports both parts, you’ll see one alignment at each end of the displayed sequence. When you assemble reads from a circular genome, the ends of the assembled sequence can overlap, as [When to Assemble](../07-assembly/01-when-to-assemble.md#circular-genomes-trimmed-overlapped-or-walked-twice) explains.
 
-RNA genomes look the same as DNA genomes in LGE. Sequencing instruments read DNA, so an RNA sample is copied into DNA in the lab first, and references store RNA genomes with T wherever the molecule itself carries U.
+In a sequence file, the SARS-CoV-2 reference can use T where the RNA molecule has U. The letters you see in the viewer come from the file.
 
 ## Why reference choice matters
 
-Changing the reference changes the coordinate system. The sickle cell base is one base pair in the cell, but it has several names on paper, as the table shows.
+When you look up a variant from another file, start with the reference name and version. The sickle cell variant affects one base pair, but its position depends on which reference sequence you count along. The letter you see depends on which DNA strand that sequence represents.
 
 | Counted along | Coordinate of the sickle cell base | Base read there |
 |---|---|---|
@@ -117,27 +118,22 @@ Changing the reference changes the coordinate system. The sickle cell base is on
 | GRCh38 chromosome 11 | `chr11:5227002` | T |
 | GRCh37 chromosome 11 | `chr11:5248232` | T |
 
-The coding-sequence position is 70614 minus 70595, plus 1, which is 20. Clinical reports write the change as `c.20A>T`, meaning coding position 20 changed from A to T. The protein change is often written Glu6Val, counting from the mature chain as the codon table above does. Clinical notation writes it `p.Glu7Val`, because it also counts the methionine the cell removes. The two chromosome rows come from this variant's entry, rs334, in dbSNP, NCBI's public catalogue of known variants.
+To get the coding position, count base 70595 as 1. The sickle cell base is 70614 minus 70595 plus 1, or 20. Clinical reports write the change as `c.20A>T`. In the mature protein it’s Glu6Val, as the codon table shows. Clinical notation writes `p.Glu7Val` because it counts the starting methionine that the cell removes.
 
-The chromosome rows read T where the record reads A, because they spell the two partner bases of one base pair. DNA has two paired strands, and an A on one strand always faces a T on the other. GRCh38 writes chromosome 11 along the strand that carries the T, while HBB is read from the partner strand. The RefSeqGene record is written along HBB's own strand, so it shows the A of the codon `GAG`.
+The two chromosome assemblies show the strand with T at this position. The RefSeqGene record shows the opposite strand, in the direction HBB is read. On that strand, A pairs with the chromosome reference’s T. That A is the middle base of `GAG`. Both chromosome coordinates are listed under <a href="https://www.ncbi.nlm.nih.gov/snp/rs334" target="_blank" rel="noopener noreferrer">rs334</a> in dbSNP, NCBI’s catalogue of known variants.
 
-The two chromosome numbers differ by 21,230 because GRCh37 and GRCh38 differ in sequence and in gaps earlier on chromosome 11. Any extra or missing stretch before a position moves every later position along with it. Even a one-base insertion near the start shifts everything after it by one. The same logic applies to versions of a record, since a coordinate measured on one version of an accession need not land on the same base in the next.
+The two chromosome coordinates differ by 21,230 because the assemblies differ in sequence and gaps earlier on chromosome 11. An extra base near the beginning of a sequence would increase every later coordinate by one. A revision to a record can shift coordinates the same way. Keep the `.3` when you write down `NG_000007.3` so someone else can use the same reference sequence. If a viral report gives you a position without naming the reference, ask which sequence the author counted along.
 
-Chromosome names add a second trap. The GRCh38 chromosome 11 is written `chr11` in some files, `11` in others, and `NC_000011.10` as its NCBI accession. A program that meets `chr11` in one file and `11` in another may treat them as different sequences and match nothing. Variant files record the sequence name on every row, as [Variants and VCF Files](05-variants-and-vcf.md) describes.
-
-Most human work today uses GRCh38, and a large body of older clinical and research data uses GRCh37. Converting positions from one to the other, called liftover, needs a separate tool, so keep every file in one analysis on the same assembly. When someone hands you a list of positions, ask which reference and which version they were measured against before you use the numbers.
+Many older clinical and research files use GRCh37. Keep the files in an analysis on the same assembly. If you need to convert positions between assemblies, use a liftover tool.
 
 ## What good looks like
 
-Before you trust a coordinate, check that it passes these four tests:
+Match the sequence names after you’ve checked the assembly. GRCh38 chromosome 11 can appear as `chr11`, `11`, or `NC_000011.10`, its NCBI accession. A program can treat `chr11` and `11` as different sequences and find no matches. [Variants and VCF Files](05-variants-and-vcf.md) shows where to find the name on each row.
 
-- The reference is named with its version, such as `NG_000007.3` or GRCh38, and not only by a gene or chromosome.
-- The sequence name matches the spelling the reference uses, with no mix of `chr11` and `11` across files.
-- The length matches. The HBB record is 81,706 bases, and LGE shows the length beside the sequence name, rounded to 81.7 Kb.
-- The bases at the position are the ones you expect. At `NG_000007.3:70613-70615` the record reads `GAG`.
+In LGE, select `NG_000007.3` and read the sequence length in the Inspector. The reference sequence is 81,706 bases long, displayed as 81.7 Kb. Then go to `NG_000007.3:70613-70615`. You should see `GAG`. If either the length or the sequence differs, compare the record, version, and assembly in your files before using the coordinate.
 
-If a check fails, suspect the input before the app. The usual cause is a file with the right name but a different record, version, or assembly, which moves the same coordinate onto different bases.
+Use the same checks for the SARS-CoV-2 reference. If the record is `NC_045512.2`, expect 29,903 nucleotides. The sequence name and version in the report should agree with the reference you’re viewing.
 
 ## Next
 
-Continue to [Sequencing Reads](02-sequencing-reads.md) to learn what FASTQ files are and how raw sequencing output relates to a reference. To import the HBB record and go to the sickle cell codon yourself first, see [Importing and Viewing a Sequence](../02-sequences/01-importing-and-viewing.md).
+Continue to [Sequencing Reads](02-sequencing-reads.md) to see how FASTQ reads relate to a reference, whether they came from a human or a virus. To open the HBB record and find the sickle cell codon yourself, see [Importing and Viewing a Sequence](../02-sequences/01-importing-and-viewing.md).

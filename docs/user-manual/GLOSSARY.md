@@ -16,7 +16,11 @@ Terms appear in alphabetical order. Each entry opens with the term's general mea
 
 **Adapter dimer**{#adapter-dimer}. Two adapters joined to each other with no sample DNA between them, which sequences as a very short read of pure adapter and is removed by a minimum read length. See also adapter, library prep.
 
+**Adopt**{#adopt}. Bring completed results from an external run into an LGE project.
+
 **Advisory lock**{#advisory-lock}. A claim one process records on a file or folder to tell other cooperating processes to wait, which works only because each of them checks it, since the operating system never refuses anyone access. Lungfish Genome Explorer uses two. The project lock keeps two LGE windows from writing into one project, and the install lock stops two installs writing to one conda root at the same time. Neither one stops Finder, a sync client, or any program that does not check. See also project lock, conda, plugin pack.
+
+**Affected result**{#affected-result}. A warning that describes a problem that may affect a saved result. LGE shows it in the Provenance tab and above the viewport.
 
 **AI assistant**{#ai-assistant}. The Inspector's Assistant tab, which answers questions about the active dataset through a bring-your-own-key AI provider. It interprets and explains, and it does not modify your project.
 
@@ -44,15 +48,23 @@ Terms appear in alphabetical order. Each entry opens with the term's general mea
 
 **Alu element**{#alu-element}. The most abundant repeated sequence in the human genome, a roughly 300-base insertion present in about a million copies and making up over a tenth of the genome, so a shotgun library from human DNA carries recognisable Alu sequence in a small but steady percentage of its reads. See also sequence motif, shotgun sequencing.
 
+**Ambient RNA**{#ambient-rna}. RNA outside intact cells that can contribute counts to a droplet.
+
 **Amplicon**{#amplicon}. A stretch of DNA copied by PCR between two primers, and the unit of an amplicon sequencing protocol. A tiled protocol such as ARTIC or QIAseq Direct SARS-CoV-2 with Booster A lays many overlapping amplicons end to end to cover a whole genome, while a human or macaque panel often aims separate amplicons at chosen genes that do not join up. See also primer, tiling, primer scheme.
 
 **Amplicon dropout**{#amplicon-dropout}. The failure of one amplicon in a tiled protocol to amplify, so no reads cover the stretch of genome it should have carried and a variant caller reports nothing there, which is indistinguishable from a genuinely unchanged region unless you read the per-amplicon coverage table. See also amplicon, coverage, mosdepth.
+
+**Annotation**{#annotation}. A description attached to a genome interval, such as a gene name or the boundaries of a coding region. See also annotation track.
 
 **Annotation track**{#annotation-track}. One named set of features stored together inside a reference bundle and drawn as a single layer in the annotation lane of the sequence viewport, carrying both a display name and a stable track ID, so a GenBank import creates one named Imported Annotations and a bundle can hold several tracks at once. See also reference bundle, GFF, sequence viewport.
 
 **API access**{#api-access}. A stored key from an outside AI provider that lets Lungfish Genome Explorer send a question to that provider's service over the internet, which a few optional features require and which nothing in a genotyping run needs. See also AI assistant.
 
 **API key**{#api-key}. The long secret string an outside service issues so it can tell which account a request belongs to and which account to bill for it, held by Lungfish Genome Explorer in the macOS Keychain rather than in a project folder. See also AI assistant, API access, Keychain.
+
+**APFS clone**{#apfs-clone}. A copy on an APFS volume that initially shares storage with the original. Changed portions use separate storage.
+
+**Apptainer**{#apptainer}. Software for running containers on Linux, commonly on shared computing systems.
 
 **Argument**{#argument}. Any one of the words typed after a program's name at a command line, whether a flag, a value belonging to a flag, or a filename, and the whole run of them is that command's argument list. See also command-line flag, positional argument, argv.
 
@@ -144,6 +156,16 @@ Terms appear in alphabetical order. Each entry opens with the term's general mea
 
 **CDS (coding sequence)**{#cds}. The part of a gene that is translated into protein, read three bases at a time from a start codon to a stop codon. In a gene split by introns the CDS is written as a join of several ranges, such as the three exons of the human HBB gene. See also exon, codon, open reading frame.
 
+**Cell barcode**{#cell-barcode}. A short sequence used to assign captured reads to the same cell.
+
+**Cell cluster**{#cell-cluster}. A group of cells assigned together by an analysis of their expression profiles.
+
+**Cell map**{#cell-map}. An LGE result that stores coordinates for plotting cells and any labels used to group or color them.
+
+**Cell Ranger**{#cell-ranger}. The 10x Genomics software suite for processing single-cell sequencing data.
+
+**Chance floor**{#chance-floor}. A baseline level of matches expected by chance.
+
 **Checkout**{#checkout}. The step at the start of a continuous integration job that copies a repository's tracked files onto the runner, written on GitHub Actions as `uses: actions/checkout@v4` and on CircleCI as the bare step `checkout`, without which the job has no files to work on. See also repository, runner, continuous integration.
 
 **Checksum**{#checksum}. A short fingerprint computed from a file's exact bytes, recorded by LGE as SHA-256 in every provenance record so two people can confirm they hold the identical file. See also provenance, reproducibility.
@@ -214,6 +236,10 @@ Terms appear in alphabetical order. Each entry opens with the term's general mea
 
 **Coordinate**{#coordinate}. A position on one named reference sequence, written as the sequence name, a colon, and a number, such as `chr11:5227002` on GRCh38 or `NG_000007.3:70614` on the HBB RefSeqGene record. Positions in LGE are 1-based and ranges are inclusive, so the first base is 1 and `70613-70615` holds three bases. That holds for the ruler, **Go to Location**, the status bar, the table drawer, VCF, GFF3, and LGE's own extraction headers and default bundle names, which say so in the header as `[chr:1000-2000, 1-based]`. BED files count from 0 with a half-open end, and so do the `--start` and `--end` values `lungfish-cli sequence annotate-orfs` takes. See also zero-based, half-open, chromosome.
 
+**Counting route**{#counting-route}. The method and tool used to produce a count table.
+
+**Count matrix**{#count-matrix}. A table of counts with one row per feature and one column per sample or cell.
+
 **Coverage**{#coverage}. The number of reads over one reference position, the same thing as depth in this manual. Coverage breadth is a different figure, the share of positions with any reads at all. See also depth, coverage breadth, pileup.
 
 **Coverage breadth**{#coverage-breadth}. The fraction of reference positions covered by at least one read, reported per contig in a mapping run's `mapping-result.json` and distinct from depth, which counts how many reads sit over a position rather than whether any do. See also coverage, mapping.
@@ -272,6 +298,8 @@ Terms appear in alphabetical order. Each entry opens with the term's general mea
 
 **dPCR (digital PCR)**{#dpcr}. A PCR method that splits one reaction into thousands of tiny partitions, droplets or wells, so each holds either no template molecule or a few, and counts the partitions that light up after cycling to give an absolute count of template molecules without a standard curve. LGE has no separate dPCR optimizer, so a dPCR assay is designed with the qPCR rules. See also qPCR, hydrolysis probe.
 
+**Dual index**{#dual-index}. A pair of index sequences that together identify a sequencing library.
+
 **Duplex read**{#duplex-read}. An Oxford Nanopore read produced by basecalling both strands of the same DNA molecule and reconciling them into a single high-accuracy consensus. Duplex Q30+ approximates Illumina-grade accuracy and is the basis for modern Medaka-duplex models. See also simplex read, basecaller.
 
 **Duplicate rate**{#duplicate-rate}. The share of an alignment's records that duplicate marking flagged as copies of another record, read as a judgement on the library rather than on the sequencing, so a few percent on a PCR-free shotgun library is healthy while a fifth or more means the library was amplified from too few distinct starting molecules. See also PCR duplicate, mark duplicates, library prep.
@@ -279,6 +307,8 @@ Terms appear in alphabetical order. Each entry opens with the term's general mea
 ## E
 
 **Edit distance**{#edit-distance}. The number of single-base substitutions, insertions, and deletions separating an aligned read from the reference stretch it sits on, written into the read's optional `NM` tag by the mapper, so a read with `NM` of 0 matches the reference perfectly and is what the zero-mismatch alignment filter keeps. See also BAM, percent identity, alignment.
+
+**Embedding**{#embedding}. A representation of a data set in fewer dimensions. A cell map uses the saved coordinates to display each cell as a point.
 
 **EMBL (sequence format)**{#embl}. The European Nucleotide Archive's annotated flat-file sequence format, the counterpart to GenBank, which Lungfish Genome Explorer accepts at `lungfish-cli import fasta` and converts into a reference bundle on import. See also GenBank, ENA, reference bundle.
 
@@ -327,6 +357,8 @@ Terms appear in alphabetical order. Each entry opens with the term's general mea
 **Filter, FILTER**{#filter}. Three different mechanisms share the word, and chapters name the one they mean. A caller's FILTER flag, the seventh standard VCF column, marks a row and keeps it, holding `PASS` where the row cleared every filter the caller applied, the names of the filters it failed separated by semicolons, or a bare `.` where no filter was applied at all. LGE's threshold filter, the Minimum Allele Frequency and Minimum Depth settings of the Call Variants dialog, removes rows from the written track, and only a new run brings them back. Table chips and matrix filters hide rows on screen and change nothing on disk. Flag names are caller-specific and declared in the file's own header, so LoFreq writes names such as `min_dp_10` and `sb_fdr` while iVar writes `ft` and `bq`. See also VCF, hard filter, smart-filter token.
 
 **Filter profile**{#filter-profile}. A named set of smart-filter tokens applied together to a variant track, either one of the four built into LGE (Clinical, Research, QC, High Confidence) or a combination the user assembles and saves per bundle. See also smart-filter token, VCF.
+
+**Fisher’s exact test**{#fishers-exact-test}. A statistical test for association between categories in a contingency table.
 
 **Fixture**{#fixture}. The public data set a chapter uses, such as the `hg002-chr20` human reads and reference, chosen so a reader can follow the procedure against the same data it was written for. A fixture arrives inside a demo project or as loose files from the manual's repository or its media archive, as [Fixture files](chapters/01-foundations/06-the-lungfish-project.md#fixture-files) lists. See also demo project.
 
@@ -402,13 +434,19 @@ Terms appear in alphabetical order. Each entry opens with the term's general mea
 
 **Haplogroup**{#haplogroup}. A branch of the human maternal family tree, defined by the set of mitochondrial positions its members share and named with a letter and digits such as H or U5b, so a mitochondrial call set that recovers a coherent haplogroup marker set is evidence the calling worked. See also mitochondrial genome, SNV.
 
+**Haploid**{#haploid}. Having one copy of each chromosome. See also ploidy.
+
 **Haplotype**{#haplotype}. The alleles that sit together along one chromosome copy, inherited as one block when the positions lie close enough that they rarely separate. GATK HaplotypeCaller's "candidate haplotypes" are a narrower thing, local sequence guesses it reassembles from the reads over a short stretch. In MHC work a haplotype is a named block of alleles across the linked loci of one region, such as a Mamu-A haplotype, and because a genotyping run observes alleles, a haplotype call is an interpretation built on top of the allele calls. A haplogroup, a lineage of mitochondrial DNA, is a separate idea with its own entry. See also allele, phase, local reassembly, haplogroup.
 
 **Hard filter**{#hard-filter}. A fixed list of arithmetic tests applied to statistics a variant caller already wrote into each VCF row, with no training step and no model, so a row failing any test is labelled in its FILTER column rather than removed. GATK publishes a recommended list for human germline work and Lungfish Genome Explorer ships it as the default preset of `lungfish-cli gatk filter`. See also FILTER, quality by depth, strand odds ratio, VCF.
 
+**Held job**{#held-job}. A queued job that the scheduler has paused.
+
 **Heterozygous**{#heterozygous}. Carrying two different alleles at one position, one on each copy of a chromosome, written `0/1` in a VCF genotype field. See also homozygous, genotype.
 
 **HG002**{#hg002}. A human DNA sample from the Genome in a Bottle project whose true sequence is known to high confidence, distributed openly and used throughout this manual as the human example, so a result computed from it can be checked against a published answer. See also reference genome, benchmark.
+
+**Hidden file**{#hidden-file}. A file that the file browser omits from its standard view. On macOS a filename beginning with a dot is hidden by default.
 
 **Home folder**{#home-folder}. The folder on a Mac named after your account, holding your Documents, Downloads, and Desktop, written as `~` at a command line, so a path beginning `~/.lungfish` names a hidden folder inside it. See also PATH, conda, managed environment.
 
@@ -417,6 +455,8 @@ Terms appear in alphabetical order. Each entry opens with the term's general mea
 **Homopolymer**{#homopolymer}. A run of the same base repeated, such as `AAAAAA`, which nanopore basecalling resolves poorly because the electrical signal barely changes as each identical base passes through the pore, making homopolymer length the single largest source of insertion and deletion errors in Oxford Nanopore reads. See also basecaller, indel, Medaka.
 
 **Homozygous**{#homozygous}. Carrying the same allele on both copies of a chromosome at one position, written `0/0` for the reference allele and `1/1` for the alternate. See also heterozygous, genotype.
+
+**HTCondor**{#htcondor}. Software that queues jobs and schedules them across a pool of computers.
 
 ## I
 
@@ -431,6 +471,10 @@ Terms appear in alphabetical order. Each entry opens with the term's general mea
 **Import Center**{#import-center}. The tabbed import window opened with **File > Import Center...** (`Cmd-Shift-I`), holding one tab per data kind (Sequencing Reads, Alignments, Variants, Classification Results, Reference Sequences, Application Exports) and one card per import inside each tab, every card a drop target. See also reference bundle, provenance.
 
 **Indel**{#indel}. A variant that inserts bases the reference lacks or deletes bases the reference has, rather than substituting one base for another, written in a VCF as a REF and ALT of different lengths. Indels are harder to call than substitutions because reads spanning one can often be aligned in more than one equally good way, and some callers report none at all by default. See also SNV, REF and ALT, variant-caller.
+
+**Index hopping**{#index-hopping}. The assignment of a sequencing read to the wrong library when an index associated with one library appears on a fragment from another.
+
+**Info button**{#info-button}. The circled i that opens a short explanation of a control or result.
 
 **INFO (in a VCF)**{#info}. The eighth standard VCF column, holding semicolon-separated `KEY=VALUE` pairs of per-row metadata such as depth (`DP`), allele frequency (`AF`), strand bias (`SB`), and per-allele depths (`AD`). See also VCF, FILTER, FORMAT.
 
@@ -492,7 +536,11 @@ Terms appear in alphabetical order. Each entry opens with the term's general mea
 
 **LabKey**{#labkey}. A laboratory data management platform. LGE can export genotype results as LabKey-ready CSV files.
 
+**Lasso**{#lasso}. A selection tool that selects the plotted points inside a boundary you draw.
+
 **Left alignment**{#left-alignment}. The convention of writing an insertion or deletion at the leftmost position that describes the same change, so that one biological indel inside a repeated stretch, which could equally be written at several positions, always appears at the same coordinate whichever caller produced it. Lungfish Genome Explorer applies it with `lungfish-cli gatk leftalign`. See also indel, normalization, VCF.
+
+**Leiden**{#leiden}. A method for identifying groups of closely connected nodes in a graph.
 
 **Lens**{#lens}. One of the alternative views a Lungfish Genome Explorer result window offers over the same underlying data, chosen from a control at the top of the window, so that the genotype viewport's Review lens presents one sample at a time for checking while its comparison lens shows every sample at once as a grid. See also viewport, genotype.
 
@@ -511,6 +559,8 @@ Terms appear in alphabetical order. Each entry opens with the term's general mea
 **Lineage barcode**{#lineage-barcode}. The table Freyja consults during demixing, recording which mutations define each named viral lineage, installed as a dated snapshot alongside the tool so that lineages named after that date cannot be reported until the snapshot is refreshed. See also Freyja, demixing, lineage.
 
 **Linkage**{#linkage}. Whether two changes sit on the same physical DNA molecule and so travel together, which read-level data can only show when one read spans both, so a caller that reports two changes at nearby positions is usually saying nothing at all about whether they are linked. See also phase, haplotype, phase set.
+
+**Linux**{#linux}. A family of operating systems built around the Linux kernel.
 
 **Local alignment**{#local-alignment}. An alignment that places the best-matching stretch of a read and may leave poorly matching ends unaligned as soft clips, which is how BWA-MEM2 aligns and what Bowtie2 does when given `--local`. See also end-to-end alignment, soft clip.
 
@@ -549,6 +599,8 @@ Terms appear in alphabetical order. Each entry opens with the term's general mea
 **Mate**{#mate}. Each of the two reads a paired-end run makes from one fragment, one read from each end. The two mates share a name, face each other, and count as one observation of the fragment. See also read pair, paired-end, fragment.
 
 **Materialization**{#materialization}. The step that rebuilds a virtual bundle's full read file from its stored manifest, run automatically as the first stage of any operation that needs the actual reads and cleared away when that operation ends, or performed deliberately with `lungfish-cli fastq materialize` when a program outside Lungfish Genome Explorer needs a plain FASTQ. See also virtual bundle, bundle.
+
+**Matrix Market**{#matrix-market}. A text format for storing matrices. Its coordinate form lists stored entries by row, column, and value.
 
 **Maximum likelihood**{#maximum-likelihood}. The method IQ-TREE uses to choose a phylogenetic tree, which scores every candidate tree by how probable it makes the observed alignment columns under an assumed substitution model and keeps the highest-scoring one. See also IQ-TREE, substitution model, topology.
 
@@ -606,6 +658,8 @@ Terms appear in alphabetical order. Each entry opens with the term's general mea
 
 **NCBI (National Center for Biotechnology Information)**{#ncbi}. The American public repository for sequence data, which issues the accessions Lungfish Genome Explorer matches primer schemes against and serves the reference sequences a scheme's provenance record checksums. See also accession, RefSeq, SRA.
 
+**Nearest-neighbor graph**{#nearest-neighbor-graph}. A graph that connects each observation to others that are close to it under a chosen measure.
+
 **Negative control**{#negative-control}. A sample carrying no template on purpose, prepared and sequenced alongside the real specimens so that any organism appearing in it must have come from the reagents, the laboratory, or the sequencing run rather than from a specimen, which is what makes it the reference point for judging contamination across a batch. See also TaxTriage, read classification, samplesheet.
 
 **Newick**{#newick}. A compact parenthesised text format for phylogenetic trees, with branch lengths after colons and optional support values at internal nodes. It is the common format for moving trees between FigTree, iTOL, ete3, and LGE. See also phylogram.
@@ -615,6 +669,8 @@ Terms appear in alphabetical order. Each entry opens with the term's general mea
 **Nextstrain clade**{#nextstrain-clade}. A coarse, named branch of the SARS-CoV-2 family tree used by the Nextstrain project and assigned by Nextclade, written as a year and a letter with a common name in brackets, such as `22E (Omicron)`. One clade holds many Pango lineages. See also lineage, Pango lineage.
 
 **nf-core**{#nf-core}. A community that curates, versions, and tests openly published Nextflow pipelines to a common standard, so a pipeline named by release runs the same steps for everyone who runs that release, and Lungfish Genome Explorer supports one of them, nf-core/viralrecon, pinned at release 3.0.0. See also Nextflow, container.
+
+**Not specific**{#not-specific}. A verdict indicating that the reported match evidence does not uniquely support the selected taxon.
 
 **Novel variant**{#novel-variant}. A call absent from the catalogue of variation it was compared against, reported by Picard's metrics step as `NOVEL_SNPS` and `NOVEL_INDELS`, and worth reading with suspicion rather than excitement because in a well-studied human sample most genuine variation is already catalogued. See also dbSNP, transition to transversion ratio, VCF.
 
@@ -666,6 +722,10 @@ Terms appear in alphabetical order. Each entry opens with the term's general mea
 
 **pbAA**{#pbaa}. A read-clustering tool that derives high-accuracy amplicon consensus sequences, run in Lungfish Genome Explorer as a separate operation whose saved output the full-length ONT MHC genotyping workflow can reuse, since that workflow itself always clusters with Savont. See also clustering, Savont.
 
+**PBMC**{#pbmc}. Peripheral blood mononuclear cell. Examples include lymphocytes and monocytes.
+
+**PCA**{#pca}. Principal component analysis. It describes variation in a data set along new axes, ordered by how much variation each axis captures.
+
 **PCR (Polymerase Chain Reaction)**{#pcr}. The laboratory reaction that makes millions of copies of one chosen stretch of DNA, using a pair of primers to mark where copying starts and stops, which is what produces the amplicons an amplicon sequencing run reads. See also amplicon, primer, PCR duplicate.
 
 **PCR duplicate**{#pcr-duplicate}. A read that is a copy of another read because both came from the same original DNA fragment amplified during library preparation, so the two carry one observation between them rather than two. Amplicon protocols produce identical read starts by design, so duplicates there are expected rather than artifacts. See also optical duplicate, mark duplicates, clumpify.
@@ -676,11 +736,15 @@ Terms appear in alphabetical order. Each entry opens with the term's general mea
 
 **Percent identity**{#percent-identity}. In a BLAST or other pairwise alignment, the fraction of aligned positions where the query and the subject sequence agree, calculated only over the aligned region. Read it together with query coverage to gauge how much of the read aligned and how well. See also BLAST, query coverage.
 
+**Percentile**{#percentile}. A value at or below which a stated percentage of the observations fall.
+
 **PHA4GE**{#pha4ge}. The Public Health Alliance for Genomic Epidemiology, whose sample-description specification fixes the field names LGE writes into a bundle's `metadata.csv`, settling what the columns are called without restricting what a user types into them. See also sample metadata, BioSample.
 
 **Phase (in GFF3)**{#phase}. The eighth column of a GFF3 feature line, saying which base of a codon the feature begins on as 0, 1, or 2, and written as a dot on every row where the question does not apply, which is most of them. See also GFF, reading frame, CDS.
 
 **Phase set**{#phase-set}. A stretch of a chromosome within which a phasing tool worked out which copy each variant sits on and is internally consistent, identified by the per-sample `PS` field that every variant in the set shares, so two variants carrying different `PS` values tell you nothing about each other even though both are phased. See also read-backed phasing, haplotype, FORMAT.
+
+**PHATE**{#phate}. A dimensionality-reduction method for visualizing relationships among observations.
 
 **PhiX**{#phix}. The small bacteriophage genome Illumina spikes into a sequencing run as a control, which is never part of the sample's biology and so is a standard thing to filter out, and which Lungfish Genome Explorer ships as the default reference for contaminant filtering. See also bbduk, decontamination.
 
@@ -698,6 +762,8 @@ Terms appear in alphabetical order. Each entry opens with the term's general mea
 
 **Pivot workbook**{#pivot-workbook}. A workbook with samples across columns and allele targets down rows. All genotype Excel entry points now write one layout with All and Filtered matrices, optional real Haplotype Calls, and Export Metadata. These are literal report cells, not Excel pivot tables. See also XLSX, genotype matrix, long format.
 
+**Plan folder**{#plan-folder}. The folder LGE writes with instructions and records for a planned run.
+
 **Plate map**{#plate-map}. The grid of sample positions that came off one sequencing run, named for the physical multi-well plate the samples were prepared in, and the layout a genotype result window uses so that a row of the screen matches a row of the bench plate. Referred to as a plate throughout the genotyping chapters. See also genotype, sample metadata.
 
 **Ploidy**{#ploidy}. The number of copies of each chromosome an organism carries, which is two for a human and one for a virus or a bacterium, and which decides what genotypes a caller is allowed to propose at a position. A caller assuming two copies will force a viral sample into `0/1` and `1/1` genotypes that mean nothing, which is why a haploid genome is usually called with an explicit ploidy setting. See also genotype, heterozygous, variant-caller.
@@ -705,6 +771,8 @@ Terms appear in alphabetical order. Each entry opens with the term's general mea
 **Plugin Manager**{#plugin-manager}. The LGE window, opened with **Tools > Plugin Manager…** (Cmd-Shift-B), where you install, update, and remove plugin packs and reference databases, with tabs named Installed, Packs, and Databases. See also plugin pack, Required Setup pack, managed environment.
 
 **Plugin pack**{#plugin-pack}. A themed group of related bioinformatics tools that LGE installs on demand into per-tool conda environments, named for the workflow it supports (for example, `read-mapping`, `variant-calling`, `assembly`). See also conda, micromamba.
+
+**Polishing**{#polishing}. A computational step that revises a draft assembly to correct sequence errors.
 
 **Poly-G tail**{#poly-g-tail}. A false run of G bases at the end of a read from an Illumina NextSeq or NovaSeq instrument, which reads the absence of light as G and so writes G when a cluster's signal fades, and which fastp trims by default when the read names show one of those instruments. See also fastp, adapter.
 
@@ -752,6 +820,8 @@ Terms appear in alphabetical order. Each entry opens with the term's general mea
 
 **Provider fallback**{#provider-fallback}. The rule by which Lungfish Genome Explorer tries the next configured AI provider when the one before it cannot answer, working through your chosen default first and then Anthropic, OpenAI, and Google Gemini with the default removed. A provider with an empty key field is skipped before any request is made, and a question that fails partway may already have reached one company before the next receives it. See also AI assistant, API key.
 
+**Pseudobulk**{#pseudobulk}. Counts summed across cells within each sample and group of interest.
+
 **Push**{#push}. Sending saved changes from your own copy of a repository up to the shared copy everyone works from, which is the event a continuous integration service watches for when it decides to start a job. See also repository, continuous integration, runner.
 
 ## Q
@@ -770,7 +840,13 @@ Terms appear in alphabetical order. Each entry opens with the term's general mea
 
 ## R
 
+**Random seed**{#random-seed}. A starting value for a random-number generator that helps repeat the same computation.
+
+**Rank plot**{#rank-plot}. A plot that orders observations by a measure and shows the measure at each position in that order.
+
 **Read**{#read}. The record a sequencer writes for one DNA fragment, with its bases and a quality score for each base, stored as one four-line record in a FASTQ file. A paired-end run writes two reads per fragment, called mates, so a read count and a fragment count differ by a factor of two for paired data. Illumina reads are usually 75 to 300 bases, and long reads run to thousands or tens of thousands. See also fragment, mate, FASTQ, read length.
+
+**Read bundle**{#read-bundle}. An LGE bundle that stores or references a sample’s sequencing reads. See also bundle and virtual bundle.
 
 **Read classification**{#read-classification}. Assigning each read in a sequencing run to the organism it most likely came from, by comparing the read against a reference database of known genomes, which turns a FASTQ into a census of the taxa present and the share of reads at each one. See also taxon, taxonomic rank, lowest common ancestor, metagenomics.
 
@@ -805,6 +881,8 @@ Terms appear in alphabetical order. Each entry opens with the term's general mea
 **Reference genome**{#reference-genome}. One specific, agreed sequence for a species that samples are measured against, such as the human assembly GRCh38 or the HBB RefSeqGene record `NG_000007.3`. A sample is described by where its sequence differs from the reference, so the reference and its version decide which variants are reported and at which positions. For SARS-CoV-2 the standard reference is `MN908947.3`. See also assembly, coordinate, reference bundle.
 
 **Reference manager**{#reference-manager}. A program such as Zotero, EndNote, or Paperpile that stores references and formats them into a journal's required style, which takes a software citation typed in by hand because the bibliography command prints plain text rather than an importable file. See also citation, DOI.
+
+**Reference set**{#reference-set}. The sequence records and annotations used to count reads or molecules.
 
 **RefSeq**{#refseq}. The curated subset of NCBI's sequence records, holding one reviewed, non-redundant record per sequence rather than every entry submitters deposited, recognisable by accession prefixes such as `NC_`, `NG_`, and `NM_` for records and `GCF_` for assemblies. See also accession, INSDC, RefSeqGene.
 
@@ -868,11 +946,15 @@ Terms appear in alphabetical order. Each entry opens with the term's general mea
 
 **Scaffold**{#scaffold}. A run of contigs an assembler has placed in order and orientation relative to one another using paired-end reads that bridge the gaps between them, written as one sequence in which each unresolved gap appears as a run of `N` characters of the estimated length. Lungfish Genome Explorer builds an assembly bundle from the contigs rather than the scaffolds, so a scaffold file sits in the run folder but is not what the assembly viewport shows. See also contig, paired-end, assembly bundle.
 
+**Scanpy**{#scanpy}. A Python toolkit for single-cell analysis.
+
 **Schema version**{#schema-version}. The number recorded inside a structured Lungfish Genome Explorer file saying which layout it was written to, carried by a bundle manifest as its format version and by a project lock record as `schemaVersion`, so a newer program can tell whether it is reading a file it fully understands. See also manifest, bundle migration, project lock.
 
 **Screenshot project**{#screenshot-project}. A contributor term for the project a script builds so the manual's screenshots can be captured, described in `docs/user-manual/fixtures/demo-project/README.md`. Readers never need it and use the demo projects instead. See also demo project.
 
 **Secondary alignment**{#secondary-alignment}. An extra record reporting another place a read could plausibly have come from, marked by FLAG bit 256 and produced in quantity by repeated regions, which Lungfish Genome Explorer excludes from a mapping run's BAM by default because the duplicate rows inflate read counts. See also FLAG, primary alignment, supplementary alignment.
+
+**Selenocysteine**{#selenocysteine}. A selenium-containing amino acid that some organisms incorporate into proteins.
 
 **Sensitivity**{#sensitivity}. The share of the organisms or variants truly present in a sample that a method detects, so a method with low sensitivity misses things that are there. See also specificity, precision, read classification.
 
@@ -883,6 +965,8 @@ Terms appear in alphabetical order. Each entry opens with the term's general mea
 **Sequence motif**{#sequence-motif}. A short run of bases whose presence in a read is the thing being looked for, such as a primer footprint, a restriction site, or a repeat, matched against the read's sequence rather than against its name. See also read identifier, regular expression, Alu element.
 
 **Sequence viewport**{#sequence-viewport}. The centre pane of an LGE project window when a reference bundle is open, drawing one sequence along a horizontal axis as three stacked lanes rather than three separate panes, with the numbered position ruler on top, the bases in the middle, and the annotation features as coloured blocks below. See also reference bundle, annotation track, Inspector.
+
+**Seurat**{#seurat}. An R toolkit for single-cell analysis.
 
 **SH-aLRT**{#sh-alrt}. The Shimodaira-Hasegawa approximate likelihood ratio test, a fast branch-support measure IQ-TREE reports as a percentage at each internal node. Read it alongside bootstrap support, with values at or above 80 treated as reliable. See also support value, IQ-TREE.
 
@@ -932,9 +1016,17 @@ Terms appear in alphabetical order. Each entry opens with the term's general mea
 
 **SRA (Sequence Read Archive)**{#sra}. The NCBI public archive of raw sequencing reads, identified by accession numbers that start with `SRR` for runs and `SRP` for projects. By default LGE downloads SRA reads via the ENA mirror first and falls back to the NCBI SRA Toolkit after any ENA failure, such as a record that cannot be fetched or lists no FASTQ files, a file that fails an integrity check, or a transfer that breaks off. The Download source setting, Prefer NCBI, reverses that order. See also ENA, spot.
 
+**SSH**{#ssh}. Secure Shell, a protocol for opening a remote session over an encrypted connection.
+
+**Staged reads**{#staged-reads}. Read files placed where a remote run can access them.
+
+**Staging folder**{#staging-folder}. A folder accessible to the computer that will run a job, used to make job files available.
+
 **Stale lock**{#stale-lock}. A project lock whose owning process is no longer running on this machine, which Lungfish Genome Explorer treats as safe to replace, so `project lock` overwrites one without complaint and `project unlock` removes one belonging to the current user without needing `--force`. Because a command-line lock's owning process exits the moment the command finishes, a lock taken that way is stale almost immediately. See also project lock, advisory lock, project.
 
 **Standard error**{#standard-error}. The second output channel a command-line program writes to, carrying its error messages and progress notes while its actual results go to the first channel, written `stderr` in tool documentation and in provenance records. Keeping the two apart is what lets a script save a result to a file while still showing the reader what went wrong, and it is why a genotyping run bundle stores one error log per tool it invoked. See also exit status, shell, provenance sidecar.
+
+**STARsolo**{#starsolo}. The single-cell counting component of STAR.
 
 **stderr**{#stderr}. The usual short name for standard error, the channel a command-line program writes its error messages and progress notes to, described in full under Standard error. See also standard error.
 
@@ -988,9 +1080,13 @@ Terms appear in alphabetical order. Each entry opens with the term's general mea
 
 **Thread**{#thread}. One parallel worker inside a running program, so a tool given eight threads divides its work into eight streams that run at once on different processor cores, which usually finishes sooner and can change the output in small ways when the streams finish in a different order. See also determinism, wall time.
 
+**Three-prime and five-prime ends**{#three-prime-and-five-prime-ends}. The two chemically distinct ends of a DNA or RNA strand, written 3′ and 5′.
+
 **Tiling**{#tiling}. An amplicon design in which many primer pairs produce overlapping amplicons laid end to end, so that together they cover a whole region of interest rather than one locus. See also amplicon, primer scheme.
 
 **Tip**{#tip}. The end point of a branch on a phylogenetic tree, standing for one of the sequences that went in, so five aligned sequences give five tips and a missing tip means an input was dropped. See also internal node, clade, topology.
+
+**Titer**{#titer}. A measure of concentration. Depending on the assay, it can be reported as an amount per unit volume or as an endpoint dilution.
 
 **Tool lock manifest**{#tool-lock-manifest}. The file inside Lungfish Genome Explorer that records the exact version, license, and source of every tool one release installs, which is where the version numbers in the Tool Bibliography and Tool Versions appendices both come from and which governs when the two disagree. See also dependency set, pinned, plugin pack.
 
@@ -1004,6 +1100,8 @@ Terms appear in alphabetical order. Each entry opens with the term's general mea
 
 **Trim Galore**{#trim-galore}. An adapter and quality trimmer that Lungfish Genome Explorer offers only on the import sheet, as the "Trim Galore --clumpify" Compression Tool, where it recognises common adapter types from the reads, cuts low-quality bases from the 3' end, trims poly-G tails when it finds them in the reads, drops reads left too short, and reorders the survivors for compression before the bundle is written. See also read clumping, adapter, fastp.
 
+**t-SNE**{#t-sne}. t-distributed stochastic neighbor embedding. It represents local relationships among observations in a plot with fewer dimensions.
+
 **TSV (tab-separated values)**{#tsv}. A plain text table whose columns are separated by tab characters, one row per line, readable by any spreadsheet and by most analysis scripts, and the format `lungfish-cli gatk variants-to-table` writes when it flattens a VCF for use outside the genomics tools. See also VCF, CSV.
 
 **12S**{#twelve-s}. A short mitochondrial 12S rRNA amplicon used to identify vertebrate species. LGE matches 12S reads exactly against a deduplicated reference FASTA, whether they are merged or single reads or unmerged pairs, and counts each fragment once. See also metabarcoding.
@@ -1011,6 +1109,8 @@ Terms appear in alphabetical order. Each entry opens with the term's general mea
 **Two-bit (2bit)**{#two-bit}. A packed binary sequence format from the UCSC genome browser that stores each base in two bits, recognized by Lungfish Genome Explorer's format registry by its `.2bit` extension as an import candidate rather than a viewable track. See also FASTA, format registry.
 
 ## U
+
+**UMAP**{#umap}. Uniform Manifold Approximation and Projection. It represents relationships among observations in fewer dimensions.
 
 **UMI (unique molecular identifier)**{#umi}. A short random barcode added to each original DNA molecule before amplification, so that PCR copies of one molecule can be recognised as copies rather than counted as independent observations. Where a protocol places a UMI at a fixed position at the read start, Trim Fixed Bases is the operation that removes it. See also barcode, mark duplicates.
 

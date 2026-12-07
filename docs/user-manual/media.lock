@@ -1,10 +1,10 @@
 {
   "repo": "https://github.com/dhoconno/lungfish-manual-media",
-  "tag": "manual-v2026.9.72",
-  "commit": "e31185db684bcb7bb1cf9edb44531b54cb155a63",
+  "tag": "refs/heads/codex/manual-white-backgrounds",
+  "commit": "3b813a28b49e69cc48789ed6078de3dc77f6ef9d",
   "publicArchive": {
-    "url": "https://github.com/dhoconno/lungfish-genome-explorer/releases/download/manual-media/manual-media-v2026.9.72.tar.gz",
-    "sha256": "ca15e5896f9b5cd884b0101fd9e086f822ba3ef3832d779c603b831b25691c1d",
+    "url": "https://github.com/dhoconno/lungfish-genome-explorer/releases/download/manual-media/manual-media-3b813a28b49e.tar.gz",
+    "sha256": "26051c016e34b290987cf6b6993199825bd27f162df52c43d0e7693165ba8459",
     "prefixes": [
       "user-manual/assets/"
     ]
@@ -12,13 +12,13 @@
   "files": [
     {
       "path": "user-manual/assets/illustrations-imagegen/01-foundations/01-what-is-a-genome/linear-vs-circular-genomes.png",
-      "sha256": "421e220147080492f10ade5aa0d2927dc50d5ab5da994c15fa442c65fddae471",
-      "size": 1012293
+      "sha256": "6e290686dd8104855e488323829434e91c691a4e7e3fafc4200b3305e991d047",
+      "size": 1116979
     },
     {
       "path": "user-manual/assets/illustrations-imagegen/01-foundations/01-what-is-a-genome/position-coordinates.png",
-      "sha256": "8afb2ed52d30208640ef16d35962dd67ce6d715742f985319310d11d59107c70",
-      "size": 880012
+      "sha256": "52ed482c64698db6b2b76cd6b2d542895d8763d664cb37465d7f90f91db64501",
+      "size": 1223070
     },
     {
       "path": "user-manual/assets/illustrations-imagegen/01-foundations/01-what-is-a-genome/variant-notation.png",
@@ -27,118 +27,118 @@
     },
     {
       "path": "user-manual/assets/illustrations-imagegen/01-foundations/02-sequencing-reads/fastq-record-anatomy.png",
-      "sha256": "53cdf293c3c625489162c4d8bb996f76e2d883ee64f8ea8845a0b1d4807952a2",
-      "size": 885993
+      "sha256": "c7c1ff33558d253cec2761bcc6e9ff60e96f718af446afda67ae5e47be1a4a0f",
+      "size": 1165954
     },
     {
       "path": "user-manual/assets/illustrations-imagegen/01-foundations/02-sequencing-reads/paired-end-reads.png",
-      "sha256": "57990fc34c9956447d650cedff9bbb9f3ffbfe913e9c5e248c17e1db2520f3d2",
-      "size": 708435
+      "sha256": "ceab705d7d615e820b9338a94736df5973641895f16c3f55f0aa044516155d98",
+      "size": 1108266
     },
     {
       "path": "user-manual/assets/illustrations-imagegen/01-foundations/02-sequencing-reads/phred-quality-bar.png",
-      "sha256": "5005db669adc4efda68b0a270878838a4d5db2191b2631c6c1c1d9c56122b615",
-      "size": 846662
+      "sha256": "35a81930bcf15a62cccc2a9053828ed948a4344d4dce1ae6af3a5377d5a327ab",
+      "size": 1339272
     },
     {
       "path": "user-manual/assets/illustrations-imagegen/01-foundations/02-sequencing-reads/platform-read-length-comparison.png",
-      "sha256": "78f7659e1ff1bdc490066416beccdd3feefdd3becf3910f650124e7820d943ad",
-      "size": 721446
+      "sha256": "b13a72df563baaaf8e131f32c06805dad4ec625b072b9d070954a0639aadc49a",
+      "size": 1251896
     },
     {
       "path": "user-manual/assets/illustrations-imagegen/01-foundations/03-amplicon-vs-shotgun/amplicon-vs-shotgun.png",
-      "sha256": "d867f17bf69c3c9a06c2fbf3acab9811d90864c3aabe591783cfcdd75f57944e",
-      "size": 1095622
+      "sha256": "936c26fa8ef9ef0ec5f2706e350cb39b2b3e1d21ef1057c570b5651212fc4f20",
+      "size": 1233560
     },
     {
       "path": "user-manual/assets/illustrations-imagegen/01-foundations/03-amplicon-vs-shotgun/primer-scheme-diagram.png",
-      "sha256": "bb2163d3217632c960a395fec6dc91cdf6e00e921cb14b97240b58643b4f1ef6",
-      "size": 1050140
+      "sha256": "8bdcfda7d635c4cad0d4e5c80c996ea0df72f71a89eec4f82577d151a6f4d548",
+      "size": 1367183
     },
     {
       "path": "user-manual/assets/illustrations-imagegen/01-foundations/03-amplicon-vs-shotgun/primer-trim-soft-clip.png",
-      "sha256": "36ef03d5e32ef05013bb04ab2738e761efa509d764a1439c059af86bfb316a97",
-      "size": 679143
+      "sha256": "1f1615c3d2fa6ae3bb4d6070fbdb9aa2909573eee92810f973a15f7e879ad0c1",
+      "size": 977448
     },
     {
       "path": "user-manual/assets/illustrations-imagegen/01-foundations/04-alignment-files/cigar-anatomy.png",
-      "sha256": "2973a57e9aa253ef898e87fbc997c72ffff13e4ff0f34e14b0f01c05772ad160",
-      "size": 919791
+      "sha256": "68e2a1bb7074df13f7c29d1a0e6fdce61067818c3fc5ccebe1f97d1f59406a38",
+      "size": 1439425
     },
     {
       "path": "user-manual/assets/illustrations-imagegen/01-foundations/04-alignment-files/coverage-histogram.png",
-      "sha256": "290f959458bf476d9848cc96daf0d9ae25ec855626352e79f6e448eadae2b3da",
-      "size": 816039
+      "sha256": "c61d15ab97b1c58052aef912453874fba222f75d98c81b7091f207683b5c0eba",
+      "size": 1570969
     },
     {
       "path": "user-manual/assets/illustrations-imagegen/01-foundations/04-alignment-files/pileup-view.png",
-      "sha256": "2cb698a75267e02f29cb77aa3e03a8ebc70c236f68a992cc866735113336781b",
-      "size": 2245811
+      "sha256": "28cae8f5082a8446b99c8358732cbc9ad121d43e303b7546bfa11c3a293afdd5",
+      "size": 1377930
     },
     {
       "path": "user-manual/assets/illustrations-imagegen/01-foundations/04-alignment-files/read-mapping-cartoon.png",
-      "sha256": "8e1e4d7cf6189a340cf42fc7b730b12404cea613b3af7b71c99ac947914124d9",
-      "size": 839281
+      "sha256": "b9370db24485eba52c66f8d815472a734afa22e1fa1ba0f6efcdbf5caff49320",
+      "size": 1229299
     },
     {
       "path": "user-manual/assets/illustrations-imagegen/01-foundations/05-variants-and-vcf/allele-frequency-haploid-vs-diploid.png",
-      "sha256": "15c1da29eb66bd91ab6a8534a09a4826f1d62d19dc9a4e6e129ee6edf9496dab",
-      "size": 845982
+      "sha256": "30cc5250dd3e93a8361a7a75fba0f62be6c7ab2ff04d4f1e1f0785101d221686",
+      "size": 1295516
     },
     {
       "path": "user-manual/assets/illustrations-imagegen/01-foundations/05-variants-and-vcf/filter-flag-cartoon.png",
-      "sha256": "d74fbfd36a64a4e0e19e1e73d9f8815d6882ed0811fa96c89301205d1772e59b",
-      "size": 882370
+      "sha256": "cbfdefae3d82e7b85acc88be8daa2271a82d05af2681aa12837e701ae243646a",
+      "size": 1247361
     },
     {
       "path": "user-manual/assets/illustrations-imagegen/01-foundations/05-variants-and-vcf/vcf-row-anatomy.png",
-      "sha256": "544a24a0a43659418c711bb1bd4567dfd9ec5b252a05985427aaf74db3c9a863",
-      "size": 693289
+      "sha256": "261e42fb8458cf7aa7d26075d6ee581df63179ea357b9c78ea7a453eb8af501d",
+      "size": 1160709
     },
     {
       "path": "user-manual/assets/illustrations-imagegen/01-foundations/08-provenance-and-reproducibility/cli-to-gui-path-reconciliation.png",
-      "sha256": "e2ba1ba7d664453f8f1ae247e2b4b5ea0c5f19caae6ae3dcb7defc65ccd606b5",
-      "size": 905907
+      "sha256": "d3bd2e93e28e7562bfed7a1130bcb70e99853b317e8d95953f4b7c31c3500eb3",
+      "size": 1393456
     },
     {
       "path": "user-manual/assets/illustrations-imagegen/01-foundations/08-provenance-and-reproducibility/provenance-graph-cartoon.png",
-      "sha256": "b471f191aba6cdff4980e4d14fdf1ce10a931397b0057930a517673513cb70d9",
-      "size": 2237588
+      "sha256": "1d00eac6522addf7e4f302c329ff531142f45954686a33c07641ac4a8c6261a9",
+      "size": 1448289
     },
     {
       "path": "user-manual/assets/illustrations-imagegen/02-sequences/01-importing-and-viewing/reference-bundle-anatomy.png",
-      "sha256": "1e90f13c3242ec497c9d16936d1c4570511379ab28ef801b20fb910659cc439e",
-      "size": 963793
+      "sha256": "e79053dc3f176e32d944a1c4d2c4994721de59ff70b04dac948437bddd4600cf",
+      "size": 1431571
     },
     {
       "path": "user-manual/assets/illustrations-imagegen/02-sequences/01-importing-and-viewing/viewport-panes.png",
-      "sha256": "95d8cc297d4fd646be716b8a58dbfa609c793acd26b82df542c4872ff6a335da",
-      "size": 1202466
+      "sha256": "91d7fe1b675f5f5c88296462b6da404bdd7a0b65ae3da06e155e4ad7ec1e6f3e",
+      "size": 1242247
     },
     {
       "path": "user-manual/assets/illustrations-imagegen/02-sequences/02-downloading-from-ncbi/ncbi-accession-anatomy.png",
-      "sha256": "7a878a4be9c24f35a08cb6d8accfb31a3c51649a05d8671571f99a2dd842f54e",
-      "size": 782430
+      "sha256": "8d972275e75a30c84c94f439a7963947951edba0ba5bd30fbdf9b2e3ef4c3830",
+      "size": 1068783
     },
     {
       "path": "user-manual/assets/illustrations-imagegen/02-sequences/04-aligning-sequences/msa-column-homology.png",
-      "sha256": "4b7636d7eb4c7c5fbd23478f52e53ee1e9e352fc1dc1904dc72a25909ee255d1",
-      "size": 830724
+      "sha256": "1a462ac96f3f549ee1739ef523b73731f34ea73b23aad0f0e7e5942582985dc0",
+      "size": 1177057
     },
     {
       "path": "user-manual/assets/illustrations-imagegen/02-sequences/05-building-trees/tree-anatomy.png",
-      "sha256": "f4f4bac31b3f7f06aa2cced29628a261cc4a98e765eb0f73138d5593173a424a",
-      "size": 1019412
+      "sha256": "38afe7c99b364ff8bcdf7339c280db080f6bc7c884d1dc964509792f241500d9",
+      "size": 1199679
     },
     {
       "path": "user-manual/assets/illustrations-imagegen/06-classification/01-what-is-classification/classification-question.png",
-      "sha256": "0cd1920265c61b514539bc27ac089609332e8ca419c4b1295c93f1aab982c87f",
-      "size": 825656
+      "sha256": "05892a93c33e90690a67042b9e175c45329c9eccd516daa1eeea8e3a02aa6aae",
+      "size": 1332206
     },
     {
       "path": "user-manual/assets/illustrations-imagegen/07-assembly/01-when-to-assemble/assembly-vs-mapping.png",
-      "sha256": "76e8f97db8b5edda51803de3215959e497b5be8e93001a32237f77f6e07ac6c6",
-      "size": 859648
+      "sha256": "c48611ac364bdd73950717f90adfd6ba9db1ee621ad96110d5e6327b8ebee4d6",
+      "size": 1292696
     },
     {
       "path": "user-manual/assets/screenshots/01-foundations/bam-viewport-coverage-and-pileup.png",

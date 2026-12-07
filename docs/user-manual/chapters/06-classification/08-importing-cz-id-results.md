@@ -35,15 +35,15 @@ Lungfish Genome Explorer (LGE) imports reports from [CZ ID](../../GLOSSARY.md#cz
 
 The United States National Center for Biotechnology Information ([NCBI](../../GLOSSARY.md#ncbi)) keeps NT, a nucleotide collection for DNA and RNA sequences, and NR, a protein collection. Consult CZ ID's documentation for how it compares reads with those collections.
 
-[Read classification](../../GLOSSARY.md#read-classification) uses sequence evidence to assign reads to groups on the tree of life. LGE converts the CZ ID report to a [kreport](../../GLOSSARY.md#kreport), the plain-text table written by [Kraken 2](../../GLOSSARY.md#kraken2). Kraken 2 is a [classifier](../../GLOSSARY.md#classifier), a program that assigns reads to taxa. The converted report opens in the same [viewport](../../GLOSSARY.md#viewport), the panel that displays a result, where you can sort, search, and export the table. Beside the table is a sunburst, a ring chart with wedges sized by read count.
+[Read classification](../../GLOSSARY.md#read-classification) uses sequence evidence to assign reads to groups on the tree of life. LGE converts the CZ ID report to a [kreport](../../GLOSSARY.md#kreport), the plain-text table written by [Kraken 2](../../GLOSSARY.md#kraken2). Kraken 2 is a [classifier](../../GLOSSARY.md#classifier), a program that assigns reads to taxa. The converted report opens in the taxonomy [viewport](../../GLOSSARY.md#viewport), the same view that shows Kraken 2 results. You can sort, search, and export the table. A sunburst chart shows the taxonomic hierarchy, with wedges sized by read count.
 
-LGE saves the result as a [bundle](../../GLOSSARY.md#bundle), a folder the app treats as one item. It keeps the original report beside the converted copy and writes a [provenance](../../GLOSSARY.md#provenance) record of where the result came from and how it was made. The record includes the pipeline version, which identifies the analysis software version, and the NT and NR database versions when the report supplies them. A [project](../../GLOSSARY.md#project) is the folder for your data and results.
+LGE saves the result as a [bundle](../../GLOSSARY.md#bundle), a folder the app treats as one item. The bundle contains the original report, the converted copy, and a [provenance](../../GLOSSARY.md#provenance) record of where the result came from and how it was made. The record includes the pipeline version, which identifies the analysis software version, and the NT and NR database versions when the report supplies them. A [project](../../GLOSSARY.md#project) is the folder for your data and results.
 
 ## Why you would do this
 
 Protein searches can find matches that nucleotide searches miss because different DNA sequences can code for the same protein. A related organism can carry a similar protein, so NR reads under a species name are weaker evidence for that species than NT reads. The practice report lists 88 NT reads and 12 NR reads for Viruses as separate tallies from the same set of reads, so adding them would give a misleading total. The viewport shows only NT counts, so use the copied report to review the NR evidence.
 
-Import the report to keep the original counts and available database versions for your methods notes. To find NR counts and nucleotide match details, see [What the conversion keeps](#what-the-conversion-keeps).
+Import the report to keep the original counts and available database versions for your methods notes. To find NR counts and nucleotide match details, see [Fields in the converted report](#what-the-conversion-keeps).
 
 The practice report has three rows. It gives the total and counts for two taxa, Viruses and SARS-CoV-2, so you can check the conversion by hand.
 
@@ -51,7 +51,7 @@ The practice report has three rows. It gives the total and counts for two taxa, 
 
 To open the project where you want to save the result, choose **File > Open Project Folder…** (Cmd-O). Without an open project, **Import…** on the **CZ-ID Results** card, the labeled box for this import, shows **No Project Open**. See the project-opening steps in [The Lungfish Genome Explorer Project](../01-foundations/06-the-lungfish-project.md#procedure).
 
-The Pathogen Detection demo project, a ready-made example LGE downloads for you, includes `minimal_taxon_report.tsv`. This manual calls a practice file a [fixture](../../GLOSSARY.md#fixture). Choose **Help > Demo Projects…** to find the project. After download, look for `~/Documents/LGE Demo Projects/Pathogen Detection.lungfish/Practice Data/czid/minimal_taxon_report.tsv`, where `~` is your home folder.
+The Pathogen Detection demo project includes the saved practice report `minimal_taxon_report.tsv`. This report is the [fixture](../../GLOSSARY.md#fixture) for this chapter. Choose **Help > Demo Projects…** to find the project. After download, look for `~/Documents/LGE Demo Projects/Pathogen Detection.lungfish/Practice Data/czid/minimal_taxon_report.tsv`, where `~` is your home folder.
 
 You can also get the practice file from the [czid folder on GitHub](https://github.com/dhoconno/lungfish-genome-explorer/tree/v2026.9.40/Tests/Fixtures/czid), a public website that stores LGE's own files. Click the file name and look for **Download raw file**, as described in [Practice data for this manual](../01-foundations/06-the-lungfish-project.md#practice-data-for-this-manual).
 
@@ -130,7 +130,7 @@ The fixture shows these values in **Preview**:
 
 The [Operations Panel](../01-foundations/06-the-lungfish-project.md#the-operations-panel) lists running and finished operations. To check the conversion status, choose **Operations > Show Operations Panel** (Cmd-Shift-P). The "CZ-ID Import" row starts with "Converting" and the report's file name, then shows "Imported" and the sample name. LGE uses `lungfish-cli`, its program for typed commands, to run `lungfish-cli import cz-id` for you. The row records that command.
 
-In the project [sidebar](../../GLOSSARY.md#sidebar), the list on the left, open `Classifications` and click the CZ ID result. All other imported classification results go to `Analyses`. See [Comparing the result views](01-what-is-classification.md#comparing-the-result-views) for where each tool's results go and which view opens them.
+In the project [sidebar](../../GLOSSARY.md#sidebar), the list on the left, open `Classifications` and click the CZ ID result. All other imported classification results go to `Analyses`. See [Where results open and what they display](01-what-is-classification.md#comparing-the-result-views) for where each tool's results go and which view opens them.
 
 LGE keeps letters, digits, dots, hyphens, and underscores in the bundle name. It replaces other characters with hyphens, reduces runs of hyphens to one, and trims dots and hyphens from both ends. If the name is empty after that, LGE uses `cz-id-sample`.
 
@@ -144,23 +144,23 @@ For each file you supply with `--metadata` or `--non-host-fastq`, LGE records it
 
 ## Reading the results
 
-### What lands in the bundle
+### Files in the CZ ID bundle {#what-lands-in-the-bundle}
 
-The bundle has five files and a `provenance` folder. [JSON](../../GLOSSARY.md#json) is a text format for structured records. LGE reads the three `.json` files for you.
+The saved CZ ID bundle contains five files and a `provenance` folder. The three `.json` files use [JSON](../../GLOSSARY.md#json), a text format for structured records that LGE can read.
 
-| File | What it holds |
+| File | Contents |
 |---|---|
 | `classification.czid.tsv` | The original report, copied byte for byte. A CSV keeps its commas under this name. |
-| `classification.kreport` | The converted copy the viewport reads |
+| `classification.kreport` | The converted report shown in the taxonomy viewport |
 | `classification-result.json` | The classification record, with the database named `CZ-ID` |
-| `cz-id-manifest.json` | Import details, including the layout version `cz-id-taxon-report-v1` |
+| `cz-id-manifest.json` | The import record, including the format version `cz-id-taxon-report-v1` |
 | `.lungfish-provenance.json` | The command, its outcome, and the inputs and outputs |
 
-To see `.lungfish-provenance.json`, press Cmd-Shift-Period in Finder to show files whose names start with a dot.
+Finder hides `.lungfish-provenance.json` because its name starts with a dot. Press Cmd-Shift-Period in Finder to show hidden files.
 
 A [checksum](../../GLOSSARY.md#checksum) is a short value computed from a file's contents to check for changes. The provenance record gives a checksum for the file or folder you selected. For an archive or folder, it also gives one for the report LGE selected inside it. The output entry for `classification.czid.tsv` has its own checksum. To check the copy, compare its checksum with that of the selected report using the steps in [Provenance and Reproducibility](../01-foundations/08-provenance-and-reproducibility.md#reading-the-results).
 
-### What the conversion keeps
+### Fields in the converted report {#what-the-conversion-keeps}
 
 LGE uses NT counts to build the kreport. The fixture converts to these rows:
 
@@ -194,9 +194,9 @@ The `nr_count` or `nr_read_count` column gives the NR read count. The `nr_rpm` c
 
 If a taxon has NR reads and zero NT reads, it appears in the table with zero reads and has no wedge in the sunburst. Check the original NR columns and CZ ID's documentation before interpreting a difference between the counts.
 
-### The viewport
+### Taxonomy table and action bar {#the-viewport}
 
-The taxonomy viewport shows a taxon table with **Sample**, **Taxon Name**, **Rank**, **Reads**, **Direct**, and **%**. The action bar is the row of buttons along the bottom of the viewport. Before you select a taxon, the action bar reads `Imported CZ-ID result · Sample-CZ-001 · 3 taxa` to the right of the buttons. The count of 3 includes the root row.
+The taxonomy viewport's table has **Sample**, **Taxon Name**, **Rank**, **Reads**, **Direct**, and **%** columns. The action bar sits below the table. Before you select a taxon, the action bar reads `Imported CZ-ID result · Sample-CZ-001 · 3 taxa` to the right of the buttons. The count of 3 includes the root row.
 
 Read IDs identify individual sequencing reads. The report gives counts by taxon, so LGE has no read IDs to use for BLAST or for extraction, which saves a taxon's reads to a new file. **Verify with BLAST…** and **Extract Reads…** stay dimmed in the action bar and right-click menus. LGE omits **BLAST Results**. Rest the pointer on either dimmed button to see its tooltip, a short note that begins with "CZ-ID results don't include read IDs, so reads can't be extracted or checked with BLAST."
 
@@ -204,17 +204,17 @@ Read IDs identify individual sequencing reads. The report gives counts by taxon,
 
 **Collections** opens a drawer, a panel below the table that holds named sets of taxa. In that drawer, **Extract** gives the same reason in a **Could not extract reads** alert. **Export** still writes the table as TSV or [CSV](../../GLOSSARY.md#csv), a text file with commas between columns. For the shared controls, see [The action bar and the provenance popover](02-running-kraken2.md#the-action-bar-and-the-provenance-popover) in Running Kraken 2.
 
-The viewer remembers its **Filter taxa…** text, sort, selected rows, sunburst zoom and **Collections** drawer as the Kraken 2 viewer does. See [Moving around the tree](02-running-kraken2.md#moving-around-the-tree). An import holds one sample, so there is no sample choice to keep.
+The viewer restores the same display choices as the Kraken 2 viewer. These include **Filter taxa…** text, sort order, selected rows, sunburst zoom, and whether the **Collections** drawer was open. See [The taxonomy chart and table](02-running-kraken2.md#moving-around-the-tree). Each imported result covers one sample.
 
 If you need to extract or verify individual reads, follow CZ ID's instructions for getting the sample's FASTQ files. Bring them into LGE, then classify them with Kraken 2 or [EsViritu](../../GLOSSARY.md#esviritu), a classifier built around viral genomes, the full genetic sequences of viruses. Use the new result to extract reads or check them with BLAST. This classification uses a different method and database, so its counts and names can differ from CZ ID's. You extract reads assigned by the second classifier, and a name that appears in both results shows agreement between methods for the [evidence checklist](01-what-is-classification.md#the-evidence-checklist). For the import steps, see [Importing Sequencing Reads](../03-reads/01-importing-fastq.md).
 
-### The provenance popover
+### CZ-ID Pipeline Info {#the-provenance-popover}
 
 To find versions for your methods notes, click the information button at the right of the action bar. **CZ-ID Pipeline Info** opens in a popover, a small panel that closes when you click outside it.
 
 <!-- SHOT: czid-provenance-popover -->
 
-Select and copy the available versions under **Pipeline**, **NT Database**, and **NR Database**. The panel lists **Sample**, **Project** when supplied, and **Rows**. **Format Version** gives the layout of the import records, `cz-id-taxon-report-v1` for the fixture. **Bundle** gives the result's location. **Source Files** lists the copied report, `classification.czid.tsv`, inside the bundle. Each value is selectable.
+Select and copy the available versions under **Pipeline**, **NT Database**, and **NR Database**. The panel shows **Sample** and **Rows**. **Project** appears when the report includes a project ID. **Format Version** identifies the format of the import record, `cz-id-taxon-report-v1` for the fixture. **Bundle** shows the result's path. Under **Source Files**, this import lists the copied report, `classification.czid.tsv`. Each value is selectable.
 
 ## What good looks like
 
@@ -272,4 +272,4 @@ To repeat an import you ran in the window, right-click its row in the Operations
 
 ## Next
 
-Continue to [Importing NAO-MGS Results](05-running-nao-mgs.md). [NAO-MGS](../../GLOSSARY.md#nao-mgs) runs outside LGE to report reads aligned to viruses in wastewater samples. That import keeps the reads behind each taxon. To classify your own reads in LGE, start with [What Is Read Classification](01-what-is-classification.md).
+Continue to [Importing NAO-MGS Results](05-running-nao-mgs.md). [NAO-MGS](../../GLOSSARY.md#nao-mgs) runs outside LGE to report reads aligned to viruses in wastewater samples. That import keeps the reads behind each taxon. To classify your own reads in LGE, start with [Read Classification](01-what-is-classification.md).

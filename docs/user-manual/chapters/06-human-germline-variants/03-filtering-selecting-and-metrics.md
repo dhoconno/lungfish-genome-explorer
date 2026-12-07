@@ -1,5 +1,5 @@
 ---
-title: Filtering, Selecting, and Metrics
+title: Filtering, Selecting, and Summarising Variant Calls
 chapter_id: 06-human-germline-variants/03-filtering-selecting-and-metrics
 audience: power-user
 prereqs: [06-human-germline-variants/02-joint-genotyping]
@@ -25,37 +25,39 @@ lead_approved: false
 
 ## What it is
 
-[Joint Genotyping](02-joint-genotyping.md) ends with a cohort [VCF](../../GLOSSARY.md#vcf), a tab-separated file with one row per position where anyone in the cohort differs from the [reference genome](../../GLOSSARY.md#reference-genome). Nobody has yet judged its calls for quality. It holds every position the caller was willing to write down, including rows whose evidence is too weak to believe. The [FILTER](../../GLOSSARY.md#filter) column reads `PASS` when a row cleared the caller's filters and a bare `.` when no filter was applied, as [FILTER, and the flags callers actually write](../01-foundations/05-variants-and-vcf.md#filter-and-the-flags-callers-actually-write) explains, and every row of the cohort VCF reads `.`.
+[Joint Genotyping](02-joint-genotyping.md) ends with a cohort [VCF](../../GLOSSARY.md#vcf), a tab-separated file that records the cohort's variant calls relative to the [reference genome](../../GLOSSARY.md#reference-genome). The [FILTER](../../GLOSSARY.md#filter) column reads `PASS` when a row passed all the filters applied to it, and `.` when no filter was applied, as [FILTER, and the flags callers actually write](../01-foundations/05-variants-and-vcf.md#filter-and-the-flags-callers-actually-write) explains. Every row in the example cohort VCF starts with `.`.
 
-This chapter covers five GATK steps that turn that raw table into something you can hand to a colleague. Each is a subcommand of `lungfish-cli gatk`, and none has a window in Lungfish Genome Explorer (LGE).
+This chapter uses the trio's cohort VCF and the reference files from the earlier chapters. All five commands in Lungfish Genome Explorer (LGE) are available through `lungfish-cli gatk`.
 
 | Subcommand | GATK tool | What it does |
 |---|---|---|
-| `filter` | `VariantFiltration` | Marks suspect rows in the FILTER column without deleting them |
-| `select` | `SelectVariants` | Pulls out one sample, one class of variant, or one region |
-| `leftalign` | `LeftAlignAndTrimVariants` | Rewrites each [indel](../../GLOSSARY.md#indel), an insertion or deletion, at the leftmost position it can occupy, so two files compare cleanly |
-| `variants-to-table` | `VariantsToTable` | Unpacks the VCF into a [TSV](../../GLOSSARY.md#tsv), a tab-separated table any spreadsheet opens |
-| `collect-metrics` | Picard `CollectVariantCallingMetrics` | Counts the finished set against a file of already known variants |
+| `filter` | `VariantFiltration` | Writes the names of failed tests in the FILTER column and keeps the rows |
+| `select` | `SelectVariants` | Writes a VCF for a selected sample, variant class, or region |
+| `leftalign` | `LeftAlignAndTrimVariants` | Moves an [indel](../../GLOSSARY.md#indel), an insertion or deletion, toward the start of the reference where it can represent the same sequence change, making records easier to compare across files |
+| `variants-to-table` | `VariantsToTable` | Exports selected VCF fields to a [TSV](../../GLOSSARY.md#tsv), a tab-separated table you can open in a spreadsheet |
+| `collect-metrics` | Picard `CollectVariantCallingMetrics` | Summarises calls for the cohort and for each sample, including counts of calls at positions listed in the supplied known-variant file |
 
-Run `filter` on every cohort VCF before you trust any row in it, and reach for the other four as your question requires.
+The example uses `filter` to flag rows and shows what each of the other commands writes.
 
 ## Why you would do this
 
-A variant caller reports every position with any supporting evidence and leaves the judgement to a later step. Skip that step and a few positions with lopsided strand support or thin evidence sit in your results looking like the thousand without either problem.
+The caller can report a variant even when the supporting evidence is uneven. For example, reads from one strand may support the call much more often than reads from the other. A filter label makes that row identifiable in the output VCF.
 
-A [hard filter](../../GLOSSARY.md#hard-filter) is the simplest judgement, a fixed list of arithmetic tests on the statistics the caller already wrote into each row's INFO column, with no model to train. GATK publishes a recommended list for human germline work, and LGE ships it as the default. For large projects GATK recommends Variant Quality Score Recalibration (VQSR), which learns thresholds from the data. On a single sample or a small cohort a hard filter catches the obvious problems and is easy to explain in a methods section.
+The [hard filter](../../GLOSSARY.md#hard-filter) in this example uses fixed cutoffs for statistics in each row's INFO column. The LGE preset uses cutoffs published by GATK for human germline calls. GATK also describes Variant Quality Score Recalibration (VQSR) for larger human cohorts. VQSR uses a model trained with data from the call set and known variants to score the calls.
 
-The word filter names three different things in this manual, and this chapter's is the first of them, a flag written into the FILTER column that keeps the row, as [Three kinds of filter](../01-foundations/05-variants-and-vcf.md#three-kinds-of-filter) sets out. The Call Variants dialog's Minimum Allele Frequency threshold, which removes rows, and the Variants table's chips, which hide them on screen, are the other two.
+Here a filter writes a flag in the VCF's FILTER column and leaves the row in the file. In [Three kinds of filter](../01-foundations/05-variants-and-vcf.md#three-kinds-of-filter), you'll also see the Call Variants dialog's Minimum Allele Frequency threshold, which removes rows, and the Variants table's chips, which hide rows on screen.
 
-The example in this chapter runs on the trio's cohort VCF from Joint Genotyping. On that file the filter marked 13 rows out of 1,433, under 1 percent. Learning that it is only thirteen is itself the result, and you would not know without running the step.
+In the recorded run on the trio's cohort VCF, the filter marked 13 rows out of 1,433, under 1 percent. The flagged rows remain in the output, so you can see which tests they failed.
 
 ## Before you start
 
-Work through [Joint Genotyping](02-joint-genotyping.md) first, which leaves `cohort.vcf.gz` and its `.tbi` index in the `LGE GATK` working folder. Run every command in this chapter from that folder, with the shell variables from [Reference Files for GATK](04-reference-packs.md#before-you-start) set. The folder also holds the reference, its `.fai` index and `.dict` dictionary, and `known-sites.vcf.gz`, the rebuilt HG002 benchmark, all made in [Reference Files for GATK](04-reference-packs.md#known-sites). Each step below finished in a few seconds on this slice.
+Run the commands in `LGE GATK`, the working folder from [Reference Files for GATK](04-reference-packs.md#before-you-start). Start with `cohort.vcf.gz` and its tabix index, `cohort.vcf.gz.tbi`, from [Joint Genotyping](02-joint-genotyping.md).
+
+To left-align the indels, keep `GRCh38.chr20.10.0-10.5Mb.fasta`, its `.fai` index, and its `.dict` sequence dictionary in that folder. The metrics command uses the dictionary and `known-sites.vcf.gz`, the HG002 benchmark prepared in [Reference Files for GATK](04-reference-packs.md#known-sites). Each step took a few seconds for this chromosome 20 region.
 
 ## Procedure
 
-The `lungfish-cli` program ships inside LGE, and [Finding the program](../appendices/cli-reference.md#finding-the-program) shows how to run it. Every subcommand prints the GATK command it composed and stops. Adding `--execute` runs it.
+LGE includes `lungfish-cli`. [Finding the program](../appendices/cli-reference.md#finding-the-program) shows how to run it. By default the subcommands print the GATK command they would run and stop. Add `--execute` to run it.
 
 ### Filter the cohort with VariantFiltration
 
@@ -67,7 +69,7 @@ lungfish-cli gatk filter \
     --output cohort.filtered.vcf.gz
 ```
 
-The preview shows the default preset's ten tests, GATK's six published tests for substitutions followed by its four for indels, each a `--filter-expression` paired with a `--filter-name`. All ten go into one command, so every row is tested against both lists, and an indel can be marked by a substitution threshold such as `SOR3`.
+Look for ten tests in the preview. GATK’s six published tests for substitutions come first, then four for indels. In the command each `--filter-expression` gives the test and the matching `--filter-name` gives its label. The command applies all ten to each row. For example, the substitution threshold `SOR3` can also mark an indel row.
 
 | Test | Reads | Marks a row when | Meaning |
 |---|---|---|---|
@@ -78,11 +80,11 @@ The preview shows the default preset's ten tests, GATK's six published tests for
 | `ReadPosRankSum-8`, `ReadPosRankSum-20` | `ReadPosRankSum` | below -8.0 (SNP list), below -20.0 (indel list) | The variant sits near read ends, where errors gather |
 | `SOR3`, `SOR10` | `SOR` | `SOR > 3.0` (SNP list), `SOR > 10.0` (indel list) | A second strand-imbalance measure, steadier at high depth |
 
-`QD2` appears twice in the preview because both published lists open with it. A row failing it is labelled once. Run the same command with `--execute` added. It ends by printing "GATK execution completed with exit code 0." and the path of the provenance record, `.lungfish-provenance.json` in the output's folder. The next `--execute` into the same folder overwrites that record, so copy it after each run, or send each step's output to its own folder, if you need every step's record.
+`QD2` starts both lists, so you’ll see it twice in the preview. GATK adds that label once to a row that fails the test. Run the same command with `--execute` added. Look for "GATK execution completed with exit code 0." and the path to `.lungfish-provenance.json` in the output folder. The next `--execute` that writes to that folder replaces the provenance file. To keep each record, copy it after each run or save each step’s output in its own folder.
 
-### Pull out one person and one variant class with SelectVariants
+### Select HG002 SNPs and indels with SelectVariants {#pull-out-one-person-and-one-variant-class-with-selectvariants}
 
-`--sample HG002` keeps only the son's column, and `--type` keeps one class of variant.
+Both commands read the filtered trio VCF. `--sample HG002` keeps the son’s sample column. `--type` selects the variant class, so the first VCF contains SNPs and the second contains indels.
 
 ```bash
 lungfish-cli gatk select \
@@ -94,9 +96,9 @@ lungfish-cli gatk select \
     --type INDEL --output HG002.indels.vcf.gz --execute
 ```
 
-### Normalise indels with LeftAlignAndTrimVariants
+### Left-align indels and split multiallelic rows {#normalise-indels-with-leftalignandtrimvariants}
 
-Rewrite indels at their leftmost position and split rows carrying several alternate alleles.
+This command uses the filtered cohort. It moves indels as far left as the reference and search limits allow. It also splits rows with several alternate alleles into separate rows.
 
 ```bash
 lungfish-cli gatk leftalign \
@@ -106,7 +108,9 @@ lungfish-cli gatk leftalign \
     --split-multi-allelics --execute
 ```
 
-### Export a table with VariantsToTable
+### Export a TSV from the filtered cohort {#export-a-table-with-variantstotable}
+
+This writes `cohort.table.tsv`, a tab-separated table drawn from the filtered cohort VCF.
 
 ```bash
 lungfish-cli gatk variants-to-table \
@@ -116,7 +120,7 @@ lungfish-cli gatk variants-to-table \
 
 ### Summarise the call set with CollectVariantCallingMetrics
 
-`--output-prefix` is the start of a file name, which [Picard](../../GLOSSARY.md#picard), the toolkit GATK bundles for counting, completes with its own endings. LGE creates the folder if it does not exist.
+Set `--output-prefix` to the folder and the beginning of the report filenames. [Picard](../../GLOSSARY.md#picard), the toolkit GATK includes for counting, adds its own endings. LGE creates the output folder if needed.
 
 ```bash
 lungfish-cli gatk collect-metrics \
@@ -164,9 +168,9 @@ None of these subcommands has a window, so every setting is a command-line flag.
 
 ## Reading the results
 
-### What the filter marked
+### Reading FILTER tags {#what-the-filter-marked}
 
-The filter changes no row count. The run went in with 1,433 rows and came out with 1,433, because `VariantFiltration` marks rather than removes. What changed is the FILTER column.
+`VariantFiltration` writes a label in the FILTER column and leaves the row in the VCF. The recorded cohort VCF had 1,433 rows before filtering and 1,433 after it.
 
 | FILTER value | Rows |
 |---|---|
@@ -174,23 +178,23 @@ The filter changes no row count. The run went in with 1,433 rows and came out wi
 | `SOR3` | 12 |
 | `QD2` | 1 |
 
-So 13 rows were marked, 0.9 percent, and the other eight tests marked none. The output also gains a `##FILTER` header line for each test, with its arithmetic written out, so a reader months later can see that `SOR3` meant `SOR > 3.0`.
+The recorded run marked 13 rows, 0.9 percent of the cohort. The other eight tests marked none. The output header has a `##FILTER` line for each test. Read that line to see the expression behind the label, such as `SOR > 3.0` for `SOR3`.
 
-[SOR](../../GLOSSARY.md#strand-odds-ratio), the strand odds ratio, measures whether supporting reads came mostly from one DNA strand. A real variant is seen about equally from both, so a lopsided count points at a library or chemistry artefact. Most of the 12 `SOR3` rows are insertions or deletions in short repeats, such as position 21,811, where `G` becomes `GTTT` with an SOR of 3.29. [QD](../../GLOSSARY.md#quality-by-depth), quality by depth, divides a row's quality by the depth of reads supporting it, so a deep position with unconvincing reads cannot hide behind a large total. The one `QD2` row, position 87,517, is a deletion in an `AT` repeat with a QUAL of 47.03 and a QD of 1.34.
+[SOR](../../GLOSSARY.md#strand-odds-ratio), the strand odds ratio, measures strand bias by comparing how reads on the two strands support the reference and alternate alleles. A high value flags an imbalance. Most of the 12 `SOR3` rows are insertions or deletions in short repeats. At position 21,811, `G` becomes `GTTT` and the SOR is 3.29. [QD](../../GLOSSARY.md#quality-by-depth), quality by depth, divides QUAL by allele depth from samples with a nonreference genotype. The one `QD2` row, at position 87,517, is a deletion in an `AT` repeat with a QUAL of 47.03 and a QD of 1.34.
 
-### What select kept
+### Counts by variant type and sample {#what-select-kept}
 
-`select` pulled 1,167 SNP rows and 261 indel rows, and `--type MIXED` pulled the remaining 5, which together make 1,433. GATK files a row whose alternatives include both a substitution and an insertion as `MIXED`. That is why `bcftools view -v snps` counts 1,171 and `-v indels` 266 on the same file, since `bcftools` counts a mixed row under both. The selections keep the FILTER labels, so the SNP file holds 1,162 `PASS` rows and the indel file 253.
+`select` returned 1,167 SNP rows and 261 indel rows in the recorded run. `--type MIXED` returned 5 more, for a total of 1,433. GATK uses `MIXED` for records with alternate alleles of different types, such as a substitution and an insertion. On this file, `bcftools view -v snps` counted 1,171 rows and `-v indels` counted 266. These `bcftools` selections can overlap because a row qualifies if any allele matches the selected type. The GATK selections retained the FILTER labels. The SNP file had 1,162 `PASS` rows and the indel file had 253.
 
-`--sample HG002` removed the parents' columns but kept every row, including the 386 where the son is `0/0` and the 12 where he has no call, because `SelectVariants` keeps a row whether or not the chosen sample carries the variant. To keep only the son's own variants, add GATK's option through `--extra-args "--exclude-non-variants"`. On the cohort that leaves 1,035 rows.
+In the recorded run, `--sample HG002` removed the parents' columns and kept every row. This includes the 386 rows where HG002 is `0/0` and the 12 where he has no call. `SelectVariants` can keep rows at which the selected sample has no alternate call. To keep only the son's own variants, add GATK's option through `--extra-args "--exclude-non-variants"`. On the cohort that leaves 1,035 rows.
 
-### What leftalign changed
+### Row counts after splitting multiallelic records {#what-leftalign-changed}
 
-`leftalign` with `--split-multi-allelics` was the one step that changed the row count, from 1,433 to 1,488. Each of the 46 multi-allelic rows became one row per alternate allele. Position 27,382, where `T` becomes `TAA` or `TA`, went from one row with `TAA,TA` to two rows.
+`leftalign` with `--split-multi-allelics` increased the recorded cohort row count from 1,433 to 1,488. Each of the 46 multiallelic records became one row per alternate allele. At position 27,382, the row with reference `T` and alternates `TAA,TA` became two rows, one for `TAA` and one for `TA`.
 
-### The table
+### Reading the exported variant table {#the-table}
 
-`variants-to-table` writes only `PASS` rows by default, 1,420 of them. Add `--extra-args "--show-filtered"` to keep all 1,433. The first two data rows read as follows.
+`variants-to-table` includes rows with `PASS` or an unset FILTER value (a period) by default. The recorded export from the filtered cohort VCF had 1,420 rows. Add `--extra-args "--show-filtered"` to keep all 1,433. The first two data rows read as follows.
 
 ```text
 CHROM	POS	REF	ALT	QUAL	AF	DP
@@ -198,50 +202,50 @@ chr20_10.0-10.5Mb	2078	G	A	5432.73	1.00	160
 chr20_10.0-10.5Mb	2162	A	T	2328.95	0.500	129
 ```
 
-`AF` here is GATK's fraction of the cohort's chromosome copies that carry the variant, 1.00 when all six copies do and 0.500 when three do, not the share of reads that a frequency-based caller writes under the same name. [What AF means](../01-foundations/05-variants-and-vcf.md#what-af-means) sets the three meanings side by side.
+`AF` here is the fraction of called chromosome copies that carry the alternate allele. It is 1.00 when all six copies carry it and 0.500 when three do. A frequency-based caller may use the same name for a share of reads. [What AF means](../01-foundations/05-variants-and-vcf.md#what-af-means) explains how to tell which meaning applies.
 
-### The metrics files
+### Cohort and per-sample metrics {#the-metrics-files}
 
-`collect-metrics` writes two plain-text files. `cohort.variant_calling_summary_metrics` holds one row for the whole call set and `cohort.variant_calling_detail_metrics` one row per sample, adding `SAMPLE_ALIAS` and `HET_HOMVAR_RATIO`. Picard counts only `PASS` rows and types each row its own way, so its counts are smaller than `select`'s.
+`collect-metrics` writes two plain-text files. `cohort.variant_calling_summary_metrics` has one row for the cohort. `cohort.variant_calling_detail_metrics` has one row per sample and adds fields such as `SAMPLE_ALIAS` for the sample name and `HET_HOMVAR_RATIO` for the ratio of heterozygous to homozygous alternate calls. Picard tallies qualifying calls for each sample and reports the cohort separately. These counts are smaller than the `select` counts above, which describe rows in the selected VCFs.
 
 | Metric | HG002 | HG003 | HG004 | What it means |
 |---|---|---|---|---|
-| `TOTAL_SNPS` | 839 | 968 | 822 | Substitutions in `PASS` rows where this person carries the variant |
+| `TOTAL_SNPS` | 839 | 968 | 822 | Biallelic substitutions in `PASS` rows where this person carries the alternate allele |
 | `NUM_IN_DB_SNP` | 806 | 692 | 561 | Of those, found in the known-variants file |
-| `NOVEL_SNPS` | 33 | 276 | 261 | Of those, not in it |
-| `PCT_DBSNP` | 0.9607 | 0.7149 | 0.6825 | The known fraction |
+| `NOVEL_SNPS` | 33 | 276 | 261 | Of those, absent from the supplied known-variants VCF |
+| `PCT_DBSNP` | 0.9607 | 0.7149 | 0.6825 | Fraction of counted substitutions found in the supplied known-variants VCF |
 | `DBSNP_TITV` | 2.237 | 2.204 | 2.066 | Transition to transversion ratio among known calls |
 | `NOVEL_TITV` | 2.000 | 2.494 | 2.527 | The same ratio among novel calls |
-| `TOTAL_INDELS` | 148 | 181 | 148 | Insertions and deletions in `PASS` rows |
-| `HET_HOMVAR_RATIO` | 1.484 | 2.595 | 2.877 | Calls with one variant copy divided by calls with two |
+| `TOTAL_INDELS` | 148 | 181 | 148 | Insertions and deletions in `PASS` rows where this person carries the alternate allele |
+| `HET_HOMVAR_RATIO` | 1.484 | 2.595 | 2.877 | Heterozygous calls divided by homozygous alternate calls |
 
-The summary row for the whole cohort counts 1,159 substitutions, 806 of them known, a known fraction of 0.6954, and 219 indels. Its `FILTERED_SNPS`, 5, plus `FILTERED_INDELS`, 8, is 13, matching the 13 rows the filter marked, a useful internal check.
+The recorded cohort summary reports 1,159 substitutions, of which 806 were found in the known-variants file, for a fraction of 0.6954. It also reports 219 indels. The `FILTERED_SNPS` count of 5 plus the `FILTERED_INDELS` count of 8 equals 13, the number of rows marked in the recorded filter output.
 
-The known fraction is the share of a person's calls that the known-variants file already holds. Read it against what that file is. The `known-sites.vcf.gz` this part uses is HG002's own [benchmark VCF](../../GLOSSARY.md#benchmark-vcf), so for HG002 the 96 percent measures agreement with his answer key, a recall-style concordance, and not how much of his variation is catalogued. The parents score about 70 percent, not because their calls are worse, but because the file holds only their son's variants, and each parent passed on only half of theirs. Their novel calls are genuine parental variants, which is why their novel Ti/Tv sits at 2.5 rather than falling towards error. Against a real dbSNP release the same metric does measure the catalogued share, and a set where most calls are novel is then usually full of errors rather than discoveries.
+Read the known fraction against the file you supplied. Here `known-sites.vcf.gz` is HG002's own [benchmark VCF](../../GLOSSARY.md#benchmark-vcf). For HG002, the 96 percent is the share of the substitutions Picard counted that it found in that benchmark. The denominator is the number of substitutions Picard counted in HG002’s calls. The parents' shares are about 70 percent using their son's benchmark. Picard labels calls absent from the supplied file novel, and the parents' novel Ti/Tv is about 2.5 here. That label describes presence in this file. With a dbSNP release as the comparison file, the fraction describes overlap with that catalogue.
 
-The [transition to transversion ratio](../../GLOSSARY.md#transition-transversion-ratio), Ti/Tv, compares two chemical kinds of substitution. A transition swaps a base for the other of its chemical family, purine for purine (A and G) or pyrimidine for pyrimidine (C and T), and a transversion swaps across families. Transitions happen more readily in real biology, so genuine human variation runs at about 2 to 3, while random sequencing error runs near 0.5. Every value in the table sits between 2.0 and 2.6, what real variation looks like.
+The [transition to transversion ratio](../../GLOSSARY.md#transition-transversion-ratio), Ti/Tv, divides transitions by transversions. A transition swaps bases within a chemical family, A with G or C with T. A transversion swaps across those families. Ratios around 2 to 3 are common for human variants and depend on the genomic region. The 0.5 comparison assumes each possible substitution is equally likely. The recorded Ti/Tv values in the table range from about 2.0 to 2.6.
 
-`HET_HOMVAR_RATIO` differs between people for reasons of ancestry and chance as well as call quality, so watch it mainly for change between runs of the same kind of sample.
+`HET_HOMVAR_RATIO` can vary with the sample and with call quality. Compare it between runs on similar samples and regions.
 
-If the step fails with a message beginning "Sequence dictionary for (DBSNP" and ending "does not match sequence dictionary for (INPUT)", or with "Sequences at index 0 don't match", the known-variants header does not describe the same contigs at the same lengths as your calls. Rebuild it as [Prepare the known-sites file](04-reference-packs.md#known-sites) shows. Real work against a whole reference and a dbSNP release does not meet this.
+If the step fails with a message beginning "Sequence dictionary for (DBSNP" and ending "does not match sequence dictionary for (INPUT)", or with "Sequences at index 0 don't match", the known-variants header does not describe the same contigs at the same lengths as your calls. Rebuild it as [Prepare the HG002 benchmark as a known-sites VCF](04-reference-packs.md#known-sites) shows. Real work against a whole reference and a dbSNP release does not meet this.
 
-LGE writes a [provenance sidecar](../../GLOSSARY.md#provenance-sidecar) beside each output, which also records the filter expressions that were applied, and [Provenance and Reproducibility](../01-foundations/08-provenance-and-reproducibility.md#reading-the-results) shows how to read it. A failed run leaves this record, marked `failed`, and removes the files it created.
+LGE writes a [provenance sidecar](../../GLOSSARY.md#provenance-sidecar) in the output directory. The recorded command includes the filter expressions. [Provenance and Reproducibility](../01-foundations/08-provenance-and-reproducibility.md#reading-the-results) shows how to read the record. If GATK returns a failure exit code, the record is marked `failed` and LGE attempts to remove the new outputs.
 
 ## What good looks like
 
 The row count should not change across the filter. A shorter output means something other than `VariantFiltration` removed rows.
 
-The marked share should be small, under 1 percent here. A double-digit percentage points at a problem in the mapping or calling that ran earlier.
+The filter marked under 1 percent of rows in this recorded run. A double-digit percentage is a reason to look at the kinds of calls being marked and at the mapping and calling that preceded the filter.
 
-The known fraction should be high for the sample the known-variants file describes, 96 percent for HG002 here. Against a real catalogue it should be high for everyone.
+For HG002, 96 percent of the substitutions counted for the metric were also in his benchmark. Compare the known fraction against the identity and coverage of the file you supplied.
 
-Ti/Tv should sit between 2 and 3 for a human sample, 2.0 to 2.6 here. A value near 0.5 means the calls look like random error.
+The recorded Ti/Tv values range from about 2.0 to 2.6. Values around 2 to 3 are common in human call sets, depending on the region. Under the equal-substitution comparison, a value near 0.5 is consistent with random substitutions.
 
 Read the preview before every `filter` and `select` run, since a mistyped `--preset` or `--type` shows only there.
 
 ## On the command line
 
-The Procedure above is the whole command-line route, gathered here as one block with two variations. `--extra-args "--show-filtered"` keeps marked rows in the exported table, and `--intervals` restricts a step to one region. A `select` restricted to the first 100 kilobases with the BED line from [Write an interval list, if you need one](04-reference-packs.md#write-an-interval-list-if-you-need-one) returned 315 rows ending at position 99,174.
+The Procedure above is the whole command-line route, gathered here as one block with two variations. `--extra-args "--show-filtered"` keeps marked rows in the exported table, and `--intervals` restricts a step to one region. A `select` restricted to the first 100 kilobases with the BED line from [Write a BED interval file (optional)](04-reference-packs.md#write-an-interval-list-if-you-need-one) returned 315 rows ending at position 99,174.
 
 ```bash
 lungfish-cli gatk filter --vcf cohort.vcf.gz --output cohort.filtered.vcf.gz --execute
@@ -261,4 +265,4 @@ lungfish-cli gatk select --vcf cohort.filtered.vcf.gz --output first100kb.vcf.gz
 
 ## Next
 
-This is the last chapter of Human Germline Variants. To read the filtered cohort in the window, attach `cohort.filtered.vcf.gz` to the reference bundle inside a trio mapping result as [Importing Existing VCFs](../05-variants/06-importing-existing-vcfs.md) shows, then switch the Variants table to per-sample genotypes as [Calls and genotypes](../05-variants/02-reading-the-variant-browser.md#calls-and-genotypes) describes. The manual continues with [What Is Read Classification](../06-classification/01-what-is-classification.md), which turns from what a person's genome carries to which organisms a sample holds.
+This is the last chapter of Human Germline Variants. To read the filtered cohort in the window, attach `cohort.filtered.vcf.gz` to the reference bundle inside a trio mapping result as [Importing Existing VCFs](../05-variants/06-importing-existing-vcfs.md) shows, then switch the Variants table to per-sample genotypes as [Calls and genotypes](../05-variants/02-reading-the-variant-browser.md#calls-and-genotypes) describes. The manual continues with [Read Classification](../06-classification/01-what-is-classification.md), which turns from what a person's genome carries to which organisms a sample holds.

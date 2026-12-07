@@ -26,7 +26,7 @@ shots:
     caption: "The File Already Exists alert that appears when a sample's bundle name is already taken under Imports, offering Replace, Keep Both, and Skip."
 illustrations:
   - id: read-preparation-order
-    brief: "A left-to-right chain of six rounded boxes joined by arrows, each labeled with an operation and, below it in IBM Plex Mono, the suffix it adds to the bundle name. Import (no suffix, the name comes from the file), Quality control (no suffix, the summary is rewritten in place), Trim (-fastpTrim), Length filter (-lengthFilter), Decontaminate (-humanReadScrub), then an optional box for Remove duplicates or Subsample (-deduplicate, -subsampleCount), ending in a larger box labeled Map (Part 4). Three dashed side branches leave the main chain. Merge Overlapping Pairs (-pairedEndMerge) branches off after quality control, Demultiplex branches off before quality control for pooled runs, and Subsample branches off anywhere as a test slice. A small note under the Remove duplicates box reads 'skip for amplicon runs'. Lungfish Creamsicle boxes on the main chain, Peach dashed boxes for side branches, Deep Ink labels and arrows, Cream background."
+    brief: "A left-to-right chain of six rounded boxes joined by arrows, each labeled with an operation and, below it in IBM Plex Mono, the suffix it adds to the bundle name. Import (no suffix, the name comes from the file), Quality control (no suffix, the summary is rewritten in place), Trim (-fastpTrim), Length filter (-lengthFilter), Decontaminate (-humanReadScrub), then an optional box for Remove duplicates or Subsample (-deduplicate, -subsampleCount), ending in a larger box labeled Map (Part 4). Three dashed side branches leave the main chain. Merge Overlapping Pairs (-pairedEndMerge) branches off after quality control, Demultiplex branches off before quality control for pooled runs, and Subsample branches off anywhere as a test slice. A small note under the Remove duplicates box reads 'skip for amplicon runs'. Lungfish Creamsicle boxes on the main chain, Peach dashed boxes for side branches, Deep Ink labels and arrows, white background."
 glossary_refs: [fastq, bam, bundle, paired-end, single-end, interleaved-fastq, project, sidebar, inspector, import-center, provenance, checksum, required-setup-pack, sample-metadata, quality-binning, read-clumping, sample-sheet, phred-score, adapter, virtual-bundle, k-mer, clumpify, read, mate, read-pair, fragment, vsp2, trim-galore, poly-g-tail, ribosomal-rna, pcr-duplicate, spot, sra, ncbi, mapper, amplicon, variant-caller, fastp, fixture, viewport, end-to-end-alignment]
 features_refs: [import.fastq, fastq.platform-label, import.sample-metadata]
 fixtures_refs: [hg002-chr20]
@@ -36,13 +36,11 @@ lead_approved: true
 
 ## What it is
 
-Importing copies sequencing reads into a Lungfish Genome Explorer (LGE) [project](../../GLOSSARY.md#project) and leaves your original files where they are. A project is a `.lungfish` folder that holds one analysis. A [read](../../GLOSSARY.md#read) records the sequence the instrument measured from a DNA fragment. LGE saves the copy as a `.lungfishfastq` read bundle in **Imports**. A [bundle](../../GLOSSARY.md#bundle) is a folder that LGE treats as one item. The [project guide](../01-foundations/06-the-lungfish-project.md#what-bundle-means) shows how bundles organize your data.
+Importing copies sequencing reads into a Lungfish Genome Explorer (LGE) [project](../../GLOSSARY.md#project), the `.lungfish` folder for your data and results. A sequencing [read](../../GLOSSARY.md#read) records the bases called from all or part of a DNA fragment. LGE stores the imported reads in a `.lungfishfastq` [bundle](../../GLOSSARY.md#bundle) under **Imports**. The app treats the bundle as one item, as the [project guide](../01-foundations/06-the-lungfish-project.md#what-bundle-means) explains.
 
-Sequencing reads usually arrive in [FASTQ](../../GLOSSARY.md#fastq) files. Each read takes four lines. They hold the name, the bases, a separator, and one quality character per base. Each quality character encodes a Phred score, which expresses the estimated chance that the instrument called the base incorrectly. A higher score means a more reliable base call.
+[FASTQ](../../GLOSSARY.md#fastq) is a common format for reads. Each record in this example takes four lines. The first names the read, the second lists the bases, and the third separates the bases from the quality line. The fourth has one character per base, which encodes that base’s Phred score. A higher score means the software estimates a lower chance of an incorrect base call.
 
-HG002 is a human genome characterized by the Genome in a Bottle project so labs can check their methods.
-
-An HG002 read with two lines cut after 30 characters:
+We’ll use reads from HG002, a human reference sample that <a href="https://www.nist.gov/programs-projects/genome-bottle" target="_blank" rel="noopener noreferrer">Genome in a Bottle</a> characterized so labs can check their methods. Here’s the first read of one pair. We’ve shown the first 30 characters of its sequence and quality lines.
 
 ```fastq
 @D00360:94:H2YT5BCXX:1:1101:1582:14700
@@ -51,13 +49,13 @@ GTTTAGATTAACACATCTTCTTGATTTTAC...
 DDDDDIIIIHIIIHIIIHIHIIIIIIIIII...
 ```
 
-[The four-line FASTQ record](../01-foundations/02-sequencing-reads.md#the-four-line-fastq-record) explains each line. A [paired-end](../../GLOSSARY.md#paired-end) run reads each fragment from both ends. The two reads are [mates](../../GLOSSARY.md#mate) and usually arrive in two files, R1 for the first read of each pair and R2 for the second. LGE keeps both in one bundle.
+[The four-line FASTQ record](../01-foundations/02-sequencing-reads.md#the-four-line-fastq-record) explains what each line means. In a [paired-end](../../GLOSSARY.md#paired-end) run, the instrument reads a fragment from both ends. Those two reads are [mates](../../GLOSSARY.md#mate). You’ll often see two files, R1 for the first read of each pair and R2 for the second. LGE keeps those reads together in one bundle.
 
-During import, LGE counts reads and bases, measures length and quality, and records the likely sequencing platform and pairing, which is how mates are grouped. The platform is the type of sequencing system that produced the reads. LGE uses file and read names to infer details that FASTQ has no dedicated fields for. A [provenance](../../GLOSSARY.md#provenance) record describes how the bundle was made. The [provenance guide](../01-foundations/08-provenance-and-reproducibility.md#reading-the-results) shows how to review the record.
+During import, LGE counts the reads and bases and summarizes read lengths and quality scores. It can use file names and read names as clues to the platform and pairing. Platform identifies the sequencing system. Pairing tells you whether the reads are stored in pairs. LGE displays these details the same way in an existing human read bundle and a separate existing SARS-CoV-2 read bundle. The [provenance](../../GLOSSARY.md#provenance) record describes how LGE made the bundle. The [provenance guide](../01-foundations/08-provenance-and-reproducibility.md#reading-the-results) shows where to read it.
 
-You can import FASTQ files with or without compression by gzip, a common compression program that adds a `.gz` ending. You can also import an unmapped [BAM](../../GLOSSARY.md#bam). A BAM usually stores reads aligned to a reference. A reference is the DNA sequence used to place the reads. An unmapped BAM holds reads that have yet to be aligned. Oxford Nanopore software can write one when it turns the instrument's signal into bases. The Sequence Read Archive ([SRA](../../GLOSSARY.md#sra)) is a public archive at the National Center for Biotechnology Information ([NCBI](../../GLOSSARY.md#ncbi)). If your files are there, use the [SRA download procedure](02-downloading-from-sra.md). For a whole [Oxford Nanopore run folder](07-ont-runs.md), follow the separate import procedure.
+You can import plain FASTQ files or files compressed with gzip, which end in `.gz`. You can also import an unmapped [BAM](../../GLOSSARY.md#bam). A BAM usually stores reads aligned to a reference, the sequence used to place the reads. An unmapped BAM stores reads before alignment. Oxford Nanopore software can write one when it turns the instrument’s signals into base calls. The Sequence Read Archive ([SRA](../../GLOSSARY.md#sra)) is a public archive at the National Center for Biotechnology Information ([NCBI](../../GLOSSARY.md#ncbi)). If your files are there, use the [SRA download procedure](02-downloading-from-sra.md). For a whole [Oxford Nanopore run folder](07-ont-runs.md), follow the separate import procedure.
 
-## Read preparation and pairs
+## Read preparation {#read-preparation-and-pairs}
 
 Import is the first step in preparing reads for [Mapping Reads to a Reference](../04-alignments/01-mapping-reads-to-a-reference.md). Few projects need every preparation step. Most steps save a new bundle and add a suffix to its name, so you can see which steps it has been through.
 
@@ -75,8 +73,8 @@ A [mapper](../../GLOSSARY.md#mapper) places reads on a genome. An end-to-end map
 | 2 | Quality control | [Quality Control for Reads](03-quality-control.md) | Nothing, the summary is rewritten in place | Always |
 | 3 | Trim adapters and poor ends | [Trimming and Filtering Reads](04-trimming-and-filtering.md) | `-fastpTrim` | When quality control shows adapters or poor read ends, or before an [end-to-end](../../GLOSSARY.md#end-to-end-alignment) mapper |
 | 4 | Filter by read length | [Trimming and Filtering Reads](04-trimming-and-filtering.md) | `-lengthFilter` | After any trim |
-| 5 | Remove host or contaminant reads | [Decontamination](05-decontamination.md) | `-humanReadScrub`, `-deacon-ribo-norrna` or `-deacon-ribo-rrna`, and others | When the sample carries reads you must not analyze or share, such as a patient's own genome |
-| 6 | Remove duplicates, or subsample | [Decontamination](05-decontamination.md), [Subsetting and Extraction](06-subsetting-and-extraction.md) | `-deduplicate`, `-subsampleCount` | Optional. Skip duplicate removal for amplicon runs |
+| 5 | Remove host or contaminant reads | [Decontaminating Sequencing Reads](05-decontamination.md) | `-humanReadScrub`, `-deacon-ribo-norrna` or `-deacon-ribo-rrna`, and others | When the sample carries reads you must not analyze or share, such as a patient's own genome |
+| 6 | Remove duplicates, or subsample | [Decontaminating Sequencing Reads](05-decontamination.md), [Subsetting and Extracting Reads](06-subsetting-and-extraction.md) | `-deduplicate`, `-subsampleCount` | Optional. Skip duplicate removal for amplicon runs |
 
 Split pooled runs into samples first, as [Demultiplexing by Barcode](09-demultiplexing-barcodes.md) and [Oxford Nanopore Runs](07-ont-runs.md) describe.
 
@@ -84,7 +82,7 @@ In this manual, keep mates separate for mapping and [variant calling](../../GLOS
 
 If an amplicon tool needs merged reads, [Read Processing](08-read-processing.md) explains how to join them. The HG002 practice reads are clean, so the manual maps the imported bundle as it is. The trim and filter in [Trimming and Filtering Reads](04-trimming-and-filtering.md) are for practice.
 
-### Which operations keep pairs
+### What happens to read pairs {#which-operations-keep-pairs}
 
 Keeping mates paired lets a mapper use one mate to help place the other. [fastp](../../GLOSSARY.md#fastp) is a program that trims reads. A recipe is a set of read-processing steps that LGE can run during import.
 
@@ -100,18 +98,18 @@ If the mates are out of step and both are still present, [repair the paired file
 
 ## Why you would do this
 
-Import your reads once so you can use the same bundle for quality control, trimming, mapping, and variant calling. You can also use it for classification, which names the organisms the reads come from, and assembly, which joins reads into longer sequences. The bundle keeps the platform and pairing with the reads. You can also add [sample metadata](../../GLOSSARY.md#sample-metadata), facts about the specimen such as when and where it was collected. These details stay with the bundle. The [platform guide](#how-lge-decides-the-platform) explains how LGE uses the recorded platform to pick starting settings.
+A read bundle records the platform and pairing alongside the reads. You can add [sample metadata](../../GLOSSARY.md#sample-metadata), such as when and where someone collected the specimen. The [platform guide](#how-lge-decides-the-platform) explains how LGE uses the recorded platform to pick starting settings.
 
-The practice data come from HG002. This [fixture](../../GLOSSARY.md#fixture) is a public data set that lets everyone practice on the same files. Depth is the number of reads that cover a position, as the [coverage track](../01-foundations/04-alignment-files.md#coverage-and-the-coverage-track) shows.
+The HG002 [fixture](../../GLOSSARY.md#fixture) gives you a public practice data set you can check against the examples. After mapping, depth tells you how many reads cover a position, as the [coverage track](../01-foundations/04-alignment-files.md#coverage-and-the-coverage-track) shows.
 
 | What the fixture contains | Value |
 |---|---|
-| Chromosome 20 window | 500,000 bases in the window labeled `10.0-10.5Mb` in filenames, from about 10.0 to 10.5 million bases along the chromosome |
+| Chromosome 20 region | 500,001 bases. File names use `10.0-10.5Mb` for positions 10,000,000 through 10,500,000, inclusive. |
 | Illumina read pairs | 45,574 |
 | Read length | Up to 250 bases |
-| Coverage | Depth averages about 45 times across the window. |
+| Coverage | Mean depth is about 45× across the region. |
 
-A whole human genome run can deliver hundreds of millions of pairs. This slice imports in seconds and gives you real sequencing data to compare with the results shown here.
+Sequencing a whole human genome can produce hundreds of millions of read pairs. This fixture gives you a smaller set of real reads to practice with.
 
 ## Choosing a tool
 
@@ -135,13 +133,13 @@ Use **BBTools clumpify** to store the short Illumina reads in the HG002 fixture 
 
 You need an open project to import reads. The [project setup procedure](../01-foundations/06-the-lungfish-project.md#procedure) shows how to make one.
 
-Use **File > New Project** to make an empty project for practice. From **Help > Demo Projects…**, open the Human Reads demo project to find the finished `HG002.chr20.10.0-10.5Mb` bundle and the two originals in **Practice Data**. Import the original files into your new project. The [demo project guide](../01-foundations/06-the-lungfish-project.md#demo-projects) shows how to find the demo files.
+Choose **File > New Project** to make an empty practice project. Then open **Human Reads** from **Help > Demo Projects…**. The demo contains the finished `HG002.chr20.10.0-10.5Mb` bundle and the two original FASTQ files under `Practice Data/hg002-chr20/`. The [demo project guide](../01-foundations/06-the-lungfish-project.md#demo-projects) shows where to find the files. Switch back to your empty project before starting the import.
 
-To download the files instead, open each of `HG002.chr20.10.0-10.5Mb_R1.fastq.gz` and `HG002.chr20.10.0-10.5Mb_R2.fastq.gz` in [the hg002-chr20 fixture folder](https://github.com/dhoconno/lungfish-genome-explorer/tree/v2026.9.39/docs/user-manual/fixtures/hg002-chr20) and click **Download raw file**, as [Fixture files](../01-foundations/06-the-lungfish-project.md#fixture-files) explains. Keep both files in one folder and do not rename them, because the names are what tell LGE the two files belong together.
+To get the HG002 files directly, open each of `HG002.chr20.10.0-10.5Mb_R1.fastq.gz` and `HG002.chr20.10.0-10.5Mb_R2.fastq.gz` in [the hg002-chr20 fixture folder](https://github.com/dhoconno/lungfish-genome-explorer/tree/v2026.9.39/docs/user-manual/fixtures/hg002-chr20) and click **Download raw file**, as [Fixture files](../01-foundations/06-the-lungfish-project.md#fixture-files) explains. Keep both files in one folder and do not rename them, because the names are what tell LGE the two files belong together.
 
 The [Required Setup pack](../../GLOSSARY.md#required-setup-pack) includes the tools for import. The Welcome window offers the pack when you first open LGE. The fixture imports in a few seconds on a recent Mac. Reordering needs free disk space of about five times the input size, or about 90 MB for the 18 MB fixture.
 
-## How LGE decides two files are a pair
+## How LGE recognizes paired reads {#how-lge-decides-two-files-are-a-pair}
 
 LGE matches mate files by filename. A mate suffix marks the first or second file of a pair. The part of the name before that suffix must match.
 
@@ -169,9 +167,9 @@ Read names also show whether one file is [interleaved](../../GLOSSARY.md#interle
 
 To keep the filenames you received, use a [sample sheet](../../GLOSSARY.md#sample-sheet). This table lists each sample and its two mate files. LGE pairs the files in each row without using the filename rules. The [sample sheet procedure](#importing-from-a-sample-sheet) shows how to make one.
 
-## How LGE decides the platform
+## How LGE infers the sequencing platform {#how-lge-decides-the-platform}
 
-LGE looks for platform clues in the FASTQ header, the first line of each read. A flowcell is the surface the DNA is read on, a lane is one of its channels, and a tile is a small imaged patch of a lane. In the example above, `D00360` is the instrument, `94` the run, `H2YT5BCXX` the flowcell, `1` the lane, `1101` the tile, and `1582` and `14700` the position on the tile.
+LGE looks for platform clues in the FASTQ header, the first line of each read. A flowcell is the surface the DNA is read on, a lane is one of its channels, and a tile is a small imaged patch of a lane. In the HG002 example, the first three fields identify instrument `D00360`, run `94`, and flowcell `H2YT5BCXX`. Next come lane `1` and tile `1101`. The last two numbers, `1582` and `14700`, give the x and y position on that tile.
 
 LGE checks the first 32 reads or 256 kilobytes of text, whichever comes first. Each matching header counts as a vote, and LGE names a platform only when the votes agree. A read group is a line in the BAM header that labels the reads from one run or library. For an unmapped BAM, LGE checks the program names and the read group's `PL` field for the platform and `DS` field for a description.
 
@@ -188,25 +186,25 @@ The platform label sets starting values for import, mapping, and assembly. For U
 
 ## Procedure
 
-To import the HG002 chromosome 20 pair, follow these steps. If you drag both files onto the sidebar, the project list on the left, start at step 4.
+Use the two HG002 chromosome 20 FASTQ files for this import. If you drag both files onto the sidebar, the project list on the left, start at step 4.
 
-1. Open the [Import Center](../../GLOSSARY.md#import-center) with **File > Import Center…** (Cmd-Shift-I), which [The Import Center](../01-foundations/06-the-lungfish-project.md#the-import-center) describes.
+1. Choose **File > Import Center…** (Cmd-Shift-I) to open the [Import Center](../../GLOSSARY.md#import-center). [The Import Center](../01-foundations/06-the-lungfish-project.md#the-import-center) describes the window.
 
-2. Click the **Sequencing Reads** tab. A card is a tile that starts a task in the Import Center.
+2. Click the **Sequencing Reads** tab. Each card in the Import Center starts a different kind of import or project task.
 
     <!-- SHOT: import-center-sequencing-reads-tab -->
 
-3. Click the **Sequencing Read Files** card. In the file panel, open the folder that holds the two files, which is where you saved the download, or `Documents/LGE Demo Projects/Human Reads.lungfish/Practice Data/hg002-chr20` if you use the demo project. Select `HG002.chr20.10.0-10.5Mb_R1.fastq.gz`. Hold Command and select `HG002.chr20.10.0-10.5Mb_R2.fastq.gz`. Click **Open**.
+3. Click **Import…** on the **Sequencing Read Files** card. Open the folder that holds the two HG002 files. If you used the default location for the demo, open `~/Documents/LGE Demo Projects/Human Reads.lungfish/Practice Data/hg002-chr20`. Select `HG002.chr20.10.0-10.5Mb_R1.fastq.gz`, then hold Command and select `HG002.chr20.10.0-10.5Mb_R2.fastq.gz`. Click **Open**.
 
-4. Check that LGE found both mates and recognized Illumina. In the **Import FASTQ** summary, look for both `R1:` and `R2:`, and `Total size:` of 18 MB. The line below shows Illumina, the read-name pattern, and the confidence in the match.
+4. In **Import FASTQ**, check that the summary lists the two files as `R1:` and `R2:` and gives a `Total size:` of about 18 MB. The line below identifies Illumina and shows the read-name pattern and the confidence of the match.
 
     <!-- SHOT: import-fastq-configuration-sheet -->
 
-5. To match the demo bundle, choose **None (keep every score)** from the **Quality Binning** popup. A popup is a menu that opens when you click it. Check that **Platform** reads Illumina and **Pairing** reads Paired-end. Leave **BBTools clumpify** and the other defaults in place, then click **Import**.
+5. Set **Quality Binning** to **None (keep every score)**, as in the demo bundle. Check that **Platform** is **Illumina** and **Pairing** is **Paired-end**. Leave **Compression Tool** on **BBTools clumpify** and keep the other defaults. Click **Import**.
 
-The HG002 fixture has no score below Q2, a score of 2 on the Phred scale explained in [Settings](#settings), so BBTools clumpify keeps every quality score with this setting. The [import settings](#settings) explain how to preserve scores for other data. The demo bundle supplies the figures in [Quality Control for Reads](03-quality-control.md) for comparison.
+The lowest original Phred score in these two files is Q2. With binning off, BBTools clumpify keeps the scores for called bases in this example. It stores `N` bases, where the base call is unknown, at Q0. The table in [Settings](#settings) explains what each score means. See the [import settings](#settings) for how to preserve scores in other data. The demo bundle is the one used in [Quality Control for Reads](03-quality-control.md).
 
-Follow progress in the [Operations Panel](../01-foundations/06-the-lungfish-project.md#the-operations-panel) with **Operations > Show Operations Panel** (Cmd-Shift-P). The finished bundle appears under **Imports** in the [sidebar](../../GLOSSARY.md#sidebar). Its name, `HG002.chr20.10.0-10.5Mb`, is the shared filename stem, the part left after removing the mate suffix and file ending.
+Choose **Operations > Show Operations Panel** (Cmd-Shift-P) to watch the import in the [Operations Panel](../01-foundations/06-the-lungfish-project.md#the-operations-panel). When the import finishes, open **Imports** in the [sidebar](../../GLOSSARY.md#sidebar) and look for `HG002.chr20.10.0-10.5Mb`. The bundle takes its name from the part the two FASTQ filenames share before `_R1` or `_R2`.
 
 <!-- SHOT: sidebar-after-import -->
 
@@ -218,7 +216,7 @@ To import a batch, select its folder in step 3 instead of selecting individual f
 
 Use a sample sheet to pair files whose names do not match or to name samples separately from their files. Save the sheet as CSV, a plain-text table with commas between fields. Fill in `sample`, `r1`, and `r2` for every row. The sheet imports paired samples only. Extra columns, such as collection date or batch number, become sample metadata. You can include them to keep details from the provider's sheet with each bundle.
 
-Save the example below as `samples.csv` beside the two FASTQ files. LGE looks beside the CSV for filenames in `r1` or `r2`. For a file elsewhere, enter its full path starting with `/`.
+For the HG002 pair, save this example as `samples.csv` beside the two FASTQ files. LGE looks beside the CSV for filenames in `r1` or `r2`. For a file elsewhere, enter its full path starting with `/`.
 
 ```csv
 sample,r1,r2,collection_date,batch_id
@@ -237,7 +235,7 @@ If the message begins "PacBio BAM import is not supported yet", convert the file
 
 If a colleague sends a read bundle packed as a ZIP file, drag it onto the sidebar to add the bundle to **Imports**. The ZIP must contain exactly one bundle. Pack bundles separately to import more than one. If LGE finds none or several, or cannot unpack the ZIP, the sheet titled `Could not import <archive name>` gives the reason and what to try.
 
-### Using the other Sequencing Reads cards
+### Other Sequencing Reads cards {#using-the-other-sequencing-reads-cards}
 
 The **Sequencing Reads** tab has ten cards. This chapter uses the first two. The other eight are covered in the chapters below, including five for RNA-seq, which sequences RNA to estimate how much of each transcript, an RNA copy of a gene, is in a sample. Single-cell RNA-seq measures each cell separately. Bulk RNA-seq measures a whole sample at once.
 
@@ -323,7 +321,7 @@ Check what a recipe keeps or removes before you use it on a whole batch. For rea
 |---|---|---|---|
 | **Illumina Amplicon Merge** | Joins overlapping mates into single reads and drops every pair that does not overlap | MiSeq MHC amplicon pairs, as [What Is MHC Genotyping](../09-genotyping/01-what-is-mhc-genotyping.md#choosing-a-tool) explains | `illumina-amplicon-merge` |
 | **VSP2 target enrichment** | Removes duplicate reads, trims adapters and poor ends, removes human reads, merges overlapping pairs, and drops reads under 50 bases | Viral target-enrichment reads for [Running EsViritu](../06-classification/03-running-esviritu.md) | `vsp2-target-enrichment` |
-| **Wastewater metagenomics** | The same steps, and also removes ribosomal RNA reads | Wastewater and other metagenomic reads for the classifiers in [What Is Read Classification](../06-classification/01-what-is-classification.md) | `wastewater-metagenomics` |
+| **Wastewater metagenomics** | The same steps, and also removes ribosomal RNA reads | Wastewater and other metagenomic reads for the classifiers in [Read Classification](../06-classification/01-what-is-classification.md) | `wastewater-metagenomics` |
 
 The VSP2 probes capture viral fragments from a library made by tagmentation, which uses an enzyme to cut DNA and add adapters in one step. That step adds the Nextera adapter pair, which the VSP2 preset trims. Each preset keeps both merged reads and unmerged pairs in one bundle. Wastewater metagenomics uses the TruSeq pair.
 
@@ -335,63 +333,63 @@ Either cleanup preset trims with fastp, so choosing Trim Galore as the **Compres
 
 ## Reading the results
 
-Select the bundle in the sidebar to check the import. The FASTQ [viewport](../../GLOSSARY.md#viewport) is the center of the window, where LGE shows the selected bundle's summary cards. [Quality Control for Reads](03-quality-control.md#reading-the-results) explains what each card measures.
+Select the imported bundle in the sidebar to see its summary cards in the FASTQ [viewport](../../GLOSSARY.md#viewport). [Quality Control for Reads](03-quality-control.md#reading-the-results) explains how to read each card.
 
-The **Reads** card rounds the count to 91.1K. The [Inspector](../../GLOSSARY.md#inspector), the details panel on the right, shows 91,148 reads from the fixture's 45,574 pairs. Use **View > Show Inspector** (Cmd-Opt-I) if the panel is hidden. If the count is 45,574 reads, check whether you selected both fixture files and imported them as Paired-end.
+The human practice bundle’s **Reads** card shows 91.1K. Open the [Inspector](../../GLOSSARY.md#inspector) with **View > Show Inspector** (Cmd-Opt-I) to see the exact count, 91,148 reads from 45,574 pairs. Each mate counts as one read. If you see 45,574 reads, check whether you imported both files and chose **Paired-end**. Each fixture file contains 45,574 reads.
 
-LGE stores the matched pair of files as one interleaved file, so **Pairing** in the Inspector's **Ingestion** group reads Interleaved. The group shows Yes for **Clumpified** and **Compressed**. It omits the **Quality Binning** row because you kept every score.
+In the Inspector, **Ingestion** describes how LGE stored the reads. **Pairing** shows **Interleaved**, meaning both mates of a pair are stored together in the same file. **Clumpified** and **Compressed** both read **Yes**. Clumpify groups similar reads to improve compression. **Quality Binning** appears when LGE bins the scores. In the practice bundle, the scores were kept at their original values.
 
-When a bundle contains both pairs and unpaired reads, the **Pairing** row shows **Pairs and single reads** and both counts, for example `Pairs and single reads (129 pairs + 6 singles)`.
+If a bundle contains both complete pairs and unpaired reads, **Pairing** shows both counts. A bundle with 129 pairs and 6 unpaired reads would show `Pairs and single reads (129 pairs + 6 singles)`.
 
-If the read names identify the instrument, run, flowcell, and lane, LGE saves them in the import's provenance record.
+The import’s provenance can include the instrument ID, run number, flow cell ID, and lane. LGE gets those details from read names when the names carry them.
 
-### Editing sample metadata
+### Sample metadata for bundles, folders, and projects {#editing-sample-metadata}
 
-Edit sample metadata to keep specimen details such as the host and collection date with the reads. LGE measures read count, length, and quality from the file and keeps those values fixed.
+Sample metadata describes the specimen or library, including details such as the host and collection date. The read count, lengths, and quality summaries come from the sequence file.
 
-Select a bundle and find **Sample Metadata** in the Inspector. **Sample Name** starts with the bundle name. Choose **Clinical**, **Wastewater**, **Air Sample**, **Environmental**, or **Custom** from **Template** to show the fields you need. These can include **Geographic Location**, **Organism**, or **Clinical Details** with **Host** and **Sample Type**. **Read Type** starts on Auto and tells assembly tools what kind of reads the bundle holds.
+Select a bundle and scroll to **Sample Metadata** in the Inspector. **Sample Name** starts with the bundle name. **Template** offers **Clinical Sample**, **Wastewater**, **Air Sample**, **Environmental**, and **Custom**. The fields change with the template. For example, **Clinical Details** includes **Host** and **Sample Type**. Look for **Geographic Location** and **Organism** in the main section. **Read Type** shows **Auto** when the bundle has no recorded read type. LGE uses the read type to choose assembly defaults.
 
-Use **Notes**, **Attachments**, and **Custom Fields** for other details. **Custom Fields** accepts any key and value you add. Edits save after a short pause to `metadata.csv` inside the bundle. The top-right menu offers **Revert to Last Saved** and **Clear All Metadata**.
+Use **Notes**, **Attachments**, or **Custom Fields** for details that have no field in your template. A custom field takes a name and a value. LGE saves your edits to `metadata.csv` inside the bundle after a short pause. The menu at the top right offers **Revert to Last Saved** and **Clear All Metadata**.
 
-To edit several bundles, right-click their sidebar folder, such as **Imports**, and choose **Edit Folder Sample Metadata…**. **Export Folder Sample Metadata (CSV)…** and **Import Folder Sample Metadata (CSV)…** are in the same menu. These options appear on folders that directly contain FASTQ bundles.
+To work with several bundles together, right-click a folder that directly contains FASTQ bundles, such as **Imports**. Choose **Edit Folder Sample Metadata…** to edit the table, **Export Folder Sample Metadata (CSV)…** to save a copy, or **Import Folder Sample Metadata (CSV)…** to bring in an existing table.
 
-The editor has one row per bundle, with **Sample Name**, **Role**, **Sample Type**, **Collection Date**, **Location**, **Host**, **Patient ID**, **Run ID**, and **Organism**. To apply metadata from a spreadsheet, save it as CSV and choose **Import CSV…**. Match the `sample_name` column to existing bundle names. In the FASTQ sample sheet, `sample` names the bundles to create. **Export CSV…** writes the table out. **Save** writes `samples.csv` to the folder and saves each row in its bundle.
+The folder editor shows one row per bundle. The columns include **Sample Name**, **Role**, **Sample Type**, **Collection Date**, **Location**, **Host**, **Patient ID**, **Run ID**, and **Organism**. To bring in a spreadsheet, save it as CSV and choose **Import CSV…**. Use `sample_name` to match existing bundles when you import metadata. A FASTQ sample sheet uses `sample` to name the bundles it will create. **Export CSV…** saves a copy of the editor’s table. **Save** writes `samples.csv` to the folder and saves each row in its bundle.
 
-To copy fields, select the bundles that should receive them, right-click, and choose **Clone Metadata From…**. Pick a source in the same folder. LGE copies every field except the sample name, so check specimen-specific values such as **Collection Date** and **Patient ID** in the receiving bundles.
+Select the bundles you want to update, right-click, and choose **Clone Metadata From…**. Pick a source bundle from the same folder. Each target keeps its own sample name. Check any copied fields that may differ by specimen, such as **Collection Date** and **Patient ID**.
 
-To combine metadata in one CSV, choose **File > Export > Project Sample Metadata (CSV)…**. In **Export Sample Metadata**, all samples start checked. Use **Select All** or **Deselect All** to adjust the selection, then click **Export CSV…** and choose where to save the combined table.
+For one table across the project, choose **File > Export > Project Sample Metadata (CSV)…**. All samples start selected in **Export Sample Metadata**. Use **Select All** or **Deselect All** to change the selection. Click **Export CSV…** to choose where to save the table.
 
-### Correcting a platform label
+### Checking and correcting the platform label {#correcting-a-platform-label}
 
-Check the label if Oxford Nanopore or PacBio reads appear as Illumina. The Inspector shows an orange notice in **Sample Metadata** when the headers contradict the recorded label with high confidence or a bundle marked as short reads contains a read over 1,000 bases. The notice names the recorded read type and the reason. **Use** followed by a platform records that platform and is available when the reads identify one. **Keep** followed by the recorded platform keeps the label and dismisses the notice.
+Check the label if Oxford Nanopore or PacBio reads appear as Illumina. In **Sample Metadata**, an orange notice can flag older bundles when the read names strongly suggest a different read type, or when a bundle marked as Illumina short reads contains a read over 1,000 bases. The notice states the recorded read type and why it was flagged. If LGE suggests a platform, click **Use** followed by its name to record it. Click **Keep** followed by the recorded platform to confirm that label and dismiss the notice.
 
-Element Biosciences and MGI / DNBSEQ reads use the same short-read processing as Illumina, so an Illumina label on those reads raises no notice. LGE skips this check when the bundle already records how its label was chosen.
+LGE treats Element Biosciences and MGI / DNBSEQ as the same short-read class as Illumina for this check. The notice is for bundles that lack a record of how their platform was assigned.
 
-Both buttons run `lungfish-cli fastq platform` in the Operations Panel and rewrite only the metadata file. Prior analyses keep the settings chosen with the old label, so check those settings before using the results. The **Read Type** popup uses the same command. Auto clears the recorded read type and lets LGE detect it.
+Both buttons run `lungfish-cli fastq platform` in the Operations Panel. The command updates the metadata and writes a provenance record for the change. Check the settings of any earlier analysis that used the old label. The **Read Type** popup uses the same command, and **Auto** clears the recorded read type so LGE can infer it.
 
 ## What good looks like
 
-Before clicking **Import**, compare the summary with your delivery. A folder of ten paired samples should show ten samples, all paired-end. Twenty single-end samples means LGE treated the files separately. Check the mate suffixes before proceeding.
+Before clicking **Import**, compare the summary with your delivery. A folder of ten paired samples should show ten paired-end samples. If you see twenty single-end samples, check the mate suffixes on the filenames.
 
-Check that the bundle appears in **Imports** under the shared filename stem or the sample sheet's `sample` value.
+After the import, look under **Imports** for a bundle named from the shared part of the filenames or from the sample sheet’s `sample` value.
 
-Compare the **Reads** card with the delivery record. If the import kept all reads, double the provider's pair count and add any unpaired reads. For the fixture, that gives 91,148 reads from 45,574 pairs. If you used a recipe, account for reads it merged or removed.
+Compare the **Reads** card with the delivery record. To get the total read count before processing, double the pair count and add the unpaired reads. The human fixture’s 45,574 pairs give 91,148 reads. If you chose a recipe, account for reads it merged or removed.
 
-If a bundle name is already taken in **Imports**, choose what to keep in the **File Already Exists** alert. **Replace** overwrites the existing bundle. **Keep Both** gives the new bundle a number, such as `HG002.chr20.10.0-10.5Mb 2`. **Skip** shows the existing bundle and skips that sample. If an earlier sample in the same import created the bundle, the alert offers only **Keep Both** and **Skip**. This can happen when two folders each hold a `reads` pair.
+The **File Already Exists** alert appears if **Imports** already has a bundle of that name. **Replace** overwrites it. **Keep Both** gives the new bundle a numbered name, such as `HG002.chr20.10.0-10.5Mb 2`. **Skip** leaves the existing bundle in place and skips the sample. If an earlier sample from the same import created the bundle, you get **Keep Both** and **Skip**. This can happen when two folders each contain a pair called `reads`.
 
 <!-- SHOT: duplicate-name-dialog -->
 
-Check for repeat imports of the same library. If a new bundle contains the same read pairs as an existing one, even in a different order, the import finishes and the Operations Panel logs a warning naming both. This check adds about a minute to a large paired import. In an RNA-seq comparison, use one bundle so the library counts once.
+If LGE detects the same read pairs in a new and an existing bundle, even in a different order, it finishes the import and logs a warning naming both bundles. The check can add about a minute to a large paired import. In an RNA-seq comparison, use one bundle so the library counts once.
 
-### When a sample is not imported
+### FASTQ import errors and what they mean {#when-a-sample-is-not-imported}
 
-If a sample stops before LGE writes its bundle, its original files stay where they are. Use the message to choose what to try.
+The import message tells you why LGE stopped before writing the bundle.
 
 | What you see | Why | What to do |
 |---|---|---|
 | A message that begins "Optimizing storage needs about" | The disk holding the project has less free space than about five times the sample's read files | Free space on that disk, or clear **Optimize storage**, then import again |
 | A message that clumpify.sh "ran out of memory" | Reordering needed more memory than the Mac could give it | Close other apps or import fewer samples at a time, then import again |
-| A message that the file's quality characters fall in the range of the old Phred+64 encoding | Illumina pipelines 1.3 to 1.7, from about 2008 to 2011, wrote scores in an older encoding, and LGE stores only Phred+33 | Check the encoding with your provider. If they confirm Phred+64, convert it as the message shows. If the file comes from a newer instrument, report it |
+| A message that the file’s quality characters fall in the range of the old Phred+64 encoding | The characters are consistent with Phred+64, used in older Illumina pipelines such as versions 1.3 to 1.7. LGE stores Phred+33 | Check the encoding with your provider. If they confirm Phred+64, convert it as the message shows. If the file comes from a newer instrument, report it |
 | A message that begins "PacBio BAM import is not supported yet" | LGE does not convert PacBio BAM files | Convert the file with `samtools fastq` and import the FASTQ |
 | A sheet titled `Could not import <archive name>` | A dropped ZIP holds no bundle or more than one, or could not be unpacked | Do what the reason on the sheet says |
 
@@ -445,7 +443,7 @@ Use these `--quality-binning` values on the command line.
 
 The `--recipe` values are `illumina-amplicon-merge`, `illumina-paired-cleanup`, `vsp2-target-enrichment` (also `vsp2`), `wastewater-metagenomics`, `wgs`, `hifi`, and `none` (the default). Use `--remove-duplicates` and `--remove-ribosomal-rna` or their `--no-` forms to change the preset checkboxes.
 
-`--platform` takes `auto`, `illumina`, `ont`, `pacbio`, `element`, `mgi`, `ultima`, and `unknown`. Its default `auto` does what the sheet does when you leave **Platform** alone, and `--dry-run` prints that inference for every sample without importing. `lungfish-cli fastq platform` shows a bundle's recorded platform and the evidence, and [Correcting a platform label](#correcting-a-platform-label) covers changing it.
+`--platform` takes `auto`, `illumina`, `ont`, `pacbio`, `element`, `mgi`, `ultima`, and `unknown`. Its default `auto` does what the sheet does when you leave **Platform** alone, and `--dry-run` prints that inference for every sample without importing. `lungfish-cli fastq platform` shows a bundle's recorded platform and the evidence, and [Checking and correcting the platform label](#correcting-a-platform-label) covers changing it.
 
 `lungfish-cli metadata get`, `set`, `export`, and `export-biosample` read and write the same metadata files as the Inspector and the sidebar. `export-biosample` writes a folder's metadata as a table in the form NCBI's BioSample submission portal takes. [Sample metadata](../appendices/cli-reference.md#sample-metadata) in the CLI Reference lists their flags.
 

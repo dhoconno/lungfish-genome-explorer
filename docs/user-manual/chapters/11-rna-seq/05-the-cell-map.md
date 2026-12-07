@@ -34,33 +34,33 @@ lead_approved: false
 
 ## What it is
 
-A single-cell result holds a count for every gene in every cell, as [Single-Cell RNA-seq Counts](04-single-cell-counts.md) describes. Each count is a number of [UMIs](../../GLOSSARY.md#umi), the molecular tags that let one captured RNA molecule count once, as [Bulk and single-cell libraries](01-what-is-rna-seq.md#bulk-and-single-cell-libraries) explains. Lungfish Genome Explorer (LGE) can draw those cells as dots on a flat plot called the cell map. On the map you can see which cells resemble one another, color the cells by a group or by one gene, and select a group of cells to sum into a [pseudobulk](../../GLOSSARY.md#pseudobulk), a bulk-style table of counts for each sample.
+A single-cell result gives counts by gene and cell, as [Single-Cell RNA-seq Counts](04-single-cell-counts.md) describes. The counts are in [UMIs](../../GLOSSARY.md#umi), tags that help group reads from copies of the same captured RNA molecule. [Bulk and single-cell libraries](01-what-is-rna-seq.md#bulk-and-single-cell-libraries) explains what a UMI count represents. Lungfish Genome Explorer (LGE) shows each cell as a dot on a cell map. You can look for cells with similar expression, color them by a label or by one gene, and select cells to sum into a [pseudobulk](../../GLOSSARY.md#pseudobulk), a bulk-style table of counts for each sample.
 
-A [cell map](../../GLOSSARY.md#cell-map) is a result of its own, a `.lungfishrnaseq` folder that sits beside the single-cell result it was made from. It holds one or more embeddings and any label sets, such as clusters, and it names that single-cell result as its parent. Nothing is written inside the parent. The numbers the map shows were written into it by `lungfish-cli`, LGE's command-line program. The view works out only how many cells are selected.
+A [cell map](../../GLOSSARY.md#cell-map) is a separate `.lungfishrnaseq` result saved beside its source single-cell result. It contains one or more embeddings and any label sets, such as clusters, and it names that single-cell result as its parent. Nothing is written inside the parent. The numbers the map shows were written into it by `lungfish-cli`, LGE's command-line program. The view works out only how many cells are selected.
 
-### Embeddings, UMAP, t-SNE, and PCA
+### PCA, UMAP, and t-SNE embeddings {#embeddings-umap-t-sne-and-pca}
 
-Each cell in a single-cell result has a count for each of thousands of genes. Picture a space with one axis per gene, where each cell is one point. Cells with similar counts sit near each other in that space, but no screen can draw thousands of axes. An [embedding](../../GLOSSARY.md#embedding) gives each cell a few coordinates, usually two, chosen so that cells with similar counts land near each other on a flat plot. This is a simplified account, since each method first filters and scales the counts.
+A cell's expression profile has a value for each of thousands of genes. An [embedding](../../GLOSSARY.md#embedding) represents each profile with fewer coordinates, often two for plotting. The methods typically filter or scale the counts before making those coordinates. Each method keeps a different part of the pattern across cells.
 
-[Principal component analysis (PCA)](../../GLOSSARY.md#pca) finds the direction along which the cells differ most, then the next direction at a right angle to the first, and so on. Each direction, called a principal component, is a weighted mix of genes. A plot of the first two components is a straight projection, much as a shadow is, so it keeps broad differences but can lay distinct groups on top of one another.
+[Principal component analysis (PCA)](../../GLOSSARY.md#pca) finds the direction in which the expression profiles vary most. It finds the next direction at a right angle to the first, and so on. Each direction is a principal component, a weighted combination of gene values. A plot of the first two components shows the variation along those two directions. Groups can overlap on the plot if much of the difference lies along another direction.
 
-[t-SNE](../../GLOSSARY.md#t-sne) and [UMAP](../../GLOSSARY.md#umap) work another way. Each starts, in its usual form, from a list of every cell's nearest neighbors, the few cells whose counts are most similar to its own, as [van der Maaten (2014)](https://jmlr.org/papers/v15/vandermaaten14a.html) describes for t-SNE and [McInnes and colleagues (2018)](https://arxiv.org/abs/1802.03426) for UMAP. It then moves the dots around the plot until those neighbors sit close together. Both methods keep neighborhoods and give up the rest. The distance between two groups far apart, the size of a group, and the gap between groups measure nothing.
+[t-SNE](../../GLOSSARY.md#t-sne) and [UMAP](../../GLOSSARY.md#umap) give priority to local neighborhoods, placing points so that nearby cells in the input tend to stay nearby on the plot. [van der Maaten (2014)](https://jmlr.org/papers/v15/vandermaaten14a.html) describes this for t-SNE and [McInnes and colleagues (2018)](https://arxiv.org/abs/1802.03426) for UMAP. Distances and group sizes on the plot depend on how the embedding lays out the points. The same cells can occupy different areas or sit farther apart on another map.
 
-LGE says the same in a popover, a small panel that opens from the [info button](../../GLOSSARY.md#info-button) beside **Embedding** on every UMAP or t-SNE map, as [The captions under the cell map](#the-captions-under-the-cell-map) quotes. A PCA plot gets a neutral caption that makes no claim about neighbors.
+LGE says the same in a popover, a small panel that opens from the [info button](../../GLOSSARY.md#info-button) beside **Embedding** on every UMAP or t-SNE map, as [Cell map info buttons and captions](#the-captions-under-the-cell-map) quotes. A PCA plot gets a neutral caption that makes no claim about neighbors.
 
 ### Clusters and Leiden
 
-A [cluster](../../GLOSSARY.md#cell-cluster) is a group of cells that a method puts together because their counts are similar. A cluster may or may not match one cell type. Most single-cell tools find clusters on a [nearest-neighbor graph](../../GLOSSARY.md#nearest-neighbor-graph), a network in which each cell is linked to the few cells most similar to it.
+A [cluster](../../GLOSSARY.md#cell-cluster) is a set of cells grouped by their expression profiles. Naming a cell type takes evidence beyond the cluster label. Many single-cell tools find clusters on a [nearest-neighbor graph](../../GLOSSARY.md#nearest-neighbor-graph), a network that links each cell to the cells most similar to it.
 
 [Leiden](../../GLOSSARY.md#leiden) is one such method. It looks for communities, groups of cells with many links inside the group and few links out of it. A setting called resolution sets how finely it splits the graph, and a higher resolution gives more and smaller clusters. [Cell Ranger](../../GLOSSARY.md#cell-ranger), the 10x Genomics counting program, also clusters cells on a graph and writes the result in a folder named graphclust.
 
-The plot plays no part in forming clusters. The cluster method never sees the picture, so one cluster can look split on the map and two clusters can look joined. Two tools can also disagree on how many clusters there are. On the two 10x test sets on record, LGE's Scanpy route found 15 and 22 clusters where Cell Ranger's graph clustering found 7 and 11. A cluster number is only a name, and another run can give the same groups other numbers.
+In these workflows the clustering method uses the graph. On the map, one cluster can look split and two clusters can look joined. Two tools can also disagree on how many clusters there are. On the two 10x test sets on record, LGE's Scanpy route found 15 and 22 clusters where Cell Ranger's graph clustering found 7 and 11. A cluster number is only a name, and another run can give the same groups other numbers.
 
-So what should you do with a map and its clusters? Read the map for which cells are neighbors, never for distances or sizes, and treat each cluster as a group to check against genes you know, naming the tool that made it when you report it.
+Use the map to look for neighborhoods. Treat the clusters as groups to check against genes you know, and name the tool that assigned them when you report the result.
 
 ## Why you would do this
 
-This chapter's fixture holds 200 human [PBMCs](../../GLOSSARY.md#pbmc), peripheral blood mononuclear cells, the white blood cells with one round nucleus, such as T cells, B cells, natural killer cells, and monocytes. They come from a public 10x Genomics sample of a healthy donor. A blood sample mixes these cell types, and a bulk count of the tube adds them together. The cell map shows them apart.
+This chapter’s fixture contains 200 human [PBMCs](../../GLOSSARY.md#pbmc) from a public 10x Genomics sample of a healthy donor. PBMC stands for peripheral blood mononuclear cell. PBMCs are white blood cells with a single unsegmented nucleus. The category includes T cells, B cells, natural killer cells, and monocytes. A bulk count of that mixture combines the cells' RNA. The map lets you look at expression patterns cell by cell.
 
 The map helps with three questions. Which cells form groups? Is a gene you know high in one group and low in the others, such as LYZ, which codes for the enzyme lysozyme and is often used to mark monocytes in blood? How does one group differ between animals? The last question needs a pseudobulk of that group in each sample, which you make by selecting the group on the map. No step of the cell map depends on the species, so a rhesus macaque blood sample counted with Cell Ranger or [STARsolo](../../GLOSSARY.md#starsolo) should follow the same steps, but no macaque run is on record.
 
@@ -68,7 +68,7 @@ The map helps with three questions. Which cells form groups? Is a gene you know 
 
 Two routes make a cell map. What settles the choice is whether coordinates and clusters for your cells already exist.
 
-**Import Embedding** reads coordinates and clusters that another tool made, such as [Seurat](../../GLOSSARY.md#seurat), an R package for single-cell analysis, [Scanpy](../../GLOSSARY.md#scanpy), a Python package for the same work, or Cell Ranger. LGE records the files as you give them and computes nothing from them, so it shows only what the other tool computed, on whatever counts that tool used. It reads two forms. LGE's own table is a [TSV](../../GLOSSARY.md#tsv) file, which the Seurat and Scanpy scripts of LGE's single-cell export write and which you can make from a labmate's file as [the import steps](#import-an-embedding-with-import-embedding) show. 10x's form is the `projection.csv` and `clusters.csv` files of Cell Ranger's analysis folder.
+**Import Embedding** reads coordinates and clusters that another tool made, such as [Seurat](../../GLOSSARY.md#seurat), an R package for single-cell analysis, [Scanpy](../../GLOSSARY.md#scanpy), a Python package for the same work, or Cell Ranger. LGE records the files as you give them and computes nothing from them, so it shows only what the other tool computed, on whatever counts that tool used. It reads two forms. LGE's own table is a [TSV](../../GLOSSARY.md#tsv) file, which the Seurat and <a href="https://scanpy.scverse.org/en/stable/" target="_blank" rel="noopener noreferrer">Scanpy</a> scripts of LGE's single-cell export write and which you can make from a labmate's file as [the import steps](#import-an-embedding-with-import-embedding) show. 10x's form is the `projection.csv` and `clusters.csv` files of Cell Ranger's analysis folder.
 
 **`rnaseq cell-map compute`** runs LGE's [pinned](../../GLOSSARY.md#pinned) route of Scanpy 1.11.5, a fixed recipe at fixed tool versions, on the result's own counts. It writes a UMAP named `umap` and Leiden clusters named `leiden` as a new cell map. It needs the Single-Cell Analysis [plugin pack](../../GLOSSARY.md#plugin-pack) of about 800 MB, and it runs only from the command line, since the app has no pane for it. That means Terminal, which Import Embedding does not need. Every setting of the route is fixed and only seed 0 is offered, so you cannot change the resolution or the number of neighbors. Its clusters are Scanpy's, which often differ in number from Cell Ranger's.
 
@@ -81,11 +81,11 @@ This chapter imports 10x's t-SNE and graph clusters, because 10x's analysis of t
 
 ## Before you start
 
-This chapter uses the `rnaseq-single-cell` fixture, whose [folder on GitHub](https://github.com/dhoconno/lungfish-genome-explorer/tree/main/docs/user-manual/fixtures/rnaseq-single-cell) holds its source, license, and citation. Its counts are a cut of 200 cells and 1,353 genes from the 10x Genomics sample "1k PBMCs from a Healthy Donor (v3 chemistry)". [Fixture files](../01-foundations/06-the-lungfish-project.md#fixture-files) shows how to download it.
+This chapter uses the `rnaseq-single-cell` fixture, whose [folder on GitHub](https://github.com/dhoconno/lungfish-genome-explorer/tree/main/docs/user-manual/fixtures/rnaseq-single-cell) holds its source, license, and citation. The saved count matrices cover 200 cells and 1,353 genes from the human 10x Genomics sample "1k PBMCs from a Healthy Donor (v3 chemistry)". [Fixture files](../01-foundations/06-the-lungfish-project.md#fixture-files) shows how to download it.
 
 - **A project with the single-cell result.** Import the fixture's `starsolo-pbmc_1k_v3` folder as a single-cell result named `STARsolo pbmc_1k_v3 cut`, as [Import Cell Ranger or STARsolo counts with the Existing Single-cell Counts card](04-single-cell-counts.md#import-cell-ranger-or-starsolo-counts-with-the-existing-single-cell-counts-card) shows. This chapter uses the STARsolo counts because the fixture's checked gene values belong to them.
-- **10x's analysis files.** Keep the fixture's `tenx-analysis-pbmc_1k_v3` folder, which holds 10x's t-SNE `projection.csv` and graph `clusters.csv`, each cut to the same 200 cells.
-- **The Single-Cell Analysis pack, for compute only.** Import Embedding needs no pack. Install the pack as [Plugin Packs](../01-foundations/07-plugin-packs.md#procedure) shows.
+- **10x's analysis files.** Keep the fixture's `tenx-analysis-pbmc_1k_v3` folder. The saved `projection.csv` gives 10x’s t-SNE coordinates. The saved `clusters.csv` gives graph-based cluster labels for the same 200 cells.
+- **The Single-Cell Analysis pack, for compute only.** Import Embedding can use the saved files in LGE as installed. Computing a new cell map is optional and requires the pack. Install the pack as [Plugin Packs](../01-foundations/07-plugin-packs.md#procedure) shows.
 - **Time.** No run record gives a time for the fixture. One compute of 152,425 cells took 409 seconds, and the command prints one step line, then nothing until the route ends, then a second step line and the last line.
 
 Two differences between STARsolo and 10x need one checkbox each during the import. STARsolo writes each [cell barcode](../../GLOSSARY.md#cell-barcode), the short sequence that marks every molecule from one cell, bare, such as `AAACCCAAGGAGAGTA`. 10x's files write the same cell as `AAACCCAAGGAGAGTA-1`. 10x also computed its t-SNE on Cell Ranger's counts, not on STARsolo's.
@@ -281,7 +281,7 @@ The help lists the default as auto, but the route runs on 1 thread when you leav
 
 ### The cell map view
 
-The plot fills the left of the view with one dot for each cell, and a column of controls and facts runs down its right side. The axis titles name the method and the dimension, such as t-SNE 1 and t-SNE 2, and carry no tick numbers. Pinch on the trackpad to zoom, scroll to move around, and double-click the plot to show every cell again. Point at a dot to see a line at the bottom of the column with the cell's barcode, its sample, and its value in the current coloring.
+The cell map shows one dot per plotted cell on the left and the controls and readouts on the right. Axis titles such as t-SNE 1 and t-SNE 2 name the method and dimension. Neither axis has numbered ticks. Pinch on the trackpad to zoom, scroll to move around, and double-click the plot to show every cell again. Point at a dot to see a line at the bottom of the column with the cell's barcode, its sample, and its value in the current coloring.
 
 | Part of the column | What it shows |
 |---|---|
@@ -292,7 +292,7 @@ The plot fills the left of the view with one dot for each cell, and a column of 
 | Legend | The labels or the color bar of the coloring |
 | Selection line | The number of selected cells, its info button, and the two action buttons |
 
-On the fixture, the lines under **Embedding** read "Imported from projection.csv, not computed by LGE" and "TSNE was computed on other counts, not those of" followed by the single-cell result's folder name. **Cells drawn** reads 200 of 200, so every cell of the result has coordinates in TSNE. Under **Colour by** the line reads "Imported from clusters.csv, not computed by LGE". On a map that compute made, both lines read "Computed by scanpy 1.11.5".
+On the saved PBMC fixture, the lines under **Embedding** read "Imported from projection.csv, not computed by LGE" and "TSNE was computed on other counts, not those of" followed by the single-cell result's folder name. **Cells drawn** reads 200 of 200 because the TSNE embedding has coordinates for every cell in the saved result. Under **Colour by** the line reads "Imported from clusters.csv, not computed by LGE". On a map that compute made, both lines read "Computed by scanpy 1.11.5".
 
 When an embedding leaves cells out, **Cells drawn** says how many cells of each sample have no coordinates and are not drawn. Those cells get no line in a selection's table.
 
@@ -300,11 +300,11 @@ LGE remembers the map as you left it, on this Mac only. It keeps the embedding, 
 
 <!-- SHOT: cell-map-view -->
 
-### The captions under the cell map
+### Cell map info buttons and captions {#the-captions-under-the-cell-map}
 
-LGE keeps the general explanations of the map behind four info buttons, each a small i in a circle beside the control it explains. Click one, or press Space when it has keyboard focus, to open its popover, and press Escape to close it. The facts true of this map, such as the source lines and **Cells drawn**, stay in view under their controls.
+The view uses four kinds of info button for general explanations. Each is a small i in a circle beside the relevant control or readout. Click one, or press Space when it has keyboard focus, to open its popover, and press Escape to close it. The source lines and **Cells drawn** appear below the controls.
 
-| Button beside | Shows when | What its popover holds |
+| Button beside | Shows when | Popover text |
 |---|---|---|
 | **Embedding** | Always, once the map is read | The caption of the embedding's method, listed below |
 | **Colour by** | A caveat about the label set applies | The cluster words, listed below |
@@ -317,15 +317,15 @@ The caption beside **Embedding** depends on the method the cell map records for 
 - **PCA or no method recorded.** A 10x embedding named PC reads "PC stores the coordinates PCA gave each cell. LGE plots the first two dimensions as given and computes nothing from them." An embedding named umap with no method reads "The method used for umap is not recorded" and then the same second sentence.
 - **Other counts.** When the embedding was computed on other counts, as on the fixture, the popover adds "A cell's position need not reflect this result's counts."
 
-The button beside **Colour by** holds whichever of three passages applies, and it hides when none does. For clusters that LGE computed, it says the plot plays no part in forming them. For a set whose labels are all numbers, it reads "Cluster numbers name groups and give no rank. Another run can give the same groups different numbers. The analyst decides whether to name a cluster as a cell type." For a set that leaves some cells without a label, it reads "Cells with no label appear in grey beneath the other cells."
+The button beside **Colour by** appears when one or more of its notes apply. For clusters that LGE computed, it says the plot plays no part in forming them. For a set whose labels are all numbers, it reads "Cluster numbers name groups and give no rank. Another run can give the same groups different numbers. The analyst decides whether to name a cluster as a cell type." For a set that leaves some cells without a label, it reads "Cells with no label appear in grey beneath the other cells."
 
-The fixture's graphclust labels are the numbers 1 to 7 and 10x made them, so its button holds only the passage on cluster numbers.
+The fixture's graphclust labels are the numbers 1 to 7 and 10x made them, so the popover shows the note on cluster numbers.
 
 ### The cell map legend
 
-The legend shows what the colors mean. Every count and bound in it is a value stored in the cell map, and the legend counts nothing itself.
+The legend uses the saved counts and scale bounds to explain the colors on the map.
 
-For a label set, the legend's title is the set's name, such as graphclust, and each row shows a color swatch, the label, and its number of cells. Cells with no label draw in gray beneath the others, and the legend says how many each sample has. When a set holds more labels than the palette has colors, the legend adds "Colours repeat after 19 labels." Coloring by **Sample** lists each sample with its number of cells.
+When the map is colored by a label set, the set's name, such as graphclust, appears above the legend. Each row shows the label's color swatch, name, and cell count. Cells with no label draw in gray beneath the others, and the legend says how many each sample has. When a set holds more labels than the palette has colors, the legend adds "Colours repeat after 19 labels." Coloring by **Sample** lists each sample with its number of cells.
 
 For a count, the legend shows a color bar from 0 to a top value, with words under it. The top is the [99th percentile](../../GLOSSARY.md#percentile), the value that 99 percent of the cells are at or below, cells with 0 included. A cell above the top takes the top color, so a few extreme cells do not push every other cell into the lowest colors. On the fixture colored by **UMIs per cell**, the words read "0 to 2726 (99th percentile). The largest value is 3271. Grey cells have 0." When at least 99 percent of the cells have 0, the bar ends at the largest value instead. Gray cells draw first and the rest in rising order, so the highest values sit on top.
 
@@ -333,7 +333,7 @@ For a gene, the title names the gene and its unit, such as "LYZ normalised UMIs"
 
 Normalizing matters because cells differ in how many molecules were captured from them, so a raw count partly measures capture. Dividing by the cell's total puts cells on one scale, and the log keeps a few very high values from swamping the rest. Choose **UMIs** under **Gene values** to see raw counts.
 
-A gray cell had no UMI of the gene counted. Single-cell methods capture only part of each cell's RNA, so a gray cell may still have made the gene's RNA. On the fixture, LYZ has UMIs in 76 of the 200 cells, 7,518 UMIs in all, so 124 cells stay gray. For a marker of a minority cell type, most cells staying gray is normal, since most cells belong to other types.
+A gray cell had no UMI of the gene counted. Single-cell methods capture only part of each cell's RNA, so a gray cell may still have made the gene's RNA. The saved PBMC fixture records 7,518 LYZ UMIs across 76 of the 200 cells. The other 124 cells appear gray. For a marker of a minority cell type, most cells staying gray is normal, since most cells belong to other types.
 
 ### PHATE coordinates on the cell map
 
@@ -341,9 +341,9 @@ A gray cell had no UMI of the gene counted. Single-cell methods capture only par
 
 PHATE gets its own caption, "PHATE draws cells along smooth paths. A path suggests a transition and gives no time order." It shows only when the cell map records the method as PHATE, which the command line sets with `--method phate=PHATE`. The Import Embedding pane has no method field, so a PHATE table imported there gets the caption for a method that is not recorded. The export scripts add a `--method` flag only for umap, tsne, and pca, so for PHATE you add it yourself.
 
-### The Inspector on a cell map result
+### Cell map details in the Inspector {#the-inspector-on-a-cell-map-result}
 
-With a cell map open, the [Inspector](../../GLOSSARY.md#inspector)'s Bundle tab lists the result's own facts, Name, Modality, Origin, Route, and Samples, where Modality reads cell-map. Under a divider it lists the facts of what the view draws, which follow the embedding and coloring on show.
+For a saved cell map, the [Inspector](../../GLOSSARY.md#inspector)'s **Bundle** tab shows **Name**, **Modality**, **Origin**, **Route**, and **Samples**. **Modality** reads cell-map. Below the divider are fields for the displayed embedding and coloring.
 
 | Row | What it says | On the fixture |
 |---|---|---|

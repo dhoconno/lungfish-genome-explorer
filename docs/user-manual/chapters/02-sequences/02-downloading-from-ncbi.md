@@ -39,53 +39,53 @@ lead_approved: false
 
 ## What it is
 
-A public sequence database holds sequences that other people have already read, checked, and deposited. Each deposited sequence gets an [accession](../../GLOSSARY.md#accession), a permanent identifier for one record, whose version number after the dot rises when a curator revises the sequence. The National Center for Biotechnology Information, written NCBI, runs the largest of these collections. Lungfish Genome Explorer (LGE) searches NCBI from inside the app, so a sequence named in a paper becomes a file in your project without a web browser.
+The National Center for Biotechnology Information (NCBI) makes sequence records publicly available. An [accession](../../GLOSSARY.md#accession) identifies the record, and the number after the dot identifies the <a href="https://www.ncbi.nlm.nih.gov/genbank/sequenceids/" target="_blank" rel="noopener noreferrer">version of its sequence</a>. In the human mitochondrial record `NC_012920.1`, the accession is `NC_012920` and the version is `1`. If you already have a SARS-CoV-2 reference open, you can read the accession and version the same way.
 
-The record you want is often a [reference genome](../../GLOSSARY.md#reference-genome), the fixed sequence that every sample of a species is compared against. LGE reaches NCBI through a database search dialog. You type an accession, select the record that comes back, and download it. What arrives is a [reference bundle](../../GLOSSARY.md#reference-bundle), a folder ending in `.lungfishref` that holds the sequence, its index, and its annotations together. An index is a small lookup file that lets LGE jump straight to any position without reading everything before it.
+When you report a position on a [reference genome](../../GLOSSARY.md#reference-genome), include the accession and version so someone else can find the same base. You can search NCBI from Lungfish Genome Explorer (LGE). In the human example below, LGE saves the sequence, its index, and any downloaded annotations in a [reference bundle](../../GLOSSARY.md#reference-bundle), a folder ending in `.lungfishref`. The index tells LGE where to look in the sequence file when you jump to a region.
 
-An annotation is a labeled feature on a sequence, such as a gene or a stretch that codes for a protein. NCBI serves a record's annotations as [GFF](../../GLOSSARY.md#gff), a plain-text table with one feature per line, and GFF3 is the third version of that format. LGE turns the table into an annotation track inside the bundle, so the genes draw below the bases. Annotations matter later on, because a variant caller, the program that lists where a sample differs from the reference, can name the protein a change falls in only when it knows where the proteins are.
+An annotation marks a feature such as a gene or a coding sequence on the reference. NCBI provides annotations in formats including [GFF](../../GLOSSARY.md#gff) version 3, or <a href="https://github.com/The-Sequence-Ontology/Specifications/blob/master/gff3.md" target="_blank" rel="noopener noreferrer">GFF3</a>. GFF3 gives feature coordinates in rows with tabs between the columns. A feature can span more than one row. LGE draws the imported annotations below the bases, so you can see whether a sequence difference falls inside a gene or a coding region.
 
 The same dialog also searches two other collections. The Sequence Read Archive holds raw reads, the short stretches a sequencing machine produces, and [Pathoplexus](../../GLOSSARY.md#pathoplexus) holds pathogen genomes that may never have reached NCBI.
 
-Download each reference once, with its annotations and its version number, and point every later step at that one bundle.
-
 ## Why you would do this
 
-This chapter downloads the human mitochondrial genome, `NC_012920.1`. A [mitochondrial genome](../../GLOSSARY.md#mitochondrial-genome) is the small circle of DNA carried inside the mitochondrion, the compartment that makes most of a cell's chemical energy. The human one is 16,569 bases long, against roughly 3.1 billion bases in the nuclear genome, so it downloads in seconds.
+We’ll use the human mitochondrial reference, `NC_012920.1`. In humans, the [mitochondrial genome](../../GLOSSARY.md#mitochondrial-genome) is a small circular DNA molecule. It’s found in mitochondria, the structures that help supply a cell with energy. This reference is 16,569 bases long, compared with roughly 3.1 billion in one copy of the human nuclear genome.
 
-The record is the revised Cambridge Reference Sequence, usually shortened to rCRS, and human mitochondrial studies number their positions against it. It is also densely annotated for its size. Its 16,569 bases hold 13 protein-coding genes, 22 transfer RNA genes, and 2 ribosomal RNA genes, so nearly every base sits inside a labeled feature. That makes it a clear first look at what an annotation track is for.
+The record is the revised Cambridge Reference Sequence, or rCRS. It’s a standard reference for reporting the positions of differences in human mitochondrial DNA. NCBI annotates 13 protein-coding genes, 22 transfer RNA genes, and 2 ribosomal RNA genes across the reference. You can see several features close together in the annotation track.
 
-The accession begins with `NC_`, which marks it as [RefSeq](../../GLOSSARY.md#refseq), the reviewed collection in which NCBI staff keep one curated record per sequence. Ordinary [GenBank](../../GLOSSARY.md#genbank) records, the entries of NCBI's archive of deposited sequences, are whatever submitters deposited, and one gene may have hundreds of them. A RefSeq record at a fixed version does not change, which is why this chapter can promise you exact numbers. The same record comes back later in the manual. It is the human row of the primate alignment in [Aligning Sequences](04-aligning-sequences.md), the reference [Nanopore Variant Calling](../05-variants/04-nanopore-variant-calling.md) calls against, and the known answer the assembly chapters compare their assembled sequences with.
+The `NC_` prefix on this record identifies it as part of [RefSeq](../../GLOSSARY.md#refseq), NCBI’s collection of reference sequences. [GenBank](../../GLOSSARY.md#genbank) is an archive of submitted sequences. It can have many records for the same gene. Use the accession and version to identify the exact sequence. NCBI can update annotations while leaving that sequence version unchanged.
+
+We’ll see this reference again. It’s the human sequence in the primate alignment in [Aligning Sequences](04-aligning-sequences.md), the reference in [Nanopore Variant Calling](../05-variants/04-nanopore-variant-calling.md), and the sequence the assembly chapters use to check the mitochondrial assemblies.
 
 ## Before you start
 
-You need a project open, as [The Lungfish Genome Explorer Project](../01-foundations/06-the-lungfish-project.md#procedure) shows, because every download lands in one. With no project open, a download starts nothing and shows the No Project Open alert, which reads "Open or create a project before downloading GenBank records."
+Open a project as described in [The Lungfish Genome Explorer Project](../01-foundations/06-the-lungfish-project.md#procedure). Without one, LGE shows **No Project Open** and says “Open or create a project before downloading GenBank records.”
 
-This chapter uses the human-mito [fixture](../../GLOSSARY.md#fixture), a saved copy of the same record, kept unchanged so the numbers below can be checked against it. You do not need to open it, because the chapter fetches the record live from NCBI. The copy is `NC_012920.1.fasta` in [the human-mito folder on GitHub](https://github.com/dhoconno/lungfish-genome-explorer/tree/v2026.9.53/docs/user-manual/fixtures/human-mito), and [Practice data for this manual](../01-foundations/06-the-lungfish-project.md#practice-data-for-this-manual) explains fixtures.
+The manual’s human-mito [fixture](../../GLOSSARY.md#fixture) includes a saved copy of the human mitochondrial sequence, `NC_012920.1.fasta`. You can use it to check the live download from NCBI. It’s in [the human-mito folder on GitHub](https://github.com/dhoconno/lungfish-genome-explorer/tree/v2026.9.53/docs/user-manual/fixtures/human-mito), and [Practice data for this manual](../01-foundations/06-the-lungfish-project.md#practice-data-for-this-manual) describes the practice files.
 
-The Genes and Sequences demo project holds the same `NC_012920.1.fasta` under `Practice Data/human-mito`. Open it with **Help > Demo Projects…**, as [Demo projects](../01-foundations/06-the-lungfish-project.md#demo-projects) explains. The next two chapters work from bundles already in the demo project and not from this download, so run the download in that project or in any other.
+The Genes and Sequences demo project includes the same file under `Practice Data/human-mito`. Open it from **Help > Demo Projects…** as [Demo projects](../01-foundations/06-the-lungfish-project.md#demo-projects) shows. The next two chapters use bundles already in that demo project, so you can work through this download in any project.
 
-You also need an internet connection, since every step talks to a public server. The [samtools](../../GLOSSARY.md#samtools) program that indexes the downloaded sequence comes with the [Required Setup pack](../../GLOSSARY.md#required-setup-pack), the pack the Welcome window offers to install the first time you open LGE. To check, open **Tools > Plugin Manager…**, choose the **Packs** tab, and look under **Required Setup**. Nothing else needs installing. On a typical connection the download finishes in well under a minute.
+You’ll need an internet connection and the [Required Setup pack](../../GLOSSARY.md#required-setup-pack), which includes [samtools](../../GLOSSARY.md#samtools) for indexing the sequence. To check the pack, open **Tools > Plugin Manager…**, choose **Packs**, and look under **Required Setup**. This human reference usually downloads in under a minute.
 
-One habit is worth forming now. Type the version suffix, the `.1` in `NC_012920.1`, every time. Curators revise records and the version number goes up when they do, so a bare accession can give you a different sequence from the one a colleague downloaded last year.
+For the example here, use the full `NC_012920.1`. If you leave off the version, NCBI returns the latest sequence for that accession. That sequence may differ from the one someone else used.
 
 ## Procedure
 
-1. Choose **File > Search Online Databases > Search NCBI…**. The database search dialog slides down over the project window, open on its GenBank & Genomes pane. Leave **Mode** on Nucleotide and leave **Include GFF3 Annotations** selected, which are both the defaults.
+1. Choose **File > Search Online Databases > Search NCBI…**. In **GenBank & Genomes**, keep **Mode** on **Nucleotide** and leave **Include GFF3 Annotations** checked.
 
     <!-- SHOT: ncbi-search-dialog -->
 
-2. Type `NC_012920.1` into the query field and click **Search**. NCBI recognizes an accession as typed, so leave the popup at the left end of the field on **All Fields**, since choosing **Accession** would send the same text. The record you named is listed under **Results**. If **Results** reads "No results matched the current search.", look for a typo in the accession, and if the status line at the bottom of the dialog shows an error, check your connection and search again. The Advanced Search Filters panel under the field stays closed until you click **Show**, and you do not need it when you already hold the accession. The picture below shows it open, for reference only.
+2. Enter `NC_012920.1` in the search field and click **Search**. Leave the menu beside the field on **All Fields**. NCBI recognizes the accession with its version. Look for the human mitochondrial reference under **Results**. If **Results** reads "No results matched the current search.", look for a typo in the accession, and if the status line at the bottom of the dialog shows an error, check your connection and search again. The Advanced Search Filters panel under the field stays closed until you click **Show**, and you do not need it when you already hold the accession. The picture below shows it open, for reference only.
 
     <!-- SHOT: ncbi-advanced-filters -->
 
-3. Select the matching record in the results list. Each row shows the accession, its length in base pairs (bp), the title, and the organism, so click the row whose accession reads exactly `NC_012920.1` to select it, and click again to clear it. The dialog's primary button changes from **Search** to **Download Selected**. To take every record the list shows, click **Select all** beside the **Results** heading instead, and click it again, now reading **Deselect all**, to clear the choice.
+3. Each row shows the accession, its length in base pairs (bp), the title, and the organism. Select `NC_012920.1`, the 16,569-base-pair record titled “Homo sapiens mitochondrion, complete genome.” Click the row again to clear the selection. The dialog's primary button changes from **Search** to **Download Selected**. To take every record the list shows, click **Select all** beside the **Results** heading instead, and click it again, now reading **Deselect all**, to clear the choice.
 
     <!-- SHOT: ncbi-results-download-selected -->
 
 4. Click **Download Selected**. The dialog closes and the download carries on in the background. Watch the run in the [Operations Panel](../01-foundations/06-the-lungfish-project.md#the-operations-panel), which opens with **Operations > Show Operations Panel** (Cmd-Shift-P). The row records the `lungfish-cli fetch ncbi` command it runs, the typed-command form of this same download, so **Copy CLI Command** in its right-click menu copies it, though you never need it here.
 
-5. When the row finishes, LGE selects the new bundle in the sidebar under `Downloads/`, a folder inside your project and not the Mac's own Downloads folder. The sequence fills the viewport and the annotation features draw below the bases.
+5. When the download finishes, LGE selects `NC_012920.1` in the sidebar under the project’s `Downloads/` folder. The reference sequence opens in the viewport, with its annotations below the bases.
 
     <!-- SHOT: ncbi-bundle-in-sidebar -->
 
@@ -163,37 +163,37 @@ The next five filters replace all nine filters above when **Mode** is set to Vir
 
 ## Reading the results
 
-The new bundle is named `NC_012920.1`, the accession with its version, and so is the one sequence inside it. LGE also keeps `NC_012920`, the name on the LOCUS line of the GenBank record, as a second name for that sequence. A GenBank record is the plain-text file NCBI serves for a sequence, and its lines carry labels such as LOCUS, ACCESSION, and VERSION. With the second name, [Go to Location](01-importing-and-viewing.md#go-to-a-position) accepts either spelling and a file whose sequence column uses the bare accession still finds it. Download the same record a second time and the new copy is named `NC_012920.1_1`, so the first is never overwritten. That `_1` is a copy counter LGE adds to keep the two names apart, not a version number. [Bundle and contig names by route](../appendices/file-formats.md#bundle-and-contig-names-by-route) compares these names with the ones an import gives.
+LGE names the new bundle and the sequence inside it `NC_012920.1`. The `.1` is the NCBI sequence version. LGE also accepts `NC_012920`, the name on the GenBank record’s LOCUS line, as an alias for the same sequence. You can use either name in [Go to Location](01-importing-and-viewing.md#go-to-a-position). The alias also lets LGE match files that use the unversioned accession as the sequence name.
 
-The viewport shows the sequence with its annotation track below the bases. The track is named NCBI GFF3 Annotations when LGE built it from NCBI's GFF3 table. If that fetch fails, or comes back with no features, LGE falls back to the feature table inside the GenBank record and names the track NCBI GenBank Annotations instead. Both tracks work everywhere a track is used, but the two sources can label the same feature differently, so the track name tells you which one you are reading. The bundle also keeps the GenBank record as NCBI served it. An RNA record arrives with T in place of each U, since LGE stores a reference with T, as [What it is](01-importing-and-viewing.md#what-it-is) in Importing and Viewing a Sequence explains.
+If you download the same version again into the same project folder, LGE saves a separate bundle folder, `NC_012920.1_1`. The `_1` is LGE’s copy counter. The sequence inside is still `NC_012920.1`. See [Bundle and contig names by route](../appendices/file-formats.md#bundle-and-contig-names-by-route).
 
-Select the bundle and look at the Inspector's **Bundle** tab. Open the [Inspector](../../GLOSSARY.md#inspector) with **View > Show Inspector** (Cmd-Opt-I) if it is hidden. The rows worth reading for this record are these.
+Look for the annotation track below the bases. **NCBI GFF3 Annotations** means LGE built the track from NCBI’s GFF3 feature table. When the GFF3 table can’t be downloaded or converted, or contains no usable features, LGE uses the GenBank record’s feature table if it has features. That track is named **NCBI GenBank Annotations**. LGE also uses that table if you clear **Include GFF3 Annotations**. The two sources can describe the same feature differently. LGE saves the original GenBank record with either track. For what the file contains, see [What it is](01-importing-and-viewing.md#what-it-is) in Importing and Viewing a Sequence.
 
-| Group | Row | What it holds | This record |
+Select the bundle and open the [Inspector](../../GLOSSARY.md#inspector) with **View > Show Inspector** (Cmd-Opt-I) if it is hidden. On the **Bundle** tab, **Source** describes the download and **Record** shows fields copied from the GenBank record.
+
+| Group | Row | What it shows | This record |
 |---|---|---|---|
-| Source | Accession | The accession with its version, as NCBI served it | `NC_012920.1` |
-| Source | Database | The service the record came from | NCBI |
-| Source | Downloaded | The date of the download | the day you ran it |
-| Genome | Total Length | The sequence length, rounded to one decimal place | 16.6 Kb, which is 16,569 bases rounded |
-| Genome | Chromosomes | How many separate sequences the bundle holds, of any kind, so a mitochondrial genome counts here too | 1 |
-| Genome | Annotations | How many tracks, and how many features across them | 1 track, with its feature count |
-| Record | Accession | The accession from the record's own ACCESSION line, which carries no version | `NC_012920` |
-| Record | Version | The accession with its version, from the VERSION line | `NC_012920.1` |
-| Record | Topology | Whether the molecule is a line or a circle | circular |
+| Source | Accession | The versioned accession NCBI returned | `NC_012920.1` |
+| Source | Database | Where the download came from | NCBI |
+| Source | Downloaded | The date LGE downloaded the record | The day you ran the download |
+| Genome | Total Length | The sequence length rounded for display | 16.6 Kb, from 16,569 bases |
+| Genome | Chromosomes | The number of separate sequences in the bundle | 1 |
+| Genome | Annotations | The track count and, when available, the feature count | 1 track, with its feature count |
+| Record | Accession | The identifiers on the GenBank ACCESSION line | `NC_012920 AC_000021` |
+| Record | Version | The versioned accession on the GenBank VERSION line | `NC_012920.1` |
+| Record | Topology | The molecule’s shape, from the GenBank LOCUS line | circular |
 
 ## What good looks like
 
-Four checks are worth making before you build anything on a downloaded reference.
+Check **Record > Version** for `NC_012920.1` and **Genome > Total Length** for 16.6 Kb. If the returned accession or version differs, see the next section. A minimum of 16000 bases in **Sequence Length** can narrow a broad search. Use the versioned accession and the exact length of 16,569 bases to confirm you have the complete human mitochondrial reference.
 
-Confirm the version. The Record group's Version should read `NC_012920.1`, the accession you typed. If it reads anything else, read the next section before going further.
+**Record > Topology** should read **circular**. LGE draws the sequence as a line from base 1 to base 16,569. On the circular molecule, the last base and the first base are next to each other.
 
-Confirm the length and shape. Total Length should read 16.6 Kb and Topology should read circular. A Total Length clearly below 16.6 Kb means you selected a partial record rather than the complete genome, so move the bundle to the Trash, with **Move to Trash** in its right-click menu in the sidebar, and download again with a Min of 16000 bases in **Sequence Length**.
+The viewport should show features below the bases, and **Genome > Annotations** should show one track. Read its name to see whether the features came from GFF3 or GenBank.
 
-Confirm the annotations. Features should draw below the bases, the Annotations row should read 1 track, and the track should be named NCBI GFF3 Annotations. A track named NCBI GenBank Annotations means the fallback ran, probably because NCBI's server was briefly unavailable. If you want the GFF3 track, move the bundle to the Trash and download the record again.
+Look for the bundle in the project’s `Downloads/` folder. If it’s missing, open the download row in the Operations Panel. A red status icon marks a failed run. [Start here, at the failed row](../appendices/troubleshooting.md#start-here-at-the-failed-row) explains what to copy from it.
 
-Confirm the folder. The bundle should sit under the project's `Downloads/` folder, which keeps records fetched from the internet apart from files you brought in from your own disk. If it is missing, look at the download's row in the Operations Panel. A failed run turns its row red, and [Start here, at the failed row](../appendices/troubleshooting.md#start-here-at-the-failed-row) explains what to copy from it.
-
-The download's [provenance](../../GLOSSARY.md#provenance) record, which [Provenance and Reproducibility](../01-foundations/08-provenance-and-reproducibility.md#reading-the-results) shows how to read, names the accession you asked for, the one NCBI returned, and the date of the download. Open the **Invocation & Options** block of the Inspector's **Provenance** tab, which lists the two accessions as `requestedAccession` and `resolvedAccession`, so a substituted record shows there too.
+In the Inspector’s **Provenance** tab, open **Invocation & Options**. The download’s [provenance](../../GLOSSARY.md#provenance) records the accession you requested as `requestedAccession` and the accession NCBI returned as `resolvedAccession`. The run timestamps tell you when you downloaded it. See [Provenance and Reproducibility](../01-foundations/08-provenance-and-reproducibility.md#reading-the-results).
 
 ## When a download returns a different accession
 

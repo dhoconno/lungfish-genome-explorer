@@ -1,5 +1,5 @@
 ---
-title: Decontamination
+title: Decontaminating Sequencing Reads
 chapter_id: 03-reads/05-decontamination
 audience: analyst
 prereqs: [03-reads/01-importing-fastq, 03-reads/02-downloading-from-sra, 01-foundations/07-plugin-packs]
@@ -32,9 +32,9 @@ lead_approved: false
 
 ## What it is
 
-Decontamination here is a computational step, not a bench one. It throws away sequencing reads you do not want before anything is computed from them. A [read](../../GLOSSARY.md#read) is the record a sequencer writes for one DNA fragment. [FASTQ](../../GLOSSARY.md#fastq) is the read file format [Importing Sequencing Reads](01-importing-fastq.md) introduces.
+Decontamination removes unwanted sequencing reads from a data set. A [read](../../GLOSSARY.md#read) records the bases called from all or part of a DNA fragment. [Importing Sequencing Reads](01-importing-fastq.md) introduces [FASTQ](../../GLOSSARY.md#fastq), the file format for these reads.
 
-There are two ways to recognize an unwanted read. The first compares it against a reference, a stored collection of sequence such as the human genome. The second needs no reference. A read made almost entirely of one short repeated unit carries little information whatever it came from, and a read identical to another read in the same file is usually a copy rather than an independent observation.
+Some of these operations compare reads with a reference, such as a collection of human genome sequences. Others look at the reads themselves. A low-complexity read consists mostly of repeated bases or short patterns. Two identical reads can come from copies of one fragment or from separate fragments that share the same sequence.
 
 Lungfish Genome Explorer (LGE) offers five operations for this. The three under **Tools > Decontamination** match against a reference. The two that do not, Remove Low-Complexity Reads and Remove Duplicate Reads, sit at the foot of **Tools > Trimming & Filtering**.
 
@@ -56,9 +56,11 @@ The first reason is cost. A clinical swab that is mostly human takes as long to 
 
 The second reason is that unwanted reads can produce answers that look real. [Depth](../../GLOSSARY.md#depth) is the number of reads covering one position. A read that is `CAGCAGCAGCAGCAG` throughout fits every place in the reference where `CAG` repeats, so the aligner places it somewhere arbitrary, and thousands of such reads stack into a spike in depth that looks like amplification. A [variant caller](../../GLOSSARY.md#variant-caller), the step that compares reads to the reference and reports where the sample differs, reads that spike as deep evidence and reports confident calls inside it. Removing the reads first stops the whole chain.
 
-The third reason is privacy. Sequencing a patient sample also captures that patient's own genome. Stripping the human reads, a step called [host depletion](../../GLOSSARY.md#host-depletion), is what makes a clinical dataset shareable.
+The third reason is privacy. Sequencing a patient sample can capture DNA from the patient. During [host depletion](../../GLOSSARY.md#host-depletion), the software removes reads it identifies as human. Human reads can remain, and the filtered result alone does not establish whether the data set can be shared.
 
-This chapter runs four operations on HG002 reads, from a well-characterized human genome. Removing human reads from a human sample would leave nothing behind, so human read removal runs on SRR36291587 instead.
+Four of the examples use chromosome 20 reads from HG002, a human reference sample. Human-read removal would be expected to remove many of those reads, but some could remain. In this chapter, human read removal runs on SRR36291587 instead.
+
+The input and output counts tell you how many reads each bundle contains. LGE uses the same count labels in an already-open human result and a separate, already-open SARS-CoV-2 result.
 
 ## Choosing a tool
 
@@ -108,7 +110,7 @@ You need a project open, as [The Lungfish Genome Explorer Project](../01-foundat
 
 Open the Human Reads demo project with **Help > Demo Projects…**, as [Demo projects](../01-foundations/06-the-lungfish-project.md#demo-projects) explains. It holds both inputs, the `HG002.chr20.10.0-10.5Mb` bundle and run `SRR36291587`, and the SARS-CoV-2 Amplicons demo project holds `SRR36291587` too. To import the data yourself instead, follow the rest of this section.
 
-This chapter uses the hg002-chr20 fixture. Download `HG002.chr20.10.0-10.5Mb_R1.fastq.gz` and `HG002.chr20.10.0-10.5Mb_R2.fastq.gz` from [the hg002-chr20 fixture folder](https://github.com/dhoconno/lungfish-genome-explorer/tree/v2026.9.39/docs/user-manual/fixtures/hg002-chr20), as [Practice data for this manual](../01-foundations/06-the-lungfish-project.md#practice-data-for-this-manual) explains. The two files hold reads from a half-megabase window of chromosome 20 that is low in repeat content. A [paired-end](../../GLOSSARY.md#paired-end) run gives two mates per DNA fragment. Import both files together as one bundle with **File > Import Center…** (Cmd-Shift-I), the **Sequencing Reads** tab, and the **Sequencing Read Files** card, as [Importing Sequencing Reads](01-importing-fastq.md) shows. Your own R1 and R2 files take the same route, and that one bundle is the input of step 1.
+For the HG002 example, use the imported `HG002.chr20.10.0-10.5Mb` bundle under `Imports/` in the Human Reads demo. This bundle is the example for the four operations after the main procedure. If you want to do the import yourself, the demo includes the two original FASTQ files under `Practice Data/hg002-chr20/`. You can also download `HG002.chr20.10.0-10.5Mb_R1.fastq.gz` and `HG002.chr20.10.0-10.5Mb_R2.fastq.gz` from [the hg002-chr20 fixture folder](https://github.com/dhoconno/lungfish-genome-explorer/tree/v2026.9.39/docs/user-manual/fixtures/hg002-chr20), as [Practice data for this manual](../01-foundations/06-the-lungfish-project.md#practice-data-for-this-manual) explains. The two files contain HG002 reads from a 500,001-base region of human chromosome 20. A [paired-end](../../GLOSSARY.md#paired-end) run gives two mates per DNA fragment. Import both files together as one bundle with **File > Import Center…** (Cmd-Shift-I), the **Sequencing Reads** tab, and the **Sequencing Read Files** card, as [Importing Sequencing Reads](01-importing-fastq.md) shows. Your own R1 and R2 files take the same route, and that one bundle is the input of step 1.
 
 Human read removal uses run SRR36291587, the SARS-CoV-2 amplicon run from a clinical swab that [Downloading Reads from the SRA](02-downloading-from-sra.md) fetches, where the patient's own DNA is the background rather than the subject.
 
@@ -200,7 +202,7 @@ A tandem repeat, the target of this filter, is a short unit repeated back to bac
 
 **Optical Distance.** Sets how many pixels apart two clusters may sit and still count as one optical duplicate, and it appears only under Custom while Optical Duplicates is on. The default is 40 pixels, the distance the Optical HiSeq preset sets, and the Optical NovaSeq preset sets 12000 pixels. The **Dedup** tab of the drawer below the FASTQ viewport, opened with **View > Show Drawer**, shows a note for the preset chosen there. The Optical HiSeq note names patterned flow cells on the HiSeq 3000, 4000 and X, and the Optical NovaSeq note names the NextSeq and NovaSeq. Use the preset whose note names your instrument, or type a distance in pixels. On the command line this is `--dupedist`.
 
-A [flow cell](../../GLOSSARY.md#flow-cell) is the glass slide the sequencing happens on. An Illumina instrument photographs it, so every cluster of copied DNA has a position in an image measured in pixels. A patterned flow cell grows its clusters in a fixed grid of etched wells. LGE records the platform, such as Illumina, and does not choose a preset from the instrument. The instrument model is in your sequencing provider's run report or on the archive's page for the run, and an Illumina read name usually starts with the instrument's own identifier, as [How LGE decides the platform](01-importing-fastq.md#how-lge-decides-the-platform) and [Downloading Reads from the SRA](02-downloading-from-sra.md#why-you-would-do-this) show. Exact PCR, Near Duplicate 1, and Near Duplicate 2 set Substitutions to 0, 1, and 2 with Optical Duplicates off, and the two Optical presets set Substitutions to 0 with Optical Duplicates on.
+A [flow cell](../../GLOSSARY.md#flow-cell) is the glass slide the sequencing happens on. An Illumina instrument photographs it, so every cluster of copied DNA has a position in an image measured in pixels. A patterned flow cell grows its clusters in a fixed grid of etched wells. LGE records the platform, such as Illumina, and does not choose a preset from the instrument. The instrument model is in your sequencing provider's run report or on the archive's page for the run, and an Illumina read name usually starts with the instrument's own identifier, as [How LGE infers the sequencing platform](01-importing-fastq.md#how-lge-decides-the-platform) and [Downloading Reads from the SRA](02-downloading-from-sra.md#why-you-would-do-this) show. Exact PCR, Near Duplicate 1, and Near Duplicate 2 set Substitutions to 0, 1, and 2 with Optical Duplicates off, and the two Optical presets set Substitutions to 0 with Optical Duplicates on.
 
 ### Output Strategy
 
@@ -210,9 +212,9 @@ The control sits in the **Output** section at the foot of the pane. Four of the 
 
 ## Reading the results
 
-Every count here is reads, each mate of a pair counted as one read, so 91,148 reads are 45,574 pairs. Divide by two for pairs. Take each count from the **Reads** card of the bundle's FASTQ viewport, which [Quality Control for Reads](03-quality-control.md#the-reads-and-bases-cards) explains. A run's log, opened with **View Log**, shows what `lungfish-cli` printed, and for four of the five operations that holds no read count from the tool. Deacon's own line is kept in the bundle's provenance record, under **stderr** in its step in the Provenance Inspector's **Lineage**. Deacon's line probably counts reads, as the next subsection shows, so take every count from the **Reads** card.
+The human HG002 bundle has 91,148 reads from 45,574 pairs. The **Reads** card counts each mate separately, as [Quality Control for Reads](03-quality-control.md#the-reads-and-bases-cards) shows. The card on each output bundle gives its retained read count. **View Log** shows what `lungfish-cli` printed. For Deacon’s original message, open **Lineage** in the Provenance Inspector and look under **stderr** in the Deacon step.
 
-A step removed its input count less its kept count. Step 1's input is the **Reads** card of the imported bundle, which is also the number after the slash in Deacon's line, and each later step's input is the kept count of the step before.
+To calculate the removed count, subtract the number of reads kept from the step’s input count. The first input count is on the imported bundle’s **Reads** card and after the slash in Deacon’s line. For each later step in the table, use the number of reads the preceding step kept.
 
 | Step | New bundle's name ends | Input reads | Kept reads | Removed reads |
 |---|---|---|---|---|
@@ -226,13 +228,13 @@ A name keeps the earlier suffixes, so the step 2 bundle ends `-humanReadScrub-de
 
 ### Human read removal
 
-Deacon reports what it kept, never what it dropped. Its log line starts with `Retained`, followed by the kept count over the input count and the kept share as a percentage.
+Deacon’s line starts with `Retained`. It gives the number kept, a slash, the input count, and then the percentage kept.
 
 On the SRR36291587 reads Deacon printed `Retained 170334/170398 sequences (99.962%)`. It kept 170,334 of the 170,398 reads and called 64 reads, 32 pairs, human. Deacon, not LGE, writes this line, and its word sequences probably means reads, one per mate. A recorded paired run gives 463,293,153 bases over 3,108,476 sequences, about 149 bases each, the length of one mate and half the length of a pair. A [shotgun](../../GLOSSARY.md#shotgun) library is made from DNA broken at random, so reads land anywhere on the genome. SRR36291587 is an [amplicon](../../GLOSSARY.md#amplicon) run, as [Amplicons and Shotgun Sequencing](../01-foundations/03-amplicon-vs-shotgun.md#amplicon-sequencing) explains, so it reads almost only the virus, and that is why the human share is small. A shotgun library from the same swab often comes back anywhere from half to nearly all human. An RNA library from a swab has no figure here, so run Remove Human Reads once and read the result.
 
-Run on the HG002 bundle instead, Deacon printed `Retained 6/91148 sequences (0.007%)`. The printed 0.007 percent is what was kept, so 91,142 of the 91,148 reads, or 99.99 percent, were called human, on reads that are human. One operation on two samples spans almost the whole range, so a removal rate means something only once you know the sample.
+For the human HG002 bundle, Deacon printed `Retained 6/91148 sequences (0.007%)`. It kept 6 of the 91,148 reads. Subtract 6 from 91,148 to get 91,142 reads removed, or 99.99 percent of the input. One operation on two samples spans almost the whole range, so a removal rate means something only once you know the sample.
 
-### The other four operations
+### Read counts in the HG002 example {#the-other-four-operations_1}
 
 The table below runs each operation on its own on the HG002 bundle, 91,148 reads in 45,574 pairs. It is human DNA, so its ribosomal and duplicate rows do not carry over to RNA. On a paired bundle every operation keeps or removes both mates together, so each count is even.
 
@@ -250,9 +252,9 @@ The third row is there on purpose. Supplying the chromosome 20 reference as the 
 
 The last row is for PCR-free human DNA only. The HG002 library was built without PCR, and on this slice no pair repeats another base for base, so Exact PCR removes nothing, and a rate of one or two percent would still be normal for such a library. A rate many times higher usually means the library was amplified from too little starting material. Removing duplicates cannot fix that, so prepare the library again from more input. For RNA reads no normal rate is given here, because a highly expressed gene produces identical reads that are real.
 
-### Provenance
+### Reading the provenance record {#provenance}
 
-A ribosomal run's sidecar and log name Deacon's thresholds differently, and nothing is wrong when they do. The sidecar is the bundle's hidden `.lungfish-provenance.json` file, which **View > Provenance Inspector** (Cmd-Opt-V) shows. It records `absoluteThreshold` 1 and `relativeThreshold` 0, which are LGE's names, while Deacon's own log line prints the same settings as `abs_threshold` and `rel_threshold`.
+Open **View > Provenance Inspector** (Cmd-Opt-V) to read the bundle’s provenance record. LGE stores it in the hidden `.lungfish-provenance.json` file. The ribosomal run records `absoluteThreshold` 1 and `relativeThreshold` 0. Deacon’s log calls those same settings `abs_threshold` and `rel_threshold`.
 
 ## What good looks like
 
@@ -264,7 +266,7 @@ Check that the reference fits the sample. A ribosomal index applied to a DNA lib
 
 Check that you want the operation at all. In an amplicon run every fragment starts at the same designed position, so identical reads are the expected product rather than PCR artifacts, and removing them discards real depth. Remove duplicates from shotgun DNA libraries, by marking them after mapping when the reads will be mapped, and leave amplicon and RNA runs alone unless you only want a smaller file.
 
-LGE records every run in the new bundle's [provenance](../../GLOSSARY.md#provenance), as [Provenance and Reproducibility](../01-foundations/08-provenance-and-reproducibility.md#reading-the-results) shows, including the thresholds Deacon used.
+The new bundle’s [provenance](../../GLOSSARY.md#provenance) records the run, including the thresholds Deacon used. [Provenance and Reproducibility](../01-foundations/08-provenance-and-reproducibility.md#reading-the-results) shows where to find the record.
 
 ## On the command line
 
@@ -301,4 +303,4 @@ Each command reads the pairing the bundle records, so a paired bundle's file kee
 
 Most samples need one or two of these operations, not all five. Where several apply, use the order in [Running all five](#the-other-four-operations), with host reads first and duplicates last if the library suits them, as [Choosing a tool](#choosing-a-tool) describes.
 
-Continue to [Subsetting and Extraction](06-subsetting-and-extraction.md) to take a smaller set of reads out of a bundle, the optional last step in [the order of read preparation](01-importing-fastq.md#the-order-of-read-preparation). When your reads are clean, [Mapping Reads to a Reference](../04-alignments/01-mapping-reads-to-a-reference.md) is where they go next.
+Continue to [Subsetting and Extracting Reads](06-subsetting-and-extraction.md) to take a smaller set of reads out of a bundle, the optional last step in [the order of read preparation](01-importing-fastq.md#the-order-of-read-preparation). When your reads are clean, [Mapping Reads to a Reference](../04-alignments/01-mapping-reads-to-a-reference.md) is where they go next.

@@ -14,7 +14,7 @@ entry_points:
 shots: []
 illustrations:
   - id: freyja-demixing
-    brief: "Three panels side by side, each a row of five lineage-defining genome positions drawn as ticks along a SARS-CoV-2 genome bar. Panel one, a pure sample of lineage A, shows A's three defining positions each with a bar at 100 percent allele frequency and B's two defining positions at 0. Panel two, a pure sample of lineage B, shows the reverse. Panel three, a blend, shows A's positions at 60 percent and B's at 35 percent, with a small leftover labelled 'unexplained'. An arrow from panel three points to the demix answer, 'A 0.60, B 0.35', written the way Freyja's lineages and abundances lines read. Lineage names are placeholders, A and B. Deep Ink ticks and labels, Creamsicle bars for A, Peach bars for B, Cream background."
+    brief: "Three panels side by side, each a row of five lineage-defining genome positions drawn as ticks along a SARS-CoV-2 genome bar. Panel one, a pure sample of lineage A, shows A's three defining positions each with a bar at 100 percent allele frequency and B's two defining positions at 0. Panel two, a pure sample of lineage B, shows the reverse. Panel three, a blend, shows A's positions at 60 percent and B's at 35 percent, with a small leftover labelled 'unexplained'. An arrow from panel three points to the demix answer, 'A 0.60, B 0.35', written the way Freyja's lineages and abundances lines read. Lineage names are placeholders, A and B. Deep Ink ticks and labels, Creamsicle bars for A, Peach bars for B, white background."
 glossary_refs: [allele-frequency, amplicon, bam, checksum, consensus-sequence, demixing, depth, freyja, lineage, lineage-barcode, mapping, plugin-pack, primer-scheme, provenance, provenance-sidecar, reference-bundle, residual, shotgun, sublineage, wastewater-surveillance, relative-abundance]
 features_refs: []
 fixtures_refs: [sarscov2-srr36291587]
@@ -24,7 +24,7 @@ lead_approved: false
 
 ## What it is
 
-[Freyja](../../GLOSSARY.md#freyja) estimates which lineages of SARS-CoV-2 are mixed together in one sample and what share of the virus each one accounts for. It has no dialog and no menu item in Lungfish Genome Explorer (LGE), so everything in this chapter runs from the command line. The read classifiers earlier in this part answer "what organisms are in this sample?" Freyja starts after that question is settled. It assumes the sample holds SARS-CoV-2 and asks which named lineages of it are present.
+[Freyja](../../GLOSSARY.md#freyja) estimates which lineages of SARS-CoV-2 are mixed together in one sample and what share of the virus each one accounts for. The standalone Freyja workflow in this chapter runs from the Lungfish Genome Explorer (LGE) command line. The read classifiers earlier in this part answer "what organisms are in this sample?" Freyja starts after that question is settled. It assumes the sample holds SARS-CoV-2 and asks which named lineages of it are present.
 
 A [lineage](../../GLOSSARY.md#lineage) is a named subgroup inside one virus species, defined by the set of mutations its members carry. BQ.1 and BA.5.3.2 are both SARS-CoV-2, and both descend from Omicron, so a read classifier calls every read from either one "SARS-CoV-2" and stops there. The difference between them lies at a few dozen positions out of nearly thirty thousand. Lineage names are hierarchical, so BQ.1.9 is a [sublineage](../../GLOSSARY.md#sublineage) of BQ.1, carrying everything BQ.1 carries plus a few more changes.
 
@@ -151,17 +151,17 @@ Freyja demix has no dialog, so its settings are command-line flags, the words be
 
 ## Reading the results
 
-A finished run leaves three files in the output directory.
+A completed run writes three files to the output folder.
 
-| File | What it holds |
+| File | Contents |
 |---|---|
-| `freyja-demix.tsv` | The lineage mixture Freyja found, plus two quality figures |
-| `freyja-command-plan.json` | The composed command, the options, the pinned Freyja version, and a checksum of each input table |
-| `.lungfish-provenance.json` | The LGE provenance record for the run |
+| `freyja-demix.tsv` | The lineage mixture report and two quality metrics |
+| `freyja-command-plan.json` | The command and options, the pinned Freyja version, and a checksum for each input table |
+| `.lungfish-provenance.json` | The run’s LGE provenance record |
 
-The provenance file's name begins with a dot, which macOS treats as hidden, so press Cmd-Shift-Period in a Finder window to see it.
+The leading dot makes the provenance file hidden in Finder. Press Cmd-Shift-Period in a Finder window to show hidden files.
 
-### The demix result
+### Demix report fields {#the-demix-result}
 
 The result file is not a table with one row per lineage. Its first line is unlabelled and repeats the path of the variants table. The four lines after it each start with a label. The lineage names and their abundances sit on two separate lines that you read in parallel, first name with first number. Here is the SRR36291587 result, with the path shortened and the two long lines cut after their first five entries.
 
@@ -200,7 +200,7 @@ SRR36291587 has now passed through three tools in this manual, and their answers
 
 The three answers are different kinds of claim. EsViritu names the closest genome it happens to hold, and BQ.1.23 is a sibling of BQ.1.9 within BQ.1, so it agrees at the level of BQ.1 and says nothing finer. Freyja names the mixture that best explains the mutation frequencies against its barcode file, and here the mixture is almost entirely one lineage. Viral Recon builds one consensus genome and names it, which is the right output when the sample is one infection. Pangolin and Nextclade each make one call on that consensus, and both stop at BQ.1, the parent of Freyja's BQ.1.9, so all three tools agree on BQ.1 and only Freyja, reading the mixture of mutation frequencies, names a finer branch. Where the tools disagree on a finer name, trust the one whose method reads the sample's own mutations, and check its barcode or database date.
 
-### The run record
+### Run provenance {#the-run-record}
 
 LGE writes a [provenance](../../GLOSSARY.md#provenance) record beside every result, and [Provenance and Reproducibility](../01-foundations/08-provenance-and-reproducibility.md#reading-the-results) shows how to read it. For Freyja, the command plan adds the composed Freyja command, the pack id `wastewater-surveillance`, the pinned version `2.0.3`, a [checksum](../../GLOSSARY.md#checksum) of each input table, and the folder Freyja ran from. The [provenance sidecar](../../GLOSSARY.md#provenance-sidecar) adds the `lungfish-cli` command you typed, the start and end times, and whether the run executed.
 

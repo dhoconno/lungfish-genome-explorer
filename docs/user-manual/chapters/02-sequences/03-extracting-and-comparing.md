@@ -39,47 +39,45 @@ lead_approved: false
 
 ## What it is
 
-Extraction copies a stretch of a sequence you already have and writes the copy somewhere new. Lungfish Genome Explorer (LGE) calls the copy an [extraction](../../GLOSSARY.md#extraction). The [reference bundle](../../GLOSSARY.md#reference-bundle) you cut from, meaning the imported record with its sequence and annotations, never changes. A [bundle](../../GLOSSARY.md#bundle) is a folder LGE treats as one item, as [What bundle means](../01-foundations/06-the-lungfish-project.md#what-bundle-means) explains.
+An [extraction](../../GLOSSARY.md#extraction) copies part of a sequence. Lungfish Genome Explorer (LGE) takes the bases from a [reference bundle](../../GLOSSARY.md#reference-bundle), where it stores the sequence and any annotations. A [bundle](../../GLOSSARY.md#bundle) is a folder LGE treats as one item, as [What bundle means](../01-foundations/06-the-lungfish-project.md#what-bundle-means) explains.
 
-Two routes run in the window, and they differ in what sets the ends of the cut. The first takes whatever the [sequence viewport](../../GLOSSARY.md#sequence-viewport), the main panel that draws the bases, is showing, so you frame a region on screen and then extract it. The second takes one annotated feature, a labeled stretch such as a gene, so a right-click on the gene's block cuts that gene from its recorded start to its recorded end. A third route, a typed command you can skip, cuts every feature of one type, such as every gene or exon, in a single step. The result can be a new bundle, a [FASTA](../../GLOSSARY.md#fasta) file, which is plain text holding a `>` header line and then the bases, or FASTA text on the clipboard.
+You can extract the region on screen in the [sequence viewport](../../GLOSSARY.md#sequence-viewport), the panel that shows the bases. You can also extract a feature, such as a gene, using the coordinates in its annotation. On the command line, you can extract all features of a chosen type, such as genes or exons, from one annotation track. Depending on how you extract the sequence, you can create a new bundle, write a [FASTA](../../GLOSSARY.md#fasta) file, or copy FASTA text to the clipboard. In FASTA, the line starting with `>` names the sequence, and the lines below give its bases.
 
-Find ORFs copies nothing out. It scans a sequence for [open reading frames](../../GLOSSARY.md#open-reading-frame), stretches that run from a start [codon](../../GLOSSARY.md#codon), three bases that specify one amino acid, to a stop codon with no stop in between. It records each one as a feature on a new [annotation track](../../GLOSSARY.md#annotation-track), one named layer of features drawn with the bases.
+**Find ORFs** scans for [open reading frames](../../GLOSSARY.md#open-reading-frame). By default, LGE looks for a start [codon](../../GLOSSARY.md#codon) and reads to the first stop codon in the same frame. A codon is a group of three bases that specifies an amino acid or signals a stop. The reading frame tells you where to start grouping those bases in threes. LGE marks the candidates on a new [annotation track](../../GLOSSARY.md#annotation-track) beside the existing features.
 
-Two more tools work on whole bundles. Export Sequences writes every sequence of a bundle to a FASTA or [GenBank](../../GLOSSARY.md#genbank) file for another program, and Merge Into New Bundle joins two or more reference bundles into one.
-
-In practice, right-click a feature when your piece already has a block drawn for it, frame the region on screen when it does not, and export or merge when the whole bundle is the piece you need.
+**Export Sequences** writes a bundle’s sequences to FASTA or [GenBank](../../GLOSSARY.md#genbank) for use in another program. **Merge Into New Bundle** copies the records from two or more bundles into one bundle.
 
 ## Why you would do this
 
-The HBB gene record, `NG_000007`, is a stretch of human chromosome 11 that holds the whole beta-globin gene cluster, eight genes across 81,706 bases. [Importing and Viewing a Sequence](01-importing-and-viewing.md) brought it into the project. HBB itself, the gene for the beta chain of adult hemoglobin, spans positions 70545 to 72152 of the record. That is 1,608 bases, about two percent of the file.
+We’ll work with `NG_000007`, the chromosome 11 sequence we opened in [Importing and Viewing a Sequence](01-importing-and-viewing.md). The record spans 81,706 bases and includes the human beta-globin cluster. Its annotations list eight genes. HBB, which encodes the beta chain of adult hemoglobin, spans positions 70545 through 72152. Count both endpoints and you get 1,608 bases, about two percent of the record.
 
-You might want HBB alone as a bundle so you can map reads, which means place each sequencing read on a reference, against one gene rather than the whole cluster. You might want only its coding sequence, the [CDS](../../GLOSSARY.md#cds), which is the part of a gene translated into protein, because it reads straight through as codons, the sickle cell codon `GAG` at 70613-70615 among them, as [Finding the sickle cell codon on paper](../01-foundations/01-what-is-a-genome.md#finding-the-sickle-cell-codon-on-paper) works out. You might send the whole record to a colleague as a GenBank file, or merge it with the five primate mitochondrial genomes so one reference holds both.
+To use HBB as its own mapping reference, extract the region marked by the gene annotation. If you want the sequence that encodes the protein, extract the [CDS](../../GLOSSARY.md#cds), or coding sequence. For HBB, LGE joins the coding parts of three exons in order. It includes `GAG`, the codon affected by the sickle cell variant, at 70613–70615 in the reference. [Finding the sickle cell codon in the HBB record](../01-foundations/01-what-is-a-genome.md#finding-the-sickle-cell-codon-on-paper) shows how we got those coordinates. You can export the entire annotated record as GenBank or collect it with the five primate mitochondrial records in one bundle.
 
-Find ORFs answers a different question. On a sequence nobody has annotated, it shows where protein-coding stretches could be. On this record, whose genes are curated, meaning people checked and recorded each gene's start and end and, for most, its exons, it shows how far a simple scan falls short of that gene model.
+We’ll also compare what **Find ORFs** reports with the curated HBB annotation. The scan looks at the genomic sequence, so it can report candidates that extend into introns. The curated coding sequence marks which parts of the exons the cell uses to make the protein.
 
 ## Before you start
 
-You need a project open, as [The Lungfish Genome Explorer Project](../01-foundations/06-the-lungfish-project.md#procedure) shows. Open the Genes and Sequences demo project with **Help > Demo Projects…**, as [Demo projects](../01-foundations/06-the-lungfish-project.md#demo-projects) explains, and click the `NG_000007.3` bundle under `Reference Sequences` in the [sidebar](../../GLOSSARY.md#sidebar), the project list on the left of the window, so the record is on screen. The merge also uses the project's `primate-mito` bundle, which sits beside `NG_000007.3` under `Reference Sequences`, already imported from the FASTA kept in `Practice Data`.
+Open a project as described in [The Lungfish Genome Explorer Project](../01-foundations/06-the-lungfish-project.md#procedure). To follow along with the practice data, choose **Help > Demo Projects…** and open Genes and Sequences, as [Demo projects](../01-foundations/06-the-lungfish-project.md#demo-projects) shows. In the [sidebar](../../GLOSSARY.md#sidebar), click `NG_000007.3` under **Reference Sequences**. The merge also uses the `primate-mito` bundle beside it. Its source FASTA is in **Practice Data**.
 
-This chapter uses the HBB gene [fixture](../../GLOSSARY.md#fixture), a practice data set. To build the bundle yourself instead, download `NG_000007.3.gb` from the [hbb-gene fixture folder](https://github.com/dhoconno/lungfish-genome-explorer/tree/v2026.9.53/docs/user-manual/fixtures/hbb-gene), as [Practice data for this manual](../01-foundations/06-the-lungfish-project.md#practice-data-for-this-manual) explains, and import it as [Importing and Viewing a Sequence](01-importing-and-viewing.md) describes. Inside the bundle the sequence is named `NG_000007`, without the `.3` version number, which counts revisions of the record.
+To import your own copy of the HBB [fixture](../../GLOSSARY.md#fixture), get `NG_000007.3.gb` from the [hbb-gene fixture folder](https://github.com/dhoconno/lungfish-genome-explorer/tree/v2026.9.53/docs/user-manual/fixtures/hbb-gene), as [Practice data for this manual](../01-foundations/06-the-lungfish-project.md#practice-data-for-this-manual) explains. Then follow [Importing and Viewing a Sequence](01-importing-and-viewing.md). The bundle uses `NG_000007.3` as its name, and the sequence inside it uses `NG_000007`. The `.3` in the bundle name identifies the version of the source sequence.
 
-A new bundle is indexed by [samtools](../../GLOSSARY.md#samtools), which builds an index, a lookup table for jumping to a position. It comes with the [Required Setup pack](../../GLOSSARY.md#required-setup-pack), which **Tools > Plugin Manager…** shows on its **Packs** tab. Nothing else needs installing. Once the demo project is on your Mac, nothing here needs an internet connection, and each step usually finishes within seconds.
+LGE uses [samtools](../../GLOSSARY.md#samtools) to index the sequence in a new bundle so it can jump directly to a position. Samtools comes with the [Required Setup pack](../../GLOSSARY.md#required-setup-pack). To check the pack, open **Tools > Plugin Manager…** and choose **Packs**. That’s the only pack you need. Once the pack and demo project are on your Mac, you can work offline. With these practice files, most steps take a few seconds.
 
 ## Procedure
 
 ### Extract the region the viewport is showing
 
-HBB has its own block, which the next procedure cuts exactly, so here its span is only practice.
+First, extract HBB by entering the gene’s coordinates in the viewport. The next procedure extracts the same gene from its annotation.
 
-1. In the ruler, the numbered strip across the top of the viewport, click the location box in its top bar, just left of the zoom buttons at the right end. Press Cmd-A to select what it holds, type `70545-72152` over it, and press Return. On a bundle holding one sequence you can leave the sequence name off, and **Sequence > Go to Location…** (Cmd-L) accepts the same text.
+1. In the ruler, the numbered strip across the top of the viewport, click the location box in its top bar, just left of the zoom buttons at the right end. Press Cmd-A to select the text, enter `70545-72152`, and press Return. On a bundle holding one sequence you can leave the sequence name off, and **Sequence > Go to Location…** (Cmd-L) accepts the same text.
 
-2. The location box now reads `NG_000007:70,545-72,152`, and the sheet in the next step repeats the range in its Source group as `NG_000007:70545-72152`. The cut is the view as it stands when you choose the menu item, not a mouse selection. A typed range is cut exactly, but moving the view changes the cut. A click on the HBB gene row of the [table drawer](../../GLOSSARY.md#table-drawer), the panel that lists the features, adds 1,000 bases on each side, and **Zoom to Annotation** adds about 80. If the numbers differ, type the range again.
+2. Check that the location box reads `NG_000007:70,545-72,152`. The sheet in the next step shows the same range without commas under **Source**, `NG_000007:70545-72152`. The cut is the view as it stands when you choose the menu item, not a mouse selection. A typed range is cut exactly, but moving the view changes the cut. Clicking the HBB gene row in the [table drawer](../../GLOSSARY.md#table-drawer) adds 1,000 bases on either side. **Zoom to Annotation** adds about 80 bases on either side. If you use either of those controls, enter the HBB range again before extracting it.
 
 3. Choose **Sequence > Extract Visible Region…** (Cmd-Shift-E). A sheet titled Extract Sequence opens with a scissors icon and a Source group naming the region.
 
     <!-- SHOT: extract-region-dialog -->
 
-4. Click **New Bundle** in the Action picker at the top of the sheet, type `HBB-gene` into the **Bundle Name** field that appears, and click **Extract**.
+4. Choose **New Bundle** under **Action**, enter `HBB-gene` under **Bundle Name**, and click **Extract**.
 
 5. Watch the run in the [Operations Panel](../01-foundations/06-the-lungfish-project.md#the-operations-panel), which opens with **Operations > Show Operations Panel** (Cmd-Shift-P). Its row reads Extracting followed by the region's name, and its **Log** button shows under **Command** the typed command that LGE runs for you, `lungfish-cli extract sequence --bundle`. Cancel on the row stops the run before the bundle appears.
 
@@ -87,13 +85,13 @@ The new bundle appears in the project's `Extractions/` folder in the sidebar. If
 
 ### Extract one annotated feature
 
-This route skips the framing, and it opens a different, simpler sheet. Choose **Sequence > Go to Gene…** (Cmd-Opt-G), type `HBB`, and click **Go**. Then click blocks in the annotation lane, the band of feature blocks drawn with the bases, until the Inspector's Type row reads Gene, and right-click that block. On a trackpad with no second button, hold Control and click. Choose **Extract Sequence…**, and a sheet also titled Extract Sequence opens. Its header reads 1 selected, which counts the FASTA records it will write rather than bases. Choose **Save as Bundle** under Destination, leave the Name field holding `HBB`, and click **Create Bundle** at the bottom right.
+Choose **Sequence > Go to Gene…** (Cmd-Opt-G), enter `HBB`, and click **Go**. Click the HBB feature below the bases and check for **Gene** in the Inspector’s **Type** row. If you selected a different type of feature, click the gene block. Right-click that block. On a trackpad with no second button, hold Control and click. Choose **Extract Sequence…**, and a sheet also titled Extract Sequence opens. The heading reads “1 selected” because the sheet will write one FASTA record for HBB. Under **Destination**, choose **Save as Bundle**. Leave **Name** as `HBB` and click **Create Bundle**.
 
 <!-- SHOT: hbb-annotation-context-menu -->
 
 Save as Bundle on this route imports the extracted FASTA the way any FASTA is imported, so the new bundle lands in the project's `Reference Sequences/` folder rather than in `Extractions/`, and its Operations Panel row reads Reference Import. A FASTA file holds no features, so this bundle has no annotation track.
 
-The bases come from the feature's recorded coordinates rather than from the screen, and they come out in the feature's own reading direction. A feature on the minus [strand](../../GLOSSARY.md#strand), the DNA chain opposite the one LGE draws, comes out [reverse-complemented](../../GLOSSARY.md#reverse-complement), with each base swapped for its partner and the order flipped. A spliced CDS, mRNA, or transcript comes out with its [exons](../../GLOSSARY.md#exon), the pieces kept in the mature message, joined end to end and its [introns](../../GLOSSARY.md#intron), the pieces spliced out, left behind. Right-clicking the HBB CDS block therefore gives the spliced coding sequence, not the genomic span. Right-clicking an exon block gives that exon alone.
+The bases come from the feature's recorded coordinates rather than from the screen, and they come out in the feature's own reading direction. A feature on the minus [strand](../../GLOSSARY.md#strand), the DNA chain opposite the one LGE draws, comes out [reverse-complemented](../../GLOSSARY.md#reverse-complement), with each base swapped for its partner and the order flipped. A spliced CDS, mRNA, or transcript comes out with its [exons](../../GLOSSARY.md#exon), the pieces kept in the mature message, joined end to end and its [introns](../../GLOSSARY.md#intron), the pieces spliced out, left behind. For the full HBB span, choose the **Gene** block. For the joined coding segments, choose the **CDS** block. You can also choose an exon block to extract that exon alone.
 
 The same menu's **Copy** submenu skips the sheet and puts text straight on the clipboard, as [Right-click actions](01-importing-and-viewing.md#right-click-actions) lists.
 
@@ -105,13 +103,13 @@ The same menu's **Copy** submenu skips the sheet and puts text straight on the c
 
 A [reading frame](../../GLOSSARY.md#reading-frame) is the offset from which triplets are counted. Six exist. Frames +1, +2, and +3 start 0, 1, and 2 bases into the scanned range and read forward, and frames -1, -2, and -3 do the same on the [reverse complement](../../GLOSSARY.md#reverse-complement), the other strand read in its own direction. Human genes almost always start with `ATG`, the codon for methionine, and Settings names the rarer starts the codon tables also accept.
 
-1. Decide what to scan. With no selection, Find ORFs scans the whole sequence. A single stray click in the bases leaves a one-base selection behind, so press Escape to clear it, and look in the Inspector, which shows a Selected Region view while one exists. To scan only the HBB gene, frame `70545-72152` as before and drag across the bases from the left edge of the viewport to the right edge. A drag ends where the pointer does, so the range in step 2 can differ from 70545-72152 by a few bases at the left end and 10 to 25 at the right.
+1. Decide what to scan. With no selection, Find ORFs scans the whole sequence. A single stray click in the bases leaves a one-base selection behind, so press Escape to clear it, and look in the Inspector, which shows a Selected Region view while one exists. To scan the HBB region, enter `70545-72152` in the location box, then drag across the bases from the left edge of the viewport to the right. In the next step, check the range the dialog received. The selected range can differ from 70545 by a few bases at the left end and from 72152 by 10 to 25 bases at the right end.
 
 2. Choose **Sequence > Find ORFs…**. The dialog names the sequence and the range it will scan, counted from 1, so the whole record reads `NG_000007:1-81706`, and its foot holds the **Cancel** and **Run** buttons that [Operation dialogs](../01-foundations/06-the-lungfish-project.md#operation-dialogs) describes.
 
     <!-- SHOT: find-orfs-dialog -->
 
-3. For this example, type 300 over the 100 in the **Minimum ORF length** box, under Translation, and leave the rest as they arrive. If you have run Find ORFs on this bundle before, also give **Track ID**, under Output, a new name, because a repeated ID stops the run.
+3. Under **Translation**, change **Minimum ORF length** from 100 to 300 for this example. Leave the other translation settings at their defaults. If you have run Find ORFs on this bundle before, also give **Track ID**, under Output, a new name, because a repeated ID stops the run.
 
 4. Click **Run**, and watch the Find ORFs row in the Operations Panel.
 
@@ -127,9 +125,9 @@ Export writes a bundle's sequences to an ordinary file, so a program outside LGE
 
     <!-- SHOT: export-sequences-sheet -->
 
-3. Choose GenBank under **Format**, leave **Compression** on None, choose where to save, and click **Save**. The name box changes with your choices, so it now reads `NG_000007.3.gbk`.
+3. Choose **GenBank** under **Format** and leave **Compression** on **None**. The suggested filename is `NG_000007.3.gbk`. Choose where to save it and click **Save**.
 
-4. Watch the export's row in the Operations Panel, which records the `lungfish-cli convert` command it runs. When it finishes, an Export Complete alert says how many sequences it wrote, 1 for this record, and **Show in Finder** shows the file in Finder.
+4. Watch the export's row in the Operations Panel, which records the `lungfish-cli convert` command it runs. The **Export Complete** alert reports one sequence for `NG_000007.3`. Click **Show in Finder** to see the exported file.
 
 With several reference bundles selected, the menu item's label counts them, as in **Export 2 Sequences…**, and LGE asks for a folder and writes one file per bundle there.
 
@@ -137,13 +135,13 @@ With several reference bundles selected, the menu item's label counts them, as i
 
 Merging copies the sequences of two or more reference bundles into one new bundle and leaves the originals as they were. Do it when one later step should see all the sequences at once.
 
-1. Click `NG_000007.3` in the sidebar, then hold Command and click `primate-mito`, so both reference bundles are selected.
+1. In the sidebar, click `NG_000007.3`, then Command-click `primate-mito` to select both reference bundles.
 
 2. Right-click either one and choose **Merge Into New Bundle…**. With the sidebar active, **Selection > Sidebar Item > Merge Into New Bundle…** does the same.
 
-3. An alert titled Merge into New Bundle asks for a name, with a note on what the merge refuses. It arrives holding the first bundle's name followed by merged, such as `NG_000007.3 merged`. Click **Merge**.
+3. In **Merge into New Bundle**, use the suggested name `NG_000007.3 merged` and click **Merge**.
 
-The new bundle appears in the folder that holds both sources, here `Reference Sequences/`. Its row in the Operations Panel records the `lungfish-cli bundle merge` command, and Cancel on the row stops the merge before the bundle appears.
+Both source bundles are under `Reference Sequences/`, so the merged bundle appears there too. Its row in the Operations Panel records the `lungfish-cli bundle merge` command, and Cancel on the row stops the merge before the bundle appears.
 
 ## Settings
 
@@ -153,11 +151,11 @@ The sheet from **Sequence > Extract Visible Region…** holds the controls below
 
 **Action.** Chooses what Extract does with the bases, from a picker reading Copy as FASTA and New Bundle. Copy as FASTA is preselected, because a quick paste is the commonest use. Pick New Bundle when the piece will feed another LGE operation. On the command line, New Bundle is `--bundle` with an `-o` name that ends in `.lungfishref`, and Copy as FASTA is the command's plain FASTA output.
 
-**Bundle Name.** Names the new bundle and appears only when Action is New Bundle. It arrives holding the region's name with the colon replaced by an underscore, such as `NG_000007_70545-72152`. Change it to a name you will recognize later, such as `HBB-gene`.
+**Bundle Name.** Names the new bundle and appears only when Action is New Bundle. The suggested name uses the region’s coordinates with an underscore in place of the colon. For this example, change `NG_000007_70545-72152` to `HBB-gene`.
 
-**5′ Flank.** Adds this many extra bases at the left end of the region, its 5′ side on the plus strand even when Reverse Complement is on, so the extraction carries context the framing left out. The default is 0, because the usual request is the region and nothing more. Raise it when the piece needs its surroundings, for example the promoter just upstream of a plus-strand gene. On the command line this is `--flank-5`.
+**5' Flank.** Adds this many extra bases at the left end of the region, its 5′ side on the plus strand even when Reverse Complement is on, so the extraction carries context the framing left out. The default is 0, because the usual request is the region and nothing more. Raise it when the piece needs its surroundings, for example the promoter just upstream of a plus-strand gene. On the command line this is `--flank-5`.
 
-**3′ Flank.** Adds this many extra bases after the region, on its 3′ side. The default is 0, for the same reason. Raise it together with 5′ Flank when you want equal padding on both ends. On the command line this is `--flank-3`.
+**3' Flank.** Adds this many extra bases after the region, on its 3′ side. The default is 0, for the same reason. Raise it together with 5′ Flank when you want equal padding on both ends. On the command line this is `--flank-3`.
 
 **Reverse Complement.** Writes the extraction as its reverse complement. It starts off, because a framed region has no strand of its own and reads along the plus strand. Turn it on when the gene you framed sits on the minus strand and you want it in its coding direction. On the command line this is `--reverse-complement`.
 
@@ -195,33 +193,35 @@ The sheet from **Sequence > Extract Visible Region…** holds the controls below
 
 ### The Merge into New Bundle alert
 
-**(bundle name).** Names the merged bundle, through the one unlabeled field of the alert. It arrives holding the first selected bundle's name followed by merged, so the new bundle sorts beside its source. Change it to say what the bundle holds, such as `HBB and primate mito`. On the command line this is `--name`.
+**(bundle name).** Names the merged bundle, through the one unlabeled field of the alert. It arrives holding the first selected bundle's name followed by merged, so the new bundle sorts beside its source. For these two references, you could use `HBB and primate mito`. On the command line this is `--name`.
 
 ## Reading the results
 
 ### Counting from one and from zero {#counting-from-one-and-from-zero}
 
-!!! note "The counting rule"
-    Every position LGE shows you, and every position it writes into a name it makes, counts from 1 with both ends included. A few things count from 0 and stop just before the end number, so the end base is left out. They are [BED](../../GLOSSARY.md#bed), a plain-text table of regions, and the [flags](../../GLOSSARY.md#command-line-flag) `--start` and `--end` of `lungfish-cli sequence annotate-orfs` and `lungfish-cli sequence add-annotation`. Add 1 to a BED start before you type it into Go to Location, and subtract 1 from a start before you give it to either command. An end number stays the same both ways.
+The ruler labels the first base 1 on both the human HBB record and a SARS-CoV-2 reference.
 
-The table shows the first three bases of a sequence written each way. [Coordinate](../../GLOSSARY.md#coordinate), [zero-based](../../GLOSSARY.md#zero-based), and [half-open](../../GLOSSARY.md#half-open) in the glossary define the terms.
+!!! note "The counting rule"
+    The viewer counts the first base as 1 and includes both ends of a range. [BED](../../GLOSSARY.md#bed) counts the first base as 0 and excludes the end coordinate. The [flags](../../GLOSSARY.md#command-line-flag) `--start` and `--end` of `lungfish-cli sequence annotate-orfs` and `lungfish-cli sequence add-annotation` use the BED convention. To bring BED coordinates into **Go to Location…**, add 1 to the start and keep the end. To use coordinates from the viewer with either command, subtract 1 from the start and keep the end.
+
+Both rows describe the first three bases. The BED notation `0-3` includes positions 0, 1, and 2. See [Coordinate](../../GLOSSARY.md#coordinate), [zero-based](../../GLOSSARY.md#zero-based), and [half-open](../../GLOSSARY.md#half-open) for the terms.
 
 | Counting habit | Where you meet it | First three bases |
 |---|---|---|
 | From 1, both ends included | The record, the ruler, Go to Location, the table drawer, extraction headers, default bundle names, ORF names, `extract sequence` | `1-3` |
 | From 0, end left out | BED files, the `--start` and `--end` of `sequence annotate-orfs` and `sequence add-annotation` | `0-3` (BED) |
 
-A length is the end minus the start for a count from 0 and one more than that for a count from 1, and [Standard annotation formats](../appendices/file-formats.md#standard-annotation-formats) works a BED row through the conversion.
+The HBB codon at 70613 through 70615 in the viewer starts at 70612 in BED and keeps 70615 as the end. To get the length from BED, subtract the start from the end. In the viewer, add 1 to that difference because both positions count. [Standard annotation formats](../appendices/file-formats.md#standard-annotation-formats) works through another BED row.
 
 ### The FASTA header
 
-Every extraction writes its source coordinates into its own header line, so a loose file can always be traced back to the record it came from. The full header has this shape, where the bracketed tokens between the coordinates and the length appear only when they apply.
+The FASTA header gives the extraction name, the coordinates on the source sequence, and the number of bases in the extracted sequence. A feature extraction can also list its type, strand, and how LGE assembled the bases.
 
 ```text
 >NAME [SEQUENCE:START-END, 1-based] [TYPE] [strand: +] [reverse complement] [exons concatenated] [feature orientation] [LENGTH bp]
 ```
 
-A visible-region extraction carries only the name, the coordinate token, and the length. The HBB gene span gives this header, and the `1-based` label in the brackets names the counting habit.
+For the visible HBB span, the header gives the name, coordinates, and length. The `1-based` label tells you where counting starts. In these headers, both ends are included.
 
 ```text
 >NG_000007:70545-72152 [NG_000007:70545-72152, 1-based] [1608 bp]
@@ -229,9 +229,9 @@ A visible-region extraction carries only the name, the coordinate token, and the
 
 <!-- ILLUSTRATION: extraction-header-anatomy -->
 
-A right-click extraction starts with the feature's name, such as `HBB`, and adds the feature's type, such as `gene` or `CDS`, and its strand. A minus-strand feature adds `[reverse complement]`, a spliced feature adds `[exons concatenated]`, and either one adds `[feature orientation]`, the sign that the bases read in the gene's own direction rather than along the plus strand.
+A right-click extraction can start with a feature name such as `HBB` and give its type, such as `gene` or `CDS`, and its strand. `[reverse complement]` means the bases are written in the opposite orientation to the displayed reference. `[exons concatenated]` means LGE joined the annotated blocks without the intervening sequence. In a spliced CDS these blocks are the coding parts of the exons. `[feature orientation]` means the sequence reads 5′ to 3′ along the feature’s strand.
 
-The coordinate token gives the span actually cut, flanks included, and the name in front keeps the span you asked for. Both count from 1, so either one goes straight back into Go to Location. The length token says how much sequence you got, here 1608, which is 72152 minus 70545 plus 1. The sickle cell codon, 70613 to 70615, cut with the **100** button of each flank field in the sheet, keeps its own name in front and reports the padded span in brackets.
+For a visible-region extraction, the default name gives the requested range. The bracketed coordinates give the span LGE extracted, including any flanking bases. Both use the same counting as **Go to Location…**. The HBB gene span contains 1608 bases because 72152 minus 70545 plus 1 is 1608. With **100** bases on each side of the three-base sickle cell codon, the default name still shows 70613 to 70615. The extracted sequence covers 70513 through 70715, for 203 bases.
 
 ```text
 >NG_000007:70613-70615 [NG_000007:70513-70715, 1-based] [203 bp]
@@ -239,25 +239,27 @@ The coordinate token gives the span actually cut, flanks included, and the name 
 
 ### The new bundle
 
-A bundle extraction is a complete reference bundle rather than a loose FASTA, so it opens, maps, and extracts like any other. A visible-region bundle carries over the source bundle's annotation and variant tracks for the stretch it covers, so the HBB gene block appears in `HBB-gene` as well.
+A visible-region extraction saved as a reference bundle carries across annotations and variants from that span of the source bundle. In `HBB-gene`, look for the HBB gene block below the bases.
 
 ### The ORF track
 
-Each ORF is named for its frame and its span, and it carries its frame, its length in nucleotides and in amino acids, its codon table, its translated protein, and whether it is partial. Scanning exactly 70545 to 72152, which only the command-line block can promise, with **Minimum ORF length** at 300 gives one ORF, named `ORF_+1_70659_71060`. The two numbers in the name count from 1, like the ruler, so the ORF covers bases 70659 to 71060. That is 402 nucleotides, 134 codons counting the stop, and its protein begins `MKLVVRPWAGWYQGYKTGL`. Frame labels count from the start of the scanned range, so a window drag that starts a base or two away usually finds the same ORF with the frame in its name changed to +2 or +3.
+In a complete open reading frame (ORF), the scan finds a start codon and reads in triplets up to a stop codon in the same frame. The track puts the frame and coordinates in the feature name. The details give the nucleotide and amino acid lengths, the codon table, the predicted translation, and whether the ORF is partial.
 
-Compare that with the record's curated CDS, which the GenBank file writes as `join(70595..70686,70817..71039,71890..72018)`. That notation lists one range per exon, counted from 1 with both ends included. Its three pieces add to 444 bases, which is 147 amino acids plus a stop codon.
+The command-line example scans HBB positions 70545 through 72152 and finds one ORF at a minimum length of 300 nucleotides. Its name, `ORF_+1_70659_71060`, gives its frame and source coordinates in the viewer’s convention. The span contains 402 nucleotides, or 134 codons including the stop codon. Its predicted translation starts `MKLVVRPWAGWYQGYKTGL`. The frame is relative to the start of the scan. Moving the start by a base or two can change the frame label for the same genomic span to +2 or +3.
 
-The scan found neither the right start nor the right end, and that is the expected result. An ORF scan reads the DNA straight through and knows nothing about introns. On a spliced human gene it reports whatever long unbroken stretch it can find, and here that stretch starts in the first exon and reads open across the first intron by chance. An ORF track is a set of candidates, not a set of genes. Read it beside a curated track, never instead of one.
+The GenBank record gives the annotated HBB coding sequence as `join(70595..70686,70817..71039,71890..72018)`. Each range includes both endpoints and gives the coding part of one exon. The three intervals contribute 444 bases in all. They contain 147 amino-acid codons and one stop codon.
+
+The predicted ORF starts within the first exon and reads through the first intron before reaching a stop. The annotated CDS joins three coding intervals and skips the introns. A long stretch between start and stop codons gives you a candidate coding sequence. The curated track shows which bases are joined in the HBB transcript.
 
 ### The exported file and the merged bundle
 
-A GenBank export holds the record with its feature table, the list of its features with their types and ranges, and [the file formats appendix](../appendices/file-formats.md) lists what each format keeps.
+A GenBank export includes the feature table, which lists annotations with their types and ranges. See [the file formats appendix](../appendices/file-formats.md) for what each format preserves.
 
-A merged bundle holds the sequences of every source in one reference, here the HBB record and the five mitochondrial genomes, six sequences in all. Each source's annotation tracks come across as separate tracks named for the bundle they came from.
+The merged bundle has six sequences, one from the HBB record and five from the mitochondrial collection. Each imported annotation track keeps its own name based on the bundle it came from.
 
 ### Every feature of one type
 
-The command-line route in [On the command line](#on-the-command-line), which needs Terminal, cuts a whole feature set at once. Run over the imported track for the `gene` type, it writes one bundle holding eight records, each headed with a `source=` token counted from 1 and a `strand=` token.
+The Terminal example in [On the command line](#on-the-command-line) exports all the features of type `gene` from the imported track. It produces a bundle with eight sequences. The `source=` field gives the original coordinates, counted from 1, and the `strand=` field gives the feature’s orientation.
 
 ```text
 >OR51AB1P source=NG_000007:5265-6149 strand=+
@@ -270,19 +272,19 @@ The command-line route in [On the command line](#on-the-command-line), which nee
 >HBB source=NG_000007:70545-72152 strand=+
 ```
 
-The HBB line matches the record's gene span exactly. `OR51AB1P` and `HBBP1` are pseudogenes, gene copies whose changes stop them from making a working protein.
+The HBB header gives the same span as the gene annotation. The record also includes `OR51AB1P` and `HBBP1` as gene features. Both are annotated as pseudogenes, sequences related to protein-coding genes that have lost their protein-coding function.
 
 ## What good looks like
 
-Read the length token in the header, 1608 for the HBB gene span, and confirm it is what you meant to cut. A New Bundle result shows no header, so extract the same range with **Copy as FASTA** and paste it into TextEdit, or read the range in the sheet's Source group before you click **Extract**. A longer cut means the view had moved after you typed, so type the range again, or cut HBB from its gene block, which gives 1608 whatever the view shows.
+The HBB genomic span should give a FASTA header with 1608 bases. Before saving a new bundle, check the **Source** range in the sheet. You can use **Copy as FASTA** and read the header in TextEdit. If the length differs, check the viewport range and the flank fields. An extraction from the HBB gene block uses the annotated span.
 
-Confirm the first bases are the ones you expect, in the pasted text or, for a bundle, after typing `1-21` into the location box. The HBB gene span opens `ACATTTGCTTCTGACACAACT`. The HBB CDS opens `ATG GTG CAT CTG ACT CCT GAG GAG` when split into triplets, and its seventh triplet is the sickle cell codon.
+In the extracted bundle, the first base of the extracted sequence is at position 1. Type `1-21` into the location box or look at the start of the pasted sequence in TextEdit. The HBB genomic span starts `ACATTTGCTTCTGACACAACT`. The spliced HBB coding sequence starts `ATG GTG CAT CTG ACT CCT GAG GAG` when written in triplets. The seventh triplet is the sickle cell codon.
 
-Confirm the extraction's [provenance](../../GLOSSARY.md#provenance) record, which [Provenance and Reproducibility](../01-foundations/08-provenance-and-reproducibility.md#reading-the-results) shows how to read, names the source bundle you meant.
+Check that the extraction’s [provenance](../../GLOSSARY.md#provenance) record names the source bundle you intended. [Provenance and Reproducibility](../01-foundations/08-provenance-and-reproducibility.md#reading-the-results) shows where to look.
 
-For an ORF track, read the range the dialog names before you click Run, then count the new track's rows in the table drawer. The exact HBB span of 1,608 bases gives 11 ORFs at the default minimum of 100, so a count well above that usually means the minimum is set too low. A scan that returns none on a span you know is coding usually has the wrong codon table, the wrong frames, or a one-base selection left over from a stray click.
+For the human ORF example, check the span in the dialog and count the ORF rows in the drawer. With the default minimum of 100 nucleotides, the 1,608-base HBB span gives 11 ORFs. If the count differs, compare the range and settings with the example. A single click can leave a one-base selection while the viewport still shows the full span.
 
-For an export, the Export Complete alert's count of sequences should match the bundle, 1 for the HBB record. An input that holds no sequence stops with a Could not export the sequences alert that says No sequences found in and names the file or the selected files. For a merge, the alert's note says what it refuses. A bundle with a variant, signal, or alignment track, meaning called variants, a number at each position, or aligned reads, is refused rather than partly merged, and so are two bundles that share a sequence name.
+Check the sequence count in **Export Complete**. For the HBB record it should be 1. If the input is empty, the **Could not export the sequences** alert identifies the source. If a merge stops, read the alert. LGE rejects a merge if a source contains a variant, signal, or alignment track, or if two sources use the same sequence name.
 
 ## On the command line
 

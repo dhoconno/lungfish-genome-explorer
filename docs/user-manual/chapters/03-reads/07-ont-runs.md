@@ -34,23 +34,27 @@ lead_approved: false
 
 ## What it is
 
-An Oxford Nanopore sequencing run arrives as a folder tree, not as one file. This chapter covers three jobs in Lungfish Genome Explorer (LGE). You bring a run folder into a project as one read [bundle](../../GLOSSARY.md#bundle) per barcode, where a bundle is a folder that LGE treats as one item. You set the read type of a nanopore bundle that an older version of LGE imported. And you split a Fluidigm amplicon library into its samples.
+An Oxford Nanopore run can include several folders of reads and files that describe the run. This chapter covers three jobs in Lungfish Genome Explorer (LGE). You bring a run folder into a project as one read [bundle](../../GLOSSARY.md#bundle) per barcode, where a bundle is a folder that LGE treats as one item. You set the read type of a nanopore bundle that an older version of LGE imported. And you split a Fluidigm amplicon library into its samples.
 
-A nanopore is a protein hole in a membrane. One DNA strand threads through it, and each base changes an electrical current by its own amount. The program that runs the sequencer, [MinKNOW](../../GLOSSARY.md#minknow), turns that current into bases as the run goes, using a [basecaller](../../GLOSSARY.md#basecaller), and writes the reads as [FASTQ](../../GLOSSARY.md#fastq), the plain-text read format that [Importing Sequencing Reads](01-importing-fastq.md) introduces.
+A nanopore is a channel formed by a protein in a membrane. As a DNA strand passes through the pore, different combinations of bases change the electrical current. [MinKNOW](../../GLOSSARY.md#minknow) is the program that runs the sequencer. It uses a [basecaller](../../GLOSSARY.md#basecaller) to interpret the signal and can write reads during the run as [FASTQ](../../GLOSSARY.md#fastq), the plain-text format introduced in [Importing Sequencing Reads](01-importing-fastq.md).
+
+A base call is the software’s estimate of which base the instrument read. A FASTQ records those calls as letters and gives a quality score for each one. The raw signal is the electrical measurement the software uses to make those calls.
 
 MinKNOW writes reads that pass its quality threshold into a folder named `fastq_pass`, and the rest into `fastq_fail`, which LGE does not import. It writes a numbered series of chunk files as the run proceeds, so one sample can be spread across dozens of files. If the library was barcoded, MinKNOW also sorts the reads. A [barcode](../../GLOSSARY.md#barcode) is a short synthetic sequence attached to each sample's DNA during [library preparation](../../GLOSSARY.md#library-prep), the bench work that readies DNA for the instrument, so that several samples can share one [flow cell](../../GLOSSARY.md#flow-cell), the chip that holds the sample in the sequencer. MinKNOW puts each barcode's reads in a subfolder named `barcode01`, `barcode02`, and so on, and reads with no readable barcode in a folder named [`unclassified`](../../GLOSSARY.md#unclassified-reads).
 
-The ONT Run Folder importer collapses that tree. It finds the subfolders whose names begin with `barcode`, gathers every chunk file under each one into one read bundle, and gives you one sidebar row per barcode. It walks past everything else, including the POD5 or FAST5 files of raw electrical signal, so basecalling again stays in Oxford Nanopore's own tools. Point the importer at the run folder, and let its barcode folders become your samples.
+The ONT Run Folder importer collapses that tree. It finds the subfolders whose names begin with `barcode`, gathers every chunk file under each one into one read bundle, and gives you one sidebar row per barcode. It walks past everything else, including the <a href="https://software-docs.nanoporetech.com/pod5/latest/specification/#overview" target="_blank" rel="noopener noreferrer">POD5</a> or FAST5 files of raw electrical signal, so basecalling again stays in Oxford Nanopore's own tools. Point the importer at the run folder, and let its barcode folders become your samples.
 
 ## Why you would do this
 
-A nanopore [read](../../GLOSSARY.md#read) is as long as the DNA molecule that went through the pore, from a few hundred bases to tens of thousands. A read that long can cover a whole gene or a whole small genome in one piece, which is why nanopore suits genome assembly and questions about whether two distant variants sat on one molecule. A molecule can enter the pore from either end, so about half the reads in a bundle carry the [reverse complement](../../GLOSSARY.md#reverse-complement), the same sequence read from the other strand.
+A nanopore [read](../../GLOSSARY.md#read) can run from a few hundred bases to tens of thousands. A long read can cover a whole gene or a small genome in one piece, which is useful for assembly or for seeing whether two distant variants occur on one molecule. Reads can come from either DNA strand. Writing the opposite strand in its own direction gives the [reverse complement](../../GLOSSARY.md#reverse-complement).
 
-The trade is per-base accuracy. A [Phred score](../../GLOSSARY.md#phred-score) is written Q and a number, and a higher number means a lower chance of a wrong base. Q10 is one wrong base in 10, Q15 about one in 32, Q20 one in 100, and Q30 one in 1,000, as [Phred quality scores](../01-foundations/02-sequencing-reads.md#phred-quality-scores) defines. The HG002 mitochondrial nanopore reads that later chapters use average Q7.9, about one wrong base in six, which is typical of the older basecalling they came from. So you trust the stack of reads over a position rather than one read, because the errors fall in different places on different reads.
+Read length and base quality measure different things. A higher [Phred score](../../GLOSSARY.md#phred-score) means a lower estimated chance of a wrong base. The estimated chances are one in 10 at Q10, about one in 32 at Q15, one in 100 at Q20, and one in 1,000 at Q30, as [Phred quality scores](../01-foundations/02-sequencing-reads.md#phred-quality-scores) explains. The HG002 mitochondrial nanopore reads used later in the manual come from an older run. Their estimated error probabilities average to about one in six, equivalent to Q7.9. Agreement across several reads gives more evidence about a base than one read alone.
 
 Mapping and assembly read a bundle's recorded read type to choose their settings, so the record matters as much as the reads. A run-folder import writes it. A bundle that an older version of LGE imported may lack it, and then its reads may not be treated as nanopore reads at all.
 
-This chapter's run is real and barcoded. It comes from ENA study PRJEB62796, in which a research group sequenced human NRG1 gene transcripts from three kinds of cells. Six samples were pooled on one flow cell of a GridION, a benchtop nanopore sequencer, with the Native Barcoding Kit 96 V14, which tags each sample's DNA with its own 24-base barcode, NB85, NB86, NB87, NB89, NB90, or NB91. The fixture keeps 1,000 reads per sample. The reads are [amplicons](../../GLOSSARY.md#amplicon), stretches of DNA copied many times by PCR, so each sample's reads cluster at a few lengths. In three samples the kept reads average 1,189 to 1,735 bases, and in the other three 605 to 606 bases.
+The Inspector shows the bundle’s sample name and its read type when one is recorded. These labels serve the same purpose in an existing human bundle and a separate, already-open SARS-CoV-2 bundle.
+
+We’ll use a barcoded practice run from ENA study PRJEB62796. The reads come from transcripts of the human NRG1 gene from three cell types. Six samples were pooled on one flow cell of a GridION, a benchtop nanopore sequencer, with the Native Barcoding Kit 96 V14, which tags each sample's DNA with its own 24-base barcode, NB85, NB86, NB87, NB89, NB90, or NB91. The fixture keeps 1,000 reads per sample. The reads are [amplicons](../../GLOSSARY.md#amplicon), stretches of DNA copied many times by PCR, so each sample's reads cluster at a few lengths. In three samples the kept reads average 1,189 to 1,735 bases, and in the other three 605 to 606 bases.
 
 The run folder is already split into `barcode85` to `barcode91` folders, the way MinKNOW writes a run whose kit it recognized. Some libraries carry a second barcode inside the reads, behind the one MinKNOW read, so that one barcode folder holds many samples. A Fluidigm Access Array library is one of them, and ONT Fluidigm Sample Split sorts its reads into those samples.
 
@@ -79,7 +83,7 @@ The NRG1 run uses the first route, because MinKNOW already wrote its barcode fol
 
 You need a project open, as [The Lungfish Genome Explorer Project](../01-foundations/06-the-lungfish-project.md#procedure) shows.
 
-Open the Long Reads and Assembly demo project with **Help > Demo Projects…**, as [Demo projects](../01-foundations/06-the-lungfish-project.md#demo-projects) explains. Its `Practice Data/nrg1-ont-barcoded/ont-run` folder is the NRG1 run folder, with `fastq_pass/barcode85` to `barcode91` and an `unclassified` folder, and 1,000 reads per barcode in two chunk files each.
+Open the Long Reads and Assembly demo project with **Help > Demo Projects…**, as [Demo projects](../01-foundations/06-the-lungfish-project.md#demo-projects) explains. The demo includes the original NRG1 run folder at `Practice Data/nrg1-ont-barcoded/ont-run`. Use that folder for the import exercise below. It has six barcode folders spanning `fastq_pass/barcode85` through `barcode91`, plus an `unclassified` folder. Each barcode folder contains 1,000 reads in two chunk files.
 
 This chapter uses the nrg1-ont-barcoded fixture, whose source and citation are in [the nrg1-ont-barcoded fixture folder](https://github.com/dhoconno/lungfish-genome-explorer/tree/v2026.9.53/docs/user-manual/fixtures/nrg1-ont-barcoded). To download the run folder instead, keep its nested folders and leave the files compressed, as [Practice data for this manual](../01-foundations/06-the-lungfish-project.md#practice-data-for-this-manual) explains, because the importer takes each barcode's name from its folder. Do not double-click the `.gz` files, since the Mac would unpack each one. A chunk file looks like `ont-run/fastq_pass/barcode85/nrg1_pass_barcode85_0.fastq.gz`.
 
@@ -100,17 +104,17 @@ The [Required Setup pack](../../GLOSSARY.md#required-setup-pack) includes the to
 
 ## Procedure
 
-### Import the run folder
+### Import the NRG1 run folder {#import-the-run-folder}
 
-This procedure imports the NRG1 run folder as one bundle per barcode folder.
+The NRG1 example creates one bundle for each barcode folder.
 
-1. Open the [Import Center](../../GLOSSARY.md#import-center), the window that brings files into the project, with **File > Import Center…** (Cmd-Shift-I), as [The Import Center](../01-foundations/06-the-lungfish-project.md#the-import-center) describes.
+1. Choose **File > Import Center…** (Cmd-Shift-I) to open the [Import Center](../../GLOSSARY.md#import-center). [The Import Center](../01-foundations/06-the-lungfish-project.md#the-import-center) describes the window.
 
 2. Click the **Sequencing Reads** tab, then **Import…** on the **ONT Run Folder** card. The file chooser that opens accepts folders only.
 
 3. Click the `ont-run` folder once, so its name is highlighted, and click **Open**. The card takes the run folder MinKNOW wrote, or the `fastq_pass` folder inside it with the same result, or one barcode folder, which imports just that barcode. For your own run, pick the folder that holds `fastq_pass`.
 
-4. Read the **Import FASTQ** sheet. Its summary names the folder you chose and reads "Found 6 barcode directories." and "Without a processing recipe, the import leaves the unclassified folder out." Compare the first number with the `barcodeNN` folders you counted in `fastq_pass`. The count leaves out `unclassified` and any barcode folder with no FASTQ files, so a lower number points to an empty folder. **Platform** reads Unknown and the line under the summary says the read headers match no known platform form, because the NRG1 read names carry no nanopore tags, and **Pairing** reads Single-end. Leave both alone, since the import records Oxford Nanopore as each bundle's platform whatever the popup reads. A run whose reads carry MinKNOW's own header tags shows Oxford Nanopore here, and then the **Pairing** control is hidden, because nanopore reads are [single-end](../../GLOSSARY.md#single-end), with no mates.
+4. In the **Import FASTQ** summary, look for the folder name. For the NRG1 example, the summary reads "Found 6 barcode directories." and "Without a processing recipe, the import leaves the unclassified folder out." Compare the first number with the `barcodeNN` folders you counted in `fastq_pass`. The count leaves out `unclassified` and any barcode folder with no FASTQ files, so a lower number points to an empty folder. For NRG1, **Platform** reads Unknown. The read names lack nanopore tags, so the line under the summary reports that it found no known platform pattern. **Pairing** reads Single-end. Leave both alone, since the import records Oxford Nanopore as each bundle's platform whatever the popup reads. A run whose reads carry MinKNOW's own header tags shows Oxford Nanopore here, and then the **Pairing** control is hidden, because nanopore reads are [single-end](../../GLOSSARY.md#single-end), with no mates.
 
     <!-- SHOT: ont-import-configuration-sheet -->
 
@@ -118,7 +122,7 @@ This procedure imports the NRG1 run folder as one bundle per barcode folder.
 
     <!-- SHOT: ont-barcode-sheet-controls -->
 
-5. Click **Import**. The import's row in the Operations Panel ends on "6 barcode bundles, 6000 reads", the number of bundles made and the reads in all of them together. The bundles, named `barcode85` to `barcode91`, appear inside a folder under `Imports` that takes the run folder's name, here `ont-run`, even if you picked `fastq_pass` or one barcode folder. A second import of the same run lands beside it in `ont-run 2`, so an earlier import is never overwritten.
+5. Click **Import**. When the NRG1 import finishes, its row in the Operations Panel reads "6 barcode bundles, 6000 reads". That read count is the total across all six bundles. The bundles, named `barcode85` to `barcode91`, appear inside a folder under `Imports` that takes the run folder's name, here `ont-run`, even if you picked `fastq_pass` or one barcode folder. A second import of the same run lands beside it in `ont-run 2`, so an earlier import is never overwritten.
 
     <!-- SHOT: sidebar-after-ont-import -->
 
@@ -126,19 +130,19 @@ To stop an import, click **Cancel** on its row in the Operations Panel while it 
 
 The importer leaves out the `unclassified` folder, because reads with no callable barcode belong to no sample. Here it holds 204 reads. The window has no control that brings them in, so that is a command-line job, worth doing only when you are working out why a barcode came back thin. This manual gives no cutoff for too many unclassified reads, so compare that count with the reads in your bundles and with earlier runs of the same kit.
 
-Each bundle takes its folder's name, so `barcode03` is the kit's third barcode, and LGE cannot know which sample you put in it. Match the two from your bench sheet. To rename a bundle, right-click it and choose **Rename…**. The **Sample Name** in the [Inspector](../../GLOSSARY.md#inspector), the panel that shows the details of the selected item, changes only the name saved with the bundle's metadata and leaves its name in the sidebar as it is, as [Editing sample metadata](01-importing-fastq.md#editing-sample-metadata) describes.
+Each bundle takes its folder's name, so `barcode03` is the kit's third barcode, and LGE cannot know which sample you put in it. Match the two from your bench sheet. To rename a bundle, right-click it and choose **Rename…**. The **Sample Name** in the [Inspector](../../GLOSSARY.md#inspector), the panel that shows the details of the selected item, changes only the name saved with the bundle's metadata and leaves its name in the sidebar as it is, as [Sample metadata for bundles, folders, and projects](01-importing-fastq.md#editing-sample-metadata) describes.
 
 To split a pooled nanopore bundle that has no barcode folders, use Demultiplex Barcodes, as [Demultiplexing by Barcode](09-demultiplexing-barcodes.md) shows.
 
-### Set the read type of an older bundle
+### Set Read Type for an older bundle {#set-the-read-type-of-an-older-bundle}
 
 A run-folder import records Oxford Nanopore as each bundle's platform, and the bundle's **Read Type**, the label that tells mapping and assembly what kind of reads it holds, follows from it. A bundle that an older version of LGE imported from a run folder may lack that record. Its **Read Type** then reads Auto, and mapping and assembly may not treat its reads as nanopore reads. Setting **Read Type** once fixes it.
 
 1. Click the older bundle in the sidebar. Older imports may sit at the top level of the project, outside `Imports`. To fix several at once, Command-click each of them.
 
-2. Show the Inspector with **View > Show Inspector** (Option-Command-I) and find **Sample Metadata**. **Read Type** sits below **Sample Name**, **Template**, and the other top fields, and its popup lists Auto, Illumina short reads, ONT reads, and PacBio HiFi/CCS. Choose **ONT reads**. If the gray line under the popup reads "No dataset read type is saved.", the bundle needed it. With several bundles selected, a line under the popup counts the bundles the choice applies to.
+2. Show the Inspector with **View > Show Inspector** (Option-Command-I) and find **Sample Metadata**. **Read Type** sits below **Sample Name**, **Template**, and the other top fields, and its popup lists Auto, Illumina short reads, ONT reads, and PacBio HiFi/CCS. Choose **ONT reads**. The gray line below the popup starts with “No dataset read type is saved.” when the bundle has no saved read type. With several bundles selected, a line under the popup counts the bundles the choice applies to.
 
-The choice rewrites a label on the bundle and leaves its reads as they are, and it shows as a row in the Operations Panel. **Auto** clears the label and lets LGE work it out again from the read names and the recorded platform, which is right when the reads carry MinKNOW's own header tags or to undo a wrong choice. [Editing sample metadata](01-importing-fastq.md#editing-sample-metadata) describes the rest of the section.
+The choice rewrites a label on the bundle and leaves its reads as they are, and it shows as a row in the Operations Panel. **Auto** clears the label and lets LGE work it out again from the read names and the recorded platform, which is right when the reads carry MinKNOW's own header tags or to undo a wrong choice. [Sample metadata for bundles, folders, and projects](01-importing-fastq.md#editing-sample-metadata) describes the rest of the section.
 
 An older bundle's stored read figures were estimates, so LGE measures its reads when you open it. Wait until the viewer stops reading "Computing FASTQ statistics..." and the cards fill, and re-read any figure you wrote down earlier.
 
@@ -191,15 +195,15 @@ While a recipe is on, **Quality Binning** reads **None (keep every score)** and 
 
 ## Reading the results
 
-Click a bundle to open the FASTQ viewport, the main pane that summarizes its reads, whose summary cards [Quality Control for Reads](03-quality-control.md#reading-the-results) explains card by card. The importer reads every read once as it imports, so the cards show measured figures from the start. They pool every chunk file of the barcode folder, so a folder of forty files reports one read count.
+Select an imported barcode bundle to see its FASTQ summary. The cards combine the reads from every FASTQ file in that barcode folder. [Quality Control for Reads](03-quality-control.md#reading-the-results) explains the cards.
 
-Each bundle's read count sits on the **Reads** card of its viewport and again as **Read Count** in the Inspector's statistics. LGE has no single table of every bundle's count, so open each bundle in turn and note it. The **Reads** card rounds a count to a form such as 18.3K, so use the exact **Read Count** from the Inspector, and those counts should add up to the second number on the import's row. The other cards to read are **Bases**, **Mean Length**, and **N50**.
+The viewport’s **Reads** card rounds larger counts, for example to 18.3K. The Inspector’s **Read Count** gives the exact count for the selected bundle. The Operations Panel row totals the reads from the imported barcode bundles. **Bases** gives the total number of bases in the selected bundle, while **Mean Length** and **N50** summarize read length.
 
-For the NRG1 run each bundle's **Reads** card reads 1.0K, which is 1,000 rounded, its **Read Count** in the Inspector reads 1,000, and the row's second number is 6000. The `barcode85` bundle holds 1,000 reads and 1,735,173 bases, a mean of about 1,735 bases a read, with an [N50](../../GLOSSARY.md#n50) of 1,864 bases, which means half of all its bases sit in reads at least that long. This manual gives no N50 that counts as bad, so compare the N50 and mean length with the amplicon length from your bench plan.
+In the NRG1 example, the six bundles each show **Reads** as 1.0K and **Read Count** as 1,000. The Operations Panel row reports 6000 reads altogether. The `barcode85` bundle has 1,735,173 bases, or about 1,735 bases per read. Its [N50](../../GLOSSARY.md#n50) is 1,864 bases. Reads that long or longer account for at least half of the bundle’s bases. This manual gives no N50 that counts as bad, so compare the N50 and mean length with the amplicon length from your bench plan.
 
-Every base of the NRG1 reads carries the same lowest score, written `!` in the files, so the scores carry no information, and no quality trim should be run on them. A bundle with placeholder scores like these should show "No quality scores" on its **Mean Q (error rate)**, **Q20**, and **Q30** cards, and a bundle with real scores shows numbers there. [Mean Q (error rate)](03-quality-control.md#mean-q-error-rate) explains the card.
+Every base in the NRG1 reads has the placeholder `!`, which decodes to Q0. The fixture carries no measured base qualities, and no quality trim should be run on them. In this example, **Mean Q (error rate)**, **Q20**, and **Q30** display “No quality scores.” When a bundle carries measured base qualities, those cards display numbers. [How LGE calculates Mean Q (error rate)](03-quality-control.md#mean-q-error-rate) explains how the mean is calculated.
 
-Beside the bundles, in the `ont-run` folder under `Imports`, the importer writes `demux-manifest.json`, a plain-text file that names each barcode with its read count, base count, and bundle. It also counts the reads of the folders the import left out, here the 204 reads of `unclassified`. You do not need to read it. To open it, choose **Show in Finder** on the `ont-run` folder.
+In the `ont-run` folder under `Imports`, `demux-manifest.json` lists the imported barcodes, their bundle paths, and their read and base counts. It separately records the 204 reads from `unclassified` that were left out of this import. To see the file on disk, choose **Show in Finder** on the `ont-run` folder.
 
 ## After import
 
@@ -221,7 +225,7 @@ Confirm the mean read length fits the library. Divide a bundle's bases by its re
 
 After a Fluidigm split, compare the sample bundles with the rows of your barcode sheet, since a thin sample has lost reads rather than gained another sample's.
 
-LGE records each import, read type change, and split in the bundles' [provenance](../../GLOSSARY.md#provenance), the record of how each item was made, as [Provenance and Reproducibility](../01-foundations/08-provenance-and-reproducibility.md#reading-the-results) shows.
+The bundle’s [provenance](../../GLOSSARY.md#provenance) shows its recorded import and operations such as read type changes or splits. Look under **Lineage** in the **Provenance** tab for the recorded steps. [Provenance and Reproducibility](../01-foundations/08-provenance-and-reproducibility.md#reading-the-results) shows how to read that record.
 
 ## On the command line
 

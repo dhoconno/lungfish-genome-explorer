@@ -41,7 +41,7 @@ lead_approved: false
 
 ## What it is
 
-Every primer design in Lungfish Genome Explorer (LGE) ends as a [primer analysis bundle](../../GLOSSARY.md#primer-analysis-bundle), a `.lungfishprimeranalysis` folder saved in the project's `Analyses` folder, which the Finder shows as one file. It holds the inputs the engine saw, the engine's own output files, LGE's tidied copy of the results, and a [provenance](../../GLOSSARY.md#provenance) record of the settings and tool versions. Primer3, PrimalScheme, Olivar and varVAMP all save the same kind of bundle, so one viewer reviews all four.
+In Lungfish Genome Explorer (LGE), a saved [primer analysis bundle](../../GLOSSARY.md#primer-analysis-bundle) appears under `Analyses` in the project sidebar. The bundle is a `.lungfishprimeranalysis` folder that Finder shows as one item. It contains the inputs, the engine's original output files, the results LGE displays, and a [provenance](../../GLOSSARY.md#provenance) record of the settings and tool versions. The same viewer displays bundles from Primer3, PrimalScheme, Olivar and varVAMP.
 
 This chapter owns what happens after a design finishes. It reads the viewer's three views, checks each [oligo](../../GLOSSARY.md#oligo) against every sequence the design was made from, saves a tiled design as a [primer scheme](../../GLOSSARY.md#primer-scheme) for trimming reads later, exports an order for a supplier, and lists the bench tests that prove the assay works.
 
@@ -53,7 +53,7 @@ The review step is where a design's problems show while they are still free to f
 
 ## Before you start
 
-You need the Primer Design demo project open, as [Demo projects](../01-foundations/06-the-lungfish-project.md#demo-projects) explains. It ships with inputs only, so run the designs in the three chapters before this one first.
+You need the Primer Design demo project open, as [Demo projects](../01-foundations/06-the-lungfish-project.md#demo-projects) explains. The demo already includes the reference inputs under `Reference Sequences`. Run the designs in the three chapters before this one first. The table lists the saved analyses to look for in your project afterward.
 
 | Analysis in `Analyses/` | Engine and job |
 |---|---|
@@ -183,7 +183,7 @@ The workbook's first worksheet depends on the order. For Primer3 pairs and unpoo
 
 Which file goes to the supplier depends on the supplier, and LGE sends nothing itself. If yours is IDT and the folder holds `IDT-oPools.xlsx`, upload that file and read the instructions kept on its worksheet. For any other supplier, and for an order with no IDT file, LGE writes nothing in the supplier's own format, so copy the oligo names and sequences from `ordering.csv` into the supplier's form. Scale and purification are in none of LGE's files, because LGE cannot know your chemistry, so choose them on that form and use the three empty columns only to record the choices.
 
-The Primer Order viewer lists the counts, the order groups and every exported oligo, and its buttons **Open order workbook**, **Open IDT upload copy** and **Open CSV** open the files in their default applications. The Inspector notes that the order is a subset of the original design, not a new or validated scheme.
+The Primer Order viewer shows counts, a section titled **Assay order groups** or **Pools in this order**, and the **Exported oligos** list. Its buttons **Open order workbook**, **Open IDT upload copy** and **Open CSV** open the files in their default applications. The Inspector notes that the order is a subset of the original design, not a new or validated scheme.
 
 Primer3 oligos have no names of their own, so LGE builds one from the record's own identifier, the pair number and the role, giving names such as `LR699574.1_P1_LEFT`, `LR699574.1_P1_PROBE` and `LR699574.1_P1_RIGHT`. Each pair becomes an order group named without the role, such as `LR699574.1_P1`. PrimalScheme names come from the engine and begin with a short run code, as in `a5686d1c_1_LEFT_1`, so rename them on a form that names each oligo. `ordering.csv` keeps every LGE name beside its sequence, so the order still traces back to the analysis, and an IDT oPools upload names only pools, such as `Scheme_1_Pool_1`.
 

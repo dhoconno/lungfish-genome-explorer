@@ -30,21 +30,23 @@ lead_approved: false
 
 ## What it is
 
-Oxford Nanopore (ONT) instruments produce long, error-prone [reads](../../GLOSSARY.md#read), a read being the record a sequencer writes for one DNA fragment, with its bases and a quality score for each base. The instrument measures an electrical current as a DNA strand is pulled through a protein pore, and a program called the [basecaller](../../GLOSSARY.md#basecaller) turns that current into letters.
+Oxford Nanopore (ONT) instruments can produce long [reads](../../GLOSSARY.md#read). The instrument measures changes in electrical current as a DNA strand passes through a protein pore. A program called the [basecaller](../../GLOSSARY.md#basecaller) interprets that signal to report the bases and a quality score for each one.
 
-The basecaller is a neural network, a trained program that repeats the same mistake whenever it meets the same situation. So its errors cluster, and they cluster hardest at [homopolymers](../../GLOSSARY.md#homopolymer), runs of one base such as `AAAAAA`. The current barely changes while identical bases pass through the pore, so a run of six A bases is often read as five or seven.
+The basecaller uses a neural network, a program trained to recognize patterns in the signal. It can make similar mistakes in similar parts of a sequence, especially in [homopolymers](../../GLOSSARY.md#homopolymer), runs of one base such as `AAAAAA`. A stretch of identical bases can produce a similar signal throughout, so the basecaller may read a run of six A bases as five or seven.
 
-Short-read callers assume each base's quality score is an independent estimate of how likely that base is wrong. On nanopore data the errors are correlated along the read, and their shape changes with every new basecaller version and pore chemistry, the version of the physical pore, named like R9.4.1 or R10.4.1. Run [LoFreq](../../GLOSSARY.md#lofreq) or [iVar](../../GLOSSARY.md#ivar) on nanopore reads and the output fills with false calls at every homopolymer.
+Short-read callers assume each base's quality score is an independent estimate of how likely that base is wrong. On nanopore data the errors are correlated along the read, and their shape changes with every new basecaller version and pore chemistry, the version of the physical pore, named like R9.4.1 or R10.4.1. On nanopore reads, [LoFreq](../../GLOSSARY.md#lofreq) or [iVar](../../GLOSSARY.md#ivar) can report false positives in homopolymer regions.
 
 The answer is a caller trained on the same basecaller output you feed it. Lungfish Genome Explorer (LGE) offers two in the Call Variants dialog. [Medaka](../../GLOSSARY.md#medaka) is Oxford Nanopore's own tool and takes a trained model by name, a model being a file of learned error patterns. [Clair3](../../GLOSSARY.md#clair3) is a deep-learning caller from a separate group and takes a model by name or as a folder of model files, falling back to a general model for the instrument when you name none. Neither can tell which model matches your reads, so find out which basecaller and pore chemistry produced them before you open the dialog.
 
 This chapter maps the reads, runs both callers from the Call Variants dialog, and judges nanopore calls against what is already known about the sample.
 
+A saved human VCF and a separate saved SARS-CoV-2 VCF use the same field names. **CHROM** names the reference sequence, and **POS** gives the position on it. **REF** and **ALT** give the reference and alternate alleles.
+
 ## Why you would do this
 
-The example in this chapter is the human [mitochondrial genome](../../GLOSSARY.md#mitochondrial-genome), a circular chromosome 16,569 bases long that every cell carries in hundreds of copies. The HG002 long reads fixture holds nanopore reads from HG002, a Genome in a Bottle reference sample, filtered to the reads that map to the mitochondrion. Its 950 reads carry 4,348,051 bases, enough to stack about 262 reads over each position if spread evenly, which is deep coverage.
+You can read the examples below without opening LGE or downloading the data. The examples use the human mitochondrial reference, which is 16,569 bases long. The [mitochondrial genome](../../GLOSSARY.md#mitochondrial-genome) is a circular DNA molecule inside a mitochondrion. The number of copies varies from cell to cell. The HG002 long reads fixture holds nanopore reads from HG002, a <a href="https://www.nist.gov/programs-projects/genome-bottle" target="_blank" rel="noopener noreferrer">Genome in a Bottle</a> reference sample, filtered to the reads that map to the mitochondrion. The 950 reads contain 4,348,051 bases. If the bases covered the reference evenly, about 262 reads would cover each position.
 
-Mitochondrial DNA is a good teacher because part of the right answer is known in advance. The reference, `NC_012920.1`, is the revised Cambridge Reference Sequence (rCRS), assembled from one European individual. Nearly every other person differs from it at a set of near-universal positions, where that one individual carried the uncommon base, and at positions marking their [haplogroup](../../GLOSSARY.md#haplogroup), a branch of the human maternal family tree. A call set that misses those positions is broken, and you can check that without a benchmark file.
+The reference, `NC_012920.1`, is the revised Cambridge Reference Sequence (rCRS). Human mitochondrial studies use it to report positions. Many people differ from this reference at positions where it carries a less common base. Some differences mark their [haplogroup](../../GLOSSARY.md#haplogroup), a branch of the human maternal family tree. Expected differences provide a point of comparison even without a benchmark file.
 
 Long-read calling on mitochondrial DNA is also real work. Mitochondrial disease diagnosis, forensic identification, and population history all read this molecule, and long reads span the control region, about 1,100 bases of short repeats that short reads resolve poorly.
 
@@ -69,7 +71,7 @@ This chapter's main call set comes from Clair3 in its default diploid mode. LGE 
 
 You need a project open, as [The Lungfish Genome Explorer Project](../01-foundations/06-the-lungfish-project.md#procedure) shows.
 
-Open the Long Reads and Assembly demo project with **Help > Demo Projects…**, as [Demo projects](../01-foundations/06-the-lungfish-project.md#demo-projects) explains. It already holds the `HG002.chrM.ont` bundle, imported with its platform set to Oxford Nanopore, and the `NC_012920.1` reference bundle this section imports. To import the files yourself instead, follow the rest of this section.
+Open **Long Reads and Assembly** from **Help > Demo Projects…**, as [Demo projects](../01-foundations/06-the-lungfish-project.md#demo-projects) explains. The demo already has `HG002.chrM.ont` under `Imports/`, with its platform set to Oxford Nanopore, and `NC_012920.1` under `Reference Sequences/`. Use these two bundles for the exercise. You’ll need the **Read Mapping** pack to make the alignment and the **Variant Calling** pack to call variants. To import the files yourself instead, follow the rest of this section.
 
 This chapter uses the HG002 long reads fixture and the human mitochondrial fixture. Download `HG002.chrM.ont.fastq.gz` from the [hg002-long-reads fixture folder](https://github.com/dhoconno/lungfish-genome-explorer/tree/v2026.9.39/docs/user-manual/fixtures/hg002-long-reads) and `NC_012920.1.fasta` from the [human-mito fixture folder](https://github.com/dhoconno/lungfish-genome-explorer/tree/v2026.9.53/docs/user-manual/fixtures/human-mito), as [Practice data for this manual](../01-foundations/06-the-lungfish-project.md#practice-data-for-this-manual) explains.
 
@@ -87,7 +89,7 @@ Install the `variant-calling` [plugin pack](../../GLOSSARY.md#plugin-pack), a th
 
 <!-- SHOT: tools-mapping-submenu -->
 
-On the fixture the run places all 950 reads and writes 1,210 records. The extra 260 are [supplementary alignments](../../GLOSSARY.md#supplementary-alignment), pieces of one read placed in different spots. They are normal on a circular genome, because a read that runs off the end at position 16,569 and continues at position 1 is split in two.
+The finished **Alignment Summary** counts 950 mapped HG002 reads. **Flag Statistics** counts 1,210 BAM records. The extra 260 records are [supplementary alignments](../../GLOSSARY.md#supplementary-alignment), each recording another aligned part of a read already counted. For example, a read that crosses the mitochondrial reference’s junction from position 16,569 to position 1 can appear as two records.
 
 ### Primer-trim only if the reads are amplicon
 
@@ -145,11 +147,11 @@ Every control the dialog shows for Medaka and Clair3 is below.
 
 ## Reading the results
 
-The rows appear on the **Variants** tab of the table drawer, which [Reading the Variants Table](02-reading-the-variant-browser.md#what-it-is) covers. What follows is how to judge nanopore rows in particular, read against the `HG002 ONT Clair3` track.
+The table drawer’s **Variants** tab lists the saved calls. The **Variant Track** column shows `HG002 ONT Clair3` for the rows in this example. [Reading the Variants Table](02-reading-the-variant-browser.md#what-it-is) describes the table.
 
-A [Phred score](../../GLOSSARY.md#phred-score) is a per-base quality on a logarithmic scale, where 20 means one wrong base in a hundred and 30 means one in a thousand. The fixture reads average Phred 7.9, about one wrong base in six. That is the average the FASTQ viewport's Mean Q card shows, made by turning each score into its chance of error, averaging those chances, and converting back, so the few very bad bases pull it down. A plain arithmetic mean of the same scores gives about 24, so the two kinds of average are not comparable.
+A [Phred score](../../GLOSSARY.md#phred-score) expresses an estimated error probability on a logarithmic scale. For a base call, Q20 corresponds to an estimated 1 in 100 chance of error and Q30 to 1 in 1,000. The FASTQ viewport’s **Mean Q (error rate)** averages the error probabilities over all bases, then expresses that average on the Phred scale. For this fixture, the mean error probability is about 16 percent, which displays as 7.9. The arithmetic average of the base quality scores is about 24. Low scores carry larger estimated error probabilities, so a few low scores can pull down the displayed mean.
 
-The Clair3 track holds 43 rows. Clair3 wrote 44, and LGE's threshold filter removed one below 0.05 or 10. Each row's QUAL, the caller's confidence in the whole call, uses the same Phred scale. Take the [FILTER](../../GLOSSARY.md#filter) column first. Clair3 writes `PASS` when its own quality score clears its threshold and `LowQual` when it does not, which on this run falls between 1.78, the highest `LowQual` row, and 2.58, the lowest `PASS` row. Treat a `LowQual` row as a position worth a second look rather than a call, and do not delete it.
+The recorded Clair3 result shows 43 rows in the table. Clair3 wrote 44, and LGE's threshold filter removed one below 0.05 or 10. The **Quality** column displays QUAL, the caller’s Phred-scaled score for the whole variant call. The **Filter** column displays the VCF’s [FILTER](../../GLOSSARY.md#filter) field. Clair3 writes `PASS` when its own quality score clears its threshold and `LowQual` when it does not, which on this run falls between 1.78, the highest `LowQual` row, and 2.58, the lowest `PASS` row. Treat a `LowQual` row as a position worth a second look rather than a call, and do not delete it.
 
 | Count | Covers | Value |
 | --- | --- | --- |
@@ -170,11 +172,11 @@ A [genotype](../../GLOSSARY.md#genotype) of `0/1` means one of the two chromosom
 
 A second platform settles it. The same person's Illumina reads in the human mitochondrial fixture, 19,916 reads at a mean depth of 295, carry the reference `C` on every read at both positions, 242 reads at 9028 and 275 at 14229. So both `0/1` rows are nanopore basecall errors, and the other twelve `PASS` substitutions are all in the Illumina reads too. [Extracting a Consensus Sequence](05-consensus-and-lineage.md#the-human-mitochondrion-a-sequence-worth-reading) builds that Illumina consensus.
 
-The Medaka track reads differently. It holds 107 rows, every one `PASS` and every genotype a bare haploid `1`, because Medaka calls one copy and filters its own output. Of those rows, 94 are insertions or deletions, far more than Clair3's 26, which is the homopolymer noise a haploid caller has no second copy to explain. Its 13 substitutions share 12 positions with Clair3's `PASS` substitutions, leave out 9028 and 14229, and add 6173 at a quality of 0.65. The agreement on the twelve is the useful part of a second opinion. The indels are the reason to prefer Clair3 on a human sample.
+The recorded Medaka result shows 107 rows. The **Filter** column reads `PASS` on every row, and each genotype is a bare haploid `1`, because Medaka calls one copy and filters its own output. Of those rows, 94 are insertions or deletions, far more than Clair3's 26, which is the homopolymer noise a haploid caller has no second copy to explain. Its 13 substitutions share 12 positions with Clair3's `PASS` substitutions, leave out 9028 and 14229, and add 6173 at a quality of 0.65. The agreement on the twelve is the useful part of a second opinion. The indels are the reason to prefer Clair3 on a human sample.
 
 `PASS` is not a promise of high quality. The 27 `PASS` rows in the Clair3 track run from 2.58 to 27.69, and only the strongest eleven reach 21 or above. Read the quality row by row.
 
-Depth puts the rest in context. The mean depth across all 16,569 bases is 236, with no position under 10. An error that happens in one read out of six rarely repeats in the same direction across two hundred reads, which is why the substitution calls hold up despite noisy reads. A thin nanopore run gives far less.
+Across all 16,569 bases, the recorded alignment has a mean depth of 236 reads per position, with no position under 10. An error that happens in one read out of six rarely repeats in the same direction across two hundred reads, which is why the substitution calls hold up despite noisy reads. A thin nanopore run gives far less.
 
 ## What good looks like
 
@@ -186,7 +188,7 @@ Second, check the substitutions against biology you already know. On human mitoc
 
 Third, check every `0/1` row and every low-quality `PASS` row against a second source before you report it, as 9028 and 14229 show. A second platform is the strongest check, and a second caller the next best.
 
-Fourth, read the provenance, the record [Provenance and Reproducibility](../01-foundations/08-provenance-and-reproducibility.md#reading-the-results) reads. The model name is recorded there, which proves which model produced which file.
+Fourth, read the variant track’s provenance to see which model LGE recorded for that result. [Provenance and Reproducibility](../01-foundations/08-provenance-and-reproducibility.md#reading-the-results) shows where to find the record.
 
 ## On the command line
 

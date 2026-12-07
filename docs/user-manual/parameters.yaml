@@ -7787,7 +7787,7 @@ operations:
       - Sources/LungfishApp/Views/WorkflowOperations/WorkflowOperationsDialog.swift
       - Sources/LungfishApp/Services/RNASeqWorkflowRuns.swift
     settings:
-      - label: RNA-seq Results
+      - label: RNA-seq results
         control: file
         default: none, since the sidebar selection is not carried into the pane
         allowed: one or more .lungfishrnaseq result folders from one route and one reference set, or one single-cell result alone
@@ -7795,7 +7795,7 @@ operations:
         when_to_change: Choose every result of one study at once so one table holds all its samples.
         cli_flag: null
         source: Sources/LungfishApp/Views/WorkflowOperations/RNASeqWorkflowPanes.swift:146
-      - label: Sample Sheet (optional)
+      - label: Sample sheet (optional)
         control: file
         default: No sample sheet
         allowed: a tab-separated file with a sample column
@@ -7803,7 +7803,7 @@ operations:
         when_to_change: Add one whenever you plan to compare groups, since the design terms must name its columns.
         cli_flag: --sample-sheet
         source: Sources/LungfishApp/Views/WorkflowOperations/RNASeqWorkflowPanes.swift:175
-      - label: Export Folder
+      - label: Export folder
         control: text
         default: rnaseq-export
         allowed: the name of a folder that does not yet exist in the output directory
@@ -7827,7 +7827,7 @@ operations:
         when_to_change: Add one line for each pair of groups you want compared.
         cli_flag: --contrast
         source: Sources/LungfishApp/Views/WorkflowOperations/RNASeqWorkflowPanes.swift:223
-      - label: Adjusted p-value Cutoff
+      - label: Adjusted p-value cutoff
         control: number
         default: "0.05"
         allowed: a number above 0 and at most 1
@@ -7835,7 +7835,7 @@ operations:
         when_to_change: Lower it to 0.01 when you want fewer genes called changed with more confidence.
         cli_flag: --padj-cutoff
         source: Sources/LungfishApp/Views/WorkflowOperations/RNASeqWorkflowPanes.swift:231
-      - label: Fold-change Bar
+      - label: Fold-change bar
         control: number
         default: None
         allowed: empty for none, or a number of 0 or more
@@ -7946,7 +7946,7 @@ operations:
       - Sources/LungfishApp/Services/RNASeqWorkflowRuns.swift
       - Sources/LungfishApp/Services/RNASeqCellMapImportRun.swift
     settings:
-      - label: Single-cell RNA-seq Result
+      - label: Single-cell RNA-seq result
         control: file
         default: No single-cell result selected
         allowed: one single-cell .lungfishrnaseq result folder
@@ -7970,7 +7970,7 @@ operations:
         when_to_change: Add it when the coordinates came from 10x and you want its clusters shown.
         cli_flag: --clusters
         source: Sources/LungfishApp/Views/WorkflowOperations/RNASeqWorkflowPanes.swift:405
-      - label: Label Columns (optional)
+      - label: Label columns (optional)
         control: text
         default: empty
         allowed: column names of LGE's table, separated by commas
@@ -7994,7 +7994,7 @@ operations:
         when_to_change: Fill it with the version printed by the tool that made the files.
         cli_flag: --tool-version
         source: Sources/LungfishApp/Views/WorkflowOperations/RNASeqWorkflowPanes.swift:432
-      - label: Result Name
+      - label: Result name
         control: text
         default: cell-map
         allowed: any name not already used in the output directory, which gets .lungfishrnaseq added once

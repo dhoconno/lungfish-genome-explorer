@@ -24,7 +24,7 @@ shots:
     caption: "The Export tab of the Inspector's Analysis tab, showing the Create Deduplicated Bundle button and its two explanatory lines."
 illustrations:
   - id: duplicates-shotgun-vs-amplicon
-    brief: "Two panels side by side on a Cream background. Left, a shotgun library, reads drawn as bars scattered at random start positions along a reference line, with two reads that start and end at exactly the same bases outlined in Lungfish Creamsicle and labeled 'same start, same end: probably PCR copies of one fragment'. Right, an amplicon library, every read in one amplicon starting at the same primer box and ending at the other, all of them identical in position, labeled 'same start by design: marking would flag nearly all of them'. Title strip reads 'Why duplicate marking suits shotgun data and not amplicon data'. IBM Plex Mono for labels, Deep Ink for text."
+    brief: "Two panels side by side on a white background. Left, a shotgun library, reads drawn as bars scattered at random start positions along a reference line, with two reads that start and end at exactly the same bases outlined in Lungfish Creamsicle and labeled 'same start, same end: probably PCR copies of one fragment'. Right, an amplicon library, every read in one amplicon starting at the same primer box and ending at the other, all of them identical in position, labeled 'same start by design: marking would flag nearly all of them'. Title strip reads 'Why duplicate marking suits shotgun data and not amplicon data'. IBM Plex Mono for labels, Deep Ink for text."
 
 glossary_refs: [alignment-track, amplicon, contig-reference, coverage-breadth, depth, duplicate-rate, edit-distance, flagstat, library-prep, mapq, mark-duplicates, pcr-duplicate, percent-identity, phred-score, pileup, primary-alignment, provenance, reference-bundle, secondary-alignment, shotgun, supplementary-alignment, variant-caller, required-setup-pack, inspector, checksum]
 features_refs: [bam.mark-duplicates, bam.filter]
@@ -35,11 +35,11 @@ lead_approved: false
 
 ## What it is
 
-This chapter checks whether an alignment is good enough to call variants from. Holding many reads is not the same as holding reads you can trust. Three questions stand between a finished mapping run and a list of variants, and Lungfish Genome Explorer (LGE) gives you a tool for each. Do you have enough reads over the positions you care about? Are those reads independent observations, or copies of one starting molecule? Are they placed confidently enough that a difference from the reference means something?
+Before interpreting a variant, look at the evidence in the alignment. How many reads cover the position? How many likely come from different original fragments? How sure was the mapper about each placement? Lungfish Genome Explorer (LGE) reports information about all three.
 
-The first question is about depth. [Depth](../../GLOSSARY.md#depth), also called coverage, is the number of reads covering one position, and [coverage breadth](../../GLOSSARY.md#coverage-breadth) is the share of positions with at least one read. Depth is written with an x, so 45x means 45 reads on average over each position. A whole human shotgun genome usually aims for an average of 30x to 50x, so that nearly every single position clears the per-position floor of about 10x that [The coverage curve](02-reading-an-alignment.md#the-coverage-curve) explains.
+[Depth](../../GLOSSARY.md#depth) counts how many reads cover a position. A depth of 45x at one position means 45 reads cover that base. Mean depth averages that count across positions. [Coverage breadth](../../GLOSSARY.md#coverage-breadth) is the share of positions in a region covered by at least one read. A whole human shotgun genome usually aims for an average of 30x to 50x, so that nearly every single position clears the per-position floor of about 10x that [The coverage curve](02-reading-an-alignment.md#the-coverage-curve) explains.
 
-The second question is about [PCR duplicates](../../GLOSSARY.md#pcr-duplicate). Library preparation copies each DNA fragment many times, and the sequencer sometimes reads several copies of one original fragment. Two reads from one starting molecule are one observation, so a program that counts them separately is more confident than the data allows. [Marking duplicates](../../GLOSSARY.md#mark-duplicates) flags the extra copies so later tools can count them once or skip them. LGE uses the `samtools markdup` program for this, which ships with LGE.
+[PCR duplicates](../../GLOSSARY.md#pcr-duplicate) are reads from copies of the same original DNA fragment. Some library preparations use PCR to copy DNA fragments. The sequencer can then read several copies of the same original fragment. Those reads repeat information from one starting molecule, so counting them separately can overstate the evidence. [Marking duplicates](../../GLOSSARY.md#mark-duplicates) flags the extra copies so later tools can count them once or skip them. LGE uses the `samtools markdup` program for this, which ships with LGE.
 
 The third question is about placement. [MAPQ](../../GLOSSARY.md#mapq) is the mapper's confidence in where it placed a read, from 0 for a read that fits several places equally to 60 for one clear placement, as [What one row of a BAM records](../01-foundations/04-alignment-files.md#what-one-row-of-a-bam-records) explains. A variant supported only by MAPQ 0 reads may belong to a near-identical copy of the sequence somewhere else in the genome.
 
@@ -53,38 +53,40 @@ LGE offers three controls that act on MAPQ, and only two of them change a file.
 | Minimum alignment confidence | View Settings, Alignment tab | 0 to 60 | Hides low-MAPQ reads on screen only, the BAM is unchanged |
 | Minimum alignment confidence | Filtering tab, Create Filtered Alignment | 0 to 255 | Writes a new track without low-MAPQ reads, the source is unchanged |
 
-Each mapper scores on its own scale, so a cutoff of 20 is milder under minimap2 than under Bowtie2, as [What the four mappers give you on the same reads](01-mapping-reads-to-a-reference.md#what-the-four-mappers-give-you-on-the-same-reads) shows.
+Each mapper scores on its own scale, so a cutoff of 20 is milder under minimap2 than under Bowtie2, as [Four mappers on the HG002 reads](01-mapping-reads-to-a-reference.md#what-the-four-mappers-give-you-on-the-same-reads) shows.
 
 This chapter covers marking duplicates, deriving a filtered alignment, exporting a deduplicated bundle, and judging the MAPQ spread. Reading the Inspector's alignment summary and Flag Statistics belongs to [Mapping Reads to a Reference](01-mapping-reads-to-a-reference.md#reading-the-results).
 
+LGE uses the same summary labels in an already-open human alignment and a separate, already-open SARS-CoV-2 alignment. **Total Mapped** counts mapped reads, and mean depth is the average number covering a position.
+
 ## Why you would do this
 
-Each check exists because the alternative is a wrong answer that looks right. A [variant caller](../../GLOSSARY.md#variant-caller), the program that reports where your sample differs from the reference, will call a change that two reads happen to share at 3x depth, and nothing in its output says the evidence was thin. Reading a duplicate-heavy pile, it counts eight copies of one molecule as eight votes. Reading through a repeat, it calls a variant that belongs to another copy of the sequence, because the reads carrying it were placed at MAPQ 0.
+A [variant caller](../../GLOSSARY.md#variant-caller) uses the reads to infer where the sample differs from the reference. At 3x depth, a difference seen in two reads rests on limited evidence. Eight reads from copies of one molecule can look like eight independent observations if counted separately. In a repeat, a read placed at MAPQ 0 may have come from a different copy of the sequence.
 
 Duplicate handling depends on how the library was built, and the rule reverses between the two common designs.
 
 <!-- ILLUSTRATION: duplicates-shotgun-vs-amplicon -->
  In a [shotgun](../../GLOSSARY.md#shotgun) library the DNA is broken at random, so two reads starting at exactly the same base is a coincidence worth suspecting, and marking is right. In an [amplicon](../../GLOSSARY.md#amplicon) library, where the target is copied in PCR pieces, every read from one amplicon starts at the same primer by design. Duplicate marking would flag most of that data when nothing is wrong, and every count drawn afterwards would be meaningless. So amplicon data skips duplicate marking. If you do not know which design produced your reads, the library kit named on the preparation record settles it.
 
-This chapter's HG002 slice comes from a PCR-free shotgun library, meaning no amplification step copied the fragments before sequencing. That is the case where marking is both appropriate and informative.
+The HG002 example uses a 500,001-base region of human chromosome 20. The reads come from a PCR-free shotgun library, meaning no amplification step copied the fragments before sequencing. That is the case where marking is both appropriate and informative.
 
-Filtering can feel wasteful, since it discards reads you paid for. The point is to hand the caller a set in which every read is an independent, confidently placed observation, so the confidence it reports is one you can quote. LGE never edits the source alignment when it marks or filters. Each step writes a new [alignment track](../../GLOSSARY.md#alignment-track) into the same [reference bundle](../../GLOSSARY.md#reference-bundle), which after mapping is the reference bundle inside the mapping result, so you can compare the old and new tracks side by side.
+When filtering removes reads, the aim is to reduce the influence of repeated observations or uncertain placements on a call. LGE never edits the source alignment when it marks or filters. Each step writes a new [alignment track](../../GLOSSARY.md#alignment-track) into the same [reference bundle](../../GLOSSARY.md#reference-bundle), which after mapping is the reference bundle inside the mapping result, so you can compare the old and new tracks side by side.
 
 ## Before you start
 
 You need a project open, as [The Lungfish Genome Explorer Project](../01-foundations/06-the-lungfish-project.md#procedure) shows.
 
-Open the Human Mapping and Variants demo project with **Help > Demo Projects…**, as [Demo projects](../01-foundations/06-the-lungfish-project.md#demo-projects) explains, and run [Mapping Reads to a Reference](01-mapping-reads-to-a-reference.md) in it to make the `HG002 minimap2` alignment. To import the files yourself instead, follow the rest of this section.
+This exercise starts with the `HG002 minimap2` alignment. Open **Human Mapping and Variants** from **Help > Demo Projects…**, as [Demo projects](../01-foundations/06-the-lungfish-project.md#demo-projects) explains. The HG002 reads and chromosome 20 reference are already imported there. Follow [Mapping Reads to a Reference](01-mapping-reads-to-a-reference.md) in that project to create the alignment. If you’re importing the inputs yourself, use the fixture files below.
 
 This chapter uses the hg002-chr20 fixture. Download `GRCh38.chr20.10.0-10.5Mb.fasta`, `HG002.chr20.10.0-10.5Mb_R1.fastq.gz`, and `HG002.chr20.10.0-10.5Mb_R2.fastq.gz` from [the hg002-chr20 fixture folder](https://github.com/dhoconno/lungfish-genome-explorer/tree/v2026.9.39/docs/user-manual/fixtures/hg002-chr20), as [Practice data for this manual](../01-foundations/06-the-lungfish-project.md#practice-data-for-this-manual) explains.
 
-You also need the alignment that [Mapping Reads to a Reference](01-mapping-reads-to-a-reference.md) produces with minimap2, since every number below comes from that run. The tools arrive with the [Required Setup pack](../../GLOSSARY.md#required-setup-pack), which the Welcome window offers to install the first time you open LGE.
+The counts below come from the minimap2 run in [Mapping Reads to a Reference](01-mapping-reads-to-a-reference.md). The tools arrive with the [Required Setup pack](../../GLOSSARY.md#required-setup-pack), which the Welcome window offers to install the first time you open LGE.
 
 ## Procedure
 
-### Before you mark duplicates
+### Original and duplicate-marked tracks {#before-you-mark-duplicates}
 
-Three facts about **Mark Duplicates in Bundle Tracks** decide when to click it. First, it works on every unmarked alignment track in the bundle at once, not only the one you selected, and adds a marked copy of each. Second, it keeps every original. Each original track is renamed with `[unmarked]` after its name, and each marked copy is named with `[dup-marked]`, so both versions sit in the bundle and nothing is deleted. Your `HG002 minimap2` track therefore becomes `HG002 minimap2 [unmarked]`, the name later chapters use when they ask for the original. Third, it runs as an ordinary operation. It posts a row titled "Mark Duplicates in Bundle Tracks" in the [Operations Panel](../01-foundations/06-the-lungfish-project.md#the-operations-panel), where a **Cancel** button stops it, and it will not start while another run is working on the same bundle. An alert headed "Operation in Progress" names that run and asks you to wait.
+Three facts about **Mark Duplicates in Bundle Tracks** decide when to click it. First, it works on every unmarked alignment track in the bundle at once, not only the one you selected, and adds a marked copy of each. Second, it keeps every original. Each original track is renamed with `[unmarked]` after its name, and each marked copy is named with `[dup-marked]`, so both versions sit in the bundle and nothing is deleted. After marking, the HG002 original appears as `HG002 minimap2 [unmarked]` and its marked copy as `HG002 minimap2 [dup-marked]`. When a later chapter asks for the original `HG002 minimap2` track, use the one labeled `[unmarked]`. Third, it runs as an ordinary operation. It posts a row titled "Mark Duplicates in Bundle Tracks" in the [Operations Panel](../01-foundations/06-the-lungfish-project.md#the-operations-panel), where a **Cancel** button stops it, and it will not start while another run is working on the same bundle. An alert headed "Operation in Progress" names that run and asks you to wait.
 
 Run it once per bundle. A second click finds nothing left to mark and says so. When you want a separate bundle holding only reads with the duplicates removed, for example to hand to a collaborator, use **Create Deduplicated Bundle** instead, described below.
 
@@ -94,9 +96,9 @@ Run it once per bundle. A second click finds nothing left to mark and says so. W
 2. Open the Inspector's **Analysis** tab and click its **Filtering** tab, one of the six [Analysis tabs](02-reading-an-alignment.md#the-inspector-summary-and-the-analysis-tabs). <!-- SHOT: analysis-filtering-tab -->
 3. Click **Mark Duplicates in Bundle Tracks**. A sheet headed "Mark Duplicates in Bundle Tracks?" says that `samtools markdup` runs for each unmarked alignment track in the current bundle, adds a duplicate-marked copy next to it, keeps the originals with an `[unmarked]` suffix, and deletes no files.
 4. Click **Mark Duplicates**. While it works, the window shows "Marking duplicates...", the Filtering tab shows "Running duplicate workflow...", and the Operations Panel row reports progress. When it finishes, an alert titled "Duplicate Marking Complete" reports how many tracks were processed, one here.
-5. Read the track list. The viewport switches from the mapping viewport to the reference bundle inside the mapping result itself, and **Bundle > Alignment Tracks** in the Inspector lists `HG002 minimap2 [unmarked]`, the original alignment under a new name, and `HG002 minimap2 [dup-marked]`, the marked copy.
+5. The viewport now shows the reference bundle inside the mapping result. In the Inspector, look under **Bundle > Alignment Tracks** for the original, `HG002 minimap2 [unmarked]`, and the marked copy, `HG002 minimap2 [dup-marked]`.
 
-Re-read the Flag Statistics list for the marked track. The `duplicates` row now reads 1.7K on the HG002 slice, which is 1,684 exactly, where the original track reads 0. The Inspector rounds any count above a thousand. Clicking the button again brings an alert titled "Duplicate Marking Failed" with the message "Every alignment track in this bundle already has a duplicate-marked version. Nothing to do."
+Compare the `duplicates` rows in Flag Statistics for the two tracks. The marked HG002 track shows 1.7K, or exactly 1,684 duplicates. The original shows 0. The Inspector rounds any count above a thousand. Clicking the button again brings an alert titled "Duplicate Marking Failed" with the message "Every alignment track in this bundle already has a duplicate-marked version. Nothing to do."
 
 ### Derive a filtered alignment
 
@@ -110,7 +112,7 @@ On the same **Filtering** tab, scroll past the divider to the panel that begins 
 4. Click **Create Filtered Alignment**. If another run is already working on the bundle, an alert headed "Operation in Progress" names it and asks you to wait. Otherwise watch the run in the [Operations Panel](../01-foundations/06-the-lungfish-project.md#the-operations-panel), which opens with **Operations > Show Operations Panel** (Cmd-Shift-P), where the row is titled "Create Filtered Alignment Track".
 5. When the run finishes, LGE switches the view to the new track and shows a "Filtered Alignment Created" alert. Both tracks are listed under **Bundle > Alignment Tracks**. To compare them, switch **Visible Alignment** on the Alignment tab of View Settings from one track to the other, as [Reading an Alignment](02-reading-an-alignment.md#settings) describes.
 
-### Export a deduplicated bundle
+### Create Deduplicated Bundle {#export-a-deduplicated-bundle}
 
 Marking flags duplicates without deleting them, which suits a tool that knows to skip flagged reads. When you need a copy with the duplicates actually gone, click the **Export** tab and then **Create Deduplicated Bundle**. A sheet headed "Create Deduplicated Bundle?" explains that this creates a sibling `.lungfishref` bundle with duplicate reads removed from all alignment tracks and leaves the current bundle unmodified. Click **Create Bundle**. The new bundle is named after the current one with `-deduplicated` added, its tracks are named with `[deduplicated]`, and LGE opens it when it is done. Like marking, it runs as an Operations Panel row titled "Create Deduplicated Bundle" that you can cancel, and it waits its turn behind any other run on the bundle.
 
@@ -138,15 +140,15 @@ The two duplicate buttons open no dialog and have no settings. Everything below 
 
 ## Reading the results
 
-### What duplicate marking changed
+### Duplicate flags and depth {#what-duplicate-marking-changed}
 
-On the HG002 slice, marking flags 1,684 records, 1.85 percent of the 91,148 primary records. That low [duplicate rate](../../GLOSSARY.md#duplicate-rate) is what a PCR-free library should give. The total record count stays at 91,203, because marking sets a flag and deletes nothing.
+In **Flag Statistics**, the marked HG002 track shows 1.7K on the **duplicates** row. The exact count is 1,684 records, or 1.85 percent of the 91,148 primary records. That low [duplicate rate](../../GLOSSARY.md#duplicate-rate) is what a PCR-free library should give. The **total** row still represents 91,203 BAM records. Duplicate marking sets the flag and keeps the records in the BAM.
 
-The Inspector's Est. Coverage does not fall after marking, because it counts every record. The viewport does change. Before marking, no read carried the duplicate flag, so **Include duplicate-marked reads** had nothing to hide. After marking, LGE sets it off, so the newly flagged duplicates drop out of the drawn reads and the coverage curve. Measured position by position, mean depth is 44.72x with every read and 43.90x without the duplicates, a drop of about 2 percent, which is what a 1.85 percent duplicate rate should cost. A shotgun library that loses about 20 percent of its depth this way was over-amplified, and its real depth was always the lower number.
+The viewport’s coverage curve counts the reads included in the display. Before marking, no read carried the duplicate flag, so **Include duplicate-marked reads** had nothing to hide. After marking, LGE sets it off, so the newly flagged duplicates drop out of the drawn reads and the coverage curve. Across the full HG002 reference region, mean depth is 44.72x with the duplicates included and 43.90x with them excluded, a drop of about 2 percent. The coverage curve reports depth for the visible range. The Inspector’s **Mean Depth** is measured across the reference sequence. A shotgun library that loses about 20 percent of its depth this way was over-amplified, and its real depth was always the lower number.
 
-### What filtering changed
+### Record counts after filtering {#what-filtering-changed}
 
-Filtering the marked alignment with the settings recommended above leaves 89,107 of 91,203 records. The 2,096 dropped records account for themselves exactly. Each record is counted under the first reason that applied to it, so the rows do not overlap.
+The filtered HG002 alignment has 89,107 records, down from 91,203 in the marked track. The table accounts for all 2,096 removed records. A record can meet more than one condition. The table counts it under the first one that applies.
 
 | Reason a record was dropped | Records |
 |---|---|
@@ -156,13 +158,13 @@ Filtering the marked alignment with the settings recommended above leaves 89,107
 | MAPQ below 20 among the rest | 144 |
 | Total dropped | 2,096 |
 
-That is why only 144 low-MAPQ records appear here, although 401 records in the file sit below MAPQ 20. The other 257 were already counted as unmapped, supplementary, or duplicate. The filtered track's mean depth is 43.83x.
+The BAM contains 401 records with MAPQ below 20. The table lists 144 under that reason because another 257 were already counted under unmapped, supplementary, or duplicate. The filtered track’s mean depth is 43.83x.
 
-Two figures in the filtered track are worth a glance. Its Mapped % reads `100.00%`, as it must once unmapped reads are gone, so read its record count instead to see how much survived. Its properly paired share rises from 99.19 percent to 99.51 percent, because the filter mostly removed awkward reads.
+All 89,107 remaining BAM records are mapped. The recorded flag statistics give a mapped share of `100.00%`. The **Mapped %** row in **Alignment Summary** displays it to one decimal place. Read the record count to see how much survived. The properly paired share is 99.19 percent before filtering and 99.51 percent among the remaining paired records. The percentage describes which records remain.
 
-### Where the outputs land
+### Where LGE stores alignment tracks {#where-the-outputs-land}
 
-Inside the bundle, a filtered track's BAM goes to `alignments/filtered/`, a duplicate-marked track to `alignments/marked/`, and a deduplicated bundle's tracks to `alignments/deduplicated/` in the new bundle, each with its index and statistics file. The statistics file also records how each track was made. You never need to open these folders yourself.
+Each track has a BAM, its index, and a statistics database. LGE stores filtered tracks in `alignments/filtered/` and duplicate-marked tracks in `alignments/marked/` in the existing bundle. A deduplicated bundle stores its tracks in `alignments/deduplicated/` inside the new bundle. The statistics database also records how the track was made. The tracks appear in LGE with the rest of the bundle.
 
 ## What good looks like
 

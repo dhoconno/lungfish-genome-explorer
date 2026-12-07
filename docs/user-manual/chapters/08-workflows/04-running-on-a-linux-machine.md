@@ -50,11 +50,11 @@ RNA-seq uses RNA sequence data to estimate how much RNA from each gene is presen
 
 ### Plan folders, staging folders, and staged reads
 
-A [plan folder](../../GLOSSARY.md#plan-folder) holds instructions for the batch, or set of samples. Each sample has a folder with its plan and a packed copy, `plan.tar`. The plan fixes the settings and records each tool's version and build. It also records each file's size and [checksum](../../GLOSSARY.md#checksum), so jobs can check that they have the expected inputs. A checksum is a fingerprint of the file's bytes, here computed with SHA-256. Writing a plan imports and submits nothing.
+LGE writes a [plan folder](../../GLOSSARY.md#plan-folder) on the Mac for the batch, the set of samples to process. Each sample has a folder with its plan and a copy of the plan files in the `plan.tar` archive. The plan fixes the settings and records each tool's version and build. It also records each file's size and [checksum](../../GLOSSARY.md#checksum), so jobs can check that they have the expected inputs. A checksum is a fingerprint of the file's bytes, here computed with SHA-256. Writing a plan imports and submits nothing.
 
 The steps run in a [container](../../GLOSSARY.md#container), a package of programs and what they need to run. Its image is the file that stores those programs, about 634 MB for this plan. The app includes `lungfish-executor`, the Linux program that checks the size and checksum of each input before running any tool. After the steps end, it writes the [run record](../../GLOSSARY.md#run-record), `run-record.json`, which lists the steps, tool versions, file checksums, and how long each step took.
 
-The [staging folder](../../GLOSSARY.md#staging-folder) is where jobs on Linux get their inputs. The plan's `staging-files.json` lists the inputs and where they go.
+The [staging folder](../../GLOSSARY.md#staging-folder) is where Linux jobs read their input files. The plan's `staging-files.json` lists those files and their paths within the staging folder.
 
 | File | Location within the staging folder |
 |---|---|
@@ -62,15 +62,15 @@ The [staging folder](../../GLOSSARY.md#staging-folder) is where jobs on Linux ge
 | Executor | `shared/`, under a name that begins with the checksum |
 | Sample reads to copy | `batches/<plan folder>/<sample>/` |
 
-[Staged reads](../../GLOSSARY.md#staged-reads) are already in the staging folder. The plan names their paths, sizes, and checksums, so the Mac leaves them in place.
+[Staged reads](../../GLOSSARY.md#staged-reads) are read files already in the staging folder. The plan names their paths, sizes, and checksums, so the Mac leaves them in place.
 
-To [adopt](../../GLOSSARY.md#adopt) a run is to import it into an LGE [project](../../GLOSSARY.md#project), which holds your imported data. LGE reads the Mac's plan and checks each returned read file's size and checksum against the run record before writing one FASTQ [bundle](../../GLOSSARY.md#bundle) per sample. The bundle holds the sample's reads and its [provenance](../../GLOSSARY.md#provenance), the record of how they were processed.
+To [adopt](../../GLOSSARY.md#adopt) a run is to bring the returned result into your LGE [project](../../GLOSSARY.md#project) on the Mac. LGE reads the Mac's plan and checks each returned read file's size and checksum against the run record before writing one FASTQ [bundle](../../GLOSSARY.md#bundle) per sample. The FASTQ bundle contains the sample's reads and their [provenance](../../GLOSSARY.md#provenance), the record of how they were processed.
 
 ### One Linux machine or an HTCondor pool
 
 A launcher starts jobs on Linux. On one machine, `run-local.sh` uses [Apptainer](../../GLOSSARY.md#apptainer) or [Docker](../../GLOSSARY.md#docker). Both run containers. Apptainer runs the image file as an ordinary user. Docker uses a converted image.
 
-[HTCondor](../../GLOSSARY.md#htcondor) is a scheduler that shares a group of computers, called a pool, among users. It uses `run.dag` and `sample.sub` to find an eligible machine for each sample's job. Both launchers use the same sample plans.
+[HTCondor](../../GLOSSARY.md#htcondor) is a <a href="https://htcondor.org/" target="_blank" rel="noopener noreferrer">scheduler that shares a group of computers</a>, called a pool, among users. It uses `run.dag` and `sample.sub` to find an eligible machine for each sample's job. Both launchers use the same sample plans.
 
 Each sample returns a `result/` folder. For HTCondor, look under `batches/<plan folder>/<sample>/` in the staging folder. For `run-local.sh`, look in the sample's folder in the copied plan folder.
 
@@ -78,7 +78,7 @@ Each sample returns a `result/` folder. For HTCondor, look under `batches/<plan 
 
 A whole human genome sequenced for variant calling, which looks for differences from a reference genome, can yield hundreds of millions of read pairs. A [read pair](../../GLOSSARY.md#read-pair) consists of two reads from opposite ends of one DNA fragment. While clumpify runs, a Mac import needs free disk space of about five times the size of the sample's read files. Use a Linux machine for space or time, or a pool to process many samples across machines.
 
-The [fixture](../../GLOSSARY.md#fixture) is a practice data set with 10,000 read pairs from 500 kb of human chromosome 20 in HG002, the Genome in a Bottle reference sample. Its adopted bundle shows that clumpify 40.02 reordered the reads on Linux and how long it took. For full-size runs, use the same procedure and check the disk request and [Settings](#settings) before submitting.
+The [fixture](../../GLOSSARY.md#fixture) is a practice data set with 10,000 read pairs from 500 kb of human chromosome 20 in HG002, the <a href="https://www.nist.gov/programs-projects/genome-bottle" target="_blank" rel="noopener noreferrer">Genome in a Bottle</a> reference sample. Its adopted bundle shows that clumpify 40.02 reordered the reads on Linux and how long it took. For full-size runs, use the same procedure and check the disk request and [Settings](#settings) before submitting.
 
 ## Choosing a tool
 
@@ -103,7 +103,7 @@ The fixture was a test on one Mac using `run-local.sh` with Docker. A Linux cont
 
 ## Before you start
 
-Use an LGE build with the Linux executor. Release builds include it. Without it, **Write Plan…** stays grayed out and the sheet explains why. You can write a plan without a project, but you need a project to adopt the run. [The Lungfish Genome Explorer Project](../01-foundations/06-the-lungfish-project.md#procedure) shows how to make one.
+Use an LGE build with the Linux executor. Release builds include it. Without it, **Write Plan…** stays grayed out and the sheet explains why. Writing a plan does not require an open project. Adopting a run requires the project where you want to save its result to be open. [The Lungfish Genome Explorer Project](../01-foundations/06-the-lungfish-project.md#procedure) shows how to make one.
 
 On Linux you need:
 
@@ -118,10 +118,10 @@ The `linux-plan-fastq` fixture comes from the [linux-plan-fastq fixture folder](
 |---|---|
 | `reads/` | The two read files |
 | `plan/hg002-chr20-plan/` | Example plan with paths from the Mac that wrote it |
-| `returned/hg002-chr20-plan/` | Supplied results you can adopt |
+| `returned/hg002-chr20-plan/` | Saved results from the finished HG002 run |
 | `run-logs/` | Messages from the run |
 
-Write your own plan with your staging folder before running the fixture. To practice without Linux, go straight to [Adopt the returned run with the Linux Run Result card](#adopt-the-returned-run-with-the-linux-run-result-card) and select `returned/hg002-chr20-plan`.
+Write your own plan with your staging folder before running the fixture. You can practice adoption on your Mac using the fixture’s finished HG002 run. Go straight to [Adopt the returned run with the Linux Run Result card](#adopt-the-returned-run-with-the-linux-run-result-card) and select `returned/hg002-chr20-plan`.
 
 The fixture took 17 seconds to run. With the image in place, you transfer about 63 MB to Linux and 1.5 MB back. Most of the first transfer is the executor, which stays in `shared/` for later plans.
 
@@ -141,7 +141,7 @@ The fixture took 17 seconds to run. With the image in place, you transfer about 
 
 5. Click **Write Plan…**. In the panel that slides down, which reads "Name a new folder for the plan. Nothing is imported and nothing is submitted.", type `hg002-chr20-plan`, choose a folder on the Mac, and click **Write Plan**. The plan folder's name follows the same rule.
 
-The [Operations Panel](../01-foundations/06-the-lungfish-project.md#the-operations-panel) reports progress. It shows `Plan for a Linux Machine: hg002-chr20-plan` while LGE writes, then `Plan written to hg002-chr20-plan`. Open `README.txt` in TextEdit for commands filled in with your plan name and staging folder. [The plan folder and its README](#the-plan-folder-and-its-readme) describes the files LGE writes.
+The [Operations Panel](../01-foundations/06-the-lungfish-project.md#the-operations-panel) reports progress. It shows `Plan for a Linux Machine: hg002-chr20-plan` while LGE writes, then `Plan written to hg002-chr20-plan`. Open `README.txt` in TextEdit for commands filled in with your plan name and staging folder. [Plan files and README](#the-plan-folder-and-its-readme) describes the files LGE writes.
 
 ### Plan reads that are already on the Linux machine
 
@@ -321,11 +321,11 @@ The **Linux Run Result** card has no settings because the plan fixes them. The s
 
 ## Reading the results
 
-### The plan folder and its README
+### Plan files and README {#the-plan-folder-and-its-readme}
 
-Open the plan's text files in TextEdit. The `plan.tar` archive packs files together for the job to unpack.
+Open the plan's text files in TextEdit. The `plan.tar` archive is the packaged copy of the plan files.
 
-| File | What it holds |
+| File | Contents |
 |---|---|
 | `README.txt` | The commands for both ways to run the batch, for a held job, and for bringing the results home, written with the plan's own staging folder, name, and numbers |
 | `staging-files.json` | Every file the jobs read, with its size in bytes, its checksum, its `stagingPath`, and, for each file the Mac has to copy, its `source` on the Mac (the image and any staged read have none) |
@@ -341,15 +341,15 @@ The second estimate grows faster with the reads. For a plan with no recipe, it i
 
 `hg002-chr20/plan.json` lists Store reads with `clumpify.sh` 40.02, Compute statistics with `seqkit` 2.13.0, and Count Q20 and Q30 bases with the executor. The storage settings use [`bgzip`](../../GLOSSARY.md#bgzip), a gzip-compatible compressor, at level 4, with quality binning in steps of five, 4 threads, and a 4 GB heap. Higher levels compress more slowly and make smaller files. The sheet uses the default level.
 
-### The returned folder and its run record
+### Returned run files and read statistics {#the-returned-folder-and-its-run-record}
 
-`returned/hg002-chr20-plan/hg002-chr20/` holds the plan's files plus `run-record.json` and `out/sample.fastq.gz`, a file of 1,453,947 bytes. The record's outcome is `succeeded`, its three steps all succeeded, and the run took 17 seconds.
+The saved fixture at `returned/hg002-chr20-plan/hg002-chr20/` contains the plan files, `run-record.json`, and the 1,453,947-byte read file `out/sample.fastq.gz`. The record shows `succeeded` for the run and for all three steps. The elapsed time rounds to 17 seconds.
 
-The storage step counted 20,000 reads in and 20,000 out. It wrote 10,000 read pairs to one [interleaved](../../GLOSSARY.md#interleaved-fastq) file. In an interleaved FASTQ file, the two reads in a pair sit next to each other.
+The storage step reports 20,000 input reads and 20,000 output reads, or 10,000 read pairs in one [interleaved](../../GLOSSARY.md#interleaved-fastq) file. In an interleaved FASTQ file, each read appears next to its mate.
 
 In `run-logs/hg002-chr20/logs/`, open `storage.2.stderr` to see 5,327 clumps, or sets of reads that share sequence. Clumpify sorted them in one group because its estimate of 133 MB fit within the reported 3,319 MB available from the 4 GB heap. Larger samples can need more groups.
 
-The statistics step counted 4,965,573 bases. Each percentage below uses that total. Bases counted at Q30 also count at Q20.
+Both percentages use the 4,965,573 bases counted in the statistics step. Every base counted at Q30 also counts at Q20.
 
 | Quality threshold | Bases at or above the threshold | Share of all bases |
 |---|---|---|
@@ -358,19 +358,19 @@ The statistics step counted 4,965,573 bases. Each percentage below uses that tot
 
 As a rule of thumb for Illumina reads, a Q30 share above roughly 80 percent is healthy. For lower shares, [What good looks like](../03-reads/03-quality-control.md#what-good-looks-like) in Quality Control for Reads explains what to check.
 
-### The adopted bundle and its Runtime section
+### Runtime in the adopted bundle {#the-adopted-bundle-and-its-runtime-section}
 
 To check where processing ran and how long it took, select the bundle and click **Provenance** in the [Inspector](../../GLOSSARY.md#inspector), the panel for the selected item's details. In **Run Summary**, **Wall Time (Linux run)** shows [wall time](../../GLOSSARY.md#wall-time), the elapsed time from start to finish, about 17 seconds for the fixture. Click the arrow by **Runtime** to open it. [Provenance and Reproducibility](../01-foundations/08-provenance-and-reproducibility.md#procedure) shows how to find these details.
 
 <!-- SHOT: adopted-run-runtime -->
 
-**Runtime** shows where the steps ran, what ran them, and how the launcher reported the run.
+The adopted bundle's **Runtime** section shows the recorded Linux environment, the executor, and details supplied by the launcher.
 
 | Row | What it shows |
 |---|---|
-| **Steps ran on** | The Linux kernel (the core of the operating system) and processor type |
+| **Steps ran on** | The Linux kernel version and processor architecture |
 | **Steps ran with** | The executor's build and checksum |
-| **Leftover processes** | What happened to each [process](../../GLOSSARY.md#process), or running program, a tool left behind |
+| **Leftover processes** | How the executor handled any [process](../../GLOSSARY.md#process), or running program, left behind by a tool |
 | **Reported by the launcher** | Details LGE displays as given, such as the machine name `lge-linux` |
 
 [Reading the results](../01-foundations/08-provenance-and-reproducibility.md#reading-the-results) in Provenance and Reproducibility explains each block of the record.
@@ -383,7 +383,7 @@ Before copying, check that each sample's `run-record.json` says `succeeded` for 
 
 After adoption, the Operations Panel ends with `Imported` and the bundle name or the sample count. Compare a batch count with the rows in `jobs.tsv`, excluding the header. In **Provenance**, check **Wall Time (Linux run)** for the run time and **Steps ran on** for the Linux kernel.
 
-### When the run or adopting fails
+### Linux run and adoption errors {#when-the-run-or-adopting-fails}
 
 LGE checks every sample before writing bundles. If any sample fails these checks, LGE lists each refused sample by name and imports nothing. Check the message:
 

@@ -35,13 +35,13 @@ lead_approved: false
 
 ## What it is
 
-Lungfish Genome Explorer (LGE) turns bulk RNA-seq [reads](../../GLOSSARY.md#read) into counts, a table of how many reads each gene or transcript received in each sample. Bulk means that each sample is a whole piece of tissue or tube of cells. [What Is RNA-seq](01-what-is-rna-seq.md) explains what the counts measure and how the counting routes differ. This chapter shows how to run each route in LGE.
+Lungfish Genome Explorer (LGE) uses bulk RNA-seq [reads](../../GLOSSARY.md#read) to make a count table. Each entry gives a tally or an estimated count for one gene or transcript in one sample. In bulk RNA-seq, each sample gives one combined measurement for a piece of tissue or a tube of cells. [What Is RNA-seq](01-what-is-rna-seq.md) explains what the counts measure and how the counting routes differ. This chapter shows how to run each route in LGE.
 
-Every route counts against a reference set. A reference set is a [genome](../../GLOSSARY.md#genome) sequence, its gene annotation as a [GTF](../../GLOSSARY.md#gtf) file, and any extra sequences, such as the 92 ERCC [spike-in controls](../../GLOSSARY.md#spike-in-control), kept together under one id. Each result records that id. LGE keeps sets in its storage folder, the folder outside your projects where it also keeps tools and databases, so every project on the Mac can use them.
+When LGE counts reads, it uses a reference set. The set includes a [genome](../../GLOSSARY.md#genome) sequence and a [GTF](../../GLOSSARY.md#gtf) annotation file that lists the locations of genes and features such as exons on that genome. It can also include extra sequences such as the 92 ERCC [spike-in controls](../../GLOSSARY.md#spike-in-control), synthetic RNAs added in known amounts. The result records the identifier of the set it used. LGE keeps sets in its storage folder, the folder outside your projects where it also keeps tools and databases, so every project on the Mac can use them.
 
-The counting program LGE runs on the Mac is salmon, and it first needs a salmon index of the set. The index is a lookup table of every [k-mer](../../GLOSSARY.md#k-mer), a stretch of exactly k bases, in the set's transcripts, the RNA copies of its genes. With it, salmon finds the transcripts a read could have come from. By default the index also holds the whole genome as decoys, alternative matches for reads from stray DNA or from RNA that still holds [introns](../../GLOSSARY.md#intron), the stretches spliced out of a gene's RNA, so those reads are not forced onto a transcript. LGE builds an index once and reuses it for every later count with the same set and settings.
+The counting program LGE runs on the Mac is <a href="https://combine-lab.github.io/salmon/" target="_blank" rel="noopener noreferrer">salmon</a>, and it first needs a salmon index of the set. The index is a lookup table of every [k-mer](../../GLOSSARY.md#k-mer), a stretch of exactly k bases, in the transcript sequences defined for that reference set. With it, salmon finds the transcripts a read could have come from. By default the index also holds the whole genome as decoys, alternative matches for reads from stray DNA or from RNA that still holds [introns](../../GLOSSARY.md#intron), the stretches removed when an RNA transcript is spliced, so those reads are not forced onto a transcript. LGE builds an index once and reuses it for every later count with the same set and settings.
 
-STAR is a [splice-aware mapper](../../GLOSSARY.md#splice-aware-mapper), a program that places each read on the genome even when the read spans two [exons](../../GLOSSARY.md#exon), the stretches of a gene kept in its RNA. LGE runs STAR, and featureCounts after it, only on a Linux machine, such as a lab server or cluster. For that, LGE writes a plan folder, a folder of instructions that the Linux machine runs. Adopting is the last step, when LGE checks the files the run returned and turns them into a result. [Running on a Linux Machine](../08-workflows/04-running-on-a-linux-machine.md#plan-folders-staging-folders-and-staged-reads) explains plan folders and the rest of that route.
+<a href="https://academic.oup.com/bioinformatics/article-abstract/29/1/15/272537" target="_blank" rel="noopener noreferrer">STAR</a> is a [splice-aware mapper](../../GLOSSARY.md#splice-aware-mapper), a program that can place a read on the genome even when the read crosses the join between two [exons](../../GLOSSARY.md#exon), the parts joined in the spliced RNA. LGE runs STAR, and featureCounts after it, only on a Linux machine, such as a lab server or cluster. The Mac writes a plan folder with the instructions for the Linux machine. When LGE checks the returned files and makes them into a project result, it calls that step adoption. [Running on a Linux Machine](../08-workflows/04-running-on-a-linux-machine.md#plan-folders-staging-folders-and-staged-reads) explains plan folders and the rest of that route.
 
 | Task | Where you do it | What it makes |
 |---|---|---|
@@ -60,9 +60,9 @@ If you already have counts, import them, and if you have reads, check your Mac's
 
 Counts are the starting point for comparing groups, such as macaque blood before and after vaccination. A comparison is fair only when every sample was counted the same way, on the same reference set, with the same tool and settings. LGE records those facts in each result and checks them again when you export.
 
-The [fixture](../../GLOSSARY.md#fixture) of this chapter, `rnaseq-bulk`, holds human data with a known answer. It has salmon results for six [libraries](../../GLOSSARY.md#library) of the SEQC project, a public study (GEO series GSE47774). Three libraries come from sample A, Universal Human Reference RNA, and three from sample B, Human Brain Reference RNA. Each sample carries the ERCC spike-ins in a different known mix, Mix 1 in A and Mix 2 in B. For each library, salmon counted the first 1,000,000 [read pairs](../../GLOSSARY.md#read-pair) of its sequencing run against the 92 ERCC sequences alone, which keeps every folder small.
+The practice [fixture](../../GLOSSARY.md#fixture), `rnaseq-bulk`, contains salmon counts for six human RNA [libraries](../../GLOSSARY.md#library) from the public SEQC study (GEO series GSE47774). Three libraries come from sample A, Universal Human Reference RNA. Three come from sample B, Human Brain Reference RNA. Sample A contains ERCC Mix 1, and sample B contains ERCC Mix 2. To keep the fixture small, salmon counted the first 1,000,000 [read pairs](../../GLOSSARY.md#read-pair) from each sequencing run against the 92 ERCC sequences alone.
 
-Because the mixes are known, the ratio of each spike-in between A and B is known before anything is counted. Counts that follow those ratios tell you that the import and the [sample sheet](../../GLOSSARY.md#sample-sheet), the table that names each sample and its group, are probably right. Start with the import, which runs on any Mac, and use the known spike-in ratios as your first check.
+The two mixes give you an expected A-to-B ratio for each spike-in. Agreement with those ratios helps you check the imported counts and group assignments in the [sample sheet](../../GLOSSARY.md#sample-sheet), the table that links each library to its sample group. Start with the import, which runs on any Mac, and use the known spike-in ratios as your first check.
 
 ## Choosing a tool
 
@@ -93,7 +93,7 @@ Open the project the results should go into, or make one with **File > New Proje
 
 Installing or building a set, building an index, and counting reads need the **RNA-Seq Analysis** [plugin pack](../../GLOSSARY.md#plugin-pack), pack id `rna-seq`, about 30 MB. It installs salmon 2.11.0, which counts, and gffread 0.12.9, which cuts each transcript's sequence out of the genome by the annotation. [Plugin Packs](../01-foundations/07-plugin-packs.md) shows how to add it. Importing counts needs no pack. [Trim Galore](../../GLOSSARY.md#trim-galore), which trims reads before counting when you ask, is installed with every copy of LGE.
 
-Two steps check the Mac's memory and free disk first.
+The following steps check the Mac's memory and free disk first.
 
 | Step | Memory | Free disk |
 |---|---|---|
@@ -101,11 +101,11 @@ Two steps check the Mac's memory and free disk first.
 | Build a salmon index | About 16.6 GB | About 64 GB |
 | Quantify with salmon | About 6 GB | About 1.1 GB, plus room to unpack the largest sample's reads |
 
-The `rnaseq-bulk` fixture comes from the [rnaseq-bulk fixture folder](https://github.com/dhoconno/lungfish-genome-explorer/tree/main/docs/user-manual/fixtures/rnaseq-bulk). Its README gives its source, license, and citation. To get it, choose **Code** and then **Download ZIP** on the repository page, then move the `rnaseq-bulk` folder into your Downloads folder.
+The [rnaseq-bulk fixture folder](https://github.com/dhoconno/lungfish-genome-explorer/tree/main/docs/user-manual/fixtures/rnaseq-bulk) contains the `rnaseq-bulk` practice data, including saved counts for the import exercise. Its README gives its source, license, and citation. To get it, choose **Code** and then **Download ZIP** on the repository page, then move the `rnaseq-bulk` folder into your Downloads folder.
 
 | Fixture contents | Use |
 |---|---|
-| `salmon-seqc-ercc/` | Six salmon folders to import, one per run |
+| `salmon-seqc-ercc/` | Saved salmon counts for ERCC spike-ins from six human SEQC runs, one folder per run |
 | `samples.tsv` | The sample sheet, which names samples A_1 to A_3 and B_1 to B_3 and their groups |
 | `tx2gene.tsv` | The transcript-to-gene table, in which each of the 92 ERCC sequences is its own gene |
 | `salmon-probe-c1/` | `ERCC92.fa`, `ERCC92.gtf`, and the first 6,000 read pairs of SRR896663 |
@@ -146,7 +146,7 @@ Plugin Manager installs four named defaults, each with a prebuilt salmon index, 
 
 The cynomolgus set's assembly has no mitochondrial genome, so its counts hold no mitochondrial genes such as MT-CO1. Reads from mitochondrial transcripts stay unmapped. To count them, build the set `cynomolgus/ensembl-107` in Terminal instead, as the sections below show.
 
-The rows look like the metagenomics database rows above them. Each row reads "Genome, genes and salmon index for counting bulk RNA-seq reads." and gives one figure, the disk space the set uses once installed: 18.6 GB for human, 15 GB for mouse, 10.9 GB for rhesus macaque and 13.5 GB for cynomolgus macaque.
+The rows look like the metagenomics database rows above them. Each row reads "Genome, genes and salmon index for counting bulk RNA-seq reads." and gives the disk space the set uses once installed. The sizes are 18.6 GB for human, 15 GB for mouse, 10.9 GB for rhesus macaque and 13.5 GB for cynomolgus macaque.
 
 1. Install the **RNA-Seq Analysis** pack on the **Packs** tab of Plugin Manager if your Mac does not have it, as [Plugin Packs](../01-foundations/07-plugin-packs.md#procedure) shows.
 2. Choose **Tools > Plugin Manager…** and click the **Databases** tab. The **RNA-seq Reference Sets** section is the last section of the list, below the metagenomics databases.
@@ -240,7 +240,7 @@ Leave **k-mer length** at 31 and **Decoys** at **Genome** unless you built the i
 7. Watch the **Count Reads per Gene** row in the [Operations Panel](../../GLOSSARY.md#operations-panel). Its detail reads "Counting 1 sample against" and the set's id, and it shows the command's messages with no progress bar.
 8. When the detail reads "Counted 1 sample against" and the set's id, find the result **RNA-seq counts** under **Analyses** in the sidebar.
 
-### Import salmon folders or a count table with the Existing Bulk RNA-seq Counts card
+### Import existing bulk counts {#import-salmon-folders-or-a-count-table-with-the-existing-bulk-rna-seq-counts-card}
 
 An import needs no index and no pack, so it runs on any Mac. It reads salmon quant folders, each the folder salmon wrote for one sample with its estimates in `quant.sf`. It also reads one count table with a feature id, such as a gene id, in the first column and one sample per column after it. The card's hint names a merged table from nf-core/rnaseq as an example, but whether a merged table with extra columns, such as a gene name, imports has not been checked, so remove such columns first.
 
@@ -455,9 +455,9 @@ Some plan settings exist only on the command line. `--star-multimap-nmax` sets t
 
 ## Reading the results
 
-Each route ends in one result under **Analyses** in the sidebar. Selecting it opens the bulk view, which [Open a bulk RNA-seq result](03-reading-and-exporting-bulk-counts.md#open-a-bulk-rna-seq-result) explains.
+A saved bulk RNA-seq result appears under **Analyses** in the sidebar. Its row opens the bulk view described in [Open a bulk RNA-seq result](03-reading-and-exporting-bulk-counts.md#open-a-bulk-rna-seq-result).
 
-The fixture import writes `Analyses/SEQC_A_and_B_on_ERCC92.lungfishrnaseq` with 6 samples, the six rows of the sample sheet, and 92 features, the rows of the table, one per ERCC sequence. The numbers are salmon's estimated counts, which can hold fractions, and for these paired runs each estimate counts read pairs. The sum over one sample equals the read pairs salmon placed on the 92 sequences. Each run is named by its accession in the Sequence Read Archive (SRA), NCBI's public store of reads.
+The saved result from the human SEQC fixture is `Analyses/SEQC_A_and_B_on_ERCC92.lungfishrnaseq`. Its table has 6 sample columns, one per row in the sample sheet, and 92 feature rows, one per ERCC spike-in control sequence. Salmon estimates counts and can report fractional values. In these paired-end runs, the counts are in read pairs. The sum of a sample column is the estimated number of read pairs assigned across the 92 ERCC sequences. **SRA run** gives the accession in NCBI's Sequence Read Archive.
 
 | Sample | SRA run | Read pairs counted | Share of 1,000,000 pairs | ERCC sequences with reads | With 10 or more reads |
 |---|---|---|---|---|---|
@@ -468,9 +468,9 @@ The fixture import writes `Analyses/SEQC_A_and_B_on_ERCC92.lungfishrnaseq` with 
 | B_2 | SRR896759 | 13,873 | 1.39% | 47 | 26 |
 | B_3 | SRR896775 | 13,521 | 1.35% | 51 | 27 |
 
-Read pairs counted is the number of pairs that salmon placed on a spike-in, out of the 1,000,000 pairs cut from each run. About one pair in a hundred comes from a spike-in, close to the 1 to 2.5 percent of reads that the SEQC paper gives for HiSeq 2000 libraries. At this depth, 43 to 52 of the 92 spike-ins get at least one read, and 22 to 27 get ten or more. Spike-ins added at low amounts get none, so read no small fold change from them.
+**Read pairs counted** gives the estimated total assigned to ERCC spike-ins out of the 1,000,000 input pairs included from each run. About one pair in a hundred was assigned, close to the 1 to 2.5 percent of reads the SEQC paper reports for HiSeq 2000 libraries. Of the 92 spike-ins, each sample has 43 to 52 with at least one counted pair and 22 to 27 with ten or more. Spike-ins added at low amounts get none, so read no small fold change from them.
 
-The result's [provenance](../../GLOSSARY.md#provenance) record names the reference set, the index's hashes, salmon's version, and every setting that changes counts, as [The Inspector on an RNA-seq result](03-reading-and-exporting-bulk-counts.md#the-inspector-on-an-rna-seq-result) shows. A result of **Count Reads per Gene…** also records whether the import trimmed poly-G tails, this run's own trimming, and that duplicate reads were kept. The Operations Panel row of every run keeps the command that ran. A plan writes a plan folder and no result, as [The plan folder and its README](../08-workflows/04-running-on-a-linux-machine.md#the-plan-folder-and-its-readme) explains.
+The result's [provenance](../../GLOSSARY.md#provenance) record names the reference set, the index's hashes, salmon's version, and every setting that changes counts, as [The Inspector on an RNA-seq result](03-reading-and-exporting-bulk-counts.md#the-inspector-on-an-rna-seq-result) shows. A result of **Count Reads per Gene…** also records whether the import trimmed poly-G tails, this run's own trimming, and that duplicate reads were kept. The Operations Panel row of every run keeps the command that ran. A plan writes a plan folder and no result, as [Plan files and README](../08-workflows/04-running-on-a-linux-machine.md#the-plan-folder-and-its-readme) explains.
 
 ## What good looks like
 
@@ -478,7 +478,7 @@ Check three things before you trust a result. First, it holds the samples you ch
 
 The fixture shows the third check. A log2 ratio is the base-2 logarithm of a ratio, so a twofold difference is 1 and an equal amount is 0. When the fixture was made, the log2 ratio of A over B for each spike-in followed the known log2 ratio of Mix 1 over Mix 2. Pearson correlation measures how closely two sets of values rise and fall together, from -1 to 1. It was 0.969 on the 29 spike-ins that had 10 or more reads in each group's three runs together, 0.994 on the 20 with 30 or more, and 0.999 on the 15 with 100 or more. With the two mixes swapped it was -0.969, so a value near -1 probably means groups A and B are swapped.
 
-Ordinary libraries have no spike-ins, so check each sample's totals instead. On the **Quality** tab ([The Quality tab of the bulk view](03-reading-and-exporting-bulk-counts.md#the-quality-tab-of-the-bulk-view)), **Counted** is the sum of a sample's counts and **Mapping rate (%)** is the percent of processed reads that salmon placed. Compare both across the samples. A sample far from its siblings is the one to look into, such as by checking its sample sheet row and its reads. LGE gives no cutoff, since the right values depend on the library and the genome. **Library type** shows what salmon found, where IU means an unstranded library.
+Ordinary libraries have no spike-ins, so check each sample's totals instead. On the **Quality** tab ([Sample metrics in the Quality tab](03-reading-and-exporting-bulk-counts.md#the-quality-tab-of-the-bulk-view)), **Counted** is the sum of a sample's counts and **Mapping rate (%)** is the percent of processed reads that salmon placed. Compare both across the samples. A sample far from its siblings is the one to look into, such as by checking its sample sheet row and its reads. LGE gives no cutoff, since the right values depend on the library and the genome. **Library type** shows what salmon found, where IU means an unstranded library.
 
 ### When LGE refuses a step
 

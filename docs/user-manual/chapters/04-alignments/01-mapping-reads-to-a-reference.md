@@ -48,23 +48,25 @@ The nav lists Alignment Quality before Primer Trimming, so a shotgun reader can 
 
 ## What it is
 
-Mapping takes a set of sequencing reads and a reference genome and works out where along the reference each read came from. A [read](../../GLOSSARY.md#read) is the sequence a sequencer gets from one DNA [fragment](../../GLOSSARY.md#fragment), a piece of the sample's DNA, with a quality score for each base, and the reads in this chapter are up to 250 bases long. A [reference genome](../../GLOSSARY.md#reference-genome) is a finished genome sequence for the species, used as the shared map every sample is compared against. The program that does the placing is called a [mapper](../../GLOSSARY.md#mapper). Lungfish Genome Explorer (LGE) offers four of them, minimap2, BWA-MEM2, Bowtie2, and BBMap, and minimap2 is the default.
+Mapping compares sequencing reads with a reference to find where each read might fit. A [read](../../GLOSSARY.md#read) records bases called from all or part of a DNA [fragment](../../GLOSSARY.md#fragment), a piece of the sample’s DNA. The reads in this chapter are up to 250 bases long and have a quality score for each base. A [reference genome](../../GLOSSARY.md#reference-genome) gives you the coordinates for reporting a placement. The reference can cover the whole genome or a single region. A [mapper](../../GLOSSARY.md#mapper) is the program that looks for placements. Lungfish Genome Explorer (LGE) offers four of them, minimap2, BWA-MEM2, Bowtie2, and BBMap, and minimap2 is the default.
 
-LGE writes the answer as a BAM file. A [BAM](../../GLOSSARY.md#bam) file holds one row, called a record, for each aligned read, with an index beside it that lets a viewer jump to any position. Each record notes where the read landed, on which strand, and how sure the mapper was. [MAPQ](../../GLOSSARY.md#mapq) is the mapper's confidence in where it placed a read, from 0 for a read that fits several places equally to 60 for one clear placement, as [What one row of a BAM records](../01-foundations/04-alignment-files.md#what-one-row-of-a-bam-records) explains. The top score depends on the mapper, 60 for minimap2 and BWA-MEM2 but 42 for Bowtie2, so compare a MAPQ only with other runs of the same mapper. LGE sorts the records into genome order and writes the index for you.
+LGE writes the alignments to a [BAM](../../GLOSSARY.md#bam) file. A record for a mapped read gives the reference sequence, the position, and the strand. One read can have more than one record. [MAPQ](../../GLOSSARY.md#mapq) is the mapper’s estimate of how confident it is in the placement, as [What one row of a BAM records](../01-foundations/04-alignment-files.md#what-one-row-of-a-bam-records) explains. A read that fits several places equally can score 0. The scale depends on the mapper. In the HG002 comparison, the median MAPQ is 60 for minimap2 and BWA-MEM2 and 42 for Bowtie2. LGE sorts the records by reference sequence and position and writes an index so the viewer can jump to a region.
 
-All four mappers take the same inputs and write the same kind of BAM, and on clean human data the four land within one percentage point of each other.
+The four mappers use the same reads and reference in the HG002 chromosome 20 comparison. The percentage of BAM records that mapped ranges from 99.00% to 99.91% across the four runs.
 
 In practice, select your reads, choose a mapper from **Tools > Mapping**, pick the reference and the preset, and click **Run**.
 
 ## Why you would do this
 
-A read on its own has no address. A 250-base read from a human sample could come from chromosome 20, or from a repeat, a stretch of sequence the genome carries in many near-identical copies, and nothing in the read file says which. Mapping gives every read an address, and reads with addresses can be stacked.
+A 250-base read from a human sample may fit several places on the reference, especially if it comes from a sequence that occurs in several copies. The alignments show which reads overlap each position and which bases they report there.
 
-The rest of this manual reads that stack. When 40 reads sit over one position and 38 of them read A where the reference reads G, that is evidence of a real difference in your sample rather than one instrument error. Variant calling, consensus building, coverage checks, and primer trimming all start from the stack.
+If 38 of 40 aligned reads report A at a position where the reference has G, their agreement supports a difference in the sample. Variant calling, consensus building, coverage checks, and primer trimming all start from the stack.
 
-This chapter maps reads from HG002, a man whose genome the Genome in a Bottle consortium has sequenced and checked many times over, which makes his data a common test set. A [paired-end](../../GLOSSARY.md#paired-end) run reads each fragment from both ends, and LGE stores the two mates of a sample together in one [bundle](../../GLOSSARY.md#bundle), the folder it keeps a dataset in. The fixture holds 45,574 read pairs, so 91,148 reads, all drawn from a 500 kb window of chromosome 20. A kb is a [kilobase](../../GLOSSARY.md#kilobase), a thousand bases, so the window is about 500,000 bases long (500,001 exactly). The matching reference holds that window and nothing else, which is why the run takes seconds rather than hours.
+We’ll map reads from HG002, a human reference sample. The <a href="https://www.nist.gov/programs-projects/genome-bottle" target="_blank" rel="noopener noreferrer">Genome in a Bottle</a> project provides benchmark variant calls for HG002 in defined regions. A [paired-end](../../GLOSSARY.md#paired-end) run reads each fragment from both ends. LGE stores both mates together in one [bundle](../../GLOSSARY.md#bundle), a folder the app treats as one item. The fixture has 45,574 pairs, or 91,148 individual reads, from a region of chromosome 20. The matching reference spans 500,001 bases, just over 500 kb. A [kilobase](../../GLOSSARY.md#kilobase), or kb, is a thousand bases.
 
 A whole-genome sample changes three things. Its reference is a whole genome, thousands of times longer than this window, so the rule in [Choosing a tool](#choosing-a-tool) picks minimap2. Run time grows with the number of reads and with the length of the reference, and no whole-genome timing was measured for this manual, so watch the run's row in the [Operations Panel](../../GLOSSARY.md#operations-panel), the list of running jobs. Its reference has many sequences, so [The Alignment Summary](#the-alignment-summary) shows how to work out the overall depth.
+
+LGE uses the same table labels in an already-open human alignment and a separate, already-open SARS-CoV-2 alignment. **Contig** names the reference sequence for that row. **Mapped Reads** gives the number of reads assigned to it.
 
 ## Choosing a tool
 
@@ -76,9 +78,9 @@ Check which instrument made your reads and how long they are, as [Know your read
 
 **Bowtie2** uses a similar index but by default aligns each read end to end, placing every base with nothing soft-clipped. Protocols for ChIP-seq and ATAC-seq, which find where proteins sit on DNA and where DNA is open, often name it, as does Viral Recon. Typing `--local` in Extra arguments switches it to local alignment. Like BWA-MEM2, it turns the readout orange for reads that are not Illumina short reads.
 
-**BBMap**, part of the BBTools suite that comes with LGE, aligns each read across its whole length and by default accepts a match at about 76 percent identity, the share of aligned bases that match the reference. The fixture's reads reach 99.4 percent under minimap2, as [The mapping table](#the-mapping-table) shows. A loose match helps when the sample differs from the reference, such as a bacterial strain that differs from the reference strain, but a loose match is also an easier wrong match, so check the extra placements. BBMap cuts reads longer than 500 bases, or 6,000 in PacBio mode, into pieces mapped separately, so LGE refuses longer reads in each mode rather than let them be split.
+**BBMap**, part of the BBTools suite that comes with LGE, aligns each read across its whole length and by default accepts a match at about 76 percent identity, the share of aligned bases that match the reference. The fixture's reads reach 99.4 percent under minimap2, as [Mapping metrics by reference sequence](#the-mapping-table) shows. A loose match helps when the sample differs from the reference, such as a bacterial strain that differs from the reference strain, but a loose match is also an easier wrong match, so check the extra placements. BBMap cuts reads longer than 500 bases, or 6,000 in PacBio mode, into pieces mapped separately, so LGE refuses longer reads in each mode rather than let them be split.
 
-**minimap2 or BWA-MEM2?** For Illumina reads of 100 bases or longer, choose minimap2. On this chapter's reads the two placed almost the same share of reads with the same median [MAPQ](../../GLOSSARY.md#mapq), as [What the four mappers give you on the same reads](#what-the-four-mappers-give-you-on-the-same-reads) shows, and the minimap2 documentation reports it as about three times as fast as BWA-MEM on such reads. Choose BWA-MEM2 only to match a published pipeline that names it, or for reads shorter than about 100 bases, and only on a small reference such as a virus, a bacterium, or one chromosome. A whole human genome is not a small reference, so this rule sends it to minimap2. LGE rebuilds the index at the start of every run and keeps none, which on a whole mammalian genome makes the index build the slowest part of the run.
+**minimap2 or BWA-MEM2?** For Illumina reads of 100 bases or longer, choose minimap2. On this chapter's reads the two placed almost the same share of reads with the same median [MAPQ](../../GLOSSARY.md#mapq), as [Four mappers on the HG002 reads](#what-the-four-mappers-give-you-on-the-same-reads) shows, and the minimap2 documentation reports it as about three times as fast as BWA-MEM on such reads. Choose BWA-MEM2 only to match a published pipeline that names it, or for reads shorter than about 100 bases, and only on a small reference such as a virus, a bacterium, or one chromosome. A whole human genome is not a small reference, so this rule sends it to minimap2. LGE rebuilds the index at the start of every run and keeps none, which on a whole mammalian genome makes the index build the slowest part of the run.
 
 For macaque samples, map to a rhesus macaque reference such as Mmul_10 rather than relying on a tolerant mapper against a human one. The next two sentences matter only if your bundle mixes [merged reads](../../GLOSSARY.md#read-merging) with still-paired [mates](../../GLOSSARY.md#mate), and you can skip them otherwise. Every mapper keeps the remaining mates paired and maps the merged reads as single reads. minimap2 and BWA-MEM2 read both kinds together, Bowtie2 takes them as separate files, and BBMap maps them in two runs and joins the results into one BAM. Short-read RNA sequencing needs a splice-aware mapper, one that can split a read across an [intron](../../GLOSSARY.md#intron), and none of these four is one for short reads, so LGE counts RNA-seq reads with salmon, or with STAR on a Linux machine, as the RNA-seq chapters describe.
 
@@ -95,13 +97,13 @@ This chapter maps HG002's Illumina reads with minimap2, the default and a good f
 
 You need a project open, as [The Lungfish Genome Explorer Project](../01-foundations/06-the-lungfish-project.md#procedure) shows.
 
-Open the Human Mapping and Variants demo project with **Help > Demo Projects…**, as [Demo projects](../01-foundations/06-the-lungfish-project.md#demo-projects) explains. It already holds the `HG002.chr20.10.0-10.5Mb` reads under `Imports` and the `GRCh38.chr20.10.0-10.5Mb` reference bundle under `Reference Sequences`, so only the plugin pack remains. To work from loose files or your own reads instead, follow the rest of this section.
+Open the Human Mapping and Variants demo project with **Help > Demo Projects…**, as [Demo projects](../01-foundations/06-the-lungfish-project.md#demo-projects) explains. The demo already has `HG002.chr20.10.0-10.5Mb` under `Imports/` and the matching `GRCh38.chr20.10.0-10.5Mb` reference under `Reference Sequences/`. Use those bundles for the exercise once the **Read Mapping** pack is installed on your Mac. If you’re starting with loose files or your own reads, follow the import instructions below.
 
 This chapter uses the hg002-chr20 [fixture](../../GLOSSARY.md#fixture), a small practice data set. Download `GRCh38.chr20.10.0-10.5Mb.fasta`, `HG002.chr20.10.0-10.5Mb_R1.fastq.gz`, and `HG002.chr20.10.0-10.5Mb_R2.fastq.gz` from [the hg002-chr20 fixture folder](https://github.com/dhoconno/lungfish-genome-explorer/tree/v2026.9.39/docs/user-manual/fixtures/hg002-chr20), as [Practice data for this manual](../01-foundations/06-the-lungfish-project.md#practice-data-for-this-manual) explains.
 
 **Using your own reads.** Reading [Importing Sequencing Reads](../03-reads/01-importing-fastq.md) comes first, because this chapter starts after your reads are in the project. Import the two FASTQ files as one paired sample, as that chapter describes, and import your reference, a [FASTA](../../GLOSSARY.md#fasta) file, as [Importing and Viewing a Sequence](../02-sequences/01-importing-and-viewing.md) describes. For a whole human genome sample, import the whole-genome reference. That import makes a [reference bundle](../../GLOSSARY.md#reference-bundle), the folder LGE keeps a reference sequence in, and the mapper reads the reference from it.
 
-Install the `read-mapping` [plugin pack](../../GLOSSARY.md#plugin-pack), a themed group of tools LGE installs on request, as [Plugin Packs](../01-foundations/07-plugin-packs.md#procedure) shows. The Plugin Manager's **Installed** tab lists what is already there, and [What a missing tool looks like](../01-foundations/07-plugin-packs.md#what-a-missing-tool-looks-like) shows the sign that a tool is absent. It holds minimap2, BWA-MEM2, and Bowtie2. BBMap arrives with the [Required Setup pack](../../GLOSSARY.md#required-setup-pack), which the Welcome window offers to install the first time you open LGE, as [First launch and the Welcome window](../01-foundations/06-the-lungfish-project.md#first-launch-and-the-welcome-window) shows.
+Install the **Read Mapping** (`read-mapping`) [plugin pack](../../GLOSSARY.md#plugin-pack), a themed group of tools LGE installs on request, as [Plugin Packs](../01-foundations/07-plugin-packs.md#procedure) shows. The Plugin Manager's **Installed** tab lists what is already there, and [What a missing tool looks like](../01-foundations/07-plugin-packs.md#what-a-missing-tool-looks-like) shows the sign that a tool is absent. It holds minimap2, BWA-MEM2, and Bowtie2. BBMap arrives with the [Required Setup pack](../../GLOSSARY.md#required-setup-pack), which the Welcome window offers to install the first time you open LGE, as [First launch and the Welcome window](../01-foundations/06-the-lungfish-project.md#first-launch-and-the-welcome-window) shows.
 
 No [container](../../GLOSSARY.md#container) software is needed. The numbers in this chapter came from minimap2 2.31 and samtools 1.24, and the minimap2 run takes under twenty seconds on a recent Mac for this 500 kb slice alone.
 
@@ -113,7 +115,7 @@ No [container](../../GLOSSARY.md#container) software is needed. The numbers in t
 
 ### Map the HG002 reads with minimap2
 
-1. In the [sidebar](../../GLOSSARY.md#sidebar), the list at the left of the window, click the `HG002.chr20.10.0-10.5Mb` read bundle under `Imports`.
+1. In the [sidebar](../../GLOSSARY.md#sidebar) at left, select the `HG002.chr20.10.0-10.5Mb` read bundle under `Imports`.
 2. Choose **Tools > Mapping > minimap2…**. The dialog opens with minimap2 selected in the tool list on the left.
 3. Under **Reference**, choose the `GRCh38.chr20.10.0-10.5Mb` bundle. The picker may list it as `chr20_10.0-10.5Mb`, the name of the one sequence inside the bundle, as [What "bundle" means](../01-foundations/06-the-lungfish-project.md#what-bundle-means) explains. Check that the path under the picker includes `GRCh38.chr20.10.0-10.5Mb.lungfishref`.
 4. Leave **Preset** on **Short-read**, minimap2's starting preset, which suits these paired-end Illumina reads. Below it, in the **Output Track** section, replace `minimap2 Mapping` in the **Track name (--track-name)** field with `HG002 minimap2`. [Naming the alignment track](#naming-the-alignment-track) says why.
@@ -132,17 +134,19 @@ Ready: minimap2 is compatible with Illumina short reads.
 
 The first three lines report what LGE found in the reads, their kind and their longest length. When the preset and the reads do not match, the last line turns orange and names the mismatch instead, and the fix is the preset that matches your reads, from the table under Settings. Run stays available, because the kind of reads only chooses defaults and the mapper uses the preset you chose, so a mismatched preset can leave most reads unmapped, as [What good looks like](#what-good-looks-like) explains. Run is disabled only for a combination the mapper cannot run, such as FASTA and FASTQ inputs in one run, or reads longer than BBMap accepts in the chosen mode.
 
-Watch the run in the [Operations Panel](../01-foundations/06-the-lungfish-project.md#the-operations-panel), which opens with **Operations > Show Operations Panel** (Cmd-Shift-P). When the run finishes, its detail line reads `Mapping complete: 90935/91148 reads mapped`, the reads placed out of all the reads in the bundle. **Copy CLI Command** in the row's context menu copies the `lungfish-cli map` command it runs, as [On the command line](#on-the-command-line) explains.
+Watch the run in the [Operations Panel](../01-foundations/06-the-lungfish-project.md#the-operations-panel), which opens with **Operations > Show Operations Panel** (Cmd-Shift-P). For this HG002 run, the finished row reads `Mapping complete: 90935/91148 reads mapped`. The first number counts the reads that mapped and the second counts all reads in the bundle. **Copy CLI Command** in the row's context menu copies the `lungfish-cli map` command it runs, as [On the command line](#on-the-command-line) explains.
 
-The result appears in the sidebar under **Analyses** as one row, named `minimap2-` followed by the date and time the run began, such as `minimap2-2026-09-27T11-21-19`. Its folder holds the sorted BAM, its index, a summary file called `mapping-result.json`, and a copy of the `GRCh38.chr20.10.0-10.5Mb` reference bundle with the new alignment track attached. This manual calls that copy **the reference bundle inside the mapping result**, and every later chapter that works on the alignment uses it. The bundle under `Reference Sequences` is left exactly as it was, and [Where results land](../01-foundations/06-the-lungfish-project.md#where-results-land) draws the layout.
+Under **Analyses**, look for a row whose name begins with `minimap2-` and gives the date and time the run started, such as `minimap2-2026-09-27T11-21-19`. Its folder contains the sorted BAM, its index, and `mapping-result.json`, the run summary. It also contains a copy of the `GRCh38.chr20.10.0-10.5Mb` reference bundle with the alignment attached. When later chapters refer to **the reference bundle inside the mapping result**, they mean that copy. The original under `Reference Sequences` stays as it was. [Where results land](../01-foundations/06-the-lungfish-project.md#where-results-land) shows how the folders fit together.
 
-### Open the mapping result
+### Find the HG002 alignment {#open-the-mapping-result}
 
-1. Click the `minimap2-` row under **Analyses**. The [viewport](../../GLOSSARY.md#viewport), the main display area, becomes the mapping viewport. A summary line at the top reads `minimap2 Mapping — 90,935 / 91,148 reads mapped (99.8%)`, with a **Focus** button at its right.
-2. Read the table at the right of the viewport. It has one row for each reference sequence that has alignments, here the one row for `chr20_10.0-10.5Mb`, and LGE selects the first row for you.
-3. Read the pane at the left. It shows the reference bundle inside the mapping result, with the `HG002 minimap2` track drawn under the sequence. Click **Focus** to give that pane the whole viewport, and **Back** to return.
+If you’re using **Human Mapping and Variants (with results)**, expand **Analyses**, then `minimap2-2026-09-25T00-00-00`. The `GRCh38.chr20.10.0-10.5Mb` bundle inside it holds the `HG002 minimap2` alignment track.
 
-With the mapping result selected, the [Inspector](../../GLOSSARY.md#inspector), the pane at the right of the window, shows five tabs at its top, two to a line, **Bundle**, **Selected Item**, **View**, **Analysis**, and **Provenance**. The **Bundle** tab describes the run and the reference bundle inside it. The **Analysis** tab is a separate tab that holds the tools acting on that bundle, such as Call Variants. [The mapping table](#the-mapping-table) reads the table, and [Reading an Alignment](02-reading-an-alignment.md) reads the picture in the pane.
+1. Click the `minimap2-` row under **Analyses**. The alignment opens in the [viewport](../../GLOSSARY.md#viewport), the main display area. At the top, look for `minimap2 Mapping — 90,935 / 91,148 reads mapped (99.8%)`, with **Focus** to its right.
+2. The table at right lists the reference sequences with alignments. Here it has one row, `chr20_10.0-10.5Mb`, which LGE selects automatically.
+3. At left, look for the `HG002 minimap2` track beneath the sequence in the reference bundle inside the mapping result. Click **Focus** to fill the viewport with that pane, and **Back** to return.
+
+With the mapping result selected, the [Inspector](../../GLOSSARY.md#inspector), the pane at the right of the window, shows five tabs at its top, two to a line, **Bundle**, **Selected Item**, **View**, **Analysis**, and **Provenance**. The **Bundle** tab describes the run and the reference bundle inside it. The **Analysis** tab is a separate tab that holds the tools acting on that bundle, such as Call Variants. [Mapping metrics by reference sequence](#the-mapping-table) reads the table, and [Reading an Alignment](02-reading-an-alignment.md) reads the picture in the pane.
 
 ### Naming the alignment track
 
@@ -203,7 +207,7 @@ The last five settings sit inside the collapsed **Advanced Settings** disclosure
 
 **Supplementary.** Keeps the [supplementary alignment](../../GLOSSARY.md#supplementary-alignment) records of a read split across two places, one part here and the rest elsewhere, which is how a structural rearrangement such as a large deletion shows up in the reads. It is checked by default, so that split-read evidence stays in the file. Uncheck it only when a downstream tool fails on split records. On the command line this is `--no-supplementary`, the flag for the box unchecked.
 
-**Min mapping quality.** Drops every read whose MAPQ falls below this number from the BAM itself, unlike the two later MAPQ controls that [Three MAPQ cutoffs](04-alignment-quality.md#three-mapq-cutoffs) compares. The default is 0, which keeps everything, and the control accepts 0 to 60. Raise it to about 20 when reads from repeats are landing in the wrong place, which [Alignment Quality](04-alignment-quality.md) shows how to see, and remember that one cutoff is stricter for some mappers than for others, as [What the four mappers give you on the same reads](#what-the-four-mappers-give-you-on-the-same-reads) explains. Any value above 0 also drops the unmapped reads, because their MAPQ is 0, so Total Unmapped then reads 0 and Total Reads falls by the same number, and Mapped Rate rises although no read was placed better. On the command line this is `--min-mapq`.
+**Min mapping quality.** Drops every read whose MAPQ falls below this number from the BAM itself, unlike the two later MAPQ controls that [Three MAPQ cutoffs](04-alignment-quality.md#three-mapq-cutoffs) compares. The default is 0, which keeps everything, and the control accepts 0 to 60. Raise it to about 20 when reads from repeats are landing in the wrong place, which [Alignment Quality](04-alignment-quality.md) shows how to see, and remember that one cutoff is stricter for some mappers than for others, as [Four mappers on the HG002 reads](#what-the-four-mappers-give-you-on-the-same-reads) explains. Any value above 0 also drops the unmapped reads, because their MAPQ is 0, so Total Unmapped then reads 0 and Total Reads falls by the same number, and Mapped Rate rises although no read was placed better. On the command line this is `--min-mapq`.
 
 **Extra arguments.** Passes text straight to the mapper without LGE checking it. The default is empty, which is right for almost every run. Leave the box empty unless a protocol or the tool's own documentation gives you an option the dialog does not show. On the command line this is `--extra-args`.
 
@@ -211,26 +215,26 @@ LGE checks only that the Extra arguments text splits cleanly into separate optio
 
 ## Reading the results
 
-Click the `minimap2-` result under **Analyses**. The mapping viewport reports the run in its summary line and table, and the Inspector reports it on its **Bundle** tab, the first of its five tabs. Open the Inspector with **View > Show Inspector** (Cmd-Opt-I) if it is hidden. The Bundle tab lists the run's own sections first, **Run Inputs**, **Run Settings**, **Alignment Tracks**, and **Output Files**. Below them sit **Alignment Summary**, **Read Groups**, and **Flag Statistics**, which describe the BAM itself.
+Select the `minimap2-` result under **Analyses**. In the mapping viewport, the line above the table summarizes the run and each table row describes one reference sequence with alignments. In the Inspector, select **Bundle** to see **Run Inputs**, **Run Settings**, **Alignment Tracks**, and **Output Files**. Farther down, **Alignment Summary**, **Read Groups**, and **Flag Statistics** describe the BAM. Use **View > Show Inspector** (Cmd-Opt-I) if the Inspector is hidden.
 
-To answer how many reads mapped, use Total Mapped in the Alignment Summary. Mapped Reads in Run Settings and the count in the summary line above the table are the same number, 90,935 on the fixture. A read is the sequence read from one fragment, or from one end of it, and a record is one row of the BAM. Most reads get exactly one record, called the [primary alignment](../../GLOSSARY.md#primary-alignment). Suppose the mapper splits one read across two places. That read gets its primary record and also a supplementary record, so it is one read and two records. The mapping table, Run Settings, and the Alignment Summary count it once, while most Flag Statistics rows count both records.
+The HG002 result has 90,935 mapped reads. That number appears as **Total Mapped** in **Alignment Summary**, as **Mapped Reads** in **Run Settings**, and in the summary above the table. A read is the sequence from a fragment or from one end of it. A BAM record describes the read and, if it mapped, its placement. A read split across two placements can have a [primary alignment](../../GLOSSARY.md#primary-alignment) and a supplementary alignment. It contributes one read to the summary and two records to the **total** in **Flag Statistics**.
 
-### The mapping table
+### Mapping metrics by reference sequence {#the-mapping-table}
 
-The summary line above the table gives the reads placed out of all the reads in the run, and their share as a percentage. The table has one row for each reference sequence that has alignments, and every number in it is measured from the BAM. The first four columns, **Sample**, **Track**, **Contig**, and **Length**, say which sample, track, and [reference sequence](../../GLOSSARY.md#contig-reference) a row describes and how long the sequence is. The rest read like this.
+In the table, **Sample** and **Track** identify the alignment, **Contig** names the [reference sequence](../../GLOSSARY.md#contig-reference), and **Length** gives its length in bases. The rows report how many reads mapped to each sequence and how much of it they cover.
 
 | Column | What it shows |
 |---|---|
-| Mapped Reads | Reads placed on this sequence, each read counted once |
+| Mapped Reads | Reads counted at their primary placement on this sequence |
 | % Mapped | Mapped Reads as a share of all the reads in the run |
-| Mean Depth | The average [depth](../../GLOSSARY.md#depth), the number of reads covering a position, over every position of the sequence |
+| Mean Depth | Average [depth](../../GLOSSARY.md#depth), or reads per position, across the whole sequence |
 | Coverage Breadth | The share of the sequence's positions with at least one read, its [coverage breadth](../../GLOSSARY.md#coverage-breadth) |
-| Median MAPQ | The middle MAPQ of the reads placed on this sequence |
-| Mean Identity | The share of the placed reads' aligned bases that match the reference |
+| Median MAPQ | The middle mapping-quality score for the alignments counted on this sequence |
+| Mean Identity | The estimated share of aligned read bases that match the reference |
 
-For the fixture's one row, Mapped Reads is 90,935, Mean Depth is 44.7, Coverage Breadth is 100.0 percent, Median MAPQ is 60.0, and Mean Identity is 99.4 percent. This manual gives no cutoff for good values in these columns. For your own data, compare a sequence with the other rows and a sample with other samples mapped the same way, and look first at a row far from the rest.
+The fixture has one row. It shows **Mapped Reads** of 90,935, **Mean Depth** of 44.7 reads per position, **Coverage Breadth** of 100.0 percent, **Median MAPQ** of 60.0, and **Mean Identity** of 99.4 percent. Measured breadth is 99.99 percent. The table rounds it to 100.0 percent. This manual gives no cutoff for good values in these columns. For your own data, compare a sequence with the other rows and a sample with other samples mapped the same way, and look first at a row far from the rest.
 
-A reference sequence with no alignments at all is left out of the table. A reference made from a whole genome often lists the chromosomes and then many short unplaced contigs, so most of its sequences can have no reads. When the reference holds more than one sequence and some have none, the summary line adds a count such as "94 of 905,628 reference sequences have alignments". Hold the pointer over that count to see how many sequences were left out of the list.
+The table leaves out reference sequences with no alignments. For a reference with several sequences, the line above the table can say “94 of 905,628 reference sequences have alignments.” Point to the count to see how many sequences the table leaves out. A whole-genome reference can include many short unplaced sequences in addition to its chromosomes.
 
 <!-- SHOT: mapping-summary-bar-reference-count -->
 
@@ -238,7 +242,7 @@ A reference sequence with no alignments at all is left out of the table. A refer
 
 <!-- SHOT: alignment-inspector-stats -->
 
-The Alignment Summary counts reads, taken from samtools' tally of the BAM. The Inspector shortens a count of 1,000 or more to thousands with one decimal place, and a count of a million or more to millions, so 90,935 reads show as 90.9K.
+**Alignment Summary** shows read counts for the BAM. The Inspector abbreviates counts in thousands or millions to one decimal place. Here 90.9K represents 90,935 mapped reads.
 
 | Label | What it counts | Fixture value |
 |---|---|---|
@@ -249,17 +253,17 @@ The Alignment Summary counts reads, taken from samtools' tally of the BAM. The I
 | Chromosomes | Reference sequences the BAM names | 1 |
 | Mean Depth | The measured mean depth over the one reference sequence | 44.7x |
 
-Mean Depth comes from `samtools coverage`, which counts the placed reads over every position and averages over the whole sequence. It leaves out secondary records, supplementary records, and marked duplicates. It is the same figure as the mapping table's Mean Depth and the sequence's `meanDepth` value in `mapping-result.json`. The row appears only when the reference holds a single sequence, and it can appear a moment after the other rows.
+**Mean Depth** comes from `samtools coverage` and averages the number of placed reads across every position of the reference sequence. It excludes secondary and supplementary alignments, records flagged as failing quality checks, and records marked as duplicates. For HG002, the Inspector and the mapping table display the same mean depth. The sequence’s `meanDepth` field in `mapping-result.json` stores the value before display rounding. The Inspector shows the row for a single-sequence reference, and it can appear after the other rows.
 
 For a reference of many sequences, such as a whole genome, the mapping table's Mean Depth column gives one figure for each sequence, and LGE shows no overall figure. To make one, multiply each row's Mean Depth by its Length, add the products, and divide by the sum of the Lengths. That average counts only the sequences in the table, so it leaves out any sequence that had no reads. How much depth a task needs depends on the task. This manual's rule of thumb, from its [Depth](../../GLOSSARY.md#depth) entry, is at least about 10 reads at a position for a confident variant call, and a mean of about 30x across a human genome. [The coverage curve](02-reading-an-alignment.md#the-coverage-curve) shows how to read depth position by position.
 
-Output Files lists the file as **Mapping Result**, a link that reveals `mapping-result.json` in Finder, and the file opens in any text editor.
+Under **Output Files**, click **Mapping Result** to reveal `mapping-result.json` in Finder. You can open it in a text editor.
 
 A track whose statistics hold no read counts shows alignment records instead. Its labels then end in (alignments), such as **Total Mapped (alignments)**, and a note under them says to run the mapping or import the alignment again to count its reads. The summary line says alignments mapped rather than reads mapped.
 
 ### Run Settings
 
-Run Settings, on the **Bundle** tab, lists the mapper, the preset, the main settings you chose, the mapper and samtools versions, and four counts from `mapping-result.json`. These four count reads, as the Alignment Summary does.
+On **Bundle**, **Run Settings** shows the mapper, its preset, the settings used, and the versions of the mapper and samtools. The four totals below come from `mapping-result.json`. Like **Alignment Summary**, they count reads for this run.
 
 | Row | Fixture value |
 |---|---|
@@ -268,7 +272,7 @@ Run Settings, on the **Bundle** tab, lists the mapper, the preset, the main sett
 | Total Reads | 91148 |
 | Mapped Rate | 99.8% |
 
-Total Reads matches the 91,148 reads you imported, which is the first thing to check after any run. Mapped Reads matches the Alignment Summary's Total Mapped, since both count reads.
+**Total Reads** includes both mates of every pair in the imported bundle. The 90,935 mapped reads and 213 unmapped reads add up to 91,148.
 
 The Paired End row reads `Yes (interleaved)` for this run, because the bundle keeps both mates in one interleaved file, each read followed by its mate, and all four mappers pair such a file. On a bundle that mixes merged reads with pairs, the row reads `Yes (pairs; merged reads mapped as single reads)` for all four mappers, as [Choosing a tool](#choosing-a-tool) explains.
 
@@ -276,7 +280,7 @@ Below the rows, Run Settings lists each command the run ran, under its tool's na
 
 ### Flag Statistics
 
-Expand the collapsed **Flag Statistics** list for the raw [flagstat](../../GLOSSARY.md#flagstat) counts. `samtools flagstat` makes them by tallying the flags on every record, where a flag is a set of yes-or-no markers such as mapped, paired, or supplementary. Unlike the sections above, most of its rows count records. Five rows tell the story, and the last column gives the exact figure behind each rounded one.
+Expand **Flag Statistics** to see the [flagstat](../../GLOSSARY.md#flagstat) counts. `samtools flagstat` tallies BAM records by properties encoded in their flags, such as whether a record is mapped, paired, or supplementary. The last column gives the exact values behind the Inspector’s rounded counts.
 
 | Row | What it counts | Inspector shows | Exact count |
 |---|---|---|---|
@@ -286,13 +290,13 @@ Expand the collapsed **Flag Statistics** list for the raw [flagstat](../../GLOSS
 | primary mapped | Reads placed somewhere | 90.9K | 90,935 |
 | properly paired | Reads whose mate landed where the library says it should | 90.4K | 90,414 |
 
-Read them top to bottom. The total is 55 higher than the number of reads you imported, and the supplementary row accounts for exactly those 55 records. Take them away and you reach primary, 91,148, one record per read. Of those reads, 90,935 were placed, which is 99.77 percent. The Alignment Summary's Total Mapped matches primary mapped, because both count reads. The list's mapped row, 90,990, counts records, so it includes the 55 supplementary records.
+The BAM has 91,148 primary records, one per input read, and 55 supplementary records, for a **total** of 91,203 records. The **primary mapped** row counts 90,935 reads, or 99.77 percent of the input reads. The **mapped** row counts 90,990 records, including the 55 supplementary records.
 
-A read is [properly paired](../../GLOSSARY.md#properly-paired) when its mate landed on the same sequence, facing it, at about the distance the fragments in the [library](../../GLOSSARY.md#library) were cut to. On this fixture most fragments are shorter than 500 bases, as the Bowtie2 note below says, and 90,414 of 91,148 reads are properly paired, 99.19 percent, the mark of a clean library. Rows such as secondary and duplicates read 0 for this run, because the default settings drop secondary records and nothing has marked duplicates yet.
+The [properly paired](../../GLOSSARY.md#properly-paired) flag means the mapper found the mates in an arrangement it accepts for the [library](../../GLOSSARY.md#library), based on their positions, orientation, and distance apart. In this minimap2 run, 90,414 of the 91,148 reads carry it, or 99.19 percent. Rows such as secondary and duplicates read 0 for this run, because the default settings drop secondary records and nothing has marked duplicates yet.
 
-### What the four mappers give you on the same reads
+### Four mappers on the HG002 reads {#what-the-four-mappers-give-you-on-the-same-reads}
 
-Skip this section unless you are comparing mappers. All four mappers ran on the identical fixture with their default settings, each handed the interleaved bundle as pairs. The first three number columns count alignment records, as Flag Statistics does. Records is the Flag Statistics total, Mapped records counts the records placed, and Mapped % is their share of all records. Properly paired is the Flag Statistics share described above. Median MAPQ is the middle MAPQ of all placed reads, so half scored above it and half below.
+All four mappers ran on the same fixture with their default settings, each treating the interleaved bundle as paired reads. **Records** and **Mapped records** come from **Flag Statistics**. **Mapped %** divides mapped records by total records. **Properly paired** gives the share of paired read records carrying the proper-pair flag. **Median MAPQ** is the middle score when the mapping qualities are put in order, or the average of the two middle scores.
 
 | Mapper | Records | Mapped records | Mapped % | Properly paired | Mean depth | Median MAPQ |
 |---|---|---|---|---|---|---|
@@ -301,17 +305,17 @@ Skip this section unless you are comparing mappers. All four mappers ran on the 
 | Bowtie2 | 91,148 | 90,241 | 99.00% | 82.22% | 44.8x | 42 |
 | BBMap | 91,148 | 90,655 | 99.46% | 98.91% | 45.0x | 45 |
 
-The record counts differ because the mappers disagree about how many split reads to report. minimap2 wrote 55 supplementary records and BWA-MEM2 wrote 174, while Bowtie2 and BBMap wrote none and so land on the input's own 91,148 records, one per read. Take a mapper's supplementary records away from its Mapped records and you have its mapped reads, such as 90,990 less 55, or 90,935 reads, for minimap2.
+minimap2 reported 55 supplementary records and BWA-MEM2 reported 174. Bowtie2 and BBMap each reported 91,148 records, one per input read. For minimap2, the 90,990 mapped records include 55 supplementary records, leaving 90,935 primary mapped reads.
 
 Bowtie2's low properly paired share is a setting, not a failure. By default it accepts a pair only when the fragment is at most 500 bases long, its `-X` option, and about 15 percent of this library's fragments are longer, judged from the minimap2 alignment. Both mates of such a pair are still placed, so Mapped records hardly moves. If you do not know your library's fragment length, ask whoever prepared it, and type `-X 1000` in Extra arguments when a Bowtie2 run reports far fewer proper pairs than you expect.
 
 Median MAPQ is where they part company, and the reason is scaling, not placement. Each mapper puts its confidence on its own scale. minimap2 and BWA-MEM2 give a clear placement 60, Bowtie2's scale stops at 42, and BBMap's median was 45 on these reads. A Min mapping quality cutoff therefore means different things for different mappers. A cutoff of 20 is a mild filter under minimap2 or BWA-MEM2 and a stricter one under Bowtie2 or BBMap, so set any cutoff against the mapper you ran and never compare MAPQ values between mappers.
 
-For clean human short reads against the right reference, the choice of mapper barely matters to the result, and [Choosing a tool](#choosing-a-tool) covers what does differ.
+On these HG002 reads, the four runs had similar mapped-record percentages and mean depth over the reference interval. Their properly paired percentages differed more. See [Choosing a tool](#choosing-a-tool).
 
 ## What good looks like
 
-Check the mapping rate against the reference you chose. For human reads against the matching human reference, Mapped Rate sits above 99 percent on this clean fixture, and all four mappers clear that. This manual has no source for a normal range on a whole real sample, so compare yours with other samples mapped the same way, and a rate far below them is the cue to check the reference first. A rate under 50 percent usually means the wrong reference, so confirm the bundle really is the genome you sequenced. A preset mismatch is the second suspect, since nanopore reads run through the Short-read preset mostly fail to map. A third cause applies to samples that hold more than one organism, such as a swab where a pathogen sits among human reads, because only the fraction matching your reference maps. [What Is Read Classification](../06-classification/01-what-is-classification.md) shows how to find out what a sample holds.
+Check the mapping rate against the reference you chose. For human reads against the matching human reference, Mapped Rate sits above 99 percent on this clean fixture, and all four mappers clear that. This manual has no source for a normal range on a whole real sample, so compare yours with other samples mapped the same way, and a rate far below them is the cue to check the reference first. A rate under 50 percent usually means the wrong reference, so confirm the bundle really is the genome you sequenced. A preset mismatch is the second suspect, since nanopore reads run through the Short-read preset mostly fail to map. A third cause applies to samples that hold more than one organism, such as a swab where a pathogen sits among human reads, because only the fraction matching your reference maps. [Read Classification](../06-classification/01-what-is-classification.md) shows how to find out what a sample holds.
 
 Check the totals against your read count. Total Reads in Run Settings should equal the reads you imported, and the Flag Statistics total should equal that count plus the supplementary and secondary records, never less, so 91,148 reads and 55 supplementary records give 91,203 records here. A total below your read count means reads were dropped, which happens when Min mapping quality was raised above 0.
 
@@ -319,7 +323,7 @@ Check the pairing when the reads are paired. Properly paired near 100 percent is
 
 Check depth with Mean Depth, or with the length-weighted figure that [The Alignment Summary](#the-alignment-summary) describes for a whole genome. The fixture's 44.7x is comfortable for calling variants in a human sample.
 
-The run's [provenance](../../GLOSSARY.md#provenance) record, which [Provenance and Reproducibility](../01-foundations/08-provenance-and-reproducibility.md#reading-the-results) reads, holds the command and every tool version. If a re-run after a plugin pack update gives a slightly different BAM, compare the Mapper Version rows in Run Settings first. A new mapper release can move a [soft clip](../../GLOSSARY.md#soft-clip), a stretch at a read end that stays in the file but is left out of the pileup, by a base or two. It is written as `S` in the read's [CIGAR](../../GLOSSARY.md#cigar) string, as [The CIGAR string](../01-foundations/04-alignment-files.md#the-cigar-string) explains, and the change is harmless for variant calling.
+The run’s [provenance](../../GLOSSARY.md#provenance) record lists the executed command and the tool versions. [Provenance and Reproducibility](../01-foundations/08-provenance-and-reproducibility.md#reading-the-results) shows where to read them. If a re-run after a plugin pack update gives a slightly different BAM, compare the Mapper Version rows in Run Settings first. A new mapper release can move a [soft clip](../../GLOSSARY.md#soft-clip), a stretch at a read end that stays in the file but is left out of the pileup, by a base or two. It is written as `S` in the read's [CIGAR](../../GLOSSARY.md#cigar) string, as [The CIGAR string](../01-foundations/04-alignment-files.md#the-cigar-string) explains, and the change is harmless for variant calling.
 
 ## On the command line
 
