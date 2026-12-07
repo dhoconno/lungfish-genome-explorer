@@ -89,6 +89,20 @@ public enum ScopedEventFilter {
         .metagenomicsSampleSelectionChanged: .window,
         .metagenomicsMetadataImportRequested: .window,
 
+        // LungfishKit, OperationHistoryStore.swift and OperationCenter+SavedHistory.swift, the saved Operations list.
+        // Neither carries a window scope, since the store and the shared center belong to no window, and a window event
+        // with no scope is dropped.
+        // The save state of a project changed. The store posts it with the project root. Each open Operations panel reads
+        // the save state of its own project from the recorder, so the panels of every window hear it.
+        .operationHistorySaveStateChanged: .application,
+        // A person cleared a row. The shared center posts it with the row id, and the recorder, which belongs to the app,
+        // forgets the saved record of that row. It is the sibling of .operationStateChanged, which the recorder also hears.
+        .operationItemCleared: .application,
+
+        // LungfishApp, Views/Operations/OperationsPanelViewController+SavedWords.swift. The app sets the recorder that saves
+        // the list of every project, and every open panel in every window reads the save state of its project again.
+        Notification.Name("restoredRowFactsRecorderChanged"): .application,
+
         // LungfishApp, App/DocumentManager.swift. The split view controller
         // also matches the session ID on the two window events.
         Notification.Name("DocumentManagerDocumentLoaded"): .window,
