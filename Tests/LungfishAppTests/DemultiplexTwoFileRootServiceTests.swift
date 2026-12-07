@@ -143,8 +143,8 @@ final class DemultiplexTwoFileRootServiceTests: XCTestCase {
         XCTAssertNil(observed.result)
         XCTAssertTrue(words.contains("pdual_R1.fastq, pdual_R2.fastq"), "names both files: \(words)")
         XCTAssertTrue(words.contains("no source-files.json, so they are the R1 and R2 of one sample"), words)
-        XCTAssertTrue(words.contains("it would read R1 alone, and nothing was run"), words)
-        XCTAssertTrue(words.contains("make one interleaved FASTQ file of the pair"), words)
+        XCTAssertTrue(words.contains("it would read R1 alone and leave R2 out, and nothing was run"), words)
+        XCTAssertTrue(words.contains("Make one interleaved FASTQ file of the pair (lungfish-cli fastq interleave)"), words)
         XCTAssertEqual(observed.bundles, [], "no sample bundle is written from R1")
         XCTAssertNil(DemultiplexManifest.load(from: observed.working), "no demultiplex manifest is written")
     }
