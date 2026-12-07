@@ -31,9 +31,10 @@ extension GeneiousImportCollectionService {
     /// `0...high-length`, and an interval wholly past the end moves back by the length. The bundle stores the parts as one
     /// feature, whose blocks at the first and the last base the topology reader takes as crossing the origin. A feature
     /// with an interval starting below 0 or reaching twice the length, or whose moved bases would reach or touch the
-    /// intervals that stay, does not fit once around the sequence, so it is kept as written, as is every feature of a
-    /// sequence not marked circular, and the bundle cuts it at the last base (``featurePastTheEnd`` names it). The parts
-    /// keep the order Geneious wrote, with each cut interval's part from the first base after its part up to the last.
+    /// intervals that stay, or whose parts that stay and parts that move do not meet at the origin, does not fit once
+    /// around the sequence, so it is kept as written, as is every feature of a sequence not marked circular, and the
+    /// bundle cuts it at the last base (``featurePastTheEnd`` names it). The parts keep the order Geneious wrote, with each
+    /// cut interval's part from the first base after its part up to the last.
     static func intervalsOnTheSequence(
         _ intervals: [GeneiousDecodedAnnotationInterval],
         length: Int,
@@ -42,8 +43,8 @@ extension GeneiousImportCollectionService {
         guard isCircular, length > 0,
               intervals.contains(where: { max($0.minimumIndex, $0.maximumIndex) >= length }) else { return intervals }
         var parts: [GeneiousDecodedAnnotationInterval] = []
-        var stayingStarts: [Int] = []
-        var movedEnds: [Int] = []
+        var stayingStarts: [Int] = [], stayingEnds: [Int] = []
+        var movedStarts: [Int] = [], movedEnds: [Int] = []
         for interval in intervals {
             let low = min(interval.minimumIndex, interval.maximumIndex)
             let high = max(interval.minimumIndex, interval.maximumIndex)
@@ -51,10 +52,12 @@ extension GeneiousImportCollectionService {
             if high < length {
                 parts.append(interval)
                 stayingStarts.append(low)
+                stayingEnds.append(high)
             } else if low >= length {
                 parts.append(GeneiousDecodedAnnotationInterval(
                     minimumIndex: low - length, maximumIndex: high - length, direction: interval.direction
                 ))
+                movedStarts.append(low - length)
                 movedEnds.append(high - length)
             } else {
                 parts.append(GeneiousDecodedAnnotationInterval(
@@ -64,11 +67,17 @@ extension GeneiousImportCollectionService {
                     minimumIndex: 0, maximumIndex: high - length, direction: interval.direction
                 ))
                 stayingStarts.append(low)
+                stayingEnds.append(length - 1)
+                movedStarts.append(0)
                 movedEnds.append(high - length)
             }
         }
         // C-CLIP's `lastMoved < firstStaying` on end-exclusive parts: a base must lie between the moved and the staying.
         guard let lastMoved = movedEnds.max(), lastMoved + 1 < (stayingStarts.min() ?? length) else { return intervals }
+        // C-CLIP's review B1: the parts that stay and the parts that move must meet at the origin, the moved ones from the
+        // first base and the staying ones to the last. Otherwise the stored parts keep no order across the origin, and the
+        // topology reader would take them ascending.
+        if !stayingStarts.isEmpty, movedStarts.min() != 0 || stayingEnds.max() != length - 1 { return intervals }
         return parts
     }
 
@@ -110,8 +119,8 @@ extension GeneiousImportCollectionService {
         let cut = "Feature \"\(feature.name)\" (\(feature.type)) on \(feature.sequence) ends at base \(feature.end), past "
             + "the end of the sequence at base \(feature.length), so \(leftOut) left out."
         guard !feature.isCircular else {
-            return cut + " The sequence is circular, but the feature does not fit once around it, so it cannot run "
-                + "across the origin. Check the feature's position in Geneious."
+            return cut + " The sequence is circular, but the feature does not fit once around it, or its parts do not meet "
+                + "at the origin, so it cannot run across the origin. Check the feature's position in Geneious."
         }
         return cut + " The Geneious export does not mark this sequence as circular. If it is circular, those bases lie "
             + "across the origin. Export the sequence from Geneious as GenBank and import that file to keep them."
