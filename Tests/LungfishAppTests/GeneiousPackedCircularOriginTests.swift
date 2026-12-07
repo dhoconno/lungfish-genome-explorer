@@ -149,6 +149,124 @@ final class GeneiousPackedCircularOriginTests: XCTestCase {
         XCTAssertEqual(imported.warnings, [])
     }
 
+    // MARK: - A bundle of several sequences keeps each sequence's topology in the group `Sequence topology`
+
+    /// GENEIOUS-MULTI-RECORD-TOPOLOGY-UNREAD (S1, BIO). `BundleManifest.isCircularRecord`, the one reader of a record's
+    /// topology for every extraction route, took the Record group of a bundle of one record and then a GenBank record
+    /// store. A Geneious bundle of several sequences has neither, so it read every record as linear and gave a feature
+    /// stored across the origin as the whole record. The import keeps each known topology in the group `Sequence
+    /// topology`, one item to a sequence labelled by the sequence's name in the bundle, and the reader now reads it.
+    func testTwoCircularSequencesEachExtractAFeatureAcrossTheOriginOfTheirOwn() async throws {
+        let imported = try await importPacked([
+            Packed(name: "pCircA", circular: true, features: [Self.t7("T7a")]),
+            Packed(name: "pCircB", circular: true, features: [Self.t7("T7b")]),
+        ])
+
+        XCTAssertEqual(imported.topology, ["pCircA": "circular", "pCircB": "circular"])
+        XCTAssertEqual(imported.warnings, [])
+        XCTAssertEqual(try extract("T7a", onRecord: "pCircA", in: imported.bundleURL), "CGAATG", "bases 18..20, then 1..3")
+        XCTAssertEqual(try extract("T7b", onRecord: "pCircB", in: imported.bundleURL), "CGAATG", "the second record too")
+    }
+
+    /// One circular and one linear record: each is read by its own flag, so the linear record's two parts at its ends
+    /// still span the record (`ExtractTopologyAllRoutesTests`) while the circular record's promoter crosses its origin.
+    func testAMixedPairReadsTheCircularRecordAsCircularAndTheLinearRecordAsLinear() async throws {
+        let imported = try await importPacked([
+            Packed(name: "pCirc", circular: true, features: [Self.t7("T7")]),
+            Packed(name: "pLin", circular: false, features: [
+                Feature(type: "gene", name: "ends", intervals: [(1, 4), (17, 20)], direction: "none"),
+            ]),
+        ])
+
+        XCTAssertEqual(imported.topology, ["pCirc": "circular", "pLin": "linear"])
+        XCTAssertNil(imported.recordTopology, "The two differ, so the Record group is left out.")
+        XCTAssertEqual(try extract("T7", onRecord: "pCirc", in: imported.bundleURL), "CGAATG")
+        XCTAssertEqual(try extract("ends", onRecord: "pLin", in: imported.bundleURL), Self.bases,
+                       "On a linear record the two parts at its ends span the record.")
+    }
+
+    /// A record the group has no item for reads linear: a sequence whose export carries no flag, and a name the bundle
+    /// does not have, which no item can name either.
+    func testARecordWithNoItemInTheGroupReadsLinear() async throws {
+        let imported = try await importPacked([
+            Packed(name: "pCirc", circular: true, features: [Self.t7("T7")]),
+            Packed(name: "pNone", circular: nil, features: [Self.t7("T7none")]),
+        ])
+
+        XCTAssertEqual(imported.topology, ["pCirc": "circular"], "A sequence with no flag has no item.")
+        let manifest = try BundleManifest.load(from: imported.bundleURL)
+        XCTAssertTrue(manifest.isCircularRecord(named: "pCirc", inBundleAt: imported.bundleURL))
+        XCTAssertFalse(manifest.isCircularRecord(named: "pNone", inBundleAt: imported.bundleURL), "no item, so linear")
+        XCTAssertFalse(manifest.isCircularRecord(named: "absent", inBundleAt: imported.bundleURL), "a name the bundle lacks")
+    }
+
+    /// A repeated Geneious name is imported under a numbered one (`uniqueSequenceNames`), and the group's labels are those
+    /// names. Here the bundle's names come from the FASTA headers as written, which `testTheTopologyLabelsAreTheChromosome
+    /// NamesOfABundleTheRealBuilderMakes` checks against the real builder's.
+    func testASequenceRenamedForARepeatedNameIsReadUnderItsNewName() async throws {
+        let imported = try await importPacked([
+            Packed(name: "pRep", circular: false, features: []),
+            Packed(name: "pRep", circular: true, features: [Self.t7("T7")]),
+        ])
+
+        XCTAssertEqual(imported.topology, ["pRep": "linear", "pRep_2": "circular"])
+        let manifest = try BundleManifest.load(from: imported.bundleURL)
+        XCTAssertEqual(try XCTUnwrap(manifest.genome).chromosomes.map(\.name), ["pRep", "pRep_2"])
+        XCTAssertFalse(manifest.isCircularRecord(named: "pRep", inBundleAt: imported.bundleURL))
+        XCTAssertTrue(manifest.isCircularRecord(named: "pRep_2", inBundleAt: imported.bundleURL))
+        XCTAssertEqual(try extract("T7", onRecord: "pRep_2", in: imported.bundleURL), "CGAATG")
+    }
+
+    /// The labels the import writes are `uniqueSequenceNames`, and the reader matches a label to a chromosome name, so
+    /// the two must be one set of names. This runs the real reference import (skipped without the native bundle tools)
+    /// on names with spaces and on repeats, where a repeat skips the number a later name already holds (`A_b_2`).
+    func testTheTopologyLabelsAreTheChromosomeNamesOfABundleTheRealBuilderMakes() async throws {
+        if let missingInfo = await NativeBundleBuilder().checkRequiredTools() {
+            throw XCTSkip("Native reference bundle tools are unavailable: \(missingInfo.description)")
+        }
+        let flagged: [(name: String, circular: Bool)] = [
+            ("HBB region", false), ("HBB region", true), ("A b", true), ("A_b", false), ("A  b", true), ("A_b_2", false),
+        ]
+        let imported = try await importPacked(flagged.enumerated().map { index, entry in
+            Packed(name: entry.name, circular: entry.circular, features: [
+                Feature(type: "gene", name: "g\(index)", intervals: [(2, 5)], direction: "none"),
+            ])
+        }, realTools: true)
+
+        let manifest = try BundleManifest.load(from: imported.bundleURL)
+        let chromosomes = try XCTUnwrap(manifest.genome).chromosomes.map(\.name)
+        XCTAssertEqual(
+            chromosomes, ["HBB_region", "HBB_region_2", "A_b", "A_b_3", "A_b_4", "A_b_2"], "the names the real builder gives"
+        )
+        let items = try XCTUnwrap(manifest.metadata?.first { $0.name == "Sequence topology" }).items
+        XCTAssertEqual(items.map(\.label), chromosomes, "each label is a chromosome name of the bundle's genome, in order")
+        XCTAssertEqual(items.map(\.value), flagged.map { $0.circular ? "circular" : "linear" })
+        for (chromosome, entry) in zip(chromosomes, flagged) {
+            XCTAssertEqual(
+                manifest.isCircularRecord(named: chromosome, inBundleAt: imported.bundleURL), entry.circular,
+                "\(chromosome) is flagged \(entry.circular ? "circular" : "linear")"
+            )
+        }
+    }
+
+    static func t7(_ name: String) -> Feature {
+        Feature(type: "promoter", name: name, intervals: [(18, 23)], direction: "leftToRight")
+    }
+
+    /// The bases every extraction route gives for the stored feature `name` of the record `chromosome`, with the topology
+    /// the one shared reader reports for that record.
+    func extract(_ name: String, onRecord chromosome: String, in bundle: URL) throws -> String {
+        let manifest = try BundleManifest.load(from: bundle)
+        let stored = try self.record(name, in: bundle)
+        return try SequenceExtractor.extract(
+            request: .defaultAnnotationRequest(
+                for: stored.toAnnotation(), isCircular: manifest.isCircularRecord(named: chromosome, inBundleAt: bundle)
+            ),
+            sequenceProvider: Self.provider,
+            chromosomeLength: Self.bases.count
+        ).nucleotideSequence
+    }
+
     // MARK: - The import, with the bundle step as a stand-in and the real annotation step
 
     struct Feature {
@@ -188,7 +306,8 @@ final class GeneiousPackedCircularOriginTests: XCTestCase {
         return try XCTUnwrap(database.query(nameFilter: name).first { $0.name == name }, "no row named \(name)")
     }
 
-    func importPacked(_ sequences: [Packed]) async throws -> Imported {
+    /// `realTools` swaps the bundle step's stand-in for the real reference import, which needs the native bundle tools.
+    func importPacked(_ sequences: [Packed], realTools: Bool = false) async throws -> Imported {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("geneious-packed-origin-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -209,7 +328,7 @@ final class GeneiousPackedCircularOriginTests: XCTestCase {
             toolName: LungfishAppIdentity.recordedToolName,
             toolKind: LungfishAppIdentity.recordedToolKind,
             scanner: GeneiousImportScanner(),
-            referenceImporter: Self.manifestWithLengths,
+            referenceImporter: realTools ? Self.realReferenceImporter : Self.manifestWithLengths,
             annotationImporter: { gffURL, bundleURL in
                 await recorder.add((try? String(contentsOf: gffURL, encoding: .utf8)) ?? "")
                 return try await ReferenceBundleAnnotationImportService(
@@ -235,6 +354,13 @@ final class GeneiousPackedCircularOriginTests: XCTestCase {
             warnings: result.warnings,
             topology: topology,
             recordTopology: manifest.metadata?.first { $0.name == "Record" }?.items.first { $0.label == "Topology" }?.value
+        )
+    }
+
+    /// The app's own reference import: the native bundle builder, which names each sequence by its FASTA header's first word.
+    static let realReferenceImporter: GeneiousReferenceImporter = { sourceURL, outputDirectory, preferredName in
+        try await ReferenceBundleImportService.shared.importAsReferenceBundle(
+            sourceURL: sourceURL, outputDirectory: outputDirectory, preferredBundleName: preferredName
         )
     }
 
