@@ -16,7 +16,9 @@ extension AffectedResults {
         // C-CLIP review R2. Until C-CLIP (bae04e172 with its review fold B1, build 18138) a GFF3 or BED end past a circular record's
         // length was cut at the last base, in a GFF3 or GTF track, and in a bundle built with a BED file (``builtABundleWithABEDFile(_:)``,
         // the kind of its own, since annotationBEDTrackOneLine names a BED track kept as one line). No build is measured as the first to
-        // cut an end, so the first build is unsettled. Lane C-CLIP-ROUTES holds the attach and download routes, so the words name none.
+        // cut an end, so the first build is unsettled. The attach route kept the cut until C-CLIP-ROUTES (8af57dbd8, build 18193), so
+        // that commit is the row's fix. The words name one route, a new import from the GenBank record: attaching the file again adds
+        // a track beside the cut one and holds only for a bundle that records its circularity (C-CLIP-AFF review R2).
         AffectedResultRow(
             backlogID: "GFF3-BED-END-PAST-CIRCULAR-LENGTH-CLIPPED", kinds: [.annotationTrackImport, .annotationBEDBundleBuild],
             firstBuild: nil, lastBuild: 18076,
@@ -26,7 +28,7 @@ extension AffectedResults {
                 + "extraction of it.",
             whatToDo: "If a feature in your file ran past the end, import the sequence again from its GenBank record with the file, "
                 + "and if none did, nothing changed.",
-            fixCommit: "bae04e172"
+            fixCommit: "8af57dbd8"
         ),
         // C-GENEIOUS-2 review Q6. Before lane C-GENEIOUS an inline sequence set was refused, so the bundles at risk come from packed lists.
         // The fix is the reader fix af9e3c2f3 (build 18171), which lands with 84ab2e697. The first build is unsettled, as the row above.
