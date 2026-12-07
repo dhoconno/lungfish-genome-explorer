@@ -9,7 +9,7 @@ extension AffectedResults {
     /// Lane C-TOPO-AFF, ruling R-BIO Q-B4 and binds 6 and 7. Up to 18076 every extraction route read a feature of ascending
     /// parts, one at the first base and one at the last base of a circular record, as the box from its lowest to its highest
     /// base, or with Concatenate Exons as its parts in the stored order. A GFF3 or BED import stores the parts ascending with
-    /// no location text, and the origin test needed a part that goes back. C-TOPO's 0d594e5cc reads two such parts across the
+    /// no location text, and the origin test needed a part that goes back. C-TOPO's 3e5276cfa reads two such parts across the
     /// origin and refuses three or more with words. No older route read the topology, so the first build is nil
     /// (``tookAFeatureAcrossTheOrigin(_:)``).
     static let originExtractionRows: [AffectedResultRow] = [
@@ -22,7 +22,7 @@ extension AffectedResults {
                 + "across the origin.",
             whatToDo: "Extract the feature again with this version, which reads it across the origin, or stops with words when "
                 + "the file does not say which of three or more parts comes first.",
-            fixCommit: "0d594e5cc"
+            fixCommit: "3e5276cfa"
         ),
     ]
 

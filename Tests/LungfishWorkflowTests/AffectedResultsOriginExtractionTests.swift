@@ -149,12 +149,12 @@ final class AffectedResultsOriginExtractionTests: XCTestCase {
         let row = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == rowID }, rowID)
         XCTAssertNil(row.firstBuild, "every older build read ascending parts as the box")
         XCTAssertEqual(row.lastBuild, 18076, "Preview 2026.11.25 is the last published build without the fix")
-        XCTAssertEqual(row.fixCommit, "0d594e5cc")
-        XCTAssertEqual(AffectedResults.fixCommitBuilds["0d594e5cc"], 18111)
+        XCTAssertEqual(row.fixCommit, "3e5276cfa")
+        XCTAssertEqual(AffectedResults.fixCommitBuilds["3e5276cfa"], 18113)
         XCTAssertTrue(row.holds(build: 18076))
         XCTAssertFalse(row.holds(build: 18077))
-        XCTAssertTrue(row.mayHold(build: 18110), "a candidate packaged before the fix still lacks it")
-        XCTAssertFalse(row.mayHold(build: 18111), "the build of the fix commit holds it")
+        XCTAssertTrue(row.mayHold(build: 18112), "a candidate packaged before the fix still lacks it")
+        XCTAssertFalse(row.mayHold(build: 18113), "the build of the fix commit holds it")
         let source = try makeSource("circular")
         XCTAssertFalse(
             shown(record(source: source, region: "topo:1-10,4990-5000", app: "Lungfish 2026.12.1 (99999)")).contains(rowID),

@@ -9,7 +9,7 @@ import LungfishCore
 /// Lane C-CLIP-AFF, review C-GENEIOUS-2 ruling Q6 (GENEIOUS-PACKED-CIRCULAR-ORIGIN-FEATURE). Before lane C-GENEIOUS an inline
 /// sequence set was refused, so the bundles at risk come from a Geneious export saved in packed form: an import up to Preview
 /// 2026.11.25 (18076) cut a feature that ran across the origin of a circular sequence at the sequence's last base and said
-/// nothing. The fix is C-GENEIOUS-2's reader fix `af9e3c2f3` (build 18171), which lands with the lane's `84ab2e697`. The record
+/// nothing. The fix is C-GENEIOUS-2's reader fix `9b808b7cc` (build 18173), which lands with the lane's `def42d53e`. The record
 /// cannot show the topology or the feature, so the row is broad by kind (a decoded Geneious import, the kind of
 /// GENEIOUS-XML-INTERVAL-PLUS-ONE) and its first sentence carries the condition.
 final class AffectedResultsGeneiousPackedOriginTests: XCTestCase {
@@ -47,8 +47,8 @@ final class AffectedResultsGeneiousPackedOriginTests: XCTestCase {
         XCTAssertEqual(row.kinds, [.geneiousReferenceImport])
         XCTAssertNil(row.firstBuild, "no build is measured as the first to import a packed list's features, so it is unsettled")
         XCTAssertEqual(row.lastBuild, 18076, "Preview 2026.11.25 is the newest build without the fix")
-        XCTAssertEqual(row.fixCommit, "af9e3c2f3", "lane C-GENEIOUS-2's reader fix, which lands with 84ab2e697")
-        XCTAssertEqual(AffectedResults.fixCommitBuilds["af9e3c2f3"], 18171, "git rev-list --count af9e3c2f3")
+        XCTAssertEqual(row.fixCommit, "9b808b7cc", "lane C-GENEIOUS-2's reader fix, which lands with def42d53e")
+        XCTAssertEqual(AffectedResults.fixCommitBuilds["9b808b7cc"], 18173, "git rev-list --count 9b808b7cc")
         XCTAssertTrue(row.sentence.hasPrefix(
             "A Geneious export saved in packed form and imported by an earlier version can be missing part of a feature that "
                 + "runs across the origin of a circular sequence"
@@ -95,7 +95,7 @@ final class AffectedResultsGeneiousPackedOriginTests: XCTestCase {
         XCTAssertTrue(row.holds(build: 18076))
         XCTAssertTrue(row.holds(build: 1695), "the first build that decoded a Geneious document")
         XCTAssertFalse(row.holds(build: 18077), "the first build after Preview 2026.11.25")
-        XCTAssertTrue(row.mayHold(build: 18170), "a candidate before af9e3c2f3")
-        XCTAssertFalse(row.mayHold(build: 18171), "af9e3c2f3")
+        XCTAssertTrue(row.mayHold(build: 18172), "a candidate before 9b808b7cc")
+        XCTAssertFalse(row.mayHold(build: 18173), "9b808b7cc")
     }
 }

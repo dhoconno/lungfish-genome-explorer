@@ -155,9 +155,9 @@ final class AffectedResultsGFF3PartialExportTests: XCTestCase {
     func testTheRowNamesItsBuildsFixAndWords() throws {
         let row = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == rowID }, rowID)
         XCTAssertNil(row.firstBuild, "unsettled, as the rows of docs/reports/2026.11.24-technical.md are")
-        XCTAssertEqual(row.lastBuild, 18076, "Preview 2026.11.25 lacks 423642d75")
-        XCTAssertEqual(row.fixCommit, "423642d75")
-        XCTAssertEqual(AffectedResults.fixCommitBuilds["423642d75"], 18098)
+        XCTAssertEqual(row.lastBuild, 18076, "Preview 2026.11.25 lacks 2d99d1256")
+        XCTAssertEqual(row.fixCommit, "2d99d1256")
+        XCTAssertEqual(AffectedResults.fixCommitBuilds["2d99d1256"], 18100)
         XCTAssertEqual(row.sentence, "If this GenBank file was made from a bundle whose annotations came from a GFF3 or GTF file, "
             + "a CDS that is partial at one end was written as complete, and a CDS whose first whole codon starts at its "
             + "second or third base was written without /codon_start, so it reads in the wrong frame.")

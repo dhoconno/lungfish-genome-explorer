@@ -8,9 +8,9 @@ import LungfishCore
 
 /// Lane C-CLIP-AFF, review C-CLIP ruling R2 (GFF3-BED-END-PAST-CIRCULAR-LENGTH-CLIPPED). Up to Preview 2026.11.25 (18076) a
 /// GFF3 import cut a feature whose end ran past a circular record's length at the last base, and a bundle built with a BED
-/// file did the same (`NativeBundleBuilder.clipBEDCoordinates`), with no words. C-CLIP's `bae04e172` (build 18138, with its
-/// review fold B1) fixed the import route, and the row's fix commit is the attach route's, C-CLIP-ROUTES' `8af57dbd8`
-/// (build 18193), the last route this row names to stop cutting (C-CLIP-AFF review SF-2). A record cannot show whether a feature ran past the end or whether its record is circular, so the
+/// file did the same (`NativeBundleBuilder.clipBEDCoordinates`), with no words. C-CLIP's `10d1139f3` (build 18140, with its
+/// review fold B1) fixed the import route, and the row's fix commit is the attach route's, C-CLIP-ROUTES' `fcb7a89ea`
+/// (build 18195), the last route this row names to stop cutting (C-CLIP-AFF review SF-2). A record cannot show whether a feature ran past the end or whether its record is circular, so the
 /// row is broad by kind and its first sentence carries the condition. The GFF3 and GTF kind is `annotationTrackImport`. The
 /// kind of `annotationBEDTrackOneLine` belongs to another fix (ANNOTATION-BED-CRLF-ONE-LINE, a BED track whose database holds
 /// a carriage return), so a bundle built with a BED file names a kind of its own, `annotationBEDBundleBuild`. The tests name
@@ -55,8 +55,8 @@ final class AffectedResultsGFF3BEDEndPastTests: XCTestCase {
         XCTAssertFalse(row.kinds.contains(.annotationBEDTrackOneLine), "that kind is a BED track kept as one line, another fix")
         XCTAssertNil(row.firstBuild, "no build is measured as the first to cut an end at the last base, so it is unsettled")
         XCTAssertEqual(row.lastBuild, 18076, "Preview 2026.11.25 is the newest build without the fix")
-        XCTAssertEqual(row.fixCommit, "8af57dbd8", "lane C-CLIP-ROUTES, the last route this row names to stop cutting")
-        XCTAssertEqual(AffectedResults.fixCommitBuilds["8af57dbd8"], 18193, "git rev-list --count 8af57dbd8")
+        XCTAssertEqual(row.fixCommit, "fcb7a89ea", "lane C-CLIP-ROUTES, the last route this row names to stop cutting")
+        XCTAssertEqual(AffectedResults.fixCommitBuilds["fcb7a89ea"], 18195, "git rev-list --count fcb7a89ea")
         XCTAssertTrue(row.sentence.hasPrefix(
             "A GFF3 or BED file imported by an earlier build can hold a feature whose end runs past the end of a circular sequence"
         ), "the first sentence carries the condition")
@@ -140,7 +140,7 @@ final class AffectedResultsGFF3BEDEndPastTests: XCTestCase {
         XCTAssertTrue(row.holds(build: 54), "no first build is settled")
         XCTAssertFalse(row.holds(build: 18077), "the first build after Preview 2026.11.25")
         XCTAssertTrue(row.mayHold(build: 18076))
-        XCTAssertTrue(row.mayHold(build: 18192), "a candidate before 8af57dbd8")
-        XCTAssertFalse(row.mayHold(build: 18193), "8af57dbd8")
+        XCTAssertTrue(row.mayHold(build: 18194), "a candidate before fcb7a89ea")
+        XCTAssertFalse(row.mayHold(build: 18195), "fcb7a89ea")
     }
 }
