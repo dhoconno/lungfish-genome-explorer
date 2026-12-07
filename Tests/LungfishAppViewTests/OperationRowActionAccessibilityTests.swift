@@ -722,22 +722,11 @@ extension OperationRowActionAccessibilityTests {
     /// A log action that waits for a saved log which cannot be read says so and runs nothing. Copy Failure Report would
     /// otherwise copy a report with no log section, which a person pastes into a bug report as if it were whole.
     func testAnUnreadableSavedLogShowsWordsAndCopiesNothing() async throws {
-        let project = try makeProject()
-        await saveRow(in: project, finish: { center, id in
-            _ = center.fail(id: id, detail: "Trim failed", errorMessage: "bad quality encoding", errorDetail: "stderr")
-        })
-        for name in OperationHistoryTestFiles.names(project) where name.hasSuffix(".log.json") {
-            try FileManager.default.removeItem(at: OperationHistoryTestFiles.folder(project).appendingPathComponent(name))
-        }
-        let (recorder, items) = await relaunch(project)
+        let (project, recorder, item) = try await restoreRowWithUnreadableLog()
         defer {
             recorder.unloadSavedRows(for: project)
             RestoredRowFacts.shared.reset()
         }
-        let item = try XCTUnwrap(items.first)
-        RestoredRowFacts.shared.recorder = recorder
-        RestoredRowFacts.shared.noteRestored(items.map(\.id))
-
         let (controller, viewController, _) = try makePanel()
         defer { controller.close() }
         pasteboard.clearContents()
@@ -754,6 +743,50 @@ extension OperationRowActionAccessibilityTests {
             alert.close()
         }
     }
+
+    /// The same refusal when the panel's view is in no window, as when its window is gone before the log load ends. The
+    /// words go through `ViewerRefusalSeam` and the drawer holds them, where this once beeped (O116).
+    func testAnUnreadableSavedLogShowsWordsWhenThePanelIsInNoWindow() async throws {
+        let (project, recorder, item) = try await restoreRowWithUnreadableLog()
+        defer {
+            recorder.unloadSavedRows(for: project)
+            RestoredRowFacts.shared.reset()
+        }
+        let (controller, viewController, _) = try makePanel()
+        defer { controller.close() }
+        controller.window?.contentViewController = nil
+        XCTAssertNil(viewController.view.window, "the panel is in no window")
+        let seam = SavedLogRefusalRecorder()
+        ViewerRefusalSeam.$presenter.withValue(seam) { viewController.perform(.copyFailureReport, on: item) }
+        await RestoredRowFacts.shared.savedLogAction?.value // the first try waits for the load, which fails
+        ViewerRefusalSeam.$presenter.withValue(seam) { viewController.perform(.copyFailureReport, on: item) }
+        let words = OperationsPanelFailureReports.readSavedLog(CocoaError(.fileReadUnknown))
+        XCTAssertEqual(seam.reports.map(\.body), [words.body, words.body], "each try says so in words, with no beep")
+        XCTAssertEqual(RestoredRowFacts.shared.savedLogLine(for: item, inDrawer: true), SavedHistoryWords.unreadableLog)
+    }
+
+    /// A restored Failed row whose saved log file is gone. The caller unloads the recorder and resets the facts.
+    private func restoreRowWithUnreadableLog() async throws -> (URL, OperationHistoryRecorder, OperationCenter.Item) {
+        let project = try makeProject()
+        await saveRow(in: project, finish: { center, id in
+            _ = center.fail(id: id, detail: "Trim failed", errorMessage: "bad quality encoding", errorDetail: "stderr")
+        })
+        for name in OperationHistoryTestFiles.names(project) where name.hasSuffix(".log.json") {
+            try FileManager.default.removeItem(at: OperationHistoryTestFiles.folder(project).appendingPathComponent(name))
+        }
+        let (recorder, items) = await relaunch(project)
+        let item = try XCTUnwrap(items.first)
+        RestoredRowFacts.shared.recorder = recorder
+        RestoredRowFacts.shared.noteRestored(items.map(\.id))
+        return (project, recorder, item)
+    }
+}
+
+/// Records the words a refusal would show, so no alert opens and the test reads them.
+@MainActor
+private final class SavedLogRefusalRecorder: ViewerRefusalPresenting {
+    private(set) var reports: [FailureReport] = []
+    func present(_ report: FailureReport, in window: NSWindow?) { reports.append(report) }
 }
 
 private extension Array {
