@@ -552,7 +552,13 @@ manifest   "variants" : [
 manifest
 manifest   ],
 manifest   "warnings" : [
-manifest
+manifest     {
+manifest       "category" : "annotation.import",
+manifest       "code" : "feature_end_past_sequence",
+manifest       "featureType" : "sequence_feature",
+manifest       "message" : "Feature \"id-SI_000002.1:50..90\" (sequence_feature) on SI_000002.1 ends at base 90, past the end of the sequence at base 70, so its last 20 bases were left out. Check that the annotation file was made for this sequence. If the sequence is circular, those bases lie across the origin, but this bundle does not record the sequence as circular. A bundle built from a GenBank record marked circular keeps them.",
+manifest       "recordIdentifier" : "SI_000002.1"
+manifest     }
 manifest   ]
 manifest }
 annotations annotations/ncbi_genes.db total=9
