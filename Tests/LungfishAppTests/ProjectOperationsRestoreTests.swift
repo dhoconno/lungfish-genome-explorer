@@ -352,6 +352,32 @@ final class ProjectOperationsRestoreTests: XCTestCase {
         XCTAssertEqual(last.items.count, 0, "gone at the next launch")
     }
 
+    /// R-UX-CLEAR item 6 on a restored row: the folder is deleted in the Finder, then Remove Partial Output runs. The row
+    /// clears with no alert, its saved record goes, and the next open lists nothing (H-WORDS review SF3).
+    func testRemovePartialOutputOnARestoredRowWhoseFolderWasDeletedInTheFinderForgetsTheSavedRow() async throws {
+        let run = try SavedOperationsFixture.makeRun(in: projectA)
+        do {
+            let (center, restore) = SavedOperationsFixture.launch(lease: lease)
+            await restore.restore(projectURL: projectA, routeContext: route(projectA))
+            let id = SavedOperationsFixture.beginTrackedRow(center, restore, in: projectA, run: run)
+            center.cancel(id: id) // a person's Stop, not a quit
+            _ = center.acknowledgeCancellation(id: id)
+            restore.recorder.flushSynchronously()
+        }
+        let (center, restore) = SavedOperationsFixture.launch(lease: lease)
+        _ = await restore.restoreThenDiscover(projectURL: projectA, routeContext: route(projectA))
+        let item = try XCTUnwrap(center.items.first)
+        XCTAssertEqual(item.interruptedRunDirectory?.standardizedFileURL.path, run.standardizedFileURL.path)
+        try FileManager.default.removeItem(at: run)
+        XCTAssertNoThrow(try InterruptedAnalysisRunDiscovery.removePartialOutput(itemID: item.id, center: center), "no alert")
+        XCTAssertEqual(center.items.count, 0, "the row is gone")
+        restore.recorder.flushSynchronously()
+        XCTAssertEqual(OperationHistoryTestFiles.names(projectA), [], "nothing is saved for it")
+        let (last, final) = SavedOperationsFixture.launch(lease: lease)
+        _ = await final.restoreThenDiscover(projectURL: projectA, routeContext: route(projectA))
+        XCTAssertEqual(last.items.count, 0, "gone at the next launch")
+    }
+
     // MARK: - Review fixes and the wiring to H-ROWS (fix H-RESTORE-INT)
 
     /// A viewer's BLAST run of `project` whose search is saved in its folder, as `BlastInFlightMonitor` knows it.
