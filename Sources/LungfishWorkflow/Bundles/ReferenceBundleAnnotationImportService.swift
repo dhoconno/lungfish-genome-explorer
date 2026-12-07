@@ -264,18 +264,28 @@ public final class ReferenceBundleAnnotationImportService {
 
         let featureCount: Int
         var (repeatedLines, importWarnings) = (0, [String]())
+        // A feature whose end runs past a record the one topology reader reads as circular goes on across the origin, and
+        // on any other it keeps the cut and is named in one bundle warning and the result's words (C-CLIP review Backlog 2).
+        let isCircular = { (name: String) in manifest.isCircularRecord(named: name, inBundleAt: standardizedBundleURL) }
+        var endsPast: [AnnotationDatabase.EndPastSequence] = []
         let ext = ReferenceBundleImportService.normalizedExtension(for: sourceURL)
         let importerName: String
         if ["gff", "gff3", "gtf"].contains(ext) {
             importerName = "AnnotationDatabase.createFromGFF3"
             let counts = try await AnnotationDatabase.createFromGFF3(
-                countingRepeatsIn: sourceURL, outputURL: databaseURL, chromosomeSizes: chromosomeSizes)
+                countingRepeatsIn: sourceURL, outputURL: databaseURL, chromosomeSizes: chromosomeSizes,
+                isCircularSequence: isCircular, importWarnings: { importWarnings = $0 })
             featureCount = counts.stored
-            (repeatedLines, importWarnings) = (counts.repeatedLinesSkipped, counts.warnings)
+            (repeatedLines, endsPast) = (counts.repeatedLinesSkipped, counts.endsPastSequence)
         } else if ext == "bed" {
             importerName = "AnnotationDatabase.createFromBED"
             try FileManager.default.createDirectory(at: annotationsDir, withIntermediateDirectories: true)
-            featureCount = try AnnotationDatabase.createFromBED(bedURL: sourceURL, outputURL: databaseURL)
+            let working = FileManager.default.temporaryDirectory.appendingPathComponent("lungfish-attach-\(UUID().uuidString).bed")
+            defer { try? FileManager.default.removeItem(at: working) }
+            let bed = try BundleBuildHelpers.attachableBED(
+                sourceURL, workingURL: working, chromosomeSizes: chromosomeSizes, isCircular: isCircular)
+            featureCount = try AnnotationDatabase.createFromBED(bedURL: bed.url, outputURL: databaseURL)
+            (endsPast, importWarnings) = (bed.endsPast, AnnotationDatabase.endPastSequenceMessages(bed.endsPast))
         } else {
             throw ReferenceBundleAnnotationImportError.unsupportedFormat(sourceURL)
         }
@@ -312,6 +322,7 @@ public final class ReferenceBundleAnnotationImportService {
         var provenanceWarning: String?
         do {
             manifest = manifest.addingAnnotationTrack(track)
+            if !endsPast.isEmpty { manifest = manifest.addingWarnings(BundleBuildHelpers.endPastSequenceWarnings(endsPast)) }
             try manifest.save(to: standardizedBundleURL)
             provenanceWarning = try writeProvenance(
                 sourceURL: sourceURL,

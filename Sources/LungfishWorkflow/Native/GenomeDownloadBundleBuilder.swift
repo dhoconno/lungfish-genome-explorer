@@ -358,6 +358,7 @@ public final class GenomeDownloadBundleBuilder: Sendable {
         // Step 8: Process GFF3 annotations directly to SQLite (no BigBed intermediate)
         let chromosomeSizes = chromosomes.map { ($0.name, $0.length) }
         var annotationTracks: [AnnotationTrackInfo] = []
+        var endsPast: [AnnotationDatabase.EndPastSequence] = []
 
         if let gffURL = gffDestination {
             progressHandler?(0.75, "Building annotation database...")
@@ -376,12 +377,16 @@ public final class GenomeDownloadBundleBuilder: Sendable {
                 }
 
                 // GFF3 → SQLite directly (no BED/BigBed intermediate)
+                // An assembly bundle keeps no topology the one reader reads (no Record group of one record, no record
+                // store), so every route reads its records as linear: a feature past a record's end keeps the cut and
+                // is named in one bundle warning (GFF3-BED-END-PAST-CIRCULAR-LENGTH-CLIPPED, C-CLIP review Backlog 3).
                 let dbURL = annotationsDir.appendingPathComponent("ncbi_genes.db")
-                let dbRecordCount = try await AnnotationDatabase.createFromGFF3(
-                    gffURL: gffInput,
-                    outputURL: dbURL,
-                    chromosomeSizes: chromosomeSizes
+                let built = try await AnnotationDatabase.createFromGFF3(
+                    countingRepeatsIn: gffInput, outputURL: dbURL, chromosomeSizes: chromosomeSizes,
+                    isCircularSequence: { _ in false }
                 )
+                let dbRecordCount = built.stored
+                endsPast = built.endsPastSequence
                 logger.info("downloadAndBuild: Created annotation database with \(dbRecordCount) records")
 
                 annotationTracks.append(
@@ -453,7 +458,8 @@ public final class GenomeDownloadBundleBuilder: Sendable {
             annotations: annotationTracks,
             variants: [],
             tracks: [],
-            metadata: metadataGroups.isEmpty ? nil : metadataGroups
+            metadata: metadataGroups.isEmpty ? nil : metadataGroups,
+            warnings: BundleBuildHelpers.endPastSequenceWarnings(endsPast), recordStore: nil
         )
 
         let validationErrors = manifest.validate()

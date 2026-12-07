@@ -76,13 +76,14 @@ extension AnnotationDatabase {
     }
 
     /// The words of a bundle warning for one feature whose end ran past the end of its sequence: what was left out, what
-    /// to check, and why a circular sequence loses the bases across its origin (UX 1).
+    /// to check, and why a circular sequence loses the bases across its origin (UX 1). Every route warns only where the
+    /// one topology reader did not read the sequence as circular, so the words say that of this bundle (C-CLIP review R5).
     package static func endPastSequenceWords(_ feature: EndPastSequence) -> String {
         let leftOut = feature.basesLeftOut == 1 ? "its last base was" : "its last \(feature.basesLeftOut) bases were"
         return "Feature \"\(feature.name)\" (\(feature.type)) on \(feature.sequence) ends at base \(feature.end), past the end "
             + "of the sequence at base \(feature.length), so \(leftOut) left out. Check that the annotation file was made for "
-            + "this sequence. If the sequence is circular, those bases lie across the origin, and LGE reads a sequence as "
-            + "circular only when its GenBank record says so."
+            + "this sequence. If the sequence is circular, those bases lie across the origin, but this bundle does not record "
+            + "the sequence as circular. A bundle built from a GenBank record marked circular keeps them."
     }
 
     /// The words of the warning that counts the features past the end after the first ``endPastSequenceNamedLimit``.
@@ -105,18 +106,21 @@ extension AnnotationDatabase {
     /// Creates the database from a GFF3 file as ``createFromGFF3(countingRepeatsIn:outputURL:chromosomeSizes:)`` does, and
     /// stores a feature that runs past the end of a sequence `isCircularSequence` names across its origin, as two parts
     /// `start..len` and `1..end-len`. Returns the features that ran past the end of any other sequence and were cut
-    /// there, for the bundle's warnings.
+    /// there, for the bundle's warnings. `importWarnings` takes the words the older overload returns as `warnings`, for
+    /// a route that hands them on, as the attach route does.
     package static func createFromGFF3(
         countingRepeatsIn gffURL: URL,
         outputURL: URL,
         chromosomeSizes: [(String, Int64)],
-        isCircularSequence: (String) -> Bool
+        isCircularSequence: (String) -> Bool,
+        importWarnings: ([String]) -> Void = { _ in }
     ) async throws -> (stored: Int, repeatedLinesSkipped: Int, endsPastSequence: [EndPastSequence]) {
         var skipped = 0
         var endsPast: [EndPastSequence] = []
         let stored = try await createFromGFF3(
             gffURL: gffURL, outputURL: outputURL, chromosomeSizes: chromosomeSizes, buildPlan: .default,
-            repeatedLinesSkipped: { skipped = $0 }, isCircularSequence: isCircularSequence, endsPastSequence: { endsPast = $0 }
+            repeatedLinesSkipped: { skipped = $0 }, importWarnings: importWarnings, isCircularSequence: isCircularSequence,
+            endsPastSequence: { endsPast = $0 }
         )
         return (stored, skipped, endsPast)
     }

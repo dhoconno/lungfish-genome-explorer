@@ -177,6 +177,10 @@ public final class GenBankDownloadBundleBuilder: Sendable {
 
         // Build chromosome sizes for annotation coordinate clipping
         let chromosomeSizes = chromosomes.map { ($0.name, $0.length) }
+        // The record's LOCUS topology, which the Record group keeps and the one topology reader reads for this bundle of one
+        // record. A feature past the end of a circular record runs across the origin, and on any other it is cut and named.
+        let isCircular: (String) -> Bool = { _ in record.locus.topology == .circular }
+        var endsPast: [AnnotationDatabase.EndPastSequence] = []
 
         var annotationTracks: [AnnotationTrackInfo] = []
         if includeGFF3Annotations {
@@ -201,7 +205,8 @@ public final class GenBankDownloadBundleBuilder: Sendable {
                 var conversionError: String?
                 do {
                     if let track = try await buildGFF3AnnotationTrack(
-                        gff3URL: gffURL, annotationsDir: annotationsDir, chromosomeSizes: chromosomeSizes
+                        gff3URL: gffURL, annotationsDir: annotationsDir, chromosomes: chromosomes, isCircular: isCircular,
+                        endsPast: &endsPast
                     ) {
                         annotationTracks.append(track)
                     } else {
@@ -247,7 +252,8 @@ public final class GenBankDownloadBundleBuilder: Sendable {
                 )
 
                 // Clip BED coordinates to chromosome boundaries.
-                try BundleBuildHelpers.clipBEDCoordinates(bedURL: bedURL, chromosomeSizes: chromosomeSizes)
+                endsPast += try BundleBuildHelpers.clipBEDCoordinates(
+                    bedURL: bedURL, chromosomeSizes: chromosomeSizes, isCircular: isCircular)
 
                 progressHandler?(0.65, "Creating annotation database...")
 
@@ -319,7 +325,8 @@ public final class GenBankDownloadBundleBuilder: Sendable {
             annotations: annotationTracks,
             variants: [],
             tracks: [],
-            metadata: metadataGroups.isEmpty ? nil : metadataGroups
+            metadata: metadataGroups.isEmpty ? nil : metadataGroups,
+            warnings: BundleBuildHelpers.endPastSequenceWarnings(endsPast), recordStore: nil
         )
 
         let validationErrors = manifest.validate()
@@ -333,7 +340,7 @@ public final class GenBankDownloadBundleBuilder: Sendable {
         try Self.writeDownloadProvenance(
             bundleURL: bundleURL, requestedAccession: accession, resolvedAccession: resolvedAccession,
             includeGFF3Annotations: includeGFF3Annotations, steps: provenanceSteps,
-            runClock: runClock, stderr: warnings.joined(separator: "\n"),
+            runClock: runClock, stderr: (warnings + AnnotationDatabase.endPastSequenceMessages(endsPast)).joined(separator: "\n"),
             fetchedRecord: namesFetchedRecord ? NextflowDatabaseEntry(
                 role: "fetchedRecord", status: .liveSnapshot, fetchedAt: fetchCompletedAt, listingFiles: [durableGenBankURL]) : nil)
         completed = true
@@ -465,46 +472,6 @@ public final class GenBankDownloadBundleBuilder: Sendable {
 
     private static func shellEscape(_ value: String) -> String {
         "'" + value.replacingOccurrences(of: "'", with: "'\"'\"'") + "'"
-    }
-
-    private func buildGFF3AnnotationTrack(
-        gff3URL: URL,
-        annotationsDir: URL,
-        chromosomeSizes: [(String, Int64)]
-    ) async throws -> AnnotationTrackInfo? {
-        let gff3Content = try String(contentsOf: gff3URL, encoding: .utf8)
-        guard gff3FeatureRowCount(in: gff3Content) > 0 else { return nil }
-
-        let dbURL = annotationsDir.appendingPathComponent("ncbi_gff3_annotations.db")
-        let dbRecordCount = try await AnnotationDatabase.createFromGFF3(
-            gffURL: gff3URL,
-            outputURL: dbURL,
-            chromosomeSizes: chromosomeSizes
-        )
-        guard dbRecordCount > 0 else {
-            genBankDownloadLogger.warning("downloadAndBuild: GFF3 conversion produced no annotation records")
-            return nil
-        }
-
-        genBankDownloadLogger.info("downloadAndBuild: Created GFF3 annotation database with \(dbRecordCount) records")
-        return AnnotationTrackInfo(
-            id: "ncbi_gff3_annotations",
-            name: "NCBI GFF3 Annotations",
-            description: "GFF3 annotations from NCBI EFetch",
-            path: "annotations/ncbi_gff3_annotations.db",
-            databasePath: "annotations/ncbi_gff3_annotations.db",
-            annotationType: .gene,
-            featureCount: dbRecordCount,
-            source: "NCBI",
-            version: nil
-        )
-    }
-
-    private func gff3FeatureRowCount(in content: String) -> Int {
-        content.split(whereSeparator: \.isNewline).filter { line in
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            return !trimmed.isEmpty && !trimmed.hasPrefix("#") && trimmed.split(separator: "\t", omittingEmptySubsequences: false).count >= 9
-        }.count
     }
 
     /// Builds a `.lungfishref` bundle directly from a provided nucleotide sequence.

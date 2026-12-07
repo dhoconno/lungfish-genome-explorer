@@ -57,6 +57,15 @@ final class ReferenceBundleWarningsInspectorTests: XCTestCase {
         XCTAssertNoThrow(try section.find(text: "Record: topo • Feature: gene"))
     }
 
+    /// The Copy text lists each warning's words and then its context line, in the order the rows show, as VoiceOver reads.
+    func testCopyTextListsTheWarningsInTheOrderTheyShow() {
+        let second = BundleWarning(category: "annotation.import", code: "feature_end_past_sequence", message: "2 more features.")
+        let rows = ReferenceBundleWarningsSection(warnings: [Self.warning, second]).rows
+        XCTAssertEqual(ReferenceBundleWarningsSection.copyText(rows), Self.message + "\nRecord: topo • Feature: gene\n\n2 more features.")
+        XCTAssertEqual(rows.map(ReferenceBundleWarningsSection.spokenText),
+                       [Self.message + " Record: topo • Feature: gene", "2 more features."])
+    }
+
     /// A bundle with no warnings shows as before, with no warnings heading.
     func testABundleWithNoWarningsShowsNoWarningsHeading() throws {
         let section = try DocumentSection(viewModel: viewModel(Self.manifest(warnings: []))).inspect()

@@ -4,6 +4,7 @@
 
 import Foundation
 import LungfishCore
+import LungfishIO
 
 /// Shared helpers used by ``GenomeDownloadBundleBuilder``, ``GenBankDownloadBundleBuilder`` and the
 /// sequence extraction pipeline during `.lungfishref` bundle creation.
@@ -134,16 +135,23 @@ package enum BundleBuildHelpers {
         try lines.joined(separator: "\n").appending("\n").write(to: url, atomically: true, encoding: .utf8)
     }
 
-    /// Clips BED coordinates to chromosome boundaries. A repeated name throws the repeated-name refusal.
-    static func clipBEDCoordinates(bedURL: URL, chromosomeSizes: [(String, Int64)]) throws {
+    /// Clips BED coordinates to chromosome boundaries. A repeated name throws the repeated-name refusal. On a record
+    /// `isCircular` names, a line whose end runs past the record's length goes on across the origin as two parts, as
+    /// `NativeBundleBuilder.clipBEDCoordinates` does (ruling R-BIO item 3). Returns the lines whose end ran past the
+    /// length of any other record and were cut there, for the bundle's warnings. A line that ends inside is unchanged.
+    @discardableResult
+    static func clipBEDCoordinates(
+        bedURL: URL, chromosomeSizes: [(String, Int64)], isCircular: (String) -> Bool = { _ in false }
+    ) throws -> [AnnotationDatabase.EndPastSequence] {
         var chromSizeMap: [String: Int64] = [:]
         for (name, size) in chromosomeSizes where chromSizeMap.updateValue(size, forKey: name) != nil {
             throw BundleBuildError.duplicateSequenceName(name)
         }
-        guard let content = try? String(contentsOf: bedURL, encoding: .utf8) else { return }
+        guard let content = try? String(contentsOf: bedURL, encoding: .utf8) else { return [] }
         let lines = content.components(separatedBy: .newlines)
 
         var clipped: [String] = []
+        var endsPast: [AnnotationDatabase.EndPastSequence] = []
         for line in lines {
             if line.isEmpty || line.hasPrefix("#") {
                 clipped.append(line)
@@ -158,6 +166,13 @@ package enum BundleBuildHelpers {
             guard let chromSize = chromSizeMap[chrom] else {
                 clipped.append(line)
                 continue
+            }
+            if let start = Int64(fields[1]), let end = Int64(fields[2]), end > chromSize {
+                if let across = bedLineAcrossOrigin(fields, start: start, end: end, chromSize: chromSize, circular: isCircular(chrom)) {
+                    clipped.append(across)
+                    continue
+                }
+                endsPast.append(bedEndPastSequence(fields, start: start, end: end, chromSize: chromSize))
             }
             if let start = Int64(fields[1]), start >= chromSize { continue }
             if let end = Int64(fields[2]), end > chromSize {
@@ -190,6 +205,7 @@ package enum BundleBuildHelpers {
         }
 
         try? clipped.joined(separator: "\n").write(to: bedURL, atomically: true, encoding: .utf8)
+        return endsPast
     }
 
     /// Strips columns beyond `keepColumns`.

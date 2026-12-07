@@ -797,8 +797,8 @@ public struct DocumentSection: View {
     @ViewBuilder
     private func bundleContent(_ manifest: BundleManifest) -> some View {
         VStack(alignment: .leading, spacing: 16) {
-            // Bundle header
             bundleHeader(manifest)
+            ReferenceBundleWarningsSection(warnings: manifest.warnings)
 
             Divider()
 
