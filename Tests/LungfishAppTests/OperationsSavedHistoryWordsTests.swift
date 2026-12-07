@@ -278,11 +278,17 @@ final class OperationsSavedHistoryWordsTests: XCTestCase {
         let button = try XCTUnwrap(
             harness.infoButton(labelled: "About saved logs", in: viewController.view), "the drawer has an About saved logs button")
         let words = button.popoverController.text
-        for form in ["@/", "<external>", "<workspace>", "<bundle>", "<tool-root>", "<storage-root>",
-                     "<volume>", "<account>", "<host>", "<redacted>"] {
+        // Built from the constants, so a renamed placeholder trips this test (H-WORDS review SF1).
+        let forms: [String] = [PortablePath.projectPrefix, PortablePath.externalPlaceholder, PortablePath.workspacePlaceholder,
+                               PortablePath.bundlePlaceholder, PortablePath.toolRootPlaceholder,
+                               PortablePath.storageRootPlaceholder, PortablePath.volumePlaceholder,
+                               PortablePath.accountPlaceholder, PortablePath.hostPlaceholder, PortablePath.redactedPlaceholder]
+        for form in forms {
             XCTAssertTrue(words.contains(form), "the words name \(form)")
         }
         XCTAssertTrue(words.contains("private details are removed"), "the words say why the project can be shared")
+        XCTAssertTrue(words.contains("read a log before you share the project"), "the words state the limit")
+        XCTAssertTrue(words.contains("password printed on its own"), "the words name the password the sanitizer cannot see")
     }
 }
 

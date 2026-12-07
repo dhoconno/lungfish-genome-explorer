@@ -32,7 +32,9 @@ enum SavedHistoryWords {
             + "installed tools and <storage-root> is its storage folder. <volume> is the name of a disk, <account> is the name of "
             + "a user account and <host> is the name of a computer. <redacted> is a key, a token or a password. Only an @/ path "
             + "can be turned back into a path, so replace any other word in angle brackets yourself before you run a copied "
-            + "command. Free text a tool printed, such as a sample name, stays as it was.",
+            + "command. Lungfish removes only what it can recognize. Free text a tool printed, such as a sample name, an accession, "
+            + "a server reply or a person's name, stays as it was, and so does a password printed on its own, so read a log before "
+            + "you share the project.",
         audience: .benchScientist
     )
 }
