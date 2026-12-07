@@ -330,6 +330,247 @@ final class ReleaseCandidateSmokeXCUITests: XCTestCase {
     }
 }
 
+extension ReleaseCandidateSmokeXCUITests {
+    /// Issue 37 exit check X3 (lane H-SMOKE). A project's Operations list comes back after a quit and a relaunch, and a row
+    /// a person cleared stays gone (`docs/formats/operations-history.md`). The rows are saved only where the app holds the
+    /// project's writer lease, and the scale corpus clone has no store and opens Read Only (`ScaleCorpus.cloneProject`), so
+    /// the task makes a project of its own with File > New Project, as `ExactBareWordsXCUITests` does. It runs the two
+    /// demultiplex runs that `ExactBareWordsXCUITests` and `DemuxDualAnchorXCUITests` drive. Exact Bare Barcode with a
+    /// custom list ends in seconds with "Done in", and the Fluidigm kit with its box unticked is refused in words before a
+    /// tool starts. Neither calls a live service or needs a managed tool (`SCOPE-AND-DELIVERY.md:72`). The task clears the
+    /// row that succeeded, quits with Command-Q, launches the candidate again in the same isolated home and reads the
+    /// rows, which are the refused run alone. The kept row comes back by its `operations-detail-` id and its words.
+    @MainActor
+    func testReleaseCandidateOperationsHistorySurvivesAQuitAndRelaunch() throws {
+        continueAfterFailure = false
+        let robot = try ReleaseAppSmokeRobot()
+        let project = try ReleaseAppSmokeRobot.newProjectURL(named: "ReleaseOperationsHistory")
+        let app = robot.app
+        // A teardown block and no `defer`, since a failed test ends by an Objective-C exception that skips the `defer`
+        // of a Swift frame and would leave the copy running (`DemuxDualAnchorXCUITests`, lane TWINS-b).
+        addTeardownBlock {
+            MainActor.assumeIsolated { app.terminate() }
+            try? FileManager.default.removeItem(at: project.deletingLastPathComponent())
+        }
+        let history = OperationsHistorySmoke(robot: robot)
+        try robot.launch()
+        try robot.openWritableProject(project) { try ExactBareFixture.add(to: $0) }
+        guard history.selectInput() else { return }
+
+        // The run that succeeds.
+        guard history.openDemultiplexDialog(), history.click("Exact Bare Barcode"),
+              history.use(definition: ExactBareFixture.definitionName), history.run() else { return }
+        history.showOperations()
+        guard history.waitForRow(containing: OperationsHistorySmoke.success, timeout: 60) != nil else {
+            robot.failShowingScreen("No Operations row finished with \"\(OperationsHistorySmoke.success)\" within 60 s of the Exact Bare run, and the rows read \"\(history.rowWords())\"")
+            return
+        }
+        // The run that fails. The Operations window lies over the dialog, so it closes first, and the input is selected again.
+        guard history.closeOperationsWindow(), history.selectInput(), history.openDemultiplexDialog(),
+              history.click("Cutadapt"), history.click("Both Ends"), history.choose(kit: ["Fluidigm Access Array"]),
+              history.run() else { return }
+        history.showOperations()
+        guard history.waitForRow(containing: OperationsHistorySmoke.refusal, timeout: 90) != nil else {
+            robot.failShowingScreen("No Operations row holds \"\(OperationsHistorySmoke.refusal)\" within 90 s of the Fluidigm run, and the rows read \"\(history.rowWords())\"")
+            return
+        }
+        XCTAssertEqual(history.rows().count, 2, "The list holds the run that succeeded and the run that failed, and reads \"\(history.rowWords())\"")
+
+        // Clear the row that succeeded, which always offers Clear. The record of the other stays on disk.
+        guard history.clearRow(containing: OperationsHistorySmoke.success) else { return }
+        let kept = history.rows()
+        XCTAssertEqual(kept.count, 1, "One row is kept after the clear, and the rows read \"\(history.rowWords())\"")
+        XCTAssertTrue(kept.allSatisfy { $0.words.contains(OperationsHistorySmoke.refusal) }, "The kept row is the refused run and reads \"\(history.rowWords())\"")
+        let saved = NSPredicate { _, _ in OperationsHistorySmoke.savedRecords(in: project).count == 1 }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: saved, object: nil)], timeout: 10), .completed,
+                       "The project holds one saved row after the clear, and holds \(OperationsHistorySmoke.savedRecords(in: project))")
+
+        // Quit and launch again in the same isolated home (the pattern of the reference task above).
+        app.typeKey("q", modifierFlags: .command)
+        guard app.wait(for: .notRunning, timeout: 30) else {
+            robot.failShowingScreen("Lungfish did not quit within 30 s of Command-Q")
+            return
+        }
+        try robot.launch()
+        if robot.window(project).waitForExistence(timeout: 5) {
+            robot.closeSheetRecordingIt(on: robot.window(project))
+        } else {
+            robot.openProject(project)
+        }
+        history.showOperations()
+        guard history.waitForRow(containing: OperationsHistorySmoke.refusal, timeout: 30) != nil else {
+            robot.failShowingScreen("After the relaunch no Operations row holds \"\(OperationsHistorySmoke.refusal)\", and the rows read \"\(history.rowWords())\"")
+            return
+        }
+        continueAfterFailure = true
+        let after = history.rows()
+        XCTAssertEqual(after.map(\.id).sorted(), kept.map(\.id).sorted(), "The kept row is back by its operations-detail id, and the rows read \"\(history.rowWords())\"")
+        XCTAssertEqual(after.count, kept.count, "The relaunch brings back the kept row alone, and the rows read \"\(history.rowWords())\"")
+        XCTAssertFalse(after.contains { $0.words.contains(OperationsHistorySmoke.success) },
+                       "The cleared row stays gone after the relaunch, and the rows read \"\(history.rowWords())\"")
+    }
+}
+
+/// What a person does in the demultiplex dialog and the Operations panel, by label, since the dialog carries no
+/// accessibility identifier. It follows `DemuxDialogDriver` of `DemuxDualAnchorXCUITests`, which is private to that file.
+@MainActor
+private final class OperationsHistorySmoke {
+    /// A finished row ends in "Done in" (`ExactBareWordsXCUITests.rowCompletion`). The Fluidigm refusal starts with these
+    /// words (`DemuxDualAnchorXCUITests`, `DemuxWords.fluidigmRefusal`).
+    static let success = "Done in"
+    static let refusal = "Cutadapt searches each barcode of the kit"
+    let robot: ReleaseAppSmokeRobot
+    var app: XCUIApplication { robot.app }
+
+    init(robot: ReleaseAppSmokeRobot) { self.robot = robot }
+
+    /// The saved records of the project, one `<UUID>.json` file a row and no `.log.json` (`docs/formats/operations-history.md`).
+    nonisolated static func savedRecords(in project: URL) -> [String] {
+        let folder = project.appendingPathComponent(".lungfish/operations", isDirectory: true)
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        return names.filter { $0.hasSuffix(".json") && !$0.hasSuffix(".log.json") }.sorted()
+    }
+
+    /// The input bundle, selected in the sidebar with its dataset view in front.
+    func selectInput() -> Bool {
+        ReleaseSmokeFixtures.openSidebarItem(containing: ExactBareFixture.bundleName, in: app)
+        guard app.descendants(matching: .any)["fastq-dataset-view"].firstMatch.waitForExistence(timeout: 15) else {
+            robot.failShowingScreen("The \(ExactBareFixture.bundleName) bundle shows no FASTQ dataset view")
+            return false
+        }
+        return true
+    }
+
+    /// Closes the Operations window if it shows, since it covers the dialog's controls (`DemuxDialogDriver.closeOperationsWindow`).
+    func closeOperationsWindow() -> Bool {
+        let window = app.windows.matching(NSPredicate(format: "title BEGINSWITH %@", "Operations")).firstMatch
+        guard window.exists else { return true }
+        window.buttons[XCUIIdentifierCloseWindow].firstMatch.click()
+        guard window.waitForNonExistence(timeout: 10) else {
+            robot.failShowingScreen("The Operations window stays 10 s after its close button")
+            return false
+        }
+        return true
+    }
+
+    /// Tools > Demultiplexing > Demultiplex Barcodes… on the bundle selected in the sidebar.
+    func openDemultiplexDialog() -> Bool {
+        let tools = app.menuBars.menuBarItems["Tools"]
+        guard tools.waitForExistence(timeout: 5) else { robot.failShowingScreen("The menu bar has no Tools menu"); return false }
+        tools.click()
+        let category = app.menuItems["Demultiplexing"]
+        guard category.waitForExistence(timeout: 5) else { robot.failShowingScreen("The Tools menu has no Demultiplexing submenu"); return false }
+        category.click()
+        let tool = app.menuItems["Demultiplex Barcodes\u{2026}"]
+        guard tool.waitForExistence(timeout: 5), tool.isEnabled else {
+            robot.failShowingScreen("The Demultiplexing submenu has no live Demultiplex Barcodes\u{2026} item")
+            return false
+        }
+        tool.click()
+        return true
+    }
+
+    /// A segmented pick. AppKit names a segment as a radio button or a button.
+    func click(_ title: String) -> Bool {
+        let candidates = [app.radioButtons[title].firstMatch, app.segmentedControls.buttons[title].firstMatch, app.buttons[title].firstMatch]
+        guard let control = robot.firstOf(candidates, timeout: 10, hittable: true) else {
+            robot.failShowingScreen("The dialog shows no \(title) control within 10 s")
+            return false
+        }
+        control.click()
+        return true
+    }
+
+    /// Custom Definition, then the file from the Project File pop-up (`ExactBareWordsXCUITests`).
+    func use(definition name: String) -> Bool {
+        guard click("Custom Definition") else { return false }
+        let projectFile = app.popUpButtons.matching(NSPredicate(format: "value == %@ OR value CONTAINS %@", "Choose project file", ".csv")).firstMatch
+        guard projectFile.waitForExistence(timeout: 10) else {
+            robot.failShowingScreen("The dialog shows no Project File picker for the custom definition")
+            return false
+        }
+        projectFile.click()
+        let item = app.menuItems.matching(NSPredicate(format: "title CONTAINS %@", name)).firstMatch
+        guard item.waitForExistence(timeout: 5) else { robot.failShowingScreen("The Project File picker lists no \(name)"); return false }
+        item.click()
+        return true
+    }
+
+    /// The Built-In Kit pop-up, found beside its label, then the item whose title holds every word of `words`.
+    func choose(kit words: [String]) -> Bool {
+        let label = app.staticTexts.matching(NSPredicate(format: "label == %@ OR value == %@", "Built-In Kit", "Built-In Kit")).firstMatch
+        guard label.waitForExistence(timeout: 10) else { robot.failShowingScreen("The dialog shows no Built-In Kit label"); return false }
+        let anchor = label.frame
+        let popUp = app.popUpButtons.allElementsBoundByIndex
+            .filter { $0.exists && abs($0.frame.midY - anchor.midY) < max(anchor.height, 14) && $0.frame.minX >= anchor.maxX - 2 }
+            .min { $0.frame.minX < $1.frame.minX }
+        guard let popUp else { robot.failShowingScreen("The dialog shows no Built-In Kit pop-up"); return false }
+        popUp.click()
+        let predicate = NSCompoundPredicate(andPredicateWithSubpredicates: words.map { NSPredicate(format: "title CONTAINS %@", $0) })
+        let item = app.menuItems.matching(predicate).firstMatch
+        guard item.waitForExistence(timeout: 5) else { robot.failShowingScreen("The Built-In Kit pop-up lists no kit with \(words)"); return false }
+        item.click()
+        return true
+    }
+
+    func run() -> Bool {
+        guard let run = robot.firstOf([app.sheets.buttons["Run"].firstMatch, app.dialogs.buttons["Run"].firstMatch,
+                                       app.windows.buttons["Run"].firstMatch], timeout: 10, hittable: true) else {
+            robot.failShowingScreen("The dialog shows no Run button")
+            return false
+        }
+        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: run)
+        XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 10), .completed, "Run is live")
+        run.click()
+        return true
+    }
+
+    /// The Operations panel, shown when the run did not show it.
+    func showOperations() {
+        if !app.descendants(matching: .any)["operations-table"].firstMatch.waitForExistence(timeout: 3) {
+            robot.menu("Operations", item: "Show Operations Panel")
+        }
+    }
+
+    /// The `operations-detail-` text of a row whose label or value holds `clause`, once it shows.
+    func waitForRow(containing clause: String, timeout: TimeInterval) -> XCUIElement? {
+        let match = NSPredicate(format: "identifier BEGINSWITH %@ AND (label CONTAINS %@ OR value CONTAINS %@)", "operations-detail-", clause, clause)
+        let row = app.staticTexts.matching(match).firstMatch
+        return row.waitForExistence(timeout: timeout) ? row : nil
+    }
+
+    /// Every row's `operations-detail-` id with its words. The id comes from the row's title, so two runs of one title
+    /// share it, and the words tell them apart.
+    func rows() -> [(id: String, words: String)] {
+        app.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH %@", "operations-detail-")).allElementsBoundByIndex
+            .map { ($0.identifier, "\($0.label) \(($0.value as? String) ?? "")") }
+    }
+
+    func rowWords() -> String {
+        rows().map { "\($0.id): \($0.words)" }.joined(separator: " | ")
+    }
+
+    /// Clear from the context menu of the row whose words hold `clause`, then waits until that row is gone.
+    func clearRow(containing clause: String) -> Bool {
+        guard let row = waitForRow(containing: clause, timeout: 10) else {
+            robot.failShowingScreen("No row holds \"\(clause)\" to clear, and the rows read \"\(rowWords())\"")
+            return false
+        }
+        row.rightClick()
+        guard let item = robot.firstOf([app.menuItems["operation-row-action-clear"].firstMatch, app.menuItems["Clear"].firstMatch],
+                                       timeout: 5, hittable: true) else {
+            robot.failShowingScreen("The row's menu shows no Clear item")
+            return false
+        }
+        item.click()
+        guard row.waitForNonExistence(timeout: 10) else {
+            robot.failShowingScreen("The row \"\(clause)\" stays 10 s after Clear, and the rows read \"\(rowWords())\"")
+            return false
+        }
+        return true
+    }
+}
+
 /// The fixture, the reading and the store listing of the view memory relaunch task (VS-PROOF item 3).
 @MainActor
 enum ReleaseSmokeViewMemory {

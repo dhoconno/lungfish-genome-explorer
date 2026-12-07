@@ -87,6 +87,7 @@
       "LungfishXCUITests/ReleaseCandidateSmokeXCUITests/testReleaseCandidateExtractFromARenamedResultUsesTheLoadedFolder",
       "LungfishXCUITests/ReleaseCandidateSmokeXCUITests/testReleaseCandidateViewSwitchPerKind",
       "LungfishXCUITests/ReleaseCandidateSmokeXCUITests/testReleaseCandidateReferenceKeepsItsPlaceThroughASwitchAndAQuitAndRelaunch",
+      "LungfishXCUITests/ReleaseCandidateSmokeXCUITests/testReleaseCandidateOperationsHistorySurvivesAQuitAndRelaunch",
       "LungfishXCUITests/ReleaseCandidateSmokeXCUITests/testReleaseCandidateScaleCorpusOpensWithoutAHang",
       "LungfishXCUITests/ExactBareWordsXCUITests/testExactBarePickShowsTheCaptionAndItsRunSaysNotCheckedForChanceMatches",
       "LungfishXCUITests/DemuxDualAnchorXCUITests/testACustomDualListAtBothEndsShowsNoBoxAndRunsToSampleFiles",
