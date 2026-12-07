@@ -147,8 +147,10 @@ enum OperationRowAction: String, CaseIterable, RowCommand, Sendable {
         case .cancel:
             return item.isCancellable
         case .clear:
-            // Vote V1: an Interrupted row stays while its partial output is on disk, the test Remove Partial Output runs.
-            return !item.isCancellable && !item.state.isActive && !(item.state == .interrupted && item.interruptedRunDirectory != nil)
+            // Votes V1 and R-UX-CLEAR: an Interrupted, Failed or Cancelled row stays while it holds its run folder, by the
+            // no-disk test Remove Partial Output runs above. Clear and Remove Partial Output are never both offered.
+            return !item.isCancellable && !item.state.isActive
+                && !(Self.statesThatKeepARunFolder.contains(item.state) && item.interruptedRunDirectory != nil)
         }
     }
 

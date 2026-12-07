@@ -117,7 +117,8 @@ struct FASTQSubcommandInput: Sendable {
                 tempDirectory: scratchDirectory,
                 progress: { message in
                     FileHandle.standardError.write(Data("\(message)\n".utf8))
-                }
+                },
+                operationName: operationName
             )
             let endedAt = Date()
             let written = CanonicalFilePath.isPath(executionURL, within: scratchDirectory)

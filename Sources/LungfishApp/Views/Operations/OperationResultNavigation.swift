@@ -37,6 +37,12 @@ enum OperationResultNavigation {
         resultURL(for: item) != nil
     }
 
+    /// Whether a finished row names a result bundle that is no longer in the project, so its Results button is grey for a
+    /// reason the drawer says (UX U-O2). A row that never named a result is not one.
+    static func resultIsGone(_ item: OperationCenter.Item, fileManager: FileManager = .default) -> Bool {
+        item.state == .completed && !item.bundleURLs.isEmpty && resultURL(for: item, fileManager: fileManager) == nil
+    }
+
     /// Resolves the exact originating window first. If that window has since
     /// closed, an explicit Results click may use another open window for the
     /// same project. A projectless stale route never falls back globally. A row

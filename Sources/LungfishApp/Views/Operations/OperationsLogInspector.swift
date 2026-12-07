@@ -29,6 +29,8 @@ final class OperationsLogInspector: NSView, NSTextViewDelegate {
     private nonisolated(unsafe) var liveScrollObserver: NSObjectProtocol?
     private let titleField = NSTextField(labelWithString: "Select an operation to read its log")
     private let latestField = NSTextField(labelWithString: "No operation selected")
+    private let noteField = NSTextField(wrappingLabelWithString: "")
+    private let aboutSavedLogsButton = LungfishInfoButton(item: SavedHistoryWords.aboutSavedLogs, about: "saved logs")
     private let failureField = NSTextField(wrappingLabelWithString: "")
     private let closeButton = NSButton(title: "", target: nil, action: nil)
     private let commandLabel = NSTextField(labelWithString: "Command")
@@ -90,6 +92,14 @@ final class OperationsLogInspector: NSView, NSTextViewDelegate {
         latestField.lineBreakMode = .byTruncatingTail
         latestField.setAccessibilityIdentifier("operations-inspector-latest")
         stack.addArrangedSubview(latestField)
+        noteField.font = .systemFont(ofSize: 13, weight: .regular)
+        noteField.textColor = .secondaryLabelColor
+        noteField.maximumNumberOfLines = 3
+        noteField.isSelectable = true
+        noteField.isHidden = true
+        noteField.setAccessibilityIdentifier("operations-inspector-row-notes")
+        noteField.setContentCompressionResistancePriority(.required, for: .vertical)
+        stack.addArrangedSubview(noteField)
         failureField.font = .systemFont(ofSize: 13, weight: .regular)
         failureField.textColor = .lungfishDanger
         failureField.maximumNumberOfLines = 2
@@ -130,7 +140,7 @@ final class OperationsLogInspector: NSView, NSTextViewDelegate {
         actionsButton.setAccessibilityLabel("Operation actions")
         let spacer = NSView()
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let toolbar = NSStackView(views: [followButton, jumpButton, smallerTextButton, largerTextButton, spacer, actionsButton])
+        let toolbar = NSStackView(views: [followButton, jumpButton, smallerTextButton, largerTextButton, aboutSavedLogsButton, spacer, actionsButton])
         toolbar.spacing = 8
         stack.addArrangedSubview(toolbar)
 
@@ -230,6 +240,9 @@ final class OperationsLogInspector: NSView, NSTextViewDelegate {
             ? (newItem?.errorMessage ?? newItem?.detail ?? "Operation failed") : ""
         failureField.toolTip = newItem?.errorDetail ?? failureField.stringValue
         failureField.isHidden = failureField.stringValue.isEmpty
+        let notes = Self.rowNotes(for: newItem)
+        noteField.stringValue = notes.joined(separator: "\n")
+        noteField.isHidden = notes.isEmpty
         let command = newItem?.cliCommand ?? "No command recorded for this operation."
         if commandText.string != command { commandText.string = command }
         if let newItem {
@@ -252,12 +265,15 @@ final class OperationsLogInspector: NSView, NSTextViewDelegate {
 
     func updateLatest(at now: Date) {
         guard let item else { latestField.stringValue = "No operation selected"; return }
-        latestField.stringValue = Self.latestLine(for: item, at: now)
-        latestField.toolTip = item.latestLogEntry?.message ?? "No captured log output yet"
+        let saved = RestoredRowFacts.shared.savedLogLine(for: item, inDrawer: true)
+        latestField.stringValue = saved ?? Self.latestLine(for: item, at: now)
+        latestField.toolTip = saved ?? item.latestLogEntry?.message ?? "No captured log output yet"
     }
 
     static func latestLine(for item: OperationCenter.Item, at now: Date = Date()) -> String {
-        guard let entry = item.latestLogEntry else { return "No captured log output yet" }
+        guard let entry = item.latestLogEntry else {
+            return RestoredRowFacts.shared.savedLogLine(for: item, inDrawer: false) ?? "No captured log output yet"
+        }
         let timestamp = timestamp(for: entry.timestamp, at: now)
         let age = max(0, now.timeIntervalSince(entry.timestamp))
         let silence = item.state.isActive && age >= 10 ? " · no new output for \(formatElapsedTime(age))" : ""

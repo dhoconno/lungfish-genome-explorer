@@ -54,6 +54,18 @@ public final class FASTQCLIMaterializer: Sendable {
         tempDirectory: URL,
         progress: (@Sendable (String) -> Void)? = nil
     ) async throws -> URL {
+        try await materialize(bundleURL: bundleURL, tempDirectory: tempDirectory, progress: progress, operationName: nil)
+    }
+
+    /// ``materialize(bundleURL:tempDirectory:progress:)`` for the operation `operationName`. The name changes the words of a
+    /// refusal that is about the operation: `demultiplex` is told to make one interleaved file with `fastq interleave`,
+    /// since R1 alone is no way out of its run (DEMUX-2FILE-WORDS).
+    public func materialize(
+        bundleURL: URL,
+        tempDirectory: URL,
+        progress: (@Sendable (String) -> Void)?,
+        operationName: String?
+    ) async throws -> URL {
         if !FASTQBundle.isDerivedBundle(bundleURL) {
             // A physical bundle that holds several files is every file it
             // holds, joined in `source-files.json` order with the sidecar
@@ -70,7 +82,7 @@ public final class FASTQCLIMaterializer: Sendable {
             if !FASTQBundle.isMultiFileBundle(bundleURL),
                let files = FASTQBundle.resolveAllFASTQURLs(for: bundleURL), files.count > 1 {
                 throw FASTQCLIMaterializerError.unmanifestedFileSet(
-                    bundleName: bundleURL.lastPathComponent, fileNames: files.map(\.lastPathComponent)
+                    bundleName: bundleURL.lastPathComponent, fileNames: files.map(\.lastPathComponent), operationName: operationName
                 )
             }
             // Single-file bundles: return their primary sequence directly (no copy needed)
@@ -734,7 +746,7 @@ public enum FASTQCLIMaterializerError: Error, LocalizedError {
     case unsupportedPayload(String)
     case unsupportedTrimFormat(String)
     case roleFileMissing(String)
-    case unmanifestedFileSet(bundleName: String, fileNames: [String])
+    case unmanifestedFileSet(bundleName: String, fileNames: [String], operationName: String?)
 
     public var errorDescription: String? {
         switch self {
@@ -756,8 +768,14 @@ public enum FASTQCLIMaterializerError: Error, LocalizedError {
             return "Unsupported trim file format: \(reason)"
         case .roleFileMissing(let detail):
             return "The mixed bundle cannot be read whole: \(detail)"
-        case .unmanifestedFileSet(let bundleName, let fileNames):
-            return "The bundle \"\(bundleName)\" holds \(fileNames.count) FASTQ files (\(fileNames.joined(separator: ", "))) and no source-files.json, so they are the R1 and R2 of one sample. This operation reads one file, so it would read R1 alone, and nothing was run. Run it on one file of the bundle by name, or make one interleaved FASTQ file of the pair and run it on that."
+        case .unmanifestedFileSet(let bundleName, let fileNames, let operationName):
+            let found = "The bundle \"\(bundleName)\" holds \(fileNames.count) FASTQ files (\(fileNames.joined(separator: ", "))) and no source-files.json, so they are the R1 and R2 of one sample."
+            // R1 alone is no way out of a demultiplex run, which ends in the chance-floor refusal on a paired library. Its
+            // words take the shape of `DemultiplexError.fileSetNeedsInterleaving` (DEMUX-2FILE-WORDS).
+            if operationName == "demultiplex" {
+                return found + " Demultiplexing reads one file, so it would read R1 alone and leave R2 out, and nothing was run. Make one interleaved FASTQ file of the pair (lungfish-cli fastq interleave), then demultiplex that file."
+            }
+            return found + " This operation reads one file, so it would read R1 alone, and nothing was run. Run it on one file of the bundle by name, or make one interleaved FASTQ file of the pair and run it on that."
         }
     }
 }

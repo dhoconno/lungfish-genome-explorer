@@ -26,10 +26,10 @@ final class OperationsPanelViewController: NSViewController, NSTableViewDataSour
 
     private let scrollView = NSScrollView()
     let tableView = NSTableView()
-    private let footerView = NSView()
+    let footerView = NSView()
     private let splitView = NSSplitView()
     let inspector = OperationsLogInspector(frame: .zero)
-    private var cancellables = Set<AnyCancellable>()
+    var cancellables = Set<AnyCancellable>()
     private nonisolated(unsafe) var elapsedRefreshTimer: Timer?
 
     var items: [OperationCenter.Item] = []
@@ -181,6 +181,7 @@ final class OperationsPanelViewController: NSViewController, NSTableViewDataSour
 
     func refreshInspector() {
         updateCommandNote(for: selectedItem)
+        startSavedLogLoad(for: selectedItem)
         inspector.retainOperations(Set(items.map(\.id)))
         guard tableView.selectedRow >= 0, tableView.selectedRow < items.count else {
             inspector.display(nil)
@@ -456,13 +457,12 @@ final class OperationsPanelViewController: NSViewController, NSTableViewDataSour
         clearButton.bezelStyle = .rounded
         clearButton.translatesAutoresizingMaskIntoConstraints = false
         clearButton.setAccessibilityIdentifier("operations-clear-completed-button")
-
         footerView.addSubview(clearButton)
-
         NSLayoutConstraint.activate([
             clearButton.trailingAnchor.constraint(equalTo: footerView.trailingAnchor, constant: -12),
             clearButton.centerYAnchor.constraint(equalTo: footerView.centerYAnchor),
         ])
+        installSaveStateLine(beside: clearButton)
     }
 
     @objc private func clearCompleted() {
@@ -787,9 +787,7 @@ final class OperationsPanelViewController: NSViewController, NSTableViewDataSour
                 return label
             }()
             let now = Date()
-            let elapsed = (item.finishedAt ?? now).timeIntervalSince(item.startedAt)
-            let prefix = item.state.isActive ? "Elapsed" : item.state == .completed ? "Took" : "Ran"
-            label.stringValue = "\(prefix) \(formatElapsedTime(elapsed))"
+            label.stringValue = Self.timeCellText(for: item, at: now)
             if let remaining = item.estimatedRemainingTime(at: now) {
                 label.stringValue += "\n≈\(formatElapsedTime(remaining)) remaining"
             }
@@ -816,9 +814,7 @@ final class OperationsPanelViewController: NSViewController, NSTableViewDataSour
             resultsButton.isEnabled = OperationResultNavigation.canNavigate(to: item)
             resultsButton.setAccessibilityIdentifier("operations-results-\(item.id)")
             resultsButton.setAccessibilityLabel("Show results for \(item.title)")
-            resultsButton.toolTip = resultsButton.isEnabled
-                ? "Show this operation’s results in the main viewer"
-                : "Results become available when the operation saves a viewable result"
+            resultsButton.toolTip = Self.resultsToolTip(for: item, enabled: resultsButton.isEnabled)
             let cancelButton = cell.viewWithTag(300) as? NSButton ?? {
                 let btn = NSButton(title: "Cancel", target: self, action: #selector(cancelItem(_:)))
                 btn.tag = 300

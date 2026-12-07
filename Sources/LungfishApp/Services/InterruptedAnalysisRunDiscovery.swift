@@ -134,7 +134,7 @@ enum InterruptedAnalysisRunDiscovery {
         var errorDescription: String? {
             switch self {
             case .notInterrupted:
-                return "This folder is no longer an interrupted run, so it was left in place."
+                return "This run's folder is no longer a partial output, so it was left in place and the row was cleared."
             case .stillRunning:
                 return "An operation is still writing to this folder."
             }
@@ -163,6 +163,11 @@ enum InterruptedAnalysisRunDiscovery {
         guard !center.isTrackingAnalysisOutput(directory) else { throw RemovalError.stillRunning }
         guard AnalysisRunRecord.isIncomplete(directory) else {
             center.clearItem(id: itemID)
+            // A folder deleted in the Finder, on a drive that is still attached, leaves nothing to remove and nothing to say
+            // (R-UX-CLEAR item 6). A folder that is there and was completed meanwhile is left in place, with words.
+            let fileManager = FileManager.default
+            if !fileManager.fileExists(atPath: directory.path),
+               fileManager.fileExists(atPath: directory.deletingLastPathComponent().path) { return }
             throw RemovalError.notInterrupted
         }
         let record = AnalysisRunRecord.load(from: directory)

@@ -139,8 +139,11 @@ final class RestoredRowFacts {
         let replaySource: URL?
     }
 
-    /// The recorder that restored the rows, which knows whether a row's saved log is still unread.
-    var recorder: OperationHistoryRecorder?
+    /// The recorder that restored the rows, which knows whether a row's saved log is still unread. Setting it tells every
+    /// open panel, which reads its project's save state from it.
+    var recorder: OperationHistoryRecorder? {
+        didSet { NotificationCenter.default.post(name: .restoredRowFactsRecorderChanged, object: self) }
+    }
     /// Told, on the main actor, which rows an answer changed. The open panel reloads them.
     var onChange: (@MainActor (Set<UUID>) -> Void)?
     /// The log or report action waiting for a saved log to load. A test awaits its value.
@@ -148,11 +151,40 @@ final class RestoredRowFacts {
     private(set) var restoredIDs: Set<UUID> = []
     private var facts: [UUID: Facts] = [:]
     private var probeTask: Task<Void, Never>?
+    /// Rows whose saved log could not be taken, because the file is missing, over its cap or of another version.
+    private(set) var unreadableLogs: Set<UUID> = []
+    private var logLoads: [UUID: Task<Bool, Never>] = [:]
 
     func facts(for id: UUID) -> Facts? { facts[id] }
 
     /// Whether the row came back with a saved log that has not been read yet. A read log is in the item's lines.
     func hasSavedLog(_ id: UUID) -> Bool { recorder?.hasUnreadSavedLog(id: id) ?? false }
+
+    /// The task reading a row's saved log, started by the first caller (`isNew`), or nil when the row has no unread log and
+    /// none loads. It ends true when the row took the log. A log that cannot be taken marks the row unreadable.
+    func savedLogLoad(for id: UUID) -> (task: Task<Bool, Never>, isNew: Bool)? {
+        if let running = logLoads[id] { return (running, false) }
+        guard let recorder, recorder.hasUnreadSavedLog(id: id) else { return nil }
+        let task = Task { @MainActor [weak self] in
+            let took = await recorder.loadSavedLog(id: id)
+            self?.logLoads[id] = nil
+            if !took { self?.unreadableLogs.insert(id) }
+            return took
+        }
+        logLoads[id] = task
+        return (task, true)
+    }
+
+    /// The words a restored row shows in place of a log line (H14, UX U-O5): while its saved log loads, when it cannot be
+    /// read and when it holds no lines. The row's cell shows nothing while the log is unread, since nothing loads for a row
+    /// whose drawer is closed. Nil for a live row and for a row that holds lines.
+    func savedLogLine(for item: OperationCenter.Item, inDrawer: Bool) -> String? {
+        guard restoredIDs.contains(item.id), item.logEntries.isEmpty else { return nil }
+        if logLoads[item.id] != nil || recorder?.hasUnreadSavedLog(id: item.id) == true {
+            return inDrawer ? SavedHistoryWords.loadingLog : ""
+        }
+        return unreadableLogs.contains(item.id) ? SavedHistoryWords.unreadableLog : SavedHistoryWords.noLog
+    }
 
     /// Marks rows as restored and checks what each still has on disk.
     func noteRestored(_ ids: [UUID], items: [OperationCenter.Item] = OperationCenter.shared.items) {
@@ -184,6 +216,9 @@ final class RestoredRowFacts {
         savedLogAction?.cancel()
         probeTask = nil
         savedLogAction = nil
+        logLoads.values.forEach { $0.cancel() }
+        logLoads = [:]
+        unreadableLogs = []
         recorder = nil
         onChange = nil
         restoredIDs = []
@@ -235,13 +270,30 @@ extension OperationsPanelViewController {
     func deferForSavedLog(_ action: OperationRowAction, on item: OperationCenter.Item) -> Bool {
         let readsLog: Set<OperationRowAction> = [.copyLog, .viewLog, .revealLog, .copyFailureReport, .openGitHubIssue]
         let facts = RestoredRowFacts.shared
-        guard readsLog.contains(action), let recorder = facts.recorder, recorder.hasUnreadSavedLog(id: item.id) else { return false }
+        guard readsLog.contains(action) else { return false }
+        // A log that could not be read is said so, and the action does not run: a failure report with no log section would
+        // be pasted into a bug report as if it were whole (H-ROWS-UX SF2).
+        if facts.unreadableLogs.contains(item.id), item.logEntries.isEmpty {
+            presentUnreadableSavedLog()
+            return true
+        }
+        guard let load = facts.savedLogLoad(for: item.id) else { return false }
         facts.savedLogAction = Task { @MainActor [weak self] in
-            await recorder.loadSavedLog(id: item.id)
+            let took = await load.task.value
             guard let self, let loaded = OperationCenter.shared.items.first(where: { $0.id == item.id }) else { return }
-            self.perform(action, on: loaded)
+            if took {
+                self.perform(action, on: loaded)
+            } else {
+                self.presentUnreadableSavedLog()
+                self.reloadRows(for: [item.id])
+            }
         }
         return true
+    }
+
+    private func presentUnreadableSavedLog() {
+        guard let window = view.window else { return NSSound.beep() }
+        FailurePresenter.present(OperationsPanelFailureReports.readSavedLog(CocoaError(.fileReadUnknown)), in: window)
     }
 
     /// Shows or hides the line beside the drawer's Command label for the selected row, and checks the disk again for

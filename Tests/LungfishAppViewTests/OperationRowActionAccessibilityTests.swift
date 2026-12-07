@@ -747,6 +747,12 @@ extension OperationRowActionAccessibilityTests {
         viewController.perform(.copyFailureReport, on: item)
         await RestoredRowFacts.shared.savedLogAction?.value
         XCTAssertNil(pasteboard.string(forType: .string), "a second try says the same and copies nothing")
+        let alerts = NSApp.windows.filter { $0.className.contains("AlertPanel") }
+        XCTAssertFalse(alerts.isEmpty, "the words are in view as an alert")
+        for alert in alerts { // a test leaves no window behind
+            alert.orderOut(nil)
+            alert.close()
+        }
     }
 }
 
