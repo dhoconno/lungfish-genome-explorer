@@ -58,6 +58,30 @@ final class GeneiousPackedCircularOriginTests: XCTestCase {
         XCTAssertEqual(extracted.nucleotideSequence, "CGAATG", "bases 18..20 and then 1..3, across the origin")
     }
 
+    /// A minus-strand feature across the origin is written in two parts on the minus strand, stored as one row of two blocks,
+    /// and reads as the reverse complement of its bases across the origin.
+    func testAMinusStrandFeatureAcrossTheOriginReadsAsTheReverseComplementAcrossIt() async throws {
+        let imported = try await importPacked([
+            Packed(name: "pCirc", circular: true, features: [
+                Feature(type: "promoter", name: "T7r", intervals: [(18, 23)], direction: "rightToLeft"),
+            ]),
+        ])
+
+        XCTAssertEqual(imported.rows, [["pCirc", "promoter", "18", "20", "-"], ["pCirc", "promoter", "1", "3", "-"]])
+        let stored = try record("T7r", in: imported.bundleURL)
+        XCTAssertEqual([stored.blockSizes, stored.blockStarts], ["3,3", "0,17"])
+        let manifest = try BundleManifest.load(from: imported.bundleURL)
+        let extracted = try SequenceExtractor.extract(
+            request: .defaultAnnotationRequest(
+                for: stored.toAnnotation(),
+                isCircular: manifest.isCircularRecord(named: "pCirc", inBundleAt: imported.bundleURL)
+            ),
+            sequenceProvider: Self.provider,
+            chromosomeLength: Self.bases.count
+        )
+        XCTAssertEqual(extracted.nucleotideSequence, "CATTCG", "the reverse complement of bases 18..20 and then 1..3, CGAATG")
+    }
+
     /// C-CLIP's rule: a feature whose part moved across the origin would reach the part that stays has no reading across
     /// the origin, so the bundle cuts it at the end and the import says so.
     func testAFeatureThatCannotBePlacedAcrossTheOriginOfACircularSequenceIsCutWithWordsThatNameIt() async throws {
