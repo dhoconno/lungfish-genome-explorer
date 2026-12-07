@@ -168,6 +168,29 @@ final class GeneiousPackedCircularOriginTests: XCTestCase {
         XCTAssertEqual(try extract("T7b", onRecord: "pCircB", in: imported.bundleURL), "CGAATG", "the second record too")
     }
 
+    /// Review C-GENEIOUS-2 Q4 (a). Two circular records of one packed list, one named with a space and one repeating that
+    /// name, so the bundle holds `pCirc_two` and `pCirc_two_2`. The group's labels are the names of the bundle's chromosomes,
+    /// and the feature of each record extracts across the origin through the one reader.
+    func testTwoCircularRecordsOfASpacedAndARepeatedNameAreReadUnderTheNamesOfTheBundle() async throws {
+        let imported = try await importPacked([
+            Packed(name: "pCirc two", circular: true, features: [Self.t7("T7a")]),
+            Packed(name: "pCirc two", circular: true, features: [Self.t7("T7b")]),
+        ])
+
+        XCTAssertEqual(imported.topology, ["pCirc_two": "circular", "pCirc_two_2": "circular"],
+                       "A name with a space is made one word, and a repeat of it takes a number.")
+        XCTAssertFalse(imported.warnings.contains { $0.hasPrefix("Feature ") }, "Nothing was cut.")
+        let manifest = try BundleManifest.load(from: imported.bundleURL)
+        let chromosomes = try XCTUnwrap(manifest.genome).chromosomes.map(\.name)
+        XCTAssertEqual(chromosomes, ["pCirc_two", "pCirc_two_2"])
+        XCTAssertEqual(
+            try XCTUnwrap(manifest.metadata?.first { $0.name == "Sequence topology" }).items.map(\.label), chromosomes,
+            "The group's labels are the names of the bundle's chromosomes."
+        )
+        XCTAssertEqual(try extract("T7a", onRecord: "pCirc_two", in: imported.bundleURL), "CGAATG", "bases 18..20, then 1..3")
+        XCTAssertEqual(try extract("T7b", onRecord: "pCirc_two_2", in: imported.bundleURL), "CGAATG", "the repeat of the name")
+    }
+
     /// One circular and one linear record: each is read by its own flag, so the linear record's two parts at its ends
     /// still span the record (`ExtractTopologyAllRoutesTests`) while the circular record's promoter crosses its origin.
     func testAMixedPairReadsTheCircularRecordAsCircularAndTheLinearRecordAsLinear() async throws {
