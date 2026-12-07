@@ -34,7 +34,7 @@ scientific, Trustworthy and calm, Actionable, Thoughtful, Inclusive and
 empowering. You correct palette references (any hex must be palette-correct),
 typography references (any font name must be brand-correct), and caption
 style (brief, descriptive, no marketing). You verify the attribution:
-"Development supported by Inkfish LLC".
+"Built by Dave O'Connor and the O'Connor lab with support from Inkfish LLC."
 
 ## What you do not edit
 

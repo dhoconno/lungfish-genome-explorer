@@ -75,4 +75,4 @@ Start with the overview, then work through the beginner screencasts in order.
 
 <!-- videos:end -->
 
-Development supported by Inkfish LLC.
+Built by Dave O'Connor and the O'Connor lab with support from Inkfish LLC.

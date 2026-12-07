@@ -32,7 +32,7 @@ hooks:
 plugins:
   - search
   - with-pdf:
-      author: Lungfish Development Team
+      author: "Built by Dave O'Connor and the O'Connor lab with support from Inkfish LLC"
       cover_title: Lungfish Genome Explorer User Manual
       cover_subtitle: Documentation for the macOS app for genome analysis
       output_path: pdf/lungfish-user-manual.pdf

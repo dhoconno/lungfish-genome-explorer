@@ -97,8 +97,11 @@ final class AboutWindowController: NSWindowController {
             caveatLabel = nil
         }
 
-        // Development support
-        let taglineLabel = NSTextField(labelWithString: "Development supported by Inkfish LLC")
+        // Development credit
+        let attribution = "Built by Dave O'Connor and the O'Connor lab with support from Inkfish LLC"
+        let taglineLabel = NSTextField(
+            wrappingLabelWithString: appIdentity.isFork ? "Upstream project\n\(attribution)" : attribution
+        )
         taglineLabel.translatesAutoresizingMaskIntoConstraints = false
         taglineLabel.font = .systemFont(ofSize: 12, weight: .regular)
         taglineLabel.alignment = .center
@@ -209,7 +212,8 @@ final class AboutWindowController: NSWindowController {
                 equalTo: caveatLabel?.bottomAnchor ?? nameLabel.bottomAnchor,
                 constant: 2
             ),
-            taglineLabel.centerXAnchor.constraint(equalTo: container.centerXAnchor),
+            taglineLabel.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 20),
+            taglineLabel.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -20),
 
             versionLabel.topAnchor.constraint(equalTo: taglineLabel.bottomAnchor, constant: 4),
             versionLabel.centerXAnchor.constraint(equalTo: container.centerXAnchor),
@@ -286,18 +290,17 @@ final class AboutWindowController: NSWindowController {
             credits.append(NSAttributedString(string: text + "\n", attributes: secondaryStyle))
         }
 
-        // Designed By
         if appIdentity.isFork {
             appendHeading("Upstream Project")
             appendBody("Based on Lungfish Genome Explorer")
             appendSecondary("Copyright © 2026 Dave O'Connor and Lungfish Contributors. MIT License.")
         } else {
-        appendHeading("Designed By")
-        appendBody("Dave O\u{2019}Connor, Claude Code, and Codex")
+        appendHeading("Development Tools")
+        appendBody("Claude Code and Codex")
 
         // Funding
         appendHeading("Funding")
-        appendBody("Inkfish")
+        appendBody("Inkfish LLC")
         appendBody("Wisconsin National Primate Research Center")
         appendSecondary("NIH/ORIP P51OD011106")
         appendBody("National Institute of Allergy and Infectious Diseases")

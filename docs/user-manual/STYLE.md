@@ -39,6 +39,8 @@ installed preview build is "Lungfish Preview.app" and may be named that way
 inside quotes or code. Never `LUNGFISH`, `LungFish`, `Lung Fish`, or lowercase
 `lungfish` in prose. The linter enforces this with `app-name.js`.
 
+Use this credit when attributing the app. "Built by Dave O'Connor and the O'Connor lab with support from Inkfish LLC."
+
 ## Palette
 
 Five colors, nothing else, in prose hex references and embedded SVG fills.

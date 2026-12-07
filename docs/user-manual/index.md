@@ -7,7 +7,7 @@ illustrations:
 
 # Lungfish Genome Explorer User Manual
 
-Welcome. This manual documents **Lungfish Genome Explorer** (LGE), a macOS app for genome analysis built by the Lungfish Research Collaboratory. It works as a course for a newcomer to sequence analysis and as a reference for a scientist who needs one answer quickly.
+Welcome. This manual documents **Lungfish Genome Explorer** (LGE), a macOS app for genome analysis built by Dave O'Connor and the O'Connor lab with support from Inkfish LLC. It works as a course for a newcomer to sequence analysis and as a reference for a scientist who needs one answer quickly.
 
 This manual describes LGE 2026.9.52 (Stable) and later.
 
