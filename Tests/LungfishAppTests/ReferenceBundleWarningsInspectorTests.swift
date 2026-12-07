@@ -74,16 +74,23 @@ final class ReferenceBundleWarningsInspectorTests: XCTestCase {
     }
 
     /// VoiceOver reaches each warning as one element that reads its words, then its record and feature, in the order
-    /// the row shows them, and that offers the copy commands of its context menu.
+    /// the row shows them, and that offers the copy commands of its context menu. The row is a static text, whose words
+    /// VoiceOver reads from its value (SwiftUI puts a static text's label there), so the probe reads the label or else
+    /// the value, as the other row tests do.
     func testAWarningIsOneVoiceOverElementThatReadsItsWordsAndOffersCopy() throws {
         let window = AccessibilityTreeProbe.host(DocumentSection(viewModel: viewModel(Self.manifest(warnings: [Self.warning]))))
         windows.append(window)
-        func row() -> NSObject? {
-            AccessibilityTreeProbe.all(in: window).first { AccessibilityTreeProbe.label($0)?.contains("\"geneA\"") == true }
+        func spoken(_ element: NSObject) -> String? {
+            AccessibilityTreeProbe.label(element) ?? AccessibilityTreeProbe.value(element)
         }
-        AccessibilityTreeProbe.waitUntil { row() != nil }
-        let element = try XCTUnwrap(row(), "no element reads the warning; tree:\n" + AccessibilityTreeProbe.dump(window))
-        XCTAssertEqual(AccessibilityTreeProbe.label(element), Self.message + " Record: topo • Feature: gene")
+        func rows() -> [NSObject] {
+            AccessibilityTreeProbe.all(in: window).filter { spoken($0)?.contains("\"geneA\"") == true }
+        }
+        AccessibilityTreeProbe.waitUntil { !rows().isEmpty }
+        let element = try XCTUnwrap(rows().first, "no element reads the warning; tree:\n" + AccessibilityTreeProbe.dump(window))
+        XCTAssertEqual(rows().count, 1, "one element reads the warning; tree:\n" + AccessibilityTreeProbe.dump(window))
+        XCTAssertEqual(AccessibilityTreeProbe.role(element), "AXStaticText")
+        XCTAssertEqual(spoken(element), Self.message + " Record: topo • Feature: gene")
         let actions = Set(AccessibilityTreeProbe.customActionNames(element))
         XCTAssertTrue(actions.isSuperset(of: ["Copy Warning", "Copy All Warnings"]), "\(actions)")
     }

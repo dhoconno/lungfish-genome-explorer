@@ -116,12 +116,14 @@ final class GenBankDownloadEndPastSequenceTests: XCTestCase {
 
     // MARK: - The FEATURES route
 
-    /// With no GFF3 served, the FEATURES gene 55..65 goes through the BED clip, which follows the same rule.
+    /// With no GFF3 served, the FEATURES gene 55..65 goes through the BED clip, which follows the same rule. A BED route
+    /// stores BED12's block lists with their closing comma, as the import route's BED clip writes them
+    /// (`NativeBundleBuilder.bedFields`) and as this route writes a joined feature inside the record.
     func testAFeaturesGenePastTheEndFollowsTheRecordsTopology() async throws {
         let circular = try await download("circular", gff3: .missing)
         let across = try row("wrap", in: circular)
         XCTAssertEqual([across.start, across.end], [0, 60])
-        XCTAssertEqual([across.blockSizes, across.blockStarts], ["5,6", "0,54"])
+        XCTAssertEqual([across.blockSizes, across.blockStarts], ["5,6,", "0,54,"])
         XCTAssertEqual(try BundleManifest.load(from: circular).warnings, [])
 
         let linear = try await download("linear", gff3: .missing)
