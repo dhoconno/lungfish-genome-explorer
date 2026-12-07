@@ -72,6 +72,9 @@ final class AffectedResultsGFF3ExonsElsewhereTests: XCTestCase {
         let fastaOnly = record(root, app: app, argv: ["lungfish-cli", "import", "fasta", "/p/ref.fa"], inputs: ["/p/ref.fa"])
         XCTAssertNil(AffectedResults.kind(of: fastaOnly), "a FASTA import with no annotations is no kind")
         let bedOnly = record(root, app: app, argv: ["lungfish-cli", "import", "fasta", "/p/ref.fa", "--annotations", "/p/a.bed"])
-        XCTAssertNil(AffectedResults.kind(of: bedOnly), "a BED file holds no transcript")
+        // Before 51b7d6a96 (build 9161) an import fasta built the bundle with NativeBundleBuilder, which cut a BED end at the
+        // record's last base, so such a record names the BED bundle kind of lane C-CLIP-AFF and no row of a GFF3 file.
+        XCTAssertNotEqual(AffectedResults.kind(of: bedOnly), .annotationTrackImport, "a BED file holds no transcript")
+        XCTAssertFalse(shown(bedOnly).contains(rowID), "a BED file holds no transcript")
     }
 }

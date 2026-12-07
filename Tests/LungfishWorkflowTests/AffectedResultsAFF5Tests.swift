@@ -110,7 +110,7 @@ final class AffectedResultsAFF5Tests: XCTestCase {
         let crlf = try bundle("crlf", tracks: [(source: "/data/genes.gff3", stored: nil), (source: "/data/sites.bed", stored: crlfStrand)])
         XCTAssertEqual(
             shown(gff3Import(), in: crlf),
-            ["ANNOT-IMPORT-SAME-SITE-DEDUP", "GFF3-EXON-CHILDREN-BY-ID-ANY-SEQID", "MULTIPART-PLACEHOLDER-ID-MERGES-SEPARATE-FEATURES", rowID]
+            ["ANNOT-IMPORT-SAME-SITE-DEDUP", "GFF3-EXON-CHILDREN-BY-ID-ANY-SEQID", "MULTIPART-PLACEHOLDER-ID-MERGES-SEPARATE-FEATURES", rowID, "GFF3-BED-END-PAST-CIRCULAR-LENGTH-CLIPPED"]
         )
         let cr = try bundle("cr", tracks: [(source: "/data/sites.BED", stored: crStrand)])
         XCTAssertTrue(shown(gff3Import(app: "Lungfish 2026.11.23 (15288)"), in: cr).contains(rowID), "lone CR, at 15288")

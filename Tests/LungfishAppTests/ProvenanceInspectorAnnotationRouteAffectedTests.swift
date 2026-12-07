@@ -80,7 +80,7 @@ final class ProvenanceInspectorAnnotationRouteAffectedTests: XCTestCase {
     func testAReferenceBundleNamesTheKindOfAGFF3Import() {
         let imported = record(Name.annotationTrackImport, inputs: ["/data/genes.gff3"])
         XCTAssertEqual(kind(item(.referenceBundle), imported), "annotationTrackImport")
-        XCTAssertEqual(shown(item(.referenceBundle), imported), ["ANNOT-IMPORT-SAME-SITE-DEDUP", "GFF3-EXON-CHILDREN-BY-ID-ANY-SEQID", "MULTIPART-PLACEHOLDER-ID-MERGES-SEPARATE-FEATURES"])
+        XCTAssertEqual(shown(item(.referenceBundle), imported), ["ANNOT-IMPORT-SAME-SITE-DEDUP", "GFF3-EXON-CHILDREN-BY-ID-ANY-SEQID", "MULTIPART-PLACEHOLDER-ID-MERGES-SEPARATE-FEATURES", "GFF3-BED-END-PAST-CIRCULAR-LENGTH-CLIPPED"])
         let bed = record(Name.annotationTrackImport, inputs: ["/data/primers.bed"])
         XCTAssertNil(kind(item(.referenceBundle), bed))
     }
@@ -104,7 +104,7 @@ final class ProvenanceInspectorAnnotationRouteAffectedTests: XCTestCase {
         let imported = record(Name.annotationTrackImport, inputs: ["/data/genes.gtf"])
         XCTAssertEqual(kind(item(nil), imported), "annotationTrackImport", "the nil case reads a track's own record")
         XCTAssertEqual(
-            shown(item(nil), imported), ["ANNOT-IMPORT-SAME-SITE-DEDUP", "GFF3-EXON-CHILDREN-BY-ID-ANY-SEQID"],
+            shown(item(nil), imported), ["ANNOT-IMPORT-SAME-SITE-DEDUP", "GFF3-EXON-CHILDREN-BY-ID-ANY-SEQID", "GFF3-BED-END-PAST-CIRCULAR-LENGTH-CLIPPED"],
             "a GTF track keeps no placeholder ID row (AFFECTED-GFF3-ID-DOT-ROW-ON-GTF)"
         )
     }
