@@ -43,7 +43,7 @@ final class QuitWithRunningOperationsTests: XCTestCase {
         while replies.isEmpty, Date() < deadline {
             try await Task.sleep(for: .milliseconds(10))
         }
-        XCTAssertTrue(presented.contains("Long running test op"))
+        XCTAssertTrue(presented.contains(where: { $0 == "Long running test op" }))
         XCTAssertEqual(replies, [true], "confirming must always reach the pending terminate reply")
     }
 
