@@ -352,6 +352,23 @@ final class DemuxInlineDualPairedConformanceTests: XCTestCase {
         assertMatesInInputOrder(order, "A (virtual)")
     }
 
+    /// SF-2: the route writes each row's id into a FASTA header and into the name of its files (`<id>.1.fastq`), so ids with
+    /// a dot and a hyphen must find their files and keep their pairs. The manifest holds exactly the ids of the kit.
+    func testRowIdsWithDotsAndHyphensKeepTheirPairs() async throws {
+        let ids = ["S1.a", "P-2"]
+        let run = try await run(try write(Self.items()), kit: try kit(ids: ids))
+        XCTAssertNil(run.error, "\(String(describing: run.error))")
+        let result = try XCTUnwrap(run.result, "\(String(describing: run.error))")
+        XCTAssertEqual(Set(result.manifest.barcodes.map(\.barcodeID)), Set(ids))
+        XCTAssertEqual(Dictionary(uniqueKeysWithValues: result.manifest.barcodes.map { ($0.barcodeID, $0.readCount) }), ["S1.a": 200, "P-2": 200])
+        XCTAssertEqual(result.manifest.unassigned.readCount, 2120)
+        let names = try await names(run)
+        XCTAssertEqual(Self.labels(names["S1.a"] ?? []), ["A": 200], "\(Self.labels(names["S1.a"] ?? []))")
+        XCTAssertEqual(Self.labels(names["P-2"] ?? []), ["B": 200], "\(Self.labels(names["P-2"] ?? []))")
+        assertMatesInInputOrder(names["S1.a"] ?? [], "S1.a")
+        assertMatesInInputOrder(names["P-2"] ?? [], "P-2")
+    }
+
     // MARK: - Detect Barcodes (R-DUAL DET-1, DET-3, lane C-DUAL-DETECT)
 
     /// Detect Barcodes on `input` with the drawer's defaults and the run's error rate.
