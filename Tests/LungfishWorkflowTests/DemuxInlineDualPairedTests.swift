@@ -272,6 +272,7 @@ final class DemuxInlineDualPairedConformanceTests: XCTestCase {
             XCTAssertNotNil(run.error, "\(label) finished with \(samples)")
             XCTAssertTrue(samples.isEmpty, "\(label) wrote sample files \(samples)")
             XCTAssertFalse(run.published, "\(label) wrote a sample file")
+            XCTAssertEqual((try? FileManager.default.contentsOfDirectory(atPath: run.output.path)) ?? [], [], "\(label) left files")
             XCTAssertFalse(words.contains(DemuxInlineDualPairedTests.distance), "\(label): \(words)")
             XCTAssertTrue(words.contains("To split it, use a Custom Definition at Both Ends"), "\(label): \(words)")
         }
