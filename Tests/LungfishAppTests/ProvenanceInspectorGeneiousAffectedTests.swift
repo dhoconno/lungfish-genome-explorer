@@ -15,6 +15,7 @@ import LungfishIO
 @MainActor
 final class ProvenanceInspectorGeneiousAffectedTests: XCTestCase {
     private let geneiousID = "GENEIOUS-XML-INTERVAL-PLUS-ONE"
+    private let packedID = "GENEIOUS-PACKED-CIRCULAR-ORIGIN-FEATURE"
 
     private func item(_ type: SidebarItemType?) -> ProvenanceInspectableItem {
         ProvenanceInspectableItem(
@@ -45,9 +46,21 @@ final class ProvenanceInspectorGeneiousAffectedTests: XCTestCase {
             ProvenanceInspectorViewModel.affectedResultKind(for: item(.referenceBundle), envelope: decoded)?.rawValue,
             "geneiousReferenceImport"
         )
-        XCTAssertEqual(shown(item(.referenceBundle), decoded), [geneiousID])
+        XCTAssertEqual(shown(item(.referenceBundle), decoded), [geneiousID, packedID])
         XCTAssertEqual(shown(item(.referenceBundle), record(app: "Lungfish 2026.11.22 (15276)", sourceRelativePath: "a.xml")),
-                       [geneiousID], "Preview 2026.11.22")
+                       [geneiousID, packedID], "Preview 2026.11.22")
+    }
+
+    /// Lane C-CLIP-AFF, review C-GENEIOUS-2 ruling Q6. Preview 2026.11.25 lacks the fix of a feature across the origin of a
+    /// circular sequence in a packed export, which the older XML row (it ended at 15288) no longer shows beside it.
+    func testAReferenceBundleOfAGeneiousImportOfPreview20261125ShowsThePackedRowAlone() {
+        let decoded = record(app: "Lungfish 2026.11.25 (18076)", sourceRelativePath: "Packed.geneious")
+        XCTAssertEqual(shown(item(.referenceBundle), decoded), [packedID])
+        XCTAssertEqual(shown(item(nil), decoded), [packedID], "a track source reads its own record the same way")
+        XCTAssertEqual(
+            shown(item(.referenceBundle), record(app: "Lungfish 2026.11.25 (18076)", sourceRelativePath: "refs/reference.fa")), [],
+            "a standalone reference"
+        )
     }
 
     func testAStandaloneReferenceOrALaterBuildShowsNoRow() {
