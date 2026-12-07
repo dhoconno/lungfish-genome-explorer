@@ -70,6 +70,53 @@ final class OperationsRowResultsButtonTests: XCTestCase {
         OperationCenter.shared.items.first { $0.id == id }
     }
 
+    // MARK: - A result that is gone (UX U-O2)
+
+    private static func field(_ identifier: String, in view: NSView) -> NSView? {
+        if view.accessibilityIdentifier() == identifier { return view }
+        for subview in view.subviews { if let found = field(identifier, in: subview) { return found } }
+        return nil
+    }
+
+    /// A finished row whose result was deleted in the Finder has a grey Results button. The drawer says why in view, and the
+    /// button's tooltip may repeat it but is never its only home (design system README, Where words go, place 1).
+    func testAGoneResultShowsTheNoLongerInTheProjectLineInTheDrawer() throws {
+        let project = folder.appendingPathComponent("Project.lungfish", isDirectory: true)
+        let bundle = project.appendingPathComponent("Sample.lungfishref", isDirectory: true)
+        try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
+        let id = OperationCenter.shared.begin(
+            title: "Calling variants", detail: "Running", operationType: .variantCalling,
+            cliCommand: "lungfish-cli variants call",
+            routeContext: OperationRouteContext(projectURL: project, windowStateScopeID: nil)
+        ).rowID
+        rows.append(id)
+        XCTAssertTrue(OperationCenter.shared.complete(id: id, detail: "Done", bundleURLs: [bundle]))
+        XCTAssertTrue(OperationResultNavigation.canNavigate(to: try XCTUnwrap(item(id))), "the result is in the project")
+        try FileManager.default.removeItem(at: bundle)
+        XCTAssertFalse(OperationResultNavigation.canNavigate(to: try XCTUnwrap(item(id))), "the result is gone")
+
+        _ = NSApplication.shared
+        let controller = OperationsPanelController()
+        panel = controller
+        let viewController = try XCTUnwrap(controller.window?.contentViewController as? OperationsPanelViewController)
+        let view = viewController.view
+        view.layoutSubtreeIfNeeded()
+        let table = try XCTUnwrap(Self.table(in: view))
+        let row = try XCTUnwrap(viewController.items.firstIndex { $0.id == id })
+        table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        let column = try XCTUnwrap(table.tableColumns.firstIndex { $0.identifier.rawValue == "title" })
+        let cell = try XCTUnwrap(table.view(atColumn: column, row: row, makeIfNecessary: true))
+        try XCTUnwrap(cell.viewWithTag(102) as? NSButton).performClick(nil)
+
+        let words = "The result is no longer in the project."
+        let notes = try XCTUnwrap(Self.field("operations-inspector-row-notes", in: view) as? NSTextField, "the drawer has no line")
+        XCTAssertFalse(notes.isHiddenOrHasHiddenAncestor, "the line is in view with the drawer open")
+        XCTAssertTrue(notes.stringValue.contains(words), notes.stringValue)
+        let button = try XCTUnwrap(resultsButton(for: id), "the panel draws a Results button")
+        XCTAssertFalse(button.isEnabled)
+        XCTAssertEqual(button.toolTip, words, "the tooltip repeats the line and is not its only home")
+    }
+
     // MARK: - Call Variants
 
     /// The run adds its track to the bundle in place and imports no file, so the bundle is the result the row links to.

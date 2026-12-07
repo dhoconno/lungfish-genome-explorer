@@ -313,6 +313,45 @@ final class ProjectOperationsRestoreTests: XCTestCase {
                       "Clear Completed keeps it while its partial output is on disk (vote V1)")
     }
 
+    /// R-UX-CLEAR item 4(b): a Failed or Cancelled row that holds its run folder offers no Clear and Clear Completed keeps
+    /// it, so the next open shows the same row in its own state and no discovery row. Remove Partial Output then deletes the
+    /// folder and the row is gone for good.
+    func testAFailedOrCancelledRowWhoseFolderRemainsKeepsItsStateThroughClearAndReopen() async throws {
+        let run = try SavedOperationsFixture.makeRun(in: projectA)
+        do {
+            let (center, restore) = SavedOperationsFixture.launch(lease: lease)
+            await restore.restore(projectURL: projectA, routeContext: route(projectA))
+            let id = SavedOperationsFixture.beginTrackedRow(center, restore, in: projectA, run: run)
+            center.cancel(id: id) // a person's Stop, not a quit
+            _ = center.acknowledgeCancellation(id: id)
+            restore.recorder.flushSynchronously()
+        }
+        let (center, restore) = SavedOperationsFixture.launch(lease: lease)
+        _ = await restore.restoreThenDiscover(projectURL: projectA, routeContext: route(projectA))
+        let item = try XCTUnwrap(center.items.first)
+        XCTAssertEqual(item.state, .cancelled)
+        XCTAssertFalse(OperationRowAction.clear.isAvailable(for: item), "a Cancelled row that holds its folder has no Clear")
+        let scope = OperationsPanelScope(projectURL: projectA)
+        XCTAssertFalse(scope.hasFinishedRow(in: center), "Clear Completed has nothing to clear")
+        scope.clearCompleted(in: center)
+        XCTAssertEqual(center.items.map(\.state), [.cancelled], "Clear Completed keeps the row")
+        restore.recorder.flushSynchronously()
+
+        let (reopened, again) = SavedOperationsFixture.launch(lease: lease)
+        let listed = await again.restoreThenDiscover(projectURL: projectA, routeContext: route(projectA))
+        XCTAssertEqual(listed, [], "no discovery row beside the restored row")
+        XCTAssertEqual(reopened.items.map(\.state), [.cancelled], "the row comes back in its own state")
+
+        try InterruptedAnalysisRunDiscovery.removePartialOutput(itemID: try XCTUnwrap(reopened.items.first).id, center: reopened)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: run.path), "Remove Partial Output deleted the folder")
+        XCTAssertEqual(reopened.items.count, 0, "and cleared the row")
+        again.recorder.flushSynchronously()
+        XCTAssertEqual(OperationHistoryTestFiles.names(projectA), [], "nothing is saved for it")
+        let (last, final) = SavedOperationsFixture.launch(lease: lease)
+        _ = await final.restoreThenDiscover(projectURL: projectA, routeContext: route(projectA))
+        XCTAssertEqual(last.items.count, 0, "gone at the next launch")
+    }
+
     // MARK: - Review fixes and the wiring to H-ROWS (fix H-RESTORE-INT)
 
     /// A viewer's BLAST run of `project` whose search is saved in its folder, as `BlastInFlightMonitor` knows it.

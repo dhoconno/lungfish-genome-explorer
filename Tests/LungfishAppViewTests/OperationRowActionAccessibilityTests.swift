@@ -394,9 +394,20 @@ extension OperationRowActionAccessibilityTests {
         item.interruptedRunDirectory = folder
         XCTAssertFalse(OperationRowAction.clear.isAvailable(for: item), "the row stays until its partial output is removed (V1)")
         XCTAssertTrue(OperationRowAction.removePartialOutput.isAvailable(for: item))
-        var failed = plainItem(.failed)
-        failed.interruptedRunDirectory = folder
-        XCTAssertTrue(OperationRowAction.clear.isAvailable(for: failed), "V1 names Interrupted rows only")
+    }
+
+    /// R-UX-CLEAR item 4(a): a stopped row that holds its run folder (Interrupted, Failed or Cancelled) offers Remove
+    /// Partial Output and no Clear, by the no-disk test Remove Partial Output runs. Clear and Remove are never both offered.
+    func testClearIsHiddenForAFailedOrCancelledRowThatHoldsItsRunFolder() throws {
+        let folder = try TestTempDirectory.make(prefix: "h-words-run")
+        defer { TestTempDirectory.cleanup(folder) }
+        for state in [OperationCenter.Item.State.failed, .cancelled] {
+            var item = plainItem(state)
+            XCTAssertTrue(OperationRowAction.clear.isAvailable(for: item), "\(state) with no run folder clears")
+            item.interruptedRunDirectory = folder
+            XCTAssertFalse(OperationRowAction.clear.isAvailable(for: item), "\(state) holds its run folder, so it has no Clear")
+            XCTAssertTrue(OperationRowAction.removePartialOutput.isAvailable(for: item), "\(state) offers Remove Partial Output")
+        }
     }
 
     // MARK: Copy CLI Command guard (SWIFT O1, S2)
@@ -702,6 +713,40 @@ extension OperationRowActionAccessibilityTests {
         let loaded = try XCTUnwrap(OperationCenter.shared.items.first { $0.id == item.id })
         XCTAssertFalse(loaded.logEntries.isEmpty, "the row holds the saved log lines")
         XCTAssertEqual(opened.count, 1, "the issue opens once, after the log is loaded")
+    }
+}
+
+// MARK: - An unreadable saved log (H-ROWS-UX SF2)
+
+extension OperationRowActionAccessibilityTests {
+    /// A log action that waits for a saved log which cannot be read says so and runs nothing. Copy Failure Report would
+    /// otherwise copy a report with no log section, which a person pastes into a bug report as if it were whole.
+    func testAnUnreadableSavedLogShowsWordsAndCopiesNothing() async throws {
+        let project = try makeProject()
+        await saveRow(in: project, finish: { center, id in
+            _ = center.fail(id: id, detail: "Trim failed", errorMessage: "bad quality encoding", errorDetail: "stderr")
+        })
+        for name in OperationHistoryTestFiles.names(project) where name.hasSuffix(".log.json") {
+            try FileManager.default.removeItem(at: OperationHistoryTestFiles.folder(project).appendingPathComponent(name))
+        }
+        let (recorder, items) = await relaunch(project)
+        defer {
+            recorder.unloadSavedRows(for: project)
+            RestoredRowFacts.shared.reset()
+        }
+        let item = try XCTUnwrap(items.first)
+        RestoredRowFacts.shared.recorder = recorder
+        RestoredRowFacts.shared.noteRestored(items.map(\.id))
+
+        let (controller, viewController, _) = try makePanel()
+        defer { controller.close() }
+        pasteboard.clearContents()
+        viewController.perform(.copyFailureReport, on: item)
+        await RestoredRowFacts.shared.savedLogAction?.value
+        XCTAssertNil(pasteboard.string(forType: .string), "no report is copied without the log it was meant to carry")
+        viewController.perform(.copyFailureReport, on: item)
+        await RestoredRowFacts.shared.savedLogAction?.value
+        XCTAssertNil(pasteboard.string(forType: .string), "a second try says the same and copies nothing")
     }
 }
 

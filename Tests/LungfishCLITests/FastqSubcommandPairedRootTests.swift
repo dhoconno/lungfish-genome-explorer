@@ -48,4 +48,33 @@ final class FastqSubcommandPairedRootTests: XCTestCase {
         XCTAssertEqual(inPlace.executionURL.standardizedFileURL, r1.standardizedFileURL, "R1 named by file is read where it is")
         XCTAssertFalse(inPlace.wasMaterialized)
     }
+
+    /// DEMUX-2FILE-WORDS (R-DUAL-2FILE section 4, row 1): R1 alone is no way out of a demultiplex run on a paired library,
+    /// since it ends in the chance-floor refusal. The words take the shape of `DemultiplexError.fileSetNeedsInterleaving`
+    /// and name the command that joins the pair. Every other operation keeps its words.
+    func testDemultiplexOfPairedRootNamesInterleaveAndNotOneFileByName() async throws {
+        let bundle = root.appendingPathComponent("pair-demux.\(FASTQBundle.directoryExtension)", isDirectory: true)
+        try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
+        try "@a\nACGT\n+\nIIII\n".write(to: bundle.appendingPathComponent("s_R1.fastq"), atomically: true, encoding: .utf8)
+        try "@a\nGGCC\n+\n++++\n".write(to: bundle.appendingPathComponent("s_R2.fastq"), atomically: true, encoding: .utf8)
+        let output = root.appendingPathComponent("demuxed")
+
+        func refusal(_ operationName: String) async -> String {
+            do {
+                let input = try await FASTQSubcommandInput.resolve(bundle.path, operationName: operationName, contextURL: output)
+                input.cleanup()
+                return "resolved to \(input.executionURL.lastPathComponent)"
+            } catch {
+                return error.localizedDescription
+            }
+        }
+        let demultiplex = await refusal("demultiplex")
+        XCTAssertTrue(demultiplex.contains("s_R1.fastq") && demultiplex.contains("s_R2.fastq"), "the words name both files: \(demultiplex)")
+        XCTAssertTrue(demultiplex.contains("nothing was run"), demultiplex)
+        XCTAssertTrue(demultiplex.contains("lungfish-cli fastq interleave"), "the words name the command: \(demultiplex)")
+        XCTAssertFalse(demultiplex.contains("by name"), "R1 by name is no way out of a demultiplex run: \(demultiplex)")
+
+        let trim = await refusal("trim")
+        XCTAssertTrue(trim.contains("Run it on one file of the bundle by name"), "another operation keeps its words: \(trim)")
+    }
 }
