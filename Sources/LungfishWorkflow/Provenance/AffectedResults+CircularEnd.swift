@@ -13,10 +13,10 @@ extension AffectedResults {
     /// and said nothing. A record shows neither the topology nor the features, so each row is broad by kind and its first sentence
     /// carries the condition, as the review rulings word it. The table's one-sentence rule joins each ruling's sentences.
     static let circularEndRows: [AffectedResultRow] = [
-        // C-CLIP review R2. Until C-CLIP (10d1139f3 with its review fold B1, build 18140) a GFF3 or BED end past a circular record's
+        // C-CLIP review R2. Until C-CLIP (60035495f with its review fold B1, build 18141) a GFF3 or BED end past a circular record's
         // length was cut at the last base, in a GFF3 or GTF track, and in a bundle built with a BED file (``builtABundleWithABEDFile(_:)``,
         // the kind of its own, since annotationBEDTrackOneLine names a BED track kept as one line). No build is measured as the first to
-        // cut an end, so the first build is unsettled. The attach route kept the cut until C-CLIP-ROUTES (fcb7a89ea, build 18195), so
+        // cut an end, so the first build is unsettled. The attach route kept the cut until C-CLIP-ROUTES (ba05ea02b, build 18196), so
         // that commit is the row's fix. The words name one route, a new import from the GenBank record: attaching the file again adds
         // a track beside the cut one and holds only for a bundle that records its circularity (C-CLIP-AFF review R2).
         AffectedResultRow(
@@ -28,10 +28,10 @@ extension AffectedResults {
                 + "extraction of it.",
             whatToDo: "If a feature in your file ran past the end, import the sequence again from its GenBank record with the file, "
                 + "and if none did, nothing changed.",
-            fixCommit: "fcb7a89ea"
+            fixCommit: "ba05ea02b"
         ),
         // C-GENEIOUS-2 review Q6. Before lane C-GENEIOUS an inline sequence set was refused, so the bundles at risk come from packed lists.
-        // The fix is the reader fix 9b808b7cc (build 18173), which lands with def42d53e. The first build is unsettled, as the row above.
+        // The fix is the reader fix 451e75617 (build 18174), which lands with 1bec092d8. The first build is unsettled, as the row above.
         AffectedResultRow(
             backlogID: "GENEIOUS-PACKED-CIRCULAR-ORIGIN-FEATURE", kinds: [.geneiousReferenceImport], firstBuild: nil, lastBuild: 18076,
             sentence: "A Geneious export saved in packed form and imported by an earlier version can be missing part of a feature that "
@@ -40,7 +40,7 @@ extension AffectedResults {
                 + "extraction of it.",
             whatToDo: "If a circular sequence in your export has such a feature, import the export again to get the bases back, and if "
                 + "none has, nothing changed.",
-            fixCommit: "9b808b7cc"
+            fixCommit: "451e75617"
         ),
     ]
 

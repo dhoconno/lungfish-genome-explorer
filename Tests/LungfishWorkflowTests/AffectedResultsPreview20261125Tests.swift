@@ -55,7 +55,7 @@ final class AffectedResultsPreview20261125Tests: XCTestCase {
             Set(AffectedResults.rows.filter { $0.mayHold(build: 18076) }.map(\.backlogID)),
             ["GENBANK-EXPORT-GFF3-PARTIAL-AS-COMPLETE", "CIRCULAR-SPAN-AND-FLANKS-LINEAR-BOX",
              "GFF3-BED-END-PAST-CIRCULAR-LENGTH-CLIPPED", "GENEIOUS-PACKED-CIRCULAR-ORIGIN-FEATURE"],
-            "only the faults fixed after 18076 (2d99d1256, 3e5276cfa, fcb7a89ea and 9b808b7cc) are open in 18076"
+            "only the faults fixed after 18076 (9edab6f36, b5c66d33b, ba05ea02b and 451e75617) are open in 18076"
         )
     }
 

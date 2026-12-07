@@ -28,7 +28,7 @@ extension AffectedResults {
             fixCommit: "c456bab93"
         ),
         // Review C-GFF3 ruling 4. Up to 18076, `lungfish convert` of a bundle to GenBank, which the app's sequence export runs
-        // too, wrote a GFF3 CDS partial at one end as complete and one of phase 1 or 2 with no /codon_start, until 2d99d1256.
+        // too, wrote a GFF3 CDS partial at one end as complete and one of phase 1 or 2 with no /codon_start, until 9edab6f36.
         // The first build is unsettled (``convertedAGFF3PartialCDSAsComplete(_:)``).
         AffectedResultRow(
             backlogID: gff3PartialExportRowID, kinds: [.genBankExportGFF3Partial], firstBuild: nil, lastBuild: 18076,
@@ -39,7 +39,7 @@ extension AffectedResults {
             // The old track goes, since the export reads every track of the bundle (ConvertCommand.readReferenceBundle).
             whatToDo: "Export the bundle to GenBank again with this version, after you import the GFF3 file again and remove "
                 + "the old track if a CDS has several lines in that file.",
-            fixCommit: "2d99d1256"
+            fixCommit: "9edab6f36"
         ),
     ]
 
