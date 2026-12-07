@@ -107,9 +107,11 @@ final class DemuxInlineDualPairedConformanceTests: XCTestCase {
         return url
     }
 
-    func kit() throws -> BarcodeKitDefinition {
+    /// The kit of `rows`, each row named by the matching entry of `ids` when it is given (SF-2 names them with a dot and a hyphen).
+    func kit(ids: [String]? = nil) throws -> BarcodeKitDefinition {
         let csv = dir.appendingPathComponent("dual.csv")
-        try ("id,sequence,secondary_sequence,sample_name\n" + Self.rows.map { "\($0.name),\($0.first),\($0.second),\($0.name)\n" }.joined())
+        let names = ids ?? Self.rows.map(\.name)
+        try ("id,sequence,secondary_sequence,sample_name\n" + zip(names, Self.rows).map { "\($0),\($1.first),\($1.second),\($0)\n" }.joined())
             .write(to: csv, atomically: true, encoding: .utf8)
         return try BarcodeKitRegistry.loadCustomKit(from: csv, name: "dual")
     }
@@ -273,6 +275,81 @@ final class DemuxInlineDualPairedConformanceTests: XCTestCase {
             XCTAssertFalse(words.contains(DemuxInlineDualPairedTests.distance), "\(label): \(words)")
             XCTAssertTrue(words.contains("To split it, use a Custom Definition at Both Ends"), "\(label): \(words)")
         }
+    }
+
+    // MARK: - The three tests of the C-DUAL-RUN review, section 3 (lane C-DUAL-FIX)
+
+    /// SF-1: a run from a project bundle is virtual (`rootBundleURL` set), the app's default path. Each sample then holds the
+    /// ids of its reads and a trim file whose lines `joinMates` writes by hand, so a wrong trim is a payload error. Sample A of
+    /// `items(swapped: 50)` is 100 pairs in the written orientation and 50 swapped, 150 pairs (300 reads, the review's "300").
+    /// Each mate has its own trim entry and loses its 10 barcode bases, and the swapped pairs keep their original orientation.
+    func testVirtualRunKeepsBothMatesTrimsAndTheOriginalOrientation() async throws {
+        guard await NativeToolRunner.shared.isToolAvailable(.cutadapt), await NativeToolRunner.shared.isToolAvailable(.seqkit) else {
+            try ToolAvailability.skipOrFail("managed cutadapt or seqkit is not installed")
+        }
+        let items = Self.items(swapped: 50)
+        let rootBundle = project.appendingPathComponent("Imports/dual.lungfishfastq", isDirectory: true)
+        try FileManager.default.createDirectory(at: rootBundle, withIntermediateDirectories: true)
+        let reads = rootBundle.appendingPathComponent("reads.fastq")
+        try FileManager.default.moveItem(at: try write(items), to: reads)
+        let output = project.appendingPathComponent("Analyses/demux", isDirectory: true)
+        let result = try await DemultiplexingPipeline().run(
+            config: DemultiplexConfig(
+                inputURL: reads, sourceBundleURL: rootBundle, barcodeKit: try kit(), outputDirectory: output,
+                barcodeLocation: .bothEnds, errorRate: 0.15, maxDistanceFrom5Prime: 0, maxDistanceFrom3Prime: 0,
+                trimBarcodes: true, threads: 1, engine: .cutadapt, rootBundleURL: rootBundle,
+                rootFASTQFilename: "reads.fastq", inputSequenceFormat: .fastq
+            ),
+            progress: { _, _ in }
+        )
+
+        // The generator's reads of sample A, each without the first 10 bases (its barcode), keyed by read name.
+        var expected: [String: String] = [:]
+        for (index, item) in items.enumerated() {
+            guard case .pair(let label, let r1, let r2) = item, label == "A" || label == "Asw" else { continue }
+            expected["p\(index)_\(label)/1"] = String(r1.dropFirst(10))
+            expected["p\(index)_\(label)/2"] = String(r2.dropFirst(10))
+        }
+        XCTAssertEqual(expected.count, 300, "sample A is 150 pairs: 100 as written and 50 swapped")
+
+        let a = try XCTUnwrap(result.manifest.barcodes.first { $0.barcodeID == "A" })
+        XCTAssertEqual(a.readCount, 300)
+        let bundle = output.appendingPathComponent(a.bundleRelativePath)
+        guard case .demuxedVirtual? = FASTQBundle.loadDerivedManifest(in: bundle)?.payload else {
+            return XCTFail("a run from a project bundle writes a virtual sample, got \(String(describing: FASTQBundle.loadDerivedManifest(in: bundle)?.payload))")
+        }
+
+        // Two trim entries a pair, one for each mate, each losing its 10 barcode bases at the start and none at the end. The run
+        // writes `read_id`, `mate`, `trim_5p` and `trim_3p` a line, the four-column form of `FASTQTrimPositionFile`'s doc
+        // comment, and `FASTQTrimPositionFile.loadRecords` reads a line of that form as three columns (the first run of this
+        // test read mate 0 and start 1 or 2), so the lines are read here.
+        let trimFile = try String(contentsOf: bundle.appendingPathComponent(FASTQBundle.trimPositionFilename), encoding: .utf8)
+        let trims = trimFile.split(separator: "\n").filter { !$0.hasPrefix("#") && !$0.hasPrefix("read_id") }
+            .map { $0.split(separator: "\t", omittingEmptySubsequences: false).map(String.init) }
+        XCTAssertEqual(trims.count, 300, "two entries a pair")
+        guard trims.allSatisfy({ $0.count == 4 }) else {
+            return XCTFail("a trim line does not have four columns: \(trims.first { $0.count != 4 } ?? [])")
+        }
+        XCTAssertEqual(Dictionary(grouping: trims, by: { $0[1] }).mapValues(\.count), ["1": 150, "2": 150])
+        XCTAssertEqual(Set(trims.map { $0[0] }), Set(expected.keys.map { String($0.dropLast(2)) }), "an entry of each mate for each pair of A")
+        let wrong = trims.filter { $0[2] != "10" || $0[3] != "0" }.prefix(5).map { $0.joined(separator: " ") }
+        XCTAssertEqual(wrong, [], "each mate loses its 10 barcode bases at the start and none at the end")
+
+        // The reads the bundle materializes to are the generator's reads without the barcode, none reverse complemented.
+        let materialized = try await FASTQCLIMaterializer(runner: .shared).materialize(
+            bundleURL: bundle, tempDirectory: project.appendingPathComponent("materialized-\(UUID().uuidString)", isDirectory: true),
+            progress: { _ in }
+        )
+        var held: [String: String] = [:]
+        var order: [String] = []
+        for try await record in FASTQReader(validateSequence: false).records(from: materialized) {
+            held[record.identifier] = record.sequence
+            order.append(record.identifier)
+        }
+        XCTAssertEqual(order.count, 300)
+        XCTAssertEqual(held.filter { expected[$0.key] != $0.value }.keys.sorted().prefix(5).map { $0 }, [], "reads that differ from the generator's")
+        XCTAssertEqual(Set(held.keys), Set(expected.keys))
+        assertMatesInInputOrder(order, "A (virtual)")
     }
 
     // MARK: - Detect Barcodes (R-DUAL DET-1, DET-3, lane C-DUAL-DETECT)
