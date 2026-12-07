@@ -127,8 +127,8 @@ final class QuitWithRunningOperationsTests: XCTestCase {
             let body = source[try XCTUnwrap(source.range(of: function), function).upperBound...]
             return try XCTUnwrap(body.range(of: first), first).lowerBound < XCTUnwrap(body.range(of: second), second).lowerBound
         }
-        XCTAssertTrue(try order("attachOperationsHistory()", before: "showMainWindowWithProject(", in: "func applicationDidFinishLaunching"),
-                      "attach before any open")
+        XCTAssertTrue(try order("attachOperationsHistory()", before: "func applicationDidFinishLaunching", in: "func applicationWillFinishLaunching"),
+                      "attach in willFinish, before any open: a Finder launch sends openFile before didFinish (H-FINDER)")
         XCTAssertTrue(try order("cancelAllAndSaveOperationsForQuit()", before: "projectSession.closeProject()", in: "func applicationWillTerminate"),
                       "the quit saves while each lease is held")
         XCTAssertTrue(try order("saveOperations(beforeClosing:", before: "projectSession.closeProject()", in: "func windowWillClose"),
