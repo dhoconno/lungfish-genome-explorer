@@ -274,7 +274,7 @@ extension OperationsPanelViewController {
         // A log that could not be read is said so, and the action does not run: a failure report with no log section would
         // be pasted into a bug report as if it were whole (H-ROWS-UX SF2).
         if facts.unreadableLogs.contains(item.id), item.logEntries.isEmpty {
-            presentUnreadableSavedLog()
+            presentUnreadableSavedLog(for: item.id)
             return true
         }
         guard let load = facts.savedLogLoad(for: item.id) else { return false }
@@ -284,16 +284,21 @@ extension OperationsPanelViewController {
             if took {
                 self.perform(action, on: loaded)
             } else {
-                self.presentUnreadableSavedLog()
-                self.reloadRows(for: [item.id])
+                self.presentUnreadableSavedLog(for: item.id)
             }
         }
         return true
     }
 
-    private func presentUnreadableSavedLog() {
-        guard let window = view.window else { return NSSound.beep() }
-        FailurePresenter.present(OperationsPanelFailureReports.readSavedLog(CocoaError(.fileReadUnknown)), in: window)
+    /// Says that a saved log cannot be read and that the command did not run. The alert sits on the panel's window, or on
+    /// the key window when the panel is in none, through `ViewerRefusalSeam`, which a test reads in place of an alert. It
+    /// never beeps, since the owner hears no audio (O116). The row and the drawer hold the same words
+    /// (`RestoredRowFacts.savedLogLine`), so they stay in view with the row after the alert is gone, or when no window
+    /// could take one.
+    private func presentUnreadableSavedLog(for id: UUID) {
+        ViewerRefusalSeam.present(OperationsPanelFailureReports.readSavedLog(CocoaError(.fileReadUnknown)), in: view.window)
+        reloadRows(for: [id])
+        refreshInspector()
     }
 
     /// Shows or hides the line beside the drawer's Command label for the selected row, and checks the disk again for
