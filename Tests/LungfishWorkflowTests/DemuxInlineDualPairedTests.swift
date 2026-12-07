@@ -438,6 +438,21 @@ final class DemuxInlineDualPairedConformanceTests: XCTestCase {
         XCTAssertEqual(odd.unassignedCount, detected.unassignedCount)
     }
 
+    /// C-DUAL-DETECT review SF-2: Detect's second search (swapped pairs) and its single reads. The file holds 1,360 pairs (200
+    /// + 1,000 + 60 broken + 100 swapped) and 30 single reads, which `testDetectCountsEqualTheSplitInReads` has none of.
+    func testDetectCountsSwappedPairsAndSingleReadsAsTheSplitDoes() async throws {
+        let input = try write(Self.items(swapped: 50, singles: 30))
+        let detected = try await detect(input, readLimit: 10_000)
+        let run = try await run(input)
+        let result = try XCTUnwrap(run.result, "\(String(describing: run.error))")
+        let split = Dictionary(uniqueKeysWithValues: result.manifest.barcodes.map { ($0.barcodeID, $0.readCount) })
+        XCTAssertEqual(split, ["A": 300, "B": 300])
+        XCTAssertEqual(Self.counts(detected), split, "Detect and the split of the same file differ")
+        XCTAssertEqual(detected.unassignedCount, result.manifest.unassigned.readCount)
+        XCTAssertEqual(detected.readsScanned, split.values.reduce(0, +) + result.manifest.unassigned.readCount)
+        XCTAssertEqual(detected.readsScanned, 2 * 1360 + 30)
+    }
+
     /// A Custom Definition of dual indexes on single reads that hold both barcodes keeps Detect's result of the base
     /// `f9b899064` (R-DUAL DET-3): every field but the random detection ids and the elapsed time, pinned as measured there.
     func testDetectOnASingleReadCustomDualIsUnchanged() async throws {
