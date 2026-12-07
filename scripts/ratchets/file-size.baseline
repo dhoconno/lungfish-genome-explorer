@@ -161,7 +161,7 @@ Sources/LungfishWorkflow/Mapping/MappingViewerBundlePublicationService.swift 174
 Sources/LungfishWorkflow/Metagenomics/ClassificationPipeline.swift 2479
 Sources/LungfishWorkflow/Metagenomics/MetagenomicsDatabaseRegistry.swift 2042
 Sources/LungfishWorkflow/Metagenomics/MetagenomicsImportService.swift 2546
-Sources/LungfishWorkflow/Native/NativeBundleBuilder.swift 1791
+Sources/LungfishWorkflow/Native/NativeBundleBuilder.swift 1872
 Sources/LungfishWorkflow/Native/NativeToolRunner.swift 881
 Sources/LungfishWorkflow/ONTGenotyping/AIHaplotypingPatchValidator.swift 1247
 Sources/LungfishWorkflow/ONTGenotyping/AIHaplotypingRevisionPublisher.swift 905
