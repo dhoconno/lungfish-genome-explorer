@@ -69,7 +69,7 @@ extension OperationsPanelViewController {
         center.publisher(for: .operationHistorySaveStateChanged)
             .merge(with: center.publisher(for: .restoredRowFactsRecorderChanged))
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in MainActor.assumeIsolated { self?.refreshSaveStateLine() } }
+            .sink { [weak self] _ in Task { @MainActor [weak self] in self?.refreshSaveStateLine() } }
             .store(in: &cancellables)
         refreshSaveStateLine()
     }
