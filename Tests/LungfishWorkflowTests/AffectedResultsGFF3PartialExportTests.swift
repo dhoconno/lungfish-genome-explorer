@@ -131,6 +131,27 @@ final class AffectedResultsGFF3PartialExportTests: XCTestCase {
         XCTAssertEqual(AffectedResults.rows(for: envelope, kind: kind).map(\.backlogID), [rowID])
     }
 
+    /// A CDS as the writer prints it: key at column 6, the location from column 22 and wrapped over `location`, then one line
+    /// for each qualifier from column 22.
+    private func cds(_ location: [String], _ qualifiers: [String]) -> String {
+        let pad = String(repeating: " ", count: 21)
+        let first = "     CDS" + String(repeating: " ", count: 13) + location[0]
+        return ([first] + location.dropFirst().map { pad + $0 } + qualifiers.map { pad + $0 }).joined(separator: "\n") + "\n"
+    }
+
+    /// The scan reads a location that wraps over lines, a quoted note that holds a qualifier's name, and each feature on its own.
+    func testTheScanReadsWrappedLocationsQuotedNotesAndEachFeatureOnItsOwn() throws {
+        let partial = ["/partial=\"true\""]
+        let markOnTheSecondLine = cds(["join(1..25,", "<31..60)"], partial)
+        XCTAssertFalse(shown(try convertRecord(output: genBank(markOnTheSecondLine))), "the mark is in the wrapped location")
+        let unmarkedWrapped = cds(["join(1..25,", "31..60)"], partial)
+        XCTAssertTrue(shown(try convertRecord(output: genBank(unmarkedWrapped))), "no mark on either line of the location")
+        let note = cds(["1..25"], ["/note=\"a first line", "/partial is only text\""])
+        XCTAssertFalse(shown(try convertRecord(output: genBank(note))), "a name inside a quoted note is text")
+        let twoCDS = cds(["<1..25"], partial) + cds(["31..60"], partial)
+        XCTAssertTrue(shown(try convertRecord(output: genBank(twoCDS))), "the second CDS is unmarked though the first is marked")
+    }
+
     func testTheRowNamesItsBuildsFixAndWords() throws {
         let row = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == rowID }, rowID)
         XCTAssertNil(row.firstBuild, "unsettled, as the rows of docs/reports/2026.11.24-technical.md are")
