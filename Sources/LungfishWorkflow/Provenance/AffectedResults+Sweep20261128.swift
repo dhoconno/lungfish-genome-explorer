@@ -569,6 +569,7 @@ extension AffectedResults {
     /// bundle holds.
     static let referenceBundleKinds: Set<AffectedResultKind> = [
         .sequenceExtractionBundle, .annotationTrackImport, .geneiousReferenceImport, .annotationBEDTrackOneLine,
+        .annotationBEDBundleBuild,
         .variantSampleMetadataImport, .variantDeletionStaleCount, .bundleCreateGzipVariantZeroCount,
     ]
 

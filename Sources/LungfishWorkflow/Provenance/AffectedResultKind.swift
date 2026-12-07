@@ -143,4 +143,9 @@ public enum AffectedResultKind: String, CaseIterable, Sendable {
     /// A GenBank file `lungfish convert` wrote from a bundle with its annotations, holding a GFF3 CDS partial at one end that
     /// a released build wrote as complete (GENBANK-EXPORT-GFF3-PARTIAL-AS-COMPLETE).
     case genBankExportGFF3Partial
+    /// A reference bundle `NativeBundleBuilder` built with a BED annotation file (`bundle create`, or `import fasta` before 51b7d6a96),
+    /// which cut a feature whose end ran past a circular record's length at the last base
+    /// (GFF3-BED-END-PAST-CIRCULAR-LENGTH-CLIPPED). It is no ``annotationBEDTrackOneLine``, which names a BED track attached with a
+    /// carriage return (ANNOTATION-BED-CRLF-ONE-LINE).
+    case annotationBEDBundleBuild
 }

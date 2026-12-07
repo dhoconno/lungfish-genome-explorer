@@ -90,7 +90,8 @@ extension ProvenanceInspectorViewModel {
             // under the record a 2026.11.23 `lungfish-cli variants delete` wrote, or else that of the app's sample metadata
             // import (VARIANT-METADATA-IMPORT-COMMIT-IGNORED). The rows add the others.
             let kind = envelope.flatMap(AffectedResults.kind(of:))
-            if kind == .sequenceExtractionBundle || kind == .annotationTrackImport || kind == .geneiousReferenceImport { return kind }
+            if kind == .sequenceExtractionBundle || kind == .annotationTrackImport || kind == .geneiousReferenceImport
+                || kind == .annotationBEDBundleBuild { return kind }
             guard let envelope else { return nil }
             if let url = item.url, AffectedResults.attachedABEDTrackStoredAsOneLine(url) { return .annotationBEDTrackOneLine }
             if let url = item.url, AffectedResults.heldAStaleVariantCount(url) { return .variantDeletionStaleCount }

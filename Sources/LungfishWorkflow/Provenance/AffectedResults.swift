@@ -506,6 +506,7 @@ public enum AffectedResults {
         + pacBioSingleEndRows
         + variantTableExportRows
         + originExtractionRows
+        + circularEndRows
 
     /// A published release, its version and the build of the commit it was packaged from.
     public struct PublishedRelease: Equatable, Sendable {
@@ -646,7 +647,9 @@ extension AffectedResults {
         case RecordName.extractSequence, RecordName.guiSequenceExtraction:
             return extractedFromASourceBundle(envelope) ? .sequenceExtractionBundle : nil
         case RecordName.annotationTrackImport, RecordName.nativeBundleBuild, RecordName.importFasta:
-            return importedAGFF3OrGTFFile(envelope) ? .annotationTrackImport : nil
+            if importedAGFF3OrGTFFile(envelope) { return .annotationTrackImport }
+            // A BED file was cut at the last base only by a bundle build (``builtABundleWithABEDFile(_:)``), not by an attach.
+            return builtABundleWithABEDFile(envelope) ? .annotationBEDBundleBuild : nil
         default:
             // The roots of the S1 sweep and an in-place ingest merged into the record of any other root.
             return kindOfAnotherRoot(envelope)
