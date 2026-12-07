@@ -369,6 +369,29 @@ final class DemuxInlineDualPairedConformanceTests: XCTestCase {
         assertMatesInInputOrder(names["P-2"] ?? [], "P-2")
     }
 
+    /// SF-3: the floor's refusal on the paired-key route. Pairs with no barcode place nothing, the floor says no, and the words
+    /// are the generic ones (the run searched the pairs as pairs, so nothing says each read is searched on its own).
+    func testBarcodeFreePairsStopAtThePairedFloorWithTheGenericWords() async throws {
+        let free = Self.items().filter {
+            guard case .pair(let label, _, _) = $0 else { return false }
+            return label == "free"
+        }
+        XCTAssertEqual(free.count, 1000)
+        let run = try await run(try write(free))
+        guard case .noBarcodeAboveChance(_, _, _, _, let apart)? = run.error as? DemultiplexError else {
+            return XCTFail("expected the chance-floor refusal, got \(String(describing: run.error)) and samples \(String(describing: run.result?.manifest.barcodes.map(\.barcodeID)))")
+        }
+        XCTAssertFalse(apart, "the run searched the pairs as pairs")
+        let words = (run.error as? LocalizedError)?.errorDescription ?? ""
+        XCTAssertFalse(words.contains("each read is searched on its own"), words)
+        XCTAssertFalse(words.contains("To split it"), words)
+        XCTAssertFalse(run.published, "a refusal writes no sample file")
+        XCTAssertTrue(
+            run.lines.contains { $0.contains("The run searched barcode 1 at the start of one read of each pair") },
+            "the paired-key route ran: \(run.lines)"
+        )
+    }
+
     // MARK: - Detect Barcodes (R-DUAL DET-1, DET-3, lane C-DUAL-DETECT)
 
     /// Detect Barcodes on `input` with the drawer's defaults and the run's error rate.
