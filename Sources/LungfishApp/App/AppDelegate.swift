@@ -167,6 +167,7 @@ public class AppDelegate: NSObject, NSApplicationDelegate,
 
         // Install the main menu before app finishes launching
         NSApp.mainMenu = MainMenu.createMainMenu()
+        attachOperationsHistory() // before any open: AppKit sends openFile after this and before didFinish (H-FINDER)
     }
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
@@ -180,7 +181,6 @@ public class AppDelegate: NSObject, NSApplicationDelegate,
         // Bring managed tools and databases in line with the bundled manifest, a no-op when this machine matches it.
         scheduleDependencyReconciliation()
         startLaunchMonitors()
-        attachOperationsHistory()
 
         // Clean up stale temp files from previous sessions, and sweep scratch whose creator is gone
         cleanUpTemporaryFiles(retentionHours: AppSettings.shared.tempFileRetentionHours, atLaunch: true)
