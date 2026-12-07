@@ -70,11 +70,37 @@ final class GeneiousPackedCircularOriginTests: XCTestCase {
         XCTAssertEqual(imported.rows, [["pCirc", "misc_feature", "5", "30", "+"]])
         XCTAssertEqual(imported.warnings, [
             "Feature \"long\" (misc_feature) on pCirc ends at base 30, past the end of the sequence at base 20, so its "
-                + "last 10 bases were left out. The sequence is circular, but the feature does not fit once around it, "
-                + "so it cannot run across the origin. Check the feature's position in Geneious.",
+                + "last 10 bases were left out. The sequence is circular, but the feature does not fit once around it, or its "
+                + "parts do not meet at the origin, so it cannot run across the origin. Check the feature's position in Geneious.",
         ])
         let stored = try record("long", in: imported.bundleURL)
         XCTAssertEqual([stored.start, stored.end], [4, 20])
+    }
+
+    /// C-CLIP's review B1. Parts that stay and parts that move across the origin must meet there, the moved ones from base 1
+    /// and the staying ones to the last base, since the stored parts keep no order across it and the topology reader takes
+    /// them ascending. A spliced feature with the origin inside its intron has no such reading, so it is kept as written, cut
+    /// by the bundle and named in the words. A spliced feature whose parts do meet is still placed across the origin.
+    func testASplicedFeatureWhosePartsDoNotMeetAtTheOriginIsCutWithWordsAndOneWhosePartsMeetIsPlaced() async throws {
+        let apart = try await importPacked([
+            Packed(name: "pCirc", circular: true, features: [
+                Feature(type: "CDS", name: "intron", intervals: [(10, 15), (22, 24)], direction: "leftToRight"),
+            ]),
+        ])
+        XCTAssertEqual(apart.rows, [["pCirc", "CDS", "10", "15", "+"], ["pCirc", "CDS", "22", "24", "+"]], "kept as written")
+        XCTAssertEqual(apart.warnings, [
+            "Feature \"intron\" (CDS) on pCirc ends at base 24, past the end of the sequence at base 20, so its last 3 bases "
+                + "were left out. The sequence is circular, but the feature does not fit once around it, or its parts do not "
+                + "meet at the origin, so it cannot run across the origin. Check the feature's position in Geneious.",
+        ])
+
+        let met = try await importPacked([
+            Packed(name: "pCirc", circular: true, features: [
+                Feature(type: "CDS", name: "joined", intervals: [(15, 20), (21, 23)], direction: "leftToRight"),
+            ]),
+        ])
+        XCTAssertEqual(met.rows, [["pCirc", "CDS", "15", "20", "+"], ["pCirc", "CDS", "1", "3", "+"]], "parts that meet are placed")
+        XCTAssertEqual(met.warnings, [])
     }
 
     // MARK: - A packed sequence that is not marked circular
