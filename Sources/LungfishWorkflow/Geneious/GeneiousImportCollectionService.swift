@@ -560,9 +560,9 @@ public struct GeneiousImportCollectionService: Sendable {
         var metadata = manifest.metadata ?? []
         let known = topologies.compactMap { entry in entry.isCircular.map { (entry.name, $0 ? "circular" : "linear") } }
         if !known.isEmpty {
-            metadata.removeAll { $0.name == "Sequence topology" }
+            metadata.removeAll { $0.name == BundleManifest.sequenceTopologyGroupName }
             metadata.append(MetadataGroup(
-                name: "Sequence topology",
+                name: BundleManifest.sequenceTopologyGroupName,
                 items: known.map { MetadataItem(label: $0.0, value: $0.1) }
             ))
             let values = Set(known.map(\.1))

@@ -84,6 +84,12 @@ final class BundleManifestTopologyTests: XCTestCase {
         )
     }
 
+    /// The import that writes the group and the reader share one name. A test that names the constant cannot build at the
+    /// base, which has none, so this pin joins the reader's fix.
+    func testTheGroupNameIsTheOneConstantTheGeneiousImportWritesAndTheReaderReads() {
+        XCTAssertEqual(BundleManifest.sequenceTopologyGroupName, "Sequence topology")
+    }
+
     // MARK: - Fixtures
 
     private var bundleURL: URL { root.appendingPathComponent("Topology.lungfishref", isDirectory: true) }

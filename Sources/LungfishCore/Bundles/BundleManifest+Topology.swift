@@ -10,6 +10,11 @@ extension BundleManifest {
     /// The name of the metadata group that keeps a downloaded GenBank record's LOCUS facts (`GenBankDownloadBundleBuilder`).
     public static let recordMetadataGroupName = "Record"
 
+    /// The name of the metadata group that keeps the topology of each sequence of a Geneious import whose circular flag the
+    /// export carries: one item to a sequence, labelled with the sequence's name in the bundle and valued `linear` or
+    /// `circular` (`GeneiousImportCollectionService`). The import that writes the group and the reader below both use it.
+    public static let sequenceTopologyGroupName = "Sequence topology"
+
     /// The label of the Record group's item that keeps the LOCUS topology, `linear` or `circular`.
     public static let topologyMetadataLabel = "Topology"
 
@@ -18,20 +23,28 @@ extension BundleManifest {
 
     /// Whether the record `chromosome` of the bundle at `bundleURL` is circular, so a feature, a span or a flank may run
     /// across its origin (CIRCULAR-SPAN-AND-FLANKS-LINEAR-BOX). Every extraction route, in the app and in `lungfish-cli
-    /// extract sequence --bundle`, reads it here. Keyed per record (R-BIO item 4): the Record group's Topology of a bundle
-    /// of one record, as a GenBank download writes it, and then the record's `record.LOCUS.TOPOLOGY` in the GenBank record
-    /// store the manifest names, read only, which every GenBank import keeps. Any other record is linear
-    /// (`docs/formats/genbank-locations.md`), as a FASTA or GFF3 import is.
+    /// extract sequence --bundle`, reads it here. Keyed per record (R-BIO item 4), in this order: the Record group's
+    /// Topology of a bundle of one record, as a GenBank download writes it; the record's `record.LOCUS.TOPOLOGY` in the
+    /// GenBank record store the manifest names, read only, which every GenBank import keeps; and the item of the
+    /// `Sequence topology` group (``sequenceTopologyGroupName``) whose label is exactly the record's name, which a Geneious
+    /// import writes for each sequence whose circular flag the export carries (GENEIOUS-MULTI-RECORD-TOPOLOGY-UNREAD).
+    /// Any other record is linear (`docs/formats/genbank-locations.md`), as a FASTA or GFF3 import is, and as a Geneious
+    /// sequence with no flag is.
     public func isCircularRecord(named chromosome: String, inBundleAt bundleURL: URL) -> Bool {
         if (genome?.chromosomes.count ?? 0) <= 1,
            let value = metadata?.first(where: { $0.name == Self.recordMetadataGroupName })?
             .items.first(where: { $0.label == Self.topologyMetadataLabel })?.value {
             return Self.isCircularWord(value)
         }
-        guard let path = recordStore?.databasePath,
-              let value = Self.storedTopology(of: chromosome, inStoreAt: bundleURL.appendingPathComponent(path), bundleURL: bundleURL)
-        else { return false }
-        return Self.isCircularWord(value)
+        if let path = recordStore?.databasePath,
+           let value = Self.storedTopology(of: chromosome, inStoreAt: bundleURL.appendingPathComponent(path), bundleURL: bundleURL) {
+            return Self.isCircularWord(value)
+        }
+        if let value = metadata?.first(where: { $0.name == Self.sequenceTopologyGroupName })?
+            .items.first(where: { $0.label == chromosome })?.value {
+            return Self.isCircularWord(value)
+        }
+        return false
     }
 
     /// Whether the record an extraction reads is circular: the bundle's record when the viewer shows a bundle, and
