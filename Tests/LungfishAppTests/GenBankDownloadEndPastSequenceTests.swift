@@ -100,6 +100,8 @@ final class GenBankDownloadEndPastSequenceTests: XCTestCase {
     /// On a circular record the GFF3 gene 55..65 is stored as 1..5 and 55..60, which the reader takes as crossing.
     func testAGFF3GenePastACircularRecordsEndIsStoredAcrossTheOrigin() async throws {
         let bundle = try await download("circular", gff3: .found(Self.gff3))
+        XCTAssertTrue(try BundleManifest.load(from: bundle).isCircularRecord(named: "ZZ000060", inBundleAt: bundle),
+                      "the one topology reader reads this bundle as circular, as the builder did when it moved the gene")
         let wrap = try row("wrap", in: bundle)
         XCTAssertEqual([wrap.start, wrap.end], [0, 60])
         XCTAssertEqual([wrap.blockSizes, wrap.blockStarts], ["5,6", "0,54"], "two parts, 1..5 and 55..60")
@@ -109,6 +111,8 @@ final class GenBankDownloadEndPastSequenceTests: XCTestCase {
     /// On a linear record the gene keeps the cut, and the bundle and its record's stderr name it once each.
     func testAGFF3GenePastALinearRecordsEndIsCutAndNamed() async throws {
         let bundle = try await download("linear", gff3: .found(Self.gff3))
+        XCTAssertFalse(try BundleManifest.load(from: bundle).isCircularRecord(named: "ZZ000060", inBundleAt: bundle),
+                       "the one topology reader reads this bundle as not circular, which the warning says")
         let wrap = try row("wrap", in: bundle)
         XCTAssertEqual([wrap.start, wrap.end], [54, 60])
         try assertNamedOnce("wrap", in: bundle)
