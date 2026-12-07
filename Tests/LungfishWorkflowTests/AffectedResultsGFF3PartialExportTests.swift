@@ -140,8 +140,7 @@ final class AffectedResultsGFF3PartialExportTests: XCTestCase {
         XCTAssertEqual(row.sentence, "If this GenBank file was made from a bundle whose annotations came from a GFF3 or GTF file, "
             + "a CDS that is partial at one end was written as complete, and a CDS whose first whole codon starts at its "
             + "second or third base was written without /codon_start, so it reads in the wrong frame.")
-        // Ruling 4's two sentences in one, since every what-to-do of the table is one sentence (AffectedResultsTests).
         XCTAssertEqual(row.whatToDo, "Export the bundle to GenBank again with this version, after you import the GFF3 file "
-            + "again if a CDS has several lines in that file.")
+            + "again and remove the old track if a CDS has several lines in that file.")
     }
 }
