@@ -18,8 +18,8 @@ final class NaoMgsShareScopeWordsTests: XCTestCase {
     /// Red at the base, which read "4 hits (50.0%)". Two samples with All Samples selected: the top row holds 4 of the
     /// 8 hits in both samples and all 4 of its own sample's, so the share is of the two samples and the bar says so.
     func testAllSamplesShareNamesTheSamplesItIsTakenOf() async throws {
-        let directory = try TestTempDirectory.make(prefix: "NaoMgsShareScope")
-        defer { TestTempDirectory.cleanup(directory) }
+        let directory = try NaoMgsResultFolder.make(name: "share-scope")
+        defer { NaoMgsResultFolder.remove(directory) }
 
         // sample_a: two pairs of taxon 28875 (4 mates). sample_b: one pair each of 28875 and 10941 (4 mates).
         let input = directory.appendingPathComponent("virus_hits_final.tsv")

@@ -41,10 +41,8 @@ final class NaoMgsSampleShareTests: XCTestCase {
 
     /// The database load path: the action bar divides a taxon's mates by the sample's mates.
     func testActionBarShareOfAPairedTaxonDividesMatesByMates() async throws {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("NaoMgsSampleShare-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
+        let directory = try NaoMgsResultFolder.make(name: "sample-share")
+        defer { NaoMgsResultFolder.remove(directory) }
 
         // Two taxa with one concordant pair each: two mates a taxon and four mates in the sample.
         let input = directory.appendingPathComponent("virus_hits_final.tsv")

@@ -20,10 +20,8 @@ final class NaoMgsResetViewRefitTests: XCTestCase {
     private static let checkBudget = WaitBudget.lookup
 
     func testResetViewFitsTheDetailContentToItsPaneAsTheFirstLayoutDoes() throws {
-        let folder = FileManager.default.temporaryDirectory
-            .appendingPathComponent("NaoMgsResetViewRefit-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = try NaoMgsResultFolder.make(name: "reset-view-refit")
+        defer { NaoMgsResultFolder.remove(folder) }
         let hits = [
             NaoMgsResultViewControllerSmokeTests.makeNaoMgsHit(
                 sample: "sample-A", seqId: "read-one", taxId: 111, subjectSeqId: "NC_ONE00001.1", subjectTitle: "First virus"

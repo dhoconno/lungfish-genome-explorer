@@ -179,8 +179,7 @@ extension NaoMgsResultViewControllerSmokeTests {
         withBAM: Bool = true,
         hook: (@Sendable (Int) async -> NaoMgsBamOrientation?)? = nil
     ) throws -> StrandFixRig {
-        let folder = FileManager.default.temporaryDirectory
-            .appendingPathComponent("NaoMgsStrandFix-\(UUID().uuidString)", isDirectory: true)
+        let folder = try NaoMgsResultFolder.make(name: "strand-fix")
         try FileManager.default.createDirectory(at: folder.appendingPathComponent("bams"), withIntermediateDirectories: true)
         let hits = [
             Self.makeNaoMgsHit(sample: "sample-A", seqId: "read-one", taxId: 111, subjectSeqId: "NC_ONE00001.1", subjectTitle: "First virus"),
@@ -213,7 +212,7 @@ extension NaoMgsResultViewControllerSmokeTests {
     @MainActor private func closeStrandFixResult(_ rig: StrandFixRig) {
         rig.window.orderOut(nil)
         rig.window.contentView = nil
-        try? FileManager.default.removeItem(at: rig.folder)
+        NaoMgsResultFolder.remove(rig.folder)
     }
 
     @MainActor private func selectStrandFixTaxon(_ key: String, in controller: NaoMgsResultViewController) throws {

@@ -128,10 +128,8 @@ final class NaoMgsResultViewControllerSmokeTests: XCTestCase {
     }
 
     @MainActor func testConfigureResultPopulatesCachedRowsForViewportExport() throws {
-        let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("NaoMgsConfigureResult-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: tempDir) }
+        let tempDir = try NaoMgsResultFolder.make(name: "configure-result")
+        defer { NaoMgsResultFolder.remove(tempDir) }
 
         let result = NaoMgsResult(
             virusHits: [],
@@ -708,10 +706,8 @@ final class NaoMgsResultViewControllerSmokeTests: XCTestCase {
         settings.contentTextSizePreference = .system
         let provider = MutableNaoMgsPreferredFonts(bodyPointSize: 13)
 
-        let tempDirectory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("NaoMgsTypography-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: tempDirectory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: tempDirectory) }
+        let tempDirectory = try NaoMgsResultFolder.make(name: "typography")
+        defer { NaoMgsResultFolder.remove(tempDirectory) }
         let database = try NaoMgsDatabase.create(
             at: tempDirectory.appendingPathComponent("hits.sqlite"),
             hits: Self.makeNaoMgsHits()

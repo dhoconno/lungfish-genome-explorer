@@ -75,10 +75,8 @@ final class NaoMgsResultActionsTests: XCTestCase {
     /// The results pane opens and says why, like the other five viewers. At the base NAO-MGS beeped and showed an
     /// alert titled BLAST Verify Unavailable.
     func testBlastThatCannotStartSaysWhyInTheResultsPane() throws {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("naomgs-result-actions-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = try NaoMgsResultFolder.make(name: "result-actions")
+        defer { NaoMgsResultFolder.remove(root) }
         let url = root.appendingPathComponent("hits.sqlite")
         do {
             _ = try NaoMgsDatabase.create(at: url, hits: [Self.hit(read: 1), Self.hit(read: 2)])
@@ -125,10 +123,8 @@ final class NaoMgsResultActionsTests: XCTestCase {
     /// opens and says the lookup failed. The hits table is dropped after the viewer opened the database, since opening
     /// a database checks that the table exists.
     func testBlastWhoseReadLookupFailsSaysWhyInTheResultsPane() throws {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("naomgs-result-actions-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = try NaoMgsResultFolder.make(name: "result-actions")
+        defer { NaoMgsResultFolder.remove(root) }
         let url = root.appendingPathComponent("hits.sqlite")
         do {
             _ = try NaoMgsDatabase.create(at: url, hits: [Self.hit(read: 1), Self.hit(read: 2)])

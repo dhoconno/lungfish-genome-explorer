@@ -177,8 +177,7 @@ final class NaoMgsNoteWidthTests: XCTestCase {
         withBAM: Bool,
         hook: (@Sendable (Int) async -> NaoMgsBamOrientation?)? = nil
     ) throws -> Rig {
-        let folder = FileManager.default.temporaryDirectory
-            .appendingPathComponent("NaoMgsNoteWidth-\(UUID().uuidString)", isDirectory: true)
+        let folder = try NaoMgsResultFolder.make(name: "note-width")
         try FileManager.default.createDirectory(at: folder.appendingPathComponent("bams"), withIntermediateDirectories: true)
         let hits = [
             NaoMgsResultViewControllerSmokeTests.makeNaoMgsHit(
@@ -215,6 +214,6 @@ final class NaoMgsNoteWidthTests: XCTestCase {
     @MainActor private func closeResult(_ rig: Rig) {
         rig.window.orderOut(nil)
         rig.window.contentView = nil
-        try? FileManager.default.removeItem(at: rig.folder)
+        NaoMgsResultFolder.remove(rig.folder)
     }
 }

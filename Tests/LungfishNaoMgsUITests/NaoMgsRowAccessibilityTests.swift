@@ -29,9 +29,7 @@ final class NaoMgsRowAccessibilityTests: XCTestCase {
     override func setUp() async throws {
         try await super.setUp()
         _ = NSApplication.shared
-        root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("naomgs-row-ax-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        root = try NaoMgsResultFolder.make(name: "row-ax")
         let hits = (0..<taxonCount).flatMap { index in
             (1...2).map { Self.hit(taxIndex: index, read: $0) }
         }
@@ -63,7 +61,7 @@ final class NaoMgsRowAccessibilityTests: XCTestCase {
         window = nil
         vc = nil
         pasteboard.releaseGlobally()
-        try? FileManager.default.removeItem(at: root)
+        NaoMgsResultFolder.remove(root)
         try await super.tearDown()
     }
 
