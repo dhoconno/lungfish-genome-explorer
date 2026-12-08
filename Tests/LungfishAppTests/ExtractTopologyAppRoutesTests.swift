@@ -8,6 +8,7 @@
 // expected bases were read from the same 5,000-base record written as FASTA, with `python3 -I` (lane C-TOPO report).
 
 import AppKit
+import ObjectiveC
 import XCTest
 import LungfishCore
 import LungfishIO
@@ -22,19 +23,64 @@ final class ExtractTopologyAppRoutesTests: XCTestCase {
         func present(_ report: FailureReport, in window: NSWindow?) { reports.append(report) }
     }
 
+    /// A pasteboard of the test's own that answers `NSPasteboard.general` while it stands, so a route that copies lands on
+    /// it and nothing else reads or clears it.
+    ///
+    /// Copy as FASTA, Copy Translation and the sheet's two clipboard modes write `NSPasteboard.general` directly, and
+    /// not the viewer's `copyPasteboard`, the seam the other copy routes write (`ViewerViewController+Extraction.swift`
+    /// lines 103, 211, 457 and 468). The parallel unit tier runs each test method in a process of its own, so the cases
+    /// of this class overlap, and a case that saved, emptied and put back the person's clipboard emptied the text a
+    /// route of another case had just written. The gate on 2026-12-08 read "" in `testTheSheetsCopyAsFASTA...` that way
+    /// while a case that copies nothing ran beside it. A viewer made while the stand-in stands also takes the pasteboard
+    /// as its `copyPasteboard`, whose default is `.general`. The person's clipboard is neither read nor written.
+    private final class GeneralPasteboardStandIn {
+        let board: NSPasteboard
+        private let method: Method
+        private let original: IMP
+
+        init() {
+            guard let method = class_getClassMethod(NSPasteboard.self, NSSelectorFromString("generalPasteboard")) else {
+                preconditionFailure("NSPasteboard no longer answers +generalPasteboard")
+            }
+            let board = NSPasteboard.withUniqueName()
+            self.board = board
+            self.method = method
+            self.original = method_getImplementation(method)
+            // The pasteboard passes through unmanaged, so the stand-in adds no retain or release. This object keeps it.
+            let answer = Unmanaged.passUnretained(board)
+            let standIn: @convention(block) (AnyClass) -> Unmanaged<NSPasteboard> = { _ in answer }
+            method_setImplementation(method, imp_implementationWithBlock(standIn))
+        }
+
+        func remove() {
+            method_setImplementation(method, original)
+            board.releaseGlobally()
+        }
+    }
+
     private var root: URL!
     private var retainedController: ViewerViewController?
+    private var standIn: GeneralPasteboardStandIn?
     private var dialogRecords: [[String]] = []
     private var operationRecords: [[String]] = []
+
+    /// The pasteboard the routes write, which stands in for the general one.
+    private var board: NSPasteboard {
+        guard let standIn else { preconditionFailure("setUpWithError puts the pasteboard in place") }
+        return standIn.board
+    }
 
     override func setUpWithError() throws {
         root = FileManager.default.temporaryDirectory
             .appendingPathComponent("extract-topology-app-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        standIn = GeneralPasteboardStandIn()
     }
 
     override func tearDownWithError() throws {
         retainedController = nil
+        standIn?.remove()
+        standIn = nil
         try? FileManager.default.removeItem(at: root)
     }
 
@@ -95,22 +141,13 @@ final class ExtractTopologyAppRoutesTests: XCTestCase {
         return viewer
     }
 
-    /// The text a route puts on the clipboard and the reports it shows, with the clipboard put back as it was.
+    /// The text a route puts on the clipboard and the reports it shows. The clipboard is the stand-in's, emptied first,
+    /// so what it holds afterwards is what the route wrote, and the person's own clipboard is never touched.
     private func run(_ viewer: SequenceViewerView, _ route: (SequenceViewerView) -> Void) -> (clipboard: String, reports: [FailureReport]) {
         let recorder = WordsRecorder()
-        let board = NSPasteboard.general
-        let kept: [[(NSPasteboard.PasteboardType, Data)]] = (board.pasteboardItems ?? []).map { item in
-            item.types.compactMap { type in item.data(forType: type).map { (type, $0) } }
-        }
+        let board = self.board
+        XCTAssertTrue(viewer.copyPasteboard === board, "the viewer's copy seam is the test's own pasteboard")
         board.clearContents()
-        defer {
-            board.clearContents()
-            _ = board.writeObjects(kept.map { entries -> NSPasteboardItem in
-                let item = NSPasteboardItem()
-                for (type, data) in entries { _ = item.setData(data, forType: type) }
-                return item
-            })
-        }
         ViewerRefusalSeam.$presenter.withValue(recorder) { route(viewer) }
         return (board.string(forType: .string) ?? "", recorder.reports)
     }
