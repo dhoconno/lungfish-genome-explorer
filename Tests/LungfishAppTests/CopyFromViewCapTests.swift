@@ -86,7 +86,9 @@ final class CopyFromViewCapTests: XCTestCase {
         let recorder = Recorder()
 
         ViewerRefusalSeam.$presenter.withValue(recorder) { viewer.keyDown(with: commandKey("c", keyCode: 8)) }
-        await waitUntil(budget: .standard) { Self.holdsSentinel(pasteboard) == false || !recorder.reports.isEmpty }
+        // The sentinel going is not the copy landing: the head clears the pasteboard and then writes the bases, so a
+        // wait that ends when the sentinel is gone can read a pasteboard with no text. Wait for the whole copy.
+        await waitUntil(budget: .standard) { Self.holdsCopy(pasteboard, bases: Self.cap) || !recorder.reports.isEmpty }
 
         XCTAssertEqual(pasteboard.string(forType: .string)?.count, Self.cap, "the view at the cap is copied whole")
         XCTAssertTrue(recorder.reports.isEmpty, "a copy at the cap shows no refusal, but the viewer said \(recorder.reports.map(\.whatHappened))")
@@ -129,7 +131,8 @@ final class CopyFromViewCapTests: XCTestCase {
         viewer.keyDown(with: commandKey("a", keyCode: 0))
         XCTAssertEqual(viewer.selectionRange, 0..<1_200_000, "Command-A selects the whole sequence")
         ViewerRefusalSeam.$presenter.withValue(recorder) { viewer.keyDown(with: commandKey("c", keyCode: 8)) }
-        await waitUntil(budget: .standard) { Self.holdsSentinel(pasteboard) == false || !recorder.reports.isEmpty }
+        // The sentinel going is not the copy landing (see the cap case above). Wait for the whole sequence.
+        await waitUntil(budget: .standard) { Self.holdsCopy(pasteboard, bases: 1_200_000) || !recorder.reports.isEmpty }
 
         XCTAssertTrue(
             pasteboard.string(forType: .string) == Self.allBases,
@@ -178,6 +181,12 @@ final class CopyFromViewCapTests: XCTestCase {
 
     private static func holdsSentinel(_ pasteboard: NSPasteboard) -> Bool {
         pasteboard.string(forType: .string) == sentinel
+    }
+
+    /// True when the pasteboard holds a string of `count` bases. A pasteboard that was cleared and not yet written, or
+    /// that still holds the sentinel, does not, so a wait on this ends only when the copy is there.
+    private static func holdsCopy(_ pasteboard: NSPasteboard, bases count: Int) -> Bool {
+        (pasteboard.string(forType: .string)?.utf8.count ?? 0) == count
     }
 
     private func commandKey(_ letter: String, keyCode: UInt16) -> NSEvent {
