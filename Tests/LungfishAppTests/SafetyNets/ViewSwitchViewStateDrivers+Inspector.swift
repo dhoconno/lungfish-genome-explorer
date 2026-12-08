@@ -423,14 +423,17 @@ extension ViewSwitchViewStateTests {
     /// accessibility tree, where `.help(...)` sets the node's help, so a button that lost its `.help` or shows other
     /// words fails here, which a comparison of the words' own constant with a literal cannot show
     /// (APPEARANCE-RESET-HELP-TAG-UNPINNED, `AppearanceSection.swift`). SwiftUI builds its nodes while a test spins the
-    /// run loop and not while an async test holds the main queue, so this test is not async.
+    /// run loop and not while an async test holds the main queue, so this test is not async. The walk starts at the
+    /// hosting view and not at the window, since the window's title bar has a zoom button with a help tag of its own
+    /// ("this button also has an action to zoom the window"), which the full tier read as a second tag.
     func testAppearanceSectionResetButtonShowsWord6AsItsHelpTag() throws {
         let window = AccessibilityTreeProbe.host(
             AppearanceSection(viewModel: AppearanceSectionViewModel()), size: CGSize(width: 300, height: 320))
         defer { window.close() }
+        let hosted = try XCTUnwrap(window.contentView, "the probe hosts the section in the window's content view")
         var tags: [String] = []
         let shown = waitUntilOnRunLoop(budget: .lookup) {
-            tags = AccessibilityTreeProbe.all(in: window)
+            tags = AccessibilityTreeProbe.all(in: hosted)
                 .filter { AccessibilityTreeProbe.role($0) == NSAccessibility.Role.button.rawValue }
                 .compactMap { AccessibilityTreeProbe.help($0) }
                 .filter { !$0.isEmpty }
