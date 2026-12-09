@@ -1152,7 +1152,7 @@ enum ReleaseSmokeFixtures {
     /// Row XCUI-FINDER-DRAG-LEAVES-WINDOWS. The window closed only after a drag, so each failed run left one, and a
     /// Finder window low on the screen made the next one cascade over the target. The real-app smoke of the Stable
     /// 2026.11.27 package went red 15 of 17 on it. The window is found by its title, the folder of `file`, which has a
-    /// fresh name in each run. It closes on every path, in a `defer` for a return and in a teardown block of
+    /// fresh name in each run (`finderWindows(titled:)`). It closes on every path, in a `defer` for a return and in a teardown block of
     /// `testCase` for a failure that ends the test by an Objective-C exception, which skips the `defer`. It stays among
     /// the covers, since it lies in front of the app and a drop on a point under it lands in Finder, so a window that
     /// lies over the target is first moved beside it (`moveFinderWindow`).
@@ -1162,7 +1162,7 @@ enum ReleaseSmokeFixtures {
         testCase.addTeardownBlock { MainActor.assumeIsolated { ReleaseSmokeFixtures.closeFinderWindows(titled: title) } }
         defer { closeFinderWindows(titled: title) }
         NSWorkspace.shared.activateFileViewerSelecting([file])
-        let window = finder.windows.matching(NSPredicate(format: "title == %@", title)).firstMatch
+        let window = finderWindows(titled: title).firstMatch
         let names = [file.lastPathComponent, file.deletingPathExtension().lastPathComponent]
         let item = window.descendants(matching: .any).matching(NSPredicate(
             format: "label IN %@ OR value IN %@", names, names)).firstMatch
@@ -1175,7 +1175,7 @@ enum ReleaseSmokeFixtures {
         moveFinderWindow(window, clearOf: target)
         let covers = finder.windows.allElementsBoundByIndex.map(\.frame)
         guard let offset = uncoveredOffset(in: target.frame, avoiding: covers) else {
-            robot.failShowingScreen("Finder windows \(covers) cover every point of the drop target \(target.frame), and this drag's own window \(title) lies at \(window.frame)")
+            robot.failShowingScreen("Finder windows \(covers) cover every point of the drop target \(target.frame), and this drag's own window \(title) lies at \(window.frame). Close the Finder windows over the LGE window and run the smoke again")
             return
         }
         item.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
@@ -1183,11 +1183,18 @@ enum ReleaseSmokeFixtures {
                    withVelocity: .default, thenHoldForDuration: 0.5)
     }
 
+    /// The Finder windows that show the folder named `title`. Finder titles a window with the folder's name, or with its
+    /// whole path when its `_FXShowPosixPathInTitle` default is set, so both forms match. The folders of the drag
+    /// fixtures hold a fresh UUID, so no other window matches.
+    static func finderWindows(titled title: String) -> XCUIElementQuery {
+        XCUIApplication(bundleIdentifier: "com.apple.finder").windows
+            .matching(NSPredicate(format: "title == %@ OR title ENDSWITH %@", title, "/" + title))
+    }
+
     /// Closes each Finder window titled `title`, which a drag of `dragFromFinder` opened, and waits for it to go, so the
     /// next window Finder opens does not cascade from it. A window that is gone already, or never opened, needs nothing.
     static func closeFinderWindows(titled title: String) {
-        let windows = XCUIApplication(bundleIdentifier: "com.apple.finder").windows
-            .matching(NSPredicate(format: "title == %@", title))
+        let windows = finderWindows(titled: title)
         for _ in 0..<5 {
             let window = windows.firstMatch
             guard window.exists else { return }

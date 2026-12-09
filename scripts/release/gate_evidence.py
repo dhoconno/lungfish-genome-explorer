@@ -1798,8 +1798,10 @@ def rerun_base_refusal(result, expected):
     source = result.get("source") if isinstance(result.get("source"), dict) else {}
     options = result.get("options") if isinstance(result.get("options"), dict) else {}
     errors = [str(error) for error in result.get("errors", [])] if isinstance(result.get("errors"), list) else []
+    # The commands full_result_status reads, so a watchdog on a diagnostic retry, which changes no verdict, is no cause.
     commands = [result.get("identityCommand"), result.get("sdkCommand"), result.get("binPathCommand"),
-                *result.get("discovery", []), *result.get("attempts", [])]
+                *result.get("discovery", []), *[attempt for attempt in result.get("attempts", [])
+                                                if isinstance(attempt, dict) and attempt.get("role") == "authoritative"]]
     timed_out, unrun = bound.get("timedOut") or [], bound.get("unrun") or []
     if timed_out:
         reason = f"{', '.join(map(str, timed_out))} ran out of {'its' if len(timed_out) == 1 else 'their'} bound"
@@ -1813,6 +1815,8 @@ def rerun_base_refusal(result, expected):
         reason = "it ran on a checkout with uncommitted changes"
     elif any(options.get(key) != value for key, value in expected.items() if key not in ("bundles", "rerunOf")):
         reason = "its selection differs from the full tier of this checkout"
+    elif any(re.match(r"preferences-leaks [\w-]+ exited 4\b", error) for error in errors):
+        reason = "its Preferences check could not read its input"
     elif status is not None:
         reason = "it failed outside its bundles" + (f" ({errors[0]})" if errors else "")
     else:

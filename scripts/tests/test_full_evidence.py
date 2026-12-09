@@ -266,14 +266,20 @@ class RerunBaseTests(FullEvidenceTestCase):
             result["options"]["loadFlakes"] = ["LungfishAppTests.FixtureTests/testA"]
 
         def leak(result):
+            # A watchdog on a diagnostic retry changes no verdict, so the words name the leak and not the watchdog.
             result["errors"] = ["preferences leak: fixture.plist"]
+            result["attempts"].append({"role": "diagnostic-retry", "intervention": "timeout"})
+
+        def unread(result):
+            result["errors"] = ["preferences-leaks check exited 4: the snapshot could not be read"]
 
         cases = {"the run's budget ran out before swift-testing ran": unrun,
                  "a command of the run needed the watchdog": watchdog,
                  "the checkout changed during the run": moved,
                  "it ran on a checkout with uncommitted changes": dirty,
                  "its selection differs from the full tier of this checkout": selection,
-                 "it failed outside its bundles (preferences leak: fixture.plist)": leak}
+                 "it failed outside its bundles (preferences leak: fixture.plist)": leak,
+                 "its Preferences check could not read its input": unread}
         for index, (reason, edit) in enumerate(cases.items()):
             with self.subTest(reason=reason):
                 base = self.edited(f"full-{index}", edit, red=[APP])
