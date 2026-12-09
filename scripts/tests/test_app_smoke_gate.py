@@ -854,6 +854,92 @@ class AppSmokeGateTests(unittest.TestCase):
                 signal.signal(number, signal.SIG_DFL if handler is None else handler)
 
 
+FINDER = "/System/Library/CoreServices/Finder.app/Contents/MacOS/Finder"
+
+
+def window_entry(name="2026-12-06-p26", bounds=(0.0, 588.0, 920.0, 492.0), owner=FINDER, owner_name="Finder",
+                 layer=0, alpha=1.0):
+    """One window as window_list reads it from CGWindowListCopyWindowInfo."""
+    return {"ownerPath": owner, "ownerName": owner_name, "layer": layer, "name": name, "bounds": bounds,
+            "alpha": alpha}
+
+
+class FinderWindowPreflightTests(unittest.TestCase):
+    """Action 136 (issue-37-history). The real-app smoke of the Stable 2026.11.27 package went red 15 of 17 in
+    dragFromFinder, with Finder windows over its drop target. `package stable` names every open Finder window before
+    its build and stops, so the owner closes them before a 45-minute smoke instead of after it. The listing is mocked,
+    so no test reads or touches a real window."""
+
+    def active_session(self):
+        return {"active": True, "accountHome": "/Users/owner"}
+
+    def preflight(self, windows, running=""):
+        import app_smoke_gate
+        listing = lambda argv: (0, running) if argv == ["lsappinfo", "list"] else (1, "unexpected")
+        with patch.object(app_smoke_gate, "graphical_session", return_value=self.active_session()), \
+                patch.object(app_smoke_gate, "window_list", return_value=windows) as listed:
+            app_smoke_gate.package_preflight(runner=listing)
+        return listed
+
+    def test_package_preflight_names_each_open_finder_window_with_its_frame_and_stops(self):
+        windows = [window_entry(), window_entry(name="lungfish-xcui-zip-1", bounds=(100.5, 40.0, 800.0, 600.0))]
+        with self.assertRaises(EvidenceError) as raised:
+            self.preflight(windows)
+        words = str(raised.exception)
+        self.assertIn('2 Finder windows are open: "2026-12-06-p26" at (0, 588), 920 by 492 points and '
+                      '"lungfish-xcui-zip-1" at (100.5, 40), 800 by 600 points.', words)
+        self.assertIn("takes the drop", words)
+        self.assertIn("Close each of them", words)
+        self.assertIn("never closes or moves one", words)
+
+    def test_one_window_without_a_readable_title_is_named_by_its_frame(self):
+        with self.assertRaises(EvidenceError) as raised:
+            self.preflight([window_entry(name=None)])
+        self.assertIn("1 Finder window is open: an untitled window (macOS shows window titles only to a process with "
+                      "Screen Recording access) at (0, 588), 920 by 492 points.", str(raised.exception))
+        self.assertIn("Close it", str(raised.exception))
+
+    def test_package_preflight_passes_with_no_finder_window(self):
+        others = [window_entry(owner="/Applications/Safari.app/Contents/MacOS/Safari", owner_name="Safari")]
+        self.assertEqual(self.preflight(others).call_count, 1)
+
+    def test_a_running_lungfish_is_named_before_the_finder_windows_are_read(self):
+        import app_smoke_gate
+        with self.assertRaisesRegex(EvidenceError, "Lungfish is running"), \
+                patch.object(app_smoke_gate, "window_list", side_effect=AssertionError("windows read")):
+            with patch.object(app_smoke_gate, "graphical_session", return_value=self.active_session()):
+                app_smoke_gate.package_preflight(
+                    runner=lambda argv: (0, 'bundleID="com.lungfish.browser"\n'))
+
+    def test_only_finder_windows_in_front_of_the_desktop_count(self):
+        import app_smoke_gate
+        kept = window_entry()
+        entries = [kept,
+                   window_entry(name="menu", layer=24),  # a Finder window above the normal level, never a folder
+                   window_entry(name="hidden", alpha=0.0),
+                   window_entry(name="empty", bounds=(0.0, 0.0, 0.0, 30.0)),
+                   window_entry(name="Safari page", owner="/Applications/Safari.app/Contents/MacOS/Safari",
+                                owner_name="Safari"),
+                   # proc_pidpath could not read the owner, so its name decides.
+                   window_entry(name="named owner", owner=None),
+                   window_entry(name="other named owner", owner=None, owner_name="NotFinder")]
+        self.assertEqual(app_smoke_gate.open_finder_windows(entries),
+                         [("2026-12-06-p26", (0.0, 588.0, 920.0, 492.0)),
+                          ("named owner", (0.0, 588.0, 920.0, 492.0))])
+
+    def test_the_window_list_reads_without_apple_events_and_returns_plain_entries(self):
+        import app_smoke_gate
+        entries = app_smoke_gate.window_list()
+        self.assertIsInstance(entries, list)
+        if sys.platform != "darwin":
+            self.assertEqual(entries, [])
+        for entry in entries:
+            self.assertEqual(sorted(entry), ["alpha", "bounds", "layer", "name", "ownerName", "ownerPath"])
+            self.assertEqual(len(entry["bounds"]), 4)
+        source = (ROOT / "scripts/release/app_smoke_gate.py").read_text()
+        self.assertNotIn("osascript", source, "an Apple Event to Finder can raise an Automation prompt that waits")
+
+
 class FakeGuard:
     """Stands in for the account preferences guard around the candidate's launches."""
     evidence = {"before": [], "after": []}

@@ -3012,15 +3012,28 @@ class StableSmokePreflightTests(GateOperationsMixin, unittest.TestCase):
                          run_tool={"side_effect": running})
         self.assertEqual(self.started, [])
 
+    def test_package_stable_refuses_an_open_finder_window_before_the_build(self):
+        # Action 136. The owner's walk folder window of 2026-12-08, read from a mocked listing.
+        window = {"ownerPath": "/System/Library/CoreServices/Finder.app/Contents/MacOS/Finder", "ownerName": "Finder",
+                  "layer": 0, "name": "2026-12-06-p26", "bounds": (0.0, 588.0, 920.0, 492.0), "alpha": 1.0}
+        with self.assertRaisesRegex(self.release.ReleaseError,
+                                    r'package stable stopped before the build.*1 Finder window is open: '
+                                    r'"2026-12-06-p26" at \(0, 588\), 920 by 492 points\..*Close it.*'
+                                    r'Fix that, then run package stable again\.'):
+            self.package("stable", True, graphical_session={"return_value": self.active_session()},
+                         run_tool={"side_effect": self.listing("")}, window_list={"return_value": [window]})
+        self.assertEqual(self.started, [])
+
     def test_package_stable_builds_when_the_session_is_ready(self):
         with self.assertRaises(self.BuildStarted):
             self.package("stable", True, graphical_session={"return_value": self.active_session()},
-                         run_tool={"side_effect": self.listing("")})
+                         run_tool={"side_effect": self.listing("")}, window_list={"return_value": []})
         self.assertEqual(self.started, ["stable"])
 
     def test_preview_and_a_false_flag_check_no_session(self):
         refused = {"graphical_session": {"side_effect": AssertionError("session checked")},
-                   "run_tool": {"side_effect": AssertionError("apps listed")}}
+                   "run_tool": {"side_effect": AssertionError("apps listed")},
+                   "window_list": {"side_effect": AssertionError("windows listed")}}
         for channel, required in (("preview", True), ("stable", False), ("preview", False)):
             self.started.clear()
             with self.subTest(channel=channel, required=required), self.assertRaises(self.BuildStarted):

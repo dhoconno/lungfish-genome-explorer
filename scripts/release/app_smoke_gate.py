@@ -867,17 +867,136 @@ def refuse_timeout(record, step):
 SESSION_WORDS = "real-app smoke requires the active logged-in graphical user with the screen unlocked"
 CAFFEINATE = "/usr/bin/caffeinate"
 
+# Action 136 (issue-37-history). The real-app smoke of the Stable 2026.11.27 package went red 15 of 17 in
+# dragFromFinder (ReleaseCandidateSmokeXCUITests), with Finder windows over its drop target. The windows are read from
+# CGWindowListCopyWindowInfo, which sends no Apple Event, so it raises no Automation prompt that an unattended package
+# would wait on, as `tell application "Finder"` from a process without that consent would. Without Screen Recording
+# access macOS leaves out each window's title, and the owner and frame still come.
+FINDER_EXECUTABLE = "/System/Library/CoreServices/Finder.app/Contents/MacOS/Finder"
+ON_SCREEN_ONLY, EXCLUDE_DESKTOP_ELEMENTS = 1 << 0, 1 << 4  # kCGWindowListOption* (CGWindow.h)
+UTF8, NUMBER_DOUBLE = 0x08000100, 13  # kCFStringEncodingUTF8, kCFNumberDoubleType
+
+
+def window_list():
+    """Each window on screen in this session, frontmost first, as a dict of its owner's executable path (None when
+    proc_pidpath cannot read it), owner name, layer, title (None when macOS hides it), alpha and bounds (x, y, width,
+    height) in points from the top left of the main display, the frame XCUI reports. Empty off macOS or without a
+    window server, and it never closes, moves or raises a window."""
+    if sys.platform != "darwin":
+        return []
+    import ctypes
+    pointer = ctypes.c_void_p
+    graphics = ctypes.CDLL("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
+    foundation = ctypes.CDLL("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
+    process = ctypes.CDLL("/usr/lib/libproc.dylib")
+    graphics.CGWindowListCopyWindowInfo.restype = pointer
+    graphics.CGWindowListCopyWindowInfo.argtypes = [ctypes.c_uint32, ctypes.c_uint32]
+    foundation.CFArrayGetCount.restype = ctypes.c_long
+    foundation.CFArrayGetCount.argtypes = [pointer]
+    foundation.CFArrayGetValueAtIndex.restype = pointer
+    foundation.CFArrayGetValueAtIndex.argtypes = [pointer, ctypes.c_long]
+    foundation.CFStringCreateWithCString.restype = pointer
+    foundation.CFStringCreateWithCString.argtypes = [pointer, ctypes.c_char_p, ctypes.c_uint32]
+    foundation.CFDictionaryGetValue.restype = pointer
+    foundation.CFDictionaryGetValue.argtypes = [pointer, pointer]
+    foundation.CFStringGetCString.restype = ctypes.c_bool
+    foundation.CFStringGetCString.argtypes = [pointer, ctypes.c_char_p, ctypes.c_long, ctypes.c_uint32]
+    foundation.CFNumberGetValue.restype = ctypes.c_bool
+    foundation.CFNumberGetValue.argtypes = [pointer, ctypes.c_long, pointer]
+    foundation.CFRelease.argtypes = [pointer]
+    process.proc_pidpath.restype = ctypes.c_int
+    process.proc_pidpath.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_uint32]
+
+    def value(dictionary, name):
+        key = foundation.CFStringCreateWithCString(None, name.encode(), UTF8)
+        try:
+            return foundation.CFDictionaryGetValue(dictionary, key) if dictionary else None
+        finally:
+            foundation.CFRelease(key)
+
+    def text(dictionary, name):
+        found, buffer = value(dictionary, name), ctypes.create_string_buffer(4096)
+        if found and foundation.CFStringGetCString(found, buffer, len(buffer), UTF8):
+            return buffer.value.decode("utf-8", "replace")
+        return None
+
+    def number(dictionary, name):
+        found, result = value(dictionary, name), ctypes.c_double()
+        if found and foundation.CFNumberGetValue(found, NUMBER_DOUBLE, ctypes.byref(result)):
+            return result.value
+        return None
+
+    def owner_path(pid):
+        buffer = ctypes.create_string_buffer(4096)  # PROC_PIDPATHINFO_MAXSIZE
+        if pid is None or process.proc_pidpath(int(pid), buffer, len(buffer)) <= 0:
+            return None
+        return buffer.value.decode("utf-8", "replace")
+
+    windows = graphics.CGWindowListCopyWindowInfo(ON_SCREEN_ONLY | EXCLUDE_DESKTOP_ELEMENTS, 0)
+    if not windows:
+        return []
+    try:
+        entries = []
+        for index in range(foundation.CFArrayGetCount(windows)):
+            window = foundation.CFArrayGetValueAtIndex(windows, index)
+            bounds = value(window, "kCGWindowBounds")
+            entries.append({"ownerPath": owner_path(number(window, "kCGWindowOwnerPID")),
+                            "ownerName": text(window, "kCGWindowOwnerName"), "layer": number(window, "kCGWindowLayer"),
+                            "name": text(window, "kCGWindowName"), "alpha": number(window, "kCGWindowAlpha"),
+                            "bounds": tuple(number(bounds, side) for side in ("X", "Y", "Width", "Height"))})
+        return entries
+    finally:
+        foundation.CFRelease(windows)
+
+
+def open_finder_windows(entries):
+    """(title, bounds) of each Finder window at the normal level, the level of folder, Get Info and copy windows, that
+    can be seen. Every one counts, not only one over the drop target, since that target is the sidebar of an LGE window
+    that does not exist until the runner launches the candidate, and dragFromFinder brings Finder forward and moves
+    only its own window. The owner's name decides only when proc_pidpath could not read its path."""
+    found = []
+    for entry in entries:
+        finder = (entry.get("ownerPath") == FINDER_EXECUTABLE
+                  or (entry.get("ownerPath") is None and entry.get("ownerName") == "Finder"))
+        bounds = entry.get("bounds") or ()
+        if (finder and entry.get("layer") == 0 and (entry.get("alpha") or 0) > 0 and len(bounds) == 4
+                and None not in bounds and bounds[2] > 0 and bounds[3] > 0):
+            found.append((entry.get("name") or None, tuple(bounds)))
+    return found
+
+
+def finder_window_words(windows):
+    def point(number):
+        return "%g" % number
+
+    def describe(title, bounds):
+        name = ('"%s"' % title if title else
+                "an untitled window (macOS shows window titles only to a process with Screen Recording access)")
+        x, y, width, height = bounds
+        return "%s at (%s, %s), %s by %s points" % (name, point(x), point(y), point(width), point(height))
+    one = len(windows) == 1
+    return ("%d Finder window%s open: %s. The real-app smoke drags a file from a Finder window of its own onto the LGE "
+            "window, and a Finder window in front of the LGE window takes the drop. Close %s, since this check names "
+            "Finder windows and never closes or moves one"
+            % (len(windows), " is" if one else "s are", " and ".join(describe(*w) for w in windows),
+               "it" if one else "each of them"))
+
 
 def package_preflight(runner=None):
     """RELSMOKE item E (ruling QA-RELEASE-SMOKE-GATE item 6). `release.py package stable` with gates.appSmokeRequired
     runs these two checks of `run` before the app build starts, so a locked screen or an open Lungfish refuses with the
     gate's own words instead of after the archive and the gates. `run_package` compiles the Linux executor first, so
-    the refusal comes after that compile. `run` checks both again."""
+    the refusal comes after that compile. `run` checks both again. Last it names every open Finder window and stops
+    (action 136). `run` does not repeat that check, since there a refusal ends the package after its build, while a
+    window clear of the LGE window lets the smoke pass."""
     with tempfile.TemporaryDirectory(prefix="lungfish-smoke-preflight-") as folder:
         session = graphical_session(Path(folder))
     if not session["active"]:
         raise EvidenceError(SESSION_WORDS)
     AccountPreferencesGuard(session["accountHome"], ACCOUNT_DOMAINS, runner=runner or run_tool).refuse_running(next_step="")
+    windows = open_finder_windows(window_list())
+    if windows:
+        raise EvidenceError(finder_window_words(windows))
 
 
 def hold_awake():
