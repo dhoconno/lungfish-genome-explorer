@@ -114,7 +114,7 @@ final class ReleaseCandidateSmokeXCUITests: XCTestCase {
         }
         try robot.launch()
         try robot.openWritableProject(project) { try ReleaseSmokeFixtures.addBundleBrowserContents(to: $0) }
-        ReleaseSmokeFixtures.dragFromFinder(archive, onto: robot.window(project).outlines["sidebar-outline"], robot: robot)
+        ReleaseSmokeFixtures.dragFromFinder(archive, onto: robot.window(project).outlines["sidebar-outline"], robot: robot, in: self)
         let landed = NSPredicate { _, _ in !ReleaseSmokeFixtures.paths(in: project, named: "DroppedGenome.lungfishref").isEmpty }
         guard XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: landed, object: nil)], timeout: 30) == .completed else {
             robot.failShowingScreen("The dropped bundle did not land in the project outside .tmp within 30 s")
@@ -138,7 +138,7 @@ final class ReleaseCandidateSmokeXCUITests: XCTestCase {
         try robot.launch()
         try robot.openWritableProject(project) { try ReleaseSmokeFixtures.addBundleBrowserContents(to: $0) }
         let before = ReleaseSmokeFixtures.listing(of: project)
-        ReleaseSmokeFixtures.dragFromFinder(archive, onto: robot.window(project).outlines["sidebar-outline"], robot: robot)
+        ReleaseSmokeFixtures.dragFromFinder(archive, onto: robot.window(project).outlines["sidebar-outline"], robot: robot, in: self)
         // An alert's words are its static texts' values, so the label and the value are both read.
         let named = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", archive.lastPathComponent, archive.lastPathComponent)
         let words = robot.app.staticTexts.matching(named).firstMatch
@@ -1148,24 +1148,89 @@ enum ReleaseSmokeFixtures {
     /// closes that window. GUI run 1 dragged onto the element, and XCUI fell back to a point outside the sidebar
     /// ({1749, 722} for an outline at {{327, 162}, {242, 422}}) or refused it as not hittable, so the drop point is
     /// worked out here from the frames and the drag runs between coordinates.
-    static func dragFromFinder(_ file: URL, onto target: XCUIElement, robot: ReleaseAppSmokeRobot) {
+    ///
+    /// Row XCUI-FINDER-DRAG-LEAVES-WINDOWS. The window closed only after a drag, so each failed run left one, and a
+    /// Finder window low on the screen made the next one cascade over the target. The real-app smoke of the Stable
+    /// 2026.11.27 package went red 15 of 17 on it. The window is found by its title, the folder of `file`, which has a
+    /// fresh name in each run. It closes on every path, in a `defer` for a return and in a teardown block of
+    /// `testCase` for a failure that ends the test by an Objective-C exception, which skips the `defer`. It stays among
+    /// the covers, since it lies in front of the app and a drop on a point under it lands in Finder, so a window that
+    /// lies over the target is first moved beside it (`moveFinderWindow`).
+    static func dragFromFinder(_ file: URL, onto target: XCUIElement, robot: ReleaseAppSmokeRobot, in testCase: XCTestCase) {
         let finder = XCUIApplication(bundleIdentifier: "com.apple.finder")
+        let title = file.deletingLastPathComponent().lastPathComponent
+        testCase.addTeardownBlock { MainActor.assumeIsolated { ReleaseSmokeFixtures.closeFinderWindows(titled: title) } }
+        defer { closeFinderWindows(titled: title) }
         NSWorkspace.shared.activateFileViewerSelecting([file])
+        let window = finder.windows.matching(NSPredicate(format: "title == %@", title)).firstMatch
         let names = [file.lastPathComponent, file.deletingPathExtension().lastPathComponent]
-        let item = finder.windows.firstMatch.descendants(matching: .any).matching(NSPredicate(
+        let item = window.descendants(matching: .any).matching(NSPredicate(
             format: "label IN %@ OR value IN %@", names, names)).firstMatch
-        XCTAssertTrue(item.waitForExistence(timeout: 15), "Finder shows \(file.lastPathComponent)")
+        guard item.waitForExistence(timeout: 15) else {
+            let titles = finder.windows.allElementsBoundByIndex.map(\.title)
+            robot.failShowingScreen("No Finder window titled \(title) shows \(file.lastPathComponent), and the Finder windows are titled \(titles)")
+            return
+        }
         XCTAssertTrue(target.waitForExistence(timeout: 5))
+        moveFinderWindow(window, clearOf: target)
         let covers = finder.windows.allElementsBoundByIndex.map(\.frame)
         guard let offset = uncoveredOffset(in: target.frame, avoiding: covers) else {
-            robot.failShowingScreen("Finder windows \(covers) cover every point of the drop target \(target.frame)")
+            robot.failShowingScreen("Finder windows \(covers) cover every point of the drop target \(target.frame), and this drag's own window \(title) lies at \(window.frame)")
             return
         }
         item.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             .press(forDuration: 1.0, thenDragTo: target.coordinate(withNormalizedOffset: offset),
                    withVelocity: .default, thenHoldForDuration: 0.5)
-        let window = finder.windows.firstMatch
-        if window.exists { window.buttons[XCUIIdentifierCloseWindow].firstMatch.click() }
+    }
+
+    /// Closes each Finder window titled `title`, which a drag of `dragFromFinder` opened, and waits for it to go, so the
+    /// next window Finder opens does not cascade from it. A window that is gone already, or never opened, needs nothing.
+    static func closeFinderWindows(titled title: String) {
+        let windows = XCUIApplication(bundleIdentifier: "com.apple.finder").windows
+            .matching(NSPredicate(format: "title == %@", title))
+        for _ in 0..<5 {
+            let window = windows.firstMatch
+            guard window.exists else { return }
+            window.buttons[XCUIIdentifierCloseWindow].firstMatch.click()
+            _ = window.waitForNonExistence(timeout: 5)
+        }
+    }
+
+    /// Drags the Finder window `window` by its title bar to a place beside `target` when it lies over the target. It
+    /// tries the strip right of the zoom button, which a shown sidebar leaves empty, then the top middle of the toolbar,
+    /// and stops at the first that moves the window. A window it cannot move stays where it was, and the check of the
+    /// covers that follows names it.
+    static func moveFinderWindow(_ window: XCUIElement, clearOf target: XCUIElement) {
+        let frame = window.frame, goal = target.frame
+        guard frame.insetBy(dx: -4, dy: -4).intersects(goal),
+              let origin = clearOrigin(for: frame.size, beside: goal, within: ReleaseSmokeScreen.visibleFrames()) else { return }
+        var handles = [CGVector(dx: frame.width / 2, dy: 10)]
+        let zoom = window.buttons[XCUIIdentifierZoomWindow].firstMatch
+        if zoom.exists {
+            handles.insert(CGVector(dx: zoom.frame.maxX + 24 - frame.minX, dy: zoom.frame.midY - frame.minY), at: 0)
+        }
+        // The end point is measured from the target, which does not move, rather than from the window, which does.
+        let anchor = target.coordinate(withNormalizedOffset: .zero)
+        for handle in handles {
+            window.coordinate(withNormalizedOffset: .zero).withOffset(handle)
+                .press(forDuration: 0.1, thenDragTo: anchor.withOffset(CGVector(
+                    dx: origin.x + handle.dx - goal.minX, dy: origin.y + handle.dy - goal.minY)))
+            if window.frame.origin != frame.origin { return }
+        }
+    }
+
+    /// The top left corner for a window of `size` that keeps it 20 points clear of `target` inside one of `screens`,
+    /// right of the target first, then left of it, then below it, or nil when no place fits.
+    nonisolated static func clearOrigin(for size: CGSize, beside target: CGRect, within screens: [CGRect]) -> CGPoint? {
+        let gap: CGFloat = 20
+        for screen in screens {
+            let top = max(screen.minY, min(target.minY, screen.maxY - size.height))
+            let left = max(screen.minX, min(target.minX, screen.maxX - size.width))
+            let places = [CGPoint(x: target.maxX + gap, y: top), CGPoint(x: target.minX - gap - size.width, y: top),
+                          CGPoint(x: left, y: target.maxY + gap)]
+            if let place = places.first(where: { screen.contains(CGRect(origin: $0, size: size)) }) { return place }
+        }
+        return nil
     }
 
     /// The first normalized offset in `frame`, centre first, whose point lies outside every frame of `covers`.
