@@ -145,7 +145,7 @@ public enum AffectedResults {
 
     /// The table as written, with the rows of the S1 fixes of 5.6 in ``loosePairAndImportRows``, those of the S1 sweep before
     /// Preview 2026.11.17 in ``s1SweepRows`` and those from 2026-11-28 on in ``sweep20261128Rows``, which ``rows`` shows in this
-    /// order after the control rows it puts first. Each release's build, to 2026.11.25 (18076), is in ``publishedReleases``.
+    /// order after the control rows it puts first. Each release's build, to 2026.11.27 (18228), is in ``publishedReleases``.
     static let writtenRows: [AffectedResultRow] = [
         AffectedResultRow(
             backlogID: "BUILDDB-BAM-FIT", kinds: [.taxTriage], firstBuild: 2979, lastBuild: 12859,
@@ -562,6 +562,7 @@ public enum AffectedResults {
         .init("2026.11.15", 14072), .init("2026.11.16", 14223), .init("2026.11.17", 14707), .init("2026.11.18", 14772),
         .init("2026.11.19", 15171), .init("2026.11.20", 15188), .init("2026.11.21", 15190), .init("2026.11.22", 15276),
         .init("2026.11.23", 15288), .init("2026.11.24", 17377), .init("2026.11.25", 18076),
+        .init("2026.11.26", 18222), .init("2026.11.27", 18228),
     ]
 }
 

@@ -49,7 +49,7 @@ final class AffectedResultsCLIMetadataImportGuardTests: XCTestCase {
             XCTAssertEqual(ids(older, kind).filter { ([Row.id] + Row.olderReplacedIDs).contains($0) },
                            ["RECORDS-AFFECTED-OTHER-RESULT-TYPES"], "\(kind)")
         }
-        for version in ["Lungfish 2026.11.26 (17400)", "Lungfish 2026.11.23 (dev)"] {
+        for version in ["Lungfish 2026.11.28 (17400)", "Lungfish 2026.11.23 (dev)"] {
             for kind in Row.resultKinds {
                 let shown = ids(Row.cliRecord(version), kind)
                 for id in [Row.id] + Row.olderReplacedIDs {

@@ -35,10 +35,12 @@ final class AffectedResultsPreview20261125Tests: XCTestCase {
 
     func testTheReleaseIsPublishedAtBuild18076AndNamesTheBuildsBeforeIt() {
         XCTAssertTrue(AffectedResults.publishedReleases.contains(.init("2026.11.25", 18076)), "git rev-list --count v2026.11.25")
-        XCTAssertEqual(AffectedResults.publishedReleases.last?.version, "2026.11.25", "the newest release")
+        XCTAssertEqual(AffectedResults.publishedReleases.last?.version, "2026.11.27", "the newest release")
         XCTAssertEqual(AffectedResults.builds(ofVersion: "2026.11.24"), 15289...17377, "Preview 2026.11.24 is unchanged")
         XCTAssertEqual(AffectedResults.builds(ofVersion: "2026.11.25"), 17378...18076, "Preview 2026.11.25")
-        XCTAssertNil(AffectedResults.builds(ofVersion: "2026.11.26"), "newer than every published release")
+        XCTAssertEqual(AffectedResults.builds(ofVersion: "2026.11.26"), 18077...18222, "Preview 2026.11.26")
+        XCTAssertEqual(AffectedResults.builds(ofVersion: "2026.11.27"), 18223...18228, "Stable 2026.11.27")
+        XCTAssertNil(AffectedResults.builds(ofVersion: "2026.11.28"), "newer than every published release")
     }
 
     /// The release's own build holds the fix of both rows of the export (Variants and Annotations), which show nothing on a

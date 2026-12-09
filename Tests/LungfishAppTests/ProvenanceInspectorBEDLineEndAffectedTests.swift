@@ -100,7 +100,7 @@ final class ProvenanceInspectorBEDLineEndAffectedTests: XCTestCase {
         XCTAssertNil(kind(.referenceBundle, gff3, bedAttach()), "a GFF3 track")
         let crlf = try bundle("crlf", source: "/data/sites.bed", strand: "+' || char(13) || char(10) || 'chr1")
         XCTAssertNil(kind(.referenceBundle, crlf, nil), "no record")
-        XCTAssertEqual(shown(crlf, bedAttach(app: "Lungfish 2026.11.26 (17400)")), [], "a build with the fix")
+        XCTAssertEqual(shown(crlf, bedAttach(app: "Lungfish 2026.11.28 (17400)")), [], "a build with the fix")
         XCTAssertEqual(shown(crlf, bedAttach(app: "Lungfish 2026.11.23 (dev)")), [], "a build with no number")
         for type: SidebarItemType? in [.genotypeResultBundle, .fastqBundle, .folder, nil, .sequence, .registeredBundle] {
             XCTAssertNotEqual(kind(type, crlf, bedAttach())?.rawValue, "annotationBEDTrackOneLine", "\(String(describing: type))")
@@ -142,7 +142,7 @@ final class ProvenanceInspectorBEDLineEndAffectedTests: XCTestCase {
     func testAFixedBuildOrTheCommandLinesImportShowsNoMetadataRow() {
         let plain = root.appendingPathComponent("plain.lungfishref", isDirectory: true)
         var joined = record("lungfish fetch genbank", app: "Lungfish 2026.11.14 (13927)", input: "/data/record.gb")
-        joined.steps = [metadataImport(app: "Lungfish 2026.11.26 (17400)")]
+        joined.steps = [metadataImport(app: "Lungfish 2026.11.28 (17400)")]
         XCTAssertNil(kind(.referenceBundle, plain, joined), "a step joined by a build with the fix")
         joined.steps = [metadataImport(app: "Lungfish 2026.11.23 (15288)", cli: true)]
         XCTAssertNil(kind(.referenceBundle, plain, joined), "the command line's import")
@@ -210,7 +210,7 @@ final class ProvenanceInspectorBEDLineEndAffectedTests: XCTestCase {
         let eight = try variantBundle("eight", stored: 8, rows: 8)
         XCTAssertNil(kind(.referenceBundle, eight, cliDelete()), "counts agree")
         let nine = try variantBundle("nine", stored: 9, rows: 8)
-        XCTAssertEqual(shown(nine, cliDelete(app: "Lungfish 2026.11.26 (17400)")), [], "a build with the fix")
+        XCTAssertEqual(shown(nine, cliDelete(app: "Lungfish 2026.11.28 (17400)")), [], "a build with the fix")
         XCTAssertNil(kind(.referenceBundle, nine, nil), "no record")
         XCTAssertNotEqual(kind(.fastqBundle, nine, cliDelete())?.rawValue, "variantDeletionStaleCount", "not a reference bundle")
     }
