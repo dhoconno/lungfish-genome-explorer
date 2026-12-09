@@ -215,6 +215,75 @@ class FindFullEvidenceTests(FullEvidenceTestCase):
         self.assertEqual(record["base"]["resultPath"], str(base2))
 
 
+class RerunBaseTests(FullEvidenceTestCase):
+    """Efficiency-monitor action 135 of the issue 37 history. On 2026-12-08 a two-bundle rerun of a full tier with a
+    timed-out bundle passed after 70 minutes and covered nothing, since find_full_evidence reads no rerun of a run that
+    full_result_status gives no status or a red with no named bundle. --rerun-of now refuses such a base at the start."""
+    WORDS = "so run the whole full tier again"
+
+    def refusal(self, path):
+        return gate.rerun_base_refusal(json.loads(Path(path).read_text()), canonical_selection("full"))
+
+    def edited(self, name, edit, **options):
+        path = self.full(self.a, name, **options)
+        result = json.loads(path.read_text())
+        edit(result)
+        write_json(path, result)
+        return path
+
+    def test_a_red_or_green_base_is_answerable_and_binds_the_rerun(self):
+        for name, options in (("red", {"red": [APP]}), ("green", {})):
+            with self.subTest(base=name):
+                path = self.full(self.a, "full-" + name, **options)
+                self.assertIsNone(self.refusal(path))
+                self.assertEqual(gate.rerun_of_record(path), {
+                    "commit": self.a, "resultPath": str(path.resolve()),
+                    "resultSha256": hashlib.sha256(path.read_bytes()).hexdigest()})
+
+    def test_a_base_with_a_timed_out_bundle_is_refused_with_words_to_run_the_whole_tier_again(self):
+        base = self.full(self.a, "full-a", red=[APP], unfinished=True)
+        with self.assertRaises(gate.EvidenceError) as refused:
+            gate.rerun_of_record(base)
+        words = str(refused.exception)
+        self.assertIn(f"because {APP} ran out of its bound", words)
+        self.assertTrue(words.endswith(self.WORDS + "."), words)
+        self.assertEqual(self.refusal(base), words)
+
+    def test_every_base_that_find_full_evidence_reads_as_no_run_or_a_red_with_no_bundle_is_refused(self):
+        def unrun(result):
+            result["bundleBound"]["unrun"] = ["swift-testing"]
+
+        def watchdog(result):
+            result["identityCommand"]["intervention"] = "timeout"
+
+        def moved(result):
+            result["errors"] = ["source changed during gate"]
+
+        def dirty(result):
+            result["source"]["clean"] = False
+
+        def selection(result):
+            result["options"]["loadFlakes"] = ["LungfishAppTests.FixtureTests/testA"]
+
+        def leak(result):
+            result["errors"] = ["preferences leak: fixture.plist"]
+
+        cases = {"the run's budget ran out before swift-testing ran": unrun,
+                 "a command of the run needed the watchdog": watchdog,
+                 "the checkout changed during the run": moved,
+                 "it ran on a checkout with uncommitted changes": dirty,
+                 "its selection differs from the full tier of this checkout": selection,
+                 "it failed outside its bundles (preferences leak: fixture.plist)": leak}
+        for index, (reason, edit) in enumerate(cases.items()):
+            with self.subTest(reason=reason):
+                base = self.edited(f"full-{index}", edit, red=[APP])
+                words = self.refusal(base)
+                self.assertIn("because " + reason, words or "")
+                self.assertTrue(words.endswith(self.WORDS + "."), words)
+                with self.assertRaisesRegex(gate.EvidenceError, self.WORDS):
+                    gate.rerun_of_record(base)
+
+
 class Reached(Exception):
     """Raised by a stand-in for _ensure_unit_evidence, the step of run_local_gates after the full-tier check."""
 

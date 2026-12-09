@@ -29,6 +29,7 @@ from unittest import mock
 from scripts.release.swiftpm_build import build_options
 from scripts.tests.gate_fixtures import (SPLIT_CLASSES, make_class_split_result, make_gate_fixture,
                                          make_unit_gate_pointer)
+from scripts.tests.test_full_evidence import make_full_result
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE_SDK_PATH = "/Applications/Xcode Fixture.app/SDKs/MacOSX27.0.sdk"
@@ -939,9 +940,8 @@ class FullTierBundleTests(unittest.TestCase):
 
     def test_a_rerun_runs_only_the_named_bundles_with_their_swift_tests_and_binds_the_run_it_answers(self):
         with tempfile.TemporaryDirectory(prefix="lungfish-rerun-of-") as temp:
-            red = Path(temp) / "gate.result.json"
-            red.write_text(json.dumps({"kind": "swift", "source": {"commit": "b" * 40, "clean": True},
-                                       "options": {"tier": "full", "bundles": None}, "bundleBound": {}}))
+            # A whole canonical run of this checkout's full tier, red in one bundle, which a rerun can answer.
+            red = make_full_result(Path(temp), "b" * 40, "red", red=["LungfishCLITests"])
             calls, status, evidence = run_gate_in_process("bundles", "full", "", full_tier_bundle=TWO_BUNDLES,
                                                           bundles=["LungfishCLITests"], rerun_of=str(red))
             self.assertEqual(status, 0, evidence["errors"])
@@ -1215,6 +1215,41 @@ class FullTierScriptTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 64, result.stdout + result.stderr)
                 self.assertIn(words, result.stderr)
                 self.assertIsNone(evidence)
+
+    def test_a_rerun_of_a_run_with_a_timed_out_bundle_is_refused_before_it_runs(self):
+        # Efficiency-monitor action 135: such a rerun passed on 2026-12-08 after 70 minutes and covered nothing. The
+        # words reach the shell under --quiet too, since the gate checks the base before it runs a test.
+        with tempfile.TemporaryDirectory(prefix="lungfish-rerun-of-") as temp:
+            base = Path(temp) / "gate.result.json"
+            base.write_text(json.dumps({
+                "kind": "swift", "source": {"commit": "b" * 40, "clean": True},
+                "options": {"tier": "full", "bundles": None},
+                "bundleBound": {"plan": [], "timedOut": ["LungfishAppTests"], "unrun": []}}))
+            with mock.patch.dict(os.environ):
+                os.environ.pop("LUNGFISH_STORAGE_ROOT", None)
+                result, evidence = self.run_gate("bundles", "--tier", "full", "--quiet", "--bundles", "LungfishAppTests",
+                                                 "--rerun-of", str(base), full_tier_bundles=TWO_BUNDLES)
+        self.assertEqual(result.returncode, 64, result.stdout + result.stderr)
+        self.assertIn("because LungfishAppTests ran out of its bound", result.stderr)
+        self.assertIn("so run the whole full tier again", result.stderr)
+        self.assertNotIn("GATE", result.stdout)
+        self.assertIsNone(evidence)
+
+    def test_a_rerun_of_a_red_run_that_finished_every_bundle_runs_and_binds_it(self):
+        with tempfile.TemporaryDirectory(prefix="lungfish-rerun-of-") as temp:
+            base = make_full_result(Path(temp), "b" * 40, "red", red=["LungfishAppTests"])
+            # The project gate's FULL_TIER_BUNDLES is TWO_BUNDLES, so its canonical selection holds that order.
+            red = json.loads(base.read_text())
+            red["options"]["bundleOrder"] = TWO_BUNDLES
+            base.write_text(json.dumps(red))
+            with mock.patch.dict(os.environ):
+                os.environ.pop("LUNGFISH_STORAGE_ROOT", None)
+                result, evidence = self.run_gate("bundles", "--tier", "full", "--quiet", "--bundles", "LungfishAppTests",
+                                                 "--rerun-of", str(base), full_tier_bundles=TWO_BUNDLES)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("GATE PASS", result.stdout)
+            self.assertEqual(evidence["options"]["rerunOf"]["resultSha256"], hashlib.sha256(base.read_bytes()).hexdigest())
+            self.assertEqual({a["bundle"] for a in evidence["attempts"]}, {"LungfishAppTests"}, "only the named bundle runs")
 
     def test_a_quiet_full_tier_runs_each_bundle_of_its_list_and_passes(self):
         with mock.patch.dict(os.environ):

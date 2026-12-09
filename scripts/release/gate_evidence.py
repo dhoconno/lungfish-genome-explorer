@@ -1786,6 +1786,40 @@ def full_result_status(result, expected):
     return "red", (red if red and not result.get("errors") else None)
 
 
+def rerun_base_refusal(result, expected):
+    """Why no run of named bundles can answer the whole full-tier run `result`, or None when one can (efficiency-monitor
+    action 135 of the issue 37 history). find_full_evidence reads the reruns of a base only when full_result_status
+    gives it a status and, for a red, the bundles that failed, so a rerun of any other base passes and covers nothing.
+    The decision is full_result_status alone, and the checks below only pick the words."""
+    status = full_result_status(result, expected)
+    if status is not None and status[1] is not None:
+        return None
+    bound = result.get("bundleBound") if isinstance(result.get("bundleBound"), dict) else {}
+    source = result.get("source") if isinstance(result.get("source"), dict) else {}
+    options = result.get("options") if isinstance(result.get("options"), dict) else {}
+    errors = [str(error) for error in result.get("errors", [])] if isinstance(result.get("errors"), list) else []
+    commands = [result.get("identityCommand"), result.get("sdkCommand"), result.get("binPathCommand"),
+                *result.get("discovery", []), *result.get("attempts", [])]
+    timed_out, unrun = bound.get("timedOut") or [], bound.get("unrun") or []
+    if timed_out:
+        reason = f"{', '.join(map(str, timed_out))} ran out of {'its' if len(timed_out) == 1 else 'their'} bound"
+    elif unrun:
+        reason = f"the run's budget ran out before {', '.join(map(str, unrun))} ran"
+    elif any(isinstance(command, dict) and command.get("intervention") is not None for command in commands):
+        reason = "a command of the run needed the watchdog"
+    elif any("source changed" in error for error in errors):
+        reason = "the checkout changed during the run"
+    elif source.get("clean") is not True:
+        reason = "it ran on a checkout with uncommitted changes"
+    elif any(options.get(key) != value for key, value in expected.items() if key not in ("bundles", "rerunOf")):
+        reason = "its selection differs from the full tier of this checkout"
+    elif status is not None:
+        reason = "it failed outside its bundles" + (f" ({errors[0]})" if errors else "")
+    else:
+        reason = "it is no canonical full-tier run with one attempt for each bundle of its plan"
+    return f"--rerun-of names a run that no rerun can answer, because {reason}, so run the whole full tier again."
+
+
 def package_test_folders(root):
     """The test folder of each SwiftPM test target, `Tests/<bundle>/` unless Package.swift names another path."""
     from release_contract import swiftpm_targets
@@ -2138,7 +2172,8 @@ def run_full_evidence(args):
 
 
 def rerun_of_record(path):
-    """The rerunOf record of a run of named bundles, which binds it to the whole full-tier run it answers."""
+    """The rerunOf record of a run of named bundles, which binds it to the whole full-tier run it answers. A base that
+    no rerun can answer (rerun_base_refusal) is refused here, before anything runs."""
     path = Path(path).resolve()
     result = read_json(path)
     options = result.get("options", {})
@@ -2147,7 +2182,24 @@ def rerun_of_record(path):
             or options.get("bundles") is not None or "bundleBound" not in result
             or not re.fullmatch(r"[0-9a-f]{40}", commit)):
         raise EvidenceError("--rerun-of must name the gate.result.json of a whole full-tier run on a clean commit")
+    try:
+        refusal = rerun_base_refusal(result, canonical_tier_options("full", False))
+    except (AttributeError, KeyError, TypeError) as error:
+        raise EvidenceError("--rerun-of must name the gate.result.json of a whole full-tier run on a clean commit") from error
+    if refusal:
+        raise EvidenceError(refusal)
     return {"commit": commit, "resultPath": str(path), "resultSha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+
+
+def run_rerun_base(args):
+    """The rerun-base command, which full-suite-gate.sh runs on its --rerun-of file before a test runs, so the
+    refusal reaches the shell under --quiet too. Exit 0 when a rerun can answer the run, 64 with the words when not."""
+    try:
+        rerun_of_record(args.result)
+    except EvidenceError as error:
+        print(str(error), file=sys.stderr)
+        return 64
+    return 0
 
 
 def result_files(result):
@@ -2445,8 +2497,15 @@ def main():
     full.add_argument("--root", required=True)
     full.add_argument("--commit", action="append", required=True)
     full.add_argument("--logs", help="One gate log folder to search instead of every worktree's .build/gate-logs.")
+    base = sub.add_parser(
+        "rerun-base",
+        help="Exit 0 when a run of named bundles can answer the whole full-tier run in RESULT, and 64 with the reason "
+             "when it cannot, as a run with a timed-out or unrun bundle, a watchdog or a changed checkout.")
+    base.add_argument("result", metavar="RESULT")
     args = parser.parse_args()
     try:
+        if args.command == "rerun-base":
+            return run_rerun_base(args)
         if args.command == "unit-evidence":
             return run_unit_evidence(args)
         if args.command == "full-evidence":

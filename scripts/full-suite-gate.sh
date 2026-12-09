@@ -348,6 +348,12 @@ if [ -n "$RERUN_OF" ] && [ -z "$BUNDLES" ]; then
     echo "--rerun-of needs --bundles, the bundles that answer the run it names" >&2
     exit 64
 fi
+# A base that no rerun can answer, as a run with a timed-out or unrun bundle, a watchdog or a changed checkout, is
+# refused here before a test runs, since find_full_evidence counts no rerun of it (rerun_base_refusal). On 2026-12-08
+# such a rerun passed after 70 minutes and covered nothing.
+if [ -n "$RERUN_OF" ]; then
+    "${LUNGFISH_RELEASE_PYTHON:-python3}" "$SCRIPT_DIR/release/gate_evidence.py" rerun-base "$RERUN_OF" || exit 64
+fi
 
 EFFECTIVE_TIER="${TIER:-full}"
 if [ -z "$TIER" ] && [ -n "$FILTER" ]; then EFFECTIVE_TIER=custom; fi
