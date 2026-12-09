@@ -895,13 +895,29 @@ class FinderWindowPreflightTests(unittest.TestCase):
     def test_one_window_without_a_readable_title_is_named_by_its_frame(self):
         with self.assertRaises(EvidenceError) as raised:
             self.preflight([window_entry(name=None)])
-        self.assertIn("1 Finder window is open: an untitled window (macOS shows window titles only to a process with "
-                      "Screen Recording access) at (0, 588), 920 by 492 points.", str(raised.exception))
+        self.assertIn("1 Finder window is open: a window whose title macOS hides (it shows window titles only to a "
+                      "process with Screen Recording access) at (0, 588), 920 by 492 points.", str(raised.exception))
         self.assertIn("Close it", str(raised.exception))
 
     def test_package_preflight_passes_with_no_finder_window(self):
         others = [window_entry(owner="/Applications/Safari.app/Contents/MacOS/Safari", owner_name="Safari")]
         self.assertEqual(self.preflight(others).call_count, 1)
+
+    def test_a_hidden_finder_stops_the_package_since_its_windows_come_forward(self):
+        import app_smoke_gate
+
+        def listing(argv, hidden="true"):
+            if argv == ["lsappinfo", "list"]:
+                return 0, ""
+            if argv == ["lsappinfo", "info", "-only", "Hidden", "-app", "com.apple.finder"]:
+                return 0, '"Hidden"=%s\n' % hidden
+            return 1, "unexpected"
+        with patch.object(app_smoke_gate, "graphical_session", return_value=self.active_session()), \
+                patch.object(app_smoke_gate, "window_list", return_value=[]):
+            with self.assertRaisesRegex(EvidenceError, "Finder is hidden, so this check cannot see its windows.*"
+                                                       "never shows, closes or moves one"):
+                app_smoke_gate.package_preflight(runner=listing)
+            app_smoke_gate.package_preflight(runner=lambda argv: listing(argv, hidden="false"))
 
     def test_a_running_lungfish_is_named_before_the_finder_windows_are_read(self):
         import app_smoke_gate
@@ -920,6 +936,7 @@ class FinderWindowPreflightTests(unittest.TestCase):
                    window_entry(name="empty", bounds=(0.0, 0.0, 0.0, 30.0)),
                    window_entry(name="Safari page", owner="/Applications/Safari.app/Contents/MacOS/Safari",
                                 owner_name="Safari"),
+                   window_entry(name="impostor", owner="/Applications/Other.app/Contents/MacOS/Finder"),
                    # proc_pidpath could not read the owner, so its name decides.
                    window_entry(name="named owner", owner=None),
                    window_entry(name="other named owner", owner=None, owner_name="NotFinder")]
@@ -937,7 +954,9 @@ class FinderWindowPreflightTests(unittest.TestCase):
             self.assertEqual(sorted(entry), ["alpha", "bounds", "layer", "name", "ownerName", "ownerPath"])
             self.assertEqual(len(entry["bounds"]), 4)
         source = (ROOT / "scripts/release/app_smoke_gate.py").read_text()
-        self.assertNotIn("osascript", source, "an Apple Event to Finder can raise an Automation prompt that waits")
+        reader = source.split("def window_list", 1)[1].split("def open_finder_windows", 1)[0]
+        for apple_event in ("osascript", "tell application", "NSAppleScript"):
+            self.assertNotIn(apple_event, reader, "an Apple Event to Finder can raise an Automation prompt that waits")
 
 
 class FakeGuard:

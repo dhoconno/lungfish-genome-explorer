@@ -212,11 +212,12 @@ identities, the logs and the xcresult hashes. Since Phase 3.3 `package stable` r
 gate near the end of the build, so a Stable package must run as the console user in an
 unlocked session with no Lungfish running. Its preflight checks both before the app
 build starts and refuses with the gate's own words, and the Stable receipt does not
-bind without the gate's retained evidence. The preflight then names every open Finder
-window by its title and frame and stops, since the smoke drags a file from Finder onto
-the LGE window and a Finder window in front of it takes the drop. It reads the windows
-from CoreGraphics rather than by Apple Events, so it raises no Automation prompt, and
-it never closes or moves a window. A Preview package neither runs the gate nor
+bind without the gate's retained evidence. The preflight then names every Finder window
+on screen by its frame, and its title when macOS shows it, and stops, since the smoke
+drags a file from Finder onto the LGE window and a Finder window in front of it takes
+the drop. It reads the windows from CoreGraphics rather than by Apple Events, so it
+raises no Automation prompt, and it never closes or moves a window. It also stops when
+Finder is hidden, since the smoke shows Finder with all its windows. A Preview package neither runs the gate nor
 binds its evidence. A missing, skipped or incomplete result blocks a Stable package.
 
 ## Test profiles and build reuse

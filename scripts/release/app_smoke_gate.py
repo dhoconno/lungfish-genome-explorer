@@ -875,6 +875,10 @@ CAFFEINATE = "/usr/bin/caffeinate"
 FINDER_EXECUTABLE = "/System/Library/CoreServices/Finder.app/Contents/MacOS/Finder"
 ON_SCREEN_ONLY, EXCLUDE_DESKTOP_ELEMENTS = 1 << 0, 1 << 4  # kCGWindowListOption* (CGWindow.h)
 UTF8, NUMBER_DOUBLE = 0x08000100, 13  # kCFStringEncodingUTF8, kCFNumberDoubleType
+FINDER_HIDDEN_QUERY = ["lsappinfo", "info", "-only", "Hidden", "-app", "com.apple.finder"]
+FINDER_HIDDEN_WORDS = ("Finder is hidden, so this check cannot see its windows, and the real-app smoke shows Finder with "
+                       "every window it has in front of the LGE window when it reveals its file. Click Finder in the Dock "
+                       "and close each Finder window, since this check never shows, closes or moves one")
 
 
 def window_list():
@@ -971,7 +975,8 @@ def finder_window_words(windows):
 
     def describe(title, bounds):
         name = ('"%s"' % title if title else
-                "an untitled window (macOS shows window titles only to a process with Screen Recording access)")
+                "a window whose title macOS hides (it shows window titles only to a process with Screen Recording "
+                "access)")
         x, y, width, height = bounds
         return "%s at (%s, %s), %s by %s points" % (name, point(x), point(y), point(width), point(height))
     one = len(windows) == 1
@@ -987,8 +992,9 @@ def package_preflight(runner=None):
     runs these two checks of `run` before the app build starts, so a locked screen or an open Lungfish refuses with the
     gate's own words instead of after the archive and the gates. `run_package` compiles the Linux executor first, so
     the refusal comes after that compile. `run` checks both again. Last it names every open Finder window and stops
-    (action 136). `run` does not repeat that check, since there a refusal ends the package after its build, while a
-    window clear of the LGE window lets the smoke pass."""
+    (action 136), and stops too when Finder is hidden, since the smoke shows it with all its windows. `run` does not
+    repeat these, since there a refusal ends the package after its build, while a window clear of the LGE window lets
+    the smoke pass."""
     with tempfile.TemporaryDirectory(prefix="lungfish-smoke-preflight-") as folder:
         session = graphical_session(Path(folder))
     if not session["active"]:
@@ -997,6 +1003,11 @@ def package_preflight(runner=None):
     windows = open_finder_windows(window_list())
     if windows:
         raise EvidenceError(finder_window_words(windows))
+    # A hidden Finder's windows are off screen, so the listing leaves them out, yet the smoke's reveal brings them all
+    # forward. A failed query (no Finder running) skips this check.
+    status, hidden = (runner or run_tool)(FINDER_HIDDEN_QUERY)
+    if status == 0 and '"Hidden"=true' in hidden:
+        raise EvidenceError(FINDER_HIDDEN_WORDS)
 
 
 def hold_awake():
