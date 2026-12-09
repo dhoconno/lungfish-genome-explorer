@@ -86,8 +86,8 @@ final class CopyFromViewCapTests: XCTestCase {
         let recorder = Recorder()
 
         ViewerRefusalSeam.$presenter.withValue(recorder) { viewer.keyDown(with: commandKey("c", keyCode: 8)) }
-        // The sentinel going is not the copy landing: the head clears the pasteboard and then writes the bases, so a
-        // wait that ends when the sentinel is gone can read a pasteboard with no text. Wait for the whole copy.
+        // A wait that ended when the sentinel was gone once read a pasteboard with no text (unit tier 2026-12-08, cause not
+        // found). Wait for the whole copy, which a cleared or unwritten pasteboard cannot satisfy.
         await waitUntil(budget: .standard) { Self.holdsCopy(pasteboard, bases: Self.cap) || !recorder.reports.isEmpty }
 
         XCTAssertEqual(pasteboard.string(forType: .string)?.count, Self.cap, "the view at the cap is copied whole")
@@ -131,7 +131,7 @@ final class CopyFromViewCapTests: XCTestCase {
         viewer.keyDown(with: commandKey("a", keyCode: 0))
         XCTAssertEqual(viewer.selectionRange, 0..<1_200_000, "Command-A selects the whole sequence")
         ViewerRefusalSeam.$presenter.withValue(recorder) { viewer.keyDown(with: commandKey("c", keyCode: 8)) }
-        // The sentinel going is not the copy landing (see the cap case above). Wait for the whole sequence.
+        // Wait for the whole sequence, not for the sentinel to go (see the cap case above).
         await waitUntil(budget: .standard) { Self.holdsCopy(pasteboard, bases: 1_200_000) || !recorder.reports.isEmpty }
 
         XCTAssertTrue(
