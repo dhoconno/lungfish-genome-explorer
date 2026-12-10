@@ -279,7 +279,7 @@ fi
 
 echo "pre-push: checking the backlog caps and rules (use --no-verify to skip)..."
 if ! python3 "$REPO_ROOT/scripts/checks/backlog.py"; then
-    echo "pre-push: backlog check FAILED (BACKLOG.md over 80 KB or backlog-later.tsv over 450 KB, a row that begins with Done, Fixed, Closed or Landed, a malformed or repeated row, a row in the wrong file, or a later row two phases old with keep empty; see docs/contracts/SCOPE-AND-DELIVERY.md, One backlog) - push aborted. Use --no-verify to bypass." >&2
+    echo "pre-push: backlog check FAILED (BACKLOG.md over 80 KB or backlog-later.tsv over 450 KB, a row that begins with Done, Fixed, Closed or Landed, a malformed or repeated row, a row in the wrong file, a later row two phases old with keep empty, or a row filed from 2026-11-27 on whose effect lacks Summary:, Fix or leave: and Detail: in that order; see docs/contracts/SCOPE-AND-DELIVERY.md, One backlog) - push aborted. Use --no-verify to bypass." >&2
     exit 1
 fi
 

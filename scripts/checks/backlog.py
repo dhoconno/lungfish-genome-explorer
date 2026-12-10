@@ -6,7 +6,9 @@ every open S1, S2 and probe row, then the section of the phase now and the secti
 the next phase. A probe row is one whose rating waits on a measurement. The file
 docs/plans/backlog-later.tsv holds every other open row, one row a line, with the tab
 separated columns id, severity, field, effect, source, phase_filed and keep. The line
-`Phase now: N` in the header of BACKLOG.md names the phase now. The rules are in
+`Phase now: N` in the header of BACKLOG.md names the phase now. A row whose id is not in
+docs/plans/backlog-older-ids.txt writes its effect in three parts, `Summary:`, `Fix or
+leave:` and `Detail:`, in that order, with `<br><br>` before the second and the third (O182). The rules are in
 docs/contracts/SCOPE-AND-DELIVERY.md, row One backlog.
 
 Usage:
@@ -31,6 +33,9 @@ from typing import NamedTuple
 DEFAULT_ROOT = Path(__file__).resolve().parents[2]
 BACKLOG = "docs/plans/BACKLOG.md"
 LATER = "docs/plans/backlog-later.tsv"
+OLDER = "docs/plans/backlog-older-ids.txt"
+PARTS = ("Summary:", "Fix or leave:", "Detail:")
+BREAK = "<br><br>"
 BACKLOG_CAP = 80 * 1024
 LATER_CAP = 450 * 1024
 RESULTS = "Results and data"
@@ -77,8 +82,36 @@ def kind(severity: str) -> str:
 
 
 def is_done(effect: str) -> bool:
-    """True when an effect cell begins with Done, Fixed, Closed or Landed."""
-    return DONE.match(effect.lstrip()) is not None
+    """True when an effect cell, or the Summary: part of a three-part one, begins with
+    Done, Fixed, Closed or Landed."""
+    text = effect.lstrip()
+    if text.startswith(PARTS[0]):
+        text = text[len(PARTS[0]):].lstrip()
+    return DONE.match(text) is not None
+
+
+def missing_parts(effect: str) -> str:
+    """Return '' when an effect holds the three parts in order, else what is wrong."""
+    if not effect.lstrip().startswith(PARTS[0]):
+        return f"does not begin with '{PARTS[0]}'"
+    at = 0
+    for number, part in enumerate(PARTS):
+        found = effect.find(part, at)
+        if found < 0:
+            return f"has no '{part}' after the part before it"
+        if number and not effect[:found].endswith(BREAK):
+            return f"has no '{BREAK}' right before '{part}'"
+        at = found + len(part)
+    return ""
+
+
+def load_older(root: Path):
+    """Return the ids filed before the three-part rule, or None when the list is missing."""
+    path = root / OLDER
+    if not path.is_file():
+        return None
+    lines = path.read_bytes().decode("utf-8").split("\n")
+    return {line.strip() for line in lines if line.strip() and not line.startswith("#")}
 
 
 def table_cells(line: str):
@@ -195,6 +228,18 @@ def check(root: Path):
                 f"{row.where}: {row.id}: filed in phase {row.phase_filed}, two or more phases "
                 f"before phase {now}, with keep empty (close it, or set keep to {', '.join(KEEP)})"
             )
+    older = load_older(root)
+    if older is None:
+        faults.append(f"{OLDER}: file not found")
+        older = set()
+    for row in rows + later:
+        if row.id not in older:
+            wrong = missing_parts(row.effect)
+            if wrong:
+                faults.append(
+                    f"{row.where}: {row.id}: a new row's effect {wrong} "
+                    f"(write {', '.join(repr(p) for p in PARTS)} in that order, O182)"
+                )
     seen: dict = {}
     for row in rows + later:
         if row.id in seen:
@@ -241,6 +286,10 @@ def cmd_close(root: Path, row_id: str, commit: str) -> int:
     lines = path.read_bytes().decode("utf-8").split("\n")
     del lines[row.line - 1]
     path.write_bytes("\n".join(lines).encode("utf-8"))
+    older = root / OLDER
+    if older.is_file():
+        kept = [line for line in older.read_bytes().decode("utf-8").split("\n") if line.strip() != row.id]
+        older.write_bytes("\n".join(kept).encode("utf-8"))
     print(f"Backlog: {row.id} closed by {commit}")
     return 0
 

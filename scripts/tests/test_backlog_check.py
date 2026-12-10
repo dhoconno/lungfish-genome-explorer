@@ -13,6 +13,10 @@ from pathlib import Path
 SCRIPT = Path(__file__).resolve().parents[1] / "checks" / "backlog.py"
 TABLE = "| Id | Effect on results or users | Severity | Field | Source |\n|---|---|---|---|---|\n"
 COLUMNS = "id\tseverity\tfield\teffect\tsource\tphase_filed\tkeep\n"
+OLDER = "# Rows filed before the three-part rule.\n" + "".join(
+    f"ROW-{letter}\n" for letter in "ABCDELMPQRSXYZ"
+)
+THREE_PARTS = "Summary: A count reads low.<br><br>Fix or leave: Fixing keeps the number right.<br><br>Detail: `File.swift:12`."
 
 
 def md(row_id, severity="S1", effect="A wrong number.", field="BIO", source="src"):
@@ -43,7 +47,9 @@ class BacklogCase(unittest.TestCase):
         self.plans = self.root / "docs" / "plans"
         self.plans.mkdir(parents=True)
 
-    def write(self, backlog=None, later=None):
+    def write(self, backlog=None, later=None, older=OLDER):
+        if older is not None:
+            (self.plans / "backlog-older-ids.txt").write_text(older, encoding="utf-8")
         (self.plans / "BACKLOG.md").write_text(backlog if backlog is not None else backlog_text(), encoding="utf-8")
         (self.plans / "backlog-later.tsv").write_text(later if later is not None else COLUMNS, encoding="utf-8")
 
@@ -53,8 +59,8 @@ class BacklogCase(unittest.TestCase):
             text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False,
         )
 
-    def faults(self, backlog=None, later=None):
-        self.write(backlog, later)
+    def faults(self, backlog=None, later=None, older=OLDER):
+        self.write(backlog, later, older)
         result = self.run_script()
         return result.returncode, result.stderr.strip().splitlines()
 
@@ -93,7 +99,7 @@ class CapAndCleanTests(BacklogCase):
     def test_missing_files_are_faults(self):
         result = self.run_script()
         self.assertEqual(result.returncode, 1)
-        self.assertEqual(result.stderr.count("file not found"), 2)
+        self.assertEqual(result.stderr.count("file not found"), 3)
 
 
 class RowFaultTests(BacklogCase):
@@ -202,6 +208,46 @@ class ListTests(BacklogCase):
         self.assertEqual(listed("--phase", "9"), [])
 
 
+class ThreePartTests(BacklogCase):
+    def test_a_new_row_needs_the_three_parts_in_order(self):
+        code, lines = self.faults(backlog_text(results=md("NEW-A")), COLUMNS + tsv("NEW-B"))
+        self.assertEqual(code, 1)
+        self.assertEqual(sum("a new row's effect" in line for line in lines), 2, lines)
+        code, lines = self.faults(
+            backlog_text(results=md("NEW-A", effect=THREE_PARTS)), COLUMNS + tsv("NEW-B", effect=THREE_PARTS)
+        )
+        self.assertEqual((code, lines), (0, []))
+        backwards = "Summary: A count reads low.<br><br>Detail: `File.swift:12`.<br><br>Fix or leave: Fixing keeps it right."
+        code, lines = self.faults(backlog_text(results=md("NEW-A", effect=backwards)))
+        self.assertEqual(code, 1)
+        self.assertIn("'Detail:'", lines[0])
+        flat = "Summary: A count reads low. Fix or leave: Fixing keeps the number right. Detail: `File.swift:12`."
+        code, lines = self.faults(backlog_text(results=md("NEW-A", effect=flat)))
+        self.assertEqual(code, 1)
+        self.assertIn("'<br><br>'", lines[0])
+
+    def test_a_done_word_after_summary_is_a_fault(self):
+        effect = "Summary: Fixed in 3.2 (abc1234).<br><br>Fix or leave: Nothing left.<br><br>Detail: `File.swift:12`."
+        code, lines = self.faults(backlog_text(results=md("NEW-A", effect=effect)))
+        self.assertEqual(code, 1)
+        self.assertTrue(any("begins with a done word" in line for line in lines), lines)
+
+    def test_an_older_row_keeps_its_one_cell_of_prose(self):
+        self.assertEqual(self.faults(backlog_text(results=md("ROW-A")), COLUMNS + tsv("ROW-L"))[0], 0)
+
+    def test_the_older_list_must_exist(self):
+        code, lines = self.faults(older=None)
+        self.assertEqual(code, 1)
+        self.assertTrue(any("backlog-older-ids.txt: file not found" in line for line in lines), lines)
+
+    def test_close_drops_the_id_from_the_older_list(self):
+        self.write(backlog_text(results=md("ROW-A") + md("ROW-B")))
+        self.assertEqual(self.run_script("close", "ROW-B", "abc1234").returncode, 0)
+        ids = (self.plans / "backlog-older-ids.txt").read_text().split("\n")
+        self.assertNotIn("ROW-B", ids)
+        self.assertIn("ROW-A", ids)
+
+
 class CloseTests(BacklogCase):
     def test_close_removes_the_row_from_whichever_file_holds_it(self):
         backlog = backlog_text(results=md("ROW-A") + md("ROW-B"), phase5=md("ROW-P", "S3"))
@@ -243,6 +289,8 @@ class ClassifierTests(unittest.TestCase):
             self.assertEqual(module.kind(severity), expected, severity)
         self.assertTrue(module.is_done("  done in 3.2"))
         self.assertFalse(module.is_done("Narrowed in 3.2"))
+        self.assertTrue(module.is_done("Summary: Fixed in 3.2.<br><br>Fix or leave: x<br><br>Detail: y"))
+        self.assertFalse(module.is_done("Summary: Not done.<br><br>Fix or leave: x<br><br>Detail: y"))
 
 
 if __name__ == "__main__":
