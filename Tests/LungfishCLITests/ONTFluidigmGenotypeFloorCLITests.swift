@@ -64,6 +64,48 @@ final class ONTFluidigmGenotypeFloorCLITests: XCTestCase {
         )
     }
 
+    /// FLDFIX review backlog 1: `fastq genotype` on two ONT sample bundles
+    /// with `--mode auto --read-type auto` ran the Illumina paired route at
+    /// 1 read. It now reads the bundles, runs the sample-bundle route and
+    /// records `--min-support 2`. Two Illumina bundles keep 1.
+    func testAutoModeOnTwoONTSampleBundlesRecordsTwoReads() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("fld-route-cli-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        func bundle(_ name: String, header: (Int) -> String) throws -> URL {
+            let url = root.appendingPathComponent("\(name).lungfishfastq", isDirectory: true)
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+            let sequence = "ACGTTGCAAGCTTCGAGGATCCAGTCAGTA"
+            let text = (1...2).map { "@\(header($0))\n\(sequence)\n+\n\(String(repeating: "I", count: sequence.count))\n" }.joined()
+            try text.write(to: url.appendingPathComponent("reads.fastq"), atomically: true, encoding: .utf8)
+            return url
+        }
+        let ont = { (read: Int) in
+            "0b1f6a52-3c7d-4e2a-9f10-5d8e7c6b4a0\(read) runid=7f3e2d1c read=\(read) ch=10\(read) start_time=2026-12-01T10:00:0\(read)Z flow_cell_id=FAX00001"
+        }
+        let illumina = { (read: Int) in "M00123:45:000000000-ABCDE:1:1101:15589:1331 \(read):N:0:1" }
+        func request(_ inputs: [URL]) -> ONTBarcodeDemuxGenotypingRunRequest {
+            FastqGenotypingSubcommand.runRequest(given: nil, parsedFloor: 1, make: { floor in
+                ONTBarcodeDemuxGenotypingRunRequest(
+                    inputFASTQURLs: inputs,
+                    referenceSourceURL: root.appendingPathComponent("ref-trim20.fasta"),
+                    outputDirectory: root.appendingPathComponent("geno", isDirectory: true),
+                    minSupport: floor,
+                    mode: .auto,
+                    readType: .auto
+                )
+            })
+        }
+
+        let sampleBundles = request([try bundle("FLD0030", header: ont), try bundle("FLD0023", header: ont)])
+        XCTAssertEqual(sampleBundles.minSupport, 2)
+        let argv = sampleBundles.argv
+        let index = try XCTUnwrap(argv.firstIndex(of: "--min-support"))
+        XCTAssertEqual(argv[index + 1], "2", "the recorded command names the floor the run used: \(argv)")
+        XCTAssertEqual(request([try bundle("DW001", header: illumina), try bundle("DW002", header: illumina)]).minSupport, 1)
+    }
+
     func testAnExplicitMinSupportWins() throws {
         let command = try FastqGenotypingSubcommand.parse(
             arguments(mode: "ont-sample-bundles", extra: ["--min-support", "1"])

@@ -92,6 +92,87 @@ final class ONTFluidigmGenotypeFloorTests: XCTestCase {
         )
     }
 
+    /// FLDFIX review backlog 1: `--mode auto --read-type auto` took two or
+    /// more inputs as Illumina samples before it read them, so two ONT sample
+    /// bundles ran the paired route at 1 read and no row was marked.
+    func testTwoONTSampleBundlesInAutoModeRunTheSampleBundleRouteAtTwoReads() throws {
+        let root = try Self.temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let request = Self.autoRequest(inputs: [
+            try Self.bundle("FLD0030", headers: Self.ontHeaders, in: root),
+            try Self.bundle("FLD0023", headers: Self.ontHeaders, in: root),
+        ], root: root)
+
+        let resolved = try ONTBarcodeDemuxGenotypingPipeline.resolvedMode(for: request)
+        XCTAssertEqual(resolved, .ontSampleBundles)
+        XCTAssertEqual(ONTBarcodeDemuxGenotypingRunRequest.defaultMinSupport(for: resolved), 2)
+        XCTAssertEqual(ONTBarcodeDemuxGenotypingPipeline.notCalledFilterArguments(resolvedMode: resolved), ["--mark-not-called"])
+    }
+
+    func testTwoIlluminaBundlesInAutoModeStayOnThePairedRoute() throws {
+        let root = try Self.temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let request = Self.autoRequest(inputs: [
+            try Self.bundle("DW001", headers: Self.illuminaHeaders, in: root),
+            try Self.bundle("DW002", headers: Self.illuminaHeaders, in: root),
+        ], root: root)
+
+        let resolved = try ONTBarcodeDemuxGenotypingPipeline.resolvedMode(for: request)
+        XCTAssertEqual(resolved, .illuminaPaired)
+        XCTAssertEqual(ONTBarcodeDemuxGenotypingRunRequest.defaultMinSupport(for: resolved), 1)
+    }
+
+    /// Reads whose headers name no platform keep the route two inputs took
+    /// before the fix.
+    func testTwoBundlesWithNoPlatformInTheirHeadersStayOnThePairedRoute() throws {
+        let root = try Self.temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let request = Self.autoRequest(inputs: [
+            try Self.bundle("S1", headers: ["read1", "read2"], in: root),
+            try Self.bundle("S2", headers: ["read3", "read4"], in: root),
+        ], root: root)
+
+        XCTAssertEqual(try ONTBarcodeDemuxGenotypingPipeline.resolvedMode(for: request), .illuminaPaired)
+    }
+
+    /// MinKNOW headers, the form ONT sample bundles keep from the run.
+    static let ontHeaders = [
+        "0b1f6a52-3c7d-4e2a-9f10-5d8e7c6b4a01 runid=7f3e2d1c read=11 ch=101 start_time=2026-12-01T10:00:00Z flow_cell_id=FAX00001",
+        "1c2a7b63-4d8e-4f3b-8a21-6e9f8d7c5b12 runid=7f3e2d1c read=12 ch=102 start_time=2026-12-01T10:00:01Z flow_cell_id=FAX00001",
+    ]
+    /// Casava 1.8 headers of a MiSeq run.
+    static let illuminaHeaders = [
+        "M00123:45:000000000-ABCDE:1:1101:15589:1331 1:N:0:1",
+        "M00123:45:000000000-ABCDE:1:1101:15589:1331 2:N:0:1",
+    ]
+
+    static func temporaryRoot() throws -> URL {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("fld-route-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        return root
+    }
+
+    /// A sample bundle holding one read per header.
+    static func bundle(_ name: String, headers: [String], in root: URL) throws -> URL {
+        let bundleURL = root.appendingPathComponent("\(name).lungfishfastq", isDirectory: true)
+        try FileManager.default.createDirectory(at: bundleURL, withIntermediateDirectories: true)
+        let sequence = "ACGTTGCAAGCTTCGAGGATCCAGTCAGTA"
+        let text = headers.map { "@\($0)\n\(sequence)\n+\n\(String(repeating: "I", count: sequence.count))\n" }.joined()
+        try text.write(to: bundleURL.appendingPathComponent("reads.fastq"), atomically: true, encoding: .utf8)
+        return bundleURL
+    }
+
+    static func autoRequest(inputs: [URL], root: URL) -> ONTBarcodeDemuxGenotypingRunRequest {
+        ONTBarcodeDemuxGenotypingRunRequest(
+            inputFASTQURLs: inputs,
+            referenceSourceURL: root.appendingPathComponent("reference.fasta"),
+            outputDirectory: root.appendingPathComponent("geno", isDirectory: true),
+            mode: .auto,
+            readType: .auto
+        )
+    }
+
     private static func fakePysam(reads: [(String, String)]) -> String {
         let readLines = reads.map { "    Read(\"\($0.0)\", \"\($0.1)\")," }.joined(separator: "\n")
         return """
