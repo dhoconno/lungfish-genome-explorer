@@ -222,10 +222,14 @@ final class AffectedResultsVariantTableExportTests: XCTestCase {
         XCTAssertEqual(shown(chipExport(tokens: "clinvarPathogenic", tab: "annotations")), [], "an Annotations export")
     }
 
-    func testTheClinvarRowStopsAtItsFixBuild() {
-        XCTAssertEqual(shown(chipExport(tokens: "clinvarPathogenic", app: "Lungfish 2026.11.28 (18249)")), [], "48beba0f1")
-        XCTAssertEqual(shown(chipExport(tokens: "clinvarPathogenic", app: "Lungfish 2026.11.28 (18248)")), [clinvarRowID],
-                       "a candidate packaged before 48beba0f1")
+    /// The row is read at the build, as the GFF3 rows are (`AffectedResultsAcrossOriginOrderTests`). A candidate packaged
+    /// after 18228 is stamped 2026.11.28, a version newer than every published release, so its record names no build until
+    /// that release is published (`AffectedResultsPreview20261125Tests`).
+    func testTheClinvarRowStopsAtItsFixBuild() throws {
+        let row = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == clinvarRowID }, clinvarRowID)
+        XCTAssertTrue(row.mayHold(build: 18228), "Stable 2026.11.27")
+        XCTAssertTrue(row.mayHold(build: 18248), "a candidate packaged before 48beba0f1")
+        XCTAssertFalse(row.mayHold(build: 18249), "48beba0f1 is build 18249")
     }
 
     func testATypedClnsigRuleInTheBarMatches() {
