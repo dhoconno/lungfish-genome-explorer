@@ -1565,24 +1565,43 @@ public struct ONTBarcodeDemuxGenotypingPipeline: Sendable {
             if request.barcodeDefinitionsURL != nil {
                 return .ontBarcodeDemux
             }
-            if request.inputFASTQURLs.count > 1 {
-                return .illuminaPaired
-            }
             guard let first = request.inputFASTQURLs.first else {
                 throw ONTBarcodeDemuxGenotypingError.ambiguousGenotypingMode
             }
-            let inputFASTQURLs = try Self.resolveInputFASTQURLs(for: first)
-            let detected = inputFASTQURLs.compactMap { LungfishIO.SequencingPlatform.detect(fromFASTQ: $0) }
-            if detected.contains(where: { [.illumina, .element, .mgi].contains($0) }) { // Element and MGI reads are short reads
+            if request.inputFASTQURLs.count > 1 {
+                // FLDFIX review backlog 1: read the inputs before taking them
+                // as Illumina samples, so ONT sample bundles run the
+                // sample-bundle route and its 2-read floor. The first input
+                // whose headers name a platform decides. Inputs whose headers
+                // name none keep the paired route they took before.
+                for input in request.inputFASTQURLs {
+                    if let files = try? Self.resolveInputFASTQURLs(for: input),
+                       let route = Self.platformRoute(ofFASTQs: files, severalInputs: true) {
+                        return route
+                    }
+                }
                 return .illuminaPaired
             }
-            if detected.contains(.oxfordNanopore) {
-                return request.barcodeDefinitionsURL == nil && request.inputFASTQURLs.count > 1
-                    ? .ontSampleBundles
-                    : .ontBarcodeDemux
+            if let route = Self.platformRoute(ofFASTQs: try Self.resolveInputFASTQURLs(for: first), severalInputs: false) {
+                return route
             }
             throw ONTBarcodeDemuxGenotypingError.ambiguousGenotypingMode
         }
+    }
+
+    /// The route the reads of `fastqURLs` call for, or nil when their headers
+    /// name no platform. Short reads (Illumina, Element, MGI) run the paired
+    /// route. ONT reads run the sample-bundle route when there are several
+    /// inputs and no barcode file, and the barcode route otherwise.
+    private static func platformRoute(ofFASTQs fastqURLs: [URL], severalInputs: Bool) -> AmpliconGenotypingMode? {
+        let detected = fastqURLs.compactMap { LungfishIO.SequencingPlatform.detect(fromFASTQ: $0) }
+        if detected.contains(where: { [.illumina, .element, .mgi].contains($0) }) {
+            return .illuminaPaired
+        }
+        if detected.contains(.oxfordNanopore) {
+            return severalInputs ? .ontSampleBundles : .ontBarcodeDemux
+        }
+        return nil
     }
 
     private func resolveReadType(
