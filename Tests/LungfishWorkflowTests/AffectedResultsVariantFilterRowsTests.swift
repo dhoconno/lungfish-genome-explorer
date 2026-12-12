@@ -105,8 +105,9 @@ final class AffectedResultsVariantFilterRowsTests: XCTestCase {
         XCTAssertEqual(row.sentence, "The version that wrote this table left out variants whose ClinVar significance joins "
             + "a pathogenic term to a Conflicting one with &, | or a comma, such as "
             + "Pathogenic|Conflicting_classifications_of_pathogenicity, so the table may leave out pathogenic variants.")
-        XCTAssertEqual(row.whatToDo, "Export the table again with this version. For variant tracks of 25 GB or more, import "
-            + "the variant file again first, which rebuilds the ClinVar table in its database.")
+        XCTAssertEqual(row.whatToDo, "Export the table again with this version, and if the variant tracks of this bundle "
+            + "total 25 GB or more, first import the variant file again to rebuild the ClinVar table in its database.",
+                       "one sentence, as AffectedResultsTests.testTheTableIsWellFormed holds")
     }
 
     /// The chip, the Clinical profile (which writes the chip) and a typed `~athogenic` on a ClinVar significance key took the

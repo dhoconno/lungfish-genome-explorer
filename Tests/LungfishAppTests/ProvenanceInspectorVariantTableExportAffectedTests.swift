@@ -70,7 +70,9 @@ final class ProvenanceInspectorVariantTableExportAffectedTests: XCTestCase {
     }
 
     /// Lane AFF1 item 2 (VARIANT-CLINVAR-CLNDN-MATCH, review CLINVAR blocker 1). A loose Variants table that Stable 2026.11.27
-    /// exported with the ClinVar Pathogenic chip on takes the ClinVar kind of its record and shows its sentence.
+    /// exported with the ClinVar Pathogenic chip on takes the ClinVar kind of its record and shows its sentence. From 17186
+    /// to 18228 the chip's whole-value Conflicting rule also left out a joined value such as Pathogenic|Conflicting_*, so
+    /// the row of lane AFF3 (VARIANT-CLINVAR-JOINED-VALUE-LEFT-OUT) shows after it, in table order.
     func testAVariantsExportWithTheClinvarChipShowsTheClinvarSentence() async throws {
         let table = try exportedTable(text: "", tokens: "clinvarPathogenic,passOnly", app: "Lungfish 2026.11.27 (18228)")
         let envelope = try XCTUnwrap(ProvenanceEnvelopeReader.load(fromSidecar: ProvenanceRecorder.fileSidecarURL(for: table)))
@@ -78,8 +80,10 @@ final class ProvenanceInspectorVariantTableExportAffectedTests: XCTestCase {
         XCTAssertEqual(ProvenanceInspectorViewModel.affectedResultKind(for: item, envelope: envelope)?.rawValue,
                        "variantTableExportClinvarDiseaseName", "the Clinical profile's chips")
         let warnings = try await affectedWarnings(table)
-        let words = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == "VARIANT-CLINVAR-CLNDN-MATCH" }).words
-        XCTAssertEqual(warnings, [words])
+        let words = try ["VARIANT-CLINVAR-CLNDN-MATCH", "VARIANT-CLINVAR-JOINED-VALUE-LEFT-OUT"].map { id in
+            try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == id }, id).words
+        }
+        XCTAssertEqual(warnings, words, "18228 is in both rows' spans")
     }
 
     /// A loose `variants.tsv` with, beside it, the record of a `bundle export-annotation-table` run of `tab` under the bar
