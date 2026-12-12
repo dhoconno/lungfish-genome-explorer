@@ -205,7 +205,7 @@ final class ONTGenotypingAlignmentCharacterizationTests: XCTestCase {
     ]
     static let ontSampleBundleExpectation: [String: String] = [
         "count": "17",
-        "genotypes": "sample,genotype,passed_alignments,passed_unique_reads,sample_total_reads,sample_unique_retained_reads,sample_unique_retained_percent,overall_input_reads,overall_unique_retained_reads,overall_unique_retained_percent\r\n",
+        "genotypes": "sample,genotype,passed_alignments,passed_unique_reads,sample_total_reads,sample_unique_retained_reads,sample_unique_retained_percent,overall_input_reads,overall_unique_retained_reads,overall_unique_retained_percent,call\r\n",
         "idxstats": "Mamu-T1*01:01\t420\t6\t0\nMamu-T2*01:02\t420\t6\t0\nMamu-T3*01:03\t420\t5\t0\n*\t0\t0\t0\n",
         "records": "d028da320302823b1f32c7ed943d2b104c2c4a8be3baa5cd8d1d9733ed9aaf23",
     ]
