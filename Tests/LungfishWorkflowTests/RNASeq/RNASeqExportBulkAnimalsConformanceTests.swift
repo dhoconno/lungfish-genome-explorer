@@ -151,4 +151,21 @@ final class RNASeqExportBulkAnimalsConformanceTests: RNASeqExportTestCase {
             rows: animals.indices.map { ["s\($0 + 1)", "", groups[$0], animals[$0]] })
         try assertAgree(table, settings(["group"], "group", "T", "B"), name: "donor-other", refused: true)
     }
+
+    /// With two columns that name animals, the first of donor, subject and individual is the one read, in R as in Swift. A later
+    /// column that shows repeats is not read when the first shows none, and the words name the column read.
+    func testTheFirstColumnThatNamesAnAnimalIsTheOneReadInRAsInSwift() throws {
+        let conds = ["ctl", "ctl", "ctl", "trt", "trt", "trt"]
+        let twice = ["D1", "D1", "D2", "D3", "D3", "D4"]   // D1 gives two columns to ctl and D3 two to trt
+        let once = ["U1", "U2", "U3", "U4", "U5", "U6"]
+        func table(donor: [String], subject: [String]) -> RNASeqExportSampleTable {
+            RNASeqExportSampleTable(
+                columns: ["sample_id", "animal", "donor", "subject", "cond"],
+                rows: conds.indices.map { ["s\($0 + 1)", "", donor[$0], subject[$0], conds[$0]] })
+        }
+        let byCondition = settings(["cond"], "cond", "trt", "ctl")
+        try assertAgree(table(donor: twice, subject: once), byCondition, name: "donor-repeats-subject-once", refused: true)
+        try assertAgree(table(donor: once, subject: twice), byCondition, name: "donor-once-subject-repeats", refused: false)
+        try assertAgree(table(donor: Array(repeating: "", count: 6), subject: twice), byCondition, name: "donor-blank-subject-repeats", refused: true)
+    }
 }
