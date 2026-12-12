@@ -69,9 +69,25 @@ final class ProvenanceInspectorVariantTableExportAffectedTests: XCTestCase {
                        .variantTableExportNegatedRule, "an xlsx export reads its record as a tsv export does")
     }
 
+    /// Lane AFF1 item 2 (VARIANT-CLINVAR-CLNDN-MATCH, review CLINVAR blocker 1). A loose Variants table that Stable 2026.11.27
+    /// exported with the ClinVar Pathogenic chip on takes the ClinVar kind of its record and shows its sentence.
+    func testAVariantsExportWithTheClinvarChipShowsTheClinvarSentence() async throws {
+        let table = try exportedTable(text: "", tokens: "clinvarPathogenic,passOnly", app: "Lungfish 2026.11.27 (18228)")
+        let envelope = try XCTUnwrap(ProvenanceEnvelopeReader.load(fromSidecar: ProvenanceRecorder.fileSidecarURL(for: table)))
+        let item = ProvenanceInspectableItem(url: table, sidebarType: .document, contentMode: .preview, displayName: "t.tsv")
+        XCTAssertEqual(ProvenanceInspectorViewModel.affectedResultKind(for: item, envelope: envelope)?.rawValue,
+                       "variantTableExportClinvarDiseaseName", "the Clinical profile's chips")
+        let warnings = try await affectedWarnings(table)
+        let words = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == "VARIANT-CLINVAR-CLNDN-MATCH" }).words
+        XCTAssertEqual(warnings, [words])
+    }
+
     /// A loose `variants.tsv` with, beside it, the record of a `bundle export-annotation-table` run of `tab` under the bar
-    /// text `text`, written by Preview 2026.11.24, which VARIANT-BAR-NEGATED-FILTER-TYPE holds.
-    private func exportedTable(text: String, tab: String = "variants") throws -> URL {
+    /// text `text` and the chips `tokens`, written by `app`, by default Preview 2026.11.24, which VARIANT-BAR-NEGATED-FILTER-TYPE
+    /// holds.
+    private func exportedTable(
+        text: String, tab: String = "variants", tokens: String = "", app: String = "Lungfish 2026.11.24 (17377)"
+    ) throws -> URL {
         let folder = try TestTempDirectory.make(prefix: "affected-variant-table")
         addTeardownBlock { TestTempDirectory.cleanup(folder) }
         let table = folder.appendingPathComponent("variants.tsv")
@@ -80,10 +96,11 @@ final class ProvenanceInspectorVariantTableExportAffectedTests: XCTestCase {
             workflowName: "lungfish bundle export-annotation-table",
             argv: ["lungfish-cli", "bundle", "export-annotation-table", "/p/b.lungfishref", "--tab", tab]
         )
-        envelope.runtimeIdentity = ProvenanceRuntimeIdentity(appVersion: "Lungfish 2026.11.24 (17377)")
+        envelope.runtimeIdentity = ProvenanceRuntimeIdentity(appVersion: app)
+        let query = [ParameterValue.string("text=\(text)"), .string("types=SNP"), .string("tokens=\(tokens)")]
         envelope.options = ProvenanceOptions(
             explicit: ["tab": .string(tab), "outputFormat": .string("tsv")],
-            resolvedDefaults: ["query": .array([.string("text=\(text)"), .string("types=SNP")]), "rowCount": .integer(1)]
+            resolvedDefaults: ["query": .array(query), "rowCount": .integer(1)]
         )
         try ProvenanceJSON.encoder.encode(envelope).write(to: ProvenanceRecorder.fileSidecarURL(for: table))
         return table

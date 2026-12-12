@@ -172,4 +172,78 @@ final class AffectedResultsVariantTableExportTests: XCTestCase {
         XCTAssertEqual(shown(export("filter!=PASS", tab: "annotations")), [], "an Annotations export")
         XCTAssertEqual(shown(export("chr=7", tab: "samples")), [], "a Samples export")
     }
+
+    // MARK: - VARIANT-CLINVAR-CLNDN-MATCH (lane AFF1 item 2, review CLINVAR blocker 1)
+
+    /// Up to Stable 2026.11.27 (18228) the ClinVar Pathogenic chip, and a bar rule on `CLNSIG`, `clinvar` or `clinvar_sig`,
+    /// read `CLNDN`, the disease name, when the file had no significance key, so a disease name such as
+    /// `Enteropathogenic_E._coli_infection` matched `%athogenic%`. 48beba0f1 (build 18249) reads significance keys only. The
+    /// record keeps the chips as `tokens=` and the bar text as `text=` in its resolved `query`, and no INFO key of the source,
+    /// so the row shows on any Variants export under such a chip or rule and its sentence says "If".
+    private let clinvarRowID = "VARIANT-CLINVAR-CLNDN-MATCH"
+    private let clinvarFix = "48beba0f1"
+
+    /// A Variants export of `app` whose query holds the chips `tokens` and the bar text `text`.
+    private func chipExport(tokens: String, text: String = "", tab: String = "variants", app: String = "Lungfish 2026.11.27 (18228)")
+        -> ProvenanceEnvelope {
+        var envelope = export(text, tab: tab, app: app)
+        guard case .array(var query)? = envelope.options.resolvedDefaults["query"] else { return envelope }
+        query.append(.string("tokens=\(tokens)"))
+        envelope.options = ProvenanceOptions(explicit: envelope.options.explicit, resolvedDefaults: [
+            "query": .array(query), "rowCount": .integer(0),
+        ])
+        return envelope
+    }
+
+    func testTheClinvarRowNamesItsKindBuildsFixAndWords() throws {
+        let row = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == clinvarRowID }, clinvarRowID)
+        XCTAssertEqual(row.kinds.map(\.rawValue), ["variantTableExportClinvarDiseaseName"])
+        XCTAssertNil(row.firstBuild, "CLNDN closed every ClinVar key list from the first")
+        XCTAssertEqual(row.lastBuild, 18228, "Stable 2026.11.27")
+        XCTAssertEqual(row.fixCommit, clinvarFix, "the landed fix 48beba0f146ea6a2eeb162856b67230d88e59a5f")
+        XCTAssertEqual(AffectedResults.fixCommitBuilds[clinvarFix], 18249, "git rev-list --count 48beba0f1")
+        XCTAssertEqual(row.sentence, "If the file behind this table named ClinVar diseases (CLNDN) but had no ClinVar "
+            + "significance (CLNSIG), the version that wrote it took a variant whose disease name holds the letters "
+            + "\"pathogenic\" as pathogenic, so the table may hold variants that are not pathogenic.")
+        XCTAssertEqual(row.whatToDo, "Export the table again with this version, which offers no ClinVar Pathogenic filter for "
+            + "such a file.")
+    }
+
+    func testAVariantsExportWithTheClinvarChipFromABuildBeforeTheFixShowsTheClinvarRow() {
+        XCTAssertEqual(shown(chipExport(tokens: "clinvarPathogenic,passOnly")), [clinvarRowID], "the Clinical profile")
+        XCTAssertEqual(shown(chipExport(tokens: "clinvarPathogenic")), [clinvarRowID], "the chip alone")
+        XCTAssertEqual(shown(chipExport(tokens: "clinvarPathogenic", app: "Lungfish 2026.11.21 (15190)")), [clinvarRowID])
+    }
+
+    func testAVariantsExportWithoutAClinvarRuleShowsNone() {
+        XCTAssertEqual(shown(chipExport(tokens: "passOnly")), [], "the PASS chip")
+        XCTAssertEqual(shown(chipExport(tokens: "")), [], "no chip")
+        XCTAssertEqual(shown(chipExport(tokens: "clinvarPathogenicity")), [], "a name that only starts like the chip")
+        XCTAssertEqual(shown(chipExport(tokens: "clinvarPathogenic", tab: "annotations")), [], "an Annotations export")
+    }
+
+    func testTheClinvarRowStopsAtItsFixBuild() {
+        XCTAssertEqual(shown(chipExport(tokens: "clinvarPathogenic", app: "Lungfish 2026.11.28 (18249)")), [], "48beba0f1")
+        XCTAssertEqual(shown(chipExport(tokens: "clinvarPathogenic", app: "Lungfish 2026.11.28 (18248)")), [clinvarRowID],
+                       "a candidate packaged before 48beba0f1")
+    }
+
+    func testATypedClnsigRuleInTheBarMatches() {
+        for text in ["CLNSIG~athogenic", "AF<0.01; CLNSIG~athogenic", "clinvar~Pathogenic", "ClinVar_SIG ~ athogenic",
+                     "qual>=30 clinvar_sig~athogenic"] {
+            XCTAssertEqual(shown(chipExport(tokens: "", text: text)), [clinvarRowID], text)
+        }
+    }
+
+    func testATypedClndnRuleDoesNotMatch() {
+        for text in ["CLNDN~athogenic", "CLNSIG=Pathogenic", "AF<0.01", "CLNSIGCONF~athogenic"] {
+            XCTAssertEqual(shown(chipExport(tokens: "", text: text)), [], text)
+        }
+    }
+
+    /// One record names one kind, so the ClinVar kind of an export under misread bar text is a narrower kind beside it.
+    func testAnExportUnderAMisreadRuleAndTheClinvarChipShowsBothRows() {
+        let both = chipExport(tokens: "clinvarPathogenic", text: "filter!=PASS", app: "Lungfish 2026.11.24 (17377)")
+        XCTAssertEqual(shown(both), [rowID, clinvarRowID])
+    }
 }
