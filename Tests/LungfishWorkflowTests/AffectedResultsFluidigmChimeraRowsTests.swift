@@ -114,4 +114,46 @@ final class AffectedResultsFluidigmChimeraRowsTests: XCTestCase {
             "lungfish-cli", "fastq", "genotype", "/p/A01.lungfishfastq", "--mode", "ont-sample-bundles",
         ], app: "Lungfish 2026.6.1 (2427)")).contains(callID), "before the route")
     }
+
+    // MARK: - A genotype result whose record an older import replaced (lane AFF4F, review AFF4E F1)
+
+    private let callReplacedID = "FLD-CHIMERA-HIGH-ERROR-ONE-READ-CALL-RECORD-REPLACED"
+    private let autoReplacedID = "FLD-AUTO-MODE-ONT-TAKES-ILLUMINA-ROUTE-RECORD-REPLACED"
+
+    /// The record the app's sample metadata import wrote over a genotype result's record up to cc18a4e12, with no step of
+    /// the run (`cc18a4e12^:Sources/LungfishApp/Services/SampleMetadataBundleImportService.swift:66`, `:161`).
+    private func olderImport(app: String) -> ProvenanceEnvelope {
+        record("Sample metadata import", argv: [], app: app)
+    }
+
+    /// The record names the import's build and no run, so a row shows when the run, made at or before the import, could
+    /// fall in its builds: from b2be7b9dd (2428), which brought both routes, to the import's fix cc18a4e12 (14370). The
+    /// split row starts at 15484, after every such import, and speaks of sample bundles, so it has no such row. The kind is
+    /// new and named by raw value, so this file builds before the rows exist.
+    func testAGenotypeRecordAnOlderImportReplacedShowsTheRowsItsBuildCouldFollow() throws {
+        let kind = try XCTUnwrap(AffectedResultKind(rawValue: "genotypeRunRecordReplaced"))
+        func ids(_ app: String) -> [String] { AffectedResults.rows(for: olderImport(app: app), kind: kind).map(\.backlogID) }
+        XCTAssertEqual(ids("Lungfish 2026.11.16 (14223)"), [callReplacedID, autoReplacedID], "Preview 2026.11.16")
+        XCTAssertEqual(ids("Lungfish 2026.8.1 (4192)"), [callReplacedID, autoReplacedID], "the first published build")
+        XCTAssertEqual(ids("Lungfish 2026.11.17 (14707)"), [], "from cc18a4e12 (14370) the import joins the run's record")
+        XCTAssertEqual(ids("Lungfish 2026.6.1 (2427)"), [], "before both routes")
+        XCTAssertEqual(AffectedResults.rows.filter { $0.kinds.contains(kind) }.map(\.backlogID), [callReplacedID, autoReplacedID],
+                       "no split row")
+        let call = try row(callReplacedID)
+        let auto = try row(autoReplacedID)
+        for replaced in [call, auto] {
+            XCTAssertEqual(replaced.kinds, [kind], replaced.backlogID)
+            XCTAssertEqual(replaced.firstBuild, 2428, "b2be7b9dd brought both routes")
+            XCTAssertEqual(replaced.lastBuild, 14223, "Preview 2026.11.16, the last published build whose import replaced the record")
+            XCTAssertEqual(replaced.fixCommit, "cc18a4e12", "the import's fix")
+            XCTAssertTrue(replaced.sentence.hasPrefix("If the reads were Oxford Nanopore, "), replaced.backlogID)
+        }
+        XCTAssertEqual(call.sentence, "If the reads were Oxford Nanopore, the version that made this result counted a sample "
+            + "held by a single read as a call, and Lungfish cannot read the run, because a sample metadata import replaced its record.")
+        XCTAssertEqual(call.whatToDo, try row(callID).whatToDo)
+        XCTAssertEqual(auto.sentence, "If the reads were Oxford Nanopore, the version that made this result may have genotyped "
+            + "them as Illumina reads and labeled the run MiSeq, and Lungfish cannot read the run, because a sample metadata "
+            + "import replaced its record.")
+        XCTAssertEqual(auto.whatToDo, try row("FLD-AUTO-MODE-ONT-TAKES-ILLUMINA-ROUTE").whatToDo)
+    }
 }

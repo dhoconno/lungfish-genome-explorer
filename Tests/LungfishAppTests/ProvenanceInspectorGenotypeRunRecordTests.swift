@@ -160,4 +160,65 @@ final class ProvenanceInspectorGenotypeRunRecordTests: XCTestCase {
         let words = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == "FLD-AUTO-MODE-ONT-TAKES-ILLUMINA-ROUTE" }).words
         XCTAssertEqual(model.warnings.filter { $0.title == ProvenanceInspectorViewModel.affectedResultsWarningTitle }.map(\.message), [words])
     }
+
+    /// The record of a sample metadata import as the app's import up to cc18a4e12 wrote it over the run's record
+    /// (`cc18a4e12^:Sources/LungfishApp/Services/SampleMetadataBundleImportService.swift:66`, `:161`), with `steps`.
+    private func writeOlderImportRecord(
+        to folder: URL, app: String = "Lungfish 2026.11.16 (14223)", steps: [ProvenanceStep] = []
+    ) throws {
+        var imported = ProvenanceEnvelope.fixture()
+        imported.workflowName = AffectedResults.RecordName.sampleMetadataImport
+        imported.runtimeIdentity = ProvenanceRuntimeIdentity(appVersion: app)
+        imported.steps = steps
+        try ProvenanceWriter(signingProvider: nil).write(imported, to: folder)
+    }
+
+    /// The rows a genotype result shows when an older import replaced its record (lane AFF4F, review AFF4E F1).
+    private static let replacedRowIDs = [
+        "FLD-CHIMERA-HIGH-ERROR-ONE-READ-CALL-RECORD-REPLACED", "FLD-AUTO-MODE-ONT-TAKES-ILLUMINA-ROUTE-RECORD-REPLACED",
+    ]
+
+    private func affectedMessages(_ model: ProvenanceInspectorViewModel) -> [String] {
+        model.warnings.filter { $0.title == ProvenanceInspectorViewModel.affectedResultsWarningTitle }.map(\.message)
+    }
+
+    /// Lane AFF4F (review AFF4E F1). The app's import up to 14223 wrote its record over a sample-bundle or paired result's,
+    /// so the folder keeps no run name, command or build. The result shows each Fluidigm genotype row whose builds the
+    /// import's build could follow, in words that say the run cannot be read and start "If the reads were Oxford Nanopore".
+    func testAGenotypingFolderWhoseRecordAnOlderImportReplacedShowsTheFluidigmRowsAsIfTheReadsWereONT() async throws {
+        let folder = root.appendingPathComponent("project.lungfish/Analyses/replaced.lungfishgenotype", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try writeOlderImportRecord(to: folder)
+
+        let model = try await loaded(folder)
+        XCTAssertEqual(model.summary.workflowName, AffectedResults.RecordName.sampleMetadataImport, "the import's record")
+        let words = Self.replacedRowIDs.map { id in AffectedResults.rows.first { $0.backlogID == id }?.words ?? id }
+        let messages = affectedMessages(model)
+        XCTAssertEqual(messages, words)
+        for message in messages {
+            XCTAssertTrue(message.hasPrefix("If the reads were Oxford Nanopore, "), message)
+            XCTAssertTrue(message.contains("Lungfish cannot read the run"), message)
+        }
+    }
+
+    /// An import record of a later build, which joins the run's record and so never replaced one, of a build before both
+    /// routes, or one that keeps the run as a step shows no row that says the run cannot be read.
+    func testAnImportRecordOfALaterOrOlderBuildOrWithTheRunsStepShowsNoReplacedRow() async throws {
+        let runStep = ProvenanceStep(toolName: AffectedResults.RecordName.ontSampleBundleGenotyping, toolVersion: "2026.11.16",
+                                     argv: ["lungfish-cli", "fastq", "genotype"], exitStatus: 0)
+        let cases: [(name: String, app: String, steps: [ProvenanceStep])] = [
+            ("later", "Lungfish 2026.11.23 (15288)", []),
+            ("older", "Lungfish 2026.6.1 (2427)", []),
+            ("step", "Lungfish 2026.11.16 (14223)", [runStep]),
+        ]
+        let words = Set(Self.replacedRowIDs.compactMap { id in AffectedResults.rows.first { $0.backlogID == id }?.words })
+        for item in cases {
+            let folder = root.appendingPathComponent("project.lungfish/Analyses/\(item.name).lungfishgenotype", isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try writeOlderImportRecord(to: folder, app: item.app, steps: item.steps)
+            let messages = try await affectedMessages(loaded(folder))
+            XCTAssertTrue(Set(messages).isDisjoint(with: words), item.name)
+            XCTAssertFalse(messages.contains { $0.hasPrefix("If the reads were Oxford Nanopore") }, item.name)
+        }
+    }
 }
