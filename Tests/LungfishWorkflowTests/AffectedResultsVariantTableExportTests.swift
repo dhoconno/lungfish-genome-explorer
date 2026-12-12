@@ -211,8 +211,9 @@ final class AffectedResultsVariantTableExportTests: XCTestCase {
     }
 
     func testAVariantsExportWithTheClinvarChipFromABuildBeforeTheFixShowsTheClinvarRow() {
-        XCTAssertEqual(shown(chipExport(tokens: "clinvarPathogenic,passOnly")), [clinvarRowID], "the Clinical profile")
-        XCTAssertEqual(shown(chipExport(tokens: "clinvarPathogenic")), [clinvarRowID], "the chip alone")
+        // From 17186 to 18228 the chip's whole-value Conflicting rule left out joined values too (lane AFF3).
+        XCTAssertEqual(shown(chipExport(tokens: "clinvarPathogenic,passOnly")), [clinvarRowID, joinedRowID], "the Clinical profile")
+        XCTAssertEqual(shown(chipExport(tokens: "clinvarPathogenic")), [clinvarRowID, joinedRowID], "the chip alone")
         XCTAssertEqual(shown(chipExport(tokens: "clinvarPathogenic", app: "Lungfish 2026.11.21 (15190)")), [clinvarRowID])
     }
 
@@ -233,12 +234,16 @@ final class AffectedResultsVariantTableExportTests: XCTestCase {
         XCTAssertFalse(row.mayHold(build: 18249), "48beba0f1 is build 18249")
     }
 
+    /// A typed `~athogenic` took the chip's match, so the joined-value row of lane AFF3 shows beside it. Any other value
+    /// compared the text as typed.
     func testATypedClnsigRuleInTheBarMatches() {
-        for text in ["CLNSIG~athogenic", "AF<0.01; CLNSIG~athogenic", "clinvar~Pathogenic", "ClinVar_SIG ~ athogenic",
-                     "qual>=30 clinvar_sig~athogenic"] {
-            XCTAssertEqual(shown(chipExport(tokens: "", text: text)), [clinvarRowID], text)
+        for text in ["CLNSIG~athogenic", "AF<0.01; CLNSIG~athogenic", "ClinVar_SIG ~ athogenic", "qual>=30 clinvar_sig~athogenic"] {
+            XCTAssertEqual(shown(chipExport(tokens: "", text: text)), [clinvarRowID, joinedRowID], text)
         }
+        XCTAssertEqual(shown(chipExport(tokens: "", text: "clinvar~Pathogenic")), [clinvarRowID], "a value compared as typed")
     }
+
+    private let joinedRowID = "VARIANT-CLINVAR-JOINED-VALUE-LEFT-OUT"
 
     func testATypedClndnRuleDoesNotMatch() {
         for text in ["CLNDN~athogenic", "CLNSIG=Pathogenic", "AF<0.01", "CLNSIGCONF~athogenic"] {
@@ -249,6 +254,6 @@ final class AffectedResultsVariantTableExportTests: XCTestCase {
     /// One record names one kind, so the ClinVar kind of an export under misread bar text is a narrower kind beside it.
     func testAnExportUnderAMisreadRuleAndTheClinvarChipShowsBothRows() {
         let both = chipExport(tokens: "clinvarPathogenic", text: "filter!=PASS", app: "Lungfish 2026.11.24 (17377)")
-        XCTAssertEqual(shown(both), [rowID, clinvarRowID])
+        XCTAssertEqual(shown(both), [rowID, clinvarRowID, joinedRowID], "17377 had the whole-value Conflicting rule too")
     }
 }
