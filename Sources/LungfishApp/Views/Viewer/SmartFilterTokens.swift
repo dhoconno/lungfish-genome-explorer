@@ -166,6 +166,10 @@ enum SmartToken: String, CaseIterable, Sendable {
         case .depthGE10:
             return "Requires DP field in INFO"
         case .clinvarPathogenic:
+            if infoKeys.contains("CLNDN") {
+                return "This file names ClinVar diseases (CLNDN) but has no ClinVar significance (CLNSIG), "
+                    + "so no variant can be counted as pathogenic. Use a VCF annotated with CLNSIG."
+            }
             return "Requires ClinVar annotation (CLNSIG field not found)"
         case .bookmarked:
             return "No bookmarked variants"
@@ -198,10 +202,9 @@ enum SmartToken: String, CaseIterable, Sendable {
         "CSQ_Consequence", "ANN_Consequence", "Consequence", "consequence",
     ]
 
-    /// Recognized INFO keys for ClinVar significance.
-    static let clinvarKeys: Set<String> = [
-        "CLNSIG", "ClinVar_SIG", "clinvar_sig", "CLNDN",
-    ]
+    /// Recognized INFO keys for ClinVar significance, those of `VariantDatabase.clinvarTokenKeyOrder`. `CLNDN`, the disease
+    /// name, is not one of them, so a file with `CLNDN` alone is not offered the chip (VARIANT-CLINVAR-CLNDN-MATCH).
+    static let clinvarKeys = Set(VariantDatabase.clinvarTokenKeyOrder)
 
     // MARK: - Filter Clause Generation
 

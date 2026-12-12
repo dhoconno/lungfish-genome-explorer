@@ -1950,7 +1950,7 @@ extension AnnotationTableDrawerView {
         case "gene":
             aliases = ["CSQ_SYMBOL", "ANN_Gene", "GENE", "Gene", "gene", "GENEINFO"]
         case "clnsig", "clinvar", "clinvar_sig":
-            aliases = ["CLNSIG", "ClinVar_SIG", "clinvar_sig", "CLNDN"]
+            aliases = VariantDatabase.clinvarTokenKeyOrder  // significance keys only, never CLNDN
         case "af":
             aliases = ["AF", "af", "gnomAD_AF", "gnomADe_AF", "gnomADg_AF", "ExAC_AF", "1000G_AF", "MAX_AF"]
         default:

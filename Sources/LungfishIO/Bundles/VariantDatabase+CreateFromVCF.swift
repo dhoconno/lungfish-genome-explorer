@@ -1185,8 +1185,8 @@ extension VariantDatabase {
                 ))
             }
 
-            let clinvarKeys = ["CLNSIG", "ClinVar_SIG", "clinvar_sig", "CLNDN"]
-            if let clinvarKey = clinvarKeys.first(where: { availableKeys.contains($0) }) {
+            // The significance keys of `clinvarTokenKeyOrder`, never CLNDN, the disease name (VARIANT-CLINVAR-CLNDN-MATCH).
+            if let clinvarKey = clinvarTokenKeyOrder.first(where: { availableKeys.contains($0) }) {
                 tables.append(TableDef(
                     name: "_tok_clinvar",
                     sql: "CREATE TABLE IF NOT EXISTS _tok_clinvar AS SELECT DISTINCT variant_id FROM variant_info WHERE key = '\(clinvarKey)' AND \(clinvarPathogenicSQL("value"))",

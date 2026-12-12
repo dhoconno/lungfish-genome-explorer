@@ -230,8 +230,11 @@ extension VariantDatabase {
     /// declares. The chip and the table thus hold the same key, and the table stands in only for the chip's own filter
     /// (X3-3 re-review B1). The import's list (`createSmartTokenTables`) is the first six, in this order.
     public static let rareTokenKeyOrder = ["AF", "af", "gnomAD_AF", "ExAC_AF", "1000G_AF", "MAX_AF", "gnomADe_AF", "gnomADg_AF"]
-    /// The ClinVar keys in the order the ClinVar chip and its `_tok_clinvar` table take one, as for `rareTokenKeyOrder`.
-    public static let clinvarTokenKeyOrder = ["CLNSIG", "ClinVar_SIG", "clinvar_sig", "CLNDN"]
+    /// The ClinVar significance keys in the order the ClinVar chip and its `_tok_clinvar` table take one, as for
+    /// `rareTokenKeyOrder`. The import, the drawer's `clinvar` alias and the chip's availability read this list too.
+    /// `CLNDN`, the disease name, says nothing of significance and is left out, so a file with `CLNDN` alone has no ClinVar
+    /// chip, table or count (VARIANT-CLINVAR-CLNDN-MATCH).
+    public static let clinvarTokenKeyOrder = ["CLNSIG", "ClinVar_SIG", "clinvar_sig"]
     /// The ClinVar chip's value, `~athogenic` on a ClinVar key.
     public static let clinvarPathogenicValue = "athogenic"
 
@@ -248,10 +251,23 @@ extension VariantDatabase {
     static let clinvarMatchKey = "clinvar_match"
     static let clinvarMatchStamp = "no-conflicting"
 
-    /// Whether `_tok_clinvar` of this database was built with `clinvarPathogenicSQL`.
-    var clinvarTableIsStamped: Bool {
-        guard let db else { return false }
-        return Self.readMetadataValue(db, key: Self.clinvarMatchKey) == Self.clinvarMatchStamp
+    /// Whether `_tok_clinvar` of this database was built with `clinvarPathogenicSQL` from a key of `clinvarTokenKeyOrder`.
+    /// An earlier release also built and stamped it from `CLNDN`, the disease name, when the file declared no significance
+    /// key (VARIANT-CLINVAR-CLNDN-MATCH). Every builder took the first key of its list that `variant_info_defs` holds, and
+    /// `CLNDN` came last, so a stamped table was read from a significance key exactly when the database declares one.
+    var clinvarTableIsCurrent: Bool {
+        guard let db, Self.readMetadataValue(db, key: Self.clinvarMatchKey) == Self.clinvarMatchStamp else { return false }
+        return Self.declaresClinvarSignificanceKey(db)
+    }
+
+    /// Whether `variant_info_defs` lists a key of `clinvarTokenKeyOrder` in its exact case, as the builders compare keys.
+    static func declaresClinvarSignificanceKey(_ db: OpaquePointer) -> Bool {
+        let keys = clinvarTokenKeyOrder.map(sqliteStringLiteral).joined(separator: ",")
+        var stmt: OpaquePointer?
+        defer { sqlite3_finalize(stmt) }
+        let sql = "SELECT 1 FROM variant_info_defs WHERE key IN (\(keys)) LIMIT 1"
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return false }
+        return sqlite3_step(stmt) == SQLITE_ROW
     }
 
     /// Whether the high-impact temp table is ready for fast queries.
@@ -394,6 +410,13 @@ extension VariantDatabase {
         // Tables an earlier release built carry no stamp and hold the strict match. A writable handle replaces both
         // before any is built. A read-only handle or a failed replacement leaves _tok_bio_hi unbuilt and unready.
         let highImpactTablesAreCurrent = highImpactTablesAreStamped || (!isReadOnly && dropHighImpactTables())
+        // An earlier release built _tok_clinvar from CLNDN, the disease name, for a file with no significance key. No def
+        // builds it now, so a writable handle drops it. An open never reads it (`clinvarTableIsCurrent`).
+        if !isReadOnly, !defs.contains(where: { $0.tableName == "_tok_clinvar" }), !clinvarTableIsCurrent,
+           Self.tableExists(db: db, name: "_tok_clinvar") {
+            sqlite3_exec(db, "DROP TABLE IF EXISTS _tok_clinvar", nil, nil, nil)
+            _tokenCacheState["clinvarPathogenic"] = nil
+        }
 
         for def in defs {
             // Skip if already cached (e.g. loaded from persistent table)
@@ -401,7 +424,7 @@ extension VariantDatabase {
             if def.tableName == "_tok_bio_hi", !highImpactTablesAreCurrent { continue }
             // An earlier release built _tok_clinvar with `LIKE '%athogenic%'` and wrote no stamp. A writable handle drops it
             // so the build below takes the current match. A read-only handle leaves the chip on `variant_info`.
-            if def.tableName == "_tok_clinvar", !clinvarTableIsStamped,
+            if def.tableName == "_tok_clinvar", !clinvarTableIsCurrent,
                isReadOnly || sqlite3_exec(db, "DROP TABLE IF EXISTS _tok_clinvar", nil, nil, nil) != SQLITE_OK { continue }
 
             // Install per-token timeout
@@ -510,12 +533,14 @@ extension VariantDatabase {
         // unready and its filters read `variant_info`. A _tok_bio_hi of a database whose INFO is skipped is built from
         // the raw INFO text, which never used the strict match, so it needs no stamp.
         let highImpactStamped = highImpactTablesAreStamped
-        let clinvarStamped = clinvarTableIsStamped
+        let clinvarCurrent = clinvarTableIsCurrent
         for (name, tableName) in knownTables {
             if Self.highImpactTableNames.contains(tableName), !highImpactStamped,
                !(tableName == "_tok_bio_hi" && variantInfoSkipped) { continue }
-            // A _tok_clinvar without the stamp keeps `Conflicting_*`, so the chip reads `variant_info` until a warm replaces it.
-            if tableName == "_tok_clinvar", !clinvarStamped { continue }
+            // A _tok_clinvar without the stamp keeps `Conflicting_*`, and a stamped one in a database that declares no
+            // significance key was read from CLNDN. Neither is read, so the chip's filter reads `variant_info` until a
+            // warm replaces or drops the table.
+            if tableName == "_tok_clinvar", !clinvarCurrent { continue }
             // Check if the table exists.
             var checkStmt: OpaquePointer?
             let checkSQL = "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?"
