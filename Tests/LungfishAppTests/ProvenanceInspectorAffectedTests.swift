@@ -380,6 +380,19 @@ final class ProvenanceInspectorAffectedTests: XCTestCase {
             item(.genotypeResultBundle), record("ONT Barcode Demux Genotyping", app: "Lungfish 2026.11.27 (18228)")).shown, [])
     }
 
+    /// Lane AFF4 review SF1: a loose Variants or Genotypes table under only the High impact chip shows its row.
+    func testALooseTableUnderOnlyTheHighImpactChipShowsItsRow() throws {
+        for tab in ["variants", "genotypes"] {
+            var export = record("lungfish bundle export-annotation-table", app: "Lungfish 2026.11.27 (18228)")
+            export.argv = ["lungfish-cli", "bundle", "export-annotation-table", "/p/b.lungfishref", "--tab", tab]
+            export.options = ProvenanceOptions(
+                explicit: ["tab": .string(tab)],
+                resolvedDefaults: ["query": .array(["text=", "tokens=highImpactBiological"].map(ParameterValue.string))]
+            )
+            XCTAssertEqual(shownAndPosted(item(.document), export).shown, [try words("VARIANT-CALLED-HIGH-IMPACT-RAW-INFO")], tab)
+        }
+    }
+
     /// A FASTQ bundle of a counted merge reads its record's kind (BIO-MERGE Q3).
     func testACountedMergeBundleShowsTheMergeRow() throws {
         let counted = record("lungfish fastq merge", app: "Lungfish 2026.11.16 (14223)",
