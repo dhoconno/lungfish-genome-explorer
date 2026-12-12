@@ -61,7 +61,8 @@ struct OperationFailureIssueContext: Equatable, Sendable {
 /// travels in that address, so every piece of row or window text passes through
 /// `PortablePath.sanitize(shareableText:context:hostNames:)`, the sanitizer a restored row's text passes
 /// through, before the address is built. A failed row from this session is cleaned the same way as one restored
-/// after a relaunch.
+/// after a relaunch. The failure report is cut to the saved log's caps first (`OperationFailureIssueReporter+Caps.swift`),
+/// because a live row keeps whatever a tool printed and the sanitizer runs on the main thread.
 enum OperationFailureIssueReporter {
     static let repositoryIssuePath = "/dhoconno/lungfish-genome-explorer/issues/new"
     static let issueTitleLimit = 120
@@ -140,7 +141,7 @@ enum OperationFailureIssueReporter {
         environment: OperationFailureIssueEnvironment,
         shareable: ShareableSanitizer
     ) -> String {
-        let report = shareable(failureReport)
+        let report = Self.cappedAfterSanitizing(shareable(Self.cappedBeforeSanitizing(failureReport)))
         return """
         ## What happened?
 

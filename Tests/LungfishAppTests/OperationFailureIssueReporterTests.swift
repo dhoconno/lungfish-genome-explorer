@@ -4,7 +4,7 @@
 
 import XCTest
 @testable import LungfishApp
-import LungfishKit
+@testable import LungfishKit
 
 @MainActor
 final class OperationFailureIssueReporterTests: XCTestCase {
@@ -322,6 +322,28 @@ final class OperationFailureIssueReporterTests: XCTestCase {
             body.hasSuffix("Remove private paths, PHI, credentials, API keys, and unpublished data."),
             "The cut reached the draft's closing words."
         )
+    }
+
+    /// `PersistedOperationJSON.cut` is internal to LungfishKit, so the reporter repeats its rule. The two must give the
+    /// same text, or the draft and the saved log would cut one report in two ways.
+    func testTheDraftCutsAsTheSavedLogDoes() {
+        let line = PersistedOperationLog.maximumMessageBytes
+        let texts = [
+            "", "short", String(repeating: "a", count: line), String(repeating: "a", count: line + 1),
+            String(repeating: "\"", count: line), String(repeating: "é", count: line),
+            String(repeating: "🧬", count: line), String(repeating: "\u{01}x", count: line),
+            String(repeating: "tab\there\\ and\nnew line ", count: 700),
+        ]
+        for text in texts {
+            for limit in [0, 10, line, PersistedOperationLog.maximumErrorDetailBytes] {
+                XCTAssertEqual(
+                    OperationFailureIssueReporter.cut(text, toEncodedBytes: limit),
+                    PersistedOperationJSON.cut(text, toEncodedBytes: limit),
+                    "The two cuts differ for a text that starts \(text.prefix(12)) at \(limit) bytes."
+                )
+            }
+        }
+        XCTAssertEqual(OperationFailureIssueReporter.cutMark, PersistedOperationJSON.cutMark)
     }
 
     private static let environment = OperationFailureIssueEnvironment(
