@@ -9,6 +9,7 @@
 
 import XCTest
 import LungfishCore
+import LungfishIO
 import LungfishTestSupport
 import LungfishWorkflow
 @testable import LungfishApp
@@ -109,6 +110,54 @@ final class ProvenanceInspectorGenotypeRunRecordTests: XCTestCase {
         try ProvenanceWriter(signingProvider: nil).write(run, to: folder)
         let model = try await loaded(folder)
         let words = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == "FLD-CHIMERA-HIGH-ERROR-ONE-READ-CALL" }).words
+        XCTAssertEqual(model.warnings.filter { $0.title == ProvenanceInspectorViewModel.affectedResultsWarningTitle }.map(\.message), [words])
+    }
+
+    /// Imports `S1`'s sample metadata into the genotyping result `folder` through the service the Inspector's and the
+    /// File menu's imports call (`InspectorViewController+MetadataImport.swift:276`, `AppDelegate+ImportCenter.swift:597`).
+    private func importSampleMetadata(into folder: URL) throws {
+        let source = root.appendingPathComponent("metadata-\(UUID().uuidString).tsv")
+        let data = Data("sample\tsite\nS1\tHilo\n".utf8)
+        try data.write(to: source)
+        let scan = try SampleMetadataStore.scanForSampleColumn(csvData: data, knownSampleIds: ["S1"])
+        _ = try SampleMetadataBundleImportService().importMetadata(
+            data: data, sourceURL: source, scanResult: scan, sampleColumnIndex: try XCTUnwrap(scan.bestColumn).index,
+            knownSampleIds: ["S1"], bundleURL: folder
+        )
+    }
+
+    /// Review AFF4-2 backlog 1 (lane AFF4E): a sample metadata import into a sample-bundle genotyping result joins the run's
+    /// record as a later step, so the record keeps the run's name and build and the result still shows the one-read row.
+    func testASampleMetadataImportIntoASampleBundleResultKeepsTheOneReadRow() async throws {
+        let folder = root.appendingPathComponent("project.lungfish/Analyses/imported.lungfishgenotype", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var run = ProvenanceEnvelope.fixture()
+        run.workflowName = "ONT Sample Bundle Amplicon Genotyping"
+        run.runtimeIdentity = ProvenanceRuntimeIdentity(appVersion: "Lungfish 2026.11.27 (18228)")
+        try ProvenanceWriter(signingProvider: nil).write(run, to: folder)
+        try importSampleMetadata(into: folder)
+
+        let model = try await loaded(folder)
+        XCTAssertEqual(model.summary.workflowName, "ONT Sample Bundle Amplicon Genotyping", "the run's record")
+        let words = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == "FLD-CHIMERA-HIGH-ERROR-ONE-READ-CALL" }).words
+        XCTAssertEqual(model.warnings.filter { $0.title == ProvenanceInspectorViewModel.affectedResultsWarningTitle }.map(\.message), [words])
+    }
+
+    /// The same for an auto-mode paired run on two inputs, whose row reads the run's command, which the joined record keeps.
+    func testASampleMetadataImportIntoAnAutoModePairedResultKeepsTheAutoModeRow() async throws {
+        let folder = root.appendingPathComponent("project.lungfish/Analyses/paired.lungfishgenotype", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var run = ProvenanceEnvelope.fixture()
+        run.workflowName = "Illumina Paired Amplicon Genotyping"
+        run.runtimeIdentity = ProvenanceRuntimeIdentity(appVersion: "Lungfish 2026.11.27 (18228)")
+        run.argv = ["lungfish-cli", "fastq", "genotype", "/p/A01.lungfishfastq", "/p/A02.lungfishfastq",
+                    "--mode", "auto", "--read-type", "auto", "--output-dir", "/p/out", "--min-support", "1"]
+        try ProvenanceWriter(signingProvider: nil).write(run, to: folder)
+        try importSampleMetadata(into: folder)
+
+        let model = try await loaded(folder)
+        XCTAssertEqual(model.summary.workflowName, "Illumina Paired Amplicon Genotyping", "the run's record")
+        let words = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == "FLD-AUTO-MODE-ONT-TAKES-ILLUMINA-ROUTE" }).words
         XCTAssertEqual(model.warnings.filter { $0.title == ProvenanceInspectorViewModel.affectedResultsWarningTitle }.map(\.message), [words])
     }
 }
