@@ -78,7 +78,8 @@ enum OperationFailureIssueReporter {
         environment: OperationFailureIssueEnvironment = .current,
         homeDirectory: String = NSHomeDirectory(),
         accountName: String? = NSUserName(),
-        hostNames: [String] = PortablePath.defaultHostNames
+        hostNames: [String] = PortablePath.defaultHostNames,
+        pasteboard: NSPasteboard = .general
     ) -> URL? {
         newIssueURL(
             title: issueTitle(for: item, accountName: accountName, hostNames: hostNames),
@@ -99,7 +100,8 @@ enum OperationFailureIssueReporter {
         context: OperationFailureIssueContext,
         homeDirectory: String = NSHomeDirectory(),
         accountName: String? = NSUserName(),
-        hostNames: [String] = PortablePath.defaultHostNames
+        hostNames: [String] = PortablePath.defaultHostNames,
+        pasteboard: NSPasteboard = .general
     ) -> URL? {
         newIssueURL(
             title: "[Bug]: ",

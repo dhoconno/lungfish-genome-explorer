@@ -2,6 +2,7 @@
 // Copyright (c) 2024 Lungfish Contributors
 // SPDX-License-Identifier: MIT
 
+import AppKit
 import XCTest
 @testable import LungfishApp
 @testable import LungfishKit
@@ -344,6 +345,269 @@ final class OperationFailureIssueReporterTests: XCTestCase {
             }
         }
         XCTAssertEqual(OperationFailureIssueReporter.cutMark, PersistedOperationJSON.cutMark)
+    }
+
+    // MARK: - The address that opens the form stays short
+
+    /// github.com answers an address of about 16,000 bytes or more with an error page (HTTP 414), and the draft put the
+    /// whole report in the address. The address is at most 6,000 bytes. A report that would not fit goes on the
+    /// clipboard in full, and the address carries the report's leading lines and one line that says where the rest is.
+    func testALongReportKeepsTheAddressShortAndTheFullReportIsOnTheClipboard() throws {
+        let board = Self.privatePasteboard()
+        defer { board.releaseGlobally() }
+        var item = Self.failedItem()
+        item.errorMessage = "Process exited with code 1"
+        item.logEntries = Self.longLog(lastLine: "LAST-LINE-MARKER", hiddenLine: "read /Users/alice/run7/R1.fastq.gz with token ghp_ABCDEFGHIJKLMNOPQRSTuvwx")
+        let report = OperationFailureReportStore.buildFailureReport(for: item)
+        XCTAssertGreaterThan(report.utf8.count, 20_000, "The fixture is a report of 20 KB.")
+
+        let url = try Self.issueURL(for: item, report: report, pasteboard: board)
+
+        let address = url.absoluteString
+        XCTAssertLessThanOrEqual(address.utf8.count, 6_000, "The address is \(address.utf8.count) bytes.")
+        XCTAssertGreaterThan(address.utf8.count, 5_000, "The address leaves most of its room unused.")
+        XCTAssertNotNil(address.removingPercentEncoding, "The address holds a broken percent escape.")
+
+        let clipboard = try XCTUnwrap(board.string(forType: .string), "The clipboard holds no report.")
+        let clipboardLines = clipboard.components(separatedBy: "\n")
+        XCTAssertEqual(clipboardLines.count, report.components(separatedBy: "\n").count, "The clipboard holds every line.")
+        XCTAssertEqual(clipboardLines.first, "=== Lungfish Operation Failure Report ===")
+        XCTAssertTrue(clipboard.hasSuffix("LAST-LINE-MARKER"), "The clipboard lost the end of the report.")
+        for hidden in ["alice", "ghp_"] {
+            XCTAssertFalse(clipboard.contains(hidden), "The clipboard still holds \"\(hidden)\".")
+        }
+
+        let body = try XCTUnwrap(Self.queryItems(of: url)["body"])
+        let carried = try Self.carriedLines(in: body)
+        XCTAssertGreaterThan(carried.count, 10, "The address carries too few lines of the report.")
+        XCTAssertLessThan(carried.count, clipboardLines.count, "The address carries the whole report.")
+        XCTAssertEqual(carried, Array(clipboardLines.prefix(carried.count)), "The address carries part of a line, or lines out of order.")
+        XCTAssertFalse(body.contains("LAST-LINE-MARKER"), "The end of the report is in the address.")
+        let pointers = Self.clipboardLines(in: body)
+        XCTAssertEqual(pointers.count, 1, "The draft says once where the rest of the report is.")
+        let pointer = try XCTUnwrap(pointers.first)
+        XCTAssertTrue(
+            pointer.localizedCaseInsensitiveContains("paste") && pointer.localizedCaseInsensitiveContains("below"),
+            "The line does not say to paste the report below it: \(pointer)"
+        )
+        XCTAssertFalse(
+            pointer.contains("\u{2014}") || pointer.contains(";") || pointer.contains(":"),
+            "The line breaks the prose rules: \(pointer)"
+        )
+        for kept in ["## What were you trying to do?", "Mac model and memory: Mac99,1, 64 GB RAM", "Remove private paths, PHI, credentials"] {
+            XCTAssertTrue(body.contains(kept), "The short draft lost \"\(kept)\".")
+        }
+    }
+
+    /// A report that fits keeps the address it always had and leaves the clipboard alone.
+    func testAShortReportKeepsItsAddressAndTouchesNoPasteboard() throws {
+        let board = Self.privatePasteboard()
+        defer { board.releaseGlobally() }
+        board.clearContents()
+        board.setString("COPIED-BEFORE", forType: .string)
+        let changeCount = board.changeCount
+        let report = "=== Lungfish Operation Failure Report ===\nOperation: Import Reads\n\nError: Import failed"
+
+        let url = try Self.issueURL(for: Self.failedItem(), report: report, pasteboard: board)
+
+        var expected = URLComponents()
+        expected.scheme = "https"
+        expected.host = "github.com"
+        expected.path = "/dhoconno/lungfish-genome-explorer/issues/new"
+        expected.queryItems = [
+            URLQueryItem(name: "template", value: "rough_report.md"),
+            URLQueryItem(name: "labels", value: "triage"),
+            URLQueryItem(name: "title", value: "[Operation failure]: Import Reads"),
+            URLQueryItem(name: "body", value: Self.bodyOfAShortReport(report)),
+        ]
+        XCTAssertEqual(url, expected.url, "The address of a short report moved.")
+        XCTAssertEqual(board.changeCount, changeCount, "A short report wrote the pasteboard.")
+        XCTAssertEqual(board.string(forType: .string), "COPIED-BEFORE")
+    }
+
+    /// The Help menu draft is held to the same limit. Its long part is the lock summary, which a project's lock file
+    /// can make as long as it likes.
+    func testALongGeneralDraftKeepsTheAddressShortAndTheFullContextIsOnTheClipboard() throws {
+        let board = Self.privatePasteboard()
+        defer { board.releaseGlobally() }
+        let lockSummary = "Project opened read-only because the project lock is held by alice@alice-mbp.local pid 47779. "
+            + String(repeating: "The lock file was written by another session on this project. ", count: 300)
+            + "END-OF-LOCK-SUMMARY"
+        let context = OperationFailureIssueContext(
+            environment: Self.environment,
+            projectPath: "/Volumes/LabDisk/alice/projects/Locked Project.lungfish",
+            isReadOnlyRecommended: true,
+            lockSummary: lockSummary,
+            windowTitle: "Locked Project (Read Only) - Lungfish Genome Explorer"
+        )
+
+        let url = try XCTUnwrap(OperationFailureIssueReporter.generalIssueURL(
+            context: context, accountName: "alice", hostNames: ["alice-mbp"], pasteboard: board
+        ))
+
+        let address = url.absoluteString
+        XCTAssertLessThanOrEqual(address.utf8.count, 6_000, "The address is \(address.utf8.count) bytes.")
+        let clipboard = try XCTUnwrap(board.string(forType: .string), "The clipboard holds no report.")
+        for kept in [
+            "Window title: Locked Project (Read Only) - Lungfish Genome Explorer", "Project path: ",
+            "Project lock warning: Project opened read-only because the project lock is held by",
+        ] {
+            XCTAssertTrue(clipboard.contains(kept), "The clipboard lost \"\(kept)\".")
+        }
+        XCTAssertTrue(clipboard.hasSuffix("END-OF-LOCK-SUMMARY"), "The clipboard lost the end of the lock summary.")
+        for hidden in ["alice", "alice-mbp", "LabDisk"] {
+            XCTAssertFalse(clipboard.contains(hidden), "The clipboard still holds \"\(hidden)\".")
+        }
+        let body = try XCTUnwrap(Self.queryItems(of: url)["body"])
+        XCTAssertTrue(body.contains("Window title: Locked Project (Read Only) - Lungfish Genome Explorer"), "The short draft lost the window title.")
+        XCTAssertFalse(body.contains("END-OF-LOCK-SUMMARY"), "The end of the lock summary is in the address.")
+        XCTAssertEqual(Self.clipboardLines(in: body).count, 1, "The draft says once where the rest is.")
+        XCTAssertTrue(body.contains("## Logs or screenshots"), "The short draft lost its closing section.")
+    }
+
+    /// The address is cut between lines of the report, so no percent escape and no character is cut. Lines of two, three
+    /// and four byte characters, and a first line one byte longer each time, move the limit through every kind of
+    /// character.
+    func testTheAddressNeverCutsAPercentEscapeOrACharacter() throws {
+        let board = Self.privatePasteboard()
+        defer { board.releaseGlobally() }
+        for padding in 0 ..< 12 {
+            var item = Self.failedItem()
+            item.errorMessage = String(repeating: "x", count: padding)
+            item.logEntries = (1 ... 120).map {
+                OperationLogEntry(level: .info, message: "é🧬日本 \($0) " + String(repeating: "é🧬日本 ", count: 8))
+            }
+            let report = OperationFailureReportStore.buildFailureReport(for: item)
+
+            let url = try Self.issueURL(for: item, report: report, pasteboard: board)
+
+            let address = url.absoluteString
+            XCTAssertLessThanOrEqual(address.utf8.count, 6_000, "padding \(padding)")
+            XCTAssertNotNil(address.removingPercentEncoding, "padding \(padding): a percent escape is cut")
+            let body = try XCTUnwrap(Self.queryItems(of: url)["body"])
+            XCTAssertFalse(body.contains("\u{FFFD}"), "padding \(padding): a character is cut")
+            let carried = try Self.carriedLines(in: body)
+            let clipboardLines = try XCTUnwrap(board.string(forType: .string)).components(separatedBy: "\n")
+            XCTAssertEqual(carried, Array(clipboardLines.prefix(carried.count)), "padding \(padding)")
+            XCTAssertTrue(carried.contains { $0.contains("é🧬日本") }, "padding \(padding): the lines with multi-byte text are gone")
+        }
+    }
+
+    /// The limit holds when the text around the report is itself too long for the address.
+    func testAnOversizedEnvironmentStillGivesAnAddressUnderTheLimit() throws {
+        let board = Self.privatePasteboard()
+        defer { board.releaseGlobally() }
+        let environment = OperationFailureIssueEnvironment(
+            appVersion: "9.8.7 (654)", operatingSystem: "macOS 99.0", hardware: String(repeating: "H", count: 20_000)
+        )
+
+        let url = try XCTUnwrap(OperationFailureIssueReporter.newIssueURL(
+            for: Self.failedItem(),
+            failureReport: "Operation: Import Reads",
+            environment: environment,
+            accountName: "alice",
+            hostNames: ["alice-mbp"],
+            pasteboard: board
+        ))
+
+        XCTAssertLessThanOrEqual(url.absoluteString.utf8.count, 6_000, "The address is \(url.absoluteString.utf8.count) bytes.")
+        XCTAssertEqual(board.string(forType: .string), "Operation: Import Reads")
+        let body = try XCTUnwrap(Self.queryItems(of: url)["body"])
+        XCTAssertEqual(Self.clipboardLines(in: body).count, 1, "The draft says where the report is.")
+    }
+
+    /// The Issue button, the row menus and the Operations menu all reach `perform(.openGitHubIssue)`, which gives the
+    /// panel's own pasteboard to the draft.
+    func testTheIssueActionOfThePanelPutsALongReportOnThePanelsPasteboard() throws {
+        let board = Self.privatePasteboard()
+        defer { board.releaseGlobally() }
+        var item = Self.failedItem()
+        item.logEntries = Self.longLog(lastLine: "LAST-LINE-MARKER", hiddenLine: "read the file")
+        let controller = OperationsPanelController()
+        defer { controller.close() }
+        let viewController = try XCTUnwrap(controller.window?.contentViewController as? OperationsPanelViewController)
+        _ = viewController.view
+        viewController.pasteboard = board
+        var opened: [URL] = []
+        GitHubIssueOpener.openForTesting = { opened.append($0) }
+        defer { GitHubIssueOpener.openForTesting = nil }
+
+        viewController.perform(.openGitHubIssue, on: item)
+
+        XCTAssertEqual(opened.count, 1, "The action opens one address.")
+        let url = try XCTUnwrap(opened.first)
+        XCTAssertLessThanOrEqual(url.absoluteString.utf8.count, 6_000, "The address is \(url.absoluteString.utf8.count) bytes.")
+        let clipboard = try XCTUnwrap(board.string(forType: .string), "The panel's pasteboard holds no report.")
+        XCTAssertTrue(clipboard.hasSuffix("LAST-LINE-MARKER"), "The panel's pasteboard lost the end of the report.")
+    }
+
+    /// 270 log lines of about 80 bytes, then `hiddenLine` and `lastLine`.
+    private static func longLog(lastLine: String, hiddenLine: String) -> [OperationLogEntry] {
+        (1 ... 270).map {
+            OperationLogEntry(level: .info, message: "entry \($0) of the import finished with a warning about coverage")
+        } + [
+            OperationLogEntry(level: .error, message: hiddenLine),
+            OperationLogEntry(level: .error, message: lastLine),
+        ]
+    }
+
+    /// A pasteboard of this test's own, so that no test writes the one the person running the suite copies from.
+    private static func privatePasteboard() -> NSPasteboard {
+        NSPasteboard.withUniqueName()
+    }
+
+    private static func issueURL(for item: OperationCenter.Item, report: String, pasteboard: NSPasteboard) throws -> URL {
+        try XCTUnwrap(OperationFailureIssueReporter.newIssueURL(
+            for: item,
+            failureReport: report,
+            environment: environment,
+            accountName: "alice",
+            hostNames: ["alice-mbp"],
+            pasteboard: pasteboard
+        ))
+    }
+
+    /// The lines of `body` that point at the clipboard.
+    private static func clipboardLines(in body: String) -> [String] {
+        body.components(separatedBy: "\n").filter { $0.localizedCaseInsensitiveContains("clipboard") }
+    }
+
+    /// The report lines a draft carries, between the fences of its code block.
+    private static func carriedLines(in body: String) throws -> [String] {
+        let afterOpening = try XCTUnwrap(body.components(separatedBy: "```text\n").dropFirst().first, "The draft has no report block.")
+        let block = try XCTUnwrap(afterOpening.components(separatedBy: "\n```").first)
+        return block.components(separatedBy: "\n")
+    }
+
+    /// The draft of a failed row as it was written before the address had a limit, with `report` in its code block.
+    private static func bodyOfAShortReport(_ report: String) -> String {
+        """
+        ## What happened?
+
+        An operation failed in the Operations panel.
+
+        ```text
+        \(report)
+        ```
+
+        ## What were you trying to do?
+
+        (Describe the workflow or input data you were using.)
+
+        ## What did you expect?
+
+        (Describe the expected result.)
+
+        ## What version and Mac?
+
+        - Lungfish Genome Explorer version: 9.8.7 (654)
+        - macOS version: macOS 99.0
+        - Mac model and memory: Mac99,1, 64 GB RAM
+
+        ## Logs or screenshots
+
+        Review the Operations panel output above before submitting. Remove private paths, PHI, credentials, API keys, and unpublished data.
+        """
     }
 
     private static let environment = OperationFailureIssueEnvironment(
