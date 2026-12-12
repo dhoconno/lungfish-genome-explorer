@@ -96,10 +96,10 @@ extension AffectedResults {
         }.first
     }
 
-    /// Whether a `bundle export-annotation-table` record wrote the Variants tab under bar text that builds up to 17377
-    /// misread.
+    /// Whether a `bundle export-annotation-table` record wrote the Variants or Genotypes tab under bar text that builds up to
+    /// 17377 misread (a Genotypes export parses the same Variants bar, lane AFF4 review B2).
     static func exportedVariantsUnderMisreadBarText(_ envelope: ProvenanceEnvelope) -> Bool {
-        exportedBarText(envelope, tab: .variants).map(olderBuildsMisreadABarRule) ?? false
+        exportedVariantBarText(envelope).map(olderBuildsMisreadABarRule) ?? false
     }
 
     /// Whether a `bundle export-annotation-table` record wrote the Annotations tab under bar text f7cfdf6c0 misread.
