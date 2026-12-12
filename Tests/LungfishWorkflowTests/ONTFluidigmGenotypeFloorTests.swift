@@ -122,8 +122,9 @@ final class ONTFluidigmGenotypeFloorTests: XCTestCase {
         XCTAssertEqual(ONTBarcodeDemuxGenotypingRunRequest.defaultMinSupport(for: resolved), 1)
     }
 
-    /// Reads whose headers name no platform keep the route two inputs took
-    /// before the fix.
+    /// Bundles that record no platform and whose read names name none keep
+    /// the paired route. They are not split bundles: those record the split
+    /// in their manifest (see the split bundle tests below).
     func testTwoBundlesWithNoPlatformInTheirHeadersStayOnThePairedRoute() throws {
         let root = try Self.temporaryRoot()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -135,7 +136,100 @@ final class ONTFluidigmGenotypeFloorTests: XCTestCase {
         XCTAssertEqual(try ONTBarcodeDemuxGenotypingPipeline.resolvedMode(for: request), .illuminaPaired)
     }
 
-    /// MinKNOW headers, the form ONT sample bundles keep from the run.
+    /// FLDFIX-2 B1: the bundles `fastq ont-fluidigm-samples` writes, the
+    /// FLD-CHIMERA inputs, name every read `u000001;size=N`, which names no
+    /// platform, so the router took them as Illumina samples at 1 read. The
+    /// split records itself in each bundle's manifest, and it reads ONT reads
+    /// only. Made here by the real split, not written by hand.
+    func testTwoFluidigmSplitBundlesInAutoModeRunTheSampleBundleRouteAtTwoReads() async throws {
+        let root = try Self.temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let bundles = try await Self.fluidigmSplitBundles(in: root)
+        var names: [String] = []
+        for bundle in bundles {
+            let fastq = try XCTUnwrap(FASTQBundle.resolvePrimaryFASTQURL(for: bundle))
+            names += try await FASTQReader(validateSequence: false).readAll(from: fastq).map(\.identifier)
+        }
+        XCTAssertEqual(names.sorted(), ["u000001;size=1", "u000001;size=2"], "the split's read names name no platform")
+
+        let resolved = try ONTBarcodeDemuxGenotypingPipeline.resolvedMode(for: Self.autoRequest(inputs: bundles, root: root))
+        XCTAssertEqual(resolved, .ontSampleBundles)
+        XCTAssertEqual(ONTBarcodeDemuxGenotypingRunRequest.defaultMinSupport(for: resolved), 2)
+        XCTAssertEqual(ONTBarcodeDemuxGenotypingPipeline.notCalledFilterArguments(resolvedMode: resolved), ["--mark-not-called"])
+    }
+
+    /// Split bundles an older build wrote recorded `lungfish fastq
+    /// ont-fluidigm-samples` with no arguments (findings R3 and R8). They are
+    /// split bundles too.
+    func testSplitBundlesAnOlderBuildWroteRunTheSampleBundleRoute() async throws {
+        let root = try Self.temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let bundles = try await Self.fluidigmSplitBundles(in: root)
+        for bundle in bundles {
+            try Self.rerecord(bundle, kind: .demultiplex, command: "lungfish fastq ont-fluidigm-samples")
+        }
+
+        XCTAssertEqual(try ONTBarcodeDemuxGenotypingPipeline.resolvedMode(for: Self.autoRequest(inputs: bundles, root: root)), .ontSampleBundles)
+    }
+
+    /// Guard: merged Illumina bundles name their reads `size=N` too
+    /// (`FASTQDerivativeOperation.swift:631`), so the split's reads with a
+    /// merge's manifest must stay on the paired route.
+    func testTwoMergedIlluminaBundlesWithCountedNamesStayOnThePairedRoute() async throws {
+        let root = try Self.temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let bundles = try await Self.fluidigmSplitBundles(in: root)
+        for bundle in bundles {
+            try Self.rerecord(
+                bundle, kind: .pairedEndMerge,
+                command: "lungfish-cli fastq merge /data/ont-fluidigm-samples/DW001_R1.fastq.gz /data/ont-fluidigm-samples/DW001_R2.fastq.gz"
+            )
+        }
+
+        XCTAssertEqual(try ONTBarcodeDemuxGenotypingPipeline.resolvedMode(for: Self.autoRequest(inputs: bundles, root: root)), .illuminaPaired)
+    }
+
+    /// The platform a bundle records comes before its read names: a sidecar
+    /// that says Oxford Nanopore sends reads whose names name no platform to
+    /// the sample-bundle route, and one that says Illumina keeps reads with
+    /// MinKNOW names on the paired route.
+    func testThePlatformABundleRecordsComesBeforeItsReadNames() throws {
+        let root = try Self.temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let ont = [
+            try Self.bundle("FLD0030", headers: ["u000001;size=3"], in: root, recordedPlatform: .oxfordNanopore),
+            try Self.bundle("FLD0023", headers: ["u000001;size=1"], in: root, recordedPlatform: .oxfordNanopore),
+        ]
+        XCTAssertEqual(try ONTBarcodeDemuxGenotypingPipeline.resolvedMode(for: Self.autoRequest(inputs: ont, root: root)), .ontSampleBundles)
+
+        let illumina = [
+            try Self.bundle("DW001", headers: Self.ontHeaders, in: root, recordedPlatform: .illumina),
+            try Self.bundle("DW002", headers: Self.ontHeaders, in: root, recordedPlatform: .illumina),
+        ]
+        XCTAssertEqual(try ONTBarcodeDemuxGenotypingPipeline.resolvedMode(for: Self.autoRequest(inputs: illumina, root: root)), .illuminaPaired)
+    }
+
+    /// FLDFIX-2 SF1: ONT and short-read inputs in one auto run took the route
+    /// of whichever came first. They are refused in words that say which
+    /// inputs are which, in either order.
+    func testOntAndIlluminaBundlesTogetherInAutoModeAreRefusedWithWords() throws {
+        let root = try Self.temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let ont = try Self.bundle("FLD0030", headers: Self.ontHeaders, in: root)
+        let illumina = try Self.bundle("DW001", headers: Self.illuminaHeaders, in: root)
+
+        for inputs in [[ont, illumina], [illumina, ont]] {
+            XCTAssertThrowsError(try ONTBarcodeDemuxGenotypingPipeline.resolvedMode(for: Self.autoRequest(inputs: inputs, root: root))) { error in
+                let words = (error as? LocalizedError)?.errorDescription ?? "\(error)"
+                XCTAssertTrue(words.contains("Oxford Nanopore reads: FLD0030.lungfishfastq."), words)
+                XCTAssertTrue(words.contains("short reads (Illumina, Element or MGI): DW001.lungfishfastq."), words)
+                XCTAssertTrue(words.contains("--mode"), words)
+            }
+        }
+    }
+
+    /// MinKNOW headers, the form ONT reads have when they come straight from
+    /// the run. Split bundles do not keep them (they name reads `u000001;size=N`).
     static let ontHeaders = [
         "0b1f6a52-3c7d-4e2a-9f10-5d8e7c6b4a01 runid=7f3e2d1c read=11 ch=101 start_time=2026-12-01T10:00:00Z flow_cell_id=FAX00001",
         "1c2a7b63-4d8e-4f3b-8a21-6e9f8d7c5b12 runid=7f3e2d1c read=12 ch=102 start_time=2026-12-01T10:00:01Z flow_cell_id=FAX00001",
@@ -153,14 +247,82 @@ final class ONTFluidigmGenotypeFloorTests: XCTestCase {
         return root
     }
 
-    /// A sample bundle holding one read per header.
-    static func bundle(_ name: String, headers: [String], in root: URL) throws -> URL {
+    /// A sample bundle holding one read per header, with a sidecar that
+    /// records `recordedPlatform` when one is given.
+    static func bundle(
+        _ name: String, headers: [String], in root: URL, recordedPlatform: LungfishIO.SequencingPlatform? = nil
+    ) throws -> URL {
         let bundleURL = root.appendingPathComponent("\(name).lungfishfastq", isDirectory: true)
         try FileManager.default.createDirectory(at: bundleURL, withIntermediateDirectories: true)
         let sequence = "ACGTTGCAAGCTTCGAGGATCCAGTCAGTA"
         let text = headers.map { "@\($0)\n\(sequence)\n+\n\(String(repeating: "I", count: sequence.count))\n" }.joined()
-        try text.write(to: bundleURL.appendingPathComponent("reads.fastq"), atomically: true, encoding: .utf8)
+        let fastqURL = bundleURL.appendingPathComponent("reads.fastq")
+        try text.write(to: fastqURL, atomically: true, encoding: .utf8)
+        if let recordedPlatform {
+            FASTQMetadataStore.save(PersistedFASTQMetadata(sequencingPlatform: recordedPlatform), for: fastqURL)
+        }
         return bundleURL
+    }
+
+    /// Two sample bundles, FLD0030 (2 reads of one insert) and FLD0023
+    /// (1 read), written by the real ONT Fluidigm split from three reads.
+    static func fluidigmSplitBundles(in root: URL) async throws -> [URL] {
+        let inputFASTQ = root.appendingPathComponent("barcode11.fastq")
+        let barcodesCSV = root.appendingPathComponent("ONT09_NB11_samples.csv")
+        let cs1 = ONTFluidigmAmpliconMaterializer.defaultForwardPrimer
+        let readRightPrimer = reverseComplement(ONTFluidigmAmpliconMaterializer.defaultReversePrimer)
+        let reads = [
+            ("read-1", cs1 + "ACGTACGTACGTACGT" + readRightPrimer + "CC" + "AAAACCCCGG"),
+            ("read-2", cs1 + "ACGTACGTACGTACGT" + readRightPrimer + "CC" + "AAAACCCCGG"),
+            ("read-3", cs1 + "TTTTCCCCAAAAGGGG" + readRightPrimer + "AA" + "GGGGTTTTAA"),
+        ]
+        try reads.map { "@\($0.0)\n\($0.1)\n+\n\(String(repeating: "I", count: $0.1.count))\n" }.joined()
+            .write(to: inputFASTQ, atomically: true, encoding: .utf8)
+        try "sample,barcode\nFLD0030,AAAACCCCGG\nFLD0023,GGGGTTTTAA\n".write(to: barcodesCSV, atomically: true, encoding: .utf8)
+        let result = try await ONTFluidigmAmpliconMaterializer().run(
+            ONTFluidigmAmpliconMaterializationRequest(
+                inputURL: inputFASTQ,
+                barcodeDefinitionsURL: barcodesCSV,
+                outputDirectory: root.appendingPathComponent("ont-fluidigm-samples", isDirectory: true),
+                primerMismatches: 0,
+                minimumInsertLength: 8,
+                canonicalizeReverseComplements: false,
+                force: true
+            )
+        )
+        XCTAssertEqual(result.outputBundleURLs.count, 2)
+        return result.outputBundleURLs
+    }
+
+    /// Rewrites a bundle's manifest so its one operation is `kind`, recorded
+    /// as `command`. The reads, payload and provenance stay.
+    static func rerecord(_ bundle: URL, kind: FASTQDerivativeOperationKind, command: String) throws {
+        let old = try XCTUnwrap(FASTQBundle.loadDerivedManifest(in: bundle))
+        let operation = FASTQDerivativeOperation(
+            kind: kind, toolUsed: command.split(separator: " ").first.map(String.init), toolCommand: command
+        )
+        let manifest = FASTQDerivedBundleManifest(
+            name: old.name,
+            parentBundleRelativePath: old.parentBundleRelativePath,
+            rootBundleRelativePath: old.rootBundleRelativePath,
+            rootFASTQFilename: old.rootFASTQFilename,
+            payload: old.payload,
+            lineage: [operation],
+            operation: operation,
+            cachedStatistics: old.cachedStatistics,
+            pairingMode: nil,
+            sequenceFormat: old.sequenceFormat,
+            provenance: old.provenance,
+            payloadChecksums: old.payloadChecksums,
+            materializationState: old.materializationState,
+            qualityScoresArePlaceholders: old.qualityScoresArePlaceholders
+        )
+        try FASTQBundle.saveDerivedManifest(manifest, in: bundle)
+    }
+
+    static func reverseComplement(_ sequence: String) -> String {
+        let pairs: [Character: Character] = ["A": "T", "C": "G", "G": "C", "T": "A"]
+        return String(sequence.reversed().map { pairs[$0] ?? "N" })
     }
 
     static func autoRequest(inputs: [URL], root: URL) -> ONTBarcodeDemuxGenotypingRunRequest {
