@@ -72,7 +72,8 @@ final class AffectedResultsRNASeqAnimalColumnTests: RNASeqExportTestCase {
         XCTAssertEqual(row.kinds, [try XCTUnwrap(AffectedResultKind(rawValue: "rnaSeqBulkExportAnimalInOtherColumn"))])
         XCTAssertEqual(row.firstBuild, 13317, "224e7e981 wrote the sheet's other columns into samples.tsv")
         XCTAssertEqual(row.lastBuild, 18228, "Stable 2026.11.27, the newest published build, lacks the fix")
-        XCTAssertEqual(row.fixCommit, "11f0b5b3e", "lane ANIMAL's fix")
+        XCTAssertEqual(row.fixCommit, "50596be36", "lane ANIMAL's fix as it landed, 50596be36dda1d9bc3c2c02ee1061b4de8750eb6")
+        XCTAssertEqual(AffectedResults.fixCommitBuilds["50596be36"], 18251, "git rev-list --count 50596be36")
         XCTAssertEqual(row.sentence, "This export's sample sheet left animal blank and kept each animal under donor, subject or "
             + "individual, where one animal gives two or more columns to a level of a factor the export tests, so the version "
             + "that wrote these R scripts counted each column as an animal, their p values run too low and the gene lists they "
