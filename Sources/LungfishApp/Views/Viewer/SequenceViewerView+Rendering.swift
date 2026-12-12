@@ -1017,16 +1017,16 @@ extension SequenceViewerView {
     /// Builds a map from reference chromosome names to variant DB chromosome names.
     ///
     /// When a VCF uses different chromosome naming (e.g., "7" vs "NC_041760.1"),
-    /// this delegates to the shared ``ChromosomeAliasResolver``:
-    /// exact match, known alias, version-suffix stripping, `chr`
-    /// prefix, well-known synonyms and FASTA-description matching are all
-    /// tried before falling back to length. The previous implementation had
-    /// its own separate length-matching logic (contig length within 10bp, or
-    /// MAX(position) within 5-20% of the reference length) that could
-    /// silently pick a wrong contig purely because the lengths happened to
-    /// be close; any mapping this resolver makes by length alone is now
-    /// logged individually by name, not folded into a summary count, so it
-    /// is easy to notice and to check against the loaded VCF.
+    /// this reads `VariantDatabase.bundleChromosomeMatch` in LungfishIO, which
+    /// delegates to the shared ``ChromosomeAliasResolver``: exact match, known
+    /// alias, version-suffix stripping, `chr` prefix, well-known synonyms and
+    /// FASTA-description matching are all tried before falling back to the
+    /// `##contig` length within 10 bp, and, with `includeMaxPositionFallback`,
+    /// to the furthest call within the resolver's proportional tolerance.
+    /// Extract Sequence reads the same match (EXTRACT-VARIANT-ZERO-CALL-ALIAS),
+    /// so an extracted bundle keeps the calls this map shows. Any mapping made
+    /// by length alone is logged individually by name, not folded into a
+    /// summary count, so it is easy to notice and to check against the loaded VCF.
     nonisolated static func buildVariantChromosomeAliasMap(
         bundleChromosomes: [ChromosomeInfo],
         variantDB: VariantDatabase,
@@ -1057,47 +1057,17 @@ extension SequenceViewerView {
         sequenceViewerLogger: Logger,
         includeMaxPositionFallback: Bool = true
     ) -> (aliasMap: [String: String], lengthMatchNotes: [String]) {
-        let vcfChroms = Set(variantDB.allChromosomes())
-        let refChromNames = Set(bundleChromosomes.map(\.name))
-
-        // Check if all VCF chromosomes already match reference names
-        let unmatched = vcfChroms.subtracting(refChromNames)
-        if unmatched.isEmpty { return ([:], []) }
-
-        let vcfContigLengths = variantDB.contigLengths()
-        let vcfMaxPositions: [String: Int] = includeMaxPositionFallback
-            ? variantDB.chromosomeMaxPositions()
-            : [:]
-
-        let sourceChromosomes = unmatched.map { name -> ChromosomeAliasResolver.SourceChromosome in
-            // Prefer the VCF's own ##contig length; only fall back to the
-            // furthest observed variant position (a length proxy, not a
-            // measurement) when no contig header length is available.
-            let length = vcfContigLengths[name] ?? vcfMaxPositions[name].map(Int64.init)
-            return ChromosomeAliasResolver.SourceChromosome(name: name, length: length)
-        }
-
-        // MAX(position) is a lower bound on the true reference length, so it
-        // can only ever be matched with the proportional (non-exact)
-        // tolerance, never treated as if it were a real contig length.
-        let lengthConfig = ChromosomeAliasResolver.LengthMatchingConfig(
-            exactTolerance: 10,
-            allowProportionalMatch: includeMaxPositionFallback
+        // The one shared match (EXTRACT-VARIANT-ZERO-CALL-ALIAS), which Extract Sequence reads too, so the calls a region
+        // shows are the calls an extracted bundle keeps.
+        let match = variantDB.bundleChromosomeMatch(
+            bundleChromosomes: bundleChromosomes, includeMaxPositionFallback: includeMaxPositionFallback
         )
 
-        let resolver = ChromosomeAliasResolver.build(
-            bundleChromosomes: bundleChromosomes,
-            sourceChromosomes: sourceChromosomes,
-            lengthConfig: lengthConfig
-        )
+        // [bundle name → VCF name], the shape this function has always returned.
+        let aliasMap = match.referenceToVariant
 
-        // referenceToSource is already [bundle name → VCF name], the shape
-        // this function has always returned.
-        let aliasMap = resolver.referenceToSource
-
-        let finalUnmatched = unmatched.subtracting(Set(aliasMap.values))
-        if aliasMap.isEmpty && !finalUnmatched.isEmpty {
-            let vcfSample = Array(finalUnmatched.prefix(3)).joined(separator: ", ")
+        if aliasMap.isEmpty && !match.unplaced.isEmpty {
+            let vcfSample = Array(match.unplaced.sorted().prefix(3)).joined(separator: ", ")
             let refSample = Array(bundleChromosomes.prefix(3).map(\.name)).joined(separator: ", ")
             sequenceViewerLogger.warning("buildVariantChromosomeAliasMap: Could not match VCF chromosomes [\(vcfSample)] to reference chromosomes [\(refSample)] — variant queries may return empty results")
         }
@@ -1107,13 +1077,13 @@ extension SequenceViewerView {
         // that will not match the displayed sequence, so this must not be
         // silent or buried in a count.
         var lengthMatchNotes: [String] = []
-        for (refName, vcfName) in aliasMap where resolver.lengthMatchedSources.contains(vcfName) {
+        for (refName, vcfName) in aliasMap where match.lengthMatched.contains(vcfName) {
             sequenceViewerLogger.warning("buildVariantChromosomeAliasMap: VCF contig '\(vcfName, privacy: .public)' shown on reference contig '\(refName, privacy: .public)' by LENGTH MATCH ONLY (no name/alias/version match found) — verify this is the intended contig; REF alleles may not match the displayed sequence")
             lengthMatchNotes.append("Matched VCF contig \(vcfName) to \(refName) by length")
         }
 
         if !aliasMap.isEmpty {
-            let lengthMatchCount = aliasMap.values.filter(resolver.lengthMatchedSources.contains).count
+            let lengthMatchCount = aliasMap.values.filter(match.lengthMatched.contains).count
             let nameMatchCount = aliasMap.count - lengthMatchCount
             let mode = includeMaxPositionFallback ? "full" : "fast"
             sequenceViewerLogger.info("buildVariantChromosomeAliasMap[\(mode, privacy: .public)]: Built \(aliasMap.count) chromosome aliases (\(nameMatchCount) name-based, \(lengthMatchCount) length-based) (e.g., \(aliasMap.first?.key ?? "") → \(aliasMap.first?.value ?? ""))")

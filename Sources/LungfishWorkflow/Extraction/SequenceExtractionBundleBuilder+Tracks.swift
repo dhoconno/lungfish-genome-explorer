@@ -237,9 +237,12 @@ extension SequenceExtractionBundleBuilder {
     }
 
     /// Copies each source variant track's calls in the region, at the region's coordinates and for
-    /// the samples of the filter only, into `variants/`. A track that keeps no call is skipped. A track whose database
-    /// cannot be opened or whose copy fails is skipped too and comes back by name (EXTRACT-VARIANT-COPY-FAIL-LOG-ONLY),
-    /// so the run names it among the left-out tracks as it names an annotation track that failed.
+    /// the samples of the filter only, into `variants/`. It reads the variant chromosome the viewer shows on the extracted
+    /// chromosome (`VariantDatabase.viewerPlacement`), so the calls the region shows are the calls the bundle keeps. A track
+    /// that keeps no call is skipped, and is named with the reason when its calls lie only on chromosomes that match no
+    /// chromosome of the source bundle (EXTRACT-VARIANT-ZERO-CALL-ALIAS). A track whose database cannot be opened or whose
+    /// copy fails is skipped too and comes back by name (EXTRACT-VARIANT-COPY-FAIL-LOG-ONLY), so the run names it among the
+    /// left-out tracks as it names an annotation track that failed.
     private func extractVariantTracks(
         request: SequenceExtractionBundleBuildRequest,
         newChromName: String,
@@ -271,15 +274,14 @@ extension SequenceExtractionBundleBuilder {
             do {
                 let sourceDB = try VariantDatabase(url: sourceTrack.databaseURL)
                 opened = true
-                let chromosomeAliases = Self.variantChromosomeAliases(
-                    sourceChromosome: result.chromosome,
-                    sourceBundleChromosomes: request.sourceBundleChromosomes,
-                    variantChromosomes: sourceDB.allChromosomes(),
-                    variantChromosomeMaxPositions: sourceDB.chromosomeMaxPositions()
+                // The variant chromosome the viewer shows on the extracted chromosome, by the one shared placement, so the
+                // calls a region shows are the calls the bundle keeps (EXTRACT-VARIANT-ZERO-CALL-ALIAS).
+                let placement = sourceDB.viewerPlacement(
+                    ofBundleChromosome: result.chromosome, bundleChromosomes: request.sourceBundleChromosomes
                 )
                 let variantCount = try sourceDB.extractRegion(
                     chromosome: result.chromosome,
-                    chromosomeAliases: chromosomeAliases,
+                    chromosomeAliases: placement.shownChromosome.map { [$0] } ?? [],
                     start: result.effectiveStart,
                     end: result.effectiveEnd,
                     outputURL: dbURL,
@@ -290,6 +292,15 @@ extension SequenceExtractionBundleBuilder {
 
                 guard variantCount > 0 else {
                     try? fileManager.removeItem(at: dbURL)
+                    // Calls that no rule places on any bundle chromosome are calls the viewer never shows either, so the
+                    // track is named with the reason. A track whose chromosome is placed but holds no call here is not.
+                    if placement.shownChromosome == nil, !placement.unplacedChromosomes.isEmpty,
+                       !request.sourceBundleChromosomes.isEmpty {
+                        copyFailed.append(AnnotationDatabase.LeftOutTrack(
+                            id: sourceTrack.id, name: sourceTrack.name, isVariantTrack: true,
+                            copyFailure: Self.unplacedCallsReason(placement.unplacedChromosomes, chromosome: result.chromosome)
+                        ))
+                    }
                     continue
                 }
 
@@ -320,11 +331,30 @@ extension SequenceExtractionBundleBuilder {
         return (variantTracks, copyFailed)
     }
 
-    /// Resolves variant-track chromosome aliases for extraction.
-    ///
-    /// Returns ordered candidates to try after the primary source chromosome name.
-    /// The source chromosome is intentionally excluded from this return value.
-    private static func variantChromosomeAliases(
+    /// Why a variant track keeps no call when its calls lie only on `unplaced`, chromosomes that match no chromosome of the
+    /// source bundle. The list names three chromosomes at most and counts the rest.
+    static func unplacedCallsReason(_ unplaced: [String], chromosome: String) -> String {
+        let named = Array(unplaced.prefix(3))
+        let rest = unplaced.count - named.count
+        let list: String
+        if rest > 0 {
+            list = named.joined(separator: ", ") + " and \(rest) more"
+        } else if named.count > 1 {
+            list = named.dropLast().joined(separator: ", ") + " and " + (named.last ?? "")
+        } else {
+            list = named.first ?? ""
+        }
+        let verb = unplaced.count == 1 ? "matches" : "match"
+        return "its calls are on \(list), which \(verb) no chromosome of the source bundle by name or by length, so the viewer "
+            + "does not show them on \(chromosome) either. Name its chromosomes as the bundle does, or give each a ##contig line "
+            + "with its length, and import the VCF again"
+    }
+
+    /// The chromosome candidates the extraction tried before EXTRACT-VARIANT-ZERO-CALL-ALIAS, after the source chromosome
+    /// itself. It mapped a VCF chromosome by name and fell back on the furthest call within 20% of the length (5% above
+    /// 1 Mb) only when no name matched, so a track whose calls lay in the first part of the sequence copied none. The
+    /// extraction no longer calls it. The Affected results matcher does, to find the bundles that rule left without calls.
+    static func legacyVariantChromosomeAliases(
         sourceChromosome: String,
         sourceBundleChromosomes: [ChromosomeInfo],
         variantChromosomes: [String],
