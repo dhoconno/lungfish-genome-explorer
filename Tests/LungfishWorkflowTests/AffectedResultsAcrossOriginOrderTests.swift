@@ -3,7 +3,9 @@
 // SPDX-License-Identifier: MIT
 
 import XCTest
+import SQLite3
 import LungfishCore
+import LungfishIO
 @testable import LungfishWorkflow
 
 /// Lane AFF1 item 1 (GFF3-MRNA-INTRON-ACROSS-ORIGIN-KEEPS-LINE-PARTS and GFF3-CDS-5PRIME-PHASE-ACROSS-ORIGIN-WRONG-PART).
@@ -20,6 +22,17 @@ final class AffectedResultsAcrossOriginOrderTests: XCTestCase {
     private let stable = "Lungfish 2026.11.27 (18228)"
     private let downloadRoot = "gui-genbank-download"
     private let gff3Step = "AnnotationDatabase.createFromGFF3"
+    private let staleCountRowID = "VARIANTS-DELETE-STALE-COUNT"
+    private var root: URL!
+
+    override func setUpWithError() throws {
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("across-origin-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        if let root { try? FileManager.default.removeItem(at: root) }
+    }
 
     private func downloadKind() throws -> AffectedResultKind {
         try XCTUnwrap(AffectedResultKind(rawValue: "genBankDownloadGFF3Track"), "the kind of the NCBI GFF3 track of a download")
@@ -126,6 +139,43 @@ final class AffectedResultsAcrossOriginOrderTests: XCTestCase {
         XCTAssertNil(AffectedResults.kind(of: bedOnly), "no NCBI GFF3 track")
         XCTAssertNil(AffectedResults.kind(of: record("lungfish fetch genbank", app: stable, steps: built.steps)),
                      "another root with the same step is not a download")
+    }
+
+    /// A reference bundle with one variant track whose manifest says `stored` over a database of `rows` variants, as
+    /// `AffectedResultsAFF5Tests.variantBundle(_:stored:rows:)` builds it.
+    private func variantBundle(_ name: String, stored: Int?, rows: Int) throws -> URL {
+        let bundle = root.appendingPathComponent("\(name).lungfishref", isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: bundle.appendingPathComponent("variants", isDirectory: true), withIntermediateDirectories: true
+        )
+        var db: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(bundle.appendingPathComponent("variants/calls.db").path, &db), SQLITE_OK)
+        let inserts = (0..<rows).map { "INSERT INTO variants (chromosome, position) VALUES ('chr1', \($0 * 10 + 1));" }
+        let sql = "CREATE TABLE variants (id INTEGER PRIMARY KEY, chromosome TEXT, position INTEGER);" + inserts.joined()
+        XCTAssertEqual(sqlite3_exec(db, sql, nil, nil, nil), SQLITE_OK)
+        sqlite3_close(db)
+        let track = VariantTrackInfo(
+            id: "calls", name: "calls", path: "variants/calls.vcf.gz", indexPath: "variants/calls.vcf.gz.tbi",
+            databasePath: "variants/calls.db", variantCount: stored
+        )
+        try BundleManifest(
+            name: name, identifier: "org.lungfish.test.\(name)",
+            source: SourceInfo(organism: "Test organism", assembly: "Test assembly"), variants: [track], recordStore: nil
+        ).save(to: bundle)
+        return bundle
+    }
+
+    /// AFF1 review blocker 1. The Inspector reads the download kind of a reference bundle at once, as it does the four kinds
+    /// beside it, so the kind belongs in `referenceBundleKinds`, which lets `rows(for:kind:recordFolder:)` add the rows a
+    /// bundle holds by its files. A download bundle whose variant count a `variants delete` left stale shows that row.
+    func testAGenBankDownloadBundleKeepsTheNarrowerRowsOfItsFiles() throws {
+        let kind = try downloadKind()
+        XCTAssertTrue(AffectedResults.referenceBundleKinds.contains(kind), "the Inspector names it at once, as it does the four kinds beside it")
+        let nine = try variantBundle("nine", stored: 9, rows: 8)
+        let older = download(app: "Lungfish 2026.11.23 (15288)")
+        XCTAssertEqual(AffectedResults.rows(for: older, kind: kind, recordFolder: nine).map(\.backlogID), [staleCountRowID])
+        let eight = try variantBundle("eight", stored: 8, rows: 8)
+        XCTAssertEqual(AffectedResults.rows(for: older, kind: kind, recordFolder: eight).map(\.backlogID), [], "the counts agree")
     }
 
     /// No other kind shows either row.
