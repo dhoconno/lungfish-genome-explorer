@@ -9,6 +9,12 @@
 // 5,000 bases of `ExtractTopologyAllRoutesTests.bases`. Every line, block and base string here was counted by a Python
 // script that uses no LGE code (`build/lane/recount_b1.py` of the lane, quoted in its report), and the base strings equal
 // the hand counts `acrossTheOrigin`, `plusTranscript` and `minusTranscript`.
+//
+// Lane GFF3EXPORT3, finding F1 of lane GFF3EXPORT2. The export still writes a row whose parts do not cross the origin as
+// one line from its start to its end, with its location text, so the output iVar, Viral Recon and the sidecar read does
+// not move. A bundle merge stored that line as one part, so a GenBank mRNA `join(101..200,301..400)` with no exon children
+// held its intron and Extract gave the intron's bases. The GFF3 import now builds such a row's parts from the text. The
+// bases of `linearTranscript` were counted by `build/lane/recount_f1.py` of that lane (the generator's LCG, no LGE code).
 
 import LungfishCore
 import LungfishIO
@@ -21,6 +27,12 @@ extension AnnotationEndPastSequenceTests {
     /// The reverse complement of `ExtractTopologyAllRoutesTests.acrossTheOrigin`, the minus misc_feature read 5' to 3'
     /// (the recount).
     static let minusAcrossTheOrigin = "TCACACGTTGGGCGCGCTAAC"
+
+    /// The 200 bases of txLinear `join(101..200,301..400)`, 101..200 then 301..400, without the intron 201..300 (the
+    /// recount of lane GFF3EXPORT3).
+    static let linearTranscript = "TGGTCAAGACTATGGTGTGACAGCCTTCATCGGCATGTCCTGTTAACGGCTGAGTGAGGCTAGCGCCCGGCCCGGGTAATTATGG"
+        + "TATCAGCTGCGCCTCAAAGATAAATGCAGTTCTTCTTGGGCCAAGAACTTCATTACACTGCCCGCACACAGTTCCTCAGTGTAGAGTTCTGTTCCACGCATT"
+        + "CAGACCATCAGCT"
 
     /// The record of lane C-TOPO with, beside its gene `join(4990..5000,1..10)`, a plus and a minus mRNA whose intron
     /// spans the origin, a minus misc_feature across the origin and a plus mRNA that does not cross it.
@@ -154,6 +166,62 @@ extension AnnotationEndPastSequenceTests {
             XCTAssertEqual(parts(of: before), [[4800, 4900], [100, 200]], "\(name), the leaf's parts")
             XCTAssertEqual(parts(of: after), [[4800, 4900], [100, 200]], "\(name), the merged row's parts")
             XCTAssertEqual(try extractedBases(of: after), bases, "\(name), Extract of the merged row")
+        }
+    }
+
+    // MARK: - A row of several parts that do not cross the origin (lane GFF3EXPORT3)
+
+    /// txLinear, a GenBank mRNA `join(101..200,301..400)` with no exon children, leaves the leaf as one line 101..400 that
+    /// keeps its location text, and the merge builds its row from that text: the parts 100..200 and 300..400 (0-based,
+    /// counted from the text by hand), its span and text unchanged, and Extract gives the 200 bases of the recount. At the
+    /// base the merged row was one part `[[100, 400]]`, and Extract gave 300 bases, the intron 201..300 among them.
+    func testAGenBankMRNAOfTwoPartsKeepsThemThroughABundleMerge() async throws {
+        let source = try await genBankNonCDSDatabase()
+        let lines = try exportedLines(of: source)
+        XCTAssertEqual(featureLines(lines, holding: "gene=txLinear").lines, [["101", "400", "+", "."]], "txLinear, the export is unchanged")
+        let merged = try database(in: try await mergedBundle(from: source, named: "merged-linear"))
+        let before = try row(gene: "txLinear", in: source), after = try row(gene: "txLinear", in: merged)
+        XCTAssertEqual(parts(of: before), [[100, 200], [300, 400]], "txLinear, the leaf's parts")
+        XCTAssertEqual(parts(of: after), [[100, 200], [300, 400]], "txLinear, the merged row's parts")
+        XCTAssertEqual([after.start, after.end], [100, 400], "txLinear, span")
+        XCTAssertEqual(after.toAnnotation().qualifiers[GenBankReader.rawLocationQualifierKey]?.firstValue,
+                       "join(101..200,301..400)", "txLinear, location text")
+        XCTAssertEqual(Self.linearTranscript.count, 200, "the recount")
+        XCTAssertEqual(try extractedBases(of: after), Self.linearTranscript, "txLinear, Extract of the merged row")
+    }
+
+    /// A bundle merged by an earlier build stored geneA, txPlus and txLinear as one part with their location text, so
+    /// merging it again exports each as one line with that text. The import builds each row's parts from the text, in its
+    /// order, so a second merge with this build puts them back. At the base each stayed one part.
+    func testALineAnEarlierMergeWroteGetsItsPartsBackFromItsText() async throws {
+        let text = "##gff-version 3\n"
+            + "topo\t.\tgene\t1\t5000\t.\t+\t.\tID=geneA;Name=geneA;_lf_raw_genbank_location=join(4990..5000%2C1..10)\n"
+            + "topo\t.\tmRNA\t101\t4900\t.\t+\t.\tID=txPlus;Name=txPlus;_lf_raw_genbank_location=join(4801..4900%2C101..200)\n"
+            + "topo\t.\tmRNA\t101\t400\t.\t+\t.\tID=txLinear;Name=txLinear;_lf_raw_genbank_location=join(101..200%2C301..400)\n"
+        let bundle = try await build("earlier-merge.gff3", text, circular: true)
+        let expected: [(String, [[Int]], String)] = [
+            ("geneA", [[4989, 5000], [0, 10]], ExtractTopologyAllRoutesTests.acrossTheOrigin),
+            ("txPlus", [[4800, 4900], [100, 200]], Self.plusTranscript),
+            ("txLinear", [[100, 200], [300, 400]], Self.linearTranscript),
+        ]
+        for (name, parts, bases) in expected {
+            let row = try record(name, in: bundle)
+            XCTAssertEqual(self.parts(of: row), parts, "\(name), parts")
+            XCTAssertEqual(try extractedBases(of: row), bases, "\(name), Extract")
+        }
+    }
+
+    /// A one-line mRNA from a file another tool wrote keeps no location text, and it stays one part 101..400 on a linear
+    /// and on a circular record, as before. So does a line whose text names parts that do not reach both of its ends.
+    func testAOneLineGFF3RowWithNoTextThatNamesItsPartsStaysOnePart() async throws {
+        let text = "##gff-version 3\n"
+            + "topo\tother\tmRNA\t101\t400\t.\t+\t.\tID=txOther;Name=txOther\n"
+            + "topo\tother\tmRNA\t101\t400\t.\t+\t.\tID=txShort;Name=txShort;_lf_raw_genbank_location=join(101..200%2C301..350)\n"
+        for circular in [false, true] {
+            let bundle = try await build("other.gff3", text, circular: circular)
+            for name in ["txOther", "txShort"] {
+                XCTAssertEqual(parts(of: try record(name, in: bundle)), [[100, 400]], "\(name), circular \(circular)")
+            }
         }
     }
 }
