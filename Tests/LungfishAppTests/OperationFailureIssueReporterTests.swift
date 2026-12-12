@@ -210,6 +210,55 @@ final class OperationFailureIssueReporterTests: XCTestCase {
         }
     }
 
+    /// The title is the row's title and travels in the same address as the body.
+    func testLiveRowTitleHidesAccountHostAndSecrets() throws {
+        let item = OperationCenter.Item(
+            title: "Import alice-mbp.local for alice token ghp_ABCDEFGHIJKLMNOPQRSTuvwx",
+            detail: "Import failed",
+            progress: 0.4,
+            state: .failed,
+            operationType: .download,
+            cliCommand: nil
+        )
+        let url = try XCTUnwrap(OperationFailureIssueReporter.newIssueURL(
+            for: item,
+            failureReport: "Operation: Import",
+            environment: Self.environment,
+            accountName: "alice",
+            hostNames: ["alice-mbp"]
+        ))
+        let title = try XCTUnwrap(Self.queryItems(of: url)["title"])
+        for hidden in ["alice", "alice-mbp", "ghp_"] {
+            XCTAssertFalse(title.contains(hidden), "The title still holds \"\(hidden)\".")
+        }
+        XCTAssertTrue(title.hasPrefix("[Operation failure]: Import "), "The title lost its start.")
+        XCTAssertTrue(title.contains("<host>") && title.contains("<account>"), "The title does not say what was hidden.")
+    }
+
+    /// A key that straddles the 120-character cut would lose its end, and what is left may be too short to read as
+    /// a key. The title is cleaned first and cut after, so no start of a key stays.
+    func testLiveRowTitleIsCleanedBeforeItIsCutToTheLimit() throws {
+        let item = OperationCenter.Item(
+            title: String(repeating: "a", count: 85) + " ghp_ABCDEFGHIJKLMNOPQRSTuvwx and more",
+            detail: "Import failed",
+            progress: 0.4,
+            state: .failed,
+            operationType: .download,
+            cliCommand: nil
+        )
+        let url = try XCTUnwrap(OperationFailureIssueReporter.newIssueURL(
+            for: item,
+            failureReport: "Operation: Import",
+            environment: Self.environment,
+            accountName: "alice",
+            hostNames: ["alice-mbp"]
+        ))
+        let title = try XCTUnwrap(Self.queryItems(of: url)["title"])
+        XCTAssertFalse(title.contains("ghp_"), "The cut left the start of a key in the title.")
+        XCTAssertLessThanOrEqual(title.count, OperationFailureIssueReporter.issueTitleLimit, "The title passed its limit.")
+        XCTAssertTrue(title.hasPrefix("[Operation failure]: aaaa"), "The title lost its start.")
+    }
+
     // MARK: - A live row holds the text a tool printed, whole
 
     /// A tool can print a megabyte on one line (an encoded blob, a dump of reads), and a live row keeps it whole. The
