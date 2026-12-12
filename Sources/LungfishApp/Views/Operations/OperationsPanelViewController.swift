@@ -659,8 +659,7 @@ final class OperationsPanelViewController: NSViewController, NSTableViewDataSour
     private func openGitHubIssue(for item: OperationCenter.Item) {
         guard item.state == .failed,
               let url = OperationFailureIssueReporter.newIssueURL(
-                for: item,
-                failureReport: buildFailureReport(for: item)
+                for: item, failureReport: buildFailureReport(for: item), pasteboard: pasteboard
               ) else { return }
         GitHubIssueOpener.open(url)
     }

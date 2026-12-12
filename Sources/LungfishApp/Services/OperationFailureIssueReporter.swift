@@ -62,7 +62,9 @@ struct OperationFailureIssueContext: Equatable, Sendable {
 /// `PortablePath.sanitize(shareableText:context:hostNames:)`, the sanitizer a restored row's text passes
 /// through, before the address is built. A failed row from this session is cleaned the same way as one restored
 /// after a relaunch. The failure report is cut to the saved log's caps first (`OperationFailureIssueReporter+Caps.swift`),
-/// because a live row keeps whatever a tool printed and the sanitizer runs on the main thread.
+/// because a live row keeps whatever a tool printed and the sanitizer runs on the main thread. The whole address
+/// stays at or under ``maximumAddressBytes``, and a draft that would not fit puts its full report on the pasteboard
+/// (`OperationFailureIssueReporter+Address.swift`).
 enum OperationFailureIssueReporter {
     static let repositoryIssuePath = "/dhoconno/lungfish-genome-explorer/issues/new"
     static let issueTitleLimit = 120
@@ -72,6 +74,7 @@ enum OperationFailureIssueReporter {
     ///     path (`<external>/<file name>`), so the draft needs no home folder name. Callers that pass it still compile.
     ///   - accountName: The account name the sanitizer hides. A test passes a fake name.
     ///   - hostNames: The host names the sanitizer hides. A test passes fake names.
+    ///   - pasteboard: Takes the full report when the draft is too long for the address. A test passes a private one.
     static func newIssueURL(
         for item: OperationCenter.Item,
         failureReport: String,
@@ -81,13 +84,14 @@ enum OperationFailureIssueReporter {
         hostNames: [String] = PortablePath.defaultHostNames,
         pasteboard: NSPasteboard = .general
     ) -> URL? {
-        newIssueURL(
+        let shareable = ShareableSanitizer(accountName: accountName, hostNames: hostNames)
+        let report = cappedAfterSanitizing(shareable(cappedBeforeSanitizing(failureReport)))
+        return address(
             title: issueTitle(for: item, accountName: accountName, hostNames: hostNames),
-            body: issueBody(
-                failureReport: failureReport,
-                environment: environment,
-                shareable: ShareableSanitizer(accountName: accountName, hostNames: hostNames)
-            )
+            draft: Draft(lines: lines(of: report)) { carried, note in
+                issueBody(report: carried.joined(separator: "\n"), environment: environment, note: note)
+            },
+            pasteboard: pasteboard
         )
     }
 
@@ -95,7 +99,8 @@ enum OperationFailureIssueReporter {
         newIssueURL(title: nil, body: nil)
     }
 
-    /// The parameters are those of ``newIssueURL(for:failureReport:environment:homeDirectory:accountName:hostNames:)``.
+    /// The parameters are those of ``newIssueURL(for:failureReport:environment:homeDirectory:accountName:hostNames:pasteboard:)``.
+    /// The report that goes on the pasteboard when the draft is too long is the list of app and project context lines.
     static func generalIssueURL(
         context: OperationFailureIssueContext,
         homeDirectory: String = NSHomeDirectory(),
@@ -103,12 +108,13 @@ enum OperationFailureIssueReporter {
         hostNames: [String] = PortablePath.defaultHostNames,
         pasteboard: NSPasteboard = .general
     ) -> URL? {
-        newIssueURL(
+        let shareable = ShareableSanitizer(accountName: accountName, hostNames: hostNames)
+        return address(
             title: "[Bug]: ",
-            body: generalIssueBody(
-                context: context,
-                shareable: ShareableSanitizer(accountName: accountName, hostNames: hostNames)
-            )
+            draft: Draft(lines: generalContextLines(context: context, shareable: shareable)) { carried, note in
+                generalIssueBody(contextLines: carried, note: note)
+            },
+            pasteboard: pasteboard
         )
     }
 
@@ -127,7 +133,7 @@ enum OperationFailureIssueReporter {
         return String(title.prefix(issueTitleLimit - 3)) + "..."
     }
 
-    private static func newIssueURL(title: String?, body: String?) -> URL? {
+    static func newIssueURL(title: String?, body: String?) -> URL? {
         var components = URLComponents()
         components.scheme = "https"
         components.host = "github.com"
@@ -147,12 +153,14 @@ enum OperationFailureIssueReporter {
         return components.url
     }
 
+    /// `report` is the cleaned failure report, or its leading lines when `note` is given. `note` is the line that
+    /// says where the rest of the report is.
     private static func issueBody(
-        failureReport: String,
+        report: String,
         environment: OperationFailureIssueEnvironment,
-        shareable: ShareableSanitizer
+        note: String?
     ) -> String {
-        let report = Self.cappedAfterSanitizing(shareable(Self.cappedBeforeSanitizing(failureReport)))
+        let noteBlock = note.map { "\n\($0)\n" } ?? ""
         return """
         ## What happened?
 
@@ -161,7 +169,7 @@ enum OperationFailureIssueReporter {
         ```text
         \(report)
         ```
-
+        \(noteBlock)
         ## What were you trying to do?
 
         (Describe the workflow or input data you were using.)
@@ -182,10 +190,12 @@ enum OperationFailureIssueReporter {
         """
     }
 
-    private static func generalIssueBody(
+    /// The bullets of the app and project context, each cleaned. A value can hold a line feed, so a bullet is one
+    /// line of the draft here and is never split.
+    private static func generalContextLines(
         context: OperationFailureIssueContext,
         shareable: ShareableSanitizer
-    ) -> String {
+    ) -> [String] {
         let projectPath = context.projectPath.map { shareable($0) } ?? "No project open"
         let windowTitle = context.windowTitle?.isEmpty == false
             ? shareable(context.windowTitle!)
@@ -193,7 +203,21 @@ enum OperationFailureIssueReporter {
         let lockSummary = context.lockSummary?.isEmpty == false
             ? shareable(context.lockSummary!)
             : "No project lock warning"
+        return [
+            "- Lungfish Genome Explorer version: \(context.environment.appVersion)",
+            "- macOS version: \(context.environment.operatingSystem)",
+            "- Mac model and memory: \(context.environment.hardware)",
+            "- Window title: \(windowTitle)",
+            "- Project path: \(projectPath)",
+            "- Project read-only recommended: \(context.isReadOnlyRecommended)",
+            "- Project lock warning: \(lockSummary)",
+        ]
+    }
 
+    /// `contextLines` are the bullets of ``generalContextLines(context:shareable:)``, or the leading ones when `note`
+    /// is given. `note` is the line that says where the rest of them are.
+    private static func generalIssueBody(contextLines: ArraySlice<String>, note: String?) -> String {
+        let noteBlock = note.map { "\n\($0)\n" } ?? ""
         return """
         ## What happened?
 
@@ -211,14 +235,8 @@ enum OperationFailureIssueReporter {
 
         ## App and project context
 
-        - Lungfish Genome Explorer version: \(context.environment.appVersion)
-        - macOS version: \(context.environment.operatingSystem)
-        - Mac model and memory: \(context.environment.hardware)
-        - Window title: \(windowTitle)
-        - Project path: \(projectPath)
-        - Project read-only recommended: \(context.isReadOnlyRecommended)
-        - Project lock warning: \(lockSummary)
-
+        \(contextLines.joined(separator: "\n"))
+        \(noteBlock)
         ## Logs or screenshots
 
         Add screenshots, logs, or CLI commands if they help. Remove private paths, PHI, credentials, API keys, and unpublished data before submitting.

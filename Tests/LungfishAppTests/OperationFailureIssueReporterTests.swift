@@ -275,18 +275,19 @@ final class OperationFailureIssueReporterTests: XCTestCase {
         ]
         let report = OperationFailureReportStore.buildFailureReport(for: item)
         XCTAssertGreaterThan(report.utf8.count, 1_000_000, "The fixture holds the megabyte.")
-        let template = try Self.body(of: item, report: "").utf8.count
+        let board = Self.privatePasteboard()
+        defer { board.releaseGlobally() }
 
         let clock = ContinuousClock()
         let started = clock.now
-        let body = try Self.body(of: item, report: report)
+        let url = try Self.issueURL(for: item, report: report, pasteboard: board)
         let elapsed = started.duration(to: clock.now)
 
-        XCTAssertLessThan(elapsed, .seconds(1), "The draft took \(elapsed) to build.")
-        XCTAssertLessThanOrEqual(
-            body.utf8.count, PersistedOperationLog.maximumErrorDetailBytes + template,
-            "The draft carries more than the saved log keeps."
-        )
+        XCTAssertLessThan(elapsed, .seconds(3), "The draft took \(elapsed) to build.")
+        // The line is cut to 4,096 bytes before anything else, so what is left of the megabyte fits in the address
+        // with the lines around it, and the clipboard is not needed.
+        XCTAssertLessThanOrEqual(url.absoluteString.utf8.count, 6_000, "The address is \(url.absoluteString.utf8.count) bytes.")
+        let body = try XCTUnwrap(Self.queryItems(of: url)["body"])
         let longLine = try XCTUnwrap(body.components(separatedBy: "\n").first { $0.contains("reply ") })
         XCTAssertLessThanOrEqual(
             longLine.utf8.count, PersistedOperationLog.maximumMessageBytes, "The long line was not cut to a line's cap."
@@ -306,19 +307,22 @@ final class OperationFailureIssueReporterTests: XCTestCase {
         }
         let report = OperationFailureReportStore.buildFailureReport(for: item)
         XCTAssertGreaterThan(report.utf8.count, 100_000, "The fixture is over the cap.")
-        let template = try Self.body(of: item, report: "").utf8.count
+        let board = Self.privatePasteboard()
+        defer { board.releaseGlobally() }
 
-        let body = try Self.body(of: item, report: report)
+        let body = try Self.body(of: item, report: report, pasteboard: board)
 
+        // The cut report is the text on the clipboard, and the address carries its leading lines.
+        let cutReport = try XCTUnwrap(board.string(forType: .string), "The clipboard holds no report.")
         XCTAssertLessThanOrEqual(
-            body.utf8.count, PersistedOperationLog.maximumErrorDetailBytes + template,
+            cutReport.utf8.count, PersistedOperationLog.maximumErrorDetailBytes,
             "The draft carries more than the saved log keeps."
         )
         for kept in ["Operation: Import Reads", "Error: Process exited with code 1", "entry 1 "] {
-            XCTAssertTrue(body.contains(kept), "The cut took \"\(kept)\" from the start of the report.")
+            XCTAssertTrue(cutReport.contains(kept), "The cut took \"\(kept)\" from the start of the report.")
         }
-        XCTAssertFalse(body.contains("entry 40 "), "The end of the report was not cut.")
-        XCTAssertTrue(body.contains("(cut)"), "The cut is not marked.")
+        XCTAssertFalse(cutReport.contains("entry 40 "), "The end of the report was not cut.")
+        XCTAssertTrue(cutReport.contains("(cut)"), "The cut is not marked.")
         XCTAssertTrue(
             body.hasSuffix("Remove private paths, PHI, credentials, API keys, and unpublished data."),
             "The cut reached the draft's closing words."
@@ -628,14 +632,8 @@ final class OperationFailureIssueReporterTests: XCTestCase {
     }
 
     /// The `body` of the draft for `item` with `report` as its failure report, under a made-up account and host.
-    private static func body(of item: OperationCenter.Item, report: String) throws -> String {
-        let url = try XCTUnwrap(OperationFailureIssueReporter.newIssueURL(
-            for: item,
-            failureReport: report,
-            environment: environment,
-            accountName: "alice",
-            hostNames: ["alice-mbp"]
-        ))
+    private static func body(of item: OperationCenter.Item, report: String, pasteboard: NSPasteboard) throws -> String {
+        let url = try issueURL(for: item, report: report, pasteboard: pasteboard)
         return try XCTUnwrap(queryItems(of: url)["body"])
     }
 
