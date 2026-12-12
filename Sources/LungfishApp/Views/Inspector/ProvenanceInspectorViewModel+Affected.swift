@@ -39,9 +39,12 @@ extension ProvenanceInspectorViewModel {
             // A 12S run always writes a root record, so the record of a metadata import there replaced it (RECORDS-BIO R4).
             return envelope.map(AffectedResults.isTheRecordOfAMetadataImport) == true ? .twelveSRunRecordReplaced : nil
         case .genotypeResultBundle:
-            // Only the reuse of a sample checkpoint is read here (TTL-ONT-CHECKPOINT-REUSE, CKPT-DEPTH-BIO SF1).
+            // The reuse of a sample checkpoint (TTL-ONT-CHECKPOINT-REUSE, CKPT-DEPTH-BIO SF1) and the two sample-bundle genotype
+            // rows (FLD-CHIMERA-HIGH-ERROR-ONE-READ-CALL, FLD-AUTO-MODE-ONT-TAKES-ILLUMINA-ROUTE) are read here, so no other
+            // record shows a row it did not show.
             let kind = envelope.flatMap(AffectedResults.kind(of:))
-            return kind == .genotypeCheckpointReuse ? kind : nil
+            return kind == .genotypeCheckpointReuse || kind == .ontSampleBundleGenotype || kind == .genotypeAutoModeShortReadRoute
+                ? kind : nil
         case .analysisResult:
             // A result in the Analyses folder names its tool in its metadata. A mapping is a kind only when its record
             // names two loose files bound as a pair (``AffectedResults/kind(of:)``).
