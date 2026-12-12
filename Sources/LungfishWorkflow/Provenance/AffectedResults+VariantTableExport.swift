@@ -65,7 +65,8 @@ extension AffectedResults {
     /// at its white space, so `ClinVar_SIG ~ athogenic` and `qual>=30 clinvar_sig~athogenic` match, and `CLNDN~athogenic`
     /// and `CLNSIG=Pathogenic` do not.
     static func exportedVariantsUnderAClinvarRule(_ envelope: ProvenanceEnvelope) -> Bool {
-        guard case .string(let tab)? = envelope.options.explicit["tab"], tab == AnnotationTableExport.Tab.variants.rawValue,
+        // A Genotypes export ran the same chips and bar (lane AFF4 item 4, ``variantFilteredExportTabs``).
+        guard case .string(let tab)? = envelope.options.explicit["tab"], variantFilteredExportTabs.contains(tab),
               case .array(let query)? = envelope.options.resolvedDefaults["query"] else { return false }
         let chip = query.contains { entry in
             guard case .string(let line) = entry, line.hasPrefix("tokens=") else { return false }
@@ -74,7 +75,7 @@ extension AffectedResults {
             }
         }
         if chip { return true }
-        guard let text = exportedBarText(envelope, tab: .variants) else { return false }
+        guard let text = exportedVariantBarText(envelope) else { return false }
         let clauses = text.contains(";")
             ? text.split(separator: ";").map(String.init)
             : [text] + text.split(whereSeparator: \.isWhitespace).map(String.init)

@@ -80,9 +80,23 @@ extension AffectedResults {
         return kinds
     }
 
-    /// The chips a Variants export's record names in the `tokens=` entries of its resolved `query`, or nil for another tab.
+    /// The tabs whose export ran the Variants chips and bar. Lane AFF4 item 4 (review AFF3 B1): a Genotypes export writes
+    /// the Variants `tokens=` and `text=` (`AnnotationTableDrawerView+ExportCapture.swift:369-373`), its All Matching rows
+    /// come from the Variants query under the chips (`:177-229`, `:253`), and its Selected rows from the genotypes of the
+    /// Calls rows the table shows (`AnnotationTableDrawerView+Genotypes.swift:134-139`).
+    static let variantFilteredExportTabs: Set<String> = [
+        AnnotationTableExport.Tab.variants.rawValue, AnnotationTableExport.Tab.genotypes.rawValue,
+    ]
+
+    /// The Variants bar text of a Variants or Genotypes export, or nil for another tab.
+    static func exportedVariantBarText(_ envelope: ProvenanceEnvelope) -> String? {
+        exportedBarText(envelope, tab: .variants) ?? exportedBarText(envelope, tab: .genotypes)
+    }
+
+    /// The chips a Variants or Genotypes export's record names in the `tokens=` entries of its resolved `query`, or nil for
+    /// another tab.
     static func exportedVariantTokens(_ envelope: ProvenanceEnvelope) -> Set<String>? {
-        guard case .string(let tab)? = envelope.options.explicit["tab"], tab == AnnotationTableExport.Tab.variants.rawValue,
+        guard case .string(let tab)? = envelope.options.explicit["tab"], variantFilteredExportTabs.contains(tab),
               case .array(let query)? = envelope.options.resolvedDefaults["query"] else { return nil }
         var tokens: Set<String> = []
         for case .string(let line) in query where line.hasPrefix("tokens=") {
@@ -98,7 +112,7 @@ extension AffectedResults {
     static func exportedVariantsUnderTheClinvarChipMatch(_ envelope: ProvenanceEnvelope) -> Bool {
         guard let tokens = exportedVariantTokens(envelope) else { return false }
         if tokens.contains(clinvarPathogenicToken) { return true }
-        guard let text = exportedBarText(envelope, tab: .variants) else { return false }
+        guard let text = exportedVariantBarText(envelope) else { return false }
         let clauses = text.contains(";")
             ? text.split(separator: ";").map(String.init)
             : [text] + text.split(whereSeparator: \.isWhitespace).map(String.init)
