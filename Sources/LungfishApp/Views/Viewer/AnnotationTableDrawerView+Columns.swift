@@ -190,74 +190,8 @@ extension AnnotationTableDrawerView {
         return total
     }
 
-    func isMaterializedOnlyModeEnabled() -> Bool {
-        totalVariantDatabaseSizeBytes() >= Self.materializedOnlyThreshold
-    }
-
-    func isMaterializedTokenAllowedInStrictMode(_ token: SmartToken) -> Bool {
-        guard isMaterializedOnlyModeEnabled() else { return true }
-        return materializedTokenNamesAcrossTracks.contains(token.rawValue)
-    }
-
-    /// The words that say why `profile` is not applied, or nil when every filter of it can run. Variant databases of
-    /// 25 GB or more filter only through the tables built at import that every track holds, and take no typed rules.
-    func filterProfileRefusal(_ profile: FilterProfile) -> String? {
-        guard isMaterializedOnlyModeEnabled() else { return nil }
-        let off = profile.smartTokens.filter { !isMaterializedTokenAllowedInStrictMode($0) }.map(\.label).sorted()
-        let typedRules = !profile.filterText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        guard !off.isEmpty || typedRules else { return nil }
-        let size = "\(Self.materializedOnlyThreshold / 1_000_000_000) GB"
-        var sentences = ["The \(profile.name) profile was not applied, so the list is unchanged."]
-        if !off.isEmpty {
-            let filters = off.count == 1 ? "this filter" : "these filters"
-            sentences.append(
-                "\(off.joined(separator: ", ")) cannot run here. Variant tracks that total \(size) or more filter only "
-                    + "through tables built at import, and one or more of these tracks has no current table for \(filters).")
-        }
-        if typedRules {
-            sentences.append("Its typed rules cannot run either, since tracks that total \(size) or more take no typed rules.")
-        }
-        sentences.append(
-            "Turn on the filters you need from the chips. Importing a variant file again builds its missing table "
-                + "when the file holds the field the filter reads.")
-        return sentences.joined(separator: " ")
-    }
-
-    /// Shows `words` in a sheet on the drawer's window. A drawer with no window, as in a test, shows nothing.
-    func presentFilterProfileRefusal(_ words: String, profileName: String) {
-        guard let window else { return }
-        let alert = NSAlert()
-        alert.messageText = "\(profileName) Profile Not Applied"
-        alert.informativeText = words
-        alert.alertStyle = .warning
-        alert.addButton(withTitle: "OK")
-        alert.beginSheetModal(for: window)
-    }
-
-    func enforceMaterializedOnlyRestrictionsIfNeeded() {
-        guard isMaterializedOnlyModeEnabled() else { return }
-
-        var changed = false
-        if !variantFilterText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            variantFilterText = ""
-            changed = true
-        }
-        if !selectedVariantPresetByKey.isEmpty {
-            selectedVariantPresetByKey.removeAll()
-            changed = true
-        }
-
-        let unsupportedTokens = activeSmartTokens.filter { !isMaterializedTokenAllowedInStrictMode($0) }
-        if !unsupportedTokens.isEmpty {
-            activeSmartTokens.subtract(unsupportedTokens)
-            changed = true
-        }
-
-        if changed {
-            markVariantFilterStateMutated()
-            updateChipStates()
-        }
-    }
+    // The strict-mode checks, the profile refusal and the filters turned off in words are in
+    // AnnotationTableDrawerView+StrictMode.swift.
 
     func updateScopeControlSelection() {
         scopeControl.selectedSegment = viewportSyncEnabled ? 0 : 1
@@ -1095,7 +1029,7 @@ extension AnnotationTableDrawerView {
                         chip.isEnabled = false
                         chip.alphaValue = 0.4
                         if !isTokenMaterialized, isMaterializedOnlyDatabase {
-                            chip.toolTip = "Disabled for very large variant databases (token is not pre-materialized)."
+                            chip.toolTip = strictModeTokenSentences([token]).joined(separator: " ")
                         } else {
                             chip.toolTip = token.unavailabilityReason(infoKeys: infoKeySet, variantTypes: variantTypeSet, hasGenotypes: hasGT, hasBookmarks: hasBookmarks, isHaploidOrganism: isHaploidOrganism)
                         }

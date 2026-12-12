@@ -358,6 +358,27 @@ extension VariantDatabase {
     /// Returns the current SmartToken cache state (token rawValue → ready status and count).
     public var tokenCacheState: [String: (ready: Bool, count: Int)] { _tokenCacheState }
 
+    /// The token names whose table this database holds but `loadTokenCacheState` does not read, since an earlier release
+    /// built the table with a rule this release corrected. Importing the variant file again builds each with the current
+    /// rule, so the drawer names this cause and that remedy (lane VARS2). A `_tok_clinvar` an earlier release read from
+    /// `CLNDN` is left out, since a file that declares no significance key gets no ClinVar table on a new import.
+    public var tokenTablesFromAnEarlierRelease: Set<String> {
+        guard let db else { return [] }
+        var names: Set<String> = []
+        if Self.tableExists(db: db, name: "_tok_clinvar"), !clinvarTableIsCurrent, Self.declaresClinvarSignificanceKey(db) {
+            names.insert("clinvarPathogenic")
+        }
+        let highImpactStamped = highImpactTablesAreStamped
+        if Self.tableExists(db: db, name: "_high_impact"), !highImpactStamped {
+            names.insert("highImpact")
+        }
+        if Self.tableExists(db: db, name: "_tok_bio_hi"),
+           (!highImpactStamped && !variantInfoSkipped) || Self.bioHighImpactTableMayBeRawPattern(db) {
+            names.insert("highImpactBiological")
+        }
+        return names
+    }
+
     // MARK: - SmartToken Pre-Materialization
 
     /// Token names used as keys for the cache state dictionary and temp table naming.

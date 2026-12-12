@@ -74,9 +74,9 @@ final class VariantClinicalProfileStrictModeTests: XCTestCase {
     /// The words the drawer gives when Clinical cannot run its ClinVar filter.
     static let clinicalRefusal = "The Clinical profile was not applied, so the list is unchanged. "
         + "\(SmartToken.clinvarPathogenic.label) cannot run here. Variant tracks that total 25 GB or more filter only "
-        + "through tables built at import, and one or more of these tracks has no current table for this filter. "
-        + "Turn on the filters you need from the chips. Importing a variant file again builds its missing table "
-        + "when the file holds the field the filter reads."
+        + "through tables built at import. One or more tracks here have no table for this filter. Importing a variant "
+        + "file again builds a missing table when the file holds the field the filter reads. Turn on the filters you "
+        + "need from the chips."
 
     /// Below the threshold the profile applies in full and gives no words.
     func testClinicalOnASmallSetAppliesInFull() throws {
