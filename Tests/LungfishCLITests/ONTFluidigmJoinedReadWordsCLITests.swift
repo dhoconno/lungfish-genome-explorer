@@ -68,4 +68,27 @@ final class ONTFluidigmJoinedReadWordsCLITests: XCTestCase {
             "2 of the 4 assigned reads were possible joined reads: each holds two or more CS1 tags and two or more CS2 tags. Only the insert beside each read's barcode was kept, so any other amplicon in those reads is in no sample's bundle."
         ), log)
     }
+
+    /// FLD-CHIMERA-HIGH-ERROR-WRONG-SAMPLE (ruling BIO-PROBES 5a). The 19 probe reads whose cut ran across an earlier
+    /// amplicon are set aside, and the run says how many in a log line the app shows and in its last line.
+    func testTheSummaryCountsTheReadsSetAsideForRunningAcrossTwoAmplicons() async throws {
+        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/ont/fluidigm-chimera", isDirectory: true)
+        let output = root.appendingPathComponent("split", isDirectory: true)
+        let command = try FastqONTFluidigmSamplesSubcommand.parse([
+            fixtures.appendingPathComponent("chimera-cuts.fastq").path,
+            "--barcodes", fixtures.appendingPathComponent("sheet-asread.csv").path, "--output", output.path,
+        ])
+        let lines = Lines()
+        try await command.execute(emit: { lines.append($0) })
+
+        let complete = try XCTUnwrap(lines.all.last { $0.contains("\"event\":\"complete\"") }, "\(lines.all)")
+        XCTAssertTrue(complete.contains(
+            "\"message\":\"0 sample bundle(s), 19 of 19 reads assigned. 19 assigned read(s) ran across two amplicons and were set aside\""
+        ), complete)
+        let log = try XCTUnwrap(lines.all.first { $0.contains("\"event\":\"log\"") }, "\(lines.all)")
+        XCTAssertTrue(log.contains(
+            "19 of the 19 assigned reads were set aside with no insert written. In each, the stretch from the CS1 tag to the CS2 tag beside the barcode held another CS1 or CS2 tag, so it ran across two amplicons and could carry another sample's allele."
+        ), log)
+    }
 }

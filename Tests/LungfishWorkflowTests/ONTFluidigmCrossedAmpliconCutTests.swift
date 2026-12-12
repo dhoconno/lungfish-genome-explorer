@@ -79,6 +79,9 @@ final class ONTFluidigmCrossedAmpliconCutTests: XCTestCase {
             counts.filter { $0.key.count > Self.alleleLength + 20 }.map { "\(sample) \($0.key.count)" }
         }
         XCTAssertEqual(long.count, 0, "inserts that hold two amplicons: \(long.sorted())")
+        XCTAssertEqual(run.result.extractedReadCount, 0)
+        XCTAssertEqual(run.result.crossedAmpliconReadCount, 19, "each read is set aside and counted")
+        XCTAssertEqual(run.result.unextractedReadCount, 19)
     }
 
     /// Item 5c. The FLD0030 read of chimera-m06-s1 alone. It joins FLD0023's amplicon to FLD0030's, and FLD0030's barcode
@@ -89,6 +92,7 @@ final class ONTFluidigmCrossedAmpliconCutTests: XCTestCase {
         let run = try await split(reads)
         XCTAssertEqual(run.result.assignedReadCount, 1)
         XCTAssertNil(run.inserts["FLD0030"], "FLD0030 got an insert of \(run.inserts["FLD0030"]?.keys.map(\.count) ?? [])")
+        XCTAssertEqual(run.result.crossedAmpliconReadCount, 1)
     }
 
     /// Item 5a's other half. The 21 single-molecule reads whose inserts come closest to a CS1 or rc(CS2) tag, within 5
@@ -104,6 +108,7 @@ final class ONTFluidigmCrossedAmpliconCutTests: XCTestCase {
         let run = try await split(reads)
         XCTAssertEqual(run.result.assignedReadCount, 21)
         XCTAssertEqual(run.result.extractedReadCount, 21, "every single-molecule read keeps its insert")
+        XCTAssertEqual(run.result.crossedAmpliconReadCount, 0)
         XCTAssertEqual(run.inserts.mapValues { $0.values.reduce(0, +) }, expected)
         XCTAssertTrue(run.inserts.values.allSatisfy { $0.keys.allSatisfy { $0.count <= Self.alleleLength + 20 } })
     }

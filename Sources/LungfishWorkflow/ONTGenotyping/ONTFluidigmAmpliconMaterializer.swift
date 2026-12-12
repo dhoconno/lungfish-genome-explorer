@@ -53,6 +53,10 @@ public struct ONTFluidigmAmpliconMaterializationResult: Sendable {
     public let unextractedReadCount: Int
     /// Written reads that are possible joins, two or more CS1 and CS2 tags, each written as the insert beside its barcode (FLD-BIO 1g).
     public let joinedAmpliconReadCount: Int
+    /// Assigned reads set aside, with no insert written, because the cut from the CS1 ahead to the barcode's rc(CS2) held
+    /// another CS1 or rc(CS2) and so crossed an earlier amplicon (FLD-CHIMERA-HIGH-ERROR-WRONG-SAMPLE). They are also in
+    /// `unextractedReadCount`.
+    public let crossedAmpliconReadCount: Int
 }
 
 public enum ONTFluidigmAmpliconMaterializerError: LocalizedError, Sendable, Equatable {
@@ -144,6 +148,7 @@ public final class ONTFluidigmAmpliconMaterializer: Sendable {
         var unassignedReadCount = 0
         var unextractedReadCount = 0
         var joinedAmpliconReadCount = 0
+        var crossedAmpliconReadCount = 0
         let reader = FASTQReader(validateSequence: false)
         let extractor = InsertExtractor(
             forwardPrimer: request.forwardPrimer,
@@ -184,6 +189,7 @@ public final class ONTFluidigmAmpliconMaterializer: Sendable {
                 assignedReadCount += 1
                 accumulators[sampleID]?.recordAssignedRead()
                 let extraction = extractor.extract(strand: strand, anchorEnd: anchorEnd)
+                if extraction.crossesAmplicon { crossedAmpliconReadCount += 1 }
                 guard let sequence = extraction.insert else {
                     unextractedReadCount += 1
                     continue
@@ -269,7 +275,8 @@ public final class ONTFluidigmAmpliconMaterializer: Sendable {
             uniqueSequenceCount: sampleOutputs.reduce(0) { $0 + $1.uniqueSequenceCount },
             unassignedReadCount: unassignedReadCount,
             unextractedReadCount: unextractedReadCount,
-            joinedAmpliconReadCount: joinedAmpliconReadCount
+            joinedAmpliconReadCount: joinedAmpliconReadCount,
+            crossedAmpliconReadCount: crossedAmpliconReadCount
         )
     }
 
@@ -395,9 +402,14 @@ public final class ONTFluidigmAmpliconMaterializer: Sendable {
         /// at one mismatch more. At two more (4), read r5317 of the ruling's single-e10 set lost a valid insert to a chance hit
         /// inside it. At one more, the five single-molecule sets keep every insert. When the barcoded amplicon's own CS1 is lost
         /// and a CS2 ahead of it is damaged past that bound (an indel, or 4 or more substitutions), the nearest CS1 is an earlier
-        /// amplicon's, and the cut silently writes that amplicon's sequence under the winning barcode. A read is a possible join
-        /// when it holds two or more CS1 and CS2 tags, either orientation.
-        func extract(strand: [UInt8], anchorEnd: Int) -> (insert: String?, joinsAmplicons: Bool) {
+        /// amplicon's. Such a cut holds that amplicon's damaged rc(CS2) and the barcoded amplicon's damaged CS1, so the cut is
+        /// searched for either tag within one edit more than the bound, indels counted (FLD-CHIMERA-HIGH-ERROR-WRONG-SAMPLE,
+        /// ruling BIO-PROBES 5a). A hit sets the read aside with no insert, where the cut once wrote the earlier amplicon's
+        /// sequence under the winning barcode. On the probe sets every such cut holds a tag within 2 edits, and no insert of
+        /// the five single-molecule sets holds one within 3 (r5317 of single-e10 holds an rc(CS2) at 4, so the ruling's
+        /// maxMismatches + 2 would lose it). A read is a possible join when it holds two or more CS1 and CS2 tags, either
+        /// orientation.
+        func extract(strand: [UInt8], anchorEnd: Int) -> (insert: String?, joinsAmplicons: Bool, crossesAmplicon: Bool) {
             let anchorStart = anchorEnd - forwardRightPrimer.count
             let lastLeftStart = anchorStart - minimumInsertLength - forwardLeftPrimer.count
             func holds(_ pattern: [UInt8], at offset: Int, within limit: Int) -> Bool {
@@ -416,7 +428,14 @@ public final class ONTFluidigmAmpliconMaterializer: Sendable {
             guard holds(forwardRightPrimer, at: anchorStart, within: maxMismatches),
                   let leftStart = ahead.first(where: { holds(forwardLeftPrimer, at: $0, within: 0) })
                       ?? ahead.first(where: { holds(forwardLeftPrimer, at: $0, within: maxMismatches) })
-            else { return (nil, false) }
+            else { return (nil, false, false) }
+            let cut = strand[(leftStart + forwardLeftPrimer.count)..<anchorStart]
+            let crossLimit = max(maxMismatches, 2) + 1
+            if [forwardLeftPrimer, forwardRightPrimer].contains(where: {
+                ONTFluidigmAmpliconMaterializer.holdsTag($0, in: cut, withinEdits: crossLimit)
+            }) {
+                return (nil, false, true)
+            }
             func tags(_ patterns: [[UInt8]]) -> Int {
                 patterns.reduce(0) { count, pattern in
                     var (found, offset) = (count, 0)
@@ -427,9 +446,48 @@ public final class ONTFluidigmAmpliconMaterializer: Sendable {
                 }
             }
             let joins = min(tags([forwardLeftPrimer, reverseRightPrimer]), tags([forwardRightPrimer, reverseLeftPrimer])) >= 2
-            let insert = Array(strand[(leftStart + forwardLeftPrimer.count)..<anchorStart])
-            return (ONTFluidigmAmpliconMaterializer.canonicalized(insert, enabled: canonicalizeReverseComplements), joins)
+            let insert = Array(cut)
+            return (ONTFluidigmAmpliconMaterializer.canonicalized(insert, enabled: canonicalizeReverseComplements), joins, false)
         }
+    }
+
+    /// Whether `pattern` occurs anywhere in `text` within `edits` substitutions, insertions and deletions, with free ends in
+    /// the text. Myers' bit-vector search for a pattern of up to 64 bases, and a two-row table past that.
+    static func holdsTag(_ pattern: [UInt8], in text: ArraySlice<UInt8>, withinEdits edits: Int) -> Bool {
+        let length = pattern.count
+        guard length > edits else { return true }
+        guard length <= 64 else {
+            var column = Array(0...length)
+            for byte in text {
+                var diagonal = 0
+                for row in 1...length {
+                    let above = column[row]
+                    column[row] = min(above + 1, column[row - 1] + 1, diagonal + (pattern[row - 1] == byte ? 0 : 1))
+                    diagonal = above
+                }
+                if column[length] <= edits { return true }
+            }
+            return false
+        }
+        var equal = [UInt64](repeating: 0, count: 256)
+        for (offset, byte) in pattern.enumerated() { equal[Int(byte)] |= 1 << UInt64(offset) }
+        let mask: UInt64 = length == 64 ? ~0 : (1 << UInt64(length)) - 1
+        let high: UInt64 = 1 << UInt64(length - 1)
+        var (plus, minus, score): (UInt64, UInt64, Int) = (mask, 0, length)
+        for byte in text {
+            let eq = equal[Int(byte)]
+            let vertical = eq | minus
+            let horizontal = ((((eq & plus) &+ plus) & mask) ^ plus) | eq
+            var horizontalPlus = minus | (~(horizontal | plus) & mask)
+            var horizontalMinus = plus & horizontal
+            if horizontalPlus & high != 0 { score += 1 } else if horizontalMinus & high != 0 { score -= 1 }
+            horizontalPlus = (horizontalPlus << 1) & mask
+            horizontalMinus = (horizontalMinus << 1) & mask
+            plus = (horizontalMinus | (~(vertical | horizontalPlus) & mask)) & mask
+            minus = horizontalPlus & vertical
+            if score <= edits { return true }
+        }
+        return false
     }
 
     private static func canonicalized(_ sequence: [UInt8], enabled: Bool) -> String {

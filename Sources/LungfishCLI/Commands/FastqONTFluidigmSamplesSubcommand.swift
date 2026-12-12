@@ -197,10 +197,17 @@ struct FastqONTFluidigmSamplesSubcommand: AsyncParsableCommand {
         if joined > 0 {
             events.emitLog(.warning, "\(joined) of the \(result.assignedReadCount) assigned reads were possible joined reads: each holds two or more CS1 tags and two or more CS2 tags. Only the insert beside each read's barcode was kept, so any other amplicon in those reads is in no sample's bundle.")
         }
+        // A read whose cut ran across an earlier amplicon writes no insert, so the summary counts the reads set aside
+        // (FLD-CHIMERA-HIGH-ERROR-WRONG-SAMPLE, ruling BIO-PROBES 5a).
+        let crossed = result.crossedAmpliconReadCount
+        if crossed > 0 {
+            events.emitLog(.warning, "\(crossed) of the \(result.assignedReadCount) assigned reads were set aside with no insert written. In each, the stretch from the CS1 tag to the CS2 tag beside the barcode held another CS1 or CS2 tag, so it ran across two amplicons and could carry another sample's allele.")
+        }
+        let crossedWords = crossed == 0 ? "" : ". \(crossed) assigned read(s) ran across two amplicons and were set aside"
         events.emitComplete(
             outputs: [result.outputDirectory.path, result.manifestURL.path] + result.outputBundleURLs.map(\.path),
             message: "\(result.outputBundleURLs.count) sample bundle(s), \(result.assignedReadCount) of \(result.inputReadCount) reads assigned"
-                + joinedWords
+                + joinedWords + crossedWords
         )
     }
 }

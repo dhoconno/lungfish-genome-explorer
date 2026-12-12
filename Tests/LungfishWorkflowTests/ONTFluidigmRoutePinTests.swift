@@ -205,10 +205,12 @@ final class ONTFluidigmRoutePinTests: XCTestCase {
     // MARK: - Fix-first round (review FLD-2nd): the cut takes the matcher's strand and rc(CS2)
 
     /// Joins of three and four amplicons. Error-free, each writes the insert beside the barcode that assigned it. The last read
-    /// documents the double-damage residual (review FLD-3rd item 3): the barcoded third amplicon's CS1 has 3 substitutions, and
-    /// the first amplicon's CS2 has 5, past the 3-mismatch bound of round 4, so the nearest CS1 ahead is the first amplicon's. The
-    /// cut silently writes the first amplicon's sequence, through the reverse-strand amplicon between, under the third's barcode.
-    /// With the first CS2 at 3 substitutions the bound sees it, and the read writes nothing.
+    /// is the double-damage residual (review FLD-3rd item 3): the barcoded third amplicon's CS1 has 3 substitutions, and the
+    /// first amplicon's CS2 has 5, past the 3-mismatch bound of round 4, so the nearest CS1 ahead is the first amplicon's. The
+    /// cut once wrote the first amplicon's sequence, through the reverse-strand amplicon between, under the third's barcode.
+    /// The cut holds the third amplicon's CS1 within 3 edits, so the read is now set aside and counted, with no insert
+    /// (FLD-CHIMERA-HIGH-ERROR-WRONG-SAMPLE, ruling BIO-PROBES 5a). With the first CS2 at 3 substitutions the bound sees it,
+    /// and the read writes nothing.
     func testJoinsOfThreeOrMoreAmpliconsWriteOnlyTheInsertBesideTheAssigningBarcode() async throws {
         let anchor = Self.reverseComplement(Self.cs2)
         let clean = try await split([
@@ -231,9 +233,10 @@ final class ONTFluidigmRoutePinTests: XCTestCase {
             Self.top(12, cs1Tag: Self.substituted(Self.cs1, at: [3, 10, 17]))
         )])
         XCTAssertEqual(damaged.result.assignedReadCount, 1)
-        let written = try XCTUnwrap(damaged.inserts[sample(12)]?.keys.first, "\(damaged.inserts)")
-        XCTAssertTrue(written.hasPrefix(Self.insert(10)) && written.hasSuffix(Self.insert(12)), "the documented residual: \(written)")
-        XCTAssertEqual(damaged.result.joinedAmpliconReadCount, 1, "the residual read is flagged as a possible join")
+        XCTAssertEqual(damaged.inserts, [:], "the residual cut runs across two amplicons and writes nothing")
+        XCTAssertEqual(damaged.result.crossedAmpliconReadCount, 1, "the residual read is set aside and counted")
+        XCTAssertEqual(damaged.result.joinedAmpliconReadCount, 0, "a read set aside is not a written join")
+        XCTAssertEqual(bounded.result.crossedAmpliconReadCount, 0, "the bound leaves no cut to set aside")
     }
 
     /// Repeated barcodes and a tie. X sits after both amplicons' rc(CS2). After the first, Y follows 3 bases into X, so the
@@ -247,11 +250,15 @@ final class ONTFluidigmRoutePinTests: XCTestCase {
         XCTAssertEqual(run.inserts, ["X": [Self.insert(1): 1]])
     }
 
-    /// Single reads on both strands whose insert holds a CS1 copy with 2 substitutions keep the whole insert, as at the base.
+    /// Single reads on both strands whose insert holds a CS1 copy with 2 substitutions are never cut at the copy. Until
+    /// FLD-CHIMERA-HIGH-ERROR-WRONG-SAMPLE they kept the whole insert. A CS1 within 3 edits inside a cut is the shape of a
+    /// cut across an earlier amplicon (the probe's cuts hold one within 1 or 2), so both reads are now set aside and counted
+    /// rather than written (ruling BIO-PROBES 5a). No insert of the five single-molecule sets holds such a copy.
     func testAnInternalCS1LikeCopyDoesNotShortenTheInsertOnEitherStrand() async throws {
         let insert = String(Self.insert(0).prefix(80)) + Self.substituted(Self.cs1, at: [5, 15]) + Self.insert(0).dropFirst(80)
         let run = try await split([Self.top(0, insert: insert), Self.reverseComplement(Self.top(0, insert: insert))])
-        XCTAssertEqual(run.inserts, [sample(0): [insert: 2]])
+        XCTAssertEqual(run.inserts, [:], "no shortened insert and no insert that holds a CS1 copy")
+        XCTAssertEqual(run.result.crossedAmpliconReadCount, 2)
         XCTAssertEqual(run.result.joinedAmpliconReadCount, 0)
     }
 
