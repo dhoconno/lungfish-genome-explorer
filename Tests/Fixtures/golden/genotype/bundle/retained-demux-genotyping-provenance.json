@@ -115,8 +115,8 @@
       "exists" : true,
       "path" : "<RUN_ROOT>\/genotype\/out\/SIMULATED-MHC-haplotypes.lungfishgenotype\/.amplicon-genotyping\/filter-demux-retained-bam.py",
       "role" : "input",
-      "sha256" : "c34b272d73258cbb24c41583b8d74e8b25a3503e00579329ed662d42e76b1ce7",
-      "sizeBytes" : 31828
+      "sha256" : "30e66c31970192dfa39dc6cc537e2d86207ff025eea304251e4584b7959effd3",
+      "sizeBytes" : 32731
     },
     {
       "exists" : true,
@@ -363,8 +363,8 @@
       "exists" : true,
       "path" : "<RUN_ROOT>\/genotype\/out\/SIMULATED-MHC-haplotypes.lungfishgenotype\/.amplicon-genotyping\/filter-demux-retained-bam.py",
       "role" : "input",
-      "sha256" : "c34b272d73258cbb24c41583b8d74e8b25a3503e00579329ed662d42e76b1ce7",
-      "sizeBytes" : 31828
+      "sha256" : "30e66c31970192dfa39dc6cc537e2d86207ff025eea304251e4584b7959effd3",
+      "sizeBytes" : 32731
     },
     {
       "exists" : true,

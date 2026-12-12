@@ -65,6 +65,7 @@
     "haplotype_min_locus_percent_override": [],
     "haplotype_min_sample_percent": 0.0,
     "input_bam": "<RUN_ROOT>/genotype/out/SIMULATED-MHC-haplotypes.lungfishgenotype/SIMULATED-MHC-haplotypes.md.sorted.bam",
+    "mark_not_called": false,
     "max_mismatches": 0,
     "min_support": 1,
     "output_dir": "<RUN_ROOT>/genotype/out/SIMULATED-MHC-haplotypes.lungfishgenotype",
