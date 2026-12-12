@@ -149,7 +149,7 @@ enum ExtractionRefusalReports {
         return FailureReport(
             failedStep: "Create the new bundle",
             whatHappened: whatHappened,
-            nextStep: "Choose Copy as FASTA under Action to copy its bases instead.",
+            nextStep: "Copy its bases instead with Copy to Clipboard, or with Copy as FASTA under Action.",
             underlying: nil
         )
     }
