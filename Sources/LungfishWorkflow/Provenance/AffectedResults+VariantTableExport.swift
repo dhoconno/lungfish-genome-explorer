@@ -48,7 +48,7 @@ extension AffectedResults {
             lastBuild: 18228,
             sentence: "If the file behind this table named ClinVar diseases (CLNDN) but had no ClinVar significance (CLNSIG), "
                 + "the version that wrote it took a variant whose disease name holds the letters \"pathogenic\" as pathogenic, "
-                + "so the table may hold variants that are not pathogenic.",
+                + "so the table may hold variants that are not pathogenic and may leave out variants that are.",
             whatToDo: "Export the table again with this version, which offers no ClinVar Pathogenic filter for such a file.",
             fixCommit: "48beba0f1"
         ),
