@@ -2417,6 +2417,72 @@ final class ONTGenotypeResultBundleTests: XCTestCase {
         XCTAssertEqual(result.calls[0].locusGroup, "MHC-A")
     }
 
+    /// BIO-PROBES 5b, FLDFIX review SF2: the filter writes a row under the
+    /// read floor with `"1 read, not called"` quoted, because the mark holds a
+    /// comma. Read back through the loader's CSV parser, the quoted field
+    /// must stay one field, so the row is not a call and the sample keeps no
+    /// call. The rows are the FLD0030 and FLD0023 rows of probe set
+    /// chimera-m06-s1 as the filter writes them.
+    func testALongSummaryRowMarkedNotCalledIsNotLoadedAsACall() throws {
+        let root = try TestTempDirectory.make(prefix: "ONTGenotypeResultBundleTests")
+        defer { TestTempDirectory.cleanup(root) }
+        let bundleURL = root.appendingPathComponent("fld-chimera.lungfishgenotype", isDirectory: true)
+        try FileManager.default.createDirectory(at: bundleURL, withIntermediateDirectories: true)
+
+        let workbookURL = bundleURL.appendingPathComponent("fld-chimera.xlsx")
+        let genotypeCSVURL = bundleURL.appendingPathComponent("fld-chimera.retained-demux-genotypes.csv")
+        let sampleCSVURL = bundleURL.appendingPathComponent("fld-chimera.retained-demux-samples.csv")
+        let statsJSONURL = bundleURL.appendingPathComponent("fld-chimera.retained-demux-stats.json")
+        let provenanceURL = bundleURL.appendingPathComponent("retained-demux-genotyping-provenance.json")
+
+        try Data("workbook".utf8).write(to: workbookURL)
+        try Data("{}".utf8).write(to: provenanceURL)
+        try Data((
+            "sample,genotype,passed_alignments,passed_unique_reads,sample_total_reads,sample_unique_retained_reads,"
+                + "sample_unique_retained_percent,overall_input_reads,overall_unique_retained_reads,overall_unique_retained_percent,call\r\n"
+                + "FLD0030,FLD0023,1,1,9,9,100.000000,20,19,95.000000,\"1 read, not called\"\r\n"
+                + "FLD0023,FLD0023,3,3,11,11,100.000000,20,19,95.000000,called\r\n"
+        ).utf8).write(to: genotypeCSVURL)
+        try Data((
+            "sample,passed_alignments,passed_unique_reads,sample_total_reads,sample_unique_retained_percent,"
+                + "overall_input_reads,overall_unique_retained_percent\r\n"
+                + "FLD0030,1,1,9,100.000000,20,95.000000\r\n"
+                + "FLD0023,3,3,11,100.000000,20,95.000000\r\n"
+        ).utf8).write(to: sampleCSVURL)
+        try """
+        {
+          "totalInputReads": 20,
+          "totalAlignments": 4,
+          "passedAlignments": 4,
+          "retainedUniqueReads": 19,
+          "retainedUniquePercentOfTotalReads": 95.0,
+          "assignedUniqueRetainedReads": 19,
+          "unassignedUniqueRetainedReads": 0,
+          "notCalledGenotypeRows": 1
+        }
+        """.write(to: statsJSONURL, atomically: true, encoding: .utf8)
+
+        let manifest = ONTGenotypeResultBundleManifest(
+            outputName: "fld-chimera",
+            analysisName: "fld-chimera",
+            primaryWorkbookPath: workbookURL.lastPathComponent,
+            longSummaryCSVPath: genotypeCSVURL.lastPathComponent,
+            sampleSummaryCSVPath: sampleCSVURL.lastPathComponent,
+            statsJSONPath: statsJSONURL.lastPathComponent,
+            provenancePath: provenanceURL.lastPathComponent,
+            createdAt: "2026-12-11T12:00:00Z"
+        )
+        try ONTGenotypeResultBundle.writeManifest(manifest, to: bundleURL)
+
+        let result = try ONTGenotypeResultBundle.loadResult(from: bundleURL)
+
+        XCTAssertEqual(result.calls.map(\.sample), ["FLD0023"])
+        XCTAssertTrue(result.integrityWarnings.isEmpty, "\(result.integrityWarnings)")
+        let held = try XCTUnwrap(result.samples.first { $0.sample == "FLD0030" }, "FLD0030 stays a sample")
+        XCTAssertEqual(held.callCount, 0)
+        XCTAssertNil(held.topCall)
+    }
+
     /// Decision D5b of the Phase 2.3 follow-up. A long summary that lists one
     /// animal, locus and allele twice is a data error. The loader keeps the
     /// row with the most passed unique reads in the first row's position,

@@ -112,4 +112,44 @@ final class ONTFluidigmCrossedAmpliconCutTests: XCTestCase {
         XCTAssertEqual(run.inserts.mapValues { $0.values.reduce(0, +) }, expected)
         XCTAssertTrue(run.inserts.values.allSatisfy { $0.keys.allSatisfy { $0.count <= Self.alleleLength + 20 } })
     }
+
+    /// FLDFIX review SF1: `holdsTag` is a bit-vector search (22-base tags) with
+    /// a table for patterns past 64 bases. Both paths must agree with a plain
+    /// edit-distance search on random patterns, with and without a planted
+    /// copy holding up to five substitutions.
+    func testHoldsTagAgreesWithAPlainEditDistanceSearch() {
+        // Sellers: the fewest edits between `pattern` and any stretch of `text`, free ends in the text.
+        func fewestEdits(_ pattern: [UInt8], _ text: [UInt8]) -> Int {
+            var column = Array(0...pattern.count)
+            var best = column[pattern.count]
+            for byte in text {
+                var diagonal = 0
+                for row in 1...pattern.count {
+                    let above = column[row]
+                    column[row] = min(above + 1, column[row - 1] + 1, diagonal + (pattern[row - 1] == byte ? 0 : 1))
+                    diagonal = above
+                }
+                best = min(best, column[pattern.count])
+            }
+            return best
+        }
+        var seed: UInt64 = 0x9E3779B97F4A7C15
+        func next() -> Int { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return Int(seed >> 33) }
+        let bases = Array("ACGT".utf8)
+        for length in [22, 64, 65] {
+            for _ in 0..<150 {
+                let pattern = (0..<length).map { _ in bases[next() % 4] }
+                var text = (0..<(40 + next() % 60)).map { _ in bases[next() % 4] }
+                var copy = pattern
+                for _ in 0..<(next() % 6) { copy[next() % copy.count] = bases[next() % 4] }
+                if next() % 3 != 0 { text.insert(contentsOf: copy, at: next() % (text.count + 1)) }
+                let distance = fewestEdits(pattern, text)
+                for edits in 0...5 {
+                    XCTAssertEqual(
+                        ONTFluidigmAmpliconMaterializer.holdsTag(pattern, in: text[...], withinEdits: edits),
+                        distance <= edits, "length \(length), edits \(edits), distance \(distance)")
+                }
+            }
+        }
+    }
 }
