@@ -172,12 +172,12 @@ public final class NaoMgsResultViewController: NSViewController, NSSplitViewDele
         stack.translatesAutoresizingMaskIntoConstraints = false
 
         container.addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.centerXAnchor.constraint(equalTo: container.centerXAnchor),
-            stack.centerYAnchor.constraint(equalTo: container.centerYAnchor),
-            stack.leadingAnchor.constraint(greaterThanOrEqualTo: container.leadingAnchor, constant: 16),
-            stack.trailingAnchor.constraint(lessThanOrEqualTo: container.trailingAnchor, constant: -16),
-        ])
+        // The margins give way only where the pane has no room for them, as in the 0 pt pane of the first layout.
+        let margins = [stack.leadingAnchor.constraint(greaterThanOrEqualTo: container.leadingAnchor, constant: 16),
+                       stack.trailingAnchor.constraint(lessThanOrEqualTo: container.trailingAnchor, constant: -16)]
+        margins.forEach { $0.priority = .required - 1 }
+        NSLayoutConstraint.activate(margins + [stack.centerXAnchor.constraint(equalTo: container.centerXAnchor),
+                                               stack.centerYAnchor.constraint(equalTo: container.centerYAnchor)])
 
         container.isHidden = true
         return container
