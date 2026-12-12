@@ -9,6 +9,11 @@
 // stores, left a bundle merge as one part from its start to its end, and Extract gave the bases between its blocks with
 // no words. The blocks and spans here are counted by hand from the BED12 columns (start plus block start, plus block
 // size), and the 200 bases of `linearTranscript` (101..200 then 301..400) are the recount of lane GFF3EXPORT3.
+//
+// Lane GFF3EXPORT5, Blockers 1 and 2 of the BIO review GFF3EXPORT-3. Lane GFF3EXPORT4 wrote those blocks under the
+// GenBank key, which left out a row on neither strand and gave a merged row a location text its leaf does not hold, so
+// Extract no longer read two parts at both ends of a circular record across the origin. The blocks now go in a pair of
+// their own, `lungfish_blocks`, which the import reads and does not store.
 
 import LungfishCore
 import LungfishIO
@@ -91,6 +96,52 @@ extension AnnotationEndPastSequenceTests {
         XCTAssertEqual(try extractedBases(of: try blocksRow("txG", in: merged)), Self.linearTranscript, "txG, the recount")
     }
 
+    /// The keys of the stored attributes of `record` that carry blocks or a location text, sorted. A merged row should hold
+    /// what its leaf holds: the blocks, and neither the export's pair nor a GenBank text its leaf does not keep.
+    private func blockTextKeys(of record: AnnotationDatabaseRecord) -> [String] {
+        let keys = ["lungfish_blocks", SequenceAnnotation.rawGenBankLocationQualifierKey]
+        return (record.attributes ?? "").split(separator: ";").compactMap { pair in
+            keys.first { pair.hasPrefix($0 + "=") }
+        }.sorted()
+    }
+
+    /// A GFF3 mRNA of two lines of one ID on neither strand (`.`) stores one row of two blocks and no location text, and
+    /// Extract gives its 200 bases. A bundle merge keeps both blocks and the same 200 bases. Before lane GFF3EXPORT5 the
+    /// export wrote no pair for a row on neither strand, so the merged row was one part 100..400 and Extract gave 300
+    /// bases (Blocker 1 of the BIO review GFF3EXPORT-3).
+    func testAGFF3RowOfSeveralLinesOnNeitherStrandKeepsItsBlocksThroughABundleMerge() async throws {
+        let text = "##gff-version 3\n"
+            + "topo\ttest\tmRNA\t101\t200\t.\t.\t.\tID=txU;Name=txU\n"
+            + "topo\ttest\tmRNA\t301\t400\t.\t.\t.\tID=txU;Name=txU\n"
+        let leaf = try database(in: try await build("unstranded.gff3", text, circular: false))
+        let merged = try database(in: try await mergedBundle(from: leaf, named: "merged-unstranded"))
+        try assertBlocksKept("txU", parts: [[100, 200], [300, 400]], length: 200, leaf: leaf, merged: merged, route: "a merge")
+        XCTAssertEqual(try extractedBases(of: try blocksRow("txU", in: merged)), Self.linearTranscript, "txU, the recount")
+        XCTAssertEqual(try blocksRow("txU", in: merged).strand, ".", "txU, the strand after a merge")
+        XCTAssertEqual(blockTextKeys(of: try blocksRow("txU", in: merged)), [], "txU, no stored pair after a merge")
+    }
+
+    /// A GFF3 on a circular record whose mRNA is two lines of one ID at both ends of the record, 4,991..5,000 and 1..10,
+    /// with no exon children, stores two ascending parts and no location text. Extract reads them across the origin, the
+    /// last 10 bases and then the first 10 (`SequenceExtractor.originJoinOfAscendingParts`, which reads only a row with no
+    /// location text). A bundle merge keeps both parts, stores no text, and Extract gives the same 20 bases. In lane
+    /// GFF3EXPORT4 the merged row held the text `join(1..10,4991..5000)`, so Extract read its parts ascending, the first 10
+    /// bases and then the last 10 (Blocker 2 of the BIO review GFF3EXPORT-3). The 20 bases are the provider's own.
+    func testAnMRNAOfTwoLinesAtBothEndsOfACircularRecordKeepsItsExtractThroughABundleMerge() async throws {
+        let text = "##gff-version 3\n##sequence-region topo 1 5000\n"
+            + "topo\ttest\tregion\t1\t5000\t.\t+\t.\tID=topo;Is_circular=true\n"
+            + "topo\ttest\tmRNA\t4991\t5000\t.\t+\t.\tID=txO;Name=txO\n"
+            + "topo\ttest\tmRNA\t1\t10\t.\t+\t.\tID=txO;Name=txO\n"
+        let leaf = try database(in: try await build("origin-lines.gff3", text, circular: true))
+        let merged = try database(in: try await mergedBundle(from: leaf, named: "merged-origin-lines"))
+        let across = try XCTUnwrap(ExtractTopologyAllRoutesTests.provider("topo", 4990, 5000))
+            + XCTUnwrap(ExtractTopologyAllRoutesTests.provider("topo", 0, 10))
+        XCTAssertEqual(try extractedBases(of: try blocksRow("txO", in: leaf)), across, "txO, the leaf reads its parts across the origin")
+        XCTAssertEqual(parts(of: try blocksRow("txO", in: merged)), [[0, 10], [4990, 5000]], "txO, the parts after a merge")
+        XCTAssertEqual(blockTextKeys(of: try blocksRow("txO", in: merged)), [], "txO, no stored text after a merge")
+        XCTAssertEqual(try extractedBases(of: try blocksRow("txO", in: merged)), across, "txO, Extract after a merge")
+    }
+
     /// `bundle export-gff3` loads the bundle's annotations and writes them with `GFF3Writer`. A bundle built from that file
     /// keeps each BED12 row's blocks. The bundle build of a BED file reads its twelve columns, so every row is a gene, and
     /// Extract gives each row's span on both sides. Green at the base: a guard of the route a person exports with.
@@ -108,11 +159,14 @@ extension AnnotationEndPastSequenceTests {
     }
 
     /// The leaf export writes each row as one line from its start to its end, as before, so the lines iVar, Viral Recon
-    /// and the sidecar read do not move. A row of several blocks with no location text carries its blocks as one, which
-    /// the import reads, and a row of one part keeps its column 9. At the base no line held a text.
+    /// and the sidecar read do not move. A row of several blocks with no location text carries its blocks, ascending and
+    /// with its strand in column 7, in the pair `lungfish_blocks`, which the import reads, and a row of one part keeps its
+    /// column 9. The key is written out, not taken from `GFF3ExportIdentifiers`, since it is a file format: a rename would
+    /// leave the files of earlier builds unread. Before lane GFF3EXPORT4 no line held the pair, and in it the blocks went
+    /// under the GenBank key `_lf_raw_genbank_location`, inside `complement(...)` on the minus strand.
     func testTheExportOfARowOfSeveralBlocksWritesItsBlocksAsALocationText() async throws {
         let lines = try exportedLines(of: try blocksDatabase())
-        let key = GenBankReader.rawLocationQualifierKey + "="
+        let key = "lungfish_blocks="
         func row(_ name: String) -> (columns: [[String]], text: [String?]) {
             let held = lines.filter { $0.count == 9 && $0[8].split(separator: ";").contains(Substring("Name=\(name)")) }
             return (held.map { Array($0[0..<8]) }, held.map { line in
@@ -123,7 +177,7 @@ extension AnnotationEndPastSequenceTests {
         XCTAssertEqual(row("txBed").columns, [["topo", ".", "mRNA", "101", "400", ".", "+", "."]], "txBed, one line")
         XCTAssertEqual(row("txBed").text, ["join(101..200,301..400)"], "txBed, its blocks as a location text")
         XCTAssertEqual(row("txBedMinus").columns, [["topo", ".", "mRNA", "601", "1000", ".", "-", "."]], "txBedMinus, one line")
-        XCTAssertEqual(row("txBedMinus").text, ["complement(join(601..650,751..850,901..1000))"], "txBedMinus, its blocks")
+        XCTAssertEqual(row("txBedMinus").text, ["join(601..650,751..850,901..1000)"], "txBedMinus, its blocks")
         XCTAssertEqual(row("geneBed").columns, [["topo", ".", "gene", "1501", "1900", ".", "+", "."]], "geneBed, one line")
         XCTAssertEqual(row("geneBed").text, ["join(1501..1600,1801..1900)"], "geneBed, its blocks")
         XCTAssertEqual(row("one").columns, [["topo", ".", "gene", "1201", "1300", ".", "+", "."]], "one, one line")
