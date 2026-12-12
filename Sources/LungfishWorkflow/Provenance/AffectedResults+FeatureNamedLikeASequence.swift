@@ -14,9 +14,9 @@ extension AffectedResults {
     /// --contig <the first word of each record's header>` whenever the viewer had one durable FASTA source. A feature's record
     /// starts with the feature's name, so on a loose FASTA document in a project, with a feature added by Add Annotation whose
     /// name began with the name of its sequence, the bundle held that whole sequence under the feature's name with no words.
-    /// bdb747778 sends one feature to `extract sequence` of its region and several to the import of their records. The fix
-    /// does not repair a bundle on open, since its bases were written whole. Every published release from 2026.8.1 (4192)
-    /// holds the route, so the row holds from the route's own build.
+    /// 98a379abc (lane bdb747778, build 18365) sends one feature to `extract sequence` of its region and several to the
+    /// import of their records. The fix does not repair a bundle on open, since its bases were written whole. Every
+    /// published release from 2026.8.1 (4192) holds the route, so the row holds from the route's own build.
     static let featureNamedLikeASequenceRows: [AffectedResultRow] = [
         AffectedResultRow(
             backlogID: "EXTRACT-BUNDLE-FEATURE-NAMED-LIKE-SEQUENCE", kinds: [.contigsBundleNamedLikeASequence],
@@ -25,7 +25,7 @@ extension AffectedResults {
                 + "Save as Bundle was given a feature of a FASTA file whose name began with the name of that sequence.",
             whatToDo: "Make the bundle again from the feature with this version, unless it came from a whole sequence, whose "
                 + "bases are right.",
-            fixCommit: "bdb747778"
+            fixCommit: "98a379abc"
         ),
     ]
 

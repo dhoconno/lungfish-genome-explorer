@@ -62,6 +62,15 @@ final class AffectedResultsFeatureNamedLikeASequenceTests: XCTestCase {
         }
     }
 
+    func testTheRowNamesTheLandedFixCommitAndItsBuild() throws {
+        let row = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == Self.rowID })
+        XCTAssertEqual(row.fixCommit, "98a379abc", "the landed bdb747778")
+        XCTAssertEqual(AffectedResults.fixCommitBuilds["98a379abc"], 18365, "git rev-list --count 98a379abc7")
+        XCTAssertNil(AffectedResults.fixCommitBuilds["bdb747778"], "the lane's hash is not in the landed history")
+        XCTAssertTrue(row.mayHold(build: 18364), "a candidate packaged before the fix")
+        XCTAssertFalse(row.mayHold(build: 18365), "98a379abc")
+    }
+
     func testOtherRecordsShowNoRow() {
         // Every published release holds the route (2026.8.1 is build 4192), so only a newer version names no held build.
         XCTAssertEqual(shown(record(app: "Lungfish 2026.12.1 (18400)")), [], "a version newer than every published release")
