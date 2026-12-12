@@ -23,7 +23,8 @@ import LungfishIO
 final class AffectedResultsVariantAliasExtractionTests: XCTestCase {
     private typealias Name = AffectedResults.RecordName
     private let rowID = "EXTRACT-VARIANT-ZERO-CALL-ALIAS"
-    private let fixCommit = "FIXCOMMIT"
+    /// The landed fix (build 18257). Its review fix 1ef337911 (18260) changes only which left-out track is named.
+    private let fixCommit = "7bf49e7fa"
     private static let sequence = "ATGCTAGCATGCGATCGATCGTAGCTAGCTAGGATCCATGCAAGCTTGCATGCCTGCAGG"
     private var root: URL!
 
@@ -36,15 +37,17 @@ final class AffectedResultsVariantAliasExtractionTests: XCTestCase {
         if let root { try? FileManager.default.removeItem(at: root) }
     }
 
-    /// A source bundle of the 60 bases as NC_045512.2 with one variant track of four calls on `contig`, `##contig` length 60.
-    /// The REF of each call is the base of the sequence at its position.
-    private func makeSource(contig: String, name: String = "Source") throws -> URL {
+    /// A source bundle of the 60 bases as NC_045512.2 with one variant track of `calls` (1-based position and ALT, four by
+    /// default) on `contig`, `##contig` length 60. The REF of each call is the base of the sequence at its position.
+    private func makeSource(
+        contig: String, name: String = "Source", calls positions: [(Int, String)] = [(5, "A"), (12, "T"), (20, "G"), (27, "C")]
+    ) throws -> URL {
         XCTAssertEqual(Self.sequence.count, 60)
         let bundle = root.appendingPathComponent("\(name).lungfishref", isDirectory: true)
         let variants = bundle.appendingPathComponent("variants", isDirectory: true)
         try FileManager.default.createDirectory(at: variants, withIntermediateDirectories: true)
         let bases = Array(Self.sequence)
-        let calls = [(5, "A"), (12, "T"), (20, "G"), (27, "C")].map { position, alt in
+        let calls = positions.map { position, alt in
             "\(contig)\t\(position)\t.\t\(bases[position - 1])\t\(alt)\t50\tPASS\t.\tGT\t0/1"
         }
         let vcf = root.appendingPathComponent("\(name).vcf")
@@ -113,6 +116,10 @@ final class AffectedResultsVariantAliasExtractionTests: XCTestCase {
         XCTAssertFalse(
             shown(record(source: source, start: 30, end: 60)).contains(rowID), "a region that holds no call kept none either")
         XCTAssertFalse(shown(record(source: source, joined: true)).contains(rowID), "joined exons copy no variant track")
+        // The old rule's fallback placed MN908947.3 by its furthest call: 58 against 60 is a gap of 2, within the tolerance
+        // of 12 (20% of 60), so it copied the calls at 12 and 20. The base at 58 is A.
+        let reach = try makeSource(contig: "MN908947.3", name: "Reach", calls: [(12, "T"), (20, "G"), (58, "G")])
+        XCTAssertFalse(shown(record(source: reach)).contains(rowID), "calls up to the last fifth, which the old rule placed")
         let gone = root.appendingPathComponent("Gone.lungfishref", isDirectory: true)
         XCTAssertFalse(shown(record(source: gone)).contains(rowID), "a source that cannot be read shows no row")
     }
@@ -138,6 +145,9 @@ final class AffectedResultsVariantAliasExtractionTests: XCTestCase {
         XCTAssertEqual(row.sentence, "A variant track of the source reference names this chromosome by another name, such as "
             + "MN908947.3 for NC_045512.2, and the version that made this bundle left out that track's calls in the region "
             + "with no warning, though the viewer shows them.")
-        XCTAssertEqual(row.whatToDo, "Extract the region again with this version, which keeps every call the viewer shows.")
+        // Not "every call the viewer shows": a call that straddles an end of the region is left out on purpose
+        // (`VariantDatabase+RegionExtraction.swift`, review EXTRACTVAR section 4).
+        XCTAssertEqual(
+            row.whatToDo, "Extract the region again with this version, which copies the calls of that variant track inside the region.")
     }
 }
