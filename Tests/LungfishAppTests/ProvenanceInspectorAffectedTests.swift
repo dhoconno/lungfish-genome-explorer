@@ -363,6 +363,23 @@ final class ProvenanceInspectorAffectedTests: XCTestCase {
         XCTAssertEqual(shownAndPosted(item(.genotypeResultBundle), fresh).shown, [])
     }
 
+    /// Lane AFF4 review B1: a genotype result shows the sample-bundle row and the auto-mode row of its record.
+    func testAGenotypeResultShowsTheSampleBundleAndAutoModeRows() throws {
+        let one = "FLD-CHIMERA-HIGH-ERROR-ONE-READ-CALL", auto = "FLD-AUTO-MODE-ONT-TAKES-ILLUMINA-ROUTE"
+        let bundles = shownAndPosted(
+            item(.genotypeResultBundle), record("ONT Sample Bundle Amplicon Genotyping", app: "Lungfish 2026.11.27 (18228)"))
+        XCTAssertEqual(bundles.shown, [try words(one)])
+        XCTAssertEqual(bundles.posted?.map(\.backlogID), [one])
+        var paired = record("Illumina Paired Amplicon Genotyping", app: "Lungfish 2026.11.27 (18228)")
+        paired.argv = ["lungfish-cli", "fastq", "genotype", "/p/A01.lungfishfastq", "/p/A02.lungfishfastq",
+                       "--mode", "auto", "--read-type", "auto", "--output-dir", "/p/out", "--min-support", "1"]
+        XCTAssertEqual(shownAndPosted(item(.genotypeResultBundle), paired).shown, [try words(auto)])
+        paired.argv += ["--barcodes", "/p/barcodes.csv"]
+        XCTAssertEqual(shownAndPosted(item(.genotypeResultBundle), paired).shown, [], "a barcode run took the demux route")
+        XCTAssertEqual(shownAndPosted(
+            item(.genotypeResultBundle), record("ONT Barcode Demux Genotyping", app: "Lungfish 2026.11.27 (18228)")).shown, [])
+    }
+
     /// A FASTQ bundle of a counted merge reads its record's kind (BIO-MERGE Q3).
     func testACountedMergeBundleShowsTheMergeRow() throws {
         let counted = record("lungfish fastq merge", app: "Lungfish 2026.11.16 (14223)",
