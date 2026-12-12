@@ -327,6 +327,11 @@ extension AffectedResults {
         if kind == .sequenceExtractionBundle, tookAFeatureAcrossTheOrigin(envelope) {
             kinds.insert(.sequenceExtractionFeatureAcrossOrigin)
         }
+        // Lane AFF2: a variant track named otherwise whose calls the viewer shows in the region and the old rule left out
+        // (reads the source's manifest and its variant databases).
+        if kind == .sequenceExtractionBundle, leftOutCallsTheViewerShows(envelope) {
+            kinds.insert(.sequenceExtractionVariantChromosomeAlias)
+        }
         if root == RecordName.fastqDemultiplex, aPlanRowsSecondIndexIsAnotherRowsFirst(envelope, recordFolder: recordFolder) {
             kinds.insert(.fastqDemultiplexPlanStaleThreePrimeCell)
         }

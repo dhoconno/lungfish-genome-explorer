@@ -158,4 +158,8 @@ public enum AffectedResultKind: String, CaseIterable, Sendable {
     /// A reference bundle a GenBank download built with its NCBI GFF3 track, whose conversion wrote the track's database
     /// (GFF3-MRNA-INTRON-ACROSS-ORIGIN-KEEPS-LINE-PARTS and GFF3-CDS-5PRIME-PHASE-ACROSS-ORIGIN-WRONG-PART).
     case genBankDownloadGFF3Track
+    /// A narrower ``sequenceExtractionBundle``: the extraction from a bundle of a variant track that names the extracted
+    /// chromosome otherwise, whose calls in the region the viewer shows and a released build did not copy
+    /// (EXTRACT-VARIANT-ZERO-CALL-ALIAS).
+    case sequenceExtractionVariantChromosomeAlias
 }
