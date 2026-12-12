@@ -79,9 +79,10 @@ final class NaoMgsLayoutConflictTests: XCTestCase {
 
         // XCTest records a runtime issue on the main thread after the call that raised it, so let the work queued
         // during the layout run before reading the record.
-        let drained = XCTestExpectation(description: "main queue drained")
-        DispatchQueue.main.async { drained.fulfill() }
-        await fulfillment(of: [drained], timeout: 30)
+        let drained = OSAllocatedUnfairLock(initialState: false)
+        DispatchQueue.main.async { drained.withLock { $0 = true } }
+        let mainQueueDrained = await waitUntil(budget: Self.checkBudget) { drained.withLock { $0 } }
+        XCTAssertTrue(mainQueueDrained, "the main queue drains after the layout")
 
         XCTAssertEqual(
             recordedConstraintConflicts.withLock { $0 },
