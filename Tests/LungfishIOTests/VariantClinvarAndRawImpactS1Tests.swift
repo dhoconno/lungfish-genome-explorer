@@ -13,6 +13,13 @@
 //   bcftools +split-vep -a ANN -p ANN_ -d -f '%POS\n' -i 'ANN_Annotation_Impact="HIGH"' gives 500 and
 //   bcftools +split-vep -a CSQ -p CSQ_ -d -f '%POS\n' -i 'CSQ_IMPACT="HIGH"' gives 700, so 100 200 300 500 700 for the
 //   eight cases and 100 for the two-record input.
+// - The eight cases in one `bcftools view -H -i` expression, the count both import profiles must give (lane VARSFIX, SF2):
+//   bcftools view -H -i 'INFO/IMPACT="HIGH" || INFO/ANN ~ "^[^|]*[|][^|]*[|]HIGH[|]" || INFO/CSQ ~ "^[^|]*[|][^|]*[|]HIGH[|]"'
+//   keeps 5 records, at 100 200 300 500 700.
+// - CSQ in the header's own order, `Format: Consequence|IMPACT|Allele|SYMBOL`, two records:
+//   bcftools view -H -i 'INFO/CSQ ~ "^[^|]*[|]HIGH[|]"' keeps 100, and
+//   bcftools +split-vep -a CSQ -p CSQ_ -d -f '%POS %CSQ_IMPACT %CSQ_Allele\n' -i 'CSQ_IMPACT="HIGH"' prints `100 HIGH G`.
+//   A read by the VEP template (IMPACT third) would keep 200.
 
 import XCTest
 import SQLite3
@@ -149,9 +156,28 @@ final class VariantClinvarAndRawImpactS1Tests: XCTestCase {
         let expected = [100, 200, 300, 500, 700]
         XCTAssertEqual(try tablePositions(url, "_tok_bio_hi"), expected, "imported")
         XCTAssertEqual(try VariantDatabase(url: url).tokenCacheState["highImpactBiological"]?.count, 5, "the chip's count")
+        // The full import of the same file gives the same table and the same count (VARSFIX SF2, a pin of what the code does).
+        let fastEight = try importDatabase(Self.vcf(header: Self.impactHeader, infos: Self.impactCases), name: "impact-8-fast")
+        XCTAssertEqual(try tablePositions(fastEight, "_tok_bio_hi"), expected, "the full import")
+        XCTAssertEqual(try VariantDatabase(url: fastEight).tokenCacheState["highImpactBiological"]?.count, 5, "the chip's count, full import")
         _ = try VariantDatabase.materializeVariantInfo(existingDBURL: url)
         XCTAssertEqual(try tablePositions(url, "_tok_bio_hi"), expected, "materialized")
         XCTAssertEqual(try VariantDatabase(url: url).tokenCacheState["highImpactBiological"]?.count, 5, "the chip's count, materialized")
+    }
+
+    /// The raw High impact table splits CSQ by the order the header's Format list gives, as the full import does, and not by
+    /// the VEP template (VARSFIX SF2, a pin of what the code already does). The header lists `Consequence|IMPACT|Allele|SYMBOL`,
+    /// so IMPACT is the second part. bcftools view -H -i 'INFO/CSQ ~ "^[^|]*[|]HIGH[|]"' keeps 100, and
+    /// bcftools +split-vep -a CSQ -p CSQ_ -d -f '%POS %CSQ_IMPACT %CSQ_Allele\n' -i 'CSQ_IMPACT="HIGH"' prints `100 HIGH G`.
+    /// A read by the template, where IMPACT is third, would keep 200 and miss 100.
+    func testTheUltraLowMemoryHighImpactTableReadsCsqByTheHeadersOwnOrder() throws {
+        let header = ["##INFO=<ID=CSQ,Number=.,Type=String,Description=\"Consequence annotations from Ensembl VEP. "
+            + "Format: Consequence|IMPACT|Allele|SYMBOL\">"]
+        let vcf = Self.vcf(header: header, infos: ["CSQ=missense_variant|HIGH|G|G1", "CSQ=missense_variant|LOW|HIGH|G1"])
+        let ultra = try importDatabase(vcf, name: "csq-order-ulm", ultraLowMemory: true)
+        let fast = try importDatabase(vcf, name: "csq-order-fast")
+        XCTAssertEqual(try tablePositions(ultra, "_tok_bio_hi"), [100], "ultra-low-memory")
+        XCTAssertEqual(try tablePositions(fast, "_tok_bio_hi"), [100], "full import")
     }
 
     /// A raw table an earlier release built carries no `bio_high_impact_raw_match` stamp. A read-only open leaves the chip
