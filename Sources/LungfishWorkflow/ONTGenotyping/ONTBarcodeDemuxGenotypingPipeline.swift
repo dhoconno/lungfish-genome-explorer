@@ -1645,12 +1645,15 @@ public struct ONTBarcodeDemuxGenotypingPipeline: Sendable {
     /// (`operation.toolCommand`): `lungfish fastq ont-fluidigm-samples` in
     /// older builds, `lungfish-cli fastq ont-fluidigm-samples ...` or the app's
     /// form since. Only the words before the first path or option count, so a
-    /// folder named `ont-fluidigm-samples` in a path does not.
+    /// folder named `ont-fluidigm-samples` in a path does not. The first word
+    /// names the tool, and a tool can be named by a path or by a word that
+    /// starts with `-`, so the first word never ends the words (FLDFIX-3 SF1).
     static func recordsONTFluidigmSplit(_ bundleURL: URL) -> Bool {
         for candidate in [bundleURL] + FASTQLongReadRule.ancestors(of: bundleURL) {
             guard let manifest = FASTQBundle.loadDerivedManifest(in: candidate) else { continue }
             for command in ([manifest.operation] + manifest.lineage).compactMap(\.toolCommand) {
-                let commandWords = command.split(whereSeparator: \.isWhitespace).prefix { word in
+                let words = command.split(whereSeparator: \.isWhitespace)
+                let commandWords = words.prefix(1) + words.dropFirst().prefix { word in
                     !word.hasPrefix("/") && !word.hasPrefix("'/") && !word.hasPrefix("-")
                 }
                 if commandWords.contains(where: { ontFluidigmSplitCommandWords.contains(String($0)) }) {
