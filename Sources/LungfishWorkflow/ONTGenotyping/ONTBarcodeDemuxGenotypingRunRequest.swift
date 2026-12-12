@@ -272,6 +272,15 @@ public struct ONTBarcodeDemuxGenotypingRunRequest: Sendable, Codable, Equatable 
         return normalized
     }
 
+    /// BIO-PROBES 5b: the fewest unique reads a genotype row needs to count
+    /// as a call when `--min-support` is not given. On the ONT Fluidigm
+    /// sample-bundle route one read is too few: a read cut across two
+    /// amplicons can give a sample another sample's allele, so the floor is 2
+    /// there and 1 on every other route. Pass the route the run resolves to.
+    public static func defaultMinSupport(for mode: AmpliconGenotypingMode) -> Int {
+        mode == .ontSampleBundles ? 2 : 1
+    }
+
     public var haplotypeDropoutEvaluator: GenotypeDropoutEvaluator? {
         guard minSupport > 1
                 || haplotypeDropoutSampleFraction != nil

@@ -1948,6 +1948,12 @@ public enum ONTGenotypeResultBundle {
         let sample = (row["sample"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let genotype = (row["genotype"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !sample.isEmpty, !genotype.isEmpty else { return nil }
+        // BIO-PROBES 5b: the ONT Fluidigm sample-bundle route keeps a row
+        // under its read floor in the CSV, marked "1 read, not called".
+        // Such a row is raw evidence, not a call. A CSV with no `call`
+        // column (other routes, older builds) keeps every row.
+        let callMark = (row["call"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !callMark.hasSuffix("not called") else { return nil }
         return ONTGenotypeCall(
             sample: sample,
             genotype: genotype,

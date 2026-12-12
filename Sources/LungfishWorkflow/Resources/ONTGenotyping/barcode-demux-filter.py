@@ -37,6 +37,10 @@ def parse_args():
     parser.add_argument("--require-both-end-softclips", action="store_true")
     parser.add_argument("--max-mismatches", type=int, default=0)
     parser.add_argument("--min-support", type=int, default=1)
+    # BIO-PROBES 5b: on the ONT Fluidigm sample-bundle route a row under
+    # --min-support stays in the genotype CSV with a `call` column saying
+    # "1 read, not called", and the loader does not count it as a call.
+    parser.add_argument("--mark-not-called", action="store_true")
     parser.add_argument("--haplotype-min-sample-percent", type=float, default=0.0)
     parser.add_argument("--haplotype-min-locus-percent", type=float, default=0.0)
     parser.add_argument("--haplotype-min-locus-percent-override", action="append", default=[])
@@ -611,6 +615,7 @@ def main():
     retained_percent = (retained_unique_count / total_input_reads * 100.0) if total_input_reads else None
 
     genotype_rows = []
+    not_called_genotype_rows = 0
     for (sample, genotype), count in sorted(genotype_alignment_counts.items(), key=lambda item: (item[0][0], -item[1], item[0][1])):
         unique_read_count = weighted_query_count(genotype_unique_reads[(sample, genotype)], query_weights)
         sample_total = manifest["sampleTotals"].get(sample)
@@ -633,9 +638,19 @@ def main():
         })
         if args.reference_ambiguity_groups:
             genotype_rows[-1]["ambiguous_with"] = ";".join(reference_ambiguity_groups.get(genotype, []))
+        if args.mark_not_called:
+            if unique_read_count >= args.min_support:
+                genotype_rows[-1]["call"] = "called"
+            else:
+                reads_word = "read" if unique_read_count == 1 else "reads"
+                genotype_rows[-1]["call"] = f"{unique_read_count} {reads_word}, not called"
+                if sample != "unassigned":
+                    not_called_genotype_rows += 1
     genotype_fieldnames = ["sample", "genotype", "passed_alignments", "passed_unique_reads", "sample_total_reads", "sample_unique_retained_reads", "sample_unique_retained_percent", "overall_input_reads", "overall_unique_retained_reads", "overall_unique_retained_percent"]
     if args.reference_ambiguity_groups:
         genotype_fieldnames.append("ambiguous_with")
+    if args.mark_not_called:
+        genotype_fieldnames.append("call")
     write_csv(summary_csv, genotype_rows, genotype_fieldnames)
 
     sample_rows = []
@@ -704,6 +719,8 @@ def main():
         "haplotypeMinLocusPercent": args.haplotype_min_locus_percent,
         "haplotypeMinLocusPercentOverrides": args.haplotype_min_locus_percent_override,
     }
+    if args.mark_not_called:
+        stats["notCalledGenotypeRows"] = not_called_genotype_rows
     with open(stats_json, "w") as handle:
         json.dump(stats, handle, indent=2, sort_keys=True)
         handle.write("\n")

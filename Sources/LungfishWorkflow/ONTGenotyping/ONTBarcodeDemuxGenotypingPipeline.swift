@@ -438,6 +438,9 @@ public struct ONTBarcodeDemuxGenotypingPipeline: Sendable {
                 """
             )
         }
+        if let notCalled = filter.stats.notCalledGenotypeRows, notCalled > 0 {
+            progressHandler?(0.59, Self.notCalledRowsMessage(count: notCalled, minSupport: request.minSupport))
+        }
 
         let finalizedResult: ONTBarcodeDemuxGenotypingResult
         let preserveRetainedEvidence: Bool
@@ -1500,6 +1503,29 @@ public struct ONTBarcodeDemuxGenotypingPipeline: Sendable {
         let retainedUniquePercentOfTotalReads: Double?
         let assignedUniqueRetainedReads: Int
         let unassignedUniqueRetainedReads: Int
+        /// BIO-PROBES 5b: rows of assigned samples kept in the CSV under the
+        /// read floor, marked not called. Only the sample-bundle route
+        /// writes it.
+        var notCalledGenotypeRows: Int? = nil
+    }
+
+    /// BIO-PROBES 5b: the filter marks rows under `--min-support` as not
+    /// called on the ONT Fluidigm sample-bundle route only.
+    static func notCalledFilterArguments(resolvedMode: AmpliconGenotypingMode) -> [String] {
+        resolvedMode == .ontSampleBundles ? ["--mark-not-called"] : []
+    }
+
+    static func notCalledRowsMessage(count: Int, minSupport: Int) -> String {
+        let rows = count == 1 ? "1 genotype row" : "\(count) genotype rows"
+        let verb = count == 1 ? "stays" : "stay"
+        let notCounted = count == 1
+            ? "It does not count as a call or as haplotype evidence. To count it"
+            : "They do not count as calls or as haplotype evidence. To count them"
+        let floor = minSupport == 1 ? "1 unique read" : "\(minSupport) unique reads"
+        return """
+        \(rows) with fewer than \(floor) \(verb) in the genotype CSV marked "not called". \
+        \(notCounted), run again with --min-support 1.
+        """
     }
 
     /// Decodes the retained-read filter's stdout summary.
@@ -1516,6 +1542,13 @@ public struct ONTBarcodeDemuxGenotypingPipeline: Sendable {
     }
 
     private func resolveMode(for request: ONTBarcodeDemuxGenotypingRunRequest) throws -> AmpliconGenotypingMode {
+        try Self.resolvedMode(for: request)
+    }
+
+    /// The route a request runs on once `--mode auto` is resolved. The CLI
+    /// uses it to pick the read floor of the route that will run (BIO-PROBES
+    /// 5b), so the recorded `--min-support` is the floor the run used.
+    public static func resolvedMode(for request: ONTBarcodeDemuxGenotypingRunRequest) throws -> AmpliconGenotypingMode {
         switch request.mode {
         case .ontBarcodeDemux, .ontSampleBundles, .illuminaPaired:
             return request.mode
@@ -2844,6 +2877,7 @@ public struct ONTBarcodeDemuxGenotypingPipeline: Sendable {
         case .auto:
             break
         }
+        arguments += Self.notCalledFilterArguments(resolvedMode: resolvedMode)
         if requireBothEndSoftclips {
             arguments.append("--require-both-end-softclips")
         }

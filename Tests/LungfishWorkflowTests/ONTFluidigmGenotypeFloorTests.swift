@@ -47,8 +47,8 @@ final class ONTFluidigmGenotypeFloorTests: XCTestCase {
             "--min-support", "2",
             "--assignment-mode", "query-prefix",
             "--sample-manifest", sampleManifest.path,
-            "--mark-not-called",
-        ], environment: ["PYTHONPATH": root.path])
+        ] + ONTBarcodeDemuxGenotypingPipeline.notCalledFilterArguments(resolvedMode: .ontSampleBundles),
+        environment: ["PYTHONPATH": root.path])
 
         let csv = try String(
             contentsOf: outputDirectory.appendingPathComponent("chimera-m06-s1.retained_demux_genotypes.csv"),
@@ -56,7 +56,7 @@ final class ONTFluidigmGenotypeFloorTests: XCTestCase {
         )
         let lines = csv.split(whereSeparator: \.isNewline).map(String.init)
         XCTAssertEqual(lines.first?.hasSuffix(",call"), true, csv)
-        XCTAssertTrue(lines.contains { $0.hasPrefix("FLD0030,FLD0023,1,1,9,") && $0.hasSuffix(",1 read, not called") }, csv)
+        XCTAssertTrue(lines.contains { $0.hasPrefix("FLD0030,FLD0023,1,1,9,") && $0.hasSuffix(#","1 read, not called""#) }, csv) // quoted: the field holds a comma
         XCTAssertTrue(lines.contains { $0.hasPrefix("FLD0023,FLD0023,3,3,11,") && $0.hasSuffix(",called") }, csv)
         let stats = try JSONSerialization.jsonObject(with: Data(stdout.utf8)) as? [String: Any]
         XCTAssertEqual(stats?["notCalledGenotypeRows"] as? Int, 1, stdout)
@@ -75,6 +75,21 @@ final class ONTFluidigmGenotypeFloorTests: XCTestCase {
         XCTAssertEqual(ONTGenotypeResultBundle.makeCall(row: called)?.passedUniqueReads, 3)
         called["call"] = nil
         XCTAssertNotNil(ONTGenotypeResultBundle.makeCall(row: called), "a CSV with no call column keeps every row")
+    }
+
+    func testOnlyTheSampleBundleRouteMarksRowsAndDefaultsToTwoReads() {
+        XCTAssertEqual(ONTBarcodeDemuxGenotypingPipeline.notCalledFilterArguments(resolvedMode: .ontSampleBundles), ["--mark-not-called"])
+        XCTAssertEqual(ONTBarcodeDemuxGenotypingPipeline.notCalledFilterArguments(resolvedMode: .illuminaPaired), [])
+        XCTAssertEqual(ONTBarcodeDemuxGenotypingPipeline.notCalledFilterArguments(resolvedMode: .ontBarcodeDemux), [])
+        XCTAssertEqual(ONTBarcodeDemuxGenotypingRunRequest.defaultMinSupport(for: .ontSampleBundles), 2)
+        for mode in [AmpliconGenotypingMode.illuminaPaired, .ontBarcodeDemux, .auto] {
+            XCTAssertEqual(ONTBarcodeDemuxGenotypingRunRequest.defaultMinSupport(for: mode), 1, "\(mode)")
+        }
+        XCTAssertEqual(
+            ONTBarcodeDemuxGenotypingPipeline.notCalledRowsMessage(count: 1, minSupport: 2),
+            #"1 genotype row with fewer than 2 unique reads stays in the genotype CSV marked "not called". "#
+                + "It does not count as a call or as haplotype evidence. To count it, run again with --min-support 1."
+        )
     }
 
     private static func fakePysam(reads: [(String, String)]) -> String {

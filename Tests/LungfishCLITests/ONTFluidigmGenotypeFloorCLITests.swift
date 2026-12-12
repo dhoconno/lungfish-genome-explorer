@@ -1,5 +1,6 @@
 import XCTest
 @testable import LungfishCLI
+import LungfishWorkflow
 
 /// BIO-PROBES 5b: `fastq genotype --mode ont-sample-bundles` and
 /// `fastq genotype-cohort --mode ont-sample-bundles` (the command the app
@@ -31,6 +32,36 @@ final class ONTFluidigmGenotypeFloorCLITests: XCTestCase {
         XCTAssertEqual(try FastqGenotypingSubcommand.parse(arguments(mode: "illumina-paired")).minSupport, 1)
         XCTAssertEqual(try FastqGenotypingSubcommand.parse(arguments(mode: "auto")).minSupport, 1)
         XCTAssertEqual(try FastqGenotypingCohortSubcommand.parse(arguments(mode: "illumina-paired")).minSupport, 1)
+    }
+
+    /// FLDFIX2 F3: `--mode auto` is resolved at run time. When it resolves to
+    /// the sample-bundle route the run takes 2 reads, and the recorded
+    /// command names `--min-support 2`. A given value is kept.
+    func testAutoModeTakesTheFloorOfTheRouteItRuns() throws {
+        let make = { (floor: Int) in
+            ONTBarcodeDemuxGenotypingRunRequest(
+                inputFASTQURLs: [URL(fileURLWithPath: "/tmp/FLD0030.lungfishfastq"), URL(fileURLWithPath: "/tmp/FLD0023.lungfishfastq")],
+                referenceSourceURL: URL(fileURLWithPath: "/tmp/ref-trim20.fasta"),
+                outputDirectory: URL(fileURLWithPath: "/tmp/geno", isDirectory: true),
+                minSupport: floor,
+                mode: .auto
+            )
+        }
+        let sampleBundles = FastqGenotypingSubcommand.runRequest(
+            given: nil, parsedFloor: 1, resolve: { _ in .ontSampleBundles }, make: make
+        )
+        XCTAssertEqual(sampleBundles.minSupport, 2)
+        let argv = sampleBundles.argv
+        let index = try XCTUnwrap(argv.firstIndex(of: "--min-support"))
+        XCTAssertEqual(argv[index + 1], "2")
+        XCTAssertEqual(
+            FastqGenotypingSubcommand.runRequest(given: nil, parsedFloor: 1, resolve: { _ in .illuminaPaired }, make: make).minSupport,
+            1
+        )
+        XCTAssertEqual(
+            FastqGenotypingSubcommand.runRequest(given: 1, parsedFloor: 1, resolve: { _ in .ontSampleBundles }, make: make).minSupport,
+            1
+        )
     }
 
     func testAnExplicitMinSupportWins() throws {

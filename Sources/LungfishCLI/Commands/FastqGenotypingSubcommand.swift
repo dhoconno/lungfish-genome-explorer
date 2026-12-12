@@ -49,8 +49,16 @@ struct FastqGenotypingSubcommand: AsyncParsableCommand {
     @Option(name: .customLong("sort-threads"), help: "Threads for samtools sort")
     var sortThreads: Int = 4
 
-    @Option(name: .customLong("min-support"), help: "Minimum retained unique-read support required for a genotype to count as haplotype evidence. Does NOT remove rows from the report CSV or workbook, which always list every retained genotype so raw evidence stays inspectable; see --haplotype-min-sample-percent to hide low-support rows from the matrix/workbook views")
-    var minSupport: Int = 1
+    @Option(name: .customLong("min-support"), help: FastqGenotypingSubcommand.minSupportHelp)
+    var minSupportOption: Int?
+
+    /// The floor the parsed options name: `--min-support` when given, else
+    /// the floor of `--mode` (2 for ont-sample-bundles, 1 otherwise). With
+    /// `--mode auto` the run resolves the route first and takes that route's
+    /// floor (`FastqGenotypingSubcommand.runRequest`).
+    var minSupport: Int {
+        minSupportOption ?? FastqGenotypingSubcommand.parsedModeFloor(mode)
+    }
 
     @Flag(name: .customLong("keep-intermediates"), help: "Keep regenerable workflow intermediates for troubleshooting")
     var keepIntermediates = false
@@ -88,6 +96,42 @@ struct FastqGenotypingSubcommand: AsyncParsableCommand {
 
     var threads: Int {
         max(1, globalOptions.threads ?? ProcessInfo.processInfo.activeProcessorCount)
+    }
+
+    static let minSupportHelp: ArgumentHelp = """
+        Fewest unique reads a genotype row needs to count as a call and as haplotype evidence. \
+        Default 2 when the run uses ont-sample-bundles, where rows under it stay in the genotype CSV \
+        marked "not called". Default 1 in other modes, where rows are never removed from the report CSV \
+        or workbook; see --haplotype-min-sample-percent to hide low-support rows from the matrix/workbook views
+        """
+
+    /// The floor of the parsed `--mode`; an unknown mode keeps 1 and `run`
+    /// reports it.
+    static func parsedModeFloor(_ mode: String) -> Int {
+        ONTBarcodeDemuxGenotypingRunRequest.defaultMinSupport(
+            for: AmpliconGenotypingMode(cliArgument: mode) ?? .auto
+        )
+    }
+
+    /// BIO-PROBES 5b and BIO 3: with no `--min-support`, a run takes the
+    /// floor of the route it resolves to, so `--mode auto` gets the
+    /// sample-bundle floor of 2 whenever it runs that route, and the
+    /// recorded command (`request.argv`) names the floor the run used. An
+    /// input the resolver cannot read keeps the parsed floor, and the
+    /// pipeline reports the input.
+    static func runRequest(
+        given: Int?,
+        parsedFloor: Int,
+        resolve: (ONTBarcodeDemuxGenotypingRunRequest) throws -> AmpliconGenotypingMode
+            = ONTBarcodeDemuxGenotypingPipeline.resolvedMode(for:),
+        make: (Int) -> ONTBarcodeDemuxGenotypingRunRequest
+    ) -> ONTBarcodeDemuxGenotypingRunRequest {
+        let request = make(parsedFloor)
+        guard given == nil, request.mode == .auto, let resolved = try? resolve(request) else {
+            return request
+        }
+        let floor = ONTBarcodeDemuxGenotypingRunRequest.defaultMinSupport(for: resolved)
+        return floor == request.minSupport ? request : make(floor)
     }
 
     mutating func validate() throws {
@@ -146,7 +190,10 @@ struct FastqGenotypingSubcommand: AsyncParsableCommand {
             genotypeOnly: genotypeOnly
         )
 
-        let request = ONTBarcodeDemuxGenotypingRunRequest(
+        let request = FastqGenotypingSubcommand.runRequest(
+            given: minSupportOption,
+            parsedFloor: minSupport
+        ) { floor in ONTBarcodeDemuxGenotypingRunRequest(
             inputFASTQURLs: inputs.map { URL(fileURLWithPath: $0) },
             referenceSourceURL: referenceConfiguration.referenceURL,
             barcodeDefinitionsURL: barcodes.map { URL(fileURLWithPath: $0) },
@@ -157,7 +204,7 @@ struct FastqGenotypingSubcommand: AsyncParsableCommand {
             projectURL: project.map { URL(fileURLWithPath: $0, isDirectory: true) },
             threads: threads,
             sortThreads: sortThreads,
-            minSupport: minSupport,
+            minSupport: floor,
             keepIntermediates: keepIntermediates,
             haplotypeDropoutSampleFraction: Self.fraction(fromPercent: haplotypeMinSamplePercent),
             haplotypeDropoutLocusFraction: Self.fraction(fromPercent: haplotypeMinLocusPercent),
@@ -184,7 +231,7 @@ struct FastqGenotypingSubcommand: AsyncParsableCommand {
             // resolved mode (MiSeq only when it resolves to
             // `.illuminaPaired`).
             resultWorkflowKind: nil
-        )
+        ) }
 
         let result = try await ONTBarcodeDemuxGenotypingPipeline().run(
             request,
@@ -427,8 +474,16 @@ struct FastqGenotypingCohortSubcommand: AsyncParsableCommand {
     @Option(name: .customLong("sort-threads"), help: "Threads for samtools sort")
     var sortThreads: Int = 4
 
-    @Option(name: .customLong("min-support"), help: "Minimum retained unique-read support required for a genotype to count as haplotype evidence. Does NOT remove rows from the report CSV or workbook, which always list every retained genotype so raw evidence stays inspectable; see --haplotype-min-sample-percent to hide low-support rows from the matrix/workbook views")
-    var minSupport: Int = 1
+    @Option(name: .customLong("min-support"), help: FastqGenotypingSubcommand.minSupportHelp)
+    var minSupportOption: Int?
+
+    /// The floor the parsed options name: `--min-support` when given, else
+    /// the floor of `--mode` (2 for ont-sample-bundles, 1 otherwise). With
+    /// `--mode auto` the run resolves the route first and takes that route's
+    /// floor (`FastqGenotypingSubcommand.runRequest`).
+    var minSupport: Int {
+        minSupportOption ?? FastqGenotypingSubcommand.parsedModeFloor(mode)
+    }
 
     @Flag(name: .customLong("keep-intermediates"), help: "Keep regenerable workflow intermediates for troubleshooting")
     var keepIntermediates = false
@@ -528,7 +583,10 @@ struct FastqGenotypingCohortSubcommand: AsyncParsableCommand {
             genotypeOnly: genotypeOnly
         )
 
-        let request = ONTBarcodeDemuxGenotypingRunRequest(
+        let request = FastqGenotypingSubcommand.runRequest(
+            given: minSupportOption,
+            parsedFloor: minSupport
+        ) { floor in ONTBarcodeDemuxGenotypingRunRequest(
             inputFASTQURLs: inputs.map { URL(fileURLWithPath: $0) },
             referenceSourceURL: referenceConfiguration.referenceURL,
             barcodeDefinitionsURL: barcodes.map { URL(fileURLWithPath: $0) },
@@ -539,7 +597,7 @@ struct FastqGenotypingCohortSubcommand: AsyncParsableCommand {
             projectURL: project.map { URL(fileURLWithPath: $0, isDirectory: true) },
             threads: threads,
             sortThreads: sortThreads,
-            minSupport: minSupport,
+            minSupport: floor,
             keepIntermediates: keepIntermediates,
             haplotypeDropoutSampleFraction: FastqGenotypingSubcommand.fraction(
                 fromPercent: haplotypeMinSamplePercent
@@ -561,7 +619,7 @@ struct FastqGenotypingCohortSubcommand: AsyncParsableCommand {
             mode: parsedMode,
             readType: parsedReadType,
             resultWorkflowKind: .miSeqAmpliconMHCGenotype
-        )
+        ) }
 
         let result = try await ONTBarcodeDemuxGenotypingPipeline().run(
             request,
