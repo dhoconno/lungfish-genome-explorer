@@ -89,8 +89,10 @@ enum ShareableText {
         // An environment assignment: an UPPER_SNAKE name, or an upper-case name that holds a secret word.
         (#"((?<![A-Za-z0-9_.\-/])(?:[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+|[A-Z0-9]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD)[A-Z0-9]*))="#
             + value, "$1=<redacted>"),
-        // `scheme://user:password@host`.
-        (#"([A-Za-z][A-Za-z0-9+.\-]*://)[^\s/@:<>"']+:[^\s/"'<>]*@"#, "$1<redacted>@"),
+        // `scheme://user:password@host`. A match may start only where a run of scheme characters starts, so a long
+        // run of letters (a sequence line) is read once and not once from each of its letters. The run keeps the
+        // digits, `+`, `.` and `-` that come before its first letter, so the text written back is the same.
+        (#"(?<![A-Za-z0-9+.\-])([0-9+.\-]*[A-Za-z][A-Za-z0-9+.\-]*://)[^\s/@:<>"']+:[^\s/"'<>]*@"#, "$1<redacted>@"),
         // `api_key=`, `token=` and `access_token=` in a URL or a line.
         (#"(?i)((?<![A-Za-z0-9])(?:api[_-]?key|access[_-]token|auth[_-]token|token|password|passwd|secret)=)[^\s&#"'<]+"#,
             "$1<redacted>"),
