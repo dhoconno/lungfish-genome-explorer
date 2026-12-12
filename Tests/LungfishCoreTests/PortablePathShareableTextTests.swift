@@ -107,6 +107,31 @@ final class PortablePathShareableTextTests: XCTestCase {
         )
     }
 
+    // MARK: - One long unbroken run
+
+    /// A tool that quotes a bad sequence line prints one unbroken run of letters. The `scheme://user:password@`
+    /// shape began a match at every letter of the run and read to the run's end before it failed, so the time grew
+    /// with the square of the run: 40,000 letters took about 25 seconds.
+    func testOneLongNucleotideRunIsCleanedInUnderASecond() {
+        let line = "invalid sequence: " + String(repeating: "ACGT", count: 10_000)
+        let clock = ContinuousClock()
+        let started = clock.now
+        let cleaned = shareable(line)
+        let elapsed = started.duration(to: clock.now)
+
+        XCTAssertLessThan(elapsed, .seconds(1), "A run of 40,000 letters took \(elapsed) to clean.")
+        XCTAssertEqual(cleaned, line, "A run of letters holds no secret and stays as it is.")
+    }
+
+    /// The shape may start only where a run of scheme characters starts, and the run keeps what it holds before its
+    /// first letter, so each URL comes out as it did when a match could start at any letter.
+    func testASchemeRunWithCharactersBeforeItsFirstLetterKeepsItsOutput() {
+        XCTAssertEqual(shareable("2https://u:p@h"), "2https://<redacted>@h")
+        XCTAssertEqual(shareable("git+ssh://u:p@h/x"), "git+ssh://<redacted>@h/x")
+        XCTAssertEqual(shareable("xhttps://u:p@h"), "xhttps://<redacted>@h")
+        XCTAssertEqual(shareable("see https://u:p@h."), "see https://<redacted>@h.")
+    }
+
     func testTheEqualsFormOfAnAPIKeyIsRedacted() {
         XCTAssertEqual(
             shareable(
