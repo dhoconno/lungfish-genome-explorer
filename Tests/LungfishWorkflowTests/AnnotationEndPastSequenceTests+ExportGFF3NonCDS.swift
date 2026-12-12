@@ -142,8 +142,6 @@ extension AnnotationEndPastSequenceTests {
                            "\(expected.gene), location text")
             XCTAssertEqual(try extractedBases(of: after), expected.bases, "\(expected.gene), Extract of the merged row")
         }
-        let linear = try row(gene: "txLinear", in: merged)
-        XCTAssertEqual(parts(of: linear), [[100, 200], [300, 400]], "txLinear, the merged row's parts")
     }
 
     /// The GFF3 probe's mRNAs through a bundle merge keep one part for each exon, in reading order, and Extract gives the

@@ -34,7 +34,9 @@ public enum AnnotationDatabaseGFFExporter {
     /// record's lowest start and an `end_range` pair only on the line of its highest end, as NCBI writes them
     /// (`GFF3Writer.rangeKeysLeftOut`). Collapsing those blocks
     /// into a single start..end span (the prior behaviour) silently changes
-    /// the reading frame iVar uses for every downstream SNP.
+    /// the reading frame iVar uses for every downstream SNP. Any other row writes one line from its start to its end,
+    /// except a row across the origin, which writes each block as a line sharing its ID in the order of its location text
+    /// (`partsAcrossOrigin(of:)`).
     ///
     /// Records are written parent-first, in the order `parentFirst(_:)` describes, so no line names a
     /// `Parent` that a later line defines. The database returns its rows in name order, which put a
@@ -254,6 +256,9 @@ public enum AnnotationDatabaseGFFExporter {
     /// expands to, in 1-based inclusive GFF3 coordinates.
     static func segmentLines(for record: AnnotationDatabaseRecord) -> [(start: Int, end: Int, phase: String)] {
         guard record.type == "CDS" else {
+            if let parts = partsAcrossOrigin(of: record) {
+                return parts.map { ($0.start + 1, $0.end, ".") }
+            }
             let gffStart = record.start + 1
             return [(gffStart, record.end, ".")]
         }
@@ -310,5 +315,21 @@ public enum AnnotationDatabaseGFFExporter {
         let parts = record.toAnnotation().readingOrderIntervals.map { CDSSegmentPhases.Interval(start: $0.start, end: $0.end) }
         let ascending: (CDSSegmentPhases.Interval, CDSSegmentPhases.Interval) -> Bool = { ($0.start, $0.end) < ($1.start, $1.end) }
         return parts.sorted(by: ascending) == blocks.sorted(by: ascending) ? parts : nil
+    }
+
+    /// The blocks of a row that is not a CDS in the order its stored location text lists them, when that order is not
+    /// ascending, as for a gene, mRNA, exon or misc_feature across the origin of a circular record
+    /// (`join(4990..5000,1..10)`, or `join(4801..4900,101..200)` for an mRNA whose intron spans the origin). Each goes out
+    /// as its own line sharing the row's ID, so the GFF3 import, which joins the lines of one ID into one row, rebuilds the
+    /// row's parts and keeps the text from column 9. Nil for any other row, which writes one line from its start to its end:
+    /// a row with no text, one whose text does not name its blocks (`toAnnotation()` then keeps them ascending), or an
+    /// ascending text such as an ordinary spliced mRNA. One line from the lowest start to the highest end named the whole
+    /// record, or the bases between the exons, and a bundle merge stored that span (backlog B1 of the GFF3EXPORT review).
+    private static func partsAcrossOrigin(of record: AnnotationDatabaseRecord) -> [(start: Int, end: Int)]? {
+        guard let blockCount = record.blockCount, blockCount > 1,
+              record.attributes?.contains(SequenceAnnotation.rawGenBankLocationQualifierKey) == true else { return nil }
+        let parts = record.toAnnotation().intervals.map { (start: $0.start, end: $0.end) }
+        let ascending = zip(parts, parts.dropFirst()).allSatisfy { ($0.start, $0.end) < ($1.start, $1.end) }
+        return parts.count > 1 && !ascending ? parts : nil
     }
 }
