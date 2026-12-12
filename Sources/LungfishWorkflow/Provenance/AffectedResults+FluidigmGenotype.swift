@@ -55,7 +55,43 @@ extension AffectedResults {
                 + "Illumina Paired Amplicon Genotyping, choose --mode ont-sample-bundles.",
             fixCommit: "997e6b9f5"
         ),
+        // Lane AFF4F (review AFF4E F1). Up to cc18a4e12 (build 14370) the app's sample metadata import wrote its record over
+        // a genotype result's (`cc18a4e12^:Sources/LungfishApp/Services/SampleMetadataBundleImportService.swift:161`), so
+        // such a result keeps no run name, command or build, and neither row above shows. The record names the import's
+        // build, and the run came at or before it, so each row above whose builds such an import could follow has a copy
+        // here, from its first build to the import's last (14223, fix cc18a4e12). Both rows above start at 2428.
+        // FLD-CHIMERA-HIGH-ERROR-WRONG-SAMPLE starts at 15484, after every such import, and speaks of sample bundles, so it
+        // has no copy. On either route only Oxford Nanopore reads met a fault, so the words start with them.
+        AffectedResultRow(
+            backlogID: "FLD-CHIMERA-HIGH-ERROR-ONE-READ-CALL-RECORD-REPLACED", kinds: [.genotypeRunRecordReplaced],
+            firstBuild: 2428, lastBuild: 14223,
+            sentence: "If the reads were Oxford Nanopore, the version that made this result counted a sample held by a single "
+                + "read as a call, and Lungfish cannot read the run, because a sample metadata import replaced its record.",
+            whatToDo: "Run genotyping again with this version from sample bundles made with it, which needs 2 reads for a "
+                + "call and keeps single-read rows in the CSV marked not called.",
+            fixCommit: "cc18a4e12"
+        ),
+        AffectedResultRow(
+            backlogID: "FLD-AUTO-MODE-ONT-TAKES-ILLUMINA-ROUTE-RECORD-REPLACED", kinds: [.genotypeRunRecordReplaced],
+            firstBuild: 2428, lastBuild: 14223,
+            sentence: "If the reads were Oxford Nanopore, the version that made this result may have genotyped them as Illumina "
+                + "reads and labeled the run MiSeq, and Lungfish cannot read the run, because a sample metadata import "
+                + "replaced its record.",
+            whatToDo: "Run genotyping again with this version, and if the reads are Oxford Nanopore and the new run still says "
+                + "Illumina Paired Amplicon Genotyping, choose --mode ont-sample-bundles.",
+            fixCommit: "cc18a4e12"
+        ),
     ]
+
+    /// Whether `envelope`, the record a genotype result folder holds, is a sample metadata import's with no step of a
+    /// sample-bundle or short-read run, as an import up to cc18a4e12 wrote it over the run's record. The rows of
+    /// ``AffectedResultKind/genotypeRunRecordReplaced`` hold only the builds of such an import. From cc18a4e12 the import
+    /// joins the run's record as a later step (`SampleMetadataImportRecordJoin.swift:17-53`), so the record keeps the run.
+    public static func isAGenotypeRunRecordAnImportReplaced(_ envelope: ProvenanceEnvelope) -> Bool {
+        let runs: Set<String> = [RecordName.ontSampleBundleGenotyping, RecordName.illuminaPairedGenotyping]
+        return isTheRecordOfAMetadataImport(envelope)
+            && !envelope.steps.contains { runs.contains($0.toolName.trimmingCharacters(in: .whitespacesAndNewlines)) }
+    }
 
     /// Whether a ``RecordName/illuminaPairedGenotyping`` record is a `fastq genotype` run in auto mode and auto read type,
     /// with no `--barcodes` and two or more inputs, the words of `request.argv` before its first option. A missing

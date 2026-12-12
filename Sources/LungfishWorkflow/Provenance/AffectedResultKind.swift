@@ -178,6 +178,10 @@ public enum AffectedResultKind: String, CaseIterable, Sendable {
     /// A genotype result of `fastq genotype` in auto mode on two or more inputs that took the short-read route, which a
     /// released build took for Oxford Nanopore reads too (FLD-AUTO-MODE-ONT-TAKES-ILLUMINA-ROUTE).
     case genotypeAutoModeShortReadRoute
+    /// A genotype result of the sample-bundle or short-read route whose record is the one the app's sample metadata import
+    /// wrote over the run's up to cc18a4e12, so its route and its run's build are gone. Only the Inspector names it, from
+    /// the result type (``AffectedResults/isAGenotypeRunRecordAnImportReplaced(_:)``, lane AFF4F, review AFF4E F1).
+    case genotypeRunRecordReplaced
     /// A narrower ``viralRecon``: a run whose staged `--gff` was exported from the reference bundle's annotation database,
     /// whose CDS lines across the origin a released build wrote with phases in coordinate order (GFF3-EXPORT-CDS-PHASE-ACROSS-ORIGIN).
     case viralReconAnnotationFromDatabase

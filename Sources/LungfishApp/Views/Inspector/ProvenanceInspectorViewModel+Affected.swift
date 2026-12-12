@@ -41,7 +41,9 @@ extension ProvenanceInspectorViewModel {
         case .genotypeResultBundle:
             // The reuse of a sample checkpoint (TTL-ONT-CHECKPOINT-REUSE, CKPT-DEPTH-BIO SF1) and the two sample-bundle genotype
             // rows (FLD-CHIMERA-HIGH-ERROR-ONE-READ-CALL, FLD-AUTO-MODE-ONT-TAKES-ILLUMINA-ROUTE) are read here, so no other
-            // record shows a row it did not show.
+            // record shows a row it did not show. A record the app's import wrote over the run's keeps no route, so it shows
+            // the copies of the two sample-bundle rows, whose words say so (lane AFF4F, review AFF4E F1).
+            if let envelope, AffectedResults.isAGenotypeRunRecordAnImportReplaced(envelope) { return .genotypeRunRecordReplaced }
             let kind = envelope.flatMap(AffectedResults.kind(of:))
             return kind == .genotypeCheckpointReuse || kind == .ontSampleBundleGenotype || kind == .genotypeAutoModeShortReadRoute
                 ? kind : nil
