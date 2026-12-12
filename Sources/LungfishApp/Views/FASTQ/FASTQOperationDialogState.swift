@@ -331,7 +331,9 @@ final class FASTQOperationDialogState {
         self.ontGenotypingOutputName = Self.defaultONTGenotypingOutputName(for: selectedInputURLs)
         self.ontGenotypingAnalysisName = Self.defaultONTGenotypingAnalysisName(for: selectedInputURLs)
         self.ontGenotypingThreads = max(1, ProcessInfo.processInfo.activeProcessorCount)
-        self.ontGenotypingMinSupport = 1
+        self.ontGenotypingMinSupport = ONTBarcodeDemuxGenotypingRunRequest.defaultMinSupport(
+            for: Self.ontGenotypingInputsArePreparedSamples(selectedInputURLs) ? .ontSampleBundles : .ontBarcodeDemux
+        )
         self.ontGenotypingHaplotypeDropoutSamplePercent = 0.0
         self.ontGenotypingHaplotypeDropoutLocusPercent = 1.0
         self.ontGenotypingHaplotypeDropoutLocusOverridePercents = [:]
@@ -1773,13 +1775,19 @@ final class FASTQOperationDialogState {
     }
 
     private var ontGenotypingUsesPreparedSampleInputs: Bool {
-        if selectedInputURLs.count > 1 {
+        Self.ontGenotypingInputsArePreparedSamples(selectedInputURLs)
+    }
+
+    /// Two or more inputs, or one folder that is not a FASTQ bundle, are prepared sample
+    /// bundles, which run on the ONT sample-bundle route.
+    static func ontGenotypingInputsArePreparedSamples(_ urls: [URL]) -> Bool {
+        if urls.count > 1 {
             return true
         }
-        guard let onlyInput = selectedInputURLs.first else {
+        guard let onlyInput = urls.first else {
             return false
         }
-        return Self.urlIsDirectory(onlyInput) && !FASTQBundle.isBundleURL(onlyInput)
+        return urlIsDirectory(onlyInput) && !FASTQBundle.isBundleURL(onlyInput)
     }
 
     private static func urlIsDirectory(_ url: URL) -> Bool {

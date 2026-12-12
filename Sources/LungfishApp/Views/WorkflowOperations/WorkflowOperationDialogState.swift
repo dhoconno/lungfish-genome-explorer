@@ -115,6 +115,9 @@ final class WorkflowOperationDialogState {
     /// The last per-tool default output name the state applied, so a name the user has typed
     /// is told apart from a default when a pending tool is selected later.
     @ObservationIgnored private var lastDefaultOutputName: String
+    /// The floor of the route the state applied last, so a value the user has typed is
+    /// told apart from a default when the route changes.
+    @ObservationIgnored private var lastDefaultMinSupport: Int
     #if DEBUG
     @ObservationIgnored static var testingProjectDiscoveryDelay: Duration?
     #endif
@@ -195,7 +198,14 @@ final class WorkflowOperationDialogState {
         self.lastDefaultOutputName = Self.defaultONTGenotypingOutputName(for: standardizedReadURLs)
         self.preferredReferenceURLs = Self.deduplicated(selectedReferenceURLs.map(\.standardizedFileURL))
         self.threads = max(1, ProcessInfo.processInfo.activeProcessorCount)
-        self.minSupport = 1
+        let initialMinSupport = ONTBarcodeDemuxGenotypingRunRequest.defaultMinSupport(
+            for: Self.genotypingMode(
+                readType: Self.defaultGenotypingReadType(for: standardizedReadURLs),
+                readURLs: standardizedReadURLs
+            )
+        )
+        self.minSupport = initialMinSupport
+        self.lastDefaultMinSupport = initialMinSupport
         self.keepIntermediates = false
         self.haplotypeDropoutSamplePercent = 0.0
         self.haplotypeDropoutLocusPercent = 1.0
@@ -400,16 +410,32 @@ final class WorkflowOperationDialogState {
     }
 
     var effectiveGenotypingMode: AmpliconGenotypingMode {
-        switch selectedGenotypingReadType {
+        Self.genotypingMode(readType: selectedGenotypingReadType, readURLs: selectedReadURLs)
+    }
+
+    private static func genotypingMode(
+        readType: AmpliconGenotypingReadType, readURLs: [URL]
+    ) -> AmpliconGenotypingMode {
+        switch readType {
         case .ont:
             return .ontSampleBundles
         case .illumina:
             return .illuminaPaired
         case .auto:
-            return selectedReadURLs.contains { Self.genotypingReadTypeFromFASTQMetadata($0) == .illumina }
+            return readURLs.contains { genotypingReadTypeFromFASTQMetadata($0) == .illumina }
                 ? .illuminaPaired
                 : .ontSampleBundles
         }
+    }
+
+    /// Moves "Minimum supporting reads" to the floor of the route the reads now take,
+    /// unless the user has typed a value. The sample-bundle route needs 2 reads.
+    private func followDefaultMinSupport() {
+        let next = ONTBarcodeDemuxGenotypingRunRequest.defaultMinSupport(for: effectiveGenotypingMode)
+        if minSupport == lastDefaultMinSupport {
+            minSupport = next
+        }
+        lastDefaultMinSupport = next
     }
 
     var effectiveGenotypingReadType: AmpliconGenotypingReadType {
@@ -1161,6 +1187,7 @@ final class WorkflowOperationDialogState {
         if selectedGenotypingReadType == .auto {
             selectedGenotypingReadType = Self.defaultGenotypingReadType(for: selectedReadURLs)
         }
+        followDefaultMinSupport()
     }
 
     /// A result selected in the sidebar is already chosen in the export row, and in the pseudobulk row when it is the only one.
@@ -1230,6 +1257,7 @@ final class WorkflowOperationDialogState {
         }
         if projectChanged {
             selectedGenotypingReadType = Self.defaultGenotypingReadType(for: self.selectedReadURLs)
+            followDefaultMinSupport()
         }
         if projectChanged || outputDirectoryURL == nil {
             outputDirectoryURL = Self.defaultOutputDirectory(

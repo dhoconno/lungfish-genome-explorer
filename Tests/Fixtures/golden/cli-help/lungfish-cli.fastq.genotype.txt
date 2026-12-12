@@ -48,13 +48,14 @@ OPTIONS:
   --sort-threads <sort-threads>
                           Threads for samtools sort (default: 4)
   --min-support <min-support>
-                          Minimum retained unique-read support required for a
-                          genotype to count as haplotype evidence. Does NOT
-                          remove rows from the report CSV or workbook, which
-                          always list every retained genotype so raw evidence
-                          stays inspectable; see --haplotype-min-sample-percent
-                          to hide low-support rows from the matrix/workbook
-                          views (default: 1)
+                          Fewest unique reads a genotype row needs to count as
+                          a call and as haplotype evidence. Default 2 when the
+                          run uses ont-sample-bundles, where rows under it stay
+                          in the genotype CSV marked "not called". Default 1 in
+                          other modes, where rows are never removed from the
+                          report CSV or workbook; see
+                          --haplotype-min-sample-percent to hide low-support
+                          rows from the matrix/workbook views
   --keep-intermediates    Keep regenerable workflow intermediates for
                           troubleshooting
   --haplotype-min-sample-percent <haplotype-min-sample-percent>
