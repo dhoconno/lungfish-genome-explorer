@@ -53,7 +53,7 @@ final class ExtractionNewBundleMixedStrandTests: XCTestCase {
             report.whatHappened,
             "This feature's parts are on both strands, and a new bundle cannot keep each part's strand yet, so it would hold the wrong bases."
         )
-        XCTAssertEqual(report.nextStep, "Choose Copy as FASTA under Action to copy its bases instead.")
+        XCTAssertEqual(report.nextStep, "Copy its bases instead with Copy to Clipboard, or with Copy as FASTA under Action.")
         _ = window
     }
 
@@ -132,7 +132,7 @@ final class ExtractionNewBundleMixedStrandTests: XCTestCase {
             recorder.reports.first?.whatHappened,
             "This feature's parts go back along its strand or cross the origin, and a new bundle cannot keep their order yet, so it would hold the wrong bases."
         )
-        XCTAssertEqual(recorder.reports.first?.nextStep, "Choose Copy as FASTA under Action to copy its bases instead.")
+        XCTAssertEqual(recorder.reports.first?.nextStep, "Copy its bases instead with Copy to Clipboard, or with Copy as FASTA under Action.")
         _ = window
     }
 

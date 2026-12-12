@@ -9,6 +9,7 @@ import XCTest
 @testable import LungfishCore
 @testable import LungfishIO
 import LungfishKit
+import LungfishTestSupport
 
 /// EXTRACTBUNDLE (walk of Preview 2026.11.28, W2 b). On a reference bundle, the Inspector's "Extract Sequence...", and
 /// every other route to the Extract Sequence dialog of a feature, ran `extract contigs --contigs <the .lungfishref
@@ -179,5 +180,55 @@ final class ExtractSequenceSaveAsBundleTests: XCTestCase {
             ["extract", "contigs", "--contigs", bundleURL.appendingPathComponent("genome/sequence.fa").path, "--contig", chromosome],
             "the whole sequence is read from the bundle's genome FASTA: \(command)"
         )
+    }
+
+    /// SF1 of review EXTRACTBUNDLE. A loose single-sequence FASTA file in a project, open as a document, with a feature
+    /// whose name is its sequence's name, as Add Annotation lets a person type it. From 755ac803b (build 3727) to C2 Save
+    /// as Bundle ran `extract contigs --contigs contigs.fa --contig NC_045512.2`, which built the whole 60-base sequence
+    /// under the feature's name with no words. Save as Bundle now extracts the feature's region, bases 10 to 24.
+    func testSaveAsBundleOfAFeatureOnALooseFASTANamedLikeItsSequenceNeverRunsExtractContigs() async throws {
+        let projectURL = scratch.appendingPathComponent("T.lungfish", isDirectory: true)
+        try FileManager.default.createDirectory(at: projectURL, withIntermediateDirectories: true)
+        let fastaURL = projectURL.appendingPathComponent("contigs.fa")
+        try ">\(chromosome)\n\(bases)\n".write(to: fastaURL, atomically: true, encoding: .utf8)
+        let sequence = try Sequence(name: chromosome, alphabet: .dna, bases: bases)
+        let document = LoadedDocument(url: fastaURL, type: .fasta)
+        document.sequences = [sequence]
+        let controller = ViewerViewController()
+        controller.loadView()
+        let viewer = try XCTUnwrap(controller.viewerView)
+        viewer.viewController = controller
+        viewer.setSequence(sequence)
+        controller.currentDocument = document
+        XCTAssertNil(controller.currentReferenceBundle)
+        XCTAssertNil(controller.currentBundleURL)
+        let window = NSWindow(contentViewController: controller)
+        windows.append(window)
+
+        viewer.presentAnnotationSequenceExtractionDialog([feature(chromosome, 9, 24)])
+        let host = try XCTUnwrap(
+            window.attachedSheet?.contentViewController as? NSHostingController<FASTASequenceExtractionDialog>,
+            "the real route opens the Extract Sequence dialog on the window"
+        )
+        XCTAssertEqual(host.rootView.model.destination, .bundle, "the dialog opens on Save as Bundle")
+        // The document's route begins its row inside a Task, which keeps the seam bound, so the test waits for the command.
+        let recorder = CommandRecorder()
+        BundleCommandLaunchSeam.$launch.withValue({ arguments, operationID in
+            recorder.commands.append(arguments)
+            _ = OperationCenter.shared.fail(id: operationID, detail: "Ended by the test", errorMessage: "Ended by the test")
+        }) {
+            host.rootView.onPrimary()
+        }
+        let begun = await waitUntil(timeout: WaitBudget.standard.duration) { !recorder.commands.isEmpty }
+        XCTAssertTrue(begun, "a bundle command begins")
+
+        let commands = recorder.commands
+        XCTAssertEqual(
+            commands.filter { Array($0.prefix(2)) == ["extract", "contigs"] }, [],
+            "the feature's name never goes to extract contigs as a sequence of the file: \(commands)"
+        )
+        let command = try XCTUnwrap(commands.first, "one command begins")
+        XCTAssertEqual(Array(command.prefix(2)), ["extract", "sequence"], "\(command)")
+        XCTAssertEqual(command.count > 3 ? command[3] : nil, "\(chromosome):10-24", "the feature's region, not the whole sequence: \(command)")
     }
 }
