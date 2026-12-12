@@ -15,6 +15,9 @@ public enum ONTBarcodeDemuxGenotypingError: Error, LocalizedError, Sendable, Equ
     case duplicateIlluminaSampleID(String)
     case duplicateIlluminaStagedFile(String)
     case ambiguousGenotypingMode
+    /// Inputs of `--mode auto` hold Oxford Nanopore reads and short reads. The
+    /// names are the inputs' last path components.
+    case mixedReadPlatforms(oxfordNanoporeInputs: [String], shortReadInputs: [String])
     case processTimedOut(tool: String, seconds: TimeInterval, stderr: String)
     case processFailed(tool: String, status: Int32, stderr: String)
     case filterFailed(status: Int32, stderr: String)
@@ -51,6 +54,11 @@ public enum ONTBarcodeDemuxGenotypingError: Error, LocalizedError, Sendable, Equ
             return "Two Illumina input bundles resolved to the same staged FASTQ filename \(filename); rename the inputs so their sanitized names are distinct."
         case .ambiguousGenotypingMode:
             return "Could not infer the genotyping mode from the read headers. Choose it with --mode ont-sample-bundles, --mode illumina-paired or --mode ont-barcode-demux (in the app, the Mode menu of the genotyping window)."
+        case .mixedReadPlatforms(let oxfordNanoporeInputs, let shortReadInputs):
+            return "These inputs hold Oxford Nanopore reads: \(oxfordNanoporeInputs.joined(separator: ", ")). "
+                + "These hold short reads (Illumina, Element or MGI): \(shortReadInputs.joined(separator: ", ")). "
+                + "One genotyping run takes one kind of read, so genotype each kind in its own run. "
+                + "If an input's platform is recorded wrongly, choose the route with --mode ont-sample-bundles or --mode illumina-paired."
         case .processTimedOut(let tool, let seconds, let stderr):
             let detail = stderr.isEmpty ? "" : ": \(stderr)"
             return "\(tool) timed out after \(Int(seconds)) seconds\(detail)"

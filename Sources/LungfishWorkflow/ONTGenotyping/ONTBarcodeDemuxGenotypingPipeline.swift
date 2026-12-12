@@ -1569,18 +1569,29 @@ public struct ONTBarcodeDemuxGenotypingPipeline: Sendable {
                 throw ONTBarcodeDemuxGenotypingError.ambiguousGenotypingMode
             }
             if request.inputFASTQURLs.count > 1 {
-                // FLDFIX review backlog 1: read the inputs before taking them
-                // as Illumina samples, so ONT sample bundles run the
-                // sample-bundle route and its 2-read floor. The first input
-                // whose headers name a platform decides. Inputs whose headers
-                // name none keep the paired route they took before.
+                // FLDFIX-2 B1: each input's platform comes from what it
+                // records, and from its read names only when it records none,
+                // so ONT sample bundles run the sample-bundle route and its
+                // 2-read floor. The split names reads `u000001;size=N`, which
+                // name no platform. Inputs that show no platform keep the
+                // paired route. SF1: ONT and short-read inputs together are
+                // refused, since neither route fits all of them.
+                var oxfordNanoporeInputs: [URL] = []
+                var shortReadInputs: [URL] = []
                 for input in request.inputFASTQURLs {
-                    if let files = try? Self.resolveInputFASTQURLs(for: input),
-                       let route = Self.platformRoute(ofFASTQs: files, severalInputs: true) {
-                        return route
+                    switch Self.severalInputRoute(of: input) {
+                    case .ontSampleBundles?: oxfordNanoporeInputs.append(input)
+                    case .illuminaPaired?: shortReadInputs.append(input)
+                    default: break
                     }
                 }
-                return .illuminaPaired
+                if !oxfordNanoporeInputs.isEmpty, !shortReadInputs.isEmpty {
+                    throw ONTBarcodeDemuxGenotypingError.mixedReadPlatforms(
+                        oxfordNanoporeInputs: oxfordNanoporeInputs.map(\.lastPathComponent),
+                        shortReadInputs: shortReadInputs.map(\.lastPathComponent)
+                    )
+                }
+                return oxfordNanoporeInputs.isEmpty ? .illuminaPaired : .ontSampleBundles
             }
             if let route = Self.platformRoute(ofFASTQs: try Self.resolveInputFASTQURLs(for: first), severalInputs: false) {
                 return route
@@ -1602,6 +1613,52 @@ public struct ONTBarcodeDemuxGenotypingPipeline: Sendable {
             return severalInputs ? .ontSampleBundles : .ontBarcodeDemux
         }
         return nil
+    }
+
+    /// The route one of several inputs calls for, or nil when it shows no
+    /// platform. What the input records comes first: the platform of its
+    /// sidecar, or of the bundle it derives from, then the manifest of the ONT
+    /// Fluidigm split that wrote it. Its read names decide only when it
+    /// records neither (FLDFIX-2 B1).
+    static func severalInputRoute(of input: URL) -> AmpliconGenotypingMode? {
+        if let platform = FASTQLongReadRule.recordedPlatform(of: input) {
+            switch platform {
+            case .illumina, .element, .mgi: return .illuminaPaired
+            case .oxfordNanopore: return .ontSampleBundles
+            default: break
+            }
+        }
+        if FASTQBundle.isBundleURL(input), recordsONTFluidigmSplit(input) {
+            return .ontSampleBundles
+        }
+        guard let files = try? resolveInputFASTQURLs(for: input) else { return nil }
+        return platformRoute(ofFASTQs: files, severalInputs: true)
+    }
+
+    /// The command words of the ONT Fluidigm splits. Both read ONT reads only.
+    /// `ont-fluidigm-samples` cuts each read to its insert, and
+    /// `ont-fluidigm-whole-read-samples` keeps whole reads.
+    static let ontFluidigmSplitCommandWords: Set<String> = ["ont-fluidigm-samples", "ont-fluidigm-whole-read-samples"]
+
+    /// Whether an ONT Fluidigm split wrote `bundleURL` or a bundle it derives
+    /// from. Each split records its command in every sample bundle's manifest
+    /// (`operation.toolCommand`): `lungfish fastq ont-fluidigm-samples` in
+    /// older builds, `lungfish-cli fastq ont-fluidigm-samples ...` or the app's
+    /// form since. Only the words before the first path or option count, so a
+    /// folder named `ont-fluidigm-samples` in a path does not.
+    static func recordsONTFluidigmSplit(_ bundleURL: URL) -> Bool {
+        for candidate in [bundleURL] + FASTQLongReadRule.ancestors(of: bundleURL) {
+            guard let manifest = FASTQBundle.loadDerivedManifest(in: candidate) else { continue }
+            for command in ([manifest.operation] + manifest.lineage).compactMap(\.toolCommand) {
+                let commandWords = command.split(whereSeparator: \.isWhitespace).prefix { word in
+                    !word.hasPrefix("/") && !word.hasPrefix("'/") && !word.hasPrefix("-")
+                }
+                if commandWords.contains(where: { ontFluidigmSplitCommandWords.contains(String($0)) }) {
+                    return true
+                }
+            }
+        }
+        return false
     }
 
     private func resolveReadType(
