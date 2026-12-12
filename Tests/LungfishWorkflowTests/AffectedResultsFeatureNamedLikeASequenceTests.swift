@@ -52,7 +52,7 @@ final class AffectedResultsFeatureNamedLikeASequenceTests: XCTestCase {
         XCTAssertEqual(
             row.sentence,
             "The version that made this bundle saved a whole sequence under a feature's name, with no warning, when Save as "
-                + "Bundle was given a feature of a FASTA file whose name began with the name of that sequence."
+                + "Bundle was given a feature on a FASTA file and the feature's name began with the name of that file's sequence."
         )
         XCTAssertEqual(
             row.whatToDo, "Make the bundle again from the feature with this version, unless it came from a whole sequence, whose bases are right."

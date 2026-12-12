@@ -22,7 +22,8 @@ extension AffectedResults {
             backlogID: "EXTRACT-BUNDLE-FEATURE-NAMED-LIKE-SEQUENCE", kinds: [.contigsBundleNamedLikeASequence],
             firstBuild: 3727, lastBuild: 18228,
             sentence: "The version that made this bundle saved a whole sequence under a feature's name, with no warning, when "
-                + "Save as Bundle was given a feature of a FASTA file whose name began with the name of that sequence.",
+                + "Save as Bundle was given a feature on a FASTA file and the feature's name began with the name of that "
+                + "file's sequence.",
             whatToDo: "Make the bundle again from the feature with this version, unless it came from a whole sequence, whose "
                 + "bases are right.",
             fixCommit: "98a379abc"
