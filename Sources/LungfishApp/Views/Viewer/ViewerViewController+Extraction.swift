@@ -671,7 +671,7 @@ extension SequenceViewerView {
         )
         switch result {
         case .started(let operationID):
-            launch(operationID)
+            if !BundleCommandLaunchSeam.handOff(arguments, operationID: operationID) { launch(operationID) }
         case .refused:
             break // The panel already shows the refused row. Nothing was launched.
         }
