@@ -509,6 +509,7 @@ public enum AffectedResults {
         + circularEndRows
         + acrossOriginOrderRows
         + variantAliasExtractionRows
+        + variantFilterExportRows
 
     /// A published release, its version and the build of the commit it was packaged from.
     public struct PublishedRelease: Equatable, Sendable {

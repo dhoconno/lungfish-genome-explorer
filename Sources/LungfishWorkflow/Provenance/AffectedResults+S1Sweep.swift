@@ -348,6 +348,8 @@ extension AffectedResults {
         if kind == .variantTableExportNegatedRule, exportedVariantsUnderAClinvarRule(envelope) {
             kinds.insert(.variantTableExportClinvarDiseaseName)
         }
+        // Lane AFF3 (bio-s1-2026-12-11): the Variants filter kinds beside any kind of a Variants export.
+        if variantTableExportKinds.contains(kind) { kinds.formUnion(variantFilterExportKinds(envelope)) }
         return kinds
     }
 
@@ -387,6 +389,7 @@ extension AffectedResults {
             // A Variants export under the ClinVar chip or a ClinVar significance rule (VARIANT-CLINVAR-CLNDN-MATCH). Beside a
             // misread rule it is a narrower kind (``narrowerKinds``).
             if exportedVariantsUnderAClinvarRule(envelope) { return .variantTableExportClinvarDiseaseName }
+            if let kind = variantFilterExportKinds(envelope).first { return kind }
             return exportedAnnotationsUnderADroppedRule(envelope) ? .annotationTableExportDroppedRule : nil
         default:
             if mergedIngestOfTwoLooseFiles(envelope) { return .fastqIngestLoosePair }

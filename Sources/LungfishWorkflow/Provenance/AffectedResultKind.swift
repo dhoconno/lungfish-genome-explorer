@@ -162,4 +162,13 @@ public enum AffectedResultKind: String, CaseIterable, Sendable {
     /// chromosome otherwise, whose calls in the region the viewer shows and a released build did not copy
     /// (EXTRACT-VARIANT-ZERO-CALL-ALIAS).
     case sequenceExtractionVariantChromosomeAlias
+    /// A Variants table exported under the ClinVar chip's match, which a released build ran on the whole value and so left
+    /// out a value joining a pathogenic term to a Conflicting one (VARIANT-CLINVAR-JOINED-VALUE-LEFT-OUT).
+    case variantTableExportClinvarJoinedValue
+    /// A Variants table exported under the High impact (Biological) chip, which a released build ran on a database with no
+    /// `variant_info` by a pattern over the INFO text (VARIANT-CALLED-HIGH-IMPACT-RAW-INFO).
+    case variantTableExportRawInfoHighImpact
+    /// A Variants table exported from a bundle whose variant databases total 25 GB or more, where a released build turned
+    /// off a filter it could not run with no words (VARIANT-CLINICAL-PROFILE-LARGE-DB-NO-CLINVAR).
+    case variantTableExportLargeSetFilterDropped
 }
