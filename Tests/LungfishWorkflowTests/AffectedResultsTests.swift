@@ -205,8 +205,10 @@ final class AffectedResultsTests: XCTestCase {
         XCTAssertEqual(row.kinds, [.variantCallsWithCodonMerging], "iVar calls whose step got an annotation file")
         XCTAssertEqual(ids(1727, .variantCallsWithCodonMerging), [])
         XCTAssertEqual(ids(1728, .variantCallsWithCodonMerging), ["IVAR-CODON-MERGE"])
-        XCTAssertEqual(ids(12972, .variantCallsWithCodonMerging), ["IVAR-CODON-MERGE"], "Stable 2026.11.7")
-        XCTAssertEqual(ids(12973, .variantCallsWithCodonMerging), [])
+        // Lane AFF4B's CDS row holds the same kind from 4974 to 18228 (the -g file came from the database exporter).
+        let cdsPhase = "GFF3-EXPORT-CDS-PHASE-ACROSS-ORIGIN"
+        XCTAssertEqual(ids(12972, .variantCallsWithCodonMerging), ["IVAR-CODON-MERGE", cdsPhase], "Stable 2026.11.7")
+        XCTAssertEqual(ids(12973, .variantCallsWithCodonMerging), [cdsPhase])
     }
 
     // Trust session FIX-ESV review BIO, fold 1. ESV-STAGING-SYMBOL-NAMES holds an EsViritu result from the build that
@@ -463,7 +465,7 @@ final class AffectedResultsTests: XCTestCase {
         ])
         record.runtimeIdentity = ProvenanceRuntimeIdentity(appVersion: "lungfish-cli 2026.9.58")
         XCTAssertEqual(AffectedResults.builds(of: record), 5822...5822)
-        XCTAssertEqual(backlogIDs(record, .variantCalls), ["IVAR-CODON-MERGE"])
+        XCTAssertEqual(backlogIDs(record, .variantCalls), ["IVAR-CODON-MERGE", "GFF3-EXPORT-CDS-PHASE-ACROSS-ORIGIN"])
         record.steps = [step("ivar", ["ivar", "variants"])]
         XCTAssertEqual(AffectedResults.builds(of: record), AffectedResults.builds(ofVersion: "2026.9.58"))
         record.runtimeIdentity = ProvenanceRuntimeIdentity(appVersion: "lungfish-cli \(LungfishAppVersion.developmentBaseline)")

@@ -437,8 +437,9 @@ final class ProvenanceInspectorAffectedTests: XCTestCase {
         let ivar = record("lungfish variants call", app: "lungfish-cli 2026.9.58",
                           steps: [staging, step("ivar", ["ivar", "variants", "-g", "genes.gff3"])])
         let track = shownAndPosted(item(nil), ivar)
-        XCTAssertEqual(track.shown, [try words("IVAR-CODON-MERGE")])
-        XCTAssertEqual(track.posted?.map(\.backlogID), ["IVAR-CODON-MERGE"])
+        // Lane AFF4B's CDS row holds iVar runs with codon merging from 4974 to 18228, and 5822 lies in it.
+        XCTAssertEqual(track.shown, [try words("IVAR-CODON-MERGE"), try words("GFF3-EXPORT-CDS-PHASE-ACROSS-ORIGIN")])
+        XCTAssertEqual(track.posted?.map(\.backlogID), ["IVAR-CODON-MERGE", "GFF3-EXPORT-CDS-PHASE-ACROSS-ORIGIN"])
         let lofreq = record("lungfish variants call", app: "lungfish-cli 2026.9.58",
                             steps: [staging, step("lofreq", ["lofreq", "call-parallel"])])
         XCTAssertEqual(shownAndPosted(item(nil), lofreq).shown, [], "the row speaks of iVar calls only")

@@ -214,7 +214,9 @@ final class AffectedResultsVariantTableExportTests: XCTestCase {
         // From 17186 to 18228 the chip's whole-value Conflicting rule left out joined values too (lane AFF3).
         XCTAssertEqual(shown(chipExport(tokens: "clinvarPathogenic,passOnly")), [clinvarRowID, joinedRowID], "the Clinical profile")
         XCTAssertEqual(shown(chipExport(tokens: "clinvarPathogenic")), [clinvarRowID, joinedRowID], "the chip alone")
-        XCTAssertEqual(shown(chipExport(tokens: "clinvarPathogenic", app: "Lungfish 2026.11.21 (15190)")), [clinvarRowID])
+        // Up to 2026.11.23 (15288) the chip also kept a pure Conflicting value (lane AFF4B's chip row).
+        XCTAssertEqual(shown(chipExport(tokens: "clinvarPathogenic", app: "Lungfish 2026.11.21 (15190)")),
+                       [clinvarRowID, "VARIANT-CLINVAR-CHIP-COUNTS-CONFLICTING"])
     }
 
     func testAVariantsExportWithoutAClinvarRuleShowsNone() {

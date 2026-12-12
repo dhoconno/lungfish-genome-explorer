@@ -147,7 +147,8 @@ final class AffectedResultsAnnotationRoutesTests: XCTestCase {
         XCTAssertEqual(AffectedResults.kind(of: without), .variantCalls, "the broader kind is unchanged")
         XCTAssertEqual(ids(without, .variantCalls), [missingTrack], "merging was off, so the older merge row stays off")
         let with = record(Name.variantsCall, app: app, steps: [samtools, step("ivar", argv: base + ["-g", "/tmp/genes.gff3"])])
-        XCTAssertEqual(ids(with, .variantCalls), ["IVAR-CODON-MERGE"], "codon merging ran")
+        XCTAssertEqual(ids(with, .variantCalls), ["IVAR-CODON-MERGE", "GFF3-EXPORT-CDS-PHASE-ACROSS-ORIGIN"],
+                       "codon merging ran, on a -g file the database exporter wrote (lane AFF4B)")
         let lofreq = record(Name.variantsCall, app: app, steps: [step("lofreq", argv: ["/tools/lofreq", "call"])])
         XCTAssertNil(AffectedResults.kind(of: lofreq), "only iVar calls are a kind")
     }

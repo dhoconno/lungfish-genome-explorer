@@ -195,6 +195,9 @@ final class AffectedResultsAFF3Tests: XCTestCase {
     // MARK: - The iVar codon merge (W8-6)
 
     private let edges = "IVAR-CODON-MERGE-EDGES"
+    /// Lane AFF4B's row: from 4974 to 18228 iVar's `-g` file came from the database exporter, which wrote a CDS across the
+    /// origin in the wrong frame, so every iVar run with codon merging of those builds holds it too.
+    private let cdsPhase = "GFF3-EXPORT-CDS-PHASE-ACROSS-ORIGIN"
 
     private func ivarCalls(app: String = preview23, annotated: Bool) -> ProvenanceEnvelope {
         let argv = ["/tools/ivar", "variants", "-p", "p", "-q", "20", "-r", "ref.fa"] + (annotated ? ["-g", "genes.gff3"] : [])
@@ -220,10 +223,10 @@ final class AffectedResultsAFF3Tests: XCTestCase {
     }
 
     func testIVarCallsWithCodonMergingOnShowTheEdgesRowInItsBuildsOnly() throws {
-        XCTAssertEqual(shown(ivarCalls(annotated: true)), [edges])
+        XCTAssertEqual(shown(ivarCalls(annotated: true)), [edges, cdsPhase])
         // 13070 and 13069 are candidates packaged before c86b0c2d2 (build 13071), which ended the older merge row.
-        XCTAssertEqual(shown(ivarCalls(app: "Lungfish 2026.11.8 (13070)", annotated: true)), ["IVAR-CODON-MERGE", edges])
-        XCTAssertEqual(shown(ivarCalls(app: "Lungfish 2026.11.8 (13069)", annotated: true)), ["IVAR-CODON-MERGE"])
+        XCTAssertEqual(shown(ivarCalls(app: "Lungfish 2026.11.8 (13070)", annotated: true)), ["IVAR-CODON-MERGE", edges, cdsPhase])
+        XCTAssertEqual(shown(ivarCalls(app: "Lungfish 2026.11.8 (13069)", annotated: true)), ["IVAR-CODON-MERGE", cdsPhase])
         XCTAssertFalse(held(edges, try kind("variantCallsWithCodonMerging"), 15289))
         XCTAssertEqual(shown(ivarCalls(annotated: false)), [], "codon merging was off, so nothing was merged")
         let lofreq = record(Name.variantsCall, steps: [step("lofreq", argv: ["/tools/lofreq", "call"])])
@@ -232,8 +235,8 @@ final class AffectedResultsAFF3Tests: XCTestCase {
 
     func testStable20261114ShowsTheOlderMergeRowAndNotTheEdgesRow() {
         // Stable 2026.11.14 (13927) was cut from 2026.11.7 and runs the 0.4 to 0.6 merge (W8-6 review 4.1).
-        XCTAssertEqual(shown(ivarCalls(app: "Lungfish 2026.11.14 (13927)", annotated: true)), ["IVAR-CODON-MERGE"])
-        XCTAssertEqual(shown(ivarCalls(app: "Lungfish 2026.11.7 (12972)", annotated: true)), ["IVAR-CODON-MERGE"])
+        XCTAssertEqual(shown(ivarCalls(app: "Lungfish 2026.11.14 (13927)", annotated: true)), ["IVAR-CODON-MERGE", cdsPhase])
+        XCTAssertEqual(shown(ivarCalls(app: "Lungfish 2026.11.7 (12972)", annotated: true)), ["IVAR-CODON-MERGE", cdsPhase])
     }
 
     // MARK: - IDT for Illumina UD Indexes plans (W10-1)

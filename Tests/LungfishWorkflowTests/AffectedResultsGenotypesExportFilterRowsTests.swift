@@ -80,7 +80,9 @@ final class AffectedResultsGenotypesExportFilterRowsTests: XCTestCase {
         XCTAssertEqual(shown(export(tokens: "clinvarPathogenic,passOnly")), [clndnID, joinedID], "the Clinical profile")
         XCTAssertEqual(shown(export(text: "CLNSIG~athogenic")), [clndnID, joinedID], "a typed athogenic rule")
         XCTAssertEqual(shown(export(text: "CLNSIG~Pathogenic")), [clndnID], "a typed value compared as typed")
-        XCTAssertEqual(shown(export(tokens: "clinvarPathogenic", app: "Lungfish 2026.11.24 (17185)")), [clndnID])
+        // 17185 is a candidate before e240a0eb5 (17186), so lane AFF4B's chip row holds it (the chip kept Conflicting).
+        XCTAssertEqual(shown(export(tokens: "clinvarPathogenic", app: "Lungfish 2026.11.24 (17185)")),
+                       [clndnID, "VARIANT-CLINVAR-CHIP-COUNTS-CONFLICTING"])
     }
 
     func testAGenotypesExportUnderTheHighImpactChipShowsItsRow() {

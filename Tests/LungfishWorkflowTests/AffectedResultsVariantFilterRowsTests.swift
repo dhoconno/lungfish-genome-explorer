@@ -135,7 +135,9 @@ final class AffectedResultsVariantFilterRowsTests: XCTestCase {
         XCTAssertTrue(row.mayHold(build: 17186), "e240a0eb5")
         XCTAssertTrue(row.mayHold(build: 18288), "a candidate packaged before 5457ddd4b")
         XCTAssertFalse(row.mayHold(build: 18289), "5457ddd4b")
-        XCTAssertEqual(shown(export(tokens: "clinvarPathogenic", app: "Lungfish 2026.11.24 (17185)")), [clndnID])
+        // 17185, a candidate before e240a0eb5, kept a pure Conflicting value under the chip (lane AFF4B's chip row).
+        XCTAssertEqual(shown(export(tokens: "clinvarPathogenic", app: "Lungfish 2026.11.24 (17185)")),
+                       [clndnID, "VARIANT-CLINVAR-CHIP-COUNTS-CONFLICTING"])
         XCTAssertEqual(shown(export(tokens: "clinvarPathogenic", app: "Lungfish 2026.11.24 (17377)")), [clndnID, joinedID])
     }
 
