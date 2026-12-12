@@ -581,7 +581,7 @@ extension AnnotationDatabase {
                             }
 
                             var clippedBlocks: [(size: Int, start: Int)] = []
-                            for interval in acrossOrigin ?? sortedIntervals {
+                            for interval in acrossOrigin.map(ascendingParts) ?? sortedIntervals {
                                 let clippedStart = max(interval.start, mergedStart)
                                 let clippedEnd = min(interval.end, mergedEnd)
                                 if clippedEnd > clippedStart {
@@ -622,6 +622,12 @@ extension AnnotationDatabase {
                             }
                             if feature.featureType == "CDS", let phase = cdsPhase(fivePrime.attributes, losing: lost) {
                                 mergedAttributes[GFF3ExportIdentifiers.cdsPhaseKey] = String(phase)
+                            }
+                            // Parts across the origin keep their order as the row's location text, so a reload reads them
+                            // 5' to 3' and puts the 5' phase on the 5' part (GFF3-CDS-5PRIME-PHASE-ACROSS-ORIGIN-WRONG-PART).
+                            if clippedBlocks.count > 1, let parts = acrossOrigin,
+                               let location = acrossOriginLocation(parts, strand: feature.strand) {
+                                mergedAttributes[GenBankReader.rawLocationQualifierKey] = location
                             }
                             let attrString = serializeAttributes(mergedAttributes)
 
@@ -668,7 +674,14 @@ extension AnnotationDatabase {
                         if lineLost > 0, let phase = cdsPhase(feature.attributes, losing: lineLost) {
                             lineAttributes[GFF3ExportIdentifiers.cdsPhaseKey] = String(phase)
                         }
-                        let attrString = serializeAttributes(lineAttributes)
+                        // A CDS line moved across the origin is stored as two parts, and a row of more than one part reads its
+                        // 5' phase from the CDS phase key alone, so the line's own column 8 goes there too. Before, the phase
+                        // was dropped and the CDS read in frame 0 (GFF3-CDS-5PRIME-PHASE-ACROSS-ORIGIN-WRONG-PART).
+                        if acrossOrigin != nil, feature.featureType == "CDS", let phase = cdsPhase(feature.attributes, losing: 0) {
+                            lineAttributes[GFF3ExportIdentifiers.cdsPhaseKey] = String(phase)
+                        }
+                        // The parts in plus-strand order whose blocks the row stores, when they cross the origin.
+                        var orderedParts: [(start: Int, end: Int)]?
 
                         var blockCount: Int? = nil
                         var blockSizesStr: String? = nil
@@ -699,13 +712,15 @@ extension AnnotationDatabase {
                                     }
 
                                 // A transcript across the origin moves its children's parts past the end with it, each cut
-                                // first to the transcript's own line as the clip cuts them.
-                                let blockParts = acrossOrigin.map { wrap in
-                                    partsAcrossOrigin(sortedIntervals.compactMap { exon in
+                                // first to the transcript's own line as the clip cuts them, in plus-strand order, so an intron
+                                // across the origin keeps its exons apart (GFF3-MRNA-INTRON-ACROSS-ORIGIN-KEEPS-LINE-PARTS).
+                                let movedParts = acrossOrigin.map { wrap in
+                                    orderedPartsAcrossOrigin(sortedIntervals.compactMap { exon in
                                         let start = max(exon.start, feature.start - 1), end = min(exon.end, feature.end)
                                         return end > start ? (start: start, end: end) : nil
                                     }, length: wrap.length) ?? []
-                                } ?? sortedIntervals
+                                }
+                                let blockParts = movedParts.map(ascendingParts) ?? sortedIntervals
 
                                 var clippedBlocks: [(size: Int, start: Int)] = []
                                 for exon in blockParts {
@@ -720,15 +735,23 @@ extension AnnotationDatabase {
                                     blockCount = clippedBlocks.count
                                     blockSizesStr = clippedBlocks.map { "\($0.size)" }.joined(separator: ",")
                                     blockStartsStr = clippedBlocks.map { "\($0.start)" }.joined(separator: ",")
+                                    orderedParts = movedParts
                                 }
                             }
                         }
                         // A line across the origin with no blocks from its children keeps its own two parts as blocks.
                         if blockCount == nil, let parts = acrossOrigin?.parts, parts.count > 1 {
+                            let ascending = ascendingParts(parts)
                             blockCount = parts.count
-                            blockSizesStr = parts.map { "\($0.end - $0.start)" }.joined(separator: ",")
-                            blockStartsStr = parts.map { "\($0.start - chromStart)" }.joined(separator: ",")
+                            blockSizesStr = ascending.map { "\($0.end - $0.start)" }.joined(separator: ",")
+                            blockStartsStr = ascending.map { "\($0.start - chromStart)" }.joined(separator: ",")
+                            orderedParts = parts
                         }
+                        // Parts across the origin keep their order as the row's location text, which the reload reads.
+                        if let parts = orderedParts, let location = acrossOriginLocation(parts, strand: feature.strand) {
+                            lineAttributes[GenBankReader.rawLocationQualifierKey] = location
+                        }
+                        let attrString = serializeAttributes(lineAttributes)
 
                         // Deduplicate
                         let key = rowKey(

@@ -52,20 +52,71 @@ extension AnnotationDatabase {
             }
     }
 
+    /// The parts of a GFF3 feature on a circular sequence of `length` bases, given as intervals (0-based, end exclusive)
+    /// whose ends may run past the length as GFF3 writes them, in the order they run along the plus strand: the parts
+    /// that stay, ascending, then the parts moved across the origin, ascending, each moved as
+    /// ``partsAcrossOrigin(_:length:)`` moves it. The parts need not meet at the origin, since the row keeps their order
+    /// as its location text (``acrossOriginLocation(_:strand:)``), so an intron across the origin keeps its exons apart
+    /// (GFF3-MRNA-INTRON-ACROSS-ORIGIN-KEEPS-LINE-PARTS). Nil when a part starts below 0, is empty or runs past twice the
+    /// length, or when the moved bases would reach the parts that stay, since a feature longer than its sequence has no
+    /// one reading.
+    package static func orderedPartsAcrossOrigin(_ intervals: [(start: Int, end: Int)], length: Int) -> [(start: Int, end: Int)]? {
+        guard length > 0 else { return nil }
+        var staying: [(start: Int, end: Int)] = []
+        var moved: [(start: Int, end: Int)] = []
+        for interval in intervals {
+            guard interval.start >= 0, interval.end > interval.start, interval.end <= 2 * length else { return nil }
+            if interval.end <= length {
+                staying.append(interval)
+            } else if interval.start >= length {
+                moved.append((start: interval.start - length, end: interval.end - length))
+            } else {
+                staying.append((start: interval.start, end: length))
+                moved.append((start: 0, end: interval.end - length))
+            }
+        }
+        if let lastMoved = moved.map(\.end).max(), lastMoved >= (staying.map(\.start).min() ?? length) { return nil }
+        func ascending(_ parts: [(start: Int, end: Int)]) -> [(start: Int, end: Int)] {
+            parts.sorted { ($0.start, $0.end) < ($1.start, $1.end) }.reduce(into: [(start: Int, end: Int)]()) { kept, next in
+                if kept.last?.start != next.start || kept.last?.end != next.end { kept.append(next) }
+            }
+        }
+        let ordered = ascending(staying) + ascending(moved)
+        return ordered.isEmpty ? nil : ordered
+    }
+
+    /// The location text a row keeps (`GenBankReader.rawLocationQualifierKey`) for parts that cross the origin, given in
+    /// the plus-strand order of ``orderedPartsAcrossOrigin(_:length:)``: `join(4801..4900,101..200)`, inside
+    /// `complement(...)` on the minus strand. `AnnotationDatabaseRecord.toAnnotation()` reloads the parts in that order
+    /// and puts the 5' phase on the 5' part, so every reader of the reading order, Extract and the translation track
+    /// alike, reads the parts 5' to 3' (GFF3-CDS-5PRIME-PHASE-ACROSS-ORIGIN-WRONG-PART). Nil for fewer than two parts or
+    /// parts that stay ascending, which read as any other feature does.
+    package static func acrossOriginLocation(_ parts: [(start: Int, end: Int)], strand: String) -> String? {
+        guard parts.count > 1, zip(parts, parts.dropFirst()).contains(where: { $1.start < $0.start }) else { return nil }
+        let join = "join(" + parts.map { "\($0.start + 1)..\($0.end)" }.joined(separator: ",") + ")"
+        return strand == "-" ? "complement(\(join))" : join
+    }
+
+    /// The parts of `parts` ascending, as a row stores its blocks.
+    static func ascendingParts(_ parts: [(start: Int, end: Int)]) -> [(start: Int, end: Int)] {
+        parts.sorted { ($0.start, $0.end) < ($1.start, $1.end) }
+    }
+
     /// Where a GFF3 feature that spans `span` with the parts `intervals` (0-based, end exclusive) is stored on a sequence
     /// of `length` bases. When its end runs past the length and `circular()` says the sequence is circular, its parts,
-    /// each cut first to the span, move across the origin (``partsAcrossOrigin(_:length:)``). Otherwise the span is cut
-    /// at both ends of the sequence as before, and an end past the length is added to `endsPast`. `circular()` is asked
-    /// only for a feature past the end.
+    /// each cut first to the span, move across the origin and come back in plus-strand order
+    /// (``orderedPartsAcrossOrigin(_:length:)``), with the span from their lowest start to their highest end. Otherwise the
+    /// span is cut at both ends of the sequence as before, and an end past the length is added to `endsPast`.
+    /// `circular()` is asked only for a feature past the end.
     static func placed(
         span: (start: Int, end: Int), parts intervals: [(start: Int, end: Int)], length: Int, circular: () -> Bool,
         feature: (name: String, type: String, sequence: String), endsPast: inout [EndPastSequence]
     ) -> (start: Int, end: Int, acrossOrigin: [(start: Int, end: Int)]?) {
-        if span.end > length, circular(), let parts = partsAcrossOrigin(intervals.compactMap { interval in
+        if span.end > length, circular(), let parts = orderedPartsAcrossOrigin(intervals.compactMap { interval in
             let start = max(interval.start, span.start), end = min(interval.end, span.end)
             return end > start ? (start: start, end: end) : nil
         }, length: length) {
-            return (parts[0].start, parts.map(\.end).max() ?? length, parts)
+            return (parts.map(\.start).min() ?? 0, parts.map(\.end).max() ?? length, parts)
         }
         if span.end > length {
             endsPast.append((name: feature.name, type: feature.type, sequence: feature.sequence, end: span.end, length: length,
