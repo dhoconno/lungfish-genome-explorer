@@ -44,8 +44,8 @@ final class AffectedResultsPreview20261125Tests: XCTestCase {
     }
 
     /// The release's own build holds the fix of both rows of the export (Variants and Annotations), which show nothing on a
-    /// record of 18076. Only the rows of lanes C-TOPO-AFF and C-CLIP-AFF have a fault open in that build, since their fixes
-    /// came after it.
+    /// record of 18076. Only the rows of lanes C-TOPO-AFF and C-CLIP-AFF, and the ClinVar and ANIMAL rows of lane AFF1, have
+    /// a fault open in that build, since their fixes came after it.
     func testARecordOfPreview20261125ShowsNoRowWhoseFixIsInIt() {
         let variants = export("filter!=PASS", tab: "variants", app: "Lungfish 2026.11.25 (18076)")
         XCTAssertEqual(AffectedResults.builds(of: variants), 18076...18076)
@@ -56,8 +56,10 @@ final class AffectedResultsPreview20261125Tests: XCTestCase {
         XCTAssertEqual(
             Set(AffectedResults.rows.filter { $0.mayHold(build: 18076) }.map(\.backlogID)),
             ["GENBANK-EXPORT-GFF3-PARTIAL-AS-COMPLETE", "CIRCULAR-SPAN-AND-FLANKS-LINEAR-BOX",
-             "GFF3-BED-END-PAST-CIRCULAR-LENGTH-CLIPPED", "GENEIOUS-PACKED-CIRCULAR-ORIGIN-FEATURE"],
-            "only the faults fixed after 18076 (9edab6f36, b5c66d33b, ba05ea02b and 451e75617) are open in 18076"
+             "GFF3-BED-END-PAST-CIRCULAR-LENGTH-CLIPPED", "GENEIOUS-PACKED-CIRCULAR-ORIGIN-FEATURE",
+             "VARIANT-CLINVAR-CLNDN-MATCH", "RNASEQ-BULK-ANIMAL-IN-OTHER-COLUMN"],
+            "only the faults fixed after 18076 (9edab6f36, b5c66d33b, ba05ea02b, 451e75617, 48beba0f1 and 50596be36) are open "
+                + "in 18076"
         )
     }
 
