@@ -98,4 +98,17 @@ final class ProvenanceInspectorGenotypeRunRecordTests: XCTestCase {
         let model = try await loaded(folder)
         XCTAssertEqual(model.summary.workflowName, AffectedResults.RecordName.sampleMetadataImport)
     }
+
+    /// Lane AFF4 review SF2: a sample-bundle genotyping folder holding the record the pipeline writes shows the one-read row.
+    func testASampleBundleGenotypingFolderShowsTheOneReadRow() async throws {
+        let folder = root.appendingPathComponent("project.lungfish/Analyses/fluidigm.lungfishgenotype", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var run = ProvenanceEnvelope.fixture()
+        run.workflowName = "ONT Sample Bundle Amplicon Genotyping"
+        run.runtimeIdentity = ProvenanceRuntimeIdentity(appVersion: "Lungfish 2026.11.27 (18228)")
+        try ProvenanceWriter(signingProvider: nil).write(run, to: folder)
+        let model = try await loaded(folder)
+        let words = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == "FLD-CHIMERA-HIGH-ERROR-ONE-READ-CALL" }).words
+        XCTAssertEqual(model.warnings.filter { $0.title == ProvenanceInspectorViewModel.affectedResultsWarningTitle }.map(\.message), [words])
+    }
 }

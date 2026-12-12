@@ -393,6 +393,19 @@ final class ProvenanceInspectorAffectedTests: XCTestCase {
         }
     }
 
+    /// Lane AFF4 review SF2: a merged reference bundle shows the three merge rows, and a merge that dropped the annotations none.
+    func testAMergedReferenceBundleShowsTheThreeMergeRows() throws {
+        var merged = record("lungfish bundle merge", app: "Lungfish 2026.11.27 (18228)")
+        merged.options = ProvenanceOptions(explicit: ["mergeMode": .string("sequence-and-annotations")], resolvedDefaults: [:])
+        let ids = ["GFF3-EXPORT-NON-CDS-ACROSS-ORIGIN-ONE-LINE", "GFF3-MERGE-SPLICED-MRNA-KEEPS-INTRON",
+                   "GFF3-MERGE-MULTIBLOCK-ROW-ONE-PART"]
+        let result = shownAndPosted(item(.referenceBundle), merged)
+        XCTAssertEqual(result.shown, try ids.map { try words($0) })
+        XCTAssertEqual(result.posted?.map(\.backlogID), ids)
+        merged.options = ProvenanceOptions(explicit: ["mergeMode": .string("sequence-only")], resolvedDefaults: [:])
+        XCTAssertEqual(shownAndPosted(item(.referenceBundle), merged).shown, [])
+    }
+
     /// A FASTQ bundle of a counted merge reads its record's kind (BIO-MERGE Q3).
     func testACountedMergeBundleShowsTheMergeRow() throws {
         let counted = record("lungfish fastq merge", app: "Lungfish 2026.11.16 (14223)",
