@@ -116,4 +116,33 @@ extension SequenceExtractionTrackCopyFailureTests {
                 + "give each a ##contig line with its length, and import the VCF again). Extract again."
         )
     }
+
+    /// A track is named only when it maps no call at all (EXTRACTVAR review, SF-1). This track holds one call on `chr2`, a
+    /// chromosome of the bundle, and one on `segment-x`, which matches no chromosome of the bundle. The region of `chr1`
+    /// holds none of its calls, and nothing of the track was left out, since its calls on `chr2` sit where the bundle
+    /// shows them. Naming it would tell a person to import the VCF again for nothing. Counted by hand from the two VCF
+    /// lines below, not by LGE. The track has 2 calls, none on `chr1`, so the bundle of `chr1` 10-24 has no variant track
+    /// and no track is named.
+    func testATrackWithCallsOnAnotherBundleChromosomeAndAnUnplacedOneIsNotNamed() async throws {
+        let secondChromosome = ChromosomeInfo(name: "chr2", length: 80, offset: 73, lineBases: 80, lineWidth: 81)
+        let vcfURL = root.appendingPathComponent("calls-mixed.vcf")
+        try [
+            "##fileformat=VCFv4.2",
+            "##contig=<ID=chr2,length=80>",
+            "##contig=<ID=segment-x,length=900>",
+            "##FORMAT=<ID=GT,Number=1,Type=String,Description=\"Genotype\">",
+            "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS1",
+            "chr2\t5\t.\tA\tG\t50\tPASS\t.\tGT\t0/1",
+            "segment-x\t5\t.\tA\tG\t50\tPASS\t.\tGT\t0/1",
+        ].joined(separator: "\n").appending("\n").write(to: vcfURL, atomically: true, encoding: .utf8)
+        let databaseURL = root.appendingPathComponent("calls-mixed.db")
+        _ = try VariantDatabase.createFromVCF(vcfURL: vcfURL, outputURL: databaseURL)
+
+        let run = try await extractRegion(
+            from: 10, to: 24, of: Self.chromosome, bundleChromosomes: [Self.chromosome, secondChromosome],
+            keepingVariants: [.init(id: "track-mixed", name: "calls mixed", databaseURL: databaseURL, variantType: .snp)])
+
+        XCTAssertEqual(run.leftOut, [], "a track with calls on another chromosome of the bundle is not named")
+        XCTAssertEqual(try BundleManifest.load(from: run.url).variants.map(\.name), [], "it has no call in the region")
+    }
 }
