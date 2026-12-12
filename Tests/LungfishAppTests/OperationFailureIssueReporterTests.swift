@@ -210,11 +210,109 @@ final class OperationFailureIssueReporterTests: XCTestCase {
         }
     }
 
+    // MARK: - A live row holds the text a tool printed, whole
+
+    /// A tool can print a megabyte on one line (an encoded blob, a dump of reads), and a live row keeps it whole. The
+    /// saved log cuts each line to 4,096 bytes and the error detail to 64 KB before the sanitizer reads it. The draft
+    /// does the same, so one long line costs the sanitizer no more than its cap and the address that carries the
+    /// draft to github.com stays small.
+    func testOneMegabyteLogLineIsCutBeforeTheSanitizerAndTheDraftStaysSmall() throws {
+        var item = Self.failedItem()
+        item.logEntries = [
+            OperationLogEntry(level: .info, message: "started"),
+            OperationLogEntry(level: .error, message: "reply " + Self.base64Text(byteCount: 786_432)),
+            OperationLogEntry(level: .error, message: "LAST-LINE-MARKER"),
+        ]
+        let report = OperationFailureReportStore.buildFailureReport(for: item)
+        XCTAssertGreaterThan(report.utf8.count, 1_000_000, "The fixture holds the megabyte.")
+        let template = try Self.body(of: item, report: "").utf8.count
+
+        let clock = ContinuousClock()
+        let started = clock.now
+        let body = try Self.body(of: item, report: report)
+        let elapsed = started.duration(to: clock.now)
+
+        XCTAssertLessThan(elapsed, .seconds(1), "The draft took \(elapsed) to build.")
+        XCTAssertLessThanOrEqual(
+            body.utf8.count, PersistedOperationLog.maximumErrorDetailBytes + template,
+            "The draft carries more than the saved log keeps."
+        )
+        let longLine = try XCTUnwrap(body.components(separatedBy: "\n").first { $0.contains("reply ") })
+        XCTAssertLessThanOrEqual(
+            longLine.utf8.count, PersistedOperationLog.maximumMessageBytes, "The long line was not cut to a line's cap."
+        )
+        XCTAssertTrue(longLine.hasSuffix("(cut)"), "The cut is not marked.")
+        XCTAssertTrue(body.contains("LAST-LINE-MARKER"), "One long line cost the lines after it their place.")
+    }
+
+    /// The report as a whole is cut to the saved error detail's cap, so a log of many lines that are each under the
+    /// line cap does not carry its length to github.com either. The cut keeps the start of the report, which names
+    /// the operation and its error.
+    func testALongReportIsCutToTheSavedErrorDetailCap() throws {
+        var item = Self.failedItem()
+        item.errorMessage = "Process exited with code 1"
+        item.logEntries = (1 ... 40).map {
+            OperationLogEntry(level: .info, message: "entry \($0) " + String(repeating: "0123456789", count: 300))
+        }
+        let report = OperationFailureReportStore.buildFailureReport(for: item)
+        XCTAssertGreaterThan(report.utf8.count, 100_000, "The fixture is over the cap.")
+        let template = try Self.body(of: item, report: "").utf8.count
+
+        let body = try Self.body(of: item, report: report)
+
+        XCTAssertLessThanOrEqual(
+            body.utf8.count, PersistedOperationLog.maximumErrorDetailBytes + template,
+            "The draft carries more than the saved log keeps."
+        )
+        for kept in ["Operation: Import Reads", "Error: Process exited with code 1", "entry 1 "] {
+            XCTAssertTrue(body.contains(kept), "The cut took \"\(kept)\" from the start of the report.")
+        }
+        XCTAssertFalse(body.contains("entry 40 "), "The end of the report was not cut.")
+        XCTAssertTrue(body.contains("(cut)"), "The cut is not marked.")
+        XCTAssertTrue(
+            body.hasSuffix("Remove private paths, PHI, credentials, API keys, and unpublished data."),
+            "The cut reached the draft's closing words."
+        )
+    }
+
     private static let environment = OperationFailureIssueEnvironment(
         appVersion: "9.8.7 (654)",
         operatingSystem: "macOS 99.0",
         hardware: "Mac99,1, 64 GB RAM"
     )
+
+    private static func failedItem() -> OperationCenter.Item {
+        OperationCenter.Item(
+            title: "Import Reads",
+            detail: "Import failed",
+            progress: 0.4,
+            state: .failed,
+            operationType: .download,
+            cliCommand: nil
+        )
+    }
+
+    /// The `body` of the draft for `item` with `report` as its failure report, under a made-up account and host.
+    private static func body(of item: OperationCenter.Item, report: String) throws -> String {
+        let url = try XCTUnwrap(OperationFailureIssueReporter.newIssueURL(
+            for: item,
+            failureReport: report,
+            environment: environment,
+            accountName: "alice",
+            hostNames: ["alice-mbp"]
+        ))
+        return try XCTUnwrap(queryItems(of: url)["body"])
+    }
+
+    /// Standard base64 of `byteCount` made-up bytes. Its `/` and `+` break a run of letters about every 64 characters.
+    private static func base64Text(byteCount: Int) -> String {
+        var state: UInt32 = 0x2545_F491
+        let bytes = (0 ..< byteCount).map { _ -> UInt8 in
+            state = state &* 1_664_525 &+ 1_013_904_223
+            return UInt8(truncatingIfNeeded: state >> 24)
+        }
+        return Data(bytes).base64EncodedString()
+    }
 
     private static func queryItems(of url: URL) throws -> [String: String] {
         let components = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false))
