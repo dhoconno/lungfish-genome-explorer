@@ -104,10 +104,11 @@ final class AffectedResultsGFF3ExportRowsTests: XCTestCase {
         XCTAssertTrue(shown(ivarCalls(app: stable)).contains(cdsID))
         XCTAssertTrue(shown(ivarCalls(app: "Lungfish 2026.9.40 (5263)")).contains(cdsID))
         XCTAssertFalse(shown(ivarCalls(app: stable, annotation: false)).contains(cdsID), "no -g, no codon from the export")
-        XCTAssertFalse(shown(ivarCalls(app: "Lungfish 2026.11.28 (18319)")).contains(cdsID), "the fix build")
         let cds = try row(cdsID)
         XCTAssertFalse(cds.holds(build: 4973))
+        // No published version names a build after 18228 yet, so the fix build is read by its build.
         XCTAssertTrue(cds.mayHold(build: 18318), "a candidate packaged before the fix")
+        XCTAssertFalse(cds.mayHold(build: 18319), "the fix build")
     }
 
     /// A Viral Recon run shows the CDS row only when its staged annotation was exported from the bundle's database.
@@ -126,11 +127,16 @@ final class AffectedResultsGFF3ExportRowsTests: XCTestCase {
         let three: Set<String> = [originID, splicedID, blocksID]
         XCTAssertEqual(AffectedResults.kind(of: merge(app: stable)), merged)
         XCTAssertEqual(Set(shown(merge(app: stable))), three)
-        XCTAssertEqual(Set(shown(merge("lungfish reference merge", app: "Lungfish 0.5.0-beta23 (3848)"))), three, "the name before 6a530fcd9")
+        // The builds of 2026.9.40 hold 5263 (`AffectedResults.builds(ofVersion:)`), which lies in 3757 to 18228. A beta
+        // version such as 0.5.0-beta23 names no build there.
+        XCTAssertEqual(Set(shown(merge("lungfish reference merge", app: "Lungfish 2026.9.40 (5263)"))), three, "the name before 6a530fcd9")
         XCTAssertNil(AffectedResults.kind(of: merge(app: stable, mode: "sequence-only")), "no annotation was merged")
         XCTAssertNil(AffectedResults.kind(of: merge("FASTQ bundle merge", app: stable)), "a FASTQ bundle merge")
-        XCTAssertEqual(shown(merge(app: "Lungfish 2026.12.1 (18328)")), [], "the last fix build")
-        XCTAssertEqual(Set(shown(merge(app: "Lungfish 2026.12.1 (18322)"))), [splicedID, blocksID], "a candidate after 1ade284e8")
+        // No published version names a build after Stable 2026.11.27 (18228) yet, so a record of a later candidate names no
+        // build and shows nothing. The candidate rule of each row is read by its build instead.
+        let merges = try [originID, splicedID, blocksID].map { try row($0) }
+        XCTAssertEqual(merges.filter { $0.mayHold(build: 18322) }.map(\.backlogID), [splicedID, blocksID], "a candidate after 1ade284e8")
+        XCTAssertEqual(merges.filter { $0.mayHold(build: 18328) }.map(\.backlogID), [], "the last fix build")
     }
 }
 
