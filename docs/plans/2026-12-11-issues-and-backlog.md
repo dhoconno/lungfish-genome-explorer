@@ -282,3 +282,14 @@ Not cut: IB-GH39, IB-GH40-CLI and IB-GH40-APP (the owner's first rows); the TRUT
 - R4. `SidebarProjectScanner.swift` sits at its baseline of 1003 lines and `TaxTriageResultViewController.swift` at 4538 (`scripts/ratchets/file-size.baseline:43,138`). New code goes in sibling files, and IB-GH40-CLI's edit of the second is net-zero or smaller.
 - R5. The test temp folder held 253,752 entries on 2026-12-11 (QA F1, F8). Before the full tier the manager counts its top-level entries. If they run to thousands, the clear is one scripted step, recorded under TEST-TEMP-FOLDER-LEFTOVERS and run in a quiet window, never a long run of single-path calls.
 - R6. The truth lanes need a CLI at or after the base. `/Applications/Lungfish.app` is 2026.9.4 (`SCR/events.log` 20:46), so they use the CLI of the 2026.11.28 package.
+
+## Carried from Preview 2026.11.28
+
+Preview 2026.11.28 (build 18372 from `e8c9ab3b9`, facts `932278057`) shipped the P rows above and one fix the walk found, Save as Bundle (EXTRACT-FEATURE-SAVE-AS-BUNDLE-FAILS-ON-REFERENCE-BUNDLE S2 and EXTRACT-BUNDLE-FEATURE-NAMED-LIKE-SEQUENCE S1, fix `98a379abc`). Ranks 1 to 18 and the rule rows are still open and stay this plan's lanes. Before wave 1, or inside its first landing:
+
+- C1. Add 2026.11.28, build 18372, to `AffectedResults.publishedReleases`, with its test pins (a small lane, since it changes `Sources/`).
+- C2. The pre-push hook lowered `scripts/ratchets/file-size.baseline` for ten shrunk files at the facts push. The change is not release-neutral, so it rides the first code landing. The release checkout was put back to clean.
+- C3. Walk row W8e (the Affected rows on the 18221 Fluidigm split and genotype results) and W6's app result view were never walked on a packaged build. Walk them in this plan's walk, or make W8e an XCUI test (`SCOPE-AND-DELIVERY.md:25`).
+- C4. Owner rows O1 (25 GB words), O2 (Report on GitHub and the Log drawers), O3 (Clinical profile pick, right-click extract, Copy as FASTA), O4 (Merge Reference Bundles) and O7 (File > Import and the FASTQ-IMPORT-MISSING-SOURCE probe) were not done. Put them on this plan's owner list.
+- C5. Rows filed by the walk and landing 8, all S3 or S4, ranked below the line until the panel says otherwise: FLD-SPLIT-JOINED-READS-NO-WORDS, FAILED-ROW-REASON-CUT, CIRC-EXTRACT-HEADER-SPAN-WORDS, FAILED-REPORT-TAIL-NO-MARK, EXTRACT-NOTES-LINE-START-FROM-ZERO.
+- C6. The technical record's S1 and S2 table lacks landing 8's two Save as Bundle rows for want of room (15 KB). The documentation step adds them.
