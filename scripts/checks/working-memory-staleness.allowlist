@@ -14,3 +14,5 @@ docs/verification/2026-07-25-alignment-assembly-content-typography-inventory.md 
 docs/plans/2026-11-13-phase-5-rnaseq-reproduction.md  # Phase 5 closed 2026-11-23, three docs/formats pages and the 5.6 plan link it, retire it by commit and path with the 5.6 plan after Preview 2026.11.17
 docs/plans/2026-11-09-phase-4.md  # Phase 4 plan, closed 2026-11-11; cited by the architecture program and the 2026.11.6 and 2026.11.7 reports; retire it by commit and path with the 5.6 plan after Preview 2026.11.17
 docs/plans/2026-11-25-rnaseq-reference-set-screen.md  # partly shipped (four catalog sets), RNASEQ-CATALOG-MORE-ROWS cites its list of development sets, delete it when that row closes
+docs/plans/2026-11-26-pick-up.md  # superseded by the next plan drafted 2026-12-11, delete it in the commit that lands that plan
+docs/plans/2026-11-27-rnaseq-served-salmon-index.md  # open plan, the next plan decides its phase, fold or delete it in the commit that lands that plan
