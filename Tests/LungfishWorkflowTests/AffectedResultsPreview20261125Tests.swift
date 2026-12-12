@@ -45,8 +45,8 @@ final class AffectedResultsPreview20261125Tests: XCTestCase {
 
     /// The release's own build holds the fix of both rows of the export (Variants and Annotations), which show nothing on a
     /// record of 18076. Only the rows of lanes C-TOPO-AFF and C-CLIP-AFF, the ClinVar and ANIMAL rows of lane AFF1 and the
-    /// variant alias row of lane AFF2 and the three Variants filter rows of lane AFF3 (bio-s1-2026-12-11) have a fault open
-    /// in that build, since their fixes came after it.
+    /// variant alias row of lane AFF2, the three Variants filter rows of lane AFF3 and the two Fluidigm chimera rows and the
+    /// auto mode row of lane AFF4 (bio-s1-2026-12-11) have a fault open in that build, since their fixes came after it.
     func testARecordOfPreview20261125ShowsNoRowWhoseFixIsInIt() {
         let variants = export("filter!=PASS", tab: "variants", app: "Lungfish 2026.11.25 (18076)")
         XCTAssertEqual(AffectedResults.builds(of: variants), 18076...18076)
@@ -60,9 +60,10 @@ final class AffectedResultsPreview20261125Tests: XCTestCase {
              "GFF3-BED-END-PAST-CIRCULAR-LENGTH-CLIPPED", "GENEIOUS-PACKED-CIRCULAR-ORIGIN-FEATURE",
              "VARIANT-CLINVAR-CLNDN-MATCH", "RNASEQ-BULK-ANIMAL-IN-OTHER-COLUMN", "EXTRACT-VARIANT-ZERO-CALL-ALIAS",
              "VARIANT-CLINVAR-JOINED-VALUE-LEFT-OUT", "VARIANT-CALLED-HIGH-IMPACT-RAW-INFO",
-             "VARIANT-CLINICAL-PROFILE-LARGE-DB-NO-CLINVAR"],
+             "VARIANT-CLINICAL-PROFILE-LARGE-DB-NO-CLINVAR", "FLD-CHIMERA-HIGH-ERROR-WRONG-SAMPLE",
+             "FLD-CHIMERA-HIGH-ERROR-ONE-READ-CALL", "FLD-AUTO-MODE-ONT-TAKES-ILLUMINA-ROUTE"],
             "only the faults fixed after 18076 (9edab6f36, b5c66d33b, ba05ea02b, 451e75617, 48beba0f1, 50596be36, "
-                + "7bf49e7fa, 5457ddd4b and 939fa4741) are open in 18076"
+                + "7bf49e7fa, 5457ddd4b, 939fa4741, 425da7ea8, 48d149990 and 997e6b9f5) are open in 18076"
         )
     }
 
