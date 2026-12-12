@@ -37,7 +37,52 @@ extension AffectedResults {
             whatToDo: "Export the table again with this version.",
             fixCommit: "2f92ac554"
         ),
+        // Lane AFF1 item 2 (review CLINVAR blocker 1). Up to Stable 2026.11.27 (18228) the ClinVar Pathogenic chip and a bar
+        // rule on `CLNSIG`, `clinvar` or `clinvar_sig` read `CLNDN` when the file had no significance key, so a disease name
+        // such as `Enteropathogenic_E._coli_infection` matched `%athogenic%`. 48beba0f1 (build 18249) reads significance keys
+        // only. `CLNDN` closed every ClinVar key list from the first, so no first build is set. The record keeps no INFO key of
+        // the source, so the row shows on any Variants export under such a chip or rule (``exportedVariantsUnderAClinvarRule(_:)``)
+        // and its sentence says "If".
+        AffectedResultRow(
+            backlogID: "VARIANT-CLINVAR-CLNDN-MATCH", kinds: [.variantTableExportClinvarDiseaseName], firstBuild: nil,
+            lastBuild: 18228,
+            sentence: "If the file behind this table named ClinVar diseases (CLNDN) but had no ClinVar significance (CLNSIG), "
+                + "the version that wrote it took a variant whose disease name holds the letters \"pathogenic\" as pathogenic, "
+                + "so the table may hold variants that are not pathogenic.",
+            whatToDo: "Export the table again with this version, which offers no ClinVar Pathogenic filter for such a file.",
+            fixCommit: "48beba0f1"
+        ),
     ]
+
+    /// The name the Variants tab's ClinVar Pathogenic chip records in its `tokens=` entry (`VariantDatabase+Query.swift:467`).
+    static let clinvarPathogenicToken = "clinvarPathogenic"
+    /// The keys, in lower case, of a bar rule that builds up to 18228 read on `CLNDN` when the file had no significance key.
+    static let clinvarSignificanceBarKeys: Set<String> = ["clnsig", "clinvar", "clinvar_sig"]
+
+    /// Whether a `bundle export-annotation-table` record wrote the Variants tab under the ClinVar Pathogenic chip, a
+    /// ``clinvarPathogenicToken`` name in a `tokens=` entry of its resolved `query`, or under bar text with a `~` rule on a
+    /// key of ``clinvarSignificanceBarKeys``. A text with a `;` is cut at each `;`. One without is read whole and word by word
+    /// at its white space, so `ClinVar_SIG ~ athogenic` and `qual>=30 clinvar_sig~athogenic` match, and `CLNDN~athogenic`
+    /// and `CLNSIG=Pathogenic` do not.
+    static func exportedVariantsUnderAClinvarRule(_ envelope: ProvenanceEnvelope) -> Bool {
+        guard case .string(let tab)? = envelope.options.explicit["tab"], tab == AnnotationTableExport.Tab.variants.rawValue,
+              case .array(let query)? = envelope.options.resolvedDefaults["query"] else { return false }
+        let chip = query.contains { entry in
+            guard case .string(let line) = entry, line.hasPrefix("tokens=") else { return false }
+            return line.dropFirst("tokens=".count).split(separator: ",").contains {
+                $0.trimmingCharacters(in: .whitespaces) == clinvarPathogenicToken
+            }
+        }
+        if chip { return true }
+        guard let text = exportedBarText(envelope, tab: .variants) else { return false }
+        let clauses = text.contains(";")
+            ? text.split(separator: ";").map(String.init)
+            : [text] + text.split(whereSeparator: \.isWhitespace).map(String.init)
+        return clauses.contains { raw in
+            guard let clause = barClause(raw), let key = clause.key?.lowercased() else { return false }
+            return clause.op == "~" && clinvarSignificanceBarKeys.contains(key)
+        }
+    }
 
     /// The bar text a `bundle export-annotation-table` record of the tab `tab` wrote under, read from the `text=` entry of
     /// its resolved `query` (`AnnotationTableDrawerView+ExportCapture.swift:350`, `:357`), or nil for another tab.

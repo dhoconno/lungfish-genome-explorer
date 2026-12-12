@@ -134,6 +134,10 @@ public enum AffectedResultKind: String, CaseIterable, Sendable {
     /// A Variants table `lungfish bundle export-annotation-table` wrote under filter bar text a released build misread
     /// (VARIANT-BAR-NEGATED-FILTER-TYPE).
     case variantTableExportNegatedRule
+    /// A Variants table `lungfish bundle export-annotation-table` wrote under the ClinVar Pathogenic chip or a `~` rule on a
+    /// ClinVar significance key, which a released build matched on `CLNDN` when the file had no `CLNSIG`
+    /// (VARIANT-CLINVAR-CLNDN-MATCH).
+    case variantTableExportClinvarDiseaseName
     /// An Annotations table `lungfish bundle export-annotation-table` wrote under filter bar text a released build misread
     /// (ANNOTATION-BAR-DROPPED-RULE).
     case annotationTableExportDroppedRule

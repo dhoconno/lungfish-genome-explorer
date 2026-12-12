@@ -339,6 +339,10 @@ extension AffectedResults {
         if root == RecordName.fastqDemultiplex, searchedAPacBioSingleEndKitAnywhere(envelope, recordFolder: recordFolder) {
             kinds.insert(.fastqDemultiplexPacBioSingleEndAnywhere)
         }
+        // One record names one kind, so a Variants export under misread bar text and a ClinVar rule shows both rows.
+        if kind == .variantTableExportNegatedRule, exportedVariantsUnderAClinvarRule(envelope) {
+            kinds.insert(.variantTableExportClinvarDiseaseName)
+        }
         return kinds
     }
 
@@ -375,6 +379,9 @@ extension AffectedResults {
             return convertedAGFF3PartialCDSAsComplete(envelope) ? .genBankExportGFF3Partial : nil
         case RecordName.exportAnnotationTable:
             if exportedVariantsUnderMisreadBarText(envelope) { return .variantTableExportNegatedRule }
+            // A Variants export under the ClinVar chip or a ClinVar significance rule (VARIANT-CLINVAR-CLNDN-MATCH). Beside a
+            // misread rule it is a narrower kind (``narrowerKinds``).
+            if exportedVariantsUnderAClinvarRule(envelope) { return .variantTableExportClinvarDiseaseName }
             return exportedAnnotationsUnderADroppedRule(envelope) ? .annotationTableExportDroppedRule : nil
         default:
             if mergedIngestOfTwoLooseFiles(envelope) { return .fastqIngestLoosePair }
