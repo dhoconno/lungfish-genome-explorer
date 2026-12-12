@@ -89,9 +89,17 @@ extension AnnotationTableDrawerView {
         updateDisplayedAnnotations()
     }
 
-    func applyFilterProfile(_ profile: FilterProfile) {
-        // Apply smart tokens
-        activeSmartTokens = profile.smartTokens.filter { isMaterializedTokenAllowedInStrictMode($0) }
+    /// Applies `profile`. On variant databases of 25 GB or more where a filter of the profile cannot run, it applies none
+    /// of it, says in words which filter is off and why, and returns those words, so no list stands under the profile's
+    /// name without its filters (VARIANT-CLINICAL-PROFILE-LARGE-DB-NO-CLINVAR).
+    @discardableResult
+    func applyFilterProfile(_ profile: FilterProfile) -> String? {
+        if let refusal = filterProfileRefusal(profile) {
+            presentFilterProfileRefusal(refusal, profileName: profile.name)
+            return refusal
+        }
+        // Apply smart tokens. Every one can run, or `filterProfileRefusal` refused the profile.
+        activeSmartTokens = profile.smartTokens
 
         // Apply filter text
         variantFilterText = isMaterializedOnlyModeEnabled() ? "" : profile.filterText
@@ -104,6 +112,7 @@ extension AnnotationTableDrawerView {
         updateVariantFilterIndicator()
         updateChipStates()
         updateDisplayedAnnotations()
+        return nil
     }
 
     @objc func saveCurrentAsProfile(_ sender: Any?) {

@@ -65,8 +65,26 @@ final class VariantClinicalProfileStrictModeTests: XCTestCase {
         let drawer = makeLargeDrawer(tracks: [("clinvar", dbURL)])
         XCTAssertTrue(drawer.isMaterializedOnlyModeEnabled(), "the set reads as 25 GB")
         XCTAssertFalse(drawer.materializedTokenNamesAcrossTracks.contains(SmartToken.clinvarPathogenic.rawValue))
-        drawer.applyFilterProfile(.clinical)
+        let words = drawer.applyFilterProfile(.clinical)
         XCTAssertNotEqual(drawer.activeSmartTokens, [.passOnly], "the PASS-only list is not shown under the name Clinical")
+        XCTAssertEqual(drawer.activeSmartTokens, [], "the list is unchanged")
+        XCTAssertEqual(words, Self.clinicalRefusal)
+    }
+
+    /// The words the drawer gives when Clinical cannot run its ClinVar filter.
+    static let clinicalRefusal = "The Clinical profile was not applied, so the list is unchanged. "
+        + "\(SmartToken.clinvarPathogenic.label) cannot run here. Variant tracks that total 25 GB or more filter only "
+        + "through tables built at import, and one or more of these tracks has no current table for this filter. "
+        + "Turn on the filters you need from the chips. Importing a variant file again builds its missing table "
+        + "when the file holds the field the filter reads."
+
+    /// Below the threshold the profile applies in full and gives no words.
+    func testClinicalOnASmallSetAppliesInFull() throws {
+        let dbURL = try importDatabase(Self.clinvarVCF, name: "small")
+        let drawer = makeLargeDrawer(tracks: [("small", dbURL)])
+        drawer.variantTrackDatabaseURLs = [dbURL]
+        XCTAssertNil(drawer.applyFilterProfile(.clinical))
+        XCTAssertEqual(drawer.activeSmartTokens, [.passOnly, .clinvarPathogenic])
     }
 
     /// Two tracks, one without ClinVar. The token is ready in one track only, so the profile is not applied as PASS alone.
@@ -75,8 +93,9 @@ final class VariantClinicalProfileStrictModeTests: XCTestCase {
         let plain = try importDatabase(Self.plainVCF, name: "without-clinvar")
         let drawer = makeLargeDrawer(tracks: [("with", clinvar), ("without", plain)])
         XCTAssertFalse(drawer.materializedTokenNamesAcrossTracks.contains(SmartToken.clinvarPathogenic.rawValue))
-        drawer.applyFilterProfile(.clinical)
+        let words = drawer.applyFilterProfile(.clinical)
         XCTAssertNotEqual(drawer.activeSmartTokens, [.passOnly], "the PASS-only list is not shown under the name Clinical")
+        XCTAssertEqual(words, Self.clinicalRefusal)
     }
 
     /// Open question 9(a). A new import the ultra-low-memory way, then the INFO materialization every import route runs,

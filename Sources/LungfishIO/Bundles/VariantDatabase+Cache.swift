@@ -57,26 +57,85 @@ extension VariantDatabase {
         """
     }
 
+    /// The SQLite function the raw High Impact table calls on `variants.info`. `registerRawInfoHighImpactFunction` adds
+    /// it to a connection.
+    static let rawInfoHighImpactFunctionName = "lungfish_raw_info_high_impact"
+
+    /// The High Impact table of a database whose INFO is skipped. It reads the raw INFO text by key, splitting `ANN` and
+    /// `CSQ` by the part names the import stored, and keeps a variant by the rule of `biologicalHighImpactTokenSQL`
+    /// (VARIANT-CALLED-HIGH-IMPACT-RAW-INFO). An earlier release matched `;IMPACT=HIGH;` and nine terms anywhere in the
+    /// text, so it missed `IMPACT=HIGH,LOW` and counted `OLD_CONSEQUENCE=stop_gained`. The connection must first run
+    /// `registerRawInfoHighImpactFunction`.
     static func biologicalHighImpactRawInfoSQL() -> String {
-        let normalizedInfo = "';' || UPPER(info) || ';'"
-        let highImpactMatches = Set(impactInfoKeys.map { $0.uppercased() })
-            .sorted()
-            .map { key in
-                "INSTR(\(normalizedInfo), \(sqliteStringLiteral(";\(key)=HIGH;"))) > 0"
-            }
-            .joined(separator: " OR ")
-        let severeConsequenceMatches = biologicalHighImpactConsequenceTerms
-            .map { "INSTR(LOWER(info), \(sqliteStringLiteral($0))) > 0" }
-            .joined(separator: " OR ")
-        return """
-        SELECT id AS variant_id FROM variants
-        WHERE info IS NOT NULL AND info != ''
-          AND (
-            \(highImpactMatches)
-            OR
-            \(severeConsequenceMatches)
-          )
         """
+        SELECT id AS variant_id FROM variants
+        WHERE info IS NOT NULL AND info != '' AND \(rawInfoHighImpactFunctionName)(info) = 1
+        """
+    }
+
+    /// Whether raw INFO text `info` is high impact by key, over the rows `forEachINFORow` gives it under `names`: HIGH in
+    /// the comma list of an impact key compared without case (`instr(',' || value || ',', ',HIGH,')`), or a severe term
+    /// in the value of a consequence key, as `biologicalHighImpactTokenSQL` reads `variant_info`.
+    static func rawInfoIsHighImpact(_ info: String, names: StructuredINFOFieldNames) -> Bool {
+        let impactKeys = Set(impactInfoKeys.map { $0.uppercased() })
+        let consequenceKeys = Set(impactConsequenceInfoKeys)
+        var high = false
+        for field in info.split(separator: ";") where !high {
+            forEachINFORow(field: field, names: names) { key, value in
+                guard !high else { return }
+                if impactKeys.contains(key.uppercased()) {
+                    high = value.split(separator: ",", omittingEmptySubsequences: false).contains("HIGH")
+                } else if consequenceKeys.contains(key) {
+                    let lowered = value.lowercased()
+                    high = biologicalHighImpactConsequenceTerms.contains { lowered.contains($0) }
+                }
+            }
+        }
+        return high
+    }
+
+    /// The part names one connection's raw High Impact function splits `ANN` and `CSQ` by.
+    private final class RawInfoHighImpactNames {
+        let names: StructuredINFOFieldNames
+        init(_ names: StructuredINFOFieldNames) { self.names = names }
+    }
+
+    /// Adds `rawInfoHighImpactFunctionName` to `db`, splitting by the part names its import stored. Returns false when
+    /// SQLite refuses it, and then the table's build fails and its chip stays unready.
+    @discardableResult
+    static func registerRawInfoHighImpactFunction(_ db: OpaquePointer) -> Bool {
+        let box = Unmanaged.passRetained(RawInfoHighImpactNames(StructuredINFOFieldNames.stored(in: db))).toOpaque()
+        let rc = sqlite3_create_function_v2(
+            db, rawInfoHighImpactFunctionName, 1, SQLITE_UTF8 | SQLITE_DETERMINISTIC, box,
+            { context, count, values in
+                guard let context else { return }
+                guard count == 1, let values, let user = sqlite3_user_data(context),
+                      let text = sqlite3_value_text(values[0]) else {
+                    sqlite3_result_int(context, 0)
+                    return
+                }
+                let names = Unmanaged<RawInfoHighImpactNames>.fromOpaque(user).takeUnretainedValue().names
+                sqlite3_result_int(context, VariantDatabase.rawInfoIsHighImpact(String(cString: text), names: names) ? 1 : 0)
+            },
+            nil, nil,
+            { user in
+                if let user { Unmanaged<RawInfoHighImpactNames>.fromOpaque(user).release() }
+            }
+        )
+        return rc == SQLITE_OK
+    }
+
+    /// The `db_metadata` row that marks `_tok_bio_hi` as built by key. Every builder writes it with the table's index. An
+    /// ultra-low-memory import of an earlier release built the table from the raw-text pattern, and the INFO
+    /// materialization kept it, so a database with a `skip_variant_info` row (`true`, or `false` once materialized) and
+    /// no stamp may hold that table.
+    static let bioHighImpactRawMatchKey = "bio_high_impact_raw_match"
+    static let bioHighImpactRawMatchStamp = "by-key"
+
+    /// Whether `_tok_bio_hi` of `db` may be the raw-text table an earlier ultra-low-memory import built.
+    static func bioHighImpactTableMayBeRawPattern(_ db: OpaquePointer) -> Bool {
+        readMetadataValue(db, key: "skip_variant_info") != nil
+            && readMetadataValue(db, key: bioHighImpactRawMatchKey) != bioHighImpactRawMatchStamp
     }
 
     /// The impact keys of `infoKeys` that a typed `key` names, compared without case and in one fixed order, as the High
@@ -119,6 +178,10 @@ extension VariantDatabase {
     static func stampedIndexSQL(_ indexSQL: String, table: String) -> String {
         if table == "_tok_clinvar" {
             return "\(indexSQL); INSERT OR REPLACE INTO db_metadata VALUES ('\(clinvarMatchKey)', '\(clinvarMatchStamp)')"
+        }
+        if table == "_tok_bio_hi" {
+            return "\(indexSQL); \(highImpactMatchStampSQL); "
+                + "INSERT OR REPLACE INTO db_metadata VALUES ('\(bioHighImpactRawMatchKey)', '\(bioHighImpactRawMatchStamp)')"
         }
         return highImpactTableNames.contains(table) ? "\(indexSQL); \(highImpactMatchStampSQL)" : indexSQL
     }
@@ -238,18 +301,37 @@ extension VariantDatabase {
     /// The ClinVar chip's value, `~athogenic` on a ClinVar key.
     public static let clinvarPathogenicValue = "athogenic"
 
-    /// The ClinVar chip's match on `column`: `Pathogenic`, `Likely_pathogenic` and `Pathogenic/Likely_pathogenic`, with any
-    /// term joined after them, and never `Conflicting_interpretations_of_pathogenicity` or
-    /// `Conflicting_classifications_of_pathogenicity`, whose submitters may disagree only between uncertain and benign
-    /// (BIO-probes-2 item 3). The chip's filter and its `_tok_clinvar` table both read it.
+    /// The two Conflicting terms ClinVar writes, the older `Conflicting_interpretations_of_pathogenicity` and the 2023
+    /// `Conflicting_classifications_of_pathogenicity`, lower-cased.
+    static let clinvarConflictingTerms = [
+        "conflicting_interpretations_of_pathogenicity", "conflicting_classifications_of_pathogenicity",
+    ]
+
+    /// The ClinVar chip's match on `column`, term by term. A value an annotator joined from co-located records with `&`,
+    /// `|` or `,` is kept when any of its terms holds `athogenic` and is not a Conflicting term, so `Pathogenic`,
+    /// `Likely_pathogenic` and `Pathogenic/Likely_pathogenic` are kept with any term joined to them, before or after
+    /// (VARIANT-CLINVAR-JOINED-VALUE-LEFT-OUT). A value whose only such term is Conflicting is never kept, whose
+    /// submitters may disagree only between uncertain and benign (BIO-probes-2 item 3). `pattern`, the chip's bound
+    /// value, is matched on the whole value first. The chip's filter and its `_tok_clinvar` table both read it.
     static func clinvarPathogenicSQL(_ column: String, pattern: String = "'%athogenic%'") -> String {
-        "(\(column) LIKE \(pattern) ESCAPE '\\' AND \(column) NOT LIKE '%conflicting%')"
+        "(\(column) LIKE \(pattern) ESCAPE '\\' AND \(clinvarTermsWithoutConflictingSQL(column)) LIKE '%athogenic%')"
+    }
+
+    /// `column` lower-cased without spaces, each term between its own pair of `&`, with the Conflicting terms taken out.
+    static func clinvarTermsWithoutConflictingSQL(_ column: String) -> String {
+        let lowered = "REPLACE(LOWER(\(column)), ' ', '')"
+        var sql = "('&' || REPLACE(REPLACE(REPLACE(\(lowered), '|', '&'), ',', '&'), '&', '&&') || '&')"
+        for term in clinvarConflictingTerms {
+            sql = "REPLACE(\(sql), '&\(term)&', '')"
+        }
+        return sql
     }
 
     /// The `db_metadata` row that marks `_tok_clinvar` as built with `clinvarPathogenicSQL`. A database an earlier release
-    /// imported holds the table built with `LIKE '%athogenic%'`, which keeps `Conflicting_*`, and has no row.
+    /// imported holds the table built with `LIKE '%athogenic%'`, which keeps `Conflicting_*`, and has no row, or built
+    /// with the whole-value `NOT LIKE '%conflicting%'`, which leaves out a joined value, and has the row `no-conflicting`.
     static let clinvarMatchKey = "clinvar_match"
-    static let clinvarMatchStamp = "no-conflicting"
+    static let clinvarMatchStamp = "per-term"
 
     /// Whether `_tok_clinvar` of this database was built with `clinvarPathogenicSQL` from a key of `clinvarTokenKeyOrder`.
     /// An earlier release also built and stamped it from `CLNDN`, the disease name, when the file declared no significance
@@ -422,6 +504,11 @@ extension VariantDatabase {
             // Skip if already cached (e.g. loaded from persistent table)
             if _tokenCacheState[def.name]?.ready == true { continue }
             if def.tableName == "_tok_bio_hi", !highImpactTablesAreCurrent { continue }
+            // An earlier ultra-low-memory import built _tok_bio_hi from the raw-text pattern. A writable handle drops it
+            // so the build below counts by key. A read-only handle leaves the chip unready.
+            if def.tableName == "_tok_bio_hi", Self.bioHighImpactTableMayBeRawPattern(db),
+               isReadOnly || sqlite3_exec(db, "DROP TABLE IF EXISTS _tok_bio_hi", nil, nil, nil) != SQLITE_OK { continue }
+            if def.tableName == "_tok_bio_hi", variantInfoSkipped, !Self.registerRawInfoHighImpactFunction(db) { continue }
             // An earlier release built _tok_clinvar with `LIKE '%athogenic%'` and wrote no stamp. A writable handle drops it
             // so the build below takes the current match. A read-only handle leaves the chip on `variant_info`.
             if def.tableName == "_tok_clinvar", !clinvarTableIsCurrent,
@@ -531,12 +618,15 @@ extension VariantDatabase {
 
         // Tables built before the stamp hold the strict `value = 'HIGH'` rows, so a database without the stamp keeps both
         // unready and its filters read `variant_info`. A _tok_bio_hi of a database whose INFO is skipped is built from
-        // the raw INFO text, which never used the strict match, so it needs no stamp.
+        // the raw INFO text, which never used the strict match, so it needs no such stamp. It needs the by-key stamp
+        // instead, since an earlier release built it from a pattern over the text (VARIANT-CALLED-HIGH-IMPACT-RAW-INFO).
         let highImpactStamped = highImpactTablesAreStamped
         let clinvarCurrent = clinvarTableIsCurrent
+        let bioHighImpactMayBeRawPattern = Self.bioHighImpactTableMayBeRawPattern(db)
         for (name, tableName) in knownTables {
             if Self.highImpactTableNames.contains(tableName), !highImpactStamped,
                !(tableName == "_tok_bio_hi" && variantInfoSkipped) { continue }
+            if tableName == "_tok_bio_hi", bioHighImpactMayBeRawPattern { continue }
             // A _tok_clinvar without the stamp keeps `Conflicting_*`, and a stamped one in a database that declares no
             // significance key was read from CLNDN. Neither is read, so the chip's filter reads `variant_info` until a
             // warm replaces or drops the table.

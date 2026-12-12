@@ -199,6 +199,41 @@ extension AnnotationTableDrawerView {
         return materializedTokenNamesAcrossTracks.contains(token.rawValue)
     }
 
+    /// The words that say why `profile` is not applied, or nil when every filter of it can run. Variant databases of
+    /// 25 GB or more filter only through the tables built at import that every track holds, and take no typed rules.
+    func filterProfileRefusal(_ profile: FilterProfile) -> String? {
+        guard isMaterializedOnlyModeEnabled() else { return nil }
+        let off = profile.smartTokens.filter { !isMaterializedTokenAllowedInStrictMode($0) }.map(\.label).sorted()
+        let typedRules = !profile.filterText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        guard !off.isEmpty || typedRules else { return nil }
+        let size = "\(Self.materializedOnlyThreshold / 1_000_000_000) GB"
+        var sentences = ["The \(profile.name) profile was not applied, so the list is unchanged."]
+        if !off.isEmpty {
+            let filters = off.count == 1 ? "this filter" : "these filters"
+            sentences.append(
+                "\(off.joined(separator: ", ")) cannot run here. Variant tracks that total \(size) or more filter only "
+                    + "through tables built at import, and one or more of these tracks has no current table for \(filters).")
+        }
+        if typedRules {
+            sentences.append("Its typed rules cannot run either, since tracks that total \(size) or more take no typed rules.")
+        }
+        sentences.append(
+            "Turn on the filters you need from the chips. Importing a variant file again builds its missing table "
+                + "when the file holds the field the filter reads.")
+        return sentences.joined(separator: " ")
+    }
+
+    /// Shows `words` in a sheet on the drawer's window. A drawer with no window, as in a test, shows nothing.
+    func presentFilterProfileRefusal(_ words: String, profileName: String) {
+        guard let window else { return }
+        let alert = NSAlert()
+        alert.messageText = "\(profileName) Profile Not Applied"
+        alert.informativeText = words
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "OK")
+        alert.beginSheetModal(for: window)
+    }
+
     func enforceMaterializedOnlyRestrictionsIfNeeded() {
         guard isMaterializedOnlyModeEnabled() else { return }
 

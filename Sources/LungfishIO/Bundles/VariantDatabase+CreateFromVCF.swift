@@ -1144,7 +1144,14 @@ extension VariantDatabase {
             ),
         ]
 
+        // An earlier ultra-low-memory import built _tok_bio_hi from a pattern over the raw INFO text. Each build below
+        // keeps a table that exists, so that one is dropped first and built again by key (VARIANT-CALLED-HIGH-IMPACT-RAW-INFO).
+        if bioHighImpactTableMayBeRawPattern(db) {
+            sqlite3_exec(db, "DROP TABLE IF EXISTS _tok_bio_hi", nil, nil, nil)
+        }
+
         if skipVariantInfo {
+            registerRawInfoHighImpactFunction(db)
             tables.append(TableDef(
                 name: "_tok_bio_hi",
                 sql: "CREATE TABLE IF NOT EXISTS _tok_bio_hi AS \(biologicalHighImpactRawInfoSQL())",
