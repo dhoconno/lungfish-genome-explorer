@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Lungfish Contributors
 // SPDX-License-Identifier: MIT
 //
-// Lane GFF3EXPORT, Backlog B2 of the BIO review of lane GFF3ORIGIN (S1). `bundle export-gff3`, the iVar `-g` file, the
+// Lane GFF3EXPORT, Backlog B2 of the BIO review of lane GFF3ORIGIN (S1). The iVar `-g` file, the
 // Viral Recon staging, the GFF3 beside a GenBank bundle and a bundle merge all write a database row through
 // `AnnotationDatabaseGFFExporter`. It wrote a CDS across the origin as ascending lines and gave the 5' phase to the
 // lowest line, which is the 3' part, so a tool that takes the codon position from column 8 (iVar) read both lines in the
@@ -184,5 +184,39 @@ extension AnnotationEndPastSequenceTests {
         let plus = try await importedProteins("cdsA", from: url), minus = try await importedProteins("cdsB", from: url)
         XCTAssertEqual(plus, [Self.plusProtein, Self.plusProtein], "plus CDS, Extract and the translation track")
         XCTAssertEqual(minus, [Self.minusProtein, Self.minusProtein], "minus CDS, Extract and the translation track")
+    }
+
+    /// The protein of the CDS row whose pairs hold `gene=<gene>` in the database a GFF3 import builds from `url`, as
+    /// `importedProteins(_:from:)` reads a row by name. A GenBank-derived row is asked for by its gene pair.
+    func importedProteins(gene: String, from url: URL) async throws -> [String?] {
+        let databaseURL = root.appendingPathComponent("import-\(UUID().uuidString).db")
+        _ = try await AnnotationDatabase.createFromGFF3(gffURL: url, outputURL: databaseURL)
+        let row = try XCTUnwrap(try AnnotationDatabase(url: databaseURL).query(limit: 100).first {
+            $0.type == "CDS" && ($0.attributes ?? "").split(separator: ";").contains(Substring("gene=\(gene)"))
+        })
+        let extracted = try SequenceExtractor.extract(
+            request: .defaultAnnotationRequest(for: row.toAnnotation(), isCircular: true),
+            sequenceProvider: ExtractTopologyAllRoutesTests.provider, chromosomeLength: 5000
+        )
+        let track = TranslationEngine.translateCDS(annotation: row.toAnnotation()) { start, end in
+            ExtractTopologyAllRoutesTests.provider("topo", start, min(end, 5000))
+        }
+        return [extracted.proteinSequence, track?.protein]
+    }
+
+    /// The GenBank-derived CDS of `testTheExportOfAGenBankCDSAcrossTheOriginPhasesEachLineInReadingOrder`, exported and
+    /// imported again as a bundle merge does, keep their frame. The import takes the 5' phase from the 5' line's column 8.
+    func testAnExportedGenBankCDSAcrossTheOriginImportsAgainInItsFrame() async throws {
+        let url = root.appendingPathComponent("origin-merge.gb"), bed = root.appendingPathComponent("origin-merge.bed")
+        try Self.genBankAcrossOrigin().write(to: url, atomically: true, encoding: .utf8)
+        _ = try await NativeBundleBuilder().convertGenBankToBED(from: url, to: bed)
+        let databaseURL = root.appendingPathComponent("origin-merge.db")
+        _ = try AnnotationDatabase.createFromBED(bedURL: bed, outputURL: databaseURL)
+        let exported = root.appendingPathComponent("genbank-round-trip.gff3")
+        try AnnotationDatabaseGFFExporter.export(database: try AnnotationDatabase(url: databaseURL), to: exported)
+        let plus = try await importedProteins(gene: "plusG", from: exported)
+        let minus = try await importedProteins(gene: "minusG", from: exported)
+        XCTAssertEqual(plus, [Self.plusProtein, Self.plusProtein], "plus GenBank CDS, Extract and the translation track")
+        XCTAssertEqual(minus, [Self.minusProtein, Self.minusProtein], "minus GenBank CDS, Extract and the translation track")
     }
 }
