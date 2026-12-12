@@ -55,6 +55,9 @@ struct ExtractContigsSubcommand: AsyncParsableCommand {
         guard sourceCount == 1 else {
             throw ValidationError("Specify exactly one of --assembly or --contigs")
         }
+        if let contigsPath, let words = Self.folderWords(forContigsPath: contigsPath) {
+            throw ValidationError(words)
+        }
 
         guard lineWidth >= 0 else {
             throw ValidationError("--line-width must be >= 0")
@@ -70,6 +73,23 @@ struct ExtractContigsSubcommand: AsyncParsableCommand {
                 throw ValidationError("--project-root is required with --bundle")
             }
         }
+    }
+
+    /// The words for `--contigs` given a folder, which holds no FASTA to read (EXTRACTBUNDLE). Read as a file, a folder
+    /// said "The file ... doesn't exist." A reference bundle's words name the genome FASTA its manifest names and the
+    /// command that extracts from the bundle itself. Nil for anything that is not a folder.
+    static func folderWords(forContigsPath path: String) -> String? {
+        var isFolder: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: path, isDirectory: &isFolder), isFolder.boolValue else { return nil }
+        let url = URL(fileURLWithPath: path)
+        let name = url.lastPathComponent
+        guard url.pathExtension.lowercased() == "lungfishref" else {
+            return "--contigs takes a FASTA file, and \(name) is a folder. Pass a FASTA file instead."
+        }
+        let genome = (try? BundleManifest.load(from: url))?.genome
+            .map { "its genome FASTA, \(url.appendingPathComponent($0.path).path)," } ?? "the genome FASTA inside it"
+        return "--contigs takes a FASTA file, and \(name) is a reference bundle folder. Pass \(genome) to extract whole "
+            + "sequences, or run lungfish-cli extract sequence \(name) <region> --bundle to extract a region."
     }
 
     func run() async throws {

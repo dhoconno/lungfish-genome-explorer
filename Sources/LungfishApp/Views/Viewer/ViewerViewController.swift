@@ -1648,7 +1648,7 @@ public class ViewerViewController: NSViewController {
         }
     }
 
-    func createReferenceBundle(from records: [String], suggestedName: String) {
+    func createReferenceBundle(from records: [String], suggestedName: String, wholeSequences: Bool = true) {
         guard !records.isEmpty else { return }
         let projectURL = projectURLForDerivedReferenceBundle()
         guard canWriteProjectOutputs(projectURL: projectURL, workflowName: "Reference bundle creation") else { return }
@@ -1656,16 +1656,11 @@ public class ViewerViewController: NSViewController {
         let referenceBundleRecords = FASTAOperationCatalog.referenceBundleRecords(from: records)
         let originalSelectedIDs = FASTAOperationCatalog.selectedIdentifiers(in: records.joined(separator: ""))
         let selectedIDs = FASTAOperationCatalog.selectedIdentifiers(in: referenceBundleRecords.joined(separator: ""))
-        if let projectURL,
-           durableSources.count == 1,
-           FASTAOperationCatalog.inputSequenceFormat(for: durableSources[0]) == .fasta,
-           Set(originalSelectedIDs).count == originalSelectedIDs.count,
-           selectedIDs.count == records.count {
+        if let projectURL, wholeSequences, durableSources.count == 1,
+           let contigsFASTA = Self.contigsFASTA(for: durableSources[0]),
+           Set(originalSelectedIDs).count == originalSelectedIDs.count, selectedIDs.count == records.count {
             createReferenceBundleDirectlyFromDurableFASTA(
-                sourceURL: durableSources[0],
-                selectedIDs: selectedIDs,
-                projectURL: projectURL,
-                suggestedName: suggestedName
+                sourceURL: contigsFASTA, selectedIDs: selectedIDs, projectURL: projectURL, suggestedName: suggestedName
             )
             return
         }
@@ -1791,22 +1786,24 @@ public class ViewerViewController: NSViewController {
     func presentFASTASequenceExtractionDialog(
         records: [String],
         suggestedName: String,
+        createBundle: ((String) -> Bool)? = nil,
         afterPrimary: (() -> Void)? = nil
     ) {
         if let fastaSequenceExtractionDialogPresenterForTesting {
             fastaSequenceExtractionDialogPresenterForTesting(records, suggestedName, afterPrimary)
             return
         }
-        presentFASTASequenceExtractionDialog(
-            records: records, suggestedName: suggestedName, annotationsByRecord: [:], afterPrimary: afterPrimary
-        )
+        presentFASTASequenceExtractionDialog(records: records, suggestedName: suggestedName, annotationsByRecord: [:],
+                                             createBundle: createBundle, afterPrimary: afterPrimary)
     }
 
+    /// `createBundle` runs Save as Bundle in place of the import, false when a refusal stopped it (EXTRACTBUNDLE).
     func presentFASTASequenceExtractionDialog(
         records: [String],
         suggestedName: String,
         annotationsByRecord: [String: [SequenceAnnotation]],
         sourceAlignmentBundleURL: URL? = nil,
+        createBundle: ((String) -> Bool)? = nil,
         afterPrimary: (() -> Void)? = nil
     ) {
         guard !records.isEmpty, let window = view.window, window.attachedSheet == nil else { return }
@@ -1837,6 +1834,8 @@ public class ViewerViewController: NSViewController {
                 let requestedName = model.name.trimmingCharacters(in: .whitespacesAndNewlines)
                 let baseName = requestedName.isEmpty ? suggestedName : requestedName
                 switch model.destination {
+                case .bundle where createBundle != nil:
+                    guard createBundle?(baseName) == true else { return }
                 case .bundle:
                     self.createReferenceBundle(
                         from: records,

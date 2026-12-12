@@ -120,7 +120,7 @@ extension SequenceViewerView {
         // An annotation whose extraction throws is left out of the dialog, and the person is told which (review of
         // FASTAREAD, finding 1).
         var leftOut: [(name: String, error: any Error)] = []
-        var extracted: [SequenceAnnotation] = []
+        var extracted: [(annotation: SequenceAnnotation, request: ExtractionRequest, result: LungfishCore.ExtractionResult)] = []
         let records = annotations.compactMap { annotation -> String? in
             guard let provider = makeSequenceProvider(for: annotation) else { return nil }
             let chromLength = chromosomeLengthForAnnotation(annotation)
@@ -131,7 +131,7 @@ extension SequenceViewerView {
                     sequenceProvider: provider,
                     chromosomeLength: chromLength
                 )
-                extracted.append(annotation)
+                extracted.append((annotation, request, result))
                 return SequenceExtractor.formatFASTA(result)
             } catch {
                 extractionLogger.error("Failed to prepare annotation extraction for '\(annotation.name)': \(error.localizedDescription)")
@@ -144,12 +144,12 @@ extension SequenceViewerView {
             return
         }
         let suggestedName = annotations.count == 1 ? annotations[0].name : "selected-annotations"
-        let kept = extracted
+        let kept = extracted.map(\.annotation), prepared = extracted
         presentLeftOutAnnotations(leftOut, of: annotations.count) { [weak self] in
             // The words follow the person's choice in the dialog, so a Cancel shows none.
             self?.viewController?.presentFASTASequenceExtractionDialog(
-                records: records,
-                suggestedName: suggestedName,
+                records: records, suggestedName: suggestedName,
+                createBundle: { [weak self] in self?.saveExtractedFeaturesAsBundle(prepared, records: records, bundleName: $0) ?? false },
                 afterPrimary: { [weak self] in self?.presentGTFPartsNotJoinedWords(for: kept, route: .extraction) }
             )
         }
@@ -681,7 +681,7 @@ extension SequenceViewerView {
     /// Computes the set of visible sample names from the current variant tracks
     /// and sample display state. Returns `nil` if there are no hidden samples
     /// (i.e. all samples should be included).
-    private func computeVisibleSampleFilter() -> Set<String>? {
+    func computeVisibleSampleFilter() -> Set<String>? {
         guard sampleDisplayState.hiddenSamples.isEmpty == false,
               let bundle = currentReferenceBundle else {
             return nil
