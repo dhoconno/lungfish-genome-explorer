@@ -81,7 +81,7 @@ enum OperationFailureIssueReporter {
         hostNames: [String] = PortablePath.defaultHostNames
     ) -> URL? {
         newIssueURL(
-            title: issueTitle(for: item),
+            title: issueTitle(for: item, accountName: accountName, hostNames: hostNames),
             body: issueBody(
                 failureReport: failureReport,
                 environment: environment,
@@ -110,8 +110,17 @@ enum OperationFailureIssueReporter {
         )
     }
 
-    static func issueTitle(for item: OperationCenter.Item) -> String {
-        let title = "[Operation failure]: \(item.title.trimmingCharacters(in: .whitespacesAndNewlines))"
+    /// The title travels in the address as the body does, so the row's title passes through the sanitizer
+    /// before the 120-character cut. Cleaning first keeps the cut from leaving half of a key that no
+    /// longer matches a secret shape.
+    static func issueTitle(
+        for item: OperationCenter.Item,
+        accountName: String? = NSUserName(),
+        hostNames: [String] = PortablePath.defaultHostNames
+    ) -> String {
+        let shareable = ShareableSanitizer(accountName: accountName, hostNames: hostNames)
+        let rowTitle = shareable(item.title.trimmingCharacters(in: .whitespacesAndNewlines))
+        let title = "[Operation failure]: \(rowTitle)"
         guard title.count > issueTitleLimit else { return title }
         return String(title.prefix(issueTitleLimit - 3)) + "..."
     }
