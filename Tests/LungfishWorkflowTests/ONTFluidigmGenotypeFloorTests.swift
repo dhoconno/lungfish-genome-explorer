@@ -172,6 +172,77 @@ final class ONTFluidigmGenotypeFloorTests: XCTestCase {
         XCTAssertEqual(try ONTBarcodeDemuxGenotypingPipeline.resolvedMode(for: Self.autoRequest(inputs: bundles, root: root)), .ontSampleBundles)
     }
 
+    /// FLDFIX-3 SF1: the forms of the split's recorded command that the app
+    /// writes. Each split records its request's `recordedCommandLine` as the
+    /// manifest's `toolCommand` (`ONTFluidigmAmpliconMaterializer.swift:553`,
+    /// `ONTFluidigmSampleMaterializer.swift:370`), so the forms here come from
+    /// the requests themselves: the CLI form for the default primers, the app's
+    /// form with `--forward-primer` and `--reverse-primer` for other primers,
+    /// and the app's whole-read form. The app's name has spaces, so the last
+    /// two start with a quoted name. This guards code that was already in, so
+    /// it has no red at the base.
+    func testSplitBundlesWithTheAppsFormsOfTheCommandRunTheSampleBundleRoute() async throws {
+        let root = try Self.temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let bundles = try await Self.fluidigmSplitBundles(in: root)
+        let input = URL(fileURLWithPath: "/Users/lab/My Reads/barcode11.fastq")
+        let sheet = URL(fileURLWithPath: "/Users/lab/ONT09.csv")
+        let output = URL(fileURLWithPath: "/Users/lab/out")
+        let cutDefaultPrimers = ONTFluidigmAmpliconMaterializationRequest(
+            inputURL: input, barcodeDefinitionsURL: sheet, outputDirectory: output
+        ).recordedCommandLine
+        let cutOtherPrimers = ONTFluidigmAmpliconMaterializationRequest(
+            inputURL: input, barcodeDefinitionsURL: sheet, outputDirectory: output,
+            forwardPrimer: "ACGTACGTAC", reversePrimer: "TGCATGCATG"
+        ).recordedCommandLine
+        let wholeRead = ONTFluidigmSampleMaterializationRequest(
+            inputURL: input, barcodeDefinitionsURL: sheet, outputDirectory: output
+        ).recordedCommandLine
+        // The three are the forms this test says they are.
+        XCTAssertFalse(cutDefaultPrimers.contains("--forward-primer"), cutDefaultPrimers)
+        XCTAssertTrue(cutOtherPrimers.contains("--forward-primer ACGTACGTAC --reverse-primer TGCATGCATG"), cutOtherPrimers)
+        XCTAssertTrue(wholeRead.contains(" ont-fluidigm-whole-read-samples "), wholeRead)
+
+        for command in [cutDefaultPrimers, cutOtherPrimers, wholeRead] {
+            XCTAssertEqual(try Self.route(of: bundles, recordedAs: command, root: root), .ontSampleBundles, command)
+        }
+    }
+
+    /// FLDFIX-3 SF1: the first word of the recorded command names the tool, and
+    /// a tool can be named by a path or by a word that starts with `-`. The
+    /// words before the command word end at a path or an option, but the first
+    /// word cannot end them. No build writes these forms today. A merge under
+    /// a tool named by a path stays on the paired route.
+    func testSplitBundlesWhoseRecordedCommandStartsWithAPathOrAnOptionRunTheSampleBundleRoute() async throws {
+        let root = try Self.temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let bundles = try await Self.fluidigmSplitBundles(in: root)
+        let split = "ont-fluidigm-samples '/Users/lab/My Reads/barcode11.fastq' --barcodes /Users/lab/ONT09.csv --output /Users/lab/out"
+        let forms = [
+            "/Applications/Lungfish.app/Contents/MacOS/lungfish-cli fastq \(split)",
+            "'/Applications/Lungfish Genome Explorer.app/Contents/MacOS/lungfish-cli' fastq \(split)",
+            "-lungfish-cli fastq \(split)",
+        ]
+        for command in forms {
+            XCTAssertEqual(try Self.route(of: bundles, recordedAs: command, root: root), .ontSampleBundles, command)
+        }
+
+        let merge = "/Applications/Lungfish.app/Contents/MacOS/lungfish-cli fastq merge "
+            + "/data/ont-fluidigm-samples/DW001_R1.fastq.gz /data/ont-fluidigm-samples/DW001_R2.fastq.gz"
+        XCTAssertEqual(
+            try Self.route(of: bundles, recordedAs: merge, kind: .pairedEndMerge, root: root), .illuminaPaired, merge
+        )
+    }
+
+    /// The route auto mode takes for `bundles` once each manifest records
+    /// `command` as its one operation.
+    static func route(
+        of bundles: [URL], recordedAs command: String, kind: FASTQDerivativeOperationKind = .demultiplex, root: URL
+    ) throws -> AmpliconGenotypingMode {
+        for bundle in bundles { try rerecord(bundle, kind: kind, command: command) }
+        return try ONTBarcodeDemuxGenotypingPipeline.resolvedMode(for: autoRequest(inputs: bundles, root: root))
+    }
+
     /// Guard: merged Illumina bundles name their reads `size=N` too
     /// (`FASTQDerivativeOperation.swift:631`), so the split's reads with a
     /// merge's manifest must stay on the paired route.
