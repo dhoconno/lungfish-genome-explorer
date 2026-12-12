@@ -148,4 +148,7 @@ public enum AffectedResultKind: String, CaseIterable, Sendable {
     /// (GFF3-BED-END-PAST-CIRCULAR-LENGTH-CLIPPED). It is no ``annotationBEDTrackOneLine``, which names a BED track attached with a
     /// carriage return (ANNOTATION-BED-CRLF-ONE-LINE).
     case annotationBEDBundleBuild
+    /// A reference bundle a GenBank download built with its NCBI GFF3 track, whose conversion wrote the track's database
+    /// (GFF3-MRNA-INTRON-ACROSS-ORIGIN-KEEPS-LINE-PARTS and GFF3-CDS-5PRIME-PHASE-ACROSS-ORIGIN-WRONG-PART).
+    case genBankDownloadGFF3Track
 }

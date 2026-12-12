@@ -507,6 +507,7 @@ public enum AffectedResults {
         + variantTableExportRows
         + originExtractionRows
         + circularEndRows
+        + acrossOriginOrderRows
 
     /// A published release, its version and the build of the commit it was packaged from.
     public struct PublishedRelease: Equatable, Sendable {
@@ -651,6 +652,9 @@ extension AffectedResults {
             if importedAGFF3OrGTFFile(envelope) { return .annotationTrackImport }
             // A BED file was cut at the last base only by a bundle build (``builtABundleWithABEDFile(_:)``), not by an attach.
             return builtABundleWithABEDFile(envelope) ? .annotationBEDBundleBuild : nil
+        case RecordName.genBankDownload:
+            // The NCBI GFF3 track of a GenBank download, not the BED fallback (``builtTheNCBIGFF3Track(_:)``).
+            return builtTheNCBIGFF3Track(envelope) ? .genBankDownloadGFF3Track : nil
         default:
             // The roots of the S1 sweep and an in-place ingest merged into the record of any other root.
             return kindOfAnotherRoot(envelope)

@@ -80,9 +80,9 @@ extension ProvenanceInspectorViewModel {
             let kind = envelope.flatMap(AffectedResults.kind(of:))
             return kind == .rnaSeqPlanRun || kind == .rnaSeqCountTableImport ? kind : nil
         case .referenceBundle:
-            // A region bundle an extraction wrote, a bundle whose own record is the import of a GFF3 or GTF track and a bundle
-            // a Geneious import decoded name their kind in that record. No other reference bundle shows a row it did not show
-            // before. Variant and alignment tracks are Inspector sources, an annotation track is not, so the record of an
+            // A region bundle an extraction wrote, a bundle whose own record is the import of a GFF3 or GTF track, a bundle
+            // a Geneious import decoded and a bundle a GenBank download built with its NCBI GFF3 track name their kind in that
+            // record. No other reference bundle shows a row it did not show before. Variant and alignment tracks are Inspector sources, an annotation track is not, so the record of an
             // annotation import is read on the bundle.
             // Any other bundle with a record names the kind of a BED track an older build kept as one line, when it holds
             // one (ANNOTATION-BED-CRLF-ONE-LINE), which reads the manifest and the track's database read only, or else that
@@ -91,7 +91,7 @@ extension ProvenanceInspectorViewModel {
             // import (VARIANT-METADATA-IMPORT-COMMIT-IGNORED). The rows add the others.
             let kind = envelope.flatMap(AffectedResults.kind(of:))
             if kind == .sequenceExtractionBundle || kind == .annotationTrackImport || kind == .geneiousReferenceImport
-                || kind == .annotationBEDBundleBuild { return kind }
+                || kind == .annotationBEDBundleBuild || kind == .genBankDownloadGFF3Track { return kind }
             guard let envelope else { return nil }
             if let url = item.url, AffectedResults.attachedABEDTrackStoredAsOneLine(url) { return .annotationBEDTrackOneLine }
             if let url = item.url, AffectedResults.heldAStaleVariantCount(url) { return .variantDeletionStaleCount }
