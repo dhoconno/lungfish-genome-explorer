@@ -118,4 +118,37 @@ final class RNASeqExportBulkAnimalsConformanceTests: RNASeqExportTestCase {
     func testTheBlockedDesignWithoutTheAnimalIsRefusedInRAsInSwift() throws {
         try assertAgree(blocked(), settings(["tissue", "time"], "time", "d7", "d0"), name: "blocked-no-animal", refused: true)
     }
+
+    // MARK: - RNASEQ-BULK-ANIMAL-IN-OTHER-COLUMN
+
+    /// `table` with its animal column moved to the end under `column`, and a blank animal column left in its place, as the export
+    /// writes a sheet that keeps each animal there, or with no animal column at all, as an edited samples.tsv can be.
+    private func moved(_ table: RNASeqExportSampleTable, to column: String, keepBlankAnimal: Bool = true) -> RNASeqExportSampleTable {
+        let columns = table.columns.map { $0 == "animal" ? (keepBlankAnimal ? "animal" : nil) : $0 }.compactMap { $0 } + [column]
+        let rows = table.rows.map { row in
+            zip(table.columns, row).compactMap { name, cell in name == "animal" ? (keepBlankAnimal ? "" : nil) : cell } + [row[1]]
+        }
+        return RNASeqExportSampleTable(columns: columns, rows: rows)
+    }
+
+    func testADonorSubjectOrIndividualColumnIsReadInRAsInSwiftWhenNoSampleNamesAnAnimal() throws {
+        for column in ["donor", "subject", "individual"] {
+            try assertAgree(moved(sim7(), to: column), settings(["ct", "cond"], "cond", "trt", "ctl"), name: "\(column)-cond", refused: true)
+            try assertAgree(moved(sim7(), to: column), settings(["ct"], "ct", "B", "T"), name: "\(column)-within", refused: false)
+            try assertAgree(moved(sim7(), to: column), settings([column, "cond"], "cond", "trt", "ctl"), name: "\(column)-design", refused: false)
+        }
+        try assertAgree(moved(sim7(), to: "donor", keepBlankAnimal: false), settings(["ct", "cond"], "cond", "trt", "ctl"),
+                        name: "donor-no-animal-column", refused: true)
+        try assertAgree(moved(blocked(), to: "donor"), settings(["tissue", "time"], "time", "d7", "d0"), name: "blocked-donor", refused: true)
+    }
+
+    /// A9 gives two columns to C, which group:T:B does not compare, so R and Swift refuse it with the donor column named.
+    func testTwoColumnsOfOneDonorInALevelNoContrastComparesAreRefusedInRAsInSwift() throws {
+        let animals = ["A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "A9", "A9"]
+        let groups = ["B", "B", "B", "T", "T", "T", "C", "C", "C", "C"]
+        let table = RNASeqExportSampleTable(
+            columns: ["sample_id", "animal", "group", "donor"],
+            rows: animals.indices.map { ["s\($0 + 1)", "", groups[$0], animals[$0]] })
+        try assertAgree(table, settings(["group"], "group", "T", "B"), name: "donor-other", refused: true)
+    }
 }

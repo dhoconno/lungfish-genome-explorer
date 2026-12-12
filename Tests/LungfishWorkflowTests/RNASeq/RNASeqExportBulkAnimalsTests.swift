@@ -123,7 +123,10 @@ final class RNASeqExportBulkAnimalsTests: RNASeqExportTestCase {
             let call = try XCTUnwrap(text.range(of: "check_bulk_animals(coldata, design_terms, contrasts)\n"), "\(name) calls the bulk rule")
             let fitted = try XCTUnwrap(text.range(of: fit), "\(name) fits")
             XCTAssertTrue(call.lowerBound < fitted.lowerBound, "\(name) checks the animals before the fit")
-            XCTAssertTrue(text.contains(#"\#(intro) Here %1$s. \#(advice)"#), "\(name) holds the bulk words")
+            // The words name the column the rule read, animal here, so its R format takes the column as its second field.
+            let rWords = intro.replacingOccurrences(of: "no animal", with: "no %2$s") + " Here %1$s. "
+                + advice.replacingOccurrences(of: "add animal", with: "add %2$s")
+            XCTAssertTrue(text.contains(rWords), "\(name) holds the bulk words")
             XCTAssertTrue(text.contains("the animal %1$s gives %2$s columns (%3$s) to the level %4$s of %5$s"), "\(name) names each animal")
             XCTAssertTrue(text.contains(#""animal" %in% design_terms"#), "\(name) skips the rule when the design holds the animal")
             XCTAssertFalse(text.contains("min_animals"), "\(name) of a bulk export holds no minimum")
@@ -164,5 +167,92 @@ final class RNASeqExportBulkAnimalsTests: RNASeqExportTestCase {
             let text = try script(name, in: out)
             XCTAssertFalse(text.contains("check_bulk_animals") || text.contains("check_animals") || text.contains("min_animals"), "\(name) holds no rule")
         }
+    }
+
+    // MARK: - RNASEQ-BULK-ANIMAL-IN-OTHER-COLUMN (ruling o182 BIO-UNDER-RATED, section 9)
+
+    /// The sim7 sheet with its animal column named `column`, so the export's own animal column is blank in every row.
+    private func sim7Sheet(column: String, name: String) throws -> URL {
+        try sheet(sim7.replacingOccurrences(of: "sample\tanimal\t", with: "sample\t\(column)\t"), name: name)
+    }
+
+    /// The sentence put before the words of a refusal when the rule read the animal from another column.
+    private func readFrom(_ column: String) -> String {
+        "No sample names an animal in the animal column, so LGE takes each sample's animal from the \(column) column."
+    }
+
+    /// Counted by hand from the sim7 sheet: each of A1 to A6 has its T and its B column in one level of cond, A1 to A3 in ctl.
+    private let sim7Found = (1...6).map { "the animal A\($0) gives 2 columns (s\(2 * $0 - 1), s\(2 * $0)) to the level \($0 <= 3 ? "ctl" : "trt") of cond" }
+        .joined(separator: ", and ")
+
+    /// A sheet that keeps each animal under donor, subject or individual and leaves animal blank exported the sim7 comparison by
+    /// condition with no words at the base, two columns of each animal in each compared level. It now gets the animal sheet's
+    /// refusal, with the column named in the words and in the way on.
+    func testTwoColumnsOfOneDonorSubjectOrIndividualInAComparedLevelAreRefusedAsForTheAnimalColumn() throws {
+        let result = try sim7Result()
+        for column in ["donor", "subject", "individual"] {
+            let text = words(result, sheet: try sim7Sheet(column: column, name: column), settings: settings(["ct", "cond"], "cond", "trt", "ctl"))
+            XCTAssertEqual(text, "\(readFrom(column)) "
+                + intro.replacingOccurrences(of: "no animal", with: "no \(column)") + " Here \(sim7Found). "
+                + advice.replacingOccurrences(of: "add animal", with: "add \(column)"))
+            try nothingWritten()
+        }
+    }
+
+    /// The rule reads animal, and when no sample names one there, the first of donor, subject and individual in which one does.
+    /// A name matches whole and in its case, as the sheet reader matches animal.
+    func testTheRuleReadsAnimalFirstAndThenDonorSubjectAndIndividualInThatOrder() throws {
+        let byCondition = settings(["ct", "cond"], "cond", "trt", "ctl")
+        // Each row of sim7 with its own name in `own` and sim7's animal in `twice`, so the rule passes only on `own`.
+        func table(_ columns: [String], own: String, twice: String) -> RNASeqExportSampleTable {
+            let rows = sim7.split(separator: "\n").dropFirst().map { line -> [String] in
+                let cells = line.components(separatedBy: "\t")
+                return [cells[0]] + columns.map { $0 == own ? "N-\(cells[0])" : $0 == twice ? cells[1] : "" } + [cells[7], cells[8]]
+            }
+            return RNASeqExportSampleTable(columns: ["sample_id"] + columns + ["ct", "cond"], rows: rows)
+        }
+        let all = ["animal", "donor", "subject", "individual"]
+        XCTAssertNoThrow(try RNASeqExportDesignCheck.checkBulkAnimals(byCondition, samples: table(all, own: "animal", twice: "donor")))
+        XCTAssertNoThrow(try RNASeqExportDesignCheck.checkBulkAnimals(byCondition, samples: table(all, own: "donor", twice: "subject")))
+        XCTAssertNoThrow(try RNASeqExportDesignCheck.checkBulkAnimals(byCondition, samples: table(all, own: "subject", twice: "individual")))
+        for (twice, own) in [("donor", "subject"), ("subject", "individual"), ("individual", "none")] {
+            XCTAssertThrowsError(try RNASeqExportDesignCheck.checkBulkAnimals(byCondition, samples: table(all, own: own, twice: twice))) { error in
+                XCTAssertTrue(error.localizedDescription.hasPrefix(readFrom(twice)), error.localizedDescription)
+            }
+        }
+        // Donor with a capital is not donor, as Animal is not animal to the sheet reader.
+        XCTAssertNoThrow(try RNASeqExportDesignCheck.checkBulkAnimals(byCondition, samples: table(["animal", "Donor"], own: "none", twice: "Donor")))
+    }
+
+    /// With the column the rule read a design term, the fit holds the animal, so the export passes as it does with animal there.
+    /// A contrast within each animal passes too, and both scripts carry the rule, which reads the same columns in the same order.
+    func testDonorInTheDesignOrAContrastWithinEachDonorExportsAndBothScriptsHoldTheRule() throws {
+        let donor = try sim7Sheet(column: "donor", name: "donor")
+        let result = try sim7Result()
+        XCTAssertNoThrow(try export(result, sheet: donor, settings: settings(["donor", "cond"], "cond", "trt", "ctl"), name: "donor-design"))
+        let out = try export(result, sheet: donor, settings: settings(["ct"], "ct", "B", "T"), name: "donor-within")
+        for (name, fit) in [("deseq2.R", "DESeqDataSetFromMatrix("), ("edger-limma-dream.R", "DGEList(counts)")] {
+            let text = try script(name, in: out)
+            let call = try XCTUnwrap(text.range(of: "check_bulk_animals(coldata, design_terms, contrasts)\n"), "\(name) calls the bulk rule for a donor sheet")
+            let fitted = try XCTUnwrap(text.range(of: fit), "\(name) fits")
+            XCTAssertTrue(call.lowerBound < fitted.lowerBound, "\(name) checks the animals before the fit")
+            XCTAssertTrue(text.contains(#"c("animal", "donor", "subject", "individual")"#), "\(name) reads the columns Swift reads, in its order")
+            XCTAssertTrue(text.contains("animal_column %in% design_terms"), "\(name) skips the rule when the design holds the column it read")
+            XCTAssertTrue(text.contains(#"No sample names an animal in the animal column, so LGE takes each sample's animal from the %1$s column."#),
+                          "\(name) names the column it read in the Swift words")
+        }
+        let record = try XCTUnwrap(try ProvenanceEnvelopeReader.loadCanonical(from: out))
+        XCTAssertEqual(record.options.resolvedDefaults["animalColumn"], .string("donor"), "the record names the column the rule read")
+    }
+
+    /// RNASEQ-EXPORT-REPEATED-COLUMNS-UNCOMPARED-LEVEL holds for a donor sheet too: A9 gives two columns to C, which group:T:B does
+    /// not compare.
+    func testTwoColumnsOfOneDonorInALevelNoContrastComparesAreRefusedWithTheColumnNamed() throws {
+        let columns = repeatInALevelNoContrastCompares()
+        let result = try animalsResult("bulk-other", columns.map { RNASeqAnimalsColumn(id: $0.id, animal: nil, group: $0.group) }, kind: .quantified)
+        let lines = ["sample\tdonor"] + columns.map { "\($0.id)\t\($0.animal ?? "")" }
+        let text = words(result, sheet: try sheet(lines.joined(separator: "\n") + "\n", name: "donor-other"), settings: settings(["group"], "group", "T", "B"))
+        XCTAssertEqual(text, "\(readFrom("donor")) " + twiceOtherWords("the animal A9 gives 2 columns (A9_C, A9b_C) to the level C of group"))
+        try nothingWritten()
     }
 }
