@@ -88,8 +88,9 @@ final class SequenceExtractionTrackCopyFailureTests: XCTestCase {
     }
 
     /// A source variant database of two calls on `contig`, at 1-based 10 and 30, for one sample. The reference bases
-    /// are those of `sequence`, and the two calls are far enough from the end of the 60 bases that a contig named
-    /// otherwise is not taken for `chr1` by its length.
+    /// are those of `sequence`. The `##contig` line gives the length of `chr1`, so a contig named otherwise is placed on
+    /// `chr1` by that length, as the viewer places it (EXTRACT-VARIANT-ZERO-CALL-ALIAS), though both calls lie in the
+    /// first half of the 60 bases.
     func makeSourceVariantDatabase(name: String, contig: String = "chr1") throws -> URL {
         let vcfURL = root.appendingPathComponent("\(name).vcf")
         try [
@@ -111,7 +112,8 @@ final class SequenceExtractionTrackCopyFailureTests: XCTestCase {
         keeping tracks: [SequenceExtractionSourceAnnotationTrack] = [],
         keepingVariants variants: [SequenceExtractionSourceVariantTrack] = [],
         joined: Bool = false,
-        outside: [AnnotationDatabase.LeftOutTrack] = []
+        outside: [AnnotationDatabase.LeftOutTrack] = [],
+        bundleChromosomes: [ChromosomeInfo] = [SequenceExtractionTrackCopyFailureTests.chromosome]
     ) async throws -> (url: URL, leftOut: [AnnotationDatabase.LeftOutTrack]) {
         let output = root.appendingPathComponent("out", isDirectory: true)
         try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
@@ -123,7 +125,7 @@ final class SequenceExtractionTrackCopyFailureTests: XCTestCase {
             outputDirectory: output,
             sourceBundleName: "Source Ref",
             desiredBundleName: "Region",
-            sourceBundleChromosomes: [Self.chromosome],
+            sourceBundleChromosomes: bundleChromosomes,
             sourceAnnotationTracks: tracks,
             sourceVariantTracks: variants,
             outsideSourceTracks: outside,
@@ -256,15 +258,38 @@ final class SequenceExtractionTrackCopyFailureTests: XCTestCase {
             .array([.string("genes m"), .string("genes b"), .string("calls m"), .string("calls b")]))
     }
 
-    /// A variant track with no call in the region is skipped on purpose, so it is not a failure and nothing names it.
-    func testAVariantTrackWithNoCallInTheRegionIsNotNamed() async throws {
+    /// EXTRACT-VARIANT-ZERO-CALL-ALIAS moved this pin. `calls z` names its contig `chr2` with a `##contig` length of 60,
+    /// the length of `chr1`, and the viewer shows its calls on `chr1` by that length. The extraction dropped the track with
+    /// no word, since both calls lie in the first half of the contig. It keeps both calls now, as the viewer shows them.
+    func testAVariantTrackWhoseContigOnlyItsLengthPlacesIsKept() async throws {
         let healthy = try makeSourceVariantDatabase(name: "calls-a")
-        let elsewhere = try makeSourceVariantDatabase(name: "calls-z", contig: "chr2")
+        let renamed = try makeSourceVariantDatabase(name: "calls-z", contig: "chr2")
 
         let run = try await extractWholeContig(keepingVariants: [
             .init(id: "track-va", name: "calls a", databaseURL: healthy, variantType: .snp),
-            .init(id: "track-vz", name: "calls z", databaseURL: elsewhere, variantType: .snp),
+            .init(id: "track-vz", name: "calls z", databaseURL: renamed, variantType: .snp),
         ])
+
+        XCTAssertEqual(run.leftOut, [], "no track is left out")
+        let manifest = try BundleManifest.load(from: run.url)
+        XCTAssertEqual(manifest.variants.map(\.name), ["calls a", "calls z"], "the track the viewer shows on chr1 is kept")
+        XCTAssertEqual(manifest.variants.map(\.variantCount), [2, 2], "with both of its calls")
+        XCTAssertNil(try recordedLeftOutTracks(in: run.url), "the record writes no left-out key")
+    }
+
+    /// A variant track whose calls lie on another chromosome of the source bundle has no call in the region, which the
+    /// viewer shows too, so it is skipped on purpose. It is not a failure and nothing names it.
+    func testAVariantTrackWithNoCallOnTheExtractedChromosomeIsNotNamed() async throws {
+        let healthy = try makeSourceVariantDatabase(name: "calls-a")
+        let elsewhere = try makeSourceVariantDatabase(name: "calls-z", contig: "chr2")
+        let chr2 = ChromosomeInfo(name: "chr2", length: 80, offset: 74, lineBases: 80, lineWidth: 81)
+
+        let run = try await extractWholeContig(
+            keepingVariants: [
+                .init(id: "track-va", name: "calls a", databaseURL: healthy, variantType: .snp),
+                .init(id: "track-vz", name: "calls z", databaseURL: elsewhere, variantType: .snp),
+            ],
+            bundleChromosomes: [Self.chromosome, chr2])
 
         XCTAssertEqual(run.leftOut, [], "a variant track that keeps no call in the region is not a track that failed")
         XCTAssertEqual(try BundleManifest.load(from: run.url).variants.map(\.name), ["calls a"])
