@@ -283,11 +283,12 @@ final class VariantStructuredINFOTests: XCTestCase {
         XCTAssertEqual(rebuilt, expected, "read-write table against the member SQL")
     }
 
-    func testASkippedInfoDatabaseKeepsItsRawBiologicalTableWithoutTheStamp() throws {
+    /// A skip-INFO database reads its `_tok_bio_hi` when the by-key stamp is there, and needs no `high_impact_match` row for it.
+    func testASkippedInfoDatabaseKeepsItsByKeyBiologicalTableWithoutTheMemberStamp() throws {
         let dbURL = try StructuredINFOFixture.importDatabase(
             StructuredINFOFixture.mixedImpactVCF, profile: .fast, in: directory, name: "skipped")
-        // A database whose INFO is skipped builds `_tok_bio_hi` from the raw INFO text, which never used the strict
-        // match, so the table needs no stamp. `_high_impact` has no raw form and stays unready without the stamp.
+        // The `.fast` import wrote the `bio_high_impact_raw_match` row (`by-key`) with the table, and only the
+        // `high_impact_match` row is deleted here. `_high_impact` has no raw form and stays unready without that row.
         try StructuredINFOFixture.execute(
             dbURL, "INSERT OR REPLACE INTO db_metadata VALUES ('skip_variant_info', 'true')")
         try StructuredINFOFixture.execute(dbURL, "DELETE FROM db_metadata WHERE key = 'high_impact_match'")
@@ -297,6 +298,24 @@ final class VariantStructuredINFOTests: XCTestCase {
         let database = try VariantDatabase(url: dbURL)
         XCTAssertEqual(database.tokenCacheState["highImpactBiological"]?.ready, true, "raw token")
         XCTAssertFalse(database.highImpactCacheReady, "high impact table")
+    }
+
+    /// A skip-INFO database whose `_tok_bio_hi` has no by-key stamp holds the raw-text table an earlier release built, so an
+    /// open does not read it (VARSFIX SF3, a pin of what the code already does). The by-key stamp is the only row that
+    /// differs between the two opens, so the test cannot pass because a `.fast` import left a stamp behind.
+    func testASkippedInfoDatabaseWithoutTheByKeyStampDoesNotReadItsBiologicalTable() throws {
+        let dbURL = try StructuredINFOFixture.importDatabase(
+            StructuredINFOFixture.mixedImpactVCF, profile: .fast, in: directory, name: "skipped-old")
+        try StructuredINFOFixture.execute(dbURL, "INSERT OR REPLACE INTO db_metadata VALUES ('skip_variant_info', 'true')")
+        try StructuredINFOFixture.execute(
+            dbURL, "DELETE FROM db_metadata WHERE key IN ('high_impact_match', 'bio_high_impact_raw_match')")
+        XCTAssertEqual(
+            try StructuredINFOFixture.rows(dbURL, "SELECT name FROM sqlite_master WHERE name = '_tok_bio_hi'"),
+            [["_tok_bio_hi"]], "the import built the table")
+        XCTAssertNotEqual(try VariantDatabase(url: dbURL).tokenCacheState["highImpactBiological"]?.ready, true, "no by-key stamp")
+        try StructuredINFOFixture.execute(
+            dbURL, "INSERT OR REPLACE INTO db_metadata VALUES ('bio_high_impact_raw_match', 'by-key')")
+        XCTAssertEqual(try VariantDatabase(url: dbURL).tokenCacheState["highImpactBiological"]?.ready, true, "with the by-key stamp")
     }
 
     func testHeaderPartNamesRoundTripThroughMetadata() throws {
