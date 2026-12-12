@@ -115,6 +115,58 @@ final class VariantClinicalProfileStrictModeTests: XCTestCase {
         XCTAssertEqual(try VariantDatabase(url: dbURL).tokenCacheState["clinvarPathogenic"]?.count, 1)
     }
 
+    // MARK: - Lane VARS2, finding F2. Filters turned off when a set reaches 25 GB
+
+    /// A set that reaches 25 GB with ClinVar Pathogenic on and a typed rule, as a view saved before the set grew holds
+    /// them. The drawer turns both off, since it cannot run them, and its words name each and say why. Before the fix it
+    /// turned them off with no words, and the list showed the rows they had hidden.
+    func testFiltersASetOfTwentyFiveGBCannotRunAreTurnedOffInWords() throws {
+        let dbURL = try importDatabase(Self.clinvarVCF, name: "clinvar")
+        try execute(dbURL, "DROP TABLE _tok_clinvar")
+        let drawer = makeLargeDrawer(tracks: [("clinvar", dbURL)])
+        drawer.activeSmartTokens = [.passOnly, .clinvarPathogenic]
+        drawer.variantFilterText = "QUAL > 30"
+        let result = drawer.enforceMaterializedOnlyRestrictionsIfNeeded() as Any
+        XCTAssertEqual(drawer.activeSmartTokens, [.passOnly], "PASS has its table in every track, so it stays on")
+        XCTAssertEqual(drawer.variantFilterText, "")
+        XCTAssertEqual(result as? String, Self.filtersTurnedOff)
+        XCTAssertNil(drawer.enforceMaterializedOnlyRestrictionsIfNeeded() as Any as? String, "nothing is left to turn off")
+    }
+
+    /// The words the drawer gives when it turns off ClinVar Pathogenic, whose table a track lacks, and a typed rule.
+    static let filtersTurnedOff = "The filters these tracks cannot run were turned off, so the list may now show rows "
+        + "they hid. \(SmartToken.clinvarPathogenic.label) cannot run here. Variant tracks that total 25 GB or more "
+        + "filter only through tables built at import. One or more tracks here have no table for this filter. "
+        + "Importing a variant file again builds a missing table when the file holds the field the filter reads. "
+        + "The typed rules \"QUAL > 30\" were cleared, since tracks that total 25 GB or more take no typed rules. "
+        + "Turn on the filters you need from the chips."
+
+    // MARK: - Lane VARS2, finding F1. A ClinVar table an earlier release built
+
+    /// A track whose `_tok_clinvar` an earlier release built and stamped `no-conflicting`, as every database imported
+    /// before lane VARS1 holds. The profile's words and the ClinVar chip's help name that cause and say to import the
+    /// file again. Before the fix the profile said only that a track had no current table, and the chip said the token
+    /// was not pre-materialized.
+    func testAClinVarTableFromAnEarlierReleaseIsNamedWithItsRemedy() throws {
+        let dbURL = try importDatabase(Self.clinvarVCF, name: "clinvar")
+        try execute(dbURL, "INSERT OR REPLACE INTO db_metadata VALUES ('clinvar_match', 'no-conflicting')")
+        let drawer = makeLargeDrawer(tracks: [("clinvar", dbURL)])
+        XCTAssertFalse(drawer.materializedTokenNamesAcrossTracks.contains(SmartToken.clinvarPathogenic.rawValue))
+        drawer.activeTab = .variants
+        drawer.rebuildChipButtons()
+        XCTAssertEqual(drawer.applyFilterProfile(.clinical),
+                       "The Clinical profile was not applied, so the list is unchanged. \(Self.earlierReleaseClinVar) "
+                           + "Turn on the filters you need from the chips.")
+        XCTAssertEqual(drawer.activeSmartTokens, [], "the list is unchanged")
+        XCTAssertEqual(drawer.smartTokenButtons[.clinvarPathogenic]?.toolTip, Self.earlierReleaseClinVar)
+    }
+
+    /// The words for a ClinVar table an earlier release built in the track named clinvar.
+    static let earlierReleaseClinVar = "\(SmartToken.clinvarPathogenic.label) cannot run here. Variant tracks that "
+        + "total 25 GB or more filter only through tables built at import. In clinvar, an earlier release built the "
+        + "table for \(SmartToken.clinvarPathogenic.label) with a rule this release corrected, so that table is not "
+        + "used. Import that track's variant file again to build the table with the current rule."
+
     // MARK: - Helpers
 
     private func importDatabase(_ vcf: String, name: String) throws -> URL {
