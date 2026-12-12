@@ -510,6 +510,7 @@ public enum AffectedResults {
         + acrossOriginOrderRows
         + variantAliasExtractionRows
         + variantFilterExportRows
+        + fluidigmGenotypeRows
 
     /// A published release, its version and the build of the commit it was packaged from.
     public struct PublishedRelease: Equatable, Sendable {
@@ -657,6 +658,10 @@ extension AffectedResults {
         case RecordName.genBankDownload:
             // The NCBI GFF3 track of a GenBank download, not the BED fallback (``builtTheNCBIGFF3Track(_:)``).
             return builtTheNCBIGFF3Track(envelope) ? .genBankDownloadGFF3Track : nil
+        case RecordName.ontSampleBundleGenotyping:
+            return .ontSampleBundleGenotype
+        case RecordName.illuminaPairedGenotyping:
+            return tookTheShortReadRouteInAutoMode(envelope) ? .genotypeAutoModeShortReadRoute : nil
         default:
             // The roots of the S1 sweep and an in-place ingest merged into the record of any other root.
             return kindOfAnotherRoot(envelope)

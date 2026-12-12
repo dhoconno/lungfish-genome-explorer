@@ -171,4 +171,10 @@ public enum AffectedResultKind: String, CaseIterable, Sendable {
     /// A Variants table exported from a bundle whose variant databases total 25 GB or more, where a released build turned
     /// off a filter it could not run with no words (VARIANT-CLINICAL-PROFILE-LARGE-DB-NO-CLINVAR).
     case variantTableExportLargeSetFilterDropped
+    /// A genotype result of the sample-bundle route, which a released build made with a row held by 1 read counted as a
+    /// call (FLD-CHIMERA-HIGH-ERROR-WRONG-SAMPLE, review FLDFIX Q5 item 2).
+    case ontSampleBundleGenotype
+    /// A genotype result of `fastq genotype` in auto mode on two or more inputs that took the short-read route, which a
+    /// released build took for Oxford Nanopore reads too (FLD-AUTO-MODE-ONT-TAKES-ILLUMINA-ROUTE).
+    case genotypeAutoModeShortReadRoute
 }
