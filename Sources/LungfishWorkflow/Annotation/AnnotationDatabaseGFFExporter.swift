@@ -37,7 +37,7 @@ public enum AnnotationDatabaseGFFExporter {
     /// the reading frame iVar uses for every downstream SNP. Any other row writes one line from its start to its end,
     /// except a row across the origin, which writes each block as a line sharing its ID in the order of its location text
     /// (`partsAcrossOrigin(of:)`). A row of several blocks that is not a CDS and keeps no location text writes its blocks
-    /// as one in column 9 of its one line (`blockLocationPair(of:)`), so a bundle merge keeps them.
+    /// in the pair `lungfish_blocks` in column 9 of its one line (`blockLocationPair(of:)`), so a bundle merge keeps them.
     ///
     /// Records are written parent-first, in the order `parentFirst(_:)` describes, so no line names a
     /// `Parent` that a later line defines. The database returns its rows in name order, which put a
@@ -96,22 +96,23 @@ public enum AnnotationDatabaseGFFExporter {
         return column + (column.hasSuffix(";") ? "" : ";") + blocks
     }
 
-    /// The location text a row of several blocks that is not a CDS and keeps none writes after its pairs, built from its
-    /// blocks as every reader reads them (`toAnnotation()`), ascending, inside `complement(...)` on the minus strand:
-    /// `_lf_raw_genbank_location=join(101..200%2C301..400)`. Such a row, a BED12 feature or a GFF3 feature of several lines
-    /// of one ID with no exon children, writes one line from its start to its end, and a bundle merge, which builds the
-    /// merged bundle from this file, stored that line as one part, so an mRNA held the bases between its blocks (backlog B1
-    /// of the BIO review GFF3EXPORT-2). The GFF3 import reads the text back into blocks
-    /// (`AnnotationDatabase.blocksNamed(by:line:)`). Nil for a CDS, whose blocks are lines of their own, for a row of one
-    /// block, one that keeps a text, and one on neither strand, since a part of a GenBank location is on one.
+    /// The pair a row of several blocks that is not a CDS and keeps no location text writes after its pairs, its blocks
+    /// as every reader reads them (`toAnnotation()`), 1-based and ascending, on any strand:
+    /// `lungfish_blocks=join(101..200%2C301..400)`. The strand is column 7's. Such a row, a BED12 feature or a GFF3 feature
+    /// of several lines of one ID with no exon children, writes one line from its start to its end, and a bundle merge,
+    /// which builds the merged bundle from this file, stored that line as one part, so an mRNA held the bases between its
+    /// blocks (backlog B1 of the BIO review GFF3EXPORT-2). The GFF3 import reads the pair back into blocks
+    /// (`AnnotationDatabase.blocksNamed(by:line:)`) and does not store it, so the merged row is the leaf's row. The key is
+    /// `GFF3ExportIdentifiers.blocksKey`, not the GenBank key, which would give each part an explicit strand and switch off
+    /// Extract's reading of two parts at both ends of a circular record (BIO review GFF3EXPORT-3, Blockers 1 and 2). Nil
+    /// for a CDS, whose blocks are lines of their own, for a row of one block, and for one that keeps a location text.
     private static func blockLocationPair(of record: AnnotationDatabaseRecord) -> String? {
-        let key = SequenceAnnotation.rawGenBankLocationQualifierKey
-        guard record.type != "CDS", record.strand == "+" || record.strand == "-",
-              let blockCount = record.blockCount, blockCount > 1, record.attributes?.contains(key) != true else { return nil }
+        guard record.type != "CDS", let blockCount = record.blockCount, blockCount > 1,
+              record.attributes?.contains(SequenceAnnotation.rawGenBankLocationQualifierKey) != true else { return nil }
         let parts = record.toAnnotation().intervals
         guard parts.count > 1 else { return nil }
         let joined = "join(" + parts.map { "\($0.start + 1)..\($0.end)" }.joined(separator: ",") + ")"
-        return key + "=" + GFF3Writer.encodeAttributeValue(record.strand == "-" ? "complement(\(joined))" : joined)
+        return GFF3ExportIdentifiers.blocksKey + "=" + GFF3Writer.encodeAttributeValue(joined)
     }
 
     /// `pairs` with each pair of a list attribute (`GFF3Writer.listAttributeKeys`) written as `GFF3Writer` writes it,

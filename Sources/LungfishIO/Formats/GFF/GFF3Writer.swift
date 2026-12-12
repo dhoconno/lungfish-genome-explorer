@@ -549,11 +549,18 @@ public struct GFF3ExportIdentifiers: Sendable {
     /// The attribute the GFF3 import stores on a CDS row for the phase of its first stored base in transcription order,
     /// which a merged or cut CDS cannot take from `phaseKey` (BIO ruling on lane 13.65 R1 and R2).
     public static let cdsPhaseKey = "lungfish_cds_phase"
+    /// The blocks of a row of several that is not a CDS and keeps no GenBank location text. The leaf export
+    /// (`AnnotationDatabaseGFFExporter`) writes them in column 9 as `join(101..200%2C301..400)`, 1-based and ascending,
+    /// with the strand in column 7, so a bundle merge, which imports that file, keeps them
+    /// (`AnnotationDatabase.blocksNamed(by:line:)`). Only that import reads the pair, and it does not store it. It is not
+    /// the GenBank key, since a row with that text reads its parts in the text's order and Extract then skips its own
+    /// reading of two parts at both ends of a circular record (BIO review GFF3EXPORT-3, Blockers 1 and 2).
+    public static let blocksKey = "lungfish_blocks"
     /// Lungfish's own bookkeeping, which no GFF3 file leaves the app with. Both writers read this list, so a key added
     /// later is added here once. The `_lf_raw_*` keys of `GenBankReader` are not on it: `annotationToFeatures` leaves
     /// them out of a GFF3 export (GFF3-WRITER-LF-RAW-ATTRIBUTES), and the leaf keeps them, so a bundle merge keeps each
     /// feature's location text.
-    public static let internalKeys = [rowIDKey, trackIDKey, phaseKey, cdsPhaseKey]
+    public static let internalKeys = [rowIDKey, trackIDKey, phaseKey, cdsPhaseKey, blocksKey]
     /// The start of the ID of a row whose stored attributes hold no `ID`.
     public static let rowKeyPrefix = "lungfish-row-"
 
