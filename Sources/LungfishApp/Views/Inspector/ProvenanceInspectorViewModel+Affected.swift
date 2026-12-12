@@ -71,12 +71,14 @@ extension ProvenanceInspectorViewModel {
             return kind == .taxTriageReadExtraction || kind == .genBankExportCircularRecord || kind == .genBankExportGFF3Partial
                 ? kind : nil
         case .document:
-            // A loose table, such as the TSV of `bundle export-annotation-table`, reads only the kind of a Variants export
-            // under misread bar text (VARIANT-BAR-NEGATED-FILTER-TYPE) or under a ClinVar rule (VARIANT-CLINVAR-CLNDN-MATCH),
-            // or of an Annotations export under a dropped rule (ANNOTATION-BAR-DROPPED-RULE), so no other record shows a row
-            // it did not show.
+            // A loose table, such as the TSV of `bundle export-annotation-table`, reads only the kind of a Variants or
+            // Genotypes export under misread bar text (VARIANT-BAR-NEGATED-FILTER-TYPE), under a ClinVar rule
+            // (VARIANT-CLINVAR-CLNDN-MATCH), under only the High impact chip (VARIANT-CALLED-HIGH-IMPACT-RAW-INFO) or from
+            // variant tracks of 25 GB or more (VARIANT-CLINICAL-PROFILE-LARGE-DB-NO-CLINVAR), or of an Annotations export
+            // under a dropped rule (ANNOTATION-BAR-DROPPED-RULE), so no other record shows a row it did not show.
             let kind = envelope.flatMap(AffectedResults.kind(of:))
             return kind == .variantTableExportNegatedRule || kind == .variantTableExportClinvarDiseaseName
+                || kind == .variantTableExportRawInfoHighImpact || kind == .variantTableExportLargeSetFilterDropped
                 || kind == .annotationTableExportDroppedRule ? kind : nil
         case .registeredBundle:
             // A kind registered by data has no sidebar type of its own (`SidebarItem.swift:69-72`), so its record names the kind.
