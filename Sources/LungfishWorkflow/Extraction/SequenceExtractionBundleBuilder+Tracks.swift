@@ -292,9 +292,11 @@ extension SequenceExtractionBundleBuilder {
 
                 guard variantCount > 0 else {
                     try? fileManager.removeItem(at: dbURL)
-                    // Calls that no rule places on any bundle chromosome are calls the viewer never shows either, so the
-                    // track is named with the reason. A track whose chromosome is placed but holds no call here is not.
+                    // A track is named only when it maps no call at all, so every chromosome it holds matches no chromosome of
+                    // the source bundle and the viewer shows none of its calls. A track with a chromosome the bundle holds or
+                    // places keeps calls in the bundle, so a region without them is no reason to import the VCF again.
                     if placement.shownChromosome == nil, !placement.unplacedChromosomes.isEmpty,
+                       placement.unplacedChromosomes.count == sourceDB.allChromosomes().count,
                        !request.sourceBundleChromosomes.isEmpty {
                         copyFailed.append(AnnotationDatabase.LeftOutTrack(
                             id: sourceTrack.id, name: sourceTrack.name, isVariantTrack: true,
