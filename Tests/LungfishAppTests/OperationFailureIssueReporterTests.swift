@@ -57,7 +57,7 @@ final class OperationFailureIssueReporterTests: XCTestCase {
         XCTAssertTrue(body.contains("Lungfish Genome Explorer version: 9.8.7 (654)"))
         XCTAssertTrue(body.contains("macOS version: macOS 99.0"))
         XCTAssertTrue(body.contains("Mac model and memory: Mac99,1, 64 GB RAM"))
-        XCTAssertTrue(body.contains("~/private reads/R1.fastq.gz"))
+        XCTAssertTrue(body.contains("<external>/private reads/R1.fastq.gz"))
         XCTAssertFalse(body.contains("/Users/alice/private reads"))
     }
 
@@ -115,7 +115,7 @@ final class OperationFailureIssueReporterTests: XCTestCase {
         XCTAssertTrue(body.contains("macOS version: macOS 99.0"))
         XCTAssertTrue(body.contains("Mac model and memory: Mac99,1, 64 GB RAM"))
         XCTAssertTrue(body.contains("Window title: Locked Project (Read Only) - Lungfish Genome Explorer"))
-        XCTAssertTrue(body.contains("Project path: ~/projects/Locked Project.lungfish"))
+        XCTAssertTrue(body.contains("Project path: <external>/Locked Project.lungfish"))
         XCTAssertTrue(body.contains("Project read-only recommended: true"))
         XCTAssertTrue(body.contains("active exclusive lock"))
         XCTAssertFalse(body.contains("/Users/alice/projects"))

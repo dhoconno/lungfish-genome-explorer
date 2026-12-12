@@ -57,10 +57,20 @@ struct OperationFailureIssueContext: Equatable, Sendable {
     var windowTitle: String?
 }
 
+/// Builds the address that opens a prefilled issue form on the project's GitHub page. The text of the draft
+/// travels in that address, so every piece of row or window text passes through
+/// `PortablePath.sanitize(shareableText:context:hostNames:)`, the sanitizer a restored row's text passes
+/// through, before the address is built. A failed row from this session is cleaned the same way as one restored
+/// after a relaunch.
 enum OperationFailureIssueReporter {
     static let repositoryIssuePath = "/dhoconno/lungfish-genome-explorer/issues/new"
     static let issueTitleLimit = 120
 
+    /// - Parameters:
+    ///   - homeDirectory: Not read. The sanitizer rewrites a path under the home folder as it rewrites any other
+    ///     path (`<external>/<file name>`), so the draft needs no home folder name. Callers that pass it still compile.
+    ///   - accountName: The account name the sanitizer hides. A test passes a fake name.
+    ///   - hostNames: The host names the sanitizer hides. A test passes fake names.
     static func newIssueURL(
         for item: OperationCenter.Item,
         failureReport: String,
@@ -74,7 +84,7 @@ enum OperationFailureIssueReporter {
             body: issueBody(
                 failureReport: failureReport,
                 environment: environment,
-                homeDirectory: homeDirectory
+                shareable: ShareableSanitizer(accountName: accountName, hostNames: hostNames)
             )
         )
     }
@@ -83,6 +93,7 @@ enum OperationFailureIssueReporter {
         newIssueURL(title: nil, body: nil)
     }
 
+    /// The parameters are those of ``newIssueURL(for:failureReport:environment:homeDirectory:accountName:hostNames:)``.
     static func generalIssueURL(
         context: OperationFailureIssueContext,
         homeDirectory: String = NSHomeDirectory(),
@@ -91,7 +102,10 @@ enum OperationFailureIssueReporter {
     ) -> URL? {
         newIssueURL(
             title: "[Bug]: ",
-            body: generalIssueBody(context: context, homeDirectory: homeDirectory)
+            body: generalIssueBody(
+                context: context,
+                shareable: ShareableSanitizer(accountName: accountName, hostNames: hostNames)
+            )
         )
     }
 
@@ -124,9 +138,9 @@ enum OperationFailureIssueReporter {
     private static func issueBody(
         failureReport: String,
         environment: OperationFailureIssueEnvironment,
-        homeDirectory: String
+        shareable: ShareableSanitizer
     ) -> String {
-        let report = redact(failureReport, homeDirectory: homeDirectory)
+        let report = shareable(failureReport)
         return """
         ## What happened?
 
@@ -158,16 +172,14 @@ enum OperationFailureIssueReporter {
 
     private static func generalIssueBody(
         context: OperationFailureIssueContext,
-        homeDirectory: String
+        shareable: ShareableSanitizer
     ) -> String {
-        let projectPath = context.projectPath
-            .map { redact($0, homeDirectory: homeDirectory) }
-            ?? "No project open"
+        let projectPath = context.projectPath.map { shareable($0) } ?? "No project open"
         let windowTitle = context.windowTitle?.isEmpty == false
-            ? context.windowTitle!
+            ? shareable(context.windowTitle!)
             : "No active main window"
         let lockSummary = context.lockSummary?.isEmpty == false
-            ? context.lockSummary!
+            ? shareable(context.lockSummary!)
             : "No project lock warning"
 
         return """
@@ -201,11 +213,26 @@ enum OperationFailureIssueReporter {
         """
     }
 
-    private static func redact(_ text: String, homeDirectory: String) -> String {
-        let normalizedHome = homeDirectory.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        guard !normalizedHome.isEmpty else { return text }
-        let absoluteHome = "/" + normalizedHome
-        return text.replacingOccurrences(of: absoluteHome, with: "~")
+    /// What the sanitizer reads one piece of draft text against. A live row has no saved project root, so a path
+    /// inside the project reads `<external>/<file name>`, and the managed tool and storage roots keep their names.
+    private struct ShareableSanitizer {
+        let context: PortablePath.Context
+        let hostNames: [String]
+
+        init(accountName: String?, hostNames: [String]) {
+            let managed = PortablePath.defaultManagedRoots
+            self.context = PortablePath.Context(
+                projectURL: nil,
+                toolRootURL: managed.toolRoot,
+                storageRootURL: managed.storageRoot,
+                accountName: accountName
+            )
+            self.hostNames = hostNames
+        }
+
+        func callAsFunction(_ text: String) -> String {
+            PortablePath.sanitize(shareableText: text, context: context, hostNames: hostNames)
+        }
     }
 }
 
