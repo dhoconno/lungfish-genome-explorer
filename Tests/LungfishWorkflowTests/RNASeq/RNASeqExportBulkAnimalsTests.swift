@@ -133,6 +133,7 @@ final class RNASeqExportBulkAnimalsTests: RNASeqExportTestCase {
         }
         let record = try XCTUnwrap(try ProvenanceEnvelopeReader.loadCanonical(from: out))
         XCTAssertNil(record.options.resolvedDefaults["minimumAnimals"], "a bulk record names no minimum")
+        XCTAssertEqual(record.options.resolvedDefaults["animalColumn"], .string("animal"), "the record names the column the rule read, animal included")
     }
 
     func testAnimalAsADesignTermIsNotRefusedForTheSim7ColumnsOrABlockedDesignOfTwoTissues() throws {
@@ -167,6 +168,8 @@ final class RNASeqExportBulkAnimalsTests: RNASeqExportTestCase {
             let text = try script(name, in: out)
             XCTAssertFalse(text.contains("check_bulk_animals") || text.contains("check_animals") || text.contains("min_animals"), "\(name) holds no rule")
         }
+        let record = try XCTUnwrap(try ProvenanceEnvelopeReader.loadCanonical(from: out))
+        XCTAssertNil(record.options.resolvedDefaults["animalColumn"], "the record of a bulk export that names no animal is as it was")
     }
 
     // MARK: - RNASEQ-BULK-ANIMAL-IN-OTHER-COLUMN (ruling o182 BIO-UNDER-RATED, section 9)
