@@ -611,11 +611,11 @@ extension AnnotationDatabase {
                             var mergedAttributes = mergedPartAttributes(siblingFeatures.map(\.attributes))
                             // Each partial range from the line of the coordinate it names (`mergedRangeAttributes`).
                             mergedAttributes.merge(mergedRangeAttributes(siblingFeatures.map { ($0.start, $0.end, $0.attributes) })) { $1 }
-                            var fivePrime = siblingFeatures[0]
-                            for sibling in siblingFeatures.dropFirst()
-                            where feature.strand == "-" ? sibling.end > fivePrime.end : sibling.start < fivePrime.start {
-                                fivePrime = sibling
-                            }
+                            // The 5' line, from the lines' shared location text or else by coordinates (`fivePrimeLine`).
+                            let fivePrime = siblingFeatures[fivePrimeLine(
+                                of: siblingFeatures.map { (start: $0.start, end: $0.end) }, strand: feature.strand,
+                                location: mergedAttributes[GenBankReader.rawLocationQualifierKey]
+                            )]
                             let lost = feature.strand != "-" || acrossOrigin != nil ? 0 : sortedIntervals.reduce(0) { total, interval in
                                 total + (interval.end - interval.start)
                                     - max(0, min(interval.end, mergedEnd) - max(interval.start, mergedStart))

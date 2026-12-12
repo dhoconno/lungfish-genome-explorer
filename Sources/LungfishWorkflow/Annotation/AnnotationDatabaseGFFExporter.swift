@@ -28,7 +28,9 @@ public enum AnnotationDatabaseGFFExporter {
     /// ribosomal-frameshift CDS such as SARS-CoV-2 ORF1ab) is expanded into
     /// one GFF3 line per block, all sharing the record's `ID`, with each
     /// block's phase computed from the cumulative CDS length in
-    /// transcription order via `CDSSegmentPhases`. A `start_range` pair stays only on the line of the
+    /// transcription order via `CDSSegmentPhases`. A row whose stored location text sets its reading order, as for a
+    /// CDS across the origin of a circular record, is phased in that order and writes its lines in plus-strand order,
+    /// `4901..5000` before `1..100` (see `storedReadingOrder(of:blocks:)`). A `start_range` pair stays only on the line of the
     /// record's lowest start and an `end_range` pair only on the line of its highest end, as NCBI writes them
     /// (`GFF3Writer.rangeKeysLeftOut`). Collapsing those blocks
     /// into a single start..end span (the prior behaviour) silently changes
@@ -278,11 +280,35 @@ public enum AnnotationDatabaseGFFExporter {
             )
         }
         // The 5' block keeps the row's stored phase, read by its one reader (BIO ruling on lane 13.65 R3 and R5).
-        let phased = CDSSegmentPhases.compute(
-            intervals: intervals, strand: record.strand, fivePrimePhase: record.fivePrimePhase ?? 0
-        )
+        let fivePrimePhase = record.fivePrimePhase ?? 0
+        if let readingOrder = storedReadingOrder(of: record, blocks: intervals) {
+            var lines: [(start: Int, end: Int, phase: String)] = []
+            var cumulative = 0
+            for part in readingOrder {
+                lines.append((part.start + 1, part.end, String(((fivePrimePhase - cumulative) % 3 + 3) % 3)))
+                cumulative += part.length
+            }
+            return record.strand == "-" ? lines.reversed() : lines
+        }
+        let phased = CDSSegmentPhases.compute(intervals: intervals, strand: record.strand, fivePrimePhase: fivePrimePhase)
         return phased.map { (interval, phase) in
             (interval.start + 1, interval.end, String(phase))
         }
+    }
+
+    /// The blocks of `record` from its 5' end to its 3' end as its stored location text orders them
+    /// (`GenBankReader.rawLocationQualifierKey`, which a GenBank row and a GFF3 row across the origin keep), read as
+    /// every other reader reads the order (`SequenceAnnotation.readingOrderIntervals` of `toAnnotation()`). Nil for a
+    /// row with no such text, or when the parts it reads are not `blocks`, and `CDSSegmentPhases.compute` then takes
+    /// ascending blocks as the reading order on plus and descending blocks on minus. A CDS across the origin of a
+    /// circular record is not ascending in reading order, so that rule gave its 5' phase to the part after the origin,
+    /// its 3' part (lane GFF3EXPORT, Backlog B2 of the GFF3ORIGIN review).
+    private static func storedReadingOrder(
+        of record: AnnotationDatabaseRecord, blocks: [CDSSegmentPhases.Interval]
+    ) -> [CDSSegmentPhases.Interval]? {
+        guard record.attributes?.contains(SequenceAnnotation.rawGenBankLocationQualifierKey) == true else { return nil }
+        let parts = record.toAnnotation().readingOrderIntervals.map { CDSSegmentPhases.Interval(start: $0.start, end: $0.end) }
+        let ascending: (CDSSegmentPhases.Interval, CDSSegmentPhases.Interval) -> Bool = { ($0.start, $0.end) < ($1.start, $1.end) }
+        return parts.sorted(by: ascending) == blocks.sorted(by: ascending) ? parts : nil
     }
 }

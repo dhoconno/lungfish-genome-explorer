@@ -55,6 +55,33 @@ extension AnnotationDatabase {
         return ranges
     }
 
+    /// The index of the 5' line among the lines of one row on `strand`, given each line's 1-based start and end. When
+    /// `location`, the location text the lines share (`GenBankReader.rawLocationQualifierKey`), names exactly their
+    /// spans, it is the line of the text's first part, or of its last under `complement(`. Otherwise it is the line of
+    /// the lowest start, or of the highest end on minus, the first such line in line order. The GFF3 export writes a CDS
+    /// across the origin of a circular record with each line's phase in reading order and that text on each line, and by
+    /// coordinates alone the part after the origin, its 3' part, read as the 5' line on plus, so a bundle merge, which
+    /// imports that export, read the CDS in the wrong frame (lane GFF3EXPORT).
+    static func fivePrimeLine(of lines: [(start: Int, end: Int)], strand: String, location: String?) -> Int {
+        if lines.count > 1, let raw = location {
+            let text = (raw.removingPercentEncoding ?? raw).filter { !$0.isWhitespace }
+            let ascending: ([Int], [Int]) -> Bool = { ($0[0], $0[1]) < ($1[0], $1[1]) }
+            if let parts = (try? GenBankReader.parseLocation(text, lineNumber: 0).0)
+                   ?? (try? GenBankReader.parseLocation(text, lineNumber: 0, circularLength: lines.map(\.end).max()).0),
+               parts.map({ [$0.start + 1, $0.end] }).sorted(by: ascending) == lines.map({ [$0.start, $0.end] }).sorted(by: ascending),
+               let first = text.hasPrefix("complement(") ? parts.last : parts.first,
+               let index = lines.firstIndex(where: { $0.start == first.start + 1 && $0.end == first.end }) {
+                return index
+            }
+        }
+        var best = 0
+        for index in lines.indices.dropFirst()
+        where strand == "-" ? lines[index].end > lines[best].end : lines[index].start < lines[best].start {
+            best = index
+        }
+        return best
+    }
+
     /// Creates a new annotation database from BED file content.
     ///
     /// Parses BED lines (tab-separated) extracting: chromosome (col 0), start (col 1),
