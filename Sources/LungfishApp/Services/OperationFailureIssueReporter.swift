@@ -1,6 +1,7 @@
 import AppKit
 import Darwin
 import Foundation
+import LungfishCore
 import LungfishKit
 
 struct OperationFailureIssueEnvironment: Equatable, Sendable {
@@ -64,7 +65,9 @@ enum OperationFailureIssueReporter {
         for item: OperationCenter.Item,
         failureReport: String,
         environment: OperationFailureIssueEnvironment = .current,
-        homeDirectory: String = NSHomeDirectory()
+        homeDirectory: String = NSHomeDirectory(),
+        accountName: String? = NSUserName(),
+        hostNames: [String] = PortablePath.defaultHostNames
     ) -> URL? {
         newIssueURL(
             title: issueTitle(for: item),
@@ -82,7 +85,9 @@ enum OperationFailureIssueReporter {
 
     static func generalIssueURL(
         context: OperationFailureIssueContext,
-        homeDirectory: String = NSHomeDirectory()
+        homeDirectory: String = NSHomeDirectory(),
+        accountName: String? = NSUserName(),
+        hostNames: [String] = PortablePath.defaultHostNames
     ) -> URL? {
         newIssueURL(
             title: "[Bug]: ",
