@@ -147,12 +147,22 @@ final class AffectedResultsGFF3ExportRowsTests: XCTestCase {
 final class AffectedResultsClinvarChipConflictingRowTests: XCTestCase {
     private let rowID = "VARIANT-CLINVAR-CHIP-COUNTS-CONFLICTING"
 
-    private func export(tokens: String, tab: String = "variants", app: String) -> ProvenanceEnvelope {
+    /// Lane AFF4 review B2: a Variants or Genotypes export under bar text that builds up to 17377 misread shows its row.
+    func testAGenotypesExportUnderAMisreadBarRuleShowsTheNegatedRuleRow() {
+        for tab in ["variants", "genotypes"] {
+            XCTAssertTrue(shown(export(tokens: "", text: "filter!=PASS", tab: tab, app: "Lungfish 2026.11.24 (17377)"))
+                .contains("VARIANT-BAR-NEGATED-FILTER-TYPE"), tab)
+            XCTAssertFalse(shown(export(tokens: "", text: "filter!=PASS", tab: tab, app: "Lungfish 2026.11.27 (18228)"))
+                .contains("VARIANT-BAR-NEGATED-FILTER-TYPE"), tab)
+        }
+    }
+
+    private func export(tokens: String, text: String = "", tab: String = "variants", app: String) -> ProvenanceEnvelope {
         var envelope = ProvenanceEnvelope.fixture()
         envelope.workflowName = "lungfish bundle export-annotation-table"
         envelope.runtimeIdentity = ProvenanceRuntimeIdentity(appVersion: app)
         envelope.argv = ["lungfish-cli", "bundle", "export-annotation-table", "/p/b.lungfishref", "--tab", tab]
-        let query = ["columnFilters=", "genotypeColumnFilters=", "sort=database-default:ascending", "text=",
+        let query = ["columnFilters=", "genotypeColumnFilters=", "sort=database-default:ascending", "text=\(text)",
                      "types=SNP", "tokens=\(tokens)", "resolvedRegion=genome"]
         envelope.options = ProvenanceOptions(
             explicit: ["tab": .string(tab), "outputFormat": .string("tsv"), "scope": .string("allMatching")],
