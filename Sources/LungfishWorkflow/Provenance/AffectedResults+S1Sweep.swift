@@ -309,6 +309,8 @@ extension AffectedResults {
         if kind == .viralRecon, stagedAPrimerBEDWithACarriageReturn(envelope) { kinds.insert(.viralReconPrimerBEDWithCR) }
         // Lane BEDS: a Viral Recon run whose staged primer BED has a primer line with no strand.
         if kind == .viralRecon, stagedAStrandlessPrimerBED(envelope) { kinds.insert(.viralReconStrandlessPrimerBED) }
+        // Lane AFF4B: a Viral Recon run whose staged annotation was exported from the bundle's database.
+        if kind == .viralRecon, stagedTheAnnotationFromTheDatabase(envelope) { kinds.insert(.viralReconAnnotationFromDatabase) }
         // Lane C-AFFTRACK: a strandless trim whose scheme's BED file iVar also read as one primer.
         if kind == .bamPrimerTrimStrandlessScheme, trimmedWithACarriageReturnBED(envelope) {
             kinds.insert(.bamPrimerTrimPrimerBEDWithCR)

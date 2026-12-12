@@ -93,7 +93,8 @@ extension ProvenanceInspectorViewModel {
             // import (VARIANT-METADATA-IMPORT-COMMIT-IGNORED). The rows add the others.
             let kind = envelope.flatMap(AffectedResults.kind(of:))
             if kind == .sequenceExtractionBundle || kind == .annotationTrackImport || kind == .geneiousReferenceImport
-                || kind == .annotationBEDBundleBuild || kind == .genBankDownloadGFF3Track { return kind }
+                || kind == .annotationBEDBundleBuild || kind == .genBankDownloadGFF3Track
+                || kind == .referenceBundleMergeWithAnnotations { return kind }
             guard let envelope else { return nil }
             if let url = item.url, AffectedResults.attachedABEDTrackStoredAsOneLine(url) { return .annotationBEDTrackOneLine }
             if let url = item.url, AffectedResults.heldAStaleVariantCount(url) { return .variantDeletionStaleCount }

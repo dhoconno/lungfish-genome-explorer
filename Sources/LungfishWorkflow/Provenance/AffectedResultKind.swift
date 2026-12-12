@@ -163,7 +163,8 @@ public enum AffectedResultKind: String, CaseIterable, Sendable {
     /// (EXTRACT-VARIANT-ZERO-CALL-ALIAS).
     case sequenceExtractionVariantChromosomeAlias
     /// A Variants table exported under the ClinVar chip's match, which a released build ran on the whole value and so left
-    /// out a value joining a pathogenic term to a Conflicting one (VARIANT-CLINVAR-JOINED-VALUE-LEFT-OUT).
+    /// out a value joining a pathogenic term to a Conflicting one (VARIANT-CLINVAR-JOINED-VALUE-LEFT-OUT), and before 17186
+    /// ran as `LIKE '%athogenic%'` and so kept a pure Conflicting value (VARIANT-CLINVAR-CHIP-COUNTS-CONFLICTING).
     case variantTableExportClinvarJoinedValue
     /// A Variants table exported under the High impact (Biological) chip, which a released build ran on a database with no
     /// `variant_info` by a pattern over the INFO text (VARIANT-CALLED-HIGH-IMPACT-RAW-INFO).
@@ -177,4 +178,10 @@ public enum AffectedResultKind: String, CaseIterable, Sendable {
     /// A genotype result of `fastq genotype` in auto mode on two or more inputs that took the short-read route, which a
     /// released build took for Oxford Nanopore reads too (FLD-AUTO-MODE-ONT-TAKES-ILLUMINA-ROUTE).
     case genotypeAutoModeShortReadRoute
+    /// A narrower ``viralRecon``: a run whose staged `--gff` was exported from the reference bundle's annotation database,
+    /// whose CDS lines across the origin a released build wrote with phases in coordinate order (GFF3-EXPORT-CDS-PHASE-ACROSS-ORIGIN).
+    case viralReconAnnotationFromDatabase
+    /// A reference bundle a bundle merge built with the leaves' annotations, which a released build kept as one part when a
+    /// row was not a CDS and had several parts (GFF3-EXPORT-NON-CDS-ACROSS-ORIGIN-ONE-LINE and the two GFF3-MERGE rows).
+    case referenceBundleMergeWithAnnotations
 }

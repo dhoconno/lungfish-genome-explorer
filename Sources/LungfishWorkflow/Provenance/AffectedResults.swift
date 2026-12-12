@@ -511,6 +511,7 @@ public enum AffectedResults {
         + variantAliasExtractionRows
         + variantFilterExportRows
         + fluidigmGenotypeRows
+        + gff3ExportRows + clinvarChipConflictingRows
 
     /// A published release, its version and the build of the commit it was packaged from.
     public struct PublishedRelease: Equatable, Sendable {
@@ -662,6 +663,8 @@ extension AffectedResults {
             return .ontSampleBundleGenotype
         case RecordName.illuminaPairedGenotyping:
             return tookTheShortReadRouteInAutoMode(envelope) ? .genotypeAutoModeShortReadRoute : nil
+        case RecordName.bundleMerge, RecordName.referenceMerge:
+            return mergedTheLeavesAnnotations(envelope) ? .referenceBundleMergeWithAnnotations : nil
         default:
             // The roots of the S1 sweep and an in-place ingest merged into the record of any other root.
             return kindOfAnotherRoot(envelope)
