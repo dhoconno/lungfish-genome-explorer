@@ -790,24 +790,4 @@ extension AnnotationDatabase {
         endsPastSequence(endsPast)
         return insertCount
     }
-
-    /// Parses GFF3 or GTF-style attributes string into a dictionary.
-    private static func parseGFF3Attributes(_ attributeString: String) -> [String: String] {
-        parseFlexibleAttributes(attributeString)
-    }
-
-    private static func displayName(from attributes: [String: String], fallback: String) -> String {
-        attributes["Name"]
-            ?? attributes["gene_name"]
-            ?? attributes["gene"]
-            ?? attributes["gene_id"]
-            ?? attributes["transcript_name"]
-            ?? attributes["transcript_id"]
-            ?? attributes["ID"]
-            ?? fallback
-    }
-
-    private static func geneName(from attributes: [String: String]) -> String? {
-        attributes["gene"] ?? attributes["gene_name"] ?? attributes["gene_id"]
-    }
 }
