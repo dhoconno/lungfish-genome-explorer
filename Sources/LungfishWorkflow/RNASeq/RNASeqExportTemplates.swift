@@ -199,11 +199,13 @@ public enum RNASeqExportTemplates {
     """#
 
     /// The last step of both animals rules in R, `RNASeqExportDesignCheck.fitLevels` less the levels checked before it: one animal
-    /// may give one column to each level of a contrasted factor, compared or not. With no contrast it checks nothing more.
-    static var otherLevelsPass: String {
+    /// may give one column to each level of a contrasted factor, compared or not. With no contrast it checks nothing more. With
+    /// `named` the stop puts `animal_from` before its words, the sentence of the bulk rule that names the column it read.
+    static func otherLevelsPass(named: Bool) -> String {
         typealias Words = RNASeqExportDesignCheck.AnimalWords
         let twiceOther = rString(Words.rFormat(Words.twiceOther, order: ["found"]))
         let gives = rString(Words.rFormat(Words.gives, order: ["animal", "count", "columns", "level", "factor"]))
+        let (open, close) = named ? ("paste0(animal_from, ", ")") : ("", "")
         return #"""
               # Every level of a contrasted factor enters the estimate of the noise, compared or not, so each animal may give one column to each.
               other <- character()
@@ -219,7 +221,7 @@ public enum RNASeqExportTemplates {
               n <- length(other)
               if (n > 0) {
                 options(warning.length = 8170)
-                stop(sprintf(\#(twiceOther), paste0(paste(other[seq_len(min(n, 10))], collapse = ", and "), if (n > 10) paste0(", and ", n - 10, " more") else "")), call. = FALSE)
+                stop(\#(open)sprintf(\#(twiceOther), paste0(paste(other[seq_len(min(n, 10))], collapse = ", and "), if (n > 10) paste0(", and ", n - 10, " more") else ""))\#(close), call. = FALSE)
               }
             """#
     }
@@ -277,23 +279,39 @@ public enum RNASeqExportTemplates {
           if (n > 0) {
             stop(sprintf(\#(twice), paste0(paste(twice[seq_len(min(n, 10))], collapse = ", and "), if (n > 10) paste0(", and ", n - 10, " more") else "")), call. = FALSE)
           }
-        \#(otherLevelsPass)
+        \#(otherLevelsPass(named: false))
         }
         """#
     }
 
     /// The animals rule of a bulk export, `RNASeqExportDesignCheck.checkBulkAnimals` in its words: one animal may give one column
-    /// to each level of a contrasted factor, a column with no animal is not counted, and with `animal` in `design_terms` nothing is checked.
+    /// to each level of a contrasted factor, a column with no animal is not counted, and with `animal` in `design_terms` nothing is
+    /// checked. The animal is read from the column `RNASeqExportDesignCheck.bulkAnimalColumn` reads, and the words name it
+    /// when it is not `animal`, and with it in `design_terms` nothing is checked either (RNASEQ-BULK-ANIMAL-IN-OTHER-COLUMN).
     static var bulkAnimalsBlock: String {
         typealias Words = RNASeqExportDesignCheck.AnimalWords
-        let twice = rString(Words.rFormat(Words.bulkTwice, order: ["found"]))
+        let twice = rString(Words.rFormat(Words.bulkTwice, order: ["found", "column"]))
+        let readFrom = rString(Words.rFormat(Words.readFrom, order: ["column"]))
         let gives = rString(Words.rFormat(Words.gives, order: ["animal", "count", "columns", "level", "factor"]))
+        let columns = RNASeqExportDesignCheck.bulkAnimalColumns.map(rString).joined(separator: ", ")
         return #"""
         check_bulk_animals <- function(coldata, design_terms, contrasts) {
+          # The animal is read from animal, and when no sample names one there, from the first of the other columns in which one
+          # does, in this order, as the export reads it. A name matches whole and in its case.
+          animal_column <- NULL
+          for (named in c(\#(columns))) {
+            cells <- if (named %in% colnames(coldata)) trimws(as.character(coldata[[named]])) else character()
+            if (any(!is.na(cells) & cells != "")) {
+              animal_column <- named
+              break
+            }
+          }
           # With the animal in the design the fit holds it, so two columns of one animal are not counted as two animals.
-          if (length(design_terms) == 0 || "animal" %in% design_terms || !("animal" %in% colnames(coldata))) return(invisible(NULL))
-          animal <- trimws(as.character(coldata[["animal"]]))
+          if (length(design_terms) == 0 || "animal" %in% design_terms || is.null(animal_column) || animal_column %in% design_terms) return(invisible(NULL))
+          animal <- trimws(as.character(coldata[[animal_column]]))
           animal[is.na(animal)] <- ""
+          # The words of a column other than animal start by naming it.
+          animal_from <- if (animal_column == "animal") "" else paste0(sprintf(\#(readFrom), animal_column), " ")
           if (length(contrasts) > 0) {
             pair_factor <- unlist(lapply(contrasts, function(cn) rep(cn[1], 2)))
             pair_level <- unlist(lapply(contrasts, function(cn) sort(cn[2:3], method = "radix")))
@@ -313,9 +331,9 @@ public enum RNASeqExportTemplates {
           n <- length(twice)
           if (n > 0) {
             options(warning.length = 8170)   # R cuts an error at 1000 characters, and ten of these run past that
-            stop(sprintf(\#(twice), paste0(paste(twice[seq_len(min(n, 10))], collapse = ", and "), if (n > 10) paste0(", and ", n - 10, " more") else "")), call. = FALSE)
+            stop(paste0(animal_from, sprintf(\#(twice), paste0(paste(twice[seq_len(min(n, 10))], collapse = ", and "), if (n > 10) paste0(", and ", n - 10, " more") else ""), animal_column)), call. = FALSE)
           }
-        \#(otherLevelsPass)
+        \#(otherLevelsPass(named: true))
         }
         """#
     }

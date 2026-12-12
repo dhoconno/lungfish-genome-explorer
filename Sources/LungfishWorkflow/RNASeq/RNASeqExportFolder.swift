@@ -80,13 +80,16 @@ public enum RNASeqExport {
         // A pseudobulk result counts animals and not cells, so each level of its tested factor needs columns of 3 animals.
         let minimumAnimals = join.results.contains { $0.manifest.origin.kind == .pseudobulk } ? RNASeqExportDesignCheck.minimumAnimals : nil
         // A bulk result is held only to one column of each animal in a compared level, and its scripts carry that rule only when a
-        // sample names an animal, so a bulk export that names none is written as before (RNASEQ-BULK-EXPORT-NO-ANIMALS-RULE).
+        // sample names an animal, so a bulk export that names none is written as before (RNASEQ-BULK-EXPORT-NO-ANIMALS-RULE). The
+        // animal is read from animal, or when no sample names one there, from donor, subject or individual
+        // (RNASEQ-BULK-ANIMAL-IN-OTHER-COLUMN), and the record names the column read.
         if minimumAnimals != nil {
             try RNASeqExportDesignCheck.checkAnimals(settings, samples: samples)
         } else {
             try RNASeqExportDesignCheck.checkBulkAnimals(settings, samples: samples)
         }
-        let bulkAnimals = minimumAnimals == nil && (samples.values(of: "animal") ?? []).contains { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        let animalColumn = minimumAnimals == nil ? RNASeqExportDesignCheck.bulkAnimalColumn(samples) : nil
+        let bulkAnimals = animalColumn != nil
         var files: [(name: String, data: Data)] = [("counts.tsv", Data(countsText(join.counts).utf8))]
         if let masked = join.masked { files.append(("counts.masked.tsv", Data(countsText(masked).utf8))) }
         files += [
@@ -114,6 +117,7 @@ public enum RNASeqExport {
         ]
         // Only a pseudobulk record names the minimum, so the record of a bulk export is as it was.
         if let minimumAnimals { resolved["minimumAnimals"] = .integer(minimumAnimals) }
+        if let animalColumn { resolved["animalColumn"] = .string(animalColumn) }
         if let different = adapters.different { resolved["adapters"] = .string(different) }
         try Task.checkCancellation()
         try ScientificFileExportProvenance.writeFolderAtomically(.cliLeaf(

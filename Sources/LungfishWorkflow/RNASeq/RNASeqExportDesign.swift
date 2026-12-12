@@ -220,14 +220,29 @@ public enum RNASeqExportDesignCheck {
         try refuseRepeatsInOtherLevels(settings, tested: tested, ids: ids, animals: animals, samples: samples)
     }
 
+    /// The columns a bulk export reads each sample's animal from, in order (RNASEQ-BULK-ANIMAL-IN-OTHER-COLUMN, ruling o182
+    /// BIO-UNDER-RATED section 9). The rule reads `animal`, and when no sample names one there, the first of the others in which a
+    /// sample names one. A name matches whole and in its case, as `RNASeqExportSheet.read` matches `animal`.
+    public static let bulkAnimalColumns = ["animal", "donor", "subject", "individual"]
+
+    /// The column the bulk animals rule reads, or nil when no sample names an animal in any of `bulkAnimalColumns`.
+    public static func bulkAnimalColumn(_ samples: RNASeqExportSampleTable) -> String? {
+        bulkAnimalColumns.first { name in
+            samples.values(of: name)?.contains { !$0.trimmingCharacters(in: .whitespaces).isEmpty } == true
+        }
+    }
+
     /// The animals rule of a bulk export (RNASEQ-BULK-EXPORT-NO-ANIMALS-RULE, ruling RNX-adjudication): only the last steps of
     /// `checkAnimals`, which refuse a compared level, and then any other level of a contrasted factor, in which one animal gives two
-    /// or more columns. A column with no animal is not counted, and there is no minimum. With `animal` a `--design` term the fit
-    /// holds the animal, so nothing is refused.
+    /// or more columns. The animal is read from `bulkAnimalColumn`, and when that is not `animal` the words start by naming the
+    /// column and name it in the way on (RNASEQ-BULK-ANIMAL-IN-OTHER-COLUMN). A column with no animal is not counted, and there is
+    /// no minimum. With `animal` or the column read a `--design` term the fit holds the animal, so nothing is refused.
     /// `deseq2.R` and `edger-limma-dream.R` run the same rule in the same words when a sample names an animal.
     public static func checkBulkAnimals(_ settings: RNASeqExportSettings, samples: RNASeqExportSampleTable) throws {
-        guard let tested = settings.design.last, !settings.design.contains("animal"),
-              let animals = samples.values(of: "animal")?.map({ $0.trimmingCharacters(in: .whitespaces) }) else { return }
+        guard let tested = settings.design.last, !settings.design.contains("animal"), let column = bulkAnimalColumn(samples),
+              !settings.design.contains(column),
+              let animals = samples.values(of: column)?.map({ $0.trimmingCharacters(in: .whitespaces) }) else { return }
+        let from = column == "animal" ? "" : AnimalWords.fill(AnimalWords.readFrom, ["column": column]) + " "
         let ids = samples.values(of: "sample_id") ?? samples.rows.map { $0.first ?? "" }
         var twice: [String] = []
         for (factor, level) in comparedLevels(settings, tested: tested, samples: samples) {
@@ -242,10 +257,10 @@ public enum RNASeqExportDesignCheck {
             }
         }
         guard !twice.isEmpty else {
-            return try refuseRepeatsInOtherLevels(settings, tested: tested, ids: ids, animals: animals, samples: samples)
+            return try refuseRepeatsInOtherLevels(settings, tested: tested, ids: ids, animals: animals, samples: samples, from: from)
         }
         let shown = twice.prefix(10).joined(separator: ", and ") + (twice.count > 10 ? ", and \(twice.count - 10) more" : "")
-        throw RNASeqExportRefusal(AnimalWords.fill(AnimalWords.bulkTwice, ["found": shown]))
+        throw RNASeqExportRefusal(from + AnimalWords.fill(AnimalWords.bulkTwice, ["found": shown, "column": column]))
     }
 
     /// The (factor, level) pairs the animals rule counts: the two levels of each contrast on its own factor, in contrast order and
@@ -278,8 +293,9 @@ public enum RNASeqExportDesignCheck {
 
     /// The last step of both animals rules: `fitLevels` less `comparedLevels`, each level in which one animal gives two or more
     /// columns, since every column of a contrasted factor enters the scripts' estimate of the noise. A blank animal is not counted.
+    /// `from` goes before the words, the sentence that names the column a bulk rule read when that is not `animal`.
     private static func refuseRepeatsInOtherLevels(
-        _ settings: RNASeqExportSettings, tested: String, ids: [String], animals: [String], samples: RNASeqExportSampleTable
+        _ settings: RNASeqExportSettings, tested: String, ids: [String], animals: [String], samples: RNASeqExportSampleTable, from: String = ""
     ) throws {
         let compared = comparedLevels(settings, tested: tested, samples: samples)
         var twice: [String] = []
@@ -297,7 +313,7 @@ public enum RNASeqExportDesignCheck {
         }
         guard !twice.isEmpty else { return }
         let shown = twice.prefix(10).joined(separator: ", and ") + (twice.count > 10 ? ", and \(twice.count - 10) more" : "")
-        throw RNASeqExportRefusal(AnimalWords.fill(AnimalWords.twiceOther, ["found": shown]))
+        throw RNASeqExportRefusal(from + AnimalWords.fill(AnimalWords.twiceOther, ["found": shown]))
     }
 
     /// The words of the animals rule, one text for Swift and R. A field is written `{name}`. The scripts carry each text as an R
@@ -315,10 +331,13 @@ public enum RNASeqExportDesignCheck {
             + "because two columns of one animal are not two animals and the scripts would report false genes. "
             + "Here {found}. Make a pseudobulk of one label at a time and export each, or compare levels that each animal gives one column, such as two labels."
         static let gives = "the animal {animal} gives {count} columns ({columns}) to the level {level} of {factor}"
-        static let bulkTwice = "With no animal in the design, a comparison takes one column from each animal in each level it compares, "
+        /// `{column}` is the column the bulk rule read the animal from, animal or the first of donor, subject and individual.
+        static let bulkTwice = "With no {column} in the design, a comparison takes one column from each animal in each level it compares, "
             + "because two columns of one animal are not two animals and the scripts would report false genes. "
             + "Here {found}. Export a result that holds one tissue or time point at a time, "
-            + "or add animal to the design when you compare levels within each animal, such as two tissues."
+            + "or add {column} to the design when you compare levels within each animal, such as two tissues."
+        /// Put before the words of the bulk rule when it read the animal from a column other than animal.
+        static let readFrom = "No sample names an animal in the animal column, so LGE takes each sample's animal from the {column} column."
         static let twiceOther = "Every level of the factor a comparison tests enters the scripts' estimate of the noise, compared or not, "
             + "so each animal may give only one column to each level. Two columns of one animal make the noise look smaller than it is, "
             + "and the scripts would report false genes. Here {found}. Export a result that holds one column of each animal in that "
