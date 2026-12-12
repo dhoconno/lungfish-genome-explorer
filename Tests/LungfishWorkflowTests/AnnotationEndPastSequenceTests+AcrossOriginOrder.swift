@@ -79,4 +79,27 @@ extension AnnotationEndPastSequenceTests {
         XCTAssertEqual(try trackProtein("cdsA", in: bundle), Self.plusProtein, "translation track, plus CDS")
         XCTAssertEqual(try trackProtein("cdsB", in: bundle), Self.minusProtein, "translation track, minus CDS")
     }
+
+    /// A spliced CDS of two lines whose intron spans the origin (the merged path through `placed`). Before, its parts did
+    /// not meet at the origin, so it was cut at base 5,000 with a warning. Its bases are the plus mRNA's two exons without
+    /// the intron, and the minus CDS reads their reverse complement. The expected proteins were counted by a Python script
+    /// that uses no LGE code (the BIO review of lane GFF3ORIGIN, `recount2.py`), not taken from LGE.
+    static let splicedCDSProbe = """
+    ##gff-version 3
+    topo\tprobe\tCDS\t4801\t4900\t.\t+\t0\tID=cdsE;Name=cdsE
+    topo\tprobe\tCDS\t5101\t5200\t.\t+\t2\tID=cdsE;Name=cdsE
+    topo\tprobe\tCDS\t4801\t4900\t.\t-\t2\tID=cdsF;Name=cdsF
+    topo\tprobe\tCDS\t5101\t5200\t.\t-\t0\tID=cdsF;Name=cdsF
+
+    """
+
+    func testASplicedCDSWhoseIntronSpansTheOriginExtractsItsExonsAndTranslates() async throws {
+        let bundle = try await build("spliced.gff3", Self.splicedCDSProbe, circular: true)
+        let plus = try extract("cdsE", in: bundle), minus = try extract("cdsF", in: bundle)
+        XCTAssertEqual(plus.nucleotideSequence, Self.plusTranscript, "plus spliced CDS, bases")
+        XCTAssertEqual(plus.proteinSequence, "LNVQGRQHEQPLWMIRAD*TLIGGSRPTSPIYRMVKTMV*QPSSACPVNG*VRLAPGPGNYGISCA", "plus spliced CDS, protein")
+        XCTAssertEqual(minus.nucleotideSequence, Self.minusTranscript, "minus spliced CDS, bases")
+        XCTAssertEqual(minus.proteinSequence, "EAQLIP*LPGPGASLTQPLTGHADEGCHTIVLTIRYIGLVGRDPPISV*SARIIHRGCSC*RPCTL", "minus spliced CDS, protein")
+        XCTAssertEqual(try BundleManifest.load(from: bundle).warnings, [], "nothing was cut, so nothing warns")
+    }
 }
