@@ -739,6 +739,11 @@ extension AnnotationDatabase {
                                 }
                             }
                         }
+                        // A one-line row that is not a CDS takes the parts its location text names as blocks (`blocksNamed`).
+                        if blockCount == nil, acrossOrigin == nil, !cdsTypes.contains(feature.featureType),
+                           let named = blocksNamed(by: feature.attributes[GenBankReader.rawLocationQualifierKey], line: (chromStart, chromEnd)) {
+                            (blockCount, blockSizesStr, blockStartsStr) = (named.count, named.sizes, named.starts)
+                        }
                         // A line across the origin with no blocks from its children keeps its own two parts as blocks.
                         if blockCount == nil, let parts = acrossOrigin?.parts, parts.count > 1 {
                             let ascending = ascendingParts(parts)
