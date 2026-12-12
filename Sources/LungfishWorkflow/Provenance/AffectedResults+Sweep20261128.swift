@@ -264,6 +264,21 @@ extension AffectedResults {
                 + "time point, then export again with this version and run the new scripts.",
             fixCommit: "87f791ec3"
         ),
+        // Lane ANIMAL, ruling o182 BIO-UNDER-RATED section 9 (S1). From 224e7e981 (13317) a bulk export wrote the sheet's donor,
+        // subject or individual column into `samples.tsv`, and no build up to Stable 2026.11.27 (18228) read the animal from it
+        // when animal was blank, until 50596be36. Rows A and D and the uncompared-level row read the animal column only, so no
+        // export shows two of these sentences.
+        AffectedResultRow(
+            backlogID: "RNASEQ-BULK-ANIMAL-IN-OTHER-COLUMN", kinds: [.rnaSeqBulkExportAnimalInOtherColumn],
+            firstBuild: 13317, lastBuild: 18228,
+            sentence: "This export's sample sheet left animal blank and kept each animal under donor, subject or individual, "
+                + "where one animal gives two or more columns to a level of a factor the export tests, so the version that "
+                + "wrote these R scripts counted each column as an animal, their p values run too low and the gene lists they "
+                + "make can hold many false genes.",
+            whatToDo: "Export again with this version, which reads the animal from that column and says what to change, then "
+                + "run the new scripts.",
+            fixCommit: "50596be36"
+        ),
         // Lane AFF4, ruling BIO-C rows 1 to 3 (lanes R1 and R3). The record names the comparison from 224e7e981 (13317), and
         // no tag holds a fix. Row 3 holds four rare cases in one "If" sentence, as AFF3 held W8-1's four.
         AffectedResultRow(

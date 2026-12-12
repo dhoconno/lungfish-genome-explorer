@@ -52,6 +52,20 @@ extension AffectedResults {
         if !animalTwice, otherLevelTwice, value("minimumAnimals") != nil || !design.contains("animal") {
             kinds.insert(.rnaSeqExportAnimalTwiceOtherLevel)
         }
+        // Lane ANIMAL (RNASEQ-BULK-ANIMAL-IN-OTHER-COLUMN): a bulk sheet whose animal column names no animal, read from the
+        // first of donor, subject and individual that names one, as 50596be36 reads it. With neither animal nor that column in
+        // the design, one animal that gives two or more rows to a level of a contrasted factor, compared or not, shows the row.
+        let trimmed = { (name: String) in column(name).map { $0.trimmingCharacters(in: .whitespaces) } }
+        if value("minimumAnimals") == nil, !design.contains("animal"), !trimmed("animal").contains(where: { !$0.isEmpty }),
+           let other = RNASeqExportDesignCheck.bulkAnimalColumns.dropFirst().first(where: { trimmed($0).contains { !$0.isEmpty } }),
+           !design.contains(other) {
+            let animals = trimmed(other)
+            let repeated = Set(contrasts.map { $0[0] }).contains { factor in
+                var seen: Set<[String]> = []
+                return zip(column(factor), animals).contains { cell, animal in !animal.isEmpty && !seen.insert([cell, animal]).inserted }
+            }
+            if repeated { kinds.insert(.rnaSeqBulkExportAnimalInOtherColumn) }
+        }
         // edgeR's filter took the last design term as its group, so a tested factor with a smaller group lost genes (BIO-C row 2).
         func smallestGroup(_ term: String) -> Int? { Dictionary(grouping: column(term), by: { $0 }).values.map(\.count).min() }
         if let last = design.last, let floor = smallestGroup(last),

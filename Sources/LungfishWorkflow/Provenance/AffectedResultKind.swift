@@ -126,6 +126,9 @@ public enum AffectedResultKind: String, CaseIterable, Sendable {
     /// An `RNA-seq export` folder, which no row names, and its narrower kinds, read with its files (lanes AFF4 and AFF9).
     case rnaSeqExport, rnaSeqPseudobulkExportAnimalTwice, rnaSeqBulkExportAnimalTwice, rnaSeqExportComBatSeq
     case rnaSeqExportFilterOnLastTerm, rnaSeqExportNameEdges, rnaSeqExportAnimalTwiceOtherLevel
+    /// A narrower ``rnaSeqExport``: a bulk export whose sheet left animal blank and kept each animal under donor, subject or
+    /// individual, which no build before lane ANIMAL's fix read (RNASEQ-BULK-ANIMAL-IN-OTHER-COLUMN).
+    case rnaSeqBulkExportAnimalInOtherColumn
     /// A reference bundle `bundle create` made from a gzipped VCF whose track stores a count of 0 (VCF-GZ-BUNDLE-CREATE-ZERO-COUNT).
     case bundleCreateGzipVariantZeroCount
     /// A GenBank file `lungfish convert` wrote from a GenBank file whose circular record it may have written as linear
