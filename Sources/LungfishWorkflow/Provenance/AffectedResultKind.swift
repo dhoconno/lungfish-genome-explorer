@@ -162,6 +162,9 @@ public enum AffectedResultKind: String, CaseIterable, Sendable {
     /// chromosome otherwise, whose calls in the region the viewer shows and a released build did not copy
     /// (EXTRACT-VARIANT-ZERO-CALL-ALIAS).
     case sequenceExtractionVariantChromosomeAlias
+    /// A reference bundle that `lungfish extract contigs` made of a whole sequence of a loose FASTA file, under a name whose
+    /// first word is that sequence's, the record of Save as Bundle of a feature (EXTRACT-BUNDLE-FEATURE-NAMED-LIKE-SEQUENCE).
+    case contigsBundleNamedLikeASequence
     /// A Variants table exported under the ClinVar chip's match, which a released build ran on the whole value and so left
     /// out a value joining a pathogenic term to a Conflicting one (VARIANT-CLINVAR-JOINED-VALUE-LEFT-OUT), and before 17186
     /// ran as `LIKE '%athogenic%'` and so kept a pure Conflicting value (VARIANT-CLINVAR-CHIP-COUNTS-CONFLICTING).

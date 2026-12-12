@@ -55,7 +55,7 @@ final class AffectedResultsFeatureNamedLikeASequenceTests: XCTestCase {
                 + "Bundle was given a feature of a FASTA file whose name began with the name of that sequence."
         )
         XCTAssertEqual(
-            row.whatToDo, "If this bundle came from a feature, make it again with this version. If it came from a whole sequence, its bases are right."
+            row.whatToDo, "Make the bundle again from the feature with this version, unless it came from a whole sequence, whose bases are right."
         )
         for words in [row.sentence, row.whatToDo] {
             XCTAssertFalse(words.contains("\u{2014}") || words.contains(";"), words)

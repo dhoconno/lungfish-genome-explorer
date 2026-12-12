@@ -361,6 +361,8 @@ extension AffectedResults {
     /// kind of a dropped extraction record beside it.
     static func kindOfAnotherRoot(_ envelope: ProvenanceEnvelope) -> AffectedResultKind? {
         switch envelope.workflowName.trimmingCharacters(in: .whitespacesAndNewlines) {
+        case extractContigsRecordName:
+            return madeAWholeSequenceBundleUnderAFeaturesName(envelope) ? .contigsBundleNamedLikeASequence : nil
         case RecordName.buildDbTaxTriage:
             return legacyCleanupRun(in: envelope) != nil ? .taxTriageLegacyCleanup : nil
         case RecordName.fastqMerge:

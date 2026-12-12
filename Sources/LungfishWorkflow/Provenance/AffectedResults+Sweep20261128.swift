@@ -586,6 +586,7 @@ extension AffectedResults {
         .sequenceExtractionBundle, .annotationTrackImport, .geneiousReferenceImport, .annotationBEDTrackOneLine,
         .annotationBEDBundleBuild, .genBankDownloadGFF3Track, .referenceBundleMergeWithAnnotations,
         .variantSampleMetadataImport, .variantDeletionStaleCount, .bundleCreateGzipVariantZeroCount,
+        .contigsBundleNamedLikeASequence,
     ]
 
     /// Whether `envelope`, whose root or a step is `lungfish bundle create` or `NativeBundleBuilder.build`, names a `.vcf.gz`
