@@ -276,6 +276,60 @@ final class AmpliconDownsamplingServiceTests: XCTestCase {
                        parent.standardizedFileURL.path)
     }
 
+    /// `bundle` made inside `study.lungfish` holding copies of the set's FASTQ files, as an imported FASTQ bundle does.
+    private func projectBundle(_ name: String, set: String) throws -> (bundle: URL, reads: [URL]) {
+        let bundle = folder.appendingPathComponent("study.lungfish/\(name).lungfishfastq", isDirectory: true)
+        try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
+        let copies = ["R1.fastq", "R2.fastq"].map { bundle.appendingPathComponent($0) }
+        for copy in copies {
+            try FileManager.default.copyItem(at: AmpliconFixtures.url("\(set)/\(copy.lastPathComponent)"), to: copy)
+        }
+        return (bundle, copies)
+    }
+
+    /// B1 of reviews/L1b.md (b): `@/` resolves only from a child that sits in a project, so a child written outside one
+    /// keeps the `..` path to its parent, even when the parent sits in a project.
+    func testAChildOutsideAProjectKeepsTheDotPathToItsParent() async throws {
+        let set = "set1a_ill2x150"
+        let (parent, copies) = try projectBundle("parent", set: set)
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("elsewhere", isDirectory: true),
+                                                withIntermediateDirectories: true)
+        let result = try await run(.paired(r1: copies[0], r2: copies[1]), parent: parent, cap: 50,
+                                   binner: AmpliconTruthBinner(truth: try AmpliconFixtures.truth(set)),
+                                   output: "elsewhere/child.lungfishfastq")
+        let manifest = try XCTUnwrap(FASTQBundle.loadDerivedManifest(in: result.output))
+        XCTAssertTrue(manifest.parentBundleRelativePath.hasPrefix(".."), manifest.parentBundleRelativePath)
+        XCTAssertEqual(FASTQBundle.resolveBundle(relativePath: manifest.parentBundleRelativePath, from: result.output).path,
+                       parent.standardizedFileURL.path)
+    }
+
+    /// B1 of reviews/L1b.md (a): a derived parent in a project stores its root as `@/...`, so the child names that root,
+    /// not `<parent>/@/...`.
+    func testAChildOfADerivedParentInAProjectNamesTheRealRoot() async throws {
+        let set = "set1a_ill2x150"
+        let (root, _) = try projectBundle("root", set: set)
+        let (parent, copies) = try projectBundle("parent", set: set)
+        let earlier = FASTQDerivativeOperation(kind: .lengthFilter)
+        try FASTQBundle.saveDerivedManifest(
+            FASTQDerivedBundleManifest(
+                name: "parent", parentBundleRelativePath: "@/root.lungfishfastq", rootBundleRelativePath: "@/root.lungfishfastq",
+                rootFASTQFilename: "R1.fastq", payload: .fullPaired(r1Filename: "R1.fastq", r2Filename: "R2.fastq"),
+                lineage: [earlier], operation: earlier,
+                cachedStatistics: .countsOnlyFixture(readCount: 251, baseCount: 0), pairingMode: .pairedEnd, sequenceFormat: .fastq
+            ),
+            in: parent
+        )
+        let result = try await run(.paired(r1: copies[0], r2: copies[1]), parent: parent, cap: 50,
+                                   binner: AmpliconTruthBinner(truth: try AmpliconFixtures.truth(set)),
+                                   output: "study.lungfish/child.lungfishfastq")
+        let manifest = try XCTUnwrap(FASTQBundle.loadDerivedManifest(in: result.output))
+        XCTAssertEqual(manifest.parentBundleRelativePath, "@/parent.lungfishfastq")
+        XCTAssertEqual(FASTQBundle.resolveBundle(relativePath: manifest.rootBundleRelativePath, from: result.output).path,
+                       root.standardizedFileURL.path, manifest.rootBundleRelativePath)
+        XCTAssertEqual(manifest.rootFASTQFilename, "R1.fastq")
+        XCTAssertEqual(manifest.lineage.count, 2, "the child's lineage continues the parent's")
+    }
+
     /// R-BIO-1 item 4: the 1% whole share is off, so `unassigned` is capped as one amplicon at any share.
     func testUnassignedHasNoWholeShare() {
         XCTAssertEqual(AmpliconDownsamplingDefaults.unassignedWholeShare, 0)
