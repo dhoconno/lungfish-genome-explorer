@@ -12,7 +12,7 @@ import XCTest
 @testable import LungfishApp
 import LungfishCore
 @testable import LungfishIO
-import LungfishRNASeqUI
+@testable import LungfishRNASeqUI
 import LungfishTestSupport
 @testable import LungfishWorkflow
 
@@ -164,11 +164,23 @@ struct CellMapViewStateDriver: ViewStateDriver {
     /// Waits for the reads, the raster and the selection run in flight, as the controller's own tests do.
     func settle(in harness: ViewSwitchWindowHarness) async {
         guard let map = map(in: harness) else { return }
+        // A layout pass can replace work with a raster while the colour
+        // read is still running. A restored zoom then queues the selection.
+        // Observe those operations directly, independent of the pixels.
         while true {
+            let reading = map.readWork
+            await reading?.value
+            if let pending = RNASeqViewStateControls.surface(in: harness)?.cellMapRestore,
+               pending.window != nil {
+                let settled = await waitUntil(budget: .standard) {
+                    pending.window == nil || !pending.applies(to: map)
+                }
+                XCTAssertTrue(settled, "The pending cell map restore did not finish")
+            }
             let (work, selecting) = (map.work, map.selectionWork)
             await selecting?.value
             await work?.value
-            if map.work == work, map.selectionWork == selecting { return }
+            if map.readWork == reading, map.work == work, map.selectionWork == selecting { return }
         }
     }
 
