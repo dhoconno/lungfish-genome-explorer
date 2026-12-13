@@ -31,7 +31,7 @@ The map holds no file counts, no line counts and no line numbers, so a lane rege
 | LungfishTaxTriageUI | library | Sources/LungfishTaxTriageUI | 5 | LungfishCore, LungfishIO, LungfishKit, LungfishWorkflow |
 | LungfishTaxonomyUI | library | Sources/LungfishTaxonomyUI | 15 | LungfishCore, LungfishIO, LungfishKit, LungfishWorkflow |
 | LungfishTwelveSUI | library | Sources/LungfishTwelveSUI | 16 | LungfishCore, LungfishIO, LungfishKit, LungfishWorkflow, LungfishWorkflowTwelveS |
-| LungfishWorkflow | library | Sources/LungfishWorkflow | 1690 | LungfishCore, LungfishIO |
+| LungfishWorkflow | library | Sources/LungfishWorkflow | 1692 | LungfishCore, LungfishIO |
 | LungfishWorkflowTwelveS | library | Sources/LungfishWorkflowTwelveS | 38 | LungfishCore, LungfishIO, LungfishWorkflow |
 | LungfishKitTestSupport | library | Tests/Support/LungfishKitTestSupport | 18 | LungfishCore, LungfishKit, LungfishTestSupport, LungfishWorkflow |
 | LungfishTestObserverBootstrap | library | Tests/Support/LungfishTestObserverBootstrap | 0 | none |
@@ -2269,6 +2269,7 @@ None.
 - `AlignmentReadExtractionToolIdentityResolver` typealias, `Sources/LungfishWorkflow/Extraction/AlignmentReadExtractionStager.swift`
 - `AlignmentReadExtractionTransaction` class, `Sources/LungfishWorkflow/Extraction/AlignmentReadExtractionTransaction.swift`
 - `AlignmentSamtoolsRunning` protocol, `Sources/LungfishWorkflow/Alignment/AlignmentMarkdupPipeline.swift`
+- `AmpliconAccuracyMode` enum, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconDownsamplingDefaults.swift`
 - `AmpliconAlignerStep` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/PrimerBED/AmpliconPrimerBEDStage.swift`
 - `AmpliconAssignStage` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconDeNovoStages.swift`
 - `AmpliconBinningRoute` enum, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconDownsamplingService.swift`
@@ -2277,6 +2278,7 @@ None.
 - `AmpliconCentroidJoinStage` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconGroupingStages.swift`
 - `AmpliconCentroidMergeStage` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconDeNovoStages.swift`
 - `AmpliconDeNovoStages` enum, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconDeNovoStages.swift`
+- `AmpliconDeNovoValidation` enum, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconDownsamplingDefaults.swift`
 - `AmpliconDiscoverStage` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconDeNovoStages.swift`
 - `AmpliconDownsampleError` enum, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconDownsamplingDefaults.swift`
 - `AmpliconDownsampleEvent` enum, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconDownsamplingDefaults.swift`
