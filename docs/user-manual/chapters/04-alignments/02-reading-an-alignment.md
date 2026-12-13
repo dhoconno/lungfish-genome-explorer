@@ -15,6 +15,7 @@ entry_points:
   - "Right-click a selection in the alignment track > Extract Reads in Selected Region…"
   - "File > Export > Image (PNG)… or Image (PDF)…"
   - "CLI: lungfish-cli extract reads --by-region"
+  - "CLI: lungfish-cli bam coverage-regions --bundle <bundle> --alignment-track <id> --low 10 --output <folder>"
 shots:
   - id: bam-viewport-overview
     caption: "With Mapping Layout set to List above detail, the contig table shows Track, Mapped Reads, Mean Depth and Coverage Breadth above the HG002 chromosome 20 alignment while the Inspector shows Bundle, and the default layout places the table to the right of the alignment."
@@ -35,7 +36,7 @@ illustrations:
     brief: "Three stacked thumbnails of the same stretch of the HG002 chromosome 20 slice in the alignment viewport, each labeled with its bases per pixel. Top, above 2 bp/px, the coverage curve alone with the message asking you to zoom in where the reads would be. Middle, at 2 bp/px or closer but above 0.6 bp/px, the reads as strand-tinted bars, a Warm Grey fill for forward reads and a Warm Grey outline on Cream for reverse reads, with a Lungfish Creamsicle tick at each mismatch when the reference is available. Bottom, at 0.6 bp/px, the reads with their bases, matching bases as dots and one alternate base shown as a Deep Ink letter on Lungfish Creamsicle. A thin Lungfish Creamsicle bracket at the left of each thumbnail names the tier (coverage, bars, bases). White background, IBM Plex Mono for the bp/px labels."
 
 glossary_refs: [bam, coverage, coverage-breadth, depth, pileup, soft-clip, strand, strand-bias, supplementary-alignment, secondary-alignment, pcr-duplicate, mapq, allele-frequency, flagstat, extraction, contig, alignment-track, provenance-sidecar, read, mapper, reference-bundle, shotgun, homozygous, heterozygous, amplicon, phred-score, cigar, inspector, operations-panel, fragment, flag, read-group]
-features_refs: [viewport.alignment-pileup, bam.extract-reads, viewer.export-image]
+features_refs: [viewport.alignment-pileup, bam.extract-reads, viewer.export-image, mapping.coverage-regions]
 fixtures_refs: [hg002-chr20]
 brand_reviewed: true
 lead_approved: true
@@ -126,6 +127,21 @@ Start with depth across the chromosome 20 region, then zoom in to see individual
 In a project, the extraction saves automatically. Look for a `.lungfishfastq` bundle named `selected-region-` followed by a unique identifier. It lands in `alignment-read-extractions/` inside the mapping run's folder under `Analyses/`, or at the top of the project if the track has no run folder. Open the [Operations Panel](../01-foundations/06-the-lungfish-project.md#the-operations-panel) with **Operations > Show Operations Panel** (Cmd-Shift-P) to track progress. The **Extract Reads in Selected Region** row ends with "Alignment read extraction published". Right-click the row and choose **Reveal Output Files** to find the bundle in Finder. **Copy CLI Command** copies the row's own `lungfish-cli extract reads` command for your selected region. It has the same form as the block in [On the command line](#on-the-command-line).
 
 To take individual reads, click one or use Cmd-click or Shift-click to select several, then right-click. To check the sequence as drawn, choose **Copy as FASTA (aligned orientation)**. A [FASTA](../../GLOSSARY.md#fasta) record has a name line followed by the bases. The copy keeps soft clips and gives reverse-strand reads as reverse complements. The FASTA copy skips records with no stored sequence, often secondary records, and reports the number skipped in the status bar. To use the reads in another mapping, choose **Extract Reads... (original reads)** for the original orientation. A [FASTQ](../../GLOSSARY.md#fastq) record stores a read's sequence and base quality scores. LGE reads from the source FASTQ when available and otherwise uses the BAM. To find the alignment file, right-click the track and choose **Show BAM in Finder** or **Show Alignment File in Finder** for CRAM. Look in the submenu if the bundle holds several tracks.
+
+### Save coverage regions as tracks
+
+Open a mapping with an indexed alignment. In the Inspector, choose **Create Coverage Region Tracks…**. Select the mapping and enter a track name. Leave the reference blank for all references, or type a reference name and optionally enter both endpoints. Positions start at 1 and include both endpoints.
+
+Enter a **Depth below** or **Depth above** cutoff and the minimum consecutive length in bases. For example, with a cutoff of 10 under **Depth below**, a base at depth 10 falls outside the low regions. **Separate zero-depth regions** removes bases with zero depth from the low regions before the length filter runs. A gap with zero depth can therefore split one long low region into two short ones.
+
+Choose **Preview** to check the result, then **Save Tracks** to keep it. LGE uses uncapped depth from the selected alignment, independent of the read display limit. **Saved Coverage Tables…** opens **Intervals** and **Cumulative Breadth**. Breadth includes positions with zero depth in the denominator. **Recalculate as New Tracks…** reuses saved settings with the current alignment and leaves the older tracks in place.
+
+To save tables outside the bundle, substitute the bundle path and alignment track identifier below. Choose a new output folder. The results include `intervals.tsv`, `breadth.tsv` and `summary.json`.
+
+```sh
+lungfish-cli bam coverage-regions --bundle "$BUNDLE" --alignment-track "$TRACK_ID" \
+  --low 10 --separate-zero --output "Coverage review"
+```
 
 ### Export a figure of the HG002 pileup {#tune-the-viewport-and-export-a-figure}
 

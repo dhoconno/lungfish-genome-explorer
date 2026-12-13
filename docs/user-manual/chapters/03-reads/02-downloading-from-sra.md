@@ -14,6 +14,7 @@ entry_points:
   - "CLI: lungfish-cli fetch sra download <accession> --bundle --project <project>"
   - "CLI: lungfish-cli fetch sra info <accession>"
   - "CLI: lungfish-cli fetch ena reads <accession>"
+  - "CLI: lungfish-cli bundle export-report --archive-samples --project <project> --output <folder>"
 shots:
   - id: sra-runs-pane
     caption: "The Accession scope shows a hint with example run accessions."
@@ -23,7 +24,7 @@ shots:
     caption: "The `SRR36291587` bundle appears under `Imports/` and opens in the FASTQ viewport."
 illustrations: []
 glossary_refs: [sra, ena, fastq, accession, run-accession, library-strategy, library-layout, operations-panel, project, bundle, provenance, provenance-sidecar, checksum, paired-end, amplicon, primer-scheme, shotgun, insdc, required-setup-pack, inspector, read, mate, spot, ncbi, sidebar, viewport, phred-score, metadata, command-line-flag, terminal, interleaved-fastq]
-features_refs: [fetch.sra, fetch.ena]
+features_refs: [fetch.sra, fetch.ena, bundle.export-report]
 fixtures_refs: [sarscov2-srr36291587, kraken-protocol-cornea]
 brand_reviewed: true
 lead_approved: true
@@ -191,6 +192,33 @@ Select the bundle and, if needed, open the Inspector with **View > Show Inspecto
 **Ingestion** shows how LGE stored the reads, including **Pairing** and **Quality Binning** if binning was used. Binning stores fewer distinct quality scores to save space. A [Phred score](../../GLOSSARY.md#phred-score) expresses the estimated chance that a base call is wrong. The **Provenance** tab holds the record of the download and import steps.
 
 For this run, **Read Count** in **ENA Metadata** gives 85,199 spots. Each spot has two mates. The imported count in **FASTQ Dataset** counts each mate separately, for 170,398 reads. **Base Count** covers both mates across the run. The total of 42,769,898 bases appears in the Inspector as 42.8 Mb, or 42.8 million bases.
+
+### Review saved archive records
+
+Select a run in the SRA results and choose **Archive Details…** to look up its public records. A project download saves available records with the FASTQ bundle. Later, select the bundle and open **Archive metadata** in the Inspector. Reading the saved records works offline, even after moving the bundle.
+
+Use the provider, accession and field name together. **Design**, **Library protocol** and **Sample attribute (Design)** can describe different things. A warning about different values compares entries for the same field. Treat each statement as unverified.
+
+- **Partial** means some requested records were unavailable. A local metadata write failure also produces a warning. The reads can still be present.
+- **Earlier lookup from** identifies an older snapshot. The date tells you when LGE retrieved it. The latest lookup may have returned less information.
+- **No submitted description** means LGE read that snapshot and found no matching text. If LGE could not read a file, check the file name and any newer-format warning before drawing conclusions.
+
+Choose **Refresh Archive Metadata** to request another snapshot for the stored run. This requires a connection. It leaves the reads, older snapshots and saved reviews in place. A bundle without a stored run identifier cannot be refreshed this way.
+
+Expand **Human review**, check the reviewer name, enter a note or proposed correction and choose **Save Review**. Notes are tied to the selected snapshot and stored separately from the submitted text. You can switch samples and return to an unfinished draft during the same session. Save before quitting. If a save fails, check that the project volume is writable and retry. A review leaves analysis settings unchanged.
+
+### Compare samples across a project
+
+Choose **Review Project Samples…** and then **Compare Archived Samples…**. You can also open Compare from **Review Submitted Descriptions…** when a project is open. The count covers FASTQ bundles across the project, including nested folders. A bundle can have several rows for sources and reviews. Use the relative bundle path to tell identical filenames apart.
+
+**No archive records** marks a bundle with no saved snapshot. **Unreadable** marks a file or bundle that could not be read. Check **Review status** and **Reviewed snapshot** before using an older description or review. Filter or select rows before export. Check the visible reviewer names, notes and corrections before sharing the file.
+
+For an offline TSV comparison, choose a new output folder. Use the project folder to include all its samples. To limit the comparison to the Imports folder, replace `--project "Study.lungfish"` with `--input "Study.lungfish/Imports"`.
+
+```sh
+lungfish-cli bundle export-report --archive-samples --project "Study.lungfish" \
+  --file-type tsv --output "Study archive review"
+```
 
 ## Which path served your download
 

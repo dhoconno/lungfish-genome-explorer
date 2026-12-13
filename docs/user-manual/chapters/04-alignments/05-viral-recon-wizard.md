@@ -11,6 +11,7 @@ parameters_refs: [workflow.viral-recon]
 entry_points:
   - "Tools > Variant Calling > Viral Recon (SARS-CoV-2)…"
   - "CLI: lungfish-cli workflow run nf-core/viralrecon"
+  - "CLI: lungfish-cli bundle export-report --input <table> --preset ryan-variant --output <folder>"
 shots:
   - id: viral-recon-menu-item
     caption: "The open Tools > Variant Calling submenu, with Viral Recon (SARS-CoV-2)… as its second item below Call Variants…"
@@ -25,7 +26,7 @@ illustrations:
     brief: "A left-to-right pipeline flow on a white background. Boxes in order, joined by Deep Ink arrows, read 'FASTQ reads', 'Bowtie2 maps', 'iVar trims primers', 'iVar calls variants (AF 0.25 or more)', 'bcftools writes the consensus (AF 0.75 or more, depth under 10 masked as N)', then two boxes side by side, 'Pangolin lineage' and 'Nextclade clade'. Under each output a small Lungfish Creamsicle tag names where it appears in LGE, 'Viral Recon Alignment track', '<sample> Variants track and the Variants tab', 'Consensus section of the Inspector', 'Lineage section of the Inspector'. IBM Plex Mono for the tool names."
 
 glossary_refs: [adapter, alignment-track, allele-frequency, amplicon, amplicon-dropout, annotation, bam, checksum, consensus-fasta, container, coverage-breadth, depth, docker, fastp, genbank, gff, inspector, interleaved-fastq, ivar, lineage, materialization, mosdepth, multiqc, nextflow, nextstrain-clade, nf-core, operations-panel, paired-end, pango-lineage, pipeline, primer-scheme, provenance, read-bundle, reference-bundle, required-setup-pack, run-bundle, sample-sheet, shotgun, table-drawer, titer, vcf, virtual-bundle]
-features_refs: [align.viral-recon]
+features_refs: [align.viral-recon, bundle.export-report]
 fixtures_refs: [sarscov2-srr36291587]
 brand_reviewed: false
 lead_approved: false
@@ -168,6 +169,37 @@ The right-hand [Inspector](../../GLOSSARY.md#inspector) lists the saved outputs 
 Open Run Quality Summary first and Coverage Depth by Amplicon second, since the checks below follow that order. The result folder keeps its own copies of the consensus, lineage, and report files in `consensus/`, `lineage/`, and `reports/`, so the Inspector still works after the raw output is cleaned up. To copy the consensus out, right-click the `viralrecon-<timestamp>` row in the sidebar, choose **Show in Finder**, and open `consensus/`, where the file is named `<sample>.consensus.fa` for an Illumina run and `<sample>.consensus.fasta` for a Nanopore run. The pipeline's raw output tree stays untouched beside the result folder in `Analyses/viralrecon-results-<code>/`.
 
 The consensus in the Consensus section is a variants-applied consensus, the reference with the sample's confident changes written in. The pipeline writes a change into it only when at least three quarters of the reads carry it, and it masks as `N` every position with fewer than 10 reads, which is how dropout shows up in the sequence. [Pileup consensus versus variants-applied consensus](../05-variants/05-consensus-and-lineage.md#pileup-consensus-versus-variants-applied-consensus) sets this kind beside the pileup consensus LGE's Consensus tab builds.
+
+### Export a variant table with reported indels
+
+In the results Inspector, choose **Original iVar Table** to open the saved rows. If you are browsing a TSV or CSV as a standalone file, choose **Explore Table…** in the file preview. In the layout menu, choose `Ryan — Variant workbook`. If LGE lists missing columns, check that you opened the original table with its case-sensitive source headers. The layout matches columns by name, so their order in the source can vary.
+
+1. Search or use **Filter…** to limit the rows. Click a column heading to sort.
+2. Choose **XLSX**. Use **Export Shown…** for all rows in the current view. To export a subset, select rows and use **Export Selected…**.
+3. Choose a new report folder. Open the workbook and check both worksheets.
+
+**Report** keeps the 20-column layout. Column E (`freq`) uses General. Column S (`pval`) uses scientific notation (`0.00E+00`) so a small value stays visible. The display format leaves the stored numeric value intact.
+
+**Indels** lists exported rows whose original `ALT` starts with a plus or minus sign followed by an allele, such as `+AT` or `-AT`. It keeps the export order and repeated entries. A lone dash does not qualify. If no exported rows match, the sheet contains just the headings.
+
+| Indels column | How to read it |
+| --- | --- |
+| Source row | Count from 1 at the first data row in the original table, excluding its header. Sorting and filtering leave this number unchanged. |
+| Gene and Allele | Values from `GFF_FEATURE` and `ALT` |
+| Reported ref AA, Reported AA position and Reported alt AA | Values from `REF_AA`, `POS_AA` and `ALT_AA` on that same source row |
+
+For example, if the third data row becomes the first visible row after filtering, **Source row** still reads **3**. A blank amino acid cell means that value was empty in the source. It gives no evidence about the effect of the indel. LGE copies the reported annotations without predicting changes or filling gaps.
+
+The report folder also contains `presentation.json`, which records the layout, column formats and source row numbers. Keep it and the provenance record with the workbook. To export the complete table from Terminal, use a new destination folder.
+
+```sh
+lungfish-cli bundle export-report --input "variants.tsv" --preset ryan-variant \
+  --file-type xlsx --output "Variant review"
+```
+
+TSV, CSV and **Copy Selected** carry one table and preserve cell text, including leading signs and negative numbers. Spreadsheet apps may interpret these values as formulas. Import untrusted delimited data as text. Use XLSX for the separate **Indels** worksheet.
+
+To save several files together, choose **Report Collection…** in the file preview, choose **Add Files…**, then set each output name, format and layout. **Save Selection** keeps a template for another sample. **Export Collection…** writes the files. Use **Open Saved Collection…** to reopen the exported group.
 
 ## Reading the lineage calls
 
