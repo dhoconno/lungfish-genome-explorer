@@ -158,6 +158,14 @@ final class FastqAmpliconDownsamplePrimerBEDONTTests: XCTestCase {
         XCTAssertEqual(try AmpliconONTBEDFixture.tolerances(in: folder.appendingPathComponent("record-child.lungfishfastq/.lungfish-provenance.json")),
                        ["25"], "an ONT run used 25, and the record says nothing else")
     }
+
+    /// F3 review should-fix 1: the end tolerance is per platform, 10 for Illumina (sets 1a and 5a) and 25 for ONT
+    /// (SCR reports/F3-ont-bed.md).
+    func testTheEndToleranceIsTenForIlluminaAndTwentyFiveForONT() {
+        XCTAssertEqual(AmpliconDownsamplingDefaults.primerEndTolerance(for: .illumina), 10)
+        XCTAssertEqual(AmpliconDownsamplingDefaults.primerEndTolerance(for: .ont), 25)
+        XCTAssertEqual(AmpliconDownsamplingDefaults.primerEndTolerance, 10, "the Illumina constant keeps its name and value (R-BIO-4 item 2)")
+    }
 }
 
 /// The same fixture through the managed minimap2 (2.31) and the leaf, `--platform ont`, the app's ARTIC V4.1 BED and
