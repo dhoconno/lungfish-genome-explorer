@@ -215,9 +215,9 @@ enum AmpliconPoolRescue {
         /// Why each candidate that stays pooled does: `chimera of X and Y`, `span of X and Y` (groups, or candidate
         /// labels) or `still changing`, from the last round.
         var pooledWhy: [String: String] = [:]
-        /// Accepted candidates that the last round would have pooled as spans if real groups holding fewer units than
-        /// the span partner bound were partners, each with those smaller groups.
-        var keptPastSmallPartners: [PieceKeep] = []
+        /// For each round, every accepted candidate that the round would have pooled as a span if real groups holding
+        /// fewer units than the span partner bound were partners, with those smaller groups (R-BIO-8 item 2).
+        var keptThroughSmallPartners: [[PieceKeep]] = []
     }
 
     /// An accepted candidate and the real groups it was kept through: its pieces, or the groups too small to be span
@@ -228,7 +228,8 @@ enum AmpliconPoolRescue {
     }
 
     /// The `poolRescueKeptThroughPieces` note (R-BIO-7 item 1 (d)): each round, every candidate kept through pieces with
-    /// its units and each piece group with its units.
+    /// its units and each piece group with its units. The `poolRescueKeptThroughSmallPartners` note (R-BIO-8 item 2)
+    /// has the same form, with the groups under the span partner bound in place of the pieces.
     static func keptThroughPiecesNote(_ rounds: [[PieceKeep]], candidateUnits: [String: Int],
                                       groupUnits: [String: Int]) -> String {
         rounds.enumerated().map { offset, kept in
@@ -237,17 +238,6 @@ enum AmpliconPoolRescue {
                     + keep.pieces.map { "\($0) (\(groupUnits[$0] ?? 0) units)" }.joined(separator: ", ")
             }.joined(separator: ", ")
             return "round \(offset + 1): \(words)"
-        }.joined(separator: "; ")
-    }
-
-    /// The `poolRescueKeptPastSmallPartners` note: every candidate the last round kept only because the real groups
-    /// that would make it a span hold fewer units than the span partner bound, with its units and each such group with
-    /// its units, or `none`.
-    static func keptPastSmallPartnersNote(_ kept: [PieceKeep], candidateUnits: [String: Int],
-                                          groupUnits: [String: Int]) -> String {
-        kept.isEmpty ? "none" : kept.map { keep in
-            "\(keep.candidate) (\(candidateUnits[keep.candidate] ?? 0) units) past "
-                + keep.pieces.map { "\($0) (\(groupUnits[$0] ?? 0) units)" }.joined(separator: ", ")
         }.joined(separator: "; ")
     }
 
@@ -266,7 +256,7 @@ enum AmpliconPoolRescue {
         for label in real { if let group = realGroup[label] { members[group, default: []].append(label) } }
         var accepted = Set(candidates), pooled = Set<String>()
         var rounds: [Round] = []
-        var keptByRound: [[PieceKeep]] = []
+        var keptByRound: [[PieceKeep]] = [], smallByRound: [[PieceKeep]] = []
         for _ in 0..<max(1, rescue.maxRounds) {
             let staying = Set(real.filter { !pooled.contains(realGroup[$0] ?? "") })
             let found = AmpliconCentroidJoin.chimeras(order: order, info: info, settings: product,
@@ -276,7 +266,7 @@ enum AmpliconPoolRescue {
             let nextPooled = Set(members.filter { $0.value.allSatisfy(anchored.contains) }.keys)
             let live = real.filter { !chimeric.contains($0) && !nextPooled.contains(realGroup[$0] ?? "") }
             var nextAccepted = Set<String>(), spans = 0
-            var kept: [PieceKeep] = [], past: [PieceKeep] = []
+            var kept: [PieceKeep] = [], small: [PieceKeep] = []
             var why: [String: String] = [:]
             for candidate in candidates {
                 if let pair = found[candidate] {
@@ -294,31 +284,30 @@ enum AmpliconPoolRescue {
                 } else {
                     nextAccepted.insert(candidate)
                     if verdict.spanThroughPieces { kept.append(PieceKeep(candidate: candidate, pieces: verdict.pieces)) }
-                    if !verdict.small.isEmpty { past.append(PieceKeep(candidate: candidate, pieces: verdict.small)) }
+                    if !verdict.small.isEmpty { small.append(PieceKeep(candidate: candidate, pieces: verdict.small)) }
                 }
             }
             keptByRound.append(kept)
+            smallByRound.append(small)
             rounds.append(Round(accepted: nextAccepted.count, spans: spans,
                                 chimeras: chimeric.intersection(candidates).count, realGroupsPooled: nextPooled.count))
             if nextAccepted == accepted && nextPooled == pooled {
                 return Outcome(accepted: accepted, pooledGroups: pooled, rounds: rounds, settled: true, changing: 0,
                                keptFromPieces: kept.count, keptThroughPieces: keptByRound, pooledWhy: why,
-                               keptPastSmallPartners: past)
+                               keptThroughSmallPartners: smallByRound)
             }
             if rounds.count == max(1, rescue.maxRounds) {
                 let changing = nextAccepted.symmetricDifference(accepted).count + nextPooled.symmetricDifference(pooled).count
                 for candidate in nextAccepted.subtracting(accepted) { why[candidate] = "still changing" }
-                let stays = nextAccepted.intersection(accepted)
-                return Outcome(accepted: stays, pooledGroups: nextPooled.intersection(pooled),
+                return Outcome(accepted: nextAccepted.intersection(accepted), pooledGroups: nextPooled.intersection(pooled),
                                rounds: rounds, settled: false, changing: changing, keptFromPieces: kept.count,
-                               keptThroughPieces: keptByRound, pooledWhy: why,
-                               keptPastSmallPartners: past.filter { stays.contains($0.candidate) })
+                               keptThroughPieces: keptByRound, pooledWhy: why, keptThroughSmallPartners: smallByRound)
             }
             accepted = nextAccepted
             pooled = nextPooled
         }
         return Outcome(accepted: [], pooledGroups: [], rounds: rounds, settled: false, changing: 0, keptFromPieces: 0,
-                       keptThroughPieces: keptByRound)
+                       keptThroughPieces: keptByRound, keptThroughSmallPartners: smallByRound)
     }
 
     /// The most units a piece's group may hold for a candidate of `units` units, never past `Int.max`.
@@ -533,8 +522,8 @@ public struct AmpliconPoolRescueStage: AmpliconBinningStage {
         for (offset, round) in outcome.rounds.enumerated() { state.notes["poolRescueRound\(offset + 1)"] = round.line }
         state.notes["poolRescueKeptThroughPieces"] = AmpliconPoolRescue.keptThroughPiecesNote(
             outcome.keptThroughPieces, candidateUnits: candidateUnits, groupUnits: groupUnits)
-        state.notes["poolRescueKeptPastSmallPartners"] = AmpliconPoolRescue.keptPastSmallPartnersNote(
-            outcome.keptPastSmallPartners, candidateUnits: candidateUnits, groupUnits: groupUnits)
+        state.notes["poolRescueKeptThroughSmallPartners"] = AmpliconPoolRescue.keptThroughPiecesNote(
+            outcome.keptThroughSmallPartners, candidateUnits: candidateUnits, groupUnits: groupUnits)
         // Why each candidate stays pooled, the largest first, at most `poolRescuePooledNoteLimit` of them.
         var why = outcome.pooledWhy
         for (label, hit) in insideHits {

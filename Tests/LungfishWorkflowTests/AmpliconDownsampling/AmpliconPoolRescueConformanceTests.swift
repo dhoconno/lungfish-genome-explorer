@@ -213,6 +213,10 @@ final class AmpliconPoolRescueConformanceTests: XCTestCase {
         XCTAssertTrue(pooled.contains("(40 units, 300 bases, first unit 5700): inside B of group B at 1-300 of 300"), pooled)
         XCTAssertEqual(state.notes["poolRescueNotCandidates"], "0 sequences with 0 units off the ends after the last pass, "
                        + "0 clusters under 2 units with 0 units")
+        // F8 and R-BIO-8 items 1 and 2: the span partner bound is in the settings line and its note is written.
+        XCTAssertEqual(state.notes["poolRescueSettings"].map { $0.hasSuffix(" spanPartnerMinUnitRatio=1.0") }, true,
+                       state.notes["poolRescueSettings"] ?? "no settings line")
+        XCTAssertEqual(state.notes["poolRescueKeptThroughSmallPartners"], "round 1: none")
 
         let (onePassFixture, onePass) = try await runPoolRescue(clusterPasses: 1, in: "passes-one")
         XCTAssertEqual(groups(of: "A", onePassFixture, onePass), [-1], "with one pass A stays off the start partial's ends")
