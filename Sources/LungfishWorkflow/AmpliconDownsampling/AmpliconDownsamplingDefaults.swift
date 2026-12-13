@@ -58,10 +58,12 @@ public enum AmpliconDownsamplingDefaults {
     public static let groupStretchPenaltyIllumina = 9.0
     /// Stretch penalty of ONT, about 80% identity (`PEN`, not validated, R-BIO-2).
     public static let groupStretchPenaltyONT = 4.0
-    /// A terminal gap of at most this many columns still counts as a shared end, Illumina (`ENDTOL`).
-    public static let groupEndToleranceIllumina = 10
-    /// The same for ONT (`ENDTOL`, not validated, R-BIO-2).
-    public static let groupEndToleranceONT = 30
+    /// A terminal gap of at most this many columns still counts as a shared end, Illumina (`ENDTOL`). 40 holds the
+    /// longest common primers (V4.1 39 bp, V5.3.2 34 bp) when SRA reads are primer-trimmed and stays under the closest
+    /// distinct amplicon ends, 59 bp (R-BIO-4 item 1, was 10).
+    public static let groupEndToleranceIllumina = 40
+    /// The same for ONT, never under Illumina (`ENDTOL`, not validated, R-BIO-2, R-BIO-4 item 2, was 30).
+    public static let groupEndToleranceONT = 40
     /// A run of at least this many N splits a joined pair into its two halves (`--min-spacer`).
     public static let segmentMinSpacer = 5
     /// Read passes: one half of a joined unit covered this far from its product end relates it (`HALF`).

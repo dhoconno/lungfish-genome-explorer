@@ -184,8 +184,9 @@ final class AmpliconBinningConformanceTests: XCTestCase {
 
     /// R-BIO-4 item 1, the tiny analog of set 5a: set1a (2 x 150, about 400 bp products) with three pairs in ten primer
     /// trimmed, R1 losing its first 33 bases and R2 its first 22, as SRA reads with V5.3.2's primers removed. The
-    /// trimmed and untrimmed copies of an amplicon must make one group, so completeness holds at 0.95. At the old
-    /// Illumina end tolerance of 10 the copies stayed apart (D1 section 1).
+    /// trimmed and untrimmed copies of an amplicon must make one group, so completeness holds at 0.95. This set passes
+    /// at the old tolerance of 10 as well, because each trimmed copy reaches its untrimmed centroid at assignment, so it
+    /// guards the route end to end, and AmpliconProductEndRulesTests holds the join rule that set 5a needed (D1 section 1).
     func testPrimerTrimmedCopiesJoinTheirAmplicon() async throws {
         let set = "set1a_ill2x150"
         let base = AmpliconFixtures.url(set)
