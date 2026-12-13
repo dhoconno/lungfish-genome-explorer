@@ -182,6 +182,63 @@ final class AmpliconBinningConformanceTests: XCTestCase {
         try assertConforms(set, outcome, file: #filePath, line: #line)
     }
 
+    /// SEED-MIXED-BIN (S2, SCR reports/F4-memory-parity.md, Continuation): SRR42166022 holds a template switch whose
+    /// pair reads forward from amplicon 21's start and back from amplicon 11's end, 81 times as common as amplicon 11's
+    /// own 44 products. The pair does not merge, so its centroid is joined, and it is heavier than 11's centroid, so the
+    /// centroid merge judged it first. In one orientation 11's product joined it through the R1-half fallback (seed 1);
+    /// in the other 21's centroid did, through the empty-root recheck (seed 42). Here set1b holds 60 such pairs between
+    /// amplicon 1 (120 pairs) and amplicon 4 (20 pairs, under the cap of 50), read in `orientation`. Amplicon 4 must keep
+    /// every unit, the switched pairs go to the capped `unassigned` group and no group holds two amplicons.
+    private func checkTemplateSwitch(forwardFromDeep: Bool) async throws {
+        let set = "set1b_ill2x250"
+        let base = AmpliconFixtures.url(set)
+        var products: [String: String] = [:]
+        try AmpliconSequenceFile.forEach(base.appendingPathComponent("amplicons.fasta")) { label, sequence in
+            products[String(label.split(separator: " ").first ?? "")] = String(decoding: sequence, as: UTF8.self)
+        }
+        let deep = try XCTUnwrap(products["A41_001"]), shallow = try XCTUnwrap(products["A41_004"])
+        let rc = { (text: String) in String(decoding: AmpliconMergePairsStage.reverseComplement(Array(text.utf8)), as: UTF8.self) }
+        // Forward from the deep start and back from the shallow end, or the same molecule read from its other end.
+        let deepStart = String(deep.prefix(250)), shallowEndBack = rc(String(shallow.suffix(250)))
+        let (r1, r2) = forwardFromDeep ? (deepStart, shallowEndBack) : (shallowEndBack, deepStart)
+        let quality = String(repeating: "I", count: 250)
+        var switchIDs: [String] = []
+        var extra1 = "", extra2 = ""
+        for index in 0..<60 {
+            let id = "A2SIM:1:HSIMF1B:1:1101:9100:\(index)"
+            switchIDs.append(id)
+            extra1 += "@\(id) 1:N:0:ATCACG\n\(r1)\n+\n\(quality)\n"
+            extra2 += "@\(id) 2:N:0:ATCACG\n\(r2)\n+\n\(quality)\n"
+        }
+        let switchSet = folder.appendingPathComponent(forwardFromDeep ? "switch-forward" : "switch-back", isDirectory: true)
+        try FileManager.default.createDirectory(at: switchSet, withIntermediateDirectories: true)
+        for (name, extra) in [("R1.fastq", extra1), ("R2.fastq", extra2)] {
+            let text = try String(contentsOf: base.appendingPathComponent(name), encoding: .utf8)
+            try Data((text + extra).utf8).write(to: switchSet.appendingPathComponent(name))
+        }
+        let outcome = try await run(set, output: switchSet.lastPathComponent + ".lungfishfastq", readsFolder: switchSet)
+        let truth = try AmpliconFixtures.truth(set)
+        let shallowIDs = truth.filter { $0.value == "A41_004" }.map(\.key)
+        let kept = try keptIDs(outcome)
+        XCTAssertEqual(shallowIDs.count, 20)
+        XCTAssertEqual(shallowIDs.filter { kept.contains($0) }.count, 20, "LOW_COVERAGE A41_004 keeps every unit")
+        let deepGroups = Set(truth.filter { $0.value == "A41_001" }.compactMap { outcome.assignments[$0.key] })
+        let shallowGroups = Set(shallowIDs.compactMap { outcome.assignments[$0] })
+        XCTAssertTrue(deepGroups.isDisjoint(with: shallowGroups.subtracting(["unassigned"])), "SHARED A41_001 and A41_004")
+        for id in switchIDs {
+            XCTAssertEqual(outcome.assignments[id] ?? "unassigned", "unassigned", "SWITCH \(id)")
+        }
+        try assertConforms(set, outcome, file: #filePath, line: #line)
+    }
+
+    func testTemplateSwitchReadForwardFromTheDeepAmpliconPoolsIntoUnassigned() async throws {
+        try await checkTemplateSwitch(forwardFromDeep: true)
+    }
+
+    func testTemplateSwitchReadBackFromTheShallowAmpliconPoolsIntoUnassigned() async throws {
+        try await checkTemplateSwitch(forwardFromDeep: false)
+    }
+
     /// R-BIO-4 item 1, the tiny analog of set 5a: set1a (2 x 150, about 400 bp products) with three pairs in ten primer
     /// trimmed, R1 losing its first 33 bases and R2 its first 22, as SRA reads with V5.3.2's primers removed. The
     /// trimmed and untrimmed copies of an amplicon must make one group, so completeness holds at 0.95. This set passes
