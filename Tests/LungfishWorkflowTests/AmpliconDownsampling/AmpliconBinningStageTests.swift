@@ -128,6 +128,18 @@ final class AmpliconBinningStageTests: XCTestCase {
         XCTAssertEqual(hit?.targetCover ?? 0, 0.975, accuracy: 1e-9)
     }
 
+    /// F4-6 follow-up (SRR42166022 1 M subset, seed 7): 14 of amplicon 22's units, its first 212 to 219 bases, hit C74
+    /// (220 bases, 22's group) and C124 (486 bases, a span of 45's end and 22's start that holds C74's sequence) at equal
+    /// `ids`. A pooled span is no group, so the groups left decide the tie and the units stay with 22. When the pooled
+    /// candidate sent them to `unassigned`, 22 kept 600 of its 613 full units.
+    func testATieWithAPooledSpanGoesToTheOneGroupLeft() {
+        XCTAssertEqual(AmpliconTiedUnitStage.resolve([0, 1], foldedInto: [:], pooled: [1]), 0)
+        XCTAssertEqual(AmpliconTiedUnitStage.resolve([1, 0], foldedInto: [:], pooled: [1]), 0, "whatever the hit order")
+        XCTAssertEqual(AmpliconTiedUnitStage.resolve([0, 1, 2], foldedInto: [:], pooled: [2]), -1, "two groups left apart")
+        XCTAssertEqual(AmpliconTiedUnitStage.resolve([0, 1, 2], foldedInto: [1: 0], pooled: [2]), 0, "two candidates joined")
+        XCTAssertEqual(AmpliconTiedUnitStage.resolve([1, 2], foldedInto: [:], pooled: [1, 2]), -1, "every candidate pooled")
+    }
+
     /// R-BIO-4 item 5 (Q2): a unit inside two neighbors, equal best `ids` on both, ties; a higher `ids` wins whatever the
     /// hit order. The tie goes to `unassigned` unless the grouping joins the two centroids, or a span takes one.
     func testEqualBestIdsTieAndTheGroupingDecidesTheTie() throws {
