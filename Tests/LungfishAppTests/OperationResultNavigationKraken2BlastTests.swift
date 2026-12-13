@@ -231,6 +231,7 @@ final class OperationResultNavigationKraken2BlastTests: XCTestCase {
         let view = try await showResult(batch)
         view.samplePickerState.selectedSamples = ["SAMPLE-A"]
         view.applyBatchSampleFilter()
+        XCTAssertEqual(view.currentBatchSampleId, "SAMPLE-A")
         let record = try saveSearch(
             in: batch.appendingPathComponent("SAMPLE-B", isDirectory: true), rid: "UNTICKED", taxId: 9606, age: 0,
             sample: "SAMPLE-B"
@@ -239,6 +240,9 @@ final class OperationResultNavigationKraken2BlastTests: XCTestCase {
 
         let selected = await OperationResultNavigation.selectResult(of: item, in: controller.sidebarController)
         XCTAssertTrue(selected, "Results still selects the result that holds the search")
+        let visible = try XCTUnwrap(controller.viewerController.taxonomyViewController)
+        XCTAssertTrue(visible === view, "Results must keep the already displayed batch when its sample is unticked")
+        XCTAssertEqual(visible.samplePickerState.selectedSamples, ["SAMPLE-A"])
         XCTAssertEqual(warnings(onRow: item.id), [
             "Results could not pick taxon 9606: sample SAMPLE-B is not ticked in the Kraken 2 view. "
                 + "Tick sample SAMPLE-B in the Kraken 2 view, then choose Results again.",

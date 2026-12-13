@@ -86,11 +86,13 @@ enum OperationResultNavigation {
     /// A test calls this with a real sidebar, since `navigate(to:)` reaches its window only through `AppDelegate.shared`.
     static func selectResult(of item: OperationCenter.Item, in sidebar: SidebarViewController) async -> Bool {
         guard let resultURL = resultURL(for: item) else { return false }
-        await sidebar.reloadFromFilesystemAsync(notifyUnchangedSelectionRefresh: true)?.value
+        // Rescanning should not reopen the current batch with every sample
+        // ticked. The saved-search handoff below opens its target if needed.
+        let isBlastSearch = isBlastResultFolder(resultURL, fileManager: .default)
+        await sidebar.reloadFromFilesystemAsync(notifyUnchangedSelectionRefresh: !isBlastSearch)?.value
         // The search's record is read here, off the main actor (SWIFT 2), so the pick and the handoff below run in one
         // main-actor turn and the sidebar's selection pause cannot show the result between them.
         var search: SavedBlastSearch?
-        let isBlastSearch = isBlastResultFolder(resultURL, fileManager: .default)
         if isBlastSearch {
             search = await savedBlastSearchOffMain(in: resultURL)
         }
@@ -128,6 +130,14 @@ enum OperationResultNavigation {
               let picked = sidebar.selectedItems().first?.url,
               ClassifierDatabaseRouter.route(for: picked)?.analysisID == .kraken2 else { return true }
         guard let search else { return false }
+        // An excluded sample in the visible batch is a user choice. Refreshing
+        // that view again can erase the choice before the warning is composed.
+        if let view = split.viewerController.taxonomyViewController,
+           view.batchURL?.standardizedFileURL.path == picked.standardizedFileURL.path,
+           let sample = search.sample, view.sampleEntries.contains(where: { $0.id == sample }),
+           let picker = view.samplePickerState, !picker.selectedSamples.contains(sample) {
+            return false
+        }
         if split.viewerController.taxonomyViewController?.showSavedBlastSearch(
             search.result, taxId: search.taxId, sample: search.sample, in: folder
         ) == true { return true }

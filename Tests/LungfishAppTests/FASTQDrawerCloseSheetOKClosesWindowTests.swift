@@ -176,7 +176,16 @@ final class FASTQDrawerCloseSheetOKClosesWindowTests: XCTestCase {
 
         scene.window.performClose(nil)
         let sheet = try XCTUnwrap(timeline.closeSheets.first, "the close dropped the edit with no sheet")
-        sheet.buttons[0].performClick(nil)
+        XCTAssertTrue(OperationCenter.shared.activeItems.contains { $0.id == operationID })
+        XCTAssertTrue(scene.window.attachedSheet === sheet.window)
+        XCTAssertTrue(sheet.buttons[0].isEnabled)
+        // Let the real button action return before timing the handoff. Present
+        // the fixture without implicit AppKit animations, as for its host.
+        await NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0
+            context.allowsImplicitAnimation = false
+            sheet.buttons[0].performClick(nil)
+        }
         let held = await waitUntil(budget: WaitBudget.standard) {
             timeline.hookEnded && scene.window.attachedSheet != nil && scene.window.attachedSheet !== sheet.window
         }
@@ -350,6 +359,8 @@ final class FASTQDrawerCloseSheetOKClosesWindowTests: XCTestCase {
         ViewerViewController.presentUnkeptFASTQDrawerEditBeforeClose = { alert, sheetWindow, close in
             timeline.note("close sheet")
             timeline.closeSheets.append(alert)
+            // Match the fixture window. AppKit still presents the real alert.
+            alert.window.animationBehavior = .none
             presentBeforeClose(alert, sheetWindow) {
                 timeline.note("OK hook starts (sheet attached \(window.attachedSheet != nil), "
                     + "drawer edit waits \(viewer.fastqMetadataDrawerView?.hasWaitingEdit == true))")
