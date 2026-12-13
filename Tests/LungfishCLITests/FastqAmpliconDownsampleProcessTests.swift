@@ -105,7 +105,7 @@ final class FastqAmpliconDownsampleProcessTests: XCTestCase {
     private func runToEnd(_ arguments: [String]) async throws -> Outcome {
         let binary = try XCTUnwrap(CLISIGTERMHarness.cliBinaryURL(for: Self.self), "Build lungfish-cli beside the test bundle")
         let run = try ToolProcess.start(ToolProcessSpec(
-            executableURL: binary, arguments: arguments, environment: environment, timeout: .seconds(120)
+            executableURL: binary, arguments: arguments, environment: environment, timeout: .seconds(30)
         ))
         let result = try await run.result()
         var status: Int32?
