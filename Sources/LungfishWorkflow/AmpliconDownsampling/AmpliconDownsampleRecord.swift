@@ -22,6 +22,8 @@ struct AmpliconRunContext: Sendable {
     /// True when the reads' scores are one value on every base or a bundle marks them as written, so the floor was
     /// skipped.
     var qualityScoresArePlaceholders = false
+    /// What the platform rule read and decided (R-PLAT-1 Q3).
+    var platformDetection: AmpliconPlatformDetection?
 
     init(request: AmpliconDownsampleRequest, route: String, platform: AmpliconPlatform,
          unit: FASTQAmpliconDownsampleParameters.Unit, startedAt: Date) {
@@ -46,7 +48,10 @@ enum AmpliconDownsampleRecord {
             "cap": .integer(options.cap),
             "unit": .string(context.unit.rawValue),
             "platform": .string(context.platform.rawValue),
-            "platformDetected": .boolean(options.platform == nil),
+            "platformRequested": .string(options.platform?.rawValue ?? "auto"),
+            "platformOrigin": .string(options.platformOrigin.rawValue),
+            "platformUsed": .string(context.platform.rawValue),
+            "platformDetectorVersion": .string(AmpliconPlatformDetector.version),
             "seed": .string(String(options.seed)),
             "keyName": .string(AmpliconUnitKey.name),
             "route": .string(context.route),
@@ -76,6 +81,16 @@ enum AmpliconDownsampleRecord {
             "unassignedWholeShare": .number(AmpliconDownsamplingDefaults.unassignedWholeShare),
             "primerEndTolerance": .integer(AmpliconDownsamplingDefaults.primerEndTolerance),
         ]
+        if let detection = context.platformDetection {
+            values["platformDetected"] = .string(detection.detectedName)
+            values["platformRule"] = .string(detection.rule.rawValue)
+            values["platformEvidence"] = .dictionary(detection.evidence.parameterValues)
+            // A given platform that differs from a detected one: an override that only soft evidence disagreed with,
+            // since hard evidence refuses it (R-PLAT-1 item 3).
+            values["platformConflict"] = .boolean(
+                options.platform != nil && detection.platform != nil && options.platform != detection.platform
+            )
+        }
         if let selection = context.selection {
             values["unassignedShare"] = .number(selection.unassignedShare)
             values["unassignedKeptWhole"] = .boolean(selection.unassignedKeptWhole)

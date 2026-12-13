@@ -112,7 +112,7 @@ public struct AmpliconUnitScan: Sendable {
     public let table: AmpliconUnitTable
     /// FASTQ copies named by unit index: one file of single reads, or R1 and R2. Empty when no scratch was given.
     public let relabelledReads: [URL]
-    /// The first headers, for platform detection.
+    /// The first headers. The platform comes from ``AmpliconPlatformDetector``, which reads the input before this pass.
     public let firstHeaders: [String]
     /// True when bases were read and every base of the first
     /// ``AmpliconDownsamplingDefaults/constantQualitySampleRecords`` records carries one score, the placeholder SRA
@@ -362,19 +362,5 @@ public struct AmpliconUnitReader: Sendable {
         defer { try? handle.close() }
         let magic = (try? handle.read(upToCount: 2)) ?? Data()
         return magic.count == 2 && magic[magic.startIndex] == 0x1F && magic[magic.startIndex + 1] == 0x8B
-    }
-}
-
-/// Detects the platform from read headers and lengths (plan, GUI: a caption from read headers).
-public enum AmpliconPlatformDetector {
-    public static func detect(layout: AmpliconReadLayout, headers: [String], table: AmpliconUnitTable) -> AmpliconPlatform {
-        if headers.contains(where: { $0.contains("runid=") || $0.contains("start_time=") || $0.contains(" ch=") }) {
-            return .ont
-        }
-        if layout.isPaired { return .illumina }
-        let sample = table.lengths.prefix(1000)
-        guard !sample.isEmpty else { return .illumina }
-        let mean = Double(sample.reduce(0) { $0 + Int($1) }) / Double(sample.count)
-        return mean > 700 ? .ont : .illumina
     }
 }

@@ -110,6 +110,24 @@ public enum AmpliconDownsamplingDefaults {
     /// that SRA Lite writes. Such reads skip the quality floor.
     public static let constantQualitySampleRecords = 1000
 
+    // The platform rule (R-PLAT-1 Q1, SCR reports/R-PLAT-1.md), measured right or "unknown" on 49 inputs.
+
+    /// Records at the start of each file that the platform rule reads.
+    public static let platformSampleRecords = 20_000
+    /// Step 4: scores that are no placeholder with at least this many distinct symbols can be ONT. Illumina writes Q0
+    /// to Q41, at most 42 symbols, and bbmerge's Q46 merged pairs hold 13.
+    public static let platformMinQualitySymbolsONT = 45
+    /// Step 4: a read with a score over this Phred is past Illumina's range.
+    public static let platformPhredOverIllumina = 42
+    /// Step 4: the share of reads with a score over ``platformPhredOverIllumina`` that calls the reads ONT.
+    public static let platformMinShareOverQ42 = 0.01
+    /// Step 5: a read over this many bases is longer than a merged 2x301 pair.
+    public static let platformLongReadBases = 650
+    /// Step 5: the share of reads over ``platformLongReadBases`` that calls the reads ONT.
+    public static let platformMinShareOfLongReads = 0.001
+    /// Step 6: reads that are all at most this long are Illumina.
+    public static let platformShortReadMaxBases = 320
+
     // De novo validation by accuracy mode (R-BIO-2 item 1, SCR reports/R-BIO-2-v3.md). A mode whose de novo bins are
     // not validated is refused (exit 65) unless a primer BED is given. A super-accuracy ONT mode (SCR
     // briefs/A5-ont-sup.md) allows de novo by changing `deNovoONTSuperAccuracy` and its test.
@@ -206,8 +224,10 @@ public enum AmpliconUnmergedPairMode: String, Sendable, Codable, CaseIterable {
 /// Every setting of a run. Nil means the platform's default where a platform default exists.
 public struct AmpliconDownsampleOptions: Sendable, Equatable {
     public var cap = AmpliconDownsamplingDefaults.cap
-    /// Nil detects the platform from the reads.
+    /// Nil detects the platform from the reads (R-PLAT-1). A given one that hard evidence contradicts is refused.
     public var platform: AmpliconPlatform?
+    /// Where a given platform came from, which the record names (`--platform-origin`).
+    public var platformOrigin = AmpliconPlatformOrigin.cli
     public var seed = AmpliconDownsamplingDefaults.seed
     /// False is `--floor none`.
     public var qualityFloor = true

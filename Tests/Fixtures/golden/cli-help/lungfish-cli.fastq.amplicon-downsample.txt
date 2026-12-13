@@ -38,11 +38,15 @@ OPTIONS:
   -o, --output <output>   The child .lungfishfastq bundle to write
   --cap <cap>             Units each amplicon keeps. A read pair counts as one
                           (default: 1000)
-  --platform <platform>   auto, illumina or ont. auto reads the read headers,
-                          and calls single-end reads that average over 700
-                          bases ont. Give ont for Oxford Nanopore reads whose
-                          headers lost their run fields, as SRA writes them
-                          (default: auto)
+  --platform <platform>   auto, illumina or ont. auto reads the first 20,000
+                          reads (ONT header fields, pairs, CASAVA names, scores
+                          over Q42, reads over 650 bases) and exits 65 when
+                          they fit neither. A given platform that the reads
+                          contradict exits 65 (default: auto)
+  --platform-origin <platform-origin>
+                          Where the --platform value came from, for the record.
+                          cli, sra-metadata, bundle-metadata, import-sheet,
+                          tool-picker or app-detection (default: cli)
   --seed <seed>           Seed of the uniform sample in groups over the cap
                           (default: 1)
   --floor <floor>         quality drops reads under the platform's mean quality

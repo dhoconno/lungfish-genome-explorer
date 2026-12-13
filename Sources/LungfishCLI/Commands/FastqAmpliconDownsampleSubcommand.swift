@@ -51,8 +51,11 @@ struct FastqAmpliconDownsampleSubcommand: AsyncParsableCommand {
     @Option(name: .long, help: "Units each amplicon keeps. A read pair counts as one")
     var cap: Int = AmpliconDownsamplingDefaults.cap
 
-    @Option(name: .long, help: "auto, illumina or ont. auto reads the read headers, and calls single-end reads that average over 700 bases ont. Give ont for Oxford Nanopore reads whose headers lost their run fields, as SRA writes them")
+    @Option(name: .long, help: "auto, illumina or ont. auto reads the first 20,000 reads (ONT header fields, pairs, CASAVA names, scores over Q42, reads over 650 bases) and exits 65 when they fit neither. A given platform that the reads contradict exits 65")
     var platform: String = "auto"
+
+    @Option(name: .customLong("platform-origin"), help: "Where the --platform value came from, for the record. cli, sra-metadata, bundle-metadata, import-sheet, tool-picker or app-detection")
+    var platformOrigin: String = AmpliconPlatformOrigin.cli.rawValue
 
     @Option(name: .long, help: "Seed of the uniform sample in groups over the cap")
     var seed: UInt64 = AmpliconDownsamplingDefaults.seed
@@ -162,6 +165,16 @@ struct FastqAmpliconDownsampleSubcommand: AsyncParsableCommand {
         case "ont": options.platform = .ont
         default: throw AmpliconDownsampleError.usage("--platform takes auto, illumina or ont, not \(platform).")
         }
+        guard let origin = AmpliconPlatformOrigin(rawValue: platformOrigin.lowercased()) else {
+            let names = AmpliconPlatformOrigin.allCases.map(\.rawValue)
+            throw AmpliconDownsampleError.usage(
+                "--platform-origin takes \(names.dropLast().joined(separator: ", ")) or \(names.last ?? ""), not \(platformOrigin)."
+            )
+        }
+        if options.platform == nil, origin != .cli {
+            throw AmpliconDownsampleError.usage("--platform-origin needs --platform illumina or --platform ont.")
+        }
+        options.platformOrigin = origin
         options.seed = seed
         switch floor.lowercased() {
         case "quality": options.qualityFloor = true

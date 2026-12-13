@@ -51,6 +51,13 @@ public struct AmpliconDownsamplingService: Sendable {
             throw AmpliconDownsampleError.usage(problem)
         }
         if let platform = options.platform { try Self.refuseUnvalidatedDeNovo(binning, platform: platform) }
+        // The platform rule reads only the first records (R-PLAT-1).
+        let detection: AmpliconPlatformDetection
+        do {
+            detection = try AmpliconPlatformDetector.detect(request.input.reads)
+        } catch let refusal as AmpliconInputRefusal {
+            throw AmpliconDownsampleError.refused(refusal)
+        }
         let folder = output.deletingLastPathComponent()
         do {
             try StagingScratchNeed.require(route: .ampliconDownsample(primerBED: binning.name == "primer-bed"),
@@ -75,13 +82,15 @@ public struct AmpliconDownsamplingService: Sendable {
             throw AmpliconDownsampleError.refused(refusal)
         }
         let table = scan.table
-        let platform = options.platform
-            ?? AmpliconPlatformDetector.detect(layout: table.layout, headers: scan.firstHeaders, table: table)
-        // A detected platform is known only now, still before any tool runs and before the child folder exists.
+        // The platform is settled after the unit pass, so a bad record is named first. An unknown platform, a given one
+        // that hard evidence contradicts and ONT de novo are still refused before any tool runs and before the child
+        // folder exists.
+        let platform = try Self.resolvePlatform(options.platform, detection: detection)
         try Self.refuseUnvalidatedDeNovo(binning, platform: platform)
         let unit: FASTQAmpliconDownsampleParameters.Unit = table.layout.isPaired ? .pair : .read
         var context = AmpliconRunContext(request: request, route: binning.name, platform: platform, unit: unit,
                                          startedAt: clock.startedAt)
+        context.platformDetection = detection
         // One score on every base (SRA Lite), or a bundle whose scores LGE wrote, measures nothing, so the floor is
         // skipped for Illumina and ONT alike, and the record and one info line say so.
         context.qualityScoresArePlaceholders = scan.qualityScoresAreConstant
@@ -207,6 +216,21 @@ public struct AmpliconDownsamplingService: Sendable {
                                                     failure: message)
             throw AmpliconDownsampleError.failed(message)
         }
+    }
+
+    /// The platform the run uses (R-PLAT-1 items 2 and 3): a given one unless hard evidence contradicts it, else the
+    /// detected one. An unknown platform with none given is refused (exit 65) on every route and asks for one.
+    static func resolvePlatform(_ given: AmpliconPlatform?, detection: AmpliconPlatformDetection) throws -> AmpliconPlatform {
+        if let given {
+            if let words = detection.contradiction(of: given) {
+                throw AmpliconDownsampleError.refused(AmpliconInputRefusal(words, recordNumber: 0))
+            }
+            return given
+        }
+        guard let detected = detection.platform else {
+            throw AmpliconDownsampleError.refused(AmpliconInputRefusal(detection.unknownRefusal, recordNumber: 0))
+        }
+        return detected
     }
 
     /// Refuses the de novo route (exit 65) for an accuracy mode whose de novo bins are not validated, which is ONT
