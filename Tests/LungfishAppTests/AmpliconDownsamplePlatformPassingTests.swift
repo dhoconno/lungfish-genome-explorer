@@ -56,7 +56,25 @@ final class AmpliconDownsamplePlatformPassingTests: XCTestCase {
             XCTAssertEqual(request.platform, choice, "\(name): the platform the app holds reaches the command")
             let arguments = request.cliArguments(inputPath: parent.path, outputTarget: "<derived>")
             XCTAssertEqual(Self.flag("--platform", in: arguments), choice.rawValue, name)
+            XCTAssertEqual(request.platformOrigin, .bundleMetadata, name)
+            XCTAssertEqual(Self.flag("--platform-origin", in: arguments), "bundle-metadata", name)
         }
+    }
+
+    func testAPlatformTheBundleDoesNotRecordIsTheAppsOwnReading() throws {
+        let parent = try bundle(named: "Casava", recording: nil)
+        let reads = parent.appendingPathComponent("reads.fastq")
+        var text = ""
+        for index in 1...8 {
+            text += "@A00123:8:H7KJ2DSXY:1:1101:\(10_000 + index):1000 1:N:0:ACGT\n"
+                + String(repeating: "ACGT", count: 37) + "AC\n+\n" + String(repeating: "F", count: 150) + "\n"
+        }
+        try text.write(to: reads, atomically: true, encoding: .utf8)
+        let state = state(for: parent)
+        let detected = try XCTUnwrap(state.ampliconDownsampleDetectedPlatform, "the app reads CASAVA names as Illumina")
+        XCTAssertNil(state.ampliconDownsampleRecordedPlatform)
+        XCTAssertEqual(state.ampliconDownsampleRequest?.platform, detected)
+        XCTAssertEqual(state.ampliconDownsampleRequest?.platformOrigin, .appDetection)
     }
 
     func testThePickersPlatformReachesTheCommandWhenTheAppHoldsNone() throws {
@@ -68,5 +86,39 @@ final class AmpliconDownsamplePlatformPassingTests: XCTestCase {
         let arguments = try XCTUnwrap(state.ampliconDownsampleRequest)
             .cliArguments(inputPath: parent.path, outputTarget: "<derived>")
         XCTAssertEqual(Self.flag("--platform", in: arguments), "illumina")
+        XCTAssertEqual(Self.flag("--platform-origin", in: arguments), "tool-picker")
+    }
+
+    // MARK: - The import follow-up
+
+    private func importConfiguration(chosen: Bool) -> FASTQImportConfiguration {
+        FASTQImportConfiguration(
+            inputFiles: [URL(fileURLWithPath: "/in/S1_R1.fastq.gz")], detectedPlatform: .illumina,
+            confirmedPlatform: .illumina, platformIsUserChoice: chosen, pairingMode: .pairedEnd,
+            qualityBinning: .fiveStep, skipClumpify: true, deleteOriginals: false, postImportRecipe: nil,
+            resolvedPlaceholders: [:], recipeName: nil, compressionLevel: nil
+        ).settingAmpliconDownsample(1000)
+    }
+
+    private func followUpArguments(_ configuration: FASTQImportConfiguration) throws -> [String] {
+        let bundle = URL(fileURLWithPath: "/p/Project.lungfish/Imports/S1.lungfishfastq", isDirectory: true)
+        let request = try XCTUnwrap(FASTQImportAmpliconDownsample.launchRequest(for: bundle, configuration: configuration))
+        return try FASTQOperationCLIInvocationBuilder().buildInvocation(
+            for: request, outputTargetPath: "<derived>", pairingMode: nil
+        ).arguments
+    }
+
+    func testTheImportFollowUpNamesTheSRARecordOrTheSheetAsTheOrigin() throws {
+        let archive = try followUpArguments(importConfiguration(chosen: false).namingArchivePlatform(.illumina))
+        XCTAssertEqual(Self.flag("--platform", in: archive), "illumina")
+        XCTAssertEqual(Self.flag("--platform-origin", in: archive), "sra-metadata")
+
+        let sheet = try followUpArguments(importConfiguration(chosen: true))
+        XCTAssertEqual(Self.flag("--platform", in: sheet), "illumina")
+        XCTAssertEqual(Self.flag("--platform-origin", in: sheet), "import-sheet")
+
+        let failedLookup = try followUpArguments(importConfiguration(chosen: false))
+        XCTAssertNil(Self.flag("--platform", in: failedLookup), "with no record and no choice the command reads the reads")
+        XCTAssertNil(Self.flag("--platform-origin", in: failedLookup))
     }
 }

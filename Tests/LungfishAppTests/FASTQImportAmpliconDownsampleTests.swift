@@ -28,6 +28,8 @@ final class FASTQImportAmpliconDownsampleTests: XCTestCase {
     private func expected(cap: Int, platform: AmpliconPlatformChoice? = nil) -> FASTQOperationLaunchRequest {
         var request = FASTQAmpliconDownsampleRequest(cap: cap)
         request.platform = platform
+        // A platform the person chose in the sheet names the sheet as its origin (R-PLAT-1 Q3).
+        request.platformOrigin = platform == nil ? nil : .importSheet
         return .derivative(request: .ampliconDownsample(request), inputURLs: [bundle], outputMode: .perInput)
     }
 

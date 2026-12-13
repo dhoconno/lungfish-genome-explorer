@@ -25,6 +25,12 @@ extension FASTQImportConfiguration {
         default: return nil
         }
     }
+
+    /// Where ``ampliconDownsamplePlatform`` came from: the run's SRA or ENA record, or the sheet (R-PLAT-1 Q2).
+    var ampliconDownsamplePlatformOrigin: AmpliconPlatformOrigin? {
+        guard ampliconDownsamplePlatform != nil else { return nil }
+        return platformIsFromArchive ? .sraMetadata : .importSheet
+    }
 }
 
 /// "Downsample per amplicon after import" (plan GUI, Import). After an import ends well, one Downsample per Amplicon
@@ -47,6 +53,7 @@ enum FASTQImportAmpliconDownsample {
         }
         var request = FASTQAmpliconDownsampleRequest(cap: cap)
         request.platform = configuration.ampliconDownsamplePlatform
+        request.platformOrigin = configuration.ampliconDownsamplePlatformOrigin
         return .derivative(request: .ampliconDownsample(request), inputURLs: [bundle], outputMode: .perInput)
     }
 

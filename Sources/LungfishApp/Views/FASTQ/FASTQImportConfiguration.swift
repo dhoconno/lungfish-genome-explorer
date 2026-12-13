@@ -53,6 +53,9 @@ public struct FASTQImportConfiguration: Sendable {
     /// Reads per Amplicon of "Downsample per amplicon after import", nil while the box is off. After an import ends
     /// well, one Downsample per Amplicon runs on each new bundle (`FASTQImportAmpliconDownsample`).
     public var ampliconDownsampleReadsPerAmplicon: Int?
+    /// True when ``confirmedPlatform`` is an ENA or SRA record's platform (``namingArchivePlatform(_:)``), so
+    /// Downsample per Amplicon names that record as the platform's origin.
+    public var platformIsFromArchive = false
 
     public init(
         inputFiles: [URL],
@@ -101,6 +104,7 @@ public struct FASTQImportConfiguration: Sendable {
         guard !platformIsUserChoice, platform != .unknown, confirmedPlatform == platform else { return self }
         var copy = self
         copy.platformIsUserChoice = true
+        copy.platformIsFromArchive = true
         return copy
     }
 

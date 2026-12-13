@@ -22,7 +22,8 @@ public enum AmpliconUnassignedChoice: String, CaseIterable, Sendable, Equatable 
     }
 }
 
-/// The platform the reads came from (`--platform`). Nil in a request is `auto`, read from the read headers.
+/// The platform the reads came from (`--platform`). Nil in a request is `auto`, which the command reads from the
+/// first reads (R-PLAT-1). The app passes the platform it holds, with where it came from (`--platform-origin`).
 public enum AmpliconPlatformChoice: String, CaseIterable, Sendable, Equatable {
     case illumina
     case ont
@@ -49,6 +50,8 @@ public struct FASTQAmpliconDownsampleRequest: Sendable, Equatable {
     var seed: UInt64 = AmpliconDownsamplingDefaults.seed
     var threads: Int = AmpliconDownsamplingDefaults.threads
     var platform: AmpliconPlatformChoice?
+    /// Where ``platform`` came from, which the command's record names. Nil or `cli` writes no flag.
+    var platformOrigin: AmpliconPlatformOrigin?
     /// Off is `--floor none`: an amplicon over the cap samples all its reads, low quality or not.
     var dropLowQualityFirst = true
     var minimumMeanQuality: Double?
@@ -77,7 +80,10 @@ public struct FASTQAmpliconDownsampleRequest: Sendable, Equatable {
             "--seed", "\(seed)",
             "--threads", "\(threads)",
         ]
-        if let platform { arguments += ["--platform", platform.rawValue] }
+        if let platform {
+            arguments += ["--platform", platform.rawValue]
+            if let platformOrigin, platformOrigin != .cli { arguments += ["--platform-origin", platformOrigin.rawValue] }
+        }
         if !dropLowQualityFirst { arguments += ["--floor", "none"] }
         if dropLowQualityFirst, let minimumMeanQuality {
             arguments += ["--min-mean-quality", Self.number(minimumMeanQuality)]
@@ -100,6 +106,7 @@ public struct FASTQAmpliconDownsampleRequest: Sendable, Equatable {
             "floor": dropLowQualityFirst ? "quality" : "none", "unassigned": unassigned.rawValue,
         ]
         if let platform { parameters["platform"] = platform.rawValue }
+        if platform != nil, let platformOrigin { parameters["platformOrigin"] = platformOrigin.rawValue }
         if let primerBEDPath { parameters["primerBED"] = primerBEDPath }
         if let referencePath { parameters["reference"] = referencePath }
         return parameters

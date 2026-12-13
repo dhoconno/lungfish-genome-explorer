@@ -121,6 +121,38 @@ extension FASTQOperationDialogState {
         return (schemes.project + schemes.builtIn).first { $0.manifest.name == name }
     }
 
+    /// Where ``ampliconDownsampleEffectivePlatform`` came from: the bundle's record when it names the same platform,
+    /// the app's own reading of the headers, or the Platform picker. Nil while the app holds no platform.
+    var ampliconDownsamplePlatformOrigin: AmpliconPlatformOrigin? {
+        if let detected = ampliconDownsampleDetectedPlatform {
+            return ampliconDownsampleRecordedPlatform == detected ? .bundleMetadata : .appDetection
+        }
+        return ampliconDownsampleSettings.platform == nil ? nil : .toolPicker
+    }
+
+    /// The platform every selected bundle records (FASTQOperationOutputImporter+SourcePlatform.swift), or nil when
+    /// one records none or they differ.
+    var ampliconDownsampleRecordedPlatform: AmpliconPlatformChoice? {
+        let recorded = selectedInputURLs.map { url -> AmpliconPlatformChoice? in
+            guard let fastq = FASTQBundle.resolvePrimaryFASTQURL(for: url),
+                  let record = FASTQMetadataStore.platformRecord(for: fastq) else { return nil }
+            if let readType = record.assemblyReadType {
+                switch AssemblyReadType(persistedReadType: readType) {
+                case .illuminaShortReads: return .illumina
+                case .ontReads: return .ont
+                case .pacBioHiFi, nil: return nil
+                }
+            }
+            switch record.sequencingPlatform {
+            case .illumina, .element, .mgi: return .illumina
+            case .oxfordNanopore: return .ont
+            default: return nil
+            }
+        }
+        guard let first = recorded.first, let platform = first, recorded.allSatisfy({ $0 == platform }) else { return nil }
+        return platform
+    }
+
     /// The platform read from the read headers, or nil when detection fails and the picker shows.
     var ampliconDownsampleDetectedPlatform: AmpliconPlatformChoice? {
         switch detectedAssemblyReadType {
@@ -141,7 +173,9 @@ extension FASTQOperationDialogState {
         guard let cap = settings.cap, cap > 0, let seed = settings.seed, seed >= 0,
               let threads = settings.threads, threads > 0 else { return nil }
         var request = FASTQAmpliconDownsampleRequest(cap: cap, seed: UInt64(seed), threads: threads)
-        request.platform = ampliconDownsampleDetectedPlatform == nil ? settings.platform : nil
+        // The platform the app holds always reaches the command (R-PLAT-1 Q2). With none, the command reads the reads.
+        request.platform = ampliconDownsampleEffectivePlatform
+        request.platformOrigin = ampliconDownsamplePlatformOrigin
         request.dropLowQualityFirst = settings.dropLowQualityFirst
         request.minimumMeanQuality = settings.minimumMeanQuality
         request.identity = settings.identity
