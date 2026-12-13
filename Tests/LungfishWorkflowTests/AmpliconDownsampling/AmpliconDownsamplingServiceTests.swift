@@ -254,6 +254,66 @@ final class AmpliconDownsamplingServiceTests: XCTestCase {
         XCTAssertFalse(AmpliconCentroidMergeStage(identity: AmpliconDownsamplingDefaults.centroidMergeIdentity).isEnabled)
     }
 
+    /// A child written inside a project names its parent from the project root, as the demultiplex writers do, so the
+    /// path still resolves after the App moves the child into the parent's `derivatives/` folder (Q-A5).
+    func testAChildInAProjectNamesItsParentFromTheProjectRoot() async throws {
+        let set = "set1a_ill2x150"
+        let project = folder.appendingPathComponent("study.lungfish", isDirectory: true)
+        let parent = project.appendingPathComponent("parent.lungfishfastq", isDirectory: true)
+        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+        let copies = ["R1.fastq", "R2.fastq"].map { parent.appendingPathComponent($0) }
+        for copy in copies {
+            try FileManager.default.copyItem(at: AmpliconFixtures.url("\(set)/\(copy.lastPathComponent)"), to: copy)
+        }
+        let result = try await run(.paired(r1: copies[0], r2: copies[1]), parent: parent, cap: 50,
+                                   binner: AmpliconTruthBinner(truth: try AmpliconFixtures.truth(set)),
+                                   output: "\(project.lastPathComponent)/child.lungfishfastq")
+        let manifest = try XCTUnwrap(FASTQBundle.loadDerivedManifest(in: result.output))
+        XCTAssertEqual(manifest.parentBundleRelativePath, "@/parent.lungfishfastq")
+        XCTAssertEqual(manifest.rootBundleRelativePath, "@/parent.lungfishfastq")
+        XCTAssertEqual(FASTQBundle.resolveBundle(relativePath: manifest.parentBundleRelativePath, from: result.output).path,
+                       parent.standardizedFileURL.path)
+    }
+
+    /// R-BIO-1 item 4: the 1% whole share is off, so `unassigned` is capped as one amplicon at any share.
+    func testUnassignedHasNoWholeShare() {
+        XCTAssertEqual(AmpliconDownsamplingDefaults.unassignedWholeShare, 0)
+    }
+
+    /// The "capped as one amplicon" line is true only when `unassigned` was capped: never under `--unassigned keep`.
+    func testTheCappedUnassignedLineFollowsThePolicy() async throws {
+        struct HalfBinner: AmpliconBinningStage {
+            var name: String { "half" }
+            var isEnabled: Bool { true }
+            func run(_ state: inout AmpliconBinningState, context: AmpliconStageContext) async throws {
+                let group = state.addGroup(named: "G")
+                for unit in stride(from: 0, to: state.table.count, by: 2) { state.groupOfUnit[unit] = group }
+            }
+        }
+        func infos(_ policy: AmpliconUnassignedPolicy, output: String) async throws -> [String] {
+            let collected = EventBox()
+            var options = AmpliconDownsampleOptions()
+            options.cap = 50
+            options.threads = 1
+            options.unassigned = policy
+            let request = AmpliconDownsampleRequest(
+                input: AmpliconDownsampleInput(reads: .single(AmpliconFixtures.url("set3_ont/reads.fastq"))),
+                output: folder.appendingPathComponent(output, isDirectory: true), options: options
+            )
+            _ = try await AmpliconDownsamplingService(toolRunner: AmpliconNoToolRunner()).run(
+                request, binning: .stages(name: "test", [HalfBinner()]), events: { collected.append($0) }
+            )
+            return collected.events.compactMap { event -> String? in
+                if case .info(let text) = event { return text }
+                return nil
+            }
+        }
+        let kept = try await infos(.keep, output: "keep.lungfishfastq")
+        XCTAssertFalse(kept.contains { $0.contains("capped as one amplicon") }, "\(kept)")
+        let capped = try await infos(.cap, output: "cap.lungfishfastq")
+        XCTAssertTrue(capped.contains { $0.contains("capped as one amplicon") }, "\(capped)")
+    }
+
     private func sha256(_ url: URL) throws -> String {
         try ProvenanceFileHasher.sha256(of: url)
     }
