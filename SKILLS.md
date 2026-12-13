@@ -17,6 +17,8 @@ python3 scripts/release/release.py setup [--profile PATH]
 python3 scripts/release/release.py doctor [--profile PATH]
 python3 scripts/release/release.py package preview|stable
 python3 scripts/release/release.py publish preview|stable [--profile PATH] --evidence-read PATH
+python3 scripts/release/release.py void COMMIT
+python3 scripts/release/release.py yank preview|stable VERSION [--restore-appcast PATH] [--reason TEXT] [--execute] [--force]
 ```
 
 `publish` also takes the required `--evidence-read PATH`, the QA expert's PASS file for the

@@ -32,7 +32,7 @@ REQUIRED_FILES = (
 )
 
 # yank is an incident command documented in docs/release/sparkle-updates.md.
-PUBLIC_COMMANDS = ("debug", "configure-fork", "configure-machine", "setup", "doctor", "package", "publish", "yank")
+PUBLIC_COMMANDS = ("debug", "configure-fork", "configure-machine", "setup", "doctor", "package", "publish", "void", "yank")
 PUBLIC_COMMAND_LINES = (
     "python3 scripts/release/release.py debug [--portable] [--jobs N]",
     "python3 scripts/release/release.py configure-fork",
@@ -40,7 +40,9 @@ PUBLIC_COMMAND_LINES = (
     "python3 scripts/release/release.py setup [--profile PATH]",
     "python3 scripts/release/release.py doctor [--profile PATH]",
     "python3 scripts/release/release.py package preview|stable",
-    "python3 scripts/release/release.py publish preview|stable [--profile PATH]",
+    "python3 scripts/release/release.py publish preview|stable [--profile PATH] --evidence-read PATH",
+    "python3 scripts/release/release.py void COMMIT",
+    "python3 scripts/release/release.py yank preview|stable VERSION [--restore-appcast PATH] [--reason TEXT] [--execute] [--force]",
 )
 PRIMARY_AUTHORITIES = (
     ".codex/skills/releasing-lungfish/SKILL.md",
@@ -364,6 +366,11 @@ def validate_frontdoor(repo_root: Path, errors: list[str]) -> None:
         errors.append("Package front door must accept only preview|stable plus --repo and remain profile-free")
     if "{preview,stable}" not in helps["publish"] or "--profile" not in helps["publish"]:
         errors.append("Publish front door must accept preview|stable and optional --profile")
+    publish_usage = " ".join(helps["publish"].split("\n\n", 1)[0].split())
+    if not re.search(r"(?<!\[)--evidence-read PATH\b", publish_usage):
+        errors.append("Publish must require --evidence-read PATH")
+    if not re.search(r"\scommit$", " ".join(helps["void"].split("\n\n", 1)[0].split())):
+        errors.append("Void must accept the commit named in the hold")
     if "{preview,stable}" not in helps["yank"] or "--execute" not in helps["yank"]:
         errors.append("Yank front door must accept preview|stable and be plan-only unless --execute")
     if "--profile" not in helps["doctor"]:
@@ -407,7 +414,7 @@ def validate_authority_texts(
             )
         for command in PUBLIC_COMMAND_LINES:
             if command not in text:
-                errors.append(f"{relative} does not document the seven-command release front door: {command}")
+                errors.append(f"{relative} does not document the release front door: {command}")
         if re.search(r"release\.py[^\n`]*(?:--prepare|--resume|\bstatus\b)", text, re.IGNORECASE):
             errors.append(f"{relative} documents a retired public --prepare/--resume/status interface")
         if re.search(r"(?:^|\n)\s*(?:source|\.)\s+[^\n]*release\.env", text, re.IGNORECASE):

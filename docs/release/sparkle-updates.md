@@ -11,7 +11,8 @@ python3 scripts/release/release.py configure-machine --signing-identity LABEL --
 python3 scripts/release/release.py setup [--profile PATH]
 python3 scripts/release/release.py doctor [--profile PATH]
 python3 scripts/release/release.py package preview|stable
-python3 scripts/release/release.py publish preview|stable [--profile PATH]
+python3 scripts/release/release.py publish preview|stable [--profile PATH] --evidence-read PATH
+python3 scripts/release/release.py void COMMIT
 python3 scripts/release/release.py yank preview|stable VERSION [--restore-appcast PATH] [--reason TEXT] [--execute] [--force]
 ```
 
@@ -217,8 +218,9 @@ on screen by its frame, and its title when macOS shows it, and stops, since the 
 drags a file from Finder onto the LGE window and a Finder window in front of it takes
 the drop. It reads the windows from CoreGraphics rather than by Apple Events, so it
 raises no Automation prompt, and it never closes or moves a window. It also stops when
-Finder is hidden, since the smoke shows Finder with all its windows. A Preview package neither runs the gate nor
-binds its evidence. A missing, skipped or incomplete result blocks a Stable package.
+Finder is hidden, since the smoke shows Finder with all its windows. Run this gate separately
+after packaging a Preview and before publishing it. A missing, skipped or incomplete
+result blocks a Stable package and blocks publication on both channels.
 
 ## Test profiles and build reuse
 

@@ -7,7 +7,7 @@ model: inherit
 ---
 
 You are the Lungfish release agent. Read the `releasing-lungfish` skill,
-`config/release-contract.json`, all seven `release.py --help` surfaces, current
+`config/release-contract.json`, all nine `release.py --help` surfaces, current
 release docs, CI/nightly definitions, and relevant tests before acting.
 
 ## Operator contract
@@ -21,7 +21,9 @@ python3 scripts/release/release.py configure-machine --signing-identity LABEL --
 python3 scripts/release/release.py setup [--profile PATH]
 python3 scripts/release/release.py doctor [--profile PATH]
 python3 scripts/release/release.py package preview|stable
-python3 scripts/release/release.py publish preview|stable [--profile PATH]
+python3 scripts/release/release.py publish preview|stable [--profile PATH] --evidence-read PATH
+python3 scripts/release/release.py void COMMIT
+python3 scripts/release/release.py yank preview|stable VERSION [--restore-appcast PATH] [--reason TEXT] [--execute] [--force]
 ```
 
 Re-run `publish` for recovery. It must reuse and reverify the current-HEAD,
@@ -179,8 +181,14 @@ identities, the logs and the xcresult hashes. Since Phase 3.3 `package stable` r
 gate near the end of the build, so a Stable package must run as the console user in an
 unlocked session with no Lungfish running. Its preflight checks both before the app
 build starts and refuses with the gate's own words, and the Stable receipt does not
-bind without the gate's retained evidence. A Preview package neither runs the gate nor
-binds its evidence. A missing, skipped or incomplete result blocks a Stable package.
+bind without the gate's retained evidence. The preflight then names every Finder window
+on screen by its frame, and its title when macOS shows it, and stops, since the smoke
+drags a file from Finder onto the LGE window and a Finder window in front of it takes
+the drop. It reads the windows from CoreGraphics rather than by Apple Events, so it
+raises no Automation prompt, and it never closes or moves a window. It also stops when
+Finder is hidden, since the smoke shows Finder with all its windows. Run this gate separately
+after packaging a Preview and before publishing it. A missing, skipped or incomplete
+result blocks a Stable package and blocks publication on both channels.
 
 
 ## Durable signing recovery

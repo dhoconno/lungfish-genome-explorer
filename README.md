@@ -132,7 +132,7 @@ signed, and not notarized. The app is self-contained and relocatable, with no
 checkout or `.build` dependency. Debug is not a release and has no updater or
 publication path.
 
-Release operators use only this seven-command front door:
+The release coordinator supports these commands.
 
 ```text
 python3 scripts/release/release.py debug [--portable] [--jobs N]
@@ -141,7 +141,9 @@ python3 scripts/release/release.py configure-machine
 python3 scripts/release/release.py setup [--profile PATH]
 python3 scripts/release/release.py doctor [--profile PATH]
 python3 scripts/release/release.py package preview|stable
-python3 scripts/release/release.py publish preview|stable [--profile PATH]
+python3 scripts/release/release.py publish preview|stable [--profile PATH] --evidence-read PATH
+python3 scripts/release/release.py void COMMIT
+python3 scripts/release/release.py yank preview|stable VERSION [--restore-appcast PATH] [--reason TEXT] [--execute] [--force]
 ```
 
 Packaging, notarization, Sparkle updates, machine setup, and fork configuration

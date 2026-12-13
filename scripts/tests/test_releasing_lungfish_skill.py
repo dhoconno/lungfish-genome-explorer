@@ -267,6 +267,23 @@ fi
             "command",
         )
 
+    def test_validator_requires_publish_evidence(self):
+        self.assert_authority_mutation_fails(
+            "scripts/release/release.py",
+            lambda text: text.replace(
+                '"--evidence-read", type=Path, required=True',
+                '"--evidence-read", type=Path, required=False',
+            ),
+            "--evidence-read",
+        )
+
+    def test_validator_requires_commit_for_void(self):
+        self.assert_authority_mutation_fails(
+            "scripts/release/release.py",
+            lambda text: text.replace('void.add_argument("commit",', 'void.add_argument("commit", nargs="?",'),
+            "Void must accept",
+        )
+
     def test_validator_rejects_ci_and_nightly_builder_bypasses(self):
         mutations = (
             (
