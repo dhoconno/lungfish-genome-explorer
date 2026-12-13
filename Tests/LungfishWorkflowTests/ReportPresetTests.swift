@@ -98,6 +98,51 @@ final class ReportPresetTests: XCTestCase {
         }
     }
 
+    func testRyanWorkbookNumberFormatsAndReportedIndels() throws {
+        var insertion = row
+        insertion[3] = "+AT"
+        insertion[12] = "feature"
+        insertion[13] = "A"
+        insertion[14] = "12"
+        insertion[15] = "B"
+        var deletion = insertion
+        deletion[3] = "-AT"
+        deletion[15] = ""
+        let table = try ReportTable(headers: fields, rows: [row, insertion, deletion, insertion])
+        let report = try ReportPreset.ryan.project(table, rows: [2, 0, 1])
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = try XLSXArchiveProbe.export("annotated.xlsx", in: folder, table: report).url
+        func part(_ path: String) throws -> String {
+            String(decoding: try XLSXArchiveProbe.output(of: "/usr/bin/unzip", ["-p", url.path, "xl/" + path]), as: UTF8.self)
+        }
+        let styles = try part("styles.xml")
+        let cells = try part("worksheets/sheet1.xml")
+        let xfs = try XCTUnwrap(styles.components(separatedBy: "<cellXfs").last)
+        let formats = xfs.components(separatedBy: "<xf ")
+        XCTAssertGreaterThanOrEqual(formats.count, 4)
+        guard formats.count >= 4 else { return }
+        XCTAssertTrue(formats[1].contains(#"numFmtId="0""#))
+        XCTAssertTrue(formats[3].contains(#"numFmtId="11""#))
+        XCTAssertTrue(cells.contains(#"r="E2" s="0""#))
+        XCTAssertTrue(cells.contains(#"r="S2" s="2""#))
+        XCTAssertTrue(try part("workbook.xml").contains(#"name="Indels""#))
+        let indels = try part("worksheets/sheet2.xml")
+        XCTAssertTrue(indels.contains(#"r="A2"><v>3</v>"#))
+        XCTAssertTrue(indels.contains(#"r="A3"><v>2</v>"#))
+        XCTAssertTrue(indels.contains(">+AT<"))
+        XCTAssertTrue(indels.contains(">-AT<"))
+        XCTAssertTrue(indels.contains(">feature<"))
+        XCTAssertTrue(indels.contains(">12<"))
+        XCTAssertTrue(indels.contains(">B<"))
+        XCTAssertTrue(indels.contains(#"<c r="F2"/>"#))
+        XCTAssertFalse(indels.contains(#"r="G2""#))
+        XCTAssertFalse(indels.contains("=2+2"))
+        XCTAssertFalse(indels.contains(#"<row r="4""#))
+        XCTAssertTrue(try part("_rels/workbook.xml.rels").contains("worksheets/sheet2.xml"))
+    }
+
     func testSavedWorkbookNumbersAreStyledAndLiteralFormulaTextIsInert() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -109,7 +154,7 @@ final class ReportPresetTests: XCTestCase {
         XCTAssertTrue(xml.contains(#"width="0.5""#))
         XCTAssertTrue(xml.contains(#"r="D2" t="inlineStr""#))
         XCTAssertFalse(xml.contains("<f>"))
-        XCTAssertTrue(xml.contains(#"r="E2" s="2"><v>0.123456789</v>"#))
+        XCTAssertTrue(xml.contains(#"r="E2" s="0"><v>0.123456789</v>"#))
         XCTAssertTrue(xml.contains(#"r="S2" s="2"><v>1e-35</v>"#))
         XCTAssertTrue(xml.contains(#"ref="A1:T2""#))
     }

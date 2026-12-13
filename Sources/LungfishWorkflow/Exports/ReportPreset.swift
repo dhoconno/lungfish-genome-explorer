@@ -192,12 +192,14 @@ package struct ReportPreset: Codable, Sendable, Equatable, Identifiable {
         package var title: String
         package var width: Double?
         package var number: Bool
+        package var numberFormat: WorkbookNumberFormat? = nil
     }
 
     package let id: String
     package let version: Int
     package var name: String
     package var columns: [Column]
+    package var includeReportedIndels: Bool? = nil
 
     package static let original = Self(id: "original", version: 1, name: "Original", columns: [])
     package static let ryan: Self = {
@@ -205,12 +207,13 @@ package struct ReportPreset: Codable, Sendable, Equatable, Identifiable {
         let labels = ". ref pos qry freq totDP qryDP qryRV qryQC refDP refRV refQC gene refAA posAA qryAA refCodon qryCodon pval pass".components(separatedBy: " ")
         let widths = [0.5, 2.67, 6.0, 10.33, 6.33, 7.33, 7.33, 6.33, 6.33, 7.33, 6.33, 5.0, 6.33, 2.17, 5.17, 2.17, 5.83, 5.33, 5.33, 4.0]
         return Self(id: "ryan-variant", version: 1, name: "Ryan — Variant workbook", columns: fields.indices.map {
-            Column(field: fields[$0], title: labels[$0], width: widths[$0], number: $0 == 4 || $0 == 18)
-        })
+            Column(field: fields[$0], title: labels[$0], width: widths[$0], number: $0 == 4 || $0 == 18,
+                   numberFormat: $0 == 4 ? .general : ($0 == 18 ? .scientific : nil))
+        }, includeReportedIndels: true)
     }()
 
     package func duplicate(named name: String) -> Self {
-        Self(id: UUID().uuidString, version: version, name: name, columns: columns)
+        Self(id: UUID().uuidString, version: version, name: name, columns: columns, includeReportedIndels: includeReportedIndels)
     }
 
     package func resolved(for table: ReportTable) throws -> [Column] {
@@ -232,10 +235,11 @@ package struct ReportPreset: Codable, Sendable, Equatable, Identifiable {
         let columns = layout.map { column in
             var result = ScientificTableColumn(id: column.field, title: column.title)
             result.workbookWidth = column.width
-            if column.number { result.workbookNumber = true }
+            if column.number { result.workbookNumberFormat = column.numberFormat ?? .decimal }
             return result
         }
-        let rows = try (selected ?? Array(table.rows.indices)).map { row -> [ScientificTableCell] in
+        let ids = selected ?? Array(table.rows.indices)
+        let rows = try ids.map { row -> [ScientificTableCell] in
             guard table.rows.indices.contains(row) else { throw ReportTableError.invalidRow }
             if row.isMultiple(of: 512) { try Task.checkCancellation() }
             return indices.enumerated().map { offset, index in
@@ -247,6 +251,32 @@ package struct ReportPreset: Codable, Sendable, Equatable, Identifiable {
         }
         var report = ScientificTableData(name: "Report", columns: columns, rows: rows)
         if !forWorkbook { report.verbatimDelimitedText = true }
+        if forWorkbook, includeReportedIndels == true {
+            report.additionalSheets = [try Self.indelSheet(table, ids: ids)]
+        }
         return report
+    }
+
+    /// Show only the existing annotations attached to signed ALT alleles.
+    /// Do not combine feature rows, translate sequence or fill absent values.
+    private static func indelSheet(_ table: ReportTable, ids: [Int]) throws -> ScientificTableData {
+        let fields = ["GFF_FEATURE", "ALT", "REF_AA", "POS_AA", "ALT_AA"]
+        let indexes = try fields.map { field in
+            guard let column = table.headers.firstIndex(of: field) else { throw ReportTableError.missing([field]) }
+            return column
+        }
+        let headings = ["Source row", "Gene", "Allele", "Reported ref AA", "Reported AA position", "Reported alt AA"]
+        let columns = headings.map { ScientificTableColumn(id: $0, title: $0) }
+        var annotations = [[ScientificTableCell]]()
+        for id in ids {
+            if id.isMultiple(of: 512) { try Task.checkCancellation() }
+            let source = table.rows[id]
+            let allele = source[indexes[1]]
+            guard allele.count > 1, allele.hasPrefix("+") || allele.hasPrefix("-") else { continue }
+            var values: [ScientificTableCell] = [.integer(Int64(id + 1))]
+            for index in indexes { values.append(source[index].isEmpty ? .empty : .text(source[index])) }
+            annotations.append(values)
+        }
+        return ScientificTableData(name: "Indels", columns: columns, rows: annotations)
     }
 }

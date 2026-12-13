@@ -4,6 +4,31 @@ import LungfishWorkflow
 @testable import LungfishCLI
 
 final class BundleExportReportTests: XCTestCase {
+    func testRyanExportRecordsFormatsAndSecondSheet() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = root.appendingPathComponent("input.tsv")
+        let output = root.appendingPathComponent("review")
+        let header = ReportPreset.ryan.columns.map(\.field).joined(separator: "\t")
+        let values = ["row", "001", "10", "+AT", "0.012", "50", "6", "2", "30", "44",
+                      "20", "32", "example", "", "2", "", "", "", "1e-35", "FALSE"]
+        try Data((header + "\n" + values.joined(separator: "\t") + "\n").utf8).write(to: source)
+        let command = try BundleExportReport.parse([
+            "--input", source.path, "--output", output.path, "--preset", "ryan-variant", "--quiet"
+        ])
+        try await command.run()
+        struct Column: Decodable { let numberFormat: String? }
+        struct Presentation: Decodable { let layout: [Column] }
+        let data = try Data(contentsOf: output.appendingPathComponent("presentation.json"))
+        let layout = try JSONDecoder().decode(Presentation.self, from: data).layout
+        XCTAssertEqual(layout.count, 20)
+        XCTAssertEqual(layout[4].numberFormat, "General")
+        XCTAssertEqual(layout[18].numberFormat, "0.00E+00")
+        let record = try XCTUnwrap(ProvenanceRecorder.loadEnvelope(from: output))
+        XCTAssertTrue(record.steps.contains { $0.argv.contains("xl/worksheets/sheet2.xml") })
+    }
+
     func testNamedLayoutAndMultipleSortKeysOnSelectedRows() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

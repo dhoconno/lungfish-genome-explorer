@@ -9,12 +9,26 @@ public enum ScientificTableCell: Codable, Sendable, Equatable {
     case empty
 }
 
+package enum WorkbookNumberFormat: String, Codable, Sendable {
+    case general = "General"
+    case scientific = "0.00E+00"
+    case decimal = "0.00"
+
+    var styleIndex: Int {
+        switch self {
+        case .general: 0
+        case .scientific: 2
+        case .decimal: 3
+        }
+    }
+}
+
 public struct ScientificTableColumn: Codable, Sendable, Equatable {
     public let id: String
     public let title: String
 
     package var workbookWidth: Double?
-    package var workbookNumber: Bool?
+    package var workbookNumberFormat: WorkbookNumberFormat?
 
     public init(id: String, title: String) {
         self.id = id
@@ -35,6 +49,7 @@ public struct ScientificTableData: Codable, Sendable, Equatable {
     public let rows: [[ScientificTableCell]]
     // Opt in only for projections of an existing report. Default writers keep their original policy.
     package var verbatimDelimitedText: Bool?
+    package var additionalSheets: [ScientificTableData]?
 
     public init(name: String, columns: [ScientificTableColumn], rows: [[ScientificTableCell]]) {
         self.name = name
@@ -267,20 +282,43 @@ public enum ScientificTableWriter {
             try fileManager.createDirectory(at: subdirectory, withIntermediateDirectories: true)
         }
 
-        try contentTypesXML.write(to: directory.appendingPathComponent("[Content_Types].xml"), atomically: true, encoding: .utf8)
+        let sheets = [table] + (table.additionalSheets ?? [])
+        var types = contentTypesXML
+        var workbook = workbookXML(sheetName: table.name)
+        var relationships = workbookRelationshipsXML
+        var entries = archiveEntryNames
+        for (index, sheet) in sheets.enumerated() {
+            try validateRectangle(sheet)
+            guard sheet.columns.count <= 16_384 else { throw ScientificTableWriterError.tooManyColumns(sheet.columns.count) }
+            guard sheet.rows.count < 1_048_576 else { throw ScientificTableWriterError.tooManyRows(sheet.rows.count + 1) }
+            let file = "sheet\(index + 1).xml"
+            if index > 0 {
+                // rId2 is reserved for the existing style sheet.
+                let rid = "rId\(index + 2)"
+                let name = xmlAttributeEscape(sheet.name)
+                let sheetTag = #"<sheet name="\#(name)" sheetId="\#(index + 1)" r:id="\#(rid)"/>"#
+                let relation = #"<Relationship Id="\#(rid)" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/\#(file)"/>"#
+                let part = #"<Override PartName="/xl/worksheets/\#(file)" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>"#
+                workbook = workbook.replacingOccurrences(of: "</sheets>", with: sheetTag + "</sheets>")
+                relationships = relationships.replacingOccurrences(of: "</Relationships>", with: relation + "</Relationships>")
+                types = types.replacingOccurrences(of: "</Types>", with: part + "</Types>")
+                entries.append("xl/worksheets/" + file)
+            }
+            try writeWorksheet(sheet, to: worksheets.appendingPathComponent(file), shouldCancel: shouldCancel)
+        }
+        try types.write(to: directory.appendingPathComponent("[Content_Types].xml"), atomically: true, encoding: .utf8)
         try rootRelationshipsXML.write(to: rels.appendingPathComponent(".rels"), atomically: true, encoding: .utf8)
-        try workbookXML(sheetName: table.name).write(to: xl.appendingPathComponent("workbook.xml"), atomically: true, encoding: .utf8)
-        try workbookRelationshipsXML.write(to: xlRels.appendingPathComponent("workbook.xml.rels"), atomically: true, encoding: .utf8)
-        let styles = table.columns.contains { $0.workbookNumber == true } ? numberStylesXML : stylesXML
-        try styles.write(to: xl.appendingPathComponent("styles.xml"), atomically: true, encoding: .utf8)
-        try writeWorksheet(table, to: worksheets.appendingPathComponent("sheet1.xml"), shouldCancel: shouldCancel)
+        try workbook.write(to: xl.appendingPathComponent("workbook.xml"), atomically: true, encoding: .utf8)
+        try relationships.write(to: xlRels.appendingPathComponent("workbook.xml.rels"), atomically: true, encoding: .utf8)
+        let styled = sheets.contains { $0.columns.contains { $0.workbookNumberFormat != nil } }
+        try (styled ? numberStylesXML : stylesXML).write(to: xl.appendingPathComponent("styles.xml"), atomically: true, encoding: .utf8)
         if shouldCancel() { throw ScientificTableWriterError.cancelled }
-        try fixArchiveMetadata(in: directory, fileManager: fileManager)
+        try fixArchiveMetadata(in: directory, fileManager: fileManager, entries: entries)
 
         // The archive is made in the parts folder under a constant name from the entries in a fixed order, so the
         // recorded argv is the argv that ran and names no path of this run. The folder goes with the `defer` above.
         let archiveURL = directory.appendingPathComponent(archiveName)
-        let archiveArguments = ["-X", "-q", archiveName] + archiveEntryNames
+        let archiveArguments = ["-X", "-q", archiveName] + entries
         let spec = ToolProcessSpec(
             executableURL: URL(fileURLWithPath: "/usr/bin/zip"),
             arguments: archiveArguments,
@@ -346,8 +384,8 @@ public enum ScientificTableWriter {
     /// Gives every part and folder `archiveEntryDate` and one mode, so the entry times and the unix modes of the
     /// archive follow neither the clock nor the umask. The files come before their folders, since a folder's
     /// modification time moves when an entry in it is created or renamed.
-    private static func fixArchiveMetadata(in directory: URL, fileManager: FileManager) throws {
-        for name in archiveEntryNames.reversed() {
+    private static func fixArchiveMetadata(in directory: URL, fileManager: FileManager, entries: [String]) throws {
+        for name in entries.reversed() {
             try fileManager.setAttributes(
                 [.modificationDate: archiveEntryDate, .posixPermissions: name.hasSuffix("/") ? 0o755 : 0o644],
                 ofItemAtPath: directory.appendingPathComponent(name).path
@@ -408,7 +446,7 @@ public enum ScientificTableWriter {
                     reference: "\(excelColumnName(columnIndex + 1))\(excelRow)",
                     row: rowIndex,
                     column: columnIndex,
-                    numberStyle: table.columns[columnIndex].workbookNumber == true
+                    numberStyle: table.columns[columnIndex].workbookNumberFormat
                 )
             }.joined()
             try writeString("<row r=\"\(excelRow)\">\(cells)</row>\n", to: handle)
@@ -422,9 +460,9 @@ public enum ScientificTableWriter {
         reference: String,
         row: Int,
         column: Int,
-        numberStyle: Bool
+        numberStyle: WorkbookNumberFormat?
     ) throws -> String {
-        let style = numberStyle ? " s=\"2\"" : ""
+        let style = numberStyle.map { " s=\"\($0.styleIndex)\"" } ?? ""
         switch cell {
         case .text(let value):
             return try textCell(reference: reference, value: value, style: nil, row: row, column: column)
@@ -566,8 +604,9 @@ public enum ScientificTableWriter {
 
     // Keep the byte-pinned default style sheet intact for other exports.
     private static let numberStylesXML = stylesXML
-        .replacingOccurrences(of: #"<cellXfs count="2">"#, with: #"<cellXfs count="3">"#)
+        .replacingOccurrences(of: #"<cellXfs count="2">"#, with: #"<cellXfs count="4">"#)
         .replacingOccurrences(of: "</cellXfs>", with:
+            #"<xf numFmtId="11" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>"# +
             #"<xf numFmtId="2" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs>"#)
 
     private static let stylesXML = """

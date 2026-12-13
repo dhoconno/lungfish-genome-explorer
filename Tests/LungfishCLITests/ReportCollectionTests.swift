@@ -12,7 +12,7 @@ final class ReportCollectionTests: XCTestCase {
         let table = input.appendingPathComponent("depth.tsv")
         let fasta = input.appendingPathComponent("consensus.fa")
         let data = Data(">synthetic\nNNNN\n".utf8)
-        try Data("Position\tDepth\n1\t10\n2\t0\n".utf8).write(to: table)
+        try Data("Position\tDepth\n1\t10\n2\t0\n3\t+AT\n4\t-AT\n5\t-0.42\n".utf8).write(to: table)
         try data.write(to: fasta)
         let group = ReportCollection(name: "Review", items: [
             .init(source: "depth.tsv", name: "Depth", format: "csv", layout: .original),
@@ -40,7 +40,7 @@ final class ReportCollectionTests: XCTestCase {
         XCTAssertEqual(saved.files.map(\.fileName), ["Depth.csv", "Consensus.fa"])
         XCTAssertEqual(try Data(contentsOf: moved.appendingPathComponent("Consensus.fa")), data)
         XCTAssertEqual(try String(contentsOf: moved.appendingPathComponent("Depth.csv"), encoding: .utf8),
-                       "Position,Depth\n1,10\n2,0\n")
+                       "Position,Depth\n1,10\n2,0\n3,+AT\n4,-AT\n5,-0.42\n")
         XCTAssertEqual(try Data(contentsOf: fasta), data)
     }
 
