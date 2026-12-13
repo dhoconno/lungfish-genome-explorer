@@ -217,25 +217,32 @@ public struct AmpliconDiscoverStage: AmpliconBinningStage {
         return Array(candidates.prefix(limit))
     }
 
+    /// The units of `lowestKeyUnits` with their sequences, read from `url` in one pass (SCR D1, fix item 3). A unit is
+    /// eligible when its label is a unit index below `keys.count` and its sequence has at least
+    /// ``AmpliconDownsamplingDefaults/minUnitLength`` bases. A max-heap holds the `limit` lowest (key, unit) pairs seen so
+    /// far, so the pass keeps at most `limit` sequences and never the file.
+    static func lowestKeySample(_ url: URL, keys: [UInt64], limit: Int) throws -> [(unit: Int, sequence: [UInt8])] {
+        guard limit > 0 else { return [] }
+        var heap = AmpliconLowestKeyHeap(limit: limit)
+        try AmpliconSequenceFile.forEach(url) { label, sequence in
+            guard let unit = Int(label), unit >= 0, unit < keys.count,
+                  sequence.count >= AmpliconDownsamplingDefaults.minUnitLength else { return }
+            heap.offer(key: keys[unit], unit: unit, sequence: sequence)
+        }
+        return heap.ascending()
+    }
+
     public func run(_ state: inout AmpliconBinningState, context: AmpliconStageContext) async throws {
         guard let copy = state.clusteringCopy else { return }
-        var eligible = [Bool](repeating: false, count: state.table.count)
-        try AmpliconSequenceFile.forEach(copy) { label, sequence in
-            if let unit = Int(label), unit < eligible.count, sequence.count >= AmpliconDownsamplingDefaults.minUnitLength {
-                eligible[unit] = true
-            }
-        }
-        let order = Self.lowestKeyUnits(keys: state.allKeys, eligible: eligible, limit: sampleUnits)
-        guard !order.isEmpty else { return }
-        var chosen = [Bool](repeating: false, count: state.table.count)
-        for unit in order { chosen[unit] = true }
-        var sequences: [Int: [UInt8]] = [:]
-        try AmpliconSequenceFile.forEach(copy) { label, sequence in
-            if let unit = Int(label), unit < chosen.count, chosen[unit] { sequences[unit] = sequence }
-        }
         let discovery = context.scratch.appendingPathComponent("discovery.fa")
-        try AmpliconSequenceFile.writeFASTA(order.compactMap { unit in sequences[unit].map { (String(unit), $0) } }, to: discovery)
-        sequences = [:]
+        let sampled: Int
+        do {
+            // Scoped, so the sample's sequences are freed before vsearch clusters them.
+            let sample = try Self.lowestKeySample(copy, keys: state.allKeys, limit: sampleUnits)
+            guard !sample.isEmpty else { return }
+            try AmpliconSequenceFile.writeFASTA(sample.map { (String($0.unit), $0.sequence) }, to: discovery)
+            sampled = sample.count
+        }
         let centroids = try await AmpliconClustering.cluster(
             discovery, prefix: "C", stem: "discovery", search: search, minSize: minCentroidSize, state: &state, context: context
         )
@@ -243,8 +250,67 @@ public struct AmpliconDiscoverStage: AmpliconBinningStage {
             _ = state.addGroup(named: AmpliconVsearchOutput.label(record.label))
         }
         state.centroids = centroids
-        state.notes["discoveryUnits"] = String(order.count)
+        state.notes["discoveryUnits"] = String(sampled)
         state.notes["discoveryCentroids"] = String(state.groupNames.count)
+    }
+}
+
+/// The `limit` entries with the lowest (key, unit) of those offered, with their sequences. A binary max-heap on
+/// (key, unit), so an offer costs O(log limit) and the order matches ``AmpliconDiscoverStage/lowestKeyUnits(keys:eligible:limit:)``.
+struct AmpliconLowestKeyHeap {
+    private struct Entry {
+        let key: UInt64
+        let unit: Int
+        let sequence: [UInt8]
+
+        func isBelow(_ other: Entry) -> Bool { (key, unit) < (other.key, other.unit) }
+    }
+
+    let limit: Int
+    private var entries: [Entry] = []
+
+    init(limit: Int) {
+        self.limit = max(0, limit)
+        entries.reserveCapacity(min(self.limit, 1 << 20))
+    }
+
+    mutating func offer(key: UInt64, unit: Int, sequence: [UInt8]) {
+        let entry = Entry(key: key, unit: unit, sequence: sequence)
+        if entries.count < limit {
+            entries.append(entry)
+            siftUp(entries.count - 1)
+        } else if let top = entries.first, entry.isBelow(top) {
+            entries[0] = entry
+            siftDown(0)
+        }
+    }
+
+    /// The kept entries in ascending (key, unit) order.
+    func ascending() -> [(unit: Int, sequence: [UInt8])] {
+        entries.sorted { $0.isBelow($1) }.map { ($0.unit, $0.sequence) }
+    }
+
+    private mutating func siftUp(_ start: Int) {
+        var child = start
+        while child > 0 {
+            let parent = (child - 1) / 2
+            guard entries[parent].isBelow(entries[child]) else { return }
+            entries.swapAt(parent, child)
+            child = parent
+        }
+    }
+
+    private mutating func siftDown(_ start: Int) {
+        var parent = start
+        while true {
+            var largest = parent
+            for child in [2 * parent + 1, 2 * parent + 2] where child < entries.count && entries[largest].isBelow(entries[child]) {
+                largest = child
+            }
+            guard largest != parent else { return }
+            entries.swapAt(parent, largest)
+            parent = largest
+        }
     }
 }
 

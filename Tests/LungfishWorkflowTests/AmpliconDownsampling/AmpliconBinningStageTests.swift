@@ -43,6 +43,45 @@ final class AmpliconBinningStageTests: XCTestCase {
         XCTAssertEqual(AmpliconDiscoverStage.lowestKeyUnits(keys: keys, eligible: eligible, limit: 10), [1, 4, 3, 2, 0])
     }
 
+    /// Discover reads `units.fa` once (SCR D1, fix item 3). Its one-pass sample must be the two-pass sample it replaced,
+    /// eligibility from the lengths then `lowestKeyUnits`, in the same order, with each unit's own sequence. Keys repeat,
+    /// so the unit-index tie rule is exercised, and some units are too short or missing from the file.
+    func testDiscoverySampleInOnePassMatchesTheLowestEligibleKeys() throws {
+        let folder = try TestTempDirectory.make(prefix: "amplicon-discovery-sample")
+        defer { TestTempDirectory.cleanup(folder) }
+        var seed: UInt64 = 0xD15C_0FE2_5A3B_1E01
+        func next() -> UInt64 {
+            seed ^= seed << 13
+            seed ^= seed >> 7
+            seed ^= seed << 17
+            return seed
+        }
+        let count = 5_000
+        let keys = (0..<count).map { _ in next() % 1_500 }
+        var lengths = (0..<count).map { _ in 20 + Int(next() % 40) }
+        lengths[7] = AmpliconDownsamplingDefaults.minUnitLength
+        lengths[8] = AmpliconDownsamplingDefaults.minUnitLength - 1
+        let missing: Set<Int> = [3, 11, 4_999]
+        var records: [(label: String, sequence: [UInt8])] = []
+        // Out of index order, as vsearch's threads write units in no fixed order (7,919 is prime to 5,000).
+        for unit in (0..<count).map({ ($0 * 7_919) % count }) where !missing.contains(unit) {
+            let base = Array("ACGT".utf8)[unit % 4]
+            records.append((String(unit), [UInt8(ascii: "N")] + Array(repeating: base, count: lengths[unit] - 1)))
+        }
+        let url = folder.appendingPathComponent("units.fa")
+        try AmpliconSequenceFile.writeFASTA(records, to: url)
+        let eligible = (0..<count).map { !missing.contains($0) && lengths[$0] >= AmpliconDownsamplingDefaults.minUnitLength }
+        for limit in [0, 1, 50, 1_000, count] {
+            let expected = AmpliconDiscoverStage.lowestKeyUnits(keys: keys, eligible: eligible, limit: limit)
+            let sample = try AmpliconDiscoverStage.lowestKeySample(url, keys: keys, limit: limit)
+            XCTAssertEqual(sample.map(\.unit), expected, "limit \(limit)")
+            for entry in sample {
+                XCTAssertEqual(entry.sequence.count, lengths[entry.unit], "unit \(entry.unit) keeps its own sequence")
+                XCTAssertEqual(entry.sequence.last, Array("ACGT".utf8)[entry.unit % 4])
+            }
+        }
+    }
+
     func testHitsLoseTheirSizeAnnotation() {
         let hits = AmpliconVsearchOutput.parseHits("12\tC3;size=40\n7\tR1C2;size=2\n\n")
         XCTAssertEqual(hits.map(\.unit), [12, 7])

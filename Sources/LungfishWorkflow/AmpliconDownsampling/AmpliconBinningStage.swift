@@ -289,7 +289,8 @@ final class AmpliconByteWriter {
     }
 }
 
-/// Plain-file line reader for the scratch files, which the stages write plain.
+/// Plain-file line reader for the scratch files, which the stages write plain. It holds one chunk and the line it is
+/// in, never the file (AmpliconReaderMemoryConformanceTests).
 final class FASTQLineSource {
     private let handle: FileHandle
     private var buffer: [UInt8] = []
@@ -318,10 +319,19 @@ final class FASTQLineSource {
             }
             buffer.removeFirst(position)
             position = 0
-            let chunk = try handle.read(upToCount: 1 << 20) ?? Data()
-            if chunk.isEmpty { atEnd = true } else { buffer.append(contentsOf: chunk) }
+            // The chunk's Data goes to an autorelease pool, which nothing drains until a stage returns, so without this
+            // pool every chunk of the file stayed in memory (8.6 GB at 7 M pairs, SCR D1 section 2).
+            let read = try autoreleasepool { () throws -> Int in
+                let chunk = try handle.read(upToCount: Self.chunkBytes) ?? Data()
+                buffer.append(contentsOf: chunk)
+                return chunk.count
+            }
+            if read == 0 { atEnd = true }
         }
     }
+
+    /// The bytes of one read of the file.
+    static let chunkBytes = 1 << 20
 }
 
 /// The peak resident memory of this process and of the tools it ran, for the stage-end events only.
