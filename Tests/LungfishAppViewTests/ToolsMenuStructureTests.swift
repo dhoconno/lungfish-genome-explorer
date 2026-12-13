@@ -509,7 +509,7 @@ final class ToolsMenuStructureTests: XCTestCase {
                 tool(.translate), tool(.orientReads), tool(.correctSequencingErrors),
             ])
             + submenu("Search & Subsetting", [
-                tool(.subsampleByProportion), tool(.subsampleByCount), tool(.extractReadsByID),
+                tool(.subsampleByProportion), tool(.subsampleByCount), tool(.ampliconDownsample), tool(.extractReadsByID),
                 tool(.extractReadsByMotif), tool(.selectReadsBySequence),
             ])
             + separator
