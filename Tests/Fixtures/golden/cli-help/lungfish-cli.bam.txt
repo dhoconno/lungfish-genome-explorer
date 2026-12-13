@@ -29,5 +29,7 @@ SUBCOMMANDS:
                           bundle
   consensus               Call an evidence-only consensus for a region of a BAM
                           or CRAM
+  coverage-regions        Save uncapped per-base coverage intervals and
+                          cumulative breadth.
 
   See 'lungfish-cli help bam <subcommand>' for detailed help.

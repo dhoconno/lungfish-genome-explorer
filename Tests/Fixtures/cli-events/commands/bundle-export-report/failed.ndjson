@@ -1,0 +1,2 @@
+{"event":"start","message":"Exporting table","progress":0,"schemaVersion":2}
+{"error":"Missing columns — REGION, REF, POS, ALT, ALT_FREQ, TOTAL_DP, ALT_DP, ALT_RV, ALT_QUAL, REF_DP, REF_RV, REF_QUAL, GFF_FEATURE, REF_AA, POS_AA, ALT_AA, REF_CODON, ALT_CODON, PVAL, PASS","event":"failed","schemaVersion":2}

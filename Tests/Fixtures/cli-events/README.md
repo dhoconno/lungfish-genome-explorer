@@ -62,6 +62,14 @@ The runs were made in process at program commit `1171aef68`, each on a small fix
 
 ## commands
 
+`bam-coverage-regions` comes from BAMCoverageRegionsReplayTests. It runs
+the built CLI on BundleAlignmentFixture with managed samtools, records a
+successful export, then retries the same destination to capture the refusal.
+Only the scratch directory is replaced by `/work`. To refresh both files,
+run that test with `LUNGFISH_RECAPTURE_CLI_EVENTS=1`.
+`bundle-export-report` uses the in-process transcript capture test with a
+two-row table and an incompatible layout for its failure case.
+
 The contract table `CLIEventContractTable` names the leaf commands that emit events. Each has a folder here, named by its path with hyphens, such as `msa-annotate-add`. A file in it is one run that ends one way. `complete` ends in a `complete` line, `complete-with-warning` is such a run that also logs a warning, and `failed` ends in a `failed` line. Every line is a version 2 line, and every line is captured output.
 
 `CLIEventTranscriptCoverageTests` decodes each line with the current reader and with the frozen version 1 reader and expects the same events from both. It also checks that each run starts with `start`, ends with one terminal event, holds no line a reader skips as chatter, and carries no text that a system message wrote.

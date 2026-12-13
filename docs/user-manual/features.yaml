@@ -122,6 +122,9 @@ features:
     sources:
       - Sources/LungfishCLI/Commands/FetchCommand.swift
       - Sources/LungfishCLI/Commands/SRADownloadSubcommand.swift
+      - Sources/LungfishCLI/Commands/SRADownloadSubcommand+Archive.swift
+      - Sources/LungfishCore/Services/SRA/SRAArchive.swift
+      - Sources/LungfishApp/Views/Inspector/Sections/SRAArchiveSection.swift
       - Sources/LungfishCLI/Commands/SRASearchSubcommand.swift
       - Sources/LungfishCLI/Commands/SRAInfoSubcommand.swift
       - Sources/LungfishCLI/Commands/SRADownloadSubcommand+PreferSource.swift
@@ -536,6 +539,48 @@ features:
       installs with its Required Setup, and it does not look in Homebrew or on
       the PATH. When that zstd is not installed, the export stops with a
       message that points at the Required Setup. gzip works on every Mac.
+  mapping.coverage-regions:
+    title: Create coverage region tracks
+    entry_points:
+      - "CLI: lungfish bam coverage-regions"
+    inputs: [alignment-track, bam, cram]
+    outputs: [bed, tsv, json]
+    viewport_class: alignment
+    sources:
+      - Sources/LungfishCLI/Commands/BAMCoverageRegions.swift
+      - Sources/LungfishWorkflow/Alignment/CoverageRegionWorkflow.swift
+      - Sources/LungfishApp/Views/Inspector/Sections/CoverageRegionControls.swift
+    module: [LungfishApp, LungfishCLI, LungfishWorkflow]
+    cli:
+      - lungfish-cli bam coverage-regions
+    operation_type: mapping
+    tests:
+      - Tests/LungfishCLITests/BAMCoverageRegionsTests.swift
+      - Tests/LungfishWorkflowTests/CoverageRegionsTests.swift
+    notes: >-
+      Choose Create Coverage Region Tracks in the mapping viewer. Preview
+      is temporary. Saving adds tracks for the matching intervals.
+  bundle.export-report:
+    title: Explore and export existing reports
+    entry_points:
+      - "CLI: lungfish bundle export-report"
+    inputs: [csv, tsv]
+    outputs: [xlsx, csv, tsv]
+    viewport_class: none
+    sources:
+      - Sources/LungfishCLI/Commands/BundleExportReport.swift
+      - Sources/LungfishWorkflow/Exports/ReportPreset.swift
+      - Sources/LungfishKit/NativeReportTable.swift
+    module: [LungfishCLI, LungfishWorkflow, LungfishKit]
+    cli:
+      - lungfish-cli bundle export-report
+    operation_type: export
+    tests:
+      - Tests/LungfishCLITests/BundleExportReportTests.swift
+      - Tests/LungfishWorkflowTests/ReportPresetTests.swift
+    notes: >-
+      Explore Table opens delimited files. Save a table with its layout,
+      sort order and filters or export a collection of existing files.
   viewer.export-image:
     title: Export a viewer image
     entry_points:

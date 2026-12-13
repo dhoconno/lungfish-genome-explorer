@@ -75,7 +75,8 @@ struct BAMCoverageRegions: AsyncParsableCommand {
             events.emitComplete(outputs: paths, message: "Saved coverage regions")
             if !json && !globalOptions.quiet { print(paths.joined(separator: "\n")) }
         case .failure(let error):
-            let message = error is CancellationError ? "Coverage scan cancelled." : error.localizedDescription
+            let message = error is CancellationError ? "Coverage scan cancelled." :
+                ((error as? ValidationError)?.message ?? error.localizedDescription)
             events.emitFailed(message)
             printHumanLine(message, eventsOn: true)
             throw error is CancellationError ? CLIExitCode.cancelled.exitCode : CLIExitCode.workflowError.exitCode

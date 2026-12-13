@@ -93,6 +93,9 @@ OPTIONS:
                           trim-galore also performs adapter/quality filtering
                           and may remove short reads and poly-G tails when its
                           own check finds them
+  --refresh-metadata <refresh-metadata>
+                          Refresh only archive metadata in this existing FASTQ
+                          bundle. No reads are downloaded.
   --format <format>       Output format (values: text, json, tsv; default: text)
   -v, --verbose           Increase output verbosity (can be repeated: -v, -vv,
                           -vvv)

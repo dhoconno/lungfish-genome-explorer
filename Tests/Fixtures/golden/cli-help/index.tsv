@@ -99,6 +99,7 @@ lungfish-cli bundle merge	shown	0	lungfish-cli.bundle.merge.txt
 lungfish-cli bundle export	shown	0	lungfish-cli.bundle.export.txt
 lungfish-cli bundle export-gff3	shown	0	lungfish-cli.bundle.export-gff3.txt
 lungfish-cli bundle export-annotation-table	shown	0	lungfish-cli.bundle.export-annotation-table.txt
+lungfish-cli bundle export-report	shown	0	lungfish-cli.bundle.export-report.txt
 lungfish-cli bundle export-graphic	shown	0	lungfish-cli.bundle.export-graphic.txt
 lungfish-cli bundle validate	shown	0	lungfish-cli.bundle.validate.txt
 lungfish-cli bundle list	shown	0	lungfish-cli.bundle.list.txt
@@ -236,6 +237,7 @@ lungfish-cli bam primer-trim	shown	0	lungfish-cli.bam.primer-trim.txt
 lungfish-cli bam adopt-mapping	shown	0	lungfish-cli.bam.adopt-mapping.txt
 lungfish-cli bam remove-track	shown	0	lungfish-cli.bam.remove-track.txt
 lungfish-cli bam consensus	shown	0	lungfish-cli.bam.consensus.txt
+lungfish-cli bam coverage-regions	shown	0	lungfish-cli.bam.coverage-regions.txt
 lungfish-cli variants	shown	0	lungfish-cli.variants.txt
 lungfish-cli variants call	shown	0	lungfish-cli.variants.call.txt
 lungfish-cli variants phase	shown	0	lungfish-cli.variants.phase.txt
