@@ -111,8 +111,16 @@ public struct AmpliconMergePairsStage: AmpliconBinningStage {
     public var isEnabled: Bool { true }
 
     public func run(_ state: inout AmpliconBinningState, context: AmpliconStageContext) async throws {
-        guard state.table.layout.isPaired, state.relabelledReads.count == 2 else { return }
-        let mates = state.relabelledReads
+        guard state.table.layout.isPaired else { return }
+        // Interleaved pairs are split into two files first, so they merge exactly as the same pairs in two files do and
+        // the kept set does not depend on the layout (L2 continuation finding, S2).
+        let mates: [URL]
+        switch state.relabelledReads.count {
+        case 2: mates = state.relabelledReads
+        case 1: mates = try Self.deinterleave(state.relabelledReads[0], into: context.scratch)
+        default: return
+        }
+        defer { if state.relabelledReads.count == 1 { for url in mates { try? FileManager.default.removeItem(at: url) } } }
         let merged = context.scratch.appendingPathComponent("merged.fa")
         let forward = context.scratch.appendingPathComponent("notmerged_R1.fa")
         let reverse = context.scratch.appendingPathComponent("notmerged_R2.fa")

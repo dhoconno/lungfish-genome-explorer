@@ -201,6 +201,18 @@ public struct AmpliconUnitReader: Sendable {
                 layout = .interleaved
                 var mates = (first, second)
                 var pairID = id
+                // Two first records of one bare read ID read as a shared-name pair. When the file then stops being pairs,
+                // the ID repeats in single reads (an ONT run, say), and the words say so rather than "mixes pairs".
+                let sharedID = AmpliconUnitID.readID(of: first.headerString)
+                let firstTwoShareTheID = sharedID == AmpliconUnitID.readID(of: second.headerString)
+                func repeatedID(_ record: Int) -> AmpliconInputRefusal {
+                    AmpliconInputRefusal(
+                        "The read ID \(sharedID) is used more than once (records 1 and 2 of \(url.lastPathComponent)), and "
+                            + "record \(record) is not a mate, so these are single reads with a repeated ID. A kept read "
+                            + "could not be told from its copy, so nothing was run. Give each read its own ID.",
+                        recordNumber: 2
+                    )
+                }
                 while true {
                     try Self.checkCancelled(every: unit.hashes.count)
                     try writer?.write(index: unit.hashes.count, mates.0)
@@ -208,6 +220,7 @@ public struct AmpliconUnitReader: Sendable {
                     unit.add(id: pairID, records: [mates.0, mates.1])
                     guard let next = try reader.next() else { break }
                     guard let mate = try reader.next() else {
+                        if firstTwoShareTheID { throw repeatedID(reader.recordNumber) }
                         throw AmpliconInputRefusal(
                             "Record \(reader.recordNumber) of \(url.lastPathComponent) has no mate after it, so the "
                                 + "interleaved pairs are out of step and nothing was run.",
@@ -215,6 +228,7 @@ public struct AmpliconUnitReader: Sendable {
                         )
                     }
                     guard let nextID = AmpliconUnitID.pairUnitID(next.headerString, mate.headerString) else {
+                        if firstTwoShareTheID { throw repeatedID(reader.recordNumber) }
                         throw AmpliconInputRefusal(
                             "Record \(reader.recordNumber) of \(url.lastPathComponent) is not the mate of the record before it, "
                                 + "so the file mixes pairs and single reads and nothing was run.",
