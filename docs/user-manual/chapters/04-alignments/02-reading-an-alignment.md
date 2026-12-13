@@ -136,7 +136,7 @@ Enter a **Depth below** or **Depth above** cutoff and the minimum consecutive le
 
 Choose **Preview** to check the result, then **Save Tracks** to keep it. LGE uses uncapped depth from the selected alignment, independent of the read display limit. **Saved Coverage Tables…** opens **Intervals** and **Cumulative Breadth**. Breadth includes positions with zero depth in the denominator. **Recalculate as New Tracks…** reuses saved settings with the current alignment and leaves the older tracks in place.
 
-To save tables outside the bundle, substitute the bundle path and alignment track identifier below. Choose a new output folder. The results include `intervals.tsv`, `breadth.tsv` and `summary.json`.
+To save tables outside the bundle, substitute the bundle path and alignment track identifier below. Choose a new output folder. An external export includes `intervals.tsv`, `breadth.tsv`, `intervals.bed` and `coverage.json`. Saving tracks in the bundle also writes `tracks.json` and `summary.json`.
 
 ```sh
 lungfish-cli bam coverage-regions --bundle "$BUNDLE" --alignment-track "$TRACK_ID" \
