@@ -314,7 +314,7 @@ package struct NativeReportTable: View {
         panel.title = "Choose a new folder for the report and its provenance"
         panel.nameFieldStringValue = url.deletingPathExtension().lastPathComponent + " report"
         guard panel.runModal() == .OK, let output = panel.url else { return }
-        var args = ["--input", url.path, "--output", output.path, "--preset", layout.id,
+        var args = [archiveSamples ? "--project" : "--input", url.path, "--output", output.path, "--preset", layout.id,
                     "--source-digest", digest, "--file-type", format, "--format", "json"]
         if archiveSamples { args.append("--archive-samples") }
         if !query.isEmpty { args += ["--query", query] }

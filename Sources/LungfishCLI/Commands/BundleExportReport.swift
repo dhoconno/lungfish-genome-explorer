@@ -9,8 +9,9 @@ struct BundleExportReport: AsyncParsableCommand {
     )
 
     @Option(help: "Named artifact selection as JSON. Paths are relative to the input folder.") var collectionJson: String?
-    @Flag(help: "Compare the latest archived descriptions and reviewer notes in the project's Imports folder.") var archiveSamples = false
-    @Option(help: "Source CSV/TSV table, collection folder, or Imports folder with --archive-samples.") var input: String
+    @Flag(help: "Compare archived descriptions and reviews across project FASTQ bundles.") var archiveSamples = false
+    @Option(help: "Source CSV/TSV table, collection folder, or Imports folder with --archive-samples.") var input = ""
+    @Option(help: "Project folder to scan with --archive-samples instead of --input.") var project: String?
     @Option(help: "New report directory.") var output: String
     @Option(help: "JSON definition for a named preset copy.") var layoutJson: String?
     @Option(help: "Ordered JSON array of column and ascending keys.") var orderJson: String?
@@ -25,6 +26,11 @@ struct BundleExportReport: AsyncParsableCommand {
     @OptionGroup var globalOptions: GlobalOptions
 
     func validate() throws {
+        if let project {
+            guard archiveSamples, input.isEmpty, !project.isEmpty else {
+                throw ValidationError("Use --project with --archive-samples and omit --input.")
+            }
+        }
         if let collectionJson {
             guard !archiveSamples, !input.isEmpty, !output.isEmpty, preset == "original", layoutJson == nil, orderJson == nil,
                   sort == nil, query.isEmpty, filtersJson == nil, rows == nil, sourceDigest == nil, !descending, fileType == "xlsx" else {
@@ -36,7 +42,7 @@ struct BundleExportReport: AsyncParsableCommand {
         guard ["xlsx", "tsv", "csv"].contains(fileType),
               orderJson == nil || sort == nil,
               layoutJson == nil ? [ReportPreset.original.id, ReportPreset.ryan.id].contains(preset) : UUID(uuidString: preset) != nil,
-              !input.isEmpty, archiveSamples || ["csv", "tsv"].contains(URL(fileURLWithPath: input).pathExtension.lowercased()),
+              (!input.isEmpty || project != nil), archiveSamples || ["csv", "tsv"].contains(URL(fileURLWithPath: input).pathExtension.lowercased()),
               !output.isEmpty, !descending || sort != nil else {
             throw ValidationError("Check the source table, output, format, sort and preset.")
         }
@@ -79,7 +85,7 @@ struct BundleExportReport: AsyncParsableCommand {
 
     private func publish(_ events: CLIEventEmitter) async throws -> URL {
         let clock = ProvenanceRunClock()
-        let source = URL(fileURLWithPath: input).standardizedFileURL
+        let source = URL(fileURLWithPath: project ?? input).standardizedFileURL
         let final = URL(fileURLWithPath: output, isDirectory: true).standardizedFileURL
         if let collectionJson {
             return try await publishCollection(collectionJson, source: source, final: final, events: events)
@@ -94,7 +100,11 @@ struct BundleExportReport: AsyncParsableCommand {
         guard !FileManager.default.fileExists(atPath: final.path), let format = ScientificTableFormat(rawValue: fileType) else {
             throw ValidationError("Choose a new report directory.")
         }
-        let samples = archiveSamples ? try ArchiveSampleTable.load(imports: source) : nil
+        func archiveTable() throws -> ArchiveSampleTable {
+            if project != nil { return try ArchiveSampleTable.load(project: source) }
+            return try ArchiveSampleTable.load(imports: source)
+        }
+        let samples = archiveSamples ? try archiveTable() : nil
         let digest = try samples?.digest ?? ProvenanceFileHasher.sha256(of: source)
         guard sourceDigest == nil || sourceDigest == digest else {
             throw ValidationError("The source changed. Reopen the table before exporting.")
@@ -133,12 +143,12 @@ struct BundleExportReport: AsyncParsableCommand {
             ))
         }
         try Task.checkCancellation()
-        let current = archiveSamples ? try ArchiveSampleTable.load(imports: source).digest : try ProvenanceFileHasher.sha256(of: source)
+        let current = archiveSamples ? try archiveTable().digest : try ProvenanceFileHasher.sha256(of: source)
         guard current == digest else {
             throw ValidationError("The source changed during export.")
         }
         let tool = CLICommandIdentity.executableName
-        var command = [tool, "bundle", "export-report", "--input", source.path, "--output", final.path,
+        var command = [tool, "bundle", "export-report", project == nil ? "--input" : "--project", source.path, "--output", final.path,
                        "--file-type", fileType, "--preset", preset, "--source-digest", digest,
                        "--format", globalOptions.outputFormat.rawValue]
         if archiveSamples { command.append("--archive-samples") }

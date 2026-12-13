@@ -1,15 +1,17 @@
 OVERVIEW: Export existing tables or a named collection of reports.
 
-USAGE: lungfish-cli bundle export-report [<options>] --input <input> --output <output>
+USAGE: lungfish-cli bundle export-report [<options>] --output <output>
 
 OPTIONS:
   --collection-json <collection-json>
                           Named artifact selection as JSON. Paths are relative
                           to the input folder.
-  --archive-samples       Compare the latest archived descriptions and reviewer
-                          notes in the project's Imports folder.
+  --archive-samples       Compare archived descriptions and reviews across
+                          project FASTQ bundles.
   --input <input>         Source CSV/TSV table, collection folder, or Imports
                           folder with --archive-samples.
+  --project <project>     Project folder to scan with --archive-samples instead
+                          of --input.
   --output <output>       New report directory.
   --layout-json <layout-json>
                           JSON definition for a named preset copy.

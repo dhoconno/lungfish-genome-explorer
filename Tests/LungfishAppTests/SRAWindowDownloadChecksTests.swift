@@ -22,21 +22,22 @@ import LungfishWorkflow
 /// recorded fasterq-dump output, so no test reaches the network or spawns a
 /// tool.
 final class SRAWindowDownloadChecksTests: XCTestCase {
-    func testReviewListsEachInputBundleOnceWithoutLeavingImportsThroughLinks() async throws {
+    func testReviewListsEachInputBundleOnceWithoutLeavingProjectThroughLinks() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
-        let imports = root.appendingPathComponent("Imports")
+        let project = root.appendingPathComponent("Demo.lungfish")
+        let imports = project.appendingPathComponent("Imports")
         let first = imports.appendingPathComponent("one.lungfishfastq")
-        let second = imports.appendingPathComponent("two.lungfishfastq")
+        let second = project.appendingPathComponent("Nested/two.lungfishfastq")
         let outside = root.appendingPathComponent("other.lungfishfastq")
         for url in [first, second, outside] {
             try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         }
         try FileManager.default.createSymbolicLink(at: imports.appendingPathComponent("link.lungfishfastq"),
                                                    withDestinationURL: outside)
-        let listed = try await ArchiveSampleReviewButton.bundles(inputs: [first, first], project: root, includeImports: true)
+        let listed = try await ArchiveSampleReviewButton.bundles(inputs: [first, first], project: project, includeImports: true)
         XCTAssertEqual(Set(listed.map(\.lastPathComponent)), ["one.lungfishfastq", "two.lungfishfastq"])
-        let chosen = try await ArchiveSampleReviewButton.bundles(inputs: [first], project: root, includeImports: false)
+        let chosen = try await ArchiveSampleReviewButton.bundles(inputs: [first], project: project, includeImports: false)
         XCTAssertEqual(chosen.map(\.lastPathComponent), ["one.lungfishfastq"])
     }
 

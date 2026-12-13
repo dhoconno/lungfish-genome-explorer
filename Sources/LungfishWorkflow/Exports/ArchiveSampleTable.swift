@@ -11,29 +11,54 @@ package struct ArchiveSampleTable: Sendable {
     package let table: ReportTable
     package let digest: String
     package let inputs: [URL]
+    package let bundleCount: Int
 
     package static func load(imports: URL) throws -> Self {
-        let directory = imports.standardizedFileURL
-        guard directory.lastPathComponent == "Imports",
-              try directory.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true else {
-            throw CocoaError(.fileReadNoPermission)
+        guard imports.lastPathComponent == "Imports" else { throw CocoaError(.fileReadNoPermission) }
+        return try load(project: imports)
+    }
+
+    /// Shared by the offline export and the sample picker. Never descend
+    /// into a FASTQ package, follow aliases or inspect a hidden staging area.
+    package static func bundles(in project: URL) throws -> [URL] {
+        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey]
+        let info = try project.resourceValues(forKeys: keys)
+        guard info.isDirectory == true, info.isSymbolicLink != true else { throw CocoaError(.fileReadNoPermission) }
+        var folders = [project.standardizedFileURL]
+        var result = [URL]()
+        while let folder = folders.popLast() {
+            try Task.checkCancellation()
+            let contents = try FileManager.default.contentsOfDirectory(
+                at: folder, includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles]
+            )
+            for url in contents {
+                try Task.checkCancellation()
+                let values = try url.resourceValues(forKeys: keys)
+                guard values.isSymbolicLink != true, values.isDirectory == true else { continue }
+                if FASTQBundle.isBundleURL(url) { result.append(url) }
+                else { folders.append(url) }
+            }
         }
-        let files = try FileManager.default.contentsOfDirectory(
-            at: directory.resolvingSymlinksInPath(), includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey], options: [.skipsHiddenFiles]
-        )
+        return result.sorted { $0.path < $1.path }
+    }
+
+    package static func load(project: URL) throws -> Self {
+        let directory = project.standardizedFileURL
+        let files = try bundles(in: directory)
         let headers = ["Bundle", "Run", "Experiment", "Sample", "Study", "BioProject", "BioSample",
                        "Snapshot", "Completeness", "Source", "Owner", "Design", "Review status",
                        "Reviewer", "Review date", "Note", "Correction", "Reviewed snapshot", "Field", "Other submitted text"]
         var rows = [[String]]()
         var inputs = [URL]()
         let date = ISO8601DateFormatter()
-        for bundle in files.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+        for bundle in files {
             try Task.checkCancellation()
-            let info = try bundle.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
-            guard info.isSymbolicLink != true, info.isDirectory == true, FASTQBundle.isBundleURL(bundle) else { continue }
+            guard let name = PhysicalPathContainment.relativePath(of: bundle, within: directory) else {
+                throw CocoaError(.fileReadNoPermission)
+            }
             func unavailable(_ problem: String) {
                 var row = Array(repeating: "", count: headers.count)
-                row[0] = bundle.lastPathComponent
+                row[0] = name
                 row[8] = "Unreadable"
                 row[12] = problem
                 rows.append(row)
@@ -45,14 +70,23 @@ package struct ArchiveSampleTable: Sendable {
                 let catalog = try SRAArchive.catalog(in: bundle)
                 for issue in catalog.unavailable { unavailable(issue) }
                 let history = catalog.entries
-                guard let latest = history.first else { continue }
+                guard let latest = history.first else {
+                    if catalog.unavailable.isEmpty {
+                        var row = Array(repeating: "", count: headers.count)
+                        row[0] = name
+                        row[8] = "No archive records"
+                        row[12] = "Unknown"
+                        rows.append(row)
+                    }
+                    continue
+                }
                 func appendRows(_ snapshot: SRAArchive, historical: Bool) throws -> Bool {
                     inputs.append(try snapshot.manifestURL(in: bundle))
                     func id(_ kind: SRAArchive.Kind) -> String? {
                         snapshot.records.first { $0.kind == kind && $0.accession != nil }?.accession
                     }
                     let experiment = snapshot.experimentID
-                    let prefix = [bundle.lastPathComponent, snapshot.run, experiment ?? "", id(.sample) ?? "",
+                    let prefix = [name, snapshot.run, experiment ?? "", id(.sample) ?? "",
                                   id(.study) ?? "", id(.bioProject) ?? "", id(.bioSample) ?? "", snapshot.id.uuidString,
                                   snapshot.partial ? "Partial" : "Complete"]
                     var descriptions = [(source: String, owner: String, field: SRAArchive.Field)]()
@@ -103,7 +137,7 @@ package struct ArchiveSampleTable: Sendable {
                 unavailable(error.localizedDescription)
             }
         }
-        guard !rows.isEmpty else { throw Issue.noSnapshots }
+        guard !rows.isEmpty else { throw Issue.noBundles }
         var seen = Set<URL>()
         inputs = inputs.filter { seen.insert($0).inserted }
         let table = try ReportTable(headers: headers, rows: rows)
@@ -118,11 +152,11 @@ package struct ArchiveSampleTable: Sendable {
             hash.update(data: Data(sha.utf8))
         }
         let digest = hash.finalize().map { String(format: "%02x", $0) }.joined()
-        return Self(table: table, digest: digest, inputs: inputs)
+        return Self(table: table, digest: digest, inputs: inputs, bundleCount: files.count)
     }
 
     private enum Issue: LocalizedError {
-        case noSnapshots
-        var errorDescription: String? { "No archived samples found in Imports. Refresh archive metadata for a bundle first." }
+        case noBundles
+        var errorDescription: String? { "No FASTQ bundles found in this folder." }
     }
 }

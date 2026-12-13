@@ -18,17 +18,17 @@ struct ArchiveSampleReviewButton: View {
     @State private var comparing = false
 
     var body: some View {
-        Button(includeImports ? "Review Project Imports…" : "Review Submitted Descriptions…") { open = true }
+        Button(includeImports ? "Review Project Samples…" : "Review Submitted Descriptions…") { open = true }
             .accessibilityIdentifier("review-archive-descriptions")
             .sheet(isPresented: $open) {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
                         Text("Submitted descriptions").font(.headline)
                         Spacer()
-                        if includeImports, let project {
+                        if let project {
                             Button("Compare Archived Samples…") { comparing = true }
                                 .sheet(isPresented: $comparing) {
-                                    ArchiveComparison(imports: project.appendingPathComponent("Imports", isDirectory: true))
+                                    ArchiveComparison(project: project)
                                 }
                         }
                         Button("Done") { open = false }.keyboardShortcut(.cancelAction)
@@ -87,25 +87,14 @@ struct ArchiveSampleReviewButton: View {
             add(FASTQBundle.isBundleURL(parent) ? parent : input)
         }
         if includeImports, let project {
-            let imports = project.resolvingSymlinksInPath().appendingPathComponent("Imports", isDirectory: true)
-            guard FileManager.default.fileExists(atPath: imports.path) else { return result }
-            guard try imports.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true else { throw CocoaError(.fileReadNoPermission) }
-            let urls = try FileManager.default.contentsOfDirectory(
-                at: imports, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey], options: [.skipsHiddenFiles]
-            )
-            for url in urls.sorted(by: { $0.path < $1.path }) {
-                try Task.checkCancellation()
-                let info = try url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
-                guard info.isSymbolicLink != true, info.isDirectory == true, FASTQBundle.isBundleURL(url) else { continue }
-                add(url)
-            }
+            for url in try ArchiveSampleTable.bundles(in: project) { add(url) }
         }
         return result
     }
 }
 
 private struct ArchiveComparison: View {
-    let imports: URL
+    let project: URL
     @Environment(\.dismiss) private var dismiss
     @State private var source: Source?
     @State private var problem: String?
@@ -128,10 +117,11 @@ private struct ArchiveComparison: View {
                 }
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
             }
-            Text("Latest snapshots in Imports. Exports include visible reviewer names, notes and corrections. Bundles without a snapshot are omitted.")
+            Text("Project exports include visible reviewer names, notes and corrections.")
                 .foregroundStyle(.secondary)
             if let source {
-                NativeReportTable(url: imports, table: source.samples.table, digest: source.samples.digest,
+                Text("\(source.samples.bundleCount) FASTQ bundles in the project")
+                NativeReportTable(url: project, table: source.samples.table, digest: source.samples.digest,
                                   memory: source.memory, exported: $exported, archiveSamples: true)
             } else if let problem {
                 Text(problem).textSelection(.enabled)
@@ -141,13 +131,13 @@ private struct ArchiveComparison: View {
         }
         .padding(18)
         .frame(minWidth: 680, idealWidth: 920, minHeight: 420, idealHeight: 520)
-        .task(id: imports) {
-            do { source = try await Self.load(imports) }
+        .task(id: project) {
+            do { source = try await Self.load(project) }
             catch is CancellationError {} catch { problem = error.localizedDescription }
         }
     }
 
-    @concurrent private static func load(_ imports: URL) async throws -> Source {
-        try Source(samples: ArchiveSampleTable.load(imports: imports), memory: ReportTableMemory(url: imports))
+    @concurrent private static func load(_ project: URL) async throws -> Source {
+        try Source(samples: ArchiveSampleTable.load(project: project), memory: ReportTableMemory(url: project))
     }
 }
