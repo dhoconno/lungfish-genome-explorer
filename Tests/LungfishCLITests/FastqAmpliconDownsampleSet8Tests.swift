@@ -119,12 +119,12 @@ final class FastqAmpliconDownsampleSet8Tests: XCTestCase {
     }
 
     func testRepeatedIDsExit65() async throws {
-        // The words name the record. L1b owns the S3 wording, so the pin holds only the record.
+        // L1b's words name the repeated read ID and the record that is not a mate.
         let cases: [(String, [String], String)] = [
             ("duplicate_ids", [AmpliconLeafHarness.fixture("set8_degenerate/duplicate_ids/R1.fastq"),
                                "--r2", AmpliconLeafHarness.fixture("set8_degenerate/duplicate_ids/R2.fastq")], "more than once"),
             ("duplicate_ids_ont", [AmpliconLeafHarness.fixture("set8_degenerate/duplicate_ids_ont/reads.fastq")],
-             "Record 8 of reads.fastq"),
+             "more than once (records 1 and 2 of reads.fastq), and record 8 is not a mate"),
         ]
         for (name, input, words) in cases {
             let outcome = try await AmpliconLeafHarness.run(input + ["--output", child(name), "--cap", "50"])
