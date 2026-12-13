@@ -48,7 +48,8 @@ final class FastqAmpliconDownsamplePrimerBEDTests: XCTestCase {
                            "Line 1 of the primer BED has 5 columns. A primer BED line has 6 or 7.")
         }
         XCTAssertThrowsError(try AmpliconPrimerScheme(bedText: "MN908947.3\t0\t24\tamp_1_FWD\t1\t+")) { error in
-            XCTAssertTrue((error as? AmpliconInputRefusal)?.message.contains("neither _LEFT nor _RIGHT") == true)
+            XCTAssertEqual((error as? AmpliconInputRefusal)?.message,
+                           "Line 1 of the primer BED names primer amp_1_FWD, which holds neither _LEFT nor _RIGHT.")
         }
         XCTAssertThrowsError(try AmpliconPrimerScheme(bedText: "MN908947.3\t0\t24\tamp_1_LEFT_1\t1\t+")) { error in
             XCTAssertEqual((error as? AmpliconInputRefusal)?.message,
