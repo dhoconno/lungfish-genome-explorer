@@ -26,7 +26,7 @@ final class AmpliconPoolRescueTests: XCTestCase {
         XCTAssertTrue(argv.contains("--sizein"))
         XCTAssertEqual(D.poolRescuePieceMaxGroupRatio, 10, "R-BIO-7 item 1 (c)")
         XCTAssertEqual(rescue.recordLine, "identity=0.9 iddef=0 endTolerance=40 minSize=2 maxRounds=3 clusterPasses=3 "
-                       + "partnerPieceShare=0.9 pieceMaxGroupRatio=10")
+                       + "partnerPieceShare=0.9 pieceMaxGroupRatio=10 spanPartnerMinUnitRatio=1.0")
     }
 
     /// R-BIO-6 (b) e: most units first, then sequence bytes, whatever order the units came in and whatever the seed.
@@ -258,5 +258,49 @@ final class AmpliconPoolRescueTests: XCTestCase {
         XCTAssertEqual(outcome.accepted, ["C1", "C2"])
         XCTAssertTrue(outcome.settled)
         XCTAssertEqual(outcome.rounds.last?.realGroupsPooled, 0)
+    }
+
+    /// PC22 at 7 M pairs, seed 1 (F7 report, Cause): amplicon 11's whole product, 281 units and 394 bases, merged. Its
+    /// start sits on C117 (406 units, a 207-base product from 11's left primer into other sequence, cover 0.609, stretch
+    /// 130) and its end on R1C46 (25 units, a merged 21-to-11 switch of 448 bases, cover 0.558, stretch 250).
+    private var pc22: (real: [String], groups: [String: String], info: [AmpliconProductEndRules.PairKey: AmpliconPairRelation],
+                       candidateUnits: [String: Int], groupUnits: [String: Int]) {
+        typealias Key = AmpliconProductEndRules.PairKey
+        let info: [Key: AmpliconPairRelation] = [
+            Key(query: "PC22", target: "C117"): relation(394, target: 207, start: 130, targetStart: 126),
+            Key(query: "PC22", target: "R1C46"): relation(394, target: 448, end: 250, targetEnd: 250),
+        ]
+        return (["C117", "R1C46"], ["C117": "C117", "R1C46": "R1C46"], info, ["PC22": 281],
+                ["C117": 406, "R1C46": 25])
+    }
+
+    /// Option A of F7 (F8): a real group is a span partner of a candidate only when it holds at least as many units as
+    /// the candidate. R1C46 holds 25 units against PC22's 281, so it is no partner, no span pair is left and 11's whole
+    /// product forms its own group.
+    func testARareWholeProductWhoseEndPartnerIsASmallSwitchGroupFormsItsGroup() {
+        let f = pc22
+        let outcome = AmpliconPoolRescue.settle(real: f.real, realGroup: f.groups, candidates: ["PC22"], info: f.info,
+                                                product: product, rescue: rescue, candidateUnits: f.candidateUnits,
+                                                groupUnits: f.groupUnits)
+        XCTAssertEqual(outcome.accepted, ["PC22"], "R1C46 holds 25 units against PC22's 281, so it is no span partner")
+        XCTAssertEqual(outcome.rounds.last?.spans, 0)
+        XCTAssertEqual(outcome.keptFromPieces, 0, "neither C117 nor R1C46 is a piece of PC22")
+        XCTAssertTrue(outcome.settled)
+    }
+
+    /// A merged switch of 40 units whose start sits on B (5,000 units) and whose end sits on Y (3,000 units). Both groups
+    /// hold more units than the switch, so both are span partners and the switch stays pooled.
+    func testASwitchBetweenTwoLargeRealGroupsStaysPooled() {
+        typealias Key = AmpliconProductEndRules.PairKey
+        let info: [Key: AmpliconPairRelation] = [
+            Key(query: "S", target: "B"): relation(448, target: 400, start: 198, targetStart: 198),
+            Key(query: "S", target: "Y"): relation(448, target: 400, end: 250, targetEnd: 250),
+        ]
+        let outcome = AmpliconPoolRescue.settle(real: ["B", "Y"], realGroup: ["B": "B", "Y": "Y"], candidates: ["S"],
+                                                info: info, product: product, rescue: rescue, candidateUnits: ["S": 40],
+                                                groupUnits: ["B": 5_000, "Y": 3_000])
+        XCTAssertEqual(outcome.accepted, [], "B and Y each hold more units than S, so S is a span of the two")
+        XCTAssertEqual(outcome.rounds.last?.spans, 1)
+        XCTAssertEqual(outcome.pooledWhy["S"].map { $0.hasPrefix("span of B (centroid B") }, true)
     }
 }
