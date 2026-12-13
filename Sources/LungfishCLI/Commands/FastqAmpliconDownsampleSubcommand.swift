@@ -51,7 +51,7 @@ struct FastqAmpliconDownsampleSubcommand: AsyncParsableCommand {
     @Option(name: .long, help: "Units each amplicon keeps. A read pair counts as one")
     var cap: Int = AmpliconDownsamplingDefaults.cap
 
-    @Option(name: .long, help: "auto, illumina or ont. auto reads the platform from the read headers")
+    @Option(name: .long, help: "auto, illumina or ont. auto reads the read headers, and calls single-end reads that average over 700 bases ont. Give ont for Oxford Nanopore reads whose headers lost their run fields, as SRA writes them")
     var platform: String = "auto"
 
     @Option(name: .long, help: "Seed of the uniform sample in groups over the cap")
