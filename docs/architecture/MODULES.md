@@ -31,7 +31,7 @@ The map holds no file counts, no line counts and no line numbers, so a lane rege
 | LungfishTaxTriageUI | library | Sources/LungfishTaxTriageUI | 5 | LungfishCore, LungfishIO, LungfishKit, LungfishWorkflow |
 | LungfishTaxonomyUI | library | Sources/LungfishTaxonomyUI | 15 | LungfishCore, LungfishIO, LungfishKit, LungfishWorkflow |
 | LungfishTwelveSUI | library | Sources/LungfishTwelveSUI | 16 | LungfishCore, LungfishIO, LungfishKit, LungfishWorkflow, LungfishWorkflowTwelveS |
-| LungfishWorkflow | library | Sources/LungfishWorkflow | 1692 | LungfishCore, LungfishIO |
+| LungfishWorkflow | library | Sources/LungfishWorkflow | 1697 | LungfishCore, LungfishIO |
 | LungfishWorkflowTwelveS | library | Sources/LungfishWorkflowTwelveS | 38 | LungfishCore, LungfishIO, LungfishWorkflow |
 | LungfishKitTestSupport | library | Tests/Support/LungfishKitTestSupport | 18 | LungfishCore, LungfishKit, LungfishTestSupport, LungfishWorkflow |
 | LungfishTestObserverBootstrap | library | Tests/Support/LungfishTestObserverBootstrap | 0 | none |
@@ -2304,12 +2304,17 @@ None.
 - `AmpliconInputRefusal` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconUnitReader.swift`
 - `AmpliconMergePairsStage` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconDeNovoStages.swift`
 - `AmpliconPlatform` enum, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconDownsamplingDefaults.swift`
-- `AmpliconPlatformDetector` enum, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconUnitReader.swift`
+- `AmpliconPlatformDetection` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconPlatformDetector.swift`
+- `AmpliconPlatformDetector` enum, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconPlatformDetector.swift`
+- `AmpliconPlatformEvidence` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconPlatformDetector.swift`
+- `AmpliconPlatformOrigin` enum, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconPlatformDetector.swift`
+- `AmpliconPlatformRule` enum, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconPlatformDetector.swift`
 - `AmpliconPrimerAmplicon` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/PrimerBED/AmpliconPrimerScheme.swift`
 - `AmpliconPrimerBEDReport` class, `Sources/LungfishWorkflow/AmpliconDownsampling/PrimerBED/AmpliconPrimerBEDStage.swift`
 - `AmpliconPrimerBEDStage` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/PrimerBED/AmpliconPrimerBEDStage.swift`
 - `AmpliconPrimerScheme` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/PrimerBED/AmpliconPrimerScheme.swift`
 - `AmpliconProductEndSettings` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconProductEndRules.swift`
+- `AmpliconQualityFloorUnit` enum, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconDownsamplingDefaults.swift`
 - `AmpliconReadLayout` enum, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconUnitKey.swift`
 - `AmpliconReadPassStage` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconGroupingStages.swift`
 - `AmpliconRescueRound` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconBinningStage.swift`
