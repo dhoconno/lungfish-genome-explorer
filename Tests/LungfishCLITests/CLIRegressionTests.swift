@@ -1709,10 +1709,10 @@ final class BundleCommandRegressionTests: XCTestCase {
         let subs = BundleCommand.configuration.subcommands
         let names = subs.map { $0.configuration.commandName }
         // 2.12 added `export-gff3` (14a6ebeca) and `export-annotation-table` (061e2dccd) beside `export`, and 2.13 lane 13.30 `export-graphic`.
-        XCTAssertEqual(subs.count, 12)
+        XCTAssertEqual(subs.count, 13)
         XCTAssertEqual(
             names.compactMap { $0 }.filter { $0.hasPrefix("export") }.sorted(),
-            ["export", "export-annotation-table", "export-gff3", "export-graphic"]
+            ["export", "export-annotation-table", "export-gff3", "export-graphic", "export-report"]
         )
         XCTAssertTrue(names.contains("mark-duplicates"))
         XCTAssertTrue(names.contains("deduplicate-alignments"))
