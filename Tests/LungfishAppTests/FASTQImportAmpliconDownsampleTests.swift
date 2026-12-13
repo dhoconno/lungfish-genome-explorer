@@ -265,19 +265,32 @@ final class FASTQImportAmpliconDownsampleTests: XCTestCase {
     /// Every FASTQ import uses this sheet, so the rows, with the red line showing, sit inside it and clear of Import
     /// and of every other control that shows (review SF1).
     func testTheDownsampleRowsSitAboveImportAndInsideTheSheet() throws {
+        try assertRowsFit(detectedPlatform: .illumina) { rows in
+            rows.checkbox.performClick(nil)
+            rows.readsField.stringValue = ""
+            rows.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+        }
+    }
+
+    /// The Oxford Nanopore line runs to about three lines, the tallest the rows get (review L3-fix, SF1).
+    func testTheOntLineSitsAboveImportAndInsideTheSheet() throws {
+        try assertRowsFit(detectedPlatform: .oxfordNanopore) { _ in }
+    }
+
+    private func assertRowsFit(
+        detectedPlatform: LungfishIO.SequencingPlatform, show: (FASTQImportAmpliconDownsampleControls) -> Void
+    ) throws {
         let sheet = FASTQImportConfigSheet(
-            pairs: [FASTQFilePair(r1: URL(fileURLWithPath: "/in/S1_R1.fastq.gz"), r2: nil)], detectedPlatform: .illumina
+            pairs: [FASTQFilePair(r1: URL(fileURLWithPath: "/in/S1_R1.fastq.gz"), r2: nil)], detectedPlatform: detectedPlatform
         )
         let window = NSWindow(contentViewController: sheet)
         window.isReleasedWhenClosed = false
         defer { window.close() }
         sheet.view.layoutSubtreeIfNeeded()
         let rows = sheet.ampliconDownsampleControls
-        rows.checkbox.performClick(nil)
-        rows.readsField.stringValue = ""
-        rows.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+        show(rows)
         sheet.view.layoutSubtreeIfNeeded()
-        XCTAssertFalse(rows.statusLabel.isHidden, "the red line is counted")
+        XCTAssertFalse(rows.statusLabel.isHidden, "the line is counted")
 
         let importButton = try XCTUnwrap(sheet.view.subviews.compactMap { $0 as? NSButton }.first { $0.title == "Import" })
         XCTAssertFalse(rows.frame.intersects(importButton.frame), "rows \(rows.frame), Import \(importButton.frame)")
