@@ -1,16 +1,24 @@
 {"event":"start","message":"Downsampling per amplicon","progress":0,"schemaVersion":2}
 {"event":"progress","message":"Reading the reads...","progress":0.02,"schemaVersion":2}
-{"event":"log","level":"info","message":"read units: 0 units in, 251 out, peak memory 76 MB.","schemaVersion":2}
+{"event":"log","level":"info","message":"read units: 0 units in, 251 out, peak memory 77 MB.","schemaVersion":2}
 {"event":"progress","message":"Merge pairs...","progress":0.05,"schemaVersion":2}
 {"event":"log","level":"info","message":"merge pairs: 0 units in, 0 out, peak memory 78 MB.","schemaVersion":2}
-{"event":"progress","message":"Discover...","progress":0.175,"schemaVersion":2}
+{"event":"progress","message":"Discover...","progress":0.11818181818181818,"schemaVersion":2}
 {"event":"log","level":"info","message":"discover: 0 units in, 0 out, peak memory 79 MB.","schemaVersion":2}
-{"event":"progress","message":"Assign...","progress":0.3,"schemaVersion":2}
+{"event":"progress","message":"Assign...","progress":0.18636363636363634,"schemaVersion":2}
 {"event":"log","level":"info","message":"assign: 0 units in, 250 out, peak memory 79 MB.","schemaVersion":2}
-{"event":"progress","message":"Rescue...","progress":0.425,"schemaVersion":2}
+{"event":"progress","message":"Early read pass...","progress":0.2545454545454546,"schemaVersion":2}
+{"event":"log","level":"info","message":"early read pass: 250 units in, 250 out, peak memory 79 MB.","schemaVersion":2}
+{"event":"progress","message":"Rescue...","progress":0.3227272727272727,"schemaVersion":2}
 {"event":"log","level":"info","message":"rescue: 250 units in, 250 out, peak memory 79 MB.","schemaVersion":2}
-{"event":"progress","message":"Fold...","progress":0.55,"schemaVersion":2}
-{"event":"log","level":"info","message":"fold: 250 units in, 250 out, peak memory 79 MB.","schemaVersion":2}
+{"event":"progress","message":"Centroid merge...","progress":0.4590909090909091,"schemaVersion":2}
+{"event":"log","level":"info","message":"centroid merge: 250 units in, 250 out, peak memory 79 MB.","schemaVersion":2}
+{"event":"progress","message":"Empty-root recheck...","progress":0.5272727272727273,"schemaVersion":2}
+{"event":"log","level":"info","message":"empty-root recheck: 250 units in, 250 out, peak memory 79 MB.","schemaVersion":2}
+{"event":"progress","message":"Span pool...","progress":0.5954545454545455,"schemaVersion":2}
+{"event":"log","level":"info","message":"span pool: 250 units in, 250 out, peak memory 79 MB.","schemaVersion":2}
+{"event":"progress","message":"Late read pass...","progress":0.6636363636363637,"schemaVersion":2}
+{"event":"log","level":"info","message":"late read pass: 250 units in, 250 out, peak memory 79 MB.","schemaVersion":2}
 {"event":"progress","message":"Selecting reads...","progress":0.85,"schemaVersion":2}
 {"event":"log","level":"info","message":"select: 251 units in, 171 out, peak memory 79 MB.","schemaVersion":2}
 {"event":"progress","message":"Writing the child...","progress":0.9,"schemaVersion":2}
