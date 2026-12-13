@@ -2,12 +2,39 @@
 // Copyright (c) 2026 Lungfish Contributors
 // SPDX-License-Identifier: MIT
 
+import Foundation
+import LungfishTestSupport
 import XCTest
 @testable import LungfishCLI
 @testable import LungfishWorkflow
 
+/// A stand-in minimap2: the SAM lines of each unit of the relabelled reads, from `lines(unit)`.
+private struct AmpliconUnitLinesAligner: AmpliconSAMAligning {
+    let lines: @Sendable (Int) -> [String]
+
+    func align(reference: URL, reads: [URL], preset: String, threads: Int, workingDirectory: URL,
+               into assigner: AmpliconSAMAssigner) async throws -> (assigner: AmpliconSAMAssigner, step: AmpliconAlignerStep) {
+        let units = try String(contentsOf: reads[0], encoding: .utf8).split(separator: "\n").count / 4
+        var assigner = assigner
+        assigner.consume(Data(("@HD\tVN:1.6\n" + (0..<units).flatMap(lines).joined(separator: "\n") + "\n").utf8))
+        assigner.finish()
+        return (assigner, AmpliconAlignerStep(argv: ["minimap2", "-ax", preset, "--secondary=no"], exitStatus: 0,
+                                              stderr: "", version: "2.31-r1302"))
+    }
+}
+
+/// A stand-in vsearch that the primer BED route only asks for its version.
+private struct AmpliconVersionOnlyRunner: AmpliconToolRunning {
+    func run(_ tool: NativeTool, arguments: [String], workingDirectory: URL) async throws -> NativeToolResult {
+        NativeToolResult(exitCode: 0, stdout: "", stderr: "", arguments: ["vsearch"] + arguments)
+    }
+
+    func version(of tool: NativeTool) async -> String? { "2.31.0" }
+}
+
 /// The fragment-end rule of truth_assign.py:36-91 on SAM lines (plan Lane detail, row L2), the BED name rule on both
-/// ARTIC V5.3.2 BEDs, the comparison on a small truth, and the leaf's usage words and exit codes.
+/// ARTIC V5.3.2 BEDs, the comparison on a small truth, template switches (BED-SWITCH-11), and the leaf's usage words
+/// and exit codes.
 final class FastqAmpliconDownsamplePrimerBEDTests: XCTestCase {
     /// amp_1 spans 0 to 424 with an alternate LEFT at 30, amp_2 spans 350 to 774.
     private static let bed = """
@@ -210,6 +237,134 @@ final class FastqAmpliconDownsamplePrimerBEDTests: XCTestCase {
     func testThePresetFollowsThePlatform() {
         XCTAssertEqual(AmpliconPrimerBEDStage.preset(for: .ont), "map-ont")
         XCTAssertEqual(AmpliconPrimerBEDStage.preset(for: .illumina), "sr")
+    }
+
+    // MARK: - Template switches (R-BIO-5 item 4, BED-SWITCH-11)
+
+    /// ARTIC V5.3.2 amplicons 11, 12 and 21 at the app BED's coordinates (its lines 21 to 24, 41 and 42).
+    private static let switchBED = """
+        MN908947.3\t3184\t3213\tSARS-CoV-2_400_11_LEFT_0\t1\t+
+        MN908947.3\t3560\t3584\tSARS-CoV-2_400_11_RIGHT_0\t1\t-
+        MN908947.3\t3510\t3540\tSARS-CoV-2_400_12_LEFT_0\t2\t+
+        MN908947.3\t3883\t3913\tSARS-CoV-2_400_12_RIGHT_0\t2\t-
+        MN908947.3\t6204\t6237\tSARS-CoV-2_400_21_LEFT_0\t1\t+
+        MN908947.3\t6562\t6595\tSARS-CoV-2_400_21_RIGHT_0\t1\t-
+        """
+
+    /// The two SAM lines of an Illumina pair whose forward mate starts at `start` and whose reverse mate ends at `end`
+    /// (0-based, end exclusive), each mate `length` bases. The flags (97, 145) say paired and not properly paired.
+    private static func pair(_ unit: Int, start: Int, end: Int, length: Int = 150) -> [String] {
+        ["\(unit)\t97\tMN908947.3\t\(start + 1)\t60\t\(length)M\t=\t\(end - length + 1)\t0\t*\t*",
+         "\(unit)\t145\tMN908947.3\t\(end - length + 1)\t60\t\(length)M\t=\t\(start + 1)\t0\t*\t*"]
+    }
+
+    /// A full pair of 11 or 21 places on its amplicon. A pair from 21's LEFT primer to 11's RIGHT one (a template switch,
+    /// which ends before it starts), a pair from 21's LEFT primer that ends inside 11, and a pair from 12's LEFT primer
+    /// to 11's RIGHT one (both ends at primers of two amplicons) are spans, so no amplicon's cap holds them. A pair from
+    /// 11's LEFT primer that ends inside 11 stays partial on 11.
+    func testATemplateSwitchOrAPairOnTwoAmpliconsPrimersIsASpan() throws {
+        let scheme = try AmpliconPrimerScheme(bedText: Self.switchBED)
+        XCTAssertEqual(scheme.amplicons.map(\.name), ["SARS-CoV-2_400_11", "SARS-CoV-2_400_12", "SARS-CoV-2_400_21"])
+        func place(_ lines: [String]) -> (amplicon: Int?, fragmentClass: AmpliconFragmentClass) {
+            let records = lines.compactMap { AmpliconSAMRecord(line: Array($0.utf8)) }
+            XCTAssertEqual(records.count, lines.count, "every line parses")
+            return AmpliconFragmentEnds.place(records, scheme: scheme, tolerance: 10)
+        }
+        let full11 = place(Self.pair(0, start: 3184, end: 3584))
+        XCTAssertEqual(full11.fragmentClass, .full)
+        XCTAssertEqual(full11.amplicon, 0)
+        let trimmed11 = place(Self.pair(0, start: 3213, end: 3560))
+        XCTAssertEqual(trimmed11.fragmentClass, .full, "3213 to 3560 is 11 less both primers")
+        XCTAssertEqual(trimmed11.amplicon, 0)
+        let ont11 = place(["0\t16\tMN908947.3\t3185\t60\t40S400M30S\t*\t0\t0\t*\t*"])
+        XCTAssertEqual(ont11.fragmentClass, .full, "one ONT line with its adapters clipped")
+        XCTAssertEqual(ont11.amplicon, 0)
+        let full21 = place(Self.pair(0, start: 6204, end: 6595))
+        XCTAssertEqual(full21.fragmentClass, .full)
+        XCTAssertEqual(full21.amplicon, 2)
+
+        let switched = place(Self.pair(0, start: 6204, end: 3584))
+        XCTAssertEqual(switched.fragmentClass, .span, "21's LEFT to 11's RIGHT ends before it starts")
+        XCTAssertNil(switched.amplicon, "a switch takes neither 11 nor 21")
+        let switchedInside = place(Self.pair(0, start: 6204, end: 3500))
+        XCTAssertEqual(switchedInside.fragmentClass, .span, "21's LEFT to inside 11 ends before it starts")
+        XCTAssertNil(switchedInside.amplicon)
+        let overlap = place(Self.pair(0, start: 3510, end: 3584, length: 74))
+        XCTAssertEqual(overlap.fragmentClass, .span, "12's LEFT and 11's RIGHT are two amplicons' primers")
+        XCTAssertNil(overlap.amplicon)
+
+        let partial11 = place(Self.pair(0, start: 3184, end: 3450))
+        XCTAssertEqual(partial11.fragmentClass, .partial, "3450 meets no primer")
+        XCTAssertEqual(partial11.amplicon, 0)
+        let oneMate = place(["0\t73\tMN908947.3\t6205\t60\t150M\t*\t0\t0\t*\t*", "0\t133\tMN908947.3\t6205\t0\t*\t*\t0\t0\t*\t*"])
+        XCTAssertEqual(oneMate.fragmentClass, .partial, "one known end at 21's LEFT")
+        XCTAssertEqual(oneMate.amplicon, 2)
+    }
+
+    /// BED-SWITCH-11 on the shape of the SRR42166022 1 M subset, where pairs from 21's LEFT primer to 11's RIGHT one are
+    /// about 81 times as common as 11 (R-BIO-5): 11 and 21 have 5 full pairs each and 40 switch pairs sit beside them.
+    /// With a cap of 10, every full pair of 11 and 21 stays in its amplicon and is kept, and every switch pair is
+    /// `unassigned`.
+    func testSwitchPairsNeverTakeAmplicon11sOr21sCap() async throws {
+        let folder = try TestTempDirectory.make(prefix: "amplicon-bed-switch")
+        defer { TestTempDirectory.cleanup(folder) }
+        let parent = folder.appendingPathComponent("switch.lungfishfastq", isDirectory: true)
+        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+        let kinds = Array(repeating: "full11", count: 5) + Array(repeating: "full21", count: 5)
+            + Array(repeating: "switch", count: 40)
+        var mates = ["", ""]
+        var state: UInt64 = 0x9E37_79B9_7F4A_7C15
+        for (unit, kind) in kinds.enumerated() {
+            for mate in 0..<2 {
+                let bases = String((0..<150).map { _ -> Character in
+                    state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+                    return Array("ACGT")[Int(state >> 62)]
+                })
+                mates[mate] += "@\(kind)-\(unit) \(mate + 1):N:0:1\n\(bases)\n+\n\(String(repeating: "I", count: 150))\n"
+            }
+        }
+        let r1 = parent.appendingPathComponent("reads_R1.fastq")
+        let r2 = parent.appendingPathComponent("reads_R2.fastq")
+        try mates[0].write(to: r1, atomically: true, encoding: .utf8)
+        try mates[1].write(to: r2, atomically: true, encoding: .utf8)
+
+        var options = AmpliconDownsampleOptions()
+        options.cap = 10
+        options.threads = 1
+        options.platform = .illumina
+        options.qualityFloor = false
+        let assignments = folder.appendingPathComponent("assignments.tsv")
+        options.assignmentsOut = assignments
+        let output = folder.appendingPathComponent("switch-cap10.lungfishfastq", isDirectory: true)
+        let stage = AmpliconPrimerBEDStage(
+            scheme: try AmpliconPrimerScheme(bedText: Self.switchBED),
+            reference: URL(fileURLWithPath: AmpliconLeafHarness.fixture("reference_MN908947.3.fasta")), options: options,
+            aligner: AmpliconUnitLinesAligner { unit in
+                switch kinds[unit] {
+                case "full11": return FastqAmpliconDownsamplePrimerBEDTests.pair(unit, start: 3184, end: 3584)
+                case "full21": return FastqAmpliconDownsamplePrimerBEDTests.pair(unit, start: 6204, end: 6595)
+                default: return FastqAmpliconDownsamplePrimerBEDTests.pair(unit, start: 6204, end: 3584)
+                }
+            }
+        )
+        let request = AmpliconDownsampleRequest(
+            input: AmpliconDownsampleInput(reads: .paired(r1: r1, r2: r2), parentBundle: parent), output: output, options: options
+        )
+        _ = try await AmpliconDownsamplingService(toolRunner: AmpliconVersionOnlyRunner())
+            .run(request, binning: .stages(name: "primer-bed", [stage]))
+
+        let groups = try AmpliconONTBEDFixture.groups(assignments)
+        let kept = Set(try String(contentsOf: output.appendingPathComponent("kept-ids.txt"), encoding: .utf8)
+            .split(separator: "\n").map(String.init))
+        let expected = ["full11": "SARS-CoV-2_400_11", "full21": "SARS-CoV-2_400_21", "switch": "unassigned"]
+        for (unit, kind) in kinds.enumerated() {
+            XCTAssertEqual(groups["\(kind)-\(unit)"], expected[kind], "\(kind) unit \(unit)")
+        }
+        XCTAssertEqual(kinds.indices.filter { kinds[$0] == "full11" && kept.contains("full11-\($0)") }.count, 5,
+                       "11 keeps every full pair")
+        XCTAssertEqual(kinds.indices.filter { kinds[$0] == "full21" && kept.contains("full21-\($0)") }.count, 5,
+                       "21 keeps every full pair")
+        XCTAssertEqual(groups.values.filter { $0 == "SARS-CoV-2_400_11" }.count, 5, "11's group holds only its own pairs")
     }
 
     // MARK: - The leaf
