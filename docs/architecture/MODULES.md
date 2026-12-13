@@ -20,7 +20,7 @@ The map holds no file counts, no line counts and no line numbers, so a lane rege
 | LungfishEsVirituUI | library | Sources/LungfishEsVirituUI | 7 | LungfishCore, LungfishIO, LungfishKit, LungfishWorkflow |
 | LungfishExecutor | executable | Sources/LungfishExecutor | 0 | CLungfishExecutor, LungfishPortable |
 | LungfishGenotypeUI | library | Sources/LungfishGenotypeUI | 59 | LungfishCore, LungfishIO, LungfishKit, LungfishWorkflow |
-| LungfishIO | library | Sources/LungfishIO | 689 | LungfishCore |
+| LungfishIO | library | Sources/LungfishIO | 690 | LungfishCore |
 | LungfishKit | library | Sources/LungfishKit | 200 | LungfishCore, LungfishIO, LungfishWorkflow |
 | LungfishNaoMgsUI | library | Sources/LungfishNaoMgsUI | 4 | LungfishCore, LungfishIO, LungfishKit, LungfishWorkflow |
 | LungfishNvdUI | library | Sources/LungfishNvdUI | 3 | LungfishCore, LungfishIO, LungfishKit, LungfishWorkflow |
@@ -31,7 +31,7 @@ The map holds no file counts, no line counts and no line numbers, so a lane rege
 | LungfishTaxTriageUI | library | Sources/LungfishTaxTriageUI | 5 | LungfishCore, LungfishIO, LungfishKit, LungfishWorkflow |
 | LungfishTaxonomyUI | library | Sources/LungfishTaxonomyUI | 15 | LungfishCore, LungfishIO, LungfishKit, LungfishWorkflow |
 | LungfishTwelveSUI | library | Sources/LungfishTwelveSUI | 16 | LungfishCore, LungfishIO, LungfishKit, LungfishWorkflow, LungfishWorkflowTwelveS |
-| LungfishWorkflow | library | Sources/LungfishWorkflow | 1629 | LungfishCore, LungfishIO |
+| LungfishWorkflow | library | Sources/LungfishWorkflow | 1672 | LungfishCore, LungfishIO |
 | LungfishWorkflowTwelveS | library | Sources/LungfishWorkflowTwelveS | 38 | LungfishCore, LungfishIO, LungfishWorkflow |
 | LungfishKitTestSupport | library | Tests/Support/LungfishKitTestSupport | 18 | LungfishCore, LungfishKit, LungfishTestSupport, LungfishWorkflow |
 | LungfishTestObserverBootstrap | library | Tests/Support/LungfishTestObserverBootstrap | 0 | none |
@@ -1019,6 +1019,7 @@ None.
 - `FASTQAdapterLocation` enum, `Sources/LungfishIO/Formats/FASTQ/FASTQDerivatives.swift`
 - `FASTQAdapterMode` enum, `Sources/LungfishIO/Formats/FASTQ/FASTQDerivatives.swift`
 - `FASTQAdapterSearchEnd` enum, `Sources/LungfishIO/Formats/FASTQ/FASTQDerivatives.swift`
+- `FASTQAmpliconDownsampleParameters` struct, `Sources/LungfishIO/Formats/FASTQ/FASTQDerivativeOperation+AmpliconDownsample.swift`
 - `FASTQAssemblyReadType` enum, `Sources/LungfishIO/Formats/FASTQ/FASTQAssemblyReadType.swift`
 - `FASTQBatchManifest` struct, `Sources/LungfishIO/Formats/FASTQ/FASTQBatchManifest.swift`
 - `FASTQBundle` enum, `Sources/LungfishIO/Formats/FASTQ/FASTQBundle.swift`
@@ -2107,6 +2108,7 @@ None.
 | Subdirectory |
 |---|
 | Alignment |
+| AmpliconDownsampling |
 | AnalysisRun |
 | Annotation |
 | ApplicationExports |
@@ -2263,12 +2265,54 @@ None.
 - `AlignmentReadExtractionToolIdentityResolver` typealias, `Sources/LungfishWorkflow/Extraction/AlignmentReadExtractionStager.swift`
 - `AlignmentReadExtractionTransaction` class, `Sources/LungfishWorkflow/Extraction/AlignmentReadExtractionTransaction.swift`
 - `AlignmentSamtoolsRunning` protocol, `Sources/LungfishWorkflow/Alignment/AlignmentMarkdupPipeline.swift`
+- `AmpliconAssignStage` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconDeNovoStages.swift`
+- `AmpliconBinningRoute` enum, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconDownsamplingService.swift`
+- `AmpliconBinningStage` protocol, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconBinningStage.swift`
+- `AmpliconBinningState` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconBinningStage.swift`
+- `AmpliconCentroidMergeStage` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconDeNovoStages.swift`
+- `AmpliconDeNovoStages` enum, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconDeNovoStages.swift`
+- `AmpliconDiscoverStage` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconDeNovoStages.swift`
+- `AmpliconDownsampleError` enum, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconDownsamplingDefaults.swift`
+- `AmpliconDownsampleEvent` enum, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconDownsamplingDefaults.swift`
+- `AmpliconDownsampleInput` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconDownsamplingDefaults.swift`
+- `AmpliconDownsampleMessages` enum, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconDownsamplingDefaults.swift`
+- `AmpliconDownsampleOptions` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconDownsamplingDefaults.swift`
+- `AmpliconDownsampleRequest` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconDownsamplingDefaults.swift`
+- `AmpliconDownsampleResult` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconDownsamplingDefaults.swift`
+- `AmpliconDownsamplingDefaults` enum, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconDownsamplingDefaults.swift`
+- `AmpliconDownsamplingService` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconDownsamplingService.swift`
+- `AmpliconFoldStage` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconDeNovoStages.swift`
 - `AmpliconGenotypeScientificArtifactPublication` struct, `Sources/LungfishWorkflow/ONTGenotyping/AmpliconGenotypeScientificArtifactPublisher.swift`
 - `AmpliconGenotypeScientificArtifactPublisher` struct, `Sources/LungfishWorkflow/ONTGenotyping/AmpliconGenotypeScientificArtifactPublisher.swift`
 - `AmpliconGenotypeScientificArtifactPublisherError` enum, `Sources/LungfishWorkflow/ONTGenotyping/AmpliconGenotypeScientificArtifactPublisher.swift`
 - `AmpliconGenotypingMode` enum, `Sources/LungfishWorkflow/ONTGenotyping/AmpliconGenotypingMode.swift`
 - `AmpliconGenotypingPreset` typealias, `Sources/LungfishWorkflow/ONTGenotyping/MCMHaplotypingPreset.swift`
 - `AmpliconGenotypingReadType` enum, `Sources/LungfishWorkflow/ONTGenotyping/AmpliconGenotypingMode.swift`
+- `AmpliconGroupCount` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconSelection.swift`
+- `AmpliconGroupRow` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconChildWriter.swift`
+- `AmpliconInputRefusal` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconUnitReader.swift`
+- `AmpliconMergePairsStage` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconDeNovoStages.swift`
+- `AmpliconPlatform` enum, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconDownsamplingDefaults.swift`
+- `AmpliconPlatformDetector` enum, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconUnitReader.swift`
+- `AmpliconReadLayout` enum, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconUnitKey.swift`
+- `AmpliconRescueRound` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconBinningStage.swift`
+- `AmpliconRescueStage` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconDeNovoStages.swift`
+- `AmpliconSearchSettings` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconDeNovoStages.swift`
+- `AmpliconSelection` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconSelection.swift`
+- `AmpliconSelectionSettings` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconSelection.swift`
+- `AmpliconSelector` enum, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconSelection.swift`
+- `AmpliconStageContext` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconBinningStage.swift`
+- `AmpliconStageEnd` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconDownsamplingDefaults.swift`
+- `AmpliconToolRunning` protocol, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconBinningStage.swift`
+- `AmpliconToolStep` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconBinningStage.swift`
+- `AmpliconUnassignedPolicy` enum, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconDownsamplingDefaults.swift`
+- `AmpliconUnitID` enum, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconUnitKey.swift`
+- `AmpliconUnitKey` enum, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconUnitKey.swift`
+- `AmpliconUnitReader` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconUnitReader.swift`
+- `AmpliconUnitScan` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconUnitReader.swift`
+- `AmpliconUnitTable` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconUnitKey.swift`
+- `AmpliconUnmergedPairMode` enum, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconDownsamplingDefaults.swift`
+- `AmpliconVsearchOutput` enum, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconBinningStage.swift`
 - `AnalysisManifestSourceRecord` struct, `Sources/LungfishWorkflow/AnalysisRun/AnalysisSourceRecord.swift`
 - `AnalysisResultIndex` struct, `Sources/LungfishWorkflow/AnalysisRun/AnalysisResultIndexing.swift`
 - `AnalysisResultIndexing` protocol, `Sources/LungfishWorkflow/AnalysisRun/AnalysisResultIndexing.swift`
@@ -3031,6 +3075,7 @@ None.
 - `MultiStepDemultiplexResult` struct, `Sources/LungfishWorkflow/Demultiplex/DemultiplexPlan.swift`
 - `NaoMgsImportResult` struct, `Sources/LungfishWorkflow/Metagenomics/NaoMgsImportResult.swift`
 - `NaoMgsSummaryExport` enum, `Sources/LungfishWorkflow/ViewerExport/NaoMgsSummaryExport.swift`
+- `NativeAmpliconToolRunner` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconBinningStage.swift`
 - `NativeBundleBuilder` class, `Sources/LungfishWorkflow/Native/NativeBundleBuilder.swift`
 - `NativeBundleBuildError` enum, `Sources/LungfishWorkflow/Native/NativeBundleBuilder.swift`
 - `NativePipelineResult` struct, `Sources/LungfishWorkflow/Native/NativeToolRunner.swift`
