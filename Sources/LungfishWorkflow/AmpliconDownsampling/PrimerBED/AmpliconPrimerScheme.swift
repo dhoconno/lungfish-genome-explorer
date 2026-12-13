@@ -18,6 +18,12 @@ public struct AmpliconPrimerAmplicon: Sendable, Equatable {
     public let leftStarts: [Int]
     /// Every RIGHT primer end, alternates included, in BED order.
     public let rightEnds: [Int]
+    /// The inner end of each LEFT primer (BED column 3), in the order of ``leftStarts``: where a read whose primer was
+    /// trimmed starts.
+    public let leftEnds: [Int]
+    /// The inner start of each RIGHT primer (BED column 2), in the order of ``rightEnds``: where a read whose primer was
+    /// trimmed ends.
+    public let rightStarts: [Int]
 }
 
 /// The amplicons of a primer BED (SCR sandbox/scripts/truth_assign.py:23-38, plan Primer BED mode). An amplicon is the
@@ -44,7 +50,7 @@ public struct AmpliconPrimerScheme: Sendable, Equatable {
     /// refused naming the line. An amplicon needs one LEFT and one RIGHT primer.
     public init(bedText: String, fileName: String = "the primer BED") throws {
         var order: [String] = []
-        var builders: [String: (contig: String, pool: String, left: [Int], right: [Int])] = [:]
+        var builders: [String: (contig: String, pool: String, left: [(start: Int, end: Int)], right: [(start: Int, end: Int)])] = [:]
         var count = 0
         for (offset, raw) in bedText.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
             let line = raw.hasSuffix("\r") ? raw.dropLast() : raw
@@ -68,15 +74,21 @@ public struct AmpliconPrimerScheme: Sendable, Equatable {
                 order.append(primer.amplicon)
                 builders[primer.amplicon] = (fields[0], fields[4], [], [])
             }
-            if primer.isLeft { builders[primer.amplicon]?.left.append(start) } else { builders[primer.amplicon]?.right.append(end) }
+            if primer.isLeft {
+                builders[primer.amplicon]?.left.append((start, end))
+            } else {
+                builders[primer.amplicon]?.right.append((start, end))
+            }
         }
         var amplicons: [AmpliconPrimerAmplicon] = []
         for name in order {
-            guard let built = builders[name], let low = built.left.min(), let high = built.right.max() else {
+            guard let built = builders[name], let low = built.left.map(\.start).min(),
+                  let high = built.right.map(\.end).max() else {
                 throw AmpliconInputRefusal("Amplicon \(name) in \(fileName) needs both a LEFT and a RIGHT primer.", recordNumber: 0)
             }
             amplicons.append(AmpliconPrimerAmplicon(name: name, contig: built.contig, pool: built.pool, start: low, end: high,
-                                                    leftStarts: built.left, rightEnds: built.right))
+                                                    leftStarts: built.left.map(\.start), rightEnds: built.right.map(\.end),
+                                                    leftEnds: built.left.map(\.end), rightStarts: built.right.map(\.start)))
         }
         guard !amplicons.isEmpty else {
             throw AmpliconInputRefusal("\(fileName) names no primers.", recordNumber: 0)

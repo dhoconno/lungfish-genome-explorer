@@ -12,7 +12,8 @@ public struct AmpliconSAMRecord: Sendable, Equatable {
     /// Field 3 (RNAME), the contig of the alignment, `*` when the line names none.
     public let contig: String
     public let start: Int
-    /// `start` plus the reference length of the CIGAR (M, D, N, = and X), nil for an unmapped line.
+    /// `start` plus the reference length of the CIGAR (M, D, N, = and X), nil for an unmapped line. Clipped bases (S
+    /// and H), such as an ONT adapter and barcode, and insertions take no reference, so the span is the aligned one.
     public let end: Int?
 
     public var isPaired: Bool { flag & 0x1 != 0 }
@@ -83,7 +84,8 @@ public struct AmpliconSAMRecord: Sendable, Equatable {
 
 /// How the fragment-end rule placed a unit (truth_assign.py classes).
 public enum AmpliconFragmentClass: String, Sendable, CaseIterable {
-    /// Both fragment ends within the tolerance of the amplicon's primer outer ends.
+    /// Both fragment ends at a primer of the amplicon: within the tolerance outside a primer's outer end, on the primer,
+    /// or within the tolerance inside its inner end.
     case full
     /// One end at a primer of the amplicon and the other inside it, or one end known and at a primer.
     case partial
@@ -93,9 +95,14 @@ public enum AmpliconFragmentClass: String, Sendable, CaseIterable {
     case unmapped
 }
 
-/// An exact port of truth_assign.py:36-91 (plan Primer BED mode, R2-BIO C3), with the contig read as well: a unit is
-/// placed only among the amplicons of the contig its primary lines sit on (review L2, SF1). truth_assign.py reads no
-/// contig, which is the same on every shipped scheme, since each names one contig.
+/// The rule of truth_assign.py:36-91 (plan Primer BED mode, R2-BIO C3), with two changes. The contig is read: a unit is
+/// placed only among the amplicons of the contig its primary lines sit on (review L2, SF1); truth_assign.py reads no
+/// contig, which is the same on every shipped scheme, since each names one contig. And an end meets a primer anywhere
+/// from the tolerance outside the primer's outer end to the tolerance inside its inner end (F3), where truth_assign.py
+/// takes only the outer end: a read whose primers were trimmed ends at their inner ends, and ERR10745611 (ONT, ARTIC
+/// V4.1) has its read ends 20 to 30 bases inside the outer ends, so the outer-end rule left 97.9% of it `unassigned`
+/// (SCR reports/F3-ont-bed.md). The ends are the aligned reference span, so soft-clipped adapters and barcodes never
+/// move them.
 public enum AmpliconFragmentEnds {
     /// The fragment ends of one unit from its lines, nil when no primary alignment exists. Secondary, supplementary and
     /// unmapped lines are ignored. One primary line of an unpaired read gives both ends. Else the start is the lowest
@@ -114,17 +121,32 @@ public enum AmpliconFragmentEnds {
 
     /// The amplicon index and class of fragment ends on `contig`, the index nil for span. Only the amplicons of that
     /// contig are candidates, so a mapped fragment on a contig no amplicon names, or on two contigs (nil), is a span.
+    /// The distance from a fragment start to the nearest LEFT primer of `amplicon`, 0 from the primer's outer end
+    /// (`leftStarts`) to its inner end (`leftEnds`).
+    public static func startDistance(_ start: Int, _ amplicon: AmpliconPrimerAmplicon) -> Int {
+        zip(amplicon.leftStarts, amplicon.leftEnds).map { distance(start, from: $0, to: $1) }.min() ?? Int.max
+    }
+
+    /// The distance from a fragment end (exclusive) to the nearest RIGHT primer of `amplicon`, 0 from the primer's inner
+    /// start (`rightStarts`) to its outer end (`rightEnds`).
+    public static func endDistance(_ end: Int, _ amplicon: AmpliconPrimerAmplicon) -> Int {
+        zip(amplicon.rightStarts, amplicon.rightEnds).map { distance(end, from: $0, to: $1) }.min() ?? Int.max
+    }
+
+    private static func distance(_ value: Int, from low: Int, to high: Int) -> Int {
+        value < low ? low - value : (value > high ? value - high : 0)
+    }
+
     public static func classify(_ scheme: AmpliconPrimerScheme, contig: String?, start: Int?, end: Int?,
                                 tolerance: Int) -> (amplicon: Int?, fragmentClass: AmpliconFragmentClass) {
         let amplicons = scheme.amplicons
         let candidates = contig.flatMap { scheme.ampliconIndicesByContig[$0] } ?? []
-        func nearest(_ value: Int, _ ends: [Int]) -> Int { ends.map { abs(value - $0) }.min() ?? Int.max }
         var best: (score: Int, index: Int)?
         if let start, let end {
             for index in candidates {
                 let amplicon = amplicons[index]
-                let ds = nearest(start, amplicon.leftStarts)
-                let de = nearest(end, amplicon.rightEnds)
+                let ds = startDistance(start, amplicon)
+                let de = endDistance(end, amplicon)
                 if ds <= tolerance && de <= tolerance {
                     let score = ds + de
                     if best == nil || score < best!.score { best = (score, index) }
@@ -133,8 +155,8 @@ public enum AmpliconFragmentEnds {
             if let best { return (best.index, .full) }
             for index in candidates {
                 let amplicon = amplicons[index]
-                let ds = nearest(start, amplicon.leftStarts)
-                let de = nearest(end, amplicon.rightEnds)
+                let ds = startDistance(start, amplicon)
+                let de = endDistance(end, amplicon)
                 let inside = start >= amplicon.start - tolerance && end <= amplicon.end + tolerance
                 if inside && (ds <= tolerance || de <= tolerance) {
                     let score = min(ds, de)
@@ -146,12 +168,12 @@ public enum AmpliconFragmentEnds {
         }
         if let start {
             for index in candidates {
-                let ds = nearest(start, amplicons[index].leftStarts)
+                let ds = startDistance(start, amplicons[index])
                 if ds <= tolerance && (best == nil || ds < best!.score) { best = (ds, index) }
             }
         } else if let end {
             for index in candidates {
-                let de = nearest(end, amplicons[index].rightEnds)
+                let de = endDistance(end, amplicons[index])
                 if de <= tolerance && (best == nil || de < best!.score) { best = (de, index) }
             }
         }

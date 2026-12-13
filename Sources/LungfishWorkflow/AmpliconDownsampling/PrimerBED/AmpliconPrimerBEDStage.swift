@@ -129,14 +129,15 @@ public struct AmpliconPrimerBEDStage: AmpliconBinningStage {
     public var isEnabled: Bool { true }
     public let scheme: AmpliconPrimerScheme
     public let reference: URL
-    public let tolerance: Int
+    /// The end tolerance asked for, nil for the platform's (``AmpliconDownsamplingDefaults/primerEndTolerance(for:)``).
+    public let tolerance: Int?
     public let options: AmpliconDownsampleOptions
     public let comparisonOutput: URL?
     public let aligner: any AmpliconSAMAligning
     public let report: AmpliconPrimerBEDReport
 
     public init(scheme: AmpliconPrimerScheme, reference: URL, options: AmpliconDownsampleOptions,
-                tolerance: Int = AmpliconDownsamplingDefaults.primerEndTolerance, comparisonOutput: URL? = nil,
+                tolerance: Int? = nil, comparisonOutput: URL? = nil,
                 aligner: any AmpliconSAMAligning = CondaMinimap2SAMAligner(), report: AmpliconPrimerBEDReport = AmpliconPrimerBEDReport()) {
         self.scheme = scheme
         self.reference = reference
@@ -163,6 +164,7 @@ public struct AmpliconPrimerBEDStage: AmpliconBinningStage {
         }
         try Task.checkCancellation()
         let preset = Self.preset(for: state.platform)
+        let tolerance = self.tolerance ?? AmpliconDownsamplingDefaults.primerEndTolerance(for: state.platform)
         let assigner = AmpliconSAMAssigner(scheme: scheme, unitCount: state.table.count, tolerance: tolerance)
         let started = Date()
         let (done, step) = try await aligner.align(reference: reference, reads: state.relabelledReads, preset: preset,

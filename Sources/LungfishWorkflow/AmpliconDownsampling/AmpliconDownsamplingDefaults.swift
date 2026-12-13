@@ -162,8 +162,17 @@ public enum AmpliconDownsamplingDefaults {
     /// `unassigned` stays whole while it holds at most this share of units. Off (0) since R-BIO-1 item 4: the reason of
     /// R2-BIO OB1 lapsed once span groups pool into `unassigned`, so it caps as one amplicon at any share.
     public static let unassignedWholeShare = 0.0
-    /// Distance in bases within which a unit meets a BED amplicon's outer ends (FINAL, L2).
+    /// Distance in bases within which an Illumina unit's end meets a BED primer, outside its outer end or inside its
+    /// inner end (FINAL, L2; trimmed primers place since F3).
     public static let primerEndTolerance = 10
+    /// The same for ONT reads, whose ends scatter further (F3, SCR reports/F3-ont-bed.md: at 25 every simulated ONT set
+    /// places at least 0.998 of its target reads on their amplicon, and ERR10745611 places 98.5% of its reads).
+    public static let primerEndToleranceONT = 25
+
+    /// The primer end tolerance of a platform.
+    public static func primerEndTolerance(for platform: AmpliconPlatform) -> Int {
+        platform == .ont ? primerEndToleranceONT : primerEndTolerance
+    }
     /// vsearch `--fastq_allowmergestagger` (P-BIO §8).
     public static let mergeAllowStagger = true
     /// Threads given to each tool (RULES.md:33).
