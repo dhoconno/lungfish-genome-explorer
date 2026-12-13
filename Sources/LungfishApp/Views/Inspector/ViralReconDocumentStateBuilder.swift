@@ -299,11 +299,11 @@ enum ViralReconDocumentStateBuilder {
         case "Coverage Depth Table":
             return "Read depth for this sample, showing which regions were sequenced well enough to trust."
         case "Full Run Report":
-            return "The combined quality report for every step of the run."
+            return "The combined quality report for every step of the run. Opens in a browser."
         case "Read Trimming Report":
-            return "How many reads survived quality and adapter trimming."
+            return "How many reads survived quality and adapter trimming. Opens in a browser."
         case "Read Quality Report":
-            return "Per-base quality of the raw reads before trimming."
+            return "Per-base quality of the raw reads before trimming. Opens in a browser."
         case "Sorted Alignment":
             return "The read alignment the consensus and variants were derived from."
         case "Alignment Index":

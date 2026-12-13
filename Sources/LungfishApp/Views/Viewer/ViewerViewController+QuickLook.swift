@@ -10,6 +10,10 @@ import Quartz
 private let logger = Logger(subsystem: LogSubsystem.app, category: "ViewerViewController")
 
 extension ViewerViewController {
+    static func filePreview(_ url: URL, showsReportActions: Bool = false) -> QuickLookPreviewController {
+        QuickLookPreviewController(url: url, showsReportActions: showsReportActions)
+    }
+
     /// Previews a file the viewer has no result for, as text, with PDFKit or with Quick Look.
     ///
     /// The preview shows through the surface host, and its load reads the file. A file that does not read says why in
@@ -18,7 +22,7 @@ extension ViewerViewController {
     /// - Parameter url: The URL of the file to preview
     /// - Returns: Whether the preview opened, so a caller can tell a person what it shows.
     @discardableResult
-    public func displayQuickLookPreview(url: URL) -> Bool {
+    public func displayQuickLookPreview(url: URL, showsReportActions: Bool = false) -> Bool {
         logger.info("displayQuickLookPreview: Starting preview for '\(url.lastPathComponent, privacy: .public)'")
 
         // Ensure we have a proper file URL
@@ -30,7 +34,7 @@ extension ViewerViewController {
         // Hide the progress overlay first - it may be covering the view area
         hideProgress()
 
-        let controller = QuickLookPreviewController(url: fileURL, showsReportActions: true)
+        let controller = Self.filePreview(fileURL, showsReportActions: showsReportActions)
         do {
             _ = try showSurface(.view(.quickLook), input: QuickLookPreviewSurface.Input(controller: controller), as: QuickLookPreviewSurface.self)
         } catch {

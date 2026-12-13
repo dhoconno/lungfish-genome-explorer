@@ -91,7 +91,7 @@ extension MainSplitViewController {
         if item.type.usesQuickLook, let url = item.url {
             mainSplitLogger.info("displayContent: Using QuickLook preview for '\(item.title, privacy: .public)'")
             clearInspectorKeepingRowIdentity()
-            viewerController.displayQuickLookPreview(url: url)
+            viewerController.displayQuickLookPreview(url: url, showsReportActions: true)
             inspectorController.updateProvenanceTarget(url: url, sidebarType: item.type, displayName: item.title)
             return
         }

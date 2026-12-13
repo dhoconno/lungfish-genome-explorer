@@ -64,6 +64,10 @@ final class ViralReconDocumentSectionTests: XCTestCase {
         XCTAssertTrue(labels.contains("Freyja Variant Mix"))
         XCTAssertTrue(labels.contains("Full Run Report"))
         XCTAssertTrue(labels.contains("Read Trimming Report"))
+        let html = state.sections.flatMap(\.rows).filter { $0.fileURL.pathExtension == "html" }
+        XCTAssertEqual(html.count, 2)
+        XCTAssertTrue(html.allSatisfy { $0.detail.hasSuffix("Opens in a browser.") })
+        XCTAssertFalse(html.contains { ViralReconDocumentSection.previewsInApp($0.fileURL) })
     }
 
     // Coverage and QC-summary outputs were added to the inventory after the

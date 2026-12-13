@@ -98,10 +98,14 @@ struct ViralReconDocumentSection: View {
         .font(LungfishInspectorStyle.controlFont.weight(.semibold))
     }
 
+    static func previewsInApp(_ url: URL) -> Bool {
+        ["tsv", "csv", "xls", "xlsx", "fa", "fasta", "txt"].contains(url.pathExtension.lowercased())
+    }
+
     private func fileRow(_ row: ViralReconDocumentFileRow) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Button(row.label) {
-                if ["tsv", "csv", "xls", "xlsx", "fa", "fasta", "html", "txt", "pdf", "json"].contains(row.fileURL.pathExtension.lowercased()) {
+                if Self.previewsInApp(row.fileURL) {
                     preview = row
                 } else {
                     NSWorkspace.shared.open(row.fileURL)
