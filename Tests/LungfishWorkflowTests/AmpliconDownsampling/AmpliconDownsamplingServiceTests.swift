@@ -467,6 +467,41 @@ final class AmpliconDownsamplingServiceTests: XCTestCase {
         }
     }
 
+    /// The other half of the placeholder check (review F2, SF2): a bundle whose manifest marks its scores as placeholders
+    /// skips the quality floor though its reads carry varied scores, so the scan of the first reads cannot be what decides
+    /// it. The mark is the one way a bundle that LGE wrote with invented scores is known.
+    func testABundleMarkedAsPlaceholderScoresSkipsTheFloorWhateverTheScoresSay() async throws {
+        let set = "set1a_ill2x150"
+        let (parent, copies) = try parentBundle([AmpliconFixtures.url("\(set)/R1.fastq"), AmpliconFixtures.url("\(set)/R2.fastq")])
+        let varied = try String(contentsOf: copies[0], encoding: .utf8).split(separator: "\n", omittingEmptySubsequences: false)
+            .enumerated().filter { $0.offset % 4 == 3 }.contains { Set($0.element).count > 1 }
+        XCTAssertTrue(varied, "the reads carry varied scores, so only the mark can skip the floor")
+        let earlier = FASTQDerivativeOperation(kind: .demultiplex)
+        try FASTQBundle.saveDerivedManifest(
+            FASTQDerivedBundleManifest(
+                name: "parent", parentBundleRelativePath: ".", rootBundleRelativePath: ".", rootFASTQFilename: "R1.fastq",
+                payload: .fullPaired(r1Filename: "R1.fastq", r2Filename: "R2.fastq"), lineage: [earlier], operation: earlier,
+                cachedStatistics: .countsOnlyFixture(readCount: 251, baseCount: 0), pairingMode: .pairedEnd,
+                qualityScoresArePlaceholders: true
+            ),
+            in: parent
+        )
+        let collected = EventBox()
+        let result = try await run(.paired(r1: copies[0], r2: copies[1]), parent: parent, cap: 50,
+                                   binner: AmpliconTruthBinner(truth: try AmpliconFixtures.truth(set)),
+                                   output: "marked-cap.lungfishfastq", events: { collected.append($0) })
+        let infos = collected.events.compactMap { event -> String? in
+            if case .info(let text) = event { return text }
+            return nil
+        }
+        let line = "These reads carry placeholder quality scores, one value on every base as SRA Lite writes them, "
+            + "so the quality floor was not applied."
+        XCTAssertEqual(infos.filter { $0 == line }.count, 1, "\(infos)")
+        let manifest = try XCTUnwrap(FASTQBundle.loadDerivedManifest(in: result.output))
+        XCTAssertEqual(manifest.operation.ampliconDownsample?.cap, 50)
+        XCTAssertNil(manifest.operation.ampliconDownsample?.minMeanQuality, "the mark skips the floor")
+    }
+
     private func sha256(_ url: URL) throws -> String {
         try ProvenanceFileHasher.sha256(of: url)
     }
