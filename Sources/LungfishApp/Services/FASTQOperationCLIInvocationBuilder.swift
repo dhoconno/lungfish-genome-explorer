@@ -699,6 +699,9 @@ struct FASTQOperationCLIInvocationBuilder: Sendable {
                 "--database-id", DeaconRibokmersDatabaseInstaller.databaseID,
                 "--retain", retention.rawValue,
             ] + pairingArguments + ["-o", outputTarget]
+        case .ampliconDownsample(let settings):
+            // The command reads the bundle's own layout, so it takes no pairing flag (plan, The command).
+            return settings.cliArguments(inputPath: inputURL.path, outputTarget: outputTarget)
         }
     }
 }

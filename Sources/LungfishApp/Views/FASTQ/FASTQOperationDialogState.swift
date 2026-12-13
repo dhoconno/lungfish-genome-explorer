@@ -119,6 +119,7 @@ final class FASTQOperationDialogState {
 
     var subsampleByProportionValue: Double?
     var subsampleByCountValue: Int?
+    var ampliconDownsampleSettings = AmpliconDownsampleDialogSettings()
 
     var extractReadsByIDQuery: String
     var extractReadsByIDField: FASTQSearchField
@@ -802,6 +803,9 @@ final class FASTQOperationDialogState {
                 outputMode: outputMode
             )
 
+        case .ampliconDownsample:
+            return ampliconDownsampleLaunchRequest
+
         case .subsampleByCount:
             guard let subsampleByCountValue, subsampleByCountValue > 0 else {
                 return nil
@@ -1107,6 +1111,7 @@ final class FASTQOperationDialogState {
              .removeDuplicates, .mergeOverlappingPairs, .repairPairedEndFiles, .reverseComplement, .translate,
              .orientReads, .correctSequencingErrors, .subsampleByProportion, .subsampleByCount, .extractReadsByID,
              .extractReadsByMotif, .selectReadsBySequence, .savont, .pbaa, .mafft, .minimap2, .bwaMem2, .bowtie2,
+             .ampliconDownsample,
              .bbmap, .viralRecon, .spades, .megahit, .skesa, .flye, .hifiasm, .kraken2, .esViritu, .taxTriage, .rnaSeqQuant:
             return selectedToolID.requiredInputKinds
         }
@@ -1229,7 +1234,7 @@ final class FASTQOperationDialogState {
         case .readProcessing:
             return [.mergeOverlappingPairs, .repairPairedEndFiles, .reverseComplement, .translate, .orientReads, .correctSequencingErrors]
         case .searchSubsetting:
-            return [.subsampleByProportion, .subsampleByCount, .extractReadsByID, .extractReadsByMotif, .selectReadsBySequence]
+            return [.subsampleByProportion, .subsampleByCount, .ampliconDownsample, .extractReadsByID, .extractReadsByMotif, .selectReadsBySequence]
         case .alignment:
             return [.mafft]
         case .mapping:
@@ -1458,6 +1463,9 @@ final class FASTQOperationDialogState {
                 return "Enter a proportion between 0 and 1."
             }
             return (value > 0 && value <= 1) ? nil : "Enter a proportion between 0 and 1."
+
+        case .ampliconDownsample:
+            return ampliconDownsampleValidationMessage
 
         case .subsampleByCount:
             guard let value = subsampleByCountValue else {

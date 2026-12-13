@@ -449,7 +449,7 @@ struct FASTQOperationExecutionService {
                     }
                 )
                 let firstOutputIndex = outputURLs.count
-                if case .savont = executionPlan.resolvedRequest {
+                if executionPlan.resolvedRequest.discoversPlannedOutputsOnly {
                     // Savont publishes one FASTA at the exact path reserved by this plan. The
                     // generic CLI runner also discovers pre-existing FASTQ bundles in the shared
                     // Analyses directory; those are unrelated inputs or older results and must

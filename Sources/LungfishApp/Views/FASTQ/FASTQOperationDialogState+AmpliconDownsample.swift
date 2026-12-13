@@ -1,0 +1,263 @@
+// FASTQOperationDialogState+AmpliconDownsample.swift - The settings, request and panes of Downsample per Amplicon
+// Copyright (c) 2026 Lungfish Contributors
+// SPDX-License-Identifier: MIT
+
+import AppKit
+import Foundation
+import SwiftUI
+import LungfishIO
+import LungfishKit
+import LungfishOperations
+import LungfishWorkflow
+
+/// What the person set in the Downsample per Amplicon pane. Blank advanced fields write no flag.
+struct AmpliconDownsampleDialogSettings: Equatable {
+    var cap: Int? = AmpliconDownsamplingDefaults.cap
+    var seed: Int? = Int(AmpliconDownsamplingDefaults.seed)
+    var threads: Int? = AmpliconDownsamplingDefaults.threads
+    var platform: AmpliconPlatformChoice?
+    var dropLowQualityFirst = true
+    var minimumMeanQuality: Double?
+    var identity: Double?
+    var clusterCoverage: Double?
+    var readsToCluster: Int?
+    var rescueRounds: Int?
+    var unassigned: AmpliconUnassignedChoice = .cap
+    var primerSchemeName: String?
+    var referencePath: String?
+    var advancedOptionsExpanded = false
+    /// Set once the pane offered the project's scheme, so a person who clears it keeps de novo.
+    var schemeSuggestionOffered = false
+}
+
+/// The primer scheme a project names, when the app holds it (R-BIO-1 acceptance, section 4). A project names a
+/// scheme by holding a primer scheme bundle of the same name as a built-in one, such as ARTIC SARS-CoV-2 V5.3.2.
+/// With no such scheme the reads are grouped de novo.
+enum AmpliconDownsampleSchemeSuggestion {
+    static func scheme(projectSchemes: [PrimerSchemeBundle], builtIn: [PrimerSchemeBundle]) -> PrimerSchemeBundle? {
+        let builtInNames = Set(builtIn.map(\.manifest.name))
+        return projectSchemes.first { builtInNames.contains($0.manifest.name) }
+    }
+
+    /// The hint under the Primer Scheme picker when the pane chose the project's scheme.
+    static func hint(for scheme: PrimerSchemeBundle) -> String {
+        "This project uses \(scheme.manifest.displayName), so reads are grouped by its amplicons. Clear the primer scheme to group reads by similarity."
+    }
+}
+
+extension FASTQOperationDialogState {
+    /// Built-in schemes first, then the project's, as the Primer Scheme picker lists them.
+    var ampliconDownsampleSchemes: (builtIn: [PrimerSchemeBundle], project: [PrimerSchemeBundle]) {
+        (BuiltInPrimerSchemeService.listBuiltInSchemes(), projectURL.map(PrimerSchemesFolder.listBundles(in:)) ?? [])
+    }
+
+    var ampliconDownsampleSelectedScheme: PrimerSchemeBundle? {
+        guard let name = ampliconDownsampleSettings.primerSchemeName else { return nil }
+        let schemes = ampliconDownsampleSchemes
+        return (schemes.project + schemes.builtIn).first { $0.manifest.name == name }
+    }
+
+    /// The platform read from the read headers, or nil when detection fails and the picker shows.
+    var ampliconDownsampleDetectedPlatform: AmpliconPlatformChoice? {
+        switch detectedAssemblyReadType {
+        case .illuminaShortReads: return .illumina
+        case .ontReads: return .ont
+        case .pacBioHiFi, nil: return nil
+        }
+    }
+
+    /// The request the pane's settings make, or nil while a setting is wrong.
+    var ampliconDownsampleLaunchRequest: FASTQOperationLaunchRequest? {
+        guard ampliconDownsampleValidationMessage == nil, let request = ampliconDownsampleRequest else { return nil }
+        return .derivative(request: .ampliconDownsample(request), inputURLs: selectedInputURLs, outputMode: .perInput)
+    }
+
+    var ampliconDownsampleRequest: FASTQAmpliconDownsampleRequest? {
+        let settings = ampliconDownsampleSettings
+        guard let cap = settings.cap, cap > 0, let seed = settings.seed, seed >= 0,
+              let threads = settings.threads, threads > 0 else { return nil }
+        var request = FASTQAmpliconDownsampleRequest(cap: cap, seed: UInt64(seed), threads: threads)
+        request.platform = ampliconDownsampleDetectedPlatform == nil ? settings.platform : nil
+        request.dropLowQualityFirst = settings.dropLowQualityFirst
+        request.minimumMeanQuality = settings.minimumMeanQuality
+        request.identity = settings.identity
+        request.clusterCoverage = settings.clusterCoverage
+        request.readsToCluster = settings.readsToCluster
+        request.rescueRounds = settings.rescueRounds
+        request.unassigned = settings.unassigned
+        if let scheme = ampliconDownsampleSelectedScheme, let reference = settings.referencePath {
+            request.primerBEDPath = scheme.bedURL.path
+            request.referencePath = reference
+        }
+        return request
+    }
+
+    /// The footer's readiness line, one fault at a time (P-UX F3).
+    var ampliconDownsampleValidationMessage: String? {
+        let settings = ampliconDownsampleSettings
+        guard let cap = settings.cap, cap > 0 else { return "Enter a positive number of reads per amplicon." }
+        guard let seed = settings.seed, seed >= 0 else { return "Enter a whole number for the seed." }
+        guard let threads = settings.threads, threads > 0 else { return "Enter a positive thread count." }
+        if !selectedInputURLs.allSatisfy(FASTQBundle.isBundleURL) {
+            return "Choose FASTQ datasets from the sidebar. Downsample per Amplicon writes its result inside each dataset."
+        }
+        if let identity = settings.identity, !(identity > 0 && identity <= 1) {
+            return "Enter an identity between 0 and 1."
+        }
+        if let coverage = settings.clusterCoverage, !(coverage > 0 && coverage <= 1) {
+            return "Enter a cluster coverage between 0 and 1."
+        }
+        if let reads = settings.readsToCluster, reads <= 0 { return "Enter a positive number of reads to cluster." }
+        if let rounds = settings.rescueRounds, rounds < 0 { return "Enter zero or more rescue rounds." }
+        if ampliconDownsampleSelectedScheme != nil, settings.referencePath == nil {
+            return "Select a reference sequence for this primer scheme."
+        }
+        return nil
+    }
+
+    /// Offers the project's scheme once, the first time the pane shows (R-BIO-1 acceptance, section 4).
+    func offerAmpliconDownsampleScheme() {
+        guard !ampliconDownsampleSettings.schemeSuggestionOffered else { return }
+        ampliconDownsampleSettings.schemeSuggestionOffered = true
+        guard ampliconDownsampleSettings.primerSchemeName == nil else { return }
+        let schemes = ampliconDownsampleSchemes
+        if let scheme = AmpliconDownsampleSchemeSuggestion.scheme(projectSchemes: schemes.project, builtIn: schemes.builtIn) {
+            ampliconDownsampleSettings.primerSchemeName = scheme.manifest.name
+            ampliconDownsampleSettings.advancedOptionsExpanded = true
+        }
+    }
+}
+
+/// Reads per Amplicon, its info button and the Platform caption (plan GUI, Primary settings).
+struct AmpliconDownsamplePrimarySettings: View {
+    @Bindable var state: FASTQOperationDialogState
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text("Reads per Amplicon").frame(width: 140, alignment: .leading)
+                TextField("", text: AmpliconDownsampleBindings.int($state.ampliconDownsampleSettings.cap))
+                    .textFieldStyle(.roundedBorder)
+                    .frame(maxWidth: 120)
+                LungfishInfoButtonView(LungfishHelpContent.fastqAmpliconDownsampleAbout, about: "per-amplicon downsampling")
+            }
+            .lungfishHelp(LungfishHelpContent.fastqAmpliconReadsPerAmplicon)
+            if let detected = state.ampliconDownsampleDetectedPlatform {
+                Text("Platform: \(detected.title) (from read headers)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                Picker("Platform", selection: $state.ampliconDownsampleSettings.platform) {
+                    Text("Choose a platform").tag(AmpliconPlatformChoice?.none)
+                    ForEach(AmpliconPlatformChoice.allCases, id: \.self) { Text($0.title).tag(Optional($0)) }
+                }
+                .frame(maxWidth: 320)
+            }
+            Text("Runs once per bundle. The result is added inside each dataset.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// The closed Advanced Options of Downsample per Amplicon, which keeps its open state as MAFFT does.
+struct AmpliconDownsampleAdvancedSettings: View {
+    @Bindable var state: FASTQOperationDialogState
+
+    var body: some View {
+        DisclosureGroup("Advanced Options", isExpanded: $state.ampliconDownsampleSettings.advancedOptionsExpanded) {
+            VStack(alignment: .leading, spacing: 8) {
+                field("Seed", AmpliconDownsampleBindings.int($state.ampliconDownsampleSettings.seed), LungfishHelpContent.fastqSeed)
+                schemeControls
+                field("Cluster Identity", AmpliconDownsampleBindings.double($state.ampliconDownsampleSettings.identity),
+                      LungfishHelpContent.fastqAmpliconClusterIdentity)
+                field("Cluster Coverage", AmpliconDownsampleBindings.double($state.ampliconDownsampleSettings.clusterCoverage),
+                      LungfishHelpContent.fastqAmpliconClusterCoverage)
+                HStack(spacing: 12) {
+                    field("Reads to Cluster", AmpliconDownsampleBindings.int($state.ampliconDownsampleSettings.readsToCluster),
+                          LungfishHelpContent.fastqAmpliconReadsToCluster)
+                    field("Rescue Rounds", AmpliconDownsampleBindings.int($state.ampliconDownsampleSettings.rescueRounds),
+                          LungfishHelpContent.fastqAmpliconRescueRounds)
+                }
+                HStack(spacing: 12) {
+                    Toggle("Drop Low-Quality Reads First", isOn: $state.ampliconDownsampleSettings.dropLowQualityFirst)
+                        .lungfishHelp(LungfishHelpContent.fastqAmpliconDropLowQuality)
+                    TextField(qualityPlaceholder, text: AmpliconDownsampleBindings.double($state.ampliconDownsampleSettings.minimumMeanQuality))
+                        .textFieldStyle(.roundedBorder)
+                        .frame(maxWidth: 80)
+                        .disabled(!state.ampliconDownsampleSettings.dropLowQualityFirst)
+                        .accessibilityLabel("Minimum Mean Quality")
+                }
+                Picker("Unassigned Reads", selection: $state.ampliconDownsampleSettings.unassigned) {
+                    ForEach(AmpliconUnassignedChoice.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .frame(maxWidth: 360)
+                field("Threads", AmpliconDownsampleBindings.int($state.ampliconDownsampleSettings.threads), LungfishHelpContent.fastqThreads)
+            }
+            .padding(.top, 4)
+        }
+        .onAppear { state.offerAmpliconDownsampleScheme() }
+    }
+
+    /// The Minimum Mean Quality placeholder shows the detected or picked platform's default (R2-UX C4).
+    private var qualityPlaceholder: String {
+        let platform = state.ampliconDownsampleDetectedPlatform ?? state.ampliconDownsampleSettings.platform
+        return platform.map { FASTQAmpliconDownsampleRequest.number($0.defaultMinimumMeanQuality) } ?? ""
+    }
+
+    @ViewBuilder private var schemeControls: some View {
+        let schemes = state.ampliconDownsampleSchemes
+        PrimerSchemePickerView(
+            builtIn: schemes.builtIn,
+            projectLocal: schemes.project,
+            selectedSchemeID: $state.ampliconDownsampleSettings.primerSchemeName,
+            onBrowse: {}
+        )
+        .lungfishHelp(LungfishHelpContent.fastqAmpliconPrimerScheme)
+        if let scheme = state.ampliconDownsampleSelectedScheme {
+            if AmpliconDownsampleSchemeSuggestion.scheme(projectSchemes: schemes.project, builtIn: schemes.builtIn)?
+                .manifest.name == scheme.manifest.name {
+                Text(AmpliconDownsampleSchemeSuggestion.hint(for: scheme))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            HStack {
+                Button("Choose Reference Sequence…") { chooseReference() }
+                Text(state.ampliconDownsampleSettings.referencePath.map { ($0 as NSString).lastPathComponent } ?? "No reference sequence")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
+    }
+
+    private func field(_ title: String, _ text: Binding<String>, _ help: LungfishHelpContent.HelpItem) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(title).frame(width: 140, alignment: .leading)
+            TextField("", text: text).textFieldStyle(.roundedBorder).frame(maxWidth: 120)
+        }
+        .lungfishHelp(help)
+    }
+
+    private func chooseReference() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.message = "Choose the reference sequence of this primer scheme."
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        state.ampliconDownsampleSettings.referencePath = url.path
+    }
+}
+
+/// Text bindings for optional numbers, where a blank field is nil.
+enum AmpliconDownsampleBindings {
+    static func int(_ value: Binding<Int?>) -> Binding<String> {
+        Binding(get: { value.wrappedValue.map(String.init) ?? "" },
+                set: { value.wrappedValue = Int($0.trimmingCharacters(in: .whitespaces)) })
+    }
+
+    static func double(_ value: Binding<Double?>) -> Binding<String> {
+        Binding(get: { value.wrappedValue.map(FASTQAmpliconDownsampleRequest.number) ?? "" },
+                set: { value.wrappedValue = Double($0.trimmingCharacters(in: .whitespaces)) })
+    }
+}

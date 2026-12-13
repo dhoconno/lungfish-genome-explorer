@@ -1,0 +1,160 @@
+// FASTQAmpliconDownsampleRequest.swift - The settings of Downsample per Amplicon and their lungfish-cli argv
+// Copyright (c) 2026 Lungfish Contributors
+// SPDX-License-Identifier: MIT
+
+import Foundation
+import LungfishIO
+import LungfishWorkflow
+
+/// How `lungfish-cli fastq amplicon-downsample` treats reads that join no amplicon (`--unassigned`).
+enum AmpliconUnassignedChoice: String, CaseIterable, Sendable, Equatable {
+    case cap
+    case keep
+    case drop
+
+    /// The Unassigned Reads picker's words (plan GUI, R2-UX C5).
+    var title: String {
+        switch self {
+        case .cap: return "Treat as One Amplicon"
+        case .keep: return "Keep All"
+        case .drop: return "Leave Out"
+        }
+    }
+}
+
+/// The platform the reads came from (`--platform`). Nil in a request is `auto`, read from the read headers.
+enum AmpliconPlatformChoice: String, CaseIterable, Sendable, Equatable {
+    case illumina
+    case ont
+
+    var title: String {
+        switch self {
+        case .illumina: return "Illumina"
+        case .ont: return "Oxford Nanopore"
+        }
+    }
+
+    /// The Minimum Mean Quality the command uses on this platform (`AmpliconDownsamplingDefaults`).
+    var defaultMinimumMeanQuality: Double {
+        switch self {
+        case .illumina: return AmpliconDownsamplingDefaults.minMeanQualityIllumina
+        case .ont: return AmpliconDownsamplingDefaults.minMeanQualityONT
+        }
+    }
+}
+
+/// One run of Downsample per Amplicon. A nil optional writes no flag, so the command uses its own default.
+struct FASTQAmpliconDownsampleRequest: Sendable, Equatable {
+    var cap: Int = AmpliconDownsamplingDefaults.cap
+    var seed: UInt64 = AmpliconDownsamplingDefaults.seed
+    var threads: Int = AmpliconDownsamplingDefaults.threads
+    var platform: AmpliconPlatformChoice?
+    /// Off is `--floor none`: an amplicon over the cap samples all its reads, low quality or not.
+    var dropLowQualityFirst = true
+    var minimumMeanQuality: Double?
+    var identity: Double?
+    var clusterCoverage: Double?
+    var readsToCluster: Int?
+    var rescueRounds: Int?
+    var unassigned: AmpliconUnassignedChoice = .cap
+    /// The primer scheme's `primers.bed` and the Reference Sequence, set together or not at all.
+    var primerBEDPath: String?
+    var referencePath: String?
+
+    /// The child bundle's folder stem, `amplicon-cap-n1000` (plan GUI, Result).
+    var childBundleStem: String { "amplicon-cap-n\(cap)" }
+
+    /// The `lungfish-cli fastq` argv after `fastq`. `outputTarget` is the child bundle, or a folder that gets the
+    /// child's default name.
+    func cliArguments(inputPath: String, outputTarget: String) -> [String] {
+        let output = outputTarget.hasSuffix(".\(FASTQBundle.directoryExtension)")
+            ? outputTarget
+            : (outputTarget as NSString).appendingPathComponent("\(childBundleStem).\(FASTQBundle.directoryExtension)")
+        var arguments = [
+            "amplicon-downsample", inputPath,
+            "--output", output,
+            "--cap", "\(cap)",
+            "--seed", "\(seed)",
+            "--threads", "\(threads)",
+        ]
+        if let platform { arguments += ["--platform", platform.rawValue] }
+        if !dropLowQualityFirst { arguments += ["--floor", "none"] }
+        if dropLowQualityFirst, let minimumMeanQuality {
+            arguments += ["--min-mean-quality", Self.number(minimumMeanQuality)]
+        }
+        if let identity { arguments += ["--identity", Self.number(identity)] }
+        if let clusterCoverage { arguments += ["--query-coverage", Self.number(clusterCoverage)] }
+        if let readsToCluster { arguments += ["--discovery-sample", "\(readsToCluster)"] }
+        if let rescueRounds { arguments += ["--rescue-rounds", "\(rescueRounds)"] }
+        if unassigned != .cap { arguments += ["--unassigned", unassigned.rawValue] }
+        if let primerBEDPath, let referencePath {
+            arguments += ["--primer-bed", primerBEDPath, "--reference", referencePath]
+        }
+        return arguments
+    }
+
+    /// The settings a batch manifest shows, one string each.
+    var batchParameters: [String: String] {
+        var parameters = [
+            "cap": "\(cap)", "seed": "\(seed)", "threads": "\(threads)",
+            "floor": dropLowQualityFirst ? "quality" : "none", "unassigned": unassigned.rawValue,
+        ]
+        if let platform { parameters["platform"] = platform.rawValue }
+        if let primerBEDPath { parameters["primerBED"] = primerBEDPath }
+        if let referencePath { parameters["reference"] = referencePath }
+        return parameters
+    }
+
+    /// A number as the command line writes it, `0.9` and never `0.90` or `0.9000`.
+    static func number(_ value: Double) -> String {
+        value == value.rounded() ? String(Int(value)) : String(value)
+    }
+}
+
+extension FASTQDerivativeRequest {
+    /// Whether this request is Downsample per Amplicon, whose child the command writes in the parent bundle.
+    var isAmpliconDownsampleRequest: Bool {
+        if case .ampliconDownsample = self { return true }
+        return false
+    }
+}
+
+extension FASTQOperationLaunchRequest {
+    /// Whether this launch runs `lungfish-cli fastq amplicon-downsample`.
+    var isAmpliconDownsampleLaunch: Bool {
+        if case .derivative(let request, _, _) = self { return request.isAmpliconDownsampleRequest }
+        return false
+    }
+
+    /// Whether only the output this launch's plan names counts as its output. A Savont FASTA and an amplicon child
+    /// sit beside older results (the shared Analyses folder, the parent's `derivatives/`), which the command runner
+    /// would otherwise list as outputs of this run.
+    var discoversPlannedOutputsOnly: Bool {
+        if case .savont = self { return true }
+        return isAmpliconDownsampleLaunch
+    }
+}
+
+/// Where Downsample per Amplicon writes. The command writes the child straight into the parent bundle's
+/// `derivatives/` folder (FASTQBundle.swift:613-617), so the manifest it writes stays byte for byte and its
+/// relative parent and root paths hold where the child sits.
+enum AmpliconDownsampleRoute {
+    /// The first free `<parent>/derivatives/amplicon-cap-n<cap>[-k].lungfishfastq`, or nil when the request is not
+    /// Downsample per Amplicon on one bundle.
+    static func childBundleURL(
+        for request: FASTQOperationLaunchRequest,
+        fileManager: FileManager = .default
+    ) -> URL? {
+        guard case .derivative(.ampliconDownsample(let settings), let inputURLs, _) = request,
+              inputURLs.count == 1, let parent = inputURLs.first, FASTQBundle.isBundleURL(parent) else { return nil }
+        let folder = FASTQBundle.derivativesDirectoryURL(in: parent)
+        let ext = FASTQBundle.directoryExtension
+        var candidate = folder.appendingPathComponent("\(settings.childBundleStem).\(ext)", isDirectory: true)
+        var counter = 2
+        while fileManager.fileExists(atPath: candidate.path) {
+            candidate = folder.appendingPathComponent("\(settings.childBundleStem)-\(counter).\(ext)", isDirectory: true)
+            counter += 1
+        }
+        return candidate
+    }
+}

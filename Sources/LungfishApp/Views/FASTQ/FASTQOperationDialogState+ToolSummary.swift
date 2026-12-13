@@ -64,6 +64,8 @@ extension FASTQOperationDialogState {
             return "Keep a user-defined fraction of reads."
         case .subsampleByCount:
             return "Keep a fixed number of reads."
+        case .ampliconDownsample:
+            return "Keep up to a set number of reads in each amplicon, and every read of a smaller amplicon."
         case .extractReadsByID:
             return "Extract reads whose identifiers match the requested values."
         case .extractReadsByMotif:

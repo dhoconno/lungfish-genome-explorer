@@ -103,7 +103,7 @@ func isDemultiplexRequest(_ request: FASTQOperationLaunchRequest) -> Bool {
 
             switch outputKind {
             case .directory:
-                outputTarget = parentDirectory
+                outputTarget = AmpliconDownsampleRoute.childBundleURL(for: pair.original) ?? parentDirectory
             case .fastqFile:
                 let requestedTarget = parentDirectory.appendingPathComponent(
                     defaultFASTQOutputFilename(for: pair.original, resolvedRequest: pair.resolved)
@@ -131,7 +131,7 @@ func isDemultiplexRequest(_ request: FASTQOperationLaunchRequest) -> Bool {
         switch plan.outputKind {
         case .directory:
             let directory = plan.outputTarget.standardizedFileURL
-            if (try? AssemblyResult.load(from: directory)) != nil {
+            if (try? AssemblyResult.load(from: directory)) != nil || plan.originalRequest.isAmpliconDownsampleLaunch {
                 return [directory]
             }
             if case .pbaa = plan.originalRequest {
@@ -174,7 +174,7 @@ func isDemultiplexRequest(_ request: FASTQOperationLaunchRequest) -> Bool {
         case .ontFluidigmSampleSplit, .ontPacBioBarcodeDemux:
             return true
         default:
-            return false
+            return request.isAmpliconDownsampleLaunch
         }
     }
 
@@ -861,7 +861,7 @@ extension FASTQOperationLaunchRequest {
         switch self {
         case .savont, .assemble, .ontFluidigmSampleSplit, .ontPacBioBarcodeDemux, .ontGenotyping:
             return false
-        case .derivative(.demultiplex, _, _):
+        case .derivative(.demultiplex, _, _), .derivative(.ampliconDownsample, _, _):
             return false
         default:
             return true
@@ -875,7 +875,7 @@ extension FASTQOperationLaunchRequest {
         case .derivative(let operation, _, _):
             // Demultiplex owns its FASTQ-only tool bridge and publishes bundles;
             // keep the original format visible to that boundary.
-            if case .demultiplex = operation { return false }
+            if case .demultiplex = operation { return false } else if operation.isAmpliconDownsampleRequest { return false }
             return !isRibosomalRNAFilterRequest
         case .ontFluidigmSampleSplit, .ontPacBioBarcodeDemux, .map, .assemble, .savont, .pbaa, .ontGenotyping:
             return false
@@ -982,7 +982,7 @@ extension FASTQDerivativeRequest {
         if case .demultiplex = self {
             return true
         }
-        return isRibosomalRNAFilterRequest
+        return isRibosomalRNAFilterRequest || isAmpliconDownsampleRequest
     }
 
     var outputNameStem: String {
@@ -1034,7 +1034,7 @@ extension FASTQDerivativeRequest {
             return true
         case .pairedEndMerge, .pairedEndRepair,
              .reverseComplement, .translate, .demultiplex, .orient,
-             .humanReadScrub, .ribosomalRNAFilter:
+             .humanReadScrub, .ribosomalRNAFilter, .ampliconDownsample:
             return false
         }
     }

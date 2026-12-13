@@ -76,7 +76,7 @@ struct FASTQOperationToolPanes: View {
              .removeRibosomalRNA, .removeContaminants, .removeLowComplexityReads, .removeDuplicates,
              .mergeOverlappingPairs, .repairPairedEndFiles, .reverseComplement, .translate, .orientReads,
              .correctSequencingErrors, .subsampleByProportion, .subsampleByCount, .extractReadsByID,
-             .extractReadsByMotif, .selectReadsBySequence, .savont, .pbaa, .ontGenotyping, .mafft:
+             .extractReadsByMotif, .selectReadsBySequence, .savont, .pbaa, .ontGenotyping, .mafft, .ampliconDownsample:
             derivativePane
         }
     }
@@ -539,6 +539,9 @@ private struct FASTQOperationPrimarySettingsSection: View {
             case .subsampleByProportion:
                 labeledCompactTextField("Proportion", text: Self.optionalDoubleBinding(state, \.subsampleByProportionValue), help: LungfishHelpContent.fastqProportion)
 
+            case .ampliconDownsample:
+                AmpliconDownsamplePrimarySettings(state: state)
+
             case .subsampleByCount:
                 labeledCompactTextField("Count", text: Self.optionalIntBinding(state, \.subsampleByCountValue), help: LungfishHelpContent.fastqCount)
 
@@ -828,6 +831,8 @@ private struct FASTQOperationAdvancedSettingsSection: View {
                     }
                     .padding(.top, 4)
                 }
+            case .ampliconDownsample:
+                AmpliconDownsampleAdvancedSettings(state: state)
             case .mafft:
                 DisclosureGroup("Advanced Options", isExpanded: $state.mafftAdvancedOptionsExpanded) {
                     VStack(alignment: .leading, spacing: 8) {

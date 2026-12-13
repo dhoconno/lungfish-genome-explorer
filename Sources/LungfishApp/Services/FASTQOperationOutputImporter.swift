@@ -464,6 +464,9 @@ struct BundleFASTQOperationImporter: FASTQOperationDirectImporting {
         case .derivative(.demultiplex, _, _):
             return [outputDirectory]
 
+        case .derivative(.ampliconDownsample, _, _):
+            return try AmpliconDownsampleChildAdopter().adopt(outputURLs)
+
         case .ontFluidigmSampleSplit, .ontPacBioBarcodeDemux:
             return try rehydrateONTFluidigmSampleBundles(
                 outputURLs,

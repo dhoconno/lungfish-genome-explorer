@@ -31,6 +31,7 @@ enum FASTQOperationToolID: String, CaseIterable, Sendable {
     case correctSequencingErrors
     case subsampleByProportion
     case subsampleByCount
+    case ampliconDownsample
     case extractReadsByID
     case extractReadsByMotif
     case selectReadsBySequence
@@ -77,6 +78,7 @@ enum FASTQOperationToolID: String, CaseIterable, Sendable {
         case .correctSequencingErrors: return "Correct Sequencing Errors"
         case .subsampleByProportion: return "Subsample by Proportion"
         case .subsampleByCount: return "Subsample by Count"
+        case .ampliconDownsample: return "Downsample per Amplicon"
         case .extractReadsByID: return "Extract Reads by ID"
         case .extractReadsByMotif: return "Extract Reads by Motif"
         case .selectReadsBySequence: return "Select Reads by Sequence"
@@ -125,6 +127,7 @@ enum FASTQOperationToolID: String, CaseIterable, Sendable {
         case .correctSequencingErrors: return "Correct random sequencing errors."
         case .subsampleByProportion: return "Keep a fraction of the input reads."
         case .subsampleByCount: return "Keep a fixed number of reads."
+        case .ampliconDownsample: return "Keep up to a set number of reads in each amplicon."
         case .extractReadsByID: return "Select reads matching identifiers."
         case .extractReadsByMotif: return "Select reads containing a motif."
         case .selectReadsBySequence: return "Select reads matching a sequence."
@@ -162,7 +165,7 @@ enum FASTQOperationToolID: String, CaseIterable, Sendable {
             return .decontamination
         case .mergeOverlappingPairs, .repairPairedEndFiles, .reverseComplement, .translate, .orientReads, .correctSequencingErrors:
             return .readProcessing
-        case .subsampleByProportion, .subsampleByCount, .extractReadsByID, .extractReadsByMotif, .selectReadsBySequence:
+        case .subsampleByProportion, .subsampleByCount, .ampliconDownsample, .extractReadsByID, .extractReadsByMotif, .selectReadsBySequence:
             return .searchSubsetting
         case .mafft:
             return .alignment
@@ -192,7 +195,7 @@ enum FASTQOperationToolID: String, CaseIterable, Sendable {
         case .fastpTrim, .qualityTrim, .adapterRemoval, .trimFixedBases, .filterByReadLength,
              .removeRibosomalRNA, .removeLowComplexityReads,
              .removeDuplicates, .mergeOverlappingPairs, .repairPairedEndFiles,
-             .reverseComplement, .translate, .correctSequencingErrors, .subsampleByProportion, .subsampleByCount,
+             .reverseComplement, .translate, .correctSequencingErrors, .subsampleByProportion, .subsampleByCount, .ampliconDownsample,
              .extractReadsByID, .extractReadsByMotif, .selectReadsBySequence, .mafft, .viralRecon,
              .spades, .megahit, .skesa, .flye, .hifiasm, .rnaSeqQuant:
             return [.fastqDataset]
@@ -253,7 +256,7 @@ enum FASTQOperationToolID: String, CaseIterable, Sendable {
              .adapterRemoval, .primerTrimming, .trimFixedBases, .filterByReadLength, .removeHumanReads,
              .removeRibosomalRNA, .removeContaminants, .removeLowComplexityReads, .removeDuplicates,
              .mergeOverlappingPairs, .repairPairedEndFiles, .reverseComplement, .translate, .orientReads,
-             .correctSequencingErrors, .subsampleByProportion, .subsampleByCount, .extractReadsByID,
+             .correctSequencingErrors, .subsampleByProportion, .subsampleByCount, .ampliconDownsample, .extractReadsByID,
              .extractReadsByMotif, .selectReadsBySequence, .savont, .pbaa, .ontGenotyping, .mafft, .rnaSeqQuant:
             return false
         }
@@ -261,7 +264,7 @@ enum FASTQOperationToolID: String, CaseIterable, Sendable {
 
     var supportsConfigurableOutput: Bool {
         if self == .mafft { return false }
-        if self == .savont || self == .pbaa { return false }
+        if self == .savont || self == .pbaa || self == .ampliconDownsample { return false }
         if self == .ontFluidigmSampleSplit { return false }
         if self == .ontGenotyping { return false }
         if self == .rnaSeqQuant { return false }
@@ -284,7 +287,7 @@ enum FASTQOperationToolID: String, CaseIterable, Sendable {
              .adapterRemoval, .primerTrimming, .trimFixedBases, .filterByReadLength, .removeHumanReads,
              .removeRibosomalRNA, .removeContaminants, .removeLowComplexityReads, .removeDuplicates,
              .mergeOverlappingPairs, .repairPairedEndFiles, .reverseComplement, .translate, .orientReads,
-             .correctSequencingErrors, .subsampleByProportion, .subsampleByCount, .extractReadsByID,
+             .correctSequencingErrors, .subsampleByProportion, .subsampleByCount, .ampliconDownsample, .extractReadsByID,
              .extractReadsByMotif, .selectReadsBySequence, .savont, .pbaa, .ontGenotyping, .mafft, .rnaSeqQuant:
             return true
         }
@@ -304,7 +307,7 @@ enum FASTQOperationToolID: String, CaseIterable, Sendable {
              .adapterRemoval, .primerTrimming, .trimFixedBases, .filterByReadLength, .removeHumanReads,
              .removeRibosomalRNA, .removeContaminants, .removeLowComplexityReads, .removeDuplicates,
              .mergeOverlappingPairs, .repairPairedEndFiles, .reverseComplement, .translate, .orientReads,
-             .correctSequencingErrors, .subsampleByProportion, .subsampleByCount, .extractReadsByID,
+             .correctSequencingErrors, .subsampleByProportion, .subsampleByCount, .ampliconDownsample, .extractReadsByID,
              .extractReadsByMotif, .selectReadsBySequence, .savont, .pbaa, .ontGenotyping, .mafft, .rnaSeqQuant:
             return "Complete the required tool settings to continue."
         }
@@ -321,7 +324,7 @@ enum FASTQOperationToolID: String, CaseIterable, Sendable {
              .adapterRemoval, .primerTrimming, .trimFixedBases, .filterByReadLength, .removeHumanReads,
              .removeRibosomalRNA, .removeContaminants, .removeLowComplexityReads, .removeDuplicates,
              .mergeOverlappingPairs, .repairPairedEndFiles, .reverseComplement, .translate, .orientReads,
-             .correctSequencingErrors, .subsampleByProportion, .subsampleByCount, .extractReadsByID,
+             .correctSequencingErrors, .subsampleByProportion, .subsampleByCount, .ampliconDownsample, .extractReadsByID,
              .extractReadsByMotif, .selectReadsBySequence, .savont, .pbaa, .ontGenotyping, .mafft, .minimap2,
              .bwaMem2, .bowtie2, .bbmap, .viralRecon, .kraken2, .esViritu, .taxTriage, .rnaSeqQuant: return nil
         }
@@ -337,7 +340,7 @@ enum FASTQOperationToolID: String, CaseIterable, Sendable {
              .adapterRemoval, .primerTrimming, .trimFixedBases, .filterByReadLength, .removeHumanReads,
              .removeRibosomalRNA, .removeContaminants, .removeLowComplexityReads, .removeDuplicates,
              .mergeOverlappingPairs, .repairPairedEndFiles, .reverseComplement, .translate, .orientReads,
-             .correctSequencingErrors, .subsampleByProportion, .subsampleByCount, .extractReadsByID,
+             .correctSequencingErrors, .subsampleByProportion, .subsampleByCount, .ampliconDownsample, .extractReadsByID,
              .extractReadsByMotif, .selectReadsBySequence, .savont, .pbaa, .ontGenotyping, .mafft, .viralRecon,
              .spades, .megahit, .skesa, .flye, .hifiasm, .kraken2, .esViritu, .taxTriage, .rnaSeqQuant: return nil
         }
@@ -355,7 +358,7 @@ enum FASTQOperationToolID: String, CaseIterable, Sendable {
              .flye, .hifiasm, .kraken2, .esViritu, .taxTriage:
             return true
         case .refreshQCSummary, .ontFluidigmSampleSplit, .fastpTrim, .qualityTrim, .savont, .pbaa, .ontGenotyping, .mergeOverlappingPairs,
-             .repairPairedEndFiles, .correctSequencingErrors, .viralRecon, .rnaSeqQuant:
+             .repairPairedEndFiles, .correctSequencingErrors, .viralRecon, .rnaSeqQuant, .ampliconDownsample:
             return false
         }
     }
@@ -375,7 +378,7 @@ extension FASTQOperationToolID {
     /// Whether the tool has a control under Advanced settings. A tool without one shows no such section.
     var hasAdvancedSettingsControls: Bool {
         switch self {
-        case .pbaa, .savont, .ontGenotyping, .mafft:
+        case .pbaa, .savont, .ontGenotyping, .mafft, .ampliconDownsample:
             return true
         default:
             return false

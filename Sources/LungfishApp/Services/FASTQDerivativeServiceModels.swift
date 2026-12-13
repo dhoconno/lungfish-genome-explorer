@@ -89,6 +89,9 @@ public enum FASTQDerivativeRequest: Sendable, Equatable {
     // Deacon rRNA operation for retaining non-rRNA, rRNA, or both classes.
     case ribosomalRNAFilter(retention: FASTQRiboDetectorRetention, ensure: FASTQRiboDetectorEnsure)
 
+    /// Downsample per Amplicon, `lungfish-cli fastq amplicon-downsample`, which writes the child bundle itself.
+    case ampliconDownsample(FASTQAmpliconDownsampleRequest)
+
     /// Human-readable label for this operation, used in the Operations panel.
     ///
     /// It follows the tool's title, so a display rename edits this switch.
@@ -118,6 +121,7 @@ public enum FASTQDerivativeRequest: Sendable, Equatable {
         case .orient: return "Orient Sequences"
         case .humanReadScrub: return "Human Read Scrub"
         case .ribosomalRNAFilter: return "Remove Ribosomal RNA Reads"
+        case .ampliconDownsample: return "Downsample per Amplicon"
         }
     }
 
@@ -152,6 +156,7 @@ public enum FASTQDerivativeRequest: Sendable, Equatable {
         case .orient: return "Orient Sequences"
         case .humanReadScrub: return "Human Read Scrub"
         case .ribosomalRNAFilter: return "Remove ribosomal RNA sequences"
+        case .ampliconDownsample: return "Downsample per Amplicon"
         }
     }
 
@@ -205,6 +210,7 @@ public enum FASTQDerivativeRequest: Sendable, Equatable {
         case .orient: return "orient"
         case .humanReadScrub: return "humanReadScrub"
         case .ribosomalRNAFilter: return "ribosomalRNAFilter"
+        case .ampliconDownsample: return "ampliconDownsample"
         }
     }
 
@@ -335,6 +341,8 @@ public enum FASTQDerivativeRequest: Sendable, Equatable {
                 "retention": retention.rawValue,
                 "ensure": ensure.rawValue,
             ]
+        case .ampliconDownsample(let settings):
+            return settings.batchParameters
         }
     }
 }
