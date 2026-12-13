@@ -315,13 +315,17 @@ struct AmpliconDownsampleAdvancedSettings: View {
         .lungfishHelp(help)
     }
 
+    /// Both panels open without blocking (`begin`), as AppKitConcurrencyModalSafetyTests requires.
     private func chooseReference() {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
         panel.message = "Choose the reference sequence of this primer scheme."
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        state.ampliconDownsampleSettings.referencePath = url.path
+        let state = state
+        panel.begin { response in
+            guard response == .OK, let url = panel.url else { return }
+            state.ampliconDownsampleSettings.referencePath = url.path
+        }
     }
 
     /// Choose Scheme opens a folder panel for a `.lungfishprimers` folder, as the BAM primer trim does.
@@ -331,8 +335,11 @@ struct AmpliconDownsampleAdvancedSettings: View {
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
         panel.message = "Choose a primer scheme folder (.lungfishprimers)."
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        state.chooseAmpliconDownsampleSchemeFolder(url)
+        let state = state
+        panel.begin { response in
+            guard response == .OK, let url = panel.url else { return }
+            state.chooseAmpliconDownsampleSchemeFolder(url)
+        }
     }
 }
 
