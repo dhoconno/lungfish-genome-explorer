@@ -93,6 +93,33 @@ final class FastqAmpliconDownsamplePrimerBEDTests: XCTestCase {
         XCTAssertEqual(alternate.amplicon, 0)
     }
 
+    /// F3 item 2: a fragment whose primers were trimmed starts at the LEFT primer's inner end and ends at the RIGHT
+    /// primer's inner start, and still places full on its amplicon, as a single read, with one end trimmed, or as a pair.
+    func testATrimmedPrimerFragmentStillPlacesOnItsAmplicon() throws {
+        let trimmed = try place([sam(0, 0, 375, "376M")])
+        XCTAssertEqual(trimmed.fragmentClass, .full, "374 to 750 is amp_2 less both primers")
+        XCTAssertEqual(trimmed.amplicon, 1)
+        let oneEnd = try place([sam(0, 16, 351, "400M")])
+        XCTAssertEqual(oneEnd.fragmentClass, .full, "350 to 750 keeps the LEFT primer and lost the RIGHT one")
+        XCTAssertEqual(oneEnd.amplicon, 1)
+        let pair = try place([sam(1, 99, 375, "150M"), sam(1, 147, 601, "150M")])
+        XCTAssertEqual(pair.fragmentClass, .full, "the forward mate starts at 374 and the reverse mate ends at 750")
+        XCTAssertEqual(pair.amplicon, 1)
+    }
+
+    /// F3 items 1 and 2: the ends are the aligned reference span, so soft and hard clips of any length (an adapter and
+    /// barcode) and insertions never move them, and an end 11 bases past a primer's inner end is not at the primer, so
+    /// the read is partial (R-BIO-1).
+    func testClipsNeverMoveTheEndsAndAnEndPastThePrimerIsPartial() throws {
+        let clipped = try place([sam(0, 0, 375, "70S100M5I276M40S")])
+        XCTAssertEqual(clipped.fragmentClass, .full, "the clips and the insertion take no reference")
+        XCTAssertEqual(clipped.amplicon, 1)
+        XCTAssertEqual(try place([sam(0, 16, 375, "12H376M3H")]).fragmentClass, .full)
+        let past = try place([sam(0, 0, 386, "389M")])
+        XCTAssertEqual(past.fragmentClass, .partial, "385 is 11 past amp_2's LEFT inner end at 374, and 774 meets its RIGHT")
+        XCTAssertEqual(past.amplicon, 1)
+    }
+
     func testAPairIsTwoLinesAndOneUnmappedMateLeavesOneEnd() throws {
         let pair = try place([sam(1, 99, 351, "150M"), sam(1, 147, 625, "150M")])
         XCTAssertEqual(pair.fragmentClass, .full)
