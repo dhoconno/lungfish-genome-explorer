@@ -74,7 +74,9 @@ final class AmpliconPoolRescueConformanceTests: XCTestCase {
     }
 
     /// A state of single-read units named 0, 1, 2 ... and one group per discovery centroid, as the assign stage starts.
-    private func makeState(_ fixture: Fixture, discovery: [(name: String, size: Int, sequence: [UInt8])]) throws -> AmpliconBinningState {
+    private func makeState(_ fixture: Fixture, discovery: [(name: String, size: Int, sequence: [UInt8])],
+                           in directory: URL? = nil) throws -> AmpliconBinningState {
+        let folder = directory ?? self.folder!
         let copy = folder.appendingPathComponent("units.fa")
         try AmpliconSequenceFile.writeFASTA(fixture.units.enumerated().map { (label: String($0.offset), sequence: $0.element) },
                                             to: copy)
@@ -150,5 +152,65 @@ final class AmpliconPoolRescueConformanceTests: XCTestCase {
             XCTAssertEqual(held.count, 1, name)
             XCTAssertGreaterThanOrEqual(held.first ?? -1, 0, "\(name) keeps its real group")
         }
+    }
+
+    /// Z, a fourth product, and its first 300 bases, a real group Q: Q lies inside Z, never Z inside Q.
+    private static let z = Array(genome[2_500..<2_894])
+    private static let zStart = Array(z[0..<300])
+
+    /// The pool rescue alone, with B and Q real and pooled A's start partial (more common than A), A, Z and a piece of B.
+    private func runPoolRescue(clusterPasses: Int, in name: String) async throws -> (Fixture, AmpliconBinningState) {
+        let scratch = folder.appendingPathComponent(name)
+        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+        var fixture = Fixture()
+        fixture.add("B", Self.b, count: 5_000)
+        fixture.add("Q", Self.zStart, count: 300)
+        fixture.add("startPartial", Self.startPartial, count: 300)
+        fixture.add("A", Self.a, count: 50)
+        fixture.add("Z", Self.z, count: 50)
+        fixture.add("bPiece", Array(Self.b[50..<350]), count: 40)
+        var state = try makeState(fixture, discovery: [("B", 310, Self.b), ("Q", 30, Self.zStart)], in: scratch)
+        for unit in fixture.unitsOf["B", default: 0..<0] { state.groupOfUnit[unit] = 0 }
+        for unit in fixture.unitsOf["Q", default: 0..<0] { state.groupOfUnit[unit] = 1 }
+        let context = AmpliconStageContext(scratch: scratch, threads: 1, toolRunner: NativeAmpliconToolRunner())
+        func place(_ group: String, weight: Int, units: Int) -> AmpliconCentroidPlace {
+            AmpliconCentroidPlace(group: group, relation: "root", qf: 0, tf: 0, via: "-", eligible: true, weight: weight,
+                                  units: units)
+        }
+        try AmpliconCentroidGrouping(order: ["B", "Q"], places: ["B": place("B", weight: 310, units: 5_000),
+                                                                 "Q": place("Q", weight: 30, units: 300)])
+            .write(to: AmpliconGroupingFiles.grouping(context))
+        try AmpliconSegments.write(try XCTUnwrap(state.centroids), to: AmpliconGroupingFiles.segments(context),
+                                   minSpacer: AmpliconDownsamplingDefaults.segmentMinSpacer)
+        var rescue = AmpliconPoolRescueSettings.defaults(identity: AmpliconDownsamplingDefaults.identityIllumina,
+                                                         minSize: AmpliconDownsamplingDefaults.minCentroidSize)
+        rescue.clusterPasses = clusterPasses
+        let stage = AmpliconPoolRescueStage(rescue: rescue, product: .defaults(for: .illumina), enabled: true)
+        try await stage.run(&state, context: context)
+        return (fixture, state)
+    }
+
+    /// REV-F6 SF3: R-BIO-6 (b) b and c with real vsearch. The start partial is pooled and more common than A, so the first
+    /// pass makes it the centroid and A its member with a 94-column end gap, and only a second pass forms A. A piece
+    /// wholly inside the real B stays pooled. Z holds the real Q with 94 bases past Q's end, so Z is not inside Q (an
+    /// inside rule that counted terminal gaps as aligned, `qlo` and `qhi`, would call it inside).
+    func testAPooledProductAMoreCommonPieceTookFirstFormsItsGroupAndAPieceInsideARealCentroidStaysPooled() async throws {
+        _ = try await ToolAvailability.require("vsearch", environment: "vsearch")
+        let (fixture, state) = try await runPoolRescue(clusterPasses: AmpliconDownsamplingDefaults.poolRescueClusterPasses,
+                                                       in: "passes-default")
+        let groupsOfA = groups(of: "A", fixture, state)
+        XCTAssertEqual(groupsOfA.count, 1, "every A unit in one group: \(groupsOfA)")
+        let groupOfA = try XCTUnwrap(groupsOfA.first)
+        XCTAssertGreaterThanOrEqual(groupOfA, 0, "A forms its group although the more common start partial took it first")
+        XCTAssertEqual(state.groupOfUnit.filter { $0 == groupOfA }.count, 50, "A's group holds A alone")
+        XCTAssertEqual(groups(of: "bPiece", fixture, state), [-1], "a piece wholly inside the real B stays pooled")
+        let groupOfZ = try XCTUnwrap(groups(of: "Z", fixture, state).first)
+        XCTAssertGreaterThanOrEqual(groupOfZ, 0, "Z holds the real Q, so Z is not inside Q and forms its group")
+        XCTAssertEqual(state.groupOfUnit.filter { $0 == groupOfZ }.count, 50, "Z's group holds Z alone")
+        XCTAssertEqual(groups(of: "Q", fixture, state), [1], "Q keeps its real group")
+        XCTAssertEqual(groups(of: "B", fixture, state), [0], "B keeps its real group")
+
+        let (onePassFixture, onePass) = try await runPoolRescue(clusterPasses: 1, in: "passes-one")
+        XCTAssertEqual(groups(of: "A", onePassFixture, onePass), [-1], "with one pass A stays off the start partial's ends")
     }
 }

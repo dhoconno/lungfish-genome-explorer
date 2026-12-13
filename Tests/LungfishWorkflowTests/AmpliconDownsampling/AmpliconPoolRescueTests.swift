@@ -151,6 +151,39 @@ final class AmpliconPoolRescueTests: XCTestCase {
         XCTAssertEqual(outcome.pooledGroups, [], "R changed in the last round, so it stays real")
         XCTAssertEqual(outcome.changing, 3, "S and X left the candidates and R left the real groups")
         XCTAssertEqual(AmpliconPoolRescueStage.unsettledMessage(rounds: 1, changing: 3),
-                       "Pool rescue did not settle in 1 round, so 3 possible amplicon groups stayed as they were before it.")
+                       "The grouping of the unassigned reads did not settle after 1 round. 3 possible amplicon groups were "
+                       + "left as they were, so reads that may belong to them can stay in the unassigned group. Giving the "
+                       + "primer scheme of the amplicons avoids this.")
+    }
+
+    /// R-BIO-7 item 2 (i): S is 95% of A from A's start plus a 60-base tail of B, merged, with A and B real. A is a piece
+    /// of S by cover, B is not, so the pair (A, B) makes a span with a partner that is no piece and S stays pooled.
+    func testASwitchHoldingMostOfOneProductAndATailOfAnotherIsPooledAsASpan() {
+        typealias Key = AmpliconProductEndRules.PairKey
+        let info: [Key: AmpliconPairRelation] = [
+            Key(query: "S", target: "A"): relation(434, target: 394, start: 374, targetStart: 374),
+            Key(query: "S", target: "B"): relation(434, target: 400, end: 60, targetEnd: 60),
+        ]
+        let outcome = AmpliconPoolRescue.settle(real: ["A", "B"], realGroup: ["A": "A", "B": "B"], candidates: ["S"],
+                                                info: info, product: product, rescue: rescue)
+        XCTAssertEqual(outcome.accepted, [], "S sits on A and on B, and B is no piece of S")
+        XCTAssertEqual(outcome.rounds.last?.spans, 1)
+        XCTAssertEqual(outcome.keptFromPieces, 0)
+    }
+
+    /// R-BIO-7 item 3: a joined real centroid J whose start half one candidate covers and whose end half another covers
+    /// stays real. Two candidates alone never pool a real group.
+    func testARealJoinedCentroidCoveredOnlyByTwoCandidatesStaysReal() {
+        typealias Key = AmpliconProductEndRules.PairKey
+        let info: [Key: AmpliconPairRelation] = [
+            Key(query: "J", target: "C1"): relation(510, spacer: 10, target: 400, start: 250, targetStart: 250),
+            Key(query: "J", target: "C2"): relation(510, spacer: 10, target: 394, end: 250, targetEnd: 250),
+        ]
+        let outcome = AmpliconPoolRescue.settle(real: ["J"], realGroup: ["J": "J"], candidates: ["C1", "C2"], info: info,
+                                                product: product, rescue: rescue)
+        XCTAssertEqual(outcome.pooledGroups, [], "neither partner of J is a real centroid, so J's group stays real")
+        XCTAssertEqual(outcome.accepted, ["C1", "C2"])
+        XCTAssertTrue(outcome.settled)
+        XCTAssertEqual(outcome.rounds.last?.realGroupsPooled, 0)
     }
 }
