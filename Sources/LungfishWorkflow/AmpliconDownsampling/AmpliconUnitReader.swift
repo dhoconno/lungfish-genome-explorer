@@ -114,6 +114,10 @@ public struct AmpliconUnitScan: Sendable {
     public let relabelledReads: [URL]
     /// The first headers, for platform detection.
     public let firstHeaders: [String]
+    /// True when bases were read and every base of the first
+    /// ``AmpliconDownsamplingDefaults/constantQualitySampleRecords`` records carries one score, the placeholder SRA
+    /// Lite writes. Such scores measure nothing, so the quality floor is skipped.
+    public var qualityScoresAreConstant = false
 }
 
 /// Reads every record once (R2-SWIFT C6). It takes unit IDs by
@@ -131,6 +135,14 @@ public struct AmpliconUnitReader: Sendable {
         var lengths: [UInt32] = []
         var qualities: [Float] = []
         var headers: [String] = []
+        /// The constant-score check on the first records: records looked at, the first score seen, and whether any
+        /// later score differs from it.
+        var sampledRecords = 0
+        var firstScore: UInt8?
+        var scoresVary = false
+
+        /// True when a score was read and none of the sampled records holds a second one.
+        var scoresAreConstant: Bool { firstScore != nil && !scoresVary }
 
         func add(id: String, records: [AmpliconFASTQRecord]) {
             hashes.append(AmpliconUnitKey.idHash(of: id))
@@ -139,6 +151,11 @@ public struct AmpliconUnitReader: Sendable {
             for record in records {
                 bases += record.sequence.count
                 for byte in record.quality { phred += Int(byte) - 33 }
+                if !scoresVary, sampledRecords < AmpliconDownsamplingDefaults.constantQualitySampleRecords {
+                    sampledRecords += 1
+                    if firstScore == nil { firstScore = record.quality.first }
+                    if let firstScore, record.quality.contains(where: { $0 != firstScore }) { scoresVary = true }
+                }
             }
             lengths.append(UInt32(clamping: bases))
             qualities.append(bases == 0 ? 0 : Float(Double(phred) / Double(bases)))
@@ -201,10 +218,12 @@ public struct AmpliconUnitReader: Sendable {
                 layout = .interleaved
                 var mates = (first, second)
                 var pairID = id
-                // Two first records of one bare read ID read as a shared-name pair. When the file then stops being pairs,
-                // the ID repeats in single reads (an ONT run, say), and the words say so rather than "mixes pairs".
+                // Two byte-identical first headers read as a shared-name pair. When the file then stops being pairs, the
+                // ID repeats in single reads (an ONT run, say), and the words say so. The mates of a real pair differ in
+                // `/1` and `/2` or in the `1:N:` and `2:N:` of the comment, even where `readID` is the same, so an
+                // interleaved Illumina or SRA file with a missing mate keeps the mate words (review L1b, SF1).
                 let sharedID = AmpliconUnitID.readID(of: first.headerString)
-                let firstTwoShareTheID = sharedID == AmpliconUnitID.readID(of: second.headerString)
+                let firstTwoShareTheID = first.header == second.header
                 func repeatedID(_ record: Int) -> AmpliconInputRefusal {
                     AmpliconInputRefusal(
                         "The read ID \(sharedID) is used more than once (records 1 and 2 of \(url.lastPathComponent)), and "
@@ -276,7 +295,8 @@ public struct AmpliconUnitReader: Sendable {
             layout: layout, idHashes: unit.hashes, lengths: unit.lengths, meanQualities: unit.qualities,
             inputIsGzip: Self.isGzip(reads.files[0])
         )
-        return AmpliconUnitScan(table: table, relabelledReads: copies, firstHeaders: unit.headers)
+        return AmpliconUnitScan(table: table, relabelledReads: copies, firstHeaders: unit.headers,
+                                qualityScoresAreConstant: unit.scoresAreConstant)
     }
 
     /// Refuses a unit ID that names two units. Equal hashes are checked against the IDs in a second pass, so only a

@@ -19,6 +19,9 @@ struct AmpliconRunContext: Sendable {
     var selection: AmpliconSelection?
     var stageSeconds: [(String, Double)] = []
     var vsearchVersion: String?
+    /// True when the reads' scores are one value on every base or a bundle marks them as written, so the floor was
+    /// skipped.
+    var qualityScoresArePlaceholders = false
 
     init(request: AmpliconDownsampleRequest, route: String, platform: AmpliconPlatform,
          unit: FASTQAmpliconDownsampleParameters.Unit, startedAt: Date) {
@@ -49,6 +52,8 @@ enum AmpliconDownsampleRecord {
             "route": .string(context.route),
             "floor": .string(options.qualityFloor ? "quality" : "none"),
             "minMeanQuality": context.selectionSettings?.minMeanQuality.map(ParameterValue.number) ?? .null,
+            "qualityScoresArePlaceholders": .boolean(context.qualityScoresArePlaceholders),
+            "qualityFloorApplied": .boolean(context.selectionSettings?.minMeanQuality != nil),
             "minLengthFraction": options.minLengthFraction.map(ParameterValue.number) ?? .null,
             "maxLengthFraction": options.maxLengthFraction.map(ParameterValue.number) ?? .null,
             "threads": .integer(options.threads),

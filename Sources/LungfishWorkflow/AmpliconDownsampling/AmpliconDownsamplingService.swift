@@ -82,6 +82,14 @@ public struct AmpliconDownsamplingService: Sendable {
         let unit: FASTQAmpliconDownsampleParameters.Unit = table.layout.isPaired ? .pair : .read
         var context = AmpliconRunContext(request: request, route: binning.name, platform: platform, unit: unit,
                                          startedAt: clock.startedAt)
+        // One score on every base (SRA Lite), or a bundle whose scores LGE wrote, measures nothing, so the floor is
+        // skipped for Illumina and ONT alike, and the record and one info line say so.
+        context.qualityScoresArePlaceholders = scan.qualityScoresAreConstant
+            || FASTQQualityScoreOrigin.readsCarryPlaceholderScores(fastqURL: request.input.parentBundle ?? files[0])
+        let applyFloor = options.qualityFloor && !context.qualityScoresArePlaceholders
+        if options.qualityFloor, context.qualityScoresArePlaceholders {
+            events(.info(AmpliconDownsampleMessages.placeholderQualityInfo))
+        }
 
         try Task.checkCancellation()
         try fm.createDirectory(at: output, withIntermediateDirectories: true)
@@ -114,7 +122,7 @@ public struct AmpliconDownsamplingService: Sendable {
             let groups = AmpliconGroupCompaction(state: state)
             let settings = AmpliconSelectionSettings(
                 cap: options.cap, seed: options.seed,
-                minMeanQuality: options.qualityFloor ? (options.minMeanQuality ?? AmpliconDownsamplingDefaults.minMeanQuality(for: platform)) : nil,
+                minMeanQuality: applyFloor ? (options.minMeanQuality ?? AmpliconDownsamplingDefaults.minMeanQuality(for: platform)) : nil,
                 minLengthFraction: options.minLengthFraction, maxLengthFraction: options.maxLengthFraction,
                 unassigned: options.unassigned, unassignedWholeShare: AmpliconDownsamplingDefaults.unassignedWholeShare
             )
