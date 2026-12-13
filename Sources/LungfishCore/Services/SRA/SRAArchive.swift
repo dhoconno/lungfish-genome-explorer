@@ -16,6 +16,20 @@ package struct SRAArchive: Codable, Sendable {
         case present, absent, empty, unavailable, restricted, failed
     }
 
+    package struct Field: Sendable {
+        package let label: String
+        package let text: String
+
+        package static func conflicts(_ fields: [Field]) -> Set<String> {
+            var values = [String: Set<String>]()
+            for field in fields {
+                let normalized = field.text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+                if !normalized.isEmpty { values[field.label, default: []].insert(normalized) }
+            }
+            return Set(values.compactMap { $0.value.count > 1 ? $0.key : nil })
+        }
+    }
+
     package struct Record: Codable, Sendable {
         package let provider: Provider
         package let kind: Kind
@@ -43,11 +57,15 @@ package struct SRAArchive: Codable, Sendable {
         }
 
         package func designs(in bundle: URL) throws -> [String] {
-            guard status == .present, [.experiment, .sample, .bioSample].contains(kind) else { return [] }
-            return try designs(in: original(in: bundle))
+            try fields(in: bundle).map(\.text)
         }
 
-        fileprivate func designs(in data: Data) throws -> [String] {
+        package func fields(in bundle: URL) throws -> [Field] {
+            guard status == .present, [.experiment, .sample, .bioSample].contains(kind) else { return [] }
+            return try fields(in: original(in: bundle))
+        }
+
+        fileprivate func fields(in data: Data) throws -> [Field] {
             guard status == .present, let locator, let accession else { return [] }
             let doc = try SRAArchive.document(data)
             // Rebuild the selector from the verified document. Do not run
@@ -72,7 +90,18 @@ package struct SRAArchive: Codable, Sendable {
                 .//DESIGN_DESCRIPTION | .//LIBRARY_CONSTRUCTION_PROTOCOL |
                 .//SAMPLE_ATTRIBUTE[translate(TAG,'DESIGN','design')='design']/VALUE |
                 .//Attribute[translate(@attribute_name,'DESIGN','design')='design']
-                """).compactMap(\.stringValue)
+                """).compactMap { element in
+                    guard let text = element.stringValue else { return nil }
+                    let label: String
+                    switch element.name {
+                    case "DESIGN_DESCRIPTION": label = "Design"
+                    case "LIBRARY_CONSTRUCTION_PROTOCOL": label = "Library protocol"
+                    case "VALUE": label = "Sample attribute (Design)"
+                    case "Attribute": label = "BioSample attribute (Design)"
+                    default: return nil
+                    }
+                    return Field(label: label, text: text)
+                }
         }
     }
 
@@ -194,9 +223,13 @@ package struct SRAArchiveCapture: Sendable {
     let payloads: [String: Data]
 
     package func designs(for record: SRAArchive.Record) throws -> [String] {
+        try fields(for: record).map(\.text)
+    }
+
+    package func fields(for record: SRAArchive.Record) throws -> [SRAArchive.Field] {
         guard let key = record.digest, let data = payloads[key],
               [.experiment, .sample, .bioSample].contains(record.kind) else { return [] }
-        return try record.designs(in: data)
+        return try record.fields(in: data)
     }
 
     /// Publish the manifest last. Cancellation can leave unreferenced objects,

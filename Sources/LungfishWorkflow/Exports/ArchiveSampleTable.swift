@@ -23,7 +23,7 @@ package struct ArchiveSampleTable: Sendable {
         )
         let headers = ["Bundle", "Run", "Experiment", "Sample", "Study", "BioProject", "BioSample",
                        "Snapshot", "Completeness", "Source", "Owner", "Design", "Review status",
-                       "Reviewer", "Review date", "Note", "Correction", "Reviewed snapshot"]
+                       "Reviewer", "Review date", "Note", "Correction", "Reviewed snapshot", "Field", "Other submitted text"]
         var rows = [[String]]()
         var inputs = [URL]()
         let date = ISO8601DateFormatter()
@@ -55,22 +55,25 @@ package struct ArchiveSampleTable: Sendable {
                     let prefix = [bundle.lastPathComponent, snapshot.run, experiment ?? "", id(.sample) ?? "",
                                   id(.study) ?? "", id(.bioProject) ?? "", id(.bioSample) ?? "", snapshot.id.uuidString,
                                   snapshot.partial ? "Partial" : "Complete"]
-                    var descriptions = [(source: String, owner: String, text: String)]()
+                    var descriptions = [(source: String, owner: String, field: SRAArchive.Field)]()
                     var paths = Set<String>()
                     for record in snapshot.records where [.experiment, .sample, .bioSample].contains(record.kind) {
                         guard let path = record.path else { continue }
                         if paths.insert(path).inserted { inputs.append(try SRAArchive.checked(path, in: bundle)) }
-                        for text in try record.designs(in: bundle) where !text.isEmpty {
-                            descriptions.append((record.provider.rawValue.uppercased(), record.accession ?? "", text))
+                        for field in try record.fields(in: bundle) where !field.text.isEmpty {
+                            descriptions.append((record.provider.rawValue.uppercased(), record.accession ?? "", field))
                         }
                     }
                     if descriptions.isEmpty {
-                        rows.append(prefix + ["", "", "", "Unknown", "", "", "", "", ""])
+                        rows.append(prefix + ["", "", "", "Unknown", "", "", "", "", "", "", ""])
                     } else {
-                        let currentStatus = Set(descriptions.map(\.text)).count > 1 ? "Multiple descriptions" : "Unverified"
-                        let status = historical ? "Historical description" : currentStatus
+                        let conflicts = SRAArchive.Field.conflicts(descriptions.map(\.field))
                         for item in descriptions {
-                            rows.append(prefix + [item.source, item.owner, item.text, status, "", "", "", "", ""])
+                            let current = conflicts.contains(item.field.label) ? "Multiple descriptions" : "Unverified"
+                            let status = historical ? "Historical description" : current
+                            let isDesign = item.field.label == "Design"
+                            rows.append(prefix + [item.source, item.owner, isDesign ? item.field.text : "", status,
+                                                  "", "", "", "", "", item.field.label, isDesign ? "" : item.field.text])
                         }
                     }
                     // A review belongs to the run and experiment. Do not repeat
@@ -84,7 +87,7 @@ package struct ArchiveSampleTable: Sendable {
                         var reviewPrefix = prefix
                         reviewPrefix[2] = review.experiment ?? ""
                         rows.append(reviewPrefix + ["Reviewer", "", "", status, review.author, date.string(from: review.date),
-                                              review.note, review.correction, review.snapshot.uuidString])
+                                              review.note, review.correction, review.snapshot.uuidString, "", ""])
                     }
                     return !descriptions.isEmpty
                 }

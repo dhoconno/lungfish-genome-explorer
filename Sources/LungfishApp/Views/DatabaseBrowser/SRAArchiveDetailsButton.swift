@@ -29,10 +29,10 @@ struct SRAArchiveDetailsButton: View {
                                     let record = capture.manifest.records[index]
                                     Text("\(record.provider.rawValue.uppercased()) · \(record.kind.rawValue) \(record.encoding.rawValue.uppercased()) · \(record.accession ?? "Unknown") · \(record.status.rawValue)")
                                         .bold()
-                                    if let designs = try? capture.designs(for: record) {
-                                        ForEach(designs.indices, id: \.self) { i in
-                                            Text("Submitted Design · unverified").font(.caption)
-                                            Text(verbatim: designs[i]).fixedSize(horizontal: false, vertical: true)
+                                    if let fields = try? capture.fields(for: record) {
+                                        ForEach(fields.indices, id: \.self) { i in
+                                            Text("Submitted \(fields[i].label) · unverified").font(.caption)
+                                            Text(verbatim: fields[i].text).fixedSize(horizontal: false, vertical: true)
                                         }
                                     }
                                 }

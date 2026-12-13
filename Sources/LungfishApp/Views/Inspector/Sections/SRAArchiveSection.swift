@@ -51,7 +51,7 @@ struct SRAArchiveSection: View {
     private struct Row: Identifiable, Sendable {
         let record: SRAArchive.Record
         let raw: String
-        let designs: [String]
+        let fields: [SRAArchive.Field]
         var id: String { record.provider.rawValue + record.kind.rawValue + record.encoding.rawValue }
         var title: String {
             let source = record.provider == .ncbi ? "NCBI" : "ENA"
@@ -90,7 +90,7 @@ struct SRAArchiveSection: View {
                     }
                     .disabled(savingReview)
                     TextField("Search archive records", text: $query)
-                    let descriptions = Set(rows.flatMap(\.designs).filter { !$0.isEmpty })
+                    let descriptions = rows.flatMap(\.fields).filter { !$0.text.isEmpty }
                     if let caption = ArchiveSelectionState.caption(
                         selected: snapshot.id, latest: history.first?.id, retrieved: snapshot.retrieved
                     ) {
@@ -101,7 +101,7 @@ struct SRAArchiveSection: View {
                     } else if !state.mayReportAbsence(for: snapshot.id) {
                         ProgressView("Reading archive records…")
                     } else if descriptions.isEmpty {
-                        Text("No Design text found in this snapshot.")
+                        Text("No submitted description found in this snapshot.")
                         if let earlier {
                             Button("View earlier description from \(earlier.retrieved.formatted())") {
                                 selected = earlier.id
@@ -109,8 +109,8 @@ struct SRAArchiveSection: View {
                             Text("Earlier descriptions are historical and have not been reconfirmed.")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
-                    } else if descriptions.count > 1 {
-                        Text("Multiple submitted descriptions. Review each source.").foregroundStyle(.orange)
+                    } else if !SRAArchive.Field.conflicts(descriptions).isEmpty {
+                        Text("Different values for \(SRAArchive.Field.conflicts(descriptions).sorted().joined(separator: ", ")). Review each source.").foregroundStyle(.orange)
                     }
                     Text("Depositor statements are unverified. Review does not change analysis settings.")
                         .font(.caption).foregroundStyle(.secondary)
@@ -150,8 +150,8 @@ struct SRAArchiveSection: View {
            ["www.ebi.ac.uk", "eutils.ncbi.nlm.nih.gov"].contains(url.host ?? "") {
             Link("Source", destination: url)
         }
-        ForEach(row.designs.indices, id: \.self) { index in
-            DisclosureGroup("Design") { copyable(row.designs[index]) }
+        ForEach(row.fields.indices, id: \.self) { index in
+            DisclosureGroup(row.fields[index].label) { copyable(row.fields[index].text) }
         }
         if !row.raw.isEmpty {
             DisclosureGroup("Original \(row.record.encoding.rawValue.uppercased())") { copyable(row.raw) }
@@ -233,9 +233,9 @@ struct SRAArchiveSection: View {
             let result = try await Task.detached { [bundle, experiment, history] in
                 let rows = try snapshot.records.map { record -> Row in
                     let raw = record.path == nil ? "" : String(decoding: try record.original(in: bundle), as: UTF8.self)
-                    return Row(record: record, raw: raw, designs: try record.designs(in: bundle))
+                    return Row(record: record, raw: raw, fields: try record.fields(in: bundle))
                 }
-                let hasText = rows.contains { row in row.designs.contains { !$0.isEmpty } }
+                let hasText = rows.contains { row in row.fields.contains { !$0.text.isEmpty } }
                 let previous = hasText ? nil : try snapshot.earlierDescriptions(in: history, bundle: bundle)
                 return (rows, try SRAArchiveReview.catalog(in: bundle, run: snapshot.run, experiment: experiment), previous)
             }.value

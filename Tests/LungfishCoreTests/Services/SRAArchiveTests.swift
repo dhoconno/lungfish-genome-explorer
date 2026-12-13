@@ -34,6 +34,23 @@ final class SRAArchiveTests: XCTestCase {
         XCTAssertTrue(result.unavailable[0].contains("copy.json"))
     }
 
+    func testDistinguishesSubmittedFieldsAndComparesLikeWithLike() async throws {
+        let client = MockHTTPClient()
+        await client.setDefault(response: .error(statusCode: 404))
+        await client.register(pattern: "db=sra", response: .text("""
+        <EXPERIMENT_PACKAGE><EXPERIMENT accession="SRX1"><DESIGN_DESCRIPTION>One  design</DESIGN_DESCRIPTION>
+        <LIBRARY_CONSTRUCTION_PROTOCOL>Separate text</LIBRARY_CONSTRUCTION_PROTOCOL></EXPERIMENT>
+        <SAMPLE accession="SRS1"><SAMPLE_ATTRIBUTE><TAG>Design</TAG><VALUE>Sample note</VALUE></SAMPLE_ATTRIBUTE></SAMPLE>
+        <RUN_SET><RUN accession="SRR1"/></RUN_SET></EXPERIMENT_PACKAGE>
+        """))
+        let capture = try await SRAArchiveLoader(client: client, interval: .zero, environment: [:]).capture(run: "SRR1")
+        let fields = try capture.manifest.records.flatMap { try capture.fields(for: $0) }
+        XCTAssertEqual(Set(fields.map(\.label)), ["Design", "Library protocol", "Sample attribute (Design)"])
+        XCTAssertTrue(fields.contains { $0.text == "One  design" })
+        XCTAssertTrue(SRAArchive.Field.conflicts(fields + [.init(label: "Design", text: " One\ndesign ")]).isEmpty)
+        XCTAssertEqual(SRAArchive.Field.conflicts(fields + [.init(label: "Design", text: "Another")]), ["Design"])
+    }
+
     func testDesignBelongsToMatchingExperimentAndOriginalBytesSurviveMove() async throws {
         let client = MockHTTPClient()
         let design = String(repeating: "clearly synthetic sentinel Ω ", count: 500)
