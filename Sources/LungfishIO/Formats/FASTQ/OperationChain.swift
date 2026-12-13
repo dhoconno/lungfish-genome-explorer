@@ -124,6 +124,12 @@ public enum OperationContract {
                 acceptedFormats: [.fastq, .fasta],
                 requiredPairing: nil
             )
+        case .ampliconDownsample:
+            // Quality scores drive the floor, and a pair counts as one unit, so any pairing is read and kept.
+            return OperationInput(
+                acceptedFormats: [.fastq],
+                requiredPairing: [.interleaved, .splitPaired, .single]
+            )
         }
     }
 
@@ -142,7 +148,7 @@ public enum OperationContract {
             let newPairing: OperationOutput.PairingState =
                 inputPairing == .interleaved ? .splitPaired : .interleaved
             return OperationOutput(format: .fastq, pairing: newPairing)
-        case .qualityTrim, .fastpTrim, .errorCorrection:
+        case .qualityTrim, .fastpTrim, .errorCorrection, .ampliconDownsample:
             return OperationOutput(format: .fastq, pairing: inputPairing)
         case .demultiplex:
             // Demultiplexing partitions records without changing their format.

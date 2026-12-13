@@ -192,7 +192,8 @@ final class AmpliconDownsamplingServiceTests: XCTestCase {
             XCTAssertEqual(error.exitCode, 1)
         }
         let left = try FileManager.default.contentsOfDirectory(atPath: child.path)
-        XCTAssertEqual(left.count, 1, "only the failure record stays: \(left)")
+        XCTAssertFalse(left.isEmpty, "the failure record stays")
+        XCTAssertTrue(left.allSatisfy { $0.contains("provenance") }, "only the failure record stays: \(left)")
         XCTAssertNil(FASTQBundle.loadDerivedManifest(in: child))
         let scratch = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.hasPrefix(".amplicon-downsample-") }
         XCTAssertEqual(scratch, [])

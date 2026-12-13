@@ -89,6 +89,9 @@ public enum FASTQDerivativeOperationKind: String, Codable, Sendable, CaseIterabl
     // Ribosomal RNA classification/removal using Deacon
     case ribosomalRNAFilter
 
+    /// Keeps up to a set number of reads (a pair counted once) in each amplicon group, as a materialized child.
+    case ampliconDownsample
+
     /// Whether this operation produces a subset (read IDs) or trim (positions).
     public var isSubsetOperation: Bool {
         switch self {
@@ -105,7 +108,7 @@ public enum FASTQDerivativeOperationKind: String, Codable, Sendable, CaseIterabl
             return false
         case .pairedEndMerge, .pairedEndRepair,
              .errorCorrection, .interleaveReformat, .reverseComplement,
-             .translate, .demultiplex, .orient, .humanReadScrub:
+             .translate, .demultiplex, .orient, .humanReadScrub, .ampliconDownsample:
             return false
         }
     }
@@ -116,7 +119,7 @@ public enum FASTQDerivativeOperationKind: String, Codable, Sendable, CaseIterabl
         case .pairedEndMerge, .pairedEndRepair,
              .errorCorrection, .interleaveReformat, .demultiplex,
              .deduplicate, .humanReadScrub, .reverseComplement, .translate,
-             .ribosomalRNAFilter:
+             .ribosomalRNAFilter, .ampliconDownsample:
             return true
         default:
             return false
@@ -141,7 +144,7 @@ public enum FASTQDerivativeOperationKind: String, Codable, Sendable, CaseIterabl
             return true
         case .fastpTrim, .qualityTrim, .pairedEndMerge,
              .pairedEndRepair, .errorCorrection,
-             .interleaveReformat:
+             .interleaveReformat, .ampliconDownsample:
             return false
         }
     }

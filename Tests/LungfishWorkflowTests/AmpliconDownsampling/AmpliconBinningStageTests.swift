@@ -14,7 +14,7 @@ final class AmpliconRecordingToolRunner: AmpliconToolRunning, @unchecked Sendabl
     var argvs: [[String]] { lock.lock(); defer { lock.unlock() }; return calls }
 
     func run(_ tool: NativeTool, arguments: [String], workingDirectory: URL) async throws -> NativeToolResult {
-        lock.lock(); calls.append(arguments); lock.unlock()
+        record(arguments)
         let outputFlags: Set<String> = [
             "--fastaout", "--fastaout_notmerged_fwd", "--fastaout_notmerged_rev", "--output", "--centroids",
             "--userout", "--notmatched",
@@ -26,6 +26,12 @@ final class AmpliconRecordingToolRunner: AmpliconToolRunning, @unchecked Sendabl
     }
 
     func version(of tool: NativeTool) async -> String? { "2.31.0" }
+
+    private func record(_ arguments: [String]) {
+        lock.lock()
+        calls.append(arguments)
+        lock.unlock()
+    }
 }
 
 final class AmpliconBinningStageTests: XCTestCase {

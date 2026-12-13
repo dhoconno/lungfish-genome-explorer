@@ -1,0 +1,346 @@
+// AmpliconDeNovoStages.swift - Merge pairs, discover, assign, rescue, fold and centroid merge with vsearch
+// Copyright (c) 2026 Lungfish Contributors
+// SPDX-License-Identifier: MIT
+
+import Foundation
+
+/// The de novo stages in order (plan, Stages; SCR sandbox run_pipeline.sh:91-165).
+public enum AmpliconDeNovoStages {
+    public static func make(options: AmpliconDownsampleOptions, platform: AmpliconPlatform) -> [any AmpliconBinningStage] {
+        let identity = options.identity ?? AmpliconDownsamplingDefaults.identity(for: platform)
+        let search = AmpliconSearchSettings(
+            identity: identity, queryCoverage: options.queryCoverage,
+            targetCoverage: AmpliconDownsamplingDefaults.targetCoverage,
+            maxAccepts: AmpliconDownsamplingDefaults.maxAccepts, maxRejects: AmpliconDownsamplingDefaults.maxRejects
+        )
+        return [
+            AmpliconMergePairsStage(allowStagger: AmpliconDownsamplingDefaults.mergeAllowStagger, unmerged: options.unmerged,
+                                    joinSpacer: AmpliconDownsamplingDefaults.joinSpacer,
+                                    minUnitLength: AmpliconDownsamplingDefaults.minUnitLength),
+            AmpliconDiscoverStage(search: search, sampleUnits: options.discoverySampleUnits,
+                                  minCentroidSize: options.minCentroidSize),
+            AmpliconAssignStage(search: search),
+            AmpliconRescueStage(search: search, rounds: options.rescueRounds, minCentroidSize: options.minCentroidSize),
+            AmpliconFoldStage(identity: options.foldIdentity, queryCoverage: options.queryCoverage),
+            AmpliconCentroidMergeStage(identity: options.centroidMergeIdentity),
+        ]
+    }
+}
+
+/// The vsearch search settings the clustering stages share.
+public struct AmpliconSearchSettings: Sendable, Equatable {
+    public let identity: Double
+    public let queryCoverage: Double
+    public let targetCoverage: Double
+    public let maxAccepts: Int
+    public let maxRejects: Int
+
+    func common(threads: Int) -> [String] {
+        ["--id", Self.number(identity), "--iddef", String(AmpliconDownsamplingDefaults.identityDefinition),
+         "--strand", "both", "--query_cov", Self.number(queryCoverage), "--target_cov", Self.number(targetCoverage),
+         "--qmask", "none", "--minseqlength", String(AmpliconDownsamplingDefaults.minUnitLength),
+         "--threads", String(threads)]
+    }
+
+    static func number(_ value: Double) -> String { String(format: "%.4g", value) }
+}
+
+/// Merges each pair with vsearch, stagger allowed, and joins what does not merge (Layouts). Single reads pass through.
+public struct AmpliconMergePairsStage: AmpliconBinningStage {
+    public let allowStagger: Bool
+    public let unmerged: AmpliconUnmergedPairMode
+    public let joinSpacer: Int
+    public let minUnitLength: Int
+
+    public init(allowStagger: Bool, unmerged: AmpliconUnmergedPairMode, joinSpacer: Int, minUnitLength: Int) {
+        self.allowStagger = allowStagger
+        self.unmerged = unmerged
+        self.joinSpacer = joinSpacer
+        self.minUnitLength = minUnitLength
+    }
+
+    public var name: String { "merge pairs" }
+    public var isEnabled: Bool { true }
+
+    public func run(_ state: inout AmpliconBinningState, context: AmpliconStageContext) async throws {
+        guard state.table.layout.isPaired, state.relabelledReads.count == 2 else { return }
+        let merged = context.scratch.appendingPathComponent("merged.fa")
+        let forward = context.scratch.appendingPathComponent("notmerged_R1.fa")
+        let reverse = context.scratch.appendingPathComponent("notmerged_R2.fa")
+        var arguments = ["--fastq_mergepairs", state.relabelledReads[0].path, "--reverse", state.relabelledReads[1].path]
+        if allowStagger { arguments.append("--fastq_allowmergestagger") }
+        arguments += ["--fastq_qmax", "93", "--fastaout", merged.path, "--fastaout_notmerged_fwd", forward.path,
+                      "--fastaout_notmerged_rev", reverse.path, "--threads", String(context.threads), "--quiet"]
+        try await context.runTool(.vsearch, arguments, state: &state)
+
+        let copy = context.scratch.appendingPathComponent("units.fa")
+        let writer = try AmpliconByteWriter(url: copy)
+        try AmpliconSequenceFile.forEach(merged) { label, sequence in
+            if sequence.count >= minUnitLength { try writer.fasta(label, sequence) }
+        }
+        let mates = try AmpliconSequenceFile.read(reverse)
+        var mateIndex = 0
+        try AmpliconSequenceFile.forEach(forward) { label, sequence in
+            defer { mateIndex += 1 }
+            let joined: [UInt8]
+            if unmerged == .join, mateIndex < mates.count {
+                joined = Self.join(sequence, mates[mateIndex].sequence, spacer: joinSpacer)
+            } else {
+                joined = sequence
+            }
+            if joined.count >= minUnitLength { try writer.fasta(label, joined) }
+        }
+        try writer.close()
+        for url in [merged, forward, reverse] { try? FileManager.default.removeItem(at: url) }
+        state.clusteringCopy = copy
+    }
+
+    /// R1, `spacer` Ns, then the reverse complement of R2.
+    public static func join(_ r1: [UInt8], _ r2: [UInt8], spacer: Int) -> [UInt8] {
+        r1 + Array(repeating: UInt8(ascii: "N"), count: spacer) + reverseComplement(r2)
+    }
+
+    static func reverseComplement(_ sequence: [UInt8]) -> [UInt8] {
+        sequence.reversed().map { base in
+            switch base {
+            case UInt8(ascii: "A"): return UInt8(ascii: "T")
+            case UInt8(ascii: "T"): return UInt8(ascii: "A")
+            case UInt8(ascii: "C"): return UInt8(ascii: "G")
+            case UInt8(ascii: "G"): return UInt8(ascii: "C")
+            case UInt8(ascii: "a"): return UInt8(ascii: "t")
+            case UInt8(ascii: "t"): return UInt8(ascii: "a")
+            case UInt8(ascii: "c"): return UInt8(ascii: "g")
+            case UInt8(ascii: "g"): return UInt8(ascii: "c")
+            default: return UInt8(ascii: "N")
+            }
+        }
+    }
+}
+
+/// Clusters the lowest `sampleUnits` keys, written in ascending key order, and keeps centroids of at least
+/// `minCentroidSize` units. Each centroid starts a group.
+public struct AmpliconDiscoverStage: AmpliconBinningStage {
+    public let search: AmpliconSearchSettings
+    public let sampleUnits: Int
+    public let minCentroidSize: Int
+
+    public var name: String { "discover" }
+    public var isEnabled: Bool { true }
+
+    /// The eligible units with the lowest keys, in ascending key order (ties by unit index).
+    public static func lowestKeyUnits(keys: [UInt64], eligible: [Bool], limit: Int) -> [Int] {
+        var candidates = keys.indices.filter { eligible[$0] }
+        candidates.sort { (keys[$0], $0) < (keys[$1], $1) }
+        return Array(candidates.prefix(limit))
+    }
+
+    public func run(_ state: inout AmpliconBinningState, context: AmpliconStageContext) async throws {
+        guard let copy = state.clusteringCopy else { return }
+        var eligible = [Bool](repeating: false, count: state.table.count)
+        try AmpliconSequenceFile.forEach(copy) { label, sequence in
+            if let unit = Int(label), unit < eligible.count, sequence.count >= AmpliconDownsamplingDefaults.minUnitLength {
+                eligible[unit] = true
+            }
+        }
+        let order = Self.lowestKeyUnits(keys: state.allKeys, eligible: eligible, limit: sampleUnits)
+        guard !order.isEmpty else { return }
+        var chosen = [Bool](repeating: false, count: state.table.count)
+        for unit in order { chosen[unit] = true }
+        var sequences: [Int: [UInt8]] = [:]
+        try AmpliconSequenceFile.forEach(copy) { label, sequence in
+            if let unit = Int(label), unit < chosen.count, chosen[unit] { sequences[unit] = sequence }
+        }
+        let discovery = context.scratch.appendingPathComponent("discovery.fa")
+        try AmpliconSequenceFile.writeFASTA(order.compactMap { unit in sequences[unit].map { (String(unit), $0) } }, to: discovery)
+        sequences = [:]
+        let centroids = try await AmpliconClustering.cluster(
+            discovery, prefix: "C", stem: "discovery", search: search, minSize: minCentroidSize, state: &state, context: context
+        )
+        for record in try AmpliconSequenceFile.read(centroids) {
+            _ = state.addGroup(named: AmpliconVsearchOutput.label(record.label))
+        }
+        state.centroids = centroids
+        state.notes["discoveryUnits"] = String(order.count)
+        state.notes["discoveryCentroids"] = String(state.groupNames.count)
+    }
+}
+
+/// derep, cluster and keep by size, the steps discovery and each rescue round share.
+enum AmpliconClustering {
+    static func cluster(_ input: URL, prefix: String, stem: String, search: AmpliconSearchSettings, minSize: Int,
+                        state: inout AmpliconBinningState, context: AmpliconStageContext) async throws -> URL {
+        let unique = context.scratch.appendingPathComponent("\(stem).uniq.fa")
+        let all = context.scratch.appendingPathComponent("\(stem).centroids.all.fa")
+        let kept = context.scratch.appendingPathComponent("\(stem).centroids.fa")
+        try await context.runTool(.vsearch, ["--derep_fulllength", input.path, "--sizeout", "--minseqlength",
+                                             String(AmpliconDownsamplingDefaults.minUnitLength), "--output", unique.path, "--quiet"],
+                                  state: &state)
+        try await context.runTool(.vsearch, ["--cluster_size", unique.path, "--sizein", "--sizeout"]
+                                    + search.common(threads: context.threads) + ["--centroids", all.path, "--quiet"],
+                                  state: &state)
+        try await context.runTool(.vsearch, ["--sortbysize", all.path, "--minsize", String(minSize), "--relabel", prefix,
+                                             "--sizeout", "--output", kept.path, "--quiet"], state: &state)
+        for url in [unique, all] { try? FileManager.default.removeItem(at: url) }
+        return kept
+    }
+
+    /// Assigns the units of `query` to `database`, setting each hit's group from `groupIndex`, and returns the file of
+    /// units left.
+    static func assign(_ query: URL, to database: URL, stem: String, search: AmpliconSearchSettings,
+                       groupIndex: [String: Int32], state: inout AmpliconBinningState,
+                       context: AmpliconStageContext) async throws -> URL {
+        let hits = context.scratch.appendingPathComponent("\(stem).hits.tsv")
+        let left = context.scratch.appendingPathComponent("\(stem).unassigned.fa")
+        try await context.runTool(.vsearch, ["--usearch_global", query.path, "--db", database.path]
+                                    + search.common(threads: context.threads)
+                                    + ["--dbmask", "none", "--maxaccepts", String(search.maxAccepts), "--maxrejects",
+                                       String(search.maxRejects), "--maxhits", "1", "--userout", hits.path,
+                                       "--userfields", "query+target", "--notmatched", left.path, "--quiet"],
+                                  state: &state)
+        for hit in AmpliconVsearchOutput.parseHits(try String(contentsOf: hits, encoding: .utf8)) {
+            guard hit.unit < state.groupOfUnit.count, let group = groupIndex[hit.target] else { continue }
+            if state.groupOfUnit[hit.unit] < 0 { state.groupOfUnit[hit.unit] = group }
+        }
+        try? FileManager.default.removeItem(at: hits)
+        return left
+    }
+
+    static func groupIndex(_ state: AmpliconBinningState) -> [String: Int32] {
+        var index: [String: Int32] = [:]
+        for (offset, name) in state.groupNames.enumerated() where index[name] == nil { index[name] = Int32(offset) }
+        return index
+    }
+}
+
+/// Streams every unit against the discovery centroids.
+public struct AmpliconAssignStage: AmpliconBinningStage {
+    public let search: AmpliconSearchSettings
+    public var name: String { "assign" }
+    public var isEnabled: Bool { true }
+
+    public func run(_ state: inout AmpliconBinningState, context: AmpliconStageContext) async throws {
+        guard let copy = state.clusteringCopy else { return }
+        guard let centroids = state.centroids, !state.groupNames.isEmpty else {
+            state.unassignedCopy = copy
+            return
+        }
+        state.unassignedCopy = try await AmpliconClustering.assign(
+            copy, to: centroids, stem: "assign0", search: search, groupIndex: AmpliconClustering.groupIndex(state),
+            state: &state, context: context
+        )
+    }
+}
+
+/// Clusters what assignment left, in ascending key order, and assigns it to the new centroids, round by round.
+public struct AmpliconRescueStage: AmpliconBinningStage {
+    public let search: AmpliconSearchSettings
+    public let rounds: Int
+    public let minCentroidSize: Int
+    public var name: String { "rescue" }
+    public var isEnabled: Bool { rounds > 0 }
+
+    public func run(_ state: inout AmpliconBinningState, context: AmpliconStageContext) async throws {
+        guard isEnabled else { return }
+        for round in 1...rounds {
+            guard let left = state.unassignedCopy else { break }
+            var records = (try? AmpliconSequenceFile.read(left)) ?? []
+            guard records.count >= minCentroidSize else { break }
+            let keys = state.allKeys
+            records.sort { (keys[Int($0.label) ?? 0], $0.label) < (keys[Int($1.label) ?? 0], $1.label) }
+            let sorted = context.scratch.appendingPathComponent("rescue\(round).sorted.fa")
+            try AmpliconSequenceFile.writeFASTA(records, to: sorted)
+            let unitsIn = records.count
+            records = []
+            let centroids = try await AmpliconClustering.cluster(
+                sorted, prefix: "R\(round)C", stem: "rescue\(round)", search: search, minSize: minCentroidSize,
+                state: &state, context: context
+            )
+            let names = try AmpliconSequenceFile.read(centroids).map { AmpliconVsearchOutput.label($0.label) }
+            state.notes["rescue\(round)"] = "\(unitsIn) units in, \(names.count) new centroids"
+            guard !names.isEmpty else { break }
+            let first = Int32(state.groupNames.count)
+            for name in names { _ = state.addGroup(named: name) }
+            state.rescueRounds.append(AmpliconRescueRound(round: round, centroids: centroids, firstGroup: first, groupCount: names.count))
+            state.unassignedCopy = try await AmpliconClustering.assign(
+                sorted, to: centroids, stem: "rescue\(round)", search: search,
+                groupIndex: AmpliconClustering.groupIndex(state), state: &state, context: context
+            )
+        }
+    }
+}
+
+/// Folds each rescue round's centroids into an earlier group they match at the fold identity.
+public struct AmpliconFoldStage: AmpliconBinningStage {
+    public let identity: Double
+    public let queryCoverage: Double
+    public var name: String { "fold" }
+    public var isEnabled: Bool { identity > 0 }
+
+    /// The group a group ends in after following the fold chain.
+    public static func resolve(_ group: Int32, in folded: [Int32: Int32]) -> Int32 {
+        var current = group
+        var steps = 0
+        while let next = folded[current], next != current, steps < folded.count + 1 {
+            current = next
+            steps += 1
+        }
+        return current
+    }
+
+    public func run(_ state: inout AmpliconBinningState, context: AmpliconStageContext) async throws {
+        guard isEnabled, let discovery = state.centroids else { return }
+        var earlier = [discovery]
+        let index = AmpliconClustering.groupIndex(state)
+        for round in state.rescueRounds {
+            let database = context.scratch.appendingPathComponent("fold\(round.round).db.fa")
+            try AmpliconSequenceFile.writeFASTA(try earlier.flatMap { try AmpliconSequenceFile.read($0) }, to: database)
+            let out = context.scratch.appendingPathComponent("fold\(round.round).tsv")
+            try await context.runTool(.vsearch, [
+                "--usearch_global", round.centroids.path, "--db", database.path, "--id", AmpliconSearchSettings.number(identity),
+                "--iddef", String(AmpliconDownsamplingDefaults.identityDefinition), "--strand", "both", "--query_cov",
+                AmpliconSearchSettings.number(queryCoverage), "--qmask", "none", "--dbmask", "none", "--minseqlength",
+                String(AmpliconDownsamplingDefaults.minUnitLength), "--threads", String(context.threads), "--maxaccepts", "1",
+                "--maxhits", "1", "--userout", out.path, "--userfields", "query+target", "--quiet",
+            ], state: &state)
+            for pair in AmpliconVsearchOutput.parsePairs(try String(contentsOf: out, encoding: .utf8)) {
+                if let from = index[pair.query], let to = index[pair.target], from != to { state.foldedInto[from] = to }
+            }
+            earlier.append(round.centroids)
+        }
+        state.groupOfUnit = state.groupOfUnit.map { $0 < 0 ? $0 : Self.resolve($0, in: state.foldedInto) }
+        state.notes["folded"] = String(state.foldedInto.count)
+    }
+}
+
+/// Merges discovery centroids that match at `identity` (A3). It ships off until BIO rules (Q-B2), and an off stage
+/// passes its input through.
+public struct AmpliconCentroidMergeStage: AmpliconBinningStage {
+    public let identity: Double?
+
+    public init(identity: Double?) {
+        self.identity = identity
+    }
+
+    public var name: String { "centroid merge" }
+    public var isEnabled: Bool { (identity ?? 0) > 0 }
+
+    public func run(_ state: inout AmpliconBinningState, context: AmpliconStageContext) async throws {
+        guard isEnabled, let identity, let centroids = state.centroids, state.groupNames.count > 1 else { return }
+        let clusters = context.scratch.appendingPathComponent("centroid-merge.uc")
+        try await context.runTool(.vsearch, [
+            "--cluster_size", centroids.path, "--sizein", "--id", AmpliconSearchSettings.number(identity), "--iddef",
+            String(AmpliconDownsamplingDefaults.identityDefinition), "--strand", "both", "--qmask", "none",
+            "--threads", String(context.threads), "--uc", clusters.path, "--quiet",
+        ], state: &state)
+        let index = AmpliconClustering.groupIndex(state)
+        for line in try String(contentsOf: clusters, encoding: .utf8).split(separator: "\n") {
+            let fields = line.split(separator: "\t")
+            guard fields.count >= 10, fields[0] == "H" else { continue }
+            if let from = index[AmpliconVsearchOutput.label(fields[8])], let to = index[AmpliconVsearchOutput.label(fields[9])],
+               from != to {
+                state.foldedInto[from] = to
+            }
+        }
+        state.groupOfUnit = state.groupOfUnit.map { $0 < 0 ? $0 : AmpliconFoldStage.resolve($0, in: state.foldedInto) }
+    }
+}

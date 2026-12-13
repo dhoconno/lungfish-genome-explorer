@@ -1,0 +1,263 @@
+// AmpliconDownsamplingService.swift - Runs one per-amplicon downsampling from the reads to the child and its record
+// Copyright (c) 2026 Lungfish Contributors
+// SPDX-License-Identifier: MIT
+
+import Foundation
+import LungfishCore
+import LungfishIO
+
+/// Which binning a run uses.
+public enum AmpliconBinningRoute: Sendable {
+    /// The de novo stages of ``AmpliconDeNovoStages``.
+    case deNovo
+    /// Stages a caller gives, such as L2's primer BED stage. A route named `primer-bed` asks for twice the scratch.
+    case stages(name: String, [any AmpliconBinningStage])
+
+    var name: String {
+        switch self {
+        case .deNovo: return "de-novo"
+        case .stages(let name, _): return name
+        }
+    }
+}
+
+/// Runs `fastq amplicon-downsample` (plan, The command). It refuses bad input before any tool runs, bins the units,
+/// keeps up to the cap in each group, writes the child with its members, and writes the one record through
+/// ``ProvenanceWriter``. The leaf writes no record of its own (R2-ARCH C5).
+public struct AmpliconDownsamplingService: Sendable {
+    private let toolRunner: any AmpliconToolRunning
+
+    public init(toolRunner: any AmpliconToolRunning = NativeAmpliconToolRunner()) {
+        self.toolRunner = toolRunner
+    }
+
+    public func run(
+        _ request: AmpliconDownsampleRequest,
+        binning: AmpliconBinningRoute = .deNovo,
+        events: @escaping @Sendable (AmpliconDownsampleEvent) -> Void = { _ in }
+    ) async throws -> AmpliconDownsampleResult {
+        let options = request.options
+        if let problem = options.usageProblem() { throw AmpliconDownsampleError.usage(problem) }
+        let fm = FileManager.default
+        let output = request.output
+        guard !fm.fileExists(atPath: output.path) else {
+            throw AmpliconDownsampleError.usage("\(output.lastPathComponent) already exists. Choose another output name.")
+        }
+        let files = request.input.reads.files
+        if let missing = files.first(where: { !fm.fileExists(atPath: $0.path) }) {
+            throw AmpliconDownsampleError.usage("\(missing.path) does not exist.")
+        }
+        let folder = output.deletingLastPathComponent()
+        do {
+            try StagingScratchNeed.require(route: .ampliconDownsample(primerBED: binning.name == "primer-bed"),
+                                           inputFiles: files, folder: folder)
+        } catch let refusal as StagingScratchNeed.Refusal {
+            throw AmpliconDownsampleError.failed(refusal.localizedDescription)
+        }
+        let clock = ProvenanceRunClock()
+        let scratch = folder.appendingPathComponent(".amplicon-downsample-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: scratch, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: scratch) }
+
+        var timings = AmpliconStageTimings()
+        events(.progress(fraction: 0.02, message: "Reading the reads..."))
+        let scan: AmpliconUnitScan
+        do {
+            scan = try timings.measure("read units", unitsIn: 0, events: events) {
+                let scan = try AmpliconUnitReader(reads: request.input.reads).scan(copiesTo: scratch)
+                return (scan, scan.table.count)
+            }
+        } catch let refusal as AmpliconInputRefusal {
+            throw AmpliconDownsampleError.refused(refusal)
+        }
+        let table = scan.table
+        let platform = options.platform
+            ?? AmpliconPlatformDetector.detect(layout: table.layout, headers: scan.firstHeaders, table: table)
+        let unit: FASTQAmpliconDownsampleParameters.Unit = table.layout.isPaired ? .pair : .read
+        var context = AmpliconRunContext(request: request, route: binning.name, platform: platform, unit: unit,
+                                         startedAt: clock.startedAt)
+
+        try Task.checkCancellation()
+        try fm.createDirectory(at: output, withIntermediateDirectories: true)
+        do {
+            var state = AmpliconBinningState(
+                table: table, seed: options.seed, platform: platform, relabelledReads: scan.relabelledReads,
+                clusteringCopy: table.layout.isPaired ? nil : scan.relabelledReads.first
+            )
+            if table.count == 0 {
+                events(.info("The input holds no reads, so the child is empty."))
+            } else {
+                let stages: [any AmpliconBinningStage]
+                switch binning {
+                case .deNovo: stages = AmpliconDeNovoStages.make(options: options, platform: platform)
+                case .stages(_, let given): stages = given
+                }
+                let stageContext = AmpliconStageContext(scratch: scratch, threads: options.threads, toolRunner: toolRunner)
+                for (offset, stage) in stages.enumerated() where stage.isEnabled {
+                    try Task.checkCancellation()
+                    events(.progress(fraction: 0.05 + 0.75 * Double(offset) / Double(max(1, stages.count)),
+                                     message: "\(stage.name.prefix(1).uppercased() + stage.name.dropFirst())..."))
+                    let before = state.assignedCount
+                    let started = Date()
+                    try await stage.run(&state, context: stageContext)
+                    timings.end(stage.name, unitsIn: before, unitsOut: state.assignedCount, started: started, events: events)
+                }
+            }
+            context.toolSteps = state.toolSteps
+            context.notes = state.notes
+            let groups = AmpliconGroupCompaction(state: state)
+            let settings = AmpliconSelectionSettings(
+                cap: options.cap, seed: options.seed,
+                minMeanQuality: options.qualityFloor ? (options.minMeanQuality ?? AmpliconDownsamplingDefaults.minMeanQuality(for: platform)) : nil,
+                minLengthFraction: options.minLengthFraction, maxLengthFraction: options.maxLengthFraction,
+                unassigned: options.unassigned, unassignedWholeShare: AmpliconDownsamplingDefaults.unassignedWholeShare
+            )
+            context.selectionSettings = settings
+            events(.progress(fraction: 0.85, message: "Selecting reads..."))
+            let selection = timings.measureValue("select", unitsIn: table.count, events: events) {
+                let selection = AmpliconSelector.select(table: table, groupOfUnit: groups.groupOfUnit,
+                                                        groupCount: groups.names.count, settings: settings)
+                return (selection, selection.keptCount)
+            }
+            context.selection = selection
+            let rows = groups.rows(selection, policy: options.unassigned)
+
+            events(.progress(fraction: 0.9, message: "Writing the child..."))
+            let written = try timings.measure("write", unitsIn: selection.keptCount, events: events) {
+                let written = try AmpliconChildWriter.writeReads(
+                    reads: request.input.reads, layout: table.layout, kept: selection.kept, gzip: table.inputIsGzip,
+                    child: output, assignments: options.assignmentsOut, groupLabel: { groups.label(ofUnit: $0) }
+                )
+                return (written, written.keptIDs.count)
+            }
+            let tableURL = output.appendingPathComponent("amplicons.tsv")
+            let keptURL = output.appendingPathComponent("kept-ids.txt")
+            try AmpliconChildWriter.writeAmpliconsTable(rows, unit: unit, to: tableURL)
+            try AmpliconChildWriter.writeKeptIDs(written.keptIDs, to: keptURL)
+            let members = written.members + [tableURL, keptURL]
+
+            let amplicons = groups.names.count
+            let underCap = selection.groups.filter { $0.unitsIn < options.cap }.count
+            let parameters = FASTQAmpliconDownsampleParameters(
+                cap: options.cap, unit: unit, platform: platform.rawValue, route: binning.name,
+                floor: options.qualityFloor ? "quality" : "none", minMeanQuality: settings.minMeanQuality,
+                keyName: AmpliconUnitKey.name, inputUnits: table.count, keptUnits: selection.keptCount,
+                amplicons: amplicons, ampliconsUnderCap: underCap
+            )
+            context.stageSeconds = timings.seconds
+            let vsearchVersion = await toolRunner.version(of: .vsearch)
+            context.vsearchVersion = vsearchVersion
+            let record = try AmpliconDownsampleRecord.write(context: context, members: members, child: output,
+                                                            exitStatus: 0, failure: nil)
+            if let parent = request.input.parentBundle {
+                let operation = FASTQDerivativeOperation.ampliconDownsample(
+                    parameters, seed: options.seed, toolVersion: vsearchVersion,
+                    toolCommand: request.argv.isEmpty ? nil : request.argv.joined(separator: " ")
+                )
+                try AmpliconChildWriter.writeManifest(child: output, parent: parent, reads: request.input.reads,
+                                                      layout: table.layout, members: written.members,
+                                                      operation: operation, written: written)
+            }
+            for member in members { events(.output(member)) }
+            let warning = amplicons == 0 && table.count > 0 ? AmpliconDownsampleMessages.noGroupsWarning : nil
+            if let warning { events(.warning(warning)) }
+            if selection.unassignedShare > AmpliconDownsamplingDefaults.unassignedWholeShare {
+                events(.info("Unassigned reads are \(String(format: "%.1f", selection.unassignedShare * 100))% of the input, "
+                             + "so they were capped as one amplicon."))
+            }
+            return AmpliconDownsampleResult(
+                output: output, unit: unit, platform: platform, inputUnits: table.count, keptUnits: selection.keptCount,
+                amplicons: amplicons, ampliconsUnderCap: underCap, unassignedShare: selection.unassignedShare,
+                members: members, recordURL: record, warning: warning,
+                completionMessage: AmpliconDownsampleMessages.completion(
+                    kept: selection.keptCount, total: table.count, amplicons: amplicons, underCap: underCap,
+                    cap: options.cap, unit: unit
+                )
+            )
+        } catch is CancellationError {
+            try? fm.removeItem(at: output)
+            throw CancellationError()
+        } catch {
+            let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            Self.clearFolder(output)
+            context.stageSeconds = timings.seconds
+            _ = try? AmpliconDownsampleRecord.write(context: context, members: [], child: output, exitStatus: 1,
+                                                    failure: message)
+            throw AmpliconDownsampleError.failed(message)
+        }
+    }
+
+    private static func clearFolder(_ folder: URL) {
+        let fm = FileManager.default
+        for name in (try? fm.contentsOfDirectory(atPath: folder.path)) ?? [] {
+            try? fm.removeItem(at: folder.appendingPathComponent(name))
+        }
+    }
+}
+
+/// Stage times for the record and stage-end events for the caller.
+struct AmpliconStageTimings {
+    private(set) var seconds: [(String, Double)] = []
+
+    mutating func end(_ name: String, unitsIn: Int, unitsOut: Int, started: Date,
+                      events: (AmpliconDownsampleEvent) -> Void) {
+        let elapsed = Date().timeIntervalSince(started)
+        seconds.append((name, elapsed))
+        let end = AmpliconStageEnd(name: name, unitsIn: unitsIn, unitsOut: unitsOut,
+                                   peakRSSBytes: AmpliconResourceUsage.peakRSSBytes(), seconds: elapsed)
+        events(.stageEnded(end))
+        events(.info(end.logLine))
+    }
+
+    mutating func measure<T>(_ name: String, unitsIn: Int, events: (AmpliconDownsampleEvent) -> Void,
+                             _ body: () throws -> (T, Int)) throws -> T {
+        let started = Date()
+        let (value, out) = try body()
+        end(name, unitsIn: unitsIn, unitsOut: out, started: started, events: events)
+        return value
+    }
+
+    mutating func measureValue<T>(_ name: String, unitsIn: Int, events: (AmpliconDownsampleEvent) -> Void,
+                                  _ body: () -> (T, Int)) -> T {
+        let started = Date()
+        let (value, out) = body()
+        end(name, unitsIn: unitsIn, unitsOut: out, started: started, events: events)
+        return value
+    }
+}
+
+/// The final groups: folds followed, empty groups gone, and the rest numbered by size (largest first, then name).
+struct AmpliconGroupCompaction: Sendable {
+    let groupOfUnit: [Int32]
+    let names: [String]
+
+    init(state: AmpliconBinningState) {
+        let resolved = state.groupOfUnit.map { $0 < 0 ? $0 : AmpliconFoldStage.resolve($0, in: state.foldedInto) }
+        var sizes = [Int](repeating: 0, count: state.groupNames.count)
+        for group in resolved where group >= 0 { sizes[Int(group)] += 1 }
+        let order = sizes.indices.filter { sizes[$0] > 0 }
+            .sorted { (sizes[$0], state.groupNames[$1]) > (sizes[$1], state.groupNames[$0]) }
+        var remap = [Int32](repeating: -1, count: sizes.count)
+        for (new, old) in order.enumerated() { remap[old] = Int32(new) }
+        groupOfUnit = resolved.map { $0 < 0 ? -1 : remap[Int($0)] }
+        names = order.map { state.groupNames[$0] }
+    }
+
+    func label(ofUnit unit: Int) -> String {
+        let group = groupOfUnit[unit]
+        return group < 0 ? "unassigned" : names[Int(group)]
+    }
+
+    func rows(_ selection: AmpliconSelection, policy: AmpliconUnassignedPolicy) -> [AmpliconGroupRow] {
+        var rows = selection.groups.enumerated().map { offset, counts in
+            AmpliconGroupRow(group: String(offset + 1), name: names[offset], counts: counts,
+                             result: counts.isCapped ? "Capped" : "All kept")
+        }
+        if selection.unassigned.unitsIn > 0 {
+            let counts = selection.unassigned
+            let result = policy == .drop ? "Left out" : (counts.isCapped ? "Capped" : "All kept")
+            rows.append(AmpliconGroupRow(group: "unassigned", name: "unassigned", counts: counts, result: result))
+        }
+        return rows
+    }
+}

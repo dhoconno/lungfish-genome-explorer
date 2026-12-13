@@ -85,12 +85,15 @@ enum ReadTextSize {
 ///   need does not count.
 enum StagingScratchNeed {
 
-    /// The two routes that stage reads in the seeded order, each with its own work on disk.
-    enum Route: Sendable {
+    /// The routes that stage reads, each with its own work on disk.
+    enum Route: Sendable, Equatable {
         /// The fastp trim of ``FastpPairedRunner``, whose work files sit beside the output.
         case fastpTrim
         /// The Viral Recon staging of ``ViralReconReadPairing``, whose files sit under the run's split folder.
         case viralReconStaging
+        /// The per-amplicon downsampling of ``AmpliconDownsamplingService``, whose relabelled copies, clustering copy and
+        /// vsearch files sit in a hidden folder beside the child. With a primer BED the minimap2 route adds its own work.
+        case ampliconDownsample(primerBED: Bool)
     }
 
     /// How many times its size a gzip read file that states no text is counted. Reads as a sequencer writes them pack
@@ -104,6 +107,8 @@ enum StagingScratchNeed {
         switch route {
         case .fastpTrim: return (3, 1)
         case .viralReconStaging: return (3, 4)
+        // One copy of the text de novo and two with a primer BED, until G1 measures them (plan Q-A7, R2-SWIFT C1).
+        case .ampliconDownsample(let primerBED): return primerBED ? (2, 1) : (1, 1)
         }
     }
 
@@ -193,6 +198,10 @@ enum StagingScratchNeed {
                 return "Staging the reads for Viral Recon needs about \(need) free for the files it writes, and the disk that "
                     + "holds \(folder.path) has \(free) free, so nothing was staged. Free up space on that disk or keep the "
                     + "project on a disk with more room, then run again."
+            case .ampliconDownsample:
+                return "Downsampling per amplicon needs about \(need) free for its work files next to the output, and the "
+                    + "disk that holds \(folder.path) has \(free) free, so nothing was written. Free up space on that disk or "
+                    + "write the output to a disk with more room, then run it again."
             }
         }
     }

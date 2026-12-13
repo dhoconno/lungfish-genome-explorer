@@ -1,0 +1,279 @@
+// AmpliconDownsamplingDefaults.swift - Named constants, options, events and errors of per-amplicon downsampling
+// Copyright (c) 2026 Lungfish Contributors
+// SPDX-License-Identifier: MIT
+
+import Foundation
+import LungfishIO
+
+/// Every named constant of the per-amplicon downsampling, one `static let` each, so a BIO ruling changes one value
+/// (SCR plan.md, Named constants). PENDING values ship as the plan sets them until the ruling lands.
+public enum AmpliconDownsamplingDefaults {
+    /// Units each amplicon group keeps (owner, RULES.md:11). A pair counts once.
+    public static let cap = 1000
+    /// The fixed default seed, recorded (Q-U2).
+    public static let seed: UInt64 = 1
+    /// Cluster identity of Illumina units (FINAL, A1 tables:37).
+    public static let identityIllumina = 0.90
+    /// Cluster identity of ONT reads (PENDING the ONT run).
+    public static let identityONT = 0.80
+    /// vsearch `--iddef` (FINAL).
+    public static let identityDefinition = 0
+    /// vsearch `--query_cov` (FINAL).
+    public static let queryCoverage = 0.5
+    /// vsearch `--target_cov` (FINAL).
+    public static let targetCoverage = 0.0
+    /// Units clustered to discover centroids, the lowest keys (PENDING the sweep).
+    public static let discoverySampleUnits = 50_000
+    /// The fewest units a centroid needs to stay (PENDING the fold test).
+    public static let minCentroidSize = 2
+    /// Rescue rounds on units the first assignment leaves (FINAL).
+    public static let rescueRounds = 2
+    /// vsearch `--maxaccepts` (FINAL).
+    public static let maxAccepts = 1
+    /// vsearch `--maxrejects` (FINAL).
+    public static let maxRejects = 32
+    /// Identity at which a rescue centroid folds into an earlier group (PENDING `fold_test.log`).
+    public static let rescueFoldIdentity = 0.75
+    /// Identity at which discovery centroids merge, nil while off (PENDING A3).
+    public static let centroidMergeIdentity: Double? = nil
+    /// What a pair that does not merge clusters as (FINAL).
+    public static let unmergedPairMode = AmpliconUnmergedPairMode.join
+    /// Ns between R1 and the reverse complement of R2 in a joined pair (FINAL).
+    public static let joinSpacer = 10
+    /// Clustering copies shorter than this go to `unassigned` (FINAL).
+    public static let minUnitLength = 32
+    /// Quality floor of Illumina units (FINAL, P-BIO K6).
+    public static let minMeanQualityIllumina = 20.0
+    /// Quality floor of ONT reads (PENDING the ONT run).
+    public static let minMeanQualityONT = 10.0
+    /// Length floor as a share of the group mean, nil while off (CLI only).
+    public static let minLengthFraction: Double? = nil
+    /// Length ceiling as a share of the group mean, nil while off (CLI only).
+    public static let maxLengthFraction: Double? = nil
+    /// What happens to the `unassigned` group (R2-BIO OB1).
+    public static let unassignedPolicy = AmpliconUnassignedPolicy.cap
+    /// `unassigned` stays whole while it holds at most this share of units (R2-BIO OB1).
+    public static let unassignedWholeShare = 0.01
+    /// Distance in bases within which a unit meets a BED amplicon's outer ends (FINAL, L2).
+    public static let primerEndTolerance = 10
+    /// vsearch `--fastq_allowmergestagger` (P-BIO §8).
+    public static let mergeAllowStagger = true
+    /// Threads given to each tool (RULES.md:33).
+    public static let threads = 8
+
+    /// The cluster identity of a platform.
+    public static func identity(for platform: AmpliconPlatform) -> Double {
+        platform == .ont ? identityONT : identityIllumina
+    }
+
+    /// The quality floor of a platform.
+    public static func minMeanQuality(for platform: AmpliconPlatform) -> Double {
+        platform == .ont ? minMeanQualityONT : minMeanQualityIllumina
+    }
+}
+
+/// The sequencing platform, which picks the identity and the quality floor.
+public enum AmpliconPlatform: String, Sendable, Codable, CaseIterable {
+    case illumina
+    case ont
+}
+
+/// What happens to units no amplicon group holds.
+public enum AmpliconUnassignedPolicy: String, Sendable, Codable, CaseIterable {
+    /// One group, kept whole at up to ``AmpliconDownsamplingDefaults/unassignedWholeShare`` of units, capped above.
+    case cap
+    /// Every unassigned unit is kept.
+    case keep
+    /// No unassigned unit is kept.
+    case drop
+}
+
+/// What a pair that vsearch cannot merge clusters as.
+public enum AmpliconUnmergedPairMode: String, Sendable, Codable, CaseIterable {
+    /// R1, ``AmpliconDownsamplingDefaults/joinSpacer`` Ns, then the reverse complement of R2.
+    case join
+    /// R1 alone.
+    case r1
+}
+
+/// Every setting of a run. Nil means the platform's default where a platform default exists.
+public struct AmpliconDownsampleOptions: Sendable, Equatable {
+    public var cap = AmpliconDownsamplingDefaults.cap
+    /// Nil detects the platform from the reads.
+    public var platform: AmpliconPlatform?
+    public var seed = AmpliconDownsamplingDefaults.seed
+    /// False is `--floor none`.
+    public var qualityFloor = true
+    public var threads = AmpliconDownsamplingDefaults.threads
+    public var identity: Double?
+    public var queryCoverage = AmpliconDownsamplingDefaults.queryCoverage
+    public var discoverySampleUnits = AmpliconDownsamplingDefaults.discoverySampleUnits
+    public var minCentroidSize = AmpliconDownsamplingDefaults.minCentroidSize
+    public var rescueRounds = AmpliconDownsamplingDefaults.rescueRounds
+    /// Zero turns the fold off.
+    public var foldIdentity = AmpliconDownsamplingDefaults.rescueFoldIdentity
+    /// Nil or zero is off.
+    public var centroidMergeIdentity = AmpliconDownsamplingDefaults.centroidMergeIdentity
+    public var minMeanQuality: Double?
+    public var minLengthFraction = AmpliconDownsamplingDefaults.minLengthFraction
+    public var maxLengthFraction = AmpliconDownsamplingDefaults.maxLengthFraction
+    public var unassigned = AmpliconDownsamplingDefaults.unassignedPolicy
+    public var unmerged = AmpliconDownsamplingDefaults.unmergedPairMode
+    /// A unit and group table for `score.py`, written outside the child and not a member.
+    public var assignmentsOut: URL?
+
+    public init() {}
+
+    /// The usage error of the first setting out of range, nil when every setting is usable.
+    public func usageProblem() -> String? {
+        if cap < 1 { return "The cap must be 1 or more reads per amplicon, and it was \(cap)." }
+        if threads < 1 { return "Threads must be 1 or more, and it was \(threads)." }
+        if let identity, !(identity > 0 && identity <= 1) { return "The identity must be above 0 and at most 1." }
+        if !(queryCoverage > 0 && queryCoverage <= 1) { return "The query coverage must be above 0 and at most 1." }
+        if discoverySampleUnits < 1 { return "The discovery sample must be 1 or more units." }
+        if minCentroidSize < 1 { return "The minimum centroid size must be 1 or more." }
+        if rescueRounds < 0 { return "Rescue rounds cannot be negative." }
+        if !(foldIdentity >= 0 && foldIdentity <= 1) { return "The fold identity must be from 0 to 1." }
+        if let value = centroidMergeIdentity, !(value >= 0 && value <= 1) {
+            return "The centroid merge identity must be from 0 to 1."
+        }
+        return nil
+    }
+}
+
+/// The reads of a run.
+public struct AmpliconDownsampleInput: Sendable, Equatable {
+    public enum Reads: Sendable, Equatable {
+        /// One file: ONT, single-end or interleaved pairs.
+        case single(URL)
+        /// R1 and R2 files.
+        case paired(r1: URL, r2: URL)
+
+        public var files: [URL] {
+            switch self {
+            case .single(let url): return [url]
+            case .paired(let r1, let r2): return [r1, r2]
+            }
+        }
+    }
+
+    public var reads: Reads
+    /// The `.lungfishfastq` bundle the reads come from, so the child records its parent. Nil for loose FASTQ.
+    public var parentBundle: URL?
+
+    public init(reads: Reads, parentBundle: URL? = nil) {
+        self.reads = reads
+        self.parentBundle = parentBundle
+    }
+}
+
+/// One run: the reads, the child bundle to write, the settings and the argv the record names.
+public struct AmpliconDownsampleRequest: Sendable {
+    public var input: AmpliconDownsampleInput
+    public var output: URL
+    public var options: AmpliconDownsampleOptions
+    public var argv: [String]
+    /// Extra inputs the record names with their checksums, such as `--primer-bed` and `--reference` (L2).
+    public var extraInputs: [URL]
+    /// Extra settings the record holds, such as the BED route's own (L2).
+    public var extraSettings: [String: String]
+
+    public init(input: AmpliconDownsampleInput, output: URL, options: AmpliconDownsampleOptions,
+                argv: [String] = [], extraInputs: [URL] = [], extraSettings: [String: String] = [:]) {
+        self.input = input
+        self.output = output
+        self.options = options
+        self.argv = argv
+        self.extraInputs = extraInputs
+        self.extraSettings = extraSettings
+    }
+}
+
+/// The end of one stage, which a `log` info event reports. Peak RSS goes only here, never in the record.
+public struct AmpliconStageEnd: Sendable, Equatable {
+    public let name: String
+    public let unitsIn: Int
+    public let unitsOut: Int
+    public let peakRSSBytes: Int64
+    public let seconds: Double
+
+    public var logLine: String {
+        let megabytes = Double(peakRSSBytes) / 1_048_576
+        return "\(name): \(unitsIn) units in, \(unitsOut) out, peak memory \(String(format: "%.0f", megabytes)) MB."
+    }
+}
+
+/// What a run tells its caller as it goes, mapped to `.events` kinds by the leaf (Q-A9).
+public enum AmpliconDownsampleEvent: Sendable {
+    case progress(fraction: Double, message: String)
+    case stageEnded(AmpliconStageEnd)
+    case info(String)
+    case warning(String)
+    case output(URL)
+}
+
+/// A finished run.
+public struct AmpliconDownsampleResult: Sendable {
+    public let output: URL
+    public let unit: FASTQAmpliconDownsampleParameters.Unit
+    public let platform: AmpliconPlatform
+    public let inputUnits: Int
+    public let keptUnits: Int
+    /// Groups formed, not counting `unassigned`.
+    public let amplicons: Int
+    /// Groups with fewer units than the cap, which kept every unit.
+    public let ampliconsUnderCap: Int
+    public let unassignedShare: Double
+    public let members: [URL]
+    public let recordURL: URL?
+    /// The one warning (Q-U5), nil when groups formed.
+    public let warning: String?
+    public let completionMessage: String
+}
+
+/// Why a run stopped, with the exit code the leaf returns.
+public enum AmpliconDownsampleError: Error, LocalizedError, Sendable {
+    /// A setting out of range (64).
+    case usage(String)
+    /// Input refused before any tool ran (65).
+    case refused(AmpliconInputRefusal)
+    /// A tool or a write failed (1). The child folder holds the failure record and no manifest.
+    case failed(String)
+
+    public var exitCode: Int32 {
+        switch self {
+        case .usage: return 64
+        case .refused: return 65
+        case .failed: return 1
+        }
+    }
+
+    public var errorDescription: String? {
+        switch self {
+        case .usage(let message), .failed(let message): return message
+        case .refused(let refusal): return refusal.message
+        }
+    }
+}
+
+/// The words of a run (plan, Events; Q-U5).
+public enum AmpliconDownsampleMessages {
+    public static let noGroupsWarning =
+        "No amplicon groups formed. Check that these reads are amplicons, or choose a primer scheme."
+
+    /// "Kept K of N reads in G amplicons. U amplicons had fewer than C and kept every read." A paired child says "read
+    /// pairs", 1 takes the singular, and the second sentence goes when U is 0.
+    public static func completion(kept: Int, total: Int, amplicons: Int, underCap: Int, cap: Int,
+                                  unit: FASTQAmpliconDownsampleParameters.Unit) -> String {
+        let singular = unit == .pair ? "read pair" : "read"
+        let plural = unit == .pair ? "read pairs" : "reads"
+        let grouped = FASTQAmpliconDownsampleParameters.grouped
+        var text = "Kept \(grouped(kept)) of \(grouped(total)) \(total == 1 ? singular : plural) in "
+            + "\(grouped(amplicons)) \(amplicons == 1 ? "amplicon" : "amplicons")."
+        if underCap > 0 {
+            text += " \(grouped(underCap)) \(underCap == 1 ? "amplicon had" : "amplicons had") fewer than \(grouped(cap)) "
+                + "and kept every \(singular)."
+        }
+        return text
+    }
+}

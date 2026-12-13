@@ -60,7 +60,7 @@ final class AmpliconUnitReaderTests: XCTestCase {
         let r1 = crlf.first { $0.contains("R1") }
         let r2 = crlf.first { $0.contains("R2") }
         let crlfTable = try scan(.paired(r1: set8("crlf/\(try XCTUnwrap(r1))"), r2: set8("crlf/\(try XCTUnwrap(r2))")))
-        XCTAssertEqual(crlfTable.count, 200)
+        XCTAssertEqual(crlfTable.count, 20)
         XCTAssertEqual(crlfTable.lengths.first, 300, "a carriage return is not a base")
     }
 

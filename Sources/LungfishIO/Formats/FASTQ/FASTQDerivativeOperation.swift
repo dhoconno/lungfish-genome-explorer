@@ -154,6 +154,8 @@ public struct FASTQDerivativeOperation: Codable, Sendable, Equatable {
     /// Random seed used for stochastic operations (subsample, shuffle).
     /// Stored for reproducibility — re-running with the same seed produces identical output.
     public var randomSeed: UInt64?
+    /// Per-amplicon downsampling settings and counts (FASTQDerivativeOperation+AmpliconDownsample.swift).
+    public var ampliconDownsample: FASTQAmpliconDownsampleParameters?
 
     public init(
         kind: FASTQDerivativeOperationKind,
@@ -398,6 +400,8 @@ public struct FASTQDerivativeOperation: Codable, Sendable, Equatable {
         case .ribosomalRNAFilter:
             let retention = riboDetectorRetention ?? .nonRRNA
             return "deacon-ribo-\(retention.rawValue)"
+        case .ampliconDownsample:
+            return ampliconDownsampleShortLabel
         }
     }
 
@@ -554,6 +558,8 @@ public struct FASTQDerivativeOperation: Codable, Sendable, Equatable {
         case .ribosomalRNAFilter:
             let retention = riboDetectorRetention ?? .nonRRNA
             return "Deacon rRNA filter (retain: \(retention.displayName))"
+        case .ampliconDownsample:
+            return ampliconDownsampleSummary
         }
     }
 }
@@ -702,6 +708,9 @@ extension FASTQDerivativeOperation {
         case .ribosomalRNAFilter:
             let retention = riboDetectorRetention ?? .nonRRNA
             return "Ribosomal RNA sequences were filtered\(tool) with Deacon ribokmers, retaining \(retention.displayName) reads."
+
+        case .ampliconDownsample:
+            return ampliconDownsampleMethodsSentence(tool: tool)
         }
     }
 }
