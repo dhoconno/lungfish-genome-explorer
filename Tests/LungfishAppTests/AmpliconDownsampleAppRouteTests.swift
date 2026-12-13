@@ -266,6 +266,22 @@ final class AmpliconDownsampleAppRouteTests: XCTestCase {
         XCTAssertEqual(state.ampliconDownsampleValidationMessage, "Select a reference sequence for this primer scheme.")
     }
 
+    /// A lab copy of a built-in scheme has the built-in's name. After Choose Scheme the pane must not say the project
+    /// uses it, because the project holds no such scheme (review L3-fix, SF2).
+    @MainActor func testAChosenSchemeFolderIsNotCalledTheProjectsScheme() throws {
+        let parent = try makeParentBundle(named: "S1")
+        let state = FASTQOperationDialogState(
+            initialCategory: .searchSubsetting, selectedInputURLs: [parent], availableToolIDs: [.ampliconDownsample]
+        )
+        let folder = root.appendingPathComponent("Lab Scheme.lungfishprimers", isDirectory: true)
+        try FileManager.default.copyItem(at: Self.builtInScheme("ARTIC-SARS-CoV-2-V5.3.2"), to: folder)
+
+        state.chooseAmpliconDownsampleSchemeFolder(folder)
+
+        XCTAssertNotNil(state.ampliconDownsampleSelectedScheme, "the chosen scheme is selected")
+        XCTAssertNil(state.ampliconDownsampleProjectScheme, "a scheme the person chose is not the project's")
+    }
+
     @MainActor func testAFolderThatIsNoSchemeSaysSo() throws {
         let parent = try makeParentBundle(named: "S1")
         let state = FASTQOperationDialogState(

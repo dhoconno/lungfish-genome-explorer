@@ -87,6 +87,16 @@ extension FASTQOperationDialogState {
     /// Whether the reads need a primer scheme, which holds for Oxford Nanopore reads (R-BIO-2 item 2).
     var ampliconDownsampleNeedsPrimerScheme: Bool { ampliconDownsampleEffectivePlatform == .ont }
 
+    /// The built-in-named scheme the project itself holds, which is the hint's subject. A scheme the person chose
+    /// with Choose Scheme is their pick and never the project's.
+    var ampliconDownsampleProjectScheme: PrimerSchemeBundle? {
+        let schemes = ampliconDownsampleSchemes
+        let browsedName = ampliconDownsampleSettings.browsedScheme?.bundle.manifest.name
+        return AmpliconDownsampleSchemeSuggestion.scheme(
+            projectSchemes: schemes.project.filter { $0.manifest.name != browsedName }, builtIn: schemes.builtIn
+        )
+    }
+
     /// A pick in the Primer Scheme picker. It clears the line a folder that is no scheme left.
     func selectAmpliconDownsampleScheme(_ name: String?) {
         ampliconDownsampleSettings.primerSchemeName = name
@@ -291,8 +301,7 @@ struct AmpliconDownsampleAdvancedSettings: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         if let scheme = state.ampliconDownsampleSelectedScheme {
-            if AmpliconDownsampleSchemeSuggestion.scheme(projectSchemes: schemes.project, builtIn: schemes.builtIn)?
-                .manifest.name == scheme.manifest.name {
+            if state.ampliconDownsampleProjectScheme?.manifest.name == scheme.manifest.name {
                 Text(AmpliconDownsampleSchemeSuggestion.hint(for: scheme))
                     .font(.caption)
                     .foregroundStyle(.secondary)
