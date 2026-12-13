@@ -117,7 +117,7 @@ final class SRAArchiveRefreshTests: XCTestCase {
     }
 }
 
-private struct ArchiveResponses: HTTPClient {
+struct ArchiveResponses: HTTPClient {
     var missing = false
     var withDescription = false
     func data(for request: URLRequest) async throws -> (Data, URLResponse) {

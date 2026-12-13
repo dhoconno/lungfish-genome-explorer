@@ -15,11 +15,11 @@ package struct ArchiveSampleTable: Sendable {
     package static func load(imports: URL) throws -> Self {
         let directory = imports.standardizedFileURL
         guard directory.lastPathComponent == "Imports",
-              (try? FileManager.default.destinationOfSymbolicLink(atPath: directory.path)) == nil else {
+              try directory.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true else {
             throw CocoaError(.fileReadNoPermission)
         }
         let files = try FileManager.default.contentsOfDirectory(
-            at: directory.resolvingSymlinksInPath(), includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]
+            at: directory.resolvingSymlinksInPath(), includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey], options: [.skipsHiddenFiles]
         )
         let headers = ["Bundle", "Run", "Experiment", "Sample", "Study", "BioProject", "BioSample",
                        "Snapshot", "Completeness", "Source", "Owner", "Design", "Review status",
@@ -29,7 +29,8 @@ package struct ArchiveSampleTable: Sendable {
         let date = ISO8601DateFormatter()
         for bundle in files.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
             try Task.checkCancellation()
-            guard bundle.resolvingSymlinksInPath().path == bundle.path, FASTQBundle.isBundleURL(bundle) else { continue }
+            let info = try bundle.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            guard info.isSymbolicLink != true, info.isDirectory == true, FASTQBundle.isBundleURL(bundle) else { continue }
             let history = try SRAArchive.history(in: bundle)
             guard let latest = history.first else { continue }
             func appendRows(_ snapshot: SRAArchive, historical: Bool) throws -> Bool {

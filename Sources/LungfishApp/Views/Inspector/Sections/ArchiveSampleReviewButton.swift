@@ -89,14 +89,14 @@ struct ArchiveSampleReviewButton: View {
         if includeImports, let project {
             let imports = project.resolvingSymlinksInPath().appendingPathComponent("Imports", isDirectory: true)
             guard FileManager.default.fileExists(atPath: imports.path) else { return result }
-            guard imports.resolvingSymlinksInPath().path == imports.path else { throw CocoaError(.fileReadNoPermission) }
+            guard try imports.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true else { throw CocoaError(.fileReadNoPermission) }
             let urls = try FileManager.default.contentsOfDirectory(
-                at: imports, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]
+                at: imports, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey], options: [.skipsHiddenFiles]
             )
             for url in urls.sorted(by: { $0.path < $1.path }) {
                 try Task.checkCancellation()
-                guard FASTQBundle.isBundleURL(url), url.resolvingSymlinksInPath().path == url.path,
-                      try url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true else { continue }
+                let info = try url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+                guard info.isSymbolicLink != true, info.isDirectory == true, FASTQBundle.isBundleURL(url) else { continue }
                 add(url)
             }
         }
