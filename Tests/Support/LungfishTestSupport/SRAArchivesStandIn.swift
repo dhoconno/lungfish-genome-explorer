@@ -16,9 +16,12 @@ import os
 /// The scripted archives keep every request they answered, in their `requestLog`.
 public enum SRAArchivesStandIn {
     /// Starts the server. The caller stops it.
-    public static func start(serving archives: SRAScriptedArchives) throws -> LoopbackHTTPStandIn {
+    public static func start(
+        serving archives: SRAScriptedArchives, completeMetadataFor run: String? = nil
+    ) throws -> LoopbackHTTPStandIn {
         try LoopbackHTTPStandIn.start { request in
             let url = URL(string: "http://127.0.0.1" + request.target) ?? URL(string: "http://127.0.0.1/")!
+            if let run, let response = metadata(url, run: run) { return response }
             let answer = OSAllocatedUnfairLock(initialState: LoopbackHTTPResponse.notFound)
             let done = DispatchSemaphore(value: 0)
             // The server's thread waits for the scripted archives, which answer on the concurrency pool.
@@ -30,6 +33,46 @@ public enum SRAArchivesStandIn {
             done.wait()
             return answer.withLock { $0 }
         }
+    }
+
+    /// A complete, linked set for the mirror success case. Unknown IDs and
+    /// endpoints deliberately get no data, so a broken link fails the replay.
+    private static func metadata(_ url: URL, run: String) -> LoopbackHTTPResponse? {
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
+        func query(_ name: String) -> String? { items?.first { $0.name == name }?.value }
+        let xml: String
+        if url.path.hasSuffix("/efetch.fcgi"), query("retmode") == "xml" {
+            switch (query("db"), query("id")) {
+            case ("sra", run):
+                xml = """
+                <EXPERIMENT_PACKAGE_SET><EXPERIMENT_PACKAGE>
+                  <RUN_SET><RUN accession="\(run)"/></RUN_SET><EXPERIMENT accession="ERX1"/>
+                  <SAMPLE accession="ERS1"><IDENTIFIERS>
+                    <EXTERNAL_ID namespace="BioSample">SAMEA1</EXTERNAL_ID>
+                  </IDENTIFIERS></SAMPLE>
+                  <STUDY accession="ERP1"><IDENTIFIERS>
+                    <EXTERNAL_ID namespace="BioProject">PRJEB1</EXTERNAL_ID>
+                  </IDENTIFIERS></STUDY>
+                </EXPERIMENT_PACKAGE></EXPERIMENT_PACKAGE_SET>
+                """
+            case ("bioproject", "PRJEB1"):
+                xml = """
+                <DocumentSummary><Project><ProjectID><ArchiveID accession="PRJEB1"/></ProjectID></Project></DocumentSummary>
+                """
+            case ("biosample", "SAMEA1"):
+                xml = #"<BioSample accession="SAMEA1"/>"#
+            default: return .notFound
+            }
+        } else if url.path.hasPrefix("/ena/browser/api/xml/") {
+            let tags = [run: "RUN", "ERX1": "EXPERIMENT", "ERS1": "SAMPLE",
+                        "ERP1": "STUDY", "PRJEB1": "PROJECT", "SAMEA1": "SAMPLE"]
+            let id = url.lastPathComponent
+            guard let tag = tags[id] else { return .notFound }
+            xml = "<\(tag) accession=\"\(id)\"/>"
+        } else {
+            return nil
+        }
+        return LoopbackHTTPResponse(status: 200, contentType: "application/xml", body: Data(xml.utf8))
     }
 
     private static func answer(_ archives: SRAScriptedArchives, path: String, url: URL) async -> LoopbackHTTPResponse {

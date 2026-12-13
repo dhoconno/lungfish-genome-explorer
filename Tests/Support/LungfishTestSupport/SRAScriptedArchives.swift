@@ -233,7 +233,7 @@ public final class SRAScriptedArchives: HTTPClient, @unchecked Sendable {
         ]
         if let layout = run.layout { record["library_layout"] = layout }
         if let platform = run.platform { record["instrument_platform"] = platform }
-        return try JSONSerialization.data(withJSONObject: [record])
+        return try JSONSerialization.data(withJSONObject: [record], options: [.sortedKeys])
     }
 
     private static let runInfoHeader = "Run,ReleaseDate,LoadDate,spots,bases,spots_with_mates,avgLength,size_MB,AssemblyName,download_path,Experiment,LibraryName,LibraryStrategy,LibrarySelection,LibrarySource,LibraryLayout,InsertSize,InsertDev,Platform,Model,SRAStudy,BioProject,Study_Pubmed_id,ProjectID,Sample,BioSample,SampleType,TaxID,ScientificName,SampleName"

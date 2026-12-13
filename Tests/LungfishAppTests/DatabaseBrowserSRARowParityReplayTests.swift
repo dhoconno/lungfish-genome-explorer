@@ -55,7 +55,8 @@ final class DatabaseBrowserSRARowParityReplayTests: XCTestCase {
         let root = try TestTempDirectory.make(prefix: "sra-row-parity")
         addTeardownBlock { TestTempDirectory.cleanup(root) }
         let archives = try scripted(parityCase, in: root)
-        let server = try SRAArchivesStandIn.start(serving: archives)
+        let server = try SRAArchivesStandIn.start(
+            serving: archives, completeMetadataFor: parityCase == .enaMirrorRun ? Self.run : nil)
         defer { server.stop() }
         let scripts = root.appendingPathComponent("toolkit", isDirectory: true)
         try SRAToolkitStandInScripts.write(
@@ -71,13 +72,15 @@ final class DatabaseBrowserSRARowParityReplayTests: XCTestCase {
         defer { saved.restore() }
         let suite = makeTestDefaultsSuite(prefix: "DatabaseBrowserSRARowParityReplayTests")
 
-        let harness = RouteParityHarness(cliBinary: cli, kind: .bundle, replayTimeout: .seconds(180))
+        let harness = RouteParityHarness(cliBinary: cli, kind: .bundle, masks: .sraRow, replayTimeout: .seconds(180))
+        let started = Date()
         let runs = try await ReadsRouteParity.runCAndCPrime(
             harness,
             in: root.appendingPathComponent("case", isDirectory: true),
             fixture: DatabaseBrowserNucleotideRowParityReplayTests.makeProject,
             sideC: { await Self.row(in: $0, suite: suite.name) }
         )
+        let finished = Date()
         let result = try harness.evaluate(parityCase, declared: [], runs: runs)
         RouteParityHarness.assertNoFailures(result.failures, in: "\(parityCase)")
 
@@ -90,6 +93,26 @@ final class DatabaseBrowserSRARowParityReplayTests: XCTestCase {
         for run in runs.all {
             let bundle = Self.bundle(in: run.root)
             XCTAssertTrue(FileManager.default.fileExists(atPath: bundle.path), "side \(run.side) imported no bundle")
+            let catalog = try SRAArchive.catalog(in: bundle)
+            XCTAssertTrue(catalog.unavailable.isEmpty)
+            XCTAssertEqual(catalog.entries.count, 1)
+            let snapshot = try XCTUnwrap(catalog.entries.first)
+            XCTAssertEqual(snapshot.run, Self.run)
+            XCTAssertEqual(snapshot.partial, parityCase == .toolkitRun)
+            XCTAssertEqual(snapshot.records.count, 14)
+            XCTAssertLessThanOrEqual(snapshot.retrieved, finished)
+            for record in snapshot.records {
+                XCTAssertGreaterThanOrEqual(record.retrieved, started)
+                XCTAssertLessThanOrEqual(record.retrieved, snapshot.retrieved)
+                if record.status == .present {
+                    XCTAssertNotNil(record.locator)
+                    XCTAssertFalse(try record.original(in: bundle).isEmpty)
+                }
+            }
+            if parityCase == .toolkitRun {
+                XCTAssertTrue(snapshot.records.contains { $0.provider == .ncbi && $0.status == .present })
+                XCTAssertFalse(snapshot.records.contains { $0.provider == .ena && $0.status == .present })
+            }
             // B-5 over every record of the bundle, on both sides. Side A's stale sidecar digest went with the
             // in-process route and its key (BIO ruling on lane A45 M3c, section b item 3, Phase 2.11 K3).
             try FetchSRAFetchedRecordReplayTests.assertEveryRecordNamesItsFilesInTheBundle(
@@ -166,6 +189,7 @@ final class DatabaseBrowserSRARowParityReplayTests: XCTestCase {
             let source = try XCTUnwrap(try recorded.recordedFiles(of: Self.run).first)
             let gzipped = root.appendingPathComponent("\(Self.run).fastq.gz")
             try KrakenOutputCompactor.gzipCopy(source: source, destination: gzipped)
+            archives.listOnNCBI(Self.run, layout: "SINGLE")
             archives.listOnENA(
                 Self.run, .init(layout: "SINGLE", files: [(name: gzipped.lastPathComponent, data: try Data(contentsOf: gzipped))]))
         }

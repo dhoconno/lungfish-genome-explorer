@@ -52,7 +52,8 @@ final class DatabaseBrowserSRARowSigningReplayTests: XCTestCase {
         try KrakenOutputCompactor.gzipCopy(source: source, destination: gzipped)
         archives.listOnENA(
             Family.run, .init(layout: "SINGLE", files: [(name: gzipped.lastPathComponent, data: try Data(contentsOf: gzipped))]))
-        let server = try SRAArchivesStandIn.start(serving: archives)
+        archives.listOnNCBI(Family.run, layout: "SINGLE")
+        let server = try SRAArchivesStandIn.start(serving: archives, completeMetadataFor: Family.run)
         defer { server.stop() }
         let scripts = root.appendingPathComponent("toolkit", isDirectory: true)
         try SRAToolkitStandInScripts.write(
