@@ -310,24 +310,31 @@ enum AmpliconPoolRescue {
                             groupUnits: [String: Int] = [:])
         -> (span: Bool, spanThroughPieces: Bool, pieces: [String], pair: (start: String, end: String)) {
         guard product.spanCoveredShare > 0 else { return (false, false, [], ("", "")) }
-        typealias End = (group: String, stretch: Int, piece: Bool)
+        typealias End = (group: String, stretch: Int, piece: Bool, words: String)
         var starts: [End] = [], ends: [End] = []
         var whole = 0
         for target in live {
             guard let r = info[AmpliconProductEndRules.PairKey(query: candidate, target: target)],
                   let group = realGroup[target] else { continue }
             whole = r.length - r.spacer
-            let piece = AmpliconProductEndRules.classify(r, settings: product).tf >= pieceShare
-                && (groupUnits[group] ?? 0) <= pieceMaxGroupUnits
-            if r.startShared, r.startStretch >= product.spanEndStretch { starts.append((group, r.startStretch, piece)) }
-            if r.endShared, r.endStretch >= product.spanEndStretch { ends.append((group, r.endStretch, piece)) }
+            let tf = AmpliconProductEndRules.classify(r, settings: product).tf
+            let units = groupUnits[group] ?? 0
+            let piece = tf >= pieceShare && units <= pieceMaxGroupUnits
+            func words(_ stretch: Int) -> String {
+                "\(group) (centroid \(target), \(r.targetLength) bases, spacer \(r.targetSpacer), stretch \(stretch), "
+                    + "covered \(String(format: "%.3f", tf)), \(units) units\(piece ? ", a piece" : ""))"
+            }
+            if r.startShared, r.startStretch >= product.spanEndStretch {
+                starts.append((group, r.startStretch, piece, words(r.startStretch)))
+            }
+            if r.endShared, r.endStretch >= product.spanEndStretch { ends.append((group, r.endStretch, piece, words(r.endStretch))) }
         }
         // The cover of each pair as `AmpliconProductEndRules.span` counts it, the two stretches over the candidate.
         var pieces = Set<String>()
         for start in starts {
             for end in ends where start.group != end.group
                 && Double(min(whole, start.stretch + end.stretch)) / Double(max(whole, 1)) >= product.spanCoveredShare {
-                guard start.piece && end.piece else { return (true, false, [], (start.group, end.group)) }
+                guard start.piece && end.piece else { return (true, false, [], (start.words, end.words)) }
                 pieces.formUnion([start.group, end.group])
             }
         }
