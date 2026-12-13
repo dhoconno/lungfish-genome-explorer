@@ -7,7 +7,7 @@ import LungfishIO
 import LungfishWorkflow
 
 /// How `lungfish-cli fastq amplicon-downsample` treats reads that join no amplicon (`--unassigned`).
-enum AmpliconUnassignedChoice: String, CaseIterable, Sendable, Equatable {
+public enum AmpliconUnassignedChoice: String, CaseIterable, Sendable, Equatable {
     case cap
     case keep
     case drop
@@ -23,7 +23,7 @@ enum AmpliconUnassignedChoice: String, CaseIterable, Sendable, Equatable {
 }
 
 /// The platform the reads came from (`--platform`). Nil in a request is `auto`, read from the read headers.
-enum AmpliconPlatformChoice: String, CaseIterable, Sendable, Equatable {
+public enum AmpliconPlatformChoice: String, CaseIterable, Sendable, Equatable {
     case illumina
     case ont
 
@@ -44,7 +44,7 @@ enum AmpliconPlatformChoice: String, CaseIterable, Sendable, Equatable {
 }
 
 /// One run of Downsample per Amplicon. A nil optional writes no flag, so the command uses its own default.
-struct FASTQAmpliconDownsampleRequest: Sendable, Equatable {
+public struct FASTQAmpliconDownsampleRequest: Sendable, Equatable {
     var cap: Int = AmpliconDownsamplingDefaults.cap
     var seed: UInt64 = AmpliconDownsamplingDefaults.seed
     var threads: Int = AmpliconDownsamplingDefaults.threads

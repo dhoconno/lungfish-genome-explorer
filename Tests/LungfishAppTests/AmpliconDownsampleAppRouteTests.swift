@@ -25,7 +25,7 @@ final class AmpliconDownsampleAppRouteTests: XCTestCase {
 
     // MARK: - Tool, catalog and policy
 
-    func testTheToolSitsInSearchAndSubsettingWithThePlansWords() {
+    @MainActor func testTheToolSitsInSearchAndSubsettingWithThePlansWords() {
         let tool = FASTQOperationToolID.ampliconDownsample
         XCTAssertEqual(tool.categoryID, .searchSubsetting)
         XCTAssertTrue(FASTQOperationDialogState.toolIDs(for: .searchSubsetting).contains(tool))
@@ -38,7 +38,7 @@ final class AmpliconDownsampleAppRouteTests: XCTestCase {
         XCTAssertEqual(tool.defaultOutputMode, .perInput, "runs once per bundle")
     }
 
-    func testTheHelpItemsPassTheCatalogRules() {
+    @MainActor func testTheHelpItemsPassTheCatalogRules() {
         let faults = LungfishHelpContent.catalogFaults(in: LungfishHelpContent.ampliconDownsampleItems)
         XCTAssertTrue(faults.isEmpty, "\(faults)")
         XCTAssertTrue(LungfishHelpContent.fastqAmpliconReadsPerAmplicon.summary.contains("A read pair counts as one."))
