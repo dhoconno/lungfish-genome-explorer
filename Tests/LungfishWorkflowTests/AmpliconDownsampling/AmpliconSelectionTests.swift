@@ -20,10 +20,11 @@ final class AmpliconSelectionTests: XCTestCase {
     }
 
     private func settings(cap: Int, seed: UInt64 = 1, minQ: Double? = 20, unassigned: AmpliconUnassignedPolicy = .cap,
-                          minLength: Double? = nil, maxLength: Double? = nil) -> AmpliconSelectionSettings {
+                          minLength: Double? = nil, maxLength: Double? = nil,
+                          wholeShare: Double = AmpliconDownsamplingDefaults.unassignedWholeShare) -> AmpliconSelectionSettings {
         AmpliconSelectionSettings(
             cap: cap, seed: seed, minMeanQuality: minQ, minLengthFraction: minLength, maxLengthFraction: maxLength,
-            unassigned: unassigned, unassignedWholeShare: AmpliconDownsamplingDefaults.unassignedWholeShare
+            unassigned: unassigned, unassignedWholeShare: wholeShare
         )
     }
 
@@ -126,13 +127,19 @@ final class AmpliconSelectionTests: XCTestCase {
     }
 
     func testUnassignedStaysWholeAtOnePercentOrLessAndIsCappedAbove() {
-        // 2 of 200 units unassigned (1%): kept whole even though 2 is over a cap of 1.
+        // A whole share of 1% (the setting R-BIO-1 item 4 turned off): 2 of 200 units unassigned (1%) stay whole even
+        // though 2 is over a cap of 1.
         var groups = Array(repeating: Int32(0), count: 198) + [-1, -1]
         let small = AmpliconSelector.select(table: table(qualities: Array(repeating: 30, count: 200)), groupOfUnit: groups,
-                                            groupCount: 1, settings: settings(cap: 1))
+                                            groupCount: 1, settings: settings(cap: 1, wholeShare: 0.01))
         XCTAssertTrue(small.unassignedKeptWhole)
         XCTAssertEqual(small.unassigned.kept, 2)
         XCTAssertEqual(small.unassignedShare, 0.01, accuracy: 1e-12)
+        // At the default (off), the same 1% is capped as one amplicon.
+        let capped = AmpliconSelector.select(table: table(qualities: Array(repeating: 30, count: 200)), groupOfUnit: groups,
+                                             groupCount: 1, settings: settings(cap: 1))
+        XCTAssertFalse(capped.unassignedKeptWhole)
+        XCTAssertEqual(capped.unassigned.kept, 1)
 
         // 10 of 100 unassigned with a cap of 4: over 1%, so it is capped like any group.
         groups = Array(repeating: Int32(0), count: 90) + Array(repeating: -1, count: 10)

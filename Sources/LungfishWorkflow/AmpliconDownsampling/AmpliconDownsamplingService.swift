@@ -161,7 +161,10 @@ public struct AmpliconDownsamplingService: Sendable {
             for member in members { events(.output(member)) }
             let warning = amplicons == 0 && table.count > 0 ? AmpliconDownsampleMessages.noGroupsWarning : nil
             if let warning { events(.warning(warning)) }
-            if selection.unassignedShare > AmpliconDownsamplingDefaults.unassignedWholeShare {
+            // True only when `unassigned` was capped: under its own policy and with more units than the cap.
+            let unassignedUnits = groups.groupOfUnit.reduce(0) { $0 + ($1 < 0 ? 1 : 0) }
+            if options.unassigned == .cap, unassignedUnits > options.cap,
+               selection.unassignedShare > AmpliconDownsamplingDefaults.unassignedWholeShare {
                 events(.info("Unassigned reads are \(String(format: "%.1f", selection.unassignedShare * 100))% of the input, "
                              + "so they were capped as one amplicon."))
             }

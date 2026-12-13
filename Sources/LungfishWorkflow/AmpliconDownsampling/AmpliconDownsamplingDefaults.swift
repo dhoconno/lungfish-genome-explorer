@@ -52,8 +52,9 @@ public enum AmpliconDownsamplingDefaults {
     public static let maxLengthFraction: Double? = nil
     /// What happens to the `unassigned` group (R2-BIO OB1).
     public static let unassignedPolicy = AmpliconUnassignedPolicy.cap
-    /// `unassigned` stays whole while it holds at most this share of units (R2-BIO OB1).
-    public static let unassignedWholeShare = 0.01
+    /// `unassigned` stays whole while it holds at most this share of units. Off (0) since R-BIO-1 item 4: the reason of
+    /// R2-BIO OB1 lapsed once span groups pool into `unassigned`, so it caps as one amplicon at any share.
+    public static let unassignedWholeShare = 0.0
     /// Distance in bases within which a unit meets a BED amplicon's outer ends (FINAL, L2).
     public static let primerEndTolerance = 10
     /// vsearch `--fastq_allowmergestagger` (P-BIO §8).
