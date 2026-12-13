@@ -35,17 +35,13 @@ struct SRAArchiveSection: View {
     @State private var query = ""
     @State private var rows: [Row] = []
     @State private var reviews: [SRAArchiveReview] = []
-    @State private var note = ""
-    @State private var correction = ""
-    @State private var author = NSFullUserName()
     @State private var errorMessage: String?
     @State private var refreshing = false
-    @State private var savingReview = false
-    @State private var drafts: [UUID: Draft] = [:]
+    private let drafts = SRAArchiveReviewDraftStore.shared
 
-    private struct Draft {
-        let note: String
-        let correction: String
+    private var savingReview: Bool {
+        guard let snapshot else { return false }
+        return drafts.saving.contains(.init(bundle: bundle, snapshot: snapshot.id))
     }
 
     private struct Row: Identifiable, Sendable {
@@ -169,29 +165,30 @@ struct SRAArchiveSection: View {
     }
 
     private func reviewView(_ snapshot: SRAArchive) -> some View {
-        DisclosureGroup("Human review (\(reviews.count))") {
-            TextField("Reviewer", text: $author)
-            TextField("Review notes", text: $note, axis: .vertical)
-            TextField("Proposed correction", text: $correction, axis: .vertical)
+        let key = SRAArchiveReviewDraftStore.Key(bundle: bundle, snapshot: snapshot.id)
+        let draft = Binding(get: { drafts[key] }, set: { drafts[key] = $0 })
+        return DisclosureGroup("Human review (\(reviews.count))") {
+            TextField("Reviewer", text: draft.author)
+            TextField("Review notes", text: draft.note, axis: .vertical)
+            TextField("Proposed correction", text: draft.correction, axis: .vertical)
             Button("Save Review") {
-                let entry = SRAArchiveReview(run: snapshot.run, experiment: experiment, snapshot: snapshot.id,
-                                             author: author, note: note, correction: correction)
-                savingReview = true
                 Task {
-                    defer { savingReview = false }
-                    do {
+                    var saved: SRAArchiveReview?
+                    let success = await drafts.save(key) { pending in
+                        let entry = SRAArchiveReview(
+                            run: snapshot.run, experiment: snapshot.experimentID, snapshot: snapshot.id,
+                            author: pending.author, note: pending.note, correction: pending.correction
+                        )
                         try await Task.detached { [bundle] in try entry.save(in: bundle) }.value
-                        drafts[snapshot.id] = nil
-                        if selected == snapshot.id {
-                            reviews.insert(entry, at: 0)
-                            note = ""
-                            correction = ""
-                        }
-                    } catch { errorMessage = error.localizedDescription }
+                        saved = entry
+                    }
+                    if success, let saved, selected == snapshot.id, !reviews.contains(where: { $0.id == saved.id }) {
+                        reviews.insert(saved, at: 0)
+                    }
                 }
             }
-            .disabled(refreshing || author.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
-                      (note + correction).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .disabled(refreshing || drafts[key].author.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                      (drafts[key].note + drafts[key].correction).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             ForEach(reviews) { entry in
                 Text("\(entry.author) · \(entry.date.formatted())").font(.caption)
                 if entry.snapshot != snapshot.id {
@@ -217,17 +214,12 @@ struct SRAArchiveSection: View {
     }
 
     private func loadSelection() async {
-        if let loaded {
-            drafts[loaded] = Draft(note: note, correction: correction)
-        }
         state = .loading
         earlier = nil
         rows = []
         reviews = []
         reviewIssues = []
         guard let snapshot else { return }
-        note = drafts[snapshot.id]?.note ?? ""
-        correction = drafts[snapshot.id]?.correction ?? ""
         do {
             errorMessage = nil
             let result = try await Task.detached { [bundle, experiment, history] in
