@@ -65,7 +65,14 @@ final class DatabaseSearchSheetLayoutTests: XCTestCase {
                 default:
                     break
                 }
-                RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+                AccessibilityTreeProbe.waitUntil(timeout: WaitBudget.standard.seconds) {
+                    window.layoutIfNeeded()
+                    guard let field = queryField(in: content), field.stringValue == model.searchText,
+                          let button = AccessibilityTreeProbe.element(in: window, identifier: submit),
+                          let frame = (button as AnyObject).accessibilityFrame?(), !frame.isEmpty else { return false }
+                    let enabled = (button as AnyObject).isAccessibilityEnabled?() ?? false
+                    return enabled == (model.isSearchTextValid && !model.isSearching && !model.isDownloading)
+                }
                 window.layoutIfNeeded()
                 let field = try XCTUnwrap(queryField(in: content), state)
                 XCTAssertNotEqual(field.focusRingType, .none, state)

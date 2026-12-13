@@ -1,5 +1,6 @@
 import Foundation
 import XCTest
+import LungfishTestSupport
 @testable import LungfishCore
 
 final class SRAArchiveTests: XCTestCase {
@@ -123,17 +124,16 @@ final class SRAArchiveTests: XCTestCase {
     func testConcurrentDetailsShareARequestAndCancelIndependently() async throws {
         let client = MockHTTPClient()
         await client.setDefault(response: .error(statusCode: 404))
-        await client.setResponseDelayNanoseconds(75_000_000)
-        let loader = SRAArchiveLoader(client: client, interval: .zero, environment: [:])
+        let gate = ArchiveResponseGate(client: client)
+        let loader = SRAArchiveLoader(client: gate, interval: .zero, environment: [:])
         let first = Task { try await loader.capture(run: "SRR123") }
         let second = Task { try await loader.capture(run: "SRR123") }
-        for _ in 0..<100 {
-            if await loader.waiterCount == 2 { break }
-            try await Task.sleep(for: .milliseconds(1))
-        }
-        let waiting = await loader.waiterCount
-        XCTAssertEqual(waiting, 2)
+        let shared = await LungfishTestSupport.waitUntil(budget: .standard) { await loader.waiterCount == 2 }
+        XCTAssertTrue(shared)
         first.cancel()
+        let independent = await LungfishTestSupport.waitUntil(budget: .standard) { await loader.waiterCount == 1 }
+        await gate.release()
+        XCTAssertTrue(independent)
         do { _ = try await first.value; XCTFail("A cancelled lookup completed") } catch is CancellationError {}
         let other = try await second.value
         XCTAssertEqual(other.manifest.run, "SRR123")
@@ -235,5 +235,25 @@ final class SRAArchiveTests: XCTestCase {
         XCTAssertTrue(capture.manifest.records.contains { $0.kind == .run && $0.status == .empty })
         XCTAssertTrue(capture.manifest.records.contains { $0.kind == .run && $0.status == .absent })
         XCTAssertTrue(capture.manifest.records.contains { $0.kind == .experiment && $0.status == .unavailable })
+    }
+}
+
+/// Hold every mock response until both consumers have joined and one has cancelled.
+private actor ArchiveResponseGate: HTTPClient {
+    private let client: MockHTTPClient
+    private var pending: [CheckedContinuation<Void, Never>] = []
+    private var released = false
+
+    init(client: MockHTTPClient) { self.client = client }
+
+    func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+        if !released { await withCheckedContinuation { pending.append($0) } }
+        return try await client.data(for: request)
+    }
+
+    func release() {
+        released = true
+        for waiter in pending { waiter.resume() }
+        pending.removeAll()
     }
 }
