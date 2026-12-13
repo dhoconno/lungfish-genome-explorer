@@ -24,6 +24,8 @@ struct AmpliconRunContext: Sendable {
     var qualityScoresArePlaceholders = false
     /// What the platform rule read and decided (R-PLAT-1 Q3).
     var platformDetection: AmpliconPlatformDetection?
+    /// How each unit's mean quality was taken for the floor (R-BIO-3 Q4).
+    var qualityFloorUnit = AmpliconQualityFloorUnit.meanPhred
 
     init(request: AmpliconDownsampleRequest, route: String, platform: AmpliconPlatform,
          unit: FASTQAmpliconDownsampleParameters.Unit, startedAt: Date) {
@@ -57,6 +59,8 @@ enum AmpliconDownsampleRecord {
             "route": .string(context.route),
             "floor": .string(options.qualityFloor ? "quality" : "none"),
             "minMeanQuality": context.selectionSettings?.minMeanQuality.map(ParameterValue.number) ?? .null,
+            // mean-error-phred (ONT, Dorado's mean qscore) or mean-phred (Illumina), R-BIO-3 Q4.
+            "qualityFloorUnit": .string(context.qualityFloorUnit.rawValue),
             "qualityScoresArePlaceholders": .boolean(context.qualityScoresArePlaceholders),
             "qualityFloorApplied": .boolean(context.selectionSettings?.minMeanQuality != nil),
             "minLengthFraction": options.minLengthFraction.map(ParameterValue.number) ?? .null,

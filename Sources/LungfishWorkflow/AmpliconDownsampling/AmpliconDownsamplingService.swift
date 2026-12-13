@@ -72,10 +72,16 @@ public struct AmpliconDownsamplingService: Sendable {
 
         var timings = AmpliconStageTimings()
         events(.progress(fraction: 0.02, message: "Reading the reads..."))
+        // The floor's unit follows the platform (R-BIO-3 Q4). The platform is settled below, after the unit pass, from
+        // the same given value and detection, and a run it refuses never uses the unit read here.
+        let qualityUnit = AmpliconQualityFloorUnit.of(
+            (try? Self.resolvePlatform(options.platform, detection: detection)) ?? .illumina
+        )
         let scan: AmpliconUnitScan
         do {
             scan = try timings.measure("read units", unitsIn: 0, events: events) {
-                let scan = try AmpliconUnitReader(reads: request.input.reads).scan(copiesTo: scratch)
+                let scan = try AmpliconUnitReader(reads: request.input.reads)
+                    .scan(copiesTo: scratch, qualityUnit: qualityUnit)
                 return (scan, scan.table.count)
             }
         } catch let refusal as AmpliconInputRefusal {
@@ -91,6 +97,7 @@ public struct AmpliconDownsamplingService: Sendable {
         var context = AmpliconRunContext(request: request, route: binning.name, platform: platform, unit: unit,
                                          startedAt: clock.startedAt)
         context.platformDetection = detection
+        context.qualityFloorUnit = table.qualityUnit
         // One score on every base (SRA Lite), or a bundle whose scores LGE wrote, measures nothing, so the floor is
         // skipped for Illumina and ONT alike, and the record and one info line say so.
         context.qualityScoresArePlaceholders = scan.qualityScoresAreConstant

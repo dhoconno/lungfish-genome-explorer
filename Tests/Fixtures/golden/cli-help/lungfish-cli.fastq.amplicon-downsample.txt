@@ -77,8 +77,9 @@ OPTIONS:
                           Advanced. Identity at which discovery centroids
                           merge, 0 is off
   --min-mean-quality <min-mean-quality>
-                          Advanced. The quality floor, 20 for Illumina and 10
-                          for ONT by default
+                          Advanced. The quality floor, 20 for Illumina (mean
+                          Phred) and 10 for ONT (mean error as Phred, as
+                          Dorado) by default
   --min-length-fraction <min-length-fraction>
                           Advanced. Drop units shorter than this share of the
                           group mean

@@ -102,9 +102,12 @@ public enum AmpliconDownsamplingDefaults {
     public static let joinSpacer = 10
     /// Clustering copies shorter than this go to `unassigned` (FINAL).
     public static let minUnitLength = 32
-    /// Quality floor of Illumina units (FINAL, P-BIO K6).
+    /// Quality floor of Illumina units (FINAL, P-BIO K6), against the arithmetic mean of the unit's Phred scores
+    /// (``AmpliconQualityFloorUnit/meanPhred``).
     public static let minMeanQualityIllumina = 20.0
-    /// Quality floor of ONT reads (not validated, R-BIO-2).
+    /// Quality floor of ONT reads (R-BIO-3 Q4), against the Phred of the read's mean error probability over every base
+    /// (``AmpliconQualityFloorUnit/meanErrorPhred``), the mean qscore Dorado and MinKNOW call Q10. The arithmetic mean
+    /// drops almost no ONT read at 10.
     public static let minMeanQualityONT = 10.0
     /// Records at the start of the input whose quality lines are read for one score on every base, the placeholder
     /// that SRA Lite writes. Such reads skip the quality floor.
@@ -137,8 +140,9 @@ public enum AmpliconDownsamplingDefaults {
     /// De novo bins of ONT reads of unknown basecaller accuracy, every ONT run today (not validated, R-BIO-2): set3
     /// purity 0.74 to 0.80, with chimeric centroids taking two amplicons into one cap.
     public static let deNovoONT = AmpliconDeNovoValidation.notValidated
-    /// De novo bins of ONT reads basecalled with super accuracy (not validated, R-BIO-2). No run reaches this mode
-    /// until an accuracy estimate picks it (A5).
+    /// De novo bins of ONT reads basecalled with super accuracy (not validated, R-BIO-2 and R-BIO-3). No real SUP run
+    /// passed R-BIO-1 lines A to C (SCR reports/R-BIO-3-ont-modes.md Q1), so ONT stays on the primer BED route. No
+    /// accuracy estimate, mode switch or band picks this mode in this Preview (R-BIO-3 Q2).
     public static let deNovoONTSuperAccuracy = AmpliconDeNovoValidation.notValidated
 
     /// Whether de novo bins are validated for an accuracy mode.
@@ -180,6 +184,52 @@ public enum AmpliconDownsamplingDefaults {
 public enum AmpliconPlatform: String, Sendable, Codable, CaseIterable {
     case illumina
     case ont
+}
+
+/// How the quality floor takes a unit's mean quality (R-BIO-3 Q4). The record names it as `qualityFloorUnit`.
+public enum AmpliconQualityFloorUnit: String, Sendable, Codable, CaseIterable {
+    /// The arithmetic mean of the Phred scores over every base of the unit (Illumina, P-BIO K6).
+    case meanPhred = "mean-phred"
+    /// -10 log10 of the mean error probability 10^(-Q/10) over every base, Dorado's mean qscore (ONT). A read of half
+    /// Q40 and half Q2 is 5.0 here and 21 as ``meanPhred``.
+    case meanErrorPhred = "mean-error-phred"
+
+    /// The unit of a platform.
+    public static func of(_ platform: AmpliconPlatform) -> AmpliconQualityFloorUnit {
+        platform == .ont ? .meanErrorPhred : .meanPhred
+    }
+
+    /// The error probability of each Phred score from 0 to 93, the 94 FASTQ symbols `!` to `~`.
+    static let errorProbabilities: [Double] = (0...93).map { pow(10, -Double($0) / 10) }
+
+    /// What one Phred+33 score adds to a unit's sum: its Phred, or its error probability with the score held to 0...93.
+    @inline(__always)
+    func term(ofScore byte: UInt8) -> Double {
+        switch self {
+        case .meanPhred: return Double(Int(byte) - 33)
+        case .meanErrorPhred: return Self.errorProbabilities[Int(min(max(byte, 33), 126)) - 33]
+        }
+    }
+
+    /// The mean quality of a unit from the sum of its terms over `bases` bases, 0 for no base.
+    func mean(ofSum sum: Double, bases: Int) -> Double {
+        guard bases > 0 else { return 0 }
+        switch self {
+        case .meanPhred: return sum / Double(bases)
+        case .meanErrorPhred: return -10 * log10(sum / Double(bases))
+        }
+    }
+
+    /// The mean quality of Phred+33 scores, 0 for none.
+    public func meanQuality<Scores: Swift.Sequence>(ofScores scores: Scores) -> Double where Scores.Element == UInt8 {
+        var sum = 0.0
+        var bases = 0
+        for byte in scores {
+            sum += term(ofScore: byte)
+            bases += 1
+        }
+        return mean(ofSum: sum, bases: bases)
+    }
 }
 
 /// Whether de novo amplicon bins are validated for an accuracy mode (R-BIO-2 item 1).

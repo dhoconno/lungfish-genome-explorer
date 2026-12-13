@@ -83,3 +83,62 @@ final class AmpliconQualityFloorUnitServiceTests: XCTestCase {
         XCTAssertEqual(setting("qualityFloorUnit", illumina.record) as? String, "mean-phred")
     }
 }
+
+/// The two units on their own and through the unit pass (R-BIO-3 Q4 item 1).
+final class AmpliconQualityFloorUnitTests: XCTestCase {
+    private func scores(_ phreds: [Int]) -> [UInt8] { phreds.map { UInt8(33 + $0) } }
+
+    func testHalfQ40AndHalfQ2Is21AsMeanPhredAnd5AsMeanErrorPhred() {
+        let mixed = scores(Array(repeating: 40, count: 50) + Array(repeating: 2, count: 50))
+        XCTAssertEqual(AmpliconQualityFloorUnit.meanPhred.meanQuality(ofScores: mixed), 21, accuracy: 1e-12)
+        // -10 log10((10^-4 + 10^-0.2) / 2) = 5.0096
+        XCTAssertEqual(AmpliconQualityFloorUnit.meanErrorPhred.meanQuality(ofScores: mixed), 5.0096, accuracy: 1e-4)
+        XCTAssertEqual(AmpliconQualityFloorUnit.of(.ont), .meanErrorPhred)
+        XCTAssertEqual(AmpliconQualityFloorUnit.of(.illumina), .meanPhred)
+    }
+
+    /// One score on every base is that score in both units, so a read at Q10 throughout stays at the ONT floor of 10.
+    func testOneScoreOnEveryBaseIsThatScoreInBothUnits() {
+        for phred in [0, 10, 20, 41, 93] {
+            let read = scores(Array(repeating: phred, count: 777))
+            XCTAssertEqual(Float(AmpliconQualityFloorUnit.meanErrorPhred.meanQuality(ofScores: read)), Float(phred), "Q\(phred)")
+            XCTAssertEqual(AmpliconQualityFloorUnit.meanPhred.meanQuality(ofScores: read), Double(phred), "Q\(phred)")
+        }
+        XCTAssertEqual(AmpliconQualityFloorUnit.errorProbabilities.count, 94, "Q0 to Q93, the symbols ! to ~")
+        XCTAssertEqual(AmpliconQualityFloorUnit.meanErrorPhred.meanQuality(ofScores: [UInt8]()), 0, "no base is 0")
+    }
+
+    /// A byte outside `!` to `~` is held to Q0 or Q93 in Dorado's unit rather than read past the table.
+    func testScoresOutsideThePrintableRangeAreHeldToQ0AndQ93() {
+        let below: [UInt8] = [32, 32]
+        let above: [UInt8] = [127, 200]
+        XCTAssertEqual(AmpliconQualityFloorUnit.meanErrorPhred.meanQuality(ofScores: below), 0, accuracy: 1e-12)
+        XCTAssertEqual(AmpliconQualityFloorUnit.meanErrorPhred.meanQuality(ofScores: above), 93, accuracy: 1e-9)
+    }
+
+    /// The unit pass takes each unit in the unit it is given and says which, and a pair's mean runs over both mates.
+    func testTheUnitPassTakesTheGivenUnitOverEveryBaseOfAUnit() throws {
+        let folder = try TestTempDirectory.make(prefix: "amplicon-floor-scan")
+        defer { TestTempDirectory.cleanup(folder) }
+        func write(_ name: String, _ records: [(String, [Int])]) throws -> URL {
+            let url = folder.appendingPathComponent(name)
+            let text = records.map { header, phreds in
+                "@\(header)\n\(String(repeating: "A", count: phreds.count))\n+\n\(String(decoding: scores(phreds), as: UTF8.self))\n"
+            }.joined()
+            try text.write(to: url, atomically: true, encoding: .utf8)
+            return url
+        }
+        let single = try write("single.fastq", [("q1x", Array(repeating: 40, count: 50) + Array(repeating: 2, count: 50))])
+        let ont = try AmpliconUnitReader(reads: .single(single)).scan(copiesTo: nil, qualityUnit: .meanErrorPhred).table
+        XCTAssertEqual(ont.qualityUnit, .meanErrorPhred)
+        XCTAssertEqual(Double(try XCTUnwrap(ont.meanQualities.first)), 5.0096, accuracy: 1e-4)
+        let arithmetic = try AmpliconUnitReader(reads: .single(single)).scan(copiesTo: nil).table
+        XCTAssertEqual(arithmetic.qualityUnit, .meanPhred, "the unit pass defaults to the arithmetic mean")
+        XCTAssertEqual(arithmetic.meanQualities, [21])
+
+        let r1 = try write("R1.fastq", [("p1/1", Array(repeating: 30, count: 60))])
+        let r2 = try write("R2.fastq", [("p1/2", Array(repeating: 10, count: 60))])
+        let pair = try AmpliconUnitReader(reads: .paired(r1: r1, r2: r2)).scan(copiesTo: nil).table
+        XCTAssertEqual(pair.meanQualities, [20], "an Illumina pair's mean runs over the bases of both mates")
+    }
+}

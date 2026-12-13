@@ -94,21 +94,24 @@ public enum AmpliconReadLayout: String, Sendable, Codable {
 }
 
 /// The unit pass result (20 bytes a unit, R2-SWIFT C6): the ID hash, the bases of the unit's records, and the mean
-/// quality over every base of them. Unit `i` is the `i`th unit in input order.
+/// quality over every base of them in ``qualityUnit``. Unit `i` is the `i`th unit in input order.
 public struct AmpliconUnitTable: Sendable, Equatable {
     public let layout: AmpliconReadLayout
     public let idHashes: [UInt64]
     public let lengths: [UInt32]
     public let meanQualities: [Float]
+    /// How ``meanQualities`` were taken (R-BIO-3 Q4).
+    public let qualityUnit: AmpliconQualityFloorUnit
     public let inputIsGzip: Bool
 
     public init(layout: AmpliconReadLayout, idHashes: [UInt64], lengths: [UInt32], meanQualities: [Float],
-                inputIsGzip: Bool) {
+                qualityUnit: AmpliconQualityFloorUnit = .meanPhred, inputIsGzip: Bool) {
         precondition(idHashes.count == lengths.count && lengths.count == meanQualities.count)
         self.layout = layout
         self.idHashes = idHashes
         self.lengths = lengths
         self.meanQualities = meanQualities
+        self.qualityUnit = qualityUnit
         self.inputIsGzip = inputIsGzip
     }
 

@@ -141,16 +141,30 @@ public struct AmpliconUnitReader: Sendable {
         var firstScore: UInt8?
         var scoresVary = false
 
+        /// How each unit's mean quality is taken (R-BIO-3 Q4).
+        let qualityUnit: AmpliconQualityFloorUnit
+
+        init(qualityUnit: AmpliconQualityFloorUnit) {
+            self.qualityUnit = qualityUnit
+        }
+
         /// True when a score was read and none of the sampled records holds a second one.
         var scoresAreConstant: Bool { firstScore != nil && !scoresVary }
 
         func add(id: String, records: [AmpliconFASTQRecord]) {
             hashes.append(AmpliconUnitKey.idHash(of: id))
             var bases = 0
-            var phred = 0
+            var sum = 0.0
             for record in records {
                 bases += record.sequence.count
-                for byte in record.quality { phred += Int(byte) - 33 }
+                switch qualityUnit {
+                case .meanPhred:
+                    var phred = 0
+                    for byte in record.quality { phred += Int(byte) - 33 }
+                    sum += Double(phred)
+                case .meanErrorPhred:
+                    for byte in record.quality { sum += qualityUnit.term(ofScore: byte) }
+                }
                 if !scoresVary, sampledRecords < AmpliconDownsamplingDefaults.constantQualitySampleRecords {
                     sampledRecords += 1
                     if firstScore == nil { firstScore = record.quality.first }
@@ -158,14 +172,15 @@ public struct AmpliconUnitReader: Sendable {
                 }
             }
             lengths.append(UInt32(clamping: bases))
-            qualities.append(bases == 0 ? 0 : Float(Double(phred) / Double(bases)))
+            qualities.append(Float(qualityUnit.mean(ofSum: sum, bases: bases)))
             if headers.count < 4 { headers.append(contentsOf: records.map(\.headerString)) }
         }
     }
 
-    /// Reads the input, writing the relabelled copies into `scratch` when it is given.
-    public func scan(copiesTo scratch: URL?) throws -> AmpliconUnitScan {
-        let unit = Accumulator()
+    /// Reads the input, writing the relabelled copies into `scratch` when it is given. Each unit's mean quality is
+    /// taken in `qualityUnit`, the floor's unit of the run's platform (R-BIO-3 Q4).
+    public func scan(copiesTo scratch: URL?, qualityUnit: AmpliconQualityFloorUnit = .meanPhred) throws -> AmpliconUnitScan {
+        let unit = Accumulator(qualityUnit: qualityUnit)
         var copies: [URL] = []
         let layout: AmpliconReadLayout
         switch reads {
@@ -293,7 +308,7 @@ public struct AmpliconUnitReader: Sendable {
         try refuseRepeatedIDs(unit.hashes, layout: layout)
         let table = AmpliconUnitTable(
             layout: layout, idHashes: unit.hashes, lengths: unit.lengths, meanQualities: unit.qualities,
-            inputIsGzip: Self.isGzip(reads.files[0])
+            qualityUnit: qualityUnit, inputIsGzip: Self.isGzip(reads.files[0])
         )
         return AmpliconUnitScan(table: table, relabelledReads: copies, firstHeaders: unit.headers,
                                 qualityScoresAreConstant: unit.scoresAreConstant)

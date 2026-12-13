@@ -93,7 +93,7 @@ struct FastqAmpliconDownsampleSubcommand: AsyncParsableCommand {
     @Option(name: .customLong("centroid-merge-identity"), help: "Advanced. Identity at which discovery centroids merge, 0 is off")
     var centroidMergeIdentity: Double?
 
-    @Option(name: .customLong("min-mean-quality"), help: "Advanced. The quality floor, 20 for Illumina and 10 for ONT by default")
+    @Option(name: .customLong("min-mean-quality"), help: "Advanced. The quality floor, 20 for Illumina (mean Phred) and 10 for ONT (mean error as Phred, as Dorado) by default")
     var minMeanQuality: Double?
 
     @Option(name: .customLong("min-length-fraction"), help: "Advanced. Drop units shorter than this share of the group mean")
