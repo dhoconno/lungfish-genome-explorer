@@ -80,7 +80,10 @@ enum AmpliconDownsampleRecord {
         }
         values["stageSeconds"] = .dictionary(Dictionary(context.stageSeconds.map { ($0.0, ParameterValue.number($0.1)) },
                                                         uniquingKeysWith: { first, _ in first }))
-        values["toolVersions"] = .dictionary(["vsearch": .string(context.vsearchVersion ?? "unknown")])
+        values["toolVersions"] = .dictionary(Dictionary(
+            context.toolSteps.map { ($0.toolName, ParameterValue.string(version(of: $0, context: context))) },
+            uniquingKeysWith: { first, _ in first }
+        ))
         values["notes"] = .dictionary(context.notes.mapValues(ParameterValue.string))
         for (key, value) in context.request.extraSettings { values[key] = .string(value) }
         return values
@@ -101,6 +104,11 @@ enum AmpliconDownsampleRecord {
         ]
     }
 
+    /// The version of one step: its own, else the runner's vsearch version for a vsearch step.
+    private static func version(of step: AmpliconToolStep, context: AmpliconRunContext) -> String {
+        step.toolVersion ?? (step.toolName == NativeTool.vsearch.executableName ? context.vsearchVersion : nil) ?? "unknown"
+    }
+
     /// Writes the record into `child` and returns its URL. A failed run passes its words in `failure`.
     @discardableResult
     static func write(context: AmpliconRunContext, members: [URL], child: URL, exitStatus: Int, failure: String?) throws -> URL {
@@ -110,14 +118,14 @@ enum AmpliconDownsampleRecord {
         var builder = ProvenanceRunBuilder(
             workflowName: "lungfish fastq amplicon-downsample",
             workflowVersion: WorkflowRun.currentAppVersion,
-            toolName: NativeTool.vsearch.executableName,
-            toolVersion: context.vsearchVersion ?? "unknown"
+            toolName: context.toolSteps.first?.toolName ?? NativeTool.vsearch.executableName,
+            toolVersion: context.toolSteps.first.map { version(of: $0, context: context) } ?? context.vsearchVersion ?? "unknown"
         )
         .argv(argv)
         .durableReplayArgv(argv)
         .reproducibleCommand(command)
         .options(explicit: settings, defaults: defaults(), resolved: settings)
-        .runtime(ProvenanceRuntimeIdentity(executablePath: argv[0], condaEnvironment: "vsearch"))
+        .runtime(ProvenanceRuntimeIdentity(executablePath: argv[0], condaEnvironment: context.toolSteps.first?.toolName ?? "vsearch"))
         for file in context.request.input.reads.files {
             builder = try builder.input(file, format: .fastq, role: .input)
         }
@@ -131,8 +139,8 @@ enum AmpliconDownsampleRecord {
         }
         for step in context.toolSteps {
             builder = builder.step(ProvenanceStep(
-                toolName: step.tool.executableName,
-                toolVersion: context.vsearchVersion ?? "unknown",
+                toolName: step.toolName,
+                toolVersion: version(of: step, context: context),
                 argv: step.argv,
                 durableReplayArgv: step.argv,
                 reproducibleCommand: step.argv.map(shellQuoted).joined(separator: " "),

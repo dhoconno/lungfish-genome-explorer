@@ -31,12 +31,26 @@ public struct NativeAmpliconToolRunner: AmpliconToolRunning {
 
 /// One tool run, as the record lists it.
 public struct AmpliconToolStep: Sendable, Equatable {
-    public let tool: NativeTool
+    /// The executable name: `vsearch`, or a tool outside ``NativeTool`` that a stage ran itself, such as `minimap2`.
+    public let toolName: String
+    /// The version the step ran with. Nil for a ``NativeTool`` step, which the record resolves from the runner.
+    public let toolVersion: String?
     public let argv: [String]
     public let exitStatus: Int32
     public let stderr: String
     public let startedAt: Date
     public let completedAt: Date
+
+    public init(toolName: String, toolVersion: String? = nil, argv: [String], exitStatus: Int32, stderr: String,
+                startedAt: Date, completedAt: Date) {
+        self.toolName = toolName
+        self.toolVersion = toolVersion
+        self.argv = argv
+        self.exitStatus = exitStatus
+        self.stderr = stderr
+        self.startedAt = startedAt
+        self.completedAt = completedAt
+    }
 }
 
 /// What every stage sees: the scratch folder, the thread count and the runner.
@@ -63,12 +77,12 @@ public struct AmpliconStageContext: Sendable {
         } catch is CancellationError {
             throw CancellationError()
         } catch {
-            state.toolSteps.append(AmpliconToolStep(tool: tool, argv: [tool.executableName] + arguments, exitStatus: -1,
+            state.toolSteps.append(AmpliconToolStep(toolName: tool.executableName, argv: [tool.executableName] + arguments, exitStatus: -1,
                                                     stderr: error.localizedDescription, startedAt: started, completedAt: Date()))
             throw AmpliconDownsampleError.failed("\(tool.executableName) could not run: \(error.localizedDescription)")
         }
         let argv = result.arguments.isEmpty ? [tool.executableName] + arguments : result.arguments
-        state.toolSteps.append(AmpliconToolStep(tool: tool, argv: argv, exitStatus: result.exitCode, stderr: result.stderr,
+        state.toolSteps.append(AmpliconToolStep(toolName: tool.executableName, argv: argv, exitStatus: result.exitCode, stderr: result.stderr,
                                                 startedAt: started, completedAt: Date()))
         try Task.checkCancellation()
         guard result.isSuccess else {

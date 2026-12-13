@@ -343,6 +343,7 @@ final class ScientificProvenancePolicyLeafTests: XCTestCase {
         "fastq ont-genotype": "cli.fastq",
         "fastq ont-pacbio-barcode-demux": "cli.fastq",
         "fastq orient": "cli.fastq",
+        "fastq amplicon-downsample": "cli.fastq",
         "fastq pbaa-cluster": "cli.fastq.pbaa-cluster",
         "fastq platform": "cli.fastq",
         "fastq primer-remove": "cli.fastq",

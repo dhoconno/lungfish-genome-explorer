@@ -79,6 +79,7 @@ struct FastqCommand: AsyncParsableCommand {
             FastqDeaconRiboSubcommand.self,
             FastqReverseComplementSubcommand.self,
             FastqTranslateSubcommand.self,
+            FastqAmpliconDownsampleSubcommand.self,
         ]
     )
 }

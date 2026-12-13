@@ -188,6 +188,19 @@ extension FASTQConsumerRegistry {
             ],
             mixedRationale: "Takes two R1/R2 files only."
         )
-        return positional + byName + fastp + byNameSplit + single + [ribodetector, merge, deinterleave, interleave, demultiplex]
+        // L1's unit reader pairs mates by name (FASTQReadLayoutClassifier.areMates) and counts a pair as one unit.
+        let ampliconDownsample = FASTQConsumerDeclaration(
+            consumerID: "fastq.amplicon-downsample",
+            displayName: "fastq amplicon-downsample",
+            handling: [
+                .singleEnd: .asSingle,
+                .strictlyInterleaved: .asPairs,
+                .mixedMergedAndPairs: .asSingle,
+                .pairedFiles: .asPairs,
+            ],
+            mixedRationale: "AmpliconUnitReader refuses a mixed file before any tool runs (exit 65, naming the first read without its mate), because a read-ID subset of merged reads and pairs would count units two ways."
+        )
+        return positional + byName + fastp + byNameSplit + single
+            + [ribodetector, merge, deinterleave, interleave, demultiplex, ampliconDownsample]
     }
 }

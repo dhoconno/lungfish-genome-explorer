@@ -224,6 +224,24 @@ final class AmpliconDownsamplingServiceTests: XCTestCase {
         XCTAssertEqual(result.warning, "No amplicon groups formed. Check that these reads are amplicons, or choose a primer scheme.")
     }
 
+    /// SF1 of reviews/L1.md: a step outside ``NativeTool`` carries its own name and version into the record.
+    func testTheRecordNamesAStepOutsideNativeToolWithItsOwnVersion() async throws {
+        struct AlignerStep: AmpliconBinningStage {
+            let name = "aligner"
+            var isEnabled: Bool { true }
+            func run(_ state: inout AmpliconBinningState, context: AmpliconStageContext) async throws {
+                state.toolSteps.append(AmpliconToolStep(toolName: "minimap2", toolVersion: "2.28-test",
+                                                        argv: ["minimap2", "-ax", "sr"], exitStatus: 0, stderr: "",
+                                                        startedAt: Date(), completedAt: Date()))
+            }
+        }
+        let result = try await run(.single(AmpliconFixtures.url("set3_ont/reads.fastq")), parent: nil, cap: 50,
+                                   binner: AlignerStep())
+        let record = try String(contentsOf: try XCTUnwrap(result.recordURL), encoding: .utf8)
+        XCTAssertTrue(record.contains("2.28-test"), "the step's own version is recorded")
+        XCTAssertTrue(record.contains("minimap2"))
+    }
+
     func testCompletionWordsUseTheSingularAndDropAnEmptySecondSentence() {
         XCTAssertEqual(AmpliconDownsampleMessages.completion(kept: 1, total: 1, amplicons: 1, underCap: 0, cap: 1000, unit: .read),
                        "Kept 1 of 1 read in 1 amplicon.")

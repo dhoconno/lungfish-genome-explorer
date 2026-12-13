@@ -120,6 +120,9 @@ package enum CLIEventContractTable {
         "fastq export sample-barcodes": .events(flag: formatJSON, channel: .standardOutput),
         "fastq import-ont": .events(flag: formatJSON, channel: .standardOutput),
         "fastq ingest": .events(flag: formatJSON, channel: .standardOutput),
+        // Events since the per-amplicon downsampling lane L2: start, progress per stage, log, output per member,
+        // complete or failed.
+        "fastq amplicon-downsample": .events(flag: formatJSON, channel: .standardOutput),
         // Events since 2.11 A48 M3, which builds through ReferenceBundleImportService. It printed text only before.
         "import fasta": .events(flag: formatJSON, channel: .standardOutput),
         // Events since 2.11 A63 M1, for an output that is an existing .lungfishref bundle, the attach the Import
