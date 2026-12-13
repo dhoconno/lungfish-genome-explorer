@@ -226,8 +226,7 @@ struct FastqAmpliconDownsampleSubcommand: AsyncParsableCommand {
             )
             binning = .stages(name: "primer-bed", [stage])
             extraInputs = [bedURL, referenceURL]
-            extraSettings = ["primerBED.compareDeNovo": String(compareDeNovo),
-                             "primerBED.tolerance": String(AmpliconDownsamplingDefaults.primerEndTolerance)]
+            extraSettings = ["primerBED.compareDeNovo": String(compareDeNovo)]
         }
         events.emitStart("Downsampling per amplicon")
         let resolved = try await FASTQSubcommandInput.resolve(input, operationName: "amplicon-downsample", contextURL: outputURL)

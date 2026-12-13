@@ -83,7 +83,7 @@ enum AmpliconDownsampleRecord {
             "mergeAllowStagger": .boolean(AmpliconDownsamplingDefaults.mergeAllowStagger),
             "unassignedPolicy": .string(options.unassigned.rawValue),
             "unassignedWholeShare": .number(AmpliconDownsamplingDefaults.unassignedWholeShare),
-            "primerEndTolerance": .integer(AmpliconDownsamplingDefaults.primerEndTolerance),
+            "primerEndTolerance": .integer(AmpliconDownsamplingDefaults.primerEndTolerance(for: context.platform)),
         ]
         if let detection = context.platformDetection {
             values["platformDetected"] = .string(detection.detectedName)

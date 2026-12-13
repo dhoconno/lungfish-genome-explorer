@@ -70,6 +70,24 @@ enum AmpliconONTBEDFixture {
                            file: file, line: line)
         }
     }
+
+    /// Every value the record gives for `key`, anywhere in it, as text.
+    static func recorded(_ key: String, in node: Any) -> [String] {
+        if let dictionary = node as? [String: Any] {
+            return dictionary.flatMap { entry -> [String] in
+                if entry.key == key, let parameter = entry.value as? [String: Any], let value = parameter["value"] { return ["\(value)"] }
+                return recorded(key, in: entry.value)
+            }
+        }
+        if let array = node as? [Any] { return array.flatMap { recorded(key, in: $0) } }
+        return []
+    }
+
+    /// The tolerances a record names, as a set: one value when the record agrees with itself.
+    static func tolerances(in record: URL) throws -> Set<String> {
+        let json = try JSONSerialization.jsonObject(with: Data(contentsOf: record))
+        return Set(recorded("primerEndTolerance", in: json) + recorded("primerBED.tolerance", in: json))
+    }
 }
 
 /// F3 (SCR briefs/F3-ont-bed.md) through recorded minimap2 lines: ONT reads with adapters and barcodes, reads whose
@@ -131,6 +149,15 @@ final class FastqAmpliconDownsamplePrimerBEDONTTests: XCTestCase {
         XCTAssertEqual(Set(groups.values), ["SARS-CoV-2_1"], "every read starts at 7 and ends at 449")
         XCTAssertEqual(report.classCounts[.full], units)
     }
+
+    /// F3 review fold 1: the record names the end tolerance the run used and no other, so an ONT run says 25 and not the
+    /// Illumina 10.
+    func testTheRecordNamesTheEndToleranceTheRunUsed() async throws {
+        let sam = try String(contentsOfFile: AmpliconONTBEDFixture.path("aligned.sam"), encoding: .utf8)
+        _ = try await run(platform: .ont, samText: sam, name: "record")
+        XCTAssertEqual(try AmpliconONTBEDFixture.tolerances(in: folder.appendingPathComponent("record-child.lungfishfastq/.lungfish-provenance.json")),
+                       ["25"], "an ONT run used 25, and the record says nothing else")
+    }
 }
 
 /// The same fixture through the managed minimap2 (2.31) and the leaf, `--platform ont`, the app's ARTIC V4.1 BED and
@@ -159,5 +186,7 @@ final class FastqAmpliconDownsamplePrimerBEDONTConformanceTests: XCTestCase {
         XCTAssertEqual(outcome.last["event"] as? String, "complete")
         AmpliconONTBEDFixture.check(try AmpliconONTBEDFixture.groups(assignments), try AmpliconONTBEDFixture.truth(),
                                     file: #filePath, line: #line)
+        XCTAssertEqual(try AmpliconONTBEDFixture.tolerances(in: child.appendingPathComponent(".lungfish-provenance.json")), ["25"],
+                       "the leaf's record names the ONT end tolerance only, not the Illumina 10")
     }
 }
