@@ -3,6 +3,37 @@ import XCTest
 @testable import LungfishCore
 
 final class SRAArchiveTests: XCTestCase {
+    func testHistorySkipsNewerVersionAndMisnamedSnapshotAndReportsThem() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let client = MockHTTPClient()
+        await client.setDefault(response: .error(statusCode: 404))
+        let capture = try await SRAArchiveLoader(client: client, interval: .zero, environment: [:]).capture(run: "SRR123")
+        _ = try capture.save(in: root)
+        let folder = root.appendingPathComponent("Archive/snapshots")
+        try Data(#"{"version":2}"#.utf8).write(to: folder.appendingPathComponent("future.json"))
+        try Data("bad".utf8).write(to: folder.appendingPathComponent("broken.json"))
+        try JSONEncoder().encode(capture.manifest).write(to: folder.appendingPathComponent("copy.json"))
+        let result = try SRAArchive.catalog(in: root)
+        XCTAssertEqual(result.entries.map(\.id), [capture.manifest.id])
+        XCTAssertEqual(result.unavailable.count, 3)
+        XCTAssertTrue(result.unavailable.contains { $0.contains("future.json") && $0.contains("newer format") })
+        XCTAssertEqual(try SRAArchive.history(in: root).count, 1)
+    }
+
+    func testDuplicatedReviewFileIsReportedAndOthersStillLoad() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let review = SRAArchiveReview(run: "SRR1", experiment: nil, snapshot: UUID(), author: "R", note: "A", correction: "")
+        try review.save(in: root)
+        let folder = root.appendingPathComponent("Archive/reviews")
+        try JSONEncoder().encode(review).write(to: folder.appendingPathComponent("copy.json"))
+        let result = try SRAArchiveReview.catalog(in: root, run: "SRR1", experiment: nil)
+        XCTAssertEqual(result.entries.map(\.id), [review.id])
+        XCTAssertEqual(result.unavailable.count, 1)
+        XCTAssertTrue(result.unavailable[0].contains("copy.json"))
+    }
+
     func testDesignBelongsToMatchingExperimentAndOriginalBytesSurviveMove() async throws {
         let client = MockHTTPClient()
         let design = String(repeating: "clearly synthetic sentinel Ω ", count: 500)

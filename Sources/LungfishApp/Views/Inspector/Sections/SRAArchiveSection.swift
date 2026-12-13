@@ -10,6 +10,8 @@ struct SRAArchiveSection: View {
     let route: OperationRouteContext
     var reviewOnly = false
 
+    @State private var snapshotIssues: [String] = []
+    @State private var reviewIssues: [String] = []
     @State private var history: [SRAArchive] = []
     @State private var selected: UUID?
     @State private var earlier: SRAArchive?
@@ -48,6 +50,11 @@ struct SRAArchiveSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if !snapshotIssues.isEmpty || !reviewIssues.isEmpty {
+                DisclosureGroup("Some archive files could not be read") {
+                    Text((snapshotIssues + reviewIssues).joined(separator: "\n")).textSelection(.enabled)
+                }.foregroundStyle(.orange)
+            }
             if let run = snapshot?.run ?? legacyRun {
                 Divider()
                 Text("Archive metadata").font(.headline)
@@ -178,10 +185,11 @@ struct SRAArchiveSection: View {
 
     private func reload() async {
         do {
-            let saved = try await Task.detached { [bundle] in try SRAArchive.history(in: bundle) }.value
+            let saved = try await Task.detached { [bundle] in try SRAArchive.catalog(in: bundle) }.value
             try Task.checkCancellation()
-            history = saved
-            selected = saved.first?.id
+            history = saved.entries
+            snapshotIssues = saved.unavailable
+            selected = saved.entries.first?.id
         } catch is CancellationError {} catch { errorMessage = error.localizedDescription }
     }
 
@@ -193,6 +201,7 @@ struct SRAArchiveSection: View {
         earlier = nil
         rows = []
         reviews = []
+        reviewIssues = []
         guard let snapshot else { return }
         note = drafts[snapshot.id]?.note ?? ""
         correction = drafts[snapshot.id]?.correction ?? ""
@@ -205,14 +214,15 @@ struct SRAArchiveSection: View {
                 }
                 let hasText = rows.contains { row in row.designs.contains { !$0.isEmpty } }
                 let previous = hasText ? nil : try snapshot.earlierDescriptions(in: history, bundle: bundle)
-                return (rows, try SRAArchiveReview.load(in: bundle, run: snapshot.run, experiment: experiment), previous)
+                return (rows, try SRAArchiveReview.catalog(in: bundle, run: snapshot.run, experiment: experiment), previous)
             }.value
             try Task.checkCancellation()
             guard selected == snapshot.id else { return }
             loaded = snapshot.id
             earlier = result.2
             rows = result.0
-            reviews = result.1
+            reviews = result.1.entries
+            reviewIssues = result.1.unavailable
         } catch is CancellationError {} catch { errorMessage = error.localizedDescription }
     }
 

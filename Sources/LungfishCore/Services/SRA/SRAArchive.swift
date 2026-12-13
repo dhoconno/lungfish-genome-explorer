@@ -108,29 +108,61 @@ package struct SRAArchive: Codable, Sendable {
         return try Self.checked(path + "/manifest.json", in: bundle)
     }
 
-    package static func history(in bundle: URL) throws -> [Self] {
-        let folder = try checked("Archive/snapshots", in: bundle)
-        guard FileManager.default.fileExists(atPath: folder.path) else { return [] }
-        let names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
-        return try names.compactMap { name -> Self? in
-            guard !name.hasPrefix(".") else { return nil }
-            let path: String
-            if name.hasSuffix(".json") {
-                path = name
-            } else if UUID(uuidString: name) != nil {
-                path = name + "/manifest.json"
-            } else {
-                return nil
+    package struct Catalog<Entry: Sendable>: Sendable {
+        package var entries: [Entry] = []
+        package var unavailable: [String] = []
+    }
+
+    private struct Version: Decodable { let version: Int? }
+
+    /// Isolate failures to the particular saved file. Hidden transaction
+    /// directories never participate, including while a refresh is publishing.
+    static func readEntries<Entry: Sendable>(
+        _ type: Entry.Type, directory: String, in bundle: URL, snapshots: Bool,
+        accept: (Entry, String) throws -> Bool
+    ) throws -> Catalog<Entry> where Entry: Decodable {
+        var result = Catalog<Entry>()
+        let folder = try checked(directory, in: bundle)
+        guard FileManager.default.fileExists(atPath: folder.path) else { return result }
+        let decoder = JSONDecoder()
+        for name in try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted() {
+            try Task.checkCancellation()
+            guard !name.hasPrefix(".") else { continue }
+            let nested = snapshots && UUID(uuidString: name) != nil
+            guard nested || name.hasSuffix(".json") else { continue }
+            do {
+                let url = try checked(directory + "/" + name + (nested ? "/manifest.json" : ""), in: bundle)
+                let bytes = try Data(contentsOf: url)
+                if let version = try decoder.decode(Version.self, from: bytes).version, version > 1 {
+                    result.unavailable.append("\(name) — newer format (version \(version))")
+                    continue
+                }
+                let item = try decoder.decode(type, from: bytes)
+                if try accept(item, name) { result.entries.append(item) }
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                result.unavailable.append("\(name) — \(error.localizedDescription)")
             }
-            let url = try checked("Archive/snapshots/\(path)", in: bundle)
-            let snapshot = try JSONDecoder().decode(Self.self, from: Data(contentsOf: url))
-            guard snapshot.version == 1, name == snapshot.id.uuidString + ".json" || name == snapshot.id.uuidString else {
+        }
+        return result
+    }
+
+    package static func catalog(in bundle: URL) throws -> Catalog<Self> {
+        var result = try readEntries(Self.self, directory: "Archive/snapshots", in: bundle, snapshots: true) { item, name in
+            guard item.version == 1, name == item.id.uuidString + ".json" || name == item.id.uuidString else {
                 throw CocoaError(.fileReadCorruptFile)
             }
-            return snapshot
-        }.sorted {
+            return true
+        }
+        result.entries.sort {
             $0.retrieved == $1.retrieved ? $0.id.uuidString < $1.id.uuidString : $0.retrieved > $1.retrieved
         }
+        return result
+    }
+
+    package static func history(in bundle: URL) throws -> [Self] {
+        try catalog(in: bundle).entries
     }
 
     package static func checked(_ path: String, in bundle: URL) throws -> URL {

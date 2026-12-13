@@ -33,18 +33,18 @@ package struct SRAArchiveReview: Codable, Sendable, Identifiable {
         _ = try PortableRename.exclusive(file, to: folder.appendingPathComponent(id.uuidString + ".json"))
     }
 
+    package static func catalog(in bundle: URL, run: String, experiment: String?) throws -> SRAArchive.Catalog<Self> {
+        var result = try SRAArchive.readEntries(
+            Self.self, directory: "Archive/reviews", in: bundle, snapshots: false
+        ) { review, name in
+            guard name == review.id.uuidString + ".json" else { throw CocoaError(.fileReadCorruptFile) }
+            return review.run == run && review.experiment == experiment
+        }
+        result.entries.sort { $0.date == $1.date ? $0.id.uuidString < $1.id.uuidString : $0.date > $1.date }
+        return result
+    }
+
     package static func load(in bundle: URL, run: String, experiment: String?) throws -> [Self] {
-        let folder = try SRAArchive.checked("Archive/reviews", in: bundle)
-        guard FileManager.default.fileExists(atPath: folder.path) else { return [] }
-        return try FileManager.default.contentsOfDirectory(atPath: folder.path)
-            .filter { !$0.hasPrefix(".") && $0.hasSuffix(".json") }
-            .map { name in
-                let url = try SRAArchive.checked("Archive/reviews/\(name)", in: bundle)
-                let review = try JSONDecoder().decode(Self.self, from: Data(contentsOf: url))
-                guard name == review.id.uuidString + ".json" else { throw CocoaError(.fileReadCorruptFile) }
-                return review
-            }
-            .filter { $0.run == run && $0.experiment == experiment }
-            .sorted { $0.date == $1.date ? $0.id.uuidString < $1.id.uuidString : $0.date > $1.date }
+        try catalog(in: bundle, run: run, experiment: experiment).entries
     }
 }

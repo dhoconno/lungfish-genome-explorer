@@ -31,53 +31,73 @@ package struct ArchiveSampleTable: Sendable {
             try Task.checkCancellation()
             let info = try bundle.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
             guard info.isSymbolicLink != true, info.isDirectory == true, FASTQBundle.isBundleURL(bundle) else { continue }
-            let history = try SRAArchive.history(in: bundle)
-            guard let latest = history.first else { continue }
-            func appendRows(_ snapshot: SRAArchive, historical: Bool) throws -> Bool {
-                inputs.append(try snapshot.manifestURL(in: bundle))
-                func id(_ kind: SRAArchive.Kind) -> String? {
-                    snapshot.records.first { $0.kind == kind && $0.accession != nil }?.accession
-                }
-                let experiment = snapshot.experimentID
-                let prefix = [bundle.lastPathComponent, snapshot.run, experiment ?? "", id(.sample) ?? "",
-                              id(.study) ?? "", id(.bioProject) ?? "", id(.bioSample) ?? "", snapshot.id.uuidString,
-                              snapshot.partial ? "Partial" : "Complete"]
-                var descriptions = [(source: String, owner: String, text: String)]()
-                var paths = Set<String>()
-                for record in snapshot.records where [.experiment, .sample, .bioSample].contains(record.kind) {
-                    guard let path = record.path else { continue }
-                    if paths.insert(path).inserted { inputs.append(try SRAArchive.checked(path, in: bundle)) }
-                    for text in try record.designs(in: bundle) where !text.isEmpty {
-                        descriptions.append((record.provider.rawValue.uppercased(), record.accession ?? "", text))
-                    }
-                }
-                if descriptions.isEmpty {
-                    rows.append(prefix + ["", "", "", "Unknown", "", "", "", "", ""])
-                } else {
-                    let currentStatus = Set(descriptions.map(\.text)).count > 1 ? "Multiple descriptions" : "Unverified"
-                    let status = historical ? "Historical description" : currentStatus
-                    for item in descriptions {
-                        rows.append(prefix + [item.source, item.owner, item.text, status, "", "", "", "", ""])
-                    }
-                }
-                // A review belongs to the run and experiment. Do not repeat
-                // reviews already included alongside the current snapshot.
-                if historical && experiment == latest.experimentID { return !descriptions.isEmpty }
-                let reviews = try SRAArchiveReview.load(in: bundle, run: snapshot.run, experiment: experiment)
-                for review in reviews {
-                    inputs.append(try SRAArchive.checked("Archive/reviews/\(review.id.uuidString).json", in: bundle))
-                    let status = review.snapshot == latest.id ? "Current review" : "Prior review"
-                    rows.append(prefix + ["Reviewer", "", "", status, review.author, date.string(from: review.date),
-                                          review.note, review.correction, review.snapshot.uuidString])
-                }
-                return !descriptions.isEmpty
+            func unavailable(_ problem: String) {
+                var row = Array(repeating: "", count: headers.count)
+                row[0] = bundle.lastPathComponent
+                row[8] = "Unreadable"
+                row[12] = problem
+                rows.append(row)
             }
-            let hasDescription = try appendRows(latest, historical: false)
-            if !hasDescription, let earlier = try latest.earlierDescriptions(in: history, bundle: bundle) {
-                _ = try appendRows(earlier, historical: true)
+            let start = inputs.count
+            let firstRow = rows.count
+            do {
+                let catalog = try SRAArchive.catalog(in: bundle)
+                for issue in catalog.unavailable { unavailable(issue) }
+                let history = catalog.entries
+                guard let latest = history.first else { continue }
+                func appendRows(_ snapshot: SRAArchive, historical: Bool) throws -> Bool {
+                    inputs.append(try snapshot.manifestURL(in: bundle))
+                    func id(_ kind: SRAArchive.Kind) -> String? {
+                        snapshot.records.first { $0.kind == kind && $0.accession != nil }?.accession
+                    }
+                    let experiment = snapshot.experimentID
+                    let prefix = [bundle.lastPathComponent, snapshot.run, experiment ?? "", id(.sample) ?? "",
+                                  id(.study) ?? "", id(.bioProject) ?? "", id(.bioSample) ?? "", snapshot.id.uuidString,
+                                  snapshot.partial ? "Partial" : "Complete"]
+                    var descriptions = [(source: String, owner: String, text: String)]()
+                    var paths = Set<String>()
+                    for record in snapshot.records where [.experiment, .sample, .bioSample].contains(record.kind) {
+                        guard let path = record.path else { continue }
+                        if paths.insert(path).inserted { inputs.append(try SRAArchive.checked(path, in: bundle)) }
+                        for text in try record.designs(in: bundle) where !text.isEmpty {
+                            descriptions.append((record.provider.rawValue.uppercased(), record.accession ?? "", text))
+                        }
+                    }
+                    if descriptions.isEmpty {
+                        rows.append(prefix + ["", "", "", "Unknown", "", "", "", "", ""])
+                    } else {
+                        let currentStatus = Set(descriptions.map(\.text)).count > 1 ? "Multiple descriptions" : "Unverified"
+                        let status = historical ? "Historical description" : currentStatus
+                        for item in descriptions {
+                            rows.append(prefix + [item.source, item.owner, item.text, status, "", "", "", "", ""])
+                        }
+                    }
+                    // A review belongs to the run and experiment. Do not repeat
+                    // reviews already included alongside the current snapshot.
+                    if historical && experiment == latest.experimentID { return !descriptions.isEmpty }
+                    let reviews = try SRAArchiveReview.catalog(in: bundle, run: snapshot.run, experiment: experiment)
+                    if !historical { for issue in reviews.unavailable { unavailable(issue) } }
+                    for review in reviews.entries {
+                        inputs.append(try SRAArchive.checked("Archive/reviews/\(review.id.uuidString).json", in: bundle))
+                        let status = review.snapshot == latest.id ? "Current review" : "Prior review"
+                        rows.append(prefix + ["Reviewer", "", "", status, review.author, date.string(from: review.date),
+                                              review.note, review.correction, review.snapshot.uuidString])
+                    }
+                    return !descriptions.isEmpty
+                }
+                let hasDescription = try appendRows(latest, historical: false)
+                if !hasDescription, let earlier = try latest.earlierDescriptions(in: history, bundle: bundle) {
+                    _ = try appendRows(earlier, historical: true)
+                }
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                inputs.removeSubrange(start...)
+                rows.removeSubrange(firstRow...)
+                unavailable(error.localizedDescription)
             }
         }
-        guard !inputs.isEmpty else { throw Issue.noSnapshots }
+        guard !rows.isEmpty else { throw Issue.noSnapshots }
         var seen = Set<URL>()
         inputs = inputs.filter { seen.insert($0).inserted }
         let table = try ReportTable(headers: headers, rows: rows)

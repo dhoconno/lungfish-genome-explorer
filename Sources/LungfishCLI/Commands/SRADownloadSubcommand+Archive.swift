@@ -46,7 +46,9 @@ extension SRADownloadSubcommand {
     ) async throws -> URL {
         let clock = ProvenanceRunClock()
         guard FASTQBundle.isBundleURL(bundle) else { throw ValidationError("Choose an existing FASTQ bundle.") }
-        let history = try SRAArchive.history(in: bundle)
+        let catalog = try SRAArchive.catalog(in: bundle)
+        let history = catalog.entries
+        for issue in catalog.unavailable { warn("Skipped unreadable archive entry — " + issue) }
         let fastq = FASTQBundle.resolvePrimaryFASTQURL(for: bundle)
         let metadata = try fastq.flatMap { try FASTQMetadataStore.loadIfPresent(for: $0) }
         let ids = Set(history.map(\.run) + [metadata?.sraRunInfo?.accession, metadata?.enaReadRecord?.runAccession].compactMap { $0 })

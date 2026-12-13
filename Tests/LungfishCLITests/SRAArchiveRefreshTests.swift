@@ -73,6 +73,28 @@ final class SRAArchiveRefreshTests: XCTestCase {
         XCTAssertEqual(Set(saved.inputs).count, saved.inputs.count)
     }
 
+    func testOneCorruptBundleDoesNotHideOtherBundlesOrBlockRefresh() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let imports = root.appendingPathComponent("Example.lungfish/Imports")
+        let good = imports.appendingPathComponent("good.lungfishfastq")
+        let broken = imports.appendingPathComponent("broken.lungfishfastq")
+        let loader = SRAArchiveLoader(client: ArchiveResponses(), interval: .zero, environment: [:])
+        let original = try await loader.capture(run: "SRR1")
+        _ = try original.save(in: good)
+        for bundle in [good, broken] {
+            let folder = bundle.appendingPathComponent("Archive/snapshots")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data("bad".utf8).write(to: folder.appendingPathComponent("broken.json"))
+        }
+        let result = try ArchiveSampleTable.load(imports: imports)
+        XCTAssertTrue(result.table.rows.contains { $0[0] == "broken.lungfishfastq" && $0.joined().contains("broken.json") })
+        XCTAssertTrue(result.table.rows.contains { $0[0] == "good.lungfishfastq" && $0[1] == "SRR1" })
+        let command = try SRADownloadSubcommand.parse(["SRR1", "--refresh-metadata", good.path, "--quiet"])
+        _ = try await command.refreshArchive(in: good, using: loader)
+        XCTAssertEqual(try SRAArchive.history(in: good).count, 2)
+    }
+
     func testRefreshKeepsEarlierSnapshotAndDoesNotNeedReadsOrModifyUserFields() async throws {
         let bundle = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".lungfishfastq")
         try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
