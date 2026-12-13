@@ -73,7 +73,7 @@ struct ReportFilterEditor: View {
                     }
                 }
             }.frame(height: 150)
-            if let problem { Text(problem).foregroundStyle(.red) }
+            if let problem { Text(problem).foregroundStyle(Color.lungfishDangerFallback) }
             HStack {
                 Button("Add Rule") {
                     if let field = columns.first?.field ?? headers.first {

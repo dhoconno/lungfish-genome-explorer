@@ -93,7 +93,7 @@ struct SRAArchiveSection: View {
                         Text(caption).foregroundStyle(.orange)
                     }
                     if case let .failed(id, message) = state, id == snapshot.id {
-                        Text("Could not read the saved records. " + message).foregroundStyle(.red).textSelection(.enabled)
+                        Text("Could not read the saved records. " + message).foregroundStyle(Color.lungfishDangerFallback).textSelection(.enabled)
                     } else if !state.mayReportAbsence(for: snapshot.id) {
                         ProgressView("Reading archive records…")
                     } else if descriptions.isEmpty {
@@ -128,7 +128,7 @@ struct SRAArchiveSection: View {
             if snapshot == nil && legacyRun == nil && reviewOnly && snapshotIssues.isEmpty && errorMessage == nil {
                 Text("No archive snapshot. The submitted description is unknown.")
             }
-            if let errorMessage { Text(errorMessage).foregroundStyle(.red).textSelection(.enabled) }
+            if let errorMessage { Text(errorMessage).foregroundStyle(Color.lungfishDangerFallback).textSelection(.enabled) }
         }
         .task(id: bundle) {
             history = []

@@ -34,7 +34,7 @@ struct ArchiveSampleReviewButton: View {
                         Button("Done") { open = false }.keyboardShortcut(.cancelAction)
                     }
                     Text("These statements are unverified. Reviews are saved separately and leave all analysis choices unchanged.")
-                    if let problem { Text(problem).foregroundStyle(.red) }
+                    if let problem { Text(problem).foregroundStyle(Color.lungfishDangerFallback) }
                     HStack(alignment: .top) {
                         VStack {
                             TextField("Find sample", text: $search)

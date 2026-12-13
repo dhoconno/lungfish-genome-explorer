@@ -144,6 +144,7 @@ final class ToolTimeLimitTests: XCTestCase {
         entry("LungfishCore/Services/NCBI/SRAService+ENADownload.swift", helper: 1, "network request"),
         entry("LungfishCore/Services/NCBI/SRAService.swift", helper: 1, "network request"),
         entry("LungfishCore/Services/Pathoplexus/PathoplexusService.swift", helper: 1, "network request"),
+        entry("LungfishCore/Services/SRA/SRAArchiveLoader.swift", helper: 1, "network request for a public metadata record"),
         entry("LungfishGenotypeUI/GenotypeAnnotationPublicationChain.swift", helper: 1, "wait for a save"),
         entry("LungfishIO/Bundles/AlignmentDataProvider.swift", helper: 15, "viewer queries on a region or an index"),
         entry("LungfishIO/Bundles/VariantDatabase+Cache.swift", helper: 2, "cache warm wait"),

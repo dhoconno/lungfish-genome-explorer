@@ -147,7 +147,13 @@ final class ViralReconAbsentOutputNotesTests: XCTestCase {
         let state = try XCTUnwrap(
             ViralReconDocumentStateBuilder.state(forBundleAt: ingested.bundleDirectory, sampleName: "S1"))
 
-        XCTAssertEqual(state.sections.map(\.title), ["Consensus", "Lineage"])
+        XCTAssertEqual(state.sections.map(\.title), ["Consensus", "Lineage", "Variants"])
+        let variants = try XCTUnwrap(state.sections.first { $0.title == "Variants" })
+        XCTAssertEqual(variants.rows.map(\.label), ["Original iVar Table"])
+        let original = try XCTUnwrap(variants.rows.first?.fileURL)
+        XCTAssertEqual(original.lastPathComponent, "ivar-S1.tsv")
+        XCTAssertEqual(try Data(contentsOf: original), Data("x".utf8))
+        XCTAssertTrue(variants.notes.isEmpty)
         XCTAssertEqual(state.sections[0].notes, ["Consensus sequence file missing from its expected location."])
         XCTAssertEqual(state.sections[1].notes, [
             "Pangolin lineage table missing from its expected location.",

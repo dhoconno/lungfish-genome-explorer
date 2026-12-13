@@ -142,7 +142,7 @@ package struct NativeReportTable: View {
                 }
             }
             if let notice { Text(notice).foregroundStyle(.secondary) }
-            if let errorMessage { Text(errorMessage).foregroundStyle(.red).textSelection(.enabled) }
+            if let errorMessage { Text(errorMessage).foregroundStyle(Color.lungfishDangerFallback).textSelection(.enabled) }
             if link != nil { navigationBar }
             ScrollViewReader { reader in
                 grid.onChange(of: highlighted) { _, row in

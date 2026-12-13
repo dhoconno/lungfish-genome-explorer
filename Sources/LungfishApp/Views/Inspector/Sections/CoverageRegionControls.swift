@@ -115,7 +115,7 @@ private struct CoverageRegionForm: View {
                     Text(verbatim: preview.text).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
                 }.frame(height: 94)
             }
-            if let failure { Text(failure).foregroundStyle(.red) }
+            if let failure { Text(failure).foregroundStyle(Color.lungfishDangerFallback) }
             HStack {
                 if let running {
                     ProgressView().controlSize(.small)

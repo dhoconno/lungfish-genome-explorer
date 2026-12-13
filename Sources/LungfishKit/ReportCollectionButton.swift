@@ -92,15 +92,17 @@ private struct CollectionEditor<Preview: View>: View {
                                 Button(layout.name) { item.layout = layout }
                             }
                         }.disabled(item.format == "original").frame(width: 154)
-                        Button(role: .destructive) {
+                        Button {
                             let key = item.id
                             selection.items.removeAll { $0.id == key }
-                        } label: { Image(systemName: "minus.circle") }
+                        } label: {
+                            Image(systemName: "minus.circle").foregroundStyle(Color.lungfishDangerFallback)
+                        }
                         .accessibilityLabel("Remove \(item.name) from collection")
                     }
                 }
             }.frame(minHeight: 160)
-            if let error { Text(error).foregroundStyle(.red).textSelection(.enabled) }
+            if let error { Text(error).foregroundStyle(Color.lungfishDangerFallback).textSelection(.enabled) }
             if !saved.isEmpty {
                 Text("Saved files").font(.headline)
                 ScrollView {
