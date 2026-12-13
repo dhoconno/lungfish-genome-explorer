@@ -293,3 +293,4 @@ Preview 2026.11.28 (build 18372 from `e8c9ab3b9`, facts `932278057`) shipped the
 - C4. Owner rows O1 (25 GB words), O2 (Report on GitHub and the Log drawers), O3 (Clinical profile pick, right-click extract, Copy as FASTA), O4 (Merge Reference Bundles) and O7 (File > Import and the FASTQ-IMPORT-MISSING-SOURCE probe) were not done. Put them on this plan's owner list.
 - C5. Rows filed by the walk and landing 8, all S3 or S4, ranked below the line until the panel says otherwise: FLD-SPLIT-JOINED-READS-NO-WORDS, FAILED-ROW-REASON-CUT, CIRC-EXTRACT-HEADER-SPAN-WORDS, FAILED-REPORT-TAIL-NO-MARK, EXTRACT-NOTES-LINE-START-FROM-ZERO.
 - C6. The technical record's S1 and S2 table lacks landing 8's two Save as Bundle rows for want of room (15 KB). The documentation step adds them.
+- C7. O186 sets the manager to opus at xhigh. `scripts/session/preflight.py` still defaults `--manager-effort` to max, so change that default and its help text in the first code landing.

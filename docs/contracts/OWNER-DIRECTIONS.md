@@ -17,7 +17,7 @@ Each row is a direction of the owner that still binds later sessions, in the own
 | O159 | 2026-11-07 | "Go without me and also avoid the use of the term 'Stable' unless referencing a stable release, which we won't be building for several weeks." | No stable release without the owner's ask. Say Stable only for one |
 | O78 | 2026-10-26 | "This is fine but don't worry too much about the budget. Focus on quality and reasonableness." | Budgets are soft and quality comes first. The five-builder cap holds |
 | none, program plan | 2026-11-11 | "We use this instrument to do parentage assays using SNPs throughout the genome. We need to understand how genotypes are currently called with the BiomarkX software ..." | Biomark X follows RNA-seq as Phase 6 (O173) |
-| none, review brief | 2026-11-11 | "After the revised plans land, I'll use Opus Max orchestrators with contracts specifying other types of lesser agents for implementation, as we do currently." | Managers run on opus at max, lesser agent types implement |
+| O186 | 2026-12-12 | "Change it to xhigh" (the manager's effort) | Managers run on opus at xhigh, lesser agent types implement. Replaces the Opus Max row of 2026-11-11 |
 | O103 | 2026-10-31 | "xhigh" | Opus fix agents run at effort xhigh |
 | none, memory note | 2026-10-15 | Words not on file. | Every delegation names its model and effort |
 | O67 | 2026-10-26 | "Yes, we should push." | Audit contracts bind. The panel meets when a plan is written, and a short job has no monitor (review of 2026-11-11) |
