@@ -204,6 +204,30 @@ final class AmpliconBinningConformanceTests: XCTestCase {
         for (first, second) in zip(h1, h2) { XCTAssertNotNil(AmpliconUnitID.pairUnitID(first, second), first) }
     }
 
+    /// The same pairs as two files and interleaved keep the same units and the same table (L2 continuation, S2).
+    func testInterleavedPairsKeepTheSameReadsAsTwoFiles() async throws {
+        let base = AmpliconFixtures.url("set4_uneven")
+        let split = { (url: URL) throws -> [Substring] in
+            try String(contentsOf: url, encoding: .utf8).split(separator: "\n", omittingEmptySubsequences: false).dropLast()
+                .map { $0 }
+        }
+        let r1 = try split(base.appendingPathComponent("R1.fastq")), r2 = try split(base.appendingPathComponent("R2.fastq"))
+        var text = ""
+        for start in stride(from: 0, to: r1.count, by: 4) {
+            text += r1[start..<(start + 4)].joined(separator: "\n") + "\n" + r2[start..<(start + 4)].joined(separator: "\n") + "\n"
+        }
+        let interleaved = folder.appendingPathComponent("interleaved", isDirectory: true)
+        try FileManager.default.createDirectory(at: interleaved, withIntermediateDirectories: true)
+        try Data(text.utf8).write(to: interleaved.appendingPathComponent("reads.fastq"))
+        let two = try await run("set4_uneven", output: "two-files.lungfishfastq")
+        let one = try await run("set4_uneven", output: "interleaved.lungfishfastq", readsFolder: interleaved)
+        XCTAssertGreaterThan(two.result.amplicons, 0)
+        for member in ["kept-ids.txt", "amplicons.tsv"] {
+            XCTAssertEqual(try Data(contentsOf: one.result.output.appendingPathComponent(member)),
+                           try Data(contentsOf: two.result.output.appendingPathComponent(member)), member)
+        }
+    }
+
     /// The one case that compares thread counts: one and two threads keep the same IDs and the same table.
     func testOneAndTwoThreadsAgree() async throws {
         let one = try await run("set4_uneven", threads: 1, output: "one.lungfishfastq")

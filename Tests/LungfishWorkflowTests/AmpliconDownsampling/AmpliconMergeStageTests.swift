@@ -110,6 +110,40 @@ final class AmpliconMergeStageTests: XCTestCase {
         }
     }
 
+    /// Interleaved pairs merge as the same pairs in two files do, so the kept set does not depend on the layout (L2
+    /// continuation finding, S2). Before, the stage skipped them and nothing was clustered.
+    func testInterleavedPairsAreMergedLikeTwoFiles() async throws {
+        let copy = folder.appendingPathComponent("units.fastq")
+        try AmpliconFixtures.writeFASTQ([("0", r1Of0, nil), ("0", r2Of0, nil), ("1", r1Of1, nil), ("1", r2Of1, nil)], to: copy)
+        let table = AmpliconUnitTable(layout: .interleaved, idHashes: [1, 2], lengths: [72, 72], meanQualities: [40, 40],
+                                      inputIsGzip: false)
+        var state = AmpliconBinningState(table: table, seed: 1, platform: .illumina, relabelledReads: [copy],
+                                         clusteringCopy: nil)
+        let runner = AmpliconScriptedToolRunner(outputs: [
+            "--fastaout_notmerged_fwd": ">0\n\(r1Of0)\n>1\n\(r1Of1)\n", "--fastaout_notmerged_rev": ">0\n\(r2Of0)\n>1\n\(r2Of1)\n",
+        ])
+        let stage = AmpliconMergePairsStage(allowStagger: true, unmerged: .join, joinSpacer: 10, minUnitLength: 32)
+        try await stage.run(&state, context: AmpliconStageContext(scratch: folder, threads: 1, toolRunner: runner))
+        let argv = try XCTUnwrap(runner.argvs.first)
+        let forward = try XCTUnwrap(argv.firstIndex(of: "--fastq_mergepairs")), reverse = try XCTUnwrap(argv.firstIndex(of: "--reverse"))
+        XCTAssertNotEqual(argv[forward + 1], argv[reverse + 1], "vsearch reads R1 and R2 from two files")
+        let records = try AmpliconSequenceFile.read(try XCTUnwrap(state.clusteringCopy))
+        XCTAssertEqual(records.map(\.label), ["0", "1"])
+    }
+
+    /// Repeated ONT read IDs are refused with words about the repeated ID, not about mixed pairs (L2 continuation, S3).
+    func testRepeatedSingleReadIDsAreRefusedAsRepeats() throws {
+        let reads = folder.appendingPathComponent("reads.fastq")
+        let sequence = String(repeating: "ACGT", count: 20)
+        try AmpliconFixtures.writeFASTQ([("read7", sequence, nil), ("read7", sequence, nil), ("read8", sequence, nil),
+                                         ("read9", sequence, nil)], to: reads)
+        XCTAssertThrowsError(try AmpliconUnitReader(reads: .single(reads)).scan(copiesTo: nil)) { error in
+            let words = (error as? AmpliconInputRefusal)?.message ?? "\(error)"
+            XCTAssertTrue(words.contains("read7") && words.contains("more than once"), words)
+            XCTAssertFalse(words.contains("mixes pairs"), words)
+        }
+    }
+
     func testAForwardFileThatEndsFirstFails() async throws {
         do {
             _ = try await merge(forward: ">0\n\(r1Of0)\n", reverse: ">0\n\(r2Of0)\n>1\n\(r2Of1)\n")
