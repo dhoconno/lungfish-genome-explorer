@@ -161,27 +161,23 @@ enum AmpliconChildWriter {
         try Data(text.utf8).write(to: url)
     }
 
-    /// The path from `child` to `target`, both folders, with `..` for each folder above their common one.
-    static func relativePath(from child: URL, to target: URL) -> String {
-        let from = child.standardizedFileURL.resolvingSymlinksInPath().pathComponents
-        let to = target.standardizedFileURL.resolvingSymlinksInPath().pathComponents
-        var common = 0
-        while common < min(from.count, to.count), from[common] == to[common] { common += 1 }
-        let parts = Array(repeating: "..", count: from.count - common) + to[common...]
-        return parts.isEmpty ? "." : parts.joined(separator: "/")
-    }
-
     /// The child's manifest, written last so a child without one is never taken for a finished run.
+    ///
+    /// Each bundle path is project-relative (`@/...`) when a project holds it, as the demultiplex writers store it, so it
+    /// survives the App's move of the child into `derivatives/`. Outside a project it climbs with `..` through
+    /// ``RNASeqResultWriter/parentPointer(from:to:)``, the module's existing helper that does so on
+    /// ``CanonicalFilePath``, and the lane keeps no path helper of its own (path-helpers ratchet, land-L1 Finding 1).
     static func writeManifest(child: URL, parent: URL, reads: AmpliconDownsampleInput.Reads, layout: AmpliconReadLayout,
                               members: [URL], operation: FASTQDerivativeOperation, written: AmpliconWrittenReads) throws {
-        let parentPath = relativePath(from: child, to: parent)
+        let parentPath = FASTQBundle.projectRelativePath(for: parent, from: child)
+            ?? RNASeqResultWriter.parentPointer(from: child, to: parent)
         let parentManifest = FASTQBundle.loadDerivedManifest(in: parent)
         let rootPath: String
         let rootFilename: String
         if let parentManifest {
-            rootPath = relativePath(
-                from: child, to: parent.appendingPathComponent(parentManifest.rootBundleRelativePath).standardizedFileURL
-            )
+            let root = parent.appendingPathComponent(parentManifest.rootBundleRelativePath).standardizedFileURL
+            rootPath = FASTQBundle.projectRelativePath(for: root, from: child)
+                ?? RNASeqResultWriter.parentPointer(from: child, to: root)
             rootFilename = parentManifest.rootFASTQFilename
         } else {
             rootPath = parentPath
