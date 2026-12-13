@@ -138,4 +138,29 @@ final class FASTQImportAmpliconDownsampleTests: XCTestCase {
         XCTAssertTrue(controls.isValid, "a blank field does not matter while the box is off")
         XCTAssertEqual(validity.last, true)
     }
+
+    /// Every FASTQ import uses this sheet, so the rows, with the red line showing, sit inside it and clear of Import
+    /// and of every other control that shows (review SF1).
+    func testTheDownsampleRowsSitAboveImportAndInsideTheSheet() throws {
+        let sheet = FASTQImportConfigSheet(
+            pairs: [FASTQFilePair(r1: URL(fileURLWithPath: "/in/S1_R1.fastq.gz"), r2: nil)], detectedPlatform: .illumina
+        )
+        let window = NSWindow(contentViewController: sheet)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        sheet.view.layoutSubtreeIfNeeded()
+        let rows = sheet.ampliconDownsampleControls
+        rows.checkbox.performClick(nil)
+        rows.readsField.stringValue = ""
+        rows.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+        sheet.view.layoutSubtreeIfNeeded()
+        XCTAssertFalse(rows.statusLabel.isHidden, "the red line is counted")
+
+        let importButton = try XCTUnwrap(sheet.view.subviews.compactMap { $0 as? NSButton }.first { $0.title == "Import" })
+        XCTAssertFalse(rows.frame.intersects(importButton.frame), "rows \(rows.frame), Import \(importButton.frame)")
+        XCTAssertTrue(sheet.view.bounds.contains(rows.frame), "rows \(rows.frame) in \(sheet.view.bounds)")
+        for other in sheet.view.subviews where other !== rows && !other.isHidden && !(other is NSBox) {
+            XCTAssertFalse(rows.frame.intersects(other.frame), "rows \(rows.frame) cover \(type(of: other)) \(other.frame)")
+        }
+    }
 }

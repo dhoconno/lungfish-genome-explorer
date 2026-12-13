@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Lungfish Contributors
 // SPDX-License-Identifier: MIT
 
+import SwiftUI
 import XCTest
 import LungfishIO
 @testable import LungfishKit
@@ -91,6 +92,7 @@ final class AmpliconDownsampleAppRouteTests: XCTestCase {
         XCTAssertEqual(invocation.subcommand, "fastq")
         XCTAssertEqual(invocation.arguments.first, "amplicon-downsample")
         XCTAssertFalse(invocation.arguments.contains("--interleaved"), "the command reads the bundle's layout")
+        XCTAssertEqual(invocation.arguments.filter { $0 == "--format" }.count, 1, "the events switch appears once")
         XCTAssertEqual(FASTQDerivativeRequest.ampliconDownsample(.init()).operationKindString, "ampliconDownsample")
         XCTAssertEqual(FASTQDerivativeRequest.ampliconDownsample(.init()).operationLabel, "Downsample per Amplicon")
         XCTAssertFalse(request.resolvesInputsBeforeCLI, "the command is handed the bundle")
@@ -164,6 +166,70 @@ final class AmpliconDownsampleAppRouteTests: XCTestCase {
         XCTAssertThrowsError(try AmpliconDownsampleChildAdopter().adopt(child)) { error in
             XCTAssertEqual(error as? AmpliconDownsampleAdoptionError, .failedRun(child.standardizedFileURL))
         }
+    }
+
+    /// The importer's arm adopts the child as the adopter does (review F2), and not only the adopter alone.
+    func testTheImporterAdoptsTheChildAndTouchesNothing() async throws {
+        let parent = try makeParentBundle(named: "S1")
+        let child = try makeChild(in: parent)
+        let manifestURL = child.appendingPathComponent(FASTQBundle.derivedManifestFilename)
+        let before = try Data(contentsOf: manifestURL)
+        let listing = try FileManager.default.contentsOfDirectory(atPath: child.path).sorted()
+        let request = FASTQOperationLaunchRequest.derivative(
+            request: .ampliconDownsample(FASTQAmpliconDownsampleRequest(threads: 1)), inputURLs: [parent], outputMode: .perInput
+        )
+
+        let adopted = try await BundleFASTQOperationImporter(destinationDirectory: root).importOutputs(
+            at: [child], forResolvedRequest: request, originalRequest: request, outputDirectory: root, progress: nil
+        )
+
+        XCTAssertEqual(adopted, [child.standardizedFileURL])
+        XCTAssertEqual(try Data(contentsOf: manifestURL), before, "the manifest stays byte for byte")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: child.path).sorted(), listing,
+                       "the importer writes nothing into the child")
+    }
+
+    // MARK: - Numbers a field cannot hold (review B1)
+
+    /// `Int(_:)` traps on infinity and on any value from 2^63 up, so the field text never goes through it for those.
+    @MainActor func testANumberThatCannotBeAnIntNeverTrapsTheFieldText() {
+        XCTAssertEqual(FASTQAmpliconDownsampleRequest.number(12), "12")
+        XCTAssertEqual(FASTQAmpliconDownsampleRequest.number(0.9), "0.9")
+        XCTAssertEqual(FASTQAmpliconDownsampleRequest.number(.infinity), "inf")
+        XCTAssertEqual(FASTQAmpliconDownsampleRequest.number(1e30), "1e+30")
+        var value: Double?
+        let text = AmpliconDownsampleBindings.double(Binding(get: { value }, set: { value = $0 }))
+        text.wrappedValue = "1e30"
+        XCTAssertEqual(text.wrappedValue, "1e+30")
+        text.wrappedValue = "inf"
+        XCTAssertEqual(text.wrappedValue, "inf")
+    }
+
+    /// Cluster Identity, Cluster Coverage and Minimum Mean Quality refuse a value that is not finite or is too large,
+    /// with the field's own words, and Run stays off.
+    @MainActor func testNonFiniteOrHugeNumbersAreRefusedWithTheFieldsWords() throws {
+        let parent = try makeParentBundle(named: "S1")
+        let state = FASTQOperationDialogState(
+            initialCategory: .searchSubsetting, selectedInputURLs: [parent], availableToolIDs: [.ampliconDownsample]
+        )
+        XCTAssertNil(state.ampliconDownsampleValidationMessage)
+        for bad in [Double.infinity, -Double.infinity, Double.nan, 1e30] {
+            state.ampliconDownsampleSettings.identity = bad
+            XCTAssertEqual(state.ampliconDownsampleValidationMessage, "Enter an identity between 0 and 1.", "\(bad)")
+            state.ampliconDownsampleSettings.identity = nil
+            state.ampliconDownsampleSettings.clusterCoverage = bad
+            XCTAssertEqual(state.ampliconDownsampleValidationMessage, "Enter a cluster coverage between 0 and 1.", "\(bad)")
+            state.ampliconDownsampleSettings.clusterCoverage = nil
+            state.ampliconDownsampleSettings.minimumMeanQuality = bad
+            XCTAssertEqual(state.ampliconDownsampleValidationMessage, "Enter a minimum mean quality from 0 to 93.", "\(bad)")
+            XCTAssertNil(state.ampliconDownsampleLaunchRequest, "Run stays off")
+            state.ampliconDownsampleSettings.minimumMeanQuality = nil
+        }
+        state.ampliconDownsampleSettings.minimumMeanQuality = 30
+        XCTAssertNil(state.ampliconDownsampleValidationMessage)
+        state.ampliconDownsampleSettings.dropLowQualityFirst = false
+        state.ampliconDownsampleSettings.minimumMeanQuality = .infinity
+        XCTAssertNil(state.ampliconDownsampleValidationMessage, "with the floor off the quality field is not used")
     }
 
     // MARK: - Scheme preselection (R-BIO-1 acceptance, section 4)
