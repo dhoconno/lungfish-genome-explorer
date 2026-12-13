@@ -4,6 +4,15 @@ import LungfishWorkflow
 
 struct CoverageRegionControls: View {
     let model: ReadStyleSectionViewModel
+
+    static func mappingOptions(_ options: [AlignmentFilterTrackOption]) -> [AlignmentFilterTrackOption] {
+        let counts = Dictionary(grouping: options, by: \.name)
+        return options.map { option in
+            guard counts[option.name, default: []].count > 1 else { return option }
+            return AlignmentFilterTrackOption(id: option.id, name: "\(option.name) (\(option.id))")
+        }
+    }
+
     var body: some View {
         if let bundle = model.confidenceBundleURL, let present = model.createCoverage,
            model.classifierEvidenceCapabilities == nil, !model.visibleAlignmentTrackOptions.isEmpty {
@@ -66,6 +75,14 @@ private struct CoverageRegionForm: View {
         }
     }
 
+    private var coverageHelp: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Positions are 1-based and inclusive. Leave both positions blank for an entire reference. Lengths are in bases.")
+            Text(CoverageRegionWorkflow.rules).foregroundStyle(.secondary)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
     private var valid: Bool {
         guard model.visibleAlignmentTrackOptions.contains(where: { $0.id == track }),
               !name.trimmingCharacters(in: .whitespaces).isEmpty,
@@ -88,7 +105,7 @@ private struct CoverageRegionForm: View {
             }
             Form {
                 Picker("Mapping", selection: $track) {
-                    ForEach(model.visibleAlignmentTrackOptions) { Text($0.name).tag($0.id) }
+                    ForEach(CoverageRegionControls.mappingOptions(model.visibleAlignmentTrackOptions)) { Text($0.name).tag($0.id) }
                 }
                 TextField("Track name", text: $name)
                 TextField("Reference", text: $reference, prompt: Text("All references"))
@@ -108,8 +125,10 @@ private struct CoverageRegionForm: View {
                 if zero { TextField("Minimum zero length", text: $zeroLength) }
             }
             .disabled(running != nil)
-            Text("Positions are 1-based and inclusive. Leave both positions blank for an entire reference. Lengths are in bases.")
-            Text(CoverageRegionWorkflow.rules).foregroundStyle(.secondary)
+            ViewThatFits(in: .vertical) {
+                coverageHelp
+                ScrollView { coverageHelp }.frame(minHeight: 60)
+            }
             if let preview {
                 ScrollView {
                     Text(verbatim: preview.text).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)

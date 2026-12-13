@@ -231,45 +231,41 @@ package struct NativeReportTable: View {
     private var grid: some View {
         let fields = columns
         let indexes = fields.compactMap { field in table.headers.firstIndex(of: field.field) }
-        return ScrollView([.horizontal, .vertical]) {
-            LazyVStack(alignment: .leading, spacing: 2, pinnedViews: [.sectionHeaders]) {
-                Section {
-                    ForEach(ids, id: \.self) { row in
-                        HStack(spacing: 6) {
-                            if link != nil {
-                                Button("Zoom") { jump(row) }.frame(width: 62)
-                                    .accessibilityLabel("Zoom to interval in row \(row + 1)")
-                            }
-                            Toggle("Row \(row + 1)", isOn: Binding(get: { selection.contains(row) }, set: { on in
-                                if on { selection.insert(row) } else { selection.remove(row) }
-                            })).labelsHidden().toggleStyle(.checkbox)
-                            ForEach(fields.indices, id: \.self) { col in
-                                let value = table.rows[row][indexes[col]]
-                                Text(verbatim: value).lineLimit(1).frame(width: width(fields[col]), alignment: .leading)
-                                    .help(value).textSelection(.enabled)
-                            }
-                        }
-                        .id(row)
-                        .background(highlighted == row ? Color.accentColor.opacity(0.18) : Color.clear)
-                        Divider()
-                    }
-                } header: {
-                    HStack(spacing: 6) {
-                        if link != nil { Color.clear.frame(width: 62, height: 16) }
-                        Color.clear.frame(width: 16, height: 16)
-                        ForEach(fields, id: \.field) { field in
-                            let rank = order.firstIndex { $0.column == field.field }
-                            let suffix = rank.map { " \($0 + 1)" + (order[$0].ascending ? "↑" : "↓") } ?? ""
-                            Button(field.title + suffix) {
-                                if let rank {
-                                    if order[rank].ascending { order[rank] = .init(column: field.field, ascending: false) }
-                                    else { order.remove(at: rank) }
-                                } else { order.append(.init(column: field.field, ascending: true)) }
-                            }.frame(width: width(field), alignment: .leading)
-                                .help("Add a sort key. Click again for descending, then remove.")
-                        }
-                    }.padding(.vertical, 4).background(.background)
+        return ReportGridViewport {
+            HStack(spacing: 6) {
+                if link != nil { Color.clear.frame(width: 62, height: 16) }
+                Color.clear.frame(width: 16, height: 16)
+                ForEach(fields, id: \.field) { field in
+                    let rank = order.firstIndex { $0.column == field.field }
+                    let suffix = rank.map { " \($0 + 1)" + (order[$0].ascending ? "↑" : "↓") } ?? ""
+                    Button(field.title + suffix) {
+                        if let rank {
+                            if order[rank].ascending { order[rank] = .init(column: field.field, ascending: false) }
+                            else { order.remove(at: rank) }
+                        } else { order.append(.init(column: field.field, ascending: true)) }
+                    }.frame(width: width(field), alignment: .leading)
+                        .help("Add a sort key. Click again for descending, then remove.")
                 }
+            }.padding(.vertical, 4).background(.background)
+        } rows: {
+            ForEach(ids, id: \.self) { row in
+                HStack(spacing: 6) {
+                    if link != nil {
+                        Button("Zoom") { jump(row) }.frame(width: 62)
+                            .accessibilityLabel("Zoom to interval in row \(row + 1)")
+                    }
+                    Toggle("Row \(row + 1)", isOn: Binding(get: { selection.contains(row) }, set: { on in
+                        if on { selection.insert(row) } else { selection.remove(row) }
+                    })).labelsHidden().toggleStyle(.checkbox)
+                    ForEach(fields.indices, id: \.self) { col in
+                        let value = table.rows[row][indexes[col]]
+                        Text(verbatim: value).lineLimit(1).frame(width: width(fields[col]), alignment: .leading)
+                            .help(value).textSelection(.enabled)
+                    }
+                }
+                .id(row)
+                .background(highlighted == row ? Color.accentColor.opacity(0.18) : Color.clear)
+                Divider()
             }
         }
     }
@@ -339,5 +335,28 @@ package struct NativeReportTable: View {
                 )
             } catch is CancellationError {} catch { errorMessage = error.localizedDescription }
         }
+    }
+}
+
+struct ReportGridViewport<Header: View, Rows: View>: View {
+    @ViewBuilder let header: Header
+    @ViewBuilder let rows: Rows
+
+    var body: some View {
+        // A pinned section in a two-axis scroll view centers short tables and
+        // can draw its header over the rows when a preset changes their width.
+        // Share horizontal motion, but give only the rows a vertical viewport.
+        ScrollView(.horizontal) {
+            VStack(alignment: .leading, spacing: 2) {
+                header.fixedSize(horizontal: true, vertical: true)
+                ScrollView(.vertical) {
+                    LazyVStack(alignment: .leading, spacing: 2) {
+                        rows
+                    }
+                }
+                .defaultScrollAnchor(.topLeading, for: .alignment)
+            }
+        }
+        .defaultScrollAnchor(.topLeading, for: .alignment)
     }
 }
