@@ -316,7 +316,7 @@ final class OperationsDialogReadinessLineTests: XCTestCase {
             .esViritu, .taxTriage,
         ]
         let derivative = FASTQOperationToolID.allCases.filter { !wizardTools.contains($0) }
-        XCTAssertEqual(derivative.count, 29, "the tools the derivative pane draws")
+        XCTAssertEqual(derivative.count, 30, "the tools the derivative pane draws")
         for tool in derivative {
             let state = Fx.fastqState(tool)
             let texts = try FASTQOperationToolPanes(state: state).inspect().findAll(ViewType.Text.self)
