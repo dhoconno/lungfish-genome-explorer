@@ -104,7 +104,7 @@ final class MainWindowNavigationXCUITests: XCTestCase {
 
 /// A named wait in the manner of `WaitBudget` (LungfishTestSupport). This target does not link that module, so the
 /// name travels in the failure words and one constant holds the seconds.
-private struct SmokeWaitBudget: Sendable {
+struct SmokeWaitBudget: Sendable {
     let name: String
     let seconds: TimeInterval
 }

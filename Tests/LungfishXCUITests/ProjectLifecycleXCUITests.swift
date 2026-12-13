@@ -77,6 +77,8 @@ final class ProjectLifecycleXCUITests: XCTestCase {
 /// starts as on a new Mac and writes nothing into the account that runs the smoke.
 @MainActor
 struct ReleaseAppSmokeRobot {
+    private static let folderDismissal = SmokeWaitBudget(name: "go-to-folder-dismissal", seconds: 5)
+
     let app: XCUIApplication
     let candidateURL: URL
     let launchHome: URL
@@ -240,11 +242,34 @@ struct ReleaseAppSmokeRobot {
             failShowingScreen("The panel (\(panel.elementType.rawValue)) shows no Go to Folder field")
             return false
         }
-        input.click()
-        input.typeKey("a", modifierFlags: .command)
-        input.typeText(path)
+        guard enterNativeText(path, in: input, isPath: true) else { return false }
         input.typeKey(XCUIKeyboardKey.return.rawValue, modifierFlags: [])
+        let budget = Self.folderDismissal
+        guard input.waitForNonExistence(timeout: budget.seconds) else {
+            failShowingScreen("\(budget.name) expired after \(budget.seconds)s waiting for Go to Folder to accept \(path)")
+            return false
+        }
         return true
+    }
+
+    /// Native panels can drop a keystroke during a long synthesized event.
+    /// Keep each event short and verify the field before committing a path
+    /// or project name. Never retry the open or save itself.
+    private func enterNativeText(_ text: String, in field: XCUIElement, isPath: Bool = false) -> Bool {
+        for _ in 0..<3 {
+            field.click()
+            field.typeKey("a", modifierFlags: .command)
+            var remaining = text[...]
+            while !remaining.isEmpty {
+                let chunk = remaining.prefix(48)
+                field.typeText(String(chunk))
+                remaining = remaining.dropFirst(chunk.count)
+            }
+            let value = field.value as? String
+            if value == text || (isPath && value == text + "/") { return true }
+        }
+        failShowingScreen("Native field did not contain \(text) after typing")
+        return false
     }
 
     /// `<temp>/lungfish-xcui-writable-<UUID>/<name>-<UUID>.lungfish`, whose folder exists, for `openWritableProject`.
@@ -271,9 +296,7 @@ struct ReleaseAppSmokeRobot {
         let field = panel.descendants(matching: .textField).matching(nameField).firstMatch
         guard field.waitForExistence(timeout: 5),
               goToFolder(project.deletingLastPathComponent().path, in: panel, focusing: field) else { return }
-        field.click()
-        field.typeKey("a", modifierFlags: .command)
-        field.typeText(project.deletingPathExtension().lastPathComponent)
+        guard enterNativeText(project.deletingPathExtension().lastPathComponent, in: field) else { return }
         field.typeKey(XCUIKeyboardKey.return.rawValue, modifierFlags: [])
         let store = NSPredicate { _, _ in FileManager.default.fileExists(atPath: project.appendingPathComponent(".project.db").path) }
         guard XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: store, object: nil)], timeout: 30) == .completed,
