@@ -21,7 +21,7 @@ gives INFO, since it may be the live work of another session and only the sessio
 started a process stops it (E-RUN-18). An etime that cannot be read counts as younger.
 The effort check reads the manager's own effort from the main transcript of --session-id,
 the way session_ledger.py does (the most common value of the top-level `effort` field),
-and gives ACT when it is not --manager-effort (default max), PASS when it is and SKIP when
+and gives ACT when it is not --manager-effort (default xhigh), PASS when it is and SKIP when
 no transcript or no effort record can be read. Its fact is manager_effort, each value
 with its count.
 The agents check reads the primary checkout, where sessions load typed agents from. It
@@ -379,7 +379,7 @@ def check_effort(projects, session_id, wanted, facts):
     facts.append(("manager_effort", ", ".join("%s %d" % item for item in counts.most_common())))
     if effort.strip().lower() != wanted.strip().lower():
         return ("ACT", "effort", "the manager session runs at effort %s (%d of %d entries), not %s. The owner set %s for managers on "
-                "2026-11-11. Write the effort it runs at into line 1 of the event log and go on." % (effort, counts[effort], entries, wanted, wanted))
+                "2026-12-12 (O186). Write the effort it runs at into line 1 of the event log and go on." % (effort, counts[effort], entries, wanted, wanted))
     return "PASS", "effort", "%s, %d of %d entries" % (effort, counts[effort], entries)
 
 
@@ -529,7 +529,7 @@ def main(argv=None, call=run, cwd=None, home=None) -> int:
     parser.add_argument("--expected-project", help="the project folder (its path or its name) that the briefs and helpers name; "
                         "a name that starts with a dash needs the form --expected-project=NAME")
     parser.add_argument("--program-worktree", help="the folder the manager must work in (default: any linked worktree)")
-    parser.add_argument("--manager-effort", default="max", help="the effort the manager session must run at, which the effort "
+    parser.add_argument("--manager-effort", default="xhigh", help="the effort the manager session must run at, which the effort "
                         "check reads from its transcript (default %(default)s)")
     parser.add_argument("--scratch", default="/Volumes/lge_scratch", help="mount point of the scratch disk (default %(default)s)")
     parser.add_argument("--process-pattern", default="xctest|swift-build|swift-test|lungfish-cli", help="regex of leftover processes")

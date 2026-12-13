@@ -288,9 +288,9 @@ Not cut: IB-GH39, IB-GH40-CLI and IB-GH40-APP (the owner's first rows); the TRUT
 Preview 2026.11.28 (build 18372 from `e8c9ab3b9`, facts `932278057`) shipped the P rows above and one fix the walk found, Save as Bundle (EXTRACT-FEATURE-SAVE-AS-BUNDLE-FAILS-ON-REFERENCE-BUNDLE S2 and EXTRACT-BUNDLE-FEATURE-NAMED-LIKE-SEQUENCE S1, fix `98a379abc`). Ranks 1 to 18 and the rule rows are still open and stay this plan's lanes. Before wave 1, or inside its first landing:
 
 - C1. Add 2026.11.28, build 18372, to `AffectedResults.publishedReleases`, with its test pins (a small lane, since it changes `Sources/`).
-- C2. The pre-push hook lowered `scripts/ratchets/file-size.baseline` for ten shrunk files at the facts push. The change is not release-neutral, so it rides the first code landing. The release checkout was put back to clean.
+- C2. The pre-push hook lowered `scripts/ratchets/file-size.baseline` for ten shrunk files at the facts push. That change landed with the O186 commits on 2026-12-12, and the release checkout was put back to clean.
 - C3. Walk row W8e (the Affected rows on the 18221 Fluidigm split and genotype results) and W6's app result view were never walked on a packaged build. Walk them in this plan's walk, or make W8e an XCUI test (`SCOPE-AND-DELIVERY.md:25`).
 - C4. Owner rows O1 (25 GB words), O2 (Report on GitHub and the Log drawers), O3 (Clinical profile pick, right-click extract, Copy as FASTA), O4 (Merge Reference Bundles) and O7 (File > Import and the FASTQ-IMPORT-MISSING-SOURCE probe) were not done. Put them on this plan's owner list.
 - C5. Rows filed by the walk and landing 8, all S3 or S4, ranked below the line until the panel says otherwise: FLD-SPLIT-JOINED-READS-NO-WORDS, FAILED-ROW-REASON-CUT, CIRC-EXTRACT-HEADER-SPAN-WORDS, FAILED-REPORT-TAIL-NO-MARK, EXTRACT-NOTES-LINE-START-FROM-ZERO.
 - C6. The technical record's S1 and S2 table lacks landing 8's two Save as Bundle rows for want of room (15 KB). The documentation step adds them.
-- C7. O186 sets the manager to opus at xhigh. `scripts/session/preflight.py` still defaults `--manager-effort` to max, so change that default and its help text in the first code landing.
+- C7. O186 sets the manager to opus at xhigh, and `scripts/session/preflight.py` defaults `--manager-effort` to xhigh from the same day.

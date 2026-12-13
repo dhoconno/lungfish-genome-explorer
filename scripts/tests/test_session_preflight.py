@@ -445,7 +445,7 @@ class AgentsCheckTests(unittest.TestCase):
 
 class EffortCheckTests(unittest.TestCase):
     """The effort check reads the manager's own effort from its main transcript as session_ledger.py does (commit
-    3bf5c2230), and gives ACT when it is not max (O177 Q4)."""
+    3bf5c2230), and gives ACT when it is not xhigh (O186, which replaced the max of O177 Q4)."""
     SID = "11111111-2222-3333-4444-555555555555"
     STAMP = "2026-11-14T12:00:00.000Z"
 
@@ -479,21 +479,21 @@ class EffortCheckTests(unittest.TestCase):
         lines = out.getvalue().splitlines()
         return code, [l for l in lines if re.match(r"(PASS|ACT|SKIP) effort\b", l)], lines
 
-    def test_a_manager_at_max_passes(self):
-        self.transcript(["max", "max", "max"])
+    def test_a_manager_at_xhigh_passes(self):
+        self.transcript(["xhigh", "xhigh", "xhigh"])
         code, found, _ = self.check()
         self.assertEqual((code, len(found)), (0, 1))
         self.assertTrue(found[0].startswith("PASS effort ("), found)
-        self.assertIn("max", found[0])
+        self.assertIn("xhigh", found[0])
 
-    def test_a_manager_below_max_gets_one_act_line_that_names_its_effort(self):
-        self.transcript(["xhigh", "xhigh", "high"])
+    def test_a_manager_at_another_effort_gets_one_act_line_that_names_its_effort(self):
+        self.transcript(["high", "high", "max"])
         code, found, lines = self.check()
         self.assertEqual((code, len(found)), (1, 1))
         self.assertTrue(found[0].startswith("ACT effort: "), found)
-        self.assertIn("xhigh", found[0])
-        self.assertIn("not max", found[0])
-        self.assertIn("manager_effort: xhigh 2, high 1", lines)
+        self.assertIn("effort high", found[0])
+        self.assertIn("not xhigh", found[0])
+        self.assertIn("manager_effort: high 2, max 1", lines)
 
     def test_no_effort_record_or_no_transcript_skips(self):
         self.transcript([None, None])
@@ -506,8 +506,8 @@ class EffortCheckTests(unittest.TestCase):
         self.assertEqual([l.split(":")[0] for l in lines if l.startswith("ACT ")], ["ACT transcript"])
 
     def test_the_wanted_effort_is_an_option(self):
-        self.transcript(["xhigh", "xhigh"])
-        code, found, _ = self.check("--manager-effort", "xhigh")
+        self.transcript(["max", "max"])
+        code, found, _ = self.check("--manager-effort", "max")
         self.assertEqual(code, 0)
         self.assertTrue(found[0].startswith("PASS effort"), found)
 
@@ -519,16 +519,16 @@ class EffortCheckTests(unittest.TestCase):
                  [self.entry("a%d" % i, "low", agentId="ab12") for i in range(6)] +
                  [{"type": "system", "uuid": "n%d" % i, "timestamp": self.STAMP, "output_config": {"effort": "low"}}
                   for i in range(6)])
-        full = self.transcript(["max", "max", "max", "xhigh", "xhigh"], extra=noise)
+        full = self.transcript(["xhigh", "xhigh", "xhigh", "max", "max"], extra=noise)
         with open(full, "a") as handle:
             handle.write('{"effort": "low", "uuid": "cut\n')  # the half line a live session leaves at the end
-        self.transcript(["xhigh", "xhigh"], folder="proj-b", first=3)  # an earlier copy that repeats the two xhigh uuids
+        self.transcript(["max", "max"], folder="proj-b", first=3)  # an earlier copy that repeats the two max uuids
         code, found, lines = self.check()
         self.assertEqual(code, 0)
         self.assertTrue(found[0].startswith("PASS effort ("), found)
-        self.assertIn("manager_effort: max 3, xhigh 2", lines)
+        self.assertIn("manager_effort: xhigh 3, max 2", lines)
         main = next(a for a in ledger.load_session(self.SID, str(self.base), None, 12)["agents"] if a["key"] == "main")
-        self.assertEqual(main["transcript_effort"], "max")
+        self.assertEqual(main["transcript_effort"], "xhigh")
 
 
 if __name__ == "__main__":
