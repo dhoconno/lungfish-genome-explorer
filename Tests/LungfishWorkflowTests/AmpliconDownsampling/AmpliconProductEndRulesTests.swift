@@ -206,6 +206,26 @@ final class AmpliconProductEndRulesTests: XCTestCase {
         XCTAssertEqual(group(["A", "B", "S"], info, settings: old).places["S"]?.relation, "span", "the rule before the fix")
     }
 
+    /// F4-6, the SEED-MIXED-BIN regression (1 M subset, seed 1): C50 is a whole 478-base template switch, merged from its
+    /// pair. Its start is amplicon 49's last 161 bases (B, C22, 400 bases) and its end amplicon 21's first 308 (A, C37,
+    /// 391 bases), 0.98 of it covered. A 2 x 251 pair merges such a switch, so a whole centroid can be a span. When it
+    /// could not, S became a root, A, a root with no member, joined it on the recheck (dep, 308 of 391), and 21's 9,904
+    /// full units shared one capped group with the switch and 49's products (301 to 315 kept).
+    func testAWholeTemplateSwitchIsASpanAndNoAmpliconJoinsIt() {
+        let info = [Key(query: "S", target: "B"): relation(ss: true, x1: 161, y2: 161, length: 478, targetLength: 400),
+                    Key(query: "S", target: "A"): relation(se: true, x2: 308, y1: 308, length: 478, targetLength: 391),
+                    Key(query: "B", target: "S"): relation(se: true, x2: 161, y1: 161, length: 400, targetLength: 478),
+                    Key(query: "A", target: "S"): relation(ss: true, x1: 308, y2: 308, length: 391, targetLength: 478)]
+        var grouping = group(["B", "A", "S"], info)
+        XCTAssertEqual(grouping.places["S"]?.relation, "span")
+        XCTAssertEqual(grouping.places["S"]?.via, "B+A")
+        XCTAssertEqual(grouping.places["S"]?.isSpan, true, "the switch pools into unassigned")
+        AmpliconCentroidJoin.recheckEmptyRoots(&grouping, info: info, settings: settings)
+        XCTAssertEqual(grouping.places["A"]?.group, "A", "amplicon 21 keeps its own group")
+        XCTAssertEqual(grouping.places["B"]?.group, "B", "amplicon 49 keeps its own group")
+        XCTAssertEqual(grouping.places["S"]?.isSpan, true)
+    }
+
     /// SEED-MIXED-BIN: T is a joined pair whose start half amplicon 21's whole centroid covers and whose end half
     /// amplicon 11's covers, the two sharing no end. It is a chimera whichever comes first, never a target, and 11's
     /// product, which the R1-half fallback joined into T at seed 1, stays its own root.
