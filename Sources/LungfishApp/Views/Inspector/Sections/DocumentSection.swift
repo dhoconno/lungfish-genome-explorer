@@ -1012,10 +1012,6 @@ public struct DocumentSection: View {
             // Statistics
             fastqStatisticsSection(stats)
 
-            if let target = viewModel.archiveTarget {
-                SRAArchiveSection(bundle: target.bundle, legacyRun: viewModel.sraRunInfo?.accession ?? viewModel.enaReadRecord?.runAccession,
-                                  route: target.route).id(target.bundle)
-            }
             if let sra = viewModel.sraRunInfo {
                 Divider()
                 sraMetadataSection(sra)
@@ -1024,6 +1020,10 @@ public struct DocumentSection: View {
             if let ena = viewModel.enaReadRecord {
                 Divider()
                 enaMetadataSection(ena)
+            }
+            if let target = viewModel.archiveTarget {
+                SRAArchiveSection(bundle: target.bundle, legacyRun: viewModel.sraRunInfo?.accession ?? viewModel.enaReadRecord?.runAccession,
+                                  route: target.route).id(target.bundle)
             }
 
             if let ingestion = viewModel.ingestionMetadata {
@@ -1108,10 +1108,10 @@ public struct DocumentSection: View {
                     metadataRow(label: "Study", value: study)
                 }
                 if let bp = sra.bioproject, !bp.isEmpty {
-                    metadataRow(label: "BioProject", value: bp)
+                    metadataRow(label: "BioProject", value: bp, url: SRAArchivePresentation.recordURL("BioProject", bp)?.absoluteString)
                 }
                 if let bs = sra.biosample, !bs.isEmpty {
-                    metadataRow(label: "BioSample", value: bs)
+                    metadataRow(label: "BioSample", value: bs, url: SRAArchivePresentation.recordURL("BioSample", bs)?.absoluteString)
                 }
 
                 Divider()
@@ -1126,7 +1126,7 @@ public struct DocumentSection: View {
                     metadataRow(label: "Strategy", value: strategy)
                 }
                 if let source = sra.librarySource, !source.isEmpty {
-                    metadataRow(label: "Source", value: source)
+                    metadataRow(label: "Library Source", value: source)
                 }
                 if let layout = sra.libraryLayout, !layout.isEmpty {
                     metadataRow(label: "Layout", value: layout)
@@ -1181,7 +1181,7 @@ public struct DocumentSection: View {
                     metadataRow(label: "Layout", value: layout)
                 }
                 if let source = ena.librarySource, !source.isEmpty {
-                    metadataRow(label: "Source", value: source)
+                    metadataRow(label: "Library Source", value: source)
                 }
                 if let strategy = ena.libraryStrategy, !strategy.isEmpty {
                     metadataRow(label: "Strategy", value: strategy)
@@ -1578,7 +1578,6 @@ public struct DocumentSection: View {
 
     // MARK: - Metadata Row
 
-    @ViewBuilder
     private func metadataRow(label: String, value: String, url: String? = nil) -> some View {
         HStack(alignment: .top, spacing: 8) {
             Text(label)
@@ -1590,6 +1589,7 @@ public struct DocumentSection: View {
                 Link(value, destination: linkURL)
                     .font(LungfishInspectorStyle.controlFont)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityLabel("\(label) \(value)")
                     .accessibilityIdentifier("document-link-\(label)")
                     .contextActions([
                         .command("Copy Value") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(value, forType: .string) },

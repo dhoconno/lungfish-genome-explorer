@@ -66,8 +66,13 @@ package struct SRAArchive: Codable, Sendable {
         }
 
         fileprivate func fields(in data: Data) throws -> [Field] {
-            guard status == .present, let locator, let accession else { return [] }
-            let doc = try SRAArchive.document(data)
+            guard status == .present, locator != nil, accession != nil,
+                  let owner = try verifiedOwner(in: SRAArchive.document(data)) else { return [] }
+            return try descriptionFields(in: owner)
+        }
+
+        func verifiedOwner(in doc: XMLDocument) throws -> XMLElement? {
+            guard status == .present, let locator, let accession else { return nil }
             // Rebuild the selector from the verified document. Do not run
             // XPath expressions supplied by an imported manifest.
             let selector: String
@@ -75,17 +80,21 @@ package struct SRAArchive: Codable, Sendable {
             case .experiment: selector = "//EXPERIMENT"
             case .sample: selector = "//SAMPLE"
             case .bioSample: selector = "//BioSample | //SAMPLE"
-            default: return []
+            default: return nil
             }
             guard let node = try doc.nodes(forXPath: selector).compactMap({ $0 as? XMLElement })
-                .first(where: { $0.xPath == locator }) else { return [] }
+                .first(where: { $0.xPath == locator }) else { return nil }
             if node.attribute(forName: "accession")?.stringValue != accession {
                 // The ENA browser also resolves the requested ID to
                 // a secondary or external accession on the returned owner.
                 guard provider == .ena,
                       try node.nodes(forXPath: "IDENTIFIERS/SECONDARY_ID | IDENTIFIERS/EXTERNAL_ID")
-                        .contains(where: { $0.stringValue == accession }) else { return [] }
+                        .contains(where: { $0.stringValue == accession }) else { return nil }
             }
+            return node
+        }
+
+        func descriptionFields(in node: XMLElement) throws -> [Field] {
             return try node.nodes(forXPath: """
                 .//DESIGN_DESCRIPTION | .//LIBRARY_CONSTRUCTION_PROTOCOL |
                 .//SAMPLE_ATTRIBUTE[translate(TAG,'DESIGN','design')='design']/VALUE |

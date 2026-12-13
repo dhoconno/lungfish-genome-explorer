@@ -124,7 +124,10 @@ features:
       - Sources/LungfishCLI/Commands/SRADownloadSubcommand.swift
       - Sources/LungfishCLI/Commands/SRADownloadSubcommand+Archive.swift
       - Sources/LungfishCore/Services/SRA/SRAArchive.swift
+      - Sources/LungfishCore/Services/SRA/SRAArchiveSampleAttributes.swift
       - Sources/LungfishApp/Views/Inspector/Sections/SRAArchiveSection.swift
+      - Sources/LungfishApp/Views/Inspector/Sections/SRAArchivePresentation.swift
+      - Sources/LungfishApp/Views/Inspector/Sections/SRAArchiveDetailViews.swift
       - Sources/LungfishCLI/Commands/SRASearchSubcommand.swift
       - Sources/LungfishCLI/Commands/SRAInfoSubcommand.swift
       - Sources/LungfishCLI/Commands/SRADownloadSubcommand+PreferSource.swift

@@ -195,21 +195,27 @@ For this run, **Read Count** in **ENA Metadata** gives 85,199 spots. Each spot h
 
 ### Review saved archive records
 
-Select a run in the SRA results and choose **Archive Details…** to look up its public records. A project download saves available records with the FASTQ bundle. Later, select the bundle and open **Archive metadata** in the Inspector. Reading the saved records works offline, even after moving the bundle.
+Select a run in the SRA results and choose **Archive Details…** to look up its public records. A project download saves available records with the FASTQ bundle. Select the bundle and open the **Bundle** tab in the Inspector. The saved records work offline, even after moving the bundle.
 
-Use the provider, accession and field name together. **Design**, **Library protocol** and **Sample attribute (Design)** can describe different things. A warning about different values compares entries for the same field. Treat each statement as unverified.
+**SRA Metadata** and **ENA Metadata** show the identifiers and sequencing details available at import. Choose a linked BioProject or BioSample accession to open its NCBI page. Control-click it for **Copy Value** or **Copy Link**.
+
+**Sample Details** shows the submitted location, collection date and other available attributes. The collection date can be less precise than the release date. Expand **Additional Attributes** for more fields. If two records disagree, the Inspector shows both values with their providers and accessions.
+
+**Design & Protocol** shows the submitted experiment design, library protocol and sample design fields when available. These statements are unverified. Choose **Show More** to read a long entry. Control-click a value for **Copy Value** or **View Record**. Copy Value copies the whole entry.
+
+Expand **Archive Records** to search the saved records or select an earlier lookup. A provider link such as **NCBI XML** opens a live response that may have changed. Expand **Saved XML**, **Saved CSV** or **Saved JSON** to read or copy the file stored in the bundle.
 
 - **Partial** means some requested records were unavailable. A local metadata write failure also produces a warning. The reads can still be present.
-- **Earlier lookup from** identifies an older snapshot. The date tells you when LGE retrieved it. The latest lookup may have returned less information.
+- **Earlier lookup from** identifies an older snapshot. The date tells you when LGE retrieved it. Choose **Show Latest** to return to the newest lookup.
 - **No submitted description** means LGE read that snapshot and found no matching text. If LGE could not read a file, check the file name and any newer-format warning before drawing conclusions.
 
 Choose **Refresh Archive Metadata** to request another snapshot for the stored run. This requires a connection. It leaves the reads, older snapshots and saved reviews in place. A bundle without a stored run identifier cannot be refreshed this way.
 
-Expand **Human review**, check the reviewer name, enter a note or proposed correction and choose **Save Review**. Notes are tied to the selected snapshot and stored separately from the submitted text. You can switch samples and return to an unfinished draft during the same session. Save before quitting. If a save fails, check that the project volume is writable and retry. A review leaves analysis settings unchanged.
+Expand **Reviews**, check the reviewer name, enter a note or proposed correction and choose **Save Review**. Notes are tied to the selected snapshot and stored separately from the submitted text. You can switch samples and return to an unfinished draft during the same session. Save before quitting. If a save fails, check that the project volume is writable and retry. A review leaves analysis settings unchanged.
 
 ### Compare samples across a project
 
-Choose **Review Project Samples…** and then **Compare Archived Samples…**. You can also open Compare from **Review Submitted Descriptions…** when a project is open. The count covers FASTQ bundles across the project, including nested folders. A bundle can have several rows for sources and reviews. Use the relative bundle path to tell identical filenames apart.
+Under **Reviews**, choose **Review Project Samples…** and then **Compare Archived Samples…**. You can also open Compare from **Review Submitted Descriptions…** when a project is open. The count covers FASTQ bundles across the project, including nested folders. A bundle can have several rows for sources and reviews. Use the relative bundle path to tell identical filenames apart.
 
 **No archive records** marks a bundle with no saved snapshot. **Unreadable** marks a file or bundle that could not be read. Check **Review status** and **Reviewed snapshot** before using an older description or review. Filter or select rows before export. Check the visible reviewer names, notes and corrections before sharing the file.
 
