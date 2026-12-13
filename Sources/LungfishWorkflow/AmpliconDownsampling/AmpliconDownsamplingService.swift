@@ -164,10 +164,11 @@ public struct AmpliconDownsamplingService: Sendable {
             let record = try AmpliconDownsampleRecord.write(context: context, members: members, child: output,
                                                             exitStatus: 0, failure: nil)
             if let parent = request.input.parentBundle {
-                // The tool that placed the units: minimap2 for the primer BED route, else vsearch (review L2, B1).
-                let binner: (name: String, version: String?) = binning.name == "primer-bed"
-                    ? ("minimap2", context.toolSteps.last { $0.toolName == "minimap2" }?.toolVersion)
-                    : ("vsearch", vsearchVersion)
+                // The tool that placed the units (review L2, B1): on the primer BED route the aligner's step, which the
+                // BED stage appends last (after any comparison steps), else vsearch.
+                let aligner = binning.name == "primer-bed" ? context.toolSteps.last : nil
+                let binner: (name: String, version: String?) = aligner.map { ($0.toolName, $0.toolVersion) }
+                    ?? (NativeTool.vsearch.executableName, vsearchVersion)
                 let operation = FASTQDerivativeOperation.ampliconDownsample(
                     parameters, seed: options.seed, toolUsed: binner.name, toolVersion: binner.version,
                     toolCommand: request.argv.isEmpty ? nil : request.argv.joined(separator: " ")
