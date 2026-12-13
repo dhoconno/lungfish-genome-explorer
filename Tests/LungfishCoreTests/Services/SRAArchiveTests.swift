@@ -170,6 +170,19 @@ final class SRAArchiveTests: XCTestCase {
         }
     }
 
+    func testReviewSavedWithoutExperimentStaysVisibleAfterRefresh() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        for experiment in [nil, "SRX1", "SRX2"] as [String?] {
+            try SRAArchiveReview(run: "SRR1", experiment: experiment, snapshot: UUID(),
+                                 author: "Reviewer", note: experiment ?? "Unknown", correction: "").save(in: root)
+        }
+        let known = try SRAArchiveReview.load(in: root, run: "SRR1", experiment: "SRX1")
+        XCTAssertEqual(Set(known.map(\.note)), ["Unknown", "SRX1"])
+        XCTAssertEqual(try SRAArchiveReview.load(in: root, run: "SRR1", experiment: nil).count, 3)
+        XCTAssertTrue(try SRAArchiveReview.load(in: root, run: "SRR3", experiment: nil).isEmpty)
+    }
+
     func testReviewsAreScopedToRunAndExperimentAndNeverChangeCapturedData() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

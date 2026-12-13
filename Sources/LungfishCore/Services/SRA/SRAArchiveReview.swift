@@ -38,7 +38,7 @@ package struct SRAArchiveReview: Codable, Sendable, Identifiable {
             Self.self, directory: "Archive/reviews", in: bundle, snapshots: false
         ) { review, name in
             guard name == review.id.uuidString + ".json" else { throw CocoaError(.fileReadCorruptFile) }
-            return review.run == run && review.experiment == experiment
+            return review.run == run && (experiment == nil || review.experiment == nil || review.experiment == experiment)
         }
         result.entries.sort { $0.date == $1.date ? $0.id.uuidString < $1.id.uuidString : $0.date > $1.date }
         return result

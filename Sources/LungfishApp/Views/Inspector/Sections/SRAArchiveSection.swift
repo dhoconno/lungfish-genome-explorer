@@ -4,6 +4,18 @@ import LungfishCore
 import LungfishKit
 import LungfishWorkflow
 
+enum ArchiveSelectionState: Equatable {
+    case loading
+    case failed(UUID, String)
+    case loaded(UUID)
+
+    func mayReportAbsence(for id: UUID) -> Bool { self == .loaded(id) }
+
+    static func caption(selected: UUID, latest: UUID?, retrieved: Date) -> String? {
+        selected == latest ? nil : "Earlier lookup from \(retrieved.formatted())"
+    }
+}
+
 struct SRAArchiveSection: View {
     let bundle: URL
     let legacyRun: String?
@@ -15,7 +27,11 @@ struct SRAArchiveSection: View {
     @State private var history: [SRAArchive] = []
     @State private var selected: UUID?
     @State private var earlier: SRAArchive?
-    @State private var loaded: UUID?
+    @State private var state = ArchiveSelectionState.loading
+    private var loaded: UUID? {
+        if case let .loaded(id) = state { return id }
+        return nil
+    }
     @State private var query = ""
     @State private var rows: [Row] = []
     @State private var reviews: [SRAArchiveReview] = []
@@ -75,7 +91,14 @@ struct SRAArchiveSection: View {
                     .disabled(savingReview)
                     TextField("Search archive records", text: $query)
                     let descriptions = Set(rows.flatMap(\.designs).filter { !$0.isEmpty })
-                    if loaded != snapshot.id && errorMessage == nil {
+                    if let caption = ArchiveSelectionState.caption(
+                        selected: snapshot.id, latest: history.first?.id, retrieved: snapshot.retrieved
+                    ) {
+                        Text(caption).foregroundStyle(.orange)
+                    }
+                    if case let .failed(id, message) = state, id == snapshot.id {
+                        Text("Could not read the saved records. " + message).foregroundStyle(.red).textSelection(.enabled)
+                    } else if !state.mayReportAbsence(for: snapshot.id) {
                         ProgressView("Reading archive records…")
                     } else if descriptions.isEmpty {
                         Text("No Design text found in this snapshot.")
@@ -102,11 +125,11 @@ struct SRAArchiveSection: View {
                         }
                     }
                     if loaded == snapshot.id { reviewView(snapshot) }
-                } else {
+                } else if snapshotIssues.isEmpty && errorMessage == nil {
                     Text("No archived documents yet. Refresh to retrieve them without downloading reads.")
                 }
             }
-            if snapshot == nil && legacyRun == nil && reviewOnly {
+            if snapshot == nil && legacyRun == nil && reviewOnly && snapshotIssues.isEmpty && errorMessage == nil {
                 Text("No archive snapshot. The submitted description is unknown.")
             }
             if let errorMessage { Text(errorMessage).foregroundStyle(.red).textSelection(.enabled) }
@@ -197,7 +220,7 @@ struct SRAArchiveSection: View {
         if let loaded {
             drafts[loaded] = Draft(note: note, correction: correction)
         }
-        loaded = nil
+        state = .loading
         earlier = nil
         rows = []
         reviews = []
@@ -218,12 +241,17 @@ struct SRAArchiveSection: View {
             }.value
             try Task.checkCancellation()
             guard selected == snapshot.id else { return }
-            loaded = snapshot.id
+            state = .loaded(snapshot.id)
             earlier = result.2
             rows = result.0
             reviews = result.1.entries
             reviewIssues = result.1.unavailable
-        } catch is CancellationError {} catch { errorMessage = error.localizedDescription }
+        } catch is CancellationError {
+            return
+        } catch {
+            guard !Task.isCancelled, selected == snapshot.id else { return }
+            state = .failed(snapshot.id, error.localizedDescription)
+        }
     }
 
     static func refresh(requestFor run: String, bundle: URL) -> (arguments: [String], command: String) {

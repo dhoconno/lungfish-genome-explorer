@@ -38,6 +38,7 @@ package struct ArchiveSampleTable: Sendable {
                 row[12] = problem
                 rows.append(row)
             }
+            var seenReviews = Set<UUID>()
             let start = inputs.count
             let firstRow = rows.count
             do {
@@ -77,10 +78,12 @@ package struct ArchiveSampleTable: Sendable {
                     if historical && experiment == latest.experimentID { return !descriptions.isEmpty }
                     let reviews = try SRAArchiveReview.catalog(in: bundle, run: snapshot.run, experiment: experiment)
                     if !historical { for issue in reviews.unavailable { unavailable(issue) } }
-                    for review in reviews.entries {
+                    for review in reviews.entries where seenReviews.insert(review.id).inserted {
                         inputs.append(try SRAArchive.checked("Archive/reviews/\(review.id.uuidString).json", in: bundle))
                         let status = review.snapshot == latest.id ? "Current review" : "Prior review"
-                        rows.append(prefix + ["Reviewer", "", "", status, review.author, date.string(from: review.date),
+                        var reviewPrefix = prefix
+                        reviewPrefix[2] = review.experiment ?? ""
+                        rows.append(reviewPrefix + ["Reviewer", "", "", status, review.author, date.string(from: review.date),
                                               review.note, review.correction, review.snapshot.uuidString])
                     }
                     return !descriptions.isEmpty
