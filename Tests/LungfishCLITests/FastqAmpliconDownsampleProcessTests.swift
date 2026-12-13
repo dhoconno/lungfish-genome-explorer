@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Lungfish Contributors
 // SPDX-License-Identifier: MIT
 
+import CryptoKit
 import Darwin
 import Foundation
 import LungfishCore
@@ -79,9 +80,9 @@ final class FastqAmpliconDownsampleProcessTests: XCTestCase {
         ])
     }
 
-    private func arguments(primerBED: Bool = true, input: [String]? = nil) -> [String] {
+    private func arguments(primerBED: Bool = true, input: [String]? = nil, floor: String = "none") -> [String] {
         var arguments = ["fastq", "amplicon-downsample"] + (input ?? [work("reads.fastq").path])
-        arguments += ["--output", child.path, "--cap", "2", "--platform", "ont", "--floor", "none", "--threads", "1",
+        arguments += ["--output", child.path, "--cap", "2", "--platform", "ont", "--floor", floor, "--threads", "1",
                       "--format", "json"]
         if primerBED { arguments += ["--primer-bed", work("primers.bed").path, "--reference", work("reference.fasta").path] }
         return arguments
@@ -160,6 +161,48 @@ final class FastqAmpliconDownsampleProcessTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: child.path), "a refused run writes no child")
         XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("minimap2-ran").path))
         XCTAssertEqual(try scratchFolders(), [])
+    }
+
+    /// SF3 of reviews/L2.md: the record names `--primer-bed` and `--reference` with their SHA-256.
+    func testTheRecordHoldsTheBEDAndReferenceChecksums() async throws {
+        let sam = try writeSAM([(0, 1, "424M"), (0, 1, "424M"), (16, 1, "424M"), (0, 351, "424M")])
+        try standIn("cat '\(sam.path)'")
+        let outcome = try await runToEnd(arguments())
+        XCTAssertEqual(outcome.status, 0, outcome.stderr)
+        let record = try String(contentsOf: child.appendingPathComponent(".lungfish-provenance.json"), encoding: .utf8)
+        for name in ["primers.bed", "reference.fasta"] {
+            let digest = SHA256.hash(data: try Data(contentsOf: work(name))).map { String(format: "%02x", $0) }.joined()
+            XCTAssertTrue(record.contains(digest), "the record holds the SHA-256 of \(name)")
+            XCTAssertTrue(record.contains(name), "the record names \(name)")
+        }
+    }
+
+    /// SF3 of reviews/L2.md: a BED contig the reference lacks exits 65 naming it, before minimap2 runs.
+    func testExit65ABEDContigMissingFromTheReference() async throws {
+        try standIn("exit 0")
+        let bed = try String(contentsOf: work("primers.bed"), encoding: .utf8)
+        try bed.replacingOccurrences(of: "MN908947.3", with: "OTHER.1").write(to: work("primers.bed"), atomically: true, encoding: .utf8)
+        let outcome = try await runToEnd(arguments())
+        XCTAssertEqual(outcome.status, 65, outcome.stderr)
+        XCTAssertEqual(outcome.last["event"] as? String, "failed")
+        let words = try XCTUnwrap(outcome.last["error"] as? String)
+        XCTAssertTrue(words.contains("OTHER.1"), words)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("minimap2-ran").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: child.path), "a refused run writes no child")
+        XCTAssertEqual(try scratchFolders(), [])
+    }
+
+    /// Placeholder quality: every base of these reads carries one score, so `--floor quality` is not applied and the
+    /// CLI says so in one line.
+    func testConstantScoresSkipTheFloorWithOneLine() async throws {
+        let sam = try writeSAM([(0, 1, "424M"), (0, 1, "424M"), (16, 1, "424M"), (0, 351, "424M")])
+        try standIn("cat '\(sam.path)'")
+        let outcome = try await runToEnd(arguments(floor: "quality"))
+        XCTAssertEqual(outcome.status, 0, outcome.stderr)
+        let line = "These reads carry placeholder quality scores, one value on every base as SRA Lite writes them, "
+            + "so the quality floor was not applied."
+        let logs = outcome.named("log").compactMap { $0["message"] as? String }
+        XCTAssertEqual(logs.filter { $0 == line }.count, 1, "\(logs)")
     }
 
     func testExit1EndsInFailedAndTheChildHoldsOnlyTheFailureRecord() async throws {

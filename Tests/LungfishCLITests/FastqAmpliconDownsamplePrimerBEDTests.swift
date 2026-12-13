@@ -153,6 +153,33 @@ final class FastqAmpliconDownsamplePrimerBEDTests: XCTestCase {
         XCTAssertEqual(lines[3], "# purity\t0.9000")
     }
 
+    /// SF1 of reviews/L2.md: the rule reads the contig, so a line on another contig never takes an amplicon of this one,
+    /// and a scheme on two contigs places each line among its own contig's amplicons.
+    func testALineOnAnotherContigNeverTakesAnAmpliconOfThisOne() throws {
+        let twoContigs = try AmpliconPrimerScheme(bedText: """
+            MN908947.3\t0\t24\tamp_1_LEFT_1\t1\t+
+            MN908947.3\t400\t424\tamp_1_RIGHT_1\t1\t-
+            OTHER.1\t500\t524\tother_1_LEFT_1\t1\t+
+            OTHER.1\t900\t924\tother_1_RIGHT_1\t1\t-
+            """)
+        func place(_ contig: String, _ position: Int, _ cigar: String) -> (amplicon: Int?, fragmentClass: AmpliconFragmentClass) {
+            let line = "0\t0\t\(contig)\t\(position)\t60\t\(cigar)\t*\t0\t0\tACGT\tIIII"
+            let records = [line].compactMap { AmpliconSAMRecord(line: Array($0.utf8)) }
+            return AmpliconFragmentEnds.place(records, scheme: twoContigs, tolerance: 10)
+        }
+        XCTAssertEqual(place("MN908947.3", 1, "424M").amplicon, 0)
+        let elsewhere = place("OTHER.1", 1, "424M")
+        XCTAssertNil(elsewhere.amplicon, "amp_1's coordinates on OTHER.1 are not amp_1")
+        XCTAssertEqual(elsewhere.fragmentClass, .span)
+        XCTAssertEqual(place("OTHER.1", 501, "424M").amplicon, 1)
+        XCTAssertNil(place("MN908947.3", 501, "424M").amplicon, "other_1's coordinates on MN908947.3 are not other_1")
+        XCTAssertNil(place("decoy", 1, "424M").amplicon, "a contig no amplicon names places nothing")
+        let mates = ["0\t99\tMN908947.3\t1\t60\t150M\t=\t275\t0\tA\tI", "0\t147\tOTHER.1\t275\t60\t150M\t=\t1\t0\tA\tI"]
+            .compactMap { AmpliconSAMRecord(line: Array($0.utf8)) }
+        XCTAssertNil(AmpliconFragmentEnds.place(mates, scheme: twoContigs, tolerance: 10).amplicon,
+                     "mates on two contigs explain no amplicon")
+    }
+
     func testThePresetFollowsThePlatform() {
         XCTAssertEqual(AmpliconPrimerBEDStage.preset(for: .ont), "map-ont")
         XCTAssertEqual(AmpliconPrimerBEDStage.preset(for: .illumina), "sr")

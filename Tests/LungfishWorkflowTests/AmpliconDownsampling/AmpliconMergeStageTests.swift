@@ -144,6 +144,21 @@ final class AmpliconMergeStageTests: XCTestCase {
         }
     }
 
+    /// SF1 of reviews/L1b.md: the mates of an interleaved Illumina pair share the bare read ID, so a missing mate keeps
+    /// the mate words and never reads as a repeated ID.
+    func testAnInterleavedIlluminaFileWithAMissingMateKeepsItsOwnWords() throws {
+        let reads = folder.appendingPathComponent("interleaved.fastq")
+        let sequence = String(repeating: "ACGT", count: 20)
+        try AmpliconFixtures.writeFASTQ([("A2SIM:1:HSIMF1B:1:1101:9000:0 1:N:0:ATCACG", sequence, nil),
+                                         ("A2SIM:1:HSIMF1B:1:1101:9000:0 2:N:0:ATCACG", sequence, nil),
+                                         ("A2SIM:1:HSIMF1B:1:1101:9000:1 1:N:0:ATCACG", sequence, nil)], to: reads)
+        XCTAssertThrowsError(try AmpliconUnitReader(reads: .single(reads)).scan(copiesTo: nil)) { error in
+            let words = (error as? AmpliconInputRefusal)?.message ?? "\(error)"
+            XCTAssertTrue(words.contains("has no mate after it"), words)
+            XCTAssertFalse(words.contains("more than once"), words)
+        }
+    }
+
     func testAForwardFileThatEndsFirstFails() async throws {
         do {
             _ = try await merge(forward: ">0\n\(r1Of0)\n", reverse: ">0\n\(r2Of0)\n>1\n\(r2Of1)\n")

@@ -136,6 +136,20 @@ final class FastqAmpliconDownsampleSet8Tests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [], "no child and no scratch")
     }
 
+    /// R-BIO-2 item 1: ONT reads with no primer BED exit 65 with the ruling's words before any tool runs. The platform
+    /// is read from the headers here, as `--platform auto` does.
+    func testOntWithoutAPrimerBEDExits65WithTheRulingsWords() async throws {
+        let outcome = try await AmpliconLeafHarness.run([
+            AmpliconLeafHarness.fixture("set8_degenerate/one_read_ont/reads.fastq"), "--output", child("ont"), "--cap", "50",
+        ])
+        XCTAssertEqual(outcome.status, 65)
+        XCTAssertEqual(outcome.last["event"] as? String, "failed")
+        XCTAssertEqual(outcome.last["error"] as? String,
+                       "De novo amplicon bins are not validated for Oxford Nanopore reads: in tests they mixed unrelated "
+                           + "amplicons. Give the primer scheme (--primer-bed and the reference) to downsample ONT reads.")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [], "no child and no scratch")
+    }
+
     /// `--threads` belongs to GlobalOptions, and the leaf reads it from there with its own default of 8. A second
     /// `--threads` on the leaf stopped every command of the CLI tree in a debug build ("Multiple (2) Option or Flag
     /// arguments are named --threads").

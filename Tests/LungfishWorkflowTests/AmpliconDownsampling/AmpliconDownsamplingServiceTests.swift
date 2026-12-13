@@ -369,9 +369,127 @@ final class AmpliconDownsamplingServiceTests: XCTestCase {
         XCTAssertTrue(capped.contains { $0.contains("capped as one amplicon") }, "\(capped)")
     }
 
+    /// SF2 of reviews/L2.md: `--assignments-out` never replaces a file, and a missing folder or a path inside the child
+    /// is a usage error before the run reads a read.
+    func testAssignmentsOutRefusesAnExistingFileAMissingFolderAndAPathInsideTheChild() async throws {
+        let existing = folder.appendingPathComponent("a.tsv")
+        try Data("keep me\n".utf8).write(to: existing)
+        let child = folder.appendingPathComponent("child.lungfishfastq", isDirectory: true)
+        let set = "set1a_ill2x150"
+        for (index, target) in [existing, folder.appendingPathComponent("missing/b.tsv"),
+                                child.appendingPathComponent("c.tsv")].enumerated() {
+            var options = AmpliconDownsampleOptions()
+            options.cap = 50
+            options.threads = 1
+            options.assignmentsOut = target
+            let request = AmpliconDownsampleRequest(
+                input: AmpliconDownsampleInput(reads: .paired(r1: AmpliconFixtures.url("\(set)/R1.fastq"),
+                                                              r2: AmpliconFixtures.url("\(set)/R2.fastq"))),
+                output: child, options: options
+            )
+            do {
+                _ = try await AmpliconDownsamplingService(toolRunner: AmpliconNoToolRunner()).run(
+                    request, binning: .stages(name: "test", [AmpliconTruthBinner(truth: try AmpliconFixtures.truth(set))])
+                )
+                XCTFail("case \(index): \(target.path) must be refused")
+            } catch let error as AmpliconDownsampleError {
+                XCTAssertEqual(error.exitCode, 64, "case \(index): \(error.localizedDescription)")
+            }
+            try? FileManager.default.removeItem(at: child)
+        }
+        XCTAssertEqual(try String(contentsOf: existing, encoding: .utf8), "keep me\n", "the existing file keeps its bytes")
+    }
+
+    /// R-BIO-2 items 1 and 3: de novo bins are not validated for ONT reads, so ONT with no primer BED is refused with
+    /// the ruling's words and exit 65, before any tool runs and before the child folder exists.
+    func testOntWithoutAPrimerBEDIsRefusedBeforeAnyToolRuns() async throws {
+        for platform in [AmpliconPlatform.ont, nil] {
+            let counter = AmpliconToolCallCounter()
+            var options = AmpliconDownsampleOptions()
+            options.cap = 50
+            options.threads = 1
+            options.platform = platform
+            let child = folder.appendingPathComponent("ont.lungfishfastq", isDirectory: true)
+            let request = AmpliconDownsampleRequest(
+                input: AmpliconDownsampleInput(reads: .single(AmpliconFixtures.url("set3_ont/reads.fastq"))),
+                output: child, options: options
+            )
+            do {
+                _ = try await AmpliconDownsamplingService(toolRunner: AmpliconCountingRunner(counter: counter)).run(request)
+                XCTFail("ONT de novo must be refused (platform \(String(describing: platform)))")
+            } catch let error as AmpliconDownsampleError {
+                XCTAssertEqual(error.exitCode, 65)
+                XCTAssertEqual(error.localizedDescription,
+                               "De novo amplicon bins are not validated for Oxford Nanopore reads: in tests they mixed "
+                                   + "unrelated amplicons. Give the primer scheme (--primer-bed and the reference) to "
+                                   + "downsample ONT reads.")
+            }
+            XCTAssertEqual(counter.calls, 0, "no tool runs")
+            XCTAssertFalse(FileManager.default.fileExists(atPath: child.path), "no child folder")
+            let scratch = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.hasPrefix(".amplicon-downsample-") }
+            XCTAssertEqual(scratch, [])
+            try? FileManager.default.removeItem(at: child)
+        }
+    }
+
+    /// Placeholder quality: reads whose bases all carry one score (SRA Lite) skip the quality floor, the record says so,
+    /// and one info line tells the caller. Illumina pairs and ONT reads alike.
+    func testConstantScoresSkipTheQualityFloorAndTheRecordSaysSo() async throws {
+        for set in ["set1a_ill2x150", "set3_ont"] {
+            let sources = set == "set3_ont" ? ["reads.fastq"] : ["R1.fastq", "R2.fastq"]
+            let flattened = try sources.map { name -> URL in
+                let text = try String(contentsOf: AmpliconFixtures.url("\(set)/\(name)"), encoding: .utf8)
+                let lines = text.split(separator: "\n", omittingEmptySubsequences: false).enumerated().map { offset, line in
+                    offset % 4 == 3 ? String(repeating: "+", count: line.count) : String(line)
+                }
+                let url = folder.appendingPathComponent("\(set)-\(name)")
+                try Data(lines.joined(separator: "\n").utf8).write(to: url)
+                return url
+            }
+            let (parent, copies) = try parentBundle(flattened, name: "\(set)-lite.lungfishfastq")
+            let reads: AmpliconDownsampleInput.Reads = copies.count == 2 ? .paired(r1: copies[0], r2: copies[1]) : .single(copies[0])
+            let collected = EventBox()
+            let result = try await run(reads, parent: parent, cap: 50,
+                                       binner: AmpliconTruthBinner(truth: try AmpliconFixtures.truth(set)),
+                                       output: "\(set)-cap.lungfishfastq", events: { collected.append($0) })
+            let infos = collected.events.compactMap { event -> String? in
+                if case .info(let text) = event { return text }
+                return nil
+            }
+            let line = "These reads carry placeholder quality scores, one value on every base as SRA Lite writes them, "
+                + "so the quality floor was not applied."
+            XCTAssertEqual(infos.filter { $0 == line }.count, 1, "\(set): \(infos)")
+            let manifest = try XCTUnwrap(FASTQBundle.loadDerivedManifest(in: result.output), set)
+            XCTAssertNil(manifest.operation.ampliconDownsample?.minMeanQuality, "\(set): no floor was applied")
+            let record = try String(contentsOf: try XCTUnwrap(result.recordURL), encoding: .utf8)
+            XCTAssertTrue(record.contains("qualityScoresArePlaceholders"), set)
+            XCTAssertTrue(record.contains("qualityFloorApplied"), set)
+        }
+    }
+
     private func sha256(_ url: URL) throws -> String {
         try ProvenanceFileHasher.sha256(of: url)
     }
+}
+
+/// Counts the tool runs of ``AmpliconCountingRunner``.
+final class AmpliconToolCallCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    func increment() { lock.lock(); count += 1; lock.unlock() }
+    var calls: Int { lock.lock(); defer { lock.unlock() }; return count }
+}
+
+/// A tool runner that counts its runs and fails each one, for tests that no tool may reach.
+struct AmpliconCountingRunner: AmpliconToolRunning {
+    let counter: AmpliconToolCallCounter
+
+    func run(_ tool: NativeTool, arguments: [String], workingDirectory: URL) async throws -> NativeToolResult {
+        counter.increment()
+        return NativeToolResult(exitCode: 1, stdout: "", stderr: "stand-in", arguments: [tool.executableName] + arguments)
+    }
+
+    func version(of tool: NativeTool) async -> String? { nil }
 }
 
 final class EventBox: @unchecked Sendable {

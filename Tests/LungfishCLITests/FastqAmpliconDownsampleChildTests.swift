@@ -109,4 +109,13 @@ final class FastqAmpliconDownsampleChildTests: XCTestCase {
         XCTAssertTrue(record.contains("minimap2"), record)
         XCTAssertTrue(record.contains("2.28-r1209"), "the record names minimap2's own version")
     }
+
+    /// B1 of reviews/L2.md: minimap2 places the units of a primer BED child, so the manifest and its methods sentence
+    /// name minimap2 and its version, never vsearch.
+    func testThePrimerBEDChildManifestNamesMinimap2AndNotVsearch() async throws {
+        let result = try await child(of: "set3_ont", files: ["reads.fastq"], platform: .ont)
+        let operation = try XCTUnwrap(FASTQBundle.loadDerivedManifest(in: result.output)).operation
+        XCTAssertEqual(operation.toolUsed, "minimap2")
+        XCTAssertEqual(operation.toolVersion, "2.28-r1209")
+    }
 }

@@ -86,6 +86,25 @@ final class AmpliconProductEndRulesTests: XCTestCase {
         XCTAssertEqual(c.qf, 0.75)
     }
 
+    /// SF2 of reviews/L1b.md: the relation of a query to a target is the same for any order of the query's blocks in
+    /// vsearch's output, so the grouping does not follow vsearch's thread order. Both blocks reach T's start over 152
+    /// bases, the tie rule decides, and the `a` block wins in either order.
+    func testTheRelationDoesNotDependOnTheOrderOfTheQueryBlocks() throws {
+        let folder = try TestTempDirectory.make(prefix: "amplicon-rules-order")
+        defer { TestTempDirectory.cleanup(folder) }
+        let row = String(repeating: "ACGT", count: 38)
+        let lines = ["C|a|400|10\tT|a|300|10\t+\t190\t150\t152M\t\(row)\t\(row)",
+                     "C|b|400|10\tT|a|300|10\t-\t180\t150\t152M\t\(row)\t\(row)"]
+        let ab = folder.appendingPathComponent("ab.tsv"), ba = folder.appendingPathComponent("ba.tsv")
+        try Data((lines.joined(separator: "\n") + "\n").utf8).write(to: ab)
+        try Data((lines.reversed().joined(separator: "\n") + "\n").utf8).write(to: ba)
+        let first = try XCTUnwrap(try AmpliconProductEndRules.aggregate(ab, settings: settings) { _, _ in true }[Key(query: "C", target: "T")])
+        let second = try XCTUnwrap(try AmpliconProductEndRules.aggregate(ba, settings: settings) { _, _ in true }[Key(query: "C", target: "T")])
+        XCTAssertEqual(first, second)
+        XCTAssertEqual(first.halfSegment, 190)
+        XCTAssertEqual(second.halfSegment, 190)
+    }
+
     func testAShorterProductOfOneAmpliconJoinsItsGroup() {
         let grouping = group(["A", "B"], [Key(query: "B", target: "A"): relation(ss: true, x1: 300, y1: 300)])
         XCTAssertEqual(grouping.places["B"]?.group, "A")

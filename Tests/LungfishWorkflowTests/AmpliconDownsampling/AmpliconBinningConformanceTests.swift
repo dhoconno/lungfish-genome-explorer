@@ -184,11 +184,27 @@ final class AmpliconBinningConformanceTests: XCTestCase {
 
     func testIlluminaTwoBy150() async throws { try await check("set1a_ill2x150") }
     func testIlluminaTwoBy250() async throws { try await check("set1b_ill2x250") }
+    /// R-BIO-2 items 1 and 3: de novo bins mixed unrelated ONT amplicons (set3 purity 0.74 to 0.80), so the real route
+    /// refuses ONT reads with no primer BED (exit 65) before vsearch runs. A validated ONT mode (A5) turns this back
+    /// into a conformance check.
     func testOnt() async throws {
-        // L1 Finding 1: the ONT identity (0.80) and floor (10) are PENDING a BIO ruling (plan Q-B3). set3_ont reaches
-        // purity 0.968 and completeness 0.645 against 0.98 and 0.95. Non-strict, so the line may outlive the ruling.
-        // The lane that rules Finding 1 or lands A4 removes the argument.
-        try await check("set3_ont", pendingBIO: "L1 Finding 1: ONT constants PENDING BIO")
+        _ = try await ToolAvailability.require("vsearch", environment: "vsearch")
+        let child = folder.appendingPathComponent("ont.lungfishfastq", isDirectory: true)
+        var options = AmpliconDownsampleOptions()
+        options.cap = 50
+        options.threads = 1
+        let request = AmpliconDownsampleRequest(
+            input: AmpliconDownsampleInput(reads: .single(AmpliconFixtures.url("set3_ont/reads.fastq"))),
+            output: child, options: options
+        )
+        do {
+            _ = try await AmpliconDownsamplingService().run(request)
+            XCTFail("ONT de novo must be refused")
+        } catch let error as AmpliconDownsampleError {
+            XCTAssertEqual(error.exitCode, 65)
+            XCTAssertTrue(error.localizedDescription.hasPrefix("De novo amplicon bins are not validated for Oxford Nanopore"))
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: child.path))
     }
     func testUnevenAmplicons() async throws { try await check("set4_uneven") }
     func testThreeVariantMix() async throws { try await check("set6_mix3") }

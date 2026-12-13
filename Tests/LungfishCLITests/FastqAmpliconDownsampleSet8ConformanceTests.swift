@@ -72,9 +72,8 @@ final class FastqAmpliconDownsampleSet8ConformanceTests: XCTestCase {
         return Child(keptIDs: keptIDs, table: table, unitsIn: unitsIn, kept: kept, rows: rows)
     }
 
-    func testOneReadAndOnePairAreKept() async throws {
-        let ont = try await run("one_read_ont", input: [set8("one_read_ont/reads.fastq")])
-        XCTAssertEqual(ont.kept, 1)
+    /// `one_read_ont` runs no tool since R-BIO-2 item 1 refuses ONT de novo (FastqAmpliconDownsampleSet8Tests).
+    func testOnePairIsKept() async throws {
         let pair = try await run("one_pair", input: paired("one_pair"))
         XCTAssertEqual(pair.kept, 1)
     }
