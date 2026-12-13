@@ -182,6 +182,38 @@ final class AmpliconBinningConformanceTests: XCTestCase {
         try assertConforms(set, outcome, file: #filePath, line: #line)
     }
 
+    /// R-BIO-4 item 1, the tiny analog of set 5a: set1a (2 x 150, about 400 bp products) with three pairs in ten primer
+    /// trimmed, R1 losing its first 33 bases and R2 its first 22, as SRA reads with V5.3.2's primers removed. The
+    /// trimmed and untrimmed copies of an amplicon must make one group, so completeness holds at 0.95. At the old
+    /// Illumina end tolerance of 10 the copies stayed apart (D1 section 1).
+    func testPrimerTrimmedCopiesJoinTheirAmplicon() async throws {
+        let set = "set1a_ill2x150"
+        let base = AmpliconFixtures.url(set)
+        let trimmedSet = folder.appendingPathComponent("trimmed-set", isDirectory: true)
+        try FileManager.default.createDirectory(at: trimmedSet, withIntermediateDirectories: true)
+        var trimmed = 0
+        for (name, cut) in [("R1.fastq", 33), ("R2.fastq", 22)] {
+            let lines = try String(contentsOf: base.appendingPathComponent(name), encoding: .utf8)
+                .split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+            var out: [String] = []
+            var record = 0
+            while record * 4 + 3 < lines.count {
+                var four = Array(lines[record * 4..<record * 4 + 4])
+                if [0, 3, 6].contains(record % 10) {
+                    four[1] = String(four[1].dropFirst(cut))
+                    four[3] = String(four[3].dropFirst(cut))
+                    if name == "R1.fastq" { trimmed += 1 }
+                }
+                out += four
+                record += 1
+            }
+            try Data((out.joined(separator: "\n") + "\n").utf8).write(to: trimmedSet.appendingPathComponent(name))
+        }
+        XCTAssertEqual(trimmed, 76, "30% of set1a's 251 pairs are trimmed")
+        let outcome = try await run(set, readsFolder: trimmedSet)
+        try assertConforms(set, outcome, file: #filePath, line: #line)
+    }
+
     func testIlluminaTwoBy150() async throws { try await check("set1a_ill2x150") }
     func testIlluminaTwoBy250() async throws { try await check("set1b_ill2x250") }
     /// R-BIO-2 items 1 and 3: de novo bins mixed unrelated ONT amplicons (set3 purity 0.74 to 0.80), so the real route

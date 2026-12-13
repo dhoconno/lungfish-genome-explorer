@@ -42,13 +42,15 @@ final class AmpliconProductEndRulesTests: XCTestCase {
         XCTAssertEqual(settings.sameShare, 0.9)
         XCTAssertEqual(settings.tieMargin, 0.1)
         XCTAssertEqual(settings.stretchPenalty, 9)
-        XCTAssertEqual(settings.endTolerance, 10)
+        XCTAssertEqual(settings.endTolerance, 40, "R-BIO-4 item 1")
         XCTAssertEqual(settings.readHalfShare, 0.9)
         XCTAssertEqual(settings.r1HalfTargetShare, 0.9)
         XCTAssertEqual(settings.spanCoveredShare, 0.6)
         XCTAssertEqual(settings.spanEndStretch, 20)
         XCTAssertEqual(AmpliconProductEndSettings.defaults(for: .ont).stretchPenalty, 4)
-        XCTAssertEqual(AmpliconProductEndSettings.defaults(for: .ont).endTolerance, 30)
+        XCTAssertEqual(AmpliconProductEndSettings.defaults(for: .ont).endTolerance, 40, "R-BIO-4 item 2")
+        XCTAssertGreaterThanOrEqual(AmpliconDownsamplingDefaults.groupEndToleranceONT, AmpliconDownsamplingDefaults.groupEndToleranceIllumina,
+                                    "ONT is never under Illumina (R-BIO-4 item 2)")
         XCTAssertTrue(AmpliconDownsamplingDefaults.productEndGrouping)
         XCTAssertTrue(AmpliconDownsamplingDefaults.poolSpansIntoUnassigned)
         XCTAssertTrue(AmpliconDownsamplingDefaults.revisitMemberlessRoots)
@@ -103,6 +105,43 @@ final class AmpliconProductEndRulesTests: XCTestCase {
         XCTAssertEqual(first, second)
         XCTAssertEqual(first.halfSegment, 190)
         XCTAssertEqual(second.halfSegment, 190)
+    }
+
+    /// R-BIO-4 item 1: a primer-trimmed copy of a 388 bp product (33 bases off one end, 22 off the other, as SRA reads
+    /// with V5.3.2's primers removed) shares both ends with the untrimmed copy, so it joins that group. At the old
+    /// tolerance of 10 both terminal gaps were over it and the copy stayed a root (set 5a, completeness 0.70, D1 section 1).
+    func testAPrimerTrimmedCopyJoinsItsAmpliconsGroup() throws {
+        let folder = try TestTempDirectory.make(prefix: "amplicon-rules-trimmed")
+        defer { TestTempDirectory.cleanup(folder) }
+        let row = String(repeating: "ACGTTGCA", count: 41) + "ACGTT"
+        XCTAssertEqual(row.count, 333)
+        let hits = folder.appendingPathComponent("hits.tsv")
+        try Data("B|w|333|0\tA|w|388|0\t+\t333\t388\t33I333M22I\t\(row)\t\(row)\n".utf8).write(to: hits)
+        let info = try AmpliconProductEndRules.aggregate(hits, settings: settings) { _, _ in true }
+        let r = try XCTUnwrap(info[Key(query: "B", target: "A")], "the 33 and 22 column end gaps are within the tolerance")
+        XCTAssertTrue(r.startShared)
+        XCTAssertTrue(r.endShared)
+        let grouping = group(["A", "B"], info)
+        XCTAssertEqual(grouping.places["B"]?.group, "A")
+    }
+
+    /// R-BIO-4 item 1, the ceiling: the closest distinct amplicon ends in the A2 sets are 59 bases apart (sets 1c and 1d,
+    /// 2 x 300). Two 500 bp products offset by 59 share no end at the tolerance of 40, so they stay two groups.
+    func testAmpliconsWithEndsFiftyNineBasesApartStayTwoGroups() throws {
+        let folder = try TestTempDirectory.make(prefix: "amplicon-rules-offset")
+        defer { TestTempDirectory.cleanup(folder) }
+        let row = String(repeating: "ACGTTGCA", count: 55) + "A"
+        XCTAssertEqual(row.count, 441)
+        let hits = folder.appendingPathComponent("hits.tsv")
+        let lines = "B|w|500|0\tA|w|500|0\t+\t500\t500\t59I441M59D\t\(row)\t\(row)\n"
+            + "A|w|500|0\tB|w|500|0\t+\t500\t500\t59D441M59I\t\(row)\t\(row)\n"
+        try Data(lines.utf8).write(to: hits)
+        let info = try AmpliconProductEndRules.aggregate(hits, settings: settings) { _, _ in true }
+        XCTAssertTrue(info.isEmpty, "59 column end gaps are over the tolerance, so no end is shared")
+        let grouping = group(["A", "B"], info)
+        XCTAssertEqual(grouping.places["B"]?.relation, "root")
+        XCTAssertLessThan(AmpliconDownsamplingDefaults.groupEndToleranceIllumina, 59)
+        XCTAssertLessThan(AmpliconDownsamplingDefaults.groupEndToleranceONT, 59)
     }
 
     func testAShorterProductOfOneAmpliconJoinsItsGroup() {
