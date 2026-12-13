@@ -124,7 +124,6 @@ enum AmpliconCentroidJoin {
         }
         let pool = partners ?? targets
         if settings.spanCoveredShare > 0, let first = pool.first,
-           !(settings.spanNeedsJoinedCentroid && first.relation.spacer == 0),
            let span = AmpliconProductEndRules.span(
                length: first.relation.length, spacer: first.relation.spacer,
                partners: pool.compactMap { target in group[target.label].map { ($0, target.relation) } }, settings: settings

@@ -90,11 +90,11 @@ public enum AmpliconDownsamplingDefaults {
     /// in. It goes to the capped `unassigned` group and is never a target or a span partner. 0 is off (SEED-MIXED-BIN,
     /// SCR reports/F4-memory-parity.md, Continuation: on SRR42166022 a 21-to-11 switch, 81 times as common as
     /// amplicon 11, took 11's product at seed 1 and 21's centroid at seed 42).
+    /// A chimera is never a span partner, so amplicon 11's whole product, which the span rule once pooled through a
+    /// 47-base fragment and a 21-to-11 switch (seed 42), stays its own group. A whole centroid can still be a span: a
+    /// 2 x 251 pair merges a switch whose two parts are short (F4-6, C50 at seed 1: 49's last 161 bases and 21's first
+    /// 308 in 478).
     public static let chimeraHalfShare = 0.9
-    /// Only a joined centroid can be a span. A whole centroid merged from its pair is one product, and the span rule
-    /// put amplicon 11's whole product in `unassigned` through a 47-base fragment and a template switch
-    /// (SEED-MIXED-BIN, seed 42).
-    public static let spanNeedsJoinedCentroid = true
     /// Centroid segments against each other: vsearch `--id`, `--query_cov`, `--maxaccepts` and `--maxrejects`.
     public static let centroidSearchIdentity = 0.6
     public static let centroidSearchQueryCoverage = 0.1

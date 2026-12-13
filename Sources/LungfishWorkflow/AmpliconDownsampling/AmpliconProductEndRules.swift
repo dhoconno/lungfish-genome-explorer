@@ -29,8 +29,6 @@ public struct AmpliconProductEndSettings: Sendable, Equatable {
     public var spanEndStretch: Int
     /// A joined centroid whose two halves two unrelated whole centroids cover this far is a chimera (0 is off).
     public var chimeraHalfShare: Double = 0
-    /// Only a joined centroid can be a span.
-    public var spanNeedsJoinedCentroid = false
 
     public static func defaults(for platform: AmpliconPlatform) -> AmpliconProductEndSettings {
         typealias D = AmpliconDownsamplingDefaults
@@ -39,8 +37,7 @@ public struct AmpliconProductEndSettings: Sendable, Equatable {
             tieMargin: D.groupTieMargin, stretchPenalty: D.groupStretchPenalty(for: platform),
             endTolerance: D.groupEndTolerance(for: platform), readHalfShare: D.readHalfShare,
             r1HalfTargetShare: D.joinedTargetR1HalfShare, spanCoveredShare: D.spanMinCoveredShare,
-            spanEndStretch: D.spanMinEndStretch, chimeraHalfShare: D.chimeraHalfShare,
-            spanNeedsJoinedCentroid: D.spanNeedsJoinedCentroid
+            spanEndStretch: D.spanMinEndStretch, chimeraHalfShare: D.chimeraHalfShare
         )
     }
 
@@ -48,8 +45,7 @@ public struct AmpliconProductEndSettings: Sendable, Equatable {
     var recordLine: String {
         "oneEnd=\(oneEndShare) bothEnds=\(bothEndsShare) same=\(sameShare) margin=\(tieMargin) penalty=\(stretchPenalty) "
             + "endTolerance=\(endTolerance) readHalf=\(readHalfShare) r1HalfTarget=\(r1HalfTargetShare) "
-            + "spanCover=\(spanCoveredShare) spanEnd=\(spanEndStretch) chimeraHalf=\(chimeraHalfShare) "
-            + "spanNeedsJoined=\(spanNeedsJoinedCentroid)"
+            + "spanCover=\(spanCoveredShare) spanEnd=\(spanEndStretch) chimeraHalf=\(chimeraHalfShare)"
     }
 }
 

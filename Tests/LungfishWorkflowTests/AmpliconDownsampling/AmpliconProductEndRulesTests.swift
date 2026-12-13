@@ -48,7 +48,6 @@ final class AmpliconProductEndRulesTests: XCTestCase {
         XCTAssertEqual(settings.spanCoveredShare, 0.6)
         XCTAssertEqual(settings.spanEndStretch, 20)
         XCTAssertEqual(settings.chimeraHalfShare, 0.9, "SEED-MIXED-BIN")
-        XCTAssertTrue(settings.spanNeedsJoinedCentroid, "SEED-MIXED-BIN")
         XCTAssertEqual(AmpliconProductEndSettings.defaults(for: .ont).stretchPenalty, 4)
         XCTAssertEqual(AmpliconProductEndSettings.defaults(for: .ont).endTolerance, 40, "R-BIO-4 item 2")
         XCTAssertGreaterThanOrEqual(AmpliconDownsamplingDefaults.groupEndToleranceONT, AmpliconDownsamplingDefaults.groupEndToleranceIllumina,
@@ -194,16 +193,20 @@ final class AmpliconProductEndRulesTests: XCTestCase {
         XCTAssertEqual(group(["A", "B", "S"], info, settings: off).places["S"]?.relation, "root")
     }
 
-    /// SEED-MIXED-BIN, seed 42: amplicon 11's whole product shared its start with a 47-base fragment and its end with a
-    /// template switch, and the span rule sent it to `unassigned`. A whole centroid is one product, never a span.
-    func testAWholeCentroidIsNeverASpan() {
-        XCTAssertTrue(AmpliconDownsamplingDefaults.spanNeedsJoinedCentroid)
+    /// SEED-MIXED-BIN, seed 42: amplicon 11's whole product S shared its start with a 47-base fragment A and its end with
+    /// B, a joined 21-to-11 template switch, and the span rule sent S to `unassigned`. B's start half is 21's whole
+    /// product D and its end half S, so B is a chimera, never a span partner, and S stays its own root.
+    func testAWholeProductWhoseOnlyEndPartnerIsAChimeraStaysARoot() {
+        let b = { (ss: Bool, x1: Int, x2: Int) in self.relation(ss: ss, se: !ss, x1: x1, x2: x2, length: 511, spacer: 10, targetLength: 391) }
         let info = [Key(query: "S", target: "A"): relation(ss: true, x1: 47, y1: 47, length: 391, targetLength: 47),
-                    Key(query: "S", target: "B"): relation(se: true, x2: 244, y2: 244, length: 391, targetLength: 511, targetSpacer: 10)]
-        XCTAssertEqual(group(["A", "B", "S"], info).places["S"]?.relation, "root")
-        var old = settings
-        old.spanNeedsJoinedCentroid = false
-        XCTAssertEqual(group(["A", "B", "S"], info, settings: old).places["S"]?.relation, "span", "the rule before the fix")
+                    Key(query: "S", target: "B"): relation(se: true, x2: 244, y2: 244, length: 391, targetLength: 511, targetSpacer: 10),
+                    Key(query: "B", target: "D"): b(true, 250, 0), Key(query: "B", target: "S"): b(false, 0, 244)]
+        let grouping = group(["D", "B", "A", "S"], info)
+        XCTAssertEqual(grouping.places["B"]?.relation, "chimera")
+        XCTAssertEqual(grouping.places["S"]?.relation, "root")
+        var off = settings
+        off.chimeraHalfShare = 0
+        XCTAssertEqual(group(["D", "B", "A", "S"], info, settings: off).places["S"]?.relation, "span", "the rule before the chimera rule")
     }
 
     /// F4-6, the SEED-MIXED-BIN regression (1 M subset, seed 1): C50 is a whole 478-base template switch, merged from its

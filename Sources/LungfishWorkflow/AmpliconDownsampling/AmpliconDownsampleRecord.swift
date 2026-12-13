@@ -75,11 +75,10 @@ enum AmpliconDownsampleRecord {
             "rescueRounds": .integer(options.rescueRounds),
             "assignMaxAccepts": .integer(AmpliconDownsamplingDefaults.assignMaxAccepts),
             "maxRejects": .integer(AmpliconDownsamplingDefaults.maxRejects),
-            // R-BIO-4 items 4 to 6, and the SEED-MIXED-BIN rules of the centroid merge.
+            // R-BIO-4 items 4 to 6, and the SEED-MIXED-BIN rule of the centroid merge.
             "partialHitTargetShare": .number(AmpliconDownsamplingDefaults.partialHitTargetShare),
             "tiedUnitPolicy": .string(AmpliconDownsamplingDefaults.tiedUnitPolicy.rawValue),
             "chimeraHalfShare": .number(AmpliconDownsamplingDefaults.chimeraHalfShare),
-            "spanNeedsJoinedCentroid": .boolean(AmpliconDownsamplingDefaults.spanNeedsJoinedCentroid),
             "rescueFoldIdentity": .number(options.foldIdentity),
             "centroidMergeIdentity": options.centroidMergeIdentity.map(ParameterValue.number) ?? .null,
             "unmergedPairMode": .string(options.unmerged.rawValue),

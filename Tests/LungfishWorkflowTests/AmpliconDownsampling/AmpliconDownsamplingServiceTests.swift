@@ -148,10 +148,11 @@ final class AmpliconDownsamplingServiceTests: XCTestCase {
         XCTAssertTrue(record.contains("unassignedShare"))
         XCTAssertTrue(record.contains("discoverySampleUnits"))
         // R-BIO-4 item 6 and SEED-MIXED-BIN: the unit search and grouping constants are in the record.
-        for key in ["assignMaxAccepts", "partialHitTargetShare", "tiedUnitPolicy", "pool-unassigned", "chimeraHalfShare",
-                    "spanNeedsJoinedCentroid"] {
+        for key in ["assignMaxAccepts", "partialHitTargetShare", "tiedUnitPolicy", "pool-unassigned", "chimeraHalfShare"] {
             XCTAssertTrue(record.contains(key), key)
         }
+        // F4-6: the whole-centroid span guard is gone, so the record never names it.
+        XCTAssertFalse(record.contains("spanNeedsJoinedCentroid"))
         XCTAssertFalse(record.lowercased().contains("rss"), "peak RSS goes only in the stage-end events")
         XCTAssertTrue(record.contains(try sha256(child.appendingPathComponent("kept-ids.txt"))))
     }
