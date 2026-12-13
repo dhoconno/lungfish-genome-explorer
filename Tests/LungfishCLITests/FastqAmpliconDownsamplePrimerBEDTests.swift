@@ -357,13 +357,14 @@ final class FastqAmpliconDownsamplePrimerBEDTests: XCTestCase {
         let kept = Set(try String(contentsOf: output.appendingPathComponent("kept-ids.txt"), encoding: .utf8)
             .split(separator: "\n").map(String.init))
         let expected = ["full11": "SARS-CoV-2_400_11", "full21": "SARS-CoV-2_400_21", "switch": "unassigned"]
+        var keptOfKind: [String: Int] = [:]
         for (unit, kind) in kinds.enumerated() {
-            XCTAssertEqual(groups["\(kind)-\(unit)"], expected[kind], "\(kind) unit \(unit)")
+            let id = "\(kind)-\(unit)"
+            XCTAssertEqual(groups[id], expected[kind], "\(kind) unit \(unit)")
+            if kept.contains(id) { keptOfKind[kind, default: 0] += 1 }
         }
-        XCTAssertEqual(kinds.indices.filter { kinds[$0] == "full11" && kept.contains("full11-\($0)") }.count, 5,
-                       "11 keeps every full pair")
-        XCTAssertEqual(kinds.indices.filter { kinds[$0] == "full21" && kept.contains("full21-\($0)") }.count, 5,
-                       "21 keeps every full pair")
+        XCTAssertEqual(keptOfKind["full11"], 5, "11 keeps every full pair")
+        XCTAssertEqual(keptOfKind["full21"], 5, "21 keeps every full pair")
         XCTAssertEqual(groups.values.filter { $0 == "SARS-CoV-2_400_11" }.count, 5, "11's group holds only its own pairs")
     }
 

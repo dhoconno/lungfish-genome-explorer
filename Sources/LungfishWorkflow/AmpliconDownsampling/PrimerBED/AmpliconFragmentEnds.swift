@@ -89,20 +89,26 @@ public enum AmpliconFragmentClass: String, Sendable, CaseIterable {
     case full
     /// One end at a primer of the amplicon and the other inside it, or one end known and at a primer.
     case partial
-    /// Mapped, and no amplicon explains both ends (a chimera or an off-scheme product).
+    /// Mapped, and no amplicon explains both ends: a chimera, an off-scheme product, a template switch that ends before
+    /// it starts, or a fragment whose ends meet the primers of two amplicons.
     case span
     /// No primary alignment.
     case unmapped
 }
 
-/// The rule of truth_assign.py:36-91 (plan Primer BED mode, R2-BIO C3), with two changes. The contig is read: a unit is
+/// The rule of truth_assign.py:36-91 (plan Primer BED mode, R2-BIO C3), with three changes. The contig is read: a unit is
 /// placed only among the amplicons of the contig its primary lines sit on (review L2, SF1); truth_assign.py reads no
 /// contig, which is the same on every shipped scheme, since each names one contig. And an end meets a primer anywhere
 /// from the tolerance outside the primer's outer end to the tolerance inside its inner end (F3), where truth_assign.py
 /// takes only the outer end: a read whose primers were trimmed ends at their inner ends, and ERR10745611 (ONT, ARTIC
 /// V4.1) has its read ends 20 to 30 bases inside the outer ends, so the outer-end rule left 97.9% of it `unassigned`
-/// (SCR reports/F3-ont-bed.md). The ends are the aligned reference span, so soft-clipped adapters and barcodes never
-/// move them.
+/// (SCR reports/F3-ont-bed.md). And a fragment with both ends known that no amplicon has full is a span when it ends
+/// before it starts or its ends meet the primers of two amplicons (R-BIO-5 item 4, BED-SWITCH-11), where truth_assign.py
+/// makes it partial on the first amplicon whose bounds hold it and one of whose primers it meets. On the SRR42166022 1 M
+/// subset (ARTIC V5.3.2) 3,564 pairs
+/// from 21's LEFT primer to 11's RIGHT one took 11's cap, and 11 kept 9 to 16 of its 44 full pairs (SCR
+/// reports/F5-bed-switch.md). The ends are the aligned reference span, so soft-clipped adapters and barcodes never move
+/// them.
 public enum AmpliconFragmentEnds {
     /// The fragment ends of one unit from its lines, nil when no primary alignment exists. Secondary, supplementary and
     /// unmapped lines are ignored. One primary line of an unpaired read gives both ends. Else the start is the lowest
@@ -143,16 +149,24 @@ public enum AmpliconFragmentEnds {
         let candidates = contig.flatMap { scheme.ampliconIndicesByContig[$0] } ?? []
         var best: (score: Int, index: Int)?
         if let start, let end {
+            var startMeetsAPrimer = false
+            var endMeetsAPrimer = false
             for index in candidates {
                 let amplicon = amplicons[index]
                 let ds = startDistance(start, amplicon)
                 let de = endDistance(end, amplicon)
+                if ds <= tolerance { startMeetsAPrimer = true }
+                if de <= tolerance { endMeetsAPrimer = true }
                 if ds <= tolerance && de <= tolerance {
                     let score = ds + de
                     if best == nil || score < best!.score { best = (score, index) }
                 }
             }
             if let best { return (best.index, .full) }
+            // BED-SWITCH-11 (R-BIO-5 item 4): no amplicon has both ends here, so ends at the primers of two amplicons,
+            // or a fragment that ends before it starts (a template switch such as 21's LEFT primer to 11's RIGHT one),
+            // are no amplicon's product. They go to the capped `unassigned` group, never into an amplicon's cap.
+            if end <= start || (startMeetsAPrimer && endMeetsAPrimer) { return (nil, .span) }
             for index in candidates {
                 let amplicon = amplicons[index]
                 let ds = startDistance(start, amplicon)
