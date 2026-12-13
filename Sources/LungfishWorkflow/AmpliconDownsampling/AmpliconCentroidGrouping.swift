@@ -137,9 +137,9 @@ enum AmpliconCentroidJoin {
     /// another covers, each at least `chimeraHalfShare` of the half from its product end, the two whole centroids sharing
     /// no product end. Every centroid may be a partner, later ones included, so the verdict does not depend on which
     /// centroid the discovery sample made heavier. Returns each chimera with its cover and its two partners, the
-    /// earliest in `order` first.
-    static func chimeras(order: [String], info: Relations,
-                         settings: AmpliconProductEndSettings) -> [String: (cover: Double, start: String, end: String)] {
+    /// earliest in `order` first. With `partners`, only those centroids may cover a half (the pool rescue, R-BIO-6).
+    static func chimeras(order: [String], info: Relations, settings: AmpliconProductEndSettings,
+                         partners: Set<String>? = nil) -> [String: (cover: Double, start: String, end: String)] {
         let share = settings.chimeraHalfShare
         guard share > 0 else { return [:] }
         var position: [String: Int] = [:]
@@ -147,7 +147,7 @@ enum AmpliconCentroidJoin {
         var starts: [String: [(String, Int)]] = [:], ends: [String: [(String, Int)]] = [:]
         var span: [String: Int] = [:]
         for (key, r) in info where r.spacer > 0 && r.targetSpacer == 0 && position[key.query] != nil
-            && position[key.target] != nil {
+            && position[key.target] != nil && partners.map({ $0.contains(key.target) }) ?? true {
             span[key.query] = r.length - r.spacer
             if r.startShared, r.startSegment > 0, Double(r.startStretch) >= share * Double(r.startSegment) {
                 starts[key.query, default: []].append((key.target, r.startStretch))

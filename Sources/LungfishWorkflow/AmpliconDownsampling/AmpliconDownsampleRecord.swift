@@ -80,6 +80,12 @@ enum AmpliconDownsampleRecord {
             "tiedUnitPolicy": .string(AmpliconDownsamplingDefaults.tiedUnitPolicy.rawValue),
             "tiedUnitSkipsPooledSpans": .boolean(AmpliconDownsamplingDefaults.tiedUnitSkipsPooledSpans),
             "chimeraHalfShare": .number(AmpliconDownsamplingDefaults.chimeraHalfShare),
+            // R-BIO-6 Q1 (b) e: the pool rescue's constants. Its per-round counts are in `notes`.
+            "poolRescue": .boolean(AmpliconDownsamplingDefaults.poolRescue),
+            "poolRescueEndTolerance": .integer(AmpliconDownsamplingDefaults.poolRescueEndTolerance),
+            "poolRescueMaxRounds": .integer(AmpliconDownsamplingDefaults.poolRescueMaxRounds),
+            "poolRescueClusterPasses": .integer(AmpliconDownsamplingDefaults.poolRescueClusterPasses),
+            "poolRescueSpanPartnerPieceShare": .number(AmpliconDownsamplingDefaults.poolRescueSpanPartnerPieceShare),
             "rescueFoldIdentity": .number(options.foldIdentity),
             "centroidMergeIdentity": options.centroidMergeIdentity.map(ParameterValue.number) ?? .null,
             "unmergedPairMode": .string(options.unmerged.rawValue),

@@ -1,0 +1,466 @@
+// AmpliconPoolRescueStage.swift - Pooled end-consistent products form their own groups (R-BIO-6 Q1 (b))
+// Copyright (c) 2026 Lungfish Contributors
+// SPDX-License-Identifier: MIT
+
+import Foundation
+
+/// The settings of the pool rescue, each a named constant in ``AmpliconDownsamplingDefaults``.
+public struct AmpliconPoolRescueSettings: Sendable, Equatable {
+    /// vsearch `--id` of the clustering, with `--iddef 0`.
+    public var identity: Double
+    /// Each of a member's four terminal gaps is at most this many columns (`poolRescueEndTolerance`).
+    public var endTolerance: Int
+    /// The fewest units a cluster needs to be a candidate.
+    public var minSize: Int
+    /// Rounds of the span and chimera rules before a candidate still changing stays pooled (`poolRescueMaxRounds`).
+    public var maxRounds: Int
+    /// Clusterings of the members that fell off a centroid's ends (`poolRescueClusterPasses`).
+    public var clusterPasses: Int
+    /// A real centroid the candidate covers at least this share of is a piece of it, never a span partner. Above 1 is off
+    /// (`poolRescueSpanPartnerPieceShare`).
+    public var partnerPieceShare: Double
+
+    public init(identity: Double, endTolerance: Int, minSize: Int, maxRounds: Int, clusterPasses: Int,
+                partnerPieceShare: Double) {
+        self.identity = identity
+        self.endTolerance = endTolerance
+        self.minSize = minSize
+        self.maxRounds = maxRounds
+        self.clusterPasses = clusterPasses
+        self.partnerPieceShare = partnerPieceShare
+    }
+
+    /// The defaults with the run's identity and minimum centroid size.
+    public static func defaults(identity: Double, minSize: Int) -> AmpliconPoolRescueSettings {
+        typealias D = AmpliconDownsamplingDefaults
+        return AmpliconPoolRescueSettings(identity: identity, endTolerance: D.poolRescueEndTolerance, minSize: minSize,
+                                          maxRounds: D.poolRescueMaxRounds, clusterPasses: D.poolRescueClusterPasses,
+                                          partnerPieceShare: D.poolRescueSpanPartnerPieceShare)
+    }
+
+    /// The settings as one line for the record.
+    var recordLine: String {
+        "identity=\(identity) iddef=\(AmpliconDownsamplingDefaults.identityDefinition) endTolerance=\(endTolerance) "
+            + "minSize=\(minSize) maxRounds=\(maxRounds) clusterPasses=\(clusterPasses) partnerPieceShare=\(partnerPieceShare)"
+    }
+
+    func clusterArguments(_ input: URL, uc: URL, threads: Int) -> [String] {
+        ["--cluster_size", input.path, "--sizein", "--id", AmpliconSearchSettings.number(identity), "--iddef",
+         String(AmpliconDownsamplingDefaults.identityDefinition), "--strand", "both", "--qmask", "none", "--minseqlength",
+         String(AmpliconDownsamplingDefaults.minUnitLength), "--threads", String(threads), "--uc", uc.path, "--quiet"]
+    }
+
+    func insideArguments(_ query: URL, database: URL, out: URL, threads: Int) -> [String] {
+        ["--usearch_global", query.path, "--db", database.path, "--id", AmpliconSearchSettings.number(identity), "--iddef",
+         String(AmpliconDownsamplingDefaults.identityDefinition), "--strand", "both", "--qmask", "none", "--dbmask", "none",
+         "--minseqlength", String(AmpliconDownsamplingDefaults.minUnitLength), "--maxaccepts",
+         String(AmpliconDownsamplingDefaults.assignMaxAccepts), "--maxrejects", String(AmpliconDownsamplingDefaults.maxRejects),
+         "--threads", String(threads), "--userout", out.path, "--userfields", AmpliconPoolRescue.insideFields, "--quiet"]
+    }
+}
+
+/// The rules of the pool rescue, with no file and no tool.
+enum AmpliconPoolRescue {
+    typealias Relations = AmpliconCentroidJoin.Relations
+
+    /// One pooled sequence and the units that carry it.
+    struct Unique: Equatable {
+        let sequence: [UInt8]
+        let units: [Int]
+    }
+
+    /// One cluster: its centroid and the members that kept, as ranks into the uniques.
+    struct Cluster: Equatable {
+        let centroid: Int
+        var members: [Int]
+    }
+
+    /// The uniques in cluster order: most units first, then sequence bytes, so the order never rests on the seed or on
+    /// the order the units came in (R-BIO-6 (b) e). Each unique's units are ascending.
+    static func orderedUniques(_ bySequence: [[UInt8]: [Int]]) -> [Unique] {
+        bySequence.map { Unique(sequence: $0.key, units: $0.value.sorted()) }.sorted { lhs, rhs in
+            lhs.units.count != rhs.units.count ? lhs.units.count > rhs.units.count
+                : lhs.sequence.lexicographicallyPrecedes(rhs.sequence)
+        }
+    }
+
+    /// The label of a unique: its rank, zero-padded, so the label order and the file order agree whichever one vsearch
+    /// breaks equal sizes by.
+    static func label(_ rank: Int) -> String { String(format: "U%09d", rank) }
+
+    static func rank<S: StringProtocol>(_ label: S) -> Int? {
+        let id = AmpliconVsearchOutput.label(label)
+        guard id.first == "U" else { return nil }
+        return Int(id.dropFirst())
+    }
+
+    /// The four terminal gaps of a UC CIGAR: the columns before the first `M` and after the last, counted apart for `I`
+    /// and `D`. `=` (identical) has none. A CIGAR with no `M` gives nil.
+    static func terminalGaps<S: StringProtocol>(_ cigar: S) -> (leadI: Int, leadD: Int, trailI: Int, trailD: Int)? {
+        if cigar == "=" { return (0, 0, 0, 0) }
+        var ops: [(Int, Character)] = []
+        var number = 0
+        var digits = false
+        for character in cigar {
+            if let digit = character.wholeNumberValue, character.isASCII {
+                number = number * 10 + digit
+                digits = true
+            } else if "MID".contains(character) {
+                ops.append((digits ? number : 1, character))
+                number = 0
+                digits = false
+            }
+        }
+        guard let first = ops.firstIndex(where: { $0.1 == "M" }), let last = ops.lastIndex(where: { $0.1 == "M" }) else {
+            return nil
+        }
+        var gaps = (leadI: 0, leadD: 0, trailI: 0, trailD: 0)
+        for (count, op) in ops[..<first] { if op == "I" { gaps.leadI += count } else { gaps.leadD += count } }
+        for (count, op) in ops[(last + 1)...] { if op == "I" { gaps.trailI += count } else { gaps.trailD += count } }
+        return gaps
+    }
+
+    /// R-BIO-6 (b) b: a member keeps only when each of its four terminal gaps is at most `tolerance` columns.
+    static func endConsistent<S: StringProtocol>(_ cigar: S, tolerance: Int) -> Bool {
+        guard let gaps = terminalGaps(cigar) else { return false }
+        return max(gaps.leadI, gaps.leadD, gaps.trailI, gaps.trailD) <= tolerance
+    }
+
+    /// The clusters of a `--uc` file, centroids in rank order, and the members that fell off their centroid's ends.
+    static func readClusters(_ text: String, tolerance: Int) -> (clusters: [Cluster], rejected: [Int]) {
+        var members: [Int: [Int]] = [:], centroids: [Int] = [], rejected: [Int] = []
+        for line in text.split(separator: "\n") {
+            let fields = line.split(separator: "\t", omittingEmptySubsequences: false)
+            guard fields.count >= 10, let query = rank(fields[8]) else { continue }
+            switch fields[0] {
+            case "S":
+                centroids.append(query)
+            case "H":
+                guard let target = rank(fields[9]) else { continue }
+                if endConsistent(fields[7], tolerance: tolerance) {
+                    members[target, default: []].append(query)
+                } else {
+                    rejected.append(query)
+                }
+            default:
+                continue
+            }
+        }
+        let clusters = centroids.sorted().map { Cluster(centroid: $0, members: (members[$0] ?? []).sorted()) }
+        return (clusters, rejected.sorted())
+    }
+
+    /// The fields of the inside search.
+    static let insideFields = "query+target+qilo+qihi+ql"
+
+    /// R-BIO-6 (b) c: candidates lying wholly inside a real centroid, a hit that leaves at most `tolerance` of the
+    /// candidate unaligned at each end.
+    static func insideCandidates(_ text: String, tolerance: Int) -> Set<String> {
+        var inside = Set<String>()
+        for line in text.split(separator: "\n") {
+            let fields = line.split(separator: "\t")
+            guard fields.count >= 5, let qlo = Int(fields[2]), let qhi = Int(fields[3]), let length = Int(fields[4]) else { continue }
+            if min(qlo, qhi) - 1 <= tolerance && length - max(qlo, qhi) <= tolerance {
+                inside.insert(AmpliconVsearchOutput.label(fields[0]))
+            }
+        }
+        return inside
+    }
+
+    /// One round of the span and chimera rules, as counts for the record.
+    struct Round: Equatable {
+        let accepted: Int
+        let spans: Int
+        let chimeras: Int
+        let realGroupsPooled: Int
+
+        var line: String {
+            "\(accepted) accepted, \(spans) spans, \(chimeras) chimeras, \(realGroupsPooled) real groups pooled as chimeras"
+        }
+    }
+
+    /// What the rounds decided.
+    struct Outcome: Equatable {
+        /// Candidates that form their own groups.
+        var accepted: Set<String>
+        /// Real groups every centroid of which is a chimera once the candidates are partners.
+        var pooledGroups: Set<String>
+        var rounds: [Round]
+        var settled: Bool
+        /// Candidates and real groups whose verdict still changed in the last round, kept as they were before the stage.
+        var changing: Int
+        /// Accepted candidates that the span rule would pool through real centroids they wholly hold.
+        var keptFromPieces: Int
+    }
+
+    /// R-BIO-6 (b) d: the span and chimera rules on the real centroids plus the candidates, repeated until nothing
+    /// changes, at most `maxRounds` times. A candidate that is a chimera, or whose ends sit on two real groups that stay
+    /// real, stays pooled. A real group every centroid of which is a chimera with the candidates as partners does not
+    /// stay real. What still changes after the last round stays as it was: a candidate pooled, a real group real.
+    static func settle(real: [String], realGroup: [String: String], candidates: [String], info: Relations,
+                       product: AmpliconProductEndSettings, rescue: AmpliconPoolRescueSettings) -> Outcome {
+        let order = real + candidates
+        var members: [String: [String]] = [:]
+        for label in real { if let group = realGroup[label] { members[group, default: []].append(label) } }
+        var accepted = Set(candidates), pooled = Set<String>()
+        var rounds: [Round] = []
+        var keptFromPieces = 0
+        for _ in 0..<max(1, rescue.maxRounds) {
+            let partners = Set(real.filter { !pooled.contains(realGroup[$0] ?? "") }).union(accepted)
+            let chimeric = Set(AmpliconCentroidJoin.chimeras(order: order, info: info, settings: product, partners: partners).keys)
+            let nextPooled = Set(members.filter { $0.value.allSatisfy(chimeric.contains) }.keys)
+            let live = real.filter { !chimeric.contains($0) && !nextPooled.contains(realGroup[$0] ?? "") }
+            var nextAccepted = Set<String>(), spans = 0
+            keptFromPieces = 0
+            for candidate in candidates where !chimeric.contains(candidate) {
+                let verdict = spanVerdict(candidate, live: live, realGroup: realGroup, info: info, product: product,
+                                          pieceShare: rescue.partnerPieceShare)
+                if verdict.span {
+                    spans += 1
+                } else {
+                    nextAccepted.insert(candidate)
+                    if verdict.spanThroughPieces { keptFromPieces += 1 }
+                }
+            }
+            rounds.append(Round(accepted: nextAccepted.count, spans: spans,
+                                chimeras: chimeric.intersection(candidates).count, realGroupsPooled: nextPooled.count))
+            if nextAccepted == accepted && nextPooled == pooled {
+                return Outcome(accepted: accepted, pooledGroups: pooled, rounds: rounds, settled: true, changing: 0,
+                               keptFromPieces: keptFromPieces)
+            }
+            if rounds.count == max(1, rescue.maxRounds) {
+                let changing = nextAccepted.symmetricDifference(accepted).count + nextPooled.symmetricDifference(pooled).count
+                return Outcome(accepted: nextAccepted.intersection(accepted), pooledGroups: nextPooled.intersection(pooled),
+                               rounds: rounds, settled: false, changing: changing, keptFromPieces: keptFromPieces)
+            }
+            accepted = nextAccepted
+            pooled = nextPooled
+        }
+        return Outcome(accepted: [], pooledGroups: [], rounds: rounds, settled: false, changing: 0, keptFromPieces: 0)
+    }
+
+    /// The span rule for one candidate against the real centroids that stay real. A real centroid the candidate covers
+    /// at least `pieceShare` of, from its product ends, is a piece of the candidate and never a partner.
+    static func spanVerdict(_ candidate: String, live: [String], realGroup: [String: String], info: Relations,
+                            product: AmpliconProductEndSettings, pieceShare: Double) -> (span: Bool, spanThroughPieces: Bool) {
+        var partners: [(group: String, relation: AmpliconPairRelation)] = []
+        var all: [(group: String, relation: AmpliconPairRelation)] = []
+        for target in live {
+            guard let relation = info[AmpliconProductEndRules.PairKey(query: candidate, target: target)],
+                  let group = realGroup[target] else { continue }
+            all.append((group, relation))
+            if AmpliconProductEndRules.classify(relation, settings: product).tf < pieceShare { partners.append((group, relation)) }
+        }
+        func spans(_ pool: [(group: String, relation: AmpliconPairRelation)]) -> Bool {
+            guard let first = pool.first, product.spanCoveredShare > 0 else { return false }
+            return AmpliconProductEndRules.span(length: first.relation.length, spacer: first.relation.spacer, partners: pool,
+                                                settings: product) != nil
+        }
+        let span = spans(partners)
+        return (span, !span && spans(all))
+    }
+}
+
+/// R-BIO-6 Q1 (b), S1 DENOVO-AMP11-SEED: after the tied units, before the late read pass, the units in `unassigned` are
+/// clustered, and a cluster of end-consistent members that is not wholly inside a real centroid, not a chimera and not a
+/// span between two groups that stay real forms its own group. So a pooled product of its own never stays in the capped
+/// `unassigned` group, whichever centroids the seed's discovery sample made.
+public struct AmpliconPoolRescueStage: AmpliconBinningStage {
+    public let rescue: AmpliconPoolRescueSettings
+    public let product: AmpliconProductEndSettings
+    public let enabled: Bool
+
+    public init(rescue: AmpliconPoolRescueSettings, product: AmpliconProductEndSettings, enabled: Bool) {
+        self.rescue = rescue
+        self.product = product
+        self.enabled = enabled
+    }
+
+    public var name: String { "pool rescue" }
+    public var isEnabled: Bool { enabled }
+
+    /// The words when the rounds did not settle.
+    static func unsettledMessage(rounds: Int, changing: Int) -> String {
+        "Pool rescue did not settle in \(rounds) \(rounds == 1 ? "round" : "rounds"), so \(changing) possible "
+            + "\(changing == 1 ? "amplicon group stayed" : "amplicon groups stayed") as they were before it."
+    }
+
+    public func run(_ state: inout AmpliconBinningState, context: AmpliconStageContext) async throws {
+        let groupingFile = AmpliconGroupingFiles.grouping(context)
+        guard isEnabled, let copy = state.clusteringCopy, FileManager.default.fileExists(atPath: groupingFile.path) else { return }
+        state.notes["poolRescueSettings"] = rescue.recordLine
+        // a. The units in `unassigned`, one record per sequence.
+        var bySequence: [[UInt8]: [Int]] = [:]
+        var pooledUnits = 0
+        let groupOfUnit = state.groupOfUnit
+        try AmpliconSequenceFile.forEach(copy) { label, sequence in
+            guard let unit = Int(label), unit >= 0, unit < groupOfUnit.count, groupOfUnit[unit] < 0,
+                  sequence.count >= AmpliconDownsamplingDefaults.minUnitLength else { return }
+            bySequence[sequence, default: []].append(unit)
+            pooledUnits += 1
+        }
+        let uniques = AmpliconPoolRescue.orderedUniques(bySequence)
+        bySequence = [:]
+        state.notes["poolRescue"] = "\(pooledUnits) pooled units, no candidate"
+        guard pooledUnits >= rescue.minSize else { return }
+
+        // b. Clusters at the identity with `--iddef 0`. A member keeps only when its four terminal gaps are within the
+        // tolerance; the members that fell off a centroid's ends are clustered again, so a whole product a shorter piece
+        // took first still meets its own kind.
+        var clusters: [AmpliconPoolRescue.Cluster] = []
+        var input = Array(uniques.indices)
+        var passes: [String] = []
+        for pass in 1...max(1, rescue.clusterPasses) where !input.isEmpty {
+            let fasta = context.scratch.appendingPathComponent("pool\(pass).uniq.fa")
+            let writer = try AmpliconByteWriter(url: fasta)
+            for rank in input {
+                try writer.fasta("\(AmpliconPoolRescue.label(rank));size=\(uniques[rank].units.count)", uniques[rank].sequence)
+            }
+            try writer.close()
+            let uc = context.scratch.appendingPathComponent("pool\(pass).uc")
+            try await context.runTool(.vsearch, rescue.clusterArguments(fasta, uc: uc, threads: context.threads), state: &state)
+            let found = AmpliconPoolRescue.readClusters(try String(contentsOf: uc, encoding: .utf8), tolerance: rescue.endTolerance)
+            clusters += found.clusters
+            passes.append("pass \(pass): \(input.count) sequences, \(found.clusters.count) clusters, "
+                          + "\(found.rejected.count) off the ends")
+            input = found.rejected
+            for url in [fasta, uc] { try? FileManager.default.removeItem(at: url) }
+        }
+        state.notes["poolRescueClustering"] = passes.joined(separator: "; ")
+
+        // Candidates: clusters of at least the minimum size, by size and then centroid bytes, never the seed (e).
+        var candidates = clusters.map { cluster in
+            (centroid: cluster.centroid, units: ([cluster.centroid] + cluster.members).flatMap { uniques[$0].units })
+        }.filter { $0.units.count >= rescue.minSize }
+        candidates.sort { lhs, rhs in
+            lhs.units.count != rhs.units.count ? lhs.units.count > rhs.units.count
+                : uniques[lhs.centroid].sequence.lexicographicallyPrecedes(uniques[rhs.centroid].sequence)
+        }
+        guard !candidates.isEmpty else {
+            state.notes["poolRescue"] = "\(pooledUnits) pooled units in \(uniques.count) sequences, no candidate"
+            return
+        }
+        let labels = candidates.indices.map { "PC\($0 + 1)" }
+        let candidateFile = context.scratch.appendingPathComponent("pool.candidates.fa")
+        try AmpliconSequenceFile.writeFASTA(candidates.indices.map {
+            (label: "\(labels[$0]);size=\(candidates[$0].units.count)", sequence: uniques[candidates[$0].centroid].sequence)
+        }, to: candidateFile)
+
+        // Real centroids: those the span pool left in a group.
+        var grouping = try AmpliconCentroidGrouping.read(groupingFile)
+        let real = grouping.order.filter { grouping.places[$0].map { $0.group != AmpliconCentroidGrouping.unassigned } ?? false }
+        var realGroup: [String: String] = [:]
+        for label in real { realGroup[label] = grouping.places[label]?.group }
+        let realFile = context.scratch.appendingPathComponent("pool.real.fa")
+        let allFile = context.scratch.appendingPathComponent("pool.all.fa")
+        let realWriter = try AmpliconByteWriter(url: realFile), allWriter = try AmpliconByteWriter(url: allFile)
+        for file in [state.centroids].compactMap({ $0 }) + state.rescueRounds.map(\.centroids) {
+            try AmpliconSequenceFile.forEach(file) { label, sequence in
+                guard realGroup[AmpliconSegments.id(label)] != nil else { return }
+                try realWriter.fasta(label, sequence)
+                try allWriter.fasta(label, sequence)
+            }
+        }
+        try AmpliconSequenceFile.forEach(candidateFile) { label, sequence in try allWriter.fasta(label, sequence) }
+        try realWriter.close()
+        try allWriter.close()
+
+        // c. A candidate lying wholly inside a real centroid stays pooled.
+        var inside = Set<String>()
+        if !real.isEmpty {
+            let hits = context.scratch.appendingPathComponent("pool.inside.tsv")
+            try await context.runTool(.vsearch, rescue.insideArguments(candidateFile, database: realFile, out: hits,
+                                                                       threads: context.threads), state: &state)
+            inside = AmpliconPoolRescue.insideCandidates(try String(contentsOf: hits, encoding: .utf8), tolerance: rescue.endTolerance)
+            try? FileManager.default.removeItem(at: hits)
+        }
+
+        // d. The span and chimera rules on the real centroids plus the candidates, until stable.
+        let info = try await AmpliconGroupingFiles.relate(
+            allFile, order: real + labels, segments: context.scratch.appendingPathComponent("pool.cseg.fa"),
+            hits: context.scratch.appendingPathComponent("pool.cc_hits.tsv"), settings: product, state: &state, context: context
+        )
+        let outcome = AmpliconPoolRescue.settle(real: real, realGroup: realGroup, candidates: labels.filter { !inside.contains($0) },
+                                                info: info, product: product, rescue: rescue)
+        for (offset, round) in outcome.rounds.enumerated() { state.notes["poolRescueRound\(offset + 1)"] = round.line }
+        if !outcome.settled {
+            let words = Self.unsettledMessage(rounds: outcome.rounds.count, changing: outcome.changing)
+            state.notes["poolRescueUnsettled"] = words
+            state.messages.append(words)
+        }
+
+        // Real groups that are chimeras now go to `unassigned`, as the span pool sends its spans.
+        let index = AmpliconClustering.groupIndex(state)
+        var pooledIndices = Set<Int32>()
+        for group in outcome.pooledGroups {
+            if let found = index[group] { pooledIndices.insert(AmpliconFoldStage.resolve(found, in: state.foldedInto)) }
+        }
+        var unitsFromReal = 0
+        if !pooledIndices.isEmpty {
+            state.groupOfUnit = state.groupOfUnit.map { group in
+                guard group >= 0, pooledIndices.contains(group) else { return group }
+                unitsFromReal += 1
+                return -1
+            }
+            state.pooledGroups.formUnion(pooledIndices)
+            for label in real where outcome.pooledGroups.contains(realGroup[label] ?? "") {
+                grouping.places[label]?.group = AmpliconCentroidGrouping.unassigned
+                grouping.places[label]?.relation = "chimera"
+            }
+        }
+
+        // Accepted candidates form their groups and join the grouping the late read pass places leftover units by.
+        var rescued = Set<Int>()
+        var acceptedRecords: [(label: String, sequence: [UInt8])] = []
+        for (offset, label) in labels.enumerated() where outcome.accepted.contains(label) {
+            let group = state.addGroup(named: label)
+            for unit in candidates[offset].units {
+                state.groupOfUnit[unit] = group
+                rescued.insert(unit)
+            }
+            let size = candidates[offset].units.count
+            grouping.order.append(label)
+            grouping.places[label] = AmpliconCentroidPlace(group: label, relation: "pool", qf: 0, tf: 0, via: "-",
+                                                           eligible: true, weight: size, units: size)
+            acceptedRecords.append((label: "\(label);size=\(size)", sequence: uniques[candidates[offset].centroid].sequence))
+        }
+        try grouping.write(to: groupingFile)
+        try appendSegments(acceptedRecords, context: context)
+        try dropRescued(rescued, from: &state, context: context)
+        for name in ["pool.real.fa", "pool.all.fa", "pool.candidates.fa", "pool.cseg.fa", "pool.cc_hits.tsv"] {
+            try? FileManager.default.removeItem(at: context.scratch.appendingPathComponent(name))
+        }
+        state.notes["poolRescue"] = "\(pooledUnits) pooled units in \(uniques.count) sequences, \(candidates.count) candidates of "
+            + "at least \(rescue.minSize) units, \(inside.count) inside a real centroid, \(outcome.accepted.count) groups formed "
+            + "with \(rescued.count) units, \(outcome.pooledGroups.count) real groups pooled as chimeras with \(unitsFromReal) "
+            + "units, \(outcome.keptFromPieces) kept from spans through pieces they hold"
+    }
+
+    /// Adds the accepted candidates' segments to the centroid segments, the late read pass's database.
+    private func appendSegments(_ records: [(label: String, sequence: [UInt8])], context: AmpliconStageContext) throws {
+        let segments = AmpliconGroupingFiles.segments(context)
+        guard !records.isEmpty, FileManager.default.fileExists(atPath: segments.path) else { return }
+        let accepted = context.scratch.appendingPathComponent("pool.accepted.fa")
+        let acceptedSegments = context.scratch.appendingPathComponent("pool.accepted.seg.fa")
+        try AmpliconSequenceFile.writeFASTA(records, to: accepted)
+        try AmpliconSegments.write(accepted, to: acceptedSegments, minSpacer: AmpliconDownsamplingDefaults.segmentMinSpacer)
+        let handle = try FileHandle(forWritingTo: segments)
+        defer { try? handle.close() }
+        try handle.seekToEnd()
+        try handle.write(contentsOf: try Data(contentsOf: acceptedSegments))
+        for url in [accepted, acceptedSegments] { try? FileManager.default.removeItem(at: url) }
+    }
+
+    /// Takes the rescued units out of the leftover file the late read pass reads.
+    private func dropRescued(_ rescued: Set<Int>, from state: inout AmpliconBinningState, context: AmpliconStageContext) throws {
+        guard !rescued.isEmpty, let left = state.unassignedCopy, FileManager.default.fileExists(atPath: left.path) else { return }
+        let remaining = context.scratch.appendingPathComponent("pool.unassigned.fa")
+        let writer = try AmpliconByteWriter(url: remaining)
+        try AmpliconSequenceFile.forEach(left) { label, sequence in
+            if let unit = Int(AmpliconSegments.id(label)), rescued.contains(unit) { return }
+            try writer.fasta(label, sequence)
+        }
+        try writer.close()
+        state.unassignedCopy = remaining
+    }
+}

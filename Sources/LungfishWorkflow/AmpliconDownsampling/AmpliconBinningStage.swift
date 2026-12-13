@@ -129,6 +129,8 @@ public struct AmpliconBinningState: Sendable {
     public var tiedGroups: [Int: [Int32]] = [:]
     /// Groups the span pool sent to `unassigned`.
     public var pooledGroups: Set<Int32> = []
+    /// Lines a stage asks the run to report as info events, such as the pool rescue's when its rounds did not settle.
+    public var messages: [String] = []
 
     private let keys: [UInt64]
 

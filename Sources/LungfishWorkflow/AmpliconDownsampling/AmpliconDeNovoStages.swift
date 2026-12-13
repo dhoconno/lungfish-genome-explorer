@@ -72,6 +72,9 @@ public enum AmpliconDeNovoStages {
             AmpliconEmptyRootRecheckStage(settings: product, enabled: grouping && D.revisitMemberlessRoots),
             AmpliconSpanPoolStage(enabled: grouping && D.poolSpansIntoUnassigned),
             AmpliconTiedUnitStage(policy: D.tiedUnitPolicy),
+            // R-BIO-6 Q1 (b): a pooled product of its own forms its group before the late read pass.
+            AmpliconPoolRescueStage(rescue: .defaults(identity: identity, minSize: options.minCentroidSize), product: product,
+                                    enabled: grouping && D.poolRescue),
             readPass(.afterRescue),
             AmpliconCentroidMergeStage(identity: options.centroidMergeIdentity),
         ]

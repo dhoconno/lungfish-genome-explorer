@@ -132,6 +132,7 @@ public struct AmpliconDownsamplingService: Sendable {
                     try await stage.run(&state, context: stageContext)
                     timings.end(stage.name, unitsIn: before, unitsOut: state.assignedCount, started: started, events: events)
                 }
+                for line in state.messages { events(.info(line)) }
             }
             context.toolSteps = state.toolSteps
             context.notes = state.notes

@@ -99,10 +99,12 @@ final class AmpliconBinningStageTests: XCTestCase {
         // Pipeline v3 (A4): the read passes and the centroid merge with its recheck and span pool are on, the identity
         // fold is off (FOLD_ID 0), and L1's identity merge stays an advanced option.
         // R-BIO-4 items 4 and 5: the final reassign follows the fold, and tied units wait for the span pool.
+        // R-BIO-6 Q1 (b) a: the pool rescue runs after the tied units and before the late read pass.
         XCTAssertEqual(stages.map(\.name), ["merge pairs", "discover", "assign", "early read pass", "rescue", "fold",
                                             "final reassign", "centroid merge", "empty-root recheck", "span pool",
-                                            "tied units", "late read pass", "identity merge"])
-        XCTAssertEqual(stages.map(\.isEnabled), [true, true, true, true, true, false, true, true, true, true, true, true, false])
+                                            "tied units", "pool rescue", "late read pass", "identity merge"])
+        XCTAssertEqual(stages.map(\.isEnabled),
+                       [true, true, true, true, true, false, true, true, true, true, true, true, true, false])
     }
 
     /// R-BIO-4 items 3 to 6: every hit up to 16 is read with `ids` and `tcov`, and the constants go in the record.

@@ -100,6 +100,27 @@ public enum AmpliconDownsamplingDefaults {
     /// 2 x 251 pair merges a switch whose two parts are short (F4-6, C50 at seed 1: 49's last 161 bases and 21's first
     /// 308 in 478).
     public static let chimeraHalfShare = 0.9
+
+    // The pool rescue (R-BIO-6 Q1 (b), S1 DENOVO-AMP11-SEED): after the tied units, the units in `unassigned` are clustered
+    // and a pooled product of its own forms its group (``AmpliconPoolRescueStage``).
+
+    /// The pool rescue: on.
+    public static let poolRescue = true
+    /// Each of a pool rescue member's four terminal gaps is at most this many columns (R-BIO-6 (b) b, the value of
+    /// ``groupEndToleranceIllumina``).
+    public static let poolRescueEndTolerance = 40
+    /// Rounds of the span and chimera rules on the real groups plus the candidates; a candidate still changing after
+    /// them stays pooled, with words (R-BIO-6 (b) d).
+    public static let poolRescueMaxRounds = 3
+    /// Clusterings of the members that fell off a centroid's ends, so a whole product that a shorter piece of it took
+    /// first is clustered again with its own kind. Not in R-BIO-6: with `--iddef 0` a piece wholly inside a product is
+    /// 100% identical to it (F6 report).
+    public static let poolRescueClusterPasses = 3
+    /// A real centroid that a candidate covers at least this share of, from its product ends, is a piece of the candidate
+    /// (its start or end partial), never a span partner; above 1 is off. Not in R-BIO-6: without it a whole product
+    /// whose start and end partials are real groups stays pooled as a span of its own pieces (F6 report).
+    public static let poolRescueSpanPartnerPieceShare = 0.9
+
     /// Centroid segments against each other: vsearch `--id`, `--query_cov`, `--maxaccepts` and `--maxrejects`.
     public static let centroidSearchIdentity = 0.6
     public static let centroidSearchQueryCoverage = 0.1
