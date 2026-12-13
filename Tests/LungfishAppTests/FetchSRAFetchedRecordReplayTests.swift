@@ -36,6 +36,11 @@ final class FetchSRAFetchedRecordReplayTests: XCTestCase {
         let snapshot = try XCTUnwrap(SRAArchive.history(in: bundle).first)
         XCTAssertEqual(snapshot.run, run)
         XCTAssertTrue(snapshot.partial)
+        XCTAssertEqual(envelope.options.resolvedDefaults["archiveMetadataPartial"], .boolean(true))
+        guard case .array(let warnings) = envelope.options.resolvedDefaults["archiveMetadataWarnings"] else {
+            return XCTFail("Missing partial metadata warning")
+        }
+        XCTAssertFalse(warnings.isEmpty)
         let descriptor = try XCTUnwrap(envelope.outputs.first { $0.path.hasSuffix(snapshot.id.uuidString + ".json") })
         let url = URL(fileURLWithPath: descriptor.path)
         XCTAssertTrue(Self.isInside(descriptor.path, bundle))

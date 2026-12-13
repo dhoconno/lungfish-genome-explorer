@@ -172,20 +172,13 @@ struct SRADownloadBundleRun: Sendable {
         guard let fastqURL = contents.first(where: { Self.isFASTQ($0.lastPathComponent) }) else {
             return .failed("The bundle of \(accession) holds no FASTQ file")
         }
-        var metadata = try FASTQMetadataStore.loadIfPresent(for: fastqURL) ?? PersistedFASTQMetadata()
-        metadata.enaReadRecord = trace.enaRecord ?? metadata.enaReadRecord
-        metadata.sraRunInfo = ncbiRun ?? metadata.sraRunInfo
-        metadata.downloadDate = Date()
-        metadata.downloadSource = trace.downloadSource.rawValue
-        try FASTQMetadataStore.write(metadata, for: fastqURL)
         reporter.info("Retrieving public archive records for \(accession)…")
-        let capture = try await loader.capture(
-            run: accession, summary: metadata.sraRunInfo, enaRecord: metadata.enaReadRecord
+        let saved = try await Self.storeMetadata(
+            fastqURL: fastqURL, bundle: stagedBundle, accession: accession, loader: loader,
+            summary: ncbiRun, enaRecord: trace.enaRecord, source: trace.downloadSource.rawValue
         )
-        let archived = try capture.save(in: stagedBundle)
-        if capture.manifest.partial {
-            reporter.layoutWarning("Some archive metadata for \(accession) was unavailable. Available records were saved.")
-        }
+        for warning in saved.warnings { reporter.layoutWarning(warning) }
+        let metadata = saved.metadata
         let sidecarName = FASTQMetadataStore.metadataURL(for: fastqURL).lastPathComponent
 
         // 5. The record, written last, in the staged bundle.
@@ -194,7 +187,7 @@ struct SRADownloadBundleRun: Sendable {
             fastqURL: fastqURL, bundle: stagedBundle, startedAt: importStartedAt, completedAt: importCompletedAt
         )
         try amendRecord(
-            of: stagedBundle, removing: reads.files, archived: archived, partial: capture.manifest.partial,
+            of: stagedBundle, removing: reads.files, saved: saved,
             elapsed: clock.elapsed
         )
         try Task.checkCancellation()
@@ -220,6 +213,52 @@ struct SRADownloadBundleRun: Sendable {
         }
         let record = finalBundle.appendingPathComponent(BundleKindDescriptor.SidecarNaming.rootRecordFileName)
         return .bundle(finalBundle, record: FileManager.default.fileExists(atPath: record.path) ? record : nil)
+    }
+
+    struct MetadataResult: Sendable {
+        var metadata = PersistedFASTQMetadata()
+        var archived = [URL]()
+        var warnings = [String]()
+        var partial: Bool { !warnings.isEmpty }
+    }
+
+    /// Optional enrichment runs after staging. Never replace a sidecar that
+    /// failed to decode. Cancellation and required provenance still propagate.
+    static func storeMetadata(
+        fastqURL: URL, bundle: URL, accession: String, loader: SRAArchiveLoader,
+        summary: SRARunInfo?, enaRecord: ENAReadRecord?, source: String
+    ) async throws -> MetadataResult {
+        try Task.checkCancellation()
+        var result = MetadataResult()
+        do {
+            var metadata = try FASTQMetadataStore.loadIfPresent(for: fastqURL) ?? PersistedFASTQMetadata()
+            metadata.enaReadRecord = enaRecord ?? metadata.enaReadRecord
+            metadata.sraRunInfo = summary ?? metadata.sraRunInfo
+            metadata.downloadDate = Date()
+            metadata.downloadSource = source
+            result.metadata = metadata
+            try FASTQMetadataStore.write(metadata, for: fastqURL)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            result.warnings.append("Could not update the metadata sidecar for \(accession). \(error.localizedDescription)")
+        }
+        do {
+            let capture = try await loader.capture(
+                run: accession, summary: result.metadata.sraRunInfo ?? summary,
+                enaRecord: result.metadata.enaReadRecord ?? enaRecord
+            )
+            result.archived = try capture.save(in: bundle)
+            if capture.manifest.partial {
+                result.warnings.append("Some archive metadata for \(accession) was unavailable. Available records were saved.")
+            }
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            result.warnings.append("Could not save archive records for \(accession). \(error.localizedDescription)")
+        }
+        try Task.checkCancellation()
+        return result
     }
 
     private static func isFASTQ(_ name: String) -> Bool {
@@ -271,18 +310,19 @@ struct SRADownloadBundleRun: Sendable {
     /// The record's run level states this command, and a removal step names the staged FASTQ files
     /// the run deletes next, with the digest they had (2.8 P1). The step is not at the run level (2.8 B3).
     private func amendRecord(
-        of bundle: URL, removing staged: [URL], archived: [URL], partial: Bool, elapsed: TimeInterval
+        of bundle: URL, removing staged: [URL], saved: MetadataResult, elapsed: TimeInterval
     ) throws {
         guard var envelope = ProvenanceRecorder.loadEnvelope(from: bundle) else {
             throw CocoaError(.fileReadCorruptFile)
         }
-        envelope.outputs += try archived.map { try ProvenanceFileDescriptor.file(url: $0, role: .output) }
+        envelope.outputs += try saved.archived.map { try ProvenanceFileDescriptor.file(url: $0, role: .output) }
         envelope.wallTimeSeconds = elapsed
         envelope.exitStatus = 0
         envelope.options = ProvenanceOptions(
             explicit: envelope.options.explicit, defaults: envelope.options.defaults,
             resolvedDefaults: envelope.options.resolvedDefaults.merging([
-                "archiveMetadataVersion": .integer(1), "archiveMetadataPartial": .boolean(partial)
+                "archiveMetadataVersion": .integer(1), "archiveMetadataPartial": .boolean(saved.partial),
+                "archiveMetadataWarnings": .array(saved.warnings.map { .string($0) })
             ]) { _, new in new }
         )
         envelope.argv = argv

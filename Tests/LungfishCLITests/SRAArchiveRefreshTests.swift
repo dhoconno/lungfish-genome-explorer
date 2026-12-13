@@ -73,6 +73,48 @@ final class SRAArchiveRefreshTests: XCTestCase {
         XCTAssertEqual(Set(saved.inputs).count, saved.inputs.count)
     }
 
+    func testArchiveSaveFailureStillKeepsStagedReadsAndRecordsPartialStatus() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let bundle = root.appendingPathComponent("sample.lungfishfastq")
+        try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
+        let reads = bundle.appendingPathComponent("reads.fastq")
+        let original = Data("synthetic sentinel".utf8)
+        try original.write(to: reads)
+        // A file in place of a directory fails even when permission bits are ignored.
+        try Data().write(to: bundle.appendingPathComponent("Archive"))
+        let loader = SRAArchiveLoader(client: ArchiveResponses(), interval: .zero, environment: [:])
+        let saved = try await SRADownloadBundleRun.storeMetadata(
+            fastqURL: reads, bundle: bundle, accession: "SRR1", loader: loader,
+            summary: nil, enaRecord: nil, source: "ENA"
+        )
+        XCTAssertTrue(saved.partial)
+        XCTAssertTrue(saved.archived.isEmpty)
+        XCTAssertTrue(saved.warnings.contains { $0.contains("archive records") })
+        XCTAssertEqual(try FASTQMetadataStore.loadIfPresent(for: reads)?.downloadSource, "ENA")
+        XCTAssertEqual(try Data(contentsOf: reads), original)
+    }
+
+    func testCorruptMetadataIsPreservedAndDoesNotPreventArchiveWrite() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let reads = root.appendingPathComponent("reads.fastq")
+        try Data().write(to: reads)
+        let sidecar = FASTQMetadataStore.metadataURL(for: reads)
+        let original = Data("broken sidecar".utf8)
+        try original.write(to: sidecar)
+        let loader = SRAArchiveLoader(client: ArchiveResponses(), interval: .zero, environment: [:])
+        let saved = try await SRADownloadBundleRun.storeMetadata(
+            fastqURL: reads, bundle: root, accession: "SRR1", loader: loader,
+            summary: nil, enaRecord: nil, source: "ENA"
+        )
+        XCTAssertTrue(saved.partial)
+        XCTAssertTrue(saved.warnings.contains { $0.contains("sidecar") })
+        XCTAssertEqual(try Data(contentsOf: sidecar), original)
+        XCTAssertEqual(try SRAArchive.history(in: root).count, 1)
+    }
+
     func testOneCorruptBundleDoesNotHideOtherBundlesOrBlockRefresh() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
