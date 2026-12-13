@@ -13,7 +13,9 @@ final class PrimerReviewRowAccessibilityTests: XCTestCase {
     /// A pasteboard of this test's own. The general pasteboard is one per
     /// machine, so a copy made by a test running in another process at the
     /// same time would show up here.
-    private let pasteboard = NSPasteboard.withUniqueName()
+    /// Allocate when the test runs. XCTest can instantiate the whole suite
+    /// long before this view first uses its private pasteboard.
+    private lazy var pasteboard = NSPasteboard.withUniqueName()
 
     override func tearDown() {
         windows.forEach { $0.orderOut(nil) }
