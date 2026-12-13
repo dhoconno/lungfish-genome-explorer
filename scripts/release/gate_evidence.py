@@ -584,6 +584,7 @@ def analyze_attempt(directory, command, selection, parallel, require_tools):
 DEFAULT_TIER_TIMEOUT_SECONDS = {
     "smoke": 5 * 60,
     "unit": 45 * 60,
+    "unit-target": 45 * 60,
     "integration": 150 * 60,
     "conformance": 90 * 60,
     "full": 210 * 60,
@@ -1748,6 +1749,144 @@ def find_unit_evidence(root, commit, patterns, logs=None):
     return None
 
 
+def test_suite_names(text):
+    """Conservative discovery for mixed files and extensions. Unrecognized unit suites require the whole tier."""
+    return set(re.findall(r"\b(?:class|struct|extension|enum)\s+([A-Za-z_]\w*Tests)\b", text))
+
+
+def _repair_scope(root, parent, commit, patterns):
+    """One existing test target, regular Swift test files only. No shared helpers or renamed files."""
+    diff = _git(root, "diff", "--raw", "-z", "--no-renames", parent, commit)
+    if diff.returncode:
+        return None
+    entries = diff.stdout.split(b"\0")
+    targets, suites = set(), set()
+    for meta, raw in zip(entries[::2], entries[1::2]):
+        path = os.fsdecode(raw)
+        if is_release_neutral(path, patterns):
+            continue
+        match = re.fullmatch(r"Tests/([A-Za-z]\w*Tests)/(?:[\w.-]+/)*[\w+.-]+Tests(?:\+[\w.-]+)?\.swift", path)
+        if (not match or "Replay" in path or not meta.startswith(b":100644 100644 ")
+                or not meta.endswith(b" M")):
+            return None
+        targets.add(match[1])
+        if match[1] != "LungfishXCUITests":
+            old, new = (_git(root, "show", f"{rev}:{path}") for rev in (parent, commit))
+            names = test_suite_names(new.stdout.decode())
+            if (old.returncode or new.returncode or not names or names != test_suite_names(old.stdout.decode())
+                    or any("Replay" in name for name in names)):
+                return None
+            suites.update(names)
+    if len(targets) != 1:
+        return None
+    target = targets.pop()
+    if target != "LungfishXCUITests" and package_test_folders(root).get(target) != f"Tests/{target}/":
+        return None
+    return target, suites
+
+
+def _covers_unit_target(base, result, target, suites):
+    """Require the same unit exclusions, no lost tests and no newly skipped cases."""
+    expected = dict(canonical_tier_options("unit", False), tier="unit-target", filter="^" + target + r"\.")
+    if (result["options"] != expected or len(result["attempts"]) != 1
+            or any(arg.startswith("--timeout-seconds") for arg in result["argv"])):
+        return False
+    attempt = result["attempts"][0]
+    argv = attempt["argv"]
+    for option, key in (("--filter", "filter"), ("--skip", "skip")):
+        if argv.count(option) != 1 or argv[argv.index(option) + 1] != expected[key]:
+            return False
+    if "--parallel" not in argv or len(base["attempts"]) != 1:
+        return False
+    before = base["attempts"][0]["harnesses"]
+    after = attempt["harnesses"]
+    if set(before) != set(after):
+        return False
+    executed = set()
+    for harness, old in before.items():
+        new = after[harness]
+        previous = {name for name in old["selectedTests"] if name.startswith(target + ".")}
+        selected = set(new["selectedTests"])
+        skipped = set(new["skippedTests"])
+        if (previous != selected or len(set(old["selectedTests"])) != old["selected"]
+                or len(set(old["skippedTests"])) != old["skipped"]
+                or not set(old["skippedTests"]) <= set(old["selectedTests"])
+                or len(selected) != new["selected"] or len(skipped) != new["skipped"]
+                or not skipped <= set(old["skippedTests"]) or not skipped <= selected
+                or not selected - skipped <= set(new["completedTests"])):
+            return False
+        executed.update(name.split("/", 1)[0] for name in selected - skipped)
+    return all(f"{target}.{suite}" in executed for suite in suites)
+
+
+def preview_unit_evidence(root, commit, patterns, logs=None):
+    """Opt-in, reviewed Preview exception. Never chain repairs or supersede a canonical verdict."""
+    ordinary = find_unit_evidence(root, commit, patterns, logs)
+    if ordinary is not None:
+        return ordinary
+    directory = Path(logs) if logs else Path(root) / ".build/gate-logs"
+    review = directory / "preview-reviews" / (commit + ".md")
+    if not review.is_file() or review.is_symlink() or review.parent.is_symlink():
+        return None
+    try:
+        parents = _git(root, "rev-list", "--parents", "-1", commit).stdout.decode().split()
+        if len(parents) != 2 or parents[0] != commit:
+            return None
+        parent = parents[1]
+        scope = _repair_scope(root, parent, commit, patterns)
+        if not scope:
+            return None
+        target, suites = scope
+        content = review.read_bytes()
+        lines = content.decode().splitlines()
+        if (len(lines) < 3 or lines[0] != f"PREVIEW-REPAIR: PASS {parent} {commit} {target}"
+                or not any(line.strip() for line in lines[2:]) or any("PREVIEW-REPAIR:" in line for line in lines[1:])):
+            return None
+        base = find_unit_evidence(root, parent, patterns, logs)
+        if not base or base["kind"] not in ("exact", "inherited"):
+            return None
+        expected_hashes = [base["resultSha256"]]
+        supplements = [{"path": str(review), "sha256": hashlib.sha256(content).hexdigest(), "type": "review"}]
+        if target != "LungfishXCUITests":
+            # Use the newest matching run, never a handpicked success from before a failure.
+            candidates = []
+            for folder in ([directory] if logs else evidence_log_roots(root)):
+                for path in folder.glob("*/gate.result.json"):
+                    if path.is_symlink() or path.parent.is_symlink():
+                        continue
+                    try:
+                        raw = path.read_bytes()
+                        result = json.loads(raw)
+                        if (result["source"]["commit"] != commit or result["options"]["tier"] != "unit-target"
+                                or result["options"]["filter"] != "^" + target + r"\."):
+                            continue
+                    except (OSError, ValueError, KeyError, TypeError):
+                        continue
+                    candidates.append((path.stat().st_mtime_ns, path, hashlib.sha256(raw).hexdigest(), result))
+            if not candidates:
+                return None
+            candidates.sort(key=lambda row: row[0], reverse=True)
+            stamp, path, digest, result = candidates[0]
+            if len(candidates) > 1 and candidates[1][0] == stamp:
+                return None
+            if result["source"]["clean"] is not True or result.get("kind") != "swift":
+                return None
+            if result.get("authorized") is not True:
+                return dict(base, kind="red", candidateCommit=commit, gatedCommit=commit,
+                            resultPath=str(path), resultSha256=digest)
+            validate_result(result, result["source"])
+            if not _covers_unit_target(read_json(Path(base["resultPath"])), result, target, suites):
+                return None
+            expected_hashes.append(digest)
+            supplements.append({"path": str(path), "sha256": digest, "type": "target"})
+        if lines[1] != "Evidence " + " ".join(expected_hashes):
+            return None
+        return dict(base, kind="reviewed-repair", candidateCommit=commit, target=target,
+                    changedPaths=changed_paths(root, base["gatedCommit"], commit), supplements=supplements)
+    except (OSError, KeyError, IndexError, TypeError, ValueError, AttributeError):
+        return None
+
+
 def full_result_status(result, expected):
     """Classify one retained full-tier result (Phase 3.1 ruling QA-RELEASE-LOOP, question 3) as ("green", []),
     ("red", the bundles whose attempt failed) or ("red", None) when the run failed outside its bundles, as a leak
@@ -2092,7 +2231,7 @@ def run_unit_evidence(args):
         commits.append((commit, resolved.stdout.decode().strip() if resolved.returncode == 0 else ""))
 
     def records():
-        return [find_unit_evidence(root, full, patterns, args.logs) if full else None for _, full in commits]
+        return [preview_unit_evidence(root, full, patterns, args.logs) if full else None for _, full in commits]
 
     found = records()
     if args.wait and not any(record and record["kind"] == "red" for record in found):
@@ -2138,6 +2277,8 @@ def run_unit_evidence(args):
             print(f"red {full} failed on {record['gatedCommit']} {record['resultPath']}")
         elif record["kind"] == "exact":
             print(f"exact {full} {record['resultPath']}")
+        elif record["kind"] == "reviewed-repair":
+            print(f"reviewed-repair {full} {record['target']} from {record['gatedCommit']}")
         else:
             print(f"inherited {full} from {record['gatedCommit']} "
                   f"({len(record['changedPaths'])} release-neutral paths) {record['resultPath']}")

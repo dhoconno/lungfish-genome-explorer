@@ -1,20 +1,20 @@
 # Verification order
 
-This contract sets the order in which a Lungfish Genome Explorer (LGE) session verifies its work and which evidence carries forward, so that no session runs the same check twice on the same code. A tag such as (E-VO-1) points to the reason of a rule in `~/lungfish-phase-records/llm/evidence/VO.md`.
+LGE verification order and evidence reuse. For Preview follow [preflight, scheduling and reviewed repairs](PREVIEW-VERIFICATION.md). Rule IDs refer to `~/lungfish-phase-records/llm/evidence/VO.md`.
 
 ## Evidence and what it covers
 
 | Evidence | Command | Covers |
 |---|---|---|
-| Targeted tests | `swift test --skip-update --filter <Target or Class>` or `bash scripts/test-surface.sh <name>` | The change under test. They never authorize a push or a release |
-| Unit tier | `bash scripts/full-suite-gate.sh --tier unit --quiet` | The exact commit, and every descendant whose changes all fall under the release-neutral paths |
+| Targeted tests | `swift test --skip-update --filter <Target or Class>` or `bash scripts/test-surface.sh <name>` | The change under test. Never sufficient for push or release |
+| Unit tier | `bash scripts/full-suite-gate.sh --tier unit --quiet` | Exact commit, release-neutral descendants and reviewed Preview repairs |
 | Full tier | `bash scripts/full-suite-gate.sh --tier full` | The exact commit, and the descendants rule "Stable keeps the full tier" names |
 | Replay, golden, executor replay | `bash scripts/full-suite-gate.sh --filter ReplayTests --quiet`, `python3 scripts/golden/golden.py compare` (or the `Golden` workflow, which counts the same, `docs/contracts/MACHINES.md`), `bash scripts/full-suite-gate.sh --require-tools --filter ExecutorPlanReplayParityTests --quiet` with `LUNGFISH_REQUIRE_TOOLS=1` and the parity slice and roots set for that command | The exact commit. Run them again only after a change to a recorded command, a CLI command or a replayed tool |
 | GUI walk | An `lge-walker` agent in background control walks the packaged candidate over every screen and analysis it changed, on a corpus with a renamed project, a copied project, a large reference and records from an older release, and compares each number on screen with the `lungfish-cli` output. Full-screen control waits for the owner's go in chat, and a row that needs the app in front goes on the owner list, and the Debug app (`release.py debug`) never counts (E-VO-1) | The build it walked. Walk again only what changed after it |
 | XCUI smoke | `python3 scripts/release/app_smoke_gate.py` (`--help` lists the arguments) in the console user's unlocked session | The exact build. Every packaged candidate, Preview or stable, gets the smoke after its package and before its publish, and a red smoke blocks the publish. A run with a skipped XCUI or Accessibility test covers nothing. A Preview package does not run it, so `lge-release` does. `package stable` runs the real-app smoke itself (E-VO-2). It needs `/Users/Shared/lungfish-golden/cache/scale-corpus/`, built by `scripts/golden/scale_corpus.py build` |
 | Evidence read | One fresh QA expert reads the candidate's gate logs, smoke result, walk log, sends and open S1 and S2 rows and writes `SCR/reviews/CANDIDATE-<commit>-QA.md` with `EVIDENCE-READ: PASS <channel> <full 40-character commit>`, or `EVIDENCE-READ: FAIL`, among its first 20 lines | The exact candidate. `release.py publish <channel> --evidence-read <file>` requires it, and `verify_evidence_read` refuses a file without the exact PASS line (E-VO-3) |
 
-Ask before running the unit tier. `python3 scripts/release/gate_evidence.py unit-evidence --root . --commit HEAD` (`find_unit_evidence`) prints `exact`, `inherited`, `red` or `none` and exits 0 only when evidence covers every commit named and 3 when one failed. `gates.releaseNeutralPaths` in `config/release-contract.json` lists the documentation that no test reads. To add a path, show that no Swift test, unit-tier input or Python release test reads it.
+Ask before running the unit tier. `python3 scripts/release/gate_evidence.py unit-evidence --root . --commit HEAD` prints `exact`, `inherited`, `reviewed-repair`, `red` or `none` and exits 0 only when evidence covers every commit named and 3 when one failed. `gates.releaseNeutralPaths` in `config/release-contract.json` lists the documentation that no test reads. To add a path, show that no Swift test, unit-tier input or Python release test reads it.
 
 ## Order of a session
 
@@ -23,7 +23,7 @@ Ask before running the unit tier. `python3 scripts/release/gate_evidence.py unit
 | Lanes | Targeted tests in the lane's own worktree. A lane never runs the unit tier |
 | Integration | After a wave of at most three lanes merges, the unit tier runs once on the merged commit |
 | Review and fixes | Each fix runs its targeted tests. The unit tier does not run after every round |
-| Final candidate | The unit tier once, then `package preview` at once, then the walk of the rows the last lanes added, where a finding ends the candidate. Then the replay suites and the golden comparison once. A candidate with no change a user can see and no result fix stops here, with no Preview (`docs/contracts/SCOPE-AND-DELIVERY.md`) |
+| Final candidate | Unit tier once or reviewed Preview repair, then `package preview` at once, then the walk of the rows the last lanes added, where a finding ends the candidate. Then the replay suites and the golden comparison once. A candidate with no change a user can see and no result fix stops here, with no Preview (`docs/contracts/SCOPE-AND-DELIVERY.md`) |
 | Release notes | Commit `docs/release-notes/<version>.md` and the technical record together, in the commit that is packaged, since the notes link the record at `blob/v<version>`. Give the record each publish fact as a hidden marker and fill the markers on `main` after the publish (E-VO-4) |
 | Package | `python3 scripts/release/release.py package preview` reuses evidence that covers HEAD or runs the unit tier itself while the candidate compiles (`_ensure_unit_evidence`, `start_package_build`) (E-VO-15) |
 | Packaged checks | The walk of the new rows, then after the replay and golden steps the XCUI smoke and the walk of the changed screens on the same package, never at the same time. Each finding gets a severity, and an open S1 or S2 or a red smoke stops the publish. No walk substitute counts |
@@ -55,7 +55,7 @@ A stable release is a promotion and never a candidate of its own. The stable pac
 |---|---|---|
 | 1. Entry | The owner has asked for the release in chat. A published Preview at commit P passed its walk and its XCUI smoke | An S1 or S2 is open. Fix it in a Preview round and start again |
 | 2. Full tier | The whole full tier on P, started right after the Preview's publish, while the Stable notes with `## Included preview releases` are written in another worktree. A red of leaks or flakes only is closed by the rule Rerun one bundle | A product fault rated S1 or S2 goes back to step 1 |
-| 3. Notes on P | Commit the Stable notes on P. The unit and full-tier records are inherited, and the Preview's walk covers the commit while every change since P falls under `gates.appNeutralPaths` (E-VO-12) | A change outside those paths is a new Preview round |
+| 3. Notes on P | Commit the Stable notes on P. Inherit normal unit and full results. A reviewed repair needs ordinary unit evidence for Stable. The walk covers the commit while every change since P falls under `gates.appNeutralPaths` (E-VO-12) | A change outside those paths is a new Preview round |
 | 4. Preflight | Python 3.11 or newer first on `PATH`, the Xcode of the Preview's package, no `DatabaseStorageLocation` key, `release.py doctor` ready | A changed Xcode. Package and smoke the Preview again first |
 | 5. Package | `release.py package stable`, once. It runs the real-app smoke itself, so the owner's console must be unlocked with no Lungfish running. Then the XCUI smoke on that package, since it is another binary with another update feed. No second walk (E-VO-13) | A red smoke on a product fault |
 | 6. Publish | `release.py setup` right before the publish, the QA read with `EVIDENCE-READ: PASS stable <full commit>`, then `publish stable --evidence-read <file>` from a checkout on `main` | A FAIL line |

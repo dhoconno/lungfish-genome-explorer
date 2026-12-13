@@ -92,6 +92,7 @@ QUIET=0
 REQUIRE_TOOLS=0
 FILTER=""
 TIER=""
+UNIT_TARGET=""
 SKIP=""
 PARALLEL=0
 TIMEOUT_SECONDS=""
@@ -136,6 +137,14 @@ while [ $# -gt 0 ]; do
         --tier)
             [ $# -ge 2 ] || { echo "--tier requires a value" >&2; exit 64; }
             TIER="$2"
+            shift 2
+            ;;
+        --unit-target)
+            if [ $# -lt 2 ] || [ -n "$UNIT_TARGET" ] || ! [[ "$2" =~ ^[A-Za-z][A-Za-z0-9_]*Tests$ ]]; then
+                echo "--unit-target requires one SwiftPM test target name" >&2
+                exit 64
+            fi
+            UNIT_TARGET="$2"
             shift 2
             ;;
         --bundles)
@@ -356,6 +365,12 @@ if [ -n "$RERUN_OF" ]; then
 fi
 
 EFFECTIVE_TIER="${TIER:-full}"
+if [ -n "$UNIT_TARGET" ]; then
+    [ "$TIER" = unit ] || { echo "--unit-target needs --tier unit" >&2; exit 64; }
+    FILTER="^${UNIT_TARGET}\\."
+    [ -z "$TIMEOUT_SECONDS" ] || { echo "Target runs use the unit time budget" >&2; exit 64; }
+    EFFECTIVE_TIER=unit-target
+fi
 if [ -z "$TIER" ] && [ -n "$FILTER" ]; then EFFECTIVE_TIER=custom; fi
 # The bundle order joins the selection only for --tier full, the one run that splits by bundle.
 BUNDLE_ORDER=""

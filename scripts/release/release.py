@@ -47,7 +47,7 @@ from sparkle_yank import (  # noqa: E402
     plan_yank,
 )
 from gate_evidence import (EvidenceError, _descendant_pids, create_manifest,  # noqa: E402
-                           deciding_unit_gate, find_full_evidence, find_unit_evidence,
+                           deciding_unit_gate, find_full_evidence, find_unit_evidence, preview_unit_evidence,
                            full_evidence_results, live_gate_runs, package_test_folders,
                            local_gate_run, process_command_lines, related_live_gates, source_identity,
                            verify_manifest)
@@ -2051,29 +2051,33 @@ class LocalReleaseOperations:
     def _validate_release_notes(
         self, request: ReleaseRequest, identity: CandidateIdentity | None = None
     ) -> None:
+        self.validate_notes(self.root, request.channel, identity)
+
+    @staticmethod
+    def validate_notes(root: Path, channel: str, identity: CandidateIdentity | None = None) -> None:
         """Apply the signer's notes contract before building or pushing a tag.
         The newest docs/release-notes/<YYYY.M.PATCH>.md names the release."""
         try:
-            version = release_version(self.root)
+            version = release_version(root)
         except ReleaseVersionError as error:
             raise ReleaseError(f"release version is unavailable: {error}") from error
         if CALVER.fullmatch(version) is None:
             raise ReleaseError("release notes source version must be YYYY.M.PATCH")
         if identity is not None and (identity.version != version or identity.tag != f"v{version}"):
             raise ReleaseError("release notes source version does not match the candidate")
-        notes_path = self.root / "docs/release-notes" / f"{version}.md"
+        notes_path = root / "docs/release-notes" / f"{version}.md"
         try:
             if notes_path.is_symlink() or not notes_path.is_file():
                 raise ReleaseError(f"release notes must be a regular non-symlink file: {notes_path}")
             notes = notes_path.read_text(encoding="utf-8")
         except (OSError, UnicodeError) as error:
             raise ReleaseError(f"release notes are unavailable: {notes_path}") from error
-        manifest_path = self.root / "Sources/LungfishWorkflow/Resources/ManagedTools/third-party-tools-lock.json"
+        manifest_path = root / "Sources/LungfishWorkflow/Resources/ManagedTools/third-party-tools-lock.json"
         manifest = _read_bounded_json(manifest_path, "release notes dependency manifest")
         dependency_set = manifest.get("dependencySet")
         if not isinstance(dependency_set, str) or not dependency_set.strip():
             raise ReleaseError("release notes dependency manifest has no dependencySet")
-        channel_label = {"preview": "Preview", "stable": "Stable"}.get(request.channel)
+        channel_label = {"preview": "Preview", "stable": "Stable"}.get(channel)
         if channel_label is None:
             raise ReleaseError("release notes require a preview or stable channel")
         required = [
@@ -2083,7 +2087,7 @@ class LocalReleaseOperations:
             (f"Dependency set: {dependency_set}", re.escape(f"Dependency set: {dependency_set}")),
             ("## Dependency versions", re.escape("## Dependency versions")),
         ]
-        if request.channel == "stable":
+        if channel == "stable":
             required.append(("## Included preview releases", re.escape("## Included preview releases")))
         for label, pattern in required:
             if not any(re.fullmatch(pattern, line) for line in notes.splitlines()):
@@ -2613,6 +2617,27 @@ class LocalReleaseOperations:
                 raise ReleaseError("full-tier evidence changed after it was checked")
             (directory / f"full-precondition-{index}.result.json").write_bytes(cited)
 
+    def _reviewed_repair(self, channel: str, source: dict) -> dict | None:
+        """A reviewed test-only repair applies to Preview alone. Preserve the normal gate on all other paths."""
+        if channel != "preview" or source.get("clean") is not True:
+            return None
+        review = self.root / ".build/gate-logs/preview-reviews" / (source["commit"] + ".md")
+        if not review.is_file():
+            return None
+        record = preview_unit_evidence(self.root, source["commit"], self.contract.gates.releaseNeutralPaths)
+        if record and record["kind"] == "red":
+            raise UnitTierRed(f"failed unit evidence for {record['gatedCommit']} ({record['resultPath']})")
+        return record if record and record["kind"] == "reviewed-repair" else None
+
+    @staticmethod
+    def _retain_repair(directory: Path, record: dict) -> None:
+        for item in record.get("supplements", []):
+            data = Path(item["path"]).read_bytes()
+            if hashlib.sha256(data).hexdigest() != item["sha256"]:
+                raise ReleaseError("reviewed repair evidence changed after it was checked")
+            filename = {"review": "unit-repair-review.md", "target": "unit-target.result.json"}[item["type"]]
+            (directory / filename).write_bytes(data)
+
     def run_local_gates(self, request: ReleaseRequest) -> GateEvidence:
         # A Stable commit no green full tier covers is refused first, before any gate runs.
         full_evidence = self._ensure_full_evidence() if request.channel == "stable" else None
@@ -2628,7 +2653,7 @@ class LocalReleaseOperations:
             "LUNGFISH_RELEASE_PYTHON": str(gate_python),
         }
         pinned = self._pinned_source()
-        unit_evidence = self._ensure_unit_evidence(gate_environment)
+        unit_evidence = self._reviewed_repair(request.channel, pinned) or self._ensure_unit_evidence(gate_environment)
         print(f"Unit-tier evidence ({unit_evidence['kind']}): {unit_evidence['resultPath']}")
         if unit_evidence.get("candidateCommit") != pinned.get("commit"):
             raise ReleaseError("unit-tier evidence names a different commit than the one packaged")
@@ -2648,6 +2673,7 @@ class LocalReleaseOperations:
             if hashlib.sha256(covering).hexdigest() != unit_evidence["resultSha256"]:
                 raise ReleaseError("unit-tier evidence changed after it was checked")
             (directory / "unit-precondition.result.json").write_bytes(covering)
+            self._retain_repair(directory, unit_evidence)
         except OSError as error:
             raise ReleaseError(f"unit-tier evidence could not be retained ({error})") from error
         if full_evidence is not None:

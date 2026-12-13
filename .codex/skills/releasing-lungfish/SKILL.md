@@ -163,8 +163,11 @@ Both channels run the compact headless `release` profile once; UI and external-t
 conformance are optional diagnostics. The default manifest policy requires no installed
 managed environment or parity runtime. Unit-tier evidence must cover HEAD: `package`
 reuses a passing unit-tier result on HEAD, or on an ancestor that differs only in
-`gates.releaseNeutralPaths` such as release notes, and otherwise runs the unit tier
-itself. It compiles, assembles and smoke-tests the unsigned app while those gates run,
+`gates.releaseNeutralPaths` such as release notes. Preview also accepts a reviewed
+test repair under `docs/contracts/PREVIEW-VERIFICATION.md`.
+Follow its early notes and affected replay check, account queue and review procedure.
+Stable keeps the normal unit and full evidence rules. When no result covers the
+commit, package runs the unit tier itself. It compiles, assembles and smoke-tests the unsigned app while those gates run,
 and creates and verifies the candidate receipt at
 `build/Release/<channel>/<40-hex-commit>/unsigned-candidate-receipt.json` only after
 every gate passed; a failed gate stops the build and leaves no receipt. The order of
