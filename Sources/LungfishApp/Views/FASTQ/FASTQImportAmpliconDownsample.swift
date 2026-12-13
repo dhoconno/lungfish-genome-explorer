@@ -35,9 +35,11 @@ enum FASTQImportAmpliconDownsample {
     typealias Launch = @MainActor (FASTQOperationLaunchRequest, OperationRouteContext?) -> Void
 
     /// The Downsample per Amplicon a new bundle gets, or nil when the box is off or the import made no FASTQ bundle
-    /// (a demultiplexing recipe's folder of bundles gets none).
+    /// (a demultiplexing recipe's folder of bundles gets none). It reads the name the import reported and not the
+    /// disk, so the main actor waits on no file system.
     static func launchRequest(for bundle: URL, configuration: FASTQImportConfiguration) -> FASTQOperationLaunchRequest? {
-        guard let cap = configuration.ampliconDownsampleReadsPerAmplicon, cap > 0, FASTQBundle.isBundleURL(bundle) else {
+        guard let cap = configuration.ampliconDownsampleReadsPerAmplicon, cap > 0,
+              bundle.pathExtension.lowercased() == FASTQBundle.directoryExtension else {
             return nil
         }
         var request = FASTQAmpliconDownsampleRequest(cap: cap)
