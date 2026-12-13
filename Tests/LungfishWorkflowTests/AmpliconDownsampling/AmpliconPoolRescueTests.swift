@@ -225,6 +225,7 @@ final class AmpliconPoolRescueTests: XCTestCase {
         XCTAssertEqual(outcome.accepted, ["A"])
         XCTAssertEqual(outcome.pooledGroups, ["R"], "R's partners are the real B and the candidate A")
         XCTAssertEqual(outcome.keptFromPieces, 1)
+        XCTAssertEqual(outcome.pooledWhy, ["S": "chimera of B and A", "X": "span of B and Y"], "the record says why")
         XCTAssertEqual(AmpliconPoolRescue.keptThroughPiecesNote(outcome.keptThroughPieces, candidateUnits: candidateUnits,
                                                                 groupUnits: groupUnits),
                        "round 1: A (50 units) through E (200 units), P (300 units); "

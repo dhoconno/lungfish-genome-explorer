@@ -163,12 +163,18 @@ enum AmpliconPoolRescue {
     /// R-BIO-6 (b) c: candidates lying wholly inside a real centroid, a hit that leaves at most `tolerance` of the
     /// candidate unaligned at each end.
     static func insideCandidates(_ text: String, tolerance: Int) -> Set<String> {
-        var inside = Set<String>()
+        Set(insideHits(text, tolerance: tolerance).keys)
+    }
+
+    /// The first inside hit of each candidate: the real centroid and the candidate's aligned stretch, for the record.
+    static func insideHits(_ text: String, tolerance: Int) -> [String: (target: String, qlo: Int, qhi: Int, length: Int)] {
+        var inside: [String: (target: String, qlo: Int, qhi: Int, length: Int)] = [:]
         for line in text.split(separator: "\n") {
             let fields = line.split(separator: "\t")
             guard fields.count >= 5, let qlo = Int(fields[2]), let qhi = Int(fields[3]), let length = Int(fields[4]) else { continue }
-            if min(qlo, qhi) - 1 <= tolerance && length - max(qlo, qhi) <= tolerance {
-                inside.insert(AmpliconVsearchOutput.label(fields[0]))
+            let label = AmpliconVsearchOutput.label(fields[0])
+            if inside[label] == nil, min(qlo, qhi) - 1 <= tolerance && length - max(qlo, qhi) <= tolerance {
+                inside[label] = (AmpliconSegments.id(AmpliconVsearchOutput.label(fields[1])), min(qlo, qhi), max(qlo, qhi), length)
             }
         }
         return inside
@@ -200,6 +206,9 @@ enum AmpliconPoolRescue {
         var keptFromPieces: Int
         /// For each round, every accepted candidate whose every span is two pieces, with those piece groups.
         var keptThroughPieces: [[PieceKeep]] = []
+        /// Why each candidate that stays pooled does: `chimera of X and Y`, `span of X and Y` (groups, or candidate
+        /// labels) or `still changing`, from the last round.
+        var pooledWhy: [String: String] = [:]
     }
 
     /// An accepted candidate whose every span is two pieces, and the real groups that hold those pieces.
@@ -246,13 +255,19 @@ enum AmpliconPoolRescue {
             let live = real.filter { !chimeric.contains($0) && !nextPooled.contains(realGroup[$0] ?? "") }
             var nextAccepted = Set<String>(), spans = 0
             var kept: [PieceKeep] = []
-            for candidate in candidates where !chimeric.contains(candidate) {
+            var why: [String: String] = [:]
+            for candidate in candidates {
+                if let pair = found[candidate] {
+                    why[candidate] = "chimera of \(realGroup[pair.start] ?? pair.start) and \(realGroup[pair.end] ?? pair.end)"
+                    continue
+                }
                 let verdict = spanVerdict(candidate, live: live, realGroup: realGroup, info: info, product: product,
                                           pieceShare: rescue.partnerPieceShare,
                                           pieceMaxGroupUnits: pieceMaxGroupUnits(rescue, candidateUnits[candidate] ?? 0),
                                           groupUnits: groupUnits)
                 if verdict.span {
                     spans += 1
+                    why[candidate] = "span of \(verdict.pair.start) and \(verdict.pair.end)"
                 } else {
                     nextAccepted.insert(candidate)
                     if verdict.spanThroughPieces { kept.append(PieceKeep(candidate: candidate, pieces: verdict.pieces)) }
@@ -263,13 +278,14 @@ enum AmpliconPoolRescue {
                                 chimeras: chimeric.intersection(candidates).count, realGroupsPooled: nextPooled.count))
             if nextAccepted == accepted && nextPooled == pooled {
                 return Outcome(accepted: accepted, pooledGroups: pooled, rounds: rounds, settled: true, changing: 0,
-                               keptFromPieces: kept.count, keptThroughPieces: keptByRound)
+                               keptFromPieces: kept.count, keptThroughPieces: keptByRound, pooledWhy: why)
             }
             if rounds.count == max(1, rescue.maxRounds) {
                 let changing = nextAccepted.symmetricDifference(accepted).count + nextPooled.symmetricDifference(pooled).count
+                for candidate in nextAccepted.subtracting(accepted) { why[candidate] = "still changing" }
                 return Outcome(accepted: nextAccepted.intersection(accepted), pooledGroups: nextPooled.intersection(pooled),
                                rounds: rounds, settled: false, changing: changing, keptFromPieces: kept.count,
-                               keptThroughPieces: keptByRound)
+                               keptThroughPieces: keptByRound, pooledWhy: why)
             }
             accepted = nextAccepted
             pooled = nextPooled
@@ -291,8 +307,9 @@ enum AmpliconPoolRescue {
     /// span. `pieces` lists the piece groups of an escape, sorted.
     static func spanVerdict(_ candidate: String, live: [String], realGroup: [String: String], info: Relations,
                             product: AmpliconProductEndSettings, pieceShare: Double, pieceMaxGroupUnits: Int = .max,
-                            groupUnits: [String: Int] = [:]) -> (span: Bool, spanThroughPieces: Bool, pieces: [String]) {
-        guard product.spanCoveredShare > 0 else { return (false, false, []) }
+                            groupUnits: [String: Int] = [:])
+        -> (span: Bool, spanThroughPieces: Bool, pieces: [String], pair: (start: String, end: String)) {
+        guard product.spanCoveredShare > 0 else { return (false, false, [], ("", "")) }
         typealias End = (group: String, stretch: Int, piece: Bool)
         var starts: [End] = [], ends: [End] = []
         var whole = 0
@@ -310,11 +327,11 @@ enum AmpliconPoolRescue {
         for start in starts {
             for end in ends where start.group != end.group
                 && Double(min(whole, start.stretch + end.stretch)) / Double(max(whole, 1)) >= product.spanCoveredShare {
-                guard start.piece && end.piece else { return (true, false, []) }
+                guard start.piece && end.piece else { return (true, false, [], (start.group, end.group)) }
                 pieces.formUnion([start.group, end.group])
             }
         }
-        return (false, !pieces.isEmpty, pieces.sorted())
+        return (false, !pieces.isEmpty, pieces.sorted(), ("", ""))
     }
 }
 
@@ -335,6 +352,9 @@ public struct AmpliconPoolRescueStage: AmpliconBinningStage {
 
     public var name: String { "pool rescue" }
     public var isEnabled: Bool { enabled }
+
+    /// The most candidates the `poolRescuePooled` note names, the largest first, so the record stays small.
+    static let pooledNoteLimit = 50
 
     /// The words when the rounds did not settle.
     static func unsettledMessage(rounds: Int, changing: Int) -> String {
@@ -386,11 +406,17 @@ public struct AmpliconPoolRescueStage: AmpliconBinningStage {
             for url in [fasta, uc] { try? FileManager.default.removeItem(at: url) }
         }
         state.notes["poolRescueClustering"] = passes.joined(separator: "; ")
+        let offTheEnds = (sequences: input.count, units: input.reduce(0) { $0 + uniques[$1].units.count })
 
         // Candidates: clusters of at least the minimum size, by size and then centroid bytes, never the seed (e).
-        var candidates = clusters.map { cluster in
+        let everyCluster = clusters.map { cluster in
             (centroid: cluster.centroid, units: ([cluster.centroid] + cluster.members).flatMap { uniques[$0].units })
-        }.filter { $0.units.count >= rescue.minSize }
+        }
+        var candidates = everyCluster.filter { $0.units.count >= rescue.minSize }
+        let small = (clusters: everyCluster.count - candidates.count,
+                     units: everyCluster.reduce(0) { $0 + $1.units.count } - candidates.reduce(0) { $0 + $1.units.count })
+        state.notes["poolRescueNotCandidates"] = "\(offTheEnds.sequences) sequences with \(offTheEnds.units) units off the "
+            + "ends after the last pass, \(small.clusters) clusters under \(rescue.minSize) units with \(small.units) units"
         candidates.sort { lhs, rhs in
             lhs.units.count != rhs.units.count ? lhs.units.count > rhs.units.count
                 : uniques[lhs.centroid].sequence.lexicographicallyPrecedes(uniques[rhs.centroid].sequence)
@@ -425,14 +451,15 @@ public struct AmpliconPoolRescueStage: AmpliconBinningStage {
         try allWriter.close()
 
         // c. A candidate lying wholly inside a real centroid stays pooled.
-        var inside = Set<String>()
+        var insideHits: [String: (target: String, qlo: Int, qhi: Int, length: Int)] = [:]
         if !real.isEmpty {
             let hits = context.scratch.appendingPathComponent("pool.inside.tsv")
             try await context.runTool(.vsearch, rescue.insideArguments(candidateFile, database: realFile, out: hits,
                                                                        threads: context.threads), state: &state)
-            inside = AmpliconPoolRescue.insideCandidates(try String(contentsOf: hits, encoding: .utf8), tolerance: rescue.endTolerance)
+            insideHits = AmpliconPoolRescue.insideHits(try String(contentsOf: hits, encoding: .utf8), tolerance: rescue.endTolerance)
             try? FileManager.default.removeItem(at: hits)
         }
+        let inside = Set(insideHits.keys)
 
         // d. The span and chimera rules on the real centroids plus the candidates, until stable.
         let info = try await AmpliconGroupingFiles.relate(
@@ -456,6 +483,18 @@ public struct AmpliconPoolRescueStage: AmpliconBinningStage {
         for (offset, round) in outcome.rounds.enumerated() { state.notes["poolRescueRound\(offset + 1)"] = round.line }
         state.notes["poolRescueKeptThroughPieces"] = AmpliconPoolRescue.keptThroughPiecesNote(
             outcome.keptThroughPieces, candidateUnits: candidateUnits, groupUnits: groupUnits)
+        // Why each candidate stays pooled, the largest first, at most `poolRescuePooledNoteLimit` of them.
+        var why = outcome.pooledWhy
+        for (label, hit) in insideHits {
+            why[label] = "inside \(hit.target) of group \(realGroup[hit.target] ?? "?") at \(hit.qlo)-\(hit.qhi) of \(hit.length)"
+        }
+        let pooledCandidates = labels.indices.filter { !outcome.accepted.contains(labels[$0]) }
+        let shown = pooledCandidates.prefix(Self.pooledNoteLimit).map { offset in
+            "\(labels[offset]) (\(candidates[offset].units.count) units, \(uniques[candidates[offset].centroid].sequence.count) "
+                + "bases, first unit \(candidates[offset].units.min() ?? -1)): \(why[labels[offset]] ?? "pooled")"
+        }
+        state.notes["poolRescuePooled"] = (shown + (pooledCandidates.count > shown.count
+            ? ["and \(pooledCandidates.count - shown.count) smaller candidates"] : [])).joined(separator: "; ")
         if !outcome.settled {
             let words = Self.unsettledMessage(rounds: outcome.rounds.count, changing: outcome.changing)
             state.notes["poolRescueUnsettled"] = words

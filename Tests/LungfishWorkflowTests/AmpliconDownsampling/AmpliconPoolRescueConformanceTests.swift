@@ -209,6 +209,10 @@ final class AmpliconPoolRescueConformanceTests: XCTestCase {
         XCTAssertEqual(state.groupOfUnit.filter { $0 == groupOfZ }.count, 50, "Z's group holds Z alone")
         XCTAssertEqual(groups(of: "Q", fixture, state), [1], "Q keeps its real group")
         XCTAssertEqual(groups(of: "B", fixture, state), [0], "B keeps its real group")
+        let pooled = try XCTUnwrap(state.notes["poolRescuePooled"])
+        XCTAssertTrue(pooled.contains("(40 units, 300 bases, first unit 5700): inside B of group B at 1-300 of 300"), pooled)
+        XCTAssertEqual(state.notes["poolRescueNotCandidates"], "0 sequences with 0 units off the ends after the last pass, "
+                       + "0 clusters under 2 units with 0 units")
 
         let (onePassFixture, onePass) = try await runPoolRescue(clusterPasses: 1, in: "passes-one")
         XCTAssertEqual(groups(of: "A", onePassFixture, onePass), [-1], "with one pass A stays off the start partial's ends")
