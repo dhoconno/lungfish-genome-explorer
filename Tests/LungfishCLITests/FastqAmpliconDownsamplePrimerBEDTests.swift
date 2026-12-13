@@ -292,6 +292,20 @@ final class FastqAmpliconDownsamplePrimerBEDTests: XCTestCase {
         let overlap = place(Self.pair(0, start: 3510, end: 3584, length: 74))
         XCTAssertEqual(overlap.fragmentClass, .span, "12's LEFT and 11's RIGHT are two amplicons' primers")
         XCTAssertNil(overlap.amplicon)
+        // The same clause with trimmed primers (12's LEFT inner end 3540 to 11's RIGHT inner start 3560), with read 1 on the
+        // reverse strand (flags 83 and 163), and as one reverse-strand ONT line from 12's LEFT primer to 11's RIGHT one.
+        let trimmedOverlap = place(Self.pair(0, start: 3540, end: 3560, length: 20))
+        XCTAssertEqual(trimmedOverlap.fragmentClass, .span, "12's LEFT inner end and 11's RIGHT inner start")
+        XCTAssertNil(trimmedOverlap.amplicon)
+        let flipped = place([
+            "0\t83\tMN908947.3\t3511\t60\t74M\t=\t3511\t0\t*\t*",
+            "0\t163\tMN908947.3\t3511\t60\t74M\t=\t3511\t0\t*\t*"
+        ])
+        XCTAssertEqual(flipped.fragmentClass, .span, "read 1 on the reverse strand changes nothing")
+        XCTAssertNil(flipped.amplicon)
+        let ontOverlap = place(["0\t16\tMN908947.3\t3511\t60\t74M\t*\t0\t0\t*\t*"])
+        XCTAssertEqual(ontOverlap.fragmentClass, .span, "one ONT line from 12's LEFT primer to 11's RIGHT one")
+        XCTAssertNil(ontOverlap.amplicon)
 
         let partial11 = place(Self.pair(0, start: 3184, end: 3450))
         XCTAssertEqual(partial11.fragmentClass, .partial, "3450 meets no primer")
