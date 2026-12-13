@@ -39,6 +39,11 @@ public enum AmpliconDownsamplingDefaults {
     /// A unit whose best `ids` tie on centroids that the grouping leaves in different groups goes to the capped
     /// `unassigned` group, never by length, k-mer order or group size (R-BIO-4 item 5).
     public static let tiedUnitPolicy = AmpliconTiedUnitPolicy.poolUnassigned
+    /// A tied unit's candidates that the span pool sent to `unassigned` (spans and chimeras) are no group, so the groups
+    /// left decide the tie (F4-6 follow-up, SCR reports/F4-memory-parity.md, Continuation 2: on SRR42166022 at seed 7,
+    /// 14 of amplicon 22's units tied C74, 22's group, and C124, a span that holds C74's sequence, and 22 lost 13 full
+    /// units to `unassigned`). Not in a BIO ruling yet.
+    public static let tiedUnitSkipsPooledSpans = true
     /// Identity at which a rescue centroid folds into an earlier group. Off (0) in pipeline v3, whose centroid merge
     /// replaces it (run_pipeline_v3.sh `FOLD_ID`).
     public static let rescueFoldIdentity = 0.0

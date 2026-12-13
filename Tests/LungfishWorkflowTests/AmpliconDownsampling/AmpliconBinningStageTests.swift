@@ -156,7 +156,8 @@ final class AmpliconBinningStageTests: XCTestCase {
         XCTAssertEqual(AmpliconTiedUnitStage.resolve([0, 1], foldedInto: [:], pooled: []), -1, "groups left apart")
         XCTAssertEqual(AmpliconTiedUnitStage.resolve([0, 1], foldedInto: [1: 0], pooled: []), 0, "groups joined")
         XCTAssertEqual(AmpliconTiedUnitStage.resolve([0, 1], foldedInto: [1: 0], pooled: [0]), -1, "pooled")
-        XCTAssertEqual(AmpliconTiedUnitStage.resolve([2, 1], foldedInto: [:], pooled: [1]), -1, "one candidate pooled")
+        XCTAssertEqual(AmpliconTiedUnitStage.resolve([2, 1], foldedInto: [:], pooled: [1]), 2, "a pooled candidate is no group")
+        XCTAssertEqual(AmpliconTiedUnitStage.resolve([2, 1], foldedInto: [:], pooled: [1], skipPooled: false), -1, "the rule before F4-6")
 
         // The hit file streams one unit's lines at a time.
         let folder = try TestTempDirectory.make(prefix: "amplicon-hits")

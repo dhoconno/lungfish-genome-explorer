@@ -578,11 +578,15 @@ public struct AmpliconTiedUnitStage: AmpliconBinningStage {
     public var isEnabled: Bool { true }
 
     /// The final group of a tied unit: the one group all its centroids end in, else -1 (`unassigned`).
-    public static func resolve(_ groups: [Int32], foldedInto: [Int32: Int32], pooled: Set<Int32>) -> Int32 {
+    /// With `skipPooled`, a pooled candidate (a span or a chimera) is no group: the candidates left decide, and the unit
+    /// goes to `unassigned` only when they end in two groups or none is left.
+    public static func resolve(_ groups: [Int32], foldedInto: [Int32: Int32], pooled: Set<Int32>,
+                               skipPooled: Bool = AmpliconDownsamplingDefaults.tiedUnitSkipsPooledSpans) -> Int32 {
         var final: Int32?
         for group in groups {
             let root = AmpliconFoldStage.resolve(group, in: foldedInto)
             let place: Int32 = pooled.contains(root) || pooled.contains(group) ? -1 : root
+            if skipPooled && place < 0 { continue }
             if let final, final != place { return -1 }
             final = place
         }

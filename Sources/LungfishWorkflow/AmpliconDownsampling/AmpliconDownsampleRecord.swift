@@ -78,6 +78,7 @@ enum AmpliconDownsampleRecord {
             // R-BIO-4 items 4 to 6, and the SEED-MIXED-BIN rule of the centroid merge.
             "partialHitTargetShare": .number(AmpliconDownsamplingDefaults.partialHitTargetShare),
             "tiedUnitPolicy": .string(AmpliconDownsamplingDefaults.tiedUnitPolicy.rawValue),
+            "tiedUnitSkipsPooledSpans": .boolean(AmpliconDownsamplingDefaults.tiedUnitSkipsPooledSpans),
             "chimeraHalfShare": .number(AmpliconDownsamplingDefaults.chimeraHalfShare),
             "rescueFoldIdentity": .number(options.foldIdentity),
             "centroidMergeIdentity": options.centroidMergeIdentity.map(ParameterValue.number) ?? .null,
