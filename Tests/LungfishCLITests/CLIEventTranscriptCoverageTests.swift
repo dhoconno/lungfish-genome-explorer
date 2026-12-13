@@ -101,6 +101,10 @@ final class CLIEventTranscriptCoverageTests: XCTestCase {
         // are runs of the built CLI on galah: a set already installed under the storage root, rewritten to `/work`, and
         // a refused run on an empty storage root with no RNA-Seq pack (2026-11-26 novice path).
         "rnaseq install-reference",
+        // `fastq amplicon-downsample` runs vsearch from its managed environment. Its transcripts are runs of the built CLI
+        // with `--format json --threads 1`: set1a to a child, and set 8's mismatched_tail refused with exit 65
+        // (amplicon-downsampling lane L2).
+        "fastq amplicon-downsample",
     ]
 
     static var transcriptsFolder: URL {

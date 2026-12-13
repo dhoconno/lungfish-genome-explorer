@@ -26,6 +26,7 @@ final class FASTQConsumerRegistryTests: XCTestCase {
         "fastq.trim", "fastq.quality-trim", "fastq.adapter-trim", "fastq.fixed-trim",
         "fastq.length-filter", "fastq.primer-remove", "fastq.error-correct", "fastq.ribodetector",
         "fastq.merge", "fastq.deinterleave", "fastq.interleave", "fastq.demultiplex",
+        "fastq.amplicon-downsample",
         // Ingestion and recipes.
         "ingest.clumpify",
         "recipe.convert-interleaved-to-paired",

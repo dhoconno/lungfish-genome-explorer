@@ -63,13 +63,19 @@ final class FastqAmpliconDownsamplePrimerBEDTests: XCTestCase {
         let appScheme = try AmpliconPrimerScheme(bedText: app)
         XCTAssertEqual(appScheme.primerCount, 192)
         XCTAssertEqual(appScheme.amplicons.count, 96)
-        // Upstream adds SARS-CoV-2_84_RIGHT_3 (R2-BIO C4), an alternate of amplicon 84.
-        let amplicon84 = try XCTUnwrap(appScheme.amplicons.first { $0.name == "SARS-CoV-2_84" })
-        let extra = "MN908947.3\t\(amplicon84.end - 30)\t\(amplicon84.end - 6)\tSARS-CoV-2_84_RIGHT_3\t2\t-\tACGTACGTACGTACGTACGTACGT"
+        // The app's BED names amplicon 84 SARS-CoV-2_400_84 (column 4, line 167). Upstream names it SARS-CoV-2_84 and
+        // adds SARS-CoV-2_84_RIGHT_3 at RIGHT_2's ends, 26048 to 26072 (R2-BIO C4). The extra line goes in here under
+        // the app's name, so the two BEDs differ only by that alternate.
+        let amplicon84 = try XCTUnwrap(appScheme.amplicons.first { $0.name == "SARS-CoV-2_400_84" })
+        XCTAssertEqual(amplicon84.start, 25653)
+        XCTAssertEqual(amplicon84.end, 26072)
+        let extra = "MN908947.3\t26048\t26072\tSARS-CoV-2_400_84_RIGHT_3\t2\t-\tTGTTCAACACCAGTGTCTGTACTC"
         let upstream = try AmpliconPrimerScheme(bedText: app.hasSuffix("\n") ? app + extra + "\n" : app + "\n" + extra)
         XCTAssertEqual(upstream.primerCount, 193)
         XCTAssertEqual(upstream.amplicons.count, 96)
-        XCTAssertEqual(upstream.amplicons.first { $0.name == "SARS-CoV-2_84" }?.rightEnds.count, amplicon84.rightEnds.count + 1)
+        let upstream84 = try XCTUnwrap(upstream.amplicons.first { $0.name == "SARS-CoV-2_400_84" })
+        XCTAssertEqual(upstream84.rightEnds, amplicon84.rightEnds + [26072])
+        XCTAssertEqual(upstream84.end, amplicon84.end, "an alternate at the same end leaves the outer ends")
     }
 
     func testFullPartialSpanUnmappedAndAlternateLines() throws {
