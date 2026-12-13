@@ -44,7 +44,7 @@ final class FASTQImportAmpliconDownsampleControls: NSStackView, NSTextFieldDeleg
         readsField.widthAnchor.constraint(equalToConstant: 90).isActive = true
 
         statusLabel.font = .systemFont(ofSize: 11)
-        statusLabel.textColor = .systemRed
+        statusLabel.textColor = .lungfishDanger
         // The Oxford Nanopore line runs to three short lines in the 560-point sheet.
         statusLabel.lineBreakMode = .byWordWrapping
         statusLabel.maximumNumberOfLines = 0
@@ -121,7 +121,7 @@ final class FASTQImportAmpliconDownsampleControls: NSStackView, NSTextFieldDeleg
             statusLabel.isHidden = false
         } else {
             statusLabel.stringValue = isValid ? "" : Self.invalidReadsMessage
-            statusLabel.textColor = .systemRed
+            statusLabel.textColor = .lungfishDanger
             statusLabel.isHidden = isValid
         }
         onValidityChange?(isValid)
