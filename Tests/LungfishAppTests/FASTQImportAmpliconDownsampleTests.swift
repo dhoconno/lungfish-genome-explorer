@@ -41,19 +41,137 @@ final class FASTQImportAmpliconDownsampleTests: XCTestCase {
     }
 
     func testAPlatformThePersonChoseReachesTheCommandAndADetectedOneDoesNot() throws {
-        let ont = configuration(platform: .oxfordNanopore, chosen: true).settingAmpliconDownsample(1000)
-        XCTAssertEqual(FASTQImportAmpliconDownsample.launchRequest(for: bundle, configuration: ont),
-                       expected(cap: 1000, platform: .ont))
-        let detected = configuration(platform: .oxfordNanopore).settingAmpliconDownsample(1000)
+        let chosen = configuration(platform: .illumina, chosen: true).settingAmpliconDownsample(1000)
+        XCTAssertEqual(FASTQImportAmpliconDownsample.launchRequest(for: bundle, configuration: chosen),
+                       expected(cap: 1000, platform: .illumina))
+        let detected = configuration(platform: .illumina).settingAmpliconDownsample(1000)
         XCTAssertEqual(FASTQImportAmpliconDownsample.launchRequest(for: bundle, configuration: detected),
                        expected(cap: 1000), "the command reads the read headers")
         let invocation = try FASTQOperationCLIInvocationBuilder().buildInvocation(
-            for: try XCTUnwrap(FASTQImportAmpliconDownsample.launchRequest(for: bundle, configuration: ont)),
+            for: try XCTUnwrap(FASTQImportAmpliconDownsample.launchRequest(for: bundle, configuration: chosen)),
             outputTargetPath: "<derived>", pairingMode: nil
         )
         XCTAssertEqual(Array(invocation.arguments.prefix(2)), ["amplicon-downsample", bundle.path])
         XCTAssertTrue(invocation.arguments.joined(separator: " ").contains("--cap 1000"))
-        XCTAssertTrue(invocation.arguments.joined(separator: " ").contains("--platform ont"))
+        XCTAssertTrue(invocation.arguments.joined(separator: " ").contains("--platform illumina"))
+    }
+
+    // MARK: - Oxford Nanopore reads (R-BIO-2 item 2)
+
+    /// The import groups reads de novo, which is not validated for ONT reads, so an ONT import starts no follow-up.
+    func testOntReadsGetNoDownsampleAfterImport() {
+        for chosen in [true, false] {
+            let ont = configuration(platform: .oxfordNanopore, chosen: chosen).settingAmpliconDownsample(1000)
+            XCTAssertNil(FASTQImportAmpliconDownsample.launchRequest(for: bundle, configuration: ont), "chosen \(chosen)")
+        }
+    }
+
+    func testTheSheetTurnsTheBoxOffForOntReadsAndSaysWhy() {
+        let pair = FASTQFilePair(r1: URL(fileURLWithPath: "/in/S1.fastq.gz"), r2: nil)
+        let ont = FASTQImportConfigSheet(pairs: [pair], detectedPlatform: .oxfordNanopore)
+        _ = ont.view
+        let rows = ont.ampliconDownsampleControls
+        XCTAssertFalse(rows.isHidden, "the rows say why the box is off")
+        XCTAssertFalse(rows.checkbox.isEnabled)
+        XCTAssertEqual(rows.checkbox.state, .off)
+        XCTAssertNil(rows.readsPerAmplicon)
+        XCTAssertTrue(rows.isValid, "Import stays on")
+        XCTAssertFalse(rows.statusLabel.isHidden)
+        XCTAssertEqual(rows.statusLabel.stringValue, AmpliconDownsampleONTRule.importRefusal)
+        XCTAssertEqual(AmpliconDownsampleONTRule.importRefusal,
+                       "De novo amplicon bins are not validated for Oxford Nanopore reads. In tests they mixed unrelated amplicons. After import, run Downsample per Amplicon from Search & Subsetting with a primer scheme.")
+
+        let illumina = FASTQImportConfigSheet(pairs: [pair], detectedPlatform: .illumina)
+        _ = illumina.view
+        XCTAssertTrue(illumina.ampliconDownsampleControls.checkbox.isEnabled)
+        XCTAssertTrue(illumina.ampliconDownsampleControls.statusLabel.isHidden)
+    }
+
+    func testAPlatformTurnedToOntClearsTheBoxAndTurnedBackLetsItOnAgain() {
+        let controls = FASTQImportAmpliconDownsampleControls()
+        controls.checkbox.performClick(nil)
+        XCTAssertEqual(controls.readsPerAmplicon, 1000)
+        controls.setUnavailableReason(AmpliconDownsampleONTRule.importRefusal)
+        XCTAssertNil(controls.readsPerAmplicon)
+        XCTAssertTrue(controls.isValid)
+        XCTAssertFalse(controls.checkbox.isEnabled)
+        XCTAssertFalse(controls.readsField.isEnabled)
+        controls.setUnavailableReason(nil)
+        XCTAssertTrue(controls.checkbox.isEnabled)
+        XCTAssertEqual(controls.checkbox.state, .off, "the person turns it on again")
+        XCTAssertTrue(controls.statusLabel.isHidden)
+    }
+
+    // MARK: - The ONT folder sheet (review B2)
+
+    func testTheRowsAreOffInTheOntFolderSheet() {
+        let pair = FASTQFilePair(r1: URL(fileURLWithPath: "/in/run/fastq_pass"), r2: nil)
+        let folder = FASTQImportConfigSheet(
+            pairs: [pair], detectedPlatform: .oxfordNanopore, recipeOptions: [.ontFluidigmSampleSplit, .ontPacBioBarcodeDemux]
+        )
+        _ = folder.view
+        XCTAssertTrue(folder.ampliconDownsampleControls.isHidden, "that import never runs the follow-up")
+        XCTAssertNil(folder.ampliconDownsampleControls.readsPerAmplicon)
+
+        let plain = FASTQImportConfigSheet(pairs: [pair], detectedPlatform: .illumina)
+        _ = plain.view
+        XCTAssertFalse(plain.ampliconDownsampleControls.isHidden)
+
+        let controls = FASTQImportAmpliconDownsampleControls()
+        controls.checkbox.performClick(nil)
+        controls.setAvailable(false)
+        XCTAssertTrue(controls.isHidden)
+        XCTAssertNil(controls.readsPerAmplicon)
+        XCTAssertTrue(controls.isValid)
+    }
+
+    // MARK: - One at a time (review SF2)
+
+    /// A plate of samples must never start one run per sample at once, so each follow-up waits for the one before.
+    func testFollowUpsStartOneAtATime() async {
+        let gate = OperationEndGate()
+        let queue = FASTQImportAmpliconDownsampleQueue(waitForEnd: gate.wait(for:))
+        var started: [URL] = []
+        var ids: [UUID] = []
+        let launch: FASTQImportAmpliconDownsample.Launch = { request, _ in
+            started.append(request.inputURLs[0])
+            let id = UUID()
+            ids.append(id)
+            return id
+        }
+        let bundles = ["S1", "S2", "S3"].map {
+            URL(fileURLWithPath: "/p/Project.lungfish/Imports/\($0).lungfishfastq", isDirectory: true)
+        }
+        let config = configuration().settingAmpliconDownsample(1000)
+        for run in bundles {
+            XCTAssertTrue(FASTQImportAmpliconDownsample.launchAfterImport(
+                bundle: run, configuration: config, routeContext: nil, launch: launch, queue: queue
+            ))
+        }
+        XCTAssertEqual(started, [bundles[0]], "only the first runs")
+        XCTAssertEqual(queue.waitingCount, 2)
+        for next in 1..<bundles.count {
+            await waitUntil { gate.isWaiting(on: ids[next - 1]) }
+            XCTAssertEqual(started.count, next, "the next waits for the one before to end")
+            gate.end(ids[next - 1])
+            await waitUntil { started.count == next + 1 }
+            XCTAssertEqual(started, Array(bundles.prefix(next + 1)))
+        }
+        await waitUntil { gate.isWaiting(on: ids[2]) }
+        gate.end(ids[2])
+        await waitUntil { !queue.isRunning }
+        XCTAssertFalse(queue.isRunning)
+        XCTAssertEqual(queue.waitingCount, 0)
+    }
+
+    func testAFollowUpThatStartsNothingLetsTheNextStart() {
+        let queue = FASTQImportAmpliconDownsampleQueue(waitForEnd: { _ in XCTFail("nothing started, nothing to wait on") })
+        var started = 0
+        for _ in 0..<2 {
+            queue.enqueue(expected(cap: 1000), routeContext: nil, launch: { _, _ in started += 1; return nil })
+        }
+        XCTAssertEqual(started, 2, "a refused or windowless start lets the next one go")
+        XCTAssertFalse(queue.isRunning)
     }
 
     // MARK: - The file route
@@ -65,7 +183,8 @@ final class FASTQImportAmpliconDownsampleTests: XCTestCase {
             { result in events.append((try? result.get())?.lastPathComponent ?? "failed") },
             configuration: configuration().settingAmpliconDownsample(250),
             routeContext: nil,
-            launch: { request, _ in events.append("downsample"); launched.append(request) }
+            launch: { request, _ in events.append("downsample"); launched.append(request); return nil },
+            queue: FASTQImportAmpliconDownsampleQueue()
         )
         finish(.success(bundle))
         XCTAssertEqual(events, ["S1.lungfishfastq", "downsample"], "the caller shows the bundle first")
@@ -80,7 +199,7 @@ final class FASTQImportAmpliconDownsampleTests: XCTestCase {
         var completed = 0
         let finish = FASTQImportAmpliconDownsample.chaining(
             { _ in completed += 1 }, configuration: configuration(), routeContext: nil,
-            launch: { _, _ in launched += 1 }
+            launch: { _, _ in launched += 1; return nil }, queue: FASTQImportAmpliconDownsampleQueue()
         )
         finish(.success(bundle))
         XCTAssertEqual(completed, 1)
@@ -95,9 +214,11 @@ final class FASTQImportAmpliconDownsampleTests: XCTestCase {
         var launched: [(FASTQOperationLaunchRequest, OperationRouteContext?)] = []
         let config = configuration().settingAmpliconDownsample(1000)
         let second = URL(fileURLWithPath: "/p/Project.lungfish/Imports/S2.lungfishfastq", isDirectory: true)
+        let queue = FASTQImportAmpliconDownsampleQueue()
         for run in [bundle, second] {
             XCTAssertTrue(FASTQImportAmpliconDownsample.launchAfterImport(
-                bundle: run, configuration: config, routeContext: context, launch: { launched.append(($0, $1)) }
+                bundle: run, configuration: config, routeContext: context,
+                launch: { launched.append(($0, $1)); return nil }, queue: queue
             ))
         }
         XCTAssertEqual(launched.map(\.0.inputURLs), [[bundle], [second]], "one operation for each new bundle")
@@ -105,10 +226,12 @@ final class FASTQImportAmpliconDownsampleTests: XCTestCase {
 
         let folder = URL(fileURLWithPath: "/p/Project.lungfish/ONT Demultiplexed FASTQs", isDirectory: true)
         XCTAssertFalse(FASTQImportAmpliconDownsample.launchAfterImport(
-            bundle: folder, configuration: config, routeContext: context, launch: { _, _ in XCTFail("not a bundle") }
+            bundle: folder, configuration: config, routeContext: context,
+            launch: { _, _ in XCTFail("not a bundle"); return nil }, queue: queue
         ))
         XCTAssertFalse(FASTQImportAmpliconDownsample.launchAfterImport(
-            bundle: bundle, configuration: configuration(), routeContext: context, launch: { _, _ in XCTFail("box off") }
+            bundle: bundle, configuration: configuration(), routeContext: context,
+            launch: { _, _ in XCTFail("box off"); return nil }, queue: queue
         ))
     }
 
@@ -163,4 +286,18 @@ final class FASTQImportAmpliconDownsampleTests: XCTestCase {
             XCTAssertFalse(rows.frame.intersects(other.frame), "rows \(rows.frame) cover \(type(of: other)) \(other.frame)")
         }
     }
+}
+
+/// Stands in for an operation's end: each wait holds until the test ends that operation.
+@MainActor
+private final class OperationEndGate {
+    private var waiting: [UUID: CheckedContinuation<Void, Never>] = [:]
+
+    func wait(for id: UUID) async {
+        await withCheckedContinuation { waiting[id] = $0 }
+    }
+
+    func isWaiting(on id: UUID) -> Bool { waiting[id] != nil }
+
+    func end(_ id: UUID) { waiting.removeValue(forKey: id)?.resume() }
 }

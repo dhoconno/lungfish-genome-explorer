@@ -244,6 +244,77 @@ final class AmpliconDownsampleAppRouteTests: XCTestCase {
         XCTAssertNil(AmpliconDownsampleSchemeSuggestion.scheme(projectSchemes: [artic], builtIn: [midnight]))
     }
 
+    // MARK: - Choose Scheme (review SF3)
+
+    @MainActor func testAChosenSchemeFolderIsListedAndSelected() throws {
+        let parent = try makeParentBundle(named: "S1")
+        let state = FASTQOperationDialogState(
+            initialCategory: .searchSubsetting, selectedInputURLs: [parent], availableToolIDs: [.ampliconDownsample]
+        )
+        let folder = root.appendingPathComponent("Lab Scheme.lungfishprimers", isDirectory: true)
+        try FileManager.default.copyItem(at: Self.builtInScheme("ARTIC-SARS-CoV-2-V5.3.2"), to: folder)
+        let name = try PrimerSchemeBundle.load(from: folder).manifest.name
+
+        state.chooseAmpliconDownsampleSchemeFolder(folder)
+
+        XCTAssertEqual(state.ampliconDownsampleSettings.primerSchemeName, name)
+        XCTAssertTrue(state.ampliconDownsampleSchemes.project.contains { $0.manifest.name == name }, "listed with the project's")
+        let selected = try XCTUnwrap(state.ampliconDownsampleSelectedScheme)
+        XCTAssertTrue(selected.bedURL.standardizedFileURL.path.hasPrefix(folder.standardizedFileURL.path),
+                      "the chosen folder's BED runs, not the built-in one")
+        XCTAssertTrue(state.ampliconDownsampleSettings.advancedOptionsExpanded)
+        XCTAssertEqual(state.ampliconDownsampleValidationMessage, "Select a reference sequence for this primer scheme.")
+    }
+
+    @MainActor func testAFolderThatIsNoSchemeSaysSo() throws {
+        let parent = try makeParentBundle(named: "S1")
+        let state = FASTQOperationDialogState(
+            initialCategory: .searchSubsetting, selectedInputURLs: [parent], availableToolIDs: [.ampliconDownsample]
+        )
+        let folder = root.appendingPathComponent("Not a scheme", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+
+        state.chooseAmpliconDownsampleSchemeFolder(folder)
+
+        XCTAssertNil(state.ampliconDownsampleSettings.primerSchemeName)
+        XCTAssertEqual(state.ampliconDownsampleValidationMessage,
+                       "That folder is not a primer scheme. Choose a .lungfishprimers folder.")
+        XCTAssertNil(state.ampliconDownsampleLaunchRequest)
+        state.selectAmpliconDownsampleScheme(nil)
+        XCTAssertNil(state.ampliconDownsampleValidationMessage, "a pick in the picker clears the line")
+    }
+
+    // MARK: - Oxford Nanopore reads (R-BIO-2 item 2)
+
+    @MainActor func testOntReadsNeedAPrimerSchemeAndRunSaysWhy() throws {
+        let parent = try makeParentBundle(named: "S1")
+        let state = FASTQOperationDialogState(
+            initialCategory: .searchSubsetting, selectedInputURLs: [parent], availableToolIDs: [.ampliconDownsample]
+        )
+        XCTAssertNil(state.ampliconDownsampleDetectedPlatform, "the fixture's reads name no platform, so the picker shows")
+        XCTAssertFalse(state.ampliconDownsampleNeedsPrimerScheme)
+        state.ampliconDownsampleSettings.platform = .ont
+
+        XCTAssertTrue(state.ampliconDownsampleNeedsPrimerScheme)
+        XCTAssertEqual(state.ampliconDownsampleValidationMessage, AmpliconDownsampleONTRule.deNovoRefusal)
+        XCTAssertEqual(AmpliconDownsampleONTRule.deNovoRefusal,
+                       "De novo amplicon bins are not validated for Oxford Nanopore reads. In tests they mixed unrelated amplicons. Choose a primer scheme and its reference sequence to downsample these reads.")
+        XCTAssertNil(state.ampliconDownsampleLaunchRequest, "Run stays off")
+        state.offerAmpliconDownsampleScheme()
+        XCTAssertTrue(state.ampliconDownsampleSettings.advancedOptionsExpanded, "the primer scheme controls show")
+
+        let scheme = try XCTUnwrap(state.ampliconDownsampleSchemes.builtIn.first)
+        state.selectAmpliconDownsampleScheme(scheme.manifest.name)
+        XCTAssertEqual(state.ampliconDownsampleValidationMessage, "Select a reference sequence for this primer scheme.")
+        state.ampliconDownsampleSettings.referencePath = "/r/ref.fasta"
+        XCTAssertNil(state.ampliconDownsampleValidationMessage)
+        XCTAssertEqual(state.ampliconDownsampleRequest?.primerBEDPath, scheme.bedURL.path, "BED mode runs")
+
+        state.ampliconDownsampleSettings.platform = .illumina
+        state.selectAmpliconDownsampleScheme(nil)
+        XCTAssertNil(state.ampliconDownsampleValidationMessage, "Illumina reads may be grouped de novo")
+    }
+
     // MARK: - Fixtures
 
     private static func builtInScheme(_ name: String) -> URL {
