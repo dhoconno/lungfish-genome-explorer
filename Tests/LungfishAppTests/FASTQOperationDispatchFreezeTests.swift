@@ -367,6 +367,8 @@ final class FASTQOperationDispatchFreezeTests: XCTestCase {
         // Lane A46 of 2.10 moved `assemble` to --format json on standard output (decision C7).
         "assemble": .events(flag: "--format json", channel: .standardOutput),
         "fastq adapter-trim": .text,
+        // The per-amplicon downsampling program's lane L2 adds this row (`--format json`, events on standard output).
+        "fastq amplicon-downsample": .events(flag: "--format json", channel: .standardOutput),
         "fastq contaminant-filter": .text,
         "fastq deacon-ribo": .text,
         "fastq deduplicate": .text,
@@ -463,6 +465,7 @@ final class FASTQOperationDispatchFreezeTests: XCTestCase {
             ),
             ("fastq scrub-human", .humanReadScrub(databaseID: "deacon-panhuman", removeReads: true)),
             ("fastq deacon-ribo", .ribosomalRNAFilter(retention: .nonRRNA, ensure: .none)),
+            ("fastq amplicon-downsample", .ampliconDownsample(FASTQAmpliconDownsampleRequest(threads: 1))),
         ]
     }
 
@@ -472,6 +475,7 @@ final class FASTQOperationDispatchFreezeTests: XCTestCase {
         case fastpTrim, qualityTrim, adapterTrim, fixedTrim, contaminantFilter, lowComplexityFilter
         case pairedEndMerge, pairedEndRepair, primerRemoval, sequencePresenceFilter, errorCorrection
         case reverseComplement, translate, demultiplex, orient, humanReadScrub, ribosomalRNAFilter
+        case ampliconDownsample
     }
 
     /// The kind of a derivative request. The switch has no default, so a new request kind does not
@@ -502,6 +506,7 @@ final class FASTQOperationDispatchFreezeTests: XCTestCase {
         case .orient: return .orient
         case .humanReadScrub: return .humanReadScrub
         case .ribosomalRNAFilter: return .ribosomalRNAFilter
+        case .ampliconDownsample: return .ampliconDownsample
         }
     }
 
@@ -539,7 +544,7 @@ final class FASTQOperationDispatchFreezeTests: XCTestCase {
 
     func testThePinHoldsOneRequestOfEachDerivativeKind() {
         let kinds = Self.derivativeLeaves().map { Self.kind(of: $0.request) }
-        XCTAssertEqual(DerivativeKind.allCases.count, 23)
+        XCTAssertEqual(DerivativeKind.allCases.count, 24, "Downsample per Amplicon is the 24th")
         XCTAssertEqual(kinds.count, DerivativeKind.allCases.count, "one request of each derivative kind")
         XCTAssertEqual(Set(kinds), Set(DerivativeKind.allCases), "one request of each derivative kind")
     }
