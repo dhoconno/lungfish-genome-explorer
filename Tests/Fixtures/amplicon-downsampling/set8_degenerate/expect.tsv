@@ -1,6 +1,7 @@
 subset	content	suggested behaviour (open question for the design)
 empty	zero-byte FASTQ, empty gzip, empty pair	no crash; zero reads in, zero bins, clear message
-one_read_ont, one_pair	a single ONT read; a single 2x150 pair	one bin of one unit, kept
+one_read_ont	a single ONT read	exit 65 before any tool runs, with the R-BIO-2 words: ONT de novo bins are not validated, give the primer scheme
+one_pair	a single 2x150 pair	one bin of one unit, kept
 all_one_amplicon	every pair from A41_010, over the cap	one bin, kept = cap
 all_under_cap	every amplicon under the cap (1-999; tiny 1-45 for cap 50)	output = input, every read kept
 gzip_and_plain	same reads as R1/R2.fastq and R1/R2.fastq.gz	identical bins and kept IDs for both
