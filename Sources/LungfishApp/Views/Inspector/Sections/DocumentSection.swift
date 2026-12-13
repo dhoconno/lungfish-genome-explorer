@@ -571,15 +571,6 @@ public final class DocumentSectionViewModel {
     var batchManifestStatus: BatchManifestStatus = .notCached
 }
 
-struct AlignmentTrackInventoryRow: Identifiable, Equatable {
-    let id: String
-    let name: String
-    let summary: String
-    let isDerived: Bool
-    /// Only filtered tracks can be removed by the Inspector's remove control.
-    var isRemovable: Bool = false
-}
-
 // MARK: - DocumentSection
 
 /// SwiftUI view displaying bundle-level metadata in the Inspector Document tab.
