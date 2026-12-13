@@ -1,0 +1,22 @@
+{"event":"start","message":"Downsampling per amplicon","progress":0,"schemaVersion":2}
+{"event":"progress","message":"Reading the reads...","progress":0.02,"schemaVersion":2}
+{"event":"log","level":"info","message":"read units: 0 units in, 251 out, peak memory 76 MB.","schemaVersion":2}
+{"event":"progress","message":"Merge pairs...","progress":0.05,"schemaVersion":2}
+{"event":"log","level":"info","message":"merge pairs: 0 units in, 0 out, peak memory 78 MB.","schemaVersion":2}
+{"event":"progress","message":"Discover...","progress":0.175,"schemaVersion":2}
+{"event":"log","level":"info","message":"discover: 0 units in, 0 out, peak memory 79 MB.","schemaVersion":2}
+{"event":"progress","message":"Assign...","progress":0.3,"schemaVersion":2}
+{"event":"log","level":"info","message":"assign: 0 units in, 250 out, peak memory 79 MB.","schemaVersion":2}
+{"event":"progress","message":"Rescue...","progress":0.425,"schemaVersion":2}
+{"event":"log","level":"info","message":"rescue: 250 units in, 250 out, peak memory 79 MB.","schemaVersion":2}
+{"event":"progress","message":"Fold...","progress":0.55,"schemaVersion":2}
+{"event":"log","level":"info","message":"fold: 250 units in, 250 out, peak memory 79 MB.","schemaVersion":2}
+{"event":"progress","message":"Selecting reads...","progress":0.85,"schemaVersion":2}
+{"event":"log","level":"info","message":"select: 251 units in, 171 out, peak memory 79 MB.","schemaVersion":2}
+{"event":"progress","message":"Writing the child...","progress":0.9,"schemaVersion":2}
+{"event":"log","level":"info","message":"write: 171 units in, 171 out, peak memory 79 MB.","schemaVersion":2}
+{"event":"output","path":"\/work\/set1a-cap50.lungfishfastq\/R1.fastq","role":"member","schemaVersion":2}
+{"event":"output","path":"\/work\/set1a-cap50.lungfishfastq\/R2.fastq","role":"member","schemaVersion":2}
+{"event":"output","path":"\/work\/set1a-cap50.lungfishfastq\/amplicons.tsv","role":"member","schemaVersion":2}
+{"event":"output","path":"\/work\/set1a-cap50.lungfishfastq\/kept-ids.txt","role":"member","schemaVersion":2}
+{"event":"complete","message":"Kept 171 of 251 read pairs in 4 amplicons. 1 amplicon had fewer than 50 and kept every read pair.","output":"\/work\/set1a-cap50.lungfishfastq","outputs":["\/work\/set1a-cap50.lungfishfastq"],"progress":1,"schemaVersion":2}

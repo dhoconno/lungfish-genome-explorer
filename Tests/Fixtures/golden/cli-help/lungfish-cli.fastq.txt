@@ -90,5 +90,6 @@ SUBCOMMANDS:
   reverse-complement      Reverse-complement FASTQ reads and reverse their
                           quality scores
   translate               Translate FASTQ reads to protein FASTA
+  amplicon-downsample     Keep up to a set number of reads in each amplicon
 
   See 'lungfish-cli help fastq <subcommand>' for detailed help.

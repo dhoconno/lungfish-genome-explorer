@@ -169,9 +169,9 @@ final class FastqAmpliconDownsampleProcessTests: XCTestCase {
         XCTAssertEqual(outcome.last["event"] as? String, "failed")
         let words = try XCTUnwrap(outcome.last["error"] as? String)
         XCTAssertTrue(words.contains("minimap2 exited with status 1"), words)
-        let left = try FileManager.default.contentsOfDirectory(atPath: child.path)
-        XCTAssertEqual(left.count, 1, "the failure record and nothing else: \(left)")
-        XCTAssertFalse(left.contains { $0.hasSuffix(".fastq") || $0.contains("manifest") }, "\(left)")
+        // ProvenanceWriter writes the record as .lungfish-provenance.json and its provenance/ folder.
+        let left = try FileManager.default.contentsOfDirectory(atPath: child.path).sorted()
+        XCTAssertEqual(left, [".lungfish-provenance.json", "provenance"], "the failure record and nothing else")
         XCTAssertEqual(try scratchFolders(), [])
     }
 

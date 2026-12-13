@@ -1,0 +1,3 @@
+{"event":"start","message":"Downsampling per amplicon","progress":0,"schemaVersion":2}
+{"event":"progress","message":"Reading the reads...","progress":0.02,"schemaVersion":2}
+{"error":"R1.fastq holds more reads than R2.fastq: record 94 has no mate, so the mates are out of step and nothing was run.","event":"failed","schemaVersion":2}

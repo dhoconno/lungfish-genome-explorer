@@ -60,9 +60,6 @@ struct FastqAmpliconDownsampleSubcommand: AsyncParsableCommand {
     @Option(name: .long, help: "quality drops reads under the platform's mean quality floor first, none skips it")
     var floor: String = "quality"
 
-    @Option(name: .long, help: "Threads given to each tool")
-    var threads: Int = AmpliconDownsamplingDefaults.threads
-
     @Option(name: .customLong("primer-bed"), help: "A primer BED (6 or 7 columns). Needs --reference")
     var primerBED: String?
 
@@ -171,7 +168,8 @@ struct FastqAmpliconDownsampleSubcommand: AsyncParsableCommand {
         case "none": options.qualityFloor = false
         default: throw AmpliconDownsampleError.usage("--floor takes quality or none, not \(floor).")
         }
-        options.threads = threads
+        // `--threads` is GlobalOptions' own. A second one here stops every command of a debug CLI.
+        options.threads = globalOptions.threads ?? AmpliconDownsamplingDefaults.threads
         options.identity = identity
         options.queryCoverage = queryCoverage
         options.discoverySampleUnits = discoverySample

@@ -71,6 +71,7 @@ lungfish-cli fastq ribodetector	shown	0	lungfish-cli.fastq.ribodetector.txt
 lungfish-cli fastq deacon-ribo	shown	0	lungfish-cli.fastq.deacon-ribo.txt
 lungfish-cli fastq reverse-complement	shown	0	lungfish-cli.fastq.reverse-complement.txt
 lungfish-cli fastq translate	shown	0	lungfish-cli.fastq.translate.txt
+lungfish-cli fastq amplicon-downsample	shown	0	lungfish-cli.fastq.amplicon-downsample.txt
 lungfish-cli workflow	shown	0	lungfish-cli.workflow.txt
 lungfish-cli workflow run	shown	0	lungfish-cli.workflow.run.txt
 lungfish-cli workflow list	shown	0	lungfish-cli.workflow.list.txt
