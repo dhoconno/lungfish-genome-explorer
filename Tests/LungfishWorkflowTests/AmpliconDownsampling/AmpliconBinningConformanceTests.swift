@@ -26,9 +26,10 @@ final class AmpliconBinningConformanceTests: XCTestCase {
         let rows: [[String]]
     }
 
-    private func run(_ set: String, threads: Int = 1, output: String = "child.lungfishfastq") async throws -> Outcome {
+    private func run(_ set: String, threads: Int = 1, output: String = "child.lungfishfastq",
+                     readsFolder: URL? = nil) async throws -> Outcome {
         _ = try await ToolAvailability.require("vsearch", environment: "vsearch")
-        let base = AmpliconFixtures.url(set)
+        let base = readsFolder ?? AmpliconFixtures.url(set)
         let reads: AmpliconDownsampleInput.Reads = FileManager.default.fileExists(atPath: base.appendingPathComponent("R1.fastq").path)
             ? .paired(r1: base.appendingPathComponent("R1.fastq"), r2: base.appendingPathComponent("R2.fastq"))
             : .single(base.appendingPathComponent("reads.fastq"))
@@ -93,14 +94,92 @@ final class AmpliconBinningConformanceTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(purity, 0.98, "purity \(set)", file: file, line: line)
         XCTAssertGreaterThanOrEqual(completeness, 0.95, "completeness \(set)", file: file, line: line)
 
-        let keptIDs = Set(try String(contentsOf: outcome.result.output.appendingPathComponent("kept-ids.txt"), encoding: .utf8)
+        // No shared main group (X2): neighboring tiles, whose product ends are offset, stay apart (11/21 style).
+        var mainOwners: [String: String] = [:]
+        for (amplicon, groups) in large {
+            guard let main = groups.filter({ $0.key != "unassigned" }).max(by: { ($0.value, $1.key) < ($1.value, $0.key) })?.key
+            else { continue }
+            XCTAssertNil(mainOwners[main], "SHARED_MAIN \(set) \(amplicon) and \(mainOwners[main] ?? "") share \(main)",
+                         file: file, line: line)
+            mainOwners[main] = amplicon
+        }
+
+        // ZERO_KEPT. `unassigned` is capped at any share since R-BIO-1 item 4, so every amplicon with a unit in a group
+        // of its own keeps a read.
+        let keptIDs = try keptIDs(outcome)
+        for (amplicon, groups) in byAmplicon where groups.contains(where: { $0.key != "unassigned" && $0.value > 0 }) {
+            let ids = truth.filter { $0.value == amplicon }.map(\.key)
+            XCTAssertTrue(ids.contains { keptIDs.contains($0) }, "ZERO_KEPT \(set) \(amplicon)", file: file, line: line)
+        }
+    }
+
+    private func keptIDs(_ outcome: Outcome) throws -> Set<String> {
+        Set(try String(contentsOf: outcome.result.output.appendingPathComponent("kept-ids.txt"), encoding: .utf8)
             .split(separator: "\n").map(String.init))
-        if outcome.result.unassignedShare <= AmpliconDownsamplingDefaults.unassignedWholeShare {
-            for (amplicon, groups) in byAmplicon where groups.values.reduce(0, +) > 0 {
-                let ids = truth.filter { $0.value == amplicon }.map(\.key)
-                XCTAssertTrue(ids.contains { keptIDs.contains($0) }, "ZERO_KEPT \(set) \(amplicon)", file: file, line: line)
+    }
+
+    /// Mixture set 6, the tiny analog of R-BIO-1 line A: each amplicon is one sample of its reads, so each variant's
+    /// kept share stays within three hypergeometric standard deviations of its input share. A variant split into a
+    /// group of its own would keep every read and fail this.
+    func testMixtureKeepsEachVariantsShare() async throws {
+        let set = "set6_mix3"
+        let outcome = try await run(set)
+        try assertConforms(set, outcome, file: #filePath, line: #line)
+        let kept = try keptIDs(outcome)
+        var input: [String: [String: Int]] = [:], held: [String: [String: Int]] = [:]
+        for line in try String(contentsOf: AmpliconFixtures.url("\(set)/truth.tsv"), encoding: .utf8).split(separator: "\n").dropFirst() {
+            let f = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
+            guard f.count >= 5, f[2].hasPrefix("A41_") else { continue }
+            input[f[2], default: [:]][f[4], default: 0] += 1
+            if kept.contains(f[0]) { held[f[2], default: [:]][f[4], default: 0] += 1 }
+        }
+        XCTAssertEqual(input.count, 4)
+        for (amplicon, variants) in input {
+            let total = Double(variants.values.reduce(0, +)), keptTotal = Double((held[amplicon] ?? [:]).values.reduce(0, +))
+            for (variant, count) in variants {
+                let share = Double(count) / total
+                let expected = keptTotal * share
+                let sd = (keptTotal * share * (1 - share) * (total - keptTotal) / max(total - 1, 1)).squareRoot()
+                let got = Double(held[amplicon]?[variant] ?? 0)
+                XCTAssertLessThanOrEqual(abs(got - expected), 3 * sd + 1, "AF \(amplicon) \(variant) kept \(got) of \(keptTotal)")
             }
         }
+    }
+
+    /// A span set made from set1b: 20 pairs whose R1 is the start of amplicon 1 and whose R2 reads back from the end of
+    /// amplicon 3, as a span product of one pool gives. Their centroid shares its start with one group and its end with
+    /// another, so the span rule pools it into the capped `unassigned` group and it never caps alone (R-BIO-1 item 1).
+    func testSpanProductsPoolIntoUnassigned() async throws {
+        let set = "set1b_ill2x250"
+        let base = AmpliconFixtures.url(set)
+        var products: [String: String] = [:]
+        try AmpliconSequenceFile.forEach(base.appendingPathComponent("amplicons.fasta")) { label, sequence in
+            products[String(label.split(separator: " ").first ?? "")] = String(decoding: sequence, as: UTF8.self)
+        }
+        let first = try XCTUnwrap(products["A41_001"]), third = try XCTUnwrap(products["A41_003"])
+        let r1 = String(first.prefix(250))
+        let r2 = String(decoding: AmpliconMergePairsStage.reverseComplement(Array(third.suffix(250).utf8)), as: UTF8.self)
+        let quality = String(repeating: "I", count: 250)
+        var spanIDs: [String] = []
+        var extra1 = "", extra2 = ""
+        for index in 0..<20 {
+            let id = "A2SIM:1:HSIMF1B:1:1101:9000:\(index)"
+            spanIDs.append(id)
+            extra1 += "@\(id) 1:N:0:ATCACG\n\(r1)\n+\n\(quality)\n"
+            extra2 += "@\(id) 2:N:0:ATCACG\n\(r2)\n+\n\(quality)\n"
+        }
+        let folder = self.folder!
+        let spanSet = folder.appendingPathComponent("span-set", isDirectory: true)
+        try FileManager.default.createDirectory(at: spanSet, withIntermediateDirectories: true)
+        for (name, extra) in [("R1.fastq", extra1), ("R2.fastq", extra2)] {
+            let text = try String(contentsOf: base.appendingPathComponent(name), encoding: .utf8)
+            try Data((text + extra).utf8).write(to: spanSet.appendingPathComponent(name))
+        }
+        let outcome = try await run(set, readsFolder: spanSet)
+        for id in spanIDs {
+            XCTAssertEqual(outcome.assignments[id] ?? "unassigned", "unassigned", "SPAN \(id)")
+        }
+        try assertConforms(set, outcome, file: #filePath, line: #line)
     }
 
     func testIlluminaTwoBy150() async throws { try await check("set1a_ill2x150") }

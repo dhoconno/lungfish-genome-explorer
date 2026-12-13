@@ -57,8 +57,12 @@ final class AmpliconBinningStageTests: XCTestCase {
 
     func testDeNovoStagesRunInThePlannedOrder() {
         let stages = AmpliconDeNovoStages.make(options: AmpliconDownsampleOptions(), platform: .illumina)
-        XCTAssertEqual(stages.map(\.name), ["merge pairs", "discover", "assign", "rescue", "fold", "centroid merge"])
-        XCTAssertEqual(stages.map(\.isEnabled), [true, true, true, true, true, false])
+        // Pipeline v3 (A4): the read passes and the centroid merge with its recheck and span pool are on, the identity
+        // fold is off (FOLD_ID 0), and L1's identity merge stays an advanced option.
+        XCTAssertEqual(stages.map(\.name), ["merge pairs", "discover", "assign", "early read pass", "rescue", "fold",
+                                            "centroid merge", "empty-root recheck", "span pool", "late read pass",
+                                            "identity merge"])
+        XCTAssertEqual(stages.map(\.isEnabled), [true, true, true, true, true, false, true, true, true, true, false])
     }
 
     func testMergePairsAllowsStaggerAndJoinsWhatDoesNotMerge() async throws {

@@ -249,7 +249,8 @@ final class AmpliconDownsamplingServiceTests: XCTestCase {
                        "Kept 2,000 of 9,000 read pairs in 3 amplicons. 1 amplicon had fewer than 1,000 and kept every read pair.")
     }
 
-    func testTheCentroidMergeStageShipsOffAndPassesThrough() {
+    func testTheCentroidMergeShipsOnAndTheIdentityMergeOff() {
+        XCTAssertTrue(AmpliconDownsamplingDefaults.productEndGrouping, "A3's centroid merge is on (brief L1b item 4)")
         XCTAssertNil(AmpliconDownsamplingDefaults.centroidMergeIdentity)
         XCTAssertFalse(AmpliconCentroidMergeStage(identity: AmpliconDownsamplingDefaults.centroidMergeIdentity).isEnabled)
     }
