@@ -27,6 +27,17 @@ final class ViralReconResultInventoryTests: XCTestCase {
         try Data().write(to: url)
     }
 
+    func testOnlyOriginalIVarTablesForThisSampleAreRetained() throws {
+        try makeFile("variants/ivar/S1.1.tsv")
+        XCTAssertFalse(ViralReconResultInventory.discover(in: root, sampleName: "S1")
+            .reportFiles.contains { $0.pathExtension == "tsv" })
+        try makeFile("variants/ivar/S1.tsv")
+        let found = ViralReconResultInventory.discover(in: root, sampleName: "S1")
+        XCTAssertEqual(found.reportFiles.filter { $0.pathExtension == "tsv" }.map(\.lastPathComponent), ["S1.tsv"])
+        let other = ViralReconResultInventory.discover(in: root, sampleName: "S1", params: ["variant_caller": "bcftools"])
+        XCTAssertFalse(other.reportFiles.contains { $0.lastPathComponent == "S1.tsv" })
+    }
+
     func testFindsAlignmentVariantsAndConsensus() {
         let inventory = ViralReconResultInventory.discover(in: root, sampleName: "S1")
         XCTAssertEqual(inventory.sortedBAM?.lastPathComponent, "S1.sorted.bam")

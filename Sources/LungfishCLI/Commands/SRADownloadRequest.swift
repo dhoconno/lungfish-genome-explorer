@@ -51,7 +51,8 @@ struct SRADownloadRequest: Sendable {
     func sortRunReads(
         _ files: [URL],
         service: SRAService,
-        enaRecord: ENAReadRecord?
+        enaRecord: ENAReadRecord?,
+        resolvedSummary: (() -> SRARunInfo?)? = nil
     ) async throws -> (reads: SRARunReads, layoutWarning: String?) {
         let accession = accession
         do {
@@ -59,7 +60,10 @@ struct SRADownloadRequest: Sendable {
                 files,
                 accession: accession,
                 enaLayout: enaRecord?.libraryLayout,
-                ncbiLayout: { await service.ncbiRunInfo(forRun: accession)?.libraryLayout }
+                ncbiLayout: {
+                    if let resolvedSummary { return resolvedSummary()?.libraryLayout }
+                    return await service.ncbiRunInfo(forRun: accession)?.libraryLayout
+                }
             )
         } catch let failure as SRARunReads.Failure {
             Self.remove(files)

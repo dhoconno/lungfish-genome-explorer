@@ -1303,7 +1303,6 @@ public actor NCBIService: DatabaseService {
     /// CSV decoding; only the per-chunk parser differs at the call site.
     private func sraRunInfoCSVChunks(ids: [String], chunkSize: Int = 200) async throws -> [String] {
         guard !ids.isEmpty else { return [] }
-
         var chunks: [String] = []
         for chunkStart in stride(from: 0, to: ids.count, by: chunkSize) {
             let chunkEnd = min(chunkStart + chunkSize, ids.count)
@@ -1321,6 +1320,7 @@ public actor NCBIService: DatabaseService {
             }
 
             let data = try await makeRequest(url: components.url!)
+            if chunk.count == 1 { await SRAArchiveLoader.current?.observe(data, run: chunk[0], provider: .ncbi) }
             chunks.append(String(data: data, encoding: .utf8) ?? "")
         }
         return chunks

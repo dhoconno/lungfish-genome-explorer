@@ -536,9 +536,8 @@ extension SRAWindowRunDownload {
                 }
                 return ncbiRun
             }
+            let ncbiRecord = try await resolvedNCBIRun()
             if download.enaRecord == nil {
-                // NCBI's record gives the metadata of a run ENA's record missed.
-                let ncbiRecord = try await resolvedNCBIRun()
                 if let gap = download.enaRecordGap {
                     log(ncbiRecord == nil
                         ? "ENA's record of \(accession) is missing (\(gap)), so the run is imported without ENA metadata."

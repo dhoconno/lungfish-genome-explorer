@@ -39,7 +39,7 @@ final class CLIEventTranscriptCoverageTests: XCTestCase {
         "kraken2 classify", "conda classify",
         // `bam consensus` runs samtools. Its transcripts are runs of the built CLI on the sarscov2 BAM
         // (lane A51 of Phase 2.10).
-        "bam consensus",
+        "bam consensus", "bam coverage-regions",
         // `primers design primer3`, `primalscheme3` and `varvamp` run their engines. Each transcript pair is a run of the
         // built CLI with `--format json`, a saved design and a refused existing `--output` (lane 12.17 M2 of Phase 2.12).
         "primers design primer3", "primers design primalscheme3", "primers design varvamp",
@@ -397,7 +397,7 @@ final class CLIEventTranscriptCoverageTests: XCTestCase {
         annotationCaptures() + exportCaptures() + derivedCaptures() + treeCaptures() + platformCaptures()
             + importCaptures() + ontSplitCaptures() + sequenceCaptures() + variantsCaptures() + importONTCaptures()
             + managedToolCaptures() + classifierImportCaptures() + naoMgsNvdImportCaptures() + importVCFCaptures()
-            + projectCopyItemCaptures() + importRNASeqCaptures()
+            + projectCopyItemCaptures() + importRNASeqCaptures() + reportCaptures()
     }
 
     /// The four import commands and the three `build-db` leaves (`BuildDbStreamCapture`), run by `ImportStreamCapture`,

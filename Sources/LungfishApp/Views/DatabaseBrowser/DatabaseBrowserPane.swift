@@ -33,7 +33,16 @@ struct DatabaseBrowserPane<Accessory: View>: View {
     // sheet, so disclosing the advanced filters never pushes the footer off
     // screen. The scroll view takes the space the results card can spare.
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: viewModel.isSRASearch ? 8 : 16) {
+            // The field must survive even when the results and expanded
+            // filters compete for the last few rows of a short sheet.
+            if viewModel.isSRASearch {
+                primarySearchBar
+                    .padding(8)
+                    .background(Color.lungfishCardBackground, in: RoundedRectangle(cornerRadius: 12))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .layoutPriority(2)
+            }
             ScrollViewReader { proxy in
                 ScrollView(.vertical) {
                     upperContent
@@ -50,7 +59,7 @@ struct DatabaseBrowserPane<Accessory: View>: View {
             .frame(maxHeight: upperContentHeight)
             .layoutPriority(1)
             resultsSection
-                .frame(minHeight: Self.minimumResultsHeight)
+                .frame(minHeight: viewModel.isSRASearch ? 110 : Self.minimumResultsHeight)
         }
         .padding(16)
         .background(Color.lungfishCanvasBackground)
@@ -95,7 +104,7 @@ struct DatabaseBrowserPane<Accessory: View>: View {
 
     private var searchControls: some View {
         VStack(alignment: .leading, spacing: 10) {
-            primarySearchBar
+            if !viewModel.isSRASearch { primarySearchBar }
 
             if !viewModel.autocompleteSuggestions.isEmpty {
                 autocompleteSuggestions
@@ -154,11 +163,13 @@ struct DatabaseBrowserPane<Accessory: View>: View {
                 text: $viewModel.searchText,
                 placeholder: searchPlaceholder,
                 accessibilityIdentifier: "database-search-query-field",
+                isPrimaryQuery: viewModel.isSRASearch,
                 onSubmit: {
                     viewModel.performSearch()
                 }
             )
-            .frame(minWidth: 260)
+            .frame(minWidth: viewModel.isSRASearch ? 110 : 260,
+                   maxWidth: viewModel.isSRASearch ? .infinity : nil)
 
             if !viewModel.searchText.isEmpty {
                 Button("Clear") {
@@ -173,6 +184,7 @@ struct DatabaseBrowserPane<Accessory: View>: View {
                 viewModel.performSearch()
             }
             .buttonStyle(.borderedProminent)
+            .fixedSize(horizontal: viewModel.isSRASearch, vertical: false)
             .tint(.lungfishCreamsicleFallback)
             .disabled(!viewModel.isSearchTextValid || viewModel.isSearching || viewModel.isDownloading)
             .accessibilityIdentifier(databaseAccessibilityIdentifier("database-search-submit-button"))
@@ -625,6 +637,9 @@ struct DatabaseBrowserPane<Accessory: View>: View {
 
                 Spacer()
 
+                if viewModel.isSRASearch, viewModel.selectedRecords.count == 1, let run = viewModel.selectedRecords.first {
+                    SRAArchiveDetailsButton(run: run.accession, summary: viewModel.sraNCBIRunsFromSearch[run.accession])
+                }
                 if let bulkSelectionActionTitle = viewModel.bulkSelectionActionTitle {
                     Button(bulkSelectionActionTitle) {
                         viewModel.performBulkSelectionAction()

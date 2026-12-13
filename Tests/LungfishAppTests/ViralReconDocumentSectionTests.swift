@@ -25,6 +25,25 @@ final class ViralReconDocumentSectionTests: XCTestCase {
         return root
     }
 
+    func testMissingOriginalTableHasAnExplicitNotice() throws {
+        let bundle = try makeBundle(reports: ["other.tsv"])
+        try Data(#"{"variantCaller":"ivar","sampleName":"S1"}"#.utf8)
+            .write(to: bundle.appendingPathComponent("viralrecon-result.json"))
+        let state = try XCTUnwrap(ViralReconDocumentStateBuilder.state(forBundleAt: bundle, sampleName: "S1"))
+        let variants = try XCTUnwrap(state.sections.first { $0.title == "Variants" })
+        XCTAssertTrue(variants.rows.isEmpty)
+        XCTAssertTrue(variants.notes.contains("Original iVar table unavailable."))
+    }
+
+    func testOriginalTableIsIdentifiedWithoutRelabellingOtherTables() throws {
+        let bundle = try makeBundle(reports: ["ivar-S1.tsv", "other.tsv", "report.xlsx"])
+        let state = try XCTUnwrap(ViralReconDocumentStateBuilder.state(forBundleAt: bundle, sampleName: "S1"))
+        let variants = try XCTUnwrap(state.sections.first { $0.title == "Variants" })
+        XCTAssertEqual(variants.rows.map(\.label), ["Original iVar Table"])
+        XCTAssertEqual(variants.rows.first?.fileURL.lastPathComponent, "ivar-S1.tsv")
+        XCTAssertTrue(state.sections.flatMap(\.rows).contains { $0.fileURL.lastPathComponent == "report.xlsx" })
+    }
+
     // MARK: - State construction
 
     func testStateGroupsBundleOutputsIntoLabelledSections() throws {

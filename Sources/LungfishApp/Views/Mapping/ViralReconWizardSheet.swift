@@ -247,7 +247,7 @@ struct ViralReconWizardSheet: View {
                 Text(inputSummary)
                     .accessibilityIdentifier(ViralReconAccessibilityID.inputSummary)
                     .accessibilityLabel(inputSummary)
-
+                ArchiveSampleReviewButton(inputs: inputFiles, project: projectURL)
                 if let inputError {
                     Text(inputError)
                         .font(.callout)

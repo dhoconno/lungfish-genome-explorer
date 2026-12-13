@@ -120,10 +120,9 @@ public final class DocumentSectionViewModel {
     /// FASTQ dataset statistics (shown when a FASTQ file is loaded).
     var fastqStatistics: FASTQDatasetStatistics?
 
-    /// SRA run info metadata (set when available from download or sidecar).
+    var archiveTarget: (bundle: URL, route: OperationRouteContext)?
     var sraRunInfo: SRARunInfo?
 
-    /// ENA read record metadata (set when available from download or sidecar).
     var enaReadRecord: ENAReadRecord?
 
     /// Ingestion pipeline metadata (clumpify/compress/index status).
@@ -150,7 +149,7 @@ public final class DocumentSectionViewModel {
         navigateToSourceData = nil
         self.fastqStatistics = stats
         self.fastqQualityCheckPending = qualityCheckPending
-        // Clear bundle-related data since this is a standalone FASTQ
+        archiveTarget = nil
         self.manifest = nil
         self.bundleURL = nil
         self.selectedChromosome = nil
@@ -1022,19 +1021,20 @@ public struct DocumentSection: View {
             // Statistics
             fastqStatisticsSection(stats)
 
-            // SRA Metadata
+            if let target = viewModel.archiveTarget {
+                SRAArchiveSection(bundle: target.bundle, legacyRun: viewModel.sraRunInfo?.accession ?? viewModel.enaReadRecord?.runAccession,
+                                  route: target.route).id(target.bundle)
+            }
             if let sra = viewModel.sraRunInfo {
                 Divider()
                 sraMetadataSection(sra)
             }
 
-            // ENA Metadata
             if let ena = viewModel.enaReadRecord {
                 Divider()
                 enaMetadataSection(ena)
             }
 
-            // Ingestion Metadata
             if let ingestion = viewModel.ingestionMetadata {
                 Divider()
                 ingestionMetadataSection(ingestion)

@@ -39,6 +39,11 @@ extension SRADownloadSubcommand {
 
     func validate() throws {
         try validateRunAccession()
+        if let refreshMetadata {
+            guard !refreshMetadata.isEmpty, !bundle, project == nil, outputDir == ".", !useToolkit, preferSource == nil else {
+                throw ValidationError("--refresh-metadata takes an existing bundle and cannot be combined with download options.")
+            }
+        }
         if bundle {
             guard let project, !project.trimmingCharacters(in: .whitespaces).isEmpty else {
                 throw ValidationError("--bundle needs --project, the project the bundle imports into.")

@@ -7,15 +7,27 @@ struct AppKitTextField: NSViewRepresentable {
     @Binding var text: String
     var placeholder: String
     var accessibilityIdentifier: String?
+    var isPrimaryQuery = false
     var onSubmit: (() -> Void)?
 
     func makeNSView(context: Context) -> NSTextField {
-        let textField = NSTextField()
+        let textField = isPrimaryQuery ? InitialQueryField() : NSTextField()
         textField.delegate = context.coordinator
         textField.placeholderString = placeholder
-        textField.isBordered = false
-        textField.drawsBackground = false
-        textField.focusRingType = .none
+        if isPrimaryQuery {
+            textField.isBezeled = true
+            textField.bezelStyle = .roundedBezel
+            textField.focusRingType = .exterior
+            textField.usesSingleLineMode = true
+            textField.cell?.isScrollable = true
+            textField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            textField.setContentHuggingPriority(.defaultLow, for: .horizontal)
+            textField.setAccessibilityLabel("Search SRA runs")
+        } else {
+            textField.isBordered = false
+            textField.drawsBackground = false
+            textField.focusRingType = .none
+        }
         textField.font = .systemFont(ofSize: NSFont.systemFontSize)
         textField.lineBreakMode = .byTruncatingTail
         textField.cell?.sendsActionOnEndEditing = false
@@ -25,6 +37,18 @@ struct AppKitTextField: NSViewRepresentable {
             textField.setAccessibilityIdentifier(accessibilityIdentifier)
         }
         return textField
+    }
+
+    private final class InitialQueryField: NSTextField {
+        private var requestedFocus = false
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window, !requestedFocus else { return }
+            requestedFocus = true
+            window.initialFirstResponder = self
+            window.makeFirstResponder(self)
+        }
     }
 
     func updateNSView(_ nsView: NSTextField, context: Context) {

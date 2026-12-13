@@ -272,9 +272,7 @@ extension InspectorViewController {
 
         let sra = notification.userInfo?["sraRunInfo"] as? SRARunInfo
         let ena = notification.userInfo?["enaReadRecord"] as? ENAReadRecord
-        if sra != nil || ena != nil {
-            viewModel.documentSectionViewModel.updateSRAMetadata(sra: sra, ena: ena)
-        }
+        viewModel.documentSectionViewModel.updateSRAMetadata(sra: sra, ena: ena)
 
         let ingestion = notification.userInfo?["ingestionMetadata"] as? IngestionMetadata
         viewModel.documentSectionViewModel.updateIngestionMetadata(ingestion)
@@ -301,6 +299,7 @@ extension InspectorViewController {
                 projectURL: ProjectTempDirectory.findProjectRoot(bundleURL),
                 windowStateScope: windowStateScope
             )
+            viewModel.documentSectionViewModel.archiveTarget = (bundleURL, routeContext)
             let projectURL = routeContext.projectURL
                 ?? AppDelegate.shared?.targetMainWindowController(routeContext: routeContext)?
                     .projectSession.projectURL

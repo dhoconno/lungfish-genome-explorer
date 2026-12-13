@@ -110,6 +110,16 @@ public struct ViralReconResultInventory: Sendable, Equatable {
         }
 
         var reports: [URL] = []
+        // Preserve the caller's actual table before the work directory is
+        // retired. A VCF cannot recover its duplicate feature rows.
+        if layout.variantCaller == "ivar", !sampleName.contains("/"), !sampleName.isEmpty {
+            let root = resultsDirectory.resolvingSymlinksInPath().standardizedFileURL
+            let table = root.appendingPathComponent("variants/ivar/\(sampleName).tsv")
+            if table.resolvingSymlinksInPath().standardizedFileURL == table,
+               (try? table.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true {
+                reports.append(table)
+            }
+        }
         // Per-amplicon coverage is what distinguishes "no variants here" from
         // "no data here". Amplicon dropout produces no variant records at all,
         // so without it the variant track looks cleanest exactly where the

@@ -372,9 +372,9 @@ public class InspectorViewController: NSViewController {
         hasRegisteredNotificationObservers = true
     }
 
-    /// Sets up callbacks for view model section changes.
     private func setupViewModelCallbacks() {
-        // Selection section callbacks
+        viewModel.readStyleSectionViewModel.openCoverage = { [weak self] in self?.openCoverage(in: $0, entry: $1) }
+        viewModel.readStyleSectionViewModel.createCoverage = { [weak self] in self?.presentCoverage(in: $0, track: $1?.source, previous: $1) }
         viewModel.selectionSectionViewModel.onAnnotationUpdated = { [weak self] annotation in
             self?.handleAnnotationUpdatedFromInspector(annotation)
         }

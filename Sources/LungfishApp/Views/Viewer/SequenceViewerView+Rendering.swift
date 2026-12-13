@@ -251,7 +251,7 @@ extension SequenceViewerView {
         if cachedAnnotationRegion?.chromosome == visibleRegion.chromosome,
            !cachedBundleAnnotations.isEmpty {
             sequenceViewerLogger.debug("drawBundleContent: Drawing \(self.cachedBundleAnnotations.count) annotations")
-            drawBundleAnnotations(cachedBundleAnnotations, frame: frame, context: context)
+            drawBundleAnnotations(annotationsOutsideCoverageLanes, frame: frame, context: context)
         } else {
             // No annotations yet — update bottom Y for variant positioning
             lastAnnotationBottomY = annotationTrackY
@@ -428,7 +428,7 @@ extension SequenceViewerView {
                 }
             }
 
-            var rowsY = coverageRect.maxY + coverageToConsensusGap
+            var rowsY = drawCoverageLanes(below: coverageRect, frame: frame, context: context)
             if showsConsensusAtCurrentScale {
                 let consensusOptions = currentConsensusOptionsSignature()
                 let requestedConsensusRegion = resolvedConsensusScientificRegion()

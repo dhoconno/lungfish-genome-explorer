@@ -22,6 +22,24 @@ import LungfishWorkflow
 /// recorded fasterq-dump output, so no test reaches the network or spawns a
 /// tool.
 final class SRAWindowDownloadChecksTests: XCTestCase {
+    func testReviewListsEachInputBundleOnceWithoutLeavingImportsThroughLinks() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let imports = root.appendingPathComponent("Imports")
+        let first = imports.appendingPathComponent("one.lungfishfastq")
+        let second = imports.appendingPathComponent("two.lungfishfastq")
+        let outside = root.appendingPathComponent("other.lungfishfastq")
+        for url in [first, second, outside] {
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        }
+        try FileManager.default.createSymbolicLink(at: imports.appendingPathComponent("link.lungfishfastq"),
+                                                   withDestinationURL: outside)
+        let listed = try await ArchiveSampleReviewButton.bundles(inputs: [first, first], project: root, includeImports: true)
+        XCTAssertEqual(Set(listed.map(\.lastPathComponent)), ["one.lungfishfastq", "two.lungfishfastq"])
+        let chosen = try await ArchiveSampleReviewButton.bundles(inputs: [first], project: root, includeImports: false)
+        XCTAssertEqual(chosen.map(\.lastPathComponent), ["one.lungfishfastq"])
+    }
+
 
     private var root: URL!
     private var recorded: SRAToolkitRecordedRunner!
@@ -102,6 +120,21 @@ final class SRAWindowDownloadChecksTests: XCTestCase {
             XCTAssertTrue(FileManager.default.fileExists(atPath: keepOuter.path), "\(accession) removed the batch's parent folder")
             XCTAssertTrue(FileManager.default.fileExists(atPath: keepBatch.path), "\(accession) removed the batch folder")
         }
+    }
+
+    func testENAMirrorKeepsNCBISummaryToo() async throws {
+        let run = SRAToolkitRecordedRunner.pairedRunWithSingletons
+        let archives = SRAScriptedArchives()
+        archives.listOnENA(run, .init(files: Self.pair(run)))
+        archives.listOnNCBI(run, layout: "PAIRED")
+        let service = SRAService(ncbiService: NCBIService(httpClient: archives, environment: [:]), httpClient: archives)
+        let staged = try await stage(run, archives: archives, lookUpNCBIRun: {
+            await service.ncbiRunInfo(forRun: run)
+        })
+        defer { staged.removeFolder() }
+        XCTAssertEqual(staged.download.source, .ena)
+        XCTAssertEqual(staged.download.enaRecord?.runAccession, run)
+        XCTAssertEqual(staged.ncbiRun?.accession, run)
     }
 
     func testNCBIsRunInfoCoversARunTheSearchDidNot() async throws {

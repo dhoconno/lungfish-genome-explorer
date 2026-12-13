@@ -1,0 +1,103 @@
+import Foundation
+import XCTest
+@testable import LungfishWorkflow
+
+final class ReportPresetTests: XCTestCase {
+    private let fields = "REGION REF POS ALT ALT_FREQ TOTAL_DP ALT_DP ALT_RV ALT_QUAL REF_DP REF_RV REF_QUAL GFF_FEATURE REF_AA POS_AA ALT_AA REF_CODON ALT_CODON PVAL PASS".components(separatedBy: " ")
+    private let headers = ". ref pos qry freq totDP qryDP qryRV qryQC refDP refRV refQC gene refAA posAA qryAA refCodon qryCodon pval pass".components(separatedBy: " ")
+    private let widths = [0.5, 2.67, 6.0, 10.33, 6.33, 7.33, 7.33, 6.33, 6.33, 7.33, 6.33, 5.0, 6.33, 2.17, 5.17, 2.17, 5.83, 5.33, 5.33, 4.0]
+    private let row = ["sequence", "001", "10", "=2+2", "0.123456789", "50", "6", "2", "30", "44",
+                       "20", "32", "example", "", "2", "-", "AAA", "", "1e-35", "FALSE"]
+
+    func testRowRangesUseOriginalOneBasedIDsAndKeepViewOrder() throws {
+        let rows = Set(0..<50_000).union([50_003, 50_005])
+        XCTAssertEqual(ReportTable.rowArgument(rows), "1-50000,50004,50006")
+        let table = try ReportTable(headers: ["N"], rows: [["3"], ["2"], ["4"], ["1"]])
+        let order = try table.rowIDs(query: "", order: [.init(column: "N", ascending: true)])
+        XCTAssertEqual(try table.selectedRows("1-2,2,4", in: order), [3, 1, 0])
+        XCTAssertEqual(try table.selectedRows("1,2", in: order), [1, 0])
+        XCTAssertThrowsError(try table.selectedRows("1-4", in: [0, 2, 3]))
+        for invalid in ["", "0", "-1", "4-1", "1-", "1,,2", "1-3-4", "1-9223372036854775807"] {
+            XCTAssertThrowsError(try table.selectedRows(invalid, in: order))
+        }
+    }
+
+    func testCaseSensitivePresetProjectsBySourceNameAndPreservesRows() throws {
+        let table = try ReportTable(headers: Array(fields.reversed()), rows: [Array(row.reversed()), Array(row.reversed())])
+        let preset = ReportPreset.ryan
+        let result = try preset.project(table)
+        XCTAssertEqual(result.columns.map(\.title), headers)
+        XCTAssertEqual(result.columns.compactMap(\.workbookWidth), widths)
+        XCTAssertEqual(result.rows.count, 2)
+        XCTAssertEqual(result.rows[0][1], .text("001"))
+        XCTAssertEqual(result.rows[0][3], .text("=2+2"))
+        XCTAssertEqual(result.rows[0][4], .number(0.123456789))
+        XCTAssertEqual(result.rows[0][18], .number(1e-35))
+        XCTAssertEqual(try preset.project(table, forWorkbook: false).rows[0][18], .text("1e-35"))
+        XCTAssertEqual(result.rows[0][19], .text("FALSE"))
+        XCTAssertEqual(try ReportPreset.original.project(table).columns.map(\.title), Array(fields.reversed()))
+        XCTAssertThrowsError(try preset.project(ReportTable(headers: ["region"], rows: [])))
+        XCTAssertTrue(try preset.project(ReportTable(headers: fields, rows: [])).rows.isEmpty)
+        let copy = preset.duplicate(named: "Review")
+        XCTAssertNotEqual(copy.id, preset.id)
+        let reopened = try JSONDecoder().decode(ReportPreset.self, from: JSONEncoder().encode(copy))
+        XCTAssertEqual(try reopened.project(table), result)
+    }
+
+    func testCombinedFiltersUseRawFieldsAndStableRowIDs() throws {
+        let table = try ReportTable(headers: ["Sample", "Score"], rows: [
+            ["A", "2"], ["B", "10"], ["A", "1e-5"], ["A", ""], ["A", "unknown"], ["a", "2"]
+        ])
+        var filters = ReportTable.Filters(rules: [
+            .init(column: "Sample", comparison: .equals, value: "A"),
+            .init(column: "Score", comparison: .atLeast, value: "2")
+        ])
+        XCTAssertEqual(try table.rowIDs(query: "", order: [], filters: filters), [0])
+        filters.matchAny = true
+        XCTAssertEqual(try table.rowIDs(query: "", order: [], filters: filters), [0, 1, 2, 3, 4, 5])
+        filters.rules[1] = .init(column: "Score", comparison: .isEmpty)
+        filters.rules[0] = .init(column: "Score", comparison: .lessThan, value: "2")
+        XCTAssertEqual(try table.rowIDs(query: "A", order: [], filters: filters), [2, 3])
+        filters.rules[0].value = "nan"
+        XCTAssertThrowsError(try table.rowIDs(query: "", order: [], filters: filters))
+        filters.rules = [.init(column: "Unknown", comparison: .isEmpty)]
+        XCTAssertThrowsError(try table.rowIDs(query: "", order: [], filters: filters))
+        XCTAssertThrowsError(try table.rowIDs(query: "", order: [.init(column: "Unknown", ascending: true)]))
+    }
+
+    func testNumericOrderAndStableSourceRows() throws {
+        var second = row
+        second[2] = "2"
+        let table = try ReportTable(headers: fields, rows: [row, second, row])
+        XCTAssertEqual(try table.rowIDs(query: "", order: [.init(column: "POS", ascending: true)]), [1, 0, 2])
+        XCTAssertEqual(try table.rowIDs(query: "example", order: []), [0, 1, 2])
+        XCTAssertEqual(try ReportPreset.ryan.project(table, rows: [1]).rows.count, 1)
+    }
+
+    func testClipboardKeepsMultilineCellsTogetherAndProtectsFormulaText() throws {
+        let cells = ["Notes\r\nsecond line", "quoted \"tab\"\tvalue", " =1+1", "-", "001"]
+        let line = ScientificTableWriter.clipboardRow(cells)
+        XCTAssertEqual(line, "\"Notes\r\nsecond line\"\t\"quoted \"\"tab\"\"\tvalue\"\t' =1+1\t-\t001")
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".tsv")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Data(("A\tB\tC\tD\tE\n" + line + "\n").utf8).write(to: file)
+        let saved = try ReportTable(contentsOf: file)
+        XCTAssertEqual(saved.rows, [[cells[0], cells[1], "' =1+1", "-", "001"]])
+    }
+
+    func testSavedWorkbookNumbersAreStyledAndLiteralFormulaTextIsInert() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let table = try ReportPreset.ryan.project(ReportTable(headers: fields, rows: [row]))
+        let url = try XLSXArchiveProbe.export("fixture.xlsx", in: root, table: table).url
+        let data = try XLSXArchiveProbe.output(of: "/usr/bin/unzip", ["-p", url.path, "xl/worksheets/sheet1.xml"])
+        let xml = String(decoding: data, as: UTF8.self)
+        XCTAssertTrue(xml.contains(#"width="0.5""#))
+        XCTAssertTrue(xml.contains(#"r="D2" t="inlineStr""#))
+        XCTAssertFalse(xml.contains("<f>"))
+        XCTAssertTrue(xml.contains(#"r="E2" s="2"><v>0.123456789</v>"#))
+        XCTAssertTrue(xml.contains(#"r="S2" s="2"><v>1e-35</v>"#))
+        XCTAssertTrue(xml.contains(#"ref="A1:T2""#))
+    }
+}

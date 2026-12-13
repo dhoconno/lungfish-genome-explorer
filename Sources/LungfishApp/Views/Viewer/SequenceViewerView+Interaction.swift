@@ -512,9 +512,9 @@ extension SequenceViewerView {
             return
         }
 
-        // 3. Check for annotation click — bundle mode, multi-sequence mode, or single-sequence mode
         if currentReferenceBundle != nil {
             if let annotation = bundleAnnotationAtPoint(location) {
+                selectCoverageMarkIfNeeded(annotation)
                 selectedAnnotation = annotation
                 postAnnotationSelectedNotification(annotation)
                 viewController?.selectAnnotationInDrawer(annotation)
@@ -921,7 +921,7 @@ extension SequenceViewerView {
             revealItem.submenu = revealMenu
             menu.addItem(revealItem)
         }
-
+        appendCoverageAction(to: menu, entries: entries)
         return menu
     }
 

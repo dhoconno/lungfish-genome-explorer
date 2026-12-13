@@ -7,7 +7,8 @@ import SwiftUI
 /// the tool that produced them, not for the question they answer, so a bench
 /// scientist reading `S1.demix.tsv` has no way to know it is the mixture
 /// breakdown. The label says what it is; the detail says what it is for.
-struct ViralReconDocumentFileRow: Equatable {
+struct ViralReconDocumentFileRow: Equatable, Identifiable {
+    var id: URL { fileURL }
     let label: String
     let detail: String
     let fileURL: URL
@@ -39,6 +40,7 @@ struct ViralReconDocumentState: Equatable {
 struct ViralReconDocumentSection: View {
     let state: ViralReconDocumentState
 
+    @State private var preview: ViralReconDocumentFileRow?
     @State private var collapsedSections: Set<String> = []
 
     var body: some View {
@@ -50,6 +52,7 @@ struct ViralReconDocumentSection: View {
                 fileSection(section)
             }
         }
+        .sheet(item: $preview) { row in ReportPreview(url: row.fileURL) }
     }
 
     private var header: some View {
@@ -97,11 +100,12 @@ struct ViralReconDocumentSection: View {
 
     private func fileRow(_ row: ViralReconDocumentFileRow) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            // Opening beats revealing here: these are terminal artifacts a user
-            // wants to read (a report in a browser, a table in a spreadsheet),
-            // not inputs they want to locate on disk.
             Button(row.label) {
-                NSWorkspace.shared.open(row.fileURL)
+                if ["tsv", "csv", "xls", "xlsx", "fa", "fasta", "html", "txt", "pdf", "json"].contains(row.fileURL.pathExtension.lowercased()) {
+                    preview = row
+                } else {
+                    NSWorkspace.shared.open(row.fileURL)
+                }
             }
             .buttonStyle(.link)
             .font(LungfishInspectorStyle.controlFont)

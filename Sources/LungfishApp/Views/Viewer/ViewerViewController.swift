@@ -59,11 +59,11 @@ public class ViewerViewController: NSViewController {
         }
     }
 
-    /// The exact coordinate selection supplied by the active viewer.  This is
-    /// intentionally distinct from visible ranges and annotation inference.
+    let coverageTableLinks = NSHashTable<ReportIntervalLink>.weakObjects()
     var explicitAlignmentSelection: AlignmentCoordinateSelection? {
         didSet {
             guard oldValue != explicitAlignmentSelection else { return }
+            coverageTableLinks.allObjects.forEach { $0.receive(explicitAlignmentSelection) }
             viewerView?.invalidateConsensusScientificRequest()
             onAlignmentConsensusActionStateChanged?()
         }

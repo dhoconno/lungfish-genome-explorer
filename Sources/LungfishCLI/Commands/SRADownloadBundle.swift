@@ -101,6 +101,7 @@ struct SRADownloadBundleRun: Sendable {
         guard SRAAccessionParser.namesOneFolder(accession) else {
             return .failed("\(accession) cannot name a staging folder, so it was not downloaded")
         }
+        let clock = ProvenanceRunClock()
         let service = SRADownloadSubcommand.makeService()
         let runFolder = staging.appendingPathComponent(accession, isDirectory: true)
         try FileManager.default.createDirectory(at: runFolder, withIntermediateDirectories: true)
@@ -111,14 +112,26 @@ struct SRADownloadBundleRun: Sendable {
             request.useToolkit || request.sourcePreference == .ncbi
                 ? "Using SRA Toolkit (prefetch + fasterq-dump)" : "Using ENA direct download"
         )
-        let files = try await request.downloadFiles(service: service, into: runFolder, trace: trace, reporter: reporter)
+        let loader = await service.archiveLoader
+        let files = try await SRAArchiveLoader.$current.withValue(loader) {
+            try await request.downloadFiles(service: service, into: runFolder, trace: trace, reporter: reporter)
+        }
         try Task.checkCancellation()
 
         // 2. The reads: mates 1 and 2 as a pair, with the reads whose mate is missing beside them.
-        let sorted = try await request.sortRunReads(files, service: service, enaRecord: trace.enaRecord)
+        let environment = ProcessInfo.processInfo.environment
+        let enaReplayOnly = ENAServiceEndpoints(environment: environment).isStandIn &&
+            !NCBIServiceEndpoints(environment: environment).isStandIn
+        let ncbiRun: SRARunInfo? = await SRAArchiveLoader.$current.withValue(loader) {
+            if enaReplayOnly { return nil }
+            return await service.ncbiRunInfo(forRun: accession)
+        }
+        try Task.checkCancellation()
+        let sorted = try await request.sortRunReads(
+            files, service: service, enaRecord: trace.enaRecord, resolvedSummary: { ncbiRun }
+        )
         let reads = sorted.reads
         if let warning = sorted.layoutWarning { reporter.layoutWarning(warning) }
-        let ncbiRun = trace.enaRecord == nil ? await service.ncbiRunInfo(forRun: accession) : nil
         try Task.checkCancellation()
 
         // 3. The import, into a project of the staging folder.
@@ -154,17 +167,25 @@ struct SRADownloadBundleRun: Sendable {
         let stagedBundle = importsFolder.appendingPathComponent(bundleName, isDirectory: true)
         try Task.checkCancellation()
 
-        // 4. The metadata sidecar keeps ENA's record of the run, or NCBI's, and where and when it came from.
+        // 4. The metadata sidecar keeps both summaries independently of which mirror supplied the reads.
         let contents = (try? FileManager.default.contentsOfDirectory(at: stagedBundle, includingPropertiesForKeys: nil)) ?? []
         guard let fastqURL = contents.first(where: { Self.isFASTQ($0.lastPathComponent) }) else {
             return .failed("The bundle of \(accession) holds no FASTQ file")
         }
-        var metadata = FASTQMetadataStore.load(for: fastqURL) ?? PersistedFASTQMetadata()
-        metadata.enaReadRecord = trace.enaRecord
-        metadata.sraRunInfo = metadata.sraRunInfo ?? (trace.enaRecord == nil ? ncbiRun : nil)
+        var metadata = try FASTQMetadataStore.loadIfPresent(for: fastqURL) ?? PersistedFASTQMetadata()
+        metadata.enaReadRecord = trace.enaRecord ?? metadata.enaReadRecord
+        metadata.sraRunInfo = ncbiRun ?? metadata.sraRunInfo
         metadata.downloadDate = Date()
         metadata.downloadSource = trace.downloadSource.rawValue
-        FASTQMetadataStore.save(metadata, for: fastqURL)
+        try FASTQMetadataStore.write(metadata, for: fastqURL)
+        reporter.info("Retrieving public archive records for \(accession)…")
+        let capture = try await loader.capture(
+            run: accession, summary: metadata.sraRunInfo, enaRecord: metadata.enaReadRecord
+        )
+        let archived = try capture.save(in: stagedBundle)
+        if capture.manifest.partial {
+            reporter.layoutWarning("Some archive metadata for \(accession) was unavailable. Available records were saved.")
+        }
         let sidecarName = FASTQMetadataStore.metadataURL(for: fastqURL).lastPathComponent
 
         // 5. The record, written last, in the staged bundle.
@@ -172,7 +193,10 @@ struct SRADownloadBundleRun: Sendable {
             accession: accession, reads: reads, layoutWarning: sorted.layoutWarning, metadata: metadata,
             fastqURL: fastqURL, bundle: stagedBundle, startedAt: importStartedAt, completedAt: importCompletedAt
         )
-        try amendRecord(of: stagedBundle, removing: reads.files)
+        try amendRecord(
+            of: stagedBundle, removing: reads.files, archived: archived, partial: capture.manifest.partial,
+            elapsed: clock.elapsed
+        )
         try Task.checkCancellation()
 
         // 6. Publish by a rename, and relocate the record to the final place.
@@ -246,8 +270,21 @@ struct SRADownloadBundleRun: Sendable {
 
     /// The record's run level states this command, and a removal step names the staged FASTQ files
     /// the run deletes next, with the digest they had (2.8 P1). The step is not at the run level (2.8 B3).
-    private func amendRecord(of bundle: URL, removing staged: [URL]) throws {
-        guard var envelope = ProvenanceRecorder.loadEnvelope(from: bundle) else { return }
+    private func amendRecord(
+        of bundle: URL, removing staged: [URL], archived: [URL], partial: Bool, elapsed: TimeInterval
+    ) throws {
+        guard var envelope = ProvenanceRecorder.loadEnvelope(from: bundle) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        envelope.outputs += try archived.map { try ProvenanceFileDescriptor.file(url: $0, role: .output) }
+        envelope.wallTimeSeconds = elapsed
+        envelope.exitStatus = 0
+        envelope.options = ProvenanceOptions(
+            explicit: envelope.options.explicit, defaults: envelope.options.defaults,
+            resolvedDefaults: envelope.options.resolvedDefaults.merging([
+                "archiveMetadataVersion": .integer(1), "archiveMetadataPartial": .boolean(partial)
+            ]) { _, new in new }
+        )
         envelope.argv = argv
         envelope.reproducibleCommand = argv.map { shellEscape($0) }.joined(separator: " ")
         let removed = try staged.map { try ProvenanceFileDescriptor.file(url: $0, role: .input) }

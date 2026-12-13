@@ -51,7 +51,7 @@ public actor ENAService: DatabaseService {
     private let minRequestInterval: TimeInterval = 0.02  // 50 requests/second
 
     /// Field list requested from the ENA `read_run` filereport endpoint.
-    private static let readRunFields = "run_accession,experiment_accession,sample_accession,study_accession,experiment_title,library_layout,library_source,library_strategy,instrument_platform,base_count,read_count,fastq_ftp,fastq_bytes,fastq_md5,first_public"
+    static let readRunFields = "run_accession,experiment_accession,sample_accession,study_accession,experiment_title,library_layout,library_source,library_strategy,instrument_platform,base_count,read_count,fastq_ftp,fastq_bytes,fastq_md5,first_public"
 
     // MARK: - Initialization
 
@@ -252,6 +252,10 @@ public actor ENAService: DatabaseService {
         ]
 
         let data = try await makeRequest(url: components.url!)
+
+        if limit == 1, offset == 0 {
+            await SRAArchiveLoader.current?.observe(data, run: term, provider: .ena)
+        }
 
         // Handle empty response (no results)
         if data.isEmpty {

@@ -685,6 +685,7 @@ extension SequenceViewerView {
     /// computed via `frame.screenPosition(for:)` and pixel-based row packing.
     func bundleAnnotationAtPoint(_ point: NSPoint) -> SequenceAnnotation? {
         guard let frame = viewController?.referenceFrame else { return nil }
+        if let hit = coverageHit(at: point, frame: frame) { return hit }
         let scale = frame.scale
         guard point.y >= annotationTrackY else { return nil }
 
@@ -694,8 +695,7 @@ extension SequenceViewerView {
         // Only hit-test in squished and expanded modes (not density histogram)
         guard scale <= annotationDensityThreshold else { return nil }
 
-        // Use the same annotation pool rendered in drawBundleContent (variants are separate track).
-        let bundlePool = cachedBundleAnnotations
+        let bundlePool = annotationsOutsideCoverageLanes
 
         // Match visible region filtering used by render path.
         let visibleStart = Int(frame.start)

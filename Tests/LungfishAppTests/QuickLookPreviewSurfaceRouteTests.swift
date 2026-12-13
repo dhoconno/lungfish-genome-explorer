@@ -63,6 +63,17 @@ private final class RefusingGenotypeSurface: ResultViewport {
 
 @MainActor
 final class QuickLookPreviewSurfaceRouteTests: XCTestCase {
+    func testReportActionsAppearOnlyInTheStandalonePreview() {
+        for ext in ["csv", "tsv", "xlsx", "pdf"] {
+            let url = URL(fileURLWithPath: "/example.\(ext)")
+            let standalone = QuickLookPreviewController(url: url, showsReportActions: true)
+            let embedded = QuickLookPreviewController(url: url)
+            let buttons = standalone.view.subviews.compactMap { $0 as? NSButton }
+            XCTAssertEqual(buttons.contains { $0.title == "Explore Table…" }, ["csv", "tsv"].contains(ext))
+            XCTAssertFalse(embedded.view.subviews.contains { $0 is NSButton })
+        }
+    }
+
     private var root: URL!
     private var hostDefaults: HostDefaultsRestorer!
 

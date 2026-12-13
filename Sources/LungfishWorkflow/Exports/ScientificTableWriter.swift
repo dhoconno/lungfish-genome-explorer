@@ -13,6 +13,9 @@ public struct ScientificTableColumn: Codable, Sendable, Equatable {
     public let id: String
     public let title: String
 
+    package var workbookWidth: Double?
+    package var workbookNumber: Bool?
+
     public init(id: String, title: String) {
         self.id = id
         self.title = title
@@ -208,8 +211,13 @@ public enum ScientificTableWriter {
         return "'" + value
     }
 
+    /// Clipboard rows follow the same text policy as saved TSV exports.
+    package static func clipboardRow(_ cells: [String]) -> String {
+        cells.map { escapeDelimited(protectFormulaText($0), delimiter: "\t") }.joined(separator: "\t")
+    }
+
     private static func escapeDelimited(_ value: String, delimiter: Character) -> String {
-        guard value.contains(delimiter) || value.contains("\"") || value.contains("\r") || value.contains("\n") else {
+        guard value.contains(delimiter) || value.contains("\"") || value.contains(where: \.isNewline) else {
             return value
         }
         return "\"" + value.replacingOccurrences(of: "\"", with: "\"\"") + "\""
@@ -258,7 +266,8 @@ public enum ScientificTableWriter {
         try rootRelationshipsXML.write(to: rels.appendingPathComponent(".rels"), atomically: true, encoding: .utf8)
         try workbookXML(sheetName: table.name).write(to: xl.appendingPathComponent("workbook.xml"), atomically: true, encoding: .utf8)
         try workbookRelationshipsXML.write(to: xlRels.appendingPathComponent("workbook.xml.rels"), atomically: true, encoding: .utf8)
-        try stylesXML.write(to: xl.appendingPathComponent("styles.xml"), atomically: true, encoding: .utf8)
+        let styles = table.columns.contains { $0.workbookNumber == true } ? numberStylesXML : stylesXML
+        try styles.write(to: xl.appendingPathComponent("styles.xml"), atomically: true, encoding: .utf8)
         try writeWorksheet(table, to: worksheets.appendingPathComponent("sheet1.xml"), shouldCancel: shouldCancel)
         if shouldCancel() { throw ScientificTableWriterError.cancelled }
         try fixArchiveMetadata(in: directory, fileManager: fileManager)
@@ -362,6 +371,9 @@ public enum ScientificTableWriter {
 
         let lastColumn = excelColumnName(max(1, table.columns.count))
         let widths = table.columns.enumerated().map { index, column -> String in
+            if let width = column.workbookWidth, width.isFinite, width > 0, width <= 255 {
+                return #"<col min="\#(index + 1)" max="\#(index + 1)" width="\#(width)" customWidth="1"/>"#
+            }
             let longestCell = table.rows.prefix(250).map { row -> Int in
                 guard index < row.count else { return 0 }
                 return displayLength(row[index])
@@ -390,7 +402,8 @@ public enum ScientificTableWriter {
                     cell,
                     reference: "\(excelColumnName(columnIndex + 1))\(excelRow)",
                     row: rowIndex,
-                    column: columnIndex
+                    column: columnIndex,
+                    numberStyle: table.columns[columnIndex].workbookNumber == true
                 )
             }.joined()
             try writeString("<row r=\"\(excelRow)\">\(cells)</row>\n", to: handle)
@@ -403,8 +416,10 @@ public enum ScientificTableWriter {
         _ cell: ScientificTableCell,
         reference: String,
         row: Int,
-        column: Int
+        column: Int,
+        numberStyle: Bool
     ) throws -> String {
+        let style = numberStyle ? " s=\"2\"" : ""
         switch cell {
         case .text(let value):
             return try textCell(reference: reference, value: value, style: nil, row: row, column: column)
@@ -412,12 +427,12 @@ public enum ScientificTableWriter {
             guard abs(Double(value)) <= 9_007_199_254_740_991 else {
                 throw ScientificTableWriterError.integerExceedsExcelPrecision(row: row, column: column, value: value)
             }
-            return "<c r=\"\(reference)\"><v>\(value)</v></c>"
+            return "<c r=\"\(reference)\"\(style)><v>\(value)</v></c>"
         case .number(let value):
             guard value.isFinite else {
                 throw ScientificTableWriterError.nonFiniteNumber(row: row, column: column)
             }
-            return "<c r=\"\(reference)\"><v>\(String(value))</v></c>"
+            return "<c r=\"\(reference)\"\(style)><v>\(String(value))</v></c>"
         case .boolean(let value):
             return "<c r=\"\(reference)\" t=\"b\"><v>\(value ? 1 : 0)</v></c>"
         case .empty:
@@ -543,6 +558,12 @@ public enum ScientificTableWriter {
     <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
     <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>
     """
+
+    // Keep the byte-pinned default style sheet intact for other exports.
+    private static let numberStylesXML = stylesXML
+        .replacingOccurrences(of: #"<cellXfs count="2">"#, with: #"<cellXfs count="3">"#)
+        .replacingOccurrences(of: "</cellXfs>", with:
+            #"<xf numFmtId="2" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs>"#)
 
     private static let stylesXML = """
     <?xml version="1.0" encoding="UTF-8" standalone="yes"?>

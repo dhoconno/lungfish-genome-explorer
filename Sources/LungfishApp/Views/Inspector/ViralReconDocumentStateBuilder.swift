@@ -51,7 +51,14 @@ enum ViralReconDocumentStateBuilder {
         fileManager: FileManager = .default
     ) -> ViralReconDocumentState? {
         let rows = rows(forBundleAt: bundleDirectory, fileManager: fileManager)
-        let notes = notes(forBundleAt: bundleDirectory, fileManager: fileManager)
+        var notes = notes(forBundleAt: bundleDirectory, fileManager: fileManager)
+        let sidecar = bundleDirectory.appendingPathComponent("viralrecon-result.json")
+        if !rows.contains(where: { $0.label == "Original iVar Table" }),
+           let bytes = fileManager.contents(atPath: sidecar.path),
+           let json = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any],
+           json["variantCaller"] as? String == "ivar" || (json["variantsPath"] as? String)?.contains("/ivar/") == true {
+            notes.append(Note(section: Section.variants, line: "Original iVar table unavailable."))
+        }
         guard !rows.isEmpty || !notes.isEmpty else { return nil }
 
         let sections = sectionOrder.compactMap { title -> ViralReconDocumentFileSection? in
@@ -141,7 +148,10 @@ enum ViralReconDocumentStateBuilder {
                 includingPropertiesForKeys: nil,
                 options: [.skipsHiddenFiles]
             )) ?? []
-            return contents.filter { !$0.hasDirectoryPath }.sorted { $0.path < $1.path }
+            let parent = bundleDirectory.resolvingSymlinksInPath().appendingPathComponent(role)
+            return contents.filter {
+                !$0.hasDirectoryPath && $0.resolvingSymlinksInPath().path == parent.appendingPathComponent($0.lastPathComponent).path
+            }.sorted { $0.path < $1.path }
         }
 
         var rows: [ViralReconDocumentRow] = []
@@ -159,7 +169,7 @@ enum ViralReconDocumentStateBuilder {
         }
         for report in files(in: "reports") {
             rows.append(ViralReconDocumentRow(
-                section: Section.quality,
+                section: reportLabel(for: report) == "Original iVar Table" ? Section.variants : Section.quality,
                 label: reportLabel(for: report),
                 fileURL: report))
         }
@@ -226,6 +236,7 @@ enum ViralReconDocumentStateBuilder {
 
     private static func reportLabel(for url: URL) -> String {
         let name = url.lastPathComponent.lowercased()
+        if name.hasPrefix("ivar-"), name.hasSuffix(".tsv") { return "Original iVar Table" }
         // Checked before the generic MultiQC match: the metrics CSV is also
         // written by MultiQC but answers a different question, and labelling it
         // "Full Run Report" would give two rows the same name.
@@ -270,6 +281,8 @@ enum ViralReconDocumentStateBuilder {
             return "An independent clade assignment plus per-sample quality flags."
         case "Freyja Variant Mix":
             return "The estimated mixture of variants in this sample, for pooled or wastewater material."
+        case "Original iVar Table":
+            return "Original rows as deposited by the analysis, including repeated features and failed calls."
         case "Variant Calls":
             return "Every position where this sample differs from the reference genome."
         case "Run Quality Summary":
@@ -286,11 +299,11 @@ enum ViralReconDocumentStateBuilder {
         case "Coverage Depth Table":
             return "Read depth for this sample, showing which regions were sequenced well enough to trust."
         case "Full Run Report":
-            return "The combined quality report for every step of the run. Opens in a browser."
+            return "The combined quality report for every step of the run."
         case "Read Trimming Report":
-            return "How many reads survived quality and adapter trimming. Opens in a browser."
+            return "How many reads survived quality and adapter trimming."
         case "Read Quality Report":
-            return "Per-base quality of the raw reads before trimming. Opens in a browser."
+            return "Per-base quality of the raw reads before trimming."
         case "Sorted Alignment":
             return "The read alignment the consensus and variants were derived from."
         case "Alignment Index":

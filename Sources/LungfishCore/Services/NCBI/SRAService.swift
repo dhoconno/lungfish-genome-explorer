@@ -90,6 +90,7 @@ public actor SRAService {
         return (error as? URLError)?.code == .cancelled
     }
 
+    package let archiveLoader: SRAArchiveLoader
     let ncbiService: NCBIService
     let httpClient: HTTPClient
     private let homeDirectoryProvider: @Sendable () -> URL
@@ -121,6 +122,7 @@ public actor SRAService {
         appIdentity: LungfishAppIdentity = .current,
         toolkitRunner: SRAToolkitRunner? = nil
     ) {
+        self.archiveLoader = SRAArchiveLoader(client: httpClient)
         self.ncbiService = ncbiService
         self.httpClient = httpClient
         self.homeDirectoryProvider = homeDirectoryProvider
@@ -142,6 +144,7 @@ public actor SRAService {
         enaDownloader: DownloadStrategy? = nil,
         toolkitDownloader: DownloadStrategy? = nil
     ) {
+        self.archiveLoader = SRAArchiveLoader(client: URLSessionHTTPClient())
         self.ncbiService = NCBIService()
         self.httpClient = URLSessionHTTPClient()
         self.homeDirectoryProvider = { FileManager.default.homeDirectoryForCurrentUser }
@@ -166,6 +169,7 @@ public actor SRAService {
         httpClient: HTTPClient,
         toolkitDownloader: DownloadStrategy?
     ) {
+        self.archiveLoader = SRAArchiveLoader(client: httpClient)
         self.ncbiService = ncbiService
         self.httpClient = httpClient
         self.homeDirectoryProvider = { FileManager.default.homeDirectoryForCurrentUser }

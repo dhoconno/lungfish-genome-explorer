@@ -30,6 +30,21 @@ final class FetchSRAFetchedRecordReplayTests: XCTestCase {
         try Self.assertEveryRecordNamesItsFilesInTheBundle(bundle, side: "the leaf")
     }
 
+    func testOfflineProviderFailurePublishesPartialSnapshotAndVerifiableRecord() async throws {
+        let run = SRAToolkitRecordedRunner.singleEndRun
+        let (_, bundle, envelope) = try await runLeaf(accession: run)
+        let snapshot = try XCTUnwrap(SRAArchive.history(in: bundle).first)
+        XCTAssertEqual(snapshot.run, run)
+        XCTAssertTrue(snapshot.partial)
+        let descriptor = try XCTUnwrap(envelope.outputs.first { $0.path.hasSuffix(snapshot.id.uuidString + ".json") })
+        let url = URL(fileURLWithPath: descriptor.path)
+        XCTAssertTrue(Self.isInside(descriptor.path, bundle))
+        XCTAssertEqual(descriptor.checksumSHA256, try ProvenanceFileHasher.sha256(of: url))
+        XCTAssertFalse(envelope.argv.isEmpty)
+        XCTAssertEqual(envelope.exitStatus, 0)
+        XCTAssertNotNil(envelope.wallTimeSeconds)
+    }
+
     func testTheRecordStatesTheDigestOfTheSidecarAsItStands() async throws {
         let (_, bundle, envelope) = try await runLeaf(accession: SRAToolkitRecordedRunner.singleEndRun)
         let inBundle = Self.descriptors(of: envelope).filter { Self.isInside($0.path, bundle) }

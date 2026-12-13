@@ -21,6 +21,69 @@ final class DatabaseSearchSheetLayoutTests: XCTestCase {
         CGSize(width: 1200, height: 700),
     ]
 
+    func testSRAQueryAndSearchStayVisibleWithoutScrolling() throws {
+        NSApplication.shared.accessibilitySetValue(
+            true, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
+        )
+        func queryField(in view: NSView) -> NSTextField? {
+            if let field = view as? NSTextField,
+               field.accessibilityIdentifier() == "database-search-query-field" { return field }
+            for child in view.subviews {
+                if let field = queryField(in: child) { return field }
+            }
+            return nil
+        }
+
+        for size in [DatabaseBrowserViewController.defaultSheetContentSize, CGSize(width: 800, height: 450)] {
+            let controller = DatabaseBrowserViewController(source: .ena)
+            let window = NSWindow(contentViewController: controller)
+            window.isReleasedWhenClosed = false
+            window.setContentSize(size)
+            window.orderFront(nil)
+            defer { window.orderOut(nil) }
+            let model = try XCTUnwrap(controller.dialogState?.sraRunsViewModel)
+            let content = try XCTUnwrap(window.contentView)
+            let submit = "database-search-submit-button"
+            AccessibilityTreeProbe.waitUntil {
+                AccessibilityTreeProbe.element(in: window, identifier: submit) != nil
+            }
+            for state in ["empty", "populated", "busy", "advanced", "results"] {
+                switch state {
+                case "populated":
+                    model.searchScope = .bioProject
+                    model.searchText = String(repeating: "synthetic query ", count: 30)
+                case "busy":
+                    model.isDownloading = true
+                case "advanced":
+                    model.isDownloading = false
+                    model.isAdvancedExpanded = true
+                    AccessibilityTreeProbe.waitUntil {
+                        !AccessibilityTreeProbe.elements(in: window, labelled: "Hide").isEmpty
+                    }
+                case "results":
+                    model.results = [SearchResultRecord(id: "SRR1", accession: "SRR1", title: "Test", source: .ena)]
+                default:
+                    break
+                }
+                RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+                window.layoutIfNeeded()
+                let field = try XCTUnwrap(queryField(in: content), state)
+                XCTAssertNotEqual(field.focusRingType, .none, state)
+                XCTAssertGreaterThan(field.bounds.width, 100, state)
+                XCTAssertGreaterThanOrEqual(field.bounds.height, field.intrinsicContentSize.height - 0.5, state)
+                XCTAssertTrue(field.visibleRect.insetBy(dx: -0.5, dy: -0.5).contains(field.bounds), state)
+                let button = try XCTUnwrap(AccessibilityTreeProbe.element(in: window, identifier: submit))
+                let frame = (button as AnyObject).accessibilityFrame?() ?? .zero
+                let query = window.convertToScreen(field.convert(field.bounds, to: nil))
+                XCTAssertFalse(frame.isEmpty, state)
+                XCTAssertTrue(window.convertToScreen(window.contentLayoutRect).contains(frame.union(query)), state)
+                XCTAssertFalse(frame.intersects(query), state)
+                XCTAssertLessThanOrEqual(window.contentLayoutRect.height, size.height + 0.5, state)
+                XCTAssertLessThanOrEqual(window.contentLayoutRect.width, size.width + 0.5, state)
+            }
+        }
+    }
+
     func testSRAFooterStaysVisibleWithAdvancedFiltersOpen() {
         assertFooterStaysVisible(
             source: .ena,

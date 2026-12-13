@@ -168,6 +168,9 @@ public enum ViralReconResultIngest {
     /// which one a copy is, so both are qualified rather than only the second.
     static func qualifiedCoverageName(for report: URL) -> String? {
         let name = report.lastPathComponent
+        if report.deletingLastPathComponent().lastPathComponent == "ivar", report.pathExtension == "tsv" {
+            return "ivar-" + name
+        }
         guard name.lowercased().contains("mosdepth") else { return nil }
         let directory = report.deletingLastPathComponent().lastPathComponent.lowercased()
         guard directory == "amplicon" || directory == "genome" else { return nil }
@@ -196,6 +199,7 @@ public enum ViralReconResultIngest {
             "lineagePaths": copied.lineage,
             "reportPaths": copied.reports,
         ]
+        if let caller = inventory.variantCaller { json["variantCaller"] = caller }
         if let consensus = copied.consensus {
             json["consensusPath"] = consensus
         }

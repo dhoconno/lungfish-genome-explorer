@@ -1343,11 +1343,9 @@ public class SequenceViewerView: NSView {
         super.setNeedsDisplay(invalidRect)
     }
 
-    func configureAccessibility() {
-        setAccessibilityElement(true)
-        setAccessibilityRole(.group)
-        setAccessibilityLabel("Sequence viewer")
-        setAccessibilityIdentifier("sequence-viewer")
+    public override func accessibilityHelp() -> String? {
+        let labels = coverageLanes.map(\.label)
+        return labels.isEmpty ? super.accessibilityHelp() : (["Coverage intervals. Open Saved Coverage Tables for keyboard navigation."] + labels).joined(separator: " ")
     }
 
     isolated deinit {

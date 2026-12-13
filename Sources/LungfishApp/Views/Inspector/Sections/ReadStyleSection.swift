@@ -218,8 +218,8 @@ public final class ReadStyleSectionViewModel {
 
     /// Primer-trim provenance for the currently displayed/selected alignment track.
     public internal(set) var primerTrimProvenance: BAMPrimerTrimProvenance?
-
-    /// Currently selected BAM-filter source track.
+    var createCoverage: ((URL, SavedCoverageReport?) -> Void)?
+    var openCoverage: ((URL, SavedCoverageReport.Entry) -> Void)?
     public var selectedAlignmentFilterSourceTrackID: String? = nil {
         didSet {
             refreshAlignmentFilterOutputTrackNameIfNeeded()
@@ -1799,7 +1799,6 @@ public struct ReadSelectionSection: View {
 }
 
 // MARK: - AlignmentViewSection
-
 /// Alignment-specific visibility controls shown in the View tab.
 public struct AlignmentViewSection: View {
     @Bindable var viewModel: ReadStyleSectionViewModel
@@ -1860,6 +1859,7 @@ public struct AlignmentViewSection: View {
                         viewModel.onSettingsChanged?()
                     }
 
+                CoverageRegionControls(model: viewModel)
                 Text("Coverage scale")
                     .font(LungfishInspectorStyle.controlFont)
                     .foregroundStyle(.secondary)

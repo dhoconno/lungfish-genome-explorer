@@ -183,7 +183,30 @@ final class SequenceViewerContextMenuTests: XCTestCase {
         XCTAssertEqual(revealItem.action, #selector(SequenceViewerView.showAlignmentFileInFinderAction(_:)))
         XCTAssertTrue(revealItem.target === viewer)
         XCTAssertEqual(revealItem.representedObject as? URL, url)
+        let regions = menu.items.first { $0.title == "Create Coverage Region Tracks…" }
+        XCTAssertTrue(regions?.target === viewer)
+        XCTAssertEqual(regions?.representedObject as? String, "reads")
         assertSharedCommands(in: menu, viewer: viewer, genomicPosition: 123)
+    }
+
+    func testTinyCoverageHitStaysVisibleAndNeverExtendsPastTheViewport() throws {
+        let tiny = try XCTUnwrap(CoverageLane.mark(start: 10.25, end: 10.26, y: 45, left: 5, right: 90))
+        XCTAssertGreaterThanOrEqual(tiny.width, 1)
+        XCTAssertTrue(tiny.contains(NSPoint(x: 10.25, y: tiny.midY)))
+        let edge = try XCTUnwrap(CoverageLane.mark(start: 89.9, end: 92, y: 45, left: 5, right: 90))
+        XCTAssertEqual(edge.maxX, 90)
+        XCTAssertEqual(edge.width, 1)
+        XCTAssertNil(CoverageLane.mark(start: 1, end: 5, y: 45, left: 5, right: 90))
+        XCTAssertNil(CoverageLane.mark(start: 90, end: 98, y: 45, left: 5, right: 90))
+    }
+
+    func testCoverageActionIsAbsentForUnindexedSAMAndEmptyTargets() {
+        let viewer = makeViewer()
+        let sam = AlignmentFileMenuEntry(trackId: "reads", title: "Reads", url: URL(fileURLWithPath: "/sample.sam"))
+        for entries in [[], [sam]] {
+            let menu = viewer.testBuildContextMenu(for: .alignment(entries), genomicPosition: 1)
+            XCTAssertFalse(menu.items.contains { $0.title == "Create Coverage Region Tracks…" })
+        }
     }
 
     func testReadTargetPreservesSpecializedActionsAndSharedCommands() {

@@ -5,6 +5,8 @@
 import AppKit
 import PDFKit
 import Quartz
+import SwiftUI
+import LungfishKit
 
 /// Why a file has no preview, in the words a person reads after "Unable to open the preview."
 enum QuickLookPreviewError: LocalizedError {
@@ -56,7 +58,10 @@ final class QuickLookPreviewController: NSViewController {
     /// A read-only text view of a workflow or script file Quick Look cannot preview.
     private(set) var plainTextScrollView: NSScrollView?
 
-    init(url: URL) {
+    private let showsReportActions: Bool
+
+    init(url: URL, showsReportActions: Bool = false) {
+        self.showsReportActions = showsReportActions
         self.url = url
         super.init(nibName: nil, bundle: nil)
     }
@@ -71,11 +76,54 @@ final class QuickLookPreviewController: NSViewController {
         contentArea.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(contentArea)
         NSLayoutConstraint.activate([
-            contentArea.topAnchor.constraint(equalTo: root.topAnchor),
+            contentArea.topAnchor.constraint(equalTo: reportActions(in: root)),
             contentArea.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             contentArea.trailingAnchor.constraint(equalTo: root.trailingAnchor),
         ])
         view = root
+    }
+
+    /// A standalone preview can launch native table tools. The original
+    /// inside a table sheet stays a plain, non-recursive Quick Look view.
+    private func reportActions(in root: NSView) -> NSLayoutYAxisAnchor {
+        let ext = url.pathExtension.lowercased()
+        guard showsReportActions,
+              ["csv", "tsv", "xlsx", "xls"].contains(ext) || url.lastPathComponent == "collection.json" else {
+            return root.topAnchor
+        }
+        let actions = NSView()
+        actions.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(actions)
+        let group = NSHostingView(rootView: ReportCollectionButton(source: url) { file in ReportPreview(url: file) })
+        group.translatesAutoresizingMaskIntoConstraints = false
+        actions.addSubview(group)
+        NSLayoutConstraint.activate([
+            actions.topAnchor.constraint(equalTo: root.topAnchor),
+            actions.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            actions.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            actions.heightAnchor.constraint(equalToConstant: 38),
+            group.centerYAnchor.constraint(equalTo: actions.centerYAnchor),
+            group.trailingAnchor.constraint(equalTo: actions.trailingAnchor, constant: -12),
+        ])
+        if ["csv", "tsv"].contains(ext) {
+            let button = NSButton(title: "Explore Table…", target: self, action: #selector(exploreTable))
+            button.setAccessibilityIdentifier("report-preview-explore-table")
+            button.translatesAutoresizingMaskIntoConstraints = false
+            root.addSubview(button)
+            NSLayoutConstraint.activate([
+                button.centerYAnchor.constraint(equalTo: actions.centerYAnchor),
+                button.leadingAnchor.constraint(equalTo: actions.leadingAnchor, constant: 12),
+            ])
+        }
+        return actions.bottomAnchor
+    }
+
+    @objc private func exploreTable() {
+        let host = NSHostingController(rootView: AnyView(EmptyView()))
+        host.rootView = AnyView(ReportPreview(url: url, close: { [weak self, weak host] in
+            if let host { self?.dismiss(host) }
+        }))
+        presentAsSheet(host)
     }
 
     /// Checks the person's file and reads what the preview needs. A failure throws the file's own words.

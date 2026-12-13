@@ -59,6 +59,9 @@ struct SRADownloadSubcommand: AsyncParsableCommand {
     /// The settings of the import, the ones `import fastq` takes. They apply with --bundle.
     @OptionGroup var importOptions: ImportFastqOptions
 
+    @Option(name: .customLong("refresh-metadata"), help: "Refresh only archive metadata in this existing FASTQ bundle. No reads are downloaded.")
+    var refreshMetadata: String?
+
     @OptionGroup var globalOptions: GlobalOptions
 
     /// Makes the service `run()` downloads with. A test binds one that
@@ -66,6 +69,10 @@ struct SRADownloadSubcommand: AsyncParsableCommand {
     @TaskLocal static var makeService: @Sendable () -> SRAService = { SRAService() }
 
     func run() async throws {
+        if let refreshMetadata {
+            try await runArchiveRefresh(in: URL(fileURLWithPath: refreshMetadata).standardizedFileURL)
+            return
+        }
         let reporter = SRADownloadReporter(
             accession: accession,
             eventsOn: globalOptions.outputFormat == .json,

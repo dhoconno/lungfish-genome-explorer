@@ -30,7 +30,7 @@ extension ViewerViewController {
         // Hide the progress overlay first - it may be covering the view area
         hideProgress()
 
-        let controller = QuickLookPreviewController(url: fileURL)
+        let controller = QuickLookPreviewController(url: fileURL, showsReportActions: true)
         do {
             _ = try showSurface(.view(.quickLook), input: QuickLookPreviewSurface.Input(controller: controller), as: QuickLookPreviewSurface.self)
         } catch {

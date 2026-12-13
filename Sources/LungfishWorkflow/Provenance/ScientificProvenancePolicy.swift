@@ -283,6 +283,8 @@ public enum ScientificProvenancePolicy {
         "project copy-item": dataWriting("cli.project.copy-item", writer: "CrossProjectItemCopier"),
         // The consensus record names its thresholds and the user's all-N answer (2.10 A51, BIO).
         "bam consensus": dataWriting("cli.bam.consensus", writer: "AlignmentConsensusPublicationService"),
+        "bam coverage-regions": dataWriting("cli.bam.coverage-regions", writer: "CLIProvenanceSupport.recordSingleStepRun"),
+        "bundle export-report": dataWriting("cli.bundle.export-report", writer: "CLIProvenanceSupport.recordSingleStepRun"),
     ]
 
     public static let nativeToolPolicies: [String: ProvenancePolicyEntry] = [
