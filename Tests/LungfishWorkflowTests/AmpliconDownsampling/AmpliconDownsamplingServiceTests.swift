@@ -1,0 +1,248 @@
+// AmpliconDownsamplingServiceTests.swift - The writer, the record and the words, with a stand-in binner
+// Copyright (c) 2026 Lungfish Contributors
+// SPDX-License-Identifier: MIT
+
+import XCTest
+import LungfishTestSupport
+@testable import LungfishIO
+@testable import LungfishWorkflow
+
+/// The stand-in binner: each unit joins the amplicon its truth.tsv names, so these tests need no vsearch.
+struct AmpliconTruthBinner: AmpliconBinningStage {
+    let truthByIDHash: [UInt64: String]
+
+    init(truth: [String: String]) {
+        var map: [UInt64: String] = [:]
+        for (id, amplicon) in truth where amplicon.hasPrefix("A41_") {
+            map[AmpliconUnitKey.idHash(of: id)] = amplicon
+        }
+        truthByIDHash = map
+    }
+
+    var name: String { "truth" }
+    var isEnabled: Bool { true }
+
+    func run(_ state: inout AmpliconBinningState, context: AmpliconStageContext) async throws {
+        var groups: [String: Int32] = [:]
+        for unit in 0..<state.table.count {
+            guard let amplicon = truthByIDHash[state.table.idHashes[unit]] else { continue }
+            if let group = groups[amplicon] {
+                state.groupOfUnit[unit] = group
+            } else {
+                let group = state.addGroup(named: amplicon)
+                groups[amplicon] = group
+                state.groupOfUnit[unit] = group
+            }
+        }
+    }
+}
+
+/// A stage that fails, as a tool that exits 1 does.
+struct AmpliconFailingStage: AmpliconBinningStage {
+    var name: String { "failing" }
+    var isEnabled: Bool { true }
+    func run(_ state: inout AmpliconBinningState, context: AmpliconStageContext) async throws {
+        throw AmpliconDownsampleError.failed("vsearch exited with status 1")
+    }
+}
+
+final class AmpliconDownsamplingServiceTests: XCTestCase {
+    private var folder: URL!
+
+    override func setUpWithError() throws {
+        folder = try TestTempDirectory.make(prefix: "amplicon-service")
+    }
+
+    override func tearDownWithError() throws {
+        TestTempDirectory.cleanup(folder)
+    }
+
+    /// A parent bundle holding copies of `files`, as an imported FASTQ bundle does.
+    private func parentBundle(_ files: [URL], name: String = "parent.lungfishfastq") throws -> (URL, [URL]) {
+        let bundle = folder.appendingPathComponent(name, isDirectory: true)
+        try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
+        let copies = files.map { bundle.appendingPathComponent($0.lastPathComponent) }
+        for (file, copy) in zip(files, copies) { try FileManager.default.copyItem(at: file, to: copy) }
+        return (bundle, copies)
+    }
+
+    private func run(
+        _ reads: AmpliconDownsampleInput.Reads, parent: URL?, cap: Int, binner: any AmpliconBinningStage,
+        output: String = "child.lungfishfastq", events: (@Sendable (AmpliconDownsampleEvent) -> Void)? = nil
+    ) async throws -> AmpliconDownsampleResult {
+        var options = AmpliconDownsampleOptions()
+        options.cap = cap
+        options.threads = 1
+        let request = AmpliconDownsampleRequest(
+            input: AmpliconDownsampleInput(reads: reads, parentBundle: parent),
+            output: folder.appendingPathComponent(output, isDirectory: true),
+            options: options,
+            argv: ["lungfish-cli", "fastq", "amplicon-downsample", "--cap", String(cap)]
+        )
+        return try await AmpliconDownsamplingService(toolRunner: AmpliconNoToolRunner()).run(
+            request, binning: .stages(name: "test", [binner]), events: events ?? { _ in }
+        )
+    }
+
+    private func headers(_ url: URL) throws -> [String] {
+        let text = try String(contentsOf: url, encoding: .utf8)
+        return text.split(separator: "\n", omittingEmptySubsequences: false).enumerated()
+            .filter { $0.offset % 4 == 0 && !$0.element.isEmpty }.map { String($0.element.dropFirst()) }
+    }
+
+    func testPairedChildKeepsTheCapPerAmpliconInTheParentsOrderWithMembersAndRecord() async throws {
+        let set = "set1a_ill2x150"
+        let (parent, copies) = try parentBundle([AmpliconFixtures.url("\(set)/R1.fastq"), AmpliconFixtures.url("\(set)/R2.fastq")])
+        let result = try await run(.paired(r1: copies[0], r2: copies[1]), parent: parent, cap: 50,
+                                   binner: AmpliconTruthBinner(truth: try AmpliconFixtures.truth(set)))
+        XCTAssertEqual(result.inputUnits, 251)
+        XCTAssertEqual(result.keptUnits, 171)
+        XCTAssertEqual(result.amplicons, 5)
+        XCTAssertEqual(result.completionMessage,
+                       "Kept 171 of 251 read pairs in 5 amplicons. 2 amplicons had fewer than 50 and kept every read pair.")
+
+        let child = result.output
+        let r1 = child.appendingPathComponent("R1.fastq")
+        let r2 = child.appendingPathComponent("R2.fastq")
+        let keptR1 = try headers(r1)
+        let keptR2 = try headers(r2)
+        XCTAssertEqual(keptR1.count, 171)
+        XCTAssertEqual(keptR1.count, keptR2.count)
+        for (first, second) in zip(keptR1, keptR2) {
+            XCTAssertNotNil(AmpliconUnitID.pairUnitID(first, second), "every kept R1 has its R2: \(first)")
+        }
+        let parentOrder = try headers(copies[0])
+        let positions = keptR1.compactMap { parentOrder.firstIndex(of: $0) }
+        XCTAssertEqual(positions, positions.sorted(), "the child keeps the parent's order")
+
+        let table = try String(contentsOf: child.appendingPathComponent("amplicons.tsv"), encoding: .utf8)
+        let rows = table.split(separator: "\n").map { $0.split(separator: "\t", omittingEmptySubsequences: false) }
+        XCTAssertEqual(rows.first?.map(String.init), [
+            "group", "unit", "name", "units_in", "dropped_by_quality", "dropped_by_length", "topped_up", "kept", "result",
+        ])
+        let first = try XCTUnwrap(rows.first { $0.count > 2 && $0[2] == "A41_001" })
+        XCTAssertEqual(first[1], "pair")
+        XCTAssertEqual(first[3], "120")
+        XCTAssertEqual(first[7], "50")
+        XCTAssertEqual(first[8], "Capped")
+        XCTAssertEqual(rows.first { $0.count > 2 && $0[2] == "A41_004" }?[8], "All kept")
+
+        let keptIDs = try String(contentsOf: child.appendingPathComponent("kept-ids.txt"), encoding: .utf8)
+            .split(separator: "\n").map(String.init)
+        XCTAssertEqual(keptIDs.count, 171)
+        XCTAssertEqual(keptIDs, keptIDs.sorted { Array($0.utf8).lexicographicallyPrecedes(Array($1.utf8)) })
+
+        let manifest = try XCTUnwrap(FASTQBundle.loadDerivedManifest(in: child))
+        XCTAssertEqual(manifest.operation.kind, .ampliconDownsample)
+        XCTAssertEqual(manifest.payload, .fullPaired(r1Filename: "R1.fastq", r2Filename: "R2.fastq"))
+        XCTAssertEqual(manifest.parentBundleRelativePath, "../parent.lungfishfastq")
+        XCTAssertEqual(manifest.operation.randomSeed, 1)
+        XCTAssertEqual(manifest.operation.ampliconDownsample?.cap, 50)
+        XCTAssertEqual(manifest.operation.ampliconDownsample?.unit, .pair)
+        XCTAssertEqual(manifest.operation.displaySummary, "Up to 50 read pairs per amplicon")
+        XCTAssertEqual(manifest.operation.shortLabel, "amplicon-cap-n50")
+        XCTAssertEqual(manifest.cachedStatistics.readCount, 342)
+
+        let record = try String(contentsOf: try XCTUnwrap(result.recordURL), encoding: .utf8)
+        XCTAssertTrue(record.contains("amplicon-unit-key-v1"))
+        XCTAssertTrue(record.contains("unassignedShare"))
+        XCTAssertTrue(record.contains("discoverySampleUnits"))
+        XCTAssertFalse(record.lowercased().contains("rss"), "peak RSS goes only in the stage-end events")
+        XCTAssertTrue(record.contains(try sha256(child.appendingPathComponent("kept-ids.txt"))))
+    }
+
+    func testGzipParentGivesAGzipChild() async throws {
+        let base = "set8_degenerate/gzip_and_plain"
+        let (parent, copies) = try parentBundle([AmpliconFixtures.url("\(base)/R1.fastq.gz"), AmpliconFixtures.url("\(base)/R2.fastq.gz")])
+        let result = try await run(.paired(r1: copies[0], r2: copies[1]), parent: parent, cap: 50,
+                                   binner: AmpliconTruthBinner(truth: try AmpliconFixtures.truth(base)))
+        let r1 = result.output.appendingPathComponent("R1.fastq.gz")
+        let magic = try FileHandle(forReadingFrom: r1).read(upToCount: 2)
+        XCTAssertEqual(magic.map(Array.init), [0x1F, 0x8B])
+        XCTAssertGreaterThan(result.keptUnits, 0)
+    }
+
+    func testShuffledOntInputKeepsTheSameIDs() async throws {
+        let reads = AmpliconFixtures.url("set3_ont/reads.fastq")
+        let truth = try AmpliconFixtures.truth("set3_ont")
+        let text = try String(contentsOf: reads, encoding: .utf8)
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false).dropLast()
+        let records = stride(from: 0, to: lines.count, by: 4).map { lines[$0..<($0 + 4)].joined(separator: "\n") }
+        let shuffled = folder.appendingPathComponent("shuffled.fastq")
+        try Data((records.reversed().joined(separator: "\n") + "\n").utf8).write(to: shuffled)
+
+        let first = try await run(.single(reads), parent: nil, cap: 50, binner: AmpliconTruthBinner(truth: truth), output: "a.lungfishfastq")
+        let second = try await run(.single(shuffled), parent: nil, cap: 50, binner: AmpliconTruthBinner(truth: truth), output: "b.lungfishfastq")
+        XCTAssertEqual(
+            try Data(contentsOf: first.output.appendingPathComponent("kept-ids.txt")),
+            try Data(contentsOf: second.output.appendingPathComponent("kept-ids.txt"))
+        )
+        XCTAssertEqual(first.completionMessage.hasPrefix("Kept "), true)
+        XCTAssertFalse(first.completionMessage.contains("pair"))
+    }
+
+    func testAFailedStageLeavesTheFailureRecordAndNoManifest() async throws {
+        let set = "set1a_ill2x150"
+        let (parent, copies) = try parentBundle([AmpliconFixtures.url("\(set)/R1.fastq"), AmpliconFixtures.url("\(set)/R2.fastq")])
+        let child = folder.appendingPathComponent("child.lungfishfastq")
+        do {
+            _ = try await run(.paired(r1: copies[0], r2: copies[1]), parent: parent, cap: 50, binner: AmpliconFailingStage())
+            XCTFail("a failed stage must fail the run")
+        } catch let error as AmpliconDownsampleError {
+            XCTAssertEqual(error.exitCode, 1)
+        }
+        let left = try FileManager.default.contentsOfDirectory(atPath: child.path)
+        XCTAssertEqual(left.count, 1, "only the failure record stays: \(left)")
+        XCTAssertNil(FASTQBundle.loadDerivedManifest(in: child))
+        let scratch = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.hasPrefix(".amplicon-downsample-") }
+        XCTAssertEqual(scratch, [])
+    }
+
+    func testStageEndEventsCarryUnitsAndPeakMemory() async throws {
+        let collected = EventBox()
+        let set = "set1a_ill2x150"
+        _ = try await run(.paired(r1: AmpliconFixtures.url("\(set)/R1.fastq"), r2: AmpliconFixtures.url("\(set)/R2.fastq")),
+                          parent: nil, cap: 50, binner: AmpliconTruthBinner(truth: try AmpliconFixtures.truth(set)),
+                          events: { collected.append($0) })
+        let ends = collected.events.compactMap { event -> AmpliconStageEnd? in
+            if case .stageEnded(let end) = event { return end }
+            return nil
+        }
+        XCTAssertTrue(ends.contains { $0.name == "read units" && $0.unitsOut == 251 })
+        XCTAssertTrue(ends.contains { $0.name == "select" && $0.unitsOut == 171 })
+        XCTAssertTrue(ends.allSatisfy { $0.peakRSSBytes > 0 })
+    }
+
+    func testNoGroupFormedIsTheOneWarning() async throws {
+        struct NoGroups: AmpliconBinningStage {
+            var name: String { "none" }
+            var isEnabled: Bool { true }
+            func run(_ state: inout AmpliconBinningState, context: AmpliconStageContext) async throws {}
+        }
+        let result = try await run(.single(AmpliconFixtures.url("set3_ont/reads.fastq")), parent: nil, cap: 50, binner: NoGroups())
+        XCTAssertEqual(result.warning, "No amplicon groups formed. Check that these reads are amplicons, or choose a primer scheme.")
+    }
+
+    func testCompletionWordsUseTheSingularAndDropAnEmptySecondSentence() {
+        XCTAssertEqual(AmpliconDownsampleMessages.completion(kept: 1, total: 1, amplicons: 1, underCap: 0, cap: 1000, unit: .read),
+                       "Kept 1 of 1 read in 1 amplicon.")
+        XCTAssertEqual(AmpliconDownsampleMessages.completion(kept: 2000, total: 9000, amplicons: 3, underCap: 1, cap: 1000, unit: .pair),
+                       "Kept 2,000 of 9,000 read pairs in 3 amplicons. 1 amplicon had fewer than 1,000 and kept every read pair.")
+    }
+
+    func testTheCentroidMergeStageShipsOffAndPassesThrough() {
+        XCTAssertNil(AmpliconDownsamplingDefaults.centroidMergeIdentity)
+        XCTAssertFalse(AmpliconCentroidMergeStage(identity: AmpliconDownsamplingDefaults.centroidMergeIdentity).isEnabled)
+    }
+
+    private func sha256(_ url: URL) throws -> String {
+        try ProvenanceFileHasher.sha256(of: url)
+    }
+}
+
+final class EventBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: [AmpliconDownsampleEvent] = []
+    func append(_ event: AmpliconDownsampleEvent) { lock.lock(); stored.append(event); lock.unlock() }
+    var events: [AmpliconDownsampleEvent] { lock.lock(); defer { lock.unlock() }; return stored }
+}

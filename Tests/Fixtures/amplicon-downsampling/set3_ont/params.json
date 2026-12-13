@@ -1,0 +1,42 @@
+{
+ "amplicon_length": {
+  "max": 418,
+  "min": 399
+ },
+ "amplicons": 8,
+ "big_deletion": null,
+ "depths": {
+  "A41_001": 150,
+  "A41_002": 70,
+  "A41_003": 51,
+  "A41_004": 50,
+  "A41_005": 20,
+  "A41_006": 5,
+  "A41_007": 1,
+  "A41_008": 0
+ },
+ "fragment_frac": 0.05,
+ "generator": {
+  "make_sets_sha256": "2bc987bcfaa437929940e8f2e8ef84c0252a70ce132d56d073247715ce5ee887",
+  "python": "3.14.8",
+  "simlib_sha256": "c95982ce1006ebba183ee95ce02bcaa11ee78d8783399a82b225d57b8676e2fd"
+ },
+ "id": "f3",
+ "junk": {
+  "chimera": 8
+ },
+ "platform": "ont",
+ "read_len": null,
+ "scheme": "A41",
+ "scheme_source": "/Volumes/lge_scratch/lge/amplicon-downsampling/sim/downloads/artic-sars-cov-2_400_v4.1.0/primer.bed",
+ "seed": 9103,
+ "set_dir": "/Users/dho/lungfish-phase-records/amplicon-downsampling/sandbox/sim/fixtures/set3_ont",
+ "slug": "set3_ont",
+ "suggested_cap": 50,
+ "tests": "tiny fixture for Swift tests; score with cap 50",
+ "trimmed_frac": 0.0,
+ "units": 355,
+ "variant_sites_per_amplicon": {},
+ "variants": [],
+ "written": "2026-12-12T21:08:10-06:00"
+}

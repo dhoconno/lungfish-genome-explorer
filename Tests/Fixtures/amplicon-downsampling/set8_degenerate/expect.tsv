@@ -1,0 +1,11 @@
+subset	content	suggested behaviour (open question for the design)
+empty	zero-byte FASTQ, empty gzip, empty pair	no crash; zero reads in, zero bins, clear message
+one_read_ont, one_pair	a single ONT read; a single 2x150 pair	one bin of one unit, kept
+all_one_amplicon	every pair from A41_010, over the cap	one bin, kept = cap
+all_under_cap	every amplicon under the cap (1-999; tiny 1-45 for cap 50)	output = input, every read kept
+gzip_and_plain	same reads as R1/R2.fastq and R1/R2.fastq.gz	identical bins and kept IDs for both
+interleaved	gzip_and_plain pairs interleaved in one file	same result as gzip_and_plain, or a clear refusal
+mismatched_tail, mismatched_middle	R2 lacks its last 7 records; R2 lacks one record in the middle	refuse with a pair-count or ID mismatch message; never pair mates out of step
+duplicate_ids, duplicate_ids_ont	5 pair IDs and 3 ONT IDs used twice for different reads	refuse or report; a read-ID subset cannot tell the copies apart
+names_illumina18, names_sra_fasterq, names_sra_readids, names_slash	Illumina 1.8 names with comments; fasterq-dump names (same ID both mates); fastq-dump --readids (.1/.2 suffix); /1 and /2 suffixes	mates pair up in every style; kept IDs match the input names
+crlf (extra)	Windows line endings	read correctly or refused with a clear message

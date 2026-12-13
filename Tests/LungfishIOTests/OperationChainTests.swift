@@ -67,6 +67,17 @@ final class OperationChainTests: XCTestCase {
         XCTAssertEqual(output.pairing, .interleaved)
     }
 
+    func testAmpliconDownsampleKeepsTheInputPairingAndNeedsQualities() {
+        for pairing in [OperationOutput.PairingState.interleaved, .splitPaired, .single] {
+            XCTAssertEqual(OperationContract.output(for: .ampliconDownsample, inputPairing: pairing).pairing, pairing)
+        }
+        let input = OperationContract.input(for: .ampliconDownsample)
+        XCTAssertEqual(input.acceptedFormats, [.fastq])
+        XCTAssertEqual(input.requiredPairing, [.interleaved, .splitPaired, .single])
+        XCTAssertTrue(FASTQDerivativeOperationKind.ampliconDownsample.isFullOperation)
+        XCTAssertFalse(FASTQDerivativeOperationKind.ampliconDownsample.isSubsetOperation)
+    }
+
     func testOutputCoversAllOperationKinds() {
         for kind in FASTQDerivativeOperationKind.allCases {
             let output = OperationContract.output(for: kind, inputPairing: .single)
