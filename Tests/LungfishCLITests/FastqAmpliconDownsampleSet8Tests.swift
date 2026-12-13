@@ -163,4 +163,28 @@ final class FastqAmpliconDownsampleSet8Tests: XCTestCase {
         ) as? FastqAmpliconDownsampleSubcommand)
         XCTAssertEqual(try defaulted.options().threads, AmpliconDownsamplingDefaults.threads)
     }
+
+    /// R-PLAT-1 Q3: `--platform-origin` says where a given `--platform` came from. All six names reach the options, it
+    /// needs `--platform illumina` or `ont`, and a name it does not know is a usage error (exit 64).
+    func testPlatformOriginNeedsAGivenPlatformAndNamesAKnownOrigin() throws {
+        func options(_ extra: [String]) throws -> AmpliconDownsampleOptions {
+            let leaf = try XCTUnwrap(try LungfishCLI.parseAsRoot(
+                ["fastq", "amplicon-downsample", "reads.fastq", "--output", "c.lungfishfastq"] + extra
+            ) as? FastqAmpliconDownsampleSubcommand)
+            return try leaf.options()
+        }
+        XCTAssertEqual(try options([]).platformOrigin, .cli)
+        for origin in AmpliconPlatformOrigin.allCases {
+            let given = try options(["--platform", "ont", "--platform-origin", origin.rawValue])
+            XCTAssertEqual(given.platform, .ont, origin.rawValue)
+            XCTAssertEqual(given.platformOrigin, origin, origin.rawValue)
+        }
+        for extra in [["--platform-origin", "tool-picker"],
+                      ["--platform", "auto", "--platform-origin", "sra-metadata"],
+                      ["--platform", "ont", "--platform-origin", "elsewhere"]] {
+            XCTAssertThrowsError(try options(extra), "\(extra)") { error in
+                XCTAssertEqual((error as? AmpliconDownsampleError)?.exitCode, 64, "\(extra)")
+            }
+        }
+    }
 }
