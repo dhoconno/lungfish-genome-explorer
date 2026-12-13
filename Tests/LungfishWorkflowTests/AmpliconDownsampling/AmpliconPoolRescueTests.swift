@@ -25,6 +25,8 @@ final class AmpliconPoolRescueTests: XCTestCase {
         }
         XCTAssertTrue(argv.contains("--sizein"))
         XCTAssertEqual(D.poolRescuePieceMaxGroupRatio, 10, "R-BIO-7 item 1 (c)")
+        XCTAssertEqual(D.poolRescueSpanPartnerMinUnitRatio, 1.0, "option A of the F7 report (F8)")
+        XCTAssertEqual(rescue.spanPartnerMinUnitRatio, D.poolRescueSpanPartnerMinUnitRatio)
         XCTAssertEqual(rescue.recordLine, "identity=0.9 iddef=0 endTolerance=40 minSize=2 maxRounds=3 clusterPasses=3 "
                        + "partnerPieceShare=0.9 pieceMaxGroupRatio=10 spanPartnerMinUnitRatio=1.0")
     }
@@ -286,6 +288,71 @@ final class AmpliconPoolRescueTests: XCTestCase {
         XCTAssertEqual(outcome.rounds.last?.spans, 0)
         XCTAssertEqual(outcome.keptFromPieces, 0, "neither C117 nor R1C46 is a piece of PC22")
         XCTAssertTrue(outcome.settled)
+        XCTAssertEqual(outcome.keptPastSmallPartners, [AmpliconPoolRescue.PieceKeep(candidate: "PC22", pieces: ["R1C46"])])
+        XCTAssertEqual(AmpliconPoolRescue.keptPastSmallPartnersNote(outcome.keptPastSmallPartners,
+                                                                    candidateUnits: f.candidateUnits, groupUnits: f.groupUnits),
+                       "PC22 (281 units) past R1C46 (25 units)")
+        XCTAssertEqual(AmpliconPoolRescue.keptPastSmallPartnersNote([], candidateUnits: [:], groupUnits: [:]), "none")
+
+        var off = rescue
+        off.spanPartnerMinUnitRatio = 0
+        let f7 = AmpliconPoolRescue.settle(real: f.real, realGroup: f.groups, candidates: ["PC22"], info: f.info,
+                                           product: product, rescue: off, candidateUnits: f.candidateUnits,
+                                           groupUnits: f.groupUnits)
+        XCTAssertEqual(f7.accepted, [], "with the bound off, PC22 stays pooled as F7 kept it")
+        XCTAssertEqual(f7.pooledWhy["PC22"],
+                       "span of C117 (centroid C117, 207 bases, spacer 0, stretch 130, covered 0.609, 406 units) and "
+                       + "R1C46 (centroid R1C46, 448 bases, spacer 0, stretch 250, covered 0.558, 25 units)",
+                       "the words of the F7 run's poolRescuePooled note")
+        XCTAssertEqual(f7.keptPastSmallPartners, [])
+    }
+
+    /// A group exactly at the bound is a partner, one unit under it is not.
+    func testASpanPartnerHoldingExactlyTheBoundIsAPartner() {
+        let f = pc22
+        var units = f.groupUnits
+        units["R1C46"] = 281
+        let at = AmpliconPoolRescue.settle(real: f.real, realGroup: f.groups, candidates: ["PC22"], info: f.info,
+                                           product: product, rescue: rescue, candidateUnits: f.candidateUnits,
+                                           groupUnits: units)
+        XCTAssertEqual(at.accepted, [], "R1C46 at 281 units holds 1.0 times PC22's units")
+        units["R1C46"] = 280
+        let under = AmpliconPoolRescue.settle(real: f.real, realGroup: f.groups, candidates: ["PC22"], info: f.info,
+                                              product: product, rescue: rescue, candidateUnits: f.candidateUnits,
+                                              groupUnits: units)
+        XCTAssertEqual(under.accepted, ["PC22"])
+        XCTAssertEqual(AmpliconPoolRescue.spanPartnerMinUnits(rescue, 281), 281)
+        var half = rescue
+        half.spanPartnerMinUnitRatio = 0.5
+        XCTAssertEqual(AmpliconPoolRescue.spanPartnerMinUnits(half, 281), 140.5)
+        XCTAssertEqual(AmpliconPoolRescue.spanPartnerMinUnits(half, -3), 0, "a missing candidate counts 0")
+    }
+
+    /// Partials smaller than the candidate are no span partners, so the candidate is kept with neither a piece nor a small
+    /// partner listed: two pieces never made it a span.
+    func testPiecesSmallerThanTheCandidateAreNeitherPiecesNorSmallPartnersInTheNotes() {
+        let f = fixture
+        let outcome = AmpliconPoolRescue.settle(real: f.real, realGroup: f.groups, candidates: ["A"], info: f.info,
+                                                product: product, rescue: rescue, candidateUnits: ["A": 500],
+                                                groupUnits: ["B": 5_000, "Y": 3_000, "P": 300, "E": 200, "R": 125])
+        XCTAssertEqual(outcome.accepted, ["A"])
+        XCTAssertEqual(outcome.keptFromPieces, 0, "P and E hold fewer units than A, so they are no span partners")
+        XCTAssertEqual(outcome.keptPastSmallPartners, [], "P and E are both pieces of A, so they would never pool it")
+    }
+
+    /// The cost of the bound, for BIO: a span between a common product B and a rare real product R that holds fewer units
+    /// than the span forms its own group (over-retention, S3), and the note names it.
+    func testASpanOntoARealGroupSmallerThanItFormsItsGroupAndTheNoteNamesIt() {
+        typealias Key = AmpliconProductEndRules.PairKey
+        let info: [Key: AmpliconPairRelation] = [
+            Key(query: "S", target: "B"): relation(448, target: 400, start: 198, targetStart: 198),
+            Key(query: "S", target: "R"): relation(448, target: 400, end: 250, targetEnd: 250),
+        ]
+        let outcome = AmpliconPoolRescue.settle(real: ["B", "R"], realGroup: ["B": "B", "R": "R"], candidates: ["S"],
+                                                info: info, product: product, rescue: rescue, candidateUnits: ["S": 100],
+                                                groupUnits: ["B": 5_000, "R": 30])
+        XCTAssertEqual(outcome.accepted, ["S"])
+        XCTAssertEqual(outcome.keptPastSmallPartners, [AmpliconPoolRescue.PieceKeep(candidate: "S", pieces: ["R"])])
     }
 
     /// A merged switch of 40 units whose start sits on B (5,000 units) and whose end sits on Y (3,000 units). Both groups
@@ -302,5 +369,14 @@ final class AmpliconPoolRescueTests: XCTestCase {
         XCTAssertEqual(outcome.accepted, [], "B and Y each hold more units than S, so S is a span of the two")
         XCTAssertEqual(outcome.rounds.last?.spans, 1)
         XCTAssertEqual(outcome.pooledWhy["S"].map { $0.hasPrefix("span of B (centroid B") }, true)
+        XCTAssertEqual(outcome.keptPastSmallPartners, [])
+
+        var strict = rescue
+        strict.spanPartnerMinUnitRatio = 100
+        let large = AmpliconPoolRescue.settle(real: ["B", "Y"], realGroup: ["B": "B", "Y": "Y"], candidates: ["S"],
+                                              info: info, product: product, rescue: strict, candidateUnits: ["S": 40],
+                                              groupUnits: ["B": 5_000, "Y": 3_000])
+        XCTAssertEqual(large.accepted, ["S"], "at 100 times, Y's 3,000 units are under S's 4,000, so Y is no partner")
+        XCTAssertEqual(large.keptPastSmallPartners, [AmpliconPoolRescue.PieceKeep(candidate: "S", pieces: ["Y"])])
     }
 }

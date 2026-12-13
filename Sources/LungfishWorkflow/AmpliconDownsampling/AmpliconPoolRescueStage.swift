@@ -22,10 +22,14 @@ public struct AmpliconPoolRescueSettings: Sendable, Equatable {
     /// A real centroid is a piece only when its group holds at most this many times the candidate's units
     /// (`poolRescuePieceMaxGroupRatio`, R-BIO-7 item 1 (c)).
     public var pieceMaxGroupRatio: Int
+    /// A real group is a span partner of a candidate only when it holds at least this many times the candidate's units;
+    /// 0 is off (`poolRescueSpanPartnerMinUnitRatio`, option A of the F7 report).
+    public var spanPartnerMinUnitRatio: Double
 
     public init(identity: Double, endTolerance: Int, minSize: Int, maxRounds: Int, clusterPasses: Int,
                 partnerPieceShare: Double,
-                pieceMaxGroupRatio: Int = AmpliconDownsamplingDefaults.poolRescuePieceMaxGroupRatio) {
+                pieceMaxGroupRatio: Int = AmpliconDownsamplingDefaults.poolRescuePieceMaxGroupRatio,
+                spanPartnerMinUnitRatio: Double = AmpliconDownsamplingDefaults.poolRescueSpanPartnerMinUnitRatio) {
         self.identity = identity
         self.endTolerance = endTolerance
         self.minSize = minSize
@@ -33,6 +37,7 @@ public struct AmpliconPoolRescueSettings: Sendable, Equatable {
         self.clusterPasses = clusterPasses
         self.partnerPieceShare = partnerPieceShare
         self.pieceMaxGroupRatio = pieceMaxGroupRatio
+        self.spanPartnerMinUnitRatio = spanPartnerMinUnitRatio
     }
 
     /// The defaults with the run's identity and minimum centroid size.
@@ -41,14 +46,15 @@ public struct AmpliconPoolRescueSettings: Sendable, Equatable {
         return AmpliconPoolRescueSettings(identity: identity, endTolerance: D.poolRescueEndTolerance, minSize: minSize,
                                           maxRounds: D.poolRescueMaxRounds, clusterPasses: D.poolRescueClusterPasses,
                                           partnerPieceShare: D.poolRescueSpanPartnerPieceShare,
-                                          pieceMaxGroupRatio: D.poolRescuePieceMaxGroupRatio)
+                                          pieceMaxGroupRatio: D.poolRescuePieceMaxGroupRatio,
+                                          spanPartnerMinUnitRatio: D.poolRescueSpanPartnerMinUnitRatio)
     }
 
     /// The settings as one line for the record.
     var recordLine: String {
         "identity=\(identity) iddef=\(AmpliconDownsamplingDefaults.identityDefinition) endTolerance=\(endTolerance) "
             + "minSize=\(minSize) maxRounds=\(maxRounds) clusterPasses=\(clusterPasses) partnerPieceShare=\(partnerPieceShare) "
-            + "pieceMaxGroupRatio=\(pieceMaxGroupRatio)"
+            + "pieceMaxGroupRatio=\(pieceMaxGroupRatio) spanPartnerMinUnitRatio=\(spanPartnerMinUnitRatio)"
     }
 
     func clusterArguments(_ input: URL, uc: URL, threads: Int) -> [String] {
@@ -209,9 +215,13 @@ enum AmpliconPoolRescue {
         /// Why each candidate that stays pooled does: `chimera of X and Y`, `span of X and Y` (groups, or candidate
         /// labels) or `still changing`, from the last round.
         var pooledWhy: [String: String] = [:]
+        /// Accepted candidates that the last round would have pooled as spans if real groups holding fewer units than
+        /// the span partner bound were partners, each with those smaller groups.
+        var keptPastSmallPartners: [PieceKeep] = []
     }
 
-    /// An accepted candidate whose every span is two pieces, and the real groups that hold those pieces.
+    /// An accepted candidate and the real groups it was kept through: its pieces, or the groups too small to be span
+    /// partners.
     struct PieceKeep: Equatable {
         let candidate: String
         let pieces: [String]
@@ -230,12 +240,24 @@ enum AmpliconPoolRescue {
         }.joined(separator: "; ")
     }
 
+    /// The `poolRescueKeptPastSmallPartners` note: every candidate the last round kept only because the real groups
+    /// that would make it a span hold fewer units than the span partner bound, with its units and each such group with
+    /// its units, or `none`.
+    static func keptPastSmallPartnersNote(_ kept: [PieceKeep], candidateUnits: [String: Int],
+                                          groupUnits: [String: Int]) -> String {
+        kept.isEmpty ? "none" : kept.map { keep in
+            "\(keep.candidate) (\(candidateUnits[keep.candidate] ?? 0) units) past "
+                + keep.pieces.map { "\($0) (\(groupUnits[$0] ?? 0) units)" }.joined(separator: ", ")
+        }.joined(separator: "; ")
+    }
+
     /// R-BIO-6 (b) d: the span and chimera rules on the real centroids plus the candidates, repeated until nothing
     /// changes, at most `maxRounds` times. A candidate that is a chimera, or whose ends sit on two real groups that stay
     /// real, stays pooled. A real group pools when each of its centroids is a chimera one of whose two partners is a real
     /// centroid that stays real (R-BIO-7 item 3): two candidates alone never pool a real group. What still changes after
     /// the last round stays as it was: a candidate pooled, a real group real. `candidateUnits` and `groupUnits` give the
-    /// units of each candidate and real group for the piece bound (R-BIO-7 item 1 (c)); a missing name counts 0.
+    /// units of each candidate and real group for the piece bound (R-BIO-7 item 1 (c)) and the span partner bound
+    /// (option A of the F7 report); a missing name counts 0.
     static func settle(real: [String], realGroup: [String: String], candidates: [String], info: Relations,
                        product: AmpliconProductEndSettings, rescue: AmpliconPoolRescueSettings,
                        candidateUnits: [String: Int] = [:], groupUnits: [String: Int] = [:]) -> Outcome {
@@ -254,23 +276,25 @@ enum AmpliconPoolRescue {
             let nextPooled = Set(members.filter { $0.value.allSatisfy(anchored.contains) }.keys)
             let live = real.filter { !chimeric.contains($0) && !nextPooled.contains(realGroup[$0] ?? "") }
             var nextAccepted = Set<String>(), spans = 0
-            var kept: [PieceKeep] = []
+            var kept: [PieceKeep] = [], past: [PieceKeep] = []
             var why: [String: String] = [:]
             for candidate in candidates {
                 if let pair = found[candidate] {
                     why[candidate] = "chimera of \(realGroup[pair.start] ?? pair.start) and \(realGroup[pair.end] ?? pair.end)"
                     continue
                 }
+                let units = candidateUnits[candidate] ?? 0
                 let verdict = spanVerdict(candidate, live: live, realGroup: realGroup, info: info, product: product,
                                           pieceShare: rescue.partnerPieceShare,
-                                          pieceMaxGroupUnits: pieceMaxGroupUnits(rescue, candidateUnits[candidate] ?? 0),
-                                          groupUnits: groupUnits)
+                                          pieceMaxGroupUnits: pieceMaxGroupUnits(rescue, units), groupUnits: groupUnits,
+                                          partnerMinUnits: spanPartnerMinUnits(rescue, units))
                 if verdict.span {
                     spans += 1
                     why[candidate] = "span of \(verdict.pair.start) and \(verdict.pair.end)"
                 } else {
                     nextAccepted.insert(candidate)
                     if verdict.spanThroughPieces { kept.append(PieceKeep(candidate: candidate, pieces: verdict.pieces)) }
+                    if !verdict.small.isEmpty { past.append(PieceKeep(candidate: candidate, pieces: verdict.small)) }
                 }
             }
             keptByRound.append(kept)
@@ -278,14 +302,17 @@ enum AmpliconPoolRescue {
                                 chimeras: chimeric.intersection(candidates).count, realGroupsPooled: nextPooled.count))
             if nextAccepted == accepted && nextPooled == pooled {
                 return Outcome(accepted: accepted, pooledGroups: pooled, rounds: rounds, settled: true, changing: 0,
-                               keptFromPieces: kept.count, keptThroughPieces: keptByRound, pooledWhy: why)
+                               keptFromPieces: kept.count, keptThroughPieces: keptByRound, pooledWhy: why,
+                               keptPastSmallPartners: past)
             }
             if rounds.count == max(1, rescue.maxRounds) {
                 let changing = nextAccepted.symmetricDifference(accepted).count + nextPooled.symmetricDifference(pooled).count
                 for candidate in nextAccepted.subtracting(accepted) { why[candidate] = "still changing" }
-                return Outcome(accepted: nextAccepted.intersection(accepted), pooledGroups: nextPooled.intersection(pooled),
+                let stays = nextAccepted.intersection(accepted)
+                return Outcome(accepted: stays, pooledGroups: nextPooled.intersection(pooled),
                                rounds: rounds, settled: false, changing: changing, keptFromPieces: kept.count,
-                               keptThroughPieces: keptByRound, pooledWhy: why)
+                               keptThroughPieces: keptByRound, pooledWhy: why,
+                               keptPastSmallPartners: past.filter { stays.contains($0.candidate) })
             }
             accepted = nextAccepted
             pooled = nextPooled
@@ -300,17 +327,25 @@ enum AmpliconPoolRescue {
         return overflow ? .max : product
     }
 
+    /// The fewest units a span partner's group must hold for a candidate of `units` units (option A of the F7 report).
+    static func spanPartnerMinUnits(_ rescue: AmpliconPoolRescueSettings, _ units: Int) -> Double {
+        max(0, rescue.spanPartnerMinUnitRatio) * Double(max(0, units))
+    }
+
     /// The span rule for one candidate over every real centroid that stays real, as R-BIO-6 (b) d writes it. A real
-    /// centroid is a piece of the candidate when the candidate covers at least `pieceShare` of it from its product ends
-    /// and its group holds at most `pieceMaxGroupUnits` units. The candidate escapes the rule only when every start and
-    /// end pair that makes a span is two pieces (R-BIO-7 item 1 (b)): a span with one partner that is no piece stays a
-    /// span. `pieces` lists the piece groups of an escape, sorted.
+    /// centroid is a span partner only when its group holds at least `partnerMinUnits` units (option A of the F7 report):
+    /// a template switch joins two products and is rarer than both, so a group smaller than the candidate is no second
+    /// product of it. A real centroid is a piece of the candidate when the candidate covers at least `pieceShare` of it
+    /// from its product ends and its group holds at most `pieceMaxGroupUnits` units. The candidate escapes the rule only
+    /// when every start and end pair that makes a span is two pieces (R-BIO-7 item 1 (b)): a span with one partner that
+    /// is no piece stays a span. `pieces` lists the piece groups of an escape, sorted. `small` lists, sorted, the groups
+    /// under `partnerMinUnits` that would have made a span with a partner that is no piece.
     static func spanVerdict(_ candidate: String, live: [String], realGroup: [String: String], info: Relations,
                             product: AmpliconProductEndSettings, pieceShare: Double, pieceMaxGroupUnits: Int = .max,
-                            groupUnits: [String: Int] = [:])
-        -> (span: Bool, spanThroughPieces: Bool, pieces: [String], pair: (start: String, end: String)) {
-        guard product.spanCoveredShare > 0 else { return (false, false, [], ("", "")) }
-        typealias End = (group: String, stretch: Int, piece: Bool, words: String)
+                            groupUnits: [String: Int] = [:], partnerMinUnits: Double = 0)
+        -> (span: Bool, spanThroughPieces: Bool, pieces: [String], pair: (start: String, end: String), small: [String]) {
+        guard product.spanCoveredShare > 0 else { return (false, false, [], ("", ""), []) }
+        typealias End = (group: String, stretch: Int, piece: Bool, small: Bool, words: String)
         var starts: [End] = [], ends: [End] = []
         var whole = 0
         for target in live {
@@ -320,31 +355,39 @@ enum AmpliconPoolRescue {
             let tf = AmpliconProductEndRules.classify(r, settings: product).tf
             let units = groupUnits[group] ?? 0
             let piece = tf >= pieceShare && units <= pieceMaxGroupUnits
+            let small = Double(units) < partnerMinUnits
             func words(_ stretch: Int) -> String {
                 "\(group) (centroid \(target), \(r.targetLength) bases, spacer \(r.targetSpacer), stretch \(stretch), "
                     + "covered \(String(format: "%.3f", tf)), \(units) units\(piece ? ", a piece" : ""))"
             }
             if r.startShared, r.startStretch >= product.spanEndStretch {
-                starts.append((group, r.startStretch, piece, words(r.startStretch)))
+                starts.append((group, r.startStretch, piece, small, words(r.startStretch)))
             }
-            if r.endShared, r.endStretch >= product.spanEndStretch { ends.append((group, r.endStretch, piece, words(r.endStretch))) }
+            if r.endShared, r.endStretch >= product.spanEndStretch {
+                ends.append((group, r.endStretch, piece, small, words(r.endStretch)))
+            }
         }
         // The cover of each pair as `AmpliconProductEndRules.span` counts it, the two stretches over the candidate.
-        var pieces = Set<String>()
+        var pieces = Set<String>(), small = Set<String>()
         for start in starts {
             for end in ends where start.group != end.group
                 && Double(min(whole, start.stretch + end.stretch)) / Double(max(whole, 1)) >= product.spanCoveredShare {
-                guard start.piece && end.piece else { return (true, false, [], (start.words, end.words)) }
+                if start.small || end.small {
+                    if !(start.piece && end.piece) { small.formUnion([start, end].filter(\.small).map(\.group)) }
+                    continue
+                }
+                guard start.piece && end.piece else { return (true, false, [], (start.words, end.words), []) }
                 pieces.formUnion([start.group, end.group])
             }
         }
-        return (false, !pieces.isEmpty, pieces.sorted(), ("", ""))
+        return (false, !pieces.isEmpty, pieces.sorted(), ("", ""), small.sorted())
     }
 }
 
 /// R-BIO-6 Q1 (b), S1 DENOVO-AMP11-SEED: after the tied units, before the late read pass, the units in `unassigned` are
 /// clustered, and a cluster of end-consistent members that is not wholly inside a real centroid, not a chimera and not a
-/// span between two groups that stay real forms its own group. So a pooled product of its own never stays in the capped
+/// span between two groups that stay real, each holding at least `spanPartnerMinUnitRatio` times its units, forms its
+/// own group. So a pooled product of its own never stays in the capped
 /// `unassigned` group, whichever centroids the seed's discovery sample made.
 public struct AmpliconPoolRescueStage: AmpliconBinningStage {
     public let rescue: AmpliconPoolRescueSettings
@@ -490,6 +533,8 @@ public struct AmpliconPoolRescueStage: AmpliconBinningStage {
         for (offset, round) in outcome.rounds.enumerated() { state.notes["poolRescueRound\(offset + 1)"] = round.line }
         state.notes["poolRescueKeptThroughPieces"] = AmpliconPoolRescue.keptThroughPiecesNote(
             outcome.keptThroughPieces, candidateUnits: candidateUnits, groupUnits: groupUnits)
+        state.notes["poolRescueKeptPastSmallPartners"] = AmpliconPoolRescue.keptPastSmallPartnersNote(
+            outcome.keptPastSmallPartners, candidateUnits: candidateUnits, groupUnits: groupUnits)
         // Why each candidate stays pooled, the largest first, at most `poolRescuePooledNoteLimit` of them.
         var why = outcome.pooledWhy
         for (label, hit) in insideHits {

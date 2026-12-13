@@ -127,6 +127,11 @@ public enum AmpliconDownsamplingDefaults {
     /// 6,785,377 full units on SRR42166022, amplicon 11 at worst 1.47 times), so a far larger group is a second product
     /// that the candidate joins, never a piece of it.
     public static let poolRescuePieceMaxGroupRatio = 10
+    /// A real group is a span partner of a candidate only when it holds at least this many times the candidate's units;
+    /// 0 is off (option A of the F7 report, F8). A template switch joins two products and is rarer than both, so a group
+    /// smaller than the candidate is no second product the candidate joins. At 7 M pairs, seed 1, amplicon 11's whole
+    /// product (281 units) stayed pooled as a span of a 406-unit group and a merged 21-to-11 switch group of 25 units.
+    public static let poolRescueSpanPartnerMinUnitRatio = 1.0
 
     /// Centroid segments against each other: vsearch `--id`, `--query_cov`, `--maxaccepts` and `--maxrejects`.
     public static let centroidSearchIdentity = 0.6
