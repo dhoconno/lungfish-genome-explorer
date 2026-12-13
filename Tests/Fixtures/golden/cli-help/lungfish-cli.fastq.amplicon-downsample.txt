@@ -65,7 +65,7 @@ OPTIONS:
                           leaves (default: 2)
   --fold-identity <fold-identity>
                           Advanced. Identity at which a rescue group folds into
-                          an earlier one, 0 is off (default: 0.75)
+                          an earlier one, 0 is off (default: 0.0)
   --centroid-merge-identity <centroid-merge-identity>
                           Advanced. Identity at which discovery centroids
                           merge, 0 is off
