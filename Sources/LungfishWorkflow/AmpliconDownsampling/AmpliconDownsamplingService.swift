@@ -47,6 +47,9 @@ public struct AmpliconDownsamplingService: Sendable {
         if let missing = files.first(where: { !fm.fileExists(atPath: $0.path) }) {
             throw AmpliconDownsampleError.usage("\(missing.path) does not exist.")
         }
+        if let problem = Self.assignmentsOutProblem(options.assignmentsOut, child: output) {
+            throw AmpliconDownsampleError.usage(problem)
+        }
         let folder = output.deletingLastPathComponent()
         do {
             try StagingScratchNeed.require(route: .ampliconDownsample(primerBED: binning.name == "primer-bed"),
@@ -150,8 +153,12 @@ public struct AmpliconDownsamplingService: Sendable {
             let record = try AmpliconDownsampleRecord.write(context: context, members: members, child: output,
                                                             exitStatus: 0, failure: nil)
             if let parent = request.input.parentBundle {
+                // The tool that placed the units: minimap2 for the primer BED route, else vsearch (review L2, B1).
+                let binner: (name: String, version: String?) = binning.name == "primer-bed"
+                    ? ("minimap2", context.toolSteps.last { $0.toolName == "minimap2" }?.toolVersion)
+                    : ("vsearch", vsearchVersion)
                 let operation = FASTQDerivativeOperation.ampliconDownsample(
-                    parameters, seed: options.seed, toolVersion: vsearchVersion,
+                    parameters, seed: options.seed, toolUsed: binner.name, toolVersion: binner.version,
                     toolCommand: request.argv.isEmpty ? nil : request.argv.joined(separator: " ")
                 )
                 try AmpliconChildWriter.writeManifest(child: output, parent: parent, reads: request.input.reads,
@@ -188,6 +195,26 @@ public struct AmpliconDownsamplingService: Sendable {
                                                     failure: message)
             throw AmpliconDownsampleError.failed(message)
         }
+    }
+
+    /// The usage error of an `--assignments-out` path, nil when it is a new file in a folder that exists outside the
+    /// child. The table is written after the whole run, so a bad path is refused before a read is read, and an existing
+    /// file is never replaced, which keeps a mistyped input path whole (review L2, SF2).
+    static func assignmentsOutProblem(_ assignments: URL?, child: URL) -> String? {
+        guard let file = assignments?.standardizedFileURL else { return nil }
+        let fm = FileManager.default
+        if file.path.hasPrefix(child.standardizedFileURL.path + "/") {
+            return "--assignments-out goes outside the child folder."
+        }
+        if fm.fileExists(atPath: file.path) {
+            return "\(file.lastPathComponent) already exists. Give --assignments-out a new file name."
+        }
+        let folder = file.deletingLastPathComponent()
+        var isFolder: ObjCBool = false
+        if !fm.fileExists(atPath: folder.path, isDirectory: &isFolder) || !isFolder.boolValue {
+            return "The folder \(folder.path) for --assignments-out does not exist."
+        }
+        return nil
     }
 
     private static func clearFolder(_ folder: URL) {

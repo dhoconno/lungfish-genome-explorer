@@ -28,6 +28,9 @@ public struct AmpliconPrimerScheme: Sendable, Equatable {
     public let amplicons: [AmpliconPrimerAmplicon]
     /// Primer lines read.
     public let primerCount: Int
+    /// The indices into ``amplicons`` of each contig's amplicons, in scheme order, so a unit is placed only among the
+    /// amplicons of its own contig (review L2, SF1).
+    public let ampliconIndicesByContig: [String: [Int]]
 
     /// The amplicon name of a primer name, nil when the name holds neither `_LEFT` nor `_RIGHT`.
     public static func amplicon(ofPrimer name: String) -> (amplicon: String, isLeft: Bool)? {
@@ -79,9 +82,11 @@ public struct AmpliconPrimerScheme: Sendable, Equatable {
             throw AmpliconInputRefusal("\(fileName) names no primers.", recordNumber: 0)
         }
         // A stable sort by start, as Python's list.sort is.
-        self.amplicons = amplicons.enumerated().sorted { ($0.element.start, $0.offset) < ($1.element.start, $1.offset) }
+        let sorted = amplicons.enumerated().sorted { ($0.element.start, $0.offset) < ($1.element.start, $1.offset) }
             .map(\.element)
+        self.amplicons = sorted
         self.primerCount = count
+        self.ampliconIndicesByContig = Dictionary(grouping: sorted.indices, by: { sorted[$0].contig })
     }
 
     /// Reads the BED at `bed` and refuses it when a contig it names is missing from the FASTA at `reference`.

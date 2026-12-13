@@ -9,6 +9,8 @@ import Foundation
 public struct AmpliconSAMRecord: Sendable, Equatable {
     public let unit: Int
     public let flag: Int
+    /// Field 3 (RNAME), the contig of the alignment, `*` when the line names none.
+    public let contig: String
     public let start: Int
     /// `start` plus the reference length of the CIGAR (M, D, N, = and X), nil for an unmapped line.
     public let end: Int?
@@ -19,9 +21,10 @@ public struct AmpliconSAMRecord: Sendable, Equatable {
     public var isSecondary: Bool { flag & 0x100 != 0 }
     public var isSupplementary: Bool { flag & 0x800 != 0 }
 
-    public init(unit: Int, flag: Int, start: Int, end: Int?) {
+    public init(unit: Int, flag: Int, contig: String, start: Int, end: Int?) {
         self.unit = unit
         self.flag = flag
+        self.contig = contig
         self.start = start
         self.end = end
     }
@@ -44,6 +47,7 @@ public struct AmpliconSAMRecord: Sendable, Equatable {
               let position = Self.integer(fields[3]) else { return nil }
         self.unit = unit
         self.flag = flag
+        self.contig = String(decoding: fields[2], as: UTF8.self)
         self.start = max(0, position - 1)
         if flag & 0x4 != 0 {
             self.end = nil
@@ -89,28 +93,36 @@ public enum AmpliconFragmentClass: String, Sendable, CaseIterable {
     case unmapped
 }
 
-/// An exact port of truth_assign.py:36-91 (plan Primer BED mode, R2-BIO C3).
+/// An exact port of truth_assign.py:36-91 (plan Primer BED mode, R2-BIO C3), with the contig read as well: a unit is
+/// placed only among the amplicons of the contig its primary lines sit on (review L2, SF1). truth_assign.py reads no
+/// contig, which is the same on every shipped scheme, since each names one contig.
 public enum AmpliconFragmentEnds {
     /// The fragment ends of one unit from its lines, nil when no primary alignment exists. Secondary, supplementary and
     /// unmapped lines are ignored. One primary line of an unpaired read gives both ends. Else the start is the lowest
     /// start of a forward primary line and the end the highest end of a reverse one, nil when that strand has none.
-    public static func ends(_ records: [AmpliconSAMRecord]) -> (start: Int?, end: Int?)? {
+    /// `contig` is the contig of the primary lines, nil when they sit on more than one (a chimera, or mates on two
+    /// segments), which no amplicon explains.
+    public static func ends(_ records: [AmpliconSAMRecord]) -> (contig: String?, start: Int?, end: Int?)? {
         let primary = records.filter { !$0.isSecondary && !$0.isSupplementary && !$0.isUnmapped }
-        guard !primary.isEmpty else { return nil }
-        if primary.count == 1, !primary[0].isPaired { return (primary[0].start, primary[0].end) }
+        guard let first = primary.first else { return nil }
+        if primary.count == 1, !first.isPaired { return (first.contig, first.start, first.end) }
         let start = primary.filter { !$0.isReverse }.map(\.start).min()
         let end = primary.filter(\.isReverse).compactMap(\.end).max()
-        return (start, end)
+        let contig = primary.allSatisfy { $0.contig == first.contig } ? first.contig : nil
+        return (contig, start, end)
     }
 
-    /// The amplicon index and class of fragment ends, the index nil for span.
-    public static func classify(_ scheme: AmpliconPrimerScheme, start: Int?, end: Int?,
+    /// The amplicon index and class of fragment ends on `contig`, the index nil for span. Only the amplicons of that
+    /// contig are candidates, so a mapped fragment on a contig no amplicon names, or on two contigs (nil), is a span.
+    public static func classify(_ scheme: AmpliconPrimerScheme, contig: String?, start: Int?, end: Int?,
                                 tolerance: Int) -> (amplicon: Int?, fragmentClass: AmpliconFragmentClass) {
         let amplicons = scheme.amplicons
+        let candidates = contig.flatMap { scheme.ampliconIndicesByContig[$0] } ?? []
         func nearest(_ value: Int, _ ends: [Int]) -> Int { ends.map { abs(value - $0) }.min() ?? Int.max }
         var best: (score: Int, index: Int)?
         if let start, let end {
-            for (index, amplicon) in amplicons.enumerated() {
+            for index in candidates {
+                let amplicon = amplicons[index]
                 let ds = nearest(start, amplicon.leftStarts)
                 let de = nearest(end, amplicon.rightEnds)
                 if ds <= tolerance && de <= tolerance {
@@ -119,7 +131,8 @@ public enum AmpliconFragmentEnds {
                 }
             }
             if let best { return (best.index, .full) }
-            for (index, amplicon) in amplicons.enumerated() {
+            for index in candidates {
+                let amplicon = amplicons[index]
                 let ds = nearest(start, amplicon.leftStarts)
                 let de = nearest(end, amplicon.rightEnds)
                 let inside = start >= amplicon.start - tolerance && end <= amplicon.end + tolerance
@@ -132,13 +145,13 @@ public enum AmpliconFragmentEnds {
             return (nil, .span)
         }
         if let start {
-            for (index, amplicon) in amplicons.enumerated() {
-                let ds = nearest(start, amplicon.leftStarts)
+            for index in candidates {
+                let ds = nearest(start, amplicons[index].leftStarts)
                 if ds <= tolerance && (best == nil || ds < best!.score) { best = (ds, index) }
             }
         } else if let end {
-            for (index, amplicon) in amplicons.enumerated() {
-                let de = nearest(end, amplicon.rightEnds)
+            for index in candidates {
+                let de = nearest(end, amplicons[index].rightEnds)
                 if de <= tolerance && (best == nil || de < best!.score) { best = (de, index) }
             }
         }
@@ -150,7 +163,7 @@ public enum AmpliconFragmentEnds {
     public static func place(_ records: [AmpliconSAMRecord], scheme: AmpliconPrimerScheme,
                              tolerance: Int) -> (amplicon: Int?, fragmentClass: AmpliconFragmentClass) {
         guard let ends = ends(records) else { return (nil, .unmapped) }
-        return classify(scheme, start: ends.start, end: ends.end, tolerance: tolerance)
+        return classify(scheme, contig: ends.contig, start: ends.start, end: ends.end, tolerance: tolerance)
     }
 }
 

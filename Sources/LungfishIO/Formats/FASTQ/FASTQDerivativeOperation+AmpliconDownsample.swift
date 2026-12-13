@@ -96,10 +96,12 @@ public struct FASTQAmpliconDownsampleParameters: Codable, Sendable, Equatable {
 
 extension FASTQDerivativeOperation {
 
-    /// The operation a per-amplicon downsampled child records, its seed in ``randomSeed``.
+    /// The operation a per-amplicon downsampled child records, its seed in ``randomSeed``. `toolUsed` names the tool
+    /// that placed the units in amplicons: vsearch for de novo bins, minimap2 for a primer BED (review L2, B1).
     public static func ampliconDownsample(
         _ parameters: FASTQAmpliconDownsampleParameters,
         seed: UInt64,
+        toolUsed: String = "vsearch",
         toolVersion: String?,
         toolCommand: String?,
         createdAt: Date = Date()
@@ -108,7 +110,7 @@ extension FASTQDerivativeOperation {
             kind: .ampliconDownsample,
             createdAt: createdAt,
             count: parameters.cap,
-            toolUsed: "vsearch",
+            toolUsed: toolUsed,
             toolVersion: toolVersion,
             toolCommand: toolCommand,
             randomSeed: seed
