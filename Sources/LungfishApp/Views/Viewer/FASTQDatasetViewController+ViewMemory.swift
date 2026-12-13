@@ -13,8 +13,9 @@ import LungfishKit
 /// The view the FASTQ dataset dashboard keeps for one dataset.
 ///
 /// Each field and its class (VS B2 to B9):
-/// - `middleTab`, Operations (0) or Reads (1), is presentation and comes back on any data key. The Reads tab reads the
-///   first 1,000 records for its preview, as a click on the tab does.
+/// - `middleTab`, Operations (0), Reads (1) or Amplicons (2), is presentation and comes back on any data key. The Reads
+///   tab reads the first 1,000 records for its preview, as a click on the tab does. Amplicons comes back only on a
+///   bundle that holds `amplicons.tsv`, the only bundle that has the tab, and elsewhere Operations stays in front.
 /// - `operationsListWidth`, the width in points of the operations list beside the preview, is presentation and comes
 ///   back on any data key, within the list's own bounds. Nil while the list stands where the dashboard put it.
 ///

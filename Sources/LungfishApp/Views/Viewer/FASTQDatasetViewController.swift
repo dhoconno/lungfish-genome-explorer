@@ -193,7 +193,7 @@ public final class FASTQDatasetViewController: NSViewController {
     // Middle Pane: Tab Selector
     let middleTabControl = NSSegmentedControl()
     private let middleTabSeparator = NSBox()
-    private let middleContentContainer = NSView()
+    let middleContentContainer = NSView()
 
     // Read Preview view
     private let readPreviewScrollView = NSScrollView()
@@ -263,6 +263,7 @@ public final class FASTQDatasetViewController: NSViewController {
         fastaPreviewTask = nil
         readPreviewTask?.cancel()
         readPreviewTask = nil
+        ampliconsTabView?.cancelLoad()
     }
 
     public override func viewWillDisappear() {
@@ -313,6 +314,7 @@ public final class FASTQDatasetViewController: NSViewController {
         readPreviewRecords = []
         readPreviewTask?.cancel()
         readPreviewTask = nil
+        configureAmpliconsTab(bundle: sourceURL)
 
         summaryBar.update(with: statistics)
         sparklineStrip.update(with: statistics)
@@ -1322,9 +1324,11 @@ public final class FASTQDatasetViewController: NSViewController {
 
     @objc func middleTabChanged(_ sender: NSSegmentedControl) {
         let showReads = sender.selectedSegment == 1
-        middleSplitView.isHidden = showReads
+        let showAmplicons = sender.selectedSegment == FASTQAmpliconsTabView.segment
+        middleSplitView.isHidden = showReads || showAmplicons
         readPreviewScrollView.isHidden = !showReads
         readPreviewPlaceholder.isHidden = true
+        ampliconsTabView?.isHidden = !showAmplicons
 
         if showReads && !readPreviewLoaded {
             loadReadPreview()

@@ -141,6 +141,7 @@ features:
       - Sources/LungfishApp/Views/DatabaseBrowser/SRADownloadSourcePicker.swift
       - Sources/LungfishApp/Views/DatabaseBrowser/SRAWindowRunDownload.swift
       - Sources/LungfishApp/Views/DatabaseBrowser/DatabaseBrowserViewModel+SRAWindowDownload.swift
+      - Sources/LungfishApp/Views/FASTQ/FASTQImportAmpliconDownsample.swift
       - Sources/LungfishApp/Views/FASTQ/FASTQImportConfigSheet.swift
       - Sources/LungfishApp/Services/DownloadCenter.swift
       - Sources/LungfishApp/Views/DatabaseBrowser/DatabaseBrowserViewController+OperationBegin.swift
@@ -803,6 +804,8 @@ features:
       - Sources/LungfishApp/Views/MainWindow/MainSplitViewController+FASTQImportBatch.swift
       - Sources/LungfishApp/Views/FASTQ/FASTQImportConfiguration.swift
       - Sources/LungfishApp/Views/FASTQ/FASTQImportSheetSwitchControls.swift
+      - Sources/LungfishApp/Views/FASTQ/FASTQImportAmpliconDownsampleControls.swift
+      - Sources/LungfishApp/Views/FASTQ/FASTQImportAmpliconDownsample.swift
       - Sources/LungfishApp/Views/FASTQ/FASTQImportSheetRecipeOption.swift
       - Sources/LungfishCLI/Commands/ImportFastqCommand.swift
       - Sources/LungfishCLI/Commands/ImportFastqCommand+Events.swift
@@ -1052,10 +1055,15 @@ features:
       - Sources/LungfishCLI/Commands/FastqSearchMotifSubcommand.swift
       - Sources/LungfishCLI/Commands/FastqSearchTextSubcommand.swift
       - Sources/LungfishCLI/Commands/ExtractReadsCommand.swift
+      - Sources/LungfishApp/Services/FASTQAmpliconDownsampleRequest.swift
+      - Sources/LungfishApp/Views/FASTQ/FASTQOperationDialogState+AmpliconDownsample.swift
+      - Sources/LungfishApp/Views/Viewer/FASTQAmpliconsTabView.swift
     module: [LungfishCLI]
     notes: >-
       Searches reads by motif or text, selects reads by sequence presence, and
-      extracts reads by identifier into a fresh FASTQ dataset.
+      extracts reads by identifier into a fresh FASTQ dataset. Downsample per
+      Amplicon keeps up to a set number of reads in each amplicon, and the
+      child's Amplicons tab shows the counts.
   fastq.demultiplex:
     title: Demultiplex reads by barcode
     entry_points:
