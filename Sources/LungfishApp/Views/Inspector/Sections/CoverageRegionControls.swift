@@ -211,12 +211,16 @@ extension InspectorViewController {
         split.presentAsSheet(host)
     }
 
+    static func saveCoverage(commandFor arguments: [String]) -> String {
+        OperationCenter.buildCLICommand(subcommand: "bam coverage-regions", args: arguments)
+    }
+
     func saveCoverage(in bundle: URL, arguments: [String]) {
         guard viewModel.readStyleSectionViewModel.confidenceBundleURL?.standardizedFileURL == bundle.standardizedFileURL else { return }
         switch OperationCenter.shared.begin(
             title: "Create Coverage Region Tracks", detail: "Measuring uncapped depth", operationType: .mapping,
             targetBundleURL: bundle,
-            cliCommand: OperationCenter.buildCLICommand(subcommand: "bam coverage-regions", args: arguments),
+            cliCommand: Self.saveCoverage(commandFor: arguments),
             routeContext: operationRouteContext(for: bundle)
         ) {
         case .refused: return

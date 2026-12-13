@@ -15,6 +15,10 @@ enum ReportExportRunner {
         }
     }
 
+    static func run(commandFor arguments: [String]) -> String {
+        OperationCenter.buildCLICommand(subcommand: "bundle export-report", args: arguments)
+    }
+
     static func run(arguments: [String], title: String, source: URL, output: URL, locks: [URL]) async throws -> URL {
         guard arguments.reduce(0, { $0 + $1.utf8.count + 1 }) < 128 * 1024 else { throw Failure.tooLarge }
         let project = ProjectTempDirectory.findProjectRoot(output) ?? ProjectTempDirectory.findProjectRoot(source)
@@ -22,7 +26,7 @@ enum ReportExportRunner {
         let start = OperationCenter.shared.begin(
             title: "Export Report", detail: title, operationType: .export,
             targetBundleURL: output, additionalLockedBundleURLs: locks,
-            cliCommand: OperationCenter.buildCLICommand(subcommand: "bundle export-report", args: arguments),
+            cliCommand: run(commandFor: arguments),
             routeContext: OperationRouteContext(projectURL: project, windowStateScopeID: nil),
             onCancel: { transport.cancel() }
         )

@@ -216,12 +216,17 @@ struct SRAArchiveSection: View {
         } catch is CancellationError {} catch { errorMessage = error.localizedDescription }
     }
 
-    private func refresh(_ run: String) {
+    static func refresh(requestFor run: String, bundle: URL) -> (arguments: [String], command: String) {
         let args = [run, "--refresh-metadata", bundle.path, "--format", "json"]
+        return (args, OperationCenter.buildCLICommand(subcommand: "fetch sra download", args: args))
+    }
+
+    private func refresh(_ run: String) {
+        let (args, command) = Self.refresh(requestFor: run, bundle: bundle)
         let transport = CLISubprocessTransport()
         switch OperationCenter.shared.begin(
             title: "Refresh Archive Metadata", detail: run, operationType: .download, targetBundleURL: bundle,
-            cliCommand: OperationCenter.buildCLICommand(subcommand: "fetch sra download", args: args),
+            cliCommand: command,
             routeContext: route, onCancel: { transport.cancel() }
         ) {
         case .refused:

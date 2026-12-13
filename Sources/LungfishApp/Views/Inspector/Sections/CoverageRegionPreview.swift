@@ -19,16 +19,22 @@ struct CoverageRegionPreview: Sendable {
         return Self(text: report.preview, digest: report.alignmentSHA256, hasHits: !report.intervals.isEmpty)
     }
 
+    static func run(argumentsFor bundle: URL, output: URL, parameters: [String]) -> [String] {
+        ["--bundle", bundle.path, "--output", output.path, "--format", "json"] + parameters
+    }
+
+    /// The temporary output is deleted after display. Save Tracks records the permanent operation.
+    /// cli-parity-exempt: not-scientific-data
     @MainActor static func run(
         bundle: URL, parameters: [String], route: OperationRouteContext?, transport: CLISubprocessTransport
     ) async throws -> Self {
         let folder = try ProjectTempDirectory.create(prefix: "coverage-preview-", in: nil)
         defer { try? FileManager.default.removeItem(at: folder) }
         let output = folder.appendingPathComponent("preview", isDirectory: true)
-        let args = ["--bundle", bundle.path, "--output", output.path, "--format", "json"] + parameters
+        let args = run(argumentsFor: bundle, output: output, parameters: parameters)
         let start = OperationCenter.shared.begin(
             title: "Preview Coverage Regions", detail: "Measuring uncapped depth", operationType: .mapping,
-            targetBundleURL: bundle, cliCommand: OperationCenter.buildCLICommand(subcommand: "bam coverage-regions", args: args),
+            targetBundleURL: bundle, cliCommand: nil,
             routeContext: route, onCancel: { transport.cancel() }
         )
         guard case .started(let id) = start else { throw CancellationError() }
