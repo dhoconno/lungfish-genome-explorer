@@ -47,6 +47,8 @@ final class AmpliconProductEndRulesTests: XCTestCase {
         XCTAssertEqual(settings.r1HalfTargetShare, 0.9)
         XCTAssertEqual(settings.spanCoveredShare, 0.6)
         XCTAssertEqual(settings.spanEndStretch, 20)
+        XCTAssertEqual(settings.chimeraHalfShare, 0.9, "SEED-MIXED-BIN")
+        XCTAssertTrue(settings.spanNeedsJoinedCentroid, "SEED-MIXED-BIN")
         XCTAssertEqual(AmpliconProductEndSettings.defaults(for: .ont).stretchPenalty, 4)
         XCTAssertEqual(AmpliconProductEndSettings.defaults(for: .ont).endTolerance, 40, "R-BIO-4 item 2")
         XCTAssertGreaterThanOrEqual(AmpliconDownsamplingDefaults.groupEndToleranceONT, AmpliconDownsamplingDefaults.groupEndToleranceIllumina,
@@ -179,8 +181,10 @@ final class AmpliconProductEndRulesTests: XCTestCase {
     }
 
     func testAProductBetweenTwoGroupsIsASpanAndPoolsIntoUnassigned() {
-        let info = [Key(query: "S", target: "A"): relation(ss: true, x1: 200, y1: 200),
-                    Key(query: "S", target: "B"): relation(se: true, x2: 200, y2: 200)]
+        // S is a joined pair (2 x 200 and 10 N) whose halves A and B, two joined products, share; the chimera rule needs
+        // whole partners, so this verdict is the span rule's.
+        let info = [Key(query: "S", target: "A"): relation(ss: true, x1: 200, y1: 200, length: 410, spacer: 10, targetSpacer: 10),
+                    Key(query: "S", target: "B"): relation(se: true, x2: 200, y2: 200, length: 410, spacer: 10, targetSpacer: 10)]
         let grouping = group(["A", "B", "S"], info)
         XCTAssertEqual(grouping.places["S"]?.relation, "span")
         XCTAssertEqual(grouping.places["S"]?.via, "A+B")
@@ -188,6 +192,49 @@ final class AmpliconProductEndRulesTests: XCTestCase {
         var off = settings
         off.spanCoveredShare = 0
         XCTAssertEqual(group(["A", "B", "S"], info, settings: off).places["S"]?.relation, "root")
+    }
+
+    /// SEED-MIXED-BIN, seed 42: amplicon 11's whole product shared its start with a 47-base fragment and its end with a
+    /// template switch, and the span rule sent it to `unassigned`. A whole centroid is one product, never a span.
+    func testAWholeCentroidIsNeverASpan() {
+        XCTAssertTrue(AmpliconDownsamplingDefaults.spanNeedsJoinedCentroid)
+        let info = [Key(query: "S", target: "A"): relation(ss: true, x1: 47, y1: 47, length: 391, targetLength: 47),
+                    Key(query: "S", target: "B"): relation(se: true, x2: 244, y2: 244, length: 391, targetLength: 511, targetSpacer: 10)]
+        XCTAssertEqual(group(["A", "B", "S"], info).places["S"]?.relation, "root")
+        var old = settings
+        old.spanNeedsJoinedCentroid = false
+        XCTAssertEqual(group(["A", "B", "S"], info, settings: old).places["S"]?.relation, "span", "the rule before the fix")
+    }
+
+    /// SEED-MIXED-BIN: T is a joined pair whose start half amplicon 21's whole centroid covers and whose end half
+    /// amplicon 11's covers, the two sharing no end. It is a chimera whichever comes first, never a target, and 11's
+    /// product, which the R1-half fallback joined into T at seed 1, stays its own root.
+    func testAJoinedCentroidCoveredByTwoUnrelatedWholeCentroidsIsAChimera() {
+        XCTAssertEqual(settings.chimeraHalfShare, 0.9)
+        let t = { (ss: Bool, x1: Int, x2: Int) in self.relation(ss: ss, se: !ss, x1: x1, x2: x2, length: 510, spacer: 10, targetLength: 391) }
+        var info = [Key(query: "T", target: "D"): t(true, 250, 0), Key(query: "T", target: "S"): t(false, 0, 244),
+                    // S covers T's start half from the shared start (T read back from S's end), as at seed 1.
+                    Key(query: "S", target: "T"): relation(ss: true, x1: 244, y1: 244, length: 391, targetLength: 510,
+                                                           targetSpacer: 10, targetStartSegment: 250, halfCovered: 244, halfSegment: 391)]
+        let found = AmpliconCentroidJoin.chimeras(order: ["D", "T", "S"], info: info, settings: settings)
+        XCTAssertEqual(found["T"]?.start, "D")
+        XCTAssertEqual(found["T"]?.end, "S")
+        XCTAssertEqual(found["T"]?.cover ?? 0, 494.0 / 500.0, accuracy: 1e-9)
+        let grouping = group(["D", "T", "S"], info)
+        XCTAssertEqual(grouping.places["T"]?.relation, "chimera")
+        XCTAssertEqual(grouping.places["T"]?.isSpan, true, "a chimera pools into unassigned")
+        XCTAssertEqual(grouping.places["T"]?.eligible, false)
+        XCTAssertEqual(grouping.places["S"]?.relation, "root", "11's product never joins the chimera")
+        var off = settings
+        off.chimeraHalfShare = 0
+        XCTAssertEqual(group(["D", "T", "S"], info, settings: off).places["S"]?.relation, "half", "the rule before the fix")
+        // Two whole centroids that share an end are one amplicon's products, so T is no chimera.
+        info[Key(query: "D", target: "S")] = relation(se: true, x2: 380, y2: 380)
+        XCTAssertNil(AmpliconCentroidJoin.chimeras(order: ["D", "T", "S"], info: info, settings: settings)["T"])
+        // A half covered under 0.9 is no evidence.
+        info[Key(query: "D", target: "S")] = nil
+        info[Key(query: "T", target: "S")] = t(false, 0, 200)
+        XCTAssertNil(AmpliconCentroidJoin.chimeras(order: ["D", "T", "S"], info: info, settings: settings)["T"])
     }
 
     func testTwoGroupsWithinTheMarginMakeASpan() {

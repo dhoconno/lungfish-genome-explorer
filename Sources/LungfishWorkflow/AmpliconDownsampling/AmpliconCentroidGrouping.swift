@@ -19,7 +19,8 @@ struct AmpliconCentroidPlace: Equatable {
     /// Units assigned to the centroid before grouping, which size its group in the read passes.
     var units: Int
 
-    var isSpan: Bool { relation == "span" || relation == "span2" }
+    /// A span, a span of the recheck, or a chimera: each goes to the capped `unassigned` group.
+    var isSpan: Bool { relation == "span" || relation == "span2" || relation == "chimera" }
 }
 
 /// The grouping of every centroid in priority order (discovery by size, then each rescue round), kept in scratch
@@ -123,6 +124,7 @@ enum AmpliconCentroidJoin {
         }
         let pool = partners ?? targets
         if settings.spanCoveredShare > 0, let first = pool.first,
+           !(settings.spanNeedsJoinedCentroid && first.relation.spacer == 0),
            let span = AmpliconProductEndRules.span(
                length: first.relation.length, spacer: first.relation.spacer,
                partners: pool.compactMap { target in group[target.label].map { ($0, target.relation) } }, settings: settings
@@ -132,12 +134,54 @@ enum AmpliconCentroidJoin {
         return .none
     }
 
-    /// Pass 1 (A3, with A4's R1-half fallback and span rule): each centroid against the earlier eligible ones only.
+    /// The chimeras (SEED-MIXED-BIN): joined centroids whose start half one whole centroid covers and whose end half
+    /// another covers, each at least `chimeraHalfShare` of the half from its product end, the two whole centroids sharing
+    /// no product end. Every centroid may be a partner, later ones included, so the verdict does not depend on which
+    /// centroid the discovery sample made heavier. Returns each chimera with its cover and its two partners, the
+    /// earliest in `order` first.
+    static func chimeras(order: [String], info: Relations,
+                         settings: AmpliconProductEndSettings) -> [String: (cover: Double, start: String, end: String)] {
+        let share = settings.chimeraHalfShare
+        guard share > 0 else { return [:] }
+        var position: [String: Int] = [:]
+        for (index, label) in order.enumerated() { position[label] = index }
+        var starts: [String: [(String, Int)]] = [:], ends: [String: [(String, Int)]] = [:]
+        var span: [String: Int] = [:]
+        for (key, r) in info where r.spacer > 0 && r.targetSpacer == 0 && position[key.query] != nil
+            && position[key.target] != nil {
+            span[key.query] = r.length - r.spacer
+            if r.startShared, r.startSegment > 0, Double(r.startStretch) >= share * Double(r.startSegment) {
+                starts[key.query, default: []].append((key.target, r.startStretch))
+            }
+            if r.endShared, r.endSegment > 0, Double(r.endStretch) >= share * Double(r.endSegment) {
+                ends[key.query, default: []].append((key.target, r.endStretch))
+            }
+        }
+        var found: [String: (cover: Double, start: String, end: String)] = [:]
+        for c in order {
+            guard let s = starts[c]?.sorted(by: { position[$0.0]! < position[$1.0]! }),
+                  let e = ends[c]?.sorted(by: { position[$0.0]! < position[$1.0]! }) else { continue }
+            search: for (first, startStretch) in s {
+                for (second, endStretch) in e where first != second
+                    && info[AmpliconProductEndRules.PairKey(query: first, target: second)] == nil
+                    && info[AmpliconProductEndRules.PairKey(query: second, target: first)] == nil {
+                    let length = max(span[c] ?? 1, 1)
+                    found[c] = (Double(min(length, startStretch + endStretch)) / Double(length), first, second)
+                    break search
+                }
+            }
+        }
+        return found
+    }
+
+    /// Pass 1 (A3, with A4's R1-half fallback and span rule): each centroid against the earlier eligible ones only. A
+    /// chimera is placed first and is never eligible.
     static func firstPass(order: [String], weights: [String: Int], units: [String: Int], info: Relations,
                           settings: AmpliconProductEndSettings) -> AmpliconCentroidGrouping {
         var position: [String: Int] = [:]
         for (index, label) in order.enumerated() { position[label] = index }
         let byCentroid = targetsByCentroid(info, position: position)
+        let chimeric = chimeras(order: order, info: info, settings: settings)
         var group: [String: String] = [:]
         var eligible = Set<String>()
         var groupOrder: [String: Int] = [:]
@@ -148,6 +192,11 @@ enum AmpliconCentroidJoin {
                 group[c] = g
                 places[c] = AmpliconCentroidPlace(group: g, relation: relation, qf: qf, tf: tf, via: via, eligible: false,
                                                   weight: weights[c] ?? 1, units: units[c] ?? 0)
+            }
+            if let chimera = chimeric[c] {
+                place(c, "chimera", chimera.cover, 0, chimera.start + "+" + chimera.end)
+                groupOrder[c] = position[c]
+                continue
             }
             switch judge(targets: targets, partners: nil, group: group, groupOrder: groupOrder, settings: settings) {
             case .none:

@@ -164,7 +164,9 @@ public struct AmpliconSpanPoolStage: AmpliconBinningStage {
             return -1
         }
         try grouping.write(to: file)
-        state.notes["spanPool"] = "\(pooled.count) span centroids, \(units) units into unassigned"
+        state.pooledGroups.formUnion(pooled)
+        let chimeras = grouping.places.values.filter { $0.relation == "chimera" }.count
+        state.notes["spanPool"] = "\(pooled.count) span centroids (\(chimeras) chimeras), \(units) units into unassigned"
     }
 }
 

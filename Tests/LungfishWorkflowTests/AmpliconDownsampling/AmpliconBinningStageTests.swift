@@ -98,10 +98,97 @@ final class AmpliconBinningStageTests: XCTestCase {
         let stages = AmpliconDeNovoStages.make(options: AmpliconDownsampleOptions(), platform: .illumina)
         // Pipeline v3 (A4): the read passes and the centroid merge with its recheck and span pool are on, the identity
         // fold is off (FOLD_ID 0), and L1's identity merge stays an advanced option.
+        // R-BIO-4 items 4 and 5: the final reassign follows the fold, and tied units wait for the span pool.
         XCTAssertEqual(stages.map(\.name), ["merge pairs", "discover", "assign", "early read pass", "rescue", "fold",
-                                            "centroid merge", "empty-root recheck", "span pool", "late read pass",
-                                            "identity merge"])
-        XCTAssertEqual(stages.map(\.isEnabled), [true, true, true, true, true, false, true, true, true, true, false])
+                                            "final reassign", "centroid merge", "empty-root recheck", "span pool",
+                                            "tied units", "late read pass", "identity merge"])
+        XCTAssertEqual(stages.map(\.isEnabled), [true, true, true, true, true, false, true, true, true, true, true, true, false])
+    }
+
+    /// R-BIO-4 items 3 to 6: every hit up to 16 is read with `ids` and `tcov`, and the constants go in the record.
+    func testUnitSearchesReadEveryHitWithIdsAndTargetCover() {
+        typealias D = AmpliconDownsamplingDefaults
+        XCTAssertEqual(D.assignMaxAccepts, 16)
+        XCTAssertEqual(D.partialHitTargetShare, 0.5)
+        XCTAssertEqual(D.tiedUnitPolicy, .poolUnassigned)
+        XCTAssertEqual(D.discoverySampleUnits, 50_000, "R-BIO-4 item 6")
+        let search = AmpliconSearchSettings(identity: 0.9, queryCoverage: 0.5, targetCoverage: 0, maxAccepts: D.assignMaxAccepts,
+                                            maxRejects: D.maxRejects)
+        let argv = AmpliconClustering.searchArguments(URL(fileURLWithPath: "/q.fa"), database: URL(fileURLWithPath: "/d.fa"),
+                                                      hits: URL(fileURLWithPath: "/h.tsv"), search: search, threads: 2)
+        for (flag, value) in [("--maxaccepts", "16"), ("--maxhits", "16"), ("--userfields", "query+target+ids+tcov")] {
+            XCTAssertEqual(argv[argv.index(after: argv.firstIndex(of: flag) ?? 0)], value, flag)
+        }
+        let stages = AmpliconDeNovoStages.make(options: AmpliconDownsampleOptions(), platform: .illumina)
+        XCTAssertEqual((stages.first { $0.name == "final reassign" } as? AmpliconFinalReassignStage)?.targetShare, 0.5)
+        let hit = AmpliconVsearchOutput.parseScoredHit("12\tC3;size=40\t388\t97.5")
+        XCTAssertEqual(hit?.unit, 12)
+        XCTAssertEqual(hit?.target, "C3")
+        XCTAssertEqual(hit?.ids, 388)
+        XCTAssertEqual(hit?.targetCover ?? 0, 0.975, accuracy: 1e-9)
+    }
+
+    /// R-BIO-4 item 5 (Q2): a unit inside two neighbors, equal best `ids` on both, ties; a higher `ids` wins whatever the
+    /// hit order. The tie goes to `unassigned` unless the grouping joins the two centroids, or a span takes one.
+    func testEqualBestIdsTieAndTheGroupingDecidesTheTie() throws {
+        let index: [String: Int32] = ["C1": 0, "C2": 1, "C3": 2]
+        let tie = try XCTUnwrap(AmpliconVsearchOutput.best([("C1", 300, 1.0), ("C2", 300, 0.6), ("C1", 300, 0.9), ("C3", 290, 1)],
+                                                           groupIndex: index))
+        XCTAssertEqual(tie.groups, [0, 1])
+        XCTAssertEqual(tie.targetCover, 1.0)
+        let higher = try XCTUnwrap(AmpliconVsearchOutput.best([("C2", 200, 1.0), ("C1", 300, 0.4)], groupIndex: index))
+        XCTAssertEqual(higher.groups, [0])
+        XCTAssertEqual(higher.targetCover, 0.4)
+        XCTAssertNil(AmpliconVsearchOutput.best([("R9", 300, 1.0)], groupIndex: index))
+
+        XCTAssertEqual(AmpliconTiedUnitStage.resolve([0, 1], foldedInto: [:], pooled: []), -1, "groups left apart")
+        XCTAssertEqual(AmpliconTiedUnitStage.resolve([0, 1], foldedInto: [1: 0], pooled: []), 0, "groups joined")
+        XCTAssertEqual(AmpliconTiedUnitStage.resolve([0, 1], foldedInto: [1: 0], pooled: [0]), -1, "pooled")
+        XCTAssertEqual(AmpliconTiedUnitStage.resolve([2, 1], foldedInto: [:], pooled: [1]), -1, "one candidate pooled")
+
+        // The hit file streams one unit's lines at a time.
+        let folder = try TestTempDirectory.make(prefix: "amplicon-hits")
+        defer { TestTempDirectory.cleanup(folder) }
+        let hits = folder.appendingPathComponent("hits.tsv")
+        try Data("4\tC1\t300\t100.0\n4\tC2;size=9\t300\t60.0\n7\tC2\t250\t40.0\n7\tC1\t249\t100.0\n".utf8).write(to: hits)
+        var seen: [Int: ([Int32], Double)] = [:]
+        try AmpliconClustering.readBestHits(hits, groupIndex: index) { seen[$0] = ($1, $2) }
+        XCTAssertEqual(seen[4]?.0, [0, 1])
+        XCTAssertEqual(seen[7]?.0, [1])
+        XCTAssertEqual(seen[7]?.1 ?? 0, 0.4, accuracy: 1e-9)
+    }
+
+    /// R-BIO-4 item 4: only units a hit placed while covering under half its centroid are searched again.
+    func testTheFinalReassignTakesUnitsWhoseHitCoveredUnderHalfTheCentroid() async throws {
+        let partial = AmpliconFinalReassignStage.partialUnits(groupOfUnit: [0, 0, -1, 1, 2], hitTargetCover: [0.3, 0.5, 0.2, -1, 0.49],
+                                                              targetShare: 0.5)
+        XCTAssertEqual(partial, [0, 4])
+        // A stand-in vsearch: the stage searches the partial units against discovery and rescue centroids in one file.
+        let folder = try TestTempDirectory.make(prefix: "amplicon-final")
+        defer { TestTempDirectory.cleanup(folder) }
+        let copy = folder.appendingPathComponent("units.fa"), discovery = folder.appendingPathComponent("discovery.centroids.fa")
+        let rescue = folder.appendingPathComponent("rescue1.centroids.fa")
+        try AmpliconSequenceFile.writeFASTA([("0", Array("ACGTACGTAC".utf8)), ("1", Array("ACGTACGTAC".utf8))], to: copy)
+        try AmpliconSequenceFile.writeFASTA([("C1;size=5", Array("ACGTACGTACGTACGTACGT".utf8))], to: discovery)
+        try AmpliconSequenceFile.writeFASTA([("R1C1;size=2", Array("ACGTACGTAC".utf8))], to: rescue)
+        let table = AmpliconUnitTable(layout: .single, idHashes: [1, 2], lengths: [10, 10], meanQualities: [30, 30], inputIsGzip: false)
+        var state = AmpliconBinningState(table: table, seed: 1, platform: .illumina, relabelledReads: [], clusteringCopy: copy)
+        _ = state.addGroup(named: "C1")
+        _ = state.addGroup(named: "R1C1")
+        state.centroids = discovery
+        state.rescueRounds = [AmpliconRescueRound(round: 1, centroids: rescue, firstGroup: 1, groupCount: 1)]
+        state.groupOfUnit = [0, 0]
+        state.hitTargetCover = [0.5, 1.0]
+        let runner = AmpliconRecordingToolRunner()
+        let search = AmpliconSearchSettings(identity: 0.9, queryCoverage: 0.5, targetCoverage: 0, maxAccepts: 16, maxRejects: 32)
+        let stage = AmpliconFinalReassignStage(search: search, targetShare: 0.5)
+        try await stage.run(&state, context: AmpliconStageContext(scratch: folder, threads: 1, toolRunner: runner))
+        XCTAssertTrue(runner.argvs.isEmpty, "no unit covered under half its centroid")
+        state.hitTargetCover = [0.49, 1.0]
+        try await stage.run(&state, context: AmpliconStageContext(scratch: folder, threads: 1, toolRunner: runner))
+        let argv = try XCTUnwrap(runner.argvs.first)
+        XCTAssertEqual(argv.first, "--usearch_global")
+        XCTAssertEqual(state.notes["finalReassign"], "1 partial units searched again, 0 moved, 0 tied")
     }
 
     func testMergePairsAllowsStaggerAndJoinsWhatDoesNotMerge() async throws {

@@ -121,6 +121,14 @@ public struct AmpliconBinningState: Sendable {
     public var toolSteps: [AmpliconToolStep] = []
     /// Lines for the record, such as rescue counts.
     public var notes: [String: String] = [:]
+    /// The share of its centroid each unit's best vsearch hit covered (`tcov`), -1 for a unit no hit placed (R-BIO-4
+    /// item 4). Four bytes a unit.
+    public var hitTargetCover: [Float]
+    /// Units whose best `ids` tied on centroids of two or more groups, with those groups in hit order (R-BIO-4 item 5).
+    /// Sparse: about one unit in a thousand on SRR42166022.
+    public var tiedGroups: [Int: [Int32]] = [:]
+    /// Groups the span pool sent to `unassigned`.
+    public var pooledGroups: Set<Int32> = []
 
     private let keys: [UInt64]
 
@@ -132,6 +140,7 @@ public struct AmpliconBinningState: Sendable {
         self.relabelledReads = relabelledReads
         self.clusteringCopy = clusteringCopy
         self.groupOfUnit = Array(repeating: -1, count: table.count)
+        self.hitTargetCover = Array(repeating: -1, count: table.count)
         self.groupNames = []
         self.keys = table.keys(seed: seed)
     }
@@ -187,6 +196,33 @@ public enum AmpliconVsearchOutput {
             hits.append((unit, label(fields[1])))
         }
         return hits
+    }
+
+    /// One `--userout` line of `query+target+ids+tcov`, the query a unit index. `ids` counts matching columns and vsearch
+    /// writes `tcov` in percent, returned as a share.
+    public static func parseScoredHit<S: StringProtocol>(_ line: S) -> (unit: Int, target: String, ids: Int, targetCover: Double)? {
+        let fields = line.split(separator: "\t")
+        guard fields.count >= 4, let unit = Int(label(fields[0])), let ids = Int(fields[2]),
+              let cover = Double(fields[3]) else { return nil }
+        return (unit, label(fields[1]), ids, cover / 100)
+    }
+
+    /// The best hits of one unit: the groups at its highest `ids`, in hit order without repeats, and the share of its
+    /// centroid the first of them covered. Nil when no target has a group.
+    public static func best(_ hits: [(target: String, ids: Int, targetCover: Double)],
+                            groupIndex: [String: Int32]) -> (groups: [Int32], targetCover: Double)? {
+        var top = Int.min, groups: [Int32] = [], cover = 0.0
+        for hit in hits {
+            guard let group = groupIndex[hit.target] else { continue }
+            if hit.ids > top {
+                top = hit.ids
+                groups = [group]
+                cover = hit.targetCover
+            } else if hit.ids == top, !groups.contains(group) {
+                groups.append(group)
+            }
+        }
+        return groups.isEmpty ? nil : (groups, cover)
     }
 
     /// `--userout` lines of `query+target` where both are labels.

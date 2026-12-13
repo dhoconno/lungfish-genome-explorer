@@ -187,7 +187,8 @@ final class AmpliconBinningConformanceTests: XCTestCase {
     /// own 44 products. The pair does not merge, so its centroid is joined, and it is heavier than 11's centroid, so the
     /// centroid merge judged it first. In one orientation 11's product joined it through the R1-half fallback (seed 1);
     /// in the other 21's centroid did, through the empty-root recheck (seed 42). Here set1b holds 60 such pairs between
-    /// amplicon 1 (120 pairs) and amplicon 4 (20 pairs, under the cap of 50), read in `orientation`. Amplicon 4 must keep
+    /// amplicon 1 (120 pairs) and amplicon 4 (20 pairs, under the cap of 50), R1 forward from amplicon 1's start when
+    /// `forwardFromDeep`, else R1 back from amplicon 4's end. The chimera rule pools them. Amplicon 4 must keep
     /// every unit, the switched pairs go to the capped `unassigned` group and no group holds two amplicons.
     private func checkTemplateSwitch(forwardFromDeep: Bool) async throws {
         let set = "set1b_ill2x250"

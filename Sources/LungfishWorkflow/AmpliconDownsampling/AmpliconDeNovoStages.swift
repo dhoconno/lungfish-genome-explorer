@@ -46,7 +46,7 @@ public enum AmpliconDeNovoStages {
         let search = AmpliconSearchSettings(
             identity: identity, queryCoverage: options.queryCoverage,
             targetCoverage: AmpliconDownsamplingDefaults.targetCoverage,
-            maxAccepts: AmpliconDownsamplingDefaults.maxAccepts, maxRejects: AmpliconDownsamplingDefaults.maxRejects
+            maxAccepts: AmpliconDownsamplingDefaults.assignMaxAccepts, maxRejects: AmpliconDownsamplingDefaults.maxRejects
         )
         // Pipeline v3 (SCR sandbox run_pipeline_v3.sh, A4): the early read pass sits between assignment and rescue, and
         // the centroid merge, its empty-root recheck, the span pool and the late read pass follow rescue.
@@ -66,9 +66,12 @@ public enum AmpliconDeNovoStages {
             readPass(.beforeRescue),
             AmpliconRescueStage(search: search, rounds: options.rescueRounds, minCentroidSize: options.minCentroidSize),
             AmpliconFoldStage(identity: options.foldIdentity, queryCoverage: options.queryCoverage),
+            // R-BIO-4 items 4 and 5: partial units meet every centroid, and tied units wait for the final groups.
+            AmpliconFinalReassignStage(search: search, targetShare: D.partialHitTargetShare),
             AmpliconCentroidJoinStage(settings: product, enabled: grouping),
             AmpliconEmptyRootRecheckStage(settings: product, enabled: grouping && D.revisitMemberlessRoots),
             AmpliconSpanPoolStage(enabled: grouping && D.poolSpansIntoUnassigned),
+            AmpliconTiedUnitStage(policy: D.tiedUnitPolicy),
             readPass(.afterRescue),
             AmpliconCentroidMergeStage(identity: options.centroidMergeIdentity),
         ]
@@ -333,32 +336,62 @@ enum AmpliconClustering {
         return kept
     }
 
-    /// Assigns the units of `query` to `database`, setting each hit's group from `groupIndex`, and returns the file of
-    /// units left.
+    /// The fields every unit search writes (R-BIO-4 item 3).
+    static let hitFields = "query+target+ids+tcov"
+
+    /// The search arguments of assignment, rescue and the final reassign: every hit up to `maxAccepts`.
+    static func searchArguments(_ query: URL, database: URL, hits: URL, search: AmpliconSearchSettings,
+                                threads: Int) -> [String] {
+        ["--usearch_global", query.path, "--db", database.path] + search.common(threads: threads)
+            + ["--dbmask", "none", "--maxaccepts", String(search.maxAccepts), "--maxrejects", String(search.maxRejects),
+               "--maxhits", String(search.maxAccepts), "--userout", hits.path, "--userfields", hitFields]
+    }
+
+    /// Assigns the units of `query` to `database` and returns the file of units left. Each unit takes the group of its
+    /// best `ids`; a unit whose best `ids` tie on two groups is held in `tiedGroups` until the grouping is final.
     static func assign(_ query: URL, to database: URL, stem: String, search: AmpliconSearchSettings,
                        groupIndex: [String: Int32], state: inout AmpliconBinningState,
                        context: AmpliconStageContext) async throws -> URL {
         let hits = context.scratch.appendingPathComponent("\(stem).hits.tsv")
         let left = context.scratch.appendingPathComponent("\(stem).unassigned.fa")
-        try await context.runTool(.vsearch, ["--usearch_global", query.path, "--db", database.path]
-                                    + search.common(threads: context.threads)
-                                    + ["--dbmask", "none", "--maxaccepts", String(search.maxAccepts), "--maxrejects",
-                                       String(search.maxRejects), "--maxhits", "1", "--userout", hits.path,
-                                       "--userfields", "query+target", "--notmatched", left.path, "--quiet"],
-                                  state: &state)
-        // Line by line, so 7 M hit lines are never one string (review L1, SF3).
-        let reader = try FASTQLineSource(url: hits)
+        try await context.runTool(.vsearch, searchArguments(query, database: database, hits: hits, search: search,
+                                                            threads: context.threads)
+                                    + ["--notmatched", left.path, "--quiet"], state: &state)
+        try readBestHits(hits, groupIndex: groupIndex) { unit, groups, cover in
+            guard unit < state.groupOfUnit.count, state.groupOfUnit[unit] < 0 else { return }
+            state.groupOfUnit[unit] = groups[0]
+            state.hitTargetCover[unit] = Float(cover)
+            if groups.count > 1 { state.tiedGroups[unit] = groups }
+        }
+        try? FileManager.default.removeItem(at: hits)
+        return left
+    }
+
+    /// Streams a `query+target+ids+tcov` file line by line, so 7 M hit lines are never one string (review L1, SF3),
+    /// and calls `body` with each unit's best groups and `tcov`. vsearch writes the hits of one query together.
+    static func readBestHits(_ url: URL, groupIndex: [String: Int32],
+                             _ body: (_ unit: Int, _ groups: [Int32], _ targetCover: Double) throws -> Void) throws {
+        let reader = try FASTQLineSource(url: url)
+        var current = -1
+        var hits: [(target: String, ids: Int, targetCover: Double)] = []
+        func flush() throws {
+            if current >= 0, let best = AmpliconVsearchOutput.best(hits, groupIndex: groupIndex) {
+                try body(current, best.groups, best.targetCover)
+            }
+            hits.removeAll(keepingCapacity: true)
+        }
         var lines = 0
         while let line = try reader.next() {
             lines &+= 1
             if lines & 0xFFFF == 0 { try Task.checkCancellation() }
-            for hit in AmpliconVsearchOutput.parseHits(String(decoding: line, as: UTF8.self)) {
-                guard hit.unit < state.groupOfUnit.count, let group = groupIndex[hit.target] else { continue }
-                if state.groupOfUnit[hit.unit] < 0 { state.groupOfUnit[hit.unit] = group }
+            guard let hit = AmpliconVsearchOutput.parseScoredHit(String(decoding: line, as: UTF8.self)) else { continue }
+            if hit.unit != current {
+                try flush()
+                current = hit.unit
             }
+            hits.append((hit.target, hit.ids, hit.targetCover))
         }
-        try? FileManager.default.removeItem(at: hits)
-        return left
+        try flush()
     }
 
     static func groupIndex(_ state: AmpliconBinningState) -> [String: Int32] {
@@ -465,6 +498,109 @@ public struct AmpliconFoldStage: AmpliconBinningStage {
         }
         state.groupOfUnit = state.groupOfUnit.map { $0 < 0 ? $0 : Self.resolve($0, in: state.foldedInto) }
         state.notes["folded"] = String(state.foldedInto.count)
+    }
+}
+
+/// R-BIO-4 item 4: units whose best hit covered under `targetShare` of its centroid are searched again against the
+/// centroids of discovery and every rescue round in one database, so a partial product meets the centroids found after
+/// it was assigned and its group depends on the final centroid set, not on which centroids the sample made first.
+public struct AmpliconFinalReassignStage: AmpliconBinningStage {
+    public let search: AmpliconSearchSettings
+    public let targetShare: Double
+
+    public init(search: AmpliconSearchSettings, targetShare: Double) {
+        self.search = search
+        self.targetShare = targetShare
+    }
+
+    public var name: String { "final reassign" }
+    public var isEnabled: Bool { targetShare > 0 }
+
+    /// The units searched again: placed by a hit that covered under `targetShare` of its centroid.
+    public static func partialUnits(groupOfUnit: [Int32], hitTargetCover: [Float], targetShare: Double) -> Set<Int> {
+        let share = Float(targetShare)
+        var units = Set<Int>()
+        for unit in groupOfUnit.indices where groupOfUnit[unit] >= 0 && hitTargetCover[unit] >= 0
+            && hitTargetCover[unit] < share {
+            units.insert(unit)
+        }
+        return units
+    }
+
+    public func run(_ state: inout AmpliconBinningState, context: AmpliconStageContext) async throws {
+        guard isEnabled, let copy = state.clusteringCopy, let discovery = state.centroids else { return }
+        let partial = Self.partialUnits(groupOfUnit: state.groupOfUnit, hitTargetCover: state.hitTargetCover,
+                                        targetShare: targetShare)
+        state.notes["finalReassign"] = "0 partial units"
+        guard !partial.isEmpty else { return }
+        let query = context.scratch.appendingPathComponent("final.query.fa")
+        let writer = try AmpliconByteWriter(url: query)
+        try AmpliconSequenceFile.forEach(copy) { label, sequence in
+            if let unit = Int(label), partial.contains(unit) { try writer.fasta(label, sequence) }
+        }
+        try writer.close()
+        let database = context.scratch.appendingPathComponent("final.db.fa")
+        _ = try AmpliconGroupingFiles.gather([discovery] + state.rescueRounds.map(\.centroids), into: database)
+        let hits = context.scratch.appendingPathComponent("final.hits.tsv")
+        try await context.runTool(.vsearch, AmpliconClustering.searchArguments(
+            query, database: database, hits: hits, search: search, threads: context.threads
+        ) + ["--quiet"], state: &state)
+        let index = AmpliconClustering.groupIndex(state)
+        var moved = 0, tied = 0
+        try AmpliconClustering.readBestHits(hits, groupIndex: index) { unit, groups, cover in
+            guard partial.contains(unit) else { return }
+            var resolved: [Int32] = []
+            for group in groups.map({ AmpliconFoldStage.resolve($0, in: state.foldedInto) }) where !resolved.contains(group) {
+                resolved.append(group)
+            }
+            if resolved[0] != state.groupOfUnit[unit] { moved += 1 }
+            state.groupOfUnit[unit] = resolved[0]
+            state.hitTargetCover[unit] = Float(cover)
+            state.tiedGroups[unit] = resolved.count > 1 ? resolved : nil
+            if resolved.count > 1 { tied += 1 }
+        }
+        for url in [query, database, hits] { try? FileManager.default.removeItem(at: url) }
+        state.notes["finalReassign"] = "\(partial.count) partial units searched again, \(moved) moved, \(tied) tied"
+    }
+}
+
+/// R-BIO-4 item 5: a unit whose best hits tied on centroids that the grouping leaves in different groups, or in a span
+/// pooled into `unassigned`, goes to the capped `unassigned` group. Its group never rests on length, k-mer order or
+/// group size. Runs after the span pool, when the groups are final.
+public struct AmpliconTiedUnitStage: AmpliconBinningStage {
+    public let policy: AmpliconTiedUnitPolicy
+
+    public init(policy: AmpliconTiedUnitPolicy) {
+        self.policy = policy
+    }
+
+    public var name: String { "tied units" }
+    public var isEnabled: Bool { true }
+
+    /// The final group of a tied unit: the one group all its centroids end in, else -1 (`unassigned`).
+    public static func resolve(_ groups: [Int32], foldedInto: [Int32: Int32], pooled: Set<Int32>) -> Int32 {
+        var final: Int32?
+        for group in groups {
+            let root = AmpliconFoldStage.resolve(group, in: foldedInto)
+            let place: Int32 = pooled.contains(root) || pooled.contains(group) ? -1 : root
+            if let final, final != place { return -1 }
+            final = place
+        }
+        return final ?? -1
+    }
+
+    public func run(_ state: inout AmpliconBinningState, context: AmpliconStageContext) async throws {
+        guard !state.tiedGroups.isEmpty else { return }
+        var pooled = 0
+        for (unit, groups) in state.tiedGroups where unit < state.groupOfUnit.count {
+            switch policy {
+            case .poolUnassigned:
+                let group = Self.resolve(groups, foldedInto: state.foldedInto, pooled: state.pooledGroups)
+                if group < 0 { pooled += 1 }
+                state.groupOfUnit[unit] = group
+            }
+        }
+        state.notes["tiedUnits"] = "\(state.tiedGroups.count) units tied, \(pooled) into unassigned"
     }
 }
 

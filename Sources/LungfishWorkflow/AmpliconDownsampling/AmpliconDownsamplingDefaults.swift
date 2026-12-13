@@ -28,10 +28,17 @@ public enum AmpliconDownsamplingDefaults {
     public static let minCentroidSize = 2
     /// Rescue rounds on units the first assignment leaves (FINAL).
     public static let rescueRounds = 2
-    /// vsearch `--maxaccepts` (FINAL).
-    public static let maxAccepts = 1
     /// vsearch `--maxrejects` (FINAL).
     public static let maxRejects = 32
+    /// vsearch `--maxaccepts` and `--maxhits` of assignment, rescue and the final reassign: every hit up to this many
+    /// is read with its `ids` and `tcov`, so a unit's group never rests on vsearch's hit order (R-BIO-4 item 3, was 1).
+    public static let assignMaxAccepts = 16
+    /// A unit whose best hit covers less than this share of its centroid (vsearch `tcov`) is searched again against the
+    /// centroids of discovery and every rescue round, after rescue (R-BIO-4 item 4).
+    public static let partialHitTargetShare = 0.5
+    /// A unit whose best `ids` tie on centroids that the grouping leaves in different groups goes to the capped
+    /// `unassigned` group, never by length, k-mer order or group size (R-BIO-4 item 5).
+    public static let tiedUnitPolicy = AmpliconTiedUnitPolicy.poolUnassigned
     /// Identity at which a rescue centroid folds into an earlier group. Off (0) in pipeline v3, whose centroid merge
     /// replaces it (run_pipeline_v3.sh `FOLD_ID`).
     public static let rescueFoldIdentity = 0.0
@@ -78,6 +85,16 @@ public enum AmpliconDownsamplingDefaults {
     public static let poolSpansIntoUnassigned = true
     /// The empty-root recheck, a second pass for roots with no member (`REVISIT`).
     public static let revisitMemberlessRoots = true
+    /// A joined centroid whose start half and end half are each covered at least this far, from their product ends, by
+    /// two whole centroids that share no product end is a template switch or a span, whichever order the centroids come
+    /// in. It goes to the capped `unassigned` group and is never a target or a span partner. 0 is off (SEED-MIXED-BIN,
+    /// SCR reports/F4-memory-parity.md, Continuation: on SRR42166022 a 21-to-11 switch, 81 times as common as
+    /// amplicon 11, took 11's product at seed 1 and 21's centroid at seed 42).
+    public static let chimeraHalfShare = 0.9
+    /// Only a joined centroid can be a span. A whole centroid merged from its pair is one product, and the span rule
+    /// put amplicon 11's whole product in `unassigned` through a 47-base fragment and a template switch
+    /// (SEED-MIXED-BIN, seed 42).
+    public static let spanNeedsJoinedCentroid = true
     /// Centroid segments against each other: vsearch `--id`, `--query_cov`, `--maxaccepts` and `--maxrejects`.
     public static let centroidSearchIdentity = 0.6
     public static let centroidSearchQueryCoverage = 0.1
@@ -272,6 +289,12 @@ public enum AmpliconUnassignedPolicy: String, Sendable, Codable, CaseIterable {
     case keep
     /// No unassigned unit is kept.
     case drop
+}
+
+/// Where a unit goes whose best hits tie on centroids of different groups (R-BIO-4 item 5).
+public enum AmpliconTiedUnitPolicy: String, Sendable, Codable, CaseIterable {
+    /// The capped `unassigned` group. A tied unit adds no coverage that either group lacks.
+    case poolUnassigned = "pool-unassigned"
 }
 
 /// What a pair that vsearch cannot merge clusters as.
