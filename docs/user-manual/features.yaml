@@ -1048,6 +1048,7 @@ features:
       - "CLI: lungfish fastq subsample"
       - "CLI: lungfish fastq materialize"
       - "CLI: lungfish extract reads"
+      - "CLI: lungfish fastq amplicon-downsample"
     inputs: [fastq, fastq.gz]
     outputs: [fastq, fastq.gz]
     viewport_class: none
@@ -1055,6 +1056,7 @@ features:
       - Sources/LungfishCLI/Commands/FastqSearchMotifSubcommand.swift
       - Sources/LungfishCLI/Commands/FastqSearchTextSubcommand.swift
       - Sources/LungfishCLI/Commands/ExtractReadsCommand.swift
+      - Sources/LungfishCLI/Commands/FastqAmpliconDownsampleSubcommand.swift
       - Sources/LungfishApp/Services/FASTQAmpliconDownsampleRequest.swift
       - Sources/LungfishApp/Views/FASTQ/FASTQOperationDialogState+AmpliconDownsample.swift
       - Sources/LungfishApp/Views/Viewer/FASTQAmpliconsTabView.swift

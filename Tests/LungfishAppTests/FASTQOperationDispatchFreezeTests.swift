@@ -596,7 +596,9 @@ final class FASTQOperationDispatchFreezeTests: XCTestCase {
             XCTAssertTrue(holdsFlag, "\(leaf) launches with \(flag), argv \(argv)")
             switched.append(leaf)
         }
-        XCTAssertEqual(switched, ["map", "assemble"], "each dialog leaf whose row names a switch launches with it")
+        // L2 of the per-amplicon downsampling program added the `fastq amplicon-downsample` row (`--format json`).
+        XCTAssertEqual(switched, ["map", "assemble", "fastq amplicon-downsample"],
+                       "each dialog leaf whose row names a switch launches with it")
     }
 }
 

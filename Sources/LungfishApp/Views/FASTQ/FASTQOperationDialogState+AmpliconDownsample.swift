@@ -28,6 +28,29 @@ struct AmpliconDownsampleDialogSettings: Equatable {
     var advancedOptionsExpanded = false
     /// Set once the pane offered the project's scheme, so a person who clears it keeps de novo.
     var schemeSuggestionOffered = false
+    /// The scheme folder the person chose with Choose Scheme, listed with the project's schemes (review SF3).
+    var browsedScheme: AmpliconDownsampleBrowsedScheme?
+    /// The readiness line after Choose Scheme was given a folder that is no scheme, until the next pick.
+    var schemeFolderMessage: String?
+}
+
+/// A primer scheme folder chosen with Choose Scheme. Two are the same when they come from the same folder.
+struct AmpliconDownsampleBrowsedScheme: Equatable {
+    let folder: URL
+    let bundle: PrimerSchemeBundle
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.folder == rhs.folder }
+}
+
+/// Oxford Nanopore reads are never grouped de novo (R-BIO-2 item 2). In the sandbox runs the de novo bins of ONT
+/// reads mixed unrelated amplicons, so a capped bin of two amplicons gave each about half its depth.
+enum AmpliconDownsampleONTRule {
+    /// The tool's readiness line while ONT reads have no primer scheme.
+    static let deNovoRefusal = "De novo amplicon bins are not validated for Oxford Nanopore reads. In tests they mixed unrelated amplicons. Choose a primer scheme and its reference sequence to downsample these reads."
+    /// The import sheet's line under its box, which is off for ONT reads since the sheet has no primer scheme input.
+    static let importRefusal = "De novo amplicon bins are not validated for Oxford Nanopore reads. In tests they mixed unrelated amplicons. After import, run Downsample per Amplicon from Search & Subsetting with a primer scheme."
+    /// The words when Choose Scheme was given a folder that is no primer scheme (review SF3).
+    static let notASchemeFolder = "That folder is not a primer scheme. Choose a .lungfishprimers folder."
 }
 
 /// The primer scheme a project names, when the app holds it (R-BIO-1 acceptance, section 4). A project names a
@@ -48,7 +71,38 @@ enum AmpliconDownsampleSchemeSuggestion {
 extension FASTQOperationDialogState {
     /// Built-in schemes first, then the project's, as the Primer Scheme picker lists them.
     var ampliconDownsampleSchemes: (builtIn: [PrimerSchemeBundle], project: [PrimerSchemeBundle]) {
-        (BuiltInPrimerSchemeService.listBuiltInSchemes(), projectURL.map(PrimerSchemesFolder.listBundles(in:)) ?? [])
+        var project = projectURL.map(PrimerSchemesFolder.listBundles(in:)) ?? []
+        if let browsed = ampliconDownsampleSettings.browsedScheme?.bundle {
+            project.removeAll { $0.manifest.name == browsed.manifest.name }
+            project.insert(browsed, at: 0)
+        }
+        return (BuiltInPrimerSchemeService.listBuiltInSchemes(), project)
+    }
+
+    /// The platform the run uses: the one read from the headers, or the Platform picker's when detection fails.
+    var ampliconDownsampleEffectivePlatform: AmpliconPlatformChoice? {
+        ampliconDownsampleDetectedPlatform ?? ampliconDownsampleSettings.platform
+    }
+
+    /// Whether the reads need a primer scheme, which holds for Oxford Nanopore reads (R-BIO-2 item 2).
+    var ampliconDownsampleNeedsPrimerScheme: Bool { ampliconDownsampleEffectivePlatform == .ont }
+
+    /// A pick in the Primer Scheme picker. It clears the line a folder that is no scheme left.
+    func selectAmpliconDownsampleScheme(_ name: String?) {
+        ampliconDownsampleSettings.primerSchemeName = name
+        ampliconDownsampleSettings.schemeFolderMessage = nil
+    }
+
+    /// Loads the folder the person chose with Choose Scheme. A scheme joins the picker's project list and is
+    /// selected. Any other folder says so on the readiness line (review SF3).
+    func chooseAmpliconDownsampleSchemeFolder(_ folder: URL) {
+        guard let bundle = try? PrimerSchemeBundle.load(from: folder) else {
+            ampliconDownsampleSettings.schemeFolderMessage = AmpliconDownsampleONTRule.notASchemeFolder
+            return
+        }
+        ampliconDownsampleSettings.browsedScheme = AmpliconDownsampleBrowsedScheme(folder: folder, bundle: bundle)
+        selectAmpliconDownsampleScheme(bundle.manifest.name)
+        ampliconDownsampleSettings.advancedOptionsExpanded = true
     }
 
     var ampliconDownsampleSelectedScheme: PrimerSchemeBundle? {
@@ -107,18 +161,27 @@ extension FASTQOperationDialogState {
         if let coverage = settings.clusterCoverage, !(coverage > 0 && coverage <= 1) {
             return "Enter a cluster coverage between 0 and 1."
         }
+        // A Phred mean quality runs from 0 to 93. The test refuses NaN and infinity too (review B1).
+        if settings.dropLowQualityFirst, let quality = settings.minimumMeanQuality, !(quality >= 0 && quality <= 93) {
+            return "Enter a minimum mean quality from 0 to 93."
+        }
         if let reads = settings.readsToCluster, reads <= 0 { return "Enter a positive number of reads to cluster." }
         if let rounds = settings.rescueRounds, rounds < 0 { return "Enter zero or more rescue rounds." }
-        if ampliconDownsampleSelectedScheme != nil, settings.referencePath == nil {
+        if let message = settings.schemeFolderMessage { return message }
+        let scheme = ampliconDownsampleSelectedScheme
+        if scheme == nil, ampliconDownsampleNeedsPrimerScheme { return AmpliconDownsampleONTRule.deNovoRefusal }
+        if scheme != nil, settings.referencePath == nil {
             return "Select a reference sequence for this primer scheme."
         }
         return nil
     }
 
-    /// Offers the project's scheme once, the first time the pane shows (R-BIO-1 acceptance, section 4).
+    /// Offers the project's scheme once, the first time the pane shows (R-BIO-1 acceptance, section 4). Reads that
+    /// need a scheme open Advanced Options, where the Primer Scheme picker is (R-BIO-2 item 2).
     func offerAmpliconDownsampleScheme() {
         guard !ampliconDownsampleSettings.schemeSuggestionOffered else { return }
         ampliconDownsampleSettings.schemeSuggestionOffered = true
+        if ampliconDownsampleNeedsPrimerScheme { ampliconDownsampleSettings.advancedOptionsExpanded = true }
         guard ampliconDownsampleSettings.primerSchemeName == nil else { return }
         let schemes = ampliconDownsampleSchemes
         if let scheme = AmpliconDownsampleSchemeSuggestion.scheme(projectSchemes: schemes.project, builtIn: schemes.builtIn) {
@@ -156,6 +219,10 @@ struct AmpliconDownsamplePrimarySettings: View {
             Text("Runs once per bundle. The result is added inside each dataset.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+        }
+        // A platform picked as Oxford Nanopore opens Advanced Options, where the Primer Scheme picker is.
+        .onChange(of: state.ampliconDownsampleNeedsPrimerScheme) { _, needsScheme in
+            if needsScheme { state.ampliconDownsampleSettings.advancedOptionsExpanded = true }
         }
     }
 }
@@ -210,10 +277,19 @@ struct AmpliconDownsampleAdvancedSettings: View {
         PrimerSchemePickerView(
             builtIn: schemes.builtIn,
             projectLocal: schemes.project,
-            selectedSchemeID: $state.ampliconDownsampleSettings.primerSchemeName,
-            onBrowse: {}
+            selectedSchemeID: Binding(
+                get: { state.ampliconDownsampleSettings.primerSchemeName },
+                set: { state.selectAmpliconDownsampleScheme($0) }
+            ),
+            onBrowse: { chooseSchemeFolder() }
         )
         .lungfishHelp(LungfishHelpContent.fastqAmpliconPrimerScheme)
+        if state.ampliconDownsampleNeedsPrimerScheme, state.ampliconDownsampleSelectedScheme == nil {
+            Text(AmpliconDownsampleONTRule.deNovoRefusal)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
         if let scheme = state.ampliconDownsampleSelectedScheme {
             if AmpliconDownsampleSchemeSuggestion.scheme(projectSchemes: schemes.project, builtIn: schemes.builtIn)?
                 .manifest.name == scheme.manifest.name {
@@ -246,6 +322,17 @@ struct AmpliconDownsampleAdvancedSettings: View {
         panel.message = "Choose the reference sequence of this primer scheme."
         guard panel.runModal() == .OK, let url = panel.url else { return }
         state.ampliconDownsampleSettings.referencePath = url.path
+    }
+
+    /// Choose Scheme opens a folder panel for a `.lungfishprimers` folder, as the BAM primer trim does.
+    private func chooseSchemeFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.message = "Choose a primer scheme folder (.lungfishprimers)."
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        state.chooseAmpliconDownsampleSchemeFolder(url)
     }
 }
 

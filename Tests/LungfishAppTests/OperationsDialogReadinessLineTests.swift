@@ -187,7 +187,8 @@ final class OperationsDialogReadinessLineTests: XCTestCase {
                 texts.filter { $0 == "Advanced settings" }.count, tool.hasAdvancedSettingsControls ? 1 : 0, tool.rawValue)
         }
         XCTAssertEqual(
-            Set(FASTQOperationToolID.allCases.filter(\.hasAdvancedSettingsControls)), [.pbaa, .savont, .ontGenotyping, .mafft])
+            Set(FASTQOperationToolID.allCases.filter(\.hasAdvancedSettingsControls)),
+            [.pbaa, .savont, .ontGenotyping, .mafft, .ampliconDownsample])
         let package = try Fx.packageFixture(defaults: defaults)
         defer { try? FileManager.default.removeItem(at: package.root) }
         XCTAssertEqual(try Fx.workflowDetailTexts(package.state, paths: package.paths).filter { $0 == "Advanced settings" }, [])

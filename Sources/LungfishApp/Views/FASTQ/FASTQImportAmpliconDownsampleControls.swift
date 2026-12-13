@@ -45,6 +45,10 @@ final class FASTQImportAmpliconDownsampleControls: NSStackView, NSTextFieldDeleg
 
         statusLabel.font = .systemFont(ofSize: 11)
         statusLabel.textColor = .systemRed
+        // The Oxford Nanopore line runs to three short lines in the 560-point sheet.
+        statusLabel.lineBreakMode = .byWordWrapping
+        statusLabel.maximumNumberOfLines = 0
+        statusLabel.preferredMaxLayoutWidth = 500
 
         let row = NSStackView(views: [readsLabel, readsField])
         row.orientation = .horizontal
@@ -82,6 +86,27 @@ final class FASTQImportAmpliconDownsampleControls: NSStackView, NSTextFieldDeleg
         return value
     }
 
+    /// Why the box is off and cannot be turned on, shown under it, or nil while it can be used.
+    private(set) var unavailableReason: String?
+
+    /// Hides the rows and turns the box off for an import that never runs the follow-up (the ONT folder import,
+    /// review B2).
+    func setAvailable(_ available: Bool) {
+        isHidden = !available
+        guard !available, checkbox.state == .on else { return }
+        checkbox.state = .off
+        refresh()
+    }
+
+    /// Turns the box off with `reason` shown under it, or lets it be used again for nil. Oxford Nanopore reads take
+    /// no follow-up, since the sheet has no primer scheme input and ONT reads are never grouped de novo (R-BIO-2).
+    func setUnavailableReason(_ reason: String?) {
+        unavailableReason = reason
+        checkbox.isEnabled = reason == nil
+        if reason != nil { checkbox.state = .off }
+        refresh()
+    }
+
     @objc private func checkboxToggled(_ sender: NSButton) { refresh() }
 
     func controlTextDidChange(_ notification: Notification) { refresh() }
@@ -90,8 +115,15 @@ final class FASTQImportAmpliconDownsampleControls: NSStackView, NSTextFieldDeleg
         let on = checkbox.state == .on
         readsField.isEnabled = on
         readsLabel.textColor = on ? .labelColor : .disabledControlTextColor
-        statusLabel.stringValue = isValid ? "" : Self.invalidReadsMessage
-        statusLabel.isHidden = isValid
+        if let unavailableReason {
+            statusLabel.stringValue = unavailableReason
+            statusLabel.textColor = .secondaryLabelColor
+            statusLabel.isHidden = false
+        } else {
+            statusLabel.stringValue = isValid ? "" : Self.invalidReadsMessage
+            statusLabel.textColor = .systemRed
+            statusLabel.isHidden = isValid
+        }
         onValidityChange?(isValid)
     }
 }

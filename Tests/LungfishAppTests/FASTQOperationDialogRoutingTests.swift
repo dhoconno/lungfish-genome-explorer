@@ -19,7 +19,8 @@ final class FASTQOperationDialogRoutingTests: XCTestCase {
         )
         XCTAssertEqual(
             Set(FASTQOperationToolID.allCases.filter(\.hasAdvancedSettingsControls)),
-            [.pbaa, .savont, .ontGenotyping, .mafft]
+            // Downsample per Amplicon keeps a closed Advanced Options, as MAFFT does (per-amplicon plan, GUI).
+            [.pbaa, .savont, .ontGenotyping, .mafft, .ampliconDownsample]
         )
         XCTAssertEqual(
             Set(FASTQOperationToolID.allCases.filter { !$0.hasPrimarySettingsControls }),

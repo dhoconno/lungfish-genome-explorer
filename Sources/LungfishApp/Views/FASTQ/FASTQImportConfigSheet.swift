@@ -484,6 +484,8 @@ public final class FASTQImportConfigSheet: NSViewController {
         }
         recipePopup.setAccessibilityLabel("Processing Recipe")
         ampliconDownsampleControls.install(in: view, below: demultiplexFolderLabel, leading: margin, above: importButton)
+        ampliconDownsampleControls.setAvailable(!recipeOptions.contains(where: \.requiresBarcodeDefinition))
+        updateAmpliconDownsampleForPlatform()
         ampliconDownsampleControls.onValidityChange = { [weak self] _ in self?.updateRecipeControls() }
 
         populateBarcodeDefinitions()
@@ -610,6 +612,14 @@ public final class FASTQImportConfigSheet: NSViewController {
         selectClumpingTool(defaultClumpingTool())
         updateClumpingToolControls()
         updatePairingControlsForSelectedPlatform()
+        updateAmpliconDownsampleForPlatform()
+    }
+
+    /// Oxford Nanopore reads take no "Downsample per amplicon after import" (R-BIO-2 item 2), and the rows say why.
+    private func updateAmpliconDownsampleForPlatform() {
+        ampliconDownsampleControls.setUnavailableReason(
+            selectedPlatform() == .oxfordNanopore ? AmpliconDownsampleONTRule.importRefusal : nil
+        )
     }
 
     @objc private func pairingChanged(_ sender: Any) {

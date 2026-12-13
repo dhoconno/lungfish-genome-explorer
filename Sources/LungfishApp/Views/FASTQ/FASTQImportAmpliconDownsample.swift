@@ -31,14 +31,17 @@ extension FASTQImportConfiguration {
 /// runs on each new bundle, through the begin the Search & Subsetting tool uses
 /// (`MainSplitViewController.runFASTQOperationLaunchRequest`), so the row, its command and the child are the tool's.
 enum FASTQImportAmpliconDownsample {
-    /// Runs one request in the main window the import's route context names.
-    typealias Launch = @MainActor (FASTQOperationLaunchRequest, OperationRouteContext?) -> Void
+    /// Runs one request in the main window the import's route context names, and returns the operation it began
+    /// through `OperationCenter.begin`, or nil when nothing began.
+    typealias Launch = @MainActor (FASTQOperationLaunchRequest, OperationRouteContext?) -> UUID?
 
-    /// The Downsample per Amplicon a new bundle gets, or nil when the box is off or the import made no FASTQ bundle
-    /// (a demultiplexing recipe's folder of bundles gets none). It reads the name the import reported and not the
-    /// disk, so the main actor waits on no file system.
+    /// The Downsample per Amplicon a new bundle gets, or nil when the box is off, the reads are Oxford Nanopore
+    /// (never grouped de novo, R-BIO-2 item 2) or the import made no FASTQ bundle (a demultiplexing recipe's folder of
+    /// bundles gets none). It reads the name the import reported and not the disk, so the main actor waits on no file
+    /// system.
     static func launchRequest(for bundle: URL, configuration: FASTQImportConfiguration) -> FASTQOperationLaunchRequest? {
         guard let cap = configuration.ampliconDownsampleReadsPerAmplicon, cap > 0,
+              configuration.confirmedPlatform != .oxfordNanopore,
               bundle.pathExtension.lowercased() == FASTQBundle.directoryExtension else {
             return nil
         }
@@ -47,42 +50,103 @@ enum FASTQImportAmpliconDownsample {
         return .derivative(request: .ampliconDownsample(request), inputURLs: [bundle], outputMode: .perInput)
     }
 
-    /// Starts the follow-up on the bundle an import made. Returns whether one started.
+    /// Queues the follow-up on the bundle an import made. Returns whether one was queued. The queue starts it once
+    /// the follow-ups before it have ended (review SF2).
     @MainActor @discardableResult
     static func launchAfterImport(
         bundle: URL,
         configuration: FASTQImportConfiguration,
         routeContext: OperationRouteContext?,
-        launch: Launch = runInRoutedWindow
+        launch: @escaping Launch = runInRoutedWindow,
+        queue: FASTQImportAmpliconDownsampleQueue = .shared
     ) -> Bool {
         guard let request = launchRequest(for: bundle, configuration: configuration) else { return false }
-        launch(request, routeContext)
+        queue.enqueue(request, routeContext: routeContext, launch: launch)
         return true
     }
 
     /// The file route's completion with the follow-up after it: the caller shows the bundle first, then the follow-up
-    /// starts. A failed or cancelled import starts nothing, and with the box off the completion is returned as is.
+    /// is queued. A failed or cancelled import starts nothing, and with the box off the completion is returned as is.
     static func chaining(
         _ completion: @escaping @MainActor (Result<URL, Error>) -> Void,
         configuration: FASTQImportConfiguration,
         routeContext: OperationRouteContext?,
-        launch: @escaping Launch = runInRoutedWindow
+        launch: @escaping Launch = runInRoutedWindow,
+        queue: FASTQImportAmpliconDownsampleQueue? = nil
     ) -> @MainActor (Result<URL, Error>) -> Void {
         guard configuration.ampliconDownsampleReadsPerAmplicon != nil else { return completion }
         return { result in
             completion(result)
             if case .success(let bundle) = result {
-                launchAfterImport(bundle: bundle, configuration: configuration, routeContext: routeContext, launch: launch)
+                launchAfterImport(
+                    bundle: bundle, configuration: configuration, routeContext: routeContext, launch: launch,
+                    queue: queue ?? .shared
+                )
             }
         }
     }
 
     /// The main window of the import's project, as a downloaded bundle finds it (`handleMultipleDownloadsSync`).
+    /// A Downsample per Amplicon request is no assembly, so it needs no preflight and goes straight to the
+    /// validated run, which returns the operation it began.
     @MainActor
-    static func runInRoutedWindow(_ request: FASTQOperationLaunchRequest, routeContext: OperationRouteContext?) {
+    static func runInRoutedWindow(_ request: FASTQOperationLaunchRequest, routeContext: OperationRouteContext?) -> UUID? {
         let appDelegate = AppDelegate.shared
         let controller = appDelegate?.targetMainWindowController(routeContext: routeContext)
             ?? appDelegate?.mainWindowController(forWindowStateScopeID: routeContext?.windowStateScopeID)
-        controller?.mainSplitViewController?.runFASTQOperationLaunchRequest(request)
+        return controller?.mainSplitViewController?.runFASTQOperationLaunchRequestValidated(request)
+    }
+}
+
+/// Import follow-ups run one at a time (review SF2). A plate of 96 samples imported with the box ticked must never start
+/// 96 runs at once on a 16 GB laptop, since each takes several threads and a clustering working set. Each follow-up
+/// begins through `OperationCenter.begin` when it starts, and the next starts once that operation ends, well or not.
+@MainActor
+final class FASTQImportAmpliconDownsampleQueue {
+    static let shared = FASTQImportAmpliconDownsampleQueue()
+
+    /// Waits until the operation of an ID is no longer active.
+    typealias WaitForEnd = @MainActor (UUID) async -> Void
+
+    private struct Entry {
+        let request: FASTQOperationLaunchRequest
+        let routeContext: OperationRouteContext?
+        let launch: FASTQImportAmpliconDownsample.Launch
+    }
+
+    private var waiting: [Entry] = []
+    private let waitForEnd: WaitForEnd
+    /// Whether a follow-up began and has not ended.
+    private(set) var isRunning = false
+
+    init(waitForEnd: @escaping WaitForEnd = { await MainSplitViewController.pollUntilOperationTerminal(id: $0) }) {
+        self.waitForEnd = waitForEnd
+    }
+
+    /// The follow-ups queued and not yet started.
+    var waitingCount: Int { waiting.count }
+
+    func enqueue(
+        _ request: FASTQOperationLaunchRequest,
+        routeContext: OperationRouteContext?,
+        launch: @escaping FASTQImportAmpliconDownsample.Launch
+    ) {
+        waiting.append(Entry(request: request, routeContext: routeContext, launch: launch))
+        startNextIfIdle()
+    }
+
+    /// Starts the next follow-up. One that begins nothing (refused by a bundle lock, or its window closed) lets the
+    /// one after it start at once.
+    private func startNextIfIdle() {
+        while !isRunning, !waiting.isEmpty {
+            let entry = waiting.removeFirst()
+            guard let operationID = entry.launch(entry.request, entry.routeContext) else { continue }
+            isRunning = true
+            Task { @MainActor in
+                await self.waitForEnd(operationID)
+                self.isRunning = false
+                self.startNextIfIdle()
+            }
+        }
     }
 }

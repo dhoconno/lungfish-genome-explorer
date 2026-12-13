@@ -105,9 +105,11 @@ public struct FASTQAmpliconDownsampleRequest: Sendable, Equatable {
         return parameters
     }
 
-    /// A number as the command line writes it, `0.9` and never `0.90` or `0.9000`.
+    /// A number as the command line writes it, `0.9` and never `0.90` or `0.9000`. A value that is not finite or
+    /// is too large for an Int keeps its full form, since `Int(_:)` traps on it.
     static func number(_ value: Double) -> String {
-        value == value.rounded() ? String(Int(value)) : String(value)
+        guard value.isFinite, value == value.rounded(), abs(value) < 1e15 else { return String(value) }
+        return String(Int(value))
     }
 }
 
