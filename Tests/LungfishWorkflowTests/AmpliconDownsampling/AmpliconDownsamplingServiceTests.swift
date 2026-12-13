@@ -432,6 +432,17 @@ final class AmpliconDownsamplingServiceTests: XCTestCase {
         }
     }
 
+    /// R-BIO-2 item 1 as a table: de novo is validated for Illumina only. A5 allows SUP de novo by changing
+    /// `deNovoONTSuperAccuracy` and the `.ontSuperAccuracy` entry here.
+    func testDeNovoIsValidatedForIlluminaOnlyToday() {
+        let table = Dictionary(uniqueKeysWithValues: AmpliconAccuracyMode.allCases.map {
+            ($0, AmpliconDownsamplingDefaults.deNovoValidation(for: $0))
+        })
+        XCTAssertEqual(table, [.illumina: .validated, .ont: .notValidated, .ontSuperAccuracy: .notValidated])
+        XCTAssertEqual(AmpliconAccuracyMode.of(.illumina), .illumina)
+        XCTAssertEqual(AmpliconAccuracyMode.of(.ont), .ont)
+    }
+
     /// Placeholder quality: reads whose bases all carry one score (SRA Lite) skip the quality floor, the record says so,
     /// and one info line tells the caller. Illumina pairs and ONT reads alike.
     func testConstantScoresSkipTheQualityFloorAndTheRecordSaysSo() async throws {
