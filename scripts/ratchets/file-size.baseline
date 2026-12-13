@@ -60,7 +60,7 @@ Sources/LungfishApp/Views/Viewer/SequenceViewerView+Interaction.swift 2102
 Sources/LungfishApp/Views/Viewer/SequenceViewerView+MultiSequence.swift 1066
 Sources/LungfishApp/Views/Viewer/SequenceViewerView+Rendering.swift 1222
 Sources/LungfishApp/Views/Viewer/SequenceViewerView+Tooltips.swift 937
-Sources/LungfishApp/Views/Viewer/SequenceViewerView.swift 2847
+Sources/LungfishApp/Views/Viewer/SequenceViewerView.swift 2845
 Sources/LungfishApp/Views/Viewer/ViewerViewController+AnnotationDrawer.swift 853
 Sources/LungfishApp/Views/Viewer/ViewerViewController+BundleDisplay.swift 823
 Sources/LungfishApp/Views/Viewer/ViewerViewController.swift 2947
