@@ -85,15 +85,15 @@ struct FastqCommand: AsyncParsableCommand {
 
 // MARK: - Helpers
 
-private let barcodeKitIDsHelpText = BarcodeKitRegistry.builtinKits()
+let barcodeKitIDsHelpText = BarcodeKitRegistry.builtinKits()
     .map(\.id)
     .joined(separator: ", ")
 
-private let barcodeDefinitionFormatHelpText = """
+let barcodeDefinitionFormatHelpText = """
 Custom definitions can be CSV, TSV, or whitespace text with columns id,sequence[,secondary_sequence][,sample_name]; a header line may name the columns instead (id,sequence,sample_name). Example: FLD0001<TAB>GTATCGTCGT.
 """
 
-private let barcodeKitHelpText = """
+let barcodeKitHelpText = """
 Barcode kit: \(barcodeKitIDsHelpText), or path to custom CSV/TSV/text barcode definition. \(barcodeDefinitionFormatHelpText)
 """
 
