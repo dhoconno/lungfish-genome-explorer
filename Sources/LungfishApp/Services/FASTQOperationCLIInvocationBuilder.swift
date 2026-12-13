@@ -700,8 +700,9 @@ struct FASTQOperationCLIInvocationBuilder: Sendable {
                 "--retain", retention.rawValue,
             ] + pairingArguments + ["-o", outputTarget]
         case .ampliconDownsample(let settings):
-            // The command reads the bundle's own layout, so it takes no pairing flag (plan, The command).
-            return settings.cliArguments(inputPath: inputURL.path, outputTarget: outputTarget)
+            // The command reads the bundle's own layout, so it takes no pairing flag (plan, The command). It prints its
+            // start, progress, log and complete events behind --format json on standard output (L2 report).
+            return settings.cliArguments(inputPath: inputURL.path, outputTarget: outputTarget) + ["--format", "json"]
         }
     }
 }

@@ -89,6 +89,8 @@ extension DatabaseBrowserViewModel {
                         } else {
                             DownloadCenter.shared.onBundleReady?([bundle])
                         }
+                        FASTQImportAmpliconDownsample.launchAfterImport(
+                            bundle: bundle, configuration: importConfig, routeContext: context)
                     }
                 } catch is CancellationError {
                     logger.info("startSRADownloadTask: Cancelled during \(record.accession, privacy: .public)")

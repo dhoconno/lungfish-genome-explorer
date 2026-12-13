@@ -50,6 +50,9 @@ public struct FASTQImportConfiguration: Sendable {
     /// to `false`. The import passes each as the CLI's own option, `--no-remove-duplicates`. A switch left at the
     /// preset's value is not here, so the command reads as the user chose.
     public var recipeSwitchOptions: [String: Bool] = [:]
+    /// Reads per Amplicon of "Downsample per amplicon after import", nil while the box is off. After an import ends
+    /// well, one Downsample per Amplicon runs on each new bundle (`FASTQImportAmpliconDownsample`).
+    public var ampliconDownsampleReadsPerAmplicon: Int?
 
     public init(
         inputFiles: [URL],

@@ -66,10 +66,19 @@ extension LungfishHelpContent {
         provenanceRelevant: true
     )
 
+    /// The Import FASTQ sheet's "Downsample per amplicon after import" box, on the file and SRA routes (plan GUI, Import).
+    public static let fastqImportAmpliconDownsample = HelpItem(
+        id: "workflow.fastq.import.ampliconDownsample",
+        summary: "After the import, keep up to Reads per Amplicon reads in each amplicon of each new dataset.",
+        detail: "The result is added inside each dataset, as Downsample per Amplicon in Search & Subsetting adds it.",
+        audience: .benchScientist,
+        provenanceRelevant: true
+    )
+
     /// Every item of Downsample per Amplicon, which `catalogFaults(in:)` checks.
     public static let ampliconDownsampleItems: [HelpItem] = [
         fastqAmpliconReadsPerAmplicon, fastqAmpliconDownsampleAbout, fastqAmpliconClusterIdentity,
         fastqAmpliconClusterCoverage, fastqAmpliconReadsToCluster, fastqAmpliconRescueRounds,
-        fastqAmpliconDropLowQuality, fastqAmpliconPrimerScheme,
+        fastqAmpliconDropLowQuality, fastqAmpliconPrimerScheme, fastqImportAmpliconDownsample,
     ]
 }

@@ -64,6 +64,7 @@ public final class FASTQImportConfigSheet: NSViewController {
     private let barcodeDefinitionStatusLabel = NSTextField(wrappingLabelWithString: "")
     private let demultiplexFolderLabel = NSTextField(labelWithString: "Demux Folder:")
     private let demultiplexFolderField = NSTextField(string: "")
+    let ampliconDownsampleControls = FASTQImportAmpliconDownsampleControls()
     private let importButton = NSButton(title: "Import", target: nil, action: nil)
     private let cancelButton = NSButton(title: "Cancel", target: nil, action: nil)
     private var binningBelowPairingConstraint: NSLayoutConstraint?
@@ -482,6 +483,8 @@ public final class FASTQImportConfigSheet: NSViewController {
             popup.setAccessibilityLabel(label.stringValue.trimmingCharacters(in: CharacterSet(charactersIn: ":")))
         }
         recipePopup.setAccessibilityLabel("Processing Recipe")
+        ampliconDownsampleControls.install(in: view, below: demultiplexFolderLabel, leading: margin, above: importButton)
+        ampliconDownsampleControls.onValidityChange = { [weak self] _ in self?.updateRecipeControls() }
 
         populateBarcodeDefinitions()
         updateRecipeControls()
@@ -802,9 +805,9 @@ public final class FASTQImportConfigSheet: NSViewController {
             } else {
                 barcodeDefinitionStatusLabel.stringValue = "Choose a barcode sheet before importing."
             }
-            importButton.isEnabled = selectedBarcodeDefinitionURL != nil
+            importButton.isEnabled = selectedBarcodeDefinitionURL != nil && ampliconDownsampleControls.isValid
         } else {
-            importButton.isEnabled = true
+            importButton.isEnabled = ampliconDownsampleControls.isValid
         }
     }
 
@@ -913,7 +916,8 @@ public final class FASTQImportConfigSheet: NSViewController {
         )
 
         // Only the switches changed from the preset, as the CLI's own options (CLI-EQUIVALENCE).
-        onImport?(config.settingRecipeSwitches(chosenRecipeOption == nil ? [:] : recipeSwitches.changedValues))
+        onImport?(config.settingRecipeSwitches(chosenRecipeOption == nil ? [:] : recipeSwitches.changedValues)
+            .settingAmpliconDownsample(ampliconDownsampleControls.readsPerAmplicon))
         dismissSheet()
     }
 

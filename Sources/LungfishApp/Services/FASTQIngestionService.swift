@@ -250,6 +250,10 @@ public enum FASTQIngestionService {
         routeContext: OperationRouteContext? = nil,
         completion: @escaping @MainActor (Result<URL, Error>) -> Void
     ) {
+        // "Downsample per amplicon after import" starts after the caller's completion of a good import.
+        let finish = FASTQImportAmpliconDownsample.chaining(
+            completion, configuration: importConfig, routeContext: routeContext
+        )
         // The launch declares no bundle lock, so `begin` cannot refuse it today. A refusal
         // launches nothing and reaches the caller through `completion`.
         let began = Self.beginFASTQPairImportOperation(
@@ -268,7 +272,7 @@ public enum FASTQIngestionService {
                     importConfig: importConfig,
                     forceReplace: forceReplace,
                     operationID: opID,
-                    completion: completion
+                    completion: finish
                 )
             }
 
