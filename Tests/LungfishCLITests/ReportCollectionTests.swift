@@ -26,9 +26,10 @@ final class ReportCollectionTests: XCTestCase {
         ])
         try await command.run()
         let record = try XCTUnwrap(ProvenanceRecorder.loadEnvelope(from: output))
-        XCTAssertEqual(record.inputs.count, 2)
+        let inputs = record.files.filter { $0.role == .input }
+        XCTAssertEqual(inputs.count, 2)
         XCTAssertEqual(record.outputs.count, 3)
-        for item in record.inputs + record.outputs {
+        for item in inputs + record.outputs {
             XCTAssertEqual(try ProvenanceFileHasher.sha256(of: URL(fileURLWithPath: item.path)), item.checksumSHA256)
         }
         let moved = scratch.appendingPathComponent("moved")

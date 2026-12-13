@@ -35,8 +35,9 @@ final class SRAArchiveRefreshTests: XCTestCase {
         XCTAssertEqual(saved.rows[0][column], "Synthetic correction")
         let provenance = try XCTUnwrap(ProvenanceRecorder.loadEnvelope(from: folder))
         XCTAssertTrue(provenance.argv.contains("--archive-samples"))
-        XCTAssertTrue(provenance.inputs.contains { $0.path.contains("/reviews/") })
-        XCTAssertFalse(provenance.inputs.contains { $0.path.hasSuffix(".fastq") })
+        let inputs = provenance.files.filter { $0.role == .input }
+        XCTAssertTrue(inputs.contains { $0.path.contains("/reviews/") })
+        XCTAssertFalse(inputs.contains { $0.path.hasSuffix(".fastq") })
         XCTAssertEqual(try Data(contentsOf: marker), Data("unrelated".utf8))
     }
 
