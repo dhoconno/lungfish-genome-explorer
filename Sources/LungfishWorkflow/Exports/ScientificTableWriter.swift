@@ -33,6 +33,8 @@ public struct ScientificTableData: Codable, Sendable, Equatable {
     public let name: String
     public let columns: [ScientificTableColumn]
     public let rows: [[ScientificTableCell]]
+    // Opt in only for projections of an existing report. Default writers keep their original policy.
+    package var verbatimDelimitedText: Bool?
 
     public init(name: String, columns: [ScientificTableColumn], rows: [[ScientificTableCell]]) {
         self.name = name
@@ -94,6 +96,7 @@ public enum ScientificTableWriterError: LocalizedError, Equatable {
 /// or `-`, which starts no formula and is written plain (a Strand column). No column is exempt by name.
 /// XLSX uses explicit inline-string cells and therefore retains the unmodified text.
 public enum ScientificTableWriter {
+    package static let reportTextPolicy = "Report TSV, CSV and Copy preserve source text verbatim. XLSX stores text as inline strings."
     public static let formulaTextPolicy = "CSV/TSV prefixes formula-like text with an apostrophe, except a cell that is exactly + or -; XLSX stores all text as inline strings"
     public static let missingValuePolicy = "Missing values are empty fields/cells"
     public static let numericPolicy = "Typed integers and finite doubles are written without grouping or display rounding; textual identifiers remain text"
@@ -166,13 +169,15 @@ public enum ScientificTableWriter {
         let handle = try FileHandle(forWritingTo: url)
         defer { try? handle.close() }
 
-        try appendDelimitedLine(table.columns.map { protectFormulaText($0.title) }, delimiter: delimiter, to: handle)
+        let verbatim = table.verbatimDelimitedText == true
+        let headers = table.columns.map { verbatim ? $0.title : protectFormulaText($0.title) }
+        try appendDelimitedLine(headers, delimiter: delimiter, to: handle)
         for (rowIndex, row) in table.rows.enumerated() {
             if rowIndex.isMultiple(of: 128), shouldCancel() {
                 throw ScientificTableWriterError.cancelled
             }
             let values = try row.enumerated().map { columnIndex, cell in
-                try delimitedValue(cell, row: rowIndex, column: columnIndex)
+                try delimitedValue(cell, row: rowIndex, column: columnIndex, verbatim: verbatim)
             }
             try appendDelimitedLine(values, delimiter: delimiter, to: handle)
         }
@@ -189,9 +194,9 @@ public enum ScientificTableWriter {
         try handle.write(contentsOf: Data(line.utf8))
     }
 
-    private static func delimitedValue(_ cell: ScientificTableCell, row: Int, column: Int) throws -> String {
+    private static func delimitedValue(_ cell: ScientificTableCell, row: Int, column: Int, verbatim: Bool) throws -> String {
         switch cell {
-        case .text(let value): return protectFormulaText(value)
+        case .text(let value): return verbatim ? value : protectFormulaText(value)
         case .integer(let value): return String(value)
         case .number(let value):
             guard value.isFinite else {
@@ -213,7 +218,7 @@ public enum ScientificTableWriter {
 
     /// Clipboard rows follow the same text policy as saved TSV exports.
     package static func clipboardRow(_ cells: [String]) -> String {
-        cells.map { escapeDelimited(protectFormulaText($0), delimiter: "\t") }.joined(separator: "\t")
+        cells.map { escapeDelimited($0, delimiter: "\t") }.joined(separator: "\t")
     }
 
     private static func escapeDelimited(_ value: String, delimiter: Character) -> String {

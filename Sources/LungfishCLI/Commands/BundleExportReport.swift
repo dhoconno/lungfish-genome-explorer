@@ -155,7 +155,7 @@ struct BundleExportReport: AsyncParsableCommand {
                 "preset": .string(preset), "presetVersion": .integer(layout.version), "format": .string(fileType),
                 "query": .string(query), "sort": .string(sort ?? ""), "descending": .boolean(descending),
                 "filters": .string(filtersJson ?? ""),
-                "order": .string(orderJson ?? ""), "formulaTextPolicy": .string(ScientificTableWriter.formulaTextPolicy),
+                "order": .string(orderJson ?? ""), "formulaTextPolicy": .string(ScientificTableWriter.reportTextPolicy),
                 "archiveSamples": .boolean(archiveSamples), "sourceSHA256": .string(digest),
                 "sourceRows": .string("presentation.json"), "rowCount": .integer(ids.count)
             ], defaults: ["preset": .string("original"), "format": .string("xlsx")],
@@ -190,7 +190,8 @@ struct BundleExportReport: AsyncParsableCommand {
         try Task.checkCancellation()
         try await CLIProvenanceSupport.recordSingleStepRun(
             name: "Export report collection",
-            parameters: ["selection": .string(collection.name), "id": .string(collection.id.uuidString),
+            parameters: ["formulaTextPolicy": .string(ScientificTableWriter.reportTextPolicy),
+                         "selection": .string(collection.name), "id": .string(collection.id.uuidString),
                          "version": .integer(collection.version), "artifacts": .string(json)],
             defaults: ["layout": .string("original"), "format": .string("original")],
             toolName: tool, toolVersion: WorkflowRun.currentAppVersion, command: argv, extraSteps: result.steps,

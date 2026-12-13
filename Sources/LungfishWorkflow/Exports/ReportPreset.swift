@@ -245,6 +245,8 @@ package struct ReportPreset: Codable, Sendable, Equatable, Identifiable {
                 return .text(value)
             }
         }
-        return ScientificTableData(name: "Report", columns: columns, rows: rows)
+        var report = ScientificTableData(name: "Report", columns: columns, rows: rows)
+        if !forWorkbook { report.verbatimDelimitedText = true }
+        return report
     }
 }

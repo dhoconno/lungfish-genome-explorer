@@ -74,15 +74,28 @@ final class ReportPresetTests: XCTestCase {
         XCTAssertEqual(try ReportPreset.ryan.project(table, rows: [1]).rows.count, 1)
     }
 
-    func testClipboardKeepsMultilineCellsTogetherAndProtectsFormulaText() throws {
+    func testClipboardKeepsMultilineCellsTogetherAndPreservesText() throws {
         let cells = ["Notes\r\nsecond line", "quoted \"tab\"\tvalue", " =1+1", "-", "001"]
         let line = ScientificTableWriter.clipboardRow(cells)
-        XCTAssertEqual(line, "\"Notes\r\nsecond line\"\t\"quoted \"\"tab\"\"\tvalue\"\t' =1+1\t-\t001")
+        XCTAssertEqual(line, "\"Notes\r\nsecond line\"\t\"quoted \"\"tab\"\"\tvalue\"\t =1+1\t-\t001")
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".tsv")
         defer { try? FileManager.default.removeItem(at: file) }
         try Data(("A\tB\tC\tD\tE\n" + line + "\n").utf8).write(to: file)
         let saved = try ReportTable(contentsOf: file)
-        XCTAssertEqual(saved.rows, [[cells[0], cells[1], "' =1+1", "-", "001"]])
+        XCTAssertEqual(saved.rows, [[cells[0], cells[1], " =1+1", "-", "001"]])
+    }
+
+    func testDelimitedExportKeepsIndelAllelesAndNegativeNumbersVerbatim() throws {
+        let values = ["+AT", "-AT", "-0.42", "001", "=example", "@literal"]
+        let table = try ReportTable(headers: ["Value"], rows: values.map { [$0] })
+        let projected = try ReportPreset.original.project(table, forWorkbook: false)
+        XCTAssertEqual(ScientificTableWriter.clipboardRow(values), values.joined(separator: "\t"))
+        for format in [ScientificTableFormat.csv, .tsv] {
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + "." + format.rawValue)
+            defer { try? FileManager.default.removeItem(at: file) }
+            try ScientificTableWriter.write(projected, format: format, to: file)
+            XCTAssertEqual(try ReportTable(contentsOf: file).rows, table.rows)
+        }
     }
 
     func testSavedWorkbookNumbersAreStyledAndLiteralFormulaTextIsInert() throws {
