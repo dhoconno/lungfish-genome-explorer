@@ -3,6 +3,41 @@
 // SPDX-License-Identifier: MIT
 
 import Foundation
+import LungfishPortable
+
+/// Reads a FASTA file one record at a time, a record's sequence lines joined.
+final class AmpliconFASTARecordReader {
+    private let lines: FASTQLineSource
+    private var pendingLabel: String?
+    private var records = 0
+
+    init(url: URL) throws {
+        lines = try FASTQLineSource(url: url)
+    }
+
+    func next() throws -> (label: String, sequence: [UInt8])? {
+        records &+= 1
+        if records & 0xFFFF == 0 { try Task.checkCancellation() }
+        var label = pendingLabel
+        pendingLabel = nil
+        var sequence: [UInt8] = []
+        while let line = try lines.next() {
+            guard let first = line.first else { continue }
+            if first == UInt8(ascii: ">") {
+                let header = String(decoding: line.dropFirst(), as: UTF8.self)
+                if label == nil {
+                    label = header
+                } else {
+                    pendingLabel = header
+                    break
+                }
+            } else {
+                sequence.append(contentsOf: line)
+            }
+        }
+        return label.map { ($0, sequence) }
+    }
+}
 
 /// The de novo stages in order (plan, Stages; SCR sandbox run_pipeline.sh:91-165).
 public enum AmpliconDeNovoStages {
@@ -70,7 +105,8 @@ public struct AmpliconMergePairsStage: AmpliconBinningStage {
         var arguments = ["--fastq_mergepairs", state.relabelledReads[0].path, "--reverse", state.relabelledReads[1].path]
         if allowStagger { arguments.append("--fastq_allowmergestagger") }
         arguments += ["--fastq_qmax", "93", "--fastaout", merged.path, "--fastaout_notmerged_fwd", forward.path,
-                      "--fastaout_notmerged_rev", reverse.path, "--threads", String(context.threads), "--quiet"]
+                      "--fastaout_notmerged_rev", reverse.path, "--fasta_width", "0", "--threads", String(context.threads),
+                      "--quiet"]
         try await context.runTool(.vsearch, arguments, state: &state)
 
         let copy = context.scratch.appendingPathComponent("units.fa")
@@ -78,21 +114,31 @@ public struct AmpliconMergePairsStage: AmpliconBinningStage {
         try AmpliconSequenceFile.forEach(merged) { label, sequence in
             if sequence.count >= minUnitLength { try writer.fasta(label, sequence) }
         }
-        let mates = try AmpliconSequenceFile.read(reverse)
-        var mateIndex = 0
-        try AmpliconSequenceFile.forEach(forward) { label, sequence in
-            defer { mateIndex += 1 }
-            let joined: [UInt8]
-            if unmerged == .join, mateIndex < mates.count {
-                joined = Self.join(sequence, mates[mateIndex].sequence, spacer: joinSpacer)
-            } else {
-                joined = sequence
-            }
-            if joined.count >= minUnitLength { try writer.fasta(label, joined) }
-        }
+        try joinUnmerged(forward: forward, reverse: reverse, into: writer)
         try writer.close()
         for url in [merged, forward, reverse] { try? FileManager.default.removeItem(at: url) }
         state.clusteringCopy = copy
+    }
+
+    /// The words when vsearch's two unmerged files do not hold the same units in the same order.
+    static let outOfStep = AmpliconDownsampleError.failed(
+        "vsearch wrote the unmerged mates out of step, so nothing was clustered. Run the command again, and report it if it fails the same way."
+    )
+
+    /// Streams the two unmerged files in step, one record of each at a time, so no whole file is held (review L1, SF3).
+    /// Mates pair by label through ``FASTQReadLayoutClassifier/areMates(_:_:)``, and a mismatch or a file that ends
+    /// first fails the stage instead of joining a read to another unit's mate.
+    func joinUnmerged(forward: URL, reverse: URL, into writer: AmpliconByteWriter) throws {
+        let forwardRecords = try AmpliconFASTARecordReader(url: forward)
+        let reverseRecords = try AmpliconFASTARecordReader(url: reverse)
+        while let first = try forwardRecords.next() {
+            guard let second = try reverseRecords.next(), FASTQReadLayoutClassifier.areMates(first.label, second.label) else {
+                throw Self.outOfStep
+            }
+            let joined = unmerged == .join ? Self.join(first.sequence, second.sequence, spacer: joinSpacer) : first.sequence
+            if joined.count >= minUnitLength { try writer.fasta(first.label, joined) }
+        }
+        if try reverseRecords.next() != nil { throw Self.outOfStep }
     }
 
     /// R1, `spacer` Ns, then the reverse complement of R2.
@@ -197,9 +243,16 @@ enum AmpliconClustering {
                                        String(search.maxRejects), "--maxhits", "1", "--userout", hits.path,
                                        "--userfields", "query+target", "--notmatched", left.path, "--quiet"],
                                   state: &state)
-        for hit in AmpliconVsearchOutput.parseHits(try String(contentsOf: hits, encoding: .utf8)) {
-            guard hit.unit < state.groupOfUnit.count, let group = groupIndex[hit.target] else { continue }
-            if state.groupOfUnit[hit.unit] < 0 { state.groupOfUnit[hit.unit] = group }
+        // Line by line, so 7 M hit lines are never one string (review L1, SF3).
+        let reader = try FASTQLineSource(url: hits)
+        var lines = 0
+        while let line = try reader.next() {
+            lines &+= 1
+            if lines & 0xFFFF == 0 { try Task.checkCancellation() }
+            for hit in AmpliconVsearchOutput.parseHits(String(decoding: line, as: UTF8.self)) {
+                guard hit.unit < state.groupOfUnit.count, let group = groupIndex[hit.target] else { continue }
+                if state.groupOfUnit[hit.unit] < 0 { state.groupOfUnit[hit.unit] = group }
+            }
         }
         try? FileManager.default.removeItem(at: hits)
         return left
