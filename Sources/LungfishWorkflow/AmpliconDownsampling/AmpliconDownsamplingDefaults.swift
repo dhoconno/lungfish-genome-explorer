@@ -32,10 +32,70 @@ public enum AmpliconDownsamplingDefaults {
     public static let maxAccepts = 1
     /// vsearch `--maxrejects` (FINAL).
     public static let maxRejects = 32
-    /// Identity at which a rescue centroid folds into an earlier group (PENDING `fold_test.log`).
-    public static let rescueFoldIdentity = 0.75
-    /// Identity at which discovery centroids merge, nil while off (PENDING A3).
+    /// Identity at which a rescue centroid folds into an earlier group. Off (0) in pipeline v3, whose centroid merge
+    /// replaces it (run_pipeline_v3.sh `FOLD_ID`).
+    public static let rescueFoldIdentity = 0.0
+    /// Identity at which L1's identity merge clusters the discovery centroids, nil while off. An advanced option only:
+    /// the centroid merge of A3 is ``productEndGrouping``.
     public static let centroidMergeIdentity: Double? = nil
+
+    // Pipeline v3 grouping (A3, A4 and R-BIO-1), each with the A4 value (SCR reports/A4-span-groups.md, Parameters).
+    // The ONT values stay PENDING until R-BIO-2.
+
+    /// The centroid merge of A3, shared-end grouping of every centroid after rescue (`GROUP`): on.
+    public static let productEndGrouping = true
+    /// The read passes before and after rescue (`RELAX`): on.
+    public static let relaxedReadPasses = true
+    /// One end shared: the least share of a centroid or unit covered from it (`GF`).
+    public static let groupOneEndShare = 0.65
+    /// Both ends shared: the least share covered from them (`GF2`).
+    public static let groupBothEndsShare = 0.4
+    /// Both ends shared and both shares at least this make same-length products (`SAME`).
+    public static let groupSameShare = 0.9
+    /// A second group within this share of the best makes a tie, which is a span (`MARGIN`).
+    public static let groupTieMargin = 0.1
+    /// Stretch penalty per mismatch or gap run of Illumina, about 90% identity (`PEN`).
+    public static let groupStretchPenaltyIllumina = 9.0
+    /// Stretch penalty of ONT, about 80% identity (`PEN`, PENDING R-BIO-2).
+    public static let groupStretchPenaltyONT = 4.0
+    /// A terminal gap of at most this many columns still counts as a shared end, Illumina (`ENDTOL`).
+    public static let groupEndToleranceIllumina = 10
+    /// The same for ONT (`ENDTOL`, PENDING R-BIO-2).
+    public static let groupEndToleranceONT = 30
+    /// A run of at least this many N splits a joined pair into its two halves (`--min-spacer`).
+    public static let segmentMinSpacer = 5
+    /// Read passes: one half of a joined unit covered this far from its product end relates it (`HALF`).
+    public static let readHalfShare = 0.9
+    /// The R1-half fallback: share of a joined target's R1 half covered from a shared end, 0 off (`HALF_TARGET`).
+    public static let joinedTargetR1HalfShare = 0.9
+    /// Two end stretches from two groups covering this share of a centroid make a span, 0 off (`SPAN_COVER`).
+    public static let spanMinCoveredShare = 0.6
+    /// The least stretch in bases at each end of a span (`SPAN_END`).
+    public static let spanMinEndStretch = 20
+    /// Span centroids go to the capped `unassigned` group and never cap alone (`POOL_SPANS`, R-BIO-1 item 1).
+    public static let poolSpansIntoUnassigned = true
+    /// The empty-root recheck, a second pass for roots with no member (`REVISIT`).
+    public static let revisitMemberlessRoots = true
+    /// Centroid segments against each other: vsearch `--id`, `--query_cov`, `--maxaccepts` and `--maxrejects`.
+    public static let centroidSearchIdentity = 0.6
+    public static let centroidSearchQueryCoverage = 0.1
+    public static let centroidSearchMaxAccepts = 64
+    public static let centroidSearchMaxRejects = 512
+    /// Leftover unit segments against centroid segments: the same four settings.
+    public static let unitSearchIdentity = 0.5
+    public static let unitSearchQueryCoverage = 0.3
+    public static let unitSearchMaxAccepts = 8
+    public static let unitSearchMaxRejects = 64
+
+    /// The grouping stretch penalty of a platform.
+    public static func groupStretchPenalty(for platform: AmpliconPlatform) -> Double {
+        platform == .ont ? groupStretchPenaltyONT : groupStretchPenaltyIllumina
+    }
+
+    /// The grouping end tolerance of a platform.
+    public static func groupEndTolerance(for platform: AmpliconPlatform) -> Int {
+        platform == .ont ? groupEndToleranceONT : groupEndToleranceIllumina
+    }
     /// What a pair that does not merge clusters as (FINAL).
     public static let unmergedPairMode = AmpliconUnmergedPairMode.join
     /// Ns between R1 and the reverse complement of R2 in a joined pair (FINAL).

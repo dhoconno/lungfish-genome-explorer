@@ -48,15 +48,28 @@ public enum AmpliconDeNovoStages {
             targetCoverage: AmpliconDownsamplingDefaults.targetCoverage,
             maxAccepts: AmpliconDownsamplingDefaults.maxAccepts, maxRejects: AmpliconDownsamplingDefaults.maxRejects
         )
+        // Pipeline v3 (SCR sandbox run_pipeline_v3.sh, A4): the early read pass sits between assignment and rescue, and
+        // the centroid merge, its empty-root recheck, the span pool and the late read pass follow rescue.
+        typealias D = AmpliconDownsamplingDefaults
+        let product = AmpliconProductEndSettings.defaults(for: platform)
+        let grouping = D.productEndGrouping
+        let readPass = { (phase: AmpliconReadPassStage.Phase) in
+            AmpliconReadPassStage(phase: phase, settings: product, enabled: grouping && D.relaxedReadPasses,
+                                  recheckEmptyRoots: D.revisitMemberlessRoots, poolSpans: D.poolSpansIntoUnassigned)
+        }
         return [
-            AmpliconMergePairsStage(allowStagger: AmpliconDownsamplingDefaults.mergeAllowStagger, unmerged: options.unmerged,
-                                    joinSpacer: AmpliconDownsamplingDefaults.joinSpacer,
-                                    minUnitLength: AmpliconDownsamplingDefaults.minUnitLength),
+            AmpliconMergePairsStage(allowStagger: D.mergeAllowStagger, unmerged: options.unmerged,
+                                    joinSpacer: D.joinSpacer, minUnitLength: D.minUnitLength),
             AmpliconDiscoverStage(search: search, sampleUnits: options.discoverySampleUnits,
                                   minCentroidSize: options.minCentroidSize),
             AmpliconAssignStage(search: search),
+            readPass(.beforeRescue),
             AmpliconRescueStage(search: search, rounds: options.rescueRounds, minCentroidSize: options.minCentroidSize),
             AmpliconFoldStage(identity: options.foldIdentity, queryCoverage: options.queryCoverage),
+            AmpliconCentroidJoinStage(settings: product, enabled: grouping),
+            AmpliconEmptyRootRecheckStage(settings: product, enabled: grouping && D.revisitMemberlessRoots),
+            AmpliconSpanPoolStage(enabled: grouping && D.poolSpansIntoUnassigned),
+            readPass(.afterRescue),
             AmpliconCentroidMergeStage(identity: options.centroidMergeIdentity),
         ]
     }
@@ -99,10 +112,11 @@ public struct AmpliconMergePairsStage: AmpliconBinningStage {
 
     public func run(_ state: inout AmpliconBinningState, context: AmpliconStageContext) async throws {
         guard state.table.layout.isPaired, state.relabelledReads.count == 2 else { return }
+        let mates = state.relabelledReads
         let merged = context.scratch.appendingPathComponent("merged.fa")
         let forward = context.scratch.appendingPathComponent("notmerged_R1.fa")
         let reverse = context.scratch.appendingPathComponent("notmerged_R2.fa")
-        var arguments = ["--fastq_mergepairs", state.relabelledReads[0].path, "--reverse", state.relabelledReads[1].path]
+        var arguments = ["--fastq_mergepairs", mates[0].path, "--reverse", mates[1].path]
         if allowStagger { arguments.append("--fastq_allowmergestagger") }
         arguments += ["--fastq_qmax", "93", "--fastaout", merged.path, "--fastaout_notmerged_fwd", forward.path,
                       "--fastaout_notmerged_rev", reverse.path, "--fasta_width", "0", "--threads", String(context.threads),
@@ -118,6 +132,21 @@ public struct AmpliconMergePairsStage: AmpliconBinningStage {
         try writer.close()
         for url in [merged, forward, reverse] { try? FileManager.default.removeItem(at: url) }
         state.clusteringCopy = copy
+    }
+
+    /// Writes the records of an interleaved relabelled copy into an R1 and an R2 file, four lines a record, in turn.
+    static func deinterleave(_ copy: URL, into scratch: URL) throws -> [URL] {
+        let files = [scratch.appendingPathComponent("interleaved_R1.fastq"), scratch.appendingPathComponent("interleaved_R2.fastq")]
+        let writers = try files.map(AmpliconByteWriter.init(url:))
+        let reader = try FASTQLineSource(url: copy)
+        var line = 0
+        while let text = try reader.next() {
+            if line & 0x3FFFF == 0 { try Task.checkCancellation() }
+            try writers[(line / 4) % 2].append(text + [0x0A])
+            line += 1
+        }
+        for writer in writers { try writer.close() }
+        return files
     }
 
     /// The words when vsearch's two unmerged files do not hold the same units in the same order.
@@ -365,8 +394,9 @@ public struct AmpliconFoldStage: AmpliconBinningStage {
     }
 }
 
-/// Merges discovery centroids that match at `identity` (A3). It ships off until BIO rules (Q-B2), and an off stage
-/// passes its input through.
+/// L1's identity merge: clusters the discovery centroids at `identity` and folds their groups. An advanced option
+/// (`--centroid-merge-identity`), off by default, and an off stage passes its input through. A3's centroid merge is
+/// ``AmpliconCentroidJoinStage``.
 public struct AmpliconCentroidMergeStage: AmpliconBinningStage {
     public let identity: Double?
 
@@ -374,7 +404,7 @@ public struct AmpliconCentroidMergeStage: AmpliconBinningStage {
         self.identity = identity
     }
 
-    public var name: String { "centroid merge" }
+    public var name: String { "identity merge" }
     public var isEnabled: Bool { (identity ?? 0) > 0 }
 
     public func run(_ state: inout AmpliconBinningState, context: AmpliconStageContext) async throws {
