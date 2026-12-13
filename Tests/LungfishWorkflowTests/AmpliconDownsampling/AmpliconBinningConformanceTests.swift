@@ -53,9 +53,23 @@ final class AmpliconBinningConformanceTests: XCTestCase {
         return Outcome(result: result, assignments: assignments, rows: rows)
     }
 
-    /// CAP, UNDERCAP, ZERO_KEPT, purity and completeness of one set against its truth.
-    private func check(_ set: String, file: StaticString = #filePath, line: UInt = #line) async throws {
+    /// CAP, UNDERCAP, ZERO_KEPT, purity and completeness of one set against its truth. `pendingBIO` names a ruling the
+    /// set waits for: its assertions are then an expected failure, non-strict so the line may outlive the ruling, and
+    /// a vsearch crash or a thrown error is still an unexpected failure.
+    private func check(_ set: String, pendingBIO: String? = nil, file: StaticString = #filePath, line: UInt = #line) async throws {
         let outcome = try await run(set)
+        guard let pendingBIO else { return try assertConforms(set, outcome, file: file, line: line) }
+        let options = XCTExpectedFailure.Options()
+        options.isStrict = false
+        options.issueMatcher = { $0.type == .assertionFailure }
+        // The block form, after the last await, as WorkflowRunSIGTERMTests does. An expectation set before the await
+        // (the review's own code for F1) does not match the failures recorded after it in an async test.
+        try XCTExpectFailure(pendingBIO, options: options) {
+            try assertConforms(set, outcome, file: file, line: line)
+        }
+    }
+
+    private func assertConforms(_ set: String, _ outcome: Outcome, file: StaticString, line: UInt) throws {
         let truth = try AmpliconFixtures.truth(set).filter { $0.value.hasPrefix("A41_") }
         for row in outcome.rows where row[0] != "unassigned" {
             let unitsIn = Int(row[3]) ?? 0, kept = Int(row[7]) ?? 0
@@ -94,12 +108,8 @@ final class AmpliconBinningConformanceTests: XCTestCase {
     func testOnt() async throws {
         // L1 Finding 1: the ONT identity (0.80) and floor (10) are PENDING a BIO ruling (plan Q-B3). set3_ont reaches
         // purity 0.968 and completeness 0.645 against 0.98 and 0.95. Non-strict, so the line may outlive the ruling.
-        // The lane that rules Finding 1 or lands A4 removes it.
-        let options = XCTExpectedFailure.Options()
-        options.isStrict = false
-        options.issueMatcher = { $0.type == .assertionFailure }
-        XCTExpectFailure("L1 Finding 1: ONT constants PENDING BIO", options: options)
-        try await check("set3_ont")
+        // The lane that rules Finding 1 or lands A4 removes the argument.
+        try await check("set3_ont", pendingBIO: "L1 Finding 1: ONT constants PENDING BIO")
     }
     func testUnevenAmplicons() async throws { try await check("set4_uneven") }
     func testThreeVariantMix() async throws { try await check("set6_mix3") }
