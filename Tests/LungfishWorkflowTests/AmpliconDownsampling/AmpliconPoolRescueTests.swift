@@ -24,8 +24,9 @@ final class AmpliconPoolRescueTests: XCTestCase {
             XCTAssertEqual(argv[argv.index(after: argv.firstIndex(of: flag) ?? 0)], value, flag)
         }
         XCTAssertTrue(argv.contains("--sizein"))
-        XCTAssertEqual(rescue.recordLine,
-                       "identity=0.9 iddef=0 endTolerance=40 minSize=2 maxRounds=3 clusterPasses=3 partnerPieceShare=0.9")
+        XCTAssertEqual(D.poolRescuePieceMaxGroupRatio, 10, "R-BIO-7 item 1 (c)")
+        XCTAssertEqual(rescue.recordLine, "identity=0.9 iddef=0 endTolerance=40 minSize=2 maxRounds=3 clusterPasses=3 "
+                       + "partnerPieceShare=0.9 pieceMaxGroupRatio=10")
     }
 
     /// R-BIO-6 (b) e: most units first, then sequence bytes, whatever order the units came in and whatever the seed.
@@ -169,6 +170,73 @@ final class AmpliconPoolRescueTests: XCTestCase {
         XCTAssertEqual(outcome.accepted, [], "S sits on A and on B, and B is no piece of S")
         XCTAssertEqual(outcome.rounds.last?.spans, 1)
         XCTAssertEqual(outcome.keptFromPieces, 0)
+    }
+
+    /// R-BIO-7 item 2 (i) with units: A and B hold 5,000 units each and S 600, so A's group is within 10 times S and A is a
+    /// piece of S by cover and by size. B is still no piece, so S stays pooled.
+    func testASwitchIsPooledAsASpanWhenItsOnePieceIsWithinTheGroupBound() {
+        typealias Key = AmpliconProductEndRules.PairKey
+        let info: [Key: AmpliconPairRelation] = [
+            Key(query: "S", target: "A"): relation(434, target: 394, start: 374, targetStart: 374),
+            Key(query: "S", target: "B"): relation(434, target: 400, end: 60, targetEnd: 60),
+        ]
+        let outcome = AmpliconPoolRescue.settle(real: ["A", "B"], realGroup: ["A": "A", "B": "B"], candidates: ["S"],
+                                                info: info, product: product, rescue: rescue, candidateUnits: ["S": 600],
+                                                groupUnits: ["A": 5_000, "B": 5_000])
+        XCTAssertEqual(outcome.accepted, [])
+        XCTAssertEqual(outcome.keptThroughPieces, [[], []], "pooled in round 1, nothing changed in round 2")
+    }
+
+    /// R-BIO-7 item 2 (ii): a whole join of A and B, each covered 1.0 from its ends, with A and B at 5,000 units each and
+    /// the join at 20. Neither group is within 10 times 20, so neither is a piece and the join is pooled as a span.
+    func testAJoinOfTwoWholeProductsFarCommonerThanItIsPooled() {
+        typealias Key = AmpliconProductEndRules.PairKey
+        let info: [Key: AmpliconPairRelation] = [
+            Key(query: "S", target: "A"): relation(794, target: 394, start: 394, targetStart: 394),
+            Key(query: "S", target: "B"): relation(794, target: 400, end: 400, targetEnd: 400),
+        ]
+        let units = ["A": 5_000, "B": 5_000]
+        let outcome = AmpliconPoolRescue.settle(real: ["A", "B"], realGroup: ["A": "A", "B": "B"], candidates: ["S"],
+                                                info: info, product: product, rescue: rescue, candidateUnits: ["S": 20],
+                                                groupUnits: units)
+        XCTAssertEqual(outcome.accepted, [], "A and B hold 250 times the join's units, so they are products, not pieces")
+        XCTAssertEqual(outcome.rounds.last?.spans, 1)
+
+        var unbounded = rescue
+        unbounded.pieceMaxGroupRatio = 1_000
+        let withoutBound = AmpliconPoolRescue.settle(real: ["A", "B"], realGroup: ["A": "A", "B": "B"], candidates: ["S"],
+                                                     info: info, product: product, rescue: unbounded,
+                                                     candidateUnits: ["S": 20], groupUnits: units)
+        XCTAssertEqual(withoutBound.accepted, ["S"], "with no size bound both products are pieces and the join escapes")
+        XCTAssertEqual(withoutBound.keptThroughPieces.first, [AmpliconPoolRescue.PieceKeep(candidate: "S", pieces: ["A", "B"])])
+        XCTAssertEqual(AmpliconPoolRescue.pieceMaxGroupUnits(unbounded, Int.max), Int.max, "the bound never overflows")
+    }
+
+    /// R-BIO-7 item 2 (iii) and item 1 (d): the (b) f fixture with the conformance units (A 50, P 300, E 200) still keeps
+    /// A through its pieces, and the note names A and each piece group with its units. With P at 600 units, more than 10
+    /// times A, P is no piece and A stays pooled as a span of P and E.
+    func testTheRareAmpliconKeepsThroughItsPartialsWithinTheBoundAndTheNoteNamesThem() {
+        let f = fixture
+        let candidateUnits = ["S": 2_000, "X": 100, "A": 50]
+        var groupUnits = ["B": 5_000, "Y": 3_000, "P": 300, "E": 200, "R": 125]
+        let outcome = AmpliconPoolRescue.settle(real: f.real, realGroup: f.groups, candidates: f.candidates, info: f.info,
+                                                product: product, rescue: rescue, candidateUnits: candidateUnits,
+                                                groupUnits: groupUnits)
+        XCTAssertEqual(outcome.accepted, ["A"])
+        XCTAssertEqual(outcome.pooledGroups, ["R"], "R's partners are the real B and the candidate A")
+        XCTAssertEqual(outcome.keptFromPieces, 1)
+        XCTAssertEqual(AmpliconPoolRescue.keptThroughPiecesNote(outcome.keptThroughPieces, candidateUnits: candidateUnits,
+                                                                groupUnits: groupUnits),
+                       "round 1: A (50 units) through E (200 units), P (300 units); "
+                       + "round 2: A (50 units) through E (200 units), P (300 units)")
+        XCTAssertEqual(AmpliconPoolRescue.keptThroughPiecesNote([[], []], candidateUnits: [:], groupUnits: [:]),
+                       "round 1: none; round 2: none")
+
+        groupUnits["P"] = 600
+        let large = AmpliconPoolRescue.settle(real: f.real, realGroup: f.groups, candidates: f.candidates, info: f.info,
+                                              product: product, rescue: rescue, candidateUnits: candidateUnits,
+                                              groupUnits: groupUnits)
+        XCTAssertFalse(large.accepted.contains("A"), "P holds 12 times A's units, so it is a second product, not a piece")
     }
 
     /// R-BIO-7 item 3: a joined real centroid J whose start half one candidate covers and whose end half another covers

@@ -86,6 +86,7 @@ enum AmpliconDownsampleRecord {
             "poolRescueMaxRounds": .integer(AmpliconDownsamplingDefaults.poolRescueMaxRounds),
             "poolRescueClusterPasses": .integer(AmpliconDownsamplingDefaults.poolRescueClusterPasses),
             "poolRescueSpanPartnerPieceShare": .number(AmpliconDownsamplingDefaults.poolRescueSpanPartnerPieceShare),
+            "poolRescuePieceMaxGroupRatio": .integer(AmpliconDownsamplingDefaults.poolRescuePieceMaxGroupRatio),
             "rescueFoldIdentity": .number(options.foldIdentity),
             "centroidMergeIdentity": options.centroidMergeIdentity.map(ParameterValue.number) ?? .null,
             "unmergedPairMode": .string(options.unmerged.rawValue),

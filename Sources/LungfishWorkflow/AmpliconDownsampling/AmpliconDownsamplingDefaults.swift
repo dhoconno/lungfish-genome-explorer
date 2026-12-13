@@ -117,9 +117,16 @@ public enum AmpliconDownsamplingDefaults {
     /// 100% identical to it (F6 report).
     public static let poolRescueClusterPasses = 3
     /// A real centroid that a candidate covers at least this share of, from its product ends, is a piece of the candidate
-    /// (its start or end partial), never a span partner; above 1 is off. Not in R-BIO-6: without it a whole product
-    /// whose start and end partials are real groups stays pooled as a span of its own pieces (F6 report).
+    /// (its start or end partial); above 1 is off. Not in R-BIO-6: without it a whole product whose start and end
+    /// partials are real groups stays pooled as a span of its own pieces (F6 report). R-BIO-7 item 1 (b): a candidate
+    /// escapes the span rule only when every start and end pair that makes a span is two pieces, so a span with one
+    /// partner that is no piece stays a span.
     public static let poolRescueSpanPartnerPieceShare = 0.9
+    /// A real centroid is a piece of a candidate only when its group holds at most this many times the candidate's units
+    /// (R-BIO-7 item 1 (c)). Partials come from their own product and are rarer than it (118,180 partial against
+    /// 6,785,377 full units on SRR42166022, amplicon 11 at worst 1.47 times), so a far larger group is a second product
+    /// that the candidate joins, never a piece of it.
+    public static let poolRescuePieceMaxGroupRatio = 10
 
     /// Centroid segments against each other: vsearch `--id`, `--query_cov`, `--maxaccepts` and `--maxrejects`.
     public static let centroidSearchIdentity = 0.6

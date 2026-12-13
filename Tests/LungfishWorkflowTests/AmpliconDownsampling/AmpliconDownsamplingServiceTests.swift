@@ -150,7 +150,7 @@ final class AmpliconDownsamplingServiceTests: XCTestCase {
         // R-BIO-4 item 6 and SEED-MIXED-BIN: the unit search and grouping constants are in the record.
         for key in ["assignMaxAccepts", "partialHitTargetShare", "tiedUnitPolicy", "pool-unassigned", "chimeraHalfShare",
                     "tiedUnitSkipsPooledSpans", "poolRescue", "poolRescueEndTolerance", "poolRescueMaxRounds",
-                    "poolRescueClusterPasses", "poolRescueSpanPartnerPieceShare"] {
+                    "poolRescueClusterPasses", "poolRescueSpanPartnerPieceShare", "poolRescuePieceMaxGroupRatio"] {
             XCTAssertTrue(record.contains(key), key)
         }
         // F4-6: the whole-centroid span guard is gone, so the record never names it.
