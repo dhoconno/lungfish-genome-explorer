@@ -7,31 +7,6 @@ import os.log
 
 private let logger = Logger(subsystem: LogSubsystem.app, category: "FASTQOperationOutputImporter")
 
-struct IdentityFASTQOperationImporter: FASTQOperationDirectImporting {
-    func importOutputs(
-        at outputURLs: [URL],
-        forResolvedRequest request: FASTQOperationLaunchRequest,
-        originalRequest: FASTQOperationLaunchRequest,
-        outputDirectory: URL,
-        progress: FASTQOperationImportProgressHandler?
-    ) async throws -> [URL] {
-        _ = request
-        _ = originalRequest
-        _ = outputDirectory
-        _ = progress
-        return outputURLs
-    }
-}
-
-struct AppFASTQOutputIngestor: FASTQOutputIngesting {
-    func ingest(
-        config: FASTQIngestionConfig,
-        progress: @escaping @Sendable (Double, String) -> Void
-    ) async throws -> FASTQIngestionResult {
-        try await FASTQIngestionPipeline().run(config: config, progress: progress)
-    }
-}
-
 struct AppFASTQOutputBundleWriter: FASTQOutputBundleWriting {
     let ingestor: any FASTQOutputIngesting
 

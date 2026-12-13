@@ -898,28 +898,6 @@ private struct FASTQOperationAdvancedSettingsSection: View {
 
 }
 
-extension FASTQOperationToolID {
-    /// Whether the tool has a control under Primary settings. A tool without one shows no such section.
-    var hasPrimarySettingsControls: Bool {
-        switch self {
-        case .refreshQCSummary, .repairPairedEndFiles, .reverseComplement, .translate, .ontFluidigmSampleSplit, .removeHumanReads:
-            return false
-        default:
-            return true
-        }
-    }
-
-    /// Whether the tool has a control under Advanced settings. A tool without one shows no such section.
-    var hasAdvancedSettingsControls: Bool {
-        switch self {
-        case .pbaa, .savont, .ontGenotyping, .mafft:
-            return true
-        default:
-            return false
-        }
-    }
-}
-
 private extension FASTQOperationOutputMode {
     var title: String {
         switch self {
