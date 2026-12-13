@@ -97,13 +97,10 @@ final class FastqAmpliconDownsampleSet8ConformanceTests: XCTestCase {
         XCTAssertEqual(gzip.keptIDs, plain.keptIDs)
         XCTAssertEqual(gzip.table, plain.table)
         let interleaved = try await run("interleaved", input: [set8("interleaved/interleaved.fastq")])
-        // expect.tsv: the same result as gzip_and_plain, or a clear refusal. The interleaved file reads as 100 pairs
-        // but keeps another set and writes another table (lane L2 report, Continuation, Findings, S2). Strict, so the
-        // fix in the service must drop this wrapper.
-        XCTExpectFailure("Interleaved pairs keep another set than the same pairs in two files (L2 Finding C1)", strict: true) {
-            XCTAssertEqual(interleaved.keptIDs, plain.keptIDs)
-            XCTAssertEqual(interleaved.table, plain.table)
-        }
+        // expect.tsv: the same result as gzip_and_plain. The merge stage splits an interleaved copy into two files
+        // before vsearch (L1b, L2 Finding C1), so the same pairs keep the same reads and write the same table.
+        XCTAssertEqual(interleaved.keptIDs, plain.keptIDs)
+        XCTAssertEqual(interleaved.table, plain.table)
     }
 
     func testEveryMateNameStylePairsUp() async throws {
