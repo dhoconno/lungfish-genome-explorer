@@ -14,7 +14,7 @@ public enum AmpliconDownsamplingDefaults {
     public static let seed: UInt64 = 1
     /// Cluster identity of Illumina units (FINAL, A1 tables:37).
     public static let identityIllumina = 0.90
-    /// Cluster identity of ONT reads (PENDING the ONT run).
+    /// Cluster identity of ONT reads (not validated, R-BIO-2).
     public static let identityONT = 0.80
     /// vsearch `--iddef` (FINAL).
     public static let identityDefinition = 0
@@ -40,7 +40,7 @@ public enum AmpliconDownsamplingDefaults {
     public static let centroidMergeIdentity: Double? = nil
 
     // Pipeline v3 grouping (A3, A4 and R-BIO-1), each with the A4 value (SCR reports/A4-span-groups.md, Parameters).
-    // The ONT values stay PENDING until R-BIO-2.
+    // The ONT values are not validated, R-BIO-2: de novo bins mixed unrelated ONT amplicons, so ONT de novo is refused.
 
     /// The centroid merge of A3, shared-end grouping of every centroid after rescue (`GROUP`): on.
     public static let productEndGrouping = true
@@ -56,11 +56,11 @@ public enum AmpliconDownsamplingDefaults {
     public static let groupTieMargin = 0.1
     /// Stretch penalty per mismatch or gap run of Illumina, about 90% identity (`PEN`).
     public static let groupStretchPenaltyIllumina = 9.0
-    /// Stretch penalty of ONT, about 80% identity (`PEN`, PENDING R-BIO-2).
+    /// Stretch penalty of ONT, about 80% identity (`PEN`, not validated, R-BIO-2).
     public static let groupStretchPenaltyONT = 4.0
     /// A terminal gap of at most this many columns still counts as a shared end, Illumina (`ENDTOL`).
     public static let groupEndToleranceIllumina = 10
-    /// The same for ONT (`ENDTOL`, PENDING R-BIO-2).
+    /// The same for ONT (`ENDTOL`, not validated, R-BIO-2).
     public static let groupEndToleranceONT = 30
     /// A run of at least this many N splits a joined pair into its two halves (`--min-spacer`).
     public static let segmentMinSpacer = 5
@@ -104,8 +104,33 @@ public enum AmpliconDownsamplingDefaults {
     public static let minUnitLength = 32
     /// Quality floor of Illumina units (FINAL, P-BIO K6).
     public static let minMeanQualityIllumina = 20.0
-    /// Quality floor of ONT reads (PENDING the ONT run).
+    /// Quality floor of ONT reads (not validated, R-BIO-2).
     public static let minMeanQualityONT = 10.0
+    /// Records at the start of the input whose quality lines are read for one score on every base, the placeholder
+    /// that SRA Lite writes. Such reads skip the quality floor.
+    public static let constantQualitySampleRecords = 1000
+
+    // De novo validation by accuracy mode (R-BIO-2 item 1, SCR reports/R-BIO-2-v3.md). A mode whose de novo bins are
+    // not validated is refused (exit 65) unless a primer BED is given. A super-accuracy ONT mode (SCR
+    // briefs/A5-ont-sup.md) allows de novo by changing `deNovoONTSuperAccuracy` and its test.
+
+    /// De novo bins of Illumina reads passed R-BIO-1 lines A to D on SRR42166022.
+    public static let deNovoIllumina = AmpliconDeNovoValidation.validated
+    /// De novo bins of ONT reads of unknown basecaller accuracy, every ONT run today (not validated, R-BIO-2): set3
+    /// purity 0.74 to 0.80, with chimeric centroids taking two amplicons into one cap.
+    public static let deNovoONT = AmpliconDeNovoValidation.notValidated
+    /// De novo bins of ONT reads basecalled with super accuracy (not validated, R-BIO-2). No run reaches this mode
+    /// until an accuracy estimate picks it (A5).
+    public static let deNovoONTSuperAccuracy = AmpliconDeNovoValidation.notValidated
+
+    /// Whether de novo bins are validated for an accuracy mode.
+    public static func deNovoValidation(for mode: AmpliconAccuracyMode) -> AmpliconDeNovoValidation {
+        switch mode {
+        case .illumina: return deNovoIllumina
+        case .ont: return deNovoONT
+        case .ontSuperAccuracy: return deNovoONTSuperAccuracy
+        }
+    }
     /// Length floor as a share of the group mean, nil while off (CLI only).
     public static let minLengthFraction: Double? = nil
     /// Length ceiling as a share of the group mean, nil while off (CLI only).
@@ -137,6 +162,27 @@ public enum AmpliconDownsamplingDefaults {
 public enum AmpliconPlatform: String, Sendable, Codable, CaseIterable {
     case illumina
     case ont
+}
+
+/// Whether de novo amplicon bins are validated for an accuracy mode (R-BIO-2 item 1).
+public enum AmpliconDeNovoValidation: String, Sendable, Codable {
+    case validated
+    /// De novo bins are refused before any tool runs, and a primer BED is needed.
+    case notValidated
+}
+
+/// The read accuracy mode of a run, which decides whether de novo bins are allowed.
+public enum AmpliconAccuracyMode: String, Sendable, Codable, CaseIterable {
+    case illumina
+    /// ONT reads of unknown basecaller accuracy, every ONT run today.
+    case ont
+    /// ONT reads basecalled with super accuracy (SUP). Nothing picks it until A5's accuracy estimate lands.
+    case ontSuperAccuracy
+
+    /// The mode of a platform. Every ONT run is ``ont`` until an accuracy estimate can tell SUP reads apart.
+    public static func of(_ platform: AmpliconPlatform) -> AmpliconAccuracyMode {
+        platform == .ont ? .ont : .illumina
+    }
 }
 
 /// What happens to units no amplicon group holds.
@@ -321,6 +367,16 @@ public enum AmpliconDownsampleError: Error, LocalizedError, Sendable {
 public enum AmpliconDownsampleMessages {
     public static let noGroupsWarning =
         "No amplicon groups formed. Check that these reads are amplicons, or choose a primer scheme."
+
+    /// The refusal of ONT reads with no primer BED, in the words of R-BIO-2 item 1.
+    public static let ontDeNovoNotValidated =
+        "De novo amplicon bins are not validated for Oxford Nanopore reads: in tests they mixed unrelated amplicons. "
+        + "Give the primer scheme (--primer-bed and the reference) to downsample ONT reads."
+
+    /// The info line of reads whose quality scores are placeholders, so the floor is skipped.
+    public static let placeholderQualityInfo =
+        "These reads carry placeholder quality scores, one value on every base as SRA Lite writes them, "
+        + "so the quality floor was not applied."
 
     /// "Kept K of N reads in G amplicons. U amplicons had fewer than C and kept every read." A paired child says "read
     /// pairs", 1 takes the singular, and the second sentence goes when U is 0.

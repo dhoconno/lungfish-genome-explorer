@@ -50,6 +50,7 @@ public struct AmpliconDownsamplingService: Sendable {
         if let problem = Self.assignmentsOutProblem(options.assignmentsOut, child: output) {
             throw AmpliconDownsampleError.usage(problem)
         }
+        if let platform = options.platform { try Self.refuseUnvalidatedDeNovo(binning, platform: platform) }
         let folder = output.deletingLastPathComponent()
         do {
             try StagingScratchNeed.require(route: .ampliconDownsample(primerBED: binning.name == "primer-bed"),
@@ -76,6 +77,8 @@ public struct AmpliconDownsamplingService: Sendable {
         let table = scan.table
         let platform = options.platform
             ?? AmpliconPlatformDetector.detect(layout: table.layout, headers: scan.firstHeaders, table: table)
+        // A detected platform is known only now, still before any tool runs and before the child folder exists.
+        try Self.refuseUnvalidatedDeNovo(binning, platform: platform)
         let unit: FASTQAmpliconDownsampleParameters.Unit = table.layout.isPaired ? .pair : .read
         var context = AmpliconRunContext(request: request, route: binning.name, platform: platform, unit: unit,
                                          startedAt: clock.startedAt)
@@ -195,6 +198,16 @@ public struct AmpliconDownsamplingService: Sendable {
                                                     failure: message)
             throw AmpliconDownsampleError.failed(message)
         }
+    }
+
+    /// Refuses the de novo route (exit 65) for an accuracy mode whose de novo bins are not validated, which is ONT
+    /// today (R-BIO-2 item 1). A primer BED route, the comparison of `--compare-de-novo` included, goes on.
+    static func refuseUnvalidatedDeNovo(_ binning: AmpliconBinningRoute, platform: AmpliconPlatform) throws {
+        guard case .deNovo = binning,
+              AmpliconDownsamplingDefaults.deNovoValidation(for: .of(platform)) == .notValidated else { return }
+        throw AmpliconDownsampleError.refused(
+            AmpliconInputRefusal(AmpliconDownsampleMessages.ontDeNovoNotValidated, recordNumber: 0)
+        )
     }
 
     /// The usage error of an `--assignments-out` path, nil when it is a new file in a folder that exists outside the
