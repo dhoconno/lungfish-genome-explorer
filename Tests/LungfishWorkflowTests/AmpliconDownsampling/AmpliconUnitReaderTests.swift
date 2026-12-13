@@ -139,6 +139,77 @@ final class AmpliconUnitReaderTests: XCTestCase {
         XCTAssertEqual(left, [], "scratch must be gone")
     }
 
+    // MARK: Cancellation (review L1, SF2)
+
+    /// 70,000 single reads of 40 bases, more than the 65,536 records between two cancellation checks.
+    private func manyReads(in folder: URL) throws -> URL {
+        let url = folder.appendingPathComponent("many.fastq")
+        let sequence = AmpliconFixtures.sequence(length: 40, seed: 3)
+        let records = (0..<70_000).map { index -> (String, String, String?) in ("read\(index)", sequence, nil) }
+        try AmpliconFixtures.writeFASTQ(records, to: url)
+        return url
+    }
+
+    /// A SIGTERM cancels the task, and the scan reads gigabytes, so it must stop inside its loops.
+    func testACancelledScanStopsInsteadOfReadingToTheEnd() async throws {
+        let folder = try TestTempDirectory.make(prefix: "amplicon-cancel-scan")
+        defer { TestTempDirectory.cleanup(folder) }
+        let url = try manyReads(in: folder)
+        let task = Task { () throws -> Int in
+            _ = withUnsafeCurrentTask { $0?.cancel() }
+            return try AmpliconUnitReader(reads: .single(url)).scan(copiesTo: nil).table.count
+        }
+        do {
+            let count = try await task.value
+            XCTFail("a cancelled scan must throw CancellationError, but it read \(count) units")
+        } catch is CancellationError {
+            // The scan stopped.
+        }
+    }
+
+    /// The write of the child walks the whole parent again, so it checks too.
+    func testACancelledChildWriteStopsInsteadOfWritingEveryRecord() async throws {
+        let folder = try TestTempDirectory.make(prefix: "amplicon-cancel-write")
+        defer { TestTempDirectory.cleanup(folder) }
+        let url = try manyReads(in: folder)
+        let child = folder.appendingPathComponent("child.lungfishfastq")
+        try FileManager.default.createDirectory(at: child, withIntermediateDirectories: true)
+        let task = Task { () throws -> Int in
+            _ = withUnsafeCurrentTask { $0?.cancel() }
+            return try AmpliconChildWriter.writeReads(
+                reads: .single(url), layout: .single, kept: [Bool](repeating: true, count: 70_000), gzip: false,
+                child: child, assignments: nil, groupLabel: { _ in "1" }
+            ).reads
+        }
+        do {
+            let reads = try await task.value
+            XCTFail("a cancelled write must throw CancellationError, but it wrote \(reads) reads")
+        } catch is CancellationError {
+            // The write stopped.
+        }
+    }
+
+    /// Every stage that reads a scratch FASTA or FASTQ goes through `AmpliconSequenceFile.forEach`.
+    func testACancelledStageFileReadStopsInsteadOfReadingToTheEnd() async throws {
+        let folder = try TestTempDirectory.make(prefix: "amplicon-cancel-stage")
+        defer { TestTempDirectory.cleanup(folder) }
+        let url = folder.appendingPathComponent("long.fa")
+        // 140,000 two-line records are 280,000 lines, more than the 262,144 lines between two checks.
+        try Data(String(repeating: ">r\nACGT\n", count: 140_000).utf8).write(to: url)
+        let task = Task { () throws -> Int in
+            _ = withUnsafeCurrentTask { $0?.cancel() }
+            var records = 0
+            try AmpliconSequenceFile.forEach(url) { _, _ in records += 1 }
+            return records
+        }
+        do {
+            let records = try await task.value
+            XCTFail("a cancelled read must throw CancellationError, but it read \(records) records")
+        } catch is CancellationError {
+            // The read stopped.
+        }
+    }
+
     func testACapBelowOneIsAUsageError() async throws {
         var options = AmpliconDownsampleOptions()
         options.cap = 0

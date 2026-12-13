@@ -161,6 +161,7 @@ public struct AmpliconUnitReader: Sendable {
                 return try copies.map(AmpliconRelabelledWriter.init(url:))
             }
             while true {
+                try Self.checkCancelled(every: unit.hashes.count)
                 let first = try r1.next()
                 let second = try r2.next()
                 guard let first, let second else {
@@ -201,6 +202,7 @@ public struct AmpliconUnitReader: Sendable {
                 var mates = (first, second)
                 var pairID = id
                 while true {
+                    try Self.checkCancelled(every: unit.hashes.count)
                     try writer?.write(index: unit.hashes.count, mates.0)
                     try writer?.write(index: unit.hashes.count, mates.1)
                     unit.add(id: pairID, records: [mates.0, mates.1])
@@ -227,6 +229,7 @@ public struct AmpliconUnitReader: Sendable {
                 var previous: AmpliconFASTQRecord?
                 var pending = [first, second].compactMap { $0 }
                 while true {
+                    try Self.checkCancelled(every: unit.hashes.count)
                     let record: AmpliconFASTQRecord
                     if !pending.isEmpty {
                         record = pending.removeFirst()
@@ -310,6 +313,13 @@ public struct AmpliconUnitReader: Sendable {
                 }
             }
         }
+    }
+
+    /// Throws `CancellationError` once in every 65,536 records when the task is cancelled, so a cancel in a loop that
+    /// reads gigabytes is seen in seconds, not after the last record (review L1, SF2). `count` is the number of the
+    /// record or unit about to be read.
+    static func checkCancelled(every count: Int) throws {
+        if count & 0xFFFF == 0 { try Task.checkCancellation() }
     }
 
     /// Whether a file starts with the gzip magic.

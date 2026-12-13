@@ -191,7 +191,11 @@ enum AmpliconSequenceFile {
         let reader = try FASTQLineSource(url: url)
         var label: String?
         var sequence: [UInt8] = []
+        var lines = 0
         while let line = try reader.next() {
+            // Once in every 262,144 lines, so a cancel is seen in seconds in a file of gigabytes (review L1, SF2).
+            lines &+= 1
+            if lines & 0x3FFFF == 0 { try Task.checkCancellation() }
             guard let first = line.first else { continue }
             if first == UInt8(ascii: ">") {
                 if let label { try body(label, sequence) }

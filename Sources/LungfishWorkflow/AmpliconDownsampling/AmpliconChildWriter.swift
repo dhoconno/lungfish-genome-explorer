@@ -101,6 +101,7 @@ enum AmpliconChildWriter {
         }
         var unit = 0
         func note(_ records: [AmpliconFASTQRecord], id: String) throws {
+            try AmpliconUnitReader.checkCancelled(every: unit)
             defer { unit += 1 }
             try table?.append(Array("\(id)\t\(groupLabel(unit))\n".utf8))
             guard unit < kept.count, kept[unit] else { return }
