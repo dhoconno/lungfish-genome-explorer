@@ -425,19 +425,14 @@ struct ViralReconWizardSheet: View {
 
     private func loadPrimerOptions() async {
         let projectURL = projectURL
-        let options = await Task.detached {
-            // Viral Recon maps to MN908947.3, so a scheme for another genome is left out (F10).
-            let usable = ViralReconPrimerSchemePolicy.isUsable
-            var values = BuiltInPrimerSchemeService.listBuiltInSchemes().filter { usable($0.manifest) }
-                .map { PrimerOption(bundle: $0, source: .builtIn) }
-            if let projectURL {
-                values += PrimerSchemesFolder.listBundles(in: projectURL).filter { usable($0.manifest) }
-                    .map { PrimerOption(bundle: $0, source: .project) }
-            }
-            return values.sorted {
-                $0.bundle.manifest.displayName.localizedStandardCompare($1.bundle.manifest.displayName) == .orderedAscending
-            }
-        }.value
+        // Viral Recon maps to MN908947.3, so a scheme it cannot use is left out. The list and the readiness check ask one
+        // function, off the main actor and with the built-in list read once (L6 SCHEME-CAPS).
+        let builtIn = await PrimerSchemeCapabilities.builtInCapabilities(for: .viralRecon)
+        let projectSchemes = await Task.detached { projectURL.map(PrimerSchemesFolder.listBundles(in:)) ?? [] }.value
+        let project = await PrimerSchemeCapabilities.capabilities(of: projectSchemes, for: .viralRecon)
+        let options = (builtIn.filter(\.capability.isUsable).map { PrimerOption(bundle: $0.scheme, source: .builtIn) }
+            + project.filter(\.capability.isUsable).map { PrimerOption(bundle: $0.scheme, source: .project) })
+            .sorted { $0.bundle.manifest.displayName.localizedStandardCompare($1.bundle.manifest.displayName) == .orderedAscending }
         primerOptions = options
         selectedPrimerID = ViralReconWizardPrimerSelectionPolicy.initialSelection(
             previous: selectedPrimerID,

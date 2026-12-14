@@ -29,7 +29,12 @@ public enum ViralReconPrimerStager {
         destinationDirectory: URL
     ) throws -> ViralReconPrimerSelection {
         let bundle = try PrimerSchemeBundle.load(from: primerBundleURL)
-        let resolved = try PrimerSchemeResolver.resolve(bundle: bundle, targetReferenceName: referenceName)
+        // NC_045512.2 is MN908947.3 under its RefSeq name, so a scheme on it alone is staged with column 1 renamed to
+        // the reference's name, as the capability function promises when the picker lists it (L6 SCHEME-CAPS).
+        let resolved = try PrimerSchemeResolver.resolve(
+            bundle: bundle, targetReferenceName: referenceName,
+            sameSequenceAs: referenceName == ViralReconReferenceCatalog.canonicalAccession
+                ? ViralReconReferenceCatalog.equivalentAccessions.sorted() : [])
         // The resolver's temp copy is ours to delete once it is copied into primers/ (PRIMER-BED-CR-IVAR).
         defer {
             if resolved.isRewritten { try? FileManager.default.removeItem(at: resolved.bedURL) }
@@ -79,7 +84,12 @@ public enum ViralReconPrimerStager {
         destinationDirectory: URL
     ) throws -> ViralReconPrimerSelection {
         let bundle = try PrimerSchemeBundle.load(from: primerBundleURL)
-        let resolved = try PrimerSchemeResolver.resolve(bundle: bundle, targetReferenceName: referenceName)
+        // NC_045512.2 is MN908947.3 under its RefSeq name, so a scheme on it alone is staged with column 1 renamed to
+        // the reference's name, as the capability function promises when the picker lists it (L6 SCHEME-CAPS).
+        let resolved = try PrimerSchemeResolver.resolve(
+            bundle: bundle, targetReferenceName: referenceName,
+            sameSequenceAs: referenceName == ViralReconReferenceCatalog.canonicalAccession
+                ? ViralReconReferenceCatalog.equivalentAccessions.sorted() : [])
         // The resolver's temp copy is ours to delete once it is copied into primers/ (PRIMER-BED-CR-IVAR).
         defer {
             if resolved.isRewritten { try? FileManager.default.removeItem(at: resolved.bedURL) }

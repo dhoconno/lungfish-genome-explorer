@@ -56,43 +56,49 @@ final class PrimerSchemeCapabilityTableTests: XCTestCase {
         }
     }
 
-    /// One row as the code at the base decides it.
+    /// The reason column's word for a refusal.
+    private static func token(_ refusal: PrimerSchemeRefusal?) -> String? {
+        switch refusal {
+        case nil: return nil
+        case .unreadable: return "unreadable"
+        case .severalSequences(let names): return "sequences=\(names.count)"
+        case .primerWithoutDirection(let primer, _): return "direction=\(primer)"
+        case .consensusSequence(let name): return "consensus=\(name)"
+        case .otherGenome(let name): return "genome=\(name)"
+        }
+    }
+
+    /// One row as ``PrimerSchemeCapabilities`` decides it (item 2). At the base (b983c0351e) the row came from the
+    /// reader, the resolver and the policy themselves, and every row is unchanged.
     private static func row(_ bundle: PrimerSchemeBundle) -> Row {
-        let downsample: Bool
-        if let reference = AmpliconPrimerSchemeResolver.bundledReference(of: bundle) {
-            downsample = (try? AmpliconPrimerScheme.load(bed: bundle.bedURL, reference: reference)) != nil
-        } else {
-            downsample = false
-        }
-        let contigs = bundle.manifest.referenceFasta?.contigs.map(\.name) ?? []
-        var several: [String] = []
-        var direction: String?
-        do {
-            let resolved = try PrimerSchemeResolver.resolve(
-                bundle: bundle, targetReferenceName: contigs.first ?? bundle.manifest.canonicalAccession)
-            if resolved.isRewritten { try? FileManager.default.removeItem(at: resolved.bedURL) }
-        } catch PrimerSchemeResolver.ResolveError.severalSequences(_, let sequences) {
-            several = sequences
-        } catch PrimerSchemeResolver.ResolveError.primerWithoutDirection(_, let primer, _) {
-            direction = primer
-        } catch {
-            XCTFail("\(bundle.manifest.name): \(error)")
-        }
-        let viralRecon = ViralReconPrimerSchemePolicy.isUsable(bundle.manifest)
+        let answers = PrimerSchemeConsumer.allCases.map { PrimerSchemeCapabilities.capability(of: bundle, for: $0) }
         var reasons: [String] = []
-        if !downsample { reasons.append("unreadable") }
-        if !several.isEmpty {
-            reasons.append("sequences=\(several.count)")
-        } else if let direction {
-            reasons.append("direction=\(direction)")
-        } else if !viralRecon {
-            let names = contigs.isEmpty ? [bundle.manifest.canonicalAccession] : contigs
-            let genome = ["MN908947.3", "NC_045512.2", "NC_045512"]
-            let other = names.first { name in !genome.contains { PrimerSchemeResolver.accessionsMatch($0, name) } } ?? ""
-            reasons.append(other.lowercased().contains("consensus") ? "consensus=\(other)" : "genome=\(other)")
+        for word in answers.compactMap({ token($0.refusal) }) where !reasons.contains(word) { reasons.append(word) }
+        XCTAssertEqual(answers[2].isUsable, ViralReconPrimerSchemePolicy.isUsable(bundle.manifest), bundle.manifest.name)
+        return Row(scheme: bundle.manifest.name, downsample: answers[0].isUsable, bamTrim: answers[1].isUsable,
+                   viralRecon: answers[2].isUsable, reason: reasons.isEmpty ? "-" : reasons.joined(separator: "; "))
+    }
+
+    /// The words "Why isn't my scheme listed?" shows, one of each kind (L6 item 3).
+    func testTheReasonsReadInWords() throws {
+        func reason(_ name: String) throws -> String? {
+            let bundle = try XCTUnwrap(Self.schemes.first { $0.manifest.name == name }, name)
+            return PrimerSchemeCapabilities.capability(of: bundle, for: .viralRecon).reason
         }
-        return Row(scheme: bundle.manifest.name, downsample: downsample, bamTrim: several.isEmpty && direction == nil,
-                   viralRecon: viralRecon, reason: reasons.isEmpty ? "-" : reasons.joined(separator: "; "))
+        XCTAssertEqual(try reason("artic-inrb-mpox-2500-v1.0.1"), "Its primers sit on KJ642613.1_masked, not MN908947.3.")
+        XCTAssertEqual(try reason("artic-flu-a-800-v1.0.0"), "It covers 8 sequences.")
+        XCTAssertEqual(try reason("varvamp-sars-cov-2-700-v1.0.0"), "It is drawn on a consensus sequence, not MN908947.3.")
+        XCTAssertNil(try reason("ARTIC-SARS-CoV-2-V5.3.2"))
+    }
+
+    /// A BED given alone, as the CLI gets it, is taken by Viral Recon only on MN908947.3 itself, since no step renames it.
+    func testABEDAloneIsTakenByViralReconOnlyOnMN908947() throws {
+        let bed = try temporaryFolder().appendingPathComponent("primers.bed")
+        for (name, usable) in [("MN908947.3", true), ("NC_045512.2", false), ("MN908947", false)] {
+            try "\(name)\t47\t78\tSARS-CoV-2_400_1_LEFT_1\t1\t+\n".write(to: bed, atomically: true, encoding: .utf8)
+            XCTAssertEqual(PrimerSchemeCapabilities.capability(ofBEDAt: bed, for: .viralRecon).isUsable, usable, name)
+            XCTAssertTrue(PrimerSchemeCapabilities.capability(ofBEDAt: bed, for: .bamTrim).isUsable, name)
+        }
     }
 
     private static let rows = schemes.map(row)

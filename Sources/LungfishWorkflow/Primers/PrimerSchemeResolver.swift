@@ -110,9 +110,14 @@ public enum PrimerSchemeResolver {
     ///   canonical nor equivalent accessions; `ResolveError.ioFailure` if
     ///   writing the rewritten BED fails; `ResolveError.severalSequences` if the
     ///   scheme's reference holds more than one sequence, or its BED's primer lines name more than one (REV-F10 B2).
+    ///   - sameSequenceAs: Other names of the target's own sequence that the caller declares, such as NC_045512.2 for
+    ///     Viral Recon's MN908947.3 (``ViralReconReferenceCatalog/equivalentAccessions``). A scheme whose one sequence
+    ///     is such a name, and that declares neither the target nor an equivalent of it, gets column 1 renamed to the
+    ///     target, as an equivalent it declares does (L6 SCHEME-CAPS).
     public static func resolve(
         bundle: PrimerSchemeBundle,
-        targetReferenceName: String
+        targetReferenceName: String,
+        sameSequenceAs aliases: [String] = []
     ) throws -> Resolved {
         let canonical = bundle.manifest.canonicalAccession
         let equivalents = bundle.manifest.equivalentAccessions
@@ -167,6 +172,20 @@ public enum PrimerSchemeResolver {
                     to: targetReferenceName,
                     fillStrands: fillStrands
                 )
+                return Resolved(bedURL: rewritten, isRewritten: true, strandsFromNames: fillStrands)
+            } catch {
+                throw ResolveError.ioFailure(underlying: error)
+            }
+        }
+
+        // An imported scheme on NC_045512.2 alone passed the Viral Recon picker and then threw here, because
+        // `accessionsMatch` strips only versions (claude/CHAIR.md Q2). The BED's own name is renamed, so a BED whose
+        // column 1 differs from its manifest's canonical accession by a version is renamed too.
+        let ownName = bedSequences.first ?? canonical
+        if !ownName.isEmpty, aliases.contains(where: { accessionsMatch($0, ownName) }) {
+            do {
+                let rewritten = try rewriteBED(
+                    source: bundle.bedURL, from: ownName, to: targetReferenceName, fillStrands: fillStrands)
                 return Resolved(bedURL: rewritten, isRewritten: true, strandsFromNames: fillStrands)
             } catch {
                 throw ResolveError.ioFailure(underlying: error)

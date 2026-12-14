@@ -32,6 +32,9 @@ extension RunSubcommand {
         for inputURL in inputURLs where !FileManager.default.fileExists(atPath: inputURL.path) {
             throw CLIError.inputFileNotFound(path: inputURL.path)
         }
+        // L6 SCHEME-CAPS. The primer BED is checked with the wizard's rule before anything is written, beside the
+        // executor gate below, since the pipeline's own contig check stops a BED on another genome only after launch.
+        try Self.requireViralReconPrimerBED(params: workflowParams)
 
         try requireExpectedOutputsForExecution()
         let outputURL = URL(fileURLWithPath: resultsDir).standardizedFileURL
@@ -595,6 +598,18 @@ extension RunSubcommand {
             try request.validateExecutorSupported()
         } catch {
             throw ValidationError(error.localizedDescription)
+        }
+    }
+
+    /// Refuses a local `primer_bed` that Viral Recon in Lungfish cannot use (``PrimerSchemeCapabilities``), with exit 3
+    /// as a refused samplesheet row. A remote or gzip BED is left to the pipeline, which fetches and unpacks it.
+    static func requireViralReconPrimerBED(params: [String: String]) throws {
+        guard let value = params["primer_bed"], !value.isEmpty, !value.contains("://"),
+              !value.lowercased().hasSuffix(".gz") else { return }
+        let url = URL(fileURLWithPath: value).standardizedFileURL
+        guard FileManager.default.fileExists(atPath: url.path) else { throw CLIError.inputFileNotFound(path: url.path) }
+        if let words = ViralReconPrimerSchemePolicy.runRefusal(primerBEDAt: url) {
+            throw CLIError.validationFailed(errors: [words])
         }
     }
 
