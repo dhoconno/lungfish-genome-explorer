@@ -5,12 +5,45 @@
 import Foundation
 import LungfishIO
 
+/// A derived bundle stored inside a selected bundle. It goes to the Trash with that bundle, so it is never a dependent.
+package struct ProjectDeletionNestedResult: Equatable, Sendable {
+    /// The selected bundle that holds the result, at any depth.
+    package let containerURL: URL
+    /// The name the sidebar shows for that bundle.
+    package let containerName: String
+    /// The derived bundle itself.
+    package let url: URL
+    /// The title the sidebar shows for the result, such as "Up to 1,000 read pairs per amplicon".
+    package let title: String
+
+    package init(containerURL: URL, containerName: String, url: URL, title: String) {
+        self.containerURL = containerURL
+        self.containerName = containerName
+        self.url = url
+        self.title = title
+    }
+}
+
 package struct ProjectDeletionImpact: Equatable, Sendable {
     let selectedURLs: [URL]
+    /// The outside items that point at the selection and would lose their provenance.
     package let dependentURLs: [URL]
+    /// The derived bundles stored inside a selected bundle, in `derivatives/` or a demultiplex run folder at any
+    /// depth. They go to the Trash with the bundle, so none of them is in ``dependentURLs``.
+    package let nestedResults: [ProjectDeletionNestedResult]
+
+    init(selectedURLs: [URL], dependentURLs: [URL], nestedResults: [ProjectDeletionNestedResult] = []) {
+        self.selectedURLs = selectedURLs
+        self.dependentURLs = dependentURLs
+        self.nestedResults = nestedResults
+    }
 
     package var hasDependents: Bool {
         !dependentURLs.isEmpty
+    }
+
+    package var hasNestedResults: Bool {
+        !nestedResults.isEmpty
     }
 
     var urlsForCascadingDeletion: [URL] {
@@ -143,8 +176,98 @@ package final class ProjectDeletionPlanner {
 
         return ProjectDeletionImpact(
             selectedURLs: normalizedSelected,
-            dependentURLs: dependentURLs
+            dependentURLs: dependentURLs,
+            nestedResults: nestedResults(inside: normalizedSelected)
         )
+    }
+
+    // MARK: - Nested results
+
+    /// The derived bundles stored inside the selected bundles, found through `derived.manifest.json`.
+    ///
+    /// A result is stored inside a bundle when it sits in the bundle's `derivatives/` folder or in one of its
+    /// demultiplex run folders (`demux`, `demux-2`, ...), at any depth. A result can hold results of its own, so the
+    /// walk goes on inside each one it finds. The results of a bundle come in the order the sidebar lists them, the
+    /// demultiplex runs first and then the derivatives by creation time. A result that is selected too is left out,
+    /// and so is a bundle that sits inside another selected bundle.
+    private func nestedResults(inside selectedURLs: [URL]) -> [ProjectDeletionNestedResult] {
+        let topLevelKeys = Set(Self.topLevelURLsForDeletion(selectedURLs).map(urlKey))
+        var results: [ProjectDeletionNestedResult] = []
+        for selected in selectedURLs where topLevelKeys.contains(urlKey(selected)) {
+            appendNestedResults(inside: selected, of: selected, into: &results)
+        }
+        return results.filter { result in !selectedURLs.contains { sameURL($0, result.url) } }
+    }
+
+    /// Adds the results in the demultiplex runs and in `derivatives/` of `holder`, the selected bundle or a result
+    /// inside it.
+    private func appendNestedResults(inside holder: URL, of selected: URL, into results: inout [ProjectDeletionNestedResult]) {
+        for runDirectory in FASTQBundle.demultiplexOutputDirectories(in: holder) {
+            let runName = runDirectory.lastPathComponent
+            appendNestedResults(
+                walking: runDirectory,
+                runLabel: runName == FASTQBundle.demultiplexOutputDirectoryName ? nil : runName,
+                of: selected,
+                into: &results
+            )
+        }
+        appendNestedResults(
+            walking: FASTQBundle.derivativesDirectoryURL(in: holder),
+            runLabel: nil,
+            of: selected,
+            into: &results
+        )
+    }
+
+    /// Adds the derived bundles under `directory`. A result of a later demultiplex run carries its run folder in its
+    /// title, as the sidebar shows it in the subtitle, since every run names its barcode bundles the same way.
+    private func appendNestedResults(
+        walking directory: URL,
+        runLabel: String?,
+        of selected: URL,
+        into results: inout [ProjectDeletionNestedResult]
+    ) {
+        guard let contents = try? fileManager.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
+            options: [.skipsHiddenFiles]
+        ) else { return }
+        let inDerivatives = directory.lastPathComponent == FASTQBundle.derivativesDirectoryName
+        let folders = contents
+            .filter { url in
+                let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+                return values?.isDirectory == true && values?.isSymbolicLink != true
+            }
+            .map { (url: $0.standardizedFileURL, manifest: FASTQBundle.loadDerivedManifest(in: $0)) }
+            .sorted { lhs, rhs in
+                if inDerivatives, let left = lhs.manifest?.createdAt, let right = rhs.manifest?.createdAt, left != right {
+                    return left < right
+                }
+                return lhs.url.lastPathComponent.localizedStandardCompare(rhs.url.lastPathComponent) == .orderedAscending
+            }
+
+        for (url, manifest) in folders {
+            if fileManager.fileExists(atPath: url.appendingPathComponent(FASTQBundle.derivedManifestFilename).path) {
+                var title = (inDerivatives ? manifest?.operation.displaySummary : nil) ?? sidebarName(of: url)
+                if let runLabel { title += " (\(runLabel))" }
+                results.append(ProjectDeletionNestedResult(
+                    containerURL: selected,
+                    containerName: sidebarName(of: selected),
+                    url: url,
+                    title: title
+                ))
+                appendNestedResults(inside: url, of: selected, into: &results)
+            } else if !shouldSkipDirectoryDescendants(url) {
+                appendNestedResults(walking: url, runLabel: runLabel, of: selected, into: &results)
+            }
+        }
+    }
+
+    /// The name the sidebar shows for a bundle, its folder name without the bundle extension.
+    private func sidebarName(of url: URL) -> String {
+        Self.projectObjectDirectoryExtensions.contains(url.pathExtension.lowercased())
+            ? url.deletingPathExtension().lastPathComponent
+            : url.lastPathComponent
     }
 
     package func existingCompanionSidecarURLs(for url: URL) -> [URL] {

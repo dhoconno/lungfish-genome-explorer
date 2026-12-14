@@ -477,32 +477,23 @@ extension SidebarViewController: NSOutlineViewDataSource {
         impact: ProjectDeletionImpact?,
         in window: NSWindow
     ) {
-        let itemCount = deletableItems.count
         let alert = NSAlert()
         alert.alertStyle = .warning
 
-        if let impact, impact.hasDependents {
-            let presentation = ProjectDeletionDependencyListPresentation(
-                dependentURLs: impact.dependentURLs,
-                projectURL: projectURL
-            )
-            let dependentCount = presentation.count
-            let selectedText = itemCount == 1
-                ? "\"\(deletableItems[0].title)\""
-                : "\(itemCount) selected items"
-            let preview = presentation.previewLines.joined(separator: "\n")
-            let overflow = presentation.overflowLine.map { "\n\($0)" } ?? ""
+        // The words come from a pure builder, so a test reads them. Results stored inside a selected bundle go to the
+        // Trash with it, whichever button is pressed, and are listed apart from the dependents.
+        let confirmation = ProjectDeletionConfirmationText(
+            selectedTitles: deletableItems.map(\.title),
+            impact: impact,
+            projectURL: projectURL
+        )
+        alert.messageText = confirmation.messageText
+        alert.informativeText = confirmation.informativeText
 
-            alert.messageText = "Move Items With Dependencies to Trash?"
-            alert.informativeText = """
-            Moving \(selectedText) to the Trash will break provenance for \(dependentCount) dependent project item\(dependentCount == 1 ? "" : "s").
-
-            Dependent items:
-            \(preview)\(overflow)
-            """
+        if let dependents = confirmation.dependents {
             alert.addButton(withTitle: "Move All to Trash")
             alert.addButton(withTitle: "Move Selected Only")
-            if presentation.isTruncated {
+            if dependents.isTruncated {
                 alert.addButton(withTitle: "Show Full List")
             }
             alert.addButton(withTitle: "Cancel")
@@ -511,12 +502,6 @@ extension SidebarViewController: NSOutlineViewDataSource {
                 alert.buttons[1].applyLungfishDestructiveStyle()
             }
         } else {
-            let message = itemCount == 1
-                ? "Are you sure you want to move \"\(deletableItems[0].title)\" to the Trash?"
-                : "Are you sure you want to move \(itemCount) items to the Trash?"
-
-            alert.messageText = "Move to Trash"
-            alert.informativeText = message
             alert.addButton(withTitle: "Move to Trash")
             alert.addButton(withTitle: "Cancel")
             alert.buttons.first?.applyLungfishDestructiveStyle()
