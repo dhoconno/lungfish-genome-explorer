@@ -6702,7 +6702,7 @@ operations:
     sources:
       - Sources/LungfishApp/Views/Mapping/ViralReconWizardSheet.swift
       - Sources/LungfishApp/Views/FASTQ/FASTQOperationDialogState.swift
-      - Sources/LungfishApp/Resources/PrimerSchemes
+      - Sources/LungfishWorkflow/Resources/PrimerSchemes
       - Sources/LungfishWorkflow/nf-core/NFCoreRunRequest.swift
       - Sources/LungfishWorkflow/nf-core/NFCoreSupportedWorkflowCatalog.swift
       - Sources/LungfishWorkflow/Engines/ContainerRuntimeProtocol.swift
