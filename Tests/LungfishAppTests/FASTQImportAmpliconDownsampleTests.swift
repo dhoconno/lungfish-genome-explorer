@@ -91,6 +91,8 @@ final class FASTQImportAmpliconDownsampleTests: XCTestCase {
         let pair = FASTQFilePair(r1: URL(fileURLWithPath: "/in/S1.fastq.gz"), r2: nil)
         let ont = FASTQImportConfigSheet(pairs: [pair], detectedPlatform: .oxfordNanopore)
         _ = ont.view
+        // The ONT file route offers the Tiled (overlapping) amplicons protocol, which shows the rows (lane L4).
+        XCTAssertTrue(ont.protocolControls.choose(RecipeRegistryV2.ImportProtocol.tiledAmpliconsID))
         XCTAssertFalse(ont.ampliconDownsampleControls.isHidden)
         XCTAssertTrue(ont.ampliconDownsampleControls.checkbox.isEnabled, "the box can be ticked for ONT reads")
     }
@@ -220,9 +222,14 @@ final class FASTQImportAmpliconDownsampleTests: XCTestCase {
         XCTAssertTrue(folder.ampliconDownsampleControls.isHidden, "that import never runs the follow-up")
         XCTAssertNil(folder.ampliconDownsampleControls.readsPerAmplicon)
 
+        // A plain sheet shows the rows under the Tiled (overlapping) amplicons protocol only (lane L4).
         let plain = FASTQImportConfigSheet(pairs: [pair], detectedPlatform: .illumina)
         _ = plain.view
+        XCTAssertTrue(plain.ampliconDownsampleControls.isHidden, "Standard import, the default, shows no rows")
+        XCTAssertTrue(plain.protocolControls.choose(RecipeRegistryV2.ImportProtocol.tiledAmpliconsID))
         XCTAssertFalse(plain.ampliconDownsampleControls.isHidden)
+        XCTAssertFalse(folder.protocolControls.choose(RecipeRegistryV2.ImportProtocol.tiledAmpliconsID),
+                       "the folder sheet offers only Standard import")
 
         let controls = FASTQImportAmpliconDownsampleControls()
         controls.checkbox.performClick(nil)
@@ -397,6 +404,8 @@ final class FASTQImportAmpliconDownsampleTests: XCTestCase {
         window.isReleasedWhenClosed = false
         defer { window.close() }
         sheet.view.layoutSubtreeIfNeeded()
+        // The rows show under the Tiled (overlapping) amplicons protocol (lane L4).
+        XCTAssertTrue(sheet.protocolControls.choose(RecipeRegistryV2.ImportProtocol.tiledAmpliconsID))
         let rows = sheet.ampliconDownsampleControls
         show(rows)
         sheet.view.layoutSubtreeIfNeeded()

@@ -18,6 +18,7 @@ final class FASTQImportSheetLayoutTests: XCTestCase {
     /// The space between the last row that shows and Import, and between Import and the sheet's bottom edge.
     private let importGap: CGFloat = 20
     private static let recipeTitle = "Apply processing recipe after import"
+    private static let tiledTitle = "Tiled (overlapping) amplicons"
 
     /// A sheet in a window that the test closes at its end.
     private func sheet(
@@ -30,18 +31,35 @@ final class FASTQImportSheetLayoutTests: XCTestCase {
 
     // MARK: - Hidden rows take no room
 
-    /// The owner's whitespace (bundle panel 2026-12-14): with the recipe off, the downsample checkbox sits one row gap
-    /// under the recipe checkbox, and no row between them keeps room while it is hidden.
-    func testWithTheRecipeOffTheDownsampleRowsSitOneRowGapUnderTheRecipeCheckbox() throws {
+    /// The owner's whitespace (bundle panel 2026-12-14), on the Import Protocol popup (lane L4): under Tiled
+    /// (overlapping) amplicons the downsample checkbox sits one row gap under the popup, and no row between them keeps
+    /// room while it is hidden. Under Standard import the recipe checkbox takes that place and no downsample row shows.
+    func testUnderTheTiledProtocolTheDownsampleRowsSitOneRowGapUnderThePopup() throws {
         let sheet = sheet()
+        let standardPopup = sheet.box(try sheet.popup(offering: Self.tiledTitle))
         let recipe = sheet.box(try sheet.button(Self.recipeTitle))
+        XCTAssertEqual(standardPopup.minY - recipe.maxY, rowGap, accuracy: 0.5, "popup \(standardPopup), recipe \(recipe)")
+        XCTAssertTrue(sheet.controller.ampliconDownsampleControls.checkbox.isHiddenOrHasHiddenAncestor)
+
+        try sheet.chooseProtocol(Self.tiledTitle)
+        let popup = sheet.box(try sheet.popup(offering: Self.tiledTitle))
         let downsample = sheet.box(sheet.controller.ampliconDownsampleControls.checkbox)
-        XCTAssertEqual(recipe.minY - downsample.maxY, rowGap, accuracy: 0.5, "recipe \(recipe), downsample \(downsample)")
+        XCTAssertEqual(popup.minY - downsample.maxY, rowGap, accuracy: 0.5, "popup \(popup), downsample \(downsample)")
         let between = sheet.shownControls().filter {
             let box = sheet.box($0)
-            return box.maxY > downsample.maxY + 0.5 && box.minY < recipe.minY - 0.5
+            return box.maxY > downsample.maxY + 0.5 && box.minY < popup.minY - 0.5
         }
-        XCTAssertTrue(between.isEmpty, "shown between the two checkboxes: \(between.map { sheet.describe($0) })")
+        XCTAssertTrue(between.isEmpty, "shown between the popup and the checkbox: \(between.map { sheet.describe($0) })")
+    }
+
+    /// Above the separator, Compression Level sits one row under Compression Tool while the Trim Galore line is hidden,
+    /// and the hidden line keeps no room (lane L3, finding F2).
+    func testCompressionLevelSitsOneRowUnderCompressionToolWhileTheToolLineIsHidden() throws {
+        let sheet = sheet()
+        let rows = sheet.labelledRows()
+        let tool = try XCTUnwrap(rows.first { $0.text == "Compression Tool:" }, "rows \(rows.map(\.text))")
+        let level = try XCTUnwrap(rows.first { $0.text == "Compression Level:" })
+        XCTAssertEqual(tool.label.minY - level.label.maxY, 10, accuracy: 0.5, "tool \(tool.label), level \(level.label)")
     }
 
     // MARK: - One label column
@@ -50,6 +68,7 @@ final class FASTQImportSheetLayoutTests: XCTestCase {
     /// does. The Illumina sheet shows the downsample rows, and the ONT barcode recipe shows the barcode and folder rows.
     func testEveryLabelledRowSharesOneLabelColumnAndOneControlColumn() throws {
         let illumina = sheet()
+        try illumina.chooseProtocol(Self.tiledTitle)
         illumina.controller.ampliconDownsampleControls.checkbox.performClick(nil)
         illumina.layout()
         let barcode = sheet(.oxfordNanopore, [.ontPacBioBarcodeDemux])
@@ -57,8 +76,10 @@ final class FASTQImportSheetLayoutTests: XCTestCase {
         barcode.layout()
 
         let cases: [(String, LaidOutSheet, [String])] = [
-            ("Illumina", illumina, ["Platform:", "Pairing:", "Compression Level:", "Reads per Amplicon:", "Primer Scheme:"]),
-            ("ONT barcode recipe", barcode, ["Platform:", "Compression Level:", "Barcode Sheet:", "Demux Folder:"]),
+            ("Illumina", illumina, ["Platform:", "Pairing:", "Compression Level:", "Import Protocol:", "Reads per Amplicon:",
+                                    "Primer Scheme:"]),
+            ("ONT barcode recipe", barcode, ["Platform:", "Compression Level:", "Import Protocol:", "Barcode Sheet:",
+                                             "Demux Folder:"]),
         ]
         for (name, sheet, required) in cases {
             let rows = sheet.labelledRows()
@@ -80,6 +101,7 @@ final class FASTQImportSheetLayoutTests: XCTestCase {
         let recipeOn = sheet()
         try recipeOn.button(Self.recipeTitle).performClick(nil)
         let redLine = sheet()
+        try redLine.chooseProtocol(Self.tiledTitle)
         redLine.controller.ampliconDownsampleControls.checkbox.performClick(nil)
         redLine.controller.ampliconDownsampleControls.chooseBEDFile(URL(fileURLWithPath: "/s/lab.bed"))
         let barcode = sheet(.oxfordNanopore, [.ontPacBioBarcodeDemux])
@@ -121,6 +143,20 @@ final class FASTQImportSheetLayoutTests: XCTestCase {
         sheet.layout()
         XCTAssertEqual(sheet.contentHeight, off, accuracy: 0.5, "the window shrinks back")
         XCTAssertEqual(sheet.view.frame.width, 560, accuracy: 0.5)
+    }
+
+    /// The tiled protocol's rows make the sheet taller, and its fitting height drops when the protocol goes back to
+    /// Standard import (exit check X3).
+    func testTheFittingHeightDropsWhenTheProtocolGoesBackToStandard() throws {
+        let sheet = sheet()
+        let standard = sheet.view.fittingSize.height
+        try sheet.chooseProtocol(Self.tiledTitle)
+        let tiled = sheet.view.fittingSize.height
+        XCTAssertGreaterThan(tiled, standard, "the downsample rows add height")
+        XCTAssertEqual(sheet.contentHeight, tiled, accuracy: 0.5, "the window grows with them")
+        try sheet.chooseProtocol("Standard import")
+        XCTAssertEqual(sheet.view.fittingSize.height, standard, accuracy: 0.5, "the fitting height drops")
+        XCTAssertEqual(sheet.contentHeight, standard, accuracy: 0.5, "the window shrinks back")
     }
 
     // MARK: - The keyboard
@@ -183,6 +219,19 @@ private final class LaidOutSheet {
 
     func button(_ title: String) throws -> NSButton {
         try XCTUnwrap(descendants(of: NSButton.self).first { $0.title == title }, "no button titled \(title)")
+    }
+
+    /// The popup with an item titled `title`.
+    func popup(offering title: String) throws -> NSPopUpButton {
+        try XCTUnwrap(descendants(of: NSPopUpButton.self).first { $0.item(withTitle: title) != nil }, "no popup offers \(title)")
+    }
+
+    /// Picks `title` in the Import Protocol popup as a click does.
+    func chooseProtocol(_ title: String) throws {
+        let popup = try popup(offering: title)
+        popup.selectItem(withTitle: title)
+        popup.sendAction(popup.action, to: popup.target)
+        layout()
     }
 
     func descendants<T: NSView>(of type: T.Type, in root: NSView? = nil) -> [T] {
