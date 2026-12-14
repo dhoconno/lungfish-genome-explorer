@@ -274,60 +274,38 @@ extension AppDelegate {
             let savePanel = AppFilePanelFactory.fastqSingleExportPanel(suggestedName: suggestedName)
             savePanel.beginSheetModal(for: window) { [weak self] response in
                 guard response == .OK, let outputURL = savePanel.url else { return }
-                self?.performFASTQExports(
-                    bundles: [(bundleURL, outputURL, isDerived, item.title)],
-                    window: window
+                // The save panel asks before it returns a file that exists, so a file that exists here is one the user
+                // chose to replace.
+                let export = FASTQBundleExport(
+                    bundleURL: bundleURL, outputURL: outputURL, isDerived: isDerived, title: item.title,
+                    replacesExisting: FileManager.default.fileExists(atPath: outputURL.path)
                 )
+                self?.performFASTQExports([export], window: window)
             }
         } else {
-            // Multi-selection: use open panel (folder picker)
+            // Multi-selection: use open panel (folder picker). The names of the whole batch are worked out first and
+            // one question asks about the files already in the folder (AppDelegate+FASTQBatchExportNames.swift).
             let openPanel = AppFilePanelFactory.fastqBatchExportFolderPanel(itemCount: items.count)
             openPanel.beginSheetModal(for: window) { [weak self] response in
                 guard response == .OK, let folderURL = openPanel.url else { return }
-                var bundles: [(bundleURL: URL, outputURL: URL, isDerived: Bool, title: String)] = []
-                for item in items {
-                    let bundleURL = item.url!
-                    let isDerived = FASTQBundle.isDerivedBundle(bundleURL)
-                    let filename = Self.fastqExportSuggestedFilename(bundleURL: bundleURL, isDerived: isDerived)
-                    let outputURL = folderURL.appendingPathComponent(filename)
-                    bundles.append((bundleURL, outputURL, isDerived, item.title))
+                let sources = items.map { item in
+                    FASTQBatchExportSource(
+                        bundleURL: item.url!, isDerived: FASTQBundle.isDerivedBundle(item.url!), title: item.title
+                    )
                 }
-                self?.performFASTQExports(bundles: bundles, window: window)
+                self?.performFASTQBatchExport(sources: sources, folderURL: folderURL, window: window)
             }
         }
     }
 
-    /// Exports one or more FASTQ bundles. Each bundle begins an Operations row and runs
+    /// Exports FASTQ bundles whose files the user chose one by one. Each bundle begins an Operations row and runs
     /// `lungfish-cli fastq export reads` on the shared viewer export runner, one after another in the order of the
-    /// selection (Phase 2.12 lane 12.38, ARCH ruling 1.5). The alert after the batch keeps the words the in-app
+    /// selection (Phase 2.12 lane 12.38, ARCH ruling 1.5). The alert after the export keeps the words the in-app
     /// writer showed, and a cancel shows none (UX 4).
-    private func performFASTQExports(
-        bundles: [(bundleURL: URL, outputURL: URL, isDerived: Bool, title: String)],
-        window: NSWindow
-    ) {
-        let exports = bundles.map {
-            FASTQBundleExport(bundleURL: $0.bundleURL, outputURL: $0.outputURL, isDerived: $0.isDerived, title: $0.title)
-        }
+    private func performFASTQExports(_ exports: [FASTQBundleExport], window: NSWindow) {
         Task { @MainActor in
             let results = await AppDelegate.runFASTQBundleExports(exports, routeContext: OperationRouteContext.forWindow(window))
-            guard let summary = AppDelegate.fastqExportSummary(for: results) else { return }
-            let alert = NSAlert()
-            alert.messageText = summary.title
-            alert.informativeText = summary.message
-            switch summary.style {
-            case .informational: alert.alertStyle = .informational
-            case .warning: alert.alertStyle = .warning
-            case .critical: alert.alertStyle = .critical
-            }
-            alert.addButton(withTitle: "OK")
-            if summary.revealURL != nil {
-                alert.addButton(withTitle: "Show in Finder")
-            }
-            alert.beginSheetModal(for: window) { response in
-                if response == .alertSecondButtonReturn, let revealURL = summary.revealURL {
-                    NSWorkspace.shared.activateFileViewerSelecting([revealURL])
-                }
-            }
+            AppDelegate.presentFASTQExportSummary(for: results, window: window)
         }
     }
 

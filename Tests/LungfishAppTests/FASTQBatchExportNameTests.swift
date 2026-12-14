@@ -111,7 +111,8 @@ final class FASTQBatchExportNameTests: XCTestCase {
     }
 
     /// Runs the batch into the folder on the stand-in leaf, answering the question with `answer`.
-    /// `afterTheQuestion` runs once the answer is given and before the first export.
+    /// `afterTheQuestion` runs once the answer is applied, just before the second export begins, as another program
+    /// could make a file appear then.
     private func runBatch(
         _ sources: [AppDelegate.FASTQBatchExportSource],
         answer: AppDelegate.FASTQBatchExportAnswer,
@@ -119,16 +120,20 @@ final class FASTQBatchExportNameTests: XCTestCase {
     ) async -> Run {
         let reporter = RecordingOperationReporter()
         var questions: [AppDelegate.FASTQBatchExportQuestion] = []
+        var exportsBegun = 0
         let leafURL = leaf!
         let results = await AppDelegate.runFASTQBatchExport(
             sources: sources,
             folderURL: folder,
             ask: { question in
                 questions.append(question)
-                afterTheQuestion?()
                 return answer
             },
-            runner: { CLIViewerExportRunner(cliURLOverride: leafURL) },
+            runner: {
+                if exportsBegun == 1 { afterTheQuestion?() }
+                exportsBegun += 1
+                return CLIViewerExportRunner(cliURLOverride: leafURL)
+            },
             reporter: reporter
         )
         return Run(results: results, questions: questions, reporter: reporter)

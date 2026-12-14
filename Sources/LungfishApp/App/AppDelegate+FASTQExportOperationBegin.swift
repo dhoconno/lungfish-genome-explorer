@@ -14,6 +14,18 @@ extension AppDelegate {
         let isDerived: Bool
         /// The sidebar item's title, which the summary alert names.
         let title: String
+        /// True when the user chose to replace the file at `outputURL`, by the batch question's Replace or by the save
+        /// panel's own confirmation. The caller sets it and the runner never reads it from the folder, so a file that
+        /// appears after the question makes the leaf refuse.
+        let replacesExisting: Bool
+
+        init(bundleURL: URL, outputURL: URL, isDerived: Bool, title: String, replacesExisting: Bool = false) {
+            self.bundleURL = bundleURL
+            self.outputURL = outputURL
+            self.isDerived = isDerived
+            self.title = title
+            self.replacesExisting = replacesExisting
+        }
     }
 
     /// How one bundle's export ended.
@@ -94,8 +106,9 @@ extension AppDelegate {
     }
 
     /// Runs the exports of a selection one after another, one row and one leaf run each, as the in-app writer ran
-    /// them in one detached task. `--force` is passed only for a file that exists, which the save panel confirmed for
-    /// a single export and which the batch folder's own names overwrote before. A cancel stops the batch.
+    /// them in one detached task. `--force` is passed only for an export whose `replacesExisting` the caller set, which
+    /// is the user's word to replace that file. A file that appears afterward makes the leaf refuse, and that row
+    /// fails with the leaf's words. A row counts as completed only when its file is on disk. A cancel stops the batch.
     @MainActor
     static func runFASTQBundleExports(
         _ exports: [FASTQBundleExport],
@@ -110,7 +123,7 @@ extension AppDelegate {
                 bundleURL: export.bundleURL,
                 outputURL: export.outputURL,
                 isDerived: export.isDerived,
-                force: FileManager.default.fileExists(atPath: export.outputURL.path)
+                force: export.replacesExisting
             )
             guard let begun = beginFASTQBundleExportOperation(
                 invocation: invocation,
@@ -125,7 +138,12 @@ extension AppDelegate {
             }
             switch await begun.task.value {
             case .completed:
-                results.append(FASTQBundleExportResult(export: export, operationID: begun.operationID, end: .completed))
+                if FileManager.default.fileExists(atPath: export.outputURL.path) {
+                    results.append(FASTQBundleExportResult(export: export, operationID: begun.operationID, end: .completed))
+                } else {
+                    let words = "\(export.outputURL.lastPathComponent) was not written."
+                    results.append(FASTQBundleExportResult(export: export, operationID: begun.operationID, end: .failed(words)))
+                }
             case .cancelled:
                 results.append(FASTQBundleExportResult(export: export, operationID: begun.operationID, end: .cancelled))
                 return results
@@ -137,29 +155,32 @@ extension AppDelegate {
     }
 
     /// The alert after a batch, or nil after a cancel, which reads Cancelled in the Operations panel and shows nothing.
+    /// The count is the number of distinct files written, so two exports that named one file count once.
     static func fastqExportSummary(for results: [FASTQBundleExportResult]) -> FASTQExportSummary? {
         if results.contains(where: { $0.end == .cancelled }) { return nil }
         let failed: [(title: String, error: String)] = results.compactMap {
             if case .failed(let message) = $0.end { return ($0.export.title, message) }
             return nil
         }
-        let succeeded = results.count - failed.count
+        let written = Set(
+            results.filter { $0.end == .completed }.map { $0.export.outputURL.standardizedFileURL.path.lowercased() }
+        ).count
         let failureLines = failed.map { "\($0.title): \($0.error)" }.joined(separator: "\n")
         if failed.isEmpty {
             let message = results.count == 1
                 ? "\(results[0].export.title) exported as \(results[0].export.outputURL.lastPathComponent)."
-                : "Successfully exported \(succeeded) FASTQ file(s)."
+                : "Successfully exported \(written) FASTQ file(s)."
             return FASTQExportSummary(
                 title: "Export Complete", message: message, style: .informational,
                 revealURL: results.count == 1 ? results[0].export.outputURL : nil
             )
         }
-        if succeeded == 0 {
+        if written == 0 {
             return FASTQExportSummary(title: "Export Failed", message: failureLines, style: .critical, revealURL: nil)
         }
         return FASTQExportSummary(
             title: "Export Partially Complete",
-            message: "\(succeeded) succeeded, \(failed.count) failed.\n\n" + failureLines,
+            message: "\(written) succeeded, \(failed.count) failed.\n\n" + failureLines,
             style: .warning, revealURL: nil
         )
     }
