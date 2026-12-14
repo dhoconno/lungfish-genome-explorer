@@ -58,6 +58,20 @@ final class FASTQImportAmpliconDownsampleTests: XCTestCase {
         XCTAssertTrue(invocation.arguments.joined(separator: " ").contains("--platform illumina"))
     }
 
+    // MARK: - The primer scheme is required (F9)
+
+    /// The primer BED route is the only route, so a follow-up with no primer scheme starts nothing on any platform, and
+    /// the ticked box keeps Import off until a scheme is chosen.
+    func testAFollowUpWithoutAPrimerSchemeStartsNothingAndKeepsImportOff() {
+        for platform in [LungfishIO.SequencingPlatform.illumina, .oxfordNanopore] {
+            let ticked = configuration(platform: platform, chosen: true).settingAmpliconDownsample(1000)
+            XCTAssertNil(FASTQImportAmpliconDownsample.launchRequest(for: bundle, configuration: ticked), "\(platform)")
+        }
+        let controls = FASTQImportAmpliconDownsampleControls()
+        controls.checkbox.performClick(nil)
+        XCTAssertFalse(controls.isValid, "the ticked box needs a primer scheme")
+    }
+
     // MARK: - Oxford Nanopore reads (R-BIO-2 item 2)
 
     /// The import groups reads de novo, which is not validated for ONT reads, so an ONT import starts no follow-up.

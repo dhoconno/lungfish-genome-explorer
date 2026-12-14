@@ -150,6 +150,33 @@ final class FastqAmpliconDownsampleSet8Tests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [], "no child and no scratch")
     }
 
+    /// F9: the primer BED route is the only route, so a run needs `--primer-bed` and `--reference`. Without either it
+    /// is a usage error (exit 64) that names both, before any read is read or any tool runs, on every platform.
+    func testARunWithoutAPrimerBEDOrAReferenceIsAUsageErrorNamingBoth() async throws {
+        let words = "Downsampling needs a primer scheme. Give --primer-bed with the scheme's BED file and --reference "
+            + "with its reference FASTA."
+        let bed = AmpliconLeafHarness.fixture("set1a_ill2x150/primer.bed")
+        let reference = AmpliconLeafHarness.fixture("reference_MN908947.3.fasta")
+        let cases: [(String, [String])] = [("neither", []), ("bed-only", ["--primer-bed", bed]),
+                                           ("reference-only", ["--reference", reference])]
+        for (name, extra) in cases {
+            let leaf = try XCTUnwrap(try LungfishCLI.parseAsRoot(
+                ["fastq", "amplicon-downsample", "R1.fastq", "--r2", "R2.fastq", "--output", "c.lungfishfastq"] + extra
+            ) as? FastqAmpliconDownsampleSubcommand)
+            XCTAssertThrowsError(try leaf.options(), "\(name): an Illumina pair") { error in
+                XCTAssertEqual((error as? AmpliconDownsampleError)?.exitCode, 64, name)
+                XCTAssertEqual(error.localizedDescription, words, name)
+            }
+            let outcome = try await AmpliconLeafHarness.run([
+                AmpliconLeafHarness.fixture("set8_degenerate/one_read_ont/reads.fastq"), "--output", child(name), "--cap", "50",
+            ] + extra)
+            XCTAssertEqual(outcome.status, 64, "\(name): an ONT read")
+            XCTAssertEqual(outcome.last["event"] as? String, "failed", name)
+            XCTAssertEqual(outcome.last["error"] as? String, words, name)
+        }
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [], "no child and no scratch")
+    }
+
     /// `--threads` belongs to GlobalOptions, and the leaf reads it from there with its own default of 8. A second
     /// `--threads` on the leaf stopped every command of the CLI tree in a debug build ("Multiple (2) Option or Flag
     /// arguments are named --threads").

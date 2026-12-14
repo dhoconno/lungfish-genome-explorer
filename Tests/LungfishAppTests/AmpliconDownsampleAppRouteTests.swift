@@ -331,6 +331,31 @@ final class AmpliconDownsampleAppRouteTests: XCTestCase {
         XCTAssertNil(state.ampliconDownsampleValidationMessage, "Illumina reads may be grouped de novo")
     }
 
+    // MARK: - The primer scheme is required (F9)
+
+    /// The primer BED route is the only route, so Run stays off on every platform until a primer scheme and its
+    /// reference sequence are chosen, and the request then carries both.
+    @MainActor func testEveryPlatformNeedsAPrimerSchemeAndItsReference() throws {
+        let parent = try makeParentBundle(named: "S1")
+        for platform in AmpliconPlatformChoice.allCases {
+            let state = FASTQOperationDialogState(
+                initialCategory: .searchSubsetting, selectedInputURLs: [parent], availableToolIDs: [.ampliconDownsample]
+            )
+            state.ampliconDownsampleSettings.platform = platform
+            XCTAssertEqual(state.ampliconDownsampleValidationMessage, "Choose a primer scheme.", platform.rawValue)
+            XCTAssertNil(state.ampliconDownsampleLaunchRequest, "\(platform.rawValue): Run stays off")
+            let scheme = try XCTUnwrap(state.ampliconDownsampleSchemes.builtIn.first)
+            state.selectAmpliconDownsampleScheme(scheme.manifest.name)
+            XCTAssertEqual(state.ampliconDownsampleValidationMessage, "Select a reference sequence for this primer scheme.",
+                           platform.rawValue)
+            state.ampliconDownsampleSettings.referencePath = "/r/ref.fasta"
+            XCTAssertNil(state.ampliconDownsampleValidationMessage, platform.rawValue)
+            let request = try XCTUnwrap(state.ampliconDownsampleRequest, platform.rawValue)
+            XCTAssertEqual(request.primerBEDPath, scheme.bedURL.path, platform.rawValue)
+            XCTAssertEqual(request.referencePath, "/r/ref.fasta", platform.rawValue)
+        }
+    }
+
     // MARK: - Fixtures
 
     private static func builtInScheme(_ name: String) -> URL {
