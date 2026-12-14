@@ -25,6 +25,8 @@ import LungfishIO
 /// - A primer line with no `+` or `-` in column 6 whose name gives no direction:
 ///   throws `ResolveError.primerWithoutDirection` (PRIMER-BED-NO-STRAND-WRONG-TRIM).
 /// - No match: throws `ResolveError.unknownAccession` listing known accessions.
+/// - A scheme whose reference holds several sequences: throws `ResolveError.severalSequences`, because iVar ignores
+///   the BED's sequence names (REV-F10 B2).
 public enum PrimerSchemeResolver {
     /// The result of resolving a bundle against a target reference name.
     ///
@@ -67,6 +69,10 @@ public enum PrimerSchemeResolver {
         /// (PRIMER-BED-NO-STRAND-WRONG-TRIM). `line` counts from 1.
         case primerWithoutDirection(scheme: String, primer: String, line: Int)
 
+        /// The scheme's reference holds several sequences. iVar matches a primer to a read by position and never reads
+        /// the BED's first column, so one trim would clip reads on each sequence with the primers of the others (REV-F10 B2).
+        case severalSequences(scheme: String, sequences: [String])
+
         public var errorDescription: String? {
             switch self {
             case .unknownAccession(let bundle, let requested, let known):
@@ -77,6 +83,8 @@ public enum PrimerSchemeResolver {
                 return "Primer trim did not run. Primer scheme \(scheme) has no strand column, and primer \(primer) on line "
                     + "\(line) has no direction in its name. Add + or - as column 6 of its BED file, import it as a new "
                     + "primer scheme, and run the trim again."
+            case .severalSequences(let scheme, let sequences):
+                return "Primer trim did not run. Primer scheme \(scheme) tiles \(sequences.count) sequences. iVar matches primers to reads by position and ignores sequence names, so one trim would clip reads on each sequence with the primers of the others. Import the primers of the one sequence your reads are mapped to as a new primer scheme, and run the trim again."
             }
         }
     }
@@ -92,7 +100,8 @@ public enum PrimerSchemeResolver {
     ///   rewritten temp BED.
     /// - Throws: `ResolveError.unknownAccession` if the name matches neither
     ///   canonical nor equivalent accessions; `ResolveError.ioFailure` if
-    ///   writing the rewritten BED fails.
+    ///   writing the rewritten BED fails; `ResolveError.severalSequences` if the
+    ///   scheme's reference holds more than one sequence (REV-F10 B2).
     public static func resolve(
         bundle: PrimerSchemeBundle,
         targetReferenceName: String
@@ -100,9 +109,16 @@ public enum PrimerSchemeResolver {
         let canonical = bundle.manifest.canonicalAccession
         let equivalents = bundle.manifest.equivalentAccessions
         let known = bundle.manifest.knownReferenceNames
-        // A catalogue bundle may tile several contigs (influenza segments, a region panel). Each contig of its
-        // reference.fasta is a name of the BED itself, so a BAM on any of them takes the BED as it is (F10).
+        // A catalogue bundle may tile several sequences (influenza segments, a region panel). iVar matches a primer to
+        // a read by position and never reads the BED's first column, so one trim would clip the reads of each sequence
+        // with the primers of the others. Such a bundle is refused with words (REV-F10 B2). A bundle of one contig names
+        // that contig in its BED, so a BAM on it takes the BED as it is (F10).
         let ownContigs = Set(bundle.manifest.referenceFasta?.contigs.map(\.name) ?? [])
+        if ownContigs.count > 1 {
+            throw ResolveError.severalSequences(
+                scheme: bundle.manifest.displayName,
+                sequences: bundle.manifest.referenceFasta?.contigs.map(\.name) ?? [])
+        }
 
         // iVar matches a primer at either end of a read when its line has no strand, and cut template bases off reads
         // near primer sites (PRIMER-BED-NO-STRAND-WRONG-TRIM). Such a line is staged with the strand its name gives, and

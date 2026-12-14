@@ -7,10 +7,10 @@ import LungfishIO
 @testable import LungfishWorkflow
 
 /// F10 brief item 3: the other readers of built-in schemes keep working when the list grows from 8 SARS-CoV-2 schemes to
-/// the PrimalScheme catalogue. BAM primer trim takes any built-in scheme on a BAM mapped to one of the scheme's contigs,
-/// a multi-contig scheme included, and refuses a BAM on another genome with words that name the scheme's contigs. Viral
-/// Recon, which maps to MN908947.3, lists only the schemes on that genome and stages each one as a six-column BED
-/// (REV-F10 B1).
+/// the PrimalScheme catalogue. BAM primer trim takes a built-in scheme that tiles one sequence on a BAM mapped to it,
+/// refuses a BAM on another genome with words that name the scheme's contigs, and refuses a scheme that tiles several
+/// sequences, with words, because iVar ignores sequence names (REV-F10 B2). Viral Recon, which maps to MN908947.3, lists
+/// only the schemes on that genome and stages each one as a six-column BED (REV-F10 B1).
 final class PrimerSchemeCatalogueConsumersTests: XCTestCase {
     private static let schemes = AmpliconPrimerSchemeResolver.builtInSchemes()
 
@@ -21,19 +21,28 @@ final class PrimerSchemeCatalogueConsumersTests: XCTestCase {
     func testPrimerTrimTakesEveryBuiltInSchemeOnItsOwnContig() throws {
         XCTAssertGreaterThan(Self.schemes.count, 8)
         for bundle in Self.schemes {
-            let contig = try XCTUnwrap(bundle.manifest.referenceFasta?.contigs.first?.name, bundle.manifest.name)
+            let contigs = bundle.manifest.referenceFasta?.contigs.map(\.name) ?? []
+            if contigs.count > 1 { continue }
+            let contig = try XCTUnwrap(contigs.first, bundle.manifest.name)
             let resolved = try PrimerSchemeResolver.resolve(bundle: bundle, targetReferenceName: contig)
             if resolved.isRewritten { try? FileManager.default.removeItem(at: resolved.bedURL) }
         }
     }
 
-    func testPrimerTrimTakesAMultiContigSchemeOnAnyOfItsContigs() throws {
-        let flu = try scheme("artic-flu-a-800-v1.0.0")
-        let contigs = try XCTUnwrap(flu.manifest.referenceFasta?.contigs.map(\.name))
-        XCTAssertGreaterThan(contigs.count, 1, "influenza A tiles its segments")
-        let resolved = try PrimerSchemeResolver.resolve(bundle: flu, targetReferenceName: contigs[contigs.count - 1])
-        XCTAssertEqual(resolved.bedURL, flu.bedURL, "the BED names that contig itself, so it goes as it is")
-        XCTAssertFalse(resolved.isRewritten)
+    func testPrimerTrimRefusesEverySchemeThatTilesSeveralSequences() throws {
+        let several = Self.schemes.filter { ($0.manifest.referenceFasta?.contigs.count ?? 0) > 1 }
+        XCTAssertEqual(several.count, 10)
+        for bundle in several {
+            let contigs = bundle.manifest.referenceFasta?.contigs.map(\.name) ?? []
+            for contig in contigs {
+                XCTAssertThrowsError(try PrimerSchemeResolver.resolve(bundle: bundle, targetReferenceName: contig)) { error in
+                    let words = error.localizedDescription
+                    XCTAssertTrue(words.contains(bundle.manifest.displayName), words)
+                    XCTAssertTrue(words.contains("\(contigs.count) sequences"), words)
+                    XCTAssertTrue(words.contains("ignores sequence names"), words)
+                }
+            }
+        }
     }
 
     func testPrimerTrimRefusesABAMOnAnotherGenomeNamingTheSchemesContigs() throws {
