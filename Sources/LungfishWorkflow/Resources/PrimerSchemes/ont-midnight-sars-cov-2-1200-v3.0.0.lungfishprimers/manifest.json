@@ -3,7 +3,7 @@
   "name": "ont-midnight-sars-cov-2-1200-v3.0.0",
   "display_name": "ont-midnight-sars-cov-2 1200 bp v3.0.0",
   "description": "Accomodates Omicron BA.2",
-  "organism": "sars-cov-2",
+  "organism": "Severe acute respiratory syndrome coronavirus 2",
   "primer_count": 63,
   "amplicon_count": 29,
   "amplicon_size": 1200,

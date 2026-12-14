@@ -836,7 +836,7 @@
       "license": "CC-BY-SA-4.0",
       "files": {
         "PROVENANCE.md": "4b81c7e2c821ecc4b15ca1b5461ab0202d19fbf8583e748555e6fc90a52900ec",
-        "manifest.json": "e726bc40a287a7a1983a500bf535088a48f74a2ff6d1a087eaded6cf092d4158",
+        "manifest.json": "a413ba507749221b6e18aa4e5a45f2bb1b1d10bc600a55e7785bf1663c68784f",
         "primers.bed": "b6d7b3a05988aad424b2a0de3bf70e0cc5762cd56efe813b48d894dacc15c657",
         "reference.fasta": "4e43298c083d3da7bfbab890e351e3e58015f9bd7fac1bdee097d11ac89f785d"
       }

@@ -376,6 +376,11 @@ def spdx(text: str | None) -> str | None:
     raise RefreshError(f"licence {text!r} has no entry in LICENSES. Add its name and link.")
 
 
+# PHA4GE names a few organisms by a short name with no taxon id. The pickers group by organism, so these take the NCBI
+# taxonomy name the catalogue uses for the same organism.
+PHA4GE_ORGANISM_NAMES = {"sars-cov-2": "Severe acute respiratory syndrome coronavirus 2"}
+
+
 def organism(taxids) -> str:
     names = []
     for taxid in taxids:
@@ -562,7 +567,9 @@ def pha4ge_schemes(root: pathlib.Path, commit: str, quick_lab_ids: set[str]) -> 
                 counts = read_bed(bed.decode("utf-8"), f"{name}.lungfishprimers/primers.bed")
                 reference = reference_block(fasta)
                 check_contigs(name, counts, reference)
-                organism_name = " and ".join(taxon["primer_scheme_target_organism_name"] for taxon in taxa) or None
+                organism_name = " and ".join(PHA4GE_ORGANISM_NAMES.get(taxon["primer_scheme_target_organism_name"],
+                                                                     taxon["primer_scheme_target_organism_name"])
+                                             for taxon in taxa) or None
                 details = info.get("primer_scheme_details") or []
                 schemes.append({
                     "name": name, "display_name": f"{scheme_name} {size} bp {version}", "catalogue": catalogue,
