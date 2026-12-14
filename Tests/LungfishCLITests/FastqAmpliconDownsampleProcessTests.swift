@@ -212,6 +212,43 @@ final class FastqAmpliconDownsampleProcessTests: XCTestCase {
                       "the record names the bundled reference")
     }
 
+    /// F10 brief item 8: a custom 8-column BED in the catalogue's form (two name prefixes for one amplicon, a PROBE row,
+    /// column 8) is imported with its reference through `primers import`, and `--primer-scheme` runs it by its folder
+    /// with no `--reference`, both through the built CLI.
+    func testAnImportedCustomEightColumnBEDRunsEndToEnd() async throws {
+        let bedText = [
+            "# artic-bed-version v3.0",
+            "MN908947.3\t0\t24\tlabA_1_LEFT_1\t1\t+\tACGTACGTACGTACGTACGTACGT\tpw=1.0",
+            "MN908947.3\t200\t220\tlabA_1_PROBE_1\t1\t+\tACGTACGTACGTACGTACGT\t",
+            "MN908947.3\t400\t424\tlabB_1_RIGHT_1\t1\t-\tACGTACGTACGTACGTACGTACGT\tpw=1.0",
+            "MN908947.3\t350\t374\tlabA_2_LEFT_1\t2\t+\tACGTACGTACGTACGTACGTACGT\tpw=1.0",
+            "MN908947.3\t750\t774\tlabA_2_RIGHT_1\t2\t-\tACGTACGTACGTACGTACGTACGT\tpw=1.0",
+        ].joined(separator: "\n") + "\n"
+        try bedText.write(to: work("lab8.bed"), atomically: true, encoding: .utf8)
+        let bundle = work("Lab8.lungfishprimers")
+        let binary = try XCTUnwrap(CLISIGTERMHarness.cliBinaryURL(for: Self.self))
+        let imported = try await ToolProcess.start(ToolProcessSpec(
+            executableURL: binary,
+            arguments: ["primers", "import", "--bed", work("lab8.bed").path, "--reference", work("reference.fasta").path,
+                        "--output", bundle.path],
+            environment: environment, timeout: .seconds(30)
+        )).result()
+        guard case .exited(0) = imported.termination else {
+            return XCTFail("primers import did not exit 0: \(imported.stdoutText) \(imported.stderrText)")
+        }
+        XCTAssertEqual(try Data(contentsOf: bundle.appendingPathComponent("reference.fasta")),
+                       try Data(contentsOf: work("reference.fasta")), "the bundle keeps the reference as given")
+
+        let sam = try writeSAM([(0, 1, "424M"), (0, 1, "424M"), (16, 1, "424M"), (0, 351, "424M")])
+        try standIn("cat '\(sam.path)'")
+        let outcome = try await runToEnd(arguments(primerBED: false) + ["--primer-scheme", bundle.path])
+        XCTAssertEqual(outcome.status, 0, "\(outcome.last) \(outcome.stderr)")
+        XCTAssertEqual(outcome.last["message"] as? String,
+                       "Kept 3 of 4 reads in 2 amplicons. 1 amplicon had fewer than 2 and kept every read.")
+        let record = try String(contentsOf: child.appendingPathComponent(".lungfish-provenance.json"), encoding: .utf8)
+        XCTAssertTrue(record.contains("Lab8.lungfishprimers/reference.fasta"), "the bundled reference ran")
+    }
+
     /// A custom scheme is first-class, so a malformed BED in it is refused (exit 65) before minimap2 runs, with words
     /// that name the bundle's file and the line. Every bundle's BED is `primers.bed`, so the bundle is named too.
     func testExit65AMalformedBEDInACustomSchemeNamesTheBundlesFileAndTheLine() async throws {

@@ -45,18 +45,26 @@ final class PrimerImportStrandWordsTests: XCTestCase {
                        "the bundle's primers.bed is the file as given")
     }
 
-    func testABEDWhoseNamesGiveNoDirectionPrintsThatTrimWillRefuseIt() async throws {
-        let result = try await importBED([
+    /// F10 brief item 8: an imported BED goes through the downsampler's reader, so names that give no amplicon side
+    /// are refused at import, naming the file and the line, instead of being kept for primer trim and Viral Recon to
+    /// refuse later.
+    func testABEDWhoseNamesGiveNoDirectionIsRefusedNamingTheFileAndTheLine() async throws {
+        let bed = root.appendingPathComponent("noDirections.bed")
+        try Data([
             "MN908947.3\t30\t54\tamp1_LEFT",
             "MN908947.3\t385\t410\tamp1_RIGHT",
             "MN908947.3\t320\t342\tamp2_a",
             "MN908947.3\t704\t726\tamp2_b",
             "MN908947.3\t800\t826\tamp3",
-        ], name: "noDirections")
-        XCTAssertTrue(result.output.contains(
-            "This BED file has no strand column, and 3 primer names do not end in a direction such as _LEFT or _RIGHT "
-                + "(first: amp2_a, line 3). Primer trim and Viral Recon will refuse this scheme. Add + or - as column 6 and "
-                + "import the file as a new primer scheme."), result.output)
+        ].map { $0 + "\n" }.joined().utf8).write(to: bed)
+        let bundle = root.appendingPathComponent("noDirections.lungfishprimers")
+        let command = try PrimerCommand.ImportSubcommand.parse(["--bed", bed.path, "--output", bundle.path])
+        XCTAssertThrowsError(try command.run()) { error in
+            XCTAssertEqual(error.localizedDescription,
+                           "Line 3 of noDirections.bed names primer amp2_a, which holds neither _LEFT nor _RIGHT. Name each "
+                               + "primer for its amplicon, such as amp_1_LEFT and amp_1_RIGHT.")
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: bundle.path), "a refused import writes no bundle")
     }
 
     func testASixColumnBEDPrintsNoStrandLine() async throws {
