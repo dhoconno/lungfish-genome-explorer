@@ -17,26 +17,30 @@ struct FastqAmpliconDownsampleSubcommand: AsyncParsableCommand {
         commandName: "amplicon-downsample",
         abstract: "Keep up to a set number of reads in each amplicon",
         discussion: """
-            Places each read on an amplicon of a primer scheme and keeps up to --cap units in each amplicon,
-            with a read pair counted as one unit. Amplicons under the cap keep every read. In an amplicon over
-            the cap, reads under the quality floor go first, then a seeded uniform sample picks the rest, so the
-            same input and seed give the same child. minimap2 places the reads on the reference, and each read's
-            two ends must meet the primers of one amplicon. Reads that fit no amplicon form one unassigned group.
-            The child bundle holds the kept reads in the parent's layout, amplicons.tsv and kept-ids.txt.
+            Places each read on an amplicon of a primer scheme and keeps up to --cap
+            units in each amplicon, with a read pair counted as one unit. Amplicons
+            under the cap keep every read. In an amplicon over the cap, reads under the
+            quality floor go first, then a seeded uniform sample picks the rest, so the
+            same input and seed give the same child. minimap2 places the reads on the
+            reference, and each read's two ends must meet the primers of one amplicon.
+            Reads that fit no amplicon form one unassigned group. The child bundle holds
+            the kept reads in the parent's layout, amplicons.tsv and kept-ids.txt.
 
-            Give the primer scheme with --primer-scheme (a built-in scheme's name or a .lungfishprimers folder),
-            or with --primer-bed and --reference. A scheme bundle that holds reference.fasta needs no
-            --reference.
+            Give the primer scheme with --primer-scheme (a built-in scheme's name or the
+            path of a .lungfishprimers folder), or with --primer-bed and --reference. A
+            scheme bundle that holds reference.fasta needs no --reference.
 
-            Exit codes: 0 done (no amplicon with reads is a warning), 64 a usage error, 65 input refused before
-            any tool runs, 1 a tool or write failed (the child holds the failure record and no manifest), 125
-            cancelled.
+            Exit codes: 0 done (no amplicon with reads is a warning), 64 a usage error,
+            65 input refused before any tool runs, 1 a tool or write failed (the child
+            holds the failure record and no manifest), 125 cancelled.
 
             Examples:
-              lungfish-cli fastq amplicon-downsample sample.lungfishfastq --primer-scheme ARTIC-SARS-CoV-2-V5.3.2 \\
-                --reference MN908947.3.fasta --output sample-cap.lungfishfastq
-              lungfish-cli fastq amplicon-downsample R1.fastq.gz --r2 R2.fastq.gz --primer-bed primers.bed \\
-                --reference ref.fasta --cap 500 --output child.lungfishfastq --format json
+              lungfish-cli fastq amplicon-downsample sample.lungfishfastq \\
+                --primer-scheme ARTIC-SARS-CoV-2-V5.3.2 --reference MN908947.3.fasta \\
+                --output sample-cap.lungfishfastq
+              lungfish-cli fastq amplicon-downsample R1.fastq.gz --r2 R2.fastq.gz \\
+                --primer-bed primers.bed --reference ref.fasta --cap 500 \\
+                --output child.lungfishfastq --format json
             """
     )
 
@@ -58,7 +62,7 @@ struct FastqAmpliconDownsampleSubcommand: AsyncParsableCommand {
     @Option(name: .long, help: "Units each amplicon keeps. A read pair counts as one")
     var cap: Int = AmpliconDownsamplingDefaults.cap
 
-    @Option(name: .customLong("primer-scheme"), help: "A built-in primer scheme's name or a .lungfishprimers folder. Needs --reference unless the bundle holds reference.fasta")
+    @Option(name: .customLong("primer-scheme"), help: "A built-in primer scheme's name or the path of a .lungfishprimers folder. Needs --reference unless the bundle holds reference.fasta")
     var primerScheme: String?
 
     @Option(name: .customLong("primer-bed"), help: "A primer BED (6 or 7 columns), in place of --primer-scheme. Needs --reference")

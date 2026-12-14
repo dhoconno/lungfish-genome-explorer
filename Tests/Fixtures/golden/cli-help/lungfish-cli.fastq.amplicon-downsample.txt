@@ -1,31 +1,29 @@
 OVERVIEW: Keep up to a set number of reads in each amplicon
 
-Groups amplicon reads by amplicon and keeps up to --cap units in each group,
-with a read pair
-counted as one unit. Groups under the cap keep every read. In a group over the
-cap, reads under the
+Places each read on an amplicon of a primer scheme and keeps up to --cap
+units in each amplicon, with a read pair counted as one unit. Amplicons
+under the cap keep every read. In an amplicon over the cap, reads under the
 quality floor go first, then a seeded uniform sample picks the rest, so the
-same input and seed give
-the same child. Groups come from vsearch clustering, or from a primer BED and
-its reference with
---primer-bed and --reference. The child bundle holds the kept reads in the
-parent's layout,
-amplicons.tsv and kept-ids.txt.
+same input and seed give the same child. minimap2 places the reads on the
+reference, and each read's two ends must meet the primers of one amplicon.
+Reads that fit no amplicon form one unassigned group. The child bundle holds
+the kept reads in the parent's layout, amplicons.tsv and kept-ids.txt.
 
-Exit codes: 0 done (no group formed is a warning), 64 a usage error, 65 input
-refused before any
-tool runs, 1 a tool or write failed (the child holds the failure record and no
-manifest), 125
-cancelled.
+Give the primer scheme with --primer-scheme (a built-in scheme's name or the
+path of a .lungfishprimers folder), or with --primer-bed and --reference. A
+scheme bundle that holds reference.fasta needs no --reference.
+
+Exit codes: 0 done (no amplicon with reads is a warning), 64 a usage error,
+65 input refused before any tool runs, 1 a tool or write failed (the child
+holds the failure record and no manifest), 125 cancelled.
 
 Examples:
-  lungfish-cli fastq amplicon-downsample sample.lungfishfastq --output
-sample-cap.lungfishfastq
-  lungfish-cli fastq amplicon-downsample R1.fastq.gz --r2 R2.fastq.gz --cap 500
---output child.lungfishfastq
-  lungfish-cli fastq amplicon-downsample reads.fastq --primer-bed primers.bed
---reference ref.fasta \
-    --compare-de-novo --output child.lungfishfastq --format json
+  lungfish-cli fastq amplicon-downsample sample.lungfishfastq \
+    --primer-scheme ARTIC-SARS-CoV-2-V5.3.2 --reference MN908947.3.fasta \
+    --output sample-cap.lungfishfastq
+  lungfish-cli fastq amplicon-downsample R1.fastq.gz --r2 R2.fastq.gz \
+    --primer-bed primers.bed --reference ref.fasta --cap 500 \
+    --output child.lungfishfastq --format json
 
 USAGE: lungfish-cli fastq amplicon-downsample [<options>] <input> --output <output>
 
@@ -38,6 +36,14 @@ OPTIONS:
   -o, --output <output>   The child .lungfishfastq bundle to write
   --cap <cap>             Units each amplicon keeps. A read pair counts as one
                           (default: 1000)
+  --primer-scheme <primer-scheme>
+                          A built-in primer scheme's name or the path of a
+                          .lungfishprimers folder. Needs --reference unless the
+                          bundle holds reference.fasta
+  --primer-bed <primer-bed>
+                          A primer BED (6 or 7 columns), in place of
+                          --primer-scheme. Needs --reference
+  --reference <reference> The reference FASTA the primers sit on
   --platform <platform>   auto, illumina or ont. auto reads the first 20,000
                           reads (ONT header fields, pairs, CASAVA names, scores
                           over Q42, reads over 650 bases) and exits 65 when
@@ -47,51 +53,23 @@ OPTIONS:
                           Where the --platform value came from, for the record.
                           cli, sra-metadata, bundle-metadata, import-sheet,
                           tool-picker or app-detection (default: cli)
-  --seed <seed>           Seed of the uniform sample in groups over the cap
+  --seed <seed>           Seed of the uniform sample in amplicons over the cap
                           (default: 1)
   --floor <floor>         quality drops reads under the platform's mean quality
                           floor first, none skips it (default: quality)
-  --primer-bed <primer-bed>
-                          A primer BED (6 or 7 columns). Needs --reference
-  --reference <reference> The reference FASTA the primer BED names
-  --compare-de-novo       With --primer-bed, also bin de novo and write
-                          bed-vs-denovo.tsv
-  --identity <identity>   Advanced. Cluster identity, 0.90 for Illumina and
-                          0.80 for ONT by default
-  --query-coverage <query-coverage>
-                          Advanced. Share of a read that must align for it to
-                          join an amplicon (default: 0.5)
-  --discovery-sample <discovery-sample>
-                          Advanced. Units clustered to find the amplicons
-                          (default: 50000)
-  --min-centroid-size <min-centroid-size>
-                          Advanced. Fewest units an amplicon centroid needs
-                          (default: 2)
-  --rescue-rounds <rescue-rounds>
-                          Advanced. Rescue rounds on units the first pass
-                          leaves (default: 2)
-  --fold-identity <fold-identity>
-                          Advanced. Identity at which a rescue group folds into
-                          an earlier one, 0 is off (default: 0.0)
-  --centroid-merge-identity <centroid-merge-identity>
-                          Advanced. Identity at which discovery centroids
-                          merge, 0 is off
   --min-mean-quality <min-mean-quality>
                           Advanced. The quality floor, 20 for Illumina (mean
                           Phred) and 10 for ONT (mean error as Phred, as
                           Dorado) by default
   --min-length-fraction <min-length-fraction>
                           Advanced. Drop units shorter than this share of the
-                          group mean
+                          amplicon's mean
   --max-length-fraction <max-length-fraction>
                           Advanced. Drop units longer than this share of the
-                          group mean
+                          amplicon's mean
   --unassigned <unassigned>
                           Advanced. Unassigned units: cap (one capped group),
                           keep or drop (values: cap, keep, drop; default: cap)
-  --unmerged <unmerged>   Advanced. A pair that does not merge clusters as join
-                          (R1, 10 N, R2 reversed) or r1 (values: join, r1;
-                          default: join)
   --assignments-out <assignments-out>
                           Advanced. Write a unit and group table here, outside
                           the child
