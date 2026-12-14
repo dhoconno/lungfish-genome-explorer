@@ -107,6 +107,18 @@ final class AmpliconPrimerSchemeResolverTests: XCTestCase {
         }
     }
 
+    /// REV-F9 SF2: every built-in scheme's BED reads through the primer BED route. The built-in QIAseq scheme names
+    /// alternates `QIAseq_24-2_LEFT` with no partner, and at F9's head it was refused.
+    func testEveryBuiltInSchemeParsesThroughThePrimerBEDRoute() throws {
+        let schemes = AmpliconPrimerSchemeResolver.builtInSchemes()
+        XCTAssertTrue(schemes.contains { $0.manifest.name == "QIASeqDIRECT-SARS2" })
+        for scheme in schemes {
+            let text = try String(contentsOf: scheme.bedURL, encoding: .utf8)
+            XCTAssertNoThrow(try AmpliconPrimerScheme(bedText: text, fileName: "\(scheme.url.lastPathComponent)/primers.bed"),
+                             scheme.manifest.name)
+        }
+    }
+
     /// A bundle in an earlier folder wins over one of the same name in a later folder, so Workflow resources can carry a
     /// bundle the app's resources also hold.
     func testTheFirstFolderWinsForOneName() throws {
