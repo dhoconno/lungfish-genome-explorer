@@ -213,9 +213,9 @@ final class AmpliconPoolRescueConformanceTests: XCTestCase {
         let pooled = try XCTUnwrap(state.notes["poolRescuePooled"])
         XCTAssertTrue(pooled.contains("(40 units, 300 bases, first unit 5700): inside B of group B at 1-300 of 300"), pooled)
         XCTAssertEqual(state.notes["poolRescueNotCandidates"], "0 sequences with 0 units off the ends after the last pass, "
-                       + "0 clusters under 2 units with 0 units")
+                       + "0 clusters under 2 units with 0 units, 1 under 80 bases with 100 units")
         // F8 and R-BIO-8 items 1 and 2: the span partner bound is in the settings line and its note is written.
-        XCTAssertEqual(state.notes["poolRescueSettings"].map { $0.hasSuffix(" spanPartnerMinUnitRatio=1.0") }, true,
+        XCTAssertEqual(state.notes["poolRescueSettings"].map { $0.contains(" spanPartnerMinUnitRatio=1.0") }, true,
                        state.notes["poolRescueSettings"] ?? "no settings line")
         XCTAssertEqual(state.notes["poolRescueKeptThroughSmallPartners"], "round 1: none")
 
@@ -233,5 +233,8 @@ final class AmpliconPoolRescueConformanceTests: XCTestCase {
         XCTAssertEqual(groups(of: "dimer", fixture, state), [-1], "a 60-base product of 100 units stays pooled")
         let groupOfA = try XCTUnwrap(groups(of: "A", fixture, state).first)
         XCTAssertGreaterThanOrEqual(groupOfA, 0, "A still forms its group")
+        XCTAssertEqual(state.notes["poolRescueNotCandidates"].map { $0.hasSuffix(", 1 under 80 bases with 100 units") }, true,
+                       state.notes["poolRescueNotCandidates"] ?? "no note")
+        XCTAssertEqual(state.notes["poolRescueSettings"].map { $0.hasSuffix(" minCandidateLength=80") }, true)
     }
 }

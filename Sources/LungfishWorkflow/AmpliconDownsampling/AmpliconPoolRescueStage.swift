@@ -25,11 +25,15 @@ public struct AmpliconPoolRescueSettings: Sendable, Equatable {
     /// A real group is a span partner of a candidate only when it holds at least this many times the candidate's units;
     /// 0 is off (`poolRescueSpanPartnerMinUnitRatio`, option A of the F7 report).
     public var spanPartnerMinUnitRatio: Double
+    /// A cluster whose centroid is shorter than this many bases is no candidate and stays pooled
+    /// (`poolRescueMinCandidateLength`, R-BIO-8 item 6).
+    public var minCandidateLength: Int
 
     public init(identity: Double, endTolerance: Int, minSize: Int, maxRounds: Int, clusterPasses: Int,
                 partnerPieceShare: Double,
                 pieceMaxGroupRatio: Int = AmpliconDownsamplingDefaults.poolRescuePieceMaxGroupRatio,
-                spanPartnerMinUnitRatio: Double = AmpliconDownsamplingDefaults.poolRescueSpanPartnerMinUnitRatio) {
+                spanPartnerMinUnitRatio: Double = AmpliconDownsamplingDefaults.poolRescueSpanPartnerMinUnitRatio,
+                minCandidateLength: Int = AmpliconDownsamplingDefaults.poolRescueMinCandidateLength) {
         self.identity = identity
         self.endTolerance = endTolerance
         self.minSize = minSize
@@ -38,6 +42,7 @@ public struct AmpliconPoolRescueSettings: Sendable, Equatable {
         self.partnerPieceShare = partnerPieceShare
         self.pieceMaxGroupRatio = pieceMaxGroupRatio
         self.spanPartnerMinUnitRatio = spanPartnerMinUnitRatio
+        self.minCandidateLength = minCandidateLength
     }
 
     /// The defaults with the run's identity and minimum centroid size.
@@ -47,14 +52,16 @@ public struct AmpliconPoolRescueSettings: Sendable, Equatable {
                                           maxRounds: D.poolRescueMaxRounds, clusterPasses: D.poolRescueClusterPasses,
                                           partnerPieceShare: D.poolRescueSpanPartnerPieceShare,
                                           pieceMaxGroupRatio: D.poolRescuePieceMaxGroupRatio,
-                                          spanPartnerMinUnitRatio: D.poolRescueSpanPartnerMinUnitRatio)
+                                          spanPartnerMinUnitRatio: D.poolRescueSpanPartnerMinUnitRatio,
+                                          minCandidateLength: D.poolRescueMinCandidateLength)
     }
 
     /// The settings as one line for the record.
     var recordLine: String {
         "identity=\(identity) iddef=\(AmpliconDownsamplingDefaults.identityDefinition) endTolerance=\(endTolerance) "
             + "minSize=\(minSize) maxRounds=\(maxRounds) clusterPasses=\(clusterPasses) partnerPieceShare=\(partnerPieceShare) "
-            + "pieceMaxGroupRatio=\(pieceMaxGroupRatio) spanPartnerMinUnitRatio=\(spanPartnerMinUnitRatio)"
+            + "pieceMaxGroupRatio=\(pieceMaxGroupRatio) spanPartnerMinUnitRatio=\(spanPartnerMinUnitRatio) "
+            + "minCandidateLength=\(minCandidateLength)"
     }
 
     func clusterArguments(_ input: URL, uc: URL, threads: Int) -> [String] {
@@ -374,7 +381,8 @@ enum AmpliconPoolRescue {
 }
 
 /// R-BIO-6 Q1 (b), S1 DENOVO-AMP11-SEED: after the tied units, before the late read pass, the units in `unassigned` are
-/// clustered, and a cluster of end-consistent members that is not wholly inside a real centroid, not a chimera and not a
+/// clustered, and a cluster of end-consistent members, at least `minCandidateLength` bases long, that is not wholly
+/// inside a real centroid, not a chimera and not a
 /// span between two groups that stay real, each holding at least `spanPartnerMinUnitRatio` times its units, forms its
 /// own group. So a pooled product of its own never stays in the capped
 /// `unassigned` group, whichever centroids the seed's discovery sample made.
@@ -447,15 +455,20 @@ public struct AmpliconPoolRescueStage: AmpliconBinningStage {
         state.notes["poolRescueClustering"] = passes.joined(separator: "; ")
         let offTheEnds = (sequences: input.count, units: input.reduce(0) { $0 + uniques[$1].units.count })
 
-        // Candidates: clusters of at least the minimum size, by size and then centroid bytes, never the seed (e).
+        // Candidates: clusters of at least the minimum size whose centroid holds at least the minimum candidate length
+        // (R-BIO-8 item 6), by size and then centroid bytes, never the seed (e).
         let everyCluster = clusters.map { cluster in
             (centroid: cluster.centroid, units: ([cluster.centroid] + cluster.members).flatMap { uniques[$0].units })
         }
-        var candidates = everyCluster.filter { $0.units.count >= rescue.minSize }
-        let small = (clusters: everyCluster.count - candidates.count,
-                     units: everyCluster.reduce(0) { $0 + $1.units.count } - candidates.reduce(0) { $0 + $1.units.count })
+        let sized = everyCluster.filter { $0.units.count >= rescue.minSize }
+        var candidates = sized.filter { uniques[$0.centroid].sequence.count >= rescue.minCandidateLength }
+        let small = (clusters: everyCluster.count - sized.count,
+                     units: everyCluster.reduce(0) { $0 + $1.units.count } - sized.reduce(0) { $0 + $1.units.count })
+        let short = (clusters: sized.count - candidates.count,
+                     units: sized.reduce(0) { $0 + $1.units.count } - candidates.reduce(0) { $0 + $1.units.count })
         state.notes["poolRescueNotCandidates"] = "\(offTheEnds.sequences) sequences with \(offTheEnds.units) units off the "
-            + "ends after the last pass, \(small.clusters) clusters under \(rescue.minSize) units with \(small.units) units"
+            + "ends after the last pass, \(small.clusters) clusters under \(rescue.minSize) units with \(small.units) units, "
+            + "\(short.clusters) under \(rescue.minCandidateLength) bases with \(short.units) units"
         candidates.sort { lhs, rhs in
             lhs.units.count != rhs.units.count ? lhs.units.count > rhs.units.count
                 : uniques[lhs.centroid].sequence.lexicographicallyPrecedes(uniques[rhs.centroid].sequence)

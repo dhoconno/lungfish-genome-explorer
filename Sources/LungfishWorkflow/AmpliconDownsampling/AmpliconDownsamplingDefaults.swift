@@ -132,6 +132,11 @@ public enum AmpliconDownsamplingDefaults {
     /// smaller than the candidate is no second product the candidate joins. At 7 M pairs, seed 1, amplicon 11's whole
     /// product (281 units) stayed pooled as a span of a 406-unit group and a merged 21-to-11 switch group of 25 units.
     public static let poolRescueSpanPartnerMinUnitRatio = 1.0
+    /// A pool rescue cluster whose centroid is shorter than this many bases is no candidate and stays pooled (R-BIO-8
+    /// item 6). No tiled-scheme amplicon is under 80 bases. Under the span partner bound a primer dimer whose start
+    /// partner holds fewer units than it would otherwise form its own group (PC7 at 7 M pairs, seed 1: 47 bases,
+    /// 1,052 units).
+    public static let poolRescueMinCandidateLength = 80
 
     /// Centroid segments against each other: vsearch `--id`, `--query_cov`, `--maxaccepts` and `--maxrejects`.
     public static let centroidSearchIdentity = 0.6
