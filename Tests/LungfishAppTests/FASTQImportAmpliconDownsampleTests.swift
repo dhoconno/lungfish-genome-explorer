@@ -403,10 +403,13 @@ final class FASTQImportAmpliconDownsampleTests: XCTestCase {
         XCTAssertFalse(rows.statusLabel.isHidden, "the line is counted")
 
         let importButton = try XCTUnwrap(sheet.view.subviews.compactMap { $0 as? NSButton }.first { $0.title == "Import" })
-        XCTAssertFalse(rows.frame.intersects(importButton.frame), "rows \(rows.frame), Import \(importButton.frame)")
-        XCTAssertTrue(sheet.view.bounds.contains(rows.frame), "rows \(rows.frame) in \(sheet.view.bounds)")
-        for other in sheet.view.subviews where other !== rows && !other.isHidden && !(other is NSBox) {
-            XCTAssertFalse(rows.frame.intersects(other.frame), "rows \(rows.frame) cover \(type(of: other)) \(other.frame)")
+        // The rows are a row of the sheet's stack (lane L3), so their frame is read in the sheet's coordinates, and the
+        // stack that holds them is no other control.
+        let rowsFrame = sheet.view.convert(rows.bounds, from: rows)
+        XCTAssertFalse(rowsFrame.intersects(importButton.frame), "rows \(rowsFrame), Import \(importButton.frame)")
+        XCTAssertTrue(sheet.view.bounds.contains(rowsFrame), "rows \(rowsFrame) in \(sheet.view.bounds)")
+        for other in sheet.view.subviews where !rows.isDescendant(of: other) && !other.isHidden && !(other is NSBox) {
+            XCTAssertFalse(rowsFrame.intersects(other.frame), "rows \(rowsFrame) cover \(type(of: other)) \(other.frame)")
         }
     }
 }
