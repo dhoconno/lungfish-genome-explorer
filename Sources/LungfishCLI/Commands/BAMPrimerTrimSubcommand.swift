@@ -275,6 +275,29 @@ extension BAMCommand {
                 throw error
             }
 
+            // Read the BAM's own @SQ names first, whatever `--target-reference` says (F12, KNOWN-ISSUES-BIO-2 Q2). iVar
+            // matches primers to reads by position and ignores sequence names, so a trim of a BAM of several sequences
+            // clips the reads on the other sequences with this scheme's primers, with no words. Such a BAM is refused
+            // here, before iVar runs, and a scheme of several sequences is refused by `PrimerSchemeResolver` (REV-F10 B2).
+            let bamReferences: [String]
+            do {
+                bamReferences = try await BAMRegionMatcher.readBAMReferences(
+                    bamURL: sourceBAMURL,
+                    runner: NativeToolRunner.shared
+                )
+            } catch {
+                let wrapped = BAMCommand.PrimerTrimRuntimeError(
+                    message: "Failed to read the BAM header of \(sourceBAMURL.path), which primer trim checks before it runs: \(error.localizedDescription)"
+                )
+                emitFailure(error: wrapped, emitEvent: emitEvent, bundleURL: bundleURL)
+                throw wrapped
+            }
+            if let refusal = Self.severalSequencesRefusal(bamReferences) {
+                let err = BAMCommand.PrimerTrimRuntimeError(message: refusal)
+                emitFailure(error: err, emitEvent: emitEvent, bundleURL: bundleURL)
+                throw err
+            }
+
             // Determine the target reference name.
             //
             // An explicit `--target-reference` override is trusted as-is.
@@ -294,19 +317,6 @@ extension BAMCommand {
             if !trimmedOverride.isEmpty {
                 targetReference = trimmedOverride
             } else {
-                let bamReferences: [String]
-                do {
-                    bamReferences = try await BAMRegionMatcher.readBAMReferences(
-                        bamURL: sourceBAMURL,
-                        runner: NativeToolRunner.shared
-                    )
-                } catch {
-                    let wrapped = BAMCommand.PrimerTrimRuntimeError(
-                        message: "Failed to read the BAM header of \(sourceBAMURL.path) to resolve the primer scheme's target reference: \(error.localizedDescription)"
-                    )
-                    emitFailure(error: wrapped, emitEvent: emitEvent, bundleURL: bundleURL)
-                    throw wrapped
-                }
                 let knownAccessions = scheme.manifest.knownReferenceNames
                 if let exactMatch = bamReferences.first(where: { knownAccessions.contains($0) }) {
                     targetReference = exactMatch
@@ -571,6 +581,19 @@ extension BAMCommand {
 
         private static func makeTrackID() -> String {
             "aln_\(String(UUID().uuidString.prefix(8)))"
+        }
+
+        /// The words that refuse a BAM whose header lists more than one sequence, naming the first five and counting the
+        /// rest, or nil for a BAM of one sequence or none (F12, KNOWN-ISSUES-BIO-2 item 2). The header rule also refuses a
+        /// BAM whose other sequences hold no reads, whose trim would be right. BIO's ruling takes that refusal in words as
+        /// the safe side, and the rule closes every route of its table, `--target-reference` included.
+        static func severalSequencesRefusal(_ references: [String]) -> String? {
+            guard references.count > 1 else { return nil }
+            let named = references.prefix(5).joined(separator: ", ")
+            let listed = references.count > 5 ? "\(named) and \(references.count - 5) more" : named
+            return "Primer trim did not run. The BAM holds reads mapped to \(references.count) sequences (\(listed)). "
+                + "iVar matches primers to reads by position and ignores sequence names, so one trim would clip reads on "
+                + "the other sequences with this scheme's primers. " + PrimerSchemeResolver.oneSequenceAtATimeAdvice
         }
     }
 }

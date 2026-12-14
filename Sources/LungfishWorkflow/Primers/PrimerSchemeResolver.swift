@@ -85,10 +85,17 @@ public enum PrimerSchemeResolver {
                     + "\(line) has no direction in its name. Add + or - as column 6 of its BED file, import it as a new "
                     + "primer scheme, and run the trim again."
             case .severalSequences(let scheme, let sequences):
-                return "Primer trim did not run. Primer scheme \(scheme) tiles \(sequences.count) sequences. iVar matches primers to reads by position and ignores sequence names, so one trim would clip reads on each sequence with the primers of the others. Import the primers of the one sequence your reads are mapped to as a new primer scheme, and run the trim again."
+                return "Primer trim did not run. Primer scheme \(scheme) tiles \(sequences.count) sequences. iVar matches primers to reads by position and ignores sequence names, so one trim would clip reads on each sequence with the primers of the others. "
+                    + PrimerSchemeResolver.oneSequenceAtATimeAdvice
             }
         }
     }
+
+    /// The advice that ends both refusals of a trim over several sequences, this resolver's of a scheme and
+    /// `bam primer-trim`'s of a BAM. A BAM mapped to all the sequences of a scheme is refused too, so the person maps
+    /// the reads to one sequence at a time and trims each BAM with that sequence's own primers (F12, KNOWN-ISSUES-BIO-2).
+    public static let oneSequenceAtATimeAdvice = "Map the reads to one sequence at a time, import that sequence's primers "
+        + "as their own primer scheme, and trim each BAM."
 
     /// Resolves `bundle` against `targetReferenceName`, returning a `Resolved`
     /// whose `bedURL` may be used by primer-aware tools.

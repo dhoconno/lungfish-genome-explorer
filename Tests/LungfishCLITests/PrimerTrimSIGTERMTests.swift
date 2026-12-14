@@ -37,11 +37,23 @@ final class PrimerTrimSIGTERMTests: XCTestCase {
 
     /// Starts `bam primer-trim` on a bundle whose source track is a small stand-in file, against a
     /// stand-in ivar that answers a version probe and otherwise records its process ID and waits. The
-    /// scheme names its reference, so the command reads no BAM header before ivar runs.
+    /// command reads the BAM's header before ivar runs, whatever `--target-reference` says, and refuses a
+    /// BAM of several sequences (F12), so a stand-in samtools prints a header of the scheme's one sequence.
     private func startPrimerTrim() throws -> Started {
         let fixture = try DerivedAlignmentTrackFixture.make(in: root)
         let ivarPIDFile = root.appendingPathComponent("ivar.pid")
         let condaRoot = root.appendingPathComponent("conda", isDirectory: true)
+        try SIGTERMPinSupport.writeExecutable(
+            """
+            #!/bin/sh
+            case "$1" in
+              view) printf '@HD\\tVN:1.6\\tSO:coordinate\\n@SQ\\tSN:MT192765.1\\tLN:29903\\n'; exit 0 ;;
+            esac
+            echo "samtools 1.21"
+            exit 0
+            """,
+            at: condaRoot.appendingPathComponent("envs/samtools/bin/samtools")
+        )
         try SIGTERMPinSupport.writeExecutable(
             """
             #!/bin/sh
