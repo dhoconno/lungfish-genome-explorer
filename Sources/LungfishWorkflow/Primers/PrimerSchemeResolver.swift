@@ -25,8 +25,8 @@ import LungfishIO
 /// - A primer line with no `+` or `-` in column 6 whose name gives no direction:
 ///   throws `ResolveError.primerWithoutDirection` (PRIMER-BED-NO-STRAND-WRONG-TRIM).
 /// - No match: throws `ResolveError.unknownAccession` listing known accessions.
-/// - A scheme whose reference holds several sequences: throws `ResolveError.severalSequences`, because iVar ignores
-///   the BED's sequence names (REV-F10 B2).
+/// - A scheme whose reference holds several sequences, or whose BED names more than one in column 1: throws
+///   `ResolveError.severalSequences`, because iVar ignores the BED's sequence names (REV-F10 B2).
 public enum PrimerSchemeResolver {
     /// The result of resolving a bundle against a target reference name.
     ///
@@ -69,8 +69,9 @@ public enum PrimerSchemeResolver {
         /// (PRIMER-BED-NO-STRAND-WRONG-TRIM). `line` counts from 1.
         case primerWithoutDirection(scheme: String, primer: String, line: Int)
 
-        /// The scheme's reference holds several sequences. iVar matches a primer to a read by position and never reads
-        /// the BED's first column, so one trim would clip reads on each sequence with the primers of the others (REV-F10 B2).
+        /// The scheme's reference or its BED names several sequences. iVar matches a primer to a read by position and
+        /// never reads the BED's first column, so one trim would clip reads on each sequence with the primers of the
+        /// others (REV-F10 B2). `sequences` are the reference's contigs, or the BED's column 1 names in BED order.
         case severalSequences(scheme: String, sequences: [String])
 
         public var errorDescription: String? {
@@ -101,7 +102,7 @@ public enum PrimerSchemeResolver {
     /// - Throws: `ResolveError.unknownAccession` if the name matches neither
     ///   canonical nor equivalent accessions; `ResolveError.ioFailure` if
     ///   writing the rewritten BED fails; `ResolveError.severalSequences` if the
-    ///   scheme's reference holds more than one sequence (REV-F10 B2).
+    ///   scheme's reference holds more than one sequence, or its BED's primer lines name more than one (REV-F10 B2).
     public static func resolve(
         bundle: PrimerSchemeBundle,
         targetReferenceName: String
@@ -119,11 +120,18 @@ public enum PrimerSchemeResolver {
                 scheme: bundle.manifest.displayName,
                 sequences: bundle.manifest.referenceFasta?.contigs.map(\.name) ?? [])
         }
+        // The reference is optional at import, and a scheme imported without it, or by v2026.11.27, holds no
+        // `referenceFasta`, so the BED's own first column decides too, whatever the manifest holds (REV-F10 B2).
+        let bedText = try? String(contentsOf: bundle.bedURL, encoding: .utf8)
+        let bedSequences = bedText.map(primerSequenceNames(in:)) ?? []
+        if bedSequences.count > 1 {
+            throw ResolveError.severalSequences(scheme: bundle.manifest.displayName, sequences: bedSequences)
+        }
 
         // iVar matches a primer at either end of a read when its line has no strand, and cut template bases off reads
         // near primer sites (PRIMER-BED-NO-STRAND-WRONG-TRIM). Such a line is staged with the strand its name gives, and
         // the scheme is refused, outside the do/catch blocks so the words stay, when a strandless name gives none.
-        let strands = (try? String(contentsOf: bundle.bedURL, encoding: .utf8)).map(strandlessPrimerLines(in:))
+        let strands = bedText.map(strandlessPrimerLines(in:))
         if let first = strands?.undirected.first {
             throw ResolveError.primerWithoutDirection(scheme: bundle.manifest.displayName, primer: first.name, line: first.line)
         }
@@ -163,6 +171,22 @@ public enum PrimerSchemeResolver {
             requested: targetReferenceName,
             known: known
         )
+    }
+
+    /// The distinct sequence names in column 1 of the primer lines of the BED text `text`, each once, in the order the BED
+    /// first names them. A primer line has a name column and is none of the lines ``primerColumns(_:)`` skips, so a blank,
+    /// `#`, `track` or `browser` line names no sequence. A line ends as in ``rewriteBED(source:from:to:fillStrands:)``.
+    static func primerSequenceNames(in text: String) -> [String] {
+        var names: [String] = []
+        var seen = Set<String>()
+        let lines = text.split(omittingEmptySubsequences: false, whereSeparator: { $0 == "\n" || $0 == "\r\n" || $0 == "\r" })
+        for line in lines {
+            let columns = primerColumns(line)
+            guard columns.count >= 4 else { continue }
+            let name = columns[0].trimmingCharacters(in: .whitespaces)
+            if !name.isEmpty, seen.insert(name).inserted { names.append(name) }
+        }
+        return names
     }
 
     /// Compares two accessions ignoring a trailing GenBank version suffix.

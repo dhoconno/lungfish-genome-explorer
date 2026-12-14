@@ -101,7 +101,7 @@ extension PrimerSchemeResolver {
     }
 
     /// The tab-separated columns of a primer line, or none for a blank, `#`, `track` or `browser` line.
-    private static func primerColumns(_ line: Substring) -> [String] {
+    static func primerColumns(_ line: Substring) -> [String] {
         let trimmed = line.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty, !trimmed.hasPrefix("#"), !trimmed.hasPrefix("track"), !trimmed.hasPrefix("browser") else {
             return []

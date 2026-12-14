@@ -153,6 +153,8 @@ final class ViralReconPrimerStagerTests: XCTestCase {
         XCTAssertTrue(fasta.contains(">amplicon_1_LEFT\nACGTACGT"))
     }
 
+    /// The primers sit on `contigB`, the reference's second record, so a FASTA cut from its first record would differ. A BED
+    /// that names two sequences is refused by the resolver before the stager reads it (PrimerSchemeSeveralSequencesBEDTests).
     func testPrimerStagerDerivesPrimerFastaFromBedContigColumn() throws {
         let tempDirectory = try ViralReconWorkflowTestFixtures.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: tempDirectory) }
@@ -168,8 +170,8 @@ final class ViralReconPrimerStagerTests: XCTestCase {
         let primerBundle = try ViralReconWorkflowTestFixtures.writePrimerBundleWithoutFasta(
             in: tempDirectory,
             bed: """
-            contigA\t4\t8\tamplicon_1_LEFT\t1\t+
-            contigB\t4\t8\tamplicon_1_RIGHT\t1\t+
+            contigB\t4\t8\tamplicon_1_LEFT\t1\t+
+            contigB\t8\t12\tamplicon_1_RIGHT\t1\t+
             """
         )
 
@@ -181,8 +183,8 @@ final class ViralReconPrimerStagerTests: XCTestCase {
         )
 
         let fasta = try String(contentsOf: XCTUnwrap(staged.fastaURL), encoding: .utf8)
-        XCTAssertTrue(fasta.contains(">amplicon_1_LEFT\nCCCC"))
-        XCTAssertTrue(fasta.contains(">amplicon_1_RIGHT\nGGGG"))
+        XCTAssertTrue(fasta.contains(">amplicon_1_LEFT\nGGGG"))
+        XCTAssertTrue(fasta.contains(">amplicon_1_RIGHT\nCCCC"))
     }
 
     func testPrimerStagerInfersShortForwardReverseSuffixes() throws {
