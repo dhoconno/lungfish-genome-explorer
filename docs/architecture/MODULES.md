@@ -31,7 +31,7 @@ The map holds no file counts, no line counts and no line numbers, so a lane rege
 | LungfishTaxTriageUI | library | Sources/LungfishTaxTriageUI | 5 | LungfishCore, LungfishIO, LungfishKit, LungfishWorkflow |
 | LungfishTaxonomyUI | library | Sources/LungfishTaxonomyUI | 15 | LungfishCore, LungfishIO, LungfishKit, LungfishWorkflow |
 | LungfishTwelveSUI | library | Sources/LungfishTwelveSUI | 16 | LungfishCore, LungfishIO, LungfishKit, LungfishWorkflow, LungfishWorkflowTwelveS |
-| LungfishWorkflow | library | Sources/LungfishWorkflow | 1700 | LungfishCore, LungfishIO |
+| LungfishWorkflow | library | Sources/LungfishWorkflow | 1702 | LungfishCore, LungfishIO |
 | LungfishWorkflowTwelveS | library | Sources/LungfishWorkflowTwelveS | 38 | LungfishCore, LungfishIO, LungfishWorkflow |
 | LungfishKitTestSupport | library | Tests/Support/LungfishKitTestSupport | 18 | LungfishCore, LungfishKit, LungfishTestSupport, LungfishWorkflow |
 | LungfishTestObserverBootstrap | library | Tests/Support/LungfishTestObserverBootstrap | 0 | none |
@@ -2310,6 +2310,8 @@ None.
 - `AmpliconPlatformEvidence` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconPlatformDetector.swift`
 - `AmpliconPlatformOrigin` enum, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconPlatformDetector.swift`
 - `AmpliconPlatformRule` enum, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconPlatformDetector.swift`
+- `AmpliconPoolRescueSettings` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconPoolRescueStage.swift`
+- `AmpliconPoolRescueStage` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconPoolRescueStage.swift`
 - `AmpliconPrimerAmplicon` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/PrimerBED/AmpliconPrimerScheme.swift`
 - `AmpliconPrimerBEDReport` class, `Sources/LungfishWorkflow/AmpliconDownsampling/PrimerBED/AmpliconPrimerBEDStage.swift`
 - `AmpliconPrimerBEDStage` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/PrimerBED/AmpliconPrimerBEDStage.swift`
