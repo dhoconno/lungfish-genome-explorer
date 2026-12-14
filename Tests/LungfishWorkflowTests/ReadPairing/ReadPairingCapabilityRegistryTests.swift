@@ -49,6 +49,7 @@ final class ReadPairingCapabilityRegistryTests: XCTestCase {
             "fastq.primer-remove": .bothInOneRunAsNameInterleavedStream,
             "fastq.demultiplex": .bothInOneRunAsNameInterleavedStream,
             "fastq.error-correct": .singleReadsOnly,
+            "fastq.amplicon-downsample": .pairsOnlyWhenAllPaired,
         ]
         for (id, capability) in expected {
             XCTAssertEqual(ReadPairingCapabilityRegistry.capability(for: id), capability, id)

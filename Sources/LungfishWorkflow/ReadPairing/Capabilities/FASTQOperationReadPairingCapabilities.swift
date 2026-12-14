@@ -40,6 +40,13 @@ extension ReadPairingCapabilityRegistry {
         let perRecordTools: [(String, String)] = [
             ("fastq.error-correct", "tadpole (ordered=t, which keeps the input order of the reads)"),
         ]
+        // It has its own declaration, because the shared words above say a mixed sample runs as single reads, and this
+        // tool refuses one.
+        let ampliconDownsample = ReadPairingCapabilityDeclaration(
+            consumerID: "fastq.amplicon-downsample",
+            capability: .pairsOnlyWhenAllPaired,
+            rationale: "AmpliconUnitReader reads R1 and R2 files in step and pairs an interleaved file by adjacent fragment name (FASTQReadLayoutClassifier.areMates), and a pair counts as one unit, so it pairs a sample only when every fragment is a pair. It refuses a sample that holds pairs and single reads before any tool runs (exit 65, naming the record where the pairing changes) and never runs it as single reads, because a read-ID subset of merged reads and pairs would count units two ways."
+        )
 
         return streamTools.map {
             ReadPairingCapabilityDeclaration(consumerID: $0.0, capability: .bothInOneRunAsNameInterleavedStream, rationale: "\($0.1) \(byName)")
@@ -47,6 +54,6 @@ extension ReadPairingCapabilityRegistry {
             ReadPairingCapabilityDeclaration(consumerID: $0.0, capability: .pairsOnlyWhenAllPaired, rationale: "\($0.1) \(positional)")
         } + perRecordTools.map {
             ReadPairingCapabilityDeclaration(consumerID: $0.0, capability: .singleReadsOnly, rationale: "\($0.1) \(perRecord)")
-        }
+        } + [ampliconDownsample]
     }
 }
