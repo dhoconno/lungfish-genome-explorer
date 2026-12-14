@@ -158,8 +158,12 @@ extension AppDelegate {
     /// The count is the number of distinct files written, so two exports that named one file count once.
     static func fastqExportSummary(for results: [FASTQBundleExportResult]) -> FASTQExportSummary? {
         if results.contains(where: { $0.end == .cancelled }) { return nil }
+        // A batch names the file that failed, since the sidebar titles of two children can be alike (both
+        // `amplicon-cap-n1000`). A single export keeps its title.
         let failed: [(title: String, error: String)] = results.compactMap {
-            if case .failed(let message) = $0.end { return ($0.export.title, message) }
+            if case .failed(let message) = $0.end {
+                return (results.count > 1 ? $0.export.outputURL.lastPathComponent : $0.export.title, message)
+            }
             return nil
         }
         let written = Set(
