@@ -86,6 +86,9 @@ final class ViralReconLiveConformanceTests: XCTestCase {
         ("PANGOLIN_UPDATEDATA", ":PANGOLIN_UPDATEDATA ("),
         ("the Mosdepth plots", ":PLOT_MOSDEPTH_REGIONS_"),
         ("VARIANTS_LONG_TABLE", ":VARIANTS_LONG_TABLE:"),
+        // Bundle panel L2. The request names the Nextclade dataset, so the run starts both tasks. V1b's run did not.
+        ("NEXTCLADE_DATASETGET", ":NEXTCLADE_DATASETGET ("),
+        ("NEXTCLADE_RUN", ":NEXTCLADE_RUN ("),
     ]
 
     func testTheRealRunOfV1bsTwoSamplesHoldsTheBaseEvidence() async throws {
@@ -354,6 +357,87 @@ final class ViralReconLiveConformanceTests: XCTestCase {
         note("\(paramsFile) normalized \(parameters.utf8.count) bytes, sha256 \(parametersDigest)")
         XCTAssertEqual(parametersDigest, V1b.parameters, "BIO 3, the effective parameters differ from V1b's")
         if parametersDigest != V1b.parameters { note("normalized parameters follow\n\(parameters)") }
+
+        // Bundle panel L2, the Nextclade and lineage assertions for G2 (BACKLOG.md:29).
+        try assertNextcladeAndLineage(
+            request: request, results: results, analyses: analyses, trace: trace, sampleNames: samples.map(\.sampleName))
+    }
+
+    /// Bundle panel L2 (BIO faults ruling Q2 items 6 and 8). A project run names the pinned Nextclade dataset, so
+    /// NEXTCLADE_DATASETGET and NEXTCLADE_RUN start and each sample that made a consensus has its clade table, equal
+    /// by sha256 to the copy in its bundle's `lineage/`. G2 runs this at the base, which is expected to fail every
+    /// assertion here (no dataset, no NEXTCLADE task, no table), and at L2's head.
+    ///
+    /// sampleA has no iVar variant and so no consensus, which leaves no table for either lineage tool, so the
+    /// expectation follows the inventory: a table for each sample that made a consensus and none for the rest. A case of
+    /// two samples named S1 and S1.1 needs two samples that both make a consensus, and renaming sample.B moves V1b's
+    /// pinned consensus digest (its header names the sample), so that case needs a fixture of its own.
+    ///
+    /// An Illumina run publishes no dataset folder, so the tag Nextclade reports is read from the params file the
+    /// engine wrote, which holds the value the command line gave. The command line is expected to win over
+    /// `main.nf:48-50`, and the params file is where this run settles that.
+    private func assertNextcladeAndLineage(
+        request: ViralReconRunRequest,
+        results: URL,
+        analyses: URL,
+        trace: [TraceRow],
+        sampleNames: [String]
+    ) throws {
+        let fileManager = FileManager.default
+        let info = results.appendingPathComponent("pipeline_info", isDirectory: true)
+        let paramsFile = try XCTUnwrap(
+            try fileManager.contentsOfDirectory(atPath: info.path).sorted().last { $0.hasPrefix("params_") && $0.hasSuffix(".json") },
+            "pipeline_info holds no params file"
+        )
+        let ranWith = try XCTUnwrap(
+            try JSONSerialization.jsonObject(with: Data(contentsOf: info.appendingPathComponent(paramsFile))) as? [String: Any],
+            "the params file is not a JSON object"
+        )
+        XCTAssertEqual(ranWith["nextclade_dataset_name"] as? String, ViralReconReferenceCatalog.nextcladeDatasetName, "the engine ran with the pinned dataset name")
+        XCTAssertEqual(ranWith["nextclade_dataset_tag"] as? String, ViralReconReferenceCatalog.nextcladeDatasetTag, "the reported dataset tag equals the pin")
+
+        for task in ["NEXTCLADE_DATASETGET", "NEXTCLADE_RUN"] {
+            let marker = ":\(task) ("
+            let rows = trace.filter { $0.name.contains(marker) }
+            XCTAssertFalse(rows.isEmpty, "the execution trace holds no \(task) task")
+            XCTAssertEqual(rows.filter { $0.status != "COMPLETED" }.map(\.name), [], "\(task) did not complete")
+        }
+
+        let layout = ViralReconOutputLayout(params: request.effectiveParams)
+        for sample in sampleNames {
+            let inventory = ViralReconResultInventory.discover(in: results, sampleName: sample, params: request.effectiveParams)
+            let madeConsensus = inventory.consensusFASTA != nil
+            for tool in [ViralReconLineageTool.pangolin, .nextclade] {
+                let folder = try XCTUnwrap(layout.lineageFolder(tool), "the layout has no \(tool.rawValue) folder")
+                let table = results.appendingPathComponent("\(folder)/\(tool.tableFileName(forSample: sample))")
+                XCTAssertEqual(
+                    fileManager.fileExists(atPath: table.path), madeConsensus,
+                    "\(sample): \(madeConsensus ? "no" : "an unexpected") \(tool.rawValue) table at \(table.path)"
+                )
+                guard madeConsensus else { continue }
+                let bundle = try XCTUnwrap(Self.ingestedBundle(for: sample, under: analyses), "no ingested bundle holds \(sample)")
+                let copy = bundle.appendingPathComponent("lineage/\(sample).\(tool.rawValue).csv")
+                XCTAssertEqual(
+                    Self.sha256(try Data(contentsOf: copy)), Self.sha256(try Data(contentsOf: table)),
+                    "\(sample): the bundle's \(copy.lastPathComponent) differs from \(table.lastPathComponent)"
+                )
+            }
+        }
+    }
+
+    /// The ingested result bundle of `sample` under the project's Analyses folder, found by its sidecar's `sampleName`.
+    private static func ingestedBundle(for sample: String, under analyses: URL) -> URL? {
+        guard let walker = FileManager.default.enumerator(
+            at: analyses, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
+        ) else { return nil }
+        for case let url as URL in walker where url.lastPathComponent == "viralrecon-result.json" {
+            guard let data = try? Data(contentsOf: url),
+                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  json["sampleName"] as? String == sample
+            else { continue }
+            return url.deletingLastPathComponent()
+        }
+        return nil
     }
 
     /// The normalization behind `V1b.parameters`, on a file shaped like Nextflow's `params_*.json`. It needs no tool and no
@@ -463,6 +547,13 @@ final class ViralReconLiveConformanceTests: XCTestCase {
     private static func normalizedParameters(_ data: Data) throws -> String {
         var parameters = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any], "the params file is not a JSON object")
         for key in ["outdir", "trace_report_suffix"] { parameters[key] = nil }
+        // A declared move (bundle panel L2). The request now passes the pinned Nextclade dataset, which V1b's run did
+        // not: its params file held both values as "". They are put back to that before the digest, so V1b's pin holds,
+        // and `assertNextcladeAndLineage` asserts the pinned values themselves.
+        for (key, pinned) in ViralReconReferenceCatalog.nextcladeDatasetParams(forGenome: ViralReconReferenceCatalog.canonicalAccession)
+        where parameters[key] as? String == pinned {
+            parameters[key] = ""
+        }
         for key in ["input", "fasta", "gff", "primer_bed", "primer_fasta"] {
             if let path = parameters[key] as? String { parameters[key] = (path as NSString).lastPathComponent }
         }

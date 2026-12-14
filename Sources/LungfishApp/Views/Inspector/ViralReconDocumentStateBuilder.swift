@@ -1,4 +1,5 @@
 import Foundation
+import LungfishIO
 import LungfishWorkflow
 
 /// One catalogued Viral Recon output.
@@ -98,14 +99,40 @@ enum ViralReconDocumentStateBuilder {
               let raw = json["absentOutputs"] as? [String]
         else { return [] }
         var seen: Set<ViralReconAbsentOutput> = []
+        let gaveNoDataset = runGaveNextcladeNoDataset(
+            sidecar: json, bundleDirectory: bundleDirectory, fileManager: fileManager)
         return raw.compactMap { ViralReconAbsentOutput(rawValue: $0) }
             .filter { seen.insert($0).inserted }
-            .map { note(for: $0) }
+            .map { note(for: $0, nextcladeGotNoDataset: gaveNoDataset) }
+    }
+
+    /// Whether the run's own parameters are readable and give Nextclade no dataset: no staged archive, no dataset name
+    /// and no genome, whose entry in nf-core/configs holds one. A project run of a version before the pin passed none,
+    /// so Nextclade never ran, and its table is absent for that reason (BIO faults ruling, item 9). The parameters are
+    /// the newest `pipeline_info/params_*.json` of the raw results folder the sidecar names. A sidecar that names no
+    /// folder, a folder that is gone and a file that cannot be read give false, so the older line stands and nothing
+    /// is guessed.
+    private static func runGaveNextcladeNoDataset(
+        sidecar json: [String: Any],
+        bundleDirectory: URL,
+        fileManager: FileManager
+    ) -> Bool {
+        guard let rawPath = json["rawResultsPath"] as? String, !rawPath.isEmpty else { return false }
+        let rawResults = rawPath.hasPrefix("@/")
+            ? FASTQBundle.resolveBundle(relativePath: rawPath, from: bundleDirectory)
+            : URL(fileURLWithPath: rawPath)
+        let info = rawResults.appendingPathComponent("pipeline_info", isDirectory: true)
+        let names = (try? fileManager.contentsOfDirectory(atPath: info.path)) ?? []
+        guard let newest = names.filter({ $0.hasPrefix("params_") && $0.hasSuffix(".json") }).sorted().last,
+              let data = fileManager.contents(atPath: info.appendingPathComponent(newest).path),
+              let params = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { return false }
+        return !ViralReconReferenceCatalog.paramsNameNextcladeDataset(params)
     }
 
     /// The decided line for an absent output (ux-text `codex/VR-INVENTORY-decided.md`, W1 to W8), in the section where
     /// the output would be. Each case is named, so a new one cannot go without a line.
-    private static func note(for output: ViralReconAbsentOutput) -> Note {
+    private static func note(for output: ViralReconAbsentOutput, nextcladeGotNoDataset: Bool = false) -> Note {
         switch output {
         case .sampleFailed:
             return Note(section: Section.variants,
@@ -124,8 +151,13 @@ enum ViralReconDocumentStateBuilder {
             return Note(section: Section.lineage,
                         line: "Pangolin lineage table missing from its expected location.")
         case .nextcladeNotWritten:
+            // BIO faults ruling, item 9. A run whose parameters held no dataset never started Nextclade, and the older
+            // line would say a file moved. A run that named a dataset keeps the older line.
             return Note(section: Section.lineage,
-                        line: "Nextclade clade table missing from its expected location.")
+                        line: nextcladeGotNoDataset
+                            ? "Nextclade did not run: the version that ran this gave it no SARS-CoV-2 dataset. "
+                                + "Run Viral Recon again with this version for clades."
+                            : "Nextclade clade table missing from its expected location.")
         case .freyjaNotWritten:
             return Note(section: Section.lineage,
                         line: "Freyja variant mix table missing from its expected location.")

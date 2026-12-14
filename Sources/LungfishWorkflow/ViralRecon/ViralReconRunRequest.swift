@@ -180,14 +180,21 @@ public struct ViralReconRunRequest: Codable, Sendable, Equatable {
             params["sequencing_summary"] = sequencingSummaryURL.path
         }
 
+        // The Nextclade dataset is named here and never left to the pipeline: viralrecon 3.0.0 finds one only through
+        // a genome's entry in nf-core/configs, and a project run passes the fetched reference as `--fasta`, so it
+        // reached Nextclade with none and ran no clade step (bundle panel L2, BIO faults ruling Q2).
         switch reference {
         case .genome(let genome):
             params["genome"] = genome
+            params.merge(ViralReconReferenceCatalog.nextcladeDatasetParams(forGenome: genome)) { _, pinned in pinned }
         case .local(let fastaURL, let referenceGFFURL):
             params["fasta"] = fastaURL.path
             if let referenceGFFURL {
                 params["gff"] = referenceGFFURL.path
             }
+            params.merge(
+                ViralReconReferenceCatalog.nextcladeDatasetParams(forGenome: ViralReconReferenceCatalog.canonicalAccession)
+            ) { _, pinned in pinned }
         }
         if let gffURL {
             params["gff"] = gffURL.path
@@ -264,11 +271,16 @@ public struct ViralReconRunRequest: Codable, Sendable, Equatable {
 
     /// Keys the wizard owns. Overriding these would contradict the inputs the
     /// user selected, so they are refused with the owning control named.
+    ///
+    /// The three Nextclade dataset keys are owned too: the request passes the pinned dataset itself
+    /// (`ViralReconReferenceCatalog.nextcladeDatasetName`), so an advanced value would replace a dataset the record
+    /// names, and a staged `nextclade_dataset` archive would beat the pinned name and tag in the pipeline.
     public static var structuralAdvancedKeys: Set<String> {
         var keys: Set<String> = ["input", "outdir", "platform", "protocol",
                                  "primer_bed", "primer_fasta", "primer_left_suffix",
                                  "primer_right_suffix", "genome", "fasta", "gff",
-                                 "fastq_dir", "sequencing_summary"]
+                                 "fastq_dir", "sequencing_summary",
+                                 "nextclade_dataset", "nextclade_dataset_name", "nextclade_dataset_tag"]
         for option in ViralReconSkipOption.alwaysSkipped {
             keys.insert(option.rawValue)
         }
