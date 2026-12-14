@@ -363,6 +363,25 @@ final class AmpliconDownsampleAppRouteTests: XCTestCase {
         XCTAssertFalse(request.cliArguments(inputPath: parent.path, outputTarget: "<d>").contains("--reference"))
     }
 
+    /// A reference chosen earlier for a BED file is not sent with a scheme that holds its own, which the command would
+    /// otherwise prefer over the bundle's.
+    @MainActor func testAReferenceChosenEarlierIsNotSentWithASchemeThatHoldsItsOwn() throws {
+        let parent = try makeParentBundle(named: "S1")
+        let state = FASTQOperationDialogState(
+            initialCategory: .searchSubsetting, selectedInputURLs: [parent], availableToolIDs: [.ampliconDownsample]
+        )
+        let folder = root.appendingPathComponent("With Reference.lungfishprimers", isDirectory: true)
+        try FileManager.default.copyItem(at: Self.builtInScheme("ARTIC-SARS-CoV-2-V5.3.2"), to: folder)
+        try Data(">MN908947.3\nACGT\n".utf8).write(to: folder.appendingPathComponent("reference.fasta"))
+        state.chooseAmpliconDownsampleBEDFile(URL(fileURLWithPath: "/s/lab.bed"))
+        state.ampliconDownsampleSettings.referencePath = "/r/stale.fasta"
+        state.chooseAmpliconDownsampleSchemeFolder(folder)
+        let request = try XCTUnwrap(state.ampliconDownsampleRequest)
+        XCTAssertEqual(request.primerScheme, folder.path)
+        XCTAssertNil(request.referencePath, "the earlier reference is dropped")
+        XCTAssertFalse(request.cliArguments(inputPath: parent.path, outputTarget: "<d>").contains("--reference"))
+    }
+
     // MARK: - Fixtures
 
     private static func builtInScheme(_ name: String) -> URL {

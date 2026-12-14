@@ -61,8 +61,11 @@ public struct AmpliconDownsamplePrimerInput: Sendable, Equatable {
     /// recorded command replays on another Mac.
     static func scheme(_ bundle: PrimerSchemeBundle, builtIn: [PrimerSchemeBundle], referencePath: String?) -> Self {
         let isBuiltIn = builtIn.contains { $0.url.standardizedFileURL == bundle.url.standardizedFileURL }
-        return Self(scheme: isBuiltIn ? bundle.manifest.name : bundle.url.path, bedPath: nil, referencePath: referencePath,
-                    schemeHoldsReference: AmpliconPrimerSchemeResolver.bundledReference(of: bundle) != nil)
+        let holdsReference = AmpliconPrimerSchemeResolver.bundledReference(of: bundle) != nil
+        // A reference chosen earlier, for a BED file or another scheme, must not ride along: the command prefers a given
+        // --reference over the bundle's own, and the pane says the reference comes from the scheme.
+        return Self(scheme: isBuiltIn ? bundle.manifest.name : bundle.url.path, bedPath: nil,
+                    referencePath: holdsReference ? nil : referencePath, schemeHoldsReference: holdsReference)
     }
 
     /// Whether a reference must still be chosen: a BED file always needs one, and a scheme whose bundle holds none.
