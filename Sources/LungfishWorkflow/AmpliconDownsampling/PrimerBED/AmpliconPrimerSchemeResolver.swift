@@ -77,8 +77,14 @@ public enum AmpliconPrimerSchemeResolver {
         return "There are \(builtIn.count) built-in schemes, such as \(example), or give the path of a .lungfishprimers folder."
     }
 
-    /// The built-in bundles sorted by name. When two folders hold one name, the first folder's bundle is kept.
-    public static func builtInSchemes(in folders: [URL] = builtInFolders()) -> [PrimerSchemeBundle] {
+    /// The built-in bundles sorted by name, read once. The pickers ask for them on every redraw, and the folder does not
+    /// change while LGE runs.
+    public static func builtInSchemes() -> [PrimerSchemeBundle] { cachedBuiltInSchemes }
+
+    private static let cachedBuiltInSchemes = builtInSchemes(in: builtInFolders())
+
+    /// The bundles in `folders` sorted by name. When two folders hold one name, the first folder's bundle is kept.
+    public static func builtInSchemes(in folders: [URL]) -> [PrimerSchemeBundle] {
         var byName: [String: PrimerSchemeBundle] = [:]
         for folder in folders {
             let contents = (try? FileManager.default.contentsOfDirectory(

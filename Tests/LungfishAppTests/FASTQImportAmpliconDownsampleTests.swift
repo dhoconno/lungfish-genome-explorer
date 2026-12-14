@@ -104,7 +104,7 @@ final class FASTQImportAmpliconDownsampleTests: XCTestCase {
         let controls = FASTQImportAmpliconDownsampleControls(builtIn: [builtIn], project: [])
         XCTAssertEqual(controls.schemePopup.itemTitles.first, "Choose a primer scheme")
         XCTAssertEqual(controls.schemePopup.itemTitles.last, "Choose BED File…")
-        XCTAssertTrue(controls.schemePopup.itemTitles.contains("ARTIC SARS-CoV-2 V5.3.2"))
+        XCTAssertTrue(controls.schemePopup.itemTitles.contains(PrimerSchemePresentation.title(of: builtIn)))
         controls.checkbox.performClick(nil)
         XCTAssertEqual(controls.statusLabel.stringValue, "Choose a primer scheme.")
         controls.selectScheme(at: builtIn.url)
@@ -129,7 +129,7 @@ final class FASTQImportAmpliconDownsampleTests: XCTestCase {
         let controls = FASTQImportAmpliconDownsampleControls(builtIn: [], project: [custom])
         let titles = controls.schemePopup.itemTitles
         let header = try XCTUnwrap(titles.firstIndex(of: "In This Project"))
-        XCTAssertEqual(titles[header + 1], custom.manifest.displayName)
+        XCTAssertEqual(titles[header + 1], PrimerSchemePresentation.title(of: custom))
         controls.checkbox.performClick(nil)
         controls.selectScheme(at: custom.url)
         XCTAssertEqual(controls.statusLabel.stringValue, "Select a reference sequence for this primer scheme.")
@@ -148,7 +148,7 @@ final class FASTQImportAmpliconDownsampleTests: XCTestCase {
         let copy = try PrimerSchemesFolder.ensureFolder(in: project)
             .appendingPathComponent("Lab-Copy.lungfishprimers", isDirectory: true)
         try FileManager.default.copyItem(at: Self.builtInScheme("QIASeqDIRECT-SARS2"), to: copy)
-        let name = try PrimerSchemeBundle.load(from: copy).manifest.displayName
+        let name = PrimerSchemePresentation.title(of: try PrimerSchemeBundle.load(from: copy))
         let pair = FASTQFilePair(r1: URL(fileURLWithPath: "/in/S1.fastq.gz"), r2: nil)
         let sheet = FASTQImportConfigSheet(pairs: [pair], detectedPlatform: .illumina, projectURL: project)
         _ = sheet.view
@@ -169,6 +169,31 @@ final class FASTQImportAmpliconDownsampleTests: XCTestCase {
         try FileManager.default.copyItem(at: builtInScheme(name), to: copy)
         try FileManager.default.removeItem(at: copy.appendingPathComponent("reference.fasta"))
         return copy
+    }
+
+    /// F10 brief item 4: the popup lists the built-in schemes under a heading per organism, each title with its amplicon
+    /// size and status, a draft labelled "draft, not validated upstream", and the project's schemes under their own heading.
+    func testThePopupGroupsBuiltInSchemesByOrganismAndLabelsDrafts() throws {
+        let controls = FASTQImportAmpliconDownsampleControls()
+        let titles = controls.schemePopup.itemTitles
+        let sars = try XCTUnwrap(titles.firstIndex(of: "Severe acute respiratory syndrome coronavirus 2"))
+        XCTAssertNotNil(titles.firstIndex(of: "Monkeypox virus"))
+        XCTAssertEqual(titles[sars + 1].hasSuffix("· validated"), true, "a group opens with its validated schemes: \(titles[sars + 1])")
+        XCTAssertTrue(titles.contains("artic-sars-cov-2 1200 bp v5.2.0 · draft, not validated upstream"))
+        XCTAssertTrue(titles.contains("ARTIC SARS-CoV-2 V5.3.2 · 400 bp · validated"))
+        XCTAssertGreaterThan(titles.count, 96, "every built-in scheme is listed")
+    }
+
+    /// The tool's picker sections follow the same grouping, and its filter keeps the chosen scheme.
+    func testThePickerFilterNarrowsTheListAndKeepsTheChoice() throws {
+        let builtIn = AmpliconPrimerSchemeResolver.builtInSchemes()
+        let all = PrimerSchemePickerView.sections(builtIn: builtIn, projectLocal: [], filter: "", selected: nil)
+        XCTAssertEqual(all.map(\.schemes.count).reduce(0, +), builtIn.count)
+        let mpox = PrimerSchemePickerView.sections(builtIn: builtIn, projectLocal: [], filter: "mpox",
+                                                   selected: "ARTIC-SARS-CoV-2-V5.3.2")
+        XCTAssertEqual(Set(mpox.map(\.title)), ["Monkeypox virus", "Severe acute respiratory syndrome coronavirus 2"])
+        XCTAssertEqual(mpox.first { $0.title.hasPrefix("Severe") }?.schemes.map(\.manifest.name), ["ARTIC-SARS-CoV-2-V5.3.2"],
+                       "the chosen scheme stays")
     }
 
     /// Every built-in scheme holds its reference (F10), so picking one needs no Choose Reference and the rows are ready.

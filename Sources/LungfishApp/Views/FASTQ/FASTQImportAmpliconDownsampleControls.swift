@@ -63,6 +63,10 @@ final class FASTQImportAmpliconDownsampleControls: NSStackView, NSTextFieldDeleg
         readsField.widthAnchor.constraint(equalToConstant: 90).isActive = true
 
         fillSchemePopup()
+        // About a hundred schemes with long titles (F10): the popup keeps the sheet's width and cuts a long title short.
+        schemePopup.widthAnchor.constraint(lessThanOrEqualToConstant: 360).isActive = true
+        schemePopup.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        (schemePopup.cell as? NSPopUpButtonCell)?.lineBreakMode = .byTruncatingTail
         schemePopup.target = self
         schemePopup.action = #selector(schemeChosen(_:))
         schemePopup.setAccessibilityLabel("Primer Scheme")
@@ -103,16 +107,20 @@ final class FASTQImportAmpliconDownsampleControls: NSStackView, NSTextFieldDeleg
         return row
     }
 
-    /// The placeholder, the built-in schemes, the project's schemes, then Choose BED File. Each scheme item holds its
-    /// bundle's folder as its represented object.
+    /// The placeholder, the built-in schemes under a heading per organism, the project's schemes under In This Project,
+    /// then Choose BED File (F10). Within a heading schemes go by upstream status, and each title shows the amplicon
+    /// size and status (``PrimerSchemePresentation``). Each scheme item holds its bundle's folder as its represented
+    /// object.
     private func fillSchemePopup() {
         schemePopup.removeAllItems()
         schemePopup.addItem(withTitle: Self.noSchemeTitle)
-        for (offset, group) in [builtIn, project].enumerated() where !group.isEmpty {
+        var groups = PrimerSchemePresentation.organismGroups(builtIn).map { ($0.organism, $0.schemes) }
+        if !project.isEmpty { groups.append((PrimerSchemePickerView.projectHeading, PrimerSchemePresentation.ordered(project))) }
+        for (heading, schemes) in groups {
             schemePopup.menu?.addItem(.separator())
-            if offset == 1 { schemePopup.menu?.addItem(NSMenuItem.sectionHeader(title: "In This Project")) }
-            for scheme in group {
-                let item = NSMenuItem(title: scheme.manifest.displayName, action: nil, keyEquivalent: "")
+            schemePopup.menu?.addItem(NSMenuItem.sectionHeader(title: heading))
+            for scheme in schemes {
+                let item = NSMenuItem(title: PrimerSchemePresentation.title(of: scheme), action: nil, keyEquivalent: "")
                 item.representedObject = scheme.url
                 schemePopup.menu?.addItem(item)
             }
