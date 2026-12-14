@@ -7,8 +7,8 @@ import LungfishIO
 import LungfishKit
 import LungfishWorkflow
 
-/// "Downsample per amplicon after import", Reads per Amplicon and the primer scheme (plan GUI, Import), under the sheet's
-/// last row. The box starts off. While it is on, Reads per Amplicon must hold a positive whole number and a primer scheme
+/// "Downsample per amplicon after import", Reads per Amplicon and the primer scheme (plan GUI, Import), the last row of
+/// the sheet's stack (``FASTQImportSheetLayout``), whose hidden rows take no room. The box starts off. While it is on, Reads per Amplicon must hold a positive whole number and a primer scheme
 /// must be chosen, with its reference when the scheme's bundle holds none, or a line under the rows says what is missing
 /// and the sheet's Import button stays off. The scheme popup lists the built-in schemes, then the project's, then
 /// Choose BED File. Every control is a standard AppKit control with a label, so Tab reaches it with Full Keyboard Access
@@ -54,7 +54,6 @@ final class FASTQImportAmpliconDownsampleControls: NSStackView, NSTextFieldDeleg
         checkbox.setAccessibilityIdentifier("fastq-import-amplicon-downsample")
         checkbox.applyLungfishHelp(LungfishHelpContent.fastqImportAmpliconDownsample)
 
-        for label in [readsLabel, schemeLabel] { label.font = .systemFont(ofSize: 12, weight: .medium) }
         readsField.font = .systemFont(ofSize: 12)
         readsField.delegate = self
         readsField.setAccessibilityLabel("Reads per Amplicon")
@@ -85,27 +84,17 @@ final class FASTQImportAmpliconDownsampleControls: NSStackView, NSTextFieldDeleg
         statusLabel.maximumNumberOfLines = 0
         statusLabel.preferredMaxLayoutWidth = 500
 
-        let readsRow = row([readsLabel, readsField])
-        let schemeRow = row([schemeLabel, schemePopup])
-        let referenceRow = row([referenceButton, referenceLabel])
+        // The labels share the sheet's label column, and Choose Reference starts in its control column.
         addArrangedSubview(checkbox)
-        addArrangedSubview(readsRow)
-        addArrangedSubview(schemeRow)
-        addArrangedSubview(referenceRow)
+        addArrangedSubview(FASTQImportSheetLayout.labelledRow(readsLabel, [readsField]))
+        addArrangedSubview(FASTQImportSheetLayout.labelledRow(schemeLabel, [schemePopup]))
+        addArrangedSubview(FASTQImportSheetLayout.labelledRow(nil, [referenceButton, referenceLabel]))
         addArrangedSubview(statusLabel)
         refresh()
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
-
-    private func row(_ views: [NSView]) -> NSStackView {
-        let row = NSStackView(views: views)
-        row.orientation = .horizontal
-        row.spacing = 8
-        row.edgeInsets = NSEdgeInsets(top: 0, left: 20, bottom: 0, right: 0)
-        return row
-    }
 
     /// The placeholder, the built-in schemes under a heading per organism, the project's schemes under In This Project,
     /// then Choose BED File (F10). Within a heading schemes go by upstream status, and each title shows the amplicon
@@ -132,16 +121,6 @@ final class FASTQImportAmpliconDownsampleControls: NSStackView, NSTextFieldDeleg
 
     /// The tag of the Choose BED File item, whose title names the chosen file once there is one.
     private static let bedItemTag = 1
-
-    /// Adds the rows to `view` under `anchorView`, and keeps `button` (the sheet's Import) below them.
-    func install(in view: NSView, below anchorView: NSView, leading: CGFloat, above button: NSView) {
-        view.addSubview(self)
-        NSLayoutConstraint.activate([
-            topAnchor.constraint(equalTo: anchorView.bottomAnchor, constant: 12),
-            leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: leading),
-            button.topAnchor.constraint(greaterThanOrEqualTo: bottomAnchor, constant: 16),
-        ])
-    }
 
     /// The cap the import passes on, or nil while the box is off or the field holds no positive whole number.
     var readsPerAmplicon: Int? {

@@ -64,6 +64,9 @@ public final class FASTQImportConfigSheet: NSViewController {
     private let barcodeDefinitionStatusLabel = NSTextField(wrappingLabelWithString: "")
     private let demultiplexFolderLabel = NSTextField(labelWithString: "Demux Folder:")
     private let demultiplexFolderField = NSTextField(string: "")
+    private let demultiplexFolderRow = NSStackView()
+    /// Every row under the second separator, in one stack whose hidden rows take no room.
+    private let sheetLayout = FASTQImportSheetLayout()
     /// The follow-up's rows, which list the built-in primer schemes and the project's.
     lazy var ampliconDownsampleControls = FASTQImportAmpliconDownsampleControls(
         project: projectURL.map(PrimerSchemesFolder.listBundles(in:)) ?? []
@@ -126,6 +129,8 @@ public final class FASTQImportConfigSheet: NSViewController {
     public override func loadView() {
         let container = NSView(frame: NSRect(x: 0, y: 0, width: 560, height: 520))
         container.translatesAutoresizingMaskIntoConstraints = false
+        // The sheet keeps its width and takes its height from the rows that show (FASTQImportSheetLayout.update).
+        container.widthAnchor.constraint(equalToConstant: 560).isActive = true
         self.view = container
         setupUI()
     }
@@ -133,7 +138,7 @@ public final class FASTQImportConfigSheet: NSViewController {
     // MARK: - Layout
 
     private func setupUI() {
-        let labelWidth: CGFloat = 130
+        let labelWidth = FASTQImportSheetLayout.labelWidth
         let margin: CGFloat = 20
 
         // Header
@@ -255,49 +260,32 @@ public final class FASTQImportConfigSheet: NSViewController {
         // Recipe checkbox
         recipeCheckbox.state = .off
         recipeCheckbox.font = .systemFont(ofSize: 12)
-        recipeCheckbox.translatesAutoresizingMaskIntoConstraints = false
         recipeCheckbox.target = self
         recipeCheckbox.action = #selector(recipeToggled(_:))
         recipeCheckbox.applyLungfishHelp(LungfishHelpContent.fastqImportRecipe)
-        view.addSubview(recipeCheckbox)
 
         // Recipe popup
         for recipe in recipeOptions {
             recipePopup.addItem(withTitle: recipe.name)
         }
         recipePopup.font = .systemFont(ofSize: 12)
-        recipePopup.translatesAutoresizingMaskIntoConstraints = false
         recipePopup.isHidden = true
         recipePopup.target = self
         recipePopup.action = #selector(recipeChanged(_:))
         recipePopup.applyLungfishHelp(LungfishHelpContent.fastqImportRecipe)
-        view.addSubview(recipePopup)
+        recipePopup.widthAnchor.constraint(greaterThanOrEqualToConstant: 250).isActive = true
 
         // Recipe description
         recipeDescLabel.font = .systemFont(ofSize: 11)
         recipeDescLabel.textColor = .tertiaryLabelColor
-        recipeDescLabel.translatesAutoresizingMaskIntoConstraints = false
         recipeDescLabel.maximumNumberOfLines = 4
         recipeDescLabel.preferredMaxLayoutWidth = 400
         recipeDescLabel.isHidden = true
-        view.addSubview(recipeDescLabel)
-        recipeSwitches.install(in: view, below: recipeDescLabel, alignedWith: recipePopup)
-        recipeSwitches.onChange = { [weak self] in self?.updateRecipeDescription() }
+        // A switch changes the description, whose height the sheet follows.
+        recipeSwitches.onChange = { [weak self] in self?.updateRecipeControls() }
 
         // Barcode sample-sheet controls for recipes that require them.
-        barcodeDefinitionRow.orientation = .horizontal
-        barcodeDefinitionRow.alignment = .centerY
-        barcodeDefinitionRow.spacing = 8
-        barcodeDefinitionRow.translatesAutoresizingMaskIntoConstraints = false
         barcodeDefinitionRow.isHidden = true
-        view.addSubview(barcodeDefinitionRow)
-
-        barcodeDefinitionLabel.font = .systemFont(ofSize: 12, weight: .medium)
-        barcodeDefinitionLabel.alignment = .right
-        barcodeDefinitionLabel.setContentHuggingPriority(.defaultHigh, for: .horizontal)
-        barcodeDefinitionLabel.widthAnchor.constraint(equalToConstant: labelWidth).isActive = true
-        barcodeDefinitionRow.addArrangedSubview(barcodeDefinitionLabel)
-
         barcodeDefinitionHelpButton.bezelStyle = .regularSquare
         barcodeDefinitionHelpButton.isBordered = false
         barcodeDefinitionHelpButton.image = AppSystemSymbolImage.named(
@@ -312,45 +300,50 @@ public final class FASTQImportConfigSheet: NSViewController {
         barcodeDefinitionHelpButton.toolTip = "Show barcode sheet format"
         barcodeDefinitionHelpButton.widthAnchor.constraint(equalToConstant: 18).isActive = true
         barcodeDefinitionHelpButton.heightAnchor.constraint(equalToConstant: 18).isActive = true
-        barcodeDefinitionRow.addArrangedSubview(barcodeDefinitionHelpButton)
 
         barcodeDefinitionPopup.font = .systemFont(ofSize: 12)
         barcodeDefinitionPopup.applyLungfishHelp(LungfishHelpContent.fastqImportBarcodeSheet)
         barcodeDefinitionPopup.widthAnchor.constraint(greaterThanOrEqualToConstant: 260).isActive = true
         barcodeDefinitionPopup.target = self
         barcodeDefinitionPopup.action = #selector(barcodeDefinitionChanged(_:))
-        barcodeDefinitionRow.addArrangedSubview(barcodeDefinitionPopup)
 
         chooseBarcodeDefinitionButton.bezelStyle = .rounded
         chooseBarcodeDefinitionButton.target = self
         chooseBarcodeDefinitionButton.action = #selector(chooseBarcodeDefinition(_:))
         chooseBarcodeDefinitionButton.applyLungfishHelp(LungfishHelpContent.fastqImportBarcodeSheet)
-        barcodeDefinitionRow.addArrangedSubview(chooseBarcodeDefinitionButton)
+        FASTQImportSheetLayout.labelledRow(
+            barcodeDefinitionLabel,
+            [barcodeDefinitionHelpButton, barcodeDefinitionPopup, chooseBarcodeDefinitionButton],
+            into: barcodeDefinitionRow
+        )
 
         barcodeDefinitionStatusLabel.font = .systemFont(ofSize: 11)
         barcodeDefinitionStatusLabel.textColor = .secondaryLabelColor
-        barcodeDefinitionStatusLabel.translatesAutoresizingMaskIntoConstraints = false
         barcodeDefinitionStatusLabel.maximumNumberOfLines = 2
         barcodeDefinitionStatusLabel.preferredMaxLayoutWidth = 400
         barcodeDefinitionStatusLabel.isHidden = true
-        view.addSubview(barcodeDefinitionStatusLabel)
 
-        // Parent folder for ONT demultiplexing recipe outputs.
-        demultiplexFolderLabel.font = .systemFont(ofSize: 12, weight: .medium)
-        demultiplexFolderLabel.alignment = .right
-        demultiplexFolderLabel.translatesAutoresizingMaskIntoConstraints = false
-        demultiplexFolderLabel.setContentHuggingPriority(.defaultHigh, for: .horizontal)
-        demultiplexFolderLabel.isHidden = true
-        view.addSubview(demultiplexFolderLabel)
-
+        // Parent folder for ONT demultiplexing recipe outputs. The field takes the rest of its row.
         demultiplexFolderField.font = .systemFont(ofSize: 12)
         demultiplexFolderField.applyLungfishHelp(LungfishHelpContent.fastqImportDemuxFolder)
         demultiplexFolderField.stringValue = pairs.first
             .map { Self.defaultDemultiplexFolderName(for: $0.r1) }
             ?? FASTQDemultiplexOutputFolderName.fallback
-        demultiplexFolderField.translatesAutoresizingMaskIntoConstraints = false
-        demultiplexFolderField.isHidden = true
-        view.addSubview(demultiplexFolderField)
+        demultiplexFolderField.widthAnchor.constraint(greaterThanOrEqualToConstant: 260).isActive = true
+        FASTQImportSheetLayout.labelledRow(demultiplexFolderLabel, [demultiplexFolderField], into: demultiplexFolderRow)
+        demultiplexFolderField.trailingAnchor.constraint(equalTo: demultiplexFolderRow.trailingAnchor).isActive = true
+        demultiplexFolderRow.isHidden = true
+
+        // Every row under the second separator, in the order they show, with the gap above each.
+        let indent = FASTQImportSheetLayout.indent
+        sheetLayout.addRow(recipeCheckbox, gap: 0)
+        sheetLayout.addRow(recipePopup, gap: 6, indent: indent)
+        sheetLayout.addRow(recipeDescLabel, gap: 4, indent: indent, fillsWidth: true)
+        sheetLayout.addRow(recipeSwitches, gap: 6, indent: indent)
+        sheetLayout.addRow(barcodeDefinitionRow, gap: 8)
+        sheetLayout.addRow(barcodeDefinitionStatusLabel, gap: 4, indent: indent, fillsWidth: true)
+        sheetLayout.addRow(demultiplexFolderRow, gap: 8, fillsWidth: true)
+        sheetLayout.addRow(ampliconDownsampleControls, gap: 12)
 
         // Bottom buttons
         importButton.bezelStyle = .rounded
@@ -367,6 +360,7 @@ public final class FASTQImportConfigSheet: NSViewController {
         cancelButton.target = self
         cancelButton.action = #selector(cancelClicked(_:))
         view.addSubview(cancelButton)
+        sheetLayout.place(in: view, below: sep2, margin: margin, above: importButton)
 
         // Constraints
         let binningBelowPairingConstraint = binningLabel.topAnchor.constraint(
@@ -441,33 +435,6 @@ public final class FASTQImportConfigSheet: NSViewController {
             sep2.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: margin),
             sep2.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -margin),
 
-            // Recipe section
-            recipeCheckbox.topAnchor.constraint(equalTo: sep2.bottomAnchor, constant: 12),
-            recipeCheckbox.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: margin),
-
-            recipePopup.topAnchor.constraint(equalTo: recipeCheckbox.bottomAnchor, constant: 6),
-            recipePopup.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: margin + 20),
-            recipePopup.widthAnchor.constraint(greaterThanOrEqualToConstant: 250),
-
-            recipeDescLabel.topAnchor.constraint(equalTo: recipePopup.bottomAnchor, constant: 4),
-            recipeDescLabel.leadingAnchor.constraint(equalTo: recipePopup.leadingAnchor),
-            recipeDescLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -margin),
-
-            barcodeDefinitionRow.topAnchor.constraint(equalTo: recipeSwitches.bottomAnchor, constant: 8),
-            barcodeDefinitionRow.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: margin),
-
-            barcodeDefinitionStatusLabel.topAnchor.constraint(equalTo: barcodeDefinitionRow.bottomAnchor, constant: 4),
-            barcodeDefinitionStatusLabel.leadingAnchor.constraint(equalTo: recipePopup.leadingAnchor),
-            barcodeDefinitionStatusLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -margin),
-
-            demultiplexFolderLabel.topAnchor.constraint(equalTo: barcodeDefinitionStatusLabel.bottomAnchor, constant: 8),
-            demultiplexFolderLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: margin),
-            demultiplexFolderLabel.widthAnchor.constraint(equalToConstant: labelWidth),
-            demultiplexFolderField.centerYAnchor.constraint(equalTo: demultiplexFolderLabel.centerYAnchor),
-            demultiplexFolderField.leadingAnchor.constraint(equalTo: demultiplexFolderLabel.trailingAnchor, constant: 8),
-            demultiplexFolderField.widthAnchor.constraint(greaterThanOrEqualToConstant: 260),
-            demultiplexFolderField.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -margin),
-
             // Bottom buttons
             importButton.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -margin),
             importButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -margin),
@@ -486,7 +453,6 @@ public final class FASTQImportConfigSheet: NSViewController {
             popup.setAccessibilityLabel(label.stringValue.trimmingCharacters(in: CharacterSet(charactersIn: ":")))
         }
         recipePopup.setAccessibilityLabel("Processing Recipe")
-        ampliconDownsampleControls.install(in: view, below: demultiplexFolderLabel, leading: margin, above: importButton)
         ampliconDownsampleControls.setAvailable(!recipeOptions.contains(where: \.requiresBarcodeDefinition))
         ampliconDownsampleControls.onValidityChange = { [weak self] _ in self?.updateRecipeControls() }
 
@@ -651,6 +617,7 @@ public final class FASTQImportConfigSheet: NSViewController {
         let selectedTool = selectedClumpingTool()
         clumpingToolDisclosureLabel.stringValue = selectedTool.importSheetDisclosure ?? ""
         clumpingToolDisclosureLabel.isHidden = clumpifyCheckbox.state != .on || selectedTool.importSheetDisclosure == nil
+        sheetLayout.update()
     }
 
     private func updatePairingControlsForSelectedPlatform() {
@@ -668,6 +635,7 @@ public final class FASTQImportConfigSheet: NSViewController {
             pairingPopup.selectItem(at: index)
             pairingIndexBeforeHiding = nil
         }
+        sheetLayout.update()
     }
 
     @objc private func recipeToggled(_ sender: Any) {
@@ -784,8 +752,7 @@ public final class FASTQImportConfigSheet: NSViewController {
         barcodeDefinitionRow.isHidden = !requiresBarcodeDefinition
         barcodeDefinitionStatusLabel.isHidden = !requiresBarcodeDefinition
         let usesDemultiplexOutputFolder = showRecipe && (selectedRecipeOption?.usesDemultiplexOutputFolder == true)
-        demultiplexFolderLabel.isHidden = !usesDemultiplexOutputFolder
-        demultiplexFolderField.isHidden = !usesDemultiplexOutputFolder
+        demultiplexFolderRow.isHidden = !usesDemultiplexOutputFolder
         demultiplexFolderField.isEnabled = usesDemultiplexOutputFolder
         if usesDemultiplexOutputFolder,
            demultiplexFolderField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -813,6 +780,7 @@ public final class FASTQImportConfigSheet: NSViewController {
         } else {
             importButton.isEnabled = ampliconDownsampleControls.isValid
         }
+        sheetLayout.update()
     }
 
     private func updateRecipeDescription() {

@@ -11,8 +11,8 @@ import LungfishWorkflow
 /// own options (`--no-remove-duplicates`), so the Operations row's command equals the argv that ran
 /// (`docs/contracts/CLI-EQUIVALENCE.md`).
 ///
-/// The stack takes no height while no checkbox shows, so the sheet for a recipe without switches lays out as it did
-/// before. Each checkbox is a standard checkbox. Tab reaches it with Full Keyboard Access and Space toggles it, and it
+/// The stack is a row of the sheet's stack (``FASTQImportSheetLayout``) and hides while no checkbox shows, so it takes
+/// no room for a recipe without switches. Each checkbox is a standard checkbox. Tab reaches it with Full Keyboard Access and Space toggles it, and it
 /// has an accessibility label (the switch's label), an identifier and a help text that names the CLI option a change adds.
 @MainActor
 final class FASTQImportSheetSwitchControls: NSStackView {
@@ -24,8 +24,6 @@ final class FASTQImportSheetSwitchControls: NSStackView {
 
     private var rows: [Row] = []
     private var shownOptionID: String?
-    private var topConstraint: NSLayoutConstraint?
-    private var collapsedHeight: NSLayoutConstraint?
 
     /// Called after the user changes a checkbox, so the sheet can refresh the Workflow line.
     var onChange: (() -> Void)?
@@ -43,29 +41,15 @@ final class FASTQImportSheetSwitchControls: NSStackView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
-    /// Adds the stack to `view` under `label` and in line with `popup`.
-    func install(in view: NSView, below label: NSView, alignedWith popup: NSView) {
-        view.addSubview(self)
-        let top = topAnchor.constraint(equalTo: label.bottomAnchor)
-        let collapsed = heightAnchor.constraint(equalToConstant: 0)
-        topConstraint = top
-        collapsedHeight = collapsed
-        NSLayoutConstraint.activate([top, leadingAnchor.constraint(equalTo: popup.leadingAnchor), collapsed])
-    }
-
     /// Shows the checkboxes of `option` when `visible`, and none otherwise. The checkboxes go back to the preset's
     /// values when `option` is not the one shown last, and keep the user's choices otherwise, so turning the recipe
-    /// off and on again changes nothing.
+    /// off and on again changes nothing. The sheet then calls ``FASTQImportSheetLayout/update()``, which rebuilds the
+    /// key view loop, so a checkbox made or shown after the window is on screen joins Tab order.
     func display(_ option: FASTQImportSheetRecipeOption?, visible: Bool) {
         if option?.id != shownOptionID { rebuild(for: option) }
         let showing = visible && !rows.isEmpty
         isHidden = !showing
         for row in rows { row.checkbox.isHidden = !showing }
-        topConstraint?.constant = showing ? 6 : 0
-        collapsedHeight?.isActive = !showing
-        // The checkboxes appear after the window is on screen, and AppKit builds a window's key view loop once, so a
-        // checkbox made or shown later can be left out of Tab order unless the loop is recalculated.
-        window?.recalculateKeyViewLoop()
     }
 
     /// Every switch's value now, by switch id.
