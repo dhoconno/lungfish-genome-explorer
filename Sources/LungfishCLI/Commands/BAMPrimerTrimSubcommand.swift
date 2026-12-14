@@ -591,7 +591,7 @@ extension BAMCommand {
             guard references.count > 1 else { return nil }
             let named = references.prefix(5).joined(separator: ", ")
             let listed = references.count > 5 ? "\(named) and \(references.count - 5) more" : named
-            return "Primer trim did not run. The BAM holds reads mapped to \(references.count) sequences (\(listed)). "
+            return "Primer trim did not run. The BAM is mapped to a reference of \(references.count) sequences (\(listed)). "
                 + "iVar matches primers to reads by position and ignores sequence names, so one trim would clip reads on "
                 + "the other sequences with this scheme's primers. " + PrimerSchemeResolver.oneSequenceAtATimeAdvice
         }

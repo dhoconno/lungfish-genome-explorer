@@ -34,7 +34,7 @@ final class BAMPrimerTrimSeveralSequencesBAMTests: XCTestCase {
 
     /// The words of the refusal of a BAM whose header lists `listed`, which names `count` sequences.
     static func refusal(count: Int, listed: String) -> String {
-        "Primer trim did not run. The BAM holds reads mapped to \(count) sequences (\(listed)). iVar matches primers to "
+        "Primer trim did not run. The BAM is mapped to a reference of \(count) sequences (\(listed)). iVar matches primers to "
             + "reads by position and ignores sequence names, so one trim would clip reads on the other sequences with this "
             + "scheme's primers. " + advice
     }

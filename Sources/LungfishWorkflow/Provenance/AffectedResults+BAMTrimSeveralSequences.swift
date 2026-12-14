@@ -17,9 +17,9 @@ extension AffectedResults {
         AffectedResultRow(
             backlogID: "BAM-PRIMER-TRIM-SEVERAL-SEQUENCES", kinds: [.bamPrimerTrimSeveralSequences], firstBuild: 1539,
             lastBuild: 18407,
-            sentence: "If the primer scheme or the BAM covered more than one sequence, this trim clipped reads with the "
-                + "primers of another sequence.",
-            whatToDo: "Redo the trim one sequence at a time.",
+            sentence: "If the primer scheme or the BAM covered more than one sequence, the trim of this alignment, or of the one "
+                + "these variants were called from, clipped reads with the primers of another sequence.",
+            whatToDo: "Redo the trim one sequence at a time, then call the variants again from the new alignments.",
             fixCommit: "7b0aee9cd"
         ),
     ]

@@ -161,9 +161,9 @@ final class AffectedResultsBAMTrimSeveralSequencesTests: XCTestCase {
         XCTAssertEqual(row.lastBuild, 18407, "Preview 2026.12.1, the newest published build, trims a BAM of several sequences")
         XCTAssertEqual(
             row.sentence,
-            "If the primer scheme or the BAM covered more than one sequence, this trim clipped reads with the primers of another sequence."
+            "If the primer scheme or the BAM covered more than one sequence, the trim of this alignment, or of the one these variants were called from, clipped reads with the primers of another sequence."
         )
-        XCTAssertEqual(row.whatToDo, "Redo the trim one sequence at a time.")
+        XCTAssertEqual(row.whatToDo, "Redo the trim one sequence at a time, then call the variants again from the new alignments.")
         XCTAssertNotNil(AffectedResults.fixCommitBuilds[row.fixCommit], "the fix commit names its build")
     }
 
