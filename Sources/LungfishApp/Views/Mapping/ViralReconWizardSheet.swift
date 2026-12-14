@@ -25,7 +25,7 @@ struct ViralReconWizardSheet: View {
     @State private var readLayoutNotes: [ReadLayoutNote] = []
     @State private var selectedPlatformOverride: PlatformOverride = .illumina
 
-    @State private var primerOptions: [PrimerOption] = []
+    @State private var primerOptions: [ViralReconWizardPrimerOption] = []
     @State private var selectedPrimerID: String = ""
 
     @State private var minimumMappedReads: Int = 1000
@@ -98,7 +98,7 @@ struct ViralReconWizardSheet: View {
         buildError ?? (isPreparing ? "Preparing inputs\u{2026}" : evaluation.canRun ? nil : evaluation.message)
     }
 
-    private var selectedPrimerOption: PrimerOption? {
+    private var selectedPrimerOption: ViralReconWizardPrimerOption? {
         primerOptions.first { $0.id == selectedPrimerID }
     }
 
@@ -430,9 +430,7 @@ struct ViralReconWizardSheet: View {
         let builtIn = await PrimerSchemeCapabilities.builtInCapabilities(for: .viralRecon)
         let projectSchemes = await Task.detached { projectURL.map(PrimerSchemesFolder.listBundles(in:)) ?? [] }.value
         let project = await PrimerSchemeCapabilities.capabilities(of: projectSchemes, for: .viralRecon)
-        let options = (builtIn.filter(\.capability.isUsable).map { PrimerOption(bundle: $0.scheme, source: .builtIn) }
-            + project.filter(\.capability.isUsable).map { PrimerOption(bundle: $0.scheme, source: .project) })
-            .sorted { $0.bundle.manifest.displayName.localizedStandardCompare($1.bundle.manifest.displayName) == .orderedAscending }
+        let options = ViralReconWizardPrimerOption.listed(builtIn: builtIn, project: project)
         primerOptions = options
         selectedPrimerID = ViralReconWizardPrimerSelectionPolicy.initialSelection(
             previous: selectedPrimerID,
@@ -971,30 +969,6 @@ private struct BuildErrorRecoveryKey: Equatable {
     let minimumMappedReads: Int
     let advancedText: String
     let advancedGFFURL: URL?
-}
-
-private struct PrimerOption: Identifiable {
-    enum Source {
-        case builtIn
-        case project
-    }
-
-    let bundle: PrimerSchemeBundle
-    let source: Source
-
-    var id: String {
-        bundle.url.absoluteString
-    }
-
-    var title: String {
-        "\(bundle.manifest.displayName) (\(source == .builtIn ? "Built-in" : "Project"))"
-    }
-
-    var detail: String {
-        let accession = bundle.manifest.canonicalAccession
-        let reference = accession.isEmpty ? "SARS-CoV-2" : accession
-        return "\(reference) · \(bundle.manifest.primerCount) primers · \(bundle.manifest.ampliconCount) amplicons"
-    }
 }
 
 private extension ViralReconPlatform {

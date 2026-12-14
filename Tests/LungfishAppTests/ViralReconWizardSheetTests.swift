@@ -1,7 +1,58 @@
 import XCTest
+import LungfishIO
+import LungfishWorkflow
 @testable import LungfishApp
 
 final class ViralReconWizardSheetTests: XCTestCase {
+    /// An imported scheme whose only sequence is NC_045512.2 (L6 SCHEME-CAPS).
+    private static var nc045512SchemeURL: URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Tests/Fixtures/primer-schemes/nc045512-only.lungfishprimers")
+    }
+
+    /// Each built-in scheme shows its amplicon size and upstream status, validated schemes come first, and deprecated
+    /// ones stay listed but come last (VIRALRECON-WIZARD-SCHEMES-NO-STATUS-LABEL).
+    func testSchemeListShowsUpstreamStatusAndPutsDeprecatedSchemesLast() async {
+        let builtIn = await PrimerSchemeCapabilities.builtInCapabilities(for: .viralRecon)
+        let options = ViralReconWizardPrimerOption.listed(builtIn: builtIn, project: [])
+        let titles = options.map(\.title)
+        XCTAssertEqual(options.count, 21)
+        XCTAssertTrue(titles.contains("ARTIC SARS-CoV-2 V5.3.2 · 400 bp · validated"), "\(titles)")
+        XCTAssertTrue(titles.contains("artic-sars-cov-2 400 bp v5.4.2 · validated"), "\(titles)")
+        let ranks = options.map { PrimerSchemePresentation.statusRank($0.bundle.manifest.catalogue?.status) }
+        XCTAssertEqual(ranks, ranks.sorted(), "\(titles)")
+        let labels = options.map { PrimerSchemePresentation.statusLabel($0.bundle.manifest.catalogue?.status) ?? "none" }
+        XCTAssertEqual(Dictionary(grouping: labels, by: { $0 }).mapValues(\.count),
+                       ["validated": 2, "draft, not validated upstream": 3, "deprecated": 13, "none": 3])
+        XCTAssertEqual(titles.filter { $0.hasSuffix(" · deprecated") }.count, 13, "\(titles)")
+        XCTAssertEqual(titles.suffix(13).filter { $0.hasSuffix(" · deprecated") }.count, 13, "\(titles)")
+    }
+
+    /// A project scheme Viral Recon can use is listed with "(Project)" after its title. One it cannot use is named under
+    /// "Why isn't my scheme listed?" with the reason (L6 SCHEME-CAPS item 3).
+    func testProjectSchemesAreListedOrNamedWithTheReason() async throws {
+        let usable = try PrimerSchemeBundle.load(from: Self.nc045512SchemeURL)
+        let builtIn = await PrimerSchemeCapabilities.builtInCapabilities(for: .viralRecon)
+        let refused = ["bccdc-mpox-3000-v1.0.0", "artic-flu-a-800-v1.0.0", "varvamp-sars-cov-2-700-v1.0.0"]
+            .compactMap { name in builtIn.first { $0.scheme.manifest.name == name }?.scheme }
+        XCTAssertEqual(refused.count, 3)
+        let project = await PrimerSchemeCapabilities.capabilities(of: [usable] + refused, for: .viralRecon)
+
+        let options = ViralReconWizardPrimerOption.listed(builtIn: [], project: project)
+        XCTAssertEqual(options.map(\.title), ["NC_045512.2 Only Test (Project)"])
+        let hidden = ViralReconWizardSchemeList.hiddenSchemes(project)
+        XCTAssertEqual(Set(hidden.map(\.reason)), [
+            "Its primers sit on MT903344.1, not MN908947.3.",
+            "It covers 8 sequences.",
+            "It is drawn on a consensus sequence, not MN908947.3.",
+        ])
+        XCTAssertEqual(hidden.count, 3)
+        XCTAssertEqual(hidden.map(\.name), hidden.map(\.name).sorted { $0.localizedStandardCompare($1) == .orderedAscending })
+        XCTAssertEqual(ViralReconWizardSchemeList.whyNotListedTitle, "Why isn't my scheme listed?")
+        XCTAssertEqual(ViralReconWizardSchemeList.hiddenSchemes([]), [])
+    }
+
     func testFourVisibleControlsWhenPlatformDetected() {
         let controls = ViralReconWizardSheet.visibleControls(platformDetected: true)
         XCTAssertEqual(controls, [.inputs, .primerScheme, .minimumMappedReads, .readiness])
