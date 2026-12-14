@@ -1,10 +1,13 @@
 OVERVIEW: Import a BED primer scheme as a .lungfishprimers bundle
 
-USAGE: lungfish-cli primers import --bed <bed> [--fasta <fasta>] --output <output> [--project <project>] [--reference-accession <reference-accession>] [--display-name <display-name>] [--equivalent-accession <equivalent-accession> ...] [--attachment <attachment> ...]
+USAGE: lungfish-cli primers import --bed <bed> [--fasta <fasta>] [--reference <reference>] --output <output> [--project <project>] [--reference-accession <reference-accession>] [--display-name <display-name>] [--equivalent-accession <equivalent-accession> ...] [--attachment <attachment> ...]
 
 OPTIONS:
   --bed <bed>             Primer scheme BED file.
   --fasta <fasta>         Optional primer FASTA to copy into the bundle.
+  --reference <reference> Optional reference FASTA the primers sit on, kept in
+                          the bundle as reference.fasta. Downsample per
+                          Amplicon then needs no --reference.
   --output <output>       Output .lungfishprimers bundle name or path.
   --project <project>     Optional Lungfish project; relative output is written
                           under Primer Schemes/.
