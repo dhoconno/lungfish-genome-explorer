@@ -49,6 +49,16 @@ extension AppDelegate {
         var title: String { "Replace Existing Files?" }
         var buttonTitles: [String] { ["Replace", "Keep Both", "Cancel"] }
 
+        /// Seam of the red commit: the answer for the button at `index`, as the sheet mapped the buttons at the lane
+        /// head. The fix commit replaces it.
+        static func answer(forButtonIndex index: Int) -> FASTQBatchExportAnswer {
+            switch index {
+            case 0: return .replace
+            case 1: return .keepBoth
+            default: return .cancel
+            }
+        }
+
         var message: String {
             let shown = existingNames.prefix(Self.namesShown).joined(separator: ", ")
             if existingNames.count == 1 {

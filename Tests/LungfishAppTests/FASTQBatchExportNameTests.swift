@@ -215,7 +215,12 @@ final class FASTQBatchExportNameTests: XCTestCase {
         let names = (1...7).map { "f\($0).fastq.gz" }
         let question = AppDelegate.FASTQBatchExportQuestion(existingNames: names, folderName: "exports")
         XCTAssertEqual(question.title, "Replace Existing Files?")
-        XCTAssertEqual(question.buttonTitles, ["Replace", "Keep Both", "Cancel"])
+        XCTAssertEqual(question.buttonTitles, ["Keep Both", "Cancel", "Replace"], "Keep Both is first, so Return picks it")
+        typealias Question = AppDelegate.FASTQBatchExportQuestion
+        XCTAssertEqual(Question.answer(forButtonIndex: 0), .keepBoth)
+        XCTAssertEqual(Question.answer(forButtonIndex: 1), .cancel)
+        XCTAssertEqual(Question.answer(forButtonIndex: 2), .replace)
+        XCTAssertEqual(Question.answer(forButtonIndex: 3), .cancel, "a response past the last button cancels")
         XCTAssertEqual(
             question.message,
             "7 of the files to export already exist in \u{201C}exports\u{201D}: f1.fastq.gz, f2.fastq.gz, f3.fastq.gz, "
@@ -331,5 +336,9 @@ final class FASTQBatchExportNameTests: XCTestCase {
         let summary = try XCTUnwrap(AppDelegate.fastqExportSummary(for: results))
         XCTAssertEqual(summary.title, "Export Partially Complete")
         XCTAssertTrue(summary.message.hasPrefix("3 succeeded, 1 failed."), summary.message)
+        XCTAssertTrue(
+            summary.message.contains("\n\nS2-amplicon-cap-n1000.fastq.gz: "),
+            "the failed line names the file, since two sidebar titles can be alike: \(summary.message)"
+        )
     }
 }

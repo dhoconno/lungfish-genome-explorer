@@ -99,12 +99,12 @@ final class FASTQBundleExportRowTests: XCTestCase {
 
         let failed = AppDelegate.fastqExportSummary(for: [result("A", .failed("boom")), result("B", .failed("bang"))])
         XCTAssertEqual(failed?.title, "Export Failed")
-        XCTAssertEqual(failed?.message, "A: boom\nB: bang")
+        XCTAssertEqual(failed?.message, "A.fastq: boom\nB.fastq: bang", "a batch names the file that failed")
         XCTAssertEqual(failed?.style, .critical)
 
         let partial = AppDelegate.fastqExportSummary(for: [result("A", .completed), result("B", .failed("bang"))])
         XCTAssertEqual(partial?.title, "Export Partially Complete")
-        XCTAssertEqual(partial?.message, "1 succeeded, 1 failed.\n\nB: bang")
+        XCTAssertEqual(partial?.message, "1 succeeded, 1 failed.\n\nB.fastq: bang")
         XCTAssertEqual(partial?.style, .warning)
 
         XCTAssertNil(AppDelegate.fastqExportSummary(for: [result("A", .completed), result("B", .cancelled)]), "a cancel shows no alert")
