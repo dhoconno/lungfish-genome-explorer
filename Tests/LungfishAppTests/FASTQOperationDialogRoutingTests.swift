@@ -1787,8 +1787,33 @@ final class FASTQOperationDialogRoutingTests: XCTestCase {
         XCTAssertFalse(evaluation.canRun)
         XCTAssertEqual(
             evaluation.message,
-            "MN908947.3 is not compatible with this SARS-CoV-2 primer scheme. Expected MT192765.1."
+            "Viral Recon cannot use Other Genome Scheme. Its primers sit on MT192765.1, not MN908947.3."
         )
+    }
+
+    // The picker lists a scheme on NC_045512.2 alone, and staging renames its column 1 to MN908947.3, so readiness
+    // takes it too. Both ask PrimerSchemeCapabilities (L6 SCHEME-CAPS).
+    func testViralReconReadinessTakesASchemeOnNC045512Alone() {
+        let manifest = PrimerSchemeManifest(
+            schemaVersion: 1,
+            name: "nc045512-only",
+            displayName: "NC_045512.2 Only Test",
+            referenceAccessions: [PrimerSchemeManifest.ReferenceAccession(accession: "NC_045512.2", canonical: true)],
+            primerCount: 4,
+            ampliconCount: 2
+        )
+        let evaluation = ViralReconWizardReadiness.evaluate(
+            ViralReconWizardReadiness.State(
+                hasInputFiles: true,
+                effectivePlatform: .illumina,
+                inputError: nil,
+                primerManifest: manifest,
+                outputRootAvailable: true,
+                minimumMappedReads: 1000
+            )
+        )
+
+        XCTAssertEqual(evaluation, ViralReconWizardReadiness.Evaluation(canRun: true, message: "Ready to run Viral Recon."))
     }
 
     func testViralReconReadinessNeverAsksForAReference() {

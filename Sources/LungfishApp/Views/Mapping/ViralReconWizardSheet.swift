@@ -908,15 +908,10 @@ enum ViralReconWizardReadiness {
         guard let primerManifest = state.primerManifest else {
             return .blocked("Select a SARS-CoV-2 primer scheme.")
         }
-        // The reference is fixed, so the only way it can be wrong now is a
-        // primer scheme that was never written against it.
-        do {
-            try ViralReconWizardPrimerCompatibility.validateGenomeAccession(
-                ViralReconReferenceCatalog.canonicalAccession,
-                manifest: primerManifest
-            )
-        } catch {
-            return .blocked(error.localizedDescription)
+        // The reference is fixed, so the only way it can be wrong now is a primer scheme Viral Recon cannot use. The
+        // picker's list asks the same function, from the manifest alone here, so no file is read (L6 SCHEME-CAPS).
+        if let reason = PrimerSchemeCapabilities.capability(of: primerManifest, bedURL: nil, for: .viralRecon).reason {
+            return .blocked("Viral Recon cannot use \(primerManifest.displayName). \(reason)")
         }
         if !state.outputRootAvailable {
             return .blocked("Choose a project or FASTQ location for outputs.")
