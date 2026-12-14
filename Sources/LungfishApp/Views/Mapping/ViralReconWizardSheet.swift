@@ -26,6 +26,7 @@ struct ViralReconWizardSheet: View {
     @State private var selectedPlatformOverride: PlatformOverride = .illumina
 
     @State private var primerOptions: [ViralReconWizardPrimerOption] = []
+    @State private var hiddenSchemes: [ViralReconWizardSchemeList.HiddenScheme] = []
     @State private var selectedPrimerID: String = ""
 
     @State private var minimumMappedReads: Int = 1000
@@ -299,6 +300,7 @@ struct ViralReconWizardSheet: View {
                     .pickerStyle(.menu)
                     .accessibilityIdentifier(ViralReconAccessibilityID.primerPicker)
                     Text(ViralReconPrimerSchemePolicy.listedSchemesNote).font(.caption).foregroundStyle(.secondary)
+                    ViralReconHiddenSchemesView(hidden: hiddenSchemes)
 
                     if let selectedPrimerOption {
                         Text(selectedPrimerOption.detail)
@@ -425,13 +427,15 @@ struct ViralReconWizardSheet: View {
 
     private func loadPrimerOptions() async {
         let projectURL = projectURL
-        // Viral Recon maps to MN908947.3, so a scheme it cannot use is left out. The list and the readiness check ask one
-        // function, off the main actor and with the built-in list read once (L6 SCHEME-CAPS).
+        // Viral Recon maps to MN908947.3, so a scheme it cannot use is left out, and a project scheme left out is named
+        // under "Why isn't my scheme listed?". The list and the readiness check ask one function, off the main actor and
+        // with the built-in list read once (L6 SCHEME-CAPS).
         let builtIn = await PrimerSchemeCapabilities.builtInCapabilities(for: .viralRecon)
         let projectSchemes = await Task.detached { projectURL.map(PrimerSchemesFolder.listBundles(in:)) ?? [] }.value
         let project = await PrimerSchemeCapabilities.capabilities(of: projectSchemes, for: .viralRecon)
         let options = ViralReconWizardPrimerOption.listed(builtIn: builtIn, project: project)
         primerOptions = options
+        hiddenSchemes = ViralReconWizardSchemeList.hiddenSchemes(project)
         selectedPrimerID = ViralReconWizardPrimerSelectionPolicy.initialSelection(
             previous: selectedPrimerID,
             availableIDs: options.map(\.id)

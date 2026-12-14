@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Lungfish Contributors
 // SPDX-License-Identifier: MIT
 
-import Foundation
+import SwiftUI
 import LungfishIO
 import LungfishWorkflow
 
@@ -20,8 +20,12 @@ struct ViralReconWizardPrimerOption: Identifiable {
         bundle.url.absoluteString
     }
 
+    /// The title every scheme picker shows, with the amplicon size and upstream status
+    /// (``PrimerSchemePresentation/title(of:)``), and "(Project)" after a scheme of the project
+    /// (VIRALRECON-WIZARD-SCHEMES-NO-STATUS-LABEL).
     var title: String {
-        "\(bundle.manifest.displayName) (\(source == .builtIn ? "Built-in" : "Project"))"
+        let title = PrimerSchemePresentation.title(of: bundle)
+        return source == .project ? "\(title) (Project)" : title
     }
 
     var detail: String {
@@ -30,14 +34,25 @@ struct ViralReconWizardPrimerOption: Identifiable {
         return "\(reference) · \(bundle.manifest.primerCount) primers · \(bundle.manifest.ampliconCount) amplicons"
     }
 
-    /// The picker's schemes, the ones Viral Recon can use, in name order.
+    /// The picker's schemes, the ones Viral Recon can use. They go in upstream status order, so validated schemes come
+    /// first and deprecated ones stay listed but come last (``PrimerSchemePresentation/statusRank(_:)``), then in name
+    /// order, a built-in scheme before a project scheme of the same name.
     static func listed(
         builtIn: [PrimerSchemeCapabilities.Entry],
         project: [PrimerSchemeCapabilities.Entry]
     ) -> [ViralReconWizardPrimerOption] {
-        (builtIn.filter(\.capability.isUsable).map { Self(bundle: $0.scheme, source: .builtIn) }
-            + project.filter(\.capability.isUsable).map { Self(bundle: $0.scheme, source: .project) })
-            .sorted { $0.bundle.manifest.displayName.localizedStandardCompare($1.bundle.manifest.displayName) == .orderedAscending }
+        let options = builtIn.filter(\.capability.isUsable).map { Self(bundle: $0.scheme, source: .builtIn) }
+            + project.filter(\.capability.isUsable).map { Self(bundle: $0.scheme, source: .project) }
+        return options.sorted { left, right in
+            let leftRank = PrimerSchemePresentation.statusRank(left.bundle.manifest.catalogue?.status)
+            let rightRank = PrimerSchemePresentation.statusRank(right.bundle.manifest.catalogue?.status)
+            if leftRank != rightRank { return leftRank < rightRank }
+            switch left.bundle.manifest.displayName.localizedStandardCompare(right.bundle.manifest.displayName) {
+            case .orderedAscending: return true
+            case .orderedDescending: return false
+            case .orderedSame: return left.source == .builtIn && right.source == .project
+            }
+        }
     }
 }
 
@@ -45,6 +60,9 @@ struct ViralReconWizardPrimerOption: Identifiable {
 enum ViralReconWizardSchemeList {
     /// The line under the caption that opens the list of hidden project schemes.
     static let whyNotListedTitle = "Why isn't my scheme listed?"
+    /// Shown under that line when Viral Recon can use every scheme of the project.
+    static let noneHidden = "Every primer scheme in this project is listed."
+    static let whyNotListedIdentifier = "viral-recon-why-scheme-not-listed"
 
     /// A project scheme the picker leaves out, with why.
     struct HiddenScheme: Equatable, Identifiable {
@@ -53,8 +71,42 @@ enum ViralReconWizardSchemeList {
         let reason: String
     }
 
-    /// The project schemes Viral Recon cannot use. Not built yet.
+    /// The project schemes Viral Recon cannot use, in name order, each with the reason
+    /// ``PrimerSchemeCapabilities`` gives, such as "Its primers sit on MT903344.1, not MN908947.3.".
     static func hiddenSchemes(_ project: [PrimerSchemeCapabilities.Entry]) -> [HiddenScheme] {
-        []
+        project
+            .compactMap { entry in
+                entry.capability.reason.map {
+                    HiddenScheme(id: entry.scheme.url.absoluteString, name: entry.scheme.manifest.displayName, reason: $0)
+                }
+            }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+}
+
+/// The "Why isn't my scheme listed?" line under the picker's caption. Clicking it shows each project scheme the picker
+/// leaves out, with the reason, and clicking again hides them.
+struct ViralReconHiddenSchemesView: View {
+    let hidden: [ViralReconWizardSchemeList.HiddenScheme]
+    @State private var isExpanded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Button(ViralReconWizardSchemeList.whyNotListedTitle) { isExpanded.toggle() }
+                .buttonStyle(.link)
+                .font(.caption)
+                .accessibilityIdentifier(ViralReconWizardSchemeList.whyNotListedIdentifier)
+            if isExpanded {
+                if hidden.isEmpty {
+                    Text(ViralReconWizardSchemeList.noneHidden).font(.caption).foregroundStyle(.secondary)
+                }
+                ForEach(hidden) { scheme in
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(scheme.name).font(.caption)
+                        Text(scheme.reason).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
     }
 }
