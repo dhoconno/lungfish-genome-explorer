@@ -1,0 +1,14 @@
+#format lungfish-trim-v2
+read_id	mate	trim_start	trim_end
+read01#0	0	5	35
+read02#0	0	5	35
+read03#0	0	5	35
+read04#0	0	5	35
+read05#0	0	5	35
+read06#0	0	5	35
+read07#0	0	5	35
+read08#0	0	5	35
+read09#0	0	5	35
+read10#0	0	5	35
+read11#0	0	5	35
+read12#0	0	5	35

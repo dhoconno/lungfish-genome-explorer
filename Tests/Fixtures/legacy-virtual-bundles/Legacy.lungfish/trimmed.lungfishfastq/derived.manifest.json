@@ -1,0 +1,46 @@
+{
+  "cachedStatistics" : {
+    "baseCount" : 360,
+    "gcContent" : 0,
+    "maxReadLength" : 0,
+    "meanQuality" : 0,
+    "meanReadLength" : 30,
+    "medianReadLength" : 0,
+    "minReadLength" : 0,
+    "n50ReadLength" : 0,
+    "perPositionQuality" : [
+
+    ],
+    "q20Percentage" : 0,
+    "q30Percentage" : 0,
+    "qualityScoreHistogram" : [
+
+    ],
+    "readCount" : 12,
+    "readLengthHistogram" : {
+
+    }
+  },
+  "createdAt" : "2026-01-01T00:00:00Z",
+  "id" : "00000000-0000-4000-8000-000000000007",
+  "lineage" : [
+    {
+      "createdAt" : "2026-01-01T00:00:00Z",
+      "kind" : "fixedTrim"
+    }
+  ],
+  "name" : "trimmed",
+  "operation" : {
+    "createdAt" : "2026-01-01T00:00:00Z",
+    "kind" : "fixedTrim"
+  },
+  "pairingMode" : "single_end",
+  "parentBundleRelativePath" : "..\/root.lungfishfastq",
+  "payload" : {
+    "trim" : {
+      "trimPositionFilename" : "trim-positions.tsv"
+    }
+  },
+  "rootBundleRelativePath" : "..\/root.lungfishfastq",
+  "rootFASTQFilename" : "reads.fastq"
+}

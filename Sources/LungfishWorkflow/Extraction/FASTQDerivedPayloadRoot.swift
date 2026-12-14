@@ -27,29 +27,53 @@ public enum FASTQDerivedPayloadRoot {
         }
     }
 
+    /// The root path a full child records: the child itself.
+    public static let selfRootPath = "."
+
+    /// The root every full child records, the one root rule (lane L5): the
+    /// child itself, `"."`, with its own first payload file as
+    /// `rootFASTQFilename`. The importer, the amplicon writer and the
+    /// materializer's rewrite of a `full` or `fullFASTA` child all write it,
+    /// and ``childRoot(ofSource:manifest:)`` reads a full source the same way.
+    /// Nil for a virtual payload, whose root is the bundle its reads come from.
+    ///
+    /// Readers keep both forms. A full child written before this rule names
+    /// its parent's root, and it still reads, because a full payload is read
+    /// from the child's own files and its lineage follows the parent pointer.
+    public static func fullChildRoot(
+        of payload: FASTQDerivativePayload
+    ) -> (relativePath: String, rootFASTQFilename: String)? {
+        switch payload {
+        case .full(let filename), .fullFASTA(let filename):
+            return (selfRootPath, filename)
+        case .fullPaired(let r1Filename, _):
+            return (selfRootPath, r1Filename)
+        case .fullMixed(let classification):
+            let order: [ReadClassification.FileRole] = [.pairedR1, .merged, .unpaired, .pairedR2]
+            return order.lazy.compactMap { role in
+                classification.files.first { $0.role == role }?.filename
+            }.first.map { (selfRootPath, $0) }
+        case .subset, .trim, .demuxedVirtual, .orientMap, .demuxGroup:
+            return nil
+        }
+    }
+
     /// The root a new virtual child of `sourceBundleURL` records, the bundle
     /// and the file `rootFASTQFilename` names.
     ///
     /// A derived source that holds its reads as files (`full`, `fullFASTA`,
     /// `fullPaired`, `fullMixed`) is the root itself, with its first payload
-    /// file recorded. A virtual source passes on its own root. Nil for a
-    /// source with no derived manifest, whose caller keeps its own rule.
+    /// file recorded (``fullChildRoot(of:)``). A virtual source passes on its
+    /// own root. Nil for a source with no derived manifest, whose caller keeps
+    /// its own rule.
     public static func childRoot(
         ofSource sourceBundleURL: URL,
         manifest: FASTQDerivedBundleManifest?
     ) -> (bundleURL: URL, rootFASTQFilename: String)? {
         guard let manifest else { return nil }
         switch manifest.payload {
-        case .full(let filename), .fullFASTA(let filename):
-            return (sourceBundleURL, filename)
-        case .fullPaired(let r1Filename, _):
-            return (sourceBundleURL, r1Filename)
-        case .fullMixed(let classification):
-            let order: [ReadClassification.FileRole] = [.pairedR1, .merged, .unpaired, .pairedR2]
-            let first = order.lazy.compactMap { role in
-                classification.files.first { $0.role == role }?.filename
-            }.first
-            return (sourceBundleURL, first ?? manifest.rootFASTQFilename)
+        case .full, .fullFASTA, .fullPaired, .fullMixed:
+            return (sourceBundleURL, fullChildRoot(of: manifest.payload)?.rootFASTQFilename ?? manifest.rootFASTQFilename)
         case .subset, .trim, .demuxedVirtual, .orientMap, .demuxGroup:
             return (
                 FASTQBundle.resolveBundle(relativePath: manifest.rootBundleRelativePath, from: sourceBundleURL),

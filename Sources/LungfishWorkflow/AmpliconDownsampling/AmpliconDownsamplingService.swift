@@ -59,15 +59,17 @@ public struct AmpliconDownsamplingService: Sendable {
             throw AmpliconDownsampleError.refused(refusal)
         }
         let folder = output.deletingLastPathComponent()
+        // The space stale scratch holds counts toward the free-space check, so the sweep comes first.
+        AmpliconScratch.sweepStale(in: folder)
         do {
             try StagingScratchNeed.require(route: .ampliconDownsample, inputFiles: files, folder: folder)
         } catch let refusal as StagingScratchNeed.Refusal {
             throw AmpliconDownsampleError.failed(refusal.localizedDescription)
         }
         let clock = ProvenanceRunClock()
-        let scratch = folder.appendingPathComponent(".amplicon-downsample-\(UUID().uuidString)", isDirectory: true)
-        try fm.createDirectory(at: scratch, withIntermediateDirectories: true)
-        defer { try? fm.removeItem(at: scratch) }
+        let claimed = try AmpliconScratch.claim(in: folder)
+        defer { claimed.release() }
+        let scratch = claimed.url
 
         var timings = AmpliconStageTimings()
         events(.progress(fraction: 0.02, message: "Reading the reads..."))
@@ -178,8 +180,7 @@ public struct AmpliconDownsamplingService: Sendable {
                     parameters, seed: options.seed, toolUsed: binner.name, toolVersion: binner.version,
                     toolCommand: request.argv.isEmpty ? nil : request.argv.joined(separator: " ")
                 )
-                try AmpliconChildWriter.writeManifest(child: output, parent: parent, reads: request.input.reads,
-                                                      layout: table.layout, members: written.members,
+                try AmpliconChildWriter.writeManifest(child: output, parent: parent, layout: table.layout,
                                                       operation: operation, written: written)
             }
             for member in members { events(.output(member)) }
@@ -253,6 +254,58 @@ public struct AmpliconDownsamplingService: Sendable {
         let fm = FileManager.default
         for name in (try? fm.contentsOfDirectory(atPath: folder.path)) ?? [] {
             try? fm.removeItem(at: folder.appendingPathComponent(name))
+        }
+    }
+}
+
+/// A run's hidden scratch folder, `.amplicon-downsample-<UUID>` beside the child, and the lock its run holds in it.
+///
+/// The run creates and locks `.amplicon-downsample.lock` in one `open` (`O_EXLOCK`) and holds it until its folder is
+/// gone. The kernel drops the lock when the run's process ends, however it ends. At the start of a run, a folder of
+/// that prefix in the output's folder is removed only when its lock can be taken, so its run has ended. A folder with
+/// no lock file, a link, a file, any other name, and every folder on a volume that refuses the lock stay.
+struct AmpliconScratch {
+    static let prefix = ".amplicon-downsample-"
+    static let lockName = ".amplicon-downsample.lock"
+
+    let url: URL
+    private let lock: Int32
+
+    /// Creates the run's scratch folder in `folder` and takes its lock. A volume that refuses locks runs unlocked, and
+    /// its scratch is then never swept. A lock another process took first stops the run.
+    static func claim(in folder: URL) throws -> AmpliconScratch {
+        let url = folder.appendingPathComponent(prefix + UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        let lock = open(url.appendingPathComponent(lockName).path,
+                        O_CREAT | O_EXCL | O_RDWR | O_EXLOCK | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC, 0o644)
+        if lock < 0, errno != ENOTSUP, errno != EOPNOTSUPP {
+            let reason = String(cString: strerror(errno))
+            try? FileManager.default.removeItem(at: url)
+            throw AmpliconDownsampleError.failed("Could not lock the scratch folder \(url.lastPathComponent): \(reason).")
+        }
+        return AmpliconScratch(url: url, lock: lock)
+    }
+
+    /// Removes the scratch folder, then lets go of its lock.
+    func release() {
+        try? FileManager.default.removeItem(at: url)
+        if lock >= 0 { close(lock) }
+    }
+
+    /// Removes each `.amplicon-downsample-*` folder in `folder` whose lock no run holds. Only a real folder holding a
+    /// lock file this tool made is removed. A link is never followed.
+    static func sweepStale(in folder: URL) {
+        let fm = FileManager.default
+        guard let names = try? fm.contentsOfDirectory(atPath: folder.path) else { return }
+        for name in names where name.hasPrefix(prefix) {
+            let candidate = folder.appendingPathComponent(name, isDirectory: true)
+            var info = stat()
+            guard lstat(candidate.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR else { continue }
+            let held = open(candidate.appendingPathComponent(lockName).path,
+                            O_RDONLY | O_EXLOCK | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC)
+            guard held >= 0 else { continue }
+            try? fm.removeItem(at: candidate)
+            close(held)
         }
     }
 }

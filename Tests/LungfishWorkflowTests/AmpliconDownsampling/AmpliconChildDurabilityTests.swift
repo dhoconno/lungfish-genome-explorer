@@ -4,6 +4,7 @@
 
 import Darwin
 import XCTest
+import LungfishCore
 import LungfishTestSupport
 @testable import LungfishIO
 @testable import LungfishWorkflow
@@ -199,6 +200,67 @@ final class AmpliconChildDurabilityTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: stale.path), "ExFAT takes the lock, so a free scratch is swept")
     }
 
+    // MARK: - The order of the publish
+
+    /// Each reads member is synced, then the child folder is flushed, and only then does the manifest's name exist. A
+    /// crash at any sync therefore leaves no manifest, and a crash after the publish leaves the reads on disk.
+    func testEachReadsMemberIsOnDiskBeforeTheManifestIsPublished() async throws {
+        let set = "set1a_ill2x150"
+        let (parent, copies) = try projectParent(in: folder, set: set, files: ["R1.fastq", "R2.fastq"])
+        let output = parent.appendingPathComponent("derivatives/sample-amplicon-cap-n50.lungfishfastq", isDirectory: true)
+        let manifestURL = FASTQBundle.derivedManifestURL(in: output)
+        let probe = SyncProbeLog()
+        let result = try await AmpliconChildWriter.$syncProbe.withValue({ url in
+            probe.append(url.lastPathComponent, manifestExisted: FileManager.default.fileExists(atPath: manifestURL.path))
+        }) {
+            try await child(of: parent, reads: .paired(r1: copies[0], r2: copies[1]), set: set)
+        }
+        XCTAssertEqual(probe.names, ["R1.fastq", "R2.fastq", output.lastPathComponent], "members, then the child folder")
+        XCTAssertFalse(probe.anyManifestBeforeSync, "no manifest exists while a member or the folder is synced")
+        XCTAssertNotNil(FASTQBundle.loadDerivedManifest(in: result.output))
+        let leftovers = try FileManager.default.contentsOfDirectory(atPath: result.output.path)
+            .filter { $0.contains(DurableReplace.stageInfix) }
+        XCTAssertEqual(leftovers, [], "the durable publish leaves no stage file")
+    }
+
+    // MARK: - Readers of both root forms
+
+    /// The quality origin and the long-read rule walk the parent chain, so an amplicon child answers alike whether its
+    /// root is itself (`"."`, this lane) or names its parent (the form builds before this lane wrote).
+    func testQualityOriginAndTheLongReadRuleAnswerAlikeForBothRootForms() async throws {
+        let (parent, copies) = try projectParent(in: folder, set: "set3_ont", files: ["reads.fastq"], name: "ont")
+        FASTQMetadataStore.save(PersistedFASTQMetadata(sequencingPlatform: .oxfordNanopore), for: copies[0])
+        let marked = FASTQDerivativeOperation(kind: .demultiplex)
+        try FASTQBundle.saveDerivedManifest(
+            FASTQDerivedBundleManifest(
+                name: "ont", parentBundleRelativePath: ".", rootBundleRelativePath: ".", rootFASTQFilename: "reads.fastq",
+                payload: .full(fastqFilename: "reads.fastq"), lineage: [marked], operation: marked,
+                cachedStatistics: .countsOnlyFixture(readCount: 300, baseCount: 0), pairingMode: .singleEnd,
+                qualityScoresArePlaceholders: true
+            ),
+            in: parent
+        )
+        let result = try await child(of: parent, reads: .single(copies[0]), set: "set3_ont", output: "ont-cap.lungfishfastq")
+        func answers() -> (placeholder: Bool, platform: SequencingPlatform?) {
+            (FASTQQualityScoreOrigin.readsCarryPlaceholderScores(fastqURL: result.output.appendingPathComponent("reads.fastq")),
+             FASTQLongReadRule.recordedPlatform(of: result.output))
+        }
+        let current = try XCTUnwrap(FASTQBundle.loadDerivedManifest(in: result.output))
+        XCTAssertEqual(current.rootBundleRelativePath, ".")
+        let now = answers()
+        let older = FASTQDerivedBundleManifest(
+            id: current.id, name: current.name, createdAt: current.createdAt,
+            parentBundleRelativePath: current.parentBundleRelativePath, rootBundleRelativePath: "@/ont.lungfishfastq",
+            rootFASTQFilename: "reads.fastq", payload: current.payload, lineage: current.lineage,
+            operation: current.operation, cachedStatistics: current.cachedStatistics, pairingMode: current.pairingMode
+        )
+        try FASTQBundle.saveDerivedManifest(older, in: result.output)
+        let before = answers()
+        XCTAssertEqual(now.platform, .oxfordNanopore, "the parent's platform reaches the child")
+        XCTAssertEqual(now.placeholder, before.placeholder)
+        XCTAssertEqual(now.platform, before.platform)
+    }
+
     private func gzip(_ source: URL, to destination: URL) throws {
         XCTAssertTrue(FileManager.default.createFile(atPath: destination.path, contents: nil))
         let handle = try FileHandle(forWritingTo: destination)
@@ -211,4 +273,18 @@ final class AmpliconChildDurabilityTests: XCTestCase {
         process.waitUntilExit()
         XCTAssertEqual(process.terminationStatus, 0, "gzip -c \(source.lastPathComponent)")
     }
+}
+
+/// What ``AmpliconChildWriter/syncProbe`` saw, in order.
+private final class SyncProbeLog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var entries: [(name: String, manifestExisted: Bool)] = []
+
+    func append(_ name: String, manifestExisted: Bool) {
+        lock.lock(); defer { lock.unlock() }
+        entries.append((name, manifestExisted))
+    }
+
+    var names: [String] { lock.lock(); defer { lock.unlock() }; return entries.map(\.name) }
+    var anyManifestBeforeSync: Bool { lock.lock(); defer { lock.unlock() }; return entries.contains { $0.manifestExisted } }
 }

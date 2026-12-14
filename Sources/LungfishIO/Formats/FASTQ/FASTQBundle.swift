@@ -275,11 +275,23 @@ public enum FASTQBundle {
     /// Saves a derived manifest in a bundle.
     public static func saveDerivedManifest(_ manifest: FASTQDerivedBundleManifest, in bundleURL: URL) throws {
         let manifestURL = derivedManifestURL(in: bundleURL)
+        try encodedDerivedManifest(manifest).write(to: manifestURL, options: .atomic)
+    }
+
+    /// Publishes a derived manifest through ``DurableReplace``, with the bytes ``saveDerivedManifest(_:in:)`` writes.
+    /// The name never holds a partial manifest, and the manifest, its folder and the volume are flushed before this
+    /// returns. A writer whose bundle holds its reads as files of its own syncs them first, so after a crash the bundle
+    /// holds either no manifest or one whose reads are on disk (lane L5).
+    public static func publishDerivedManifest(_ manifest: FASTQDerivedBundleManifest, in bundleURL: URL) throws {
+        try DurableReplace.replace(encodedDerivedManifest(manifest), named: derivedManifestFilename, in: bundleURL)
+    }
+
+    /// The bytes of a derived manifest: ISO 8601 dates, sorted keys, pretty printed.
+    static func encodedDerivedManifest(_ manifest: FASTQDerivedBundleManifest) throws -> Data {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let data = try encoder.encode(manifest)
-        try data.write(to: manifestURL, options: .atomic)
+        return try encoder.encode(manifest)
     }
 
     /// Resolves the read ID list URL for a derived bundle (subset derivatives only).

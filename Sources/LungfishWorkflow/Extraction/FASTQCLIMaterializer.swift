@@ -347,12 +347,16 @@ public final class FASTQCLIMaterializer: Sendable {
         return outputURL
     }
 
+    /// Rewrites a `full` or `fullFASTA` child written before the one root rule to that rule
+    /// (``FASTQDerivedPayloadRoot/fullChildRoot(of:)``), published durably. The reads did not depend on the old root.
     private func repairSelfRootedMaterializedManifestIfNeeded(
         _ manifest: FASTQDerivedBundleManifest,
         in bundleURL: URL,
         payloadFilename: String
     ) throws {
-        guard manifest.rootBundleRelativePath != "." || manifest.rootFASTQFilename != payloadFilename else {
+        let root = FASTQDerivedPayloadRoot.fullChildRoot(of: manifest.payload)
+            ?? (FASTQDerivedPayloadRoot.selfRootPath, payloadFilename)
+        guard manifest.rootBundleRelativePath != root.relativePath || manifest.rootFASTQFilename != root.rootFASTQFilename else {
             return
         }
 
@@ -361,8 +365,8 @@ public final class FASTQCLIMaterializer: Sendable {
             name: manifest.name,
             createdAt: manifest.createdAt,
             parentBundleRelativePath: manifest.parentBundleRelativePath,
-            rootBundleRelativePath: ".",
-            rootFASTQFilename: payloadFilename,
+            rootBundleRelativePath: root.relativePath,
+            rootFASTQFilename: root.rootFASTQFilename,
             payload: manifest.payload,
             lineage: manifest.lineage,
             operation: manifest.operation,
@@ -376,7 +380,7 @@ public final class FASTQCLIMaterializer: Sendable {
             materializationState: manifest.materializationState,
             qualityScoresArePlaceholders: manifest.qualityScoresArePlaceholders
         )
-        try FASTQBundle.saveDerivedManifest(repairedManifest, in: bundleURL)
+        try FASTQBundle.publishDerivedManifest(repairedManifest, in: bundleURL)
     }
 
     private static func materializedOutputExtension(for manifest: FASTQDerivedBundleManifest) -> String {

@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Lungfish Contributors
 // SPDX-License-Identifier: MIT
 
+import CryptoKit
 import Foundation
 import LungfishIO
 
@@ -18,6 +19,8 @@ public struct AmpliconGroupRow: Sendable, Equatable {
 /// What the writer wrote.
 struct AmpliconWrittenReads {
     var members: [URL] = []
+    /// The SHA-256 of each reads member's bytes on disk, by file name.
+    var checksums: [String: String] = [:]
     var keptIDs: [String] = []
     var reads = 0
     var bases: Int64 = 0
@@ -25,13 +28,18 @@ struct AmpliconWrittenReads {
     var maxLength = 0
 }
 
-/// Plain or gzip output of FASTQ records, buffered.
+/// Plain or gzip output of FASTQ records, buffered. ``finish()`` syncs the member to disk and returns the SHA-256 of
+/// its bytes. A plain member is hashed as it is written. A gzip member's bytes are gzip's, written by gzip itself, so
+/// they are read back once after gzip ends.
 final class AmpliconReadsSink {
+    private let url: URL
     private let gzip: GzipFileSink?
     private let handle: FileHandle
     private var buffer: [UInt8] = []
+    private var hasher: SHA256?
 
     init(url: URL, gzip: Bool) throws {
+        self.url = url
         if gzip {
             let sink = try GzipFileSink(destination: url)
             self.gzip = sink
@@ -40,6 +48,7 @@ final class AmpliconReadsSink {
             FileManager.default.createFile(atPath: url.path, contents: nil)
             self.gzip = nil
             handle = try FileHandle(forWritingTo: url)
+            hasher = SHA256()
         }
         buffer.reserveCapacity(1 << 20)
     }
@@ -58,12 +67,17 @@ final class AmpliconReadsSink {
     private func flush() throws {
         guard !buffer.isEmpty else { return }
         try handle.write(contentsOf: buffer)
+        hasher?.update(data: buffer)
         buffer.removeAll(keepingCapacity: true)
     }
 
-    func finish() throws {
+    /// Ends the member, syncs it to disk and returns the SHA-256 of its bytes on disk.
+    func finish() throws -> String {
         try flush()
         if let gzip { try gzip.finish() } else { try handle.close() }
+        try AmpliconChildWriter.syncToDisk(url)
+        if let hasher { return hasher.finalize().map { String(format: "%02x", $0) }.joined() }
+        return try PayloadChecksum.sha256Hex(fileAt: url)
     }
 
     func abort() {
@@ -132,7 +146,9 @@ enum AmpliconChildWriter {
                     }
                 }
             }
-            for sink in sinks { try sink.finish() }
+            for (sink, member) in zip(sinks, written.members) {
+                written.checksums[member.lastPathComponent] = try sink.finish()
+            }
             try table?.close()
         } catch {
             sinks.forEach { $0.abort() }
@@ -161,36 +177,63 @@ enum AmpliconChildWriter {
         try Data(text.utf8).write(to: url)
     }
 
-    /// The child's manifest, written last so a child without one is never taken for a finished run.
+    /// Sees each member and folder the writer syncs, in order, so a test can tell that the reads reach the disk before
+    /// the manifest is published.
+    @TaskLocal static var syncProbe: (@Sendable (URL) -> Void)?
+
+    /// Writes the bytes of the member at `url` through to the disk.
+    static func syncToDisk(_ url: URL) throws {
+        let descriptor = open(url.path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW)
+        guard descriptor >= 0 else {
+            throw AmpliconDownsampleError.failed("Could not open \(url.lastPathComponent) to save it to disk.")
+        }
+        defer { close(descriptor) }
+        guard fsync(descriptor) == 0 else {
+            throw AmpliconDownsampleError.failed("Could not save \(url.lastPathComponent) to disk.")
+        }
+        syncProbe?(url)
+    }
+
+    /// Writes the entries of the child folder through to the disk, then flushes the drive (`F_FULLFSYNC`, or `fsync` on
+    /// a volume that refuses it), so every synced member is on stable storage before the manifest's name exists.
+    static func flushFolder(_ folder: URL) throws {
+        let descriptor = open(folder.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+        guard descriptor >= 0 else {
+            throw AmpliconDownsampleError.failed("Could not open \(folder.lastPathComponent) to save it to disk.")
+        }
+        defer { close(descriptor) }
+        if fcntl(descriptor, F_FULLFSYNC) != 0, fsync(descriptor) != 0 {
+            throw AmpliconDownsampleError.failed("Could not save \(folder.lastPathComponent) to disk.")
+        }
+        syncProbe?(folder)
+    }
+
+    /// The child's manifest, published last and durably: the reads members are synced as they end
+    /// (``AmpliconReadsSink/finish()``), the child folder is flushed, and then ``FASTQBundle/publishDerivedManifest(_:in:)``
+    /// publishes the manifest. A child without a manifest is never taken for a finished run, and after a crash a child
+    /// with one has its reads on disk.
     ///
-    /// Each bundle path is project-relative (`@/...`) when the child sits in a project, as the demultiplex writers store
+    /// The parent path is project-relative (`@/...`) when the child sits in a project, as the demultiplex writers store
     /// it, so it survives the App's move of the child into `derivatives/`. A child outside a project climbs with `..`
     /// through ``RNASeqResultWriter/parentPointer(from:to:)``, the module's existing helper that does so on
-    /// ``CanonicalFilePath``, because `@/` resolves only from a child that sits in a project, and the lane keeps no path
-    /// helper of its own (path-helpers ratchet, land-L1 Finding 1). A derived parent's root is resolved through
-    /// ``FASTQBundle/resolveBundle(relativePath:from:)``, which reads both the `@/` and the `../` form (review L1b, B1).
-    static func writeManifest(child: URL, parent: URL, reads: AmpliconDownsampleInput.Reads, layout: AmpliconReadLayout,
-                              members: [URL], operation: FASTQDerivativeOperation, written: AmpliconWrittenReads) throws {
-        let inProject = FASTQBundle.findProjectRoot(from: child) != nil
-        func pointer(to target: URL) -> String {
-            (inProject ? FASTQBundle.projectRelativePath(for: target, from: child) : nil)
-                ?? RNASeqResultWriter.parentPointer(from: child, to: target)
-        }
-        let parentPath = pointer(to: parent)
-        let parentManifest = FASTQBundle.loadDerivedManifest(in: parent)
-        let rootPath: String
-        let rootFilename: String
-        if let parentManifest {
-            let root = FASTQBundle.resolveBundle(relativePath: parentManifest.rootBundleRelativePath, from: parent)
-            rootPath = pointer(to: root)
-            rootFilename = parentManifest.rootFASTQFilename
-        } else {
-            rootPath = parentPath
-            rootFilename = reads.files[0].lastPathComponent
-        }
+    /// ``CanonicalFilePath``, because `@/` resolves only from a child that sits in a project (path-helpers ratchet,
+    /// land-L1 Finding 1). The root follows the one root rule, ``FASTQDerivedPayloadRoot/fullChildRoot(of:)``: the child
+    /// holds its reads, so it is its own root (`"."`) with its first member, whatever the parent's root is. The lineage
+    /// is the parent's lineage plus the downsample. `payloadChecksums` holds each reads member's SHA-256, and the state
+    /// names the first member's.
+    static func writeManifest(child: URL, parent: URL, layout: AmpliconReadLayout,
+                              operation: FASTQDerivativeOperation, written: AmpliconWrittenReads) throws {
+        let members = written.members
+        let parentPath = (FASTQBundle.findProjectRoot(from: child) != nil
+            ? FASTQBundle.projectRelativePath(for: parent, from: child) : nil)
+            ?? RNASeqResultWriter.parentPointer(from: child, to: parent)
         let payload: FASTQDerivativePayload = members.count == 2
             ? .fullPaired(r1Filename: members[0].lastPathComponent, r2Filename: members[1].lastPathComponent)
             : .full(fastqFilename: members[0].lastPathComponent)
+        let root = FASTQDerivedPayloadRoot.fullChildRoot(of: payload)
+            ?? (FASTQDerivedPayloadRoot.selfRootPath, members[0].lastPathComponent)
+        let names = Set(members.map(\.lastPathComponent))
+        let checksums = written.checksums.filter { names.contains($0.key) }
         let pairing: IngestionMetadata.PairingMode = switch layout {
         case .single: .singleEnd
         case .interleaved: .interleaved
@@ -208,15 +251,18 @@ enum AmpliconChildWriter {
         let manifest = FASTQDerivedBundleManifest(
             name: child.deletingPathExtension().lastPathComponent,
             parentBundleRelativePath: parentPath,
-            rootBundleRelativePath: rootPath,
-            rootFASTQFilename: rootFilename,
+            rootBundleRelativePath: root.relativePath,
+            rootFASTQFilename: root.rootFASTQFilename,
             payload: payload,
-            lineage: (parentManifest?.lineage ?? []) + [operation],
+            lineage: (FASTQBundle.loadDerivedManifest(in: parent)?.lineage ?? []) + [operation],
             operation: operation,
             cachedStatistics: statistics,
             pairingMode: pairing,
-            sequenceFormat: .fastq
+            sequenceFormat: .fastq,
+            payloadChecksums: PayloadChecksum(checksums: checksums),
+            materializationState: checksums[root.rootFASTQFilename].map { .materialized(checksum: $0) }
         )
-        try FASTQBundle.saveDerivedManifest(manifest, in: child)
+        try flushFolder(child)
+        try FASTQBundle.publishDerivedManifest(manifest, in: child)
     }
 }

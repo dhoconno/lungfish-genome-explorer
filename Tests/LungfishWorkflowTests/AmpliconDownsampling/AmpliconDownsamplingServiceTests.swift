@@ -272,7 +272,7 @@ final class AmpliconDownsamplingServiceTests: XCTestCase {
                                    output: "\(project.lastPathComponent)/child.lungfishfastq")
         let manifest = try XCTUnwrap(FASTQBundle.loadDerivedManifest(in: result.output))
         XCTAssertEqual(manifest.parentBundleRelativePath, "@/parent.lungfishfastq")
-        XCTAssertEqual(manifest.rootBundleRelativePath, "@/parent.lungfishfastq")
+        XCTAssertEqual(manifest.rootBundleRelativePath, ".", "the one root rule: a full child is its own root (lane L5)")
         XCTAssertEqual(FASTQBundle.resolveBundle(relativePath: manifest.parentBundleRelativePath, from: result.output).path,
                        parent.standardizedFileURL.path)
     }
@@ -304,8 +304,9 @@ final class AmpliconDownsamplingServiceTests: XCTestCase {
                        parent.standardizedFileURL.path)
     }
 
-    /// B1 of reviews/L1b.md (a): a derived parent in a project stores its root as `@/...`, so the child names that root,
-    /// not `<parent>/@/...`.
+    /// B1 of reviews/L1b.md (a) named the derived parent's real root. Since lane L5 the child roots at itself (`"."`, its
+    /// own first member) under the one root rule, so the parent's `@/` root is no longer copied, and the lineage still
+    /// continues the parent's.
     func testAChildOfADerivedParentInAProjectNamesTheRealRoot() async throws {
         let set = "set1a_ill2x150"
         let (root, _) = try projectBundle("root", set: set)
@@ -325,9 +326,10 @@ final class AmpliconDownsamplingServiceTests: XCTestCase {
                                    output: "study.lungfish/child.lungfishfastq")
         let manifest = try XCTUnwrap(FASTQBundle.loadDerivedManifest(in: result.output))
         XCTAssertEqual(manifest.parentBundleRelativePath, "@/parent.lungfishfastq")
-        XCTAssertEqual(FASTQBundle.resolveBundle(relativePath: manifest.rootBundleRelativePath, from: result.output).path,
-                       root.standardizedFileURL.path, manifest.rootBundleRelativePath)
-        XCTAssertEqual(manifest.rootFASTQFilename, "R1.fastq")
+        XCTAssertEqual(manifest.rootBundleRelativePath, ".")
+        XCTAssertNotEqual(FASTQBundle.resolveBundle(relativePath: manifest.rootBundleRelativePath, from: result.output).path,
+                          root.standardizedFileURL.path, manifest.rootBundleRelativePath)
+        XCTAssertEqual(manifest.rootFASTQFilename, "R1.fastq", "the child's own first member")
         XCTAssertEqual(manifest.lineage.count, 2, "the child's lineage continues the parent's")
     }
 
