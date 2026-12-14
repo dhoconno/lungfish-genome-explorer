@@ -15,6 +15,13 @@ extension FASTQImportConfiguration {
         return copy
     }
 
+    /// This configuration with the follow-up's primer scheme, BED and reference, or none for nil.
+    public func settingAmpliconDownsamplePrimer(_ primer: AmpliconDownsamplePrimerInput?) -> FASTQImportConfiguration {
+        var copy = self
+        copy.ampliconDownsamplePrimer = primer
+        return copy
+    }
+
     /// The `--platform` the follow-up passes: the platform the person chose in the sheet, or nil (the command reads the
     /// read headers) while the sheet shows its detection or a platform the command does not take.
     var ampliconDownsamplePlatform: AmpliconPlatformChoice? {
@@ -41,17 +48,18 @@ enum FASTQImportAmpliconDownsample {
     /// through `OperationCenter.begin`, or nil when nothing began.
     typealias Launch = @MainActor (FASTQOperationLaunchRequest, OperationRouteContext?) -> UUID?
 
-    /// The Downsample per Amplicon a new bundle gets, or nil when the box is off, the reads are Oxford Nanopore
-    /// (never grouped de novo, R-BIO-2 item 2) or the import made no FASTQ bundle (a demultiplexing recipe's folder of
+    /// The Downsample per Amplicon a new bundle gets, or nil when the box is off, no primer scheme was chosen (the
+    /// primer BED route is the only route, F9) or the import made no FASTQ bundle (a demultiplexing recipe's folder of
     /// bundles gets none). It reads the name the import reported and not the disk, so the main actor waits on no file
     /// system.
     static func launchRequest(for bundle: URL, configuration: FASTQImportConfiguration) -> FASTQOperationLaunchRequest? {
         guard let cap = configuration.ampliconDownsampleReadsPerAmplicon, cap > 0,
-              configuration.confirmedPlatform != .oxfordNanopore,
+              let primer = configuration.ampliconDownsamplePrimer, primer.problem == nil,
               bundle.pathExtension.lowercased() == FASTQBundle.directoryExtension else {
             return nil
         }
         var request = FASTQAmpliconDownsampleRequest(cap: cap)
+        primer.apply(to: &request)
         request.platform = configuration.ampliconDownsamplePlatform
         request.platformOrigin = configuration.ampliconDownsamplePlatformOrigin
         return .derivative(request: .ampliconDownsample(request), inputURLs: [bundle], outputMode: .perInput)
@@ -106,7 +114,7 @@ enum FASTQImportAmpliconDownsample {
 }
 
 /// Import follow-ups run one at a time (review SF2). A plate of 96 samples imported with the box ticked must never start
-/// 96 runs at once on a 16 GB laptop, since each takes several threads and a clustering working set. Each follow-up
+/// 96 runs at once on a 16 GB laptop, since each takes several threads and minimap2's working set. Each follow-up
 /// begins through `OperationCenter.begin` when it starts, and the next starts once that operation ends, well or not.
 @MainActor
 final class FASTQImportAmpliconDownsampleQueue {

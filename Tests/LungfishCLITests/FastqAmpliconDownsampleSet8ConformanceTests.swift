@@ -1,10 +1,11 @@
-// FastqAmpliconDownsampleSet8ConformanceTests.swift - Set 8's 11 subsets that run vsearch, through the leaf
+// FastqAmpliconDownsampleSet8ConformanceTests.swift - Set 8's subsets that run minimap2, through the leaf
 // Copyright (c) 2026 Lungfish Contributors
 // SPDX-License-Identifier: MIT
 //
-// Runs the managed vsearch (2.31.0) through the production runner. A missing tool is a skip, and with
-// LUNGFISH_REQUIRE_TOOLS=1 it is a failure. The stand-ins beside it are FastqAmpliconDownsampleSet8Tests and
-// FastqAmpliconDownsampleProcessTests.
+// Runs the managed minimap2 on the primer BED route through `--primer-scheme`, with the app's ARTIC SARS-CoV-2 V4.1
+// bundle (set 8's reads come from A41 amplicons 1 to 10, which no fixture BED holds whole) and MN908947.3. A missing tool
+// is a skip, and with LUNGFISH_REQUIRE_TOOLS=1 it is a failure. The stand-ins beside it are
+// FastqAmpliconDownsampleSet8Tests and FastqAmpliconDownsampleProcessTests.
 
 import Foundation
 import LungfishTestSupport
@@ -12,10 +13,14 @@ import XCTest
 @testable import LungfishCLI
 @testable import LungfishWorkflow
 
-/// Set 8 of the A2 sets at cap 50 (plan Lane detail, row L2, and set8_degenerate/expect.tsv), the 11 subsets that run
-/// vsearch: every unit is read, every amplicons.tsv row keeps min(cap, units in), and the kept IDs are the input's.
+/// Set 8 of the A2 sets at cap 50 (plan Lane detail, row L2, and set8_degenerate/expect.tsv), the 12 subsets that run
+/// minimap2: every unit is read, every amplicons.tsv row keeps min(cap, units in), and the kept IDs are the input's.
 final class FastqAmpliconDownsampleSet8ConformanceTests: XCTestCase {
     private static let cap = 50
+    /// The app's built-in ARTIC SARS-CoV-2 V4.1 bundle, whose amplicons are A2's A41 amplicons.
+    private static let articV41 = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .appendingPathComponent("Sources/LungfishApp/Resources/PrimerSchemes/ARTIC-SARS-CoV-2-V4.1.lungfishprimers")
     private var folder: URL!
 
     override func setUpWithError() throws {
@@ -44,9 +49,13 @@ final class FastqAmpliconDownsampleSet8ConformanceTests: XCTestCase {
     /// kept ID names a truth read (the read ID less its mate suffix).
     private func run(_ subset: String, input: [String], output: String? = nil,
                      file: StaticString = #filePath, line: UInt = #line) async throws -> Child {
-        _ = try await ToolAvailability.require("vsearch", environment: "vsearch")
+        _ = try await ToolAvailability.require("minimap2", environment: "minimap2")
         let child = folder.appendingPathComponent("\(output ?? subset).lungfishfastq")
-        let outcome = try await AmpliconLeafHarness.run(input + ["--output", child.path, "--cap", String(Self.cap)])
+        let outcome = try await AmpliconLeafHarness.run(input + [
+            "--output", child.path, "--cap", String(Self.cap),
+            "--primer-scheme", Self.articV41.path,
+            "--reference", AmpliconLeafHarness.fixture("reference_MN908947.3.fasta"),
+        ])
         XCTAssertEqual(outcome.status, 0, "\(subset): \(outcome.last)", file: file, line: line)
         XCTAssertEqual(outcome.last["event"] as? String, "complete", subset, file: file, line: line)
         let table = try String(contentsOf: child.appendingPathComponent("amplicons.tsv"), encoding: .utf8)
@@ -72,10 +81,15 @@ final class FastqAmpliconDownsampleSet8ConformanceTests: XCTestCase {
         return Child(keptIDs: keptIDs, table: table, unitsIn: unitsIn, kept: kept, rows: rows)
     }
 
-    /// `one_read_ont` runs no tool since R-BIO-2 item 1 refuses ONT de novo (FastqAmpliconDownsampleSet8Tests).
     func testOnePairIsKept() async throws {
         let pair = try await run("one_pair", input: paired("one_pair"))
         XCTAssertEqual(pair.kept, 1)
+    }
+
+    /// F9: one ONT read runs on the primer BED route like any other input, where de novo once refused it.
+    func testOneONTReadIsKept() async throws {
+        let read = try await run("one_read_ont", input: [set8("one_read_ont/reads.fastq")])
+        XCTAssertEqual(read.kept, 1)
     }
 
     func testAllOneAmpliconKeepsTheCap() async throws {
@@ -96,8 +110,8 @@ final class FastqAmpliconDownsampleSet8ConformanceTests: XCTestCase {
         XCTAssertEqual(gzip.keptIDs, plain.keptIDs)
         XCTAssertEqual(gzip.table, plain.table)
         let interleaved = try await run("interleaved", input: [set8("interleaved/interleaved.fastq")])
-        // expect.tsv: the same result as gzip_and_plain. The merge stage splits an interleaved copy into two files
-        // before vsearch (L1b, L2 Finding C1), so the same pairs keep the same reads and write the same table.
+        // expect.tsv: the same result as gzip_and_plain. minimap2 reads the interleaved copy's adjacent mates as pairs,
+        // so the same pairs keep the same reads and write the same table.
         XCTAssertEqual(interleaved.keptIDs, plain.keptIDs)
         XCTAssertEqual(interleaved.table, plain.table)
     }

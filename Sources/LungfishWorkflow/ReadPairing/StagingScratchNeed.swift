@@ -91,9 +91,9 @@ enum StagingScratchNeed {
         case fastpTrim
         /// The Viral Recon staging of ``ViralReconReadPairing``, whose files sit under the run's split folder.
         case viralReconStaging
-        /// The per-amplicon downsampling of ``AmpliconDownsamplingService``, whose relabelled copies, clustering copy and
-        /// vsearch files sit in a hidden folder beside the child. With a primer BED the minimap2 route adds its own work.
-        case ampliconDownsample(primerBED: Bool)
+        /// The per-amplicon downsampling of ``AmpliconDownsamplingService``, whose relabelled copies sit in a hidden folder
+        /// beside the child, and minimap2 adds its own work.
+        case ampliconDownsample
     }
 
     /// How many times its size a gzip read file that states no text is counted. Reads as a sequencer writes them pack
@@ -107,8 +107,8 @@ enum StagingScratchNeed {
         switch route {
         case .fastpTrim: return (3, 1)
         case .viralReconStaging: return (3, 4)
-        // One copy of the text de novo and two with a primer BED, until G1 measures them (plan Q-A7, R2-SWIFT C1).
-        case .ampliconDownsample(let primerBED): return primerBED ? (2, 1) : (1, 1)
+        // Two copies of the text, the relabelled reads and the work of minimap2 (plan Q-A7, R2-SWIFT C1).
+        case .ampliconDownsample: return (2, 1)
         }
     }
 

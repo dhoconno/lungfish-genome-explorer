@@ -18,36 +18,8 @@ extension LungfishHelpContent {
     public static let fastqAmpliconDownsampleAbout = HelpItem(
         id: "workflow.fastq.info.ampliconDownsample",
         summary: "Keeps up to a set number of reads in each amplicon and every read of a smaller one.",
-        detail: "In an amplicon over the number, reads under the quality floor go first, then a seeded random sample of the rest. Without a primer scheme, an amplicon is a group of similar reads. Every setting goes to provenance.",
+        detail: "Reads are placed on the amplicons of a primer scheme. In an amplicon over the number, reads under the quality floor go first, then a seeded random sample of the rest. Every setting goes to provenance.",
         audience: .benchScientist,
-        provenanceRelevant: true
-    )
-
-    public static let fastqAmpliconClusterIdentity = HelpItem(
-        id: "workflow.fastq.field.ampliconClusterIdentity",
-        summary: "Lowest identity for two reads to fall in the same amplicon. Leave blank for the platform default.",
-        audience: .powerUser,
-        provenanceRelevant: true
-    )
-
-    public static let fastqAmpliconClusterCoverage = HelpItem(
-        id: "workflow.fastq.field.ampliconClusterCoverage",
-        summary: "Share of a read that must align for it to join an amplicon.",
-        audience: .powerUser,
-        provenanceRelevant: true
-    )
-
-    public static let fastqAmpliconReadsToCluster = HelpItem(
-        id: "workflow.fastq.field.ampliconReadsToCluster",
-        summary: "Reads sampled to find amplicon centers before every read is assigned.",
-        audience: .powerUser,
-        provenanceRelevant: true
-    )
-
-    public static let fastqAmpliconRescueRounds = HelpItem(
-        id: "workflow.fastq.field.ampliconRescueRounds",
-        summary: "Extra passes that give unassigned reads another chance to join an amplicon.",
-        audience: .powerUser,
         provenanceRelevant: true
     )
 
@@ -60,8 +32,8 @@ extension LungfishHelpContent {
 
     public static let fastqAmpliconPrimerScheme = HelpItem(
         id: "workflow.fastq.field.ampliconPrimerScheme",
-        summary: "Group reads by the amplicons of a primer scheme instead of by similarity.",
-        detail: "A primer scheme needs the reference sequence its primers were placed on.",
+        summary: "Primer scheme whose amplicons the reads go to. Choose BED File for a scheme not listed.",
+        detail: "A scheme needs the reference sequence its primers sit on, unless its bundle holds one.",
         audience: .analyst,
         provenanceRelevant: true
     )
@@ -77,8 +49,7 @@ extension LungfishHelpContent {
 
     /// Every item of Downsample per Amplicon, which `catalogFaults(in:)` checks.
     public static let ampliconDownsampleItems: [HelpItem] = [
-        fastqAmpliconReadsPerAmplicon, fastqAmpliconDownsampleAbout, fastqAmpliconClusterIdentity,
-        fastqAmpliconClusterCoverage, fastqAmpliconReadsToCluster, fastqAmpliconRescueRounds,
-        fastqAmpliconDropLowQuality, fastqAmpliconPrimerScheme, fastqImportAmpliconDownsample,
+        fastqAmpliconReadsPerAmplicon, fastqAmpliconDownsampleAbout, fastqAmpliconDropLowQuality,
+        fastqAmpliconPrimerScheme, fastqImportAmpliconDownsample,
     ]
 }

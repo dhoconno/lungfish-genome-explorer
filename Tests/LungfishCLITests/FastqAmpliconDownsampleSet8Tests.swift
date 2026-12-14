@@ -67,7 +67,7 @@ enum AmpliconLeafHarness {
 
 /// Set 8 of the A2 sets at cap 50, the subsets that run no tool (plan Lane detail, row L2, and set8_degenerate/expect.tsv).
 /// `empty` gives an empty child with an info line, and `mismatched_*` and `duplicate_ids*` exit 65 naming the first bad
-/// record before any tool runs. The other 11 subsets run vsearch, in FastqAmpliconDownsampleSet8ConformanceTests.
+/// record before any tool runs. The other subsets run minimap2, in FastqAmpliconDownsampleSet8ConformanceTests.
 final class FastqAmpliconDownsampleSet8Tests: XCTestCase {
     private var folder: URL!
 
@@ -81,6 +81,10 @@ final class FastqAmpliconDownsampleSet8Tests: XCTestCase {
 
     private func child(_ name: String) -> String { folder.appendingPathComponent("\(name).lungfishfastq").path }
 
+    /// A primer BED and its reference, which every run needs. These runs end before minimap2 starts.
+    private let scheme = ["--primer-bed", AmpliconLeafHarness.fixture("set1a_ill2x150/primer.bed"),
+                          "--reference", AmpliconLeafHarness.fixture("reference_MN908947.3.fasta")]
+
     func testEmptyInputGivesAnEmptyChildAndAnInfoLine() async throws {
         let cases: [(String, [String], String)] = [
             ("plain", [AmpliconLeafHarness.fixture("set8_degenerate/empty/empty.fastq")], "reads"),
@@ -89,7 +93,7 @@ final class FastqAmpliconDownsampleSet8Tests: XCTestCase {
                       "--r2", AmpliconLeafHarness.fixture("set8_degenerate/empty/empty_R2.fastq.gz")], "read pairs"),
         ]
         for (name, input, unit) in cases {
-            let outcome = try await AmpliconLeafHarness.run(input + ["--output", child(name), "--cap", "50"])
+            let outcome = try await AmpliconLeafHarness.run(input + ["--output", child(name), "--cap", "50"] + scheme)
             XCTAssertEqual(outcome.status, 0, name)
             XCTAssertTrue(outcome.logLines.contains("The input holds no reads, so the child is empty."), "\(name): \(outcome.logLines)")
             XCTAssertTrue(outcome.named("log").allSatisfy { $0["level"] as? String != "warning" }, name)
@@ -108,7 +112,7 @@ final class FastqAmpliconDownsampleSet8Tests: XCTestCase {
                 AmpliconLeafHarness.fixture("set8_degenerate/\(name)/R1.fastq"),
                 "--r2", AmpliconLeafHarness.fixture("set8_degenerate/\(name)/R2.fastq"),
                 "--output", child(name), "--cap", "50",
-            ])
+            ] + scheme)
             XCTAssertEqual(outcome.status, 65, name)
             XCTAssertEqual(outcome.last["event"] as? String, "failed", name)
             let words = outcome.last["error"] as? String ?? ""
@@ -127,7 +131,7 @@ final class FastqAmpliconDownsampleSet8Tests: XCTestCase {
              "more than once (records 1 and 2 of reads.fastq), and record 8 is not a mate"),
         ]
         for (name, input, words) in cases {
-            let outcome = try await AmpliconLeafHarness.run(input + ["--output", child(name), "--cap", "50"])
+            let outcome = try await AmpliconLeafHarness.run(input + ["--output", child(name), "--cap", "50"] + scheme)
             XCTAssertEqual(outcome.status, 65, name)
             XCTAssertEqual(outcome.last["event"] as? String, "failed", name)
             XCTAssertTrue((outcome.last["error"] as? String ?? "").contains(words), "\(name): \(outcome.last)")
@@ -136,25 +140,11 @@ final class FastqAmpliconDownsampleSet8Tests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [], "no child and no scratch")
     }
 
-    /// R-BIO-2 item 1: ONT reads with no primer BED exit 65 with the ruling's words before any tool runs. The platform
-    /// is read from the headers here, as `--platform auto` does.
-    func testOntWithoutAPrimerBEDExits65WithTheRulingsWords() async throws {
-        let outcome = try await AmpliconLeafHarness.run([
-            AmpliconLeafHarness.fixture("set8_degenerate/one_read_ont/reads.fastq"), "--output", child("ont"), "--cap", "50",
-        ])
-        XCTAssertEqual(outcome.status, 65)
-        XCTAssertEqual(outcome.last["event"] as? String, "failed")
-        XCTAssertEqual(outcome.last["error"] as? String,
-                       "De novo amplicon bins are not validated for Oxford Nanopore reads: in tests they mixed unrelated "
-                           + "amplicons. Give the primer scheme (--primer-bed and the reference) to downsample ONT reads.")
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [], "no child and no scratch")
-    }
-
     /// F9: the primer BED route is the only route, so a run needs `--primer-bed` and `--reference`. Without either it
     /// is a usage error (exit 64) that names both, before any read is read or any tool runs, on every platform.
     func testARunWithoutAPrimerBEDOrAReferenceIsAUsageErrorNamingBoth() async throws {
-        let words = "Downsampling needs a primer scheme. Give --primer-bed with the scheme's BED file and --reference "
-            + "with its reference FASTA."
+        let words = "Downsampling needs a primer scheme. Give --primer-scheme, or --primer-bed with the scheme's BED "
+            + "file and --reference with its reference FASTA."
         let bed = AmpliconLeafHarness.fixture("set1a_ill2x150/primer.bed")
         let reference = AmpliconLeafHarness.fixture("reference_MN908947.3.fasta")
         let cases: [(String, [String])] = [("neither", []), ("bed-only", ["--primer-bed", bed]),
@@ -182,11 +172,11 @@ final class FastqAmpliconDownsampleSet8Tests: XCTestCase {
     /// arguments are named --threads").
     func testTheLeafParsesFromTheRootAndReadsThreadsFromTheGlobalOptions() throws {
         let given = try XCTUnwrap(try LungfishCLI.parseAsRoot(
-            ["fastq", "amplicon-downsample", "reads.fastq", "--output", "c.lungfishfastq", "--threads", "2"]
+            ["fastq", "amplicon-downsample", "reads.fastq", "--output", "c.lungfishfastq", "--primer-scheme", "S", "--threads", "2"]
         ) as? FastqAmpliconDownsampleSubcommand)
         XCTAssertEqual(try given.options().threads, 2)
         let defaulted = try XCTUnwrap(try LungfishCLI.parseAsRoot(
-            ["fastq", "amplicon-downsample", "reads.fastq", "--output", "c.lungfishfastq"]
+            ["fastq", "amplicon-downsample", "reads.fastq", "--output", "c.lungfishfastq", "--primer-scheme", "S"]
         ) as? FastqAmpliconDownsampleSubcommand)
         XCTAssertEqual(try defaulted.options().threads, AmpliconDownsamplingDefaults.threads)
     }
@@ -196,7 +186,7 @@ final class FastqAmpliconDownsampleSet8Tests: XCTestCase {
     func testPlatformOriginNeedsAGivenPlatformAndNamesAKnownOrigin() throws {
         func options(_ extra: [String]) throws -> AmpliconDownsampleOptions {
             let leaf = try XCTUnwrap(try LungfishCLI.parseAsRoot(
-                ["fastq", "amplicon-downsample", "reads.fastq", "--output", "c.lungfishfastq"] + extra
+                ["fastq", "amplicon-downsample", "reads.fastq", "--output", "c.lungfishfastq", "--primer-scheme", "S"] + extra
             ) as? FastqAmpliconDownsampleSubcommand)
             return try leaf.options()
         }

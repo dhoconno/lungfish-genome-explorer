@@ -9,7 +9,7 @@ import LungfishIO
 public struct AmpliconGroupRow: Sendable, Equatable {
     /// The 1-based group number, or `unassigned`.
     public let group: String
-    /// The centroid label or BED amplicon name.
+    /// The BED amplicon name.
     public let name: String
     public let counts: AmpliconGroupCount
     public let result: String

@@ -143,7 +143,7 @@ final class FastqAmpliconDownsampleProcessTests: XCTestCase {
         XCTAssertEqual(outcome.status, 0, outcome.stderr)
         let warnings = outcome.named("log").filter { $0["level"] as? String == "warning" }
         XCTAssertEqual(warnings.compactMap { $0["message"] as? String },
-                       ["No amplicon groups formed. Check that these reads are amplicons, or choose a primer scheme."])
+                       ["No reads matched an amplicon of the primer scheme. Check that the scheme and its reference fit these reads."])
         XCTAssertEqual(outcome.last["event"] as? String, "complete")
         XCTAssertEqual(outcome.last["message"] as? String, "Kept 2 of 4 reads in 0 amplicons.")
     }
@@ -175,6 +175,31 @@ final class FastqAmpliconDownsampleProcessTests: XCTestCase {
             XCTAssertTrue(record.contains(digest), "the record holds the SHA-256 of \(name)")
             XCTAssertTrue(record.contains(name), "the record names \(name)")
         }
+    }
+
+    /// F9: `--primer-scheme` takes a `.lungfishprimers` folder and uses the `reference.fasta` it holds, so no
+    /// `--reference` is given, and the record names the scheme with the checksums of its BED and reference.
+    func testAPrimerSchemeBundleRunsWithTheReferenceItHolds() async throws {
+        let sam = try writeSAM([(0, 1, "424M"), (0, 1, "424M"), (16, 1, "424M"), (0, 351, "424M")])
+        try standIn("cat '\(sam.path)'")
+        let bundle = work("Lab-V1.lungfishprimers")
+        try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: work("primers.bed"), to: bundle.appendingPathComponent("primers.bed"))
+        try FileManager.default.copyItem(at: work("reference.fasta"), to: bundle.appendingPathComponent("reference.fasta"))
+        try "# Lab scheme\n".write(to: bundle.appendingPathComponent("PROVENANCE.md"), atomically: true, encoding: .utf8)
+        try """
+        {"schema_version": 1, "name": "Lab-V1", "display_name": "Lab V1",
+         "reference_accessions": [{"accession": "MN908947.3", "canonical": true}], "primer_count": 4, "amplicon_count": 2}
+        """.write(to: bundle.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
+
+        let outcome = try await runToEnd(arguments(primerBED: false) + ["--primer-scheme", bundle.path])
+        XCTAssertEqual(outcome.status, 0, outcome.stderr)
+        XCTAssertEqual(outcome.last["message"] as? String,
+                       "Kept 3 of 4 reads in 2 amplicons. 1 amplicon had fewer than 2 and kept every read.")
+        let record = try String(contentsOf: child.appendingPathComponent(".lungfish-provenance.json"), encoding: .utf8)
+        XCTAssertTrue(record.contains("primerScheme") && record.contains("Lab-V1"), "the record names the scheme")
+        let digest = SHA256.hash(data: try Data(contentsOf: work("reference.fasta"))).map { String(format: "%02x", $0) }.joined()
+        XCTAssertTrue(record.contains(digest), "the record holds the bundled reference's SHA-256")
     }
 
     /// SF3 of reviews/L2.md: a BED contig the reference lacks exits 65 naming it, before minimap2 runs.

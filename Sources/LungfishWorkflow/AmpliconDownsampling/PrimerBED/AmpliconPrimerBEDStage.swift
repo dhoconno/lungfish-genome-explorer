@@ -105,7 +105,6 @@ public final class AmpliconPrimerBEDReport: Sendable {
         public var emptyAmplicons: [String] = []
         /// Units per fragment class.
         public var classCounts: [AmpliconFragmentClass: Int] = [:]
-        public var comparison: AmpliconRouteComparison?
     }
 
     private let storage = Mutex(Contents())
@@ -119,11 +118,9 @@ public final class AmpliconPrimerBEDReport: Sendable {
     }
 }
 
-/// The one stage of the primer BED route, in place of discover through centroid merge (plan Primer BED mode). Each
-/// unit joins the amplicon the fragment-end rule names, and span and unmapped units go to `unassigned`, where they are
-/// capped as one group like any other unassigned unit (R-BIO-1 item 1). With `compareDeNovo` it first runs the de
-/// novo stages on a copy of the state and writes `bed-vs-denovo.tsv` to `comparisonOutput`. The kept set follows the
-/// BED.
+/// The one binning stage (plan Primer BED mode). Each unit joins the amplicon the fragment-end rule names, and span and
+/// unmapped units go to `unassigned`, where they are capped as one group like any other unassigned unit (R-BIO-1 item
+/// 1).
 public struct AmpliconPrimerBEDStage: AmpliconBinningStage {
     public let name = "primer-bed"
     public var isEnabled: Bool { true }
@@ -131,19 +128,14 @@ public struct AmpliconPrimerBEDStage: AmpliconBinningStage {
     public let reference: URL
     /// The end tolerance asked for, nil for the platform's (``AmpliconDownsamplingDefaults/primerEndTolerance(for:)``).
     public let tolerance: Int?
-    public let options: AmpliconDownsampleOptions
-    public let comparisonOutput: URL?
     public let aligner: any AmpliconSAMAligning
     public let report: AmpliconPrimerBEDReport
 
-    public init(scheme: AmpliconPrimerScheme, reference: URL, options: AmpliconDownsampleOptions,
-                tolerance: Int? = nil, comparisonOutput: URL? = nil,
+    public init(scheme: AmpliconPrimerScheme, reference: URL, tolerance: Int? = nil,
                 aligner: any AmpliconSAMAligning = CondaMinimap2SAMAligner(), report: AmpliconPrimerBEDReport = AmpliconPrimerBEDReport()) {
         self.scheme = scheme
         self.reference = reference
-        self.options = options
         self.tolerance = tolerance
-        self.comparisonOutput = comparisonOutput
         self.aligner = aligner
         self.report = report
     }
@@ -152,16 +144,6 @@ public struct AmpliconPrimerBEDStage: AmpliconBinningStage {
     public static func preset(for platform: AmpliconPlatform) -> String { platform == .ont ? "map-ont" : "sr" }
 
     public func run(_ state: inout AmpliconBinningState, context: AmpliconStageContext) async throws {
-        var deNovo: AmpliconBinningState?
-        if comparisonOutput != nil {
-            var copy = state
-            for stage in AmpliconDeNovoStages.make(options: options, platform: state.platform) where stage.isEnabled {
-                try Task.checkCancellation()
-                try await stage.run(&copy, context: context)
-            }
-            state.toolSteps = copy.toolSteps
-            deNovo = copy
-        }
         try Task.checkCancellation()
         let preset = Self.preset(for: state.platform)
         let tolerance = self.tolerance ?? AmpliconDownsamplingDefaults.primerEndTolerance(for: state.platform)
@@ -190,19 +172,9 @@ public struct AmpliconPrimerBEDStage: AmpliconBinningStage {
             state.notes["primerBED.\(fragmentClass.rawValue)Units"] = String(done.classCounts[fragmentClass] ?? 0)
         }
         if !empty.isEmpty { state.notes["primerBED.emptyAmplicons"] = empty.joined(separator: ",") }
-
-        var comparison: AmpliconRouteComparison?
-        if let deNovo, let output = comparisonOutput {
-            let made = AmpliconRouteComparison(bed: state, bedAmplicons: done.amplicons, deNovo: deNovo, scheme: scheme,
-                                               options: options)
-            try made.tsv().write(to: output, atomically: true, encoding: .utf8)
-            for (key, value) in made.notes { state.notes["compareDeNovo.\(key)"] = value }
-            comparison = made
-        }
         report.update {
             $0.emptyAmplicons = empty
             $0.classCounts = done.classCounts
-            $0.comparison = comparison
         }
     }
 }

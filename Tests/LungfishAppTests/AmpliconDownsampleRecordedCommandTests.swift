@@ -16,13 +16,16 @@ final class AmpliconDownsampleRecordedCommandTests: XCTestCase {
     private let folder = "/p/S1.lungfishfastq/derivatives"
 
     func testTheRecordedCommandParsesAsTheLeaf() throws {
-        let defaults = try parsed(FASTQAmpliconDownsampleRequest())
+        var schemeOnly = FASTQAmpliconDownsampleRequest()
+        schemeOnly.primerScheme = "ARTIC-SARS-CoV-2-V5.3.2"
+        let defaults = try parsed(schemeOnly)
         XCTAssertEqual(defaults.input, input.path)
         XCTAssertEqual(defaults.output, "\(folder)/amplicon-cap-n1000.lungfishfastq")
         XCTAssertEqual(defaults.cap, 1000)
         XCTAssertEqual(defaults.seed, 1)
         XCTAssertEqual(defaults.platform, "auto")
         XCTAssertEqual(defaults.floor, "quality")
+        XCTAssertEqual(defaults.primerScheme, "ARTIC-SARS-CoV-2-V5.3.2")
         XCTAssertNil(defaults.primerBED)
         XCTAssertNil(defaults.reference)
         XCTAssertEqual(defaults.globalOptions.outputFormat, .json, "the runner reads the leaf's events")
@@ -35,10 +38,6 @@ final class AmpliconDownsampleRecordedCommandTests: XCTestCase {
         var request = FASTQAmpliconDownsampleRequest(cap: 500, seed: 7, threads: 1)
         request.platform = .ont
         request.minimumMeanQuality = 12
-        request.identity = 0.85
-        request.clusterCoverage = 0.5
-        request.readsToCluster = 20_000
-        request.rescueRounds = 3
         request.unassigned = .drop
         request.primerBEDPath = "/s/primers.bed"
         request.referencePath = "/r/ref.fasta"
@@ -54,10 +53,6 @@ final class AmpliconDownsampleRecordedCommandTests: XCTestCase {
         XCTAssertEqual(options.platform, .ont)
         XCTAssertTrue(options.qualityFloor)
         XCTAssertEqual(options.minMeanQuality, 12)
-        XCTAssertEqual(options.identity, 0.85)
-        XCTAssertEqual(options.queryCoverage, 0.5)
-        XCTAssertEqual(options.discoverySampleUnits, 20_000)
-        XCTAssertEqual(options.rescueRounds, 3)
         XCTAssertEqual(options.unassigned.rawValue, "drop")
 
         request.dropLowQualityFirst = false

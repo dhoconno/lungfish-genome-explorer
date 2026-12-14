@@ -24,7 +24,7 @@ public struct FASTQAmpliconDownsampleParameters: Codable, Sendable, Equatable {
     public var unit: Unit
     /// `illumina` or `ont`, as the run used it.
     public var platform: String
-    /// `de-novo` or `primer-bed`.
+    /// `primer-bed`, the one route.
     public var route: String
     /// `quality` or `none`.
     public var floor: String
@@ -97,11 +97,11 @@ public struct FASTQAmpliconDownsampleParameters: Codable, Sendable, Equatable {
 extension FASTQDerivativeOperation {
 
     /// The operation a per-amplicon downsampled child records, its seed in ``randomSeed``. `toolUsed` names the tool
-    /// that placed the units in amplicons: vsearch for de novo bins, minimap2 for a primer BED (review L2, B1).
+    /// that placed the units on the primer scheme's amplicons, minimap2 (review L2, B1).
     public static func ampliconDownsample(
         _ parameters: FASTQAmpliconDownsampleParameters,
         seed: UInt64,
-        toolUsed: String = "vsearch",
+        toolUsed: String = "minimap2",
         toolVersion: String?,
         toolCommand: String?,
         createdAt: Date = Date()
@@ -135,10 +135,7 @@ extension FASTQDerivativeOperation {
         let cap = FASTQAmpliconDownsampleParameters.grouped(ampliconDownsample?.cap ?? count ?? 1000)
         let noun = ampliconDownsample?.unitNounPlural ?? "reads"
         let seed = randomSeed.map(String.init) ?? "1"
-        let route = ampliconDownsample?.route == "primer-bed"
-            ? "amplicons named by a primer BED file"
-            : "amplicon groups formed by clustering the reads"
-        return "Reads were downsampled per amplicon\(tool), keeping up to \(cap) \(noun) in each of the \(route) "
-            + "(seed \(seed))."
+        return "Reads were downsampled per amplicon\(tool), keeping up to \(cap) \(noun) in each of the amplicons named "
+            + "by a primer BED file (seed \(seed))."
     }
 }

@@ -7,7 +7,7 @@ import LungfishTestSupport
 @testable import LungfishIO
 @testable import LungfishWorkflow
 
-/// The stand-in binner: each unit joins the amplicon its truth.tsv names, so these tests need no vsearch.
+/// The stand-in binner: each unit joins the amplicon its truth.tsv names, so these tests need no minimap2.
 struct AmpliconTruthBinner: AmpliconBinningStage {
     let truthByIDHash: [UInt64: String]
 
@@ -42,7 +42,7 @@ struct AmpliconFailingStage: AmpliconBinningStage {
     var name: String { "failing" }
     var isEnabled: Bool { true }
     func run(_ state: inout AmpliconBinningState, context: AmpliconStageContext) async throws {
-        throw AmpliconDownsampleError.failed("vsearch exited with status 1")
+        throw AmpliconDownsampleError.failed("minimap2 exited with status 1")
     }
 }
 
@@ -79,7 +79,7 @@ final class AmpliconDownsamplingServiceTests: XCTestCase {
             options: options,
             argv: ["lungfish-cli", "fastq", "amplicon-downsample", "--cap", String(cap)]
         )
-        return try await AmpliconDownsamplingService(toolRunner: AmpliconNoToolRunner()).run(
+        return try await AmpliconDownsamplingService().run(
             request, binning: .stages(name: "test", [binner]), events: events ?? { _ in }
         )
     }
@@ -146,14 +146,13 @@ final class AmpliconDownsamplingServiceTests: XCTestCase {
         let record = try String(contentsOf: try XCTUnwrap(result.recordURL), encoding: .utf8)
         XCTAssertTrue(record.contains("amplicon-unit-key-v1"))
         XCTAssertTrue(record.contains("unassignedShare"))
-        XCTAssertTrue(record.contains("discoverySampleUnits"))
-        // R-BIO-4 item 6 and SEED-MIXED-BIN: the unit search and grouping constants are in the record.
-        for key in ["assignMaxAccepts", "partialHitTargetShare", "tiedUnitPolicy", "pool-unassigned", "chimeraHalfShare",
-                    "tiedUnitSkipsPooledSpans"] {
-            XCTAssertTrue(record.contains(key), key)
+        XCTAssertTrue(record.contains("primerEndTolerance"))
+        // F9: the primer BED route is the only route, so no de novo setting is recorded.
+        for key in ["identity", "queryCoverage", "discoverySampleUnits", "minCentroidSize", "rescueRounds",
+                    "assignMaxAccepts", "partialHitTargetShare", "tiedUnitPolicy", "chimeraHalfShare", "centroidMergeIdentity",
+                    "unmergedPairMode", "joinSpacer", "mergeAllowStagger", "compareDeNovo", "vsearch"] {
+            XCTAssertFalse(record.contains("\"\(key)"), key)
         }
-        // F4-6: the whole-centroid span guard is gone, so the record never names it.
-        XCTAssertFalse(record.contains("spanNeedsJoinedCentroid"))
         XCTAssertFalse(record.lowercased().contains("rss"), "peak RSS goes only in the stage-end events")
         XCTAssertTrue(record.contains(try sha256(child.appendingPathComponent("kept-ids.txt"))))
     }
@@ -228,7 +227,8 @@ final class AmpliconDownsamplingServiceTests: XCTestCase {
             func run(_ state: inout AmpliconBinningState, context: AmpliconStageContext) async throws {}
         }
         let result = try await run(.single(AmpliconFixtures.url("set3_ont/reads.fastq")), parent: nil, cap: 50, binner: NoGroups())
-        XCTAssertEqual(result.warning, "No amplicon groups formed. Check that these reads are amplicons, or choose a primer scheme.")
+        XCTAssertEqual(result.warning,
+                       "No reads matched an amplicon of the primer scheme. Check that the scheme and its reference fit these reads.")
     }
 
     /// SF1 of reviews/L1.md: a step outside ``NativeTool`` carries its own name and version into the record.
@@ -254,12 +254,6 @@ final class AmpliconDownsamplingServiceTests: XCTestCase {
                        "Kept 1 of 1 read in 1 amplicon.")
         XCTAssertEqual(AmpliconDownsampleMessages.completion(kept: 2000, total: 9000, amplicons: 3, underCap: 1, cap: 1000, unit: .pair),
                        "Kept 2,000 of 9,000 read pairs in 3 amplicons. 1 amplicon had fewer than 1,000 and kept every read pair.")
-    }
-
-    func testTheCentroidMergeShipsOnAndTheIdentityMergeOff() {
-        XCTAssertTrue(AmpliconDownsamplingDefaults.productEndGrouping, "A3's centroid merge is on (brief L1b item 4)")
-        XCTAssertNil(AmpliconDownsamplingDefaults.centroidMergeIdentity)
-        XCTAssertFalse(AmpliconCentroidMergeStage(identity: AmpliconDownsamplingDefaults.centroidMergeIdentity).isEnabled)
     }
 
     /// A child written inside a project names its parent from the project root, as the demultiplex writers do, so the
@@ -362,7 +356,7 @@ final class AmpliconDownsamplingServiceTests: XCTestCase {
                 input: AmpliconDownsampleInput(reads: .single(AmpliconFixtures.url("set3_ont/reads.fastq"))),
                 output: folder.appendingPathComponent(output, isDirectory: true), options: options
             )
-            _ = try await AmpliconDownsamplingService(toolRunner: AmpliconNoToolRunner()).run(
+            _ = try await AmpliconDownsamplingService().run(
                 request, binning: .stages(name: "test", [HalfBinner()]), events: { collected.append($0) }
             )
             return collected.events.compactMap { event -> String? in
@@ -395,7 +389,7 @@ final class AmpliconDownsamplingServiceTests: XCTestCase {
                 output: child, options: options
             )
             do {
-                _ = try await AmpliconDownsamplingService(toolRunner: AmpliconNoToolRunner()).run(
+                _ = try await AmpliconDownsamplingService().run(
                     request, binning: .stages(name: "test", [AmpliconTruthBinner(truth: try AmpliconFixtures.truth(set))])
                 )
                 XCTFail("case \(index): \(target.path) must be refused")
@@ -405,49 +399,6 @@ final class AmpliconDownsamplingServiceTests: XCTestCase {
             try? FileManager.default.removeItem(at: child)
         }
         XCTAssertEqual(try String(contentsOf: existing, encoding: .utf8), "keep me\n", "the existing file keeps its bytes")
-    }
-
-    /// R-BIO-2 items 1 and 3: de novo bins are not validated for ONT reads, so ONT with no primer BED is refused with
-    /// the ruling's words and exit 65, before any tool runs and before the child folder exists.
-    func testOntWithoutAPrimerBEDIsRefusedBeforeAnyToolRuns() async throws {
-        for platform in [AmpliconPlatform.ont, nil] {
-            let counter = AmpliconToolCallCounter()
-            var options = AmpliconDownsampleOptions()
-            options.cap = 50
-            options.threads = 1
-            options.platform = platform
-            let child = folder.appendingPathComponent("ont.lungfishfastq", isDirectory: true)
-            let request = AmpliconDownsampleRequest(
-                input: AmpliconDownsampleInput(reads: .single(AmpliconFixtures.url("set3_ont/reads.fastq"))),
-                output: child, options: options
-            )
-            do {
-                _ = try await AmpliconDownsamplingService(toolRunner: AmpliconCountingRunner(counter: counter)).run(request)
-                XCTFail("ONT de novo must be refused (platform \(String(describing: platform)))")
-            } catch let error as AmpliconDownsampleError {
-                XCTAssertEqual(error.exitCode, 65)
-                XCTAssertEqual(error.localizedDescription,
-                               "De novo amplicon bins are not validated for Oxford Nanopore reads: in tests they mixed "
-                                   + "unrelated amplicons. Give the primer scheme (--primer-bed and the reference) to "
-                                   + "downsample ONT reads.")
-            }
-            XCTAssertEqual(counter.calls, 0, "no tool runs")
-            XCTAssertFalse(FileManager.default.fileExists(atPath: child.path), "no child folder")
-            let scratch = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.hasPrefix(".amplicon-downsample-") }
-            XCTAssertEqual(scratch, [])
-            try? FileManager.default.removeItem(at: child)
-        }
-    }
-
-    /// R-BIO-2 item 1 as a table: de novo is validated for Illumina only. A5 allows SUP de novo by changing
-    /// `deNovoONTSuperAccuracy` and the `.ontSuperAccuracy` entry here.
-    func testDeNovoIsValidatedForIlluminaOnlyToday() {
-        let table = Dictionary(uniqueKeysWithValues: AmpliconAccuracyMode.allCases.map {
-            ($0, AmpliconDownsamplingDefaults.deNovoValidation(for: $0))
-        })
-        XCTAssertEqual(table, [.illumina: .validated, .ont: .notValidated, .ontSuperAccuracy: .notValidated])
-        XCTAssertEqual(AmpliconAccuracyMode.of(.illumina), .illumina)
-        XCTAssertEqual(AmpliconAccuracyMode.of(.ont), .ont)
     }
 
     /// Placeholder quality: reads whose bases all carry one score (SRA Lite) skip the quality floor, the record says so,
@@ -525,7 +476,7 @@ final class AmpliconDownsamplingServiceTests: XCTestCase {
     }
 }
 
-/// Counts the tool runs of ``AmpliconCountingRunner``.
+/// Counts the runs of ``AmpliconCountingStage``.
 final class AmpliconToolCallCounter: @unchecked Sendable {
     private let lock = NSLock()
     private var count = 0
@@ -533,16 +484,14 @@ final class AmpliconToolCallCounter: @unchecked Sendable {
     var calls: Int { lock.lock(); defer { lock.unlock() }; return count }
 }
 
-/// A tool runner that counts its runs and fails each one, for tests that no tool may reach.
-struct AmpliconCountingRunner: AmpliconToolRunning {
+/// A binning stage that counts its runs and places nothing, for tests that no stage may reach.
+struct AmpliconCountingStage: AmpliconBinningStage {
     let counter: AmpliconToolCallCounter
-
-    func run(_ tool: NativeTool, arguments: [String], workingDirectory: URL) async throws -> NativeToolResult {
+    var name: String { "counting" }
+    var isEnabled: Bool { true }
+    func run(_ state: inout AmpliconBinningState, context: AmpliconStageContext) async throws {
         counter.increment()
-        return NativeToolResult(exitCode: 1, stdout: "", stderr: "stand-in", arguments: [tool.executableName] + arguments)
     }
-
-    func version(of tool: NativeTool) async -> String? { nil }
 }
 
 final class EventBox: @unchecked Sendable {

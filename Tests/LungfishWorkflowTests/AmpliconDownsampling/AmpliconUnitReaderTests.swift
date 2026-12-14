@@ -6,14 +6,18 @@ import XCTest
 import LungfishTestSupport
 @testable import LungfishWorkflow
 
-/// A tool runner that fails the test if anything launches a tool.
-struct AmpliconNoToolRunner: AmpliconToolRunning {
-    func run(_ tool: NativeTool, arguments: [String], workingDirectory: URL) async throws -> NativeToolResult {
-        XCTFail("no tool may run, but \(tool.rawValue) was launched")
-        return NativeToolResult(exitCode: 1, stdout: "", stderr: "launched in a test that forbids tools")
+/// A binning stage that fails the test if it runs, for runs refused before any tool starts.
+struct AmpliconForbiddenStage: AmpliconBinningStage {
+    var name: String { "forbidden" }
+    var isEnabled: Bool { true }
+    func run(_ state: inout AmpliconBinningState, context: AmpliconStageContext) async throws {
+        XCTFail("no stage may run")
     }
+}
 
-    func version(of tool: NativeTool) async -> String? { nil }
+extension AmpliconBinningRoute {
+    /// The primer BED route's name over a stage that fails the test if it runs.
+    static var forbidden: AmpliconBinningRoute { .stages(name: AmpliconBinningRoute.routeName, [AmpliconForbiddenStage()]) }
 }
 
 final class AmpliconUnitReaderTests: XCTestCase {
@@ -114,6 +118,38 @@ final class AmpliconUnitReaderTests: XCTestCase {
         }
     }
 
+    /// Repeated ONT read IDs are refused with words about the repeated ID, not about mixed pairs (L2 continuation, S3).
+    func testRepeatedSingleReadIDsAreRefusedAsRepeats() throws {
+        let readerFolder = try TestTempDirectory.make(prefix: "amplicon-repeats")
+        defer { TestTempDirectory.cleanup(readerFolder) }
+        let reads = readerFolder.appendingPathComponent("reads.fastq")
+        let sequence = String(repeating: "ACGT", count: 20)
+        try AmpliconFixtures.writeFASTQ([("read7", sequence, nil), ("read7", sequence, nil), ("read8", sequence, nil),
+                                         ("read9", sequence, nil)], to: reads)
+        XCTAssertThrowsError(try AmpliconUnitReader(reads: .single(reads)).scan(copiesTo: nil)) { error in
+            let words = (error as? AmpliconInputRefusal)?.message ?? "\(error)"
+            XCTAssertTrue(words.contains("read7") && words.contains("more than once"), words)
+            XCTAssertFalse(words.contains("mixes pairs"), words)
+        }
+    }
+
+    /// SF1 of reviews/L1b.md: the mates of an interleaved Illumina pair share the bare read ID, so a missing mate keeps
+    /// the mate words and never reads as a repeated ID.
+    func testAnInterleavedIlluminaFileWithAMissingMateKeepsItsOwnWords() throws {
+        let readerFolder = try TestTempDirectory.make(prefix: "amplicon-missing-mate")
+        defer { TestTempDirectory.cleanup(readerFolder) }
+        let reads = readerFolder.appendingPathComponent("interleaved.fastq")
+        let sequence = String(repeating: "ACGT", count: 20)
+        try AmpliconFixtures.writeFASTQ([("A2SIM:1:HSIMF1B:1:1101:9000:0 1:N:0:ATCACG", sequence, nil),
+                                         ("A2SIM:1:HSIMF1B:1:1101:9000:0 2:N:0:ATCACG", sequence, nil),
+                                         ("A2SIM:1:HSIMF1B:1:1101:9000:1 1:N:0:ATCACG", sequence, nil)], to: reads)
+        XCTAssertThrowsError(try AmpliconUnitReader(reads: .single(reads)).scan(copiesTo: nil)) { error in
+            let words = (error as? AmpliconInputRefusal)?.message ?? "\(error)"
+            XCTAssertTrue(words.contains("has no mate after it"), words)
+            XCTAssertFalse(words.contains("more than once"), words)
+        }
+    }
+
     /// A refusal ends the run before any tool starts, with no child folder and no scratch left beside it.
     func testServiceRefusesBeforeAnyToolAndLeavesNothing() async throws {
         let folder = try TestTempDirectory.make(prefix: "amplicon-refuse")
@@ -129,7 +165,7 @@ final class AmpliconUnitReaderTests: XCTestCase {
             options: options
         )
         do {
-            _ = try await AmpliconDownsamplingService(toolRunner: AmpliconNoToolRunner()).run(request)
+            _ = try await AmpliconDownsamplingService().run(request, binning: .forbidden)
             XCTFail("mates out of step must be refused")
         } catch let error as AmpliconDownsampleError {
             XCTAssertEqual(error.exitCode, 65)
@@ -189,27 +225,6 @@ final class AmpliconUnitReaderTests: XCTestCase {
         }
     }
 
-    /// Every stage that reads a scratch FASTA or FASTQ goes through `AmpliconSequenceFile.forEach`.
-    func testACancelledStageFileReadStopsInsteadOfReadingToTheEnd() async throws {
-        let folder = try TestTempDirectory.make(prefix: "amplicon-cancel-stage")
-        defer { TestTempDirectory.cleanup(folder) }
-        let url = folder.appendingPathComponent("long.fa")
-        // 140,000 two-line records are 280,000 lines, more than the 262,144 lines between two checks.
-        try Data(String(repeating: ">r\nACGT\n", count: 140_000).utf8).write(to: url)
-        let task = Task { () throws -> Int in
-            _ = withUnsafeCurrentTask { $0?.cancel() }
-            var records = 0
-            try AmpliconSequenceFile.forEach(url) { _, _ in records += 1 }
-            return records
-        }
-        do {
-            let records = try await task.value
-            XCTFail("a cancelled read must throw CancellationError, but it read \(records) records")
-        } catch is CancellationError {
-            // The read stopped.
-        }
-    }
-
     func testACapBelowOneIsAUsageError() async throws {
         var options = AmpliconDownsampleOptions()
         options.cap = 0
@@ -219,7 +234,7 @@ final class AmpliconUnitReaderTests: XCTestCase {
             options: options
         )
         do {
-            _ = try await AmpliconDownsamplingService(toolRunner: AmpliconNoToolRunner()).run(request)
+            _ = try await AmpliconDownsamplingService().run(request, binning: .forbidden)
             XCTFail("a cap of 0 must be refused")
         } catch let error as AmpliconDownsampleError {
             XCTAssertEqual(error.exitCode, 64)

@@ -46,7 +46,7 @@ final class AmpliconQualityFloorUnitServiceTests: XCTestCase {
         let child = folder.appendingPathComponent("child-\(platform.rawValue).lungfishfastq", isDirectory: true)
         let request = AmpliconDownsampleRequest(input: AmpliconDownsampleInput(reads: .single(try writeReads())),
                                                 output: child, options: options)
-        let result = try await AmpliconDownsamplingService(toolRunner: AmpliconNoToolRunner())
+        let result = try await AmpliconDownsamplingService()
             .run(request, binning: .stages(name: "test", [AmpliconPlaceNothingStage()]))
         let kept = try String(contentsOf: child.appendingPathComponent("kept-ids.txt"), encoding: .utf8)
             .split(separator: "\n").map(String.init).sorted()

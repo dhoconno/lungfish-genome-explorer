@@ -18,7 +18,6 @@ struct AmpliconRunContext: Sendable {
     var selectionSettings: AmpliconSelectionSettings?
     var selection: AmpliconSelection?
     var stageSeconds: [(String, Double)] = []
-    var vsearchVersion: String?
     /// True when the reads' scores are one value on every base or a bundle marks them as written, so the floor was
     /// skipped.
     var qualityScoresArePlaceholders = false
@@ -45,7 +44,6 @@ enum AmpliconDownsampleRecord {
     /// Every setting and constant of the run, by name.
     static func settings(_ context: AmpliconRunContext) -> [String: ParameterValue] {
         let options = context.request.options
-        let identity = options.identity ?? AmpliconDownsamplingDefaults.identity(for: context.platform)
         var values: [String: ParameterValue] = [
             "cap": .integer(options.cap),
             "unit": .string(context.unit.rawValue),
@@ -66,26 +64,6 @@ enum AmpliconDownsampleRecord {
             "minLengthFraction": options.minLengthFraction.map(ParameterValue.number) ?? .null,
             "maxLengthFraction": options.maxLengthFraction.map(ParameterValue.number) ?? .null,
             "threads": .integer(options.threads),
-            "identity": .number(identity),
-            "identityDefinition": .integer(AmpliconDownsamplingDefaults.identityDefinition),
-            "queryCoverage": .number(options.queryCoverage),
-            "targetCoverage": .number(AmpliconDownsamplingDefaults.targetCoverage),
-            "discoverySampleUnits": .integer(options.discoverySampleUnits),
-            "minCentroidSize": .integer(options.minCentroidSize),
-            "rescueRounds": .integer(options.rescueRounds),
-            "assignMaxAccepts": .integer(AmpliconDownsamplingDefaults.assignMaxAccepts),
-            "maxRejects": .integer(AmpliconDownsamplingDefaults.maxRejects),
-            // R-BIO-4 items 4 to 6, and the SEED-MIXED-BIN rule of the centroid merge.
-            "partialHitTargetShare": .number(AmpliconDownsamplingDefaults.partialHitTargetShare),
-            "tiedUnitPolicy": .string(AmpliconDownsamplingDefaults.tiedUnitPolicy.rawValue),
-            "tiedUnitSkipsPooledSpans": .boolean(AmpliconDownsamplingDefaults.tiedUnitSkipsPooledSpans),
-            "chimeraHalfShare": .number(AmpliconDownsamplingDefaults.chimeraHalfShare),
-            "rescueFoldIdentity": .number(options.foldIdentity),
-            "centroidMergeIdentity": options.centroidMergeIdentity.map(ParameterValue.number) ?? .null,
-            "unmergedPairMode": .string(options.unmerged.rawValue),
-            "joinSpacer": .integer(AmpliconDownsamplingDefaults.joinSpacer),
-            "minUnitLength": .integer(AmpliconDownsamplingDefaults.minUnitLength),
-            "mergeAllowStagger": .boolean(AmpliconDownsamplingDefaults.mergeAllowStagger),
             "unassignedPolicy": .string(options.unassigned.rawValue),
             "unassignedWholeShare": .number(AmpliconDownsamplingDefaults.unassignedWholeShare),
             "primerEndTolerance": .integer(AmpliconDownsamplingDefaults.primerEndTolerance(for: context.platform)),
@@ -110,7 +88,7 @@ enum AmpliconDownsampleRecord {
         values["stageSeconds"] = .dictionary(Dictionary(context.stageSeconds.map { ($0.0, ParameterValue.number($0.1)) },
                                                         uniquingKeysWith: { first, _ in first }))
         values["toolVersions"] = .dictionary(Dictionary(
-            context.toolSteps.map { ($0.toolName, ParameterValue.string(version(of: $0, context: context))) },
+            context.toolSteps.map { ($0.toolName, ParameterValue.string(version(of: $0))) },
             uniquingKeysWith: { first, _ in first }
         ))
         values["notes"] = .dictionary(context.notes.mapValues(ParameterValue.string))
@@ -124,18 +102,19 @@ enum AmpliconDownsampleRecord {
             "cap": .integer(AmpliconDownsamplingDefaults.cap),
             "seed": .string(String(AmpliconDownsamplingDefaults.seed)),
             "threads": .integer(AmpliconDownsamplingDefaults.threads),
-            "identityIllumina": .number(AmpliconDownsamplingDefaults.identityIllumina),
-            "identityONT": .number(AmpliconDownsamplingDefaults.identityONT),
             "minMeanQualityIllumina": .number(AmpliconDownsamplingDefaults.minMeanQualityIllumina),
             "minMeanQualityONT": .number(AmpliconDownsamplingDefaults.minMeanQualityONT),
-            "discoverySampleUnits": .integer(AmpliconDownsamplingDefaults.discoverySampleUnits),
             "unassignedPolicy": .string(AmpliconDownsamplingDefaults.unassignedPolicy.rawValue),
         ]
     }
 
-    /// The version of one step: its own, else the runner's vsearch version for a vsearch step.
-    private static func version(of step: AmpliconToolStep, context: AmpliconRunContext) -> String {
-        step.toolVersion ?? (step.toolName == NativeTool.vsearch.executableName ? context.vsearchVersion : nil) ?? "unknown"
+    /// The tool that places the units on the primer scheme's amplicons, which the record and the manifest name when
+    /// no step ran (an empty input).
+    static let binnerName = "minimap2"
+
+    /// The version of one step, `unknown` when the tool did not say.
+    private static func version(of step: AmpliconToolStep) -> String {
+        step.toolVersion ?? "unknown"
     }
 
     /// Writes the record into `child` and returns its URL. A failed run passes its words in `failure`.
@@ -147,14 +126,14 @@ enum AmpliconDownsampleRecord {
         var builder = ProvenanceRunBuilder(
             workflowName: "lungfish fastq amplicon-downsample",
             workflowVersion: WorkflowRun.currentAppVersion,
-            toolName: context.toolSteps.first?.toolName ?? NativeTool.vsearch.executableName,
-            toolVersion: context.toolSteps.first.map { version(of: $0, context: context) } ?? context.vsearchVersion ?? "unknown"
+            toolName: context.toolSteps.first?.toolName ?? binnerName,
+            toolVersion: context.toolSteps.first.map { version(of: $0) } ?? "unknown"
         )
         .argv(argv)
         .durableReplayArgv(argv)
         .reproducibleCommand(command)
         .options(explicit: settings, defaults: defaults(), resolved: settings)
-        .runtime(ProvenanceRuntimeIdentity(executablePath: argv[0], condaEnvironment: context.toolSteps.first?.toolName ?? "vsearch"))
+        .runtime(ProvenanceRuntimeIdentity(executablePath: argv[0], condaEnvironment: context.toolSteps.first?.toolName ?? binnerName))
         for file in context.request.input.reads.files {
             builder = try builder.input(file, format: .fastq, role: .input)
         }
@@ -169,7 +148,7 @@ enum AmpliconDownsampleRecord {
         for step in context.toolSteps {
             builder = builder.step(ProvenanceStep(
                 toolName: step.toolName,
-                toolVersion: version(of: step, context: context),
+                toolVersion: version(of: step),
                 argv: step.argv,
                 durableReplayArgv: step.argv,
                 reproducibleCommand: step.argv.map(shellQuoted).joined(separator: " "),

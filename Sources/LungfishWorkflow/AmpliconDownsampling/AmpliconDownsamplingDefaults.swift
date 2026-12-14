@@ -6,126 +6,12 @@ import Foundation
 import LungfishIO
 
 /// Every named constant of the per-amplicon downsampling, one `static let` each, so a BIO ruling changes one value
-/// (SCR plan.md, Named constants). PENDING values ship as the plan sets them until the ruling lands.
+/// (SCR plan.md, Named constants).
 public enum AmpliconDownsamplingDefaults {
     /// Units each amplicon group keeps (owner, RULES.md:11). A pair counts once.
     public static let cap = 1000
     /// The fixed default seed, recorded (Q-U2).
     public static let seed: UInt64 = 1
-    /// Cluster identity of Illumina units (FINAL, A1 tables:37).
-    public static let identityIllumina = 0.90
-    /// Cluster identity of ONT reads (not validated, R-BIO-2).
-    public static let identityONT = 0.80
-    /// vsearch `--iddef` (FINAL).
-    public static let identityDefinition = 0
-    /// vsearch `--query_cov` (FINAL).
-    public static let queryCoverage = 0.5
-    /// vsearch `--target_cov` (FINAL).
-    public static let targetCoverage = 0.0
-    /// Units clustered to discover centroids, the lowest keys (PENDING the sweep).
-    public static let discoverySampleUnits = 50_000
-    /// The fewest units a centroid needs to stay (PENDING the fold test).
-    public static let minCentroidSize = 2
-    /// Rescue rounds on units the first assignment leaves (FINAL).
-    public static let rescueRounds = 2
-    /// vsearch `--maxrejects` (FINAL).
-    public static let maxRejects = 32
-    /// vsearch `--maxaccepts` and `--maxhits` of assignment, rescue and the final reassign: every hit up to this many
-    /// is read with its `ids` and `tcov`, so a unit's group never rests on vsearch's hit order (R-BIO-4 item 3, was 1).
-    public static let assignMaxAccepts = 16
-    /// A unit whose best hit covers less than this share of its centroid (vsearch `tcov`) is searched again against the
-    /// centroids of discovery and every rescue round, after rescue (R-BIO-4 item 4).
-    public static let partialHitTargetShare = 0.5
-    /// A unit whose best `ids` tie on centroids that the grouping leaves in different groups goes to the capped
-    /// `unassigned` group, never by length, k-mer order or group size (R-BIO-4 item 5).
-    public static let tiedUnitPolicy = AmpliconTiedUnitPolicy.poolUnassigned
-    /// A tied unit's candidates that the span pool sent to `unassigned` (spans and chimeras) are no group, so the groups
-    /// left decide the tie (F4-6 follow-up, SCR reports/F4-memory-parity.md, Continuation 2: on SRR42166022 at seed 7,
-    /// 14 of amplicon 22's units tied C74, 22's group, and C124, a span that holds C74's sequence, and 22 lost 13 full
-    /// units to `unassigned`). Not in a BIO ruling yet.
-    public static let tiedUnitSkipsPooledSpans = true
-    /// Identity at which a rescue centroid folds into an earlier group. Off (0) in pipeline v3, whose centroid merge
-    /// replaces it (run_pipeline_v3.sh `FOLD_ID`).
-    public static let rescueFoldIdentity = 0.0
-    /// Identity at which L1's identity merge clusters the discovery centroids, nil while off. An advanced option only:
-    /// the centroid merge of A3 is ``productEndGrouping``.
-    public static let centroidMergeIdentity: Double? = nil
-
-    // Pipeline v3 grouping (A3, A4 and R-BIO-1), each with the A4 value (SCR reports/A4-span-groups.md, Parameters).
-    // The ONT values are not validated, R-BIO-2: de novo bins mixed unrelated ONT amplicons, so ONT de novo is refused.
-
-    /// The centroid merge of A3, shared-end grouping of every centroid after rescue (`GROUP`): on.
-    public static let productEndGrouping = true
-    /// The read passes before and after rescue (`RELAX`): on.
-    public static let relaxedReadPasses = true
-    /// One end shared: the least share of a centroid or unit covered from it (`GF`).
-    public static let groupOneEndShare = 0.65
-    /// Both ends shared: the least share covered from them (`GF2`).
-    public static let groupBothEndsShare = 0.4
-    /// Both ends shared and both shares at least this make same-length products (`SAME`).
-    public static let groupSameShare = 0.9
-    /// A second group within this share of the best makes a tie, which is a span (`MARGIN`).
-    public static let groupTieMargin = 0.1
-    /// Stretch penalty per mismatch or gap run of Illumina, about 90% identity (`PEN`).
-    public static let groupStretchPenaltyIllumina = 9.0
-    /// Stretch penalty of ONT, about 80% identity (`PEN`, not validated, R-BIO-2).
-    public static let groupStretchPenaltyONT = 4.0
-    /// A terminal gap of at most this many columns still counts as a shared end, Illumina (`ENDTOL`). 40 holds the
-    /// longest common primers (V4.1 39 bp, V5.3.2 34 bp) when SRA reads are primer-trimmed and stays under the closest
-    /// distinct amplicon ends, 59 bp (R-BIO-4 item 1, was 10).
-    public static let groupEndToleranceIllumina = 40
-    /// The same for ONT, never under Illumina (`ENDTOL`, not validated, R-BIO-2, R-BIO-4 item 2, was 30).
-    public static let groupEndToleranceONT = 40
-    /// A run of at least this many N splits a joined pair into its two halves (`--min-spacer`).
-    public static let segmentMinSpacer = 5
-    /// Read passes: one half of a joined unit covered this far from its product end relates it (`HALF`).
-    public static let readHalfShare = 0.9
-    /// The R1-half fallback: share of a joined target's R1 half covered from a shared end, 0 off (`HALF_TARGET`).
-    public static let joinedTargetR1HalfShare = 0.9
-    /// Two end stretches from two groups covering this share of a centroid make a span, 0 off (`SPAN_COVER`).
-    public static let spanMinCoveredShare = 0.6
-    /// The least stretch in bases at each end of a span (`SPAN_END`).
-    public static let spanMinEndStretch = 20
-    /// Span centroids go to the capped `unassigned` group and never cap alone (`POOL_SPANS`, R-BIO-1 item 1).
-    public static let poolSpansIntoUnassigned = true
-    /// The empty-root recheck, a second pass for roots with no member (`REVISIT`).
-    public static let revisitMemberlessRoots = true
-    /// A joined centroid whose start half and end half are each covered at least this far, from their product ends, by
-    /// two whole centroids that share no product end is a template switch or a span, whichever order the centroids come
-    /// in. It goes to the capped `unassigned` group and is never a target or a span partner. 0 is off (SEED-MIXED-BIN,
-    /// SCR reports/F4-memory-parity.md, Continuation: on SRR42166022 a 21-to-11 switch, 81 times as common as
-    /// amplicon 11, took 11's product at seed 1 and 21's centroid at seed 42).
-    /// A chimera is never a span partner, so amplicon 11's whole product, which the span rule once pooled through a
-    /// 47-base fragment and a 21-to-11 switch (seed 42), stays its own group. A whole centroid can still be a span: a
-    /// 2 x 251 pair merges a switch whose two parts are short (F4-6, C50 at seed 1: 49's last 161 bases and 21's first
-    /// 308 in 478).
-    public static let chimeraHalfShare = 0.9
-    /// Centroid segments against each other: vsearch `--id`, `--query_cov`, `--maxaccepts` and `--maxrejects`.
-    public static let centroidSearchIdentity = 0.6
-    public static let centroidSearchQueryCoverage = 0.1
-    public static let centroidSearchMaxAccepts = 64
-    public static let centroidSearchMaxRejects = 512
-    /// Leftover unit segments against centroid segments: the same four settings.
-    public static let unitSearchIdentity = 0.5
-    public static let unitSearchQueryCoverage = 0.3
-    public static let unitSearchMaxAccepts = 8
-    public static let unitSearchMaxRejects = 64
-
-    /// The grouping stretch penalty of a platform.
-    public static func groupStretchPenalty(for platform: AmpliconPlatform) -> Double {
-        platform == .ont ? groupStretchPenaltyONT : groupStretchPenaltyIllumina
-    }
-
-    /// The grouping end tolerance of a platform.
-    public static func groupEndTolerance(for platform: AmpliconPlatform) -> Int {
-        platform == .ont ? groupEndToleranceONT : groupEndToleranceIllumina
-    }
-    /// What a pair that does not merge clusters as (FINAL).
-    public static let unmergedPairMode = AmpliconUnmergedPairMode.join
-    /// Ns between R1 and the reverse complement of R2 in a joined pair (FINAL).
-    public static let joinSpacer = 10
-    /// Clustering copies shorter than this go to `unassigned` (FINAL).
-    public static let minUnitLength = 32
     /// Quality floor of Illumina units (FINAL, P-BIO K6), against the arithmetic mean of the unit's Phred scores
     /// (``AmpliconQualityFloorUnit/meanPhred``).
     public static let minMeanQualityIllumina = 20.0
@@ -155,36 +41,14 @@ public enum AmpliconDownsamplingDefaults {
     /// Step 6: reads that are all at most this long are Illumina.
     public static let platformShortReadMaxBases = 320
 
-    // De novo validation by accuracy mode (R-BIO-2 item 1, SCR reports/R-BIO-2-v3.md). A mode whose de novo bins are
-    // not validated is refused (exit 65) unless a primer BED is given. A super-accuracy ONT mode (SCR
-    // briefs/A5-ont-sup.md) allows de novo by changing `deNovoONTSuperAccuracy` and its test.
-
-    /// De novo bins of Illumina reads passed R-BIO-1 lines A to D on SRR42166022.
-    public static let deNovoIllumina = AmpliconDeNovoValidation.validated
-    /// De novo bins of ONT reads of unknown basecaller accuracy, every ONT run today (not validated, R-BIO-2): set3
-    /// purity 0.74 to 0.80, with chimeric centroids taking two amplicons into one cap.
-    public static let deNovoONT = AmpliconDeNovoValidation.notValidated
-    /// De novo bins of ONT reads basecalled with super accuracy (not validated, R-BIO-2 and R-BIO-3). No real SUP run
-    /// passed R-BIO-1 lines A to C (SCR reports/R-BIO-3-ont-modes.md Q1), so ONT stays on the primer BED route. No
-    /// accuracy estimate, mode switch or band picks this mode in this Preview (R-BIO-3 Q2).
-    public static let deNovoONTSuperAccuracy = AmpliconDeNovoValidation.notValidated
-
-    /// Whether de novo bins are validated for an accuracy mode.
-    public static func deNovoValidation(for mode: AmpliconAccuracyMode) -> AmpliconDeNovoValidation {
-        switch mode {
-        case .illumina: return deNovoIllumina
-        case .ont: return deNovoONT
-        case .ontSuperAccuracy: return deNovoONTSuperAccuracy
-        }
-    }
     /// Length floor as a share of the group mean, nil while off (CLI only).
     public static let minLengthFraction: Double? = nil
     /// Length ceiling as a share of the group mean, nil while off (CLI only).
     public static let maxLengthFraction: Double? = nil
     /// What happens to the `unassigned` group (R2-BIO OB1).
     public static let unassignedPolicy = AmpliconUnassignedPolicy.cap
-    /// `unassigned` stays whole while it holds at most this share of units. Off (0) since R-BIO-1 item 4: the reason of
-    /// R2-BIO OB1 lapsed once span groups pool into `unassigned`, so it caps as one amplicon at any share.
+    /// `unassigned` stays whole while it holds at most this share of units. Off (0) since R-BIO-1 item 4: spans and
+    /// switches go to `unassigned`, so it caps as one amplicon at any share.
     public static let unassignedWholeShare = 0.0
     /// Distance in bases within which an Illumina unit's end meets a BED primer, outside its outer end or inside its
     /// inner end (FINAL, L2; trimmed primers place since F3).
@@ -197,15 +61,8 @@ public enum AmpliconDownsamplingDefaults {
     public static func primerEndTolerance(for platform: AmpliconPlatform) -> Int {
         platform == .ont ? primerEndToleranceONT : primerEndTolerance
     }
-    /// vsearch `--fastq_allowmergestagger` (P-BIO §8).
-    public static let mergeAllowStagger = true
-    /// Threads given to each tool (RULES.md:33).
+    /// Threads given to minimap2 (RULES.md:33).
     public static let threads = 8
-
-    /// The cluster identity of a platform.
-    public static func identity(for platform: AmpliconPlatform) -> Double {
-        platform == .ont ? identityONT : identityIllumina
-    }
 
     /// The quality floor of a platform.
     public static func minMeanQuality(for platform: AmpliconPlatform) -> Double {
@@ -213,7 +70,7 @@ public enum AmpliconDownsamplingDefaults {
     }
 }
 
-/// The sequencing platform, which picks the identity and the quality floor.
+/// The sequencing platform, which picks the minimap2 preset, the end tolerance and the quality floor.
 public enum AmpliconPlatform: String, Sendable, Codable, CaseIterable {
     case illumina
     case ont
@@ -265,27 +122,6 @@ public enum AmpliconQualityFloorUnit: String, Sendable, Codable, CaseIterable {
     }
 }
 
-/// Whether de novo amplicon bins are validated for an accuracy mode (R-BIO-2 item 1).
-public enum AmpliconDeNovoValidation: String, Sendable, Codable {
-    case validated
-    /// De novo bins are refused before any tool runs, and a primer BED is needed.
-    case notValidated
-}
-
-/// The read accuracy mode of a run, which decides whether de novo bins are allowed.
-public enum AmpliconAccuracyMode: String, Sendable, Codable, CaseIterable {
-    case illumina
-    /// ONT reads of unknown basecaller accuracy, every ONT run today.
-    case ont
-    /// ONT reads basecalled with super accuracy (SUP). Nothing picks it until A5's accuracy estimate lands.
-    case ontSuperAccuracy
-
-    /// The mode of a platform. Every ONT run is ``ont`` until an accuracy estimate can tell SUP reads apart.
-    public static func of(_ platform: AmpliconPlatform) -> AmpliconAccuracyMode {
-        platform == .ont ? .ont : .illumina
-    }
-}
-
 /// What happens to units no amplicon group holds.
 public enum AmpliconUnassignedPolicy: String, Sendable, Codable, CaseIterable {
     /// One group, kept whole at up to ``AmpliconDownsamplingDefaults/unassignedWholeShare`` of units, capped above.
@@ -294,20 +130,6 @@ public enum AmpliconUnassignedPolicy: String, Sendable, Codable, CaseIterable {
     case keep
     /// No unassigned unit is kept.
     case drop
-}
-
-/// Where a unit goes whose best hits tie on centroids of different groups (R-BIO-4 item 5).
-public enum AmpliconTiedUnitPolicy: String, Sendable, Codable, CaseIterable {
-    /// The capped `unassigned` group. A tied unit adds no coverage that either group lacks.
-    case poolUnassigned = "pool-unassigned"
-}
-
-/// What a pair that vsearch cannot merge clusters as.
-public enum AmpliconUnmergedPairMode: String, Sendable, Codable, CaseIterable {
-    /// R1, ``AmpliconDownsamplingDefaults/joinSpacer`` Ns, then the reverse complement of R2.
-    case join
-    /// R1 alone.
-    case r1
 }
 
 /// Every setting of a run. Nil means the platform's default where a platform default exists.
@@ -321,20 +143,10 @@ public struct AmpliconDownsampleOptions: Sendable, Equatable {
     /// False is `--floor none`.
     public var qualityFloor = true
     public var threads = AmpliconDownsamplingDefaults.threads
-    public var identity: Double?
-    public var queryCoverage = AmpliconDownsamplingDefaults.queryCoverage
-    public var discoverySampleUnits = AmpliconDownsamplingDefaults.discoverySampleUnits
-    public var minCentroidSize = AmpliconDownsamplingDefaults.minCentroidSize
-    public var rescueRounds = AmpliconDownsamplingDefaults.rescueRounds
-    /// Zero turns the fold off.
-    public var foldIdentity = AmpliconDownsamplingDefaults.rescueFoldIdentity
-    /// Nil or zero is off.
-    public var centroidMergeIdentity = AmpliconDownsamplingDefaults.centroidMergeIdentity
     public var minMeanQuality: Double?
     public var minLengthFraction = AmpliconDownsamplingDefaults.minLengthFraction
     public var maxLengthFraction = AmpliconDownsamplingDefaults.maxLengthFraction
     public var unassigned = AmpliconDownsamplingDefaults.unassignedPolicy
-    public var unmerged = AmpliconDownsamplingDefaults.unmergedPairMode
     /// A unit and group table for `score.py`, written outside the child and not a member.
     public var assignmentsOut: URL?
 
@@ -344,15 +156,6 @@ public struct AmpliconDownsampleOptions: Sendable, Equatable {
     public func usageProblem() -> String? {
         if cap < 1 { return "The cap must be 1 or more reads per amplicon, and it was \(cap)." }
         if threads < 1 { return "Threads must be 1 or more, and it was \(threads)." }
-        if let identity, !(identity > 0 && identity <= 1) { return "The identity must be above 0 and at most 1." }
-        if !(queryCoverage > 0 && queryCoverage <= 1) { return "The query coverage must be above 0 and at most 1." }
-        if discoverySampleUnits < 1 { return "The discovery sample must be 1 or more units." }
-        if minCentroidSize < 1 { return "The minimum centroid size must be 1 or more." }
-        if rescueRounds < 0 { return "Rescue rounds cannot be negative." }
-        if !(foldIdentity >= 0 && foldIdentity <= 1) { return "The fold identity must be from 0 to 1." }
-        if let value = centroidMergeIdentity, !(value >= 0 && value <= 1) {
-            return "The centroid merge identity must be from 0 to 1."
-        }
         return nil
     }
 }
@@ -389,9 +192,9 @@ public struct AmpliconDownsampleRequest: Sendable {
     public var output: URL
     public var options: AmpliconDownsampleOptions
     public var argv: [String]
-    /// Extra inputs the record names with their checksums, such as `--primer-bed` and `--reference` (L2).
+    /// Extra inputs the record names with their checksums, the primer BED and the reference (L2).
     public var extraInputs: [URL]
-    /// Extra settings the record holds, such as the BED route's own (L2).
+    /// Extra settings the record holds, such as the primer scheme's name.
     public var extraSettings: [String: String]
 
     public init(input: AmpliconDownsampleInput, output: URL, options: AmpliconDownsampleOptions,
@@ -475,12 +278,7 @@ public enum AmpliconDownsampleError: Error, LocalizedError, Sendable {
 /// The words of a run (plan, Events; Q-U5).
 public enum AmpliconDownsampleMessages {
     public static let noGroupsWarning =
-        "No amplicon groups formed. Check that these reads are amplicons, or choose a primer scheme."
-
-    /// The refusal of ONT reads with no primer BED, in the words of R-BIO-2 item 1.
-    public static let ontDeNovoNotValidated =
-        "De novo amplicon bins are not validated for Oxford Nanopore reads: in tests they mixed unrelated amplicons. "
-        + "Give the primer scheme (--primer-bed and the reference) to downsample ONT reads."
+        "No reads matched an amplicon of the primer scheme. Check that the scheme and its reference fit these reads."
 
     /// The info line of reads whose quality scores are placeholders, so the floor is skipped.
     public static let placeholderQualityInfo =

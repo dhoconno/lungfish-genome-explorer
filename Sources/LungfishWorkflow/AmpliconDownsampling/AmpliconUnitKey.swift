@@ -6,8 +6,8 @@ import Foundation
 import LungfishPortable
 
 /// `amplicon-unit-key-v1`: FNV-1a 64 of the unit ID, then the SplitMix64 finalizer of that hash mixed with the seed
-/// (Q-S3). The key depends only on the seed and the ID, so neither the kept set nor the discovery sample depends on
-/// the input order or a tool's thread count.
+/// (Q-S3). The key depends only on the seed and the ID, so the kept set depends neither on
+/// the input order nor on a tool's thread count.
 public enum AmpliconUnitKey {
     /// The name the record holds. Any change to ``idHash(of:)`` or ``key(idHash:seed:)`` needs a new name.
     public static let name = "amplicon-unit-key-v1"

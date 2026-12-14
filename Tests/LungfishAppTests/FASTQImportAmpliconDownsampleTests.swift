@@ -25,8 +25,17 @@ final class FASTQImportAmpliconDownsampleTests: XCTestCase {
         )
     }
 
+    /// A complete primer input, a built-in scheme by name with a chosen reference.
+    private let primer = AmpliconDownsamplePrimerInput(scheme: "ARTIC-SARS-CoV-2-V5.3.2", referencePath: "/r/ref.fasta")
+
+    /// The box ticked at `cap` with ``primer``.
+    private func ticked(_ cap: Int, platform: LungfishIO.SequencingPlatform = .illumina, chosen: Bool = false) -> FASTQImportConfiguration {
+        configuration(platform: platform, chosen: chosen).settingAmpliconDownsample(cap).settingAmpliconDownsamplePrimer(primer)
+    }
+
     private func expected(cap: Int, platform: AmpliconPlatformChoice? = nil) -> FASTQOperationLaunchRequest {
         var request = FASTQAmpliconDownsampleRequest(cap: cap)
+        primer.apply(to: &request)
         request.platform = platform
         // A platform the person chose in the sheet names the sheet as its origin (R-PLAT-1 Q3).
         request.platformOrigin = platform == nil ? nil : .importSheet
@@ -43,10 +52,10 @@ final class FASTQImportAmpliconDownsampleTests: XCTestCase {
     }
 
     func testAPlatformThePersonChoseReachesTheCommandAndADetectedOneDoesNot() throws {
-        let chosen = configuration(platform: .illumina, chosen: true).settingAmpliconDownsample(1000)
+        let chosen = ticked(1000, chosen: true)
         XCTAssertEqual(FASTQImportAmpliconDownsample.launchRequest(for: bundle, configuration: chosen),
                        expected(cap: 1000, platform: .illumina))
-        let detected = configuration(platform: .illumina).settingAmpliconDownsample(1000)
+        let detected = ticked(1000)
         XCTAssertEqual(FASTQImportAmpliconDownsample.launchRequest(for: bundle, configuration: detected),
                        expected(cap: 1000), "the command reads the read headers")
         let invocation = try FASTQOperationCLIInvocationBuilder().buildInvocation(
@@ -56,6 +65,7 @@ final class FASTQImportAmpliconDownsampleTests: XCTestCase {
         XCTAssertEqual(Array(invocation.arguments.prefix(2)), ["amplicon-downsample", bundle.path])
         XCTAssertTrue(invocation.arguments.joined(separator: " ").contains("--cap 1000"))
         XCTAssertTrue(invocation.arguments.joined(separator: " ").contains("--platform illumina"))
+        XCTAssertTrue(invocation.arguments.joined(separator: " ").contains("--primer-scheme ARTIC-SARS-CoV-2-V5.3.2 --reference /r/ref.fasta"))
     }
 
     // MARK: - The primer scheme is required (F9)
@@ -72,50 +82,44 @@ final class FASTQImportAmpliconDownsampleTests: XCTestCase {
         XCTAssertFalse(controls.isValid, "the ticked box needs a primer scheme")
     }
 
-    // MARK: - Oxford Nanopore reads (R-BIO-2 item 2)
+    // MARK: - Oxford Nanopore reads
 
-    /// The import groups reads de novo, which is not validated for ONT reads, so an ONT import starts no follow-up.
-    func testOntReadsGetNoDownsampleAfterImport() {
-        for chosen in [true, false] {
-            let ont = configuration(platform: .oxfordNanopore, chosen: chosen).settingAmpliconDownsample(1000)
-            XCTAssertNil(FASTQImportAmpliconDownsample.launchRequest(for: bundle, configuration: ont), "chosen \(chosen)")
-        }
-    }
-
-    func testTheSheetTurnsTheBoxOffForOntReadsAndSaysWhy() {
+    /// ONT reads take the follow-up with a primer scheme like any other reads (F9; de novo once refused them).
+    func testOntReadsGetTheFollowUpWithAPrimerScheme() {
+        XCTAssertEqual(FASTQImportAmpliconDownsample.launchRequest(for: bundle, configuration: ticked(1000, platform: .oxfordNanopore, chosen: true)),
+                       expected(cap: 1000, platform: .ont))
         let pair = FASTQFilePair(r1: URL(fileURLWithPath: "/in/S1.fastq.gz"), r2: nil)
         let ont = FASTQImportConfigSheet(pairs: [pair], detectedPlatform: .oxfordNanopore)
         _ = ont.view
-        let rows = ont.ampliconDownsampleControls
-        XCTAssertFalse(rows.isHidden, "the rows say why the box is off")
-        XCTAssertFalse(rows.checkbox.isEnabled)
-        XCTAssertEqual(rows.checkbox.state, .off)
-        XCTAssertNil(rows.readsPerAmplicon)
-        XCTAssertTrue(rows.isValid, "Import stays on")
-        XCTAssertFalse(rows.statusLabel.isHidden)
-        XCTAssertEqual(rows.statusLabel.stringValue, AmpliconDownsampleONTRule.importRefusal)
-        XCTAssertEqual(AmpliconDownsampleONTRule.importRefusal,
-                       "De novo amplicon bins are not validated for Oxford Nanopore reads. In tests they mixed unrelated amplicons. After import, run Downsample per Amplicon from Search & Subsetting with a primer scheme.")
-
-        let illumina = FASTQImportConfigSheet(pairs: [pair], detectedPlatform: .illumina)
-        _ = illumina.view
-        XCTAssertTrue(illumina.ampliconDownsampleControls.checkbox.isEnabled)
-        XCTAssertTrue(illumina.ampliconDownsampleControls.statusLabel.isHidden)
+        XCTAssertFalse(ont.ampliconDownsampleControls.isHidden)
+        XCTAssertTrue(ont.ampliconDownsampleControls.checkbox.isEnabled, "the box can be ticked for ONT reads")
     }
 
-    func testAPlatformTurnedToOntClearsTheBoxAndTurnedBackLetsItOnAgain() {
-        let controls = FASTQImportAmpliconDownsampleControls()
+    /// The popup lists the built-in schemes, then the project's, then Choose BED File. A scheme whose bundle holds no
+    /// reference asks for one, and a BED file takes the place of the scheme.
+    func testTheRowsTakeASchemeAndItsReferenceOrABEDFile() throws {
+        let builtIn = try PrimerSchemeBundle.load(from: Self.builtInScheme("ARTIC-SARS-CoV-2-V5.3.2"))
+        let controls = FASTQImportAmpliconDownsampleControls(builtIn: [builtIn], project: [])
+        XCTAssertEqual(controls.schemePopup.itemTitles.first, "Choose a primer scheme")
+        XCTAssertEqual(controls.schemePopup.itemTitles.last, "Choose BED File…")
+        XCTAssertTrue(controls.schemePopup.itemTitles.contains("ARTIC SARS-CoV-2 V5.3.2"))
         controls.checkbox.performClick(nil)
-        XCTAssertEqual(controls.readsPerAmplicon, 1000)
-        controls.setUnavailableReason(AmpliconDownsampleONTRule.importRefusal)
-        XCTAssertNil(controls.readsPerAmplicon)
+        XCTAssertEqual(controls.statusLabel.stringValue, "Choose a primer scheme.")
+        controls.selectScheme(at: builtIn.url)
+        XCTAssertFalse(controls.isValid)
+        XCTAssertEqual(controls.statusLabel.stringValue, "Select a reference sequence for this primer scheme.")
+        controls.chooseReference(URL(fileURLWithPath: "/r/ref.fasta"))
         XCTAssertTrue(controls.isValid)
-        XCTAssertFalse(controls.checkbox.isEnabled)
-        XCTAssertFalse(controls.readsField.isEnabled)
-        controls.setUnavailableReason(nil)
-        XCTAssertTrue(controls.checkbox.isEnabled)
-        XCTAssertEqual(controls.checkbox.state, .off, "the person turns it on again")
-        XCTAssertTrue(controls.statusLabel.isHidden)
+        XCTAssertEqual(controls.primerInput, AmpliconDownsamplePrimerInput(scheme: "ARTIC-SARS-CoV-2-V5.3.2", referencePath: "/r/ref.fasta"))
+
+        controls.chooseBEDFile(URL(fileURLWithPath: "/s/lab.bed"))
+        XCTAssertEqual(controls.primerInput, AmpliconDownsamplePrimerInput(bedPath: "/s/lab.bed", referencePath: "/r/ref.fasta"))
+        XCTAssertEqual(controls.schemePopup.titleOfSelectedItem, "BED: lab.bed")
+    }
+
+    private static func builtInScheme(_ name: String) -> URL {
+        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/LungfishApp/Resources/PrimerSchemes/\(name).lungfishprimers", isDirectory: true)
     }
 
     // MARK: - The ONT folder sheet (review B2)
@@ -158,7 +162,7 @@ final class FASTQImportAmpliconDownsampleTests: XCTestCase {
         let bundles = ["S1", "S2", "S3"].map {
             URL(fileURLWithPath: "/p/Project.lungfish/Imports/\($0).lungfishfastq", isDirectory: true)
         }
-        let config = configuration().settingAmpliconDownsample(1000)
+        let config = ticked(1000)
         for run in bundles {
             XCTAssertTrue(FASTQImportAmpliconDownsample.launchAfterImport(
                 bundle: run, configuration: config, routeContext: nil, launch: launch, queue: queue
@@ -197,7 +201,7 @@ final class FASTQImportAmpliconDownsampleTests: XCTestCase {
         var launched: [FASTQOperationLaunchRequest] = []
         let finish = FASTQImportAmpliconDownsample.chaining(
             { result in events.append((try? result.get())?.lastPathComponent ?? "failed") },
-            configuration: configuration().settingAmpliconDownsample(250),
+            configuration: ticked(250),
             routeContext: nil,
             launch: { request, _ in events.append("downsample"); launched.append(request); return nil },
             queue: FASTQImportAmpliconDownsampleQueue()
@@ -228,7 +232,7 @@ final class FASTQImportAmpliconDownsampleTests: XCTestCase {
         let context = OperationRouteContext(
             projectURL: URL(fileURLWithPath: "/p/Project.lungfish", isDirectory: true), windowStateScopeID: nil)
         var launched: [(FASTQOperationLaunchRequest, OperationRouteContext?)] = []
-        let config = configuration().settingAmpliconDownsample(1000)
+        let config = ticked(1000)
         let second = URL(fileURLWithPath: "/p/Project.lungfish/Imports/S2.lungfishfastq", isDirectory: true)
         let queue = FASTQImportAmpliconDownsampleQueue()
         for run in [bundle, second] {
@@ -274,7 +278,7 @@ final class FASTQImportAmpliconDownsampleTests: XCTestCase {
         }
         XCTAssertEqual(validity.last, false, "the sheet turns Import off")
         controls.checkbox.performClick(nil)
-        XCTAssertTrue(controls.isValid, "a blank field does not matter while the box is off")
+        XCTAssertTrue(controls.isValid, "a blank field and no scheme do not matter while the box is off")
         XCTAssertEqual(validity.last, true)
     }
 
@@ -288,9 +292,12 @@ final class FASTQImportAmpliconDownsampleTests: XCTestCase {
         }
     }
 
-    /// The Oxford Nanopore line runs to about three lines, the tallest the rows get (review L3-fix, SF1).
-    func testTheOntLineSitsAboveImportAndInsideTheSheet() throws {
-        try assertRowsFit(detectedPlatform: .oxfordNanopore) { _ in }
+    /// With a BED file chosen the reference row shows too, the tallest the rows get.
+    func testTheRowsWithAReferenceRowSitAboveImportAndInsideTheSheet() throws {
+        try assertRowsFit(detectedPlatform: .oxfordNanopore) { rows in
+            rows.checkbox.performClick(nil)
+            rows.chooseBEDFile(URL(fileURLWithPath: "/s/lab.bed"))
+        }
     }
 
     private func assertRowsFit(

@@ -1,16 +1,15 @@
-// AmpliconReaderMemoryConformanceTests.swift - The scratch-file readers of amplicon downsampling hold a chunk, never the file
+// AmpliconReaderMemoryConformanceTests.swift - The writer and reader of amplicon downsampling hold a chunk, never the file
 // Copyright (c) 2026 Lungfish Contributors
 // SPDX-License-Identifier: MIT
 //
-// D1 (SCR reports/D1-parity-memory.md, section 2) found the de novo route at 8.6 GB on SRR42166022's 7 M pairs, against
-// the 3 GB aim. `FASTQLineSource` read each 1 MiB chunk with `FileHandle.read(upToCount:)`, whose Data goes to an
-// autorelease pool that nothing drained until the stage returned, so merge pairs kept the 2.8 GB it read and discover
-// kept the 5.6 GB of its two reads of `units.fa`.
+// D1 (SCR reports/D1-parity-memory.md, section 2) found a scratch reader that kept every chunk it read in an autorelease
+// pool, 8.6 GB on SRR42166022's 7 M pairs against the 3 GB aim. The unit pass and the child writer read every record of
+// the input through `AmpliconFASTQRecordReader`, and `--assignments-out` writes through `AmpliconByteWriter`.
 //
-// The test writes 256 MiB of 397-base units through `AmpliconByteWriter`, then reads them through
-// `AmpliconSequenceFile.forEach` and `AmpliconFASTARecordReader`, and reads the process's own `phys_footprint` on a
-// second thread. Each step may raise the footprint by at most 64 MiB. The file is removed in tearDown. It sits in the
-// Conformance tier (class name) because it writes and reads a quarter GiB, which the unit tier should not pay for.
+// The test writes 256 MiB of 397-base FASTQ units through `AmpliconByteWriter`, then reads them through
+// `AmpliconFASTQRecordReader`, and reads the process's own `phys_footprint` on a second thread. Each step may raise the
+// footprint by at most 64 MiB. The file is removed in tearDown. It sits in the Conformance tier (class name) because it
+// writes and reads a quarter GiB, which the unit tier should not pay for.
 
 import XCTest
 import Darwin
@@ -21,7 +20,7 @@ final class AmpliconReaderMemoryConformanceTests: XCTestCase {
 
     private var root: URL!
 
-    /// The mean merged unit of SRR42166022 is 397 bases (D1). 670,000 units with their labels are about 272 MB.
+    /// The mean merged unit of SRR42166022 is 397 bases (D1). 670,000 FASTQ units with their names are over 256 MiB.
     private static let unitLength = 397
     private static let unitCount = 670_000
     /// The most one write or read of the file may add to the footprint at its start.
@@ -36,7 +35,7 @@ final class AmpliconReaderMemoryConformanceTests: XCTestCase {
     }
 
     func testWritingAndReadingAQuarterGiBOfUnitsKeepsTheFootprintFlat() throws {
-        let units = root.appendingPathComponent("units.fa")
+        let units = root.appendingPathComponent("units.fastq")
 
         let writeRun = FootprintSampler()
         writeRun.start()
@@ -53,33 +52,13 @@ final class AmpliconReaderMemoryConformanceTests: XCTestCase {
 
         var records = 0
         var bases = 0
-        let forEachRun = FootprintSampler()
-        forEachRun.start()
-        do {
-            try AmpliconSequenceFile.forEach(units) { _, sequence in
-                records += 1
-                bases += sequence.count
-            }
-        } catch {
-            _ = forEachRun.stop()
-            throw error
-        }
-        let forEachResult = forEachRun.stop()
-        XCTAssertEqual(records, Self.unitCount)
-        XCTAssertEqual(bases, Self.unitCount * Self.unitLength)
-        XCTAssertLessThan(
-            forEachResult.rise, Self.allowedRise,
-            "AmpliconSequenceFile.forEach " + forEachResult.describe(bytes: bytes, limit: Self.allowedRise)
-        )
-
-        records = 0
         let readerRun = FootprintSampler()
         readerRun.start()
         do {
-            let reader = try AmpliconFASTARecordReader(url: units)
+            let reader = try AmpliconFASTQRecordReader(url: units)
             while let record = try reader.next() {
                 records += 1
-                if record.sequence.count != Self.unitLength { break }
+                bases += record.sequence.count
             }
         } catch {
             _ = readerRun.stop()
@@ -87,16 +66,17 @@ final class AmpliconReaderMemoryConformanceTests: XCTestCase {
         }
         let readerResult = readerRun.stop()
         XCTAssertEqual(records, Self.unitCount)
+        XCTAssertEqual(bases, Self.unitCount * Self.unitLength)
         XCTAssertLessThan(
             readerResult.rise, Self.allowedRise,
-            "AmpliconFASTARecordReader " + readerResult.describe(bytes: bytes, limit: Self.allowedRise)
+            "AmpliconFASTQRecordReader " + readerResult.describe(bytes: bytes, limit: Self.allowedRise)
         )
     }
 
     // MARK: - Synthetic units
 
-    /// Writes `count` FASTA units labelled by index, each a slice of a random base template at its own offset, the form
-    /// the merge stage writes `units.fa` in.
+    /// Writes `count` FASTQ units named by index, each a slice of a random base template at its own offset with Q40 on
+    /// every base.
     private static func writeUnits(to url: URL, count: Int, length: Int) throws {
         var state: UInt64 = 0x0F4D_15C0_7E57_0001
         func next() -> UInt64 {
@@ -111,10 +91,12 @@ final class AmpliconReaderMemoryConformanceTests: XCTestCase {
         var bases: [UInt8] = []
         bases.reserveCapacity(span + length)
         for _ in 0..<(span + length) { bases.append(alphabet[Int(next() & 3)]) }
+        let quality = [UInt8](repeating: UInt8(ascii: "I"), count: length)
         let writer = try AmpliconByteWriter(url: url)
         for unit in 0..<count {
             let offset = Int(next() % UInt64(span))
-            try writer.fasta(String(unit), Array(bases[offset..<offset + length]))
+            try writer.append(Array("@\(unit)\n".utf8) + Array(bases[offset..<offset + length]) + Array("\n+\n".utf8)
+                + quality + [0x0A])
         }
         try writer.close()
     }

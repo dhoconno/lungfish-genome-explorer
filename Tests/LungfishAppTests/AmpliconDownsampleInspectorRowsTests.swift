@@ -9,7 +9,7 @@ import LungfishIO
 final class AmpliconDownsampleInspectorRowsTests: XCTestCase {
     private func parameters(unit: FASTQAmpliconDownsampleParameters.Unit) -> FASTQAmpliconDownsampleParameters {
         FASTQAmpliconDownsampleParameters(
-            cap: 1000, unit: unit, platform: "illumina", route: "de-novo", floor: "quality", minMeanQuality: 20,
+            cap: 1000, unit: unit, platform: "illumina", route: "primer-bed", floor: "quality", minMeanQuality: 20,
             keyName: "amplicon-unit-key-v1", inputUnits: 120_000, keptUnits: 61_000, amplicons: 96, ampliconsUnderCap: 12
         )
     }

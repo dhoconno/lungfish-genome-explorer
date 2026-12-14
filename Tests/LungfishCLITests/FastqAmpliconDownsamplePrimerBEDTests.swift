@@ -1,4 +1,4 @@
-// FastqAmpliconDownsamplePrimerBEDTests.swift - The primer BED route's SAM-line rule, scheme reading and comparison
+// FastqAmpliconDownsamplePrimerBEDTests.swift - The primer BED route's SAM-line rule, scheme reading and the leaf
 // Copyright (c) 2026 Lungfish Contributors
 // SPDX-License-Identifier: MIT
 
@@ -23,18 +23,8 @@ private struct AmpliconUnitLinesAligner: AmpliconSAMAligning {
     }
 }
 
-/// A stand-in vsearch that the primer BED route only asks for its version.
-private struct AmpliconVersionOnlyRunner: AmpliconToolRunning {
-    func run(_ tool: NativeTool, arguments: [String], workingDirectory: URL) async throws -> NativeToolResult {
-        NativeToolResult(exitCode: 0, stdout: "", stderr: "", arguments: ["vsearch"] + arguments)
-    }
-
-    func version(of tool: NativeTool) async -> String? { "2.31.0" }
-}
-
 /// The fragment-end rule of truth_assign.py:36-91 on SAM lines (plan Lane detail, row L2), the BED name rule on both
-/// ARTIC V5.3.2 BEDs, the comparison on a small truth, template switches (BED-SWITCH-11), and the leaf's usage words
-/// and exit codes.
+/// ARTIC V5.3.2 BEDs, template switches (BED-SWITCH-11), and the leaf's usage words and exit codes.
 final class FastqAmpliconDownsamplePrimerBEDTests: XCTestCase {
     /// amp_1 spans 0 to 424 with an alternate LEFT at 30, amp_2 spans 350 to 774.
     private static let bed = """
@@ -185,28 +175,6 @@ final class FastqAmpliconDownsamplePrimerBEDTests: XCTestCase {
         XCTAssertEqual(apart.problem, "minimap2 wrote the lines of unit 0 apart, so its ends cannot be read.")
     }
 
-    func testTheComparisonOnASmallTruth() throws {
-        let comparison = AmpliconRouteComparison(
-            bedAmplicons: [0, 0, 0, 0, 0, 1, 1, 1, 1, 1, -1],
-            deNovoGroupOfUnit: [0, 0, 0, 0, 1, 1, 1, 1, 1, 1, -1], deNovoNames: ["c1", "c2"],
-            keptBED: [true, true, true, false, false, true, true, true, false, false, true],
-            keptDeNovo: [true, true, true, true, true, false, false, false, false, false, true],
-            scheme: try scheme(), cap: 3
-        )
-        XCTAssertEqual(comparison.purity, 0.9, accuracy: 1e-9)
-        XCTAssertEqual(comparison.completeness, 0.9, accuracy: 1e-9)
-        XCTAssertEqual(comparison.sharedMainGroups, 0)
-        XCTAssertEqual(comparison.ampliconsAtZero, ["amp_2"])
-        XCTAssertEqual(comparison.ampliconsUnder90, ["amp_2"])
-        XCTAssertEqual(comparison.ampliconsOver110, ["amp_1"])
-        XCTAssertEqual(comparison.rows[0], .init(amplicon: "amp_1", bedUnits: 5, mainGroup: "c1", mainShare: 0.8,
-                                                 deNovoGroups: 2, keptBED: 3, keptDeNovo: 5))
-        let lines = comparison.tsv().split(separator: "\n")
-        XCTAssertEqual(lines[0], "amplicon\tbed_units\tmain_denovo_group\tmain_share\tdenovo_groups\tkept_bed\tkept_denovo")
-        XCTAssertEqual(lines[2], "amp_2\t5\tc2\t1.0000\t1\t3\t0")
-        XCTAssertEqual(lines[3], "# purity\t0.9000")
-    }
-
     /// SF1 of reviews/L2.md: the rule reads the contig, so a line on another contig never takes an amplicon of this one,
     /// and a scheme on two contigs places each line among its own contig's amplicons.
     func testALineOnAnotherContigNeverTakesAnAmpliconOfThisOne() throws {
@@ -352,7 +320,7 @@ final class FastqAmpliconDownsamplePrimerBEDTests: XCTestCase {
         let output = folder.appendingPathComponent("switch-cap10.lungfishfastq", isDirectory: true)
         let stage = AmpliconPrimerBEDStage(
             scheme: try AmpliconPrimerScheme(bedText: Self.switchBED),
-            reference: URL(fileURLWithPath: AmpliconLeafHarness.fixture("reference_MN908947.3.fasta")), options: options,
+            reference: URL(fileURLWithPath: AmpliconLeafHarness.fixture("reference_MN908947.3.fasta")),
             aligner: AmpliconUnitLinesAligner { unit in
                 switch kinds[unit] {
                 case "full11": return FastqAmpliconDownsamplePrimerBEDTests.pair(unit, start: 3184, end: 3584)
@@ -364,8 +332,7 @@ final class FastqAmpliconDownsamplePrimerBEDTests: XCTestCase {
         let request = AmpliconDownsampleRequest(
             input: AmpliconDownsampleInput(reads: .paired(r1: r1, r2: r2), parentBundle: parent), output: output, options: options
         )
-        _ = try await AmpliconDownsamplingService(toolRunner: AmpliconVersionOnlyRunner())
-            .run(request, binning: .stages(name: "primer-bed", [stage]))
+        _ = try await AmpliconDownsamplingService().run(request, binning: .primerBED(stage))
 
         let groups = try AmpliconONTBEDFixture.groups(assignments)
         let kept = Set(try String(contentsOf: output.appendingPathComponent("kept-ids.txt"), encoding: .utf8)
@@ -387,20 +354,28 @@ final class FastqAmpliconDownsamplePrimerBEDTests: XCTestCase {
     func testTheLeafMapsFlagsToOptionsAndUsageErrorsTo64() throws {
         let leaf = try FastqAmpliconDownsampleSubcommand.parse([
             "reads.fastq", "--output", "child.lungfishfastq", "--cap", "50", "--platform", "ont", "--floor", "none",
-            "--threads", "1", "--unassigned", "drop", "--centroid-merge-identity", "0",
+            "--threads", "1", "--unassigned", "drop", "--primer-bed", "p.bed", "--reference", "r.fasta",
         ])
         let options = try leaf.options()
         XCTAssertEqual(options.cap, 50)
         XCTAssertEqual(options.platform, .ont)
         XCTAssertFalse(options.qualityFloor)
         XCTAssertEqual(options.unassigned, .drop)
-        XCTAssertNil(options.centroidMergeIdentity, "0 is off")
 
-        for arguments in [["--primer-bed", "p.bed"], ["--compare-de-novo"], ["--platform", "pacbio"], ["--cap", "0"]] {
+        let scheme = ["--primer-scheme", "S"]
+        for arguments in [["--primer-bed", "p.bed"], ["--reference", "r.fasta"], scheme + ["--primer-bed", "p.bed"],
+                          scheme + ["--platform", "pacbio"], scheme + ["--cap", "0"]] {
             let parsed = try FastqAmpliconDownsampleSubcommand.parse(["reads.fastq", "--output", "c.lungfishfastq"] + arguments)
             XCTAssertThrowsError(try parsed.options(), "\(arguments)") { error in
                 XCTAssertEqual(FastqAmpliconDownsampleSubcommand.exitCode(of: error), 64, "\(arguments)")
             }
+        }
+        // F9: the de novo options are gone, so the parser refuses them.
+        for gone in [["--compare-de-novo"], ["--identity", "0.9"], ["--discovery-sample", "10"], ["--rescue-rounds", "2"],
+                     ["--unmerged", "r1"], ["--centroid-merge-identity", "0"]] {
+            XCTAssertThrowsError(try FastqAmpliconDownsampleSubcommand.parse(
+                ["reads.fastq", "--output", "c.lungfishfastq"] + scheme + gone
+            ), "\(gone)")
         }
         XCTAssertEqual(FastqAmpliconDownsampleSubcommand.exitCode(of: AmpliconInputRefusal("x", recordNumber: 1)), 65)
         XCTAssertEqual(FastqAmpliconDownsampleSubcommand.exitCode(of: AmpliconDownsampleError.failed("x")), 1)

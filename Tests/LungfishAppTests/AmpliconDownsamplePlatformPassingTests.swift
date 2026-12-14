@@ -98,6 +98,7 @@ final class AmpliconDownsamplePlatformPassingTests: XCTestCase {
             qualityBinning: .fiveStep, skipClumpify: true, deleteOriginals: false, postImportRecipe: nil,
             resolvedPlaceholders: [:], recipeName: nil, compressionLevel: nil
         ).settingAmpliconDownsample(1000)
+            .settingAmpliconDownsamplePrimer(AmpliconDownsamplePrimerInput(scheme: "ARTIC-SARS-CoV-2-V5.3.2", referencePath: "/r/ref.fasta"))
     }
 
     private func followUpArguments(_ configuration: FASTQImportConfiguration) throws -> [String] {

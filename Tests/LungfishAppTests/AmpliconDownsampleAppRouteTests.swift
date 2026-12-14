@@ -62,19 +62,22 @@ final class AmpliconDownsampleAppRouteTests: XCTestCase {
         var request = FASTQAmpliconDownsampleRequest(cap: 500, seed: 7, threads: 1)
         request.platform = .ont
         request.minimumMeanQuality = 12
-        request.identity = 0.85
-        request.clusterCoverage = 0.5
-        request.readsToCluster = 20_000
-        request.rescueRounds = 3
         request.unassigned = .drop
         request.primerBEDPath = "/s/primers.bed"
         request.referencePath = "/r/ref.fasta"
         XCTAssertEqual(request.cliArguments(inputPath: "/in.lungfishfastq", outputTarget: "<derived>"), [
             "amplicon-downsample", "/in.lungfishfastq", "--output", "<derived>/amplicon-cap-n500.lungfishfastq",
             "--cap", "500", "--seed", "7", "--threads", "1", "--platform", "ont", "--min-mean-quality", "12",
-            "--identity", "0.85", "--query-coverage", "0.5", "--discovery-sample", "20000", "--rescue-rounds", "3",
             "--unassigned", "drop", "--primer-bed", "/s/primers.bed", "--reference", "/r/ref.fasta",
         ])
+        // A scheme goes by --primer-scheme, with --reference only when one was chosen.
+        var scheme = FASTQAmpliconDownsampleRequest(threads: 1)
+        scheme.primerScheme = "ARTIC-SARS-CoV-2-V5.3.2"
+        XCTAssertEqual(Array(scheme.cliArguments(inputPath: "/in.lungfishfastq", outputTarget: "<derived>").suffix(2)),
+                       ["--primer-scheme", "ARTIC-SARS-CoV-2-V5.3.2"])
+        scheme.referencePath = "/r/ref.fasta"
+        XCTAssertEqual(Array(scheme.cliArguments(inputPath: "/in.lungfishfastq", outputTarget: "<derived>").suffix(4)),
+                       ["--primer-scheme", "ARTIC-SARS-CoV-2-V5.3.2", "--reference", "/r/ref.fasta"])
         request.dropLowQualityFirst = false
         let floorOff = request.cliArguments(inputPath: "/in.lungfishfastq", outputTarget: "<derived>")
         XCTAssertTrue(floorOff.contains("--floor"))
@@ -205,21 +208,17 @@ final class AmpliconDownsampleAppRouteTests: XCTestCase {
         XCTAssertEqual(text.wrappedValue, "inf")
     }
 
-    /// Cluster Identity, Cluster Coverage and Minimum Mean Quality refuse a value that is not finite or is too large,
-    /// with the field's own words, and Run stays off.
+    /// Minimum Mean Quality refuses a value that is not finite or is too large, with the field's own words, and Run
+    /// stays off.
     @MainActor func testNonFiniteOrHugeNumbersAreRefusedWithTheFieldsWords() throws {
         let parent = try makeParentBundle(named: "S1")
         let state = FASTQOperationDialogState(
             initialCategory: .searchSubsetting, selectedInputURLs: [parent], availableToolIDs: [.ampliconDownsample]
         )
+        state.chooseAmpliconDownsampleBEDFile(URL(fileURLWithPath: "/s/primers.bed"))
+        state.ampliconDownsampleSettings.referencePath = "/r/ref.fasta"
         XCTAssertNil(state.ampliconDownsampleValidationMessage)
         for bad in [Double.infinity, -Double.infinity, Double.nan, 1e30] {
-            state.ampliconDownsampleSettings.identity = bad
-            XCTAssertEqual(state.ampliconDownsampleValidationMessage, "Enter an identity between 0 and 1.", "\(bad)")
-            state.ampliconDownsampleSettings.identity = nil
-            state.ampliconDownsampleSettings.clusterCoverage = bad
-            XCTAssertEqual(state.ampliconDownsampleValidationMessage, "Enter a cluster coverage between 0 and 1.", "\(bad)")
-            state.ampliconDownsampleSettings.clusterCoverage = nil
             state.ampliconDownsampleSettings.minimumMeanQuality = bad
             XCTAssertEqual(state.ampliconDownsampleValidationMessage, "Enter a minimum mean quality from 0 to 93.", "\(bad)")
             XCTAssertNil(state.ampliconDownsampleLaunchRequest, "Run stays off")
@@ -240,7 +239,7 @@ final class AmpliconDownsampleAppRouteTests: XCTestCase {
         XCTAssertEqual(AmpliconDownsampleSchemeSuggestion.scheme(projectSchemes: [artic], builtIn: [midnight, artic])?
             .manifest.name, artic.manifest.name)
         XCTAssertNil(AmpliconDownsampleSchemeSuggestion.scheme(projectSchemes: [], builtIn: [midnight, artic]),
-                     "with no scheme the reads are grouped de novo")
+                     "a project with no built-in-named scheme gets no preselection")
         XCTAssertNil(AmpliconDownsampleSchemeSuggestion.scheme(projectSchemes: [artic], builtIn: [midnight]))
     }
 
@@ -262,8 +261,8 @@ final class AmpliconDownsampleAppRouteTests: XCTestCase {
         let selected = try XCTUnwrap(state.ampliconDownsampleSelectedScheme)
         XCTAssertTrue(selected.bedURL.standardizedFileURL.path.hasPrefix(folder.standardizedFileURL.path),
                       "the chosen folder's BED runs, not the built-in one")
-        XCTAssertTrue(state.ampliconDownsampleSettings.advancedOptionsExpanded)
         XCTAssertEqual(state.ampliconDownsampleValidationMessage, "Select a reference sequence for this primer scheme.")
+        XCTAssertEqual(state.ampliconDownsamplePrimerInput.scheme, folder.path, "a scheme the app does not ship goes by its folder")
     }
 
     /// A lab copy of a built-in scheme has the built-in's name. After Choose Scheme the pane must not say the project
@@ -297,38 +296,7 @@ final class AmpliconDownsampleAppRouteTests: XCTestCase {
                        "That folder is not a primer scheme. Choose a .lungfishprimers folder.")
         XCTAssertNil(state.ampliconDownsampleLaunchRequest)
         state.selectAmpliconDownsampleScheme(nil)
-        XCTAssertNil(state.ampliconDownsampleValidationMessage, "a pick in the picker clears the line")
-    }
-
-    // MARK: - Oxford Nanopore reads (R-BIO-2 item 2)
-
-    @MainActor func testOntReadsNeedAPrimerSchemeAndRunSaysWhy() throws {
-        let parent = try makeParentBundle(named: "S1")
-        let state = FASTQOperationDialogState(
-            initialCategory: .searchSubsetting, selectedInputURLs: [parent], availableToolIDs: [.ampliconDownsample]
-        )
-        XCTAssertNil(state.ampliconDownsampleDetectedPlatform, "the fixture's reads name no platform, so the picker shows")
-        XCTAssertFalse(state.ampliconDownsampleNeedsPrimerScheme)
-        state.ampliconDownsampleSettings.platform = .ont
-
-        XCTAssertTrue(state.ampliconDownsampleNeedsPrimerScheme)
-        XCTAssertEqual(state.ampliconDownsampleValidationMessage, AmpliconDownsampleONTRule.deNovoRefusal)
-        XCTAssertEqual(AmpliconDownsampleONTRule.deNovoRefusal,
-                       "De novo amplicon bins are not validated for Oxford Nanopore reads. In tests they mixed unrelated amplicons. Choose a primer scheme and its reference sequence to downsample these reads.")
-        XCTAssertNil(state.ampliconDownsampleLaunchRequest, "Run stays off")
-        state.offerAmpliconDownsampleScheme()
-        XCTAssertTrue(state.ampliconDownsampleSettings.advancedOptionsExpanded, "the primer scheme controls show")
-
-        let scheme = try XCTUnwrap(state.ampliconDownsampleSchemes.builtIn.first)
-        state.selectAmpliconDownsampleScheme(scheme.manifest.name)
-        XCTAssertEqual(state.ampliconDownsampleValidationMessage, "Select a reference sequence for this primer scheme.")
-        state.ampliconDownsampleSettings.referencePath = "/r/ref.fasta"
-        XCTAssertNil(state.ampliconDownsampleValidationMessage)
-        XCTAssertEqual(state.ampliconDownsampleRequest?.primerBEDPath, scheme.bedURL.path, "BED mode runs")
-
-        state.ampliconDownsampleSettings.platform = .illumina
-        state.selectAmpliconDownsampleScheme(nil)
-        XCTAssertNil(state.ampliconDownsampleValidationMessage, "Illumina reads may be grouped de novo")
+        XCTAssertEqual(state.ampliconDownsampleValidationMessage, "Choose a primer scheme.", "a pick in the picker clears the line")
     }
 
     // MARK: - The primer scheme is required (F9)
@@ -351,9 +319,47 @@ final class AmpliconDownsampleAppRouteTests: XCTestCase {
             state.ampliconDownsampleSettings.referencePath = "/r/ref.fasta"
             XCTAssertNil(state.ampliconDownsampleValidationMessage, platform.rawValue)
             let request = try XCTUnwrap(state.ampliconDownsampleRequest, platform.rawValue)
-            XCTAssertEqual(request.primerBEDPath, scheme.bedURL.path, platform.rawValue)
+            XCTAssertEqual(request.primerScheme, scheme.manifest.name, "\(platform.rawValue): a built-in scheme goes by its name")
+            XCTAssertNil(request.primerBEDPath, platform.rawValue)
             XCTAssertEqual(request.referencePath, "/r/ref.fasta", platform.rawValue)
         }
+    }
+
+    /// Choose BED File takes the place of the picked scheme and needs a reference, and a pick in the picker takes the
+    /// BED file's place again.
+    @MainActor func testChooseBEDFileTakesThePlaceOfTheSchemeAndNeedsAReference() throws {
+        let parent = try makeParentBundle(named: "S1")
+        let state = FASTQOperationDialogState(
+            initialCategory: .searchSubsetting, selectedInputURLs: [parent], availableToolIDs: [.ampliconDownsample]
+        )
+        let scheme = try XCTUnwrap(state.ampliconDownsampleSchemes.builtIn.first)
+        state.selectAmpliconDownsampleScheme(scheme.manifest.name)
+        state.chooseAmpliconDownsampleBEDFile(URL(fileURLWithPath: "/s/lab.bed"))
+        XCTAssertNil(state.ampliconDownsampleSettings.primerSchemeName)
+        XCTAssertEqual(state.ampliconDownsampleValidationMessage, "Select a reference sequence for this primer scheme.")
+        state.ampliconDownsampleSettings.referencePath = "/r/ref.fasta"
+        let arguments = try XCTUnwrap(state.ampliconDownsampleRequest).cliArguments(inputPath: parent.path, outputTarget: "<d>")
+        XCTAssertEqual(Array(arguments.suffix(4)), ["--primer-bed", "/s/lab.bed", "--reference", "/r/ref.fasta"])
+        state.selectAmpliconDownsampleScheme(scheme.manifest.name)
+        XCTAssertNil(state.ampliconDownsampleSettings.bedFilePath, "the picked scheme takes the BED file's place")
+    }
+
+    /// A scheme bundle that holds `reference.fasta` needs no reference chosen, and the command reads the bundle's own
+    /// (coordinator scope for F10, which adds the FASTA to the bundles).
+    @MainActor func testASchemeBundleThatHoldsItsReferenceNeedsNoneChosen() throws {
+        let parent = try makeParentBundle(named: "S1")
+        let state = FASTQOperationDialogState(
+            initialCategory: .searchSubsetting, selectedInputURLs: [parent], availableToolIDs: [.ampliconDownsample]
+        )
+        let folder = root.appendingPathComponent("With Reference.lungfishprimers", isDirectory: true)
+        try FileManager.default.copyItem(at: Self.builtInScheme("ARTIC-SARS-CoV-2-V5.3.2"), to: folder)
+        try Data(">MN908947.3\nACGT\n".utf8).write(to: folder.appendingPathComponent("reference.fasta"))
+        state.chooseAmpliconDownsampleSchemeFolder(folder)
+        XCTAssertNil(state.ampliconDownsampleValidationMessage, "the bundle's own reference is used")
+        let request = try XCTUnwrap(state.ampliconDownsampleRequest)
+        XCTAssertEqual(request.primerScheme, folder.path)
+        XCTAssertNil(request.referencePath)
+        XCTAssertFalse(request.cliArguments(inputPath: parent.path, outputTarget: "<d>").contains("--reference"))
     }
 
     // MARK: - Fixtures

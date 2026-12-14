@@ -64,7 +64,10 @@ public final class FASTQImportConfigSheet: NSViewController {
     private let barcodeDefinitionStatusLabel = NSTextField(wrappingLabelWithString: "")
     private let demultiplexFolderLabel = NSTextField(labelWithString: "Demux Folder:")
     private let demultiplexFolderField = NSTextField(string: "")
-    let ampliconDownsampleControls = FASTQImportAmpliconDownsampleControls()
+    /// The follow-up's rows, which list the built-in primer schemes and the project's.
+    lazy var ampliconDownsampleControls = FASTQImportAmpliconDownsampleControls(
+        project: projectURL.map(PrimerSchemesFolder.listBundles(in:)) ?? []
+    )
     private let importButton = NSButton(title: "Import", target: nil, action: nil)
     private let cancelButton = NSButton(title: "Cancel", target: nil, action: nil)
     private var binningBelowPairingConstraint: NSLayoutConstraint?
@@ -485,7 +488,6 @@ public final class FASTQImportConfigSheet: NSViewController {
         recipePopup.setAccessibilityLabel("Processing Recipe")
         ampliconDownsampleControls.install(in: view, below: demultiplexFolderLabel, leading: margin, above: importButton)
         ampliconDownsampleControls.setAvailable(!recipeOptions.contains(where: \.requiresBarcodeDefinition))
-        updateAmpliconDownsampleForPlatform()
         ampliconDownsampleControls.onValidityChange = { [weak self] _ in self?.updateRecipeControls() }
 
         populateBarcodeDefinitions()
@@ -612,14 +614,6 @@ public final class FASTQImportConfigSheet: NSViewController {
         selectClumpingTool(defaultClumpingTool())
         updateClumpingToolControls()
         updatePairingControlsForSelectedPlatform()
-        updateAmpliconDownsampleForPlatform()
-    }
-
-    /// Oxford Nanopore reads take no "Downsample per amplicon after import" (R-BIO-2 item 2), and the rows say why.
-    private func updateAmpliconDownsampleForPlatform() {
-        ampliconDownsampleControls.setUnavailableReason(
-            selectedPlatform() == .oxfordNanopore ? AmpliconDownsampleONTRule.importRefusal : nil
-        )
     }
 
     @objc private func pairingChanged(_ sender: Any) {
@@ -927,7 +921,8 @@ public final class FASTQImportConfigSheet: NSViewController {
 
         // Only the switches changed from the preset, as the CLI's own options (CLI-EQUIVALENCE).
         onImport?(config.settingRecipeSwitches(chosenRecipeOption == nil ? [:] : recipeSwitches.changedValues)
-            .settingAmpliconDownsample(ampliconDownsampleControls.readsPerAmplicon))
+            .settingAmpliconDownsample(ampliconDownsampleControls.readsPerAmplicon)
+            .settingAmpliconDownsamplePrimer(ampliconDownsampleControls.primerInput))
         dismissSheet()
     }
 

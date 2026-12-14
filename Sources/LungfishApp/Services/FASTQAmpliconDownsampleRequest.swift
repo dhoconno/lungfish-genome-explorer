@@ -44,6 +44,45 @@ public enum AmpliconPlatformChoice: String, CaseIterable, Sendable, Equatable {
     }
 }
 
+/// The primer input of Downsample per Amplicon, which the tool and the import sheet both build: a scheme bundle the
+/// app lists, or a BED file chosen with Choose BED File, and the reference the person chose when the bundle holds none
+/// (``AmpliconPrimerSchemeResolver``). Nothing is fetched.
+public struct AmpliconDownsamplePrimerInput: Sendable, Equatable {
+    /// `--primer-scheme`: a built-in scheme's name, or a bundle folder's path. Nil for a BED file.
+    var scheme: String?
+    /// `--primer-bed`: a BED file chosen with Choose BED File, nil for a scheme.
+    var bedPath: String?
+    /// `--reference`: the reference the person chose, nil when the scheme's bundle holds `reference.fasta`.
+    var referencePath: String?
+    /// Whether the scheme's bundle holds its own reference, so none need be chosen.
+    var schemeHoldsReference = false
+
+    /// The input of a scheme bundle. A built-in bundle is named by its name and any other by its folder, so the
+    /// recorded command replays on another Mac.
+    static func scheme(_ bundle: PrimerSchemeBundle, builtIn: [PrimerSchemeBundle], referencePath: String?) -> Self {
+        let isBuiltIn = builtIn.contains { $0.url.standardizedFileURL == bundle.url.standardizedFileURL }
+        return Self(scheme: isBuiltIn ? bundle.manifest.name : bundle.url.path, bedPath: nil, referencePath: referencePath,
+                    schemeHoldsReference: AmpliconPrimerSchemeResolver.bundledReference(of: bundle) != nil)
+    }
+
+    /// Whether a reference must still be chosen: a BED file always needs one, and a scheme whose bundle holds none.
+    var needsReference: Bool { bedPath != nil || (scheme != nil && !schemeHoldsReference) }
+
+    /// The readiness line, nil when the input is complete.
+    var problem: String? {
+        if scheme == nil, bedPath == nil { return "Choose a primer scheme." }
+        if needsReference, referencePath == nil { return "Select a reference sequence for this primer scheme." }
+        return nil
+    }
+
+    /// Puts the input on a request.
+    func apply(to request: inout FASTQAmpliconDownsampleRequest) {
+        request.primerScheme = scheme
+        request.primerBEDPath = bedPath
+        request.referencePath = referencePath
+    }
+}
+
 /// One run of Downsample per Amplicon. A nil optional writes no flag, so the command uses its own default.
 public struct FASTQAmpliconDownsampleRequest: Sendable, Equatable {
     var cap: Int = AmpliconDownsamplingDefaults.cap
@@ -55,12 +94,10 @@ public struct FASTQAmpliconDownsampleRequest: Sendable, Equatable {
     /// Off is `--floor none`: an amplicon over the cap samples all its reads, low quality or not.
     var dropLowQualityFirst = true
     var minimumMeanQuality: Double?
-    var identity: Double?
-    var clusterCoverage: Double?
-    var readsToCluster: Int?
-    var rescueRounds: Int?
     var unassigned: AmpliconUnassignedChoice = .cap
-    /// The primer scheme's `primers.bed` and the Reference Sequence, set together or not at all.
+    /// `--primer-scheme`, a built-in scheme's name or a bundle folder, with `referencePath` when the bundle holds none.
+    var primerScheme: String?
+    /// `--primer-bed`, a BED file in place of a scheme, with `referencePath`.
     var primerBEDPath: String?
     var referencePath: String?
 
@@ -88,12 +125,11 @@ public struct FASTQAmpliconDownsampleRequest: Sendable, Equatable {
         if dropLowQualityFirst, let minimumMeanQuality {
             arguments += ["--min-mean-quality", Self.number(minimumMeanQuality)]
         }
-        if let identity { arguments += ["--identity", Self.number(identity)] }
-        if let clusterCoverage { arguments += ["--query-coverage", Self.number(clusterCoverage)] }
-        if let readsToCluster { arguments += ["--discovery-sample", "\(readsToCluster)"] }
-        if let rescueRounds { arguments += ["--rescue-rounds", "\(rescueRounds)"] }
         if unassigned != .cap { arguments += ["--unassigned", unassigned.rawValue] }
-        if let primerBEDPath, let referencePath {
+        if let primerScheme {
+            arguments += ["--primer-scheme", primerScheme]
+            if let referencePath { arguments += ["--reference", referencePath] }
+        } else if let primerBEDPath, let referencePath {
             arguments += ["--primer-bed", primerBEDPath, "--reference", referencePath]
         }
         return arguments
@@ -107,6 +143,7 @@ public struct FASTQAmpliconDownsampleRequest: Sendable, Equatable {
         ]
         if let platform { parameters["platform"] = platform.rawValue }
         if platform != nil, let platformOrigin { parameters["platformOrigin"] = platformOrigin.rawValue }
+        if let primerScheme { parameters["primerScheme"] = primerScheme }
         if let primerBEDPath { parameters["primerBED"] = primerBEDPath }
         if let referencePath { parameters["reference"] = referencePath }
         return parameters

@@ -9,35 +9,42 @@ import LungfishIO
 import LungfishWorkflow
 
 extension AmpliconUnassignedPolicy: ExpressibleByArgument {}
-extension AmpliconUnmergedPairMode: ExpressibleByArgument {}
 
-/// Keeps up to a set number of reads per amplicon in a new child bundle (SCR plan.md, The command). The service writes
-/// the child, its members and the one provenance record, and this leaf writes none.
+/// Keeps up to a set number of reads per amplicon of a primer scheme in a new child bundle (SCR plan.md, The command).
+/// The service writes the child, its members and the one provenance record, and this leaf writes none.
 struct FastqAmpliconDownsampleSubcommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "amplicon-downsample",
         abstract: "Keep up to a set number of reads in each amplicon",
         discussion: """
-            Groups amplicon reads by amplicon and keeps up to --cap units in each group, with a read pair
-            counted as one unit. Groups under the cap keep every read. In a group over the cap, reads under the
-            quality floor go first, then a seeded uniform sample picks the rest, so the same input and seed give
-            the same child. Groups come from vsearch clustering, or from a primer BED and its reference with
-            --primer-bed and --reference. The child bundle holds the kept reads in the parent's layout,
-            amplicons.tsv and kept-ids.txt.
+            Places each read on an amplicon of a primer scheme and keeps up to --cap units in each amplicon,
+            with a read pair counted as one unit. Amplicons under the cap keep every read. In an amplicon over
+            the cap, reads under the quality floor go first, then a seeded uniform sample picks the rest, so the
+            same input and seed give the same child. minimap2 places the reads on the reference, and each read's
+            two ends must meet the primers of one amplicon. Reads that fit no amplicon form one unassigned group.
+            The child bundle holds the kept reads in the parent's layout, amplicons.tsv and kept-ids.txt.
 
-            Exit codes: 0 done (no group formed is a warning), 64 a usage error, 65 input refused before any
-            tool runs, 1 a tool or write failed (the child holds the failure record and no manifest), 125
+            Give the primer scheme with --primer-scheme (a built-in scheme's name or a .lungfishprimers folder),
+            or with --primer-bed and --reference. A scheme bundle that holds reference.fasta needs no
+            --reference.
+
+            Exit codes: 0 done (no amplicon with reads is a warning), 64 a usage error, 65 input refused before
+            any tool runs, 1 a tool or write failed (the child holds the failure record and no manifest), 125
             cancelled.
 
             Examples:
-              lungfish-cli fastq amplicon-downsample sample.lungfishfastq --output sample-cap.lungfishfastq
-              lungfish-cli fastq amplicon-downsample R1.fastq.gz --r2 R2.fastq.gz --cap 500 --output child.lungfishfastq
-              lungfish-cli fastq amplicon-downsample reads.fastq --primer-bed primers.bed --reference ref.fasta \\
-                --compare-de-novo --output child.lungfishfastq --format json
+              lungfish-cli fastq amplicon-downsample sample.lungfishfastq --primer-scheme ARTIC-SARS-CoV-2-V5.3.2 \\
+                --reference MN908947.3.fasta --output sample-cap.lungfishfastq
+              lungfish-cli fastq amplicon-downsample R1.fastq.gz --r2 R2.fastq.gz --primer-bed primers.bed \\
+                --reference ref.fasta --cap 500 --output child.lungfishfastq --format json
             """
     )
 
     static let cancelledMessage = "Downsampling cancelled. The child and its scratch files were removed."
+
+    /// The usage error of a run that names no primer scheme.
+    static let primerSchemeNeeded = "Downsampling needs a primer scheme. Give --primer-scheme, or --primer-bed with "
+        + "the scheme's BED file and --reference with its reference FASTA."
 
     @Argument(help: "A .lungfishfastq bundle, or a FASTQ file (ONT, single-end, interleaved or R1), plain or gzip")
     var input: String
@@ -51,62 +58,38 @@ struct FastqAmpliconDownsampleSubcommand: AsyncParsableCommand {
     @Option(name: .long, help: "Units each amplicon keeps. A read pair counts as one")
     var cap: Int = AmpliconDownsamplingDefaults.cap
 
+    @Option(name: .customLong("primer-scheme"), help: "A built-in primer scheme's name or a .lungfishprimers folder. Needs --reference unless the bundle holds reference.fasta")
+    var primerScheme: String?
+
+    @Option(name: .customLong("primer-bed"), help: "A primer BED (6 or 7 columns), in place of --primer-scheme. Needs --reference")
+    var primerBED: String?
+
+    @Option(name: .long, help: "The reference FASTA the primers sit on")
+    var reference: String?
+
     @Option(name: .long, help: "auto, illumina or ont. auto reads the first 20,000 reads (ONT header fields, pairs, CASAVA names, scores over Q42, reads over 650 bases) and exits 65 when they fit neither. A given platform that the reads contradict exits 65")
     var platform: String = "auto"
 
     @Option(name: .customLong("platform-origin"), help: "Where the --platform value came from, for the record. cli, sra-metadata, bundle-metadata, import-sheet, tool-picker or app-detection")
     var platformOrigin: String = AmpliconPlatformOrigin.cli.rawValue
 
-    @Option(name: .long, help: "Seed of the uniform sample in groups over the cap")
+    @Option(name: .long, help: "Seed of the uniform sample in amplicons over the cap")
     var seed: UInt64 = AmpliconDownsamplingDefaults.seed
 
     @Option(name: .long, help: "quality drops reads under the platform's mean quality floor first, none skips it")
     var floor: String = "quality"
 
-    @Option(name: .customLong("primer-bed"), help: "A primer BED (6 or 7 columns). Needs --reference")
-    var primerBED: String?
-
-    @Option(name: .long, help: "The reference FASTA the primer BED names")
-    var reference: String?
-
-    @Flag(name: .customLong("compare-de-novo"), help: "With --primer-bed, also bin de novo and write bed-vs-denovo.tsv")
-    var compareDeNovo = false
-
-    @Option(name: .long, help: "Advanced. Cluster identity, 0.90 for Illumina and 0.80 for ONT by default")
-    var identity: Double?
-
-    @Option(name: .customLong("query-coverage"), help: "Advanced. Share of a read that must align for it to join an amplicon")
-    var queryCoverage: Double = AmpliconDownsamplingDefaults.queryCoverage
-
-    @Option(name: .customLong("discovery-sample"), help: "Advanced. Units clustered to find the amplicons")
-    var discoverySample: Int = AmpliconDownsamplingDefaults.discoverySampleUnits
-
-    @Option(name: .customLong("min-centroid-size"), help: "Advanced. Fewest units an amplicon centroid needs")
-    var minCentroidSize: Int = AmpliconDownsamplingDefaults.minCentroidSize
-
-    @Option(name: .customLong("rescue-rounds"), help: "Advanced. Rescue rounds on units the first pass leaves")
-    var rescueRounds: Int = AmpliconDownsamplingDefaults.rescueRounds
-
-    @Option(name: .customLong("fold-identity"), help: "Advanced. Identity at which a rescue group folds into an earlier one, 0 is off")
-    var foldIdentity: Double = AmpliconDownsamplingDefaults.rescueFoldIdentity
-
-    @Option(name: .customLong("centroid-merge-identity"), help: "Advanced. Identity at which discovery centroids merge, 0 is off")
-    var centroidMergeIdentity: Double?
-
     @Option(name: .customLong("min-mean-quality"), help: "Advanced. The quality floor, 20 for Illumina (mean Phred) and 10 for ONT (mean error as Phred, as Dorado) by default")
     var minMeanQuality: Double?
 
-    @Option(name: .customLong("min-length-fraction"), help: "Advanced. Drop units shorter than this share of the group mean")
+    @Option(name: .customLong("min-length-fraction"), help: "Advanced. Drop units shorter than this share of the amplicon's mean")
     var minLengthFraction: Double?
 
-    @Option(name: .customLong("max-length-fraction"), help: "Advanced. Drop units longer than this share of the group mean")
+    @Option(name: .customLong("max-length-fraction"), help: "Advanced. Drop units longer than this share of the amplicon's mean")
     var maxLengthFraction: Double?
 
     @Option(name: .long, help: "Advanced. Unassigned units: cap (one capped group), keep or drop")
     var unassigned: AmpliconUnassignedPolicy = AmpliconDownsamplingDefaults.unassignedPolicy
-
-    @Option(name: .long, help: "Advanced. A pair that does not merge clusters as join (R1, 10 N, R2 reversed) or r1")
-    var unmerged: AmpliconUnmergedPairMode = AmpliconDownsamplingDefaults.unmergedPairMode
 
     @Option(name: .customLong("assignments-out"), help: "Advanced. Write a unit and group table here, outside the child")
     var assignmentsOut: String?
@@ -183,27 +166,38 @@ struct FastqAmpliconDownsampleSubcommand: AsyncParsableCommand {
         }
         // `--threads` is GlobalOptions' own. A second one here stops every command of a debug CLI.
         options.threads = globalOptions.threads ?? AmpliconDownsamplingDefaults.threads
-        options.identity = identity
-        options.queryCoverage = queryCoverage
-        options.discoverySampleUnits = discoverySample
-        options.minCentroidSize = minCentroidSize
-        options.rescueRounds = rescueRounds
-        options.foldIdentity = foldIdentity
-        options.centroidMergeIdentity = centroidMergeIdentity.flatMap { $0 == 0 ? nil : $0 }
         options.minMeanQuality = minMeanQuality
         options.minLengthFraction = minLengthFraction
         options.maxLengthFraction = maxLengthFraction
         options.unassigned = unassigned
-        options.unmerged = unmerged
         options.assignmentsOut = assignmentsOut.map { URL(fileURLWithPath: $0) }
-        if (primerBED == nil) != (reference == nil) {
-            throw AmpliconDownsampleError.usage("--primer-bed and --reference go together. Give both or neither.")
+        // The primer BED route is the only route (F9), so a run names its scheme one way or the other.
+        if primerScheme != nil, primerBED != nil {
+            throw AmpliconDownsampleError.usage("Give --primer-scheme or --primer-bed, not both.")
         }
-        if compareDeNovo, primerBED == nil {
-            throw AmpliconDownsampleError.usage("--compare-de-novo needs --primer-bed and --reference.")
+        if primerScheme == nil, primerBED == nil || reference == nil {
+            throw AmpliconDownsampleError.usage(Self.primerSchemeNeeded)
         }
         if let problem = options.usageProblem() { throw AmpliconDownsampleError.usage(problem) }
         return options
+    }
+
+    /// The primer BED and reference of the run: a `--primer-scheme` bundle's, or `--primer-bed` and `--reference`. A
+    /// scheme with no name or reference to use is a usage error (exit 64).
+    func primerInputs(
+        builtIn: () -> [PrimerSchemeBundle] = { AmpliconPrimerSchemeResolver.builtInSchemes() }
+    ) throws -> AmpliconPrimerInputs {
+        let referenceURL = reference.map { URL(fileURLWithPath: $0) }
+        if let primerScheme {
+            do {
+                let bundle = try AmpliconPrimerSchemeResolver.scheme(named: primerScheme, builtIn: builtIn())
+                return try AmpliconPrimerSchemeResolver.inputs(scheme: bundle, reference: referenceURL)
+            } catch let problem as AmpliconPrimerSchemeResolver.Problem {
+                throw AmpliconDownsampleError.usage(problem.localizedDescription)
+            }
+        }
+        guard let primerBED, let referenceURL else { throw AmpliconDownsampleError.usage(Self.primerSchemeNeeded) }
+        return AmpliconPrimerInputs(bed: URL(fileURLWithPath: primerBED), reference: referenceURL, schemeName: nil)
     }
 
     private func downsample(events: CLIEventEmitter, eventsOn: Bool) async throws -> AmpliconDownsampleResult {
@@ -211,23 +205,13 @@ struct FastqAmpliconDownsampleSubcommand: AsyncParsableCommand {
         let outputURL = URL(fileURLWithPath: output).standardizedFileURL
         let quiet = globalOptions.quiet
         // The BED and reference are read and checked before any tool runs, so a bad scheme exits 65.
-        var binning = AmpliconBinningRoute.deNovo
-        var extraInputs: [URL] = []
-        var extraSettings: [String: String] = [:]
+        let primer = try primerInputs()
+        let scheme = try AmpliconPrimerScheme.load(bed: primer.bed, reference: primer.reference)
         let report = AmpliconPrimerBEDReport()
-        if let primerBED, let reference {
-            let bedURL = URL(fileURLWithPath: primerBED)
-            let referenceURL = URL(fileURLWithPath: reference)
-            let scheme = try AmpliconPrimerScheme.load(bed: bedURL, reference: referenceURL)
-            let stage = AmpliconPrimerBEDStage(
-                scheme: scheme, reference: referenceURL, options: options,
-                comparisonOutput: compareDeNovo ? outputURL.appendingPathComponent("bed-vs-denovo.tsv") : nil,
-                report: report
-            )
-            binning = .stages(name: "primer-bed", [stage])
-            extraInputs = [bedURL, referenceURL]
-            extraSettings = ["primerBED.compareDeNovo": String(compareDeNovo)]
-        }
+        let binning = AmpliconBinningRoute.primerBED(
+            AmpliconPrimerBEDStage(scheme: scheme, reference: primer.reference, report: report)
+        )
+        let extraSettings = primer.schemeName.map { ["primerScheme": $0] } ?? [:]
         events.emitStart("Downsampling per amplicon")
         let resolved = try await FASTQSubcommandInput.resolve(input, operationName: "amplicon-downsample", contextURL: outputURL)
         defer { resolved.cleanup() }
@@ -236,7 +220,7 @@ struct FastqAmpliconDownsampleSubcommand: AsyncParsableCommand {
         let request = AmpliconDownsampleRequest(
             input: AmpliconDownsampleInput(reads: reads, parentBundle: resolved.bundleURL),
             output: outputURL, options: options, argv: Self.observedArguments(),
-            extraInputs: extraInputs, extraSettings: extraSettings
+            extraInputs: [primer.bed, primer.reference], extraSettings: extraSettings
         )
         let result = try await AmpliconDownsamplingService().run(request, binning: binning) { event in
             switch event {
@@ -256,14 +240,6 @@ struct FastqAmpliconDownsampleSubcommand: AsyncParsableCommand {
             let line = "\(found.emptyAmplicons.count) primer scheme amplicons have no reads: "
                 + found.emptyAmplicons.joined(separator: ", ") + "."
             events.emitLog(.info, line)
-            if !quiet { printHumanLine(line, eventsOn: eventsOn) }
-        }
-        if let comparison = found.comparison {
-            let line = String(format: "De novo bins against the primer BED: purity %.4f, completeness %.4f, ", comparison.purity,
-                              comparison.completeness)
-                + "\(comparison.sharedMainGroups) shared main groups, \(comparison.ampliconsAtZero.count) amplicons at 0."
-            events.emitLog(.info, line)
-            events.emitOutput(path: outputURL.appendingPathComponent("bed-vs-denovo.tsv").path, role: "member")
             if !quiet { printHumanLine(line, eventsOn: eventsOn) }
         }
         return result

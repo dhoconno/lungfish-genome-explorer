@@ -42,15 +42,15 @@ final class AmpliconPlatformRuleServiceTests: XCTestCase {
     /// Runs the service and returns the error it threw, failing when it threw none.
     private func refusal(
         _ reads: AmpliconDownsampleInput.Reads, platform: AmpliconPlatform? = nil,
-        binning: AmpliconBinningRoute = .deNovo, file: StaticString = #filePath, line: UInt = #line
+        file: StaticString = #filePath, line: UInt = #line
     ) async throws -> (error: AmpliconDownsampleError?, toolCalls: Int, child: URL) {
         let counter = AmpliconToolCallCounter()
+        let binning = AmpliconBinningRoute.stages(name: AmpliconBinningRoute.routeName, [AmpliconCountingStage(counter: counter)])
         let child = folder.appendingPathComponent("child-\(UUID().uuidString).lungfishfastq", isDirectory: true)
         let request = AmpliconDownsampleRequest(input: AmpliconDownsampleInput(reads: reads), output: child,
                                                 options: options(platform: platform))
         do {
-            _ = try await AmpliconDownsamplingService(toolRunner: AmpliconCountingRunner(counter: counter))
-                .run(request, binning: binning)
+            _ = try await AmpliconDownsamplingService().run(request, binning: binning)
             XCTFail("the run must be refused", file: file, line: line)
             return (nil, counter.calls, child)
         } catch let error as AmpliconDownsampleError {
@@ -63,7 +63,7 @@ final class AmpliconPlatformRuleServiceTests: XCTestCase {
         let child = folder.appendingPathComponent("child-\(UUID().uuidString).lungfishfastq", isDirectory: true)
         let request = AmpliconDownsampleRequest(input: AmpliconDownsampleInput(reads: reads), output: child,
                                                 options: options(platform: platform))
-        let result = try await AmpliconDownsamplingService(toolRunner: AmpliconNoToolRunner())
+        let result = try await AmpliconDownsamplingService()
             .run(request, binning: .stages(name: "test", [AmpliconPlaceNothingStage()]))
         let data = try Data(contentsOf: try XCTUnwrap(result.recordURL))
         return try JSONSerialization.jsonObject(with: data)
@@ -106,27 +106,15 @@ final class AmpliconPlatformRuleServiceTests: XCTestCase {
 
     // MARK: - Refusals before any tool runs
 
-    func testTheThreeSRAOntRunsAreReadAsOntAndRefusedDeNovo() async throws {
-        for run in Self.sraOntRuns {
-            let outcome = try await refusal(.single(AmpliconFixtures.url("platform/\(run).fastq")))
-            XCTAssertEqual(outcome.error?.exitCode, 65, run)
-            XCTAssertEqual(outcome.error?.localizedDescription, AmpliconDownsampleMessages.ontDeNovoNotValidated, run)
-            XCTAssertEqual(outcome.toolCalls, 0, "\(run): no tool runs")
-            XCTAssertFalse(FileManager.default.fileExists(atPath: outcome.child.path), "\(run): no child folder")
-        }
-    }
-
-    func testReadsNoStepCanPlaceAreRefusedOnEveryRouteAndAskForAPlatform() async throws {
+    func testReadsNoStepCanPlaceAreRefusedAndAskForAPlatform() async throws {
         let merged = try mergedPairReads()
         let words = "Lungfish cannot tell Illumina from Oxford Nanopore in the first 40 reads (longest read 486 bases, "
             + "13 distinct quality scores, highest Q41). Run again with --platform illumina or --platform ont."
-        for binning in [AmpliconBinningRoute.deNovo, .stages(name: "primer-bed", [AmpliconPlaceNothingStage()])] {
-            let outcome = try await refusal(.single(merged), binning: binning)
-            XCTAssertEqual(outcome.error?.exitCode, 65, binning.name)
-            XCTAssertEqual(outcome.error?.localizedDescription, words, binning.name)
-            XCTAssertEqual(outcome.toolCalls, 0, "\(binning.name): no tool runs")
-            XCTAssertFalse(FileManager.default.fileExists(atPath: outcome.child.path), binning.name)
-        }
+        let outcome = try await refusal(.single(merged))
+        XCTAssertEqual(outcome.error?.exitCode, 65)
+        XCTAssertEqual(outcome.error?.localizedDescription, words)
+        XCTAssertEqual(outcome.toolCalls, 0, "no stage runs")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: outcome.child.path))
     }
 
     func testIlluminaGivenForReadsWithOntScoresIsRefusedNamingBoth() async throws {
@@ -143,7 +131,7 @@ final class AmpliconPlatformRuleServiceTests: XCTestCase {
         let set = "set1a_ill2x150"
         let outcome = try await refusal(
             .paired(r1: AmpliconFixtures.url("\(set)/R1.fastq"), r2: AmpliconFixtures.url("\(set)/R2.fastq")),
-            platform: .ont, binning: .stages(name: "primer-bed", [AmpliconPlaceNothingStage()])
+            platform: .ont
         )
         XCTAssertEqual(outcome.error?.exitCode, 65)
         XCTAssertEqual(outcome.error?.localizedDescription,

@@ -6,34 +6,35 @@ import Foundation
 import LungfishCore
 import LungfishIO
 
-/// Which binning a run uses.
-public enum AmpliconBinningRoute: Sendable {
-    /// The de novo stages of ``AmpliconDeNovoStages``.
-    case deNovo
-    /// Stages a caller gives, such as L2's primer BED stage. A route named `primer-bed` asks for twice the scratch.
-    case stages(name: String, [any AmpliconBinningStage])
+/// The binning of a run: a name the record keeps as `route` and the stages that place the units. The product has one
+/// route, ``primerBED(_:)``. A test passes its own stages.
+public struct AmpliconBinningRoute: Sendable {
+    public let name: String
+    public let stages: [any AmpliconBinningStage]
 
-    var name: String {
-        switch self {
-        case .deNovo: return "de-novo"
-        case .stages(let name, _): return name
-        }
+    /// Stages a caller gives, under a route name.
+    public static func stages(name: String, _ stages: [any AmpliconBinningStage]) -> AmpliconBinningRoute {
+        AmpliconBinningRoute(name: name, stages: stages)
     }
+
+    /// The primer BED route, the one the product runs.
+    public static func primerBED(_ stage: AmpliconPrimerBEDStage) -> AmpliconBinningRoute {
+        AmpliconBinningRoute(name: routeName, stages: [stage])
+    }
+
+    /// The name the record and the child's manifest give the primer BED route.
+    public static let routeName = "primer-bed"
 }
 
-/// Runs `fastq amplicon-downsample` (plan, The command). It refuses bad input before any tool runs, bins the units,
-/// keeps up to the cap in each group, writes the child with its members, and writes the one record through
-/// ``ProvenanceWriter``. The leaf writes no record of its own (R2-ARCH C5).
+/// Runs `fastq amplicon-downsample` (plan, The command). It refuses bad input before any tool runs, places the units
+/// on the primer scheme's amplicons, keeps up to the cap in each group, writes the child with its members, and writes
+/// the one record through ``ProvenanceWriter``. The leaf writes no record of its own (R2-ARCH C5).
 public struct AmpliconDownsamplingService: Sendable {
-    private let toolRunner: any AmpliconToolRunning
-
-    public init(toolRunner: any AmpliconToolRunning = NativeAmpliconToolRunner()) {
-        self.toolRunner = toolRunner
-    }
+    public init() {}
 
     public func run(
         _ request: AmpliconDownsampleRequest,
-        binning: AmpliconBinningRoute = .deNovo,
+        binning: AmpliconBinningRoute,
         events: @escaping @Sendable (AmpliconDownsampleEvent) -> Void = { _ in }
     ) async throws -> AmpliconDownsampleResult {
         let options = request.options
@@ -50,7 +51,6 @@ public struct AmpliconDownsamplingService: Sendable {
         if let problem = Self.assignmentsOutProblem(options.assignmentsOut, child: output) {
             throw AmpliconDownsampleError.usage(problem)
         }
-        if let platform = options.platform { try Self.refuseUnvalidatedDeNovo(binning, platform: platform) }
         // The platform rule reads only the first records (R-PLAT-1).
         let detection: AmpliconPlatformDetection
         do {
@@ -60,8 +60,7 @@ public struct AmpliconDownsamplingService: Sendable {
         }
         let folder = output.deletingLastPathComponent()
         do {
-            try StagingScratchNeed.require(route: .ampliconDownsample(primerBED: binning.name == "primer-bed"),
-                                           inputFiles: files, folder: folder)
+            try StagingScratchNeed.require(route: .ampliconDownsample, inputFiles: files, folder: folder)
         } catch let refusal as StagingScratchNeed.Refusal {
             throw AmpliconDownsampleError.failed(refusal.localizedDescription)
         }
@@ -88,11 +87,9 @@ public struct AmpliconDownsamplingService: Sendable {
             throw AmpliconDownsampleError.refused(refusal)
         }
         let table = scan.table
-        // The platform is settled after the unit pass, so a bad record is named first. An unknown platform, a given one
-        // that hard evidence contradicts and ONT de novo are still refused before any tool runs and before the child
-        // folder exists.
+        // The platform is settled after the unit pass, so a bad record is named first. An unknown platform and a given
+        // one that hard evidence contradicts are still refused before any tool runs and before the child folder exists.
         let platform = try Self.resolvePlatform(options.platform, detection: detection)
-        try Self.refuseUnvalidatedDeNovo(binning, platform: platform)
         let unit: FASTQAmpliconDownsampleParameters.Unit = table.layout.isPaired ? .pair : .read
         var context = AmpliconRunContext(request: request, route: binning.name, platform: platform, unit: unit,
                                          startedAt: clock.startedAt)
@@ -111,18 +108,13 @@ public struct AmpliconDownsamplingService: Sendable {
         try fm.createDirectory(at: output, withIntermediateDirectories: true)
         do {
             var state = AmpliconBinningState(
-                table: table, seed: options.seed, platform: platform, relabelledReads: scan.relabelledReads,
-                clusteringCopy: table.layout.isPaired ? nil : scan.relabelledReads.first
+                table: table, seed: options.seed, platform: platform, relabelledReads: scan.relabelledReads
             )
             if table.count == 0 {
                 events(.info("The input holds no reads, so the child is empty."))
             } else {
-                let stages: [any AmpliconBinningStage]
-                switch binning {
-                case .deNovo: stages = AmpliconDeNovoStages.make(options: options, platform: platform)
-                case .stages(_, let given): stages = given
-                }
-                let stageContext = AmpliconStageContext(scratch: scratch, threads: options.threads, toolRunner: toolRunner)
+                let stages = binning.stages
+                let stageContext = AmpliconStageContext(scratch: scratch, threads: options.threads)
                 for (offset, stage) in stages.enumerated() where stage.isEnabled {
                     try Task.checkCancellation()
                     events(.progress(fraction: 0.05 + 0.75 * Double(offset) / Double(max(1, stages.count)),
@@ -175,16 +167,13 @@ public struct AmpliconDownsamplingService: Sendable {
                 amplicons: amplicons, ampliconsUnderCap: underCap
             )
             context.stageSeconds = timings.seconds
-            let vsearchVersion = await toolRunner.version(of: .vsearch)
-            context.vsearchVersion = vsearchVersion
             let record = try AmpliconDownsampleRecord.write(context: context, members: members, child: output,
                                                             exitStatus: 0, failure: nil)
             if let parent = request.input.parentBundle {
-                // The tool that placed the units (review L2, B1): on the primer BED route the aligner's step, which the
-                // BED stage appends last (after any comparison steps), else vsearch.
-                let aligner = binning.name == "primer-bed" ? context.toolSteps.last : nil
-                let binner: (name: String, version: String?) = aligner.map { ($0.toolName, $0.toolVersion) }
-                    ?? (NativeTool.vsearch.executableName, vsearchVersion)
+                // The tool that placed the units (review L2, B1): the aligner's step, which the BED stage appends last,
+                // and minimap2 with no version when no stage ran a tool (an empty input).
+                let binner: (name: String, version: String?) = context.toolSteps.last.map { ($0.toolName, $0.toolVersion) }
+                    ?? (AmpliconDownsampleRecord.binnerName, nil)
                 let operation = FASTQDerivativeOperation.ampliconDownsample(
                     parameters, seed: options.seed, toolUsed: binner.name, toolVersion: binner.version,
                     toolCommand: request.argv.isEmpty ? nil : request.argv.joined(separator: " ")
@@ -238,16 +227,6 @@ public struct AmpliconDownsamplingService: Sendable {
             throw AmpliconDownsampleError.refused(AmpliconInputRefusal(detection.unknownRefusal, recordNumber: 0))
         }
         return detected
-    }
-
-    /// Refuses the de novo route (exit 65) for an accuracy mode whose de novo bins are not validated, which is ONT
-    /// today (R-BIO-2 item 1). A primer BED route, the comparison of `--compare-de-novo` included, goes on.
-    static func refuseUnvalidatedDeNovo(_ binning: AmpliconBinningRoute, platform: AmpliconPlatform) throws {
-        guard case .deNovo = binning,
-              AmpliconDownsamplingDefaults.deNovoValidation(for: .of(platform)) == .notValidated else { return }
-        throw AmpliconDownsampleError.refused(
-            AmpliconInputRefusal(AmpliconDownsampleMessages.ontDeNovoNotValidated, recordNumber: 0)
-        )
     }
 
     /// The usage error of an `--assignments-out` path, nil when it is a new file in a folder that exists outside the
@@ -309,13 +288,13 @@ struct AmpliconStageTimings {
     }
 }
 
-/// The final groups: folds followed, empty groups gone, and the rest numbered by size (largest first, then name).
+/// The final groups: empty groups gone, and the rest numbered by size (largest first, then name).
 struct AmpliconGroupCompaction: Sendable {
     let groupOfUnit: [Int32]
     let names: [String]
 
     init(state: AmpliconBinningState) {
-        let resolved = state.groupOfUnit.map { $0 < 0 ? $0 : AmpliconFoldStage.resolve($0, in: state.foldedInto) }
+        let resolved = state.groupOfUnit
         var sizes = [Int](repeating: 0, count: state.groupNames.count)
         for group in resolved where group >= 0 { sizes[Int(group)] += 1 }
         let order = sizes.indices.filter { sizes[$0] > 0 }

@@ -122,11 +122,11 @@ final class FastqAmpliconDownsamplePrimerBEDONTTests: XCTestCase {
         let reference = URL(fileURLWithPath: AmpliconONTBEDFixture.reference)
         let scheme = try AmpliconPrimerScheme.load(bed: URL(fileURLWithPath: AmpliconONTBEDFixture.bed), reference: reference)
         let report = AmpliconPrimerBEDReport()
-        let stage = AmpliconPrimerBEDStage(scheme: scheme, reference: reference, options: options,
+        let stage = AmpliconPrimerBEDStage(scheme: scheme, reference: reference,
                                            aligner: AmpliconRecordedSAMAligner(text: samText), report: report)
         let request = AmpliconDownsampleRequest(input: AmpliconDownsampleInput(reads: .single(reads), parentBundle: parent),
                                                 output: output, options: options)
-        _ = try await AmpliconDownsamplingService().run(request, binning: .stages(name: "primer-bed", [stage]))
+        _ = try await AmpliconDownsamplingService().run(request, binning: .primerBED(stage))
         return (try AmpliconONTBEDFixture.groups(assignments), report.contents)
     }
 
