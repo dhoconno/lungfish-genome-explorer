@@ -182,15 +182,7 @@ final class FastqAmpliconDownsampleProcessTests: XCTestCase {
     func testAPrimerSchemeBundleRunsWithTheReferenceItHolds() async throws {
         let sam = try writeSAM([(0, 1, "424M"), (0, 1, "424M"), (16, 1, "424M"), (0, 351, "424M")])
         try standIn("cat '\(sam.path)'")
-        let bundle = work("Lab-V1.lungfishprimers")
-        try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
-        try FileManager.default.copyItem(at: work("primers.bed"), to: bundle.appendingPathComponent("primers.bed"))
-        try FileManager.default.copyItem(at: work("reference.fasta"), to: bundle.appendingPathComponent("reference.fasta"))
-        try "# Lab scheme\n".write(to: bundle.appendingPathComponent("PROVENANCE.md"), atomically: true, encoding: .utf8)
-        try """
-        {"schema_version": 1, "name": "Lab-V1", "display_name": "Lab V1",
-         "reference_accessions": [{"accession": "MN908947.3", "canonical": true}], "primer_count": 4, "amplicon_count": 2}
-        """.write(to: bundle.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
+        let bundle = try writeLabBundle()
 
         let outcome = try await runToEnd(arguments(primerBED: false) + ["--primer-scheme", bundle.path])
         XCTAssertEqual(outcome.status, 0, outcome.stderr)
@@ -200,6 +192,38 @@ final class FastqAmpliconDownsampleProcessTests: XCTestCase {
         XCTAssertTrue(record.contains("primerScheme") && record.contains("Lab-V1"), "the record names the scheme")
         let digest = SHA256.hash(data: try Data(contentsOf: work("reference.fasta"))).map { String(format: "%02x", $0) }.joined()
         XCTAssertTrue(record.contains(digest), "the record holds the bundled reference's SHA-256")
+    }
+
+    /// A custom scheme is first-class, so a malformed BED in it is refused (exit 65) before minimap2 runs, with words
+    /// that name the bundle's file and the line. Every bundle's BED is `primers.bed`, so the bundle is named too.
+    func testExit65AMalformedBEDInACustomSchemeNamesTheBundlesFileAndTheLine() async throws {
+        try standIn("exit 0")
+        let bundle = try writeLabBundle()
+        let bed = try String(contentsOf: bundle.appendingPathComponent("primers.bed"), encoding: .utf8)
+        var lines = bed.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        lines[1] = lines[1].split(separator: "\t").prefix(5).joined(separator: "\t")
+        try lines.joined(separator: "\n").write(to: bundle.appendingPathComponent("primers.bed"), atomically: true, encoding: .utf8)
+
+        let outcome = try await runToEnd(arguments(primerBED: false) + ["--primer-scheme", bundle.path])
+        XCTAssertEqual(outcome.status, 65, outcome.stderr)
+        XCTAssertEqual(outcome.last["error"] as? String,
+                       "Line 2 of Lab-V1.lungfishprimers/primers.bed has 5 columns. A primer BED line has 6 or 7.")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("minimap2-ran").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: child.path), "a refused run writes no child")
+    }
+
+    /// A custom scheme bundle, Lab-V1, holding this test's BED and reference.
+    private func writeLabBundle() throws -> URL {
+        let bundle = work("Lab-V1.lungfishprimers")
+        try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: work("primers.bed"), to: bundle.appendingPathComponent("primers.bed"))
+        try FileManager.default.copyItem(at: work("reference.fasta"), to: bundle.appendingPathComponent("reference.fasta"))
+        try "# Lab scheme\n".write(to: bundle.appendingPathComponent("PROVENANCE.md"), atomically: true, encoding: .utf8)
+        try """
+        {"schema_version": 1, "name": "Lab-V1", "display_name": "Lab V1",
+         "reference_accessions": [{"accession": "MN908947.3", "canonical": true}], "primer_count": 4, "amplicon_count": 2}
+        """.write(to: bundle.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
+        return bundle
     }
 
     /// SF3 of reviews/L2.md: a BED contig the reference lacks exits 65 naming it, before minimap2 runs.
