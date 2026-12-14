@@ -35,6 +35,15 @@ extension AppDelegate {
         case replace
         case keepBoth
         case cancel
+
+        /// The title of the sheet's button for this answer.
+        var buttonTitle: String {
+            switch self {
+            case .replace: return "Replace"
+            case .keepBoth: return "Keep Both"
+            case .cancel: return "Cancel"
+            }
+        }
     }
 
     /// The one question asked before the first export, when a file of a target name is already in the folder.
@@ -42,22 +51,22 @@ extension AppDelegate {
         /// How many existing names the text lists before it says how many more there are.
         static let namesShown = 5
 
+        /// The answers in the order the sheet adds its buttons. NSAlert makes the first button the Return button and
+        /// the button titled Cancel the Escape button, so Keep Both is first and a stray Return never replaces a file.
+        /// Replace is last, which puts it on the far left of the sheet and apart from the Return button.
+        static let answersInButtonOrder: [FASTQBatchExportAnswer] = [.keepBoth, .cancel, .replace]
+
+        /// The answer for the button at `index`, counting from the first button added. Any other index is Cancel.
+        static func answer(forButtonIndex index: Int) -> FASTQBatchExportAnswer {
+            answersInButtonOrder.indices.contains(index) ? answersInButtonOrder[index] : .cancel
+        }
+
         /// The target names that already exist in the folder.
         let existingNames: [String]
         let folderName: String
 
         var title: String { "Replace Existing Files?" }
-        var buttonTitles: [String] { ["Replace", "Keep Both", "Cancel"] }
-
-        /// Seam of the red commit: the answer for the button at `index`, as the sheet mapped the buttons at the lane
-        /// head. The fix commit replaces it.
-        static func answer(forButtonIndex index: Int) -> FASTQBatchExportAnswer {
-            switch index {
-            case 0: return .replace
-            case 1: return .keepBoth
-            default: return .cancel
-            }
-        }
+        var buttonTitles: [String] { Self.answersInButtonOrder.map(\.buttonTitle) }
 
         var message: String {
             let shown = existingNames.prefix(Self.namesShown).joined(separator: ", ")
@@ -193,7 +202,8 @@ extension AppDelegate {
 
     // MARK: - Sheets
 
-    /// Asks the replace question as a sheet on `window`. Replace is marked as the destructive choice.
+    /// Asks the replace question as a sheet on `window`. Keep Both is the Return button, Escape answers Cancel, and
+    /// Replace is marked as the destructive choice.
     @MainActor
     static func askFASTQBatchReplaceQuestion(
         _ question: FASTQBatchExportQuestion,
@@ -207,13 +217,11 @@ extension AppDelegate {
             for title in question.buttonTitles {
                 alert.addButton(withTitle: title)
             }
-            alert.buttons.first?.hasDestructiveAction = true
+            alert.buttons.first(where: { $0.title == FASTQBatchExportAnswer.replace.buttonTitle })?.hasDestructiveAction = true
             alert.beginSheetModal(for: window) { response in
-                switch response {
-                case .alertFirstButtonReturn: continuation.resume(returning: .replace)
-                case .alertSecondButtonReturn: continuation.resume(returning: .keepBoth)
-                default: continuation.resume(returning: .cancel)
-                }
+                // Buttons answer from alertFirstButtonReturn on, in the order they were added.
+                let index = response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+                continuation.resume(returning: FASTQBatchExportQuestion.answer(forButtonIndex: index))
             }
         }
     }
