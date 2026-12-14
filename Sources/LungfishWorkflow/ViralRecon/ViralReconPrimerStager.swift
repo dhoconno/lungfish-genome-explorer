@@ -129,16 +129,21 @@ public enum ViralReconPrimerStager {
     }
 
     /// nf-core/viralrecon's COLLAPSE_PRIMERS step (`bin/collapse_primer_bed.py`) unpacks exactly six tab columns from
-    /// every line, so a BED with a sequence column (7 or 8 columns, as the PrimalScheme catalogue has) stops the run
-    /// with a Python ValueError (REV-F10 B1). Such a BED is staged as its first six columns with comment and blank
-    /// lines dropped. A BED of six columns or fewer is copied as it is.
+    /// every line of the file. A BED with a sequence column (7 or 8 columns, as the PrimalScheme catalogue has) stops
+    /// the run with a Python ValueError (REV-F10 B1), and so does a line that is no primer line, a blank line or a `#`,
+    /// `track` or `browser` line, which gives "expected 6, got 1" even in a BED of six columns. Such a BED is staged as
+    /// its primer lines cut to their first six columns. A BED of primer lines of six columns or fewer is copied as it is.
     private static func stageBED(from source: URL, to destination: URL) throws {
         let text = try String(contentsOf: source, encoding: .utf8)
-        let primerLines = text.split(whereSeparator: isLineEnd)
+        var lines = text.split(omittingEmptySubsequences: false, whereSeparator: isLineEnd)
             .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty && !$0.hasPrefix("#") }
+        // The end of the last line leaves one empty piece, which is no blank line.
+        if let last = text.last, isLineEnd(last) { lines.removeLast() }
+        let primerLines = lines.filter { !PrimerSchemeResolver.primerColumns(Substring($0)).isEmpty }
         let widest = primerLines.map { $0.split(separator: "\t", omittingEmptySubsequences: false).count }.max() ?? 0
-        guard widest > 6 else { return try replaceItem(at: destination, withCopyOf: source) }
+        guard !primerLines.isEmpty, primerLines.count < lines.count || widest > 6 else {
+            return try replaceItem(at: destination, withCopyOf: source)
+        }
         let sixColumns = primerLines.map {
             $0.split(separator: "\t", omittingEmptySubsequences: false).prefix(6).joined(separator: "\t")
         }
