@@ -99,6 +99,12 @@ public enum AmpliconPrimerSchemeResolver {
 
     /// The bundle `--primer-scheme` names: the path of a `.lungfishprimers` folder, else a built-in bundle's name.
     public static func scheme(named value: String, builtIn: [PrimerSchemeBundle]) throws -> PrimerSchemeBundle {
+        if value.lowercased().hasSuffix(".bed") {
+            throw Problem.notABundle(
+                path: value,
+                reason: "It is a BED file. Give it with --primer-bed, and the FASTA its primers sit on with --reference."
+            )
+        }
         let folder = URL(fileURLWithPath: value)
         var isFolder: ObjCBool = false
         if value.contains("/") || folder.pathExtension == bundleExtension,

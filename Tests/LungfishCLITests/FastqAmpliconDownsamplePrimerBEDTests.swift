@@ -66,11 +66,11 @@ final class FastqAmpliconDownsamplePrimerBEDTests: XCTestCase {
         }
         XCTAssertThrowsError(try AmpliconPrimerScheme(bedText: "MN908947.3\t0\t24\tamp_1_FWD\t1\t+")) { error in
             XCTAssertEqual((error as? AmpliconInputRefusal)?.message,
-                           "Line 1 of the primer BED names primer amp_1_FWD, which holds neither _LEFT nor _RIGHT.")
+                           "Line 1 of the primer BED names primer amp_1_FWD, which holds neither _LEFT nor _RIGHT. Name each primer for its amplicon, such as amp_1_LEFT and amp_1_RIGHT.")
         }
         XCTAssertThrowsError(try AmpliconPrimerScheme(bedText: "MN908947.3\t0\t24\tamp_1_LEFT_1\t1\t+")) { error in
             XCTAssertEqual((error as? AmpliconInputRefusal)?.message,
-                           "Amplicon amp_1 in the primer BED needs both a LEFT and a RIGHT primer.")
+                           "Amplicon amp_1 in the primer BED needs both a LEFT and a RIGHT primer. Add the missing primer or remove the one it has.")
         }
     }
 

@@ -96,6 +96,17 @@ final class AmpliconPrimerSchemeResolverTests: XCTestCase {
         }
     }
 
+    func testABEDFileGivenAsASchemeIsPointedToPrimerBED() {
+        for value in ["lab.bed", "/s/Lab.BED"] {
+            XCTAssertThrowsError(try AmpliconPrimerSchemeResolver.scheme(named: value, builtIn: [])) { error in
+                XCTAssertEqual(
+                    error.localizedDescription,
+                    "\(value) is not a primer scheme bundle. It is a BED file. Give it with --primer-bed, and the FASTA its primers sit on with --reference."
+                )
+            }
+        }
+    }
+
     /// A bundle in an earlier folder wins over one of the same name in a later folder, so Workflow resources can carry a
     /// bundle the app's resources also hold.
     func testTheFirstFolderWinsForOneName() throws {

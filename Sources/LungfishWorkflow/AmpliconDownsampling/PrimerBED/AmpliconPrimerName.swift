@@ -94,7 +94,8 @@ struct AmpliconPrimerBEDRows {
                 guard let primer = AmpliconPrimerScheme.amplicon(ofPrimer: primerName) else {
                     if primerName.contains("_PROBE") { continue }
                     throw AmpliconInputRefusal(
-                        "Line \(line.number) of \(fileName) names primer \(primerName), which holds neither _LEFT nor _RIGHT.",
+                        "Line \(line.number) of \(fileName) names primer \(primerName), which holds neither _LEFT nor _RIGHT. "
+                            + "Name each primer for its amplicon, such as amp_1_LEFT and amp_1_RIGHT.",
                         recordNumber: line.number)
                 }
                 rows.append(Row(key: Key(contig: line.fields[0], name: primer.amplicon), prefix: nil, isLeft: primer.isLeft,

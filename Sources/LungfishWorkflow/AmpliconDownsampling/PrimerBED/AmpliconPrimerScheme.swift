@@ -76,7 +76,8 @@ public struct AmpliconPrimerScheme: Sendable, Equatable {
             let name = repeated.contains(base) ? "\(key.contig):\(base)" : base
             guard let built = builders[key], let low = built.left.map(\.start).min(),
                   let high = built.right.map(\.end).max() else {
-                throw AmpliconInputRefusal("Amplicon \(name) in \(fileName) needs both a LEFT and a RIGHT primer.", recordNumber: 0)
+                throw AmpliconInputRefusal("Amplicon \(name) in \(fileName) needs both a LEFT and a RIGHT primer. "
+                                               + "Add the missing primer or remove the one it has.", recordNumber: 0)
             }
             amplicons.append(AmpliconPrimerAmplicon(name: name, contig: key.contig, pool: built.pool, start: low, end: high,
                                                     leftStarts: built.left.map(\.start), rightEnds: built.right.map(\.end),
