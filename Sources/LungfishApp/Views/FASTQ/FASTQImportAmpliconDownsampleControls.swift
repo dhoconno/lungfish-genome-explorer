@@ -7,8 +7,9 @@ import LungfishIO
 import LungfishKit
 import LungfishWorkflow
 
-/// "Downsample per amplicon after import", Reads per Amplicon and the primer scheme (plan GUI, Import), the last row of
-/// the sheet's stack (``FASTQImportSheetLayout``), whose hidden rows take no room. The box starts off. While it is on, Reads per Amplicon must hold a positive whole number and a primer scheme
+/// "Downsample per amplicon after import", Reads per Amplicon and the primer scheme (plan GUI, Import), the rows the
+/// Tiled (overlapping) amplicons protocol shows directly under the Import Protocol popup
+/// (``FASTQImportProtocolControls``), in the sheet's stack (``FASTQImportSheetLayout``). The box starts off. While it is on, Reads per Amplicon must hold a positive whole number and a primer scheme
 /// must be chosen, with its reference when the scheme's bundle holds none, or a line under the rows says what is missing
 /// and the sheet's Import button stays off. The scheme popup lists the built-in schemes, then the project's, then
 /// Choose BED File. Every control is a standard AppKit control with a label, so Tab reaches it with Full Keyboard Access
@@ -150,8 +151,8 @@ final class FASTQImportAmpliconDownsampleControls: NSStackView, NSTextFieldDeleg
         return value
     }
 
-    /// Hides the rows and turns the box off for an import that never runs the follow-up (the ONT folder import,
-    /// review B2).
+    /// Shows the rows for the tiled protocol, and hides them and turns the box off for Standard import, which never
+    /// runs the follow-up (lane L4), as the ONT folder import never does (review B2).
     func setAvailable(_ available: Bool) {
         isHidden = !available
         guard !available, checkbox.state == .on else { return }

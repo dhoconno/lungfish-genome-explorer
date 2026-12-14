@@ -1,0 +1,23 @@
+{
+    "formatVersion": 1,
+    "protocols": [
+        {
+            "id": "standard",
+            "name": "Standard import",
+            "description": "Imports the reads with the sheet's settings. A processing recipe may run after the import.",
+            "allowsRecipe": true,
+            "afterImport": []
+        },
+        {
+            "id": "tiledAmplicons",
+            "name": "Tiled (overlapping) amplicons",
+            "description": "Imports a tiled amplicon run with every read and every quality score kept. Downsample per Amplicon may run after the import, as its own recorded command.",
+            "allowsRecipe": false,
+            "removesDuplicates": false,
+            "qualityBinning": "none",
+            "afterImport": [
+                { "command": ["fastq", "amplicon-downsample"], "whenChosen": true }
+            ]
+        }
+    ]
+}

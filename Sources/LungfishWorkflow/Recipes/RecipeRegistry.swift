@@ -112,6 +112,46 @@ public enum RecipeRegistryV2 {
         allRecipes().first { $0.id == id }
     }
 
+    // MARK: - Import protocols
+
+    /// The import protocols of the bundled `*.protocols.json` files, read as the built-in recipes are read: from the
+    /// recipes folder, in file-name order, each file's SHA-256 kept. A file that does not load is logged and skipped,
+    /// so the sheet then offers only ``ImportProtocol/standard``.
+    public static func importProtocols() -> [ImportProtocol] {
+        guard let directory = RecipeBundleAccessor.recipesDirectoryURL(),
+              let contents = try? FileManager.default.contentsOfDirectory(
+                at: directory, includingPropertiesForKeys: nil, options: .skipsHiddenFiles
+              ) else {
+            logger.error("RecipeRegistryV2: Recipes directory not found, so only Standard import is offered")
+            return []
+        }
+        var protocols: [ImportProtocol] = []
+        for url in contents.sorted(by: { $0.lastPathComponent < $1.lastPathComponent })
+        where url.lastPathComponent.lowercased().hasSuffix(ImportProtocol.fileSuffix) {
+            do {
+                let data = try Data(contentsOf: url)
+                let file = try JSONDecoder().decode(ImportProtocol.File.self, from: data)
+                guard file.formatVersion == ImportProtocol.formatVersion else {
+                    throw RecipeFormatVersionError(formatVersion: file.formatVersion)
+                }
+                let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+                protocols += file.protocols.map { item in
+                    var item = item
+                    item.sourceSHA256 = digest
+                    return item
+                }
+            } catch {
+                logger.warning("RecipeRegistryV2: \(url.lastPathComponent, privacy: .public) could not be read: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+        return protocols
+    }
+
+    /// The import protocol of an id, nil when no bundled file holds it.
+    public static func importProtocol(id: String) -> ImportProtocol? {
+        importProtocols().first { $0.id == id }
+    }
+
     // MARK: - Private helpers
 
     private static func loadRecipes(
@@ -131,8 +171,10 @@ public enum RecipeRegistryV2 {
         var refused: [RefusedRecipeFile] = []
 
         // Sorted by file name, so the help and the sheet list the recipes in one order on every volume.
+        // A file of import protocols (``ImportProtocol``) sits beside the recipes and is no recipe.
         for url in contents.sorted(by: { $0.lastPathComponent < $1.lastPathComponent })
-        where url.pathExtension.lowercased() == "json" {
+        where url.pathExtension.lowercased() == "json"
+            && !url.lastPathComponent.lowercased().hasSuffix(ImportProtocol.fileSuffix) {
             var data = Data()
             do {
                 data = try Data(contentsOf: url)
@@ -171,3 +213,111 @@ public enum RecipeRegistryV2 {
         )
     }
 }
+
+// MARK: - ImportProtocol
+
+extension RecipeRegistryV2 {
+    /// What an import does as a whole, chosen in the Import FASTQ sheet's Import Protocol popup (lane L4 TILED-PROTOCOL).
+    /// A protocol is data in the recipes folder (`import.protocols.json`), kept apart from a recipe's `steps`: steps change
+    /// what the import stores, and a protocol says which recipe, duplicate removal and binning the import may run, then
+    /// which operations run after a good import. Each of those runs as its own recorded command, so the import and the
+    /// follow-up are two commands a script can run (CLI-EQUIVALENCE).
+    public struct ImportProtocol: Codable, Sendable, Equatable, Identifiable {
+        /// The id of the protocol that runs no operation after the import, the sheet's default.
+        public static let standardID = "standard"
+        /// The id of the tiled amplicon protocol: no recipe, no duplicate removal, every quality score kept, and Downsample
+        /// per Amplicon after the import when its box is ticked.
+        public static let tiledAmpliconsID = "tiledAmplicons"
+        /// The end of a protocols file's name. The recipe loader skips such a file.
+        static let fileSuffix = ".protocols.json"
+        /// The one `formatVersion` a protocols file has.
+        static let formatVersion = 1
+
+        /// An operation that runs after a good import, as its own recorded `lungfish-cli` command.
+        public struct AfterImportOperation: Codable, Sendable, Equatable {
+            /// The command's words after `lungfish-cli`, such as `fastq amplicon-downsample`.
+            public let command: [String]
+            /// True when it runs only once the person chose it in the sheet, as the Downsample per Amplicon box does.
+            public let whenChosen: Bool
+        }
+
+        struct File: Decodable {
+            let formatVersion: Int
+            let protocols: [ImportProtocol]
+        }
+
+        public let id: String
+        /// The popup's item title.
+        public let name: String
+        public let description: String
+        /// Whether a processing recipe may run with the protocol. The tiled protocol and the recipes are either/or.
+        public let allowsRecipe: Bool
+        /// Whether the import removes duplicate reads, nil when the recipe decides. Tiled amplicons are expected duplicates.
+        public let removesDuplicates: Bool?
+        /// The binning the import runs, nil when the sheet's Quality Binning decides.
+        public let qualityBinning: QualityBinningScheme?
+        /// The operations that run after a good import, in order.
+        public let afterImport: [AfterImportOperation]
+        /// The SHA-256 of the file the protocol was read from.
+        public var sourceSHA256: String?
+
+        private enum CodingKeys: String, CodingKey {
+            case id, name, description, allowsRecipe, removesDuplicates, qualityBinning, afterImport
+        }
+
+        public init(
+            id: String, name: String, description: String, allowsRecipe: Bool, removesDuplicates: Bool? = nil,
+            qualityBinning: QualityBinningScheme? = nil, afterImport: [AfterImportOperation] = []
+        ) {
+            self.id = id
+            self.name = name
+            self.description = description
+            self.allowsRecipe = allowsRecipe
+            self.removesDuplicates = removesDuplicates
+            self.qualityBinning = qualityBinning
+            self.afterImport = afterImport
+        }
+
+        /// Standard import, which the sheet offers even when no protocols file loads.
+        public static let standard = ImportProtocol(
+            id: standardID, name: "Standard import",
+            description: "Imports the reads with the sheet's settings. A processing recipe may run after the import.",
+            allowsRecipe: true
+        )
+
+        /// The free bytes a tiled import of `inputFiles` and its Downsample per Amplicon need together, asked once before
+        /// the import writes anything. The import's part is the reads stored once, or clumpify's work
+        /// (``ClumpifyDiskNeed``) when it optimizes storage. The follow-up's part is the need it asks when it starts
+        /// (``StagingScratchNeed``, route `ampliconDownsample`). The sum stops at `Int64.max`.
+        public static func tiledImportNeedBytes(inputFiles: [URL], optimizesStorage: Bool) -> Int64 {
+            let inputBytes = ClumpifyDiskNeed.inputBytes(of: inputFiles)
+            let importNeed = optimizesStorage ? ClumpifyDiskNeed.needBytes(inputBytes: inputBytes) : inputBytes
+            let followUp = StagingScratchNeed.needBytes(inputFiles: inputFiles, route: .ampliconDownsample)
+            let (sum, overflow) = importNeed.addingReportingOverflow(followUp)
+            return overflow ? Int64.max : sum
+        }
+
+        /// Refuses a tiled import with downsampling on when the disk that holds `destination` has less free space than
+        /// ``tiledImportNeedBytes(inputFiles:optimizesStorage:)``. It throws the follow-up's own refusal, with its words,
+        /// and it writes nothing. A volume that does not answer lets the import go ahead with one log line.
+        public static func requireFreeSpaceForTiledImport(
+            inputFiles: [URL],
+            optimizesStorage: Bool,
+            destination: URL,
+            freeSpace: ClumpifyDiskNeed.FreeSpaceReader = ClumpifyDiskNeed.volumeFreeSpace
+        ) throws {
+            let need = tiledImportNeedBytes(inputFiles: inputFiles, optimizesStorage: optimizesStorage)
+            guard let free = freeSpace(StagingScratchNeed.existingFolder(for: destination)) else {
+                importProtocolLogger.warning(
+                    "Could not read the free space of the disk that holds \(destination.path, privacy: .public), so the free-disk check before a tiled import is skipped."
+                )
+                return
+            }
+            if free < need {
+                throw StagingScratchNeed.Refusal(route: .ampliconDownsample, needBytes: need, freeBytes: free, folder: destination)
+            }
+        }
+    }
+}
+
+private let importProtocolLogger = Logger(subsystem: LogSubsystem.workflow, category: "ImportProtocol")

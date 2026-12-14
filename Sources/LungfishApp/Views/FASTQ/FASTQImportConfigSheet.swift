@@ -67,6 +67,11 @@ public final class FASTQImportConfigSheet: NSViewController {
     private let demultiplexFolderRow = NSStackView()
     /// Every row under the second separator, in one stack whose hidden rows take no room.
     private let sheetLayout = FASTQImportSheetLayout()
+    /// The Import Protocol popup, the stack's first row, which shows the recipe rows or the downsample rows.
+    let protocolControls = FASTQImportProtocolControls()
+    /// Compression Level hangs under the Trim Galore line only while that line shows (lane L3, finding F2).
+    private lazy var compressionBelowTool = compressionLabel.topAnchor.constraint(equalTo: clumpingToolLabel.bottomAnchor, constant: 10)
+    private lazy var compressionBelowDisclosure = compressionLabel.topAnchor.constraint(equalTo: clumpingToolDisclosureLabel.bottomAnchor, constant: 10)
     /// The follow-up's rows, which list the built-in primer schemes and the project's.
     lazy var ampliconDownsampleControls = FASTQImportAmpliconDownsampleControls(
         project: projectURL.map(PrimerSchemesFolder.listBundles(in:)) ?? []
@@ -336,7 +341,8 @@ public final class FASTQImportConfigSheet: NSViewController {
 
         // Every row under the second separator, in the order they show, with the gap above each.
         let indent = FASTQImportSheetLayout.indent
-        sheetLayout.addRow(recipeCheckbox, gap: 0)
+        sheetLayout.addRow(protocolControls.row, gap: 0)
+        sheetLayout.addRow(recipeCheckbox, gap: 12)
         sheetLayout.addRow(recipePopup, gap: 6, indent: indent)
         sheetLayout.addRow(recipeDescLabel, gap: 4, indent: indent, fillsWidth: true)
         sheetLayout.addRow(recipeSwitches, gap: 6, indent: indent)
@@ -344,6 +350,7 @@ public final class FASTQImportConfigSheet: NSViewController {
         sheetLayout.addRow(barcodeDefinitionStatusLabel, gap: 4, indent: indent, fillsWidth: true)
         sheetLayout.addRow(demultiplexFolderRow, gap: 8, fillsWidth: true)
         sheetLayout.addRow(ampliconDownsampleControls, gap: 12)
+        sheetLayout.addRow(protocolControls.noteLabel, gap: 6, indent: indent, fillsWidth: true)
 
         // Bottom buttons
         importButton.bezelStyle = .rounded
@@ -425,7 +432,7 @@ public final class FASTQImportConfigSheet: NSViewController {
             clumpingToolDisclosureLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -margin),
 
             // Compression row
-            compressionLabel.topAnchor.constraint(equalTo: clumpingToolDisclosureLabel.bottomAnchor, constant: 10),
+            compressionBelowTool,
             compressionLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: margin),
             compressionLabel.widthAnchor.constraint(equalToConstant: labelWidth),
             compressionPopup.centerYAnchor.constraint(equalTo: compressionLabel.centerYAnchor),
@@ -453,8 +460,10 @@ public final class FASTQImportConfigSheet: NSViewController {
             popup.setAccessibilityLabel(label.stringValue.trimmingCharacters(in: CharacterSet(charactersIn: ":")))
         }
         recipePopup.setAccessibilityLabel("Processing Recipe")
-        ampliconDownsampleControls.setAvailable(!recipeOptions.contains(where: \.requiresBarcodeDefinition))
+        if recipeOptions.contains(where: \.requiresBarcodeDefinition) { protocolControls.offerOnlyStandard() }
         ampliconDownsampleControls.onValidityChange = { [weak self] _ in self?.updateRecipeControls() }
+        protocolControls.onChange = { [weak self] in self?.showProtocolRows() }
+        protocolControls.showRows(recipeCheckbox: recipeCheckbox, downsample: ampliconDownsampleControls)
 
         populateBarcodeDefinitions()
         updateRecipeControls()
@@ -617,6 +626,9 @@ public final class FASTQImportConfigSheet: NSViewController {
         let selectedTool = selectedClumpingTool()
         clumpingToolDisclosureLabel.stringValue = selectedTool.importSheetDisclosure ?? ""
         clumpingToolDisclosureLabel.isHidden = clumpifyCheckbox.state != .on || selectedTool.importSheetDisclosure == nil
+        let shown = !clumpingToolDisclosureLabel.isHidden
+        NSLayoutConstraint.deactivate([shown ? compressionBelowTool : compressionBelowDisclosure])
+        NSLayoutConstraint.activate([shown ? compressionBelowDisclosure : compressionBelowTool])
         sheetLayout.update()
     }
 
@@ -639,6 +651,11 @@ public final class FASTQImportConfigSheet: NSViewController {
     }
 
     @objc private func recipeToggled(_ sender: Any) {
+        updateRecipeControls()
+    }
+
+    private func showProtocolRows() {
+        protocolControls.showRows(recipeCheckbox: recipeCheckbox, downsample: ampliconDownsampleControls)
         updateRecipeControls()
     }
 
@@ -760,13 +777,13 @@ public final class FASTQImportConfigSheet: NSViewController {
             demultiplexFolderField.stringValue = Self.defaultDemultiplexFolderName(for: sourceURL)
         }
 
-        // A barcode recipe writes its reads with every score kept, so its popup reads None and is off, and the
-        // recipe's description says so. Leaving the recipe gives back the item it held (lane C2-ONTBIN).
-        if requiresBarcodeDefinition == binningPopup.isEnabled {
-            if requiresBarcodeDefinition { binningIndexBeforeBarcodeRecipe = binningPopup.indexOfSelectedItem }
-            binningPopup.selectItem(at: requiresBarcodeDefinition
-                ? Self.binningChoices.firstIndex(of: QualityBinningScheme.none) ?? 0 : binningIndexBeforeBarcodeRecipe)
-            binningPopup.isEnabled = !requiresBarcodeDefinition
+        // A barcode recipe and the tiled protocol keep every score, so the popup reads None and is off, and the
+        // recipe's description says so. Leaving them gives back the item it held (lane C2-ONTBIN, lane L4).
+        let fixedBinning = requiresBarcodeDefinition ? QualityBinningScheme.none : protocolControls.selected.qualityBinning
+        if (fixedBinning != nil) == binningPopup.isEnabled {
+            if fixedBinning != nil { binningIndexBeforeBarcodeRecipe = binningPopup.indexOfSelectedItem }
+            binningPopup.selectItem(at: fixedBinning.flatMap { Self.binningChoices.firstIndex(of: $0) } ?? binningIndexBeforeBarcodeRecipe)
+            binningPopup.isEnabled = fixedBinning == nil
         }
         if requiresBarcodeDefinition {
             barcodeDefinitionPopup.isEnabled = !barcodeDefinitionCandidates.isEmpty
@@ -889,6 +906,7 @@ public final class FASTQImportConfigSheet: NSViewController {
 
         // Only the switches changed from the preset, as the CLI's own options (CLI-EQUIVALENCE).
         onImport?(config.settingRecipeSwitches(chosenRecipeOption == nil ? [:] : recipeSwitches.changedValues)
+            .settingImportProtocol(protocolControls.selected.id)
             .settingAmpliconDownsample(ampliconDownsampleControls.readsPerAmplicon)
             .settingAmpliconDownsamplePrimer(ampliconDownsampleControls.primerInput))
         dismissSheet()

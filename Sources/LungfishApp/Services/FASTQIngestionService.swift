@@ -248,6 +248,45 @@ public enum FASTQIngestionService {
         importConfig: FASTQImportConfiguration,
         forceReplace: Bool = false,
         routeContext: OperationRouteContext? = nil,
+        freeSpace: @escaping ClumpifyDiskNeed.FreeSpaceReader = ClumpifyDiskNeed.volumeFreeSpace,
+        completion: @escaping @MainActor (Result<URL, Error>) -> Void
+    ) {
+        let begin = {
+            beginPairImport(
+                pair: pair, projectDirectory: projectDirectory, bundleName: bundleName, importConfig: importConfig,
+                forceReplace: forceReplace, routeContext: routeContext, completion: completion
+            )
+        }
+        // The tiled protocol with downsampling on asks once for the free space of the import and the follow-up
+        // together, off the main actor, before the import begins or writes anything (lane L4). A refusal reaches the
+        // caller in the follow-up's own words.
+        guard importConfig.asksTiledFreeSpaceUpFront else { return begin() }
+        let files = pair.inputFiles
+        let optimizesStorage = !importConfig.skipClumpify
+        Task { @MainActor in
+            let refusal: (any Error)? = await Task.detached {
+                do {
+                    try RecipeRegistryV2.ImportProtocol.requireFreeSpaceForTiledImport(
+                        inputFiles: files, optimizesStorage: optimizesStorage, destination: projectDirectory,
+                        freeSpace: freeSpace
+                    )
+                    return nil
+                } catch {
+                    return error
+                }
+            }.value
+            if let refusal { return completion(.failure(refusal)) }
+            begin()
+        }
+    }
+
+    private static func beginPairImport(
+        pair: FASTQFilePair,
+        projectDirectory: URL,
+        bundleName: String,
+        importConfig: FASTQImportConfiguration,
+        forceReplace: Bool,
+        routeContext: OperationRouteContext?,
         completion: @escaping @MainActor (Result<URL, Error>) -> Void
     ) {
         // "Downsample per amplicon after import" starts after the caller's completion of a good import.

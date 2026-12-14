@@ -55,6 +55,9 @@ public struct FASTQImportConfiguration: Sendable {
     public var ampliconDownsampleReadsPerAmplicon: Int?
     /// The primer scheme, BED and reference of the follow-up. It runs only with a complete one (F9).
     public var ampliconDownsamplePrimer: AmpliconDownsamplePrimerInput?
+    /// The id of the sheet's Import Protocol (``RecipeRegistryV2/ImportProtocol``), Standard import unless the sheet
+    /// chose another. Under Tiled (overlapping) amplicons the import runs no recipe and keeps every score.
+    public var importProtocolID = RecipeRegistryV2.ImportProtocol.standardID
     /// True when ``confirmedPlatform`` is an ENA or SRA record's platform (``namingArchivePlatform(_:)``), so
     /// Downsample per Amplicon names that record as the platform's origin.
     public var platformIsFromArchive = false

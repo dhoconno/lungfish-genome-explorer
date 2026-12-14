@@ -15,6 +15,20 @@ extension FASTQImportConfiguration {
         return copy
     }
 
+    /// This configuration under the import protocol of `id` (``RecipeRegistryV2/ImportProtocol``).
+    public func settingImportProtocol(_ id: String) -> FASTQImportConfiguration {
+        var copy = self
+        copy.importProtocolID = id
+        return copy
+    }
+
+    /// True for the tiled protocol with Downsample per Amplicon on. Such an import asks, before it writes anything,
+    /// for the free space of the import and the follow-up together
+    /// (``RecipeRegistryV2/ImportProtocol/requireFreeSpaceForTiledImport(inputFiles:optimizesStorage:destination:freeSpace:)``).
+    var asksTiledFreeSpaceUpFront: Bool {
+        importProtocolID == RecipeRegistryV2.ImportProtocol.tiledAmpliconsID && ampliconDownsampleReadsPerAmplicon != nil
+    }
+
     /// This configuration with the follow-up's primer scheme, BED and reference, or none for nil.
     public func settingAmpliconDownsamplePrimer(_ primer: AmpliconDownsamplePrimerInput?) -> FASTQImportConfiguration {
         var copy = self
