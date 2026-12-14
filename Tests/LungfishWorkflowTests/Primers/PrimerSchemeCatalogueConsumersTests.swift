@@ -9,7 +9,8 @@ import LungfishIO
 /// F10 brief item 3: the other readers of built-in schemes keep working when the list grows from 8 SARS-CoV-2 schemes to
 /// the PrimalScheme catalogue. BAM primer trim takes any built-in scheme on a BAM mapped to one of the scheme's contigs,
 /// a multi-contig scheme included, and refuses a BAM on another genome with words that name the scheme's contigs. Viral
-/// Recon, which maps to MN908947.3, lists only the schemes on that genome.
+/// Recon, which maps to MN908947.3, lists only the schemes on that genome and stages each one as a six-column BED
+/// (REV-F10 B1).
 final class PrimerSchemeCatalogueConsumersTests: XCTestCase {
     private static let schemes = AmpliconPrimerSchemeResolver.builtInSchemes()
 
@@ -69,6 +70,10 @@ final class PrimerSchemeCatalogueConsumersTests: XCTestCase {
             let staged = try ViralReconPrimerStager.stage(primerBundleURL: bundle.url, referenceFASTAURL: reference,
                                                           referenceName: "MN908947.3", destinationDirectory: directory)
             XCTAssertNotNil(staged.fastaURL, bundle.manifest.name)
+            let stagedColumns = try String(contentsOf: staged.bedURL, encoding: .utf8)
+                .split(whereSeparator: \.isNewline)
+                .map { $0.split(separator: "\t", omittingEmptySubsequences: false).count }
+            XCTAssertEqual(Set(stagedColumns), [6], "\(bundle.manifest.name): collapse_primer_bed.py unpacks six columns")
         }
     }
 }
