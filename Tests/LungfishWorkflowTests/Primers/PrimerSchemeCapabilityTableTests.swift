@@ -129,4 +129,70 @@ final class PrimerSchemeCapabilityTableTests: XCTestCase {
         XCTAssertTrue(row.downsample)
         XCTAssertTrue(row.bamTrim)
     }
+
+    // MARK: - An imported scheme on NC_045512.2 alone
+
+    private static var fixtureScheme: URL {
+        tableURL.deletingLastPathComponent().appendingPathComponent("nc045512-only.lungfishprimers", isDirectory: true)
+    }
+
+    private func temporaryFolder() throws -> URL {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("scheme-capability-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        return folder
+    }
+
+    private func records(_ fasta: URL) throws -> [String: String] {
+        var records: [String: String] = [:]
+        var name: String?
+        for line in try String(contentsOf: fasta, encoding: .utf8).split(whereSeparator: \.isNewline) {
+            if line.hasPrefix(">") {
+                name = String(line.dropFirst())
+            } else if let name {
+                records[name, default: ""] += line
+            }
+        }
+        return records
+    }
+
+    /// claude/CHAIR.md Q2, the second gap. NC_045512.2 is the RefSeq name of MN908947.3, the same 29,903 bases, so the
+    /// wizard lists a scheme whose only sequence is NC_045512.2. Staging then threw `unknownAccession`, because the
+    /// resolver matched names only up to a version. It now stages with column 1 renamed to MN908947.3, as an equivalent
+    /// declared by the scheme is, and the primers cut from MN908947.3 are those of ARTIC V5.3.2 at the same places.
+    func testAnImportedSchemeOnNC045512AloneStagesWithColumnOneReadingMN908947() throws {
+        let bundle = try PrimerSchemeBundle.load(from: Self.fixtureScheme)
+        XCTAssertEqual(bundle.manifest.knownReferenceNames, ["NC_045512.2"])
+        XCTAssertTrue(ViralReconPrimerSchemePolicy.isUsable(bundle.manifest))
+        let artic = try XCTUnwrap(Self.schemes.first { $0.manifest.name == "ARTIC-SARS-CoV-2-V5.3.2" })
+        let reference = try XCTUnwrap(artic.referenceURL)
+
+        let staged = try ViralReconPrimerStager.stage(
+            primerBundleURL: Self.fixtureScheme, referenceFASTAURL: reference, referenceName: "MN908947.3",
+            destinationDirectory: try temporaryFolder())
+        let lines = try String(contentsOf: staged.bedURL, encoding: .utf8).split(whereSeparator: \.isNewline)
+        XCTAssertEqual(lines.count, 4)
+        XCTAssertEqual(Set(lines.map { String($0.prefix { $0 != "\t" }) }), ["MN908947.3"])
+        XCTAssertEqual(lines.first.map(String.init), "MN908947.3\t47\t78\tSARS-CoV-2_400_1_LEFT_1\t1\t+")
+
+        let articStaged = try ViralReconPrimerStager.stage(
+            primerBundleURL: artic.url, referenceFASTAURL: reference, referenceName: "MN908947.3",
+            destinationDirectory: try temporaryFolder())
+        let primers = try records(XCTUnwrap(staged.fastaURL))
+        let articPrimers = try records(XCTUnwrap(articStaged.fastaURL))
+        XCTAssertEqual(primers.count, 4)
+        for (name, sequence) in primers {
+            XCTAssertEqual(sequence, articPrimers[name], name)
+        }
+
+        // The wizard stages the BED alone when the project holds no MN908947.3 yet.
+        let bedOnly = try ViralReconPrimerStager.stageBEDOnly(
+            primerBundleURL: Self.fixtureScheme, referenceName: "MN908947.3", destinationDirectory: try temporaryFolder())
+        let bedOnlyLines = try String(contentsOf: bedOnly.bedURL, encoding: .utf8).split(whereSeparator: \.isNewline)
+        XCTAssertEqual(Set(bedOnlyLines.map { String($0.prefix { $0 != "\t" }) }), ["MN908947.3"])
+        // The scheme's own BED is left as it is.
+        let own = try String(contentsOf: bundle.bedURL, encoding: .utf8)
+        XCTAssertTrue(own.hasPrefix("NC_045512.2\t47\t78\t"), own)
+    }
 }
