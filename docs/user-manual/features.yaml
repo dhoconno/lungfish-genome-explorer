@@ -4150,6 +4150,7 @@ features:
     sources:
       - Sources/LungfishApp/App/AppDelegate+ImportExport.swift
       - Sources/LungfishApp/App/AppDelegate+FASTQExportOperationBegin.swift
+      - Sources/LungfishApp/App/AppDelegate+FASTQBatchExportNames.swift
       - Sources/LungfishApp/Views/Sidebar/SidebarViewController+MenuDelegate.swift
       - Sources/LungfishCLI/Commands/FastqExportSubcommand.swift
       - Sources/LungfishCLI/Commands/FastqExportReadsSubcommand.swift
@@ -4158,8 +4159,16 @@ features:
     notes: >-
       Writes the reads of each selected FASTQ bundle as one FASTQ file with
       provenance, one Operations row per bundle, and a cancel stops the
-      batch. fastq export sample-barcodes writes the sample barcode sheet of
-      the FASTQ metadata drawer.
+      batch. Several bundles go to one folder, and each file is named for its
+      sample, such as S1-amplicon-cap-n1000.fastq.gz for the amplicon child
+      of sample S1 or RunA-barcode01.fastq.gz for barcode01 of run RunA. A
+      name still repeated gets -2 or -3 before the extension. When a file of
+      a target name is already in the folder, one question asks first: Keep
+      Both saves the new file with a number added to the name, Replace
+      overwrites the file, and Cancel exports nothing. The app passes --force
+      only for a file the person chose to replace, and a single export asks in
+      the save panel. fastq export sample-barcodes writes the sample barcode
+      sheet of the FASTQ metadata drawer.
   import.fastq-linux-plan:
     title: Plan FASTQ import on a Linux machine and adopt its result
     entry_points:
