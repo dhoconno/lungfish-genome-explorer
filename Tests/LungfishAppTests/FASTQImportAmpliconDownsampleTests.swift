@@ -140,6 +140,23 @@ final class FASTQImportAmpliconDownsampleTests: XCTestCase {
         XCTAssertTrue(controls.isValid)
     }
 
+    /// The sheet lists the project's primer schemes under In This Project when it is given the project folder, which the file
+    /// and SRA routes now pass.
+    func testTheSheetListsTheProjectsPrimerSchemes() throws {
+        let project = try TestTempDirectory.make(prefix: "import-project-schemes")
+        defer { TestTempDirectory.cleanup(project) }
+        let copy = try PrimerSchemesFolder.ensureFolder(in: project)
+            .appendingPathComponent("Lab-Copy.lungfishprimers", isDirectory: true)
+        try FileManager.default.copyItem(at: Self.builtInScheme("QIASeqDIRECT-SARS2"), to: copy)
+        let name = try PrimerSchemeBundle.load(from: copy).manifest.displayName
+        let pair = FASTQFilePair(r1: URL(fileURLWithPath: "/in/S1.fastq.gz"), r2: nil)
+        let sheet = FASTQImportConfigSheet(pairs: [pair], detectedPlatform: .illumina, projectURL: project)
+        _ = sheet.view
+        let titles = sheet.ampliconDownsampleControls.schemePopup.itemTitles
+        let header = try XCTUnwrap(titles.firstIndex(of: "In This Project"))
+        XCTAssertEqual(titles[header + 1], name)
+    }
+
     private static func builtInScheme(_ name: String) -> URL {
         URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Sources/LungfishWorkflow/Resources/PrimerSchemes/\(name).lungfishprimers", isDirectory: true)

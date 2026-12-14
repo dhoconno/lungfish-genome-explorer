@@ -332,6 +332,7 @@ extension MainSplitViewController {
             on: window,
             pairs: pairs,
             detectedPlatform: detectedPlatform,
+            projectURL: projectDirectory,
             onImport: { [weak self] config in
                 self?.importFASTQBatchWithConfig(
                     pairs: pairs,

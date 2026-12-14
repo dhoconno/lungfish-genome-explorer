@@ -152,6 +152,7 @@ private final class SRADownloadPreparation {
             pairs: pairs, detectedPlatform: platform,
             summaryOverride: FASTQImportConfigSheet.downloadSummary(
                 pairs: pairs, knownDownloadBytes: records.count == 1 ? bytes : nil),
+            projectURL: model.routeContext?.projectURL,
             onImport: { [self] config in
                 guard canContinue else { cancel(); return }
                 finish()
