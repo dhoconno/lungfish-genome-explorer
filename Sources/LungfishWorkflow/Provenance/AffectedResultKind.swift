@@ -16,6 +16,9 @@ public enum AffectedResultKind: String, CaseIterable, Sendable {
     /// A BAM primer trim whose scheme's BED file has old Mac line ends, or Windows ones on a trim that renamed the reference,
     /// so iVar trimmed only the first primer (PRIMER-REWRITE-CRLF-FIRST-LINE, PRIMER-BED-CR-IVAR, review PIV row B).
     case bamPrimerTrimPrimerBEDWithCR
+    /// A BAM primer trim whose scheme names more than one sequence, or whose BAM's index lists more than one, so iVar
+    /// clipped reads with the primers of another sequence (BAM-PRIMER-TRIM-SEVERAL-SEQUENCES, lane F12).
+    case bamPrimerTrimSeveralSequences
     case variantCalls
     case fastqTrim
     /// A FASTQ bundle made by an import that ran a recipe's fastp step.

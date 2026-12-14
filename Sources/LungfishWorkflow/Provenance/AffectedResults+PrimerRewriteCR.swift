@@ -25,7 +25,9 @@ extension AffectedResults {
     ]
 
     /// The kinds of a BAM primer trim, whose rows a variant track called from the trimmed BAM carries.
-    static let bamPrimerTrimKinds: Set<AffectedResultKind> = [.bamPrimerTrimStrandlessScheme, .bamPrimerTrimPrimerBEDWithCR]
+    static let bamPrimerTrimKinds: Set<AffectedResultKind> = [
+        .bamPrimerTrimStrandlessScheme, .bamPrimerTrimPrimerBEDWithCR, .bamPrimerTrimSeveralSequences,
+    ]
 
     /// Whether a primer trim record names a scheme whose BED file iVar read wrongly: the BED file holds a CR byte that no LF
     /// byte follows, which iVar reads as one line on any route, or it holds a CR byte and the trim renamed the reference

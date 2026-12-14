@@ -315,6 +315,10 @@ extension AffectedResults {
         if kind == .bamPrimerTrimStrandlessScheme, trimmedWithACarriageReturnBED(envelope) {
             kinds.insert(.bamPrimerTrimPrimerBEDWithCR)
         }
+        // Lane F12: a strandless or carriage-return trim whose scheme or BAM covered more than one sequence.
+        if kind == .bamPrimerTrimStrandlessScheme || kind == .bamPrimerTrimPrimerBEDWithCR, trimmedOverSeveralSequences(envelope) {
+            kinds.insert(.bamPrimerTrimSeveralSequences)
+        }
         // Lane AFF7: a flank taken on a feature of several parts.
         if kind == .sequenceExtractionBundle, tookAFlankOnAFeatureOfSeveralParts(envelope) {
             kinds.insert(.sequenceExtractionMixedStrandFlanks)
@@ -382,8 +386,10 @@ extension AffectedResults {
             return .genotypeLabKeyExport
         case RecordName.bamPrimerTrim:
             // A strandless trim names its BED file's carriage return beside it (``narrowerKinds``), any other trim that alone.
+            // Either names a trim over several sequences beside it too, and a trim that is neither names that alone (F12).
             if trimmedWithAStrandlessScheme(envelope) { return .bamPrimerTrimStrandlessScheme }
-            return trimmedWithACarriageReturnBED(envelope) ? .bamPrimerTrimPrimerBEDWithCR : nil
+            if trimmedWithACarriageReturnBED(envelope) { return .bamPrimerTrimPrimerBEDWithCR }
+            return trimmedOverSeveralSequences(envelope) ? .bamPrimerTrimSeveralSequences : nil
         case RecordName.convert:
             // A GenBank input names the circular kind, a bundle input the kind of a GFF3 partial CDS written as complete.
             if convertedACircularGenBankRecordAsLinear(envelope) { return .genBankExportCircularRecord }
