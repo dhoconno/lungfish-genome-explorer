@@ -194,6 +194,24 @@ final class FastqAmpliconDownsampleProcessTests: XCTestCase {
         XCTAssertTrue(record.contains(digest), "the record holds the bundled reference's SHA-256")
     }
 
+    /// F10 brief item 9: the built CLI, run from the build folder and outside any app, finds the built-in ARTIC
+    /// SARS-CoV-2 V5.3.2 scheme by name and uses the reference it holds, so no `--reference` is given.
+    func testABuiltInSchemeRunsFromTheBuiltCLIOutsideTheApp() async throws {
+        // Amplicon SARS-CoV-2_400_1 spans 47 to 447 on MN908947.3, so a 400-base read at 1-based 48 fills it.
+        let sam = try writeSAM([(0, 48, "400M"), (0, 48, "400M"), (16, 48, "400M"), (0, 48, "400M")])
+        try standIn("cat '\(sam.path)'")
+        let binary = try XCTUnwrap(CLISIGTERMHarness.cliBinaryURL(for: Self.self))
+        XCTAssertFalse(binary.path.contains(".app/"), "the CLI under test sits in no app")
+
+        let outcome = try await runToEnd(arguments(primerBED: false) + ["--primer-scheme", "ARTIC-SARS-CoV-2-V5.3.2"])
+        XCTAssertEqual(outcome.status, 0, "\(outcome.last) \(outcome.stderr)")
+        XCTAssertEqual(outcome.last["event"] as? String, "complete")
+        let record = try String(contentsOf: child.appendingPathComponent(".lungfish-provenance.json"), encoding: .utf8)
+        XCTAssertTrue(record.contains("ARTIC-SARS-CoV-2-V5.3.2"), "the record names the scheme")
+        XCTAssertTrue(record.contains("ARTIC-SARS-CoV-2-V5.3.2.lungfishprimers/reference.fasta"),
+                      "the record names the bundled reference")
+    }
+
     /// A custom scheme is first-class, so a malformed BED in it is refused (exit 65) before minimap2 runs, with words
     /// that name the bundle's file and the line. Every bundle's BED is `primers.bed`, so the bundle is named too.
     func testExit65AMalformedBEDInACustomSchemeNamesTheBundlesFileAndTheLine() async throws {
